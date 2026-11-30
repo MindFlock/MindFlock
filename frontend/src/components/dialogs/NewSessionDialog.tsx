@@ -123,6 +123,8 @@ import {
   sessionsInRepo,
   takenNames,
   preferInstalled,
+  agentModelChoices,
+  effectiveProfileId,
   remoteBranchName,
   sessionsInFolder,
   templateFromForm,
@@ -860,6 +862,9 @@ export function NewSessionDialog() {
     setProgram(v);
     // Switching agents resets the flags to that provider's saved default.
     setLaunchArgs((launchDefaults.current[v.toLowerCase()] || "").trim());
+    // And the model: Opus means nothing to another CLI, and a pick that
+    // outlived the agent it was made for is a pin nobody chose.
+    setProfileModel("");
   }, []);
 
   /** The canonical provider name behind whatever is in the Agent field —
@@ -1146,6 +1151,16 @@ export function NewSessionDialog() {
   const baseLabel = baseBranch || branches?.current || "";
   /** Why Create must not launch the agent in the field ("" = go ahead). */
   const agentMissing = device ? "" : agentMissingReason(canonAgent(program), installed);
+  /** The account this session will run as: the pick, or the app default it
+   * inherits. Accounts are this device's; another device signs in with its
+   * own, which this form knows nothing about. */
+  const effectiveProfile = device
+    ? undefined
+    : (authProfiles?.profiles || []).find(
+        (p) => p.id === effectiveProfileId(profileId, authProfiles?.default_profile)
+      );
+  /** The agent's Model picker (Fable, Opus…): [] = no picker. */
+  const agentModels = agentModelChoices(providers, canonAgent(program), effectiveProfile?.kind || "");
   /** Installed but known not signed in: it would stop at its sign-in. */
   const agentSignedOut = !device && !agentMissing && !!signedOut[canonAgent(program)];
   /** More options' summary line: what in it is NOT the default. */
@@ -1758,16 +1773,6 @@ export function NewSessionDialog() {
               {agentMissing && missingNote}
               {agentSignedOut && signedOutNote}
 
-              <ModelRow
-                selectedProfile={selectedProfile}
-                profileId={profileId}
-                profileModel={profileModel}
-                setProfileModel={setProfileModel}
-                profileModels={profileModels}
-                program={program}
-                canonAgent={canonAgent}
-              />
-
               <FolderAids
                 searchHits={searchHits}
                 selIndex={selIndex}
@@ -1785,6 +1790,20 @@ export function NewSessionDialog() {
                 folderDo={folderDo}
                 browserOpen={browserOpen}
                 device={device}
+              />
+
+              {/* Under the folder's own aids (chips, matches), never between the
+                  Folder field and them. */}
+              <ModelRow
+                agentModels={agentModels}
+                accountPin={(!device && effectiveProfile?.model) || ""}
+                selectedProfile={selectedProfile}
+                profileId={profileId}
+                profileModel={profileModel}
+                setProfileModel={setProfileModel}
+                profileModels={profileModels}
+                program={program}
+                canonAgent={canonAgent}
               />
 
               <TaskField

@@ -5,7 +5,7 @@ import { useState, type Dispatch, type MutableRefObject, type SetStateAction } f
 import { api } from "../../../api/client";
 import type { AuthProfile, AuthProfilesResponse } from "../../../api/types";
 import { openSettings } from "../../../lib/openSettings";
-import type { InstalledMap, Provider } from "../newSession";
+import { modelLabel, type InstalledMap, type Provider } from "../newSession";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
@@ -207,7 +207,9 @@ export function AgentFields({
   );
 }
 
-/** The Model row for a key account, the route warning, and the provider datalist. */
+/** The Model row — the agent's own models (Fable, Opus…) for any session,
+ * or, with a key/OpenRouter account picked, that account's models instead —
+ * the route warning, and the provider datalist. */
 export function ModelRow({
   selectedProfile,
   profileId,
@@ -216,6 +218,8 @@ export function ModelRow({
   profileModels,
   program,
   canonAgent,
+  agentModels = [],
+  accountPin = "",
 }: {
   selectedProfile: AuthProfile | undefined;
   profileId: string;
@@ -224,6 +228,12 @@ export function ModelRow({
   profileModels: Record<string, string[]>;
   program: string;
   canonAgent(raw: string): string;
+  /** newSession.agentModelChoices: the chosen agent's models, [] = no
+   * picker (another CLI, or a key account that names its own). */
+  agentModels?: string[];
+  /** The model the session's account already pins ("" = none): what
+   * "Default" means when nothing is picked. */
+  accountPin?: string;
 }) {
   // The route warning for the CURRENT combination (the auto-swap above keeps
   // this rare — it appears when the user manually re-picks an unrouted agent).
@@ -238,9 +248,38 @@ export function ModelRow({
       `the session would run on the CLI's own login. It works with: ${supported.join(", ")}.`
     );
   })();
+  // A key/OpenRouter account picked here has its own Model row below; the
+  // agent's picker would be a second, competing Model field.
+  const keyAccount = !!selectedProfile && selectedProfile.kind !== "account";
   return (
     <>
-      {selectedProfile && selectedProfile.kind !== "account" && (
+      {!keyAccount && agentModels.length > 0 && (
+        <div className="nf-quick">
+          <label className="nf-agent" style={{ flex: 1 }}>
+            <span className="nf-agent-head">Model</span>
+            <select
+              id="new-model"
+              title="The model this session starts on. Default sends nothing: the agent uses whatever it normally uses."
+              value={profileModel}
+              onChange={(e) => setProfileModel(e.target.value)}
+            >
+              {/* "" sends NO profile_model: never a pin nobody chose. */}
+              <option value="">{accountPin ? `Default (${accountPin})` : "Default (agent's own)"}</option>
+              {/* A value from elsewhere (not one of this agent's) stays
+                  VISIBLE and selected, never shown as Default while sent. */}
+              {profileModel && !agentModels.includes(profileModel) && (
+                <option value={profileModel}>{profileModel} (custom)</option>
+              )}
+              {agentModels.map((m) => (
+                <option key={m} value={m}>
+                  {modelLabel(m)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {keyAccount && (
         <div className="nf-quick">
           <label className="nf-agent" style={{ flex: 1 }}>
             <span className="nf-agent-head">Model</span>

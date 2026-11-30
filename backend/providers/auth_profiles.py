@@ -373,6 +373,22 @@ def model_route(program: str) -> bool:
     return _cli_name(program) in _BARE_MODEL_ROUTE
 
 
+def default_account_names_model(program: str) -> bool:
+    """Whether a session started with NO account pick (``profile_id`` absent —
+    the phone's create) runs as a key / OpenRouter account that routes
+    ``program``. Such an account names its own models (its pin, a gateway's
+    catalog), so a CLI family name like ``opus`` is not one it knows: the
+    phone's Model picker offers nothing then (``GET /api/providers``). A
+    login-dir ``account`` profile still takes the family name. Never raises."""
+    try:
+        profile = get_profile(effective_profile_id(""))
+        if profile is None or profile.kind == "account":
+            return False
+        return _typed_overlay(_cli_name(program).lower(), profile) is not None
+    except Exception:  # noqa: BLE001 — a broken settings file: offer the picker
+        return False
+
+
 def _bare_model_overlay(
     name: str, model: str
 ) -> Tuple[Dict[str, str], Tuple[str, ...]]:

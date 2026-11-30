@@ -39,7 +39,7 @@ describe("the New dialog's account picker", () => {
     // With an OpenRouter/key account the model is the choice that matters.
     expect(tagsWithId(AGENT_ACCOUNT, "new-account-model").length).toBeGreaterThan(0);
     expect(src("lib/newSessionSubmit.ts")).toContain(
-      "if (profileId && profileModel.trim()) body.profile_model = profileModel.trim();"
+      "if (profileModel.trim()) body.profile_model = profileModel.trim();"
     );
     // A no-route agent/account combination warns instead of silently
     // launching on the CLI's own login.

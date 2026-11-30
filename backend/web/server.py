@@ -15251,6 +15251,8 @@ def list_providers() -> JSONResponse:
     ``program``). The catch-all ``generic`` provider is omitted — it's the
     fallback for an arbitrary typed-in program, not a choice.
     """
+    from backend.providers import auth_profiles as _ap
+
     out = []
     for p in providers.all_providers():
         if p.name == "generic":
@@ -15267,9 +15269,29 @@ def list_providers() -> JSONResponse:
                 # a given queue's CLI tops out instead of offering six rungs that
                 # silently collapse into three (see providers/effort.py).
                 "effort": _provider_effort.capability(p),
+                # The phone's Model picker: the families this CLI can be
+                # started on (``opus``), best first, sent as ``profile_model``.
+                # ``[]`` = no picker — the CLI has none, or a session with no
+                # account pick runs as a key/OpenRouter account that names its
+                # own models. Unpicked, the CLI runs on its own default.
+                "models": (
+                    []
+                    if _ap.default_account_names_model(p.name)
+                    else list(p.model_choices())
+                ),
             }
         )
-    return JSONResponse({"providers": out, "default": ENGINE.default_program()})
+    default = ENGINE.default_program()
+    try:
+        # The provider NAME behind the default (which may be an alias, a path
+        # or a full command): the row whose ``models`` a create that sends no
+        # ``program`` — the phone's — would launch with.
+        default_name = providers.resolve(default).name if default else ""
+    except Exception:  # noqa: BLE001
+        default_name = ""
+    return JSONResponse(
+        {"providers": out, "default": default, "default_name": default_name}
+    )
 
 
 @app.get("/api/window-refresh")

@@ -445,6 +445,12 @@ def _provider_view(p) -> dict:
         view["plan_supported"] = bool(p.plan_supported())
     except Exception:  # noqa: BLE001 — a broken provider just has no plans
         view["plan_supported"] = False
+    # The New dialog's Model picker for this agent ([] = none): see
+    # BaseProvider.model_choices.
+    try:
+        view["models"] = list(p.model_choices())
+    except Exception:  # noqa: BLE001
+        view["models"] = []
     return view
 
 

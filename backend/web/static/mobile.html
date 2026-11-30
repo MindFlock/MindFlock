@@ -444,6 +444,15 @@
                 after the session is closed.</span>
             </span>
           </label>
+          <!-- The model this session starts on. Hidden unless the agent that
+               will launch (the target device's default, per its own
+               GET /api/providers) has models to pick. "Default" sends NO
+               profile_model key, so the agent uses whatever it normally uses;
+               it is reset to Default every time the sheet opens. -->
+          <div id="new-model-row" class="hidden">
+            <label class="new-label" for="new-model">Model</label>
+            <select id="new-model" aria-label="Model this session starts on"></select>
+          </div>
           <label class="new-label" for="new-prompt">First prompt</label>
           <textarea id="new-prompt" rows="3"
                     autocomplete="off" autocapitalize="sentences" spellcheck="true"
@@ -466,6 +475,30 @@
           <div id="new-folder-list"></div>
           <div class="sheet-actions">
             <button type="button" id="new-folders-back">Back</button>
+          </div>
+        </div>
+
+        <!-- A new folder, from the folder list's "New folder…" row. A NAME
+             (one path segment, checked here and again by the server) and a
+             parent PICKED from folders the target device itself reported —
+             its $HOME and the parents of its suggested folders — never a typed
+             path: _prepare_plain_repo realpaths whatever it is handed against
+             the SERVER's cwd and then makedirs it. Nothing is created here:
+             Continue leads to the review, where the confirm tick names the
+             folder and Start makes it (with a git repo inside). -->
+        <div id="new-mkdir" class="hidden">
+          <div class="sheet-title">New folder</div>
+          <label class="new-label" for="new-mkdir-name">Name</label>
+          <input id="new-mkdir-name" type="text" maxlength="100"
+                 autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                 placeholder="e.g. my-new-project"
+                 aria-label="New folder name" />
+          <label class="new-label" for="new-mkdir-parent">Inside</label>
+          <select id="new-mkdir-parent" aria-label="Folder the new folder goes in"></select>
+          <div id="new-mkdir-path" class="new-muted"></div>
+          <div class="sheet-actions">
+            <button type="button" id="new-mkdir-back">Back</button>
+            <button type="button" id="new-mkdir-go">Continue</button>
           </div>
         </div>
 

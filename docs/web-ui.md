@@ -3790,6 +3790,18 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   display name) with **Sign in…**, which opens the sign-in window over the
   dialog, so the draft stays, and re-reads the agent's state when it closes —
   under the field and on page 1. A note, not a block.
+- **Model** — under Agent, for an agent that has models to pick (its `models`
+  in `GET /api/providers/manage`: Fable, Opus, Sonnet, Haiku for Claude; none
+  for the rest today, so no select). It starts on **Default (agent's own)** —
+  or *Default (<model>)* when the session's account pins one — which sends no
+  `profile_model`, so the agent uses whatever it normally uses. A pick is sent
+  as `profile_model` (it reaches Claude as `ANTHROPIC_MODEL`, with or without
+  an account). Changing the agent, the account or the device puts it back on
+  Default, and it is never remembered into the next opening, a template or
+  the folder's last-used choice. A plan from **Let the agent pick the folder…**
+  lands on this same form, so both ways in have it. With an API-key or
+  OpenRouter account (picked, or the app default) the account names its own
+  models: its own **Model** field replaces this one, never two side by side.
 - **Task** — what the agent starts on (blank starts it idle), always on the
   form — two rows to start, growing with its text up to 220 px, then
   scrolling — with **Insert saved text…** (built-ins first, then yours; it
@@ -7476,7 +7488,8 @@ labels above the inputs.
 
   Two surfaces elsewhere depend on this screen, and both stay invisible until a
   profile exists: the **New session** dialog grows an **Account** select (plus a
-  **Model** select for key/gateway accounts) and steers the Agent picker to a
+  **Model** select for key/gateway accounts, in place of the agent's own Model
+  select) and steers the Agent picker to a
   CLI the chosen account can actually route; and each pane header grows an
   **`@account` chip** that hot-swaps a *live* session
   (`POST /api/instances/{title}/profile`) — the agent restarts under the new
@@ -9152,17 +9165,30 @@ phone. Two screens, one input each:
    and takes ~10-25s.
 2. **Review** — an editable **Name**, the **Folder**, one line saying the mode
    ("work happens in the folder directly" / "in a new worktree" / "a new
-   folder"), the server's own note, and the typed sentence as the session's
-   editable **first prompt**. **Start session** posts it to the unchanged
-   `POST /api/instances`.
+   folder"), the server's own note, a **Model** select, and the typed sentence
+   as the session's editable **first prompt**. **Start session** posts it to the
+   unchanged `POST /api/instances`.
 
 Almost none of the desktop dialog comes to the phone — no templates, no folder
 combobox, no Browse tree, no provisioning, no workspace strategy, no launch
-flags, no account picker, no model pin. Every one of those has a working
-default, and the way to inherit a default is to *send no key at all*, so the
-create posts exactly five keys (`title`, `repo_path`, `prompt`, `in_place`,
-`init_repo`) and the session that comes up is the one the desktop would have
-made with nobody touching Advanced.
+flags, no account picker. Every one of those has a working default, and the way
+to inherit a default is to *send no key at all*, so the create posts five keys
+(`title`, `repo_path`, `prompt`, `in_place`, `init_repo`) and the session that
+comes up is the one the desktop would have made with nobody touching Advanced.
+Three more ride along only when they mean something: `create_folder` for a
+folder that is not there yet (past the confirm tick below), `profile_model` for
+a model actually picked, and `start_anyway` after the low-memory confirm.
+
+**Model.** The phone's create sends no `program`, so the session runs the target
+device's default agent. The review screen asks that device's
+`GET /api/providers` which agent that is (`default_name`) and what it can start
+on (its `models`: Fable, Opus, Sonnet, Haiku for Claude), and shows a **Model**
+select when there is anything to pick. It starts on **Default (agent's own)**,
+which sends no `profile_model` at all, so the agent uses whatever it normally
+uses; the pick resets every time the sheet opens, and a pick is only sent if
+the agent on the chosen device offers it. An agent with no models, an older
+server, or a default account that is an API-key / OpenRouter one (it names its
+own models) leaves the select hidden.
 
 **Which device.** When another MindFlock device on the tailnet is connected
 (paired, remote control on, answering — the same `connected` rows of
@@ -9178,16 +9204,31 @@ selected under its namespaced `<device>::<title>` once it lands. The pick is
 kept across openings of the sheet, and falls back to this device if the picked
 one stops being connected.
 
-**Confirming a new folder.** When the plan proposes a folder that does not exist
-yet (`folder_exists: false`, which happens only for the plan route's
-`new:<name>` answer), the review screen shows a checkbox naming that folder,
+**New folder.** The folder list (below) starts with a **+ New folder…** row. It
+asks for a **name** — one path segment: not blank, no `/` or `\`, not `.` or
+`..`, no leading `-` or spaces, at most 100 characters — and where it goes,
+**picked** from what the target device itself reported: its `$HOME` and the
+folder each suggested row sits in. Never a typed path, so the folder is always
+`<picked parent>/<name>`, absolute. **Continue** asks that device
+(`GET /api/repos/check`) whether the folder is already there — if it is, it
+says so and you pick it from the list instead — and otherwise shows the review
+for a folder that is **not there yet**, in place, with a git repo made inside
+(`init_repo`, the same shape as the plan route's `new:<name>`). Nothing is
+created until Start, past the confirm tick.
+
+**Confirming a new folder.** When the folder does not exist yet
+(`folder_exists: false`: the plan route's `new:<name>` answer, or **New
+folder…**), the review screen shows a checkbox naming that folder,
 defaulted **off**, and **Start session refuses while it is unticked** — with a
 sentence saying which folder it would create, not a greyed-out button. Creating
 a directory is the one thing a plan proposes that outlives the session and that
 closing it never takes back: a worktree goes when the session does, but nobody
 comes back for the folder. This is *not* the same question as the desktop's
 "Create a git repo in this folder" (`init_repo`, a `git init`) — both can be
-true at once, and the tick's own copy says so.
+true at once, and the tick's own copy says so. Once ticked, the create carries
+`create_folder: true`; without it the server refuses a missing folder
+(`400 no_folder`), which is how a plan's new folder used to fail on the phone
+with "No folder at …".
 
 **No model? Not a dead end.** `POST /api/session-plan` answers **502** with one
 human sentence when the CLI is missing, times out, or answers unreadably. The
@@ -9202,8 +9243,9 @@ folder field on this page, on purpose: `_prepare_plain_repo` realpaths whatever
 it is handed against the *server's* cwd and then `makedirs` it, which is how
 typing `api` once created a `MindFlock/api` directory. Every folder here is
 either a plan's `repo_path` (the model answers with the **number** of a row in a
-menu the server built by walking the filesystem — it never writes a path) or a
-row of `/api/repos/suggest`, and Start refuses anything that isn't absolute
+menu the server built by walking the filesystem — it never writes a path), a
+row of `/api/repos/suggest`, or **New folder…**'s picked parent plus a
+validated one-segment name, and Start refuses anything that isn't absolute
 anyway. The create answers **202**, so the new session is selected from the next
 poll tick, when its row actually appears in the list.
 

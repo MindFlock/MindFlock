@@ -48033,6 +48033,19 @@ function followOldServerRun() {
 //#region src/whatsNew/releases.ts
 var RELEASES = [
 	{
+		version: "0.14.38",
+		date: "2026-11-30",
+		big: false,
+		headline: "Pick the model, and make a folder from your phone.",
+		features: [{
+			title: "Choose a model when you start a session",
+			body: "New session has a Model choice (Fable, Opus, Sonnet or Haiku for Claude), on the desktop and on your phone. Leave it on Default and the agent uses whatever it normally does."
+		}, {
+			title: "New folder on your phone",
+			body: "Starting a session on your phone, the folder list now has New folder…: type a name, pick where it goes, and the session starts in it with a fresh git repo."
+		}]
+	},
+	{
 		version: "0.14.37",
 		date: "2026-11-27",
 		big: true,
@@ -114119,6 +114132,18 @@ function otherSessionsLine(titles, worktree) {
 	if (!titles.length) return "";
 	return (titles.length === 1 ? "“" + titles[0] + "” is" : titles.length + " other sessions are") + " already working in this repo" + (worktree ? " — a separate worktree keeps you apart." : ".");
 }
+function effectiveProfileId(profileId, appDefault) {
+	if (profileId === "default") return "";
+	return profileId || appDefault || "";
+}
+function agentModelChoices(providers, agent, accountKind) {
+	if (accountKind && accountKind !== "account") return [];
+	return (providers.find((x) => x.name === agent)?.models || []).filter((m) => typeof m === "string" && m.trim() !== "");
+}
+function modelLabel(model) {
+	const m = String(model || "");
+	return m ? m.charAt(0).toUpperCase() + m.slice(1) : m;
+}
 function agentMissingReason(agent, installed) {
 	if (!installed || !agent) return "";
 	if (installed[agent] !== false) return "";
@@ -114299,7 +114324,7 @@ function AgentFields({ scope = "new", defaultLabel, program, providers, installe
 		})]
 	})] });
 }
-function ModelRow({ selectedProfile, profileId, profileModel, setProfileModel, profileModels, program, canonAgent }) {
+function ModelRow({ selectedProfile, profileId, profileModel, setProfileModel, profileModels, program, canonAgent, agentModels = [], accountPin = "" }) {
 	const routeWarning = (() => {
 		if (!selectedProfile) return "";
 		const supported = selectedProfile.supported_agents || [];
@@ -114307,8 +114332,39 @@ function ModelRow({ selectedProfile, profileId, profileModel, setProfileModel, p
 		if (supported.includes(canonAgent(program))) return "";
 		return `“${selectedProfile.label || selectedProfile.id}” has no route for ${program || "this agent"} — the session would run on the CLI's own login. It works with: ${supported.join(", ")}.`;
 	})();
+	const keyAccount = !!selectedProfile && selectedProfile.kind !== "account";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		selectedProfile && selectedProfile.kind !== "account" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		!keyAccount && agentModels.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "nf-quick",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "nf-agent",
+				style: { flex: 1 },
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "nf-agent-head",
+					children: "Model"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					id: "new-model",
+					title: "The model this session starts on. Default sends nothing: the agent uses whatever it normally uses.",
+					value: profileModel,
+					onChange: (e) => setProfileModel(e.target.value),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+							value: "",
+							children: accountPin ? `Default (${accountPin})` : "Default (agent's own)"
+						}),
+						profileModel && !agentModels.includes(profileModel) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+							value: profileModel,
+							children: [profileModel, " (custom)"]
+						}),
+						agentModels.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+							value: m,
+							children: modelLabel(m)
+						}, m))
+					]
+				})]
+			})
+		}),
+		keyAccount && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "nf-quick",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 				className: "nf-agent",
@@ -118864,7 +118920,7 @@ function newSessionSubmit(ctx) {
 		if (planFirst && planOk) body.plan_first = true;
 		body.launch_args = tokenize(launchArgs);
 		if (profileId) body.profile_id = profileId;
-		if (profileId && profileModel.trim()) body.profile_model = profileModel.trim();
+		if (profileModel.trim()) body.profile_model = profileModel.trim();
 		if (p.provisioned) {
 			body.provisioned = true;
 			body.workspace_strategy = strategy;
@@ -120086,6 +120142,7 @@ function NewSessionDialog() {
 		const v = (value || "").trim();
 		setProgram(v);
 		setLaunchArgs((launchDefaults.current[v.toLowerCase()] || "").trim());
+		setProfileModel("");
 	}, []);
 	const canonAgent = (0, import_react.useCallback)((raw) => {
 		const tok = (raw.trim().split(/\s+/)[0] || "").toLowerCase();
@@ -120257,6 +120314,8 @@ function NewSessionDialog() {
 	const others = device ? [] : sessionsInRepo(liveRows || [], [folderPath, folderCheck?.asked === folderPath ? folderCheck.resolved || "" : ""]);
 	const baseLabel = baseBranch || branches?.current || "";
 	const agentMissing = device ? "" : agentMissingReason(canonAgent(program), installed);
+	const effectiveProfile = device ? void 0 : (authProfiles?.profiles || []).find((p) => p.id === effectiveProfileId(profileId, authProfiles?.default_profile));
+	const agentModels = agentModelChoices(providers, canonAgent(program), effectiveProfile?.kind || "");
 	const agentSignedOut = !device && !agentMissing && !!signedOut[canonAgent(program)];
 	const moreBits = [];
 	if (title.trim()) moreBits.push("named " + title.trim());
@@ -120732,15 +120791,6 @@ function NewSessionDialog() {
 						}),
 						agentMissing && missingNote,
 						agentSignedOut && signedOutNote,
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModelRow, {
-							selectedProfile,
-							profileId,
-							profileModel,
-							setProfileModel,
-							profileModels,
-							program,
-							canonAgent
-						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderAids, {
 							searchHits,
 							selIndex,
@@ -120758,6 +120808,17 @@ function NewSessionDialog() {
 							folderDo,
 							browserOpen,
 							device
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModelRow, {
+							agentModels,
+							accountPin: !device && effectiveProfile?.model || "",
+							selectedProfile,
+							profileId,
+							profileModel,
+							setProfileModel,
+							profileModels,
+							program,
+							canonAgent
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskField, {
 							prompt,

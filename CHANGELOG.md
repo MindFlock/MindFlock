@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Pick a model when you start a session.** The New dialog's form and the phone's review screen have a **Model** choice for the agent that will run: Fable, Opus, Sonnet or Haiku for Claude. It starts on **Default**, which sends nothing, so the agent uses whatever it normally uses; a pick never carries over to the next session or to another agent. The choices come from each agent's own list (`models` in `GET /api/providers` and `/api/providers/manage`), so an agent with none shows no picker. With an OpenRouter or API-key account picked, that account's own Model field is the only one shown.
+- **New folder on the phone.** The phone's folder list has a **New folder…** row: type a name and pick where it goes, from your home folder and the folders around the suggested ones (on the device the session will run on). The review then asks you to tick **Create the folder …** as for any new folder, and Start makes it with a git repo inside.
+
+### Fixed
+
+- **A new folder the agent proposed could not be started from the phone.** When "Let the agent pick the folder…" suggested a folder that doesn't exist yet, ticking **Create the folder** and pressing Start failed with "No folder at …": the phone never told the server to create it. It does now, and only once that box is ticked.
+
 ## [0.14.37] - 2026-11-27
 
 ### Added

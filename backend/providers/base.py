@@ -879,6 +879,23 @@ class BaseProvider:
         has no per-model limits MindFlock can step around."""
         return ()
 
+    def model_choices(self) -> Sequence[str]:
+        """The models a person can pick when starting a session on this CLI
+        (the New dialog's and the phone's Model picker), best first. Each is
+        sent as the session's ``profile_model``. ``()`` = no picker, the CLI
+        runs on its own default.
+
+        :meth:`model_ladder`, but only for a CLI a bare model can actually
+        reach (``auth_profiles.model_route``): offering a pick the launch
+        would quietly drop is worse than offering none."""
+        from .auth_profiles import model_route
+
+        try:
+            ladder = tuple(str(m) for m in self.model_ladder() if str(m).strip())
+        except Exception:  # noqa: BLE001 — a broken provider just has no picker
+            return ()
+        return ladder if ladder and model_route(self.name) else ()
+
     def model_switch_command(self, model: str) -> Optional[str]:
         """What to type to switch the running CLI to ``model`` (Claude Code:
         ``/model opus``), or None when it can't be switched in place."""
