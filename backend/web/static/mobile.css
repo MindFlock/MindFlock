@@ -503,7 +503,7 @@ html, body {
   color: var(--muted);
   margin: 12px 0 4px;
 }
-#new-text, #new-title, #new-prompt {
+#new-text, #new-title, #new-prompt, #new-mkdir-name {
   width: 100%;
   resize: none;
   background: var(--bg);
@@ -516,14 +516,14 @@ html, body {
   font-family: inherit;
   line-height: 1.35;
 }
-#new-text:focus, #new-title:focus, #new-prompt:focus {
+#new-text:focus, #new-title:focus, #new-prompt:focus, #new-mkdir-name:focus {
   outline: none;
   border-color: var(--accent);
 }
 /* The "Run on" device picker in step 1. A native select (the phone's own
    wheel/list does the picking), dressed like the text fields around it and at
    the same 16px iOS zoom floor. */
-#new-device {
+#new-device, #new-model, #new-mkdir-parent {
   width: 100%;
   background: var(--bg);
   color: var(--text);
@@ -533,7 +533,7 @@ html, body {
   font-size: 16px;
   font-family: inherit;
 }
-#new-device:focus { outline: none; border-color: var(--accent); }
+#new-device:focus, #new-model:focus, #new-mkdir-parent:focus { outline: none; border-color: var(--accent); }
 #new-device[disabled] { opacity: 0.6; }
 /* A row that is a button: the folder line in step 2, and every row of the
    folder list. Left-aligned because what matters is the start of the name, not
@@ -553,6 +553,9 @@ html, body {
   font-family: inherit;
 }
 .new-row:active { background: var(--border); }
+/* The folder list's "New folder…" row: a dashed outline, so it reads as the
+   way to make something rather than one more folder that is already there. */
+.new-mkdir-row { border-style: dashed; color: var(--accent); }
 #new-folder-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .new-row-hint { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
 /* Folder-list rows stack name over path: a phone has no room for both on one
@@ -614,12 +617,12 @@ html, body {
   font-size: 13px;
   line-height: 1.4;
 }
-#new-go, #new-start {
+#new-go, #new-start, #new-mkdir-go {
   background: var(--accent);
   color: var(--accent-ink);
   border-color: var(--accent);
 }
-#new-go:active, #new-start:active { background: rgba(var(--accent-rgb), 0.75); }
+#new-go:active, #new-start:active, #new-mkdir-go:active { background: rgba(var(--accent-rgb), 0.75); }
 #new-go[disabled], #new-start[disabled] { opacity: 0.6; }
 
 /* --- terminal fills all remaining space --- */

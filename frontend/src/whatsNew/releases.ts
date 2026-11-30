@@ -37,6 +37,24 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.14.38",
+    date: "2026-11-30",
+    big: false,
+    headline: "Pick the model, and make a folder from your phone.",
+    features: [
+      {
+        title: "Choose a model when you start a session",
+        body:
+          "New session has a Model choice (Fable, Opus, Sonnet or Haiku for Claude), on the desktop and on your phone. Leave it on Default and the agent uses whatever it normally does.",
+      },
+      {
+        title: "New folder on your phone",
+        body:
+          "Starting a session on your phone, the folder list now has New folder…: type a name, pick where it goes, and the session starts in it with a fresh git repo.",
+      },
+    ],
+  },
+  {
     version: "0.14.37",
     date: "2026-11-27",
     big: true,

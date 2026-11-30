@@ -197,7 +197,10 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     // Absent = inherit the app-wide default account (same tri-state as
     // launch_args), so only an explicit pick rides along.
     if (profileId) body.profile_id = profileId;
-    if (profileId && profileModel.trim()) body.profile_model = profileModel.trim();
+    // The Model pick, with or without an account (the agent's own Fable /
+    // Opus…, or a key account's model). "" = Default: NO key at all, so the
+    // CLI runs on whatever it normally uses.
+    if (profileModel.trim()) body.profile_model = profileModel.trim();
     if (p.provisioned) {
       body.provisioned = true;
       body.workspace_strategy = strategy;

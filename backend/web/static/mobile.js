@@ -2879,12 +2879,14 @@
   //
   // Two questions, one input each. Step 1 is a sentence; POST /api/session-plan
   // reads it and answers with the same form fields the desktop New Session
-  // dialog owns. Step 2 is the review, where the only editable things are the
-  // name and the first prompt. That is the whole feature, and the omissions are
-  // the design: templates, the folder combobox, Browse, provisioning, workspace
-  // strategy, launch flags, the account picker and the model pin all stay on the
-  // desktop, because every one of them has a working default and the way to
-  // inherit a default is to send no key at all.
+  // dialog owns. Step 2 is the review, where the editable things are the
+  // name, the first prompt and the model. That is the whole feature, and the
+  // omissions are the design: templates, the folder combobox, Browse,
+  // provisioning, workspace strategy, launch flags and the account picker all
+  // stay on the desktop, because every one of them has a working default and
+  // the way to inherit a default is to send no key at all. The model is the
+  // same bargain: "Default" sends no `profile_model`, and the agent runs on
+  // whatever it normally uses; only a model actually picked rides along.
   //
   // NO FOLDER NAME EVER REACHES POST /api/instances. Every folder on this page
   // is either a plan's `repo_path` (which the server resolved itself — the model
@@ -2895,6 +2897,15 @@
   // is how typing "api" into the desktop dialog once created a MindFlock/api
   // directory, and the only guard against that lives in the desktop's
   // TypeScript (isNameQuery). A page with no text field cannot reach it at all.
+  //
+  // The one text box near a folder is "New folder…"'s NAME, and it cannot
+  // reach that trap either: it takes a single path segment (validated by
+  // folderNameError — no "/", no "\\", not "." or "..", no leading "-"), and the
+  // folder it lives in is PICKED from folders the target device itself reported
+  // ($HOME and the parents of its suggested rows, all absolute). The path sent
+  // is parent + "/" + name, so it is absolute by construction and
+  // startBlockReason's check still holds. It reaches create as folder_exists:
+  // false, so the confirm gate names it before anything is made.
   var PLAN_MAX_CHARS = 2000;   // session_plan.MAX_SENTENCE; the box caps it too
   // 8s, the same moment the desktop's Describe button relabels itself. The plan
   // is a real model turn (~10-25s), which is long enough that a button which
@@ -2936,6 +2947,13 @@
   var newFolderLabel = document.getElementById("new-folder-label");
   var newConfirmWhere = document.getElementById("new-confirm-where");
   var newSkipBtn = document.getElementById("new-skip");
+  var newModelRow = document.getElementById("new-model-row");
+  var newModelEl = document.getElementById("new-model");
+  var newMkdir = document.getElementById("new-mkdir");
+  var newMkdirName = document.getElementById("new-mkdir-name");
+  var newMkdirParent = document.getElementById("new-mkdir-parent");
+  var newMkdirPath = document.getElementById("new-mkdir-path");
+  var newMkdirGo = document.getElementById("new-mkdir-go");
 
   var newPlan = null;          // the answer being reviewed (model's or hand-picked)
   var planSeq = 0;             // cancels an in-flight plan; see closeNewSheet
@@ -2949,6 +2967,16 @@
   var startSeq = 0;
   var foldersBack = 1;         // screen the folder list was entered FROM
   var suggestHome = "";        // $HOME as /api/repos/suggest reported it
+  // Where "New folder…" may put a folder: $HOME and the parents of the
+  // suggested rows, exactly as the TARGET device's /api/repos/suggest reported
+  // them (absolute, and known to exist there). Rebuilt with every folder list.
+  var mkdirParents = [];
+  // The models the agent that will launch can start on, per device ("" = this
+  // one), from that device's GET /api/providers: [] = no picker. modelsSeq
+  // drops an answer for a device the review has since moved off.
+  var modelsFor = {};
+  var modelsSeq = 0;
+  var modelPick = "";          // the Model select's pick this opening, "" = Default
   var pendingNew = "";         // title we are waiting to see in the session list
   var pendingNewUntil = 0;
   // WHERE the session runs. "" is this device; anything else is the MagicDNS
@@ -2977,6 +3005,7 @@
     newStep1.classList.toggle("hidden", which !== 1);
     newStep2.classList.toggle("hidden", which !== 2);
     newFolders.classList.toggle("hidden", which !== 3);
+    newMkdir.classList.toggle("hidden", which !== 4);
   }
 
   // The path that reaches `path` on `device` ("" = here, unchanged). Mirrors
@@ -3059,6 +3088,13 @@
     // almost certainly not the folder this sentence is about.
     newPlan = null;
     newTextEl.value = "";
+    // Re-asked every opening: the default agent may have changed on the
+    // desktop since, and a stale list would offer the wrong agent's models.
+    modelsFor = {};
+    modelsSeq += 1;
+    // And the pick goes back to Default: a model is chosen per session, never
+    // remembered into the next one where nobody chose it.
+    modelPick = "";
     setPlanBusy(false, NEW_GO_LABEL);
     // The Start button too. Nothing the create's answer does resets it when
     // that answer is stale, so a sheet dismissed mid-create used to reopen with
@@ -3164,6 +3200,74 @@
     newPlan.prompt = newPromptEl.value;
   }
 
+  // A family name capitalised for the row only; the value sent is the
+  // server's own spelling.
+  function modelLabel(m) {
+    var t = String(m || "");
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  }
+
+  // The model to send for plan `p`: the pick, but only one the agent on p's
+  // device actually offers — "" (send nothing) otherwise, so a pick made for
+  // one device never pins a model on another.
+  function planModel(p) {
+    var list = (p && modelsFor[p.device || ""]) || [];
+    return modelPick && list.indexOf(modelPick) >= 0 ? modelPick : "";
+  }
+
+  // The Model select for the plan on screen. "" (Default) first and selected
+  // unless a model was picked in this opening; hidden when the agent that
+  // will launch has nothing to pick.
+  function renderModels(p) {
+    var list = modelsFor[p.device || ""] || [];
+    newModelEl.innerHTML = "";
+    var def = document.createElement("option");
+    def.value = "";
+    def.textContent = "Default (agent's own)";
+    newModelEl.appendChild(def);
+    for (var i = 0; i < list.length; i++) {
+      var o = document.createElement("option");
+      o.value = list[i];
+      // textContent: the names come off the network.
+      o.textContent = modelLabel(list[i]);
+      newModelEl.appendChild(o);
+    }
+    newModelEl.value = planModel(p);
+    newModelRow.classList.toggle("hidden", !list.length);
+  }
+
+  // The models the TARGET device's default agent can start on. The phone's
+  // create sends no `program`, so the session launches that device's default
+  // agent; GET /api/providers names it (`default_name`) and lists each
+  // agent's `models`, already empty when the device's default account names
+  // its own. Fetched once per device per opening; failure (or a server older
+  // than the field) just leaves the picker hidden — Default is what the phone
+  // always did.
+  function loadModels(p) {
+    var dev = p.device || "";
+    renderModels(p);
+    if (modelsFor[dev]) return;
+    var seq = ++modelsSeq;
+    fetch(devicePath(dev, "/api/providers"))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var name = (j && j.default_name) || "";
+        var all = (j && j.providers) || [];
+        var list = [];
+        for (var i = 0; i < all.length; i++) {
+          if (all[i] && all[i].name === name && all[i].models && all[i].models.length) {
+            for (var k = 0; k < all[i].models.length; k++) {
+              if (typeof all[i].models[k] === "string" && all[i].models[k]) list.push(all[i].models[k]);
+            }
+          }
+        }
+        if (seq !== modelsSeq) return;
+        modelsFor[dev] = list;
+        if (newPlan && (newPlan.device || "") === dev) renderModels(newPlan);
+      })
+      .catch(function () { /* no picker: Default, as before */ });
+  }
+
   function showPlan(p) {
     newPlan = p;
     newFolderLabel.textContent = p.device ? "Folder on " + deviceLabel(p.device) : "Folder";
@@ -3172,6 +3276,7 @@
     newPromptEl.value = p.prompt || "";
     newFolderNameEl.textContent = p.folder_display || p.repo_path || "";
     newModeEl.textContent = modeLine(p);
+    loadModels(p);
     newNoteEl.textContent = planNote(p.note);
     newNoteEl.classList.toggle("hidden", !newNoteEl.textContent);
     // THE CONFIRM GATE, re-armed. Unticked for every plan that lands, including
@@ -3322,19 +3427,155 @@
       .then(function (j) {
         suggestHome = (j && j.home) || "";
         var rows = (j && j.suggestions) || [];
+        mkdirParents = mkdirParentsFrom(suggestHome, rows);
         newListEl.innerHTML = "";
         if (!rows.length) {
           newListEl.appendChild(folderNote(
             "No folders found on " + (newTarget ? deviceLabel(newTarget) : "this machine") +
-            " — make one on the desktop first."));
-          return;
+            (mkdirParents.length ? " — make a new one:" : ".")));
         }
+        // First, so it is never scrolled out of reach under a dozen repos.
+        if (mkdirParents.length) newListEl.appendChild(mkdirRow());
         for (var i = 0; i < rows.length; i++)
           newListEl.appendChild(folderRow(rows[i]));
       })
       .catch(function () {
         newListEl.innerHTML = "";
         newListEl.appendChild(folderNote("couldn't read the folder list"));
+      });
+  }
+
+  // Where a new folder may go: the device's $HOME, then the folder each
+  // suggested row sits in, each once. ONLY absolute paths the device reported
+  // — a row's parent is cut from its own path, never typed — so whatever is
+  // picked here exists on that device and parent + "/" + name is absolute.
+  function mkdirParentsFrom(home, rows) {
+    var out = [];
+    function add(dir) {
+      var d = String(dir || "");
+      while (d.length > 1 && d.charAt(d.length - 1) === "/") d = d.slice(0, -1);
+      if (!d || d.charAt(0) !== "/" || out.indexOf(d) >= 0) return;
+      out.push(d);
+    }
+    add(home);
+    for (var i = 0; i < rows.length; i++) {
+      var path = String((rows[i] && rows[i].path) || "");
+      var cut = path.lastIndexOf("/");
+      if (cut > 0) add(path.slice(0, cut));
+      else if (cut === 0 && path.length > 1) add("/");
+    }
+    return out;
+  }
+
+  function mkdirRow() {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "new-row new-mkdir-row";
+    b.textContent = "+ New folder…";
+    b.addEventListener("click", openMkdir);
+    return b;
+  }
+
+  // Why `name` can't be a new folder's name, or "" when it can. ONE path
+  // segment and nothing that resolves anywhere but directly under the parent:
+  // the server's own mkdir route refuses the same separators, and a leading "-"
+  // reads as a flag to the git and shell commands that will run in it.
+  function folderNameError(name) {
+    var n = String(name || "");
+    if (!n.trim()) return "Type a name for the folder.";
+    if (n !== n.trim()) return "The name can't start or end with a space.";
+    if (n === "." || n === "..") return "That name isn't a folder.";
+    if (n.indexOf("/") >= 0 || n.indexOf("\\") >= 0)
+      return "Just the folder's name — no / or \\ in it. Pick where it goes below.";
+    if (n.charAt(0) === "-") return "The name can't start with -.";
+    if (/[\u0000-\u001f\u007f]/.test(n)) return "The name has a character a folder can't have.";
+    if (n.length > 100) return "That name is too long (100 characters at most).";
+    return "";
+  }
+
+  function mkdirJoin(parent, name) {
+    return (parent === "/" ? "" : parent) + "/" + name;
+  }
+
+  function mkdirPreview() {
+    var n = newMkdirName.value.trim();
+    var parent = newMkdirParent.value || "";
+    newMkdirPath.textContent = parent
+      ? "Will be " + homeRel(mkdirJoin(parent, n || "…")) +
+        " on " + (newTarget ? deviceLabel(newTarget) : "this machine") +
+        ", with a git repo inside. Nothing is made until you press Start."
+      : "";
+  }
+
+  function openMkdir() {
+    newStep(4);
+    newMkdirParent.innerHTML = "";
+    for (var i = 0; i < mkdirParents.length; i++) {
+      var o = document.createElement("option");
+      o.value = mkdirParents[i];
+      // textContent: directory names off the device's own disk.
+      o.textContent = homeRel(mkdirParents[i]);
+      newMkdirParent.appendChild(o);
+    }
+    newMkdirName.value = "";
+    newMkdirGo.disabled = false;
+    mkdirPreview();
+    newMkdirName.focus();
+  }
+
+  // Continue: name checked, then the device asked whether that folder is
+  // already there (GET /api/repos/check — the desktop's own keystroke probe,
+  // forwarded to the target). Only a folder that is NOT there goes on, as a
+  // plan with folder_exists: false, so the review's confirm tick names it
+  // and Start makes it. Nothing is created on this screen.
+  var mkdirSeq = 0;
+  function mkdirContinue() {
+    var name = newMkdirName.value;
+    var bad = folderNameError(name);
+    if (bad) { newError(bad); newMkdirName.focus(); return; }
+    var parent = newMkdirParent.value || "";
+    if (!parent || parent.charAt(0) !== "/" || mkdirParents.indexOf(parent) < 0) {
+      newError("Pick where the folder goes.");
+      return;
+    }
+    var path = mkdirJoin(parent, name);
+    var dev = newTarget;
+    var seq = ++mkdirSeq;
+    newError("");
+    newMkdirGo.disabled = true;
+    fetch(devicePath(dev, "/api/repos/check?path=" + encodeURIComponent(path)))
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) throw new Error((j && j.error) || "couldn't check that folder (" + r.status + ")");
+          return j;
+        });
+      })
+      .then(function (j) {
+        if (seq !== mkdirSeq || newMkdir.classList.contains("hidden")) return;
+        newMkdirGo.disabled = false;
+        if (j.exists !== false) {
+          newError(homeRel(path) + " is already there — pick it from the list, or choose another name.");
+          return;
+        }
+        showPlan({
+          device: dev,
+          title: (newPlan && newPlan.title) || name,
+          repo_path: path,
+          prompt: (newPlan && newPlan.prompt) || newTextEl.value.trim(),
+          // A brand-new project: the server's own `new:` plan shape —
+          // in place, with a git repo made inside (init + first commit), so
+          // the session has git features from its first turn.
+          in_place: true,
+          init_repo: true,
+          folder_exists: false,
+          folder_display: homeRel(path),
+          note: "",
+        });
+      })
+      .catch(function (err) {
+        if (seq !== mkdirSeq) return;
+        newMkdirGo.disabled = false;
+        newError(errText(err, "couldn't check that folder") + " — try again.");
       });
   }
 
@@ -3395,6 +3636,7 @@
     var blocked = startBlockReason(newPlan);
     if (blocked) { newError(blocked); return; }
     var p = newPlan;
+    var model = planModel(p);
     var seq = ++startSeq;
     startBusy = true;
     newStartBtn.disabled = true;
@@ -3403,19 +3645,28 @@
     fetch(devicePath(p.device, "/api/instances"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      // FIVE KEYS, and no more. `program`, `launch_args`, `profile_id`,
-      // `profile_model`, `provisioned` and `workspace_strategy` are absent on
-      // purpose: an absent key inherits whatever the user configured on the
-      // desktop, which is the entire reason the phone never has to ask about
-      // any of them.
-      // (…plus start_anyway, only when the memory confirm said so.)
+      // FIVE KEYS, and three that ride along only when they mean something.
+      // `program`, `launch_args`, `profile_id`, `provisioned` and
+      // `workspace_strategy` are absent on purpose: an absent key inherits
+      // whatever the user configured on the desktop, which is the entire
+      // reason the phone never has to ask about any of them.
+      //  - create_folder, only for a folder that is not there yet, which
+      //    startBlockReason has just made the user tick for by name. Without
+      //    it the server refuses a missing folder ("No folder at …") — a typo
+      //    must never become a directory — so a plan's new folder, or "New
+      //    folder…", could never start from here.
+      //  - profile_model, only for a model actually picked. Default sends no key,
+      //    and the agent runs on whatever it normally uses.
+      //  - start_anyway, only when the memory confirm said so.
       body: JSON.stringify(Object.assign({
         title: p.title,
         repo_path: p.repo_path,
         prompt: p.prompt,
         in_place: !!p.in_place,
         init_repo: !!p.init_repo,
-      }, startAnyway === true ? { start_anyway: true } : {})),
+      }, p.folder_exists ? {} : { create_folder: true },
+        model ? { profile_model: model } : {},
+        startAnyway === true ? { start_anyway: true } : {})),
     })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
@@ -3518,12 +3769,25 @@
   newDeviceEl.addEventListener("change", function () {
     devicePick = newDeviceEl.value || "";
   });
+  newModelEl.addEventListener("change", function () {
+    modelPick = newModelEl.value || "";
+  });
   newFolderBtn.addEventListener("click", function () {
     harvestPlan();
     loadFolders("Pick the folder this session should work in.", 2);
   });
   document.getElementById("new-folders-back").addEventListener("click", function () {
     newStep(foldersBack);
+  });
+  document.getElementById("new-mkdir-back").addEventListener("click", function () {
+    mkdirSeq += 1;
+    newStep(3);
+  });
+  newMkdirGo.addEventListener("click", mkdirContinue);
+  newMkdirName.addEventListener("input", function () { newError(""); mkdirPreview(); });
+  newMkdirParent.addEventListener("change", mkdirPreview);
+  newMkdirName.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") { ev.preventDefault(); mkdirContinue(); }
   });
   // Ticking the gate clears the refusal it caused — leaving "tick the box
   // first" on screen under a ticked box is the sheet arguing with itself.

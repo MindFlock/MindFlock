@@ -25,6 +25,11 @@ export interface Provider {
    * Absent on older servers, which offered Plan first for every CLI — so
    * only an explicit `false` hides it. */
   plan_supported?: boolean;
+  /** The models a session on this CLI can be started on, best first (Claude:
+   * fable, opus, sonnet, haiku) — the Model picker's rows, sent as
+   * `profile_model`. Empty or absent (another CLI, an older server) = no
+   * picker: the agent runs on its own default. */
+  models?: string[];
 }
 
 /** One folder /api/repos/suggest thinks the user might mean. */
@@ -1007,6 +1012,36 @@ export function otherSessionsLine(titles: string[], worktree: boolean): string {
     " already working in this repo" +
     (worktree ? " — a separate worktree keeps you apart." : ".")
   );
+}
+
+/** The account a create with this pick resolves to: "" inherits the app
+ * default account, "default" is explicitly the CLI's own login (none). */
+export function effectiveProfileId(profileId: string, appDefault: string | undefined): string {
+  if (profileId === "default") return "";
+  return profileId || appDefault || "";
+}
+
+/** The agent Model picker's rows for `agent` — what `/api/providers/manage`
+ * says that CLI can be started on — or [] for no picker. Also [] when the
+ * account the session runs as is a key/OpenRouter one (`accountKind` other
+ * than "" or "account"): that account names its own models (its own Model
+ * row, or its pin), and a Claude family name sent through a gateway is not a
+ * model it knows. One Model field on the form, never two. */
+export function agentModelChoices(
+  providers: Array<Pick<Provider, "name" | "models">>,
+  agent: string,
+  accountKind: string
+): string[] {
+  if (accountKind && accountKind !== "account") return [];
+  const p = providers.find((x) => x.name === agent);
+  return (p?.models || []).filter((m) => typeof m === "string" && m.trim() !== "");
+}
+
+/** "opus" → "Opus": a model family as the picker shows it. The value sent is
+ * the provider's own spelling, untouched. */
+export function modelLabel(model: string): string {
+  const m = String(model || "");
+  return m ? m.charAt(0).toUpperCase() + m.slice(1) : m;
 }
 
 /** What GET /api/providers/status says about each agent on this device:

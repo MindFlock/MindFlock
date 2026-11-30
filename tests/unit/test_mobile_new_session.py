@@ -28,6 +28,7 @@ wiring is pinned as text.
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.web import server
@@ -349,16 +350,21 @@ def test_mobile_create_sends_five_keys_and_no_more():
         "init_repo: !!p.init_repo,",
     ):
         assert key in start_fn, key
-    # The one addition: start_anyway, sent only on the memory confirm's retry.
-    assert "}, startAnyway === true ? { start_anyway: true } : {}))," in start_fn
+    # Three that ride along only when they mean something: create_folder for a
+    # folder the confirm gate named, profile_model for a model actually
+    # picked, start_anyway on the memory confirm's retry.
+    assert "}, p.folder_exists ? {} : { create_folder: true }," in start_fn
+    assert "model ? { profile_model: model } : {}," in start_fn
+    assert "startAnyway === true ? { start_anyway: true } : {}))," in start_fn
     assert start_fn.count("start_anyway:") == 1
+    assert start_fn.count("create_folder:") == 1
+    assert start_fn.count("profile_model:") == 1
     # Every one of these inherits the user's configured default when the key is
     # absent, which is exactly why the phone doesn't ask about any of them.
     for key in (
         "program",
         "launch_args",
         "profile_id",
-        "profile_model",
         "provisioned",
         "workspace_strategy",
     ):
@@ -418,7 +424,9 @@ def test_mobile_create_selects_the_new_session_when_it_lands():
 # --------------------------------------------------------------------------- #
 def test_mobile_new_sheet_inputs_clear_the_ios_zoom_floor():
     css = _css()
-    rule = css.split("#new-text, #new-title, #new-prompt {")[1].split("}")[0]
+    rule = css.split("#new-text, #new-title, #new-prompt, #new-mkdir-name {")[1].split(
+        "}"
+    )[0]
     # Below 16px iOS Safari zooms the whole page on focus.
     assert "font-size: 16px" in rule
 
@@ -619,7 +627,7 @@ def test_mobile_device_picker_is_on_the_first_screen_and_hidden_by_default():
     assert '<select id="new-device"' in step1
     assert step1.index('id="new-device"') < step1.index('id="new-go"')
     # A native select at the 16px iOS zoom floor.
-    rule = _css().split("#new-device {")[1].split("}")[0]
+    rule = _css().split("#new-device, #new-model, #new-mkdir-parent {")[1].split("}")[0]
     assert "font-size: 16px" in rule
 
 
@@ -713,3 +721,192 @@ def test_a_slow_read_offers_a_way_out():
     busy = js[js.index("function setPlanBusy(") :]
     busy = busy[: busy.index("\n  }\n")]
     assert 'if (!on) newSkipBtn.classList.add("hidden")' in busy
+
+
+# --------------------------------------------------------------------------- #
+# A folder that is not there yet: the plan's `new:` folder, and "New folder…"
+# --------------------------------------------------------------------------- #
+def test_mobile_missing_folder_is_created_only_past_the_confirm_gate():
+    """The server refuses a missing folder unless the create says
+    ``create_folder`` (a typo must never become a directory), so a plan's new
+    folder could never start from the phone before. It is sent only for a
+    folder that is not there — which startBlockReason has already made the
+    user tick for, by name, before the POST is reached."""
+    js = _js()
+    start_fn = _start_fn(js)
+    assert start_fn.index("var blocked = startBlockReason(newPlan);") < start_fn.index(
+        "create_folder: true"
+    )
+    gate = js.split("  function startBlockReason(p) {")[1].split("\n  function ")[0]
+    assert "if (!p.folder_exists && !newConfirmEl.checked)" in gate
+
+
+def test_mobile_folder_list_offers_a_new_folder_row():
+    js = _js()
+    load = js.split("  function loadFolders(msg, from) {")[1].split("\n  function ")[0]
+    assert "mkdirParents = mkdirParentsFrom(suggestHome, rows);" in load
+    assert "if (mkdirParents.length) newListEl.appendChild(mkdirRow());" in load
+    # The old dead end is gone.
+    assert "make one on the desktop first" not in js
+    row = js.split("  function mkdirRow() {")[1].split("\n  function ")[0]
+    assert 'b.textContent = "+ New folder…";' in row
+
+
+def test_mobile_new_folder_takes_a_name_and_a_picked_parent_only():
+    html = _html()
+    screen = html.split('<div id="new-mkdir" class="hidden">')[1].split("</div>\n\n")[0]
+    # A NAME box and a SELECT of parents — no path field.
+    assert '<input id="new-mkdir-name" type="text"' in screen
+    assert '<select id="new-mkdir-parent"' in screen
+    assert screen.count("<input") == 1
+    js = _js()
+    parents = js.split("  function mkdirParentsFrom(home, rows) {")[1].split(
+        "\n  function mkdirRow"
+    )[0]
+    # Only absolute paths the device reported: $HOME, then each row's parent.
+    assert 'if (!d || d.charAt(0) !== "/" || out.indexOf(d) >= 0) return;' in parents
+    assert "add(home);" in parents
+    cont = js.split("  function mkdirContinue() {")[1].split("\n  function ")[0]
+    # The parent must be one of those, and the path is parent + "/" + name.
+    assert "mkdirParents.indexOf(parent) < 0" in cont
+    assert "var path = mkdirJoin(parent, name);" in cont
+    assert 'return (parent === "/" ? "" : parent) + "/" + name;' in js
+
+
+def test_mobile_new_folder_name_is_one_path_segment():
+    js = _js()
+    check = js.split("  function folderNameError(name) {")[1].split("\n  function ")[0]
+    for rule in (
+        "if (!n.trim()) return",
+        'if (n === "." || n === "..") return',
+        'if (n.indexOf("/") >= 0 || n.indexOf("\\\\") >= 0)',
+        'if (n.charAt(0) === "-") return',
+        "if (n.length > 100) return",
+    ):
+        assert rule in check, rule
+    cont = js.split("  function mkdirContinue() {")[1].split("\n  function ")[0]
+    assert cont.index("folderNameError(name)") < cont.index("fetch(")
+
+
+def test_mobile_new_folder_is_checked_on_the_target_and_goes_through_the_gate():
+    js = _js()
+    cont = js.split("  function mkdirContinue() {")[1].split("\n  function ")[0]
+    # Asked on the TARGET device whether it is already there…
+    assert (
+        'fetch(devicePath(dev, "/api/repos/check?path=" + encodeURIComponent(path)))'
+        in cont
+    )
+    assert "if (j.exists !== false) {" in cont
+    # …and handed to the review as a folder that is NOT there, so the confirm
+    # tick names it and Start makes it, with a git repo inside.
+    for key in (
+        "device: dev,",
+        "repo_path: path,",
+        "in_place: true,",
+        "init_repo: true,",
+        "folder_exists: false,",
+    ):
+        assert key in cont, key
+    # Nothing is created on this screen: no mkdir call anywhere on the page.
+    assert "/api/mkdir" not in js
+
+
+def test_mobile_new_folder_routes_are_forwarded_to_other_devices():
+    from backend.web.core import remote
+
+    assert ("GET", "/api/repos/check") in remote._FWD_ALLOWED
+    assert ("GET", "/api/providers") in remote._FWD_ALLOWED
+
+
+# --------------------------------------------------------------------------- #
+# The model
+# --------------------------------------------------------------------------- #
+def test_mobile_review_has_a_model_select_hidden_by_default():
+    html = _html()
+    step2 = html.split('<div id="new-step2" class="hidden">')[1].split(
+        '<div id="new-folders"'
+    )[0]
+    assert '<div id="new-model-row" class="hidden">' in step2
+    assert '<select id="new-model"' in step2
+
+
+def test_mobile_models_come_from_the_target_devices_providers_api():
+    js = _js()
+    load = js.split("  function loadModels(p) {")[1].split("\n  function ")[0]
+    assert 'fetch(devicePath(dev, "/api/providers"))' in load
+    # The agent the phone's create launches: the device's default, by name.
+    assert 'var name = (j && j.default_name) || "";' in load
+    assert "all[i].name === name" in load
+    # No model names are written into the page.
+    for fam in ('"fable"', '"opus"', '"sonnet"', '"haiku"'):
+        assert fam not in js, fam
+
+
+def test_mobile_model_default_sends_no_key_and_resets_every_opening():
+    js = _js()
+    render = js.split("  function renderModels(p) {")[1].split("\n  function ")[0]
+    assert 'def.value = "";' in render
+    assert 'def.textContent = "Default (agent\'s own)";' in render
+    assert 'newModelRow.classList.toggle("hidden", !list.length);' in render
+    pick = js.split("  function planModel(p) {")[1].split("\n  function ")[0]
+    # Only a model the target's agent offers is ever sent.
+    assert 'return modelPick && list.indexOf(modelPick) >= 0 ? modelPick : "";' in pick
+    opener = js.split("  function openNewSheet() {")[1].split("\n  function ")[0]
+    assert 'modelPick = "";' in opener
+    assert "modelsFor = {};" in opener
+
+
+def test_mobile_new_folder_rules_behave(tmp_path):
+    """Run folderNameError / mkdirParentsFrom / mkdirJoin themselves (mobile.js
+    is plain ES5, so the functions lift out as they are)."""
+    import json
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    js = _js()
+
+    def fn(name: str, end: str = "\n  }\n") -> str:
+        head = "  function %s(" % name
+        body = js.split(head)[1]
+        return head + body.split(end)[0] + end
+
+    script = fn("folderNameError") + fn("mkdirParentsFrom") + fn("mkdirJoin") + """
+var names = ["", "  ", "app", "my app", ".", "..", "a/b", "a\\\\b", "-rf", " app",
+             new Array(102).join("x"), "a\\u0001b", "ok.v2"];
+var out = {
+  names: names.map(function (n) { return folderNameError(n) === ""; }),
+  parents: mkdirParentsFrom("/home/me", [
+    {path: "/home/me/code/a"}, {path: "/home/me/code/b"}, {path: "/home/me/x"},
+    {path: "relative/y"}, {path: "/top"}, {path: ""}]),
+  joins: [mkdirJoin("/home/me", "n"), mkdirJoin("/", "n")],
+};
+process.stdout.write(JSON.stringify(out));
+"""
+    f = tmp_path / "rules.js"
+    f.write_text(script)
+    got = json.loads(
+        subprocess.run(
+            [node, str(f)], capture_output=True, text=True, check=True
+        ).stdout
+    )
+    assert got["names"] == [
+        False,
+        False,
+        True,
+        True,
+        False,
+        False,
+        False,
+        False,
+        False,
+        False,
+        False,
+        False,
+        True,
+    ]
+    # $HOME first, then each row's parent once; never a relative one.
+    assert got["parents"] == ["/home/me", "/home/me/code", "/"]
+    assert got["joins"] == ["/home/me/n", "/n"]
