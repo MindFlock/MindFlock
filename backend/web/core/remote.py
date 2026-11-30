@@ -44,7 +44,9 @@ Tailscale network. The moving parts:
   dialog browses the TARGET's filesystem and the session is born there, a
   peer of the ones started on that device directly. The phone's Recently
   closed sheet rides the same relay: each device's list, and the reopen of
-  one entry by id (:data:`_FWD_ALLOWED_ONE_ID`).
+  one entry by id (:data:`_FWD_ALLOWED_ONE_ID`). The sidebar's Memory and
+  Usage rows read another device's own numbers the same way, while one of its
+  sessions is focused (:data:`_FWD_ALLOWED_GAUGES`, GET only).
 
 * **One hop only.** A device answering a remote-flagged ``GET
   /api/instances`` lists only its OWN sessions (never the ones it mirrors),
@@ -1505,6 +1507,22 @@ _FWD_ALLOWED_ONE_ID = (
     ("GET", "/api/hub/offer/", "/raw"),
     ("GET", "/api/hub/offer/", "/thumb"),
 )
+# The gauges for another of your devices (core.remote "Gauges"): when the
+# person focuses one of its sessions, the sidebar's Memory and Usage rows read
+# THAT device's numbers — what the target answers about itself. GET only,
+# read-only, no ids. Kept apart from the New Session/Recently closed set
+# above. A relayed ``/api/memory`` (and its history) answers without other
+# processes' command lines (routes.memory), which can carry secrets.
+_FWD_ALLOWED_GAUGES = frozenset(
+    {
+        ("GET", "/api/usage"),
+        ("GET", "/api/memory"),
+        ("GET", "/api/memory/history"),
+        ("GET", "/api/system/memory"),
+    }
+)
+
+
 # One segment of printable text: no slash or backslash, no ``%`` (the path
 # arrives decoded, so a ``%`` left in it was double-encoded), no ``?``/``#``,
 # no control characters. A closed-session id is ``<title>-<ms>``.
@@ -1515,7 +1533,7 @@ def _fwd_target(method: str, path: str) -> Optional[str]:
     """The path to send the target for an allowed ``fwd/`` request, else None:
     an exact :data:`_FWD_ALLOWED` pair as is, or a :data:`_FWD_ALLOWED_ONE_ID`
     route whose id is one safe segment — re-quoted, like a namespaced title."""
-    if (method, path) in _FWD_ALLOWED:
+    if (method, path) in _FWD_ALLOWED or (method, path) in _FWD_ALLOWED_GAUGES:
         return path
     for m, prefix, suffix in _FWD_ALLOWED_ONE_ID:
         if method != m or len(path) <= len(prefix) + len(suffix):
@@ -1537,6 +1555,18 @@ def _split_fwd_path(path: str) -> Optional[Tuple[str, str]]:
     if not device or not slash or not rest.startswith(_FWD_SEG):
         return None
     return device, rest[len(_FWD_SEG) - 1 :]
+
+
+def _is_flock_toggle(scope, target_path: str) -> bool:
+    """Whether a namespaced-session request is ``POST …/<title>/flock``
+    (routes.flock) — the one per-session write whose answer waits for the
+    device's rows to be re-read."""
+    if scope.get("type") != "http" or scope.get("method") != "POST":
+        return False
+    if not target_path.startswith(_INSTANCES_PREFIX):
+        return False
+    seg, slash, tail = target_path[len(_INSTANCES_PREFIX) :].partition("/")
+    return bool(seg) and bool(slash) and tail == "flock"
 
 
 def _has_remote_header(scope) -> bool:
@@ -1683,6 +1713,14 @@ class RemoteProxyMiddleware:
                     send = _refresh_before_done(send, dev)
                 if target == "/api/instances":
                     scope = dict(scope, mf_fwd_create=True)
+        elif _is_flock_toggle(scope, hit[1]):
+            # Flock mode on another device's session: re-read that device's
+            # rows before the answer lands, so the next listing already
+            # carries the new ``flock`` flag (the mirror otherwise lags a
+            # poll, and the control would snap back for a tick).
+            dev = _device_by_name(hit[0])
+            if dev is not None:
+                send = _refresh_before_done(send, dev)
         device, target_path = hit
         dev = _device_by_name(device)
         if aiohttp is None or dev is None or not _connected(dev):

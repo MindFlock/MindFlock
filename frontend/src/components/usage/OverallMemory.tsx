@@ -8,7 +8,12 @@
  *
  * The low-memory notice's "See what's using it" opens the same popover:
  * through the store (askMemoryPop) on this row when the row is on screen,
- * else anchored at the notice's own button (MemoryPopAt). */
+ * else anchored at the notice's own button (MemoryPopAt).
+ *
+ * While a session on another of your devices is focused, the row reads THAT
+ * device's memory, named for it (lib/deviceGauges) — this machine's polls
+ * pause meanwhile; a device that can't answer reads "can't read memory". The
+ * notice is about this machine, so it then opens its own popover. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMemory, useMemoryDetail, useMemoryHistory } from "../../state/queries";
@@ -27,6 +32,15 @@ import {
 } from "./memoryModel";
 import { fmtMb } from "../../lib/sessionMemory";
 import { gateWhy } from "../../lib/waitWhy";
+import {
+  cantReadText,
+  namespaceDetail,
+  useDeviceMemory,
+  useDeviceMemoryDetail,
+  useDeviceMemoryHistory,
+  useGaugeDevice,
+  type GaugeDevice,
+} from "../../lib/deviceGauges";
 
 const SPARK_W = 200;
 const SPARK_H = 28;
@@ -75,15 +89,29 @@ function BarRows({ rows, onPick }: { rows: MemoryPopRow[]; onPick?: (title: stri
 
 /** The numbers behind the row and its popover: the machine (detail, else the
  * notice's reading), the reasons, and — while open — the popover's model and
- * last-hour sparkline. `detailOn` polls /api/memory. */
-function useMemoryPopData(open: boolean, detailOn: boolean) {
+ * last-hour sparkline. `detailOn` polls /api/memory. `device`: another of
+ * your devices to read instead (its own routes, through the relay); this
+ * machine's /api/memory and history then stay idle. `failed`: that device
+ * did not answer — never this machine's numbers in its place. */
+function useMemoryPopData(open: boolean, detailOn: boolean, device: GaugeDevice | null = null) {
   const aliases = useUi((s) => s.aliases);
+  const dk = device?.key ?? null;
   // /api/memory polls only while asked to; /api/system/memory is the memory
   // notice's own query (always on), reused as the fallback.
-  const detailQ = useMemoryDetail(detailOn);
-  const { data: reading } = useMemory();
-  const detail = detailQ.isError ? null : detailQ.data ?? null;
-  const { data: hist } = useMemoryHistory(open && !!detail);
+  const localQ = useMemoryDetail(detailOn && !dk);
+  const { data: localReading } = useMemory();
+  const remoteQ = useDeviceMemoryDetail(dk, detailOn);
+  const { data: remoteReading } = useDeviceMemory(dk, detailOn);
+  const detailQ = dk ? remoteQ : localQ;
+  const reading = dk ? remoteReading : localReading;
+  const detail = useMemo(() => {
+    if (detailQ.isError) return null;
+    return dk ? namespaceDetail(detailQ.data, dk) : detailQ.data ?? null;
+  }, [detailQ.isError, detailQ.data, dk]);
+  const { data: localHist } = useMemoryHistory(open && !!detail && !dk);
+  const { data: remoteHist } = useDeviceMemoryHistory(dk, open && !!detail);
+  const hist = dk ? remoteHist : localHist;
+  const failed = !!dk && detailQ.isError;
 
   const machine = useMemo(
     () => (detail ? machineFromDetail(detail.system) : machineFromReading(reading)),
@@ -104,7 +132,7 @@ function useMemoryPopData(open: boolean, detailOn: boolean) {
     () => (open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null),
     [open, hist],
   );
-  return { detailQ, machine, ctx, model, spark };
+  return { detailQ, machine, ctx, model, spark, failed };
 }
 
 /** Pick a session from the popover: what a rail row's click does
@@ -118,14 +146,16 @@ function pickSession(t: string) {
 
 /** The popover's inside: the machine, the sparkline, the sessions biggest
  * first, the processes outside MindFlock. */
-function MemoryPopBody({ model, spark, onPick }: {
+function MemoryPopBody({ model, spark, onPick, where }: {
   model: NonNullable<ReturnType<typeof useMemoryPopData>["model"]>;
   spark: ReturnType<typeof useMemoryPopData>["spark"];
   onPick: (title: string) => void;
+  /** Another of your devices' name; absent = this machine. */
+  where?: string;
 }) {
   return (
     <>
-      <div className={"usage-pop-head" + (model.tone ? " mem-" + model.tone : "")}>This machine</div>
+      <div className={"usage-pop-head" + (model.tone ? " mem-" + model.tone : "")}>{where || "This machine"}</div>
       <UsagePopTable rows={model.machine} />
       {spark && (
         <div className="mem-spark" title={"Memory in use over the last hour — now " + fmtMb(spark.lastUsedMb) + " of " + fmtMb(spark.totalMb)}>
@@ -164,9 +194,10 @@ function MemoryPopBody({ model, spark, onPick }: {
 }
 
 /** Whether the sidebar's Memory row is on screen to open its popover from:
- * the sidebar shows, and the row is drawn (Customize can hide the bar). */
+ * the sidebar shows, the row is drawn (Customize can hide the bar), and it is
+ * reading THIS machine (`data-device` names another device it reads). */
 export function memoryRowShown(sidebarHidden: boolean, row: HTMLElement | null): boolean {
-  return !sidebarHidden && !!row && row.offsetParent !== null;
+  return !sidebarHidden && !!row && row.offsetParent !== null && !row.getAttribute("data-device");
 }
 
 /** The Memory popover anchored somewhere else (the low-memory notice's
@@ -192,9 +223,19 @@ export function OverallMemory() {
   const sidebarHidden = useUi((s) => s.sidebarHidden);
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
-  const { detailQ, machine, ctx, model, spark } = useMemoryPopData(open, !sidebarHidden);
-  const { head, title, share } = memoryRowText(machine, ctx);
+  const device = useGaugeDevice();
+  const { detailQ, machine, ctx, model, spark, failed } = useMemoryPopData(open, !sidebarHidden, device);
+  const where = device?.label;
+  const { head, title, share } = memoryRowText(machine, ctx, where);
   const tone = memoryRowTone(machine.level);
+  // Another device: its popover closes when the focus moves to another one.
+  const shownKey = device?.key ?? "";
+  const lastKey = useRef(shownKey);
+  useEffect(() => {
+    if (lastKey.current === shownKey) return;
+    lastKey.current = shownKey;
+    setOpen(false);
+  }, [shownKey]);
 
   // Asked from elsewhere (the low-memory notice): open, with fresh numbers.
   const ask = useUi((s) => s.memoryPopAsk);
@@ -207,8 +248,29 @@ export function OverallMemory() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask]);
 
-  // Nothing measured at all (no /proc/meminfo, server down): no row.
-  if (machine.totalMb == null) return null;
+  // Another device that does not answer (offline, or too old to share it):
+  // say so, under its name — never this machine's numbers.
+  if (device && failed) {
+    const cant = cantReadText(device.label, "memory");
+    return (
+      <button
+        id="overall-memory"
+        className="overall-usage overall-memory device-cant-read"
+        type="button"
+        data-device={device.key}
+        title={cant.title}
+        onClick={(ev) => {
+          ev.stopPropagation();
+          void detailQ.refetch();
+        }}
+      >
+        <span className="usage-head">{cant.head}</span>
+      </button>
+    );
+  }
+  // Nothing measured at all (no /proc/meminfo, server down): no row. Another
+  // device still being asked keeps its labelled row ("… · Memory —").
+  if (machine.totalMb == null && !device) return null;
 
   return (
     <>
@@ -217,6 +279,7 @@ export function OverallMemory() {
         ref={btnRef}
         className={"overall-usage overall-memory" + (tone ? " mem-" + tone : "")}
         type="button"
+        data-device={device?.key}
         title={title}
         onClick={(ev) => {
           ev.stopPropagation();
@@ -240,6 +303,7 @@ export function OverallMemory() {
           <MemoryPopBody
             model={model}
             spark={spark}
+            where={where}
             onPick={(t) => {
               pickSession(t);
               setOpen(false);

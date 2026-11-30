@@ -7,9 +7,19 @@ session asks for MindFlock workers.
   context (Claude), re-pins the activity hooks so a session launched by an
   older build gets the hook that prints it — Claude Code hot-reloads the file,
   no relaunch. Off removes the file. 400 without a boolean ``on``, 404 unknown
-  session, 409 for another device's ``<device>::<title>`` row or a request
-  another MindFlock relayed (the flag is this device's file). A guest link is
-  refused by the gate (``flock`` is not a guest session write).
+  session. A guest link is refused by the gate (``flock`` is not a guest
+  session write).
+
+Another of your devices flips it too: the browser POSTs
+``/api/instances/<device>::<title>/flock`` to the server it looks at, whose
+proxy (core.remote) relays it here like any per-session write — the flag is
+written HERE, on the device that runs the session, and the proxy re-reads
+this device's rows before answering so the row's ``flock`` is already right
+on the next listing. The relay rides the same permission as a relayed
+``/send`` (this device's ``remote_control`` on, the caller holding its token
+or fleet key). A ``<device>::<title>`` reaching this route unrelayed (the
+proxy never mounted, or a device too old to name) is 409: the flag is never
+written for a session this device does not run.
 
 The row's ``flock`` field (``GET /api/instances``) is how clients read it;
 there is no event — the rows poll. Routes only translate HTTP into core
@@ -62,7 +72,7 @@ def _repin_hooks(inst, name: str) -> None:
 @router.post("/api/instances/{title}/flock")
 async def flock_set(title: str, request: Request) -> JSONResponse:
     """Turn Flock mode on or off: ``{"on": bool}`` → ``{"flock": bool}``."""
-    if _remote.is_remote_title(title) or _remote.from_remote(request):
+    if _remote.is_remote_title(title):
         return JSONResponse(
             {"error": "Flock mode is set on the device that runs the session"},
             status_code=409,

@@ -2,7 +2,13 @@
  * renderUsagePill (092-sidebar-render.js, markup from partials/040-sidebar.html)
  * plus the expanded popover from renderOverall / _periodBar /
  * providerSummaryRow / periodRows / toggleOverallUsage (050-usage-cost.js).
- * /api/usage comes from useUsage() (60s poll, replacing ensureUsageWindows). */
+ * /api/usage comes from useUsage() (60s poll, replacing ensureUsageWindows).
+ *
+ * While a session on another of your devices is focused, the pill and the
+ * breakdown are THAT device's (lib/deviceGauges): its /api/usage through the
+ * relay, its sessions' tokens, its name leading the pill. This machine's
+ * poll pauses meanwhile; a device that can't answer reads "can't read
+ * usage" — never this machine's numbers under its name. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNow } from "../../lib/useNow";
@@ -11,6 +17,7 @@ import { useUi } from "../../state/store";
 import { fmtUsd } from "../../lib/format";
 import type { Instance } from "../../api/types";
 import { UsagePopNote, UsagePopTable, UsagePopover } from "./UsagePopover";
+import { cantReadText, rowsOnDevice, useDeviceUsage, useGaugeDevice } from "../../lib/deviceGauges";
 import {
   USAGE_NOTE,
   USAGE_NOTE_PLAN,
@@ -130,9 +137,15 @@ function pillText(
 
 export function OverallUsage() {
   const { data: instancesData } = useInstances();
-  const instances = useMemo(() => instancesData ?? [], [instancesData]);
-  const { data: usageData } = useUsage(instances.length > 0);
-  const usage = asUsageWindows(usageData);
+  const allRows = useMemo(() => instancesData ?? [], [instancesData]);
+  const device = useGaugeDevice();
+  const dk = device?.key ?? null;
+  const { data: localUsage } = useUsage(allRows.length > 0 && !dk);
+  const deviceQ = useDeviceUsage(dk);
+  const usage = asUsageWindows(dk ? deviceQ.data : localUsage);
+  const failed = !!dk && deviceQ.isError;
+  // Another device: its own sessions' tokens, nobody else's.
+  const instances = useMemo(() => (dk ? rowsOnDevice(allRows, dk) : allRows), [allRows, dk]);
   const focused = useUi((s) => s.focused);
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -145,12 +158,25 @@ export function OverallUsage() {
   useNow(30_000);
 
   useEffect(() => {
-    if (!instances.length) setOpen(false);
-  }, [instances.length]);
+    if (!allRows.length) setOpen(false);
+  }, [allRows.length]);
+  // The breakdown closes when the focus moves to another device's numbers.
+  const lastKey = useRef(dk);
+  useEffect(() => {
+    if (lastKey.current === dk) return;
+    lastKey.current = dk;
+    setOpen(false);
+  }, [dk]);
 
   const { agg, aggByProvider } = useMemo(() => aggregate(instances), [instances]);
   const provs = usageProviders(usage);
-  const { head, title } = pillText(usage, provs, instances, focused, agg, aggByProvider);
+  const pill = pillText(usage, provs, instances, focused, agg, aggByProvider);
+  let { head, title } = pill;
+  if (device && failed) ({ head, title } = cantReadText(device.label, "usage"));
+  else if (device) {
+    head = device.label + " · " + head;
+    title = device.label + ": " + title + " (focus one of this machine's sessions for its own)";
+  }
 
   const setPeriod = (key: UsagePeriodKey) => {
     saveUsagePeriod(key);
@@ -179,25 +205,35 @@ export function OverallUsage() {
       <button
         id="overall-usage"
         ref={btnRef}
-        className={"overall-usage" + (instances.length ? "" : " hidden")}
+        className={"overall-usage" + (allRows.length ? "" : " hidden") + (failed ? " device-cant-read" : "")}
         type="button"
+        data-device={dk ?? undefined}
         title={title}
         onClick={(ev) => {
           ev.stopPropagation();
+          if (failed) {
+            // Nothing to break down: ask the device again instead.
+            void deviceQ.refetch();
+            return;
+          }
           setOpen((o) => {
             // Opening the breakdown is the one moment the user is deliberately
             // reading these numbers, so it refetches rather than showing
             // whatever the last poll left behind.
-            if (!o) refreshUsage();
+            if (!o) {
+              if (dk) void deviceQ.refetch();
+              else refreshUsage();
+            }
             return !o;
           });
         }}
       >
         <span className="usage-head">{head}</span>
-        <span className="caret">▾</span>
+        {!failed && <span className="caret">▾</span>}
       </button>
-      {open && btnRef.current && (
+      {open && !failed && btnRef.current && (
         <UsagePopover anchor={btnRef.current} onClose={() => setOpen(false)}>
+          {device && <div className="usage-pop-head usage-pop-device">{device.label}</div>}
           {/* Provider / Combined tab bar. Only shown once we know the
               providers (the pre-fetch first paint degrades to the plain
               view). */}

@@ -417,3 +417,15 @@
   font-size: 9px;
   color: var(--muted);
 }
+
+/* Another of your devices' numbers (lib/deviceGauges): a device that can't
+   answer reads muted and italic — a state, not a reading. */
+.overall-usage.device-cant-read {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* The breakdown's first line names the device it is about. */
+.usage-pop-head.usage-pop-device {
+  color: var(--accent);
+}

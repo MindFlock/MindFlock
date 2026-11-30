@@ -73,13 +73,16 @@ function cachedConfig(): Config | undefined {
 }
 
 /** Whether Flock mode can be offered for a row: one of this machine's own
- * sessions (not another device's, not a peer's, not a shared folder), past
- * its start, and never to a guest. */
+ * sessions, or one on another of YOUR devices (a `device` row: the toggle
+ * rides `/api/instances/<device>::<title>/flock` to the device that runs it,
+ * which writes its own flag) — never a peer's or a shared folder's, past its
+ * start, and never to a guest. */
 export function flockAvailable(inst: Instance | undefined, config?: Pick<Config, "guest"> | null): boolean {
   if (!inst || inst.pending) return false;
   if (config?.guest) return false;
-  if (inst.peer_share || isRemote(inst)) return false;
-  return !(inst as { remote_peer?: boolean }).remote_peer;
+  if (inst.peer_share || (inst as { remote_peer?: boolean }).remote_peer) return false;
+  // A namespaced title with no device is no device of yours to reach.
+  return !isRemote(inst) || !!inst.device;
 }
 
 /** What the pane control says: "Workers", with a ✓ while "Workers on every
