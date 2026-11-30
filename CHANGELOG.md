@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.38] - 2026-11-30
+
 ### Added
 
 - **Pick a model when you start a session.** The New dialog's form and the phone's review screen have a **Model** choice for the agent that will run: Fable, Opus, Sonnet or Haiku for Claude. It starts on **Default**, which sends nothing, so the agent uses whatever it normally uses; a pick never carries over to the next session or to another agent. The choices come from each agent's own list (`models` in `GET /api/providers` and `/api/providers/manage`), so an agent with none shows no picker. With an OpenRouter or API-key account picked, that account's own Model field is the only one shown.
@@ -7806,7 +7808,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.37...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.38...HEAD
+[0.14.38]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.38
 [0.14.37]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.37
 [0.14.36]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.36
 [0.14.35]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.35
