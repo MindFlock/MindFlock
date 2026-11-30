@@ -40,7 +40,7 @@ export const RELEASES: WhatsNewRelease[] = [
     version: "0.14.38",
     date: "2026-11-30",
     big: false,
-    headline: "Pick the model, and make a folder from your phone.",
+    headline: "Pick the model, make a folder from your phone, and reach your other devices.",
     features: [
       {
         title: "Choose a model when you start a session",
@@ -51,6 +51,16 @@ export const RELEASES: WhatsNewRelease[] = [
         title: "New folder on your phone",
         body:
           "Starting a session on your phone, the folder list now has New folder…: type a name, pick where it goes, and the session starts in it with a fresh git repo.",
+      },
+      {
+        title: "Workers on every prompt, on any of your devices",
+        body:
+          "Turn Workers on every prompt on or off for a session running on another of your devices, from the same picker, menu and Alt+Shift+G as your own.",
+      },
+      {
+        title: "That device's memory and usage",
+        body:
+          "Click a session on another of your devices and the sidebar's Memory and Usage rows show that device's numbers, named for it. Click one of yours to get this machine's back.",
       },
     ],
   },

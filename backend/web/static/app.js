@@ -35424,8 +35424,8 @@ function cachedConfig() {
 function flockAvailable(inst, config) {
 	if (!inst || inst.pending) return false;
 	if (config?.guest) return false;
-	if (inst.peer_share || isRemote(inst)) return false;
-	return !inst.remote_peer;
+	if (inst.peer_share || inst.remote_peer) return false;
+	return !isRemote(inst) || !!inst.device;
 }
 function flockChipLabel(on = false) {
 	return on ? "Workers ✓" : "Workers";
@@ -48036,14 +48036,25 @@ var RELEASES = [
 		version: "0.14.38",
 		date: "2026-11-30",
 		big: false,
-		headline: "Pick the model, and make a folder from your phone.",
-		features: [{
-			title: "Choose a model when you start a session",
-			body: "New session has a Model choice (Fable, Opus, Sonnet or Haiku for Claude), on the desktop and on your phone. Leave it on Default and the agent uses whatever it normally does."
-		}, {
-			title: "New folder on your phone",
-			body: "Starting a session on your phone, the folder list now has New folder…: type a name, pick where it goes, and the session starts in it with a fresh git repo."
-		}]
+		headline: "Pick the model, make a folder from your phone, and reach your other devices.",
+		features: [
+			{
+				title: "Choose a model when you start a session",
+				body: "New session has a Model choice (Fable, Opus, Sonnet or Haiku for Claude), on the desktop and on your phone. Leave it on Default and the agent uses whatever it normally does."
+			},
+			{
+				title: "New folder on your phone",
+				body: "Starting a session on your phone, the folder list now has New folder…: type a name, pick where it goes, and the session starts in it with a fresh git repo."
+			},
+			{
+				title: "Workers on every prompt, on any of your devices",
+				body: "Turn Workers on every prompt on or off for a session running on another of your devices, from the same picker, menu and Alt+Shift+G as your own."
+			},
+			{
+				title: "That device's memory and usage",
+				body: "Click a session on another of your devices and the sidebar's Memory and Usage rows show that device's numbers, named for it. Click one of yours to get this machine's back."
+			}
+		]
 	},
 	{
 		version: "0.14.37",
@@ -66578,18 +66589,19 @@ function memoryReasons(r) {
 	}
 	return line ? line[0].toUpperCase() + line.slice(1) : "";
 }
-function memoryRowText(m, ctx = {}) {
+function memoryRowText(m, ctx = {}, where) {
 	const pair = fmtUsedOfTotal(m.usedMb, m.totalMb);
 	const share = m.usedMb != null && m.totalMb ? Math.min(1, m.usedMb / m.totalMb) : null;
-	const head = "Memory " + (pair ?? "—");
-	let title = pair ? "This machine's memory: " + pair + " in use (" + Math.round((share || 0) * 100) + "%)" : "This machine's memory";
+	const head = (where ? where + " · " : "") + "Memory " + (pair ?? "—");
+	const whose = where ? where + "'s memory" : "This machine's memory";
+	let title = pair ? whose + ": " + pair + " in use (" + Math.round((share || 0) * 100) + "%)" : whose;
 	if (m.level === "low" || m.level === "critical") {
 		title += " — " + (hostIsCause(m) ? "Windows is short of memory: " : "") + levelWords(m.level).toLowerCase();
 		if (ctx.reasons) title += " (" + ctx.reasons[0].toLowerCase() + ctx.reasons.slice(1) + ")";
 	} else if (m.level === "ok" && ctx.gate) title += " — " + gaugeOkWords(ctx.gate).replace(/^OK(, but| —) /, "");
 	return {
 		head,
-		title: title + " — click for what holds it",
+		title: title + " — click for what holds it" + (where ? " (focus one of this machine's sessions for its own)" : ""),
 		share
 	};
 }
@@ -66689,6 +66701,110 @@ function sparkPoints(samples, w, h, maxPoints = 120) {
 	};
 }
 //#endregion
+//#region src/lib/devices.ts
+function devicePath(device, path) {
+	return device ? `/api/devices/${encodeURIComponent(device)}/fwd${path}` : path;
+}
+function deviceApi(device) {
+	return (path, opts) => api(devicePath(device, path), opts);
+}
+function deviceTitle(device, title) {
+	return device ? `${device}::${title}` : title;
+}
+function startableDevices(resp) {
+	return (resp?.devices || []).filter((d) => d.connected && !!d.device);
+}
+function deviceLabel(d, all, selfHost = "") {
+	const key = d.device;
+	const host = d.host || "";
+	if (!host) return key;
+	return host === selfHost || all.filter((o) => (o.host || "") === host).length > 1 ? key : host;
+}
+function canDisconnect(d) {
+	return !!d.has_token && !d.member;
+}
+//#endregion
+//#region src/lib/deviceGauges.ts
+function gaugeDeviceFor(rows, focused) {
+	if (!focused || !rows) return null;
+	const row = rows.find((r) => r.title === focused);
+	if (!row || !row.device) return null;
+	if (row.peer_share || row.remote_peer) return null;
+	const label = String(row.device_label || "").trim() || row.device;
+	return {
+		key: row.device,
+		label
+	};
+}
+function useGaugeDevice() {
+	const { data: rows } = useInstances();
+	return gaugeDeviceFor(rows, useUi((s) => s.focused));
+}
+function cantReadText(label, what) {
+	return {
+		head: `${label} · can't read ${what}`,
+		title: `Can't read ${label}'s ${what === "usage" ? "Claude usage" : "memory"} — it isn't answering, or its MindFlock is too old to share it. Update MindFlock there, or focus one of this machine's sessions for this machine's numbers.`
+	};
+}
+function namespaceDetail(detail, device) {
+	if (!detail) return null;
+	const sessions = Array.isArray(detail.sessions) ? detail.sessions.map((s) => s && s.title && !s.title.includes("::") ? {
+		...s,
+		title: `${device}::${s.title}`
+	} : s) : detail.sessions;
+	return {
+		...detail,
+		sessions
+	};
+}
+function useDeviceMemoryDetail(device, enabled = true) {
+	return useQuery({
+		queryKey: ["device-memory-detail", device],
+		queryFn: () => api(devicePath(device || "", "/api/memory")),
+		refetchInterval: 15e3,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+function useDeviceMemory(device, enabled = true) {
+	return useQuery({
+		queryKey: ["device-system-memory", device],
+		queryFn: () => api(devicePath(device || "", "/api/system/memory")),
+		refetchInterval: 15e3,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+function useDeviceMemoryHistory(device, enabled) {
+	return useQuery({
+		queryKey: [
+			"device-memory-history",
+			device,
+			60
+		],
+		queryFn: () => api(devicePath(device || "", "/api/memory/history?minutes=60")),
+		refetchInterval: 6e4,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+function useDeviceUsage(device) {
+	return useQuery({
+		queryKey: ["device-usage", device],
+		queryFn: () => api(devicePath(device || "", "/api/usage")),
+		refetchInterval: 3e4,
+		refetchOnWindowFocus: true,
+		retry: false,
+		enabled: !!device
+	});
+}
+function rowsOnDevice(rows, device) {
+	return rows.filter((r) => r.device === device && !r.peer_share && !r.remote_peer);
+}
+//#endregion
 //#region src/components/usage/OverallMemory.tsx
 var SPARK_W = 200;
 var SPARK_H = 28;
@@ -66734,12 +66850,27 @@ function BarRows({ rows, onPick }) {
 		})
 	});
 }
-function useMemoryPopData(open, detailOn) {
+function useMemoryPopData(open, detailOn, device = null) {
 	const aliases = useUi((s) => s.aliases);
-	const detailQ = useMemoryDetail(detailOn);
-	const { data: reading } = useMemory();
-	const detail = detailQ.isError ? null : detailQ.data ?? null;
-	const { data: hist } = useMemoryHistory(open && !!detail);
+	const dk = device?.key ?? null;
+	const localQ = useMemoryDetail(detailOn && !dk);
+	const { data: localReading } = useMemory();
+	const remoteQ = useDeviceMemoryDetail(dk, detailOn);
+	const { data: remoteReading } = useDeviceMemory(dk, detailOn);
+	const detailQ = dk ? remoteQ : localQ;
+	const reading = dk ? remoteReading : localReading;
+	const detail = (0, import_react.useMemo)(() => {
+		if (detailQ.isError) return null;
+		return dk ? namespaceDetail(detailQ.data, dk) : detailQ.data ?? null;
+	}, [
+		detailQ.isError,
+		detailQ.data,
+		dk
+	]);
+	const { data: localHist } = useMemoryHistory(open && !!detail && !dk);
+	const { data: remoteHist } = useDeviceMemoryHistory(dk, open && !!detail);
+	const hist = dk ? remoteHist : localHist;
+	const failed = !!dk && detailQ.isError;
 	const machine = (0, import_react.useMemo)(() => detail ? machineFromDetail(detail.system) : machineFromReading(reading), [detail, reading]);
 	const ctx = (0, import_react.useMemo)(() => ({
 		gate: gateWhy(reading?.gate),
@@ -66756,7 +66887,8 @@ function useMemoryPopData(open, detailOn) {
 			aliases,
 			ctx
 		]),
-		spark: (0, import_react.useMemo)(() => open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null, [open, hist])
+		spark: (0, import_react.useMemo)(() => open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null, [open, hist]),
+		failed
 	};
 }
 function pickSession(t) {
@@ -66764,11 +66896,11 @@ function pickSession(t) {
 	const ui = useUi.getState();
 	if (ui.narrow && !ui.sidebarHidden) ui.toggleSidebar();
 }
-function MemoryPopBody({ model, spark, onPick }) {
+function MemoryPopBody({ model, spark, onPick, where }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "usage-pop-head" + (model.tone ? " mem-" + model.tone : ""),
-			children: "This machine"
+			children: where || "This machine"
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: model.machine }),
 		spark && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -66804,7 +66936,7 @@ function MemoryPopBody({ model, spark, onPick }) {
 	] });
 }
 function memoryRowShown(sidebarHidden, row) {
-	return !sidebarHidden && !!row && row.offsetParent !== null;
+	return !sidebarHidden && !!row && row.offsetParent !== null && !row.getAttribute("data-device");
 }
 function MemoryPopAt({ anchor, className, onClose }) {
 	const { model, spark } = useMemoryPopData(true, true);
@@ -66827,9 +66959,18 @@ function OverallMemory() {
 	const sidebarHidden = useUi((s) => s.sidebarHidden);
 	const btnRef = (0, import_react.useRef)(null);
 	const [open, setOpen] = (0, import_react.useState)(false);
-	const { detailQ, machine, ctx, model, spark } = useMemoryPopData(open, !sidebarHidden);
-	const { head, title, share } = memoryRowText(machine, ctx);
+	const device = useGaugeDevice();
+	const { detailQ, machine, ctx, model, spark, failed } = useMemoryPopData(open, !sidebarHidden, device);
+	const where = device?.label;
+	const { head, title, share } = memoryRowText(machine, ctx, where);
 	const tone = memoryRowTone(machine.level);
+	const shownKey = device?.key ?? "";
+	const lastKey = (0, import_react.useRef)(shownKey);
+	(0, import_react.useEffect)(() => {
+		if (lastKey.current === shownKey) return;
+		lastKey.current = shownKey;
+		setOpen(false);
+	}, [shownKey]);
 	const ask = useUi((s) => s.memoryPopAsk);
 	const seenAsk = (0, import_react.useRef)(ask);
 	(0, import_react.useEffect)(() => {
@@ -66838,12 +66979,31 @@ function OverallMemory() {
 		setOpen(true);
 		if (!sidebarHidden) detailQ.refetch();
 	}, [ask]);
-	if (machine.totalMb == null) return null;
+	if (device && failed) {
+		const cant = cantReadText(device.label, "memory");
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			id: "overall-memory",
+			className: "overall-usage overall-memory device-cant-read",
+			type: "button",
+			"data-device": device.key,
+			title: cant.title,
+			onClick: (ev) => {
+				ev.stopPropagation();
+				detailQ.refetch();
+			},
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "usage-head",
+				children: cant.head
+			})
+		});
+	}
+	if (machine.totalMb == null && !device) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		id: "overall-memory",
 		ref: btnRef,
 		className: "overall-usage overall-memory" + (tone ? " mem-" + tone : ""),
 		type: "button",
+		"data-device": device?.key,
 		title,
 		onClick: (ev) => {
 			ev.stopPropagation();
@@ -66873,6 +67033,7 @@ function OverallMemory() {
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
 			model,
 			spark,
+			where,
 			onPick: (t) => {
 				pickSession(t);
 				setOpen(false);
@@ -67211,29 +67372,6 @@ function sortFavorites(rows, nameOf = displayName) {
 		gone: 2
 	};
 	return [...rows].sort((a, b) => rank[a.state] - rank[b.state] || nameOf(a.title).localeCompare(nameOf(b.title)));
-}
-//#endregion
-//#region src/lib/devices.ts
-function devicePath(device, path) {
-	return device ? `/api/devices/${encodeURIComponent(device)}/fwd${path}` : path;
-}
-function deviceApi(device) {
-	return (path, opts) => api(devicePath(device, path), opts);
-}
-function deviceTitle(device, title) {
-	return device ? `${device}::${title}` : title;
-}
-function startableDevices(resp) {
-	return (resp?.devices || []).filter((d) => d.connected && !!d.device);
-}
-function deviceLabel(d, all, selfHost = "") {
-	const key = d.device;
-	const host = d.host || "";
-	if (!host) return key;
-	return host === selfHost || all.filter((o) => (o.host || "") === host).length > 1 ? key : host;
-}
-function canDisconnect(d) {
-	return !!d.has_token && !d.member;
 }
 //#endregion
 //#region src/components/hub/hubDrop.ts
@@ -74058,9 +74196,14 @@ function pillText(usage, provs, instances, focused, agg, aggByProvider) {
 }
 function OverallUsage() {
 	const { data: instancesData } = useInstances();
-	const instances = (0, import_react.useMemo)(() => instancesData ?? [], [instancesData]);
-	const { data: usageData } = useUsage(instances.length > 0);
-	const usage = asUsageWindows(usageData);
+	const allRows = (0, import_react.useMemo)(() => instancesData ?? [], [instancesData]);
+	const device = useGaugeDevice();
+	const dk = device?.key ?? null;
+	const { data: localUsage } = useUsage(allRows.length > 0 && !dk);
+	const deviceQ = useDeviceUsage(dk);
+	const usage = asUsageWindows(dk ? deviceQ.data : localUsage);
+	const failed = !!dk && deviceQ.isError;
+	const instances = (0, import_react.useMemo)(() => dk ? rowsOnDevice(allRows, dk) : allRows, [allRows, dk]);
 	const focused = useUi((s) => s.focused);
 	const btnRef = (0, import_react.useRef)(null);
 	const [open, setOpen] = (0, import_react.useState)(false);
@@ -74068,11 +74211,22 @@ function OverallUsage() {
 	const [tab, setTabState] = (0, import_react.useState)(loadUsageTab);
 	useNow(3e4);
 	(0, import_react.useEffect)(() => {
-		if (!instances.length) setOpen(false);
-	}, [instances.length]);
+		if (!allRows.length) setOpen(false);
+	}, [allRows.length]);
+	const lastKey = (0, import_react.useRef)(dk);
+	(0, import_react.useEffect)(() => {
+		if (lastKey.current === dk) return;
+		lastKey.current = dk;
+		setOpen(false);
+	}, [dk]);
 	const { agg, aggByProvider } = (0, import_react.useMemo)(() => aggregate(instances), [instances]);
 	const provs = usageProviders(usage);
-	const { head, title } = pillText(usage, provs, instances, focused, agg, aggByProvider);
+	let { head, title } = pillText(usage, provs, instances, focused, agg, aggByProvider);
+	if (device && failed) ({head, title} = cantReadText(device.label, "usage"));
+	else if (device) {
+		head = device.label + " · " + head;
+		title = device.label + ": " + title + " (focus one of this machine's sessions for its own)";
+	}
 	const setPeriod = (key) => {
 		saveUsagePeriod(key);
 		setPeriodState(key);
@@ -74092,27 +74246,39 @@ function OverallUsage() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		id: "overall-usage",
 		ref: btnRef,
-		className: "overall-usage" + (instances.length ? "" : " hidden"),
+		className: "overall-usage" + (allRows.length ? "" : " hidden") + (failed ? " device-cant-read" : ""),
 		type: "button",
+		"data-device": dk ?? void 0,
 		title,
 		onClick: (ev) => {
 			ev.stopPropagation();
+			if (failed) {
+				deviceQ.refetch();
+				return;
+			}
 			setOpen((o) => {
-				if (!o) refreshUsage();
+				if (!o) {
+					if (dk) deviceQ.refetch();
+					else refreshUsage();
+				}
 				return !o;
 			});
 		},
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "usage-head",
 			children: head
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		}), !failed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "caret",
 			children: "▾"
 		})]
-	}), open && btnRef.current && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(UsagePopover, {
+	}), open && !failed && btnRef.current && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(UsagePopover, {
 		anchor: btnRef.current,
 		onClose: () => setOpen(false),
 		children: [
+			device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "usage-pop-head usage-pop-device",
+				children: device.label
+			}),
 			provs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "usage-tabs",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {

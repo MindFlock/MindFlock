@@ -903,6 +903,26 @@ An older server without `/api/memory` still gets the row, from
 hides it like any bar; the phone page has no usage line, so it has no memory
 line either.
 
+**Another device's numbers** (`lib/deviceGauges.ts`). Focus a session that
+lives on another of your devices (a `<device>::<title>` row — not a peer's
+shared session) and the Memory and Usage rows read **that device**, named for
+it: **ML-Rig · Memory 14 / 64 GB**, **ML-Rig · Claude usage: 62% left · resets
+2h**. The popovers open on the device's name instead of *This machine*; the
+Memory popover's sessions open the matching `<device>::<title>` row; the Usage
+breakdown's Session row sums only that device's sessions. The numbers are the
+device's own answers through this server's relay
+(`/api/devices/<device>/fwd/api/memory`, `…/api/system/memory`,
+`…/api/memory/history`, `…/api/usage`; see [web-api.md](web-api.md)), polled
+at the same rates as this machine's and only for the one device shown — this
+machine's `/api/memory` and `/api/usage` polls pause meanwhile. Focus one of
+this machine's sessions (or none) and both rows are this machine's again. A
+device that can't answer — offline, or a MindFlock too old to forward these
+routes (404/502) — reads **ML-Rig · can't read memory** / **… can't read
+usage** (muted; a click asks again), never this machine's numbers under its
+name. The low-memory notice is about this machine: while the row reads another
+device, its "See what's using it" opens this machine's popover at the notice.
+Outside processes from another device come without their command lines.
+
 The three automation bars carry the **names of the Intake tabs they mirror**, so
 one feature has one name: **Tickets**, **Pull requests**, **Issues**. Each bar's
 label is its door — a button (`.dc-open`) that opens that Intake tab — so a bar
@@ -3694,8 +3714,13 @@ Asking a session to hand its task to MindFlock workers takes no typing
   switch says which. The pane header's **Flock** control (the MindFlock raven, filled (filled when
   on), the row's ⋯ menu (**Workers on every prompt**, ✓ when on, under
   Session) and the palette flip the same switch. Offered on this machine's own
-  sessions only — not a peer's, a shared folder, another device's, or to a
-  guest.
+  sessions and on those of your other devices (a `<device>::<title>` row:
+  the same `POST …/<device>::<title>/flock` rides the session proxy to the
+  device that runs it, which writes its own flag, and the row shows that
+  device's answer on the very next poll) — not on a peer's session, a shared
+  folder, or to a guest. There is no device-wide "workers on" default: the
+  switch is per session everywhere, and Settings → Agent orchestration's
+  words are each device's own.
 - **Settings → General → Workers request / Workers model.** The request is a
   template: `{model}` becomes the model (default `claude-opus-5-5`); empty uses
   the built-in request. The server serves the filled-in text as

@@ -235,12 +235,13 @@ def test_the_route_refuses_bad_bodies_unknown_and_remote_sessions(env):
     for body in ({}, {"on": "yes"}, {"on": 1}):
         assert client.post("/api/instances/w/flock", json=body).status_code == 400
     assert client.post("/api/instances/w/flock", content=b"not json").status_code == 400
-    # A <device>::<title> row is forwarded to its device by the remote proxy,
-    # which relays it with X-MindFlock-Remote: the far route refuses that.
+    # A <device>::<title> row is forwarded to its device by the remote proxy
+    # (an unknown device here: 502); the device that runs it writes its own
+    # flag (test_remote_device_gauges).
     r = client.post("/api/instances/dev::far/flock", json={"on": True})
     assert r.status_code != 200
-    # ...and the handler itself refuses a namespaced title and a relayed
-    # request (the gate 403s an unauthenticated relay before it gets here).
+    # ...and the handler itself still refuses a namespaced title that reaches
+    # it unrelayed; a relayed request is the far device's own session.
     from backend.web.routes import flock as flock_routes
 
     class _Req:
@@ -251,8 +252,6 @@ def test_the_route_refuses_bad_bodies_unknown_and_remote_sessions(env):
             return {"on": True}
 
     r = asyncio.run(flock_routes.flock_set("dev::far", _Req({})))
-    assert r.status_code == 409
-    r = asyncio.run(flock_routes.flock_set("w", _Req({"X-MindFlock-Remote": "d"})))
     assert r.status_code == 409
     assert not flock_mode.is_on("mindflock_w")
 

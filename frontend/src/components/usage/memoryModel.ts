@@ -217,20 +217,31 @@ export interface MemoryContext {
 }
 
 /** The collapsed row ("Memory 9.8 / 19.5 GB") and its tooltip. */
-export function memoryRowText(m: MachineMemory, ctx: MemoryContext = {}): { head: string; title: string; share: number | null } {
+export function memoryRowText(
+  m: MachineMemory,
+  ctx: MemoryContext = {},
+  /** Another of your devices the row is reading (lib/deviceGauges): its
+   * name leads the row and the tooltip. Absent = this machine. */
+  where?: string,
+): { head: string; title: string; share: number | null } {
   const pair = fmtUsedOfTotal(m.usedMb, m.totalMb);
   const share = m.usedMb != null && m.totalMb ? Math.min(1, m.usedMb / m.totalMb) : null;
-  const head = "Memory " + (pair ?? "—");
+  const head = (where ? where + " · " : "") + "Memory " + (pair ?? "—");
+  const whose = where ? where + "'s memory" : "This machine's memory";
   let title = pair
-    ? "This machine's memory: " + pair + " in use (" + Math.round((share || 0) * 100) + "%)"
-    : "This machine's memory";
+    ? whose + ": " + pair + " in use (" + Math.round((share || 0) * 100) + "%)"
+    : whose;
   if (m.level === "low" || m.level === "critical") {
     title += " — " + (hostIsCause(m) ? "Windows is short of memory: " : "") + levelWords(m.level).toLowerCase();
     if (ctx.reasons) title += " (" + ctx.reasons[0].toLowerCase() + ctx.reasons.slice(1) + ")";
   } else if (m.level === "ok" && ctx.gate) {
     title += " — " + gaugeOkWords(ctx.gate).replace(/^OK(, but| —) /, "");
   }
-  return { head, title: title + " — click for what holds it", share };
+  return {
+    head,
+    title: title + " — click for what holds it" + (where ? " (focus one of this machine's sessions for its own)" : ""),
+    share,
+  };
 }
 
 /** One bar row in the popover (a session or an outside process). */

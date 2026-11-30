@@ -168,9 +168,13 @@ describe("#32 the low-memory notice opens the Memory popover", () => {
   });
 
   it("uses the row only when it is on screen, else its own popover", () => {
-    const shown = { offsetParent: {} } as unknown as HTMLElement;
-    const hidden = { offsetParent: null } as unknown as HTMLElement;
+    const el = (offsetParent: object | null, device = "") =>
+      ({ offsetParent, getAttribute: (n: string) => (n === "data-device" && device ? device : null) }) as unknown as HTMLElement;
+    const shown = el({});
+    const hidden = el(null);
     expect(memoryRowShown(false, shown)).toBe(true);
+    // reading another device's memory: not this machine's row to open
+    expect(memoryRowShown(false, el({}, "ml-rig-2023-1"))).toBe(false);
     expect(memoryRowShown(true, shown)).toBe(false);
     expect(memoryRowShown(false, hidden)).toBe(false);
     expect(memoryRowShown(false, null)).toBe(false);

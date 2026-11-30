@@ -112,13 +112,16 @@ describe("the words", () => {
 });
 
 describe("where Flock is offered", () => {
-  it("this machine's own settled sessions, never a guest", () => {
+  it("this machine's and your other devices' settled sessions, never a peer's or a guest's", () => {
     expect(W.flockAvailable(row())).toBe(true);
     expect(W.flockAvailable(row({ status: "paused" }))).toBe(true);
     expect(W.flockAvailable(undefined)).toBe(false);
     expect(W.flockAvailable(row({ pending: true } as Partial<Instance>))).toBe(false);
     expect(W.flockAvailable(row({ peer_share: true }))).toBe(false);
-    expect(W.flockAvailable(row({ device: "mac-mini" }))).toBe(false);
+    // Another of your devices: the toggle rides <device>::<title>/flock there.
+    expect(W.flockAvailable(row({ title: "mac-mini::fix", device: "mac-mini" }))).toBe(true);
+    // A peer's shared session is theirs, never toggled from here.
+    expect(W.flockAvailable(row({ title: "ana::fix", device: "ana", remote_peer: true } as Partial<Instance>))).toBe(false);
     expect(W.flockAvailable(row({ title: "ana::fix" }))).toBe(false);
     expect(W.flockAvailable(row(), { guest: { label: "", name: "Bo", sessions: ["s"] } })).toBe(false);
   });
@@ -159,6 +162,14 @@ describe("toggleFlock", () => {
     instApi.mockResolvedValue({ flock: false });
     expect(await W.toggleFlock("s")).toBe(false);
     expect(instApi).toHaveBeenLastCalledWith("s", "/flock", { json: { on: false } });
+  });
+
+  it("another of your devices' session: the same POST on its namespaced title (the proxy relays it there)", async () => {
+    queryClient.setQueryData<Instance[]>(["instances"], [row({ title: "rig::fix", device: "rig" })]);
+    instApi.mockResolvedValue({ flock: true });
+    expect(await W.toggleFlock("rig::fix")).toBe(true);
+    expect(instApi).toHaveBeenCalledWith("rig::fix", "/flock", { json: { on: true } });
+    expect(queryClient.getQueryData<Instance[]>(["instances"])![0].flock).toBe(true);
   });
 
   it("a failure toasts and resolves null", async () => {
@@ -218,7 +229,9 @@ describe("the row menu and the palette", () => {
     expect(workersItem()?.note).toBeUndefined();
     expect(workersItem({ flock: true })).toMatchObject({ label: "Workers…", note: "on every prompt" });
     expect(workersItem({ peer_share: true })).toBeUndefined();
-    expect(workersItem({ device: "mac-mini" })).toBeUndefined();
+    // Another of your devices' session: offered (Flock rides its proxy).
+    expect(workersItem({ title: "mac-mini::s", device: "mac-mini" })).toMatchObject({ label: "Workers…" });
+    expect(workersItem({ title: "ana::s", device: "ana", remote_peer: true } as Partial<Instance>)).toBeUndefined();
     for (const gone of ["split", "flock", "askWorkers"]) expect(allKeys()).not.toContain(gone);
     expect(SESSION_ACTIONS.workers.label).toBe("Workers…");
   });
