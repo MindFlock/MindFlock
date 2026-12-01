@@ -19,9 +19,7 @@ import {
   provisionBlockReason,
   startPlanRun,
   submitHoldReason,
-  immediateStartBlockReason,
   worktreeClampReason,
-  START_LABEL,
   type FolderAction,
   type FolderState,
   type PlanFolder,
@@ -209,8 +207,9 @@ describe("folderReducer — the pre-fill racing the user", () => {
   });
 
   it("stops a late suggestion from swapping the folder once the user starts typing", () => {
-    // Reopened on last time's folder, the user types the task with it on the
-    // "Runs in" line; the slow suggestion walk lands afterwards.
+    // Reopened on last time's folder, the user types the task (that folder is
+    // what Set it up myself's Folder field shows); the slow suggestion walk
+    // lands afterwards.
     const s = run(FOLDER_INIT, { t: "user-set", path: "/srv/work/project" }, { t: "reopen" }, { t: "keep" });
     expect(run(s, { t: "suggested", path: "/home/me/code/myrepo" }).path).toBe("/srv/work/project");
     // Typing before ANY folder is there keeps nothing: the pre-fill still lands.
@@ -836,41 +835,12 @@ describe("worktreeClampReason — a positive choice the server would have overri
   });
 });
 
-describe("immediateStartBlockReason — the one thing the fast path does not skip", () => {
-  const missing = { folderExists: false, folderLabel: "~/code/invoice-parser", confirmed: false };
-
-  it("stops an immediate start when the plan's folder does not exist yet", () => {
-    // "Start session now" skips page 2 on purpose. It does NOT skip this: the
-    // create would make a directory, and a directory outlives the session that
-    // made it — closing a session takes its worktree, never its folder.
-    const why = immediateStartBlockReason(missing);
-    expect(why).toContain("~/code/invoice-parser");
-    expect(why).toContain("does not exist yet");
-  });
-
-  it("lets it through once the box is ticked", () => {
-    expect(immediateStartBlockReason({ ...missing, confirmed: true })).toBe("");
-  });
-
-  it("never asks about a folder that is already there", () => {
-    // Every numbered candidate came out of a walk of the real filesystem, so
-    // this is the common case and it must cost no extra press.
-    expect(immediateStartBlockReason({ ...missing, folderExists: true })).toBe("");
-  });
-
-  it("names the buttons by the labels they actually wear", () => {
-    // Round 5: page 1's button reads "Start" (START_LABEL), and the folder is
-    // made by "Create this folder" — a sentence naming a button nobody can
-    // find is a dead end.
-    const why = immediateStartBlockReason(missing);
-    expect(why).toContain("“Create this folder”");
-    expect(why).toContain("then " + START_LABEL + " again");
+describe("a list's Start names how many it starts", () => {
+  // Page 1's Start for ONE session never creates anything (the agent reads
+  // the sentence and the form opens for review, where a new folder is
+  // confirmed with Create this folder), so the immediate-start gate that
+  // used to live here went with the immediate start.
+  it("reads Start N sessions", () => {
     expect(startLabel(2)).toBe("Start 2 sessions");
-  });
-
-  it("names something rather than nothing when the plan sent no label", () => {
-    expect(immediateStartBlockReason({ ...missing, folderLabel: "that folder" })).toContain(
-      "that folder"
-    );
   });
 });

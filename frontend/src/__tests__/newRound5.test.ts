@@ -33,7 +33,9 @@ describe("one primary that starts (findings 2, 3; firsthour 3, 18)", () => {
     expect(DIALOG).toContain("agentLabel: agentName(canonAgent(program)),");
     expect(DESCRIBE).toContain('id="new-describe-wait"');
     expect(DESCRIBE.split('id="new-describe-fallback"').length - 1).toBe(1);
-    expect(DIALOG).toContain("startInstead: startRaw,");
+    // ...and that recovery is the form, never a start in an unseen folder.
+    expect(DIALOG).not.toContain("startInstead");
+    expect(DIALOG).not.toContain("const startRaw");
   });
 });
 
@@ -46,8 +48,10 @@ describe("never create a folder implicitly (finding 1)", () => {
     expect(FOLDER).toContain("No folder at {label}.");
     expect(FOLDER).toContain('id="new-create-folder"');
     expect(DIALOG).toContain('dapi<{ path: string }>("/api/mkdir", { json: { path: parent, name } })');
-    // Both Starts are off while it is missing, and submit refuses it too.
-    expect(FOOTER).toContain("(!runMode && !!startBlocked)");
+    // The form's Start is off while it is missing, and submit refuses it too.
+    // (Page 1's Start names no folder — it has the agent pick one, for review
+    // on the form — so a missing folder does not hold it.)
+    expect(FOOTER).not.toContain("(!runMode && !!startBlocked)");
     expect(FOOTER).toContain("describing || !!startBlocked");
     const submit = DIALOG.slice(DIALOG.indexOf("const submit = () => {"));
     expect(submit.slice(0, submit.indexOf("\n  };"))).toContain("if (startBlocked) {");
@@ -154,17 +158,25 @@ describe("after Start (findings 8, 10, 12, 20)", () => {
   });
 });
 
-describe("the New tour (judge's four steps)", () => {
-  it("task box → folder chip → Start → the pane's tabs and ⋯", () => {
+describe("the New tour (four steps)", () => {
+  it("task box → Start → Set it up myself → the pane's tabs and ⋯", () => {
     const t = TOURS.new.steps.map((s) => s.target);
     expect(t).toHaveLength(4);
     expect(t[0]).toContain('[data-tour="new-task"]');
-    expect(t[1]).toContain('[data-tour="new-folder"]');
-    expect(t[2]).toContain('[data-tour="new-start"]');
+    expect(t[1]).toContain('[data-tour="new-start"]');
+    expect(t[2]).toContain('[data-tour="new-more"]');
     expect(t[3]).toContain('[data-tour="pane-tabs"]');
     expect(t[3]).toContain('[data-tour="pane-menu"]');
     expect(DESCRIBE).toContain('data-tour="new-task"');
-    expect(DESCRIBE).toContain('data-tour="new-folder"');
     expect(FOOTER).toContain('data-tour="new-start"');
+    expect(FOOTER).toContain('data-tour="new-more"');
+    // Page 1 names no folder any more, so no step may point at one: a step
+    // whose target is missing centres over nothing.
+    expect(t.join(" ")).not.toContain("new-folder");
+    expect(t.join(" ")).not.toContain("new-describe-folder");
+    expect(DESCRIBE).not.toContain('data-tour="new-folder"');
+    // Start's step says the agent picks and you check before it starts.
+    expect(TOURS.new.steps[1].body).toContain("pick the folder");
+    expect(TOURS.new.steps[1].body).toContain("nothing starts until");
   });
 });

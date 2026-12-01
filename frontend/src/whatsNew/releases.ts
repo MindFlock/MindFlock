@@ -37,6 +37,19 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.14.39",
+    date: "2026-12-01",
+    big: false,
+    headline: "Start a session from one sentence: the agent picks the folder, you check it.",
+    features: [
+      {
+        title: "The agent always picks the folder",
+        body:
+          "New session's first page is just your sentence and Start: your agent picks the folder, name and options, and you check them before anything starts. To pick the folder yourself, use Set it up myself.",
+      },
+    ],
+  },
+  {
     version: "0.14.38",
     date: "2026-11-30",
     big: false,

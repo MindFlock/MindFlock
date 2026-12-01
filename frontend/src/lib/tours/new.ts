@@ -1,8 +1,9 @@
-/** The New tour: the task, where it runs, Start, and what to do with the
- * session afterwards — the r5-new judge's four steps. Steps 1–3 point at the
- * New dialog's own hooks (`new-task`, `new-folder`, `new-start`); step 4 at
- * a session pane's Agent/Diff tabs and its ⋯ menu (`pane-tabs`,
- * `pane-menu`), and centres when no session is open yet. */
+/** The New tour: the task, Start (the agent picks the folder, you review),
+ * Set it up myself (pick it yourself), and what to do with the session
+ * afterwards. Steps 1–3 point at the New dialog's own hooks (`new-task`,
+ * `new-start`, `new-more`); step 4 at a session pane's Agent/Diff tabs and
+ * its ⋯ menu (`pane-tabs`, `pane-menu`), and centres when no session is open
+ * yet. Page 1 names no folder, so no step points at one. */
 import type { TourDef } from ".";
 
 export const NEW_TOUR: TourDef = {
@@ -15,14 +16,14 @@ export const NEW_TOUR: TourDef = {
       body: "A session is one agent on its own branch — describe its task in plain words, and the agent starts on exactly this.",
     },
     {
-      target: '[data-tour="new-folder"], #new-describe-folder',
-      title: "Where it works",
-      body: "This is the repo it works in; each session gets its own branch, so your checkout is never touched.",
-    },
-    {
       target: '[data-tour="new-start"], #new-describe-start, #new-create',
       title: "Start it",
-      body: "Start begins the session now; talk to its agent in the Grid, or follow its route in the Sky.",
+      body: "Start has your agent pick the folder, name and options from your words; you check them next, and nothing starts until you say so.",
+    },
+    {
+      target: '[data-tour="new-more"], #new-describe-skip',
+      title: "Or pick the folder yourself",
+      body: "Set it up myself opens the full form, folder first, with your words as the task; each session still gets its own branch.",
     },
     {
       target: '[data-tour="pane-tabs"], [data-tour="pane-menu"]',

@@ -70,19 +70,24 @@ class TestNewDialog:
         assert "{tabs && (" in code
         assert "tabs={ticketingOk}" in code
 
-    def test_review_details_is_not_drawn_for_a_list_or_a_split(self):
+    def test_page_one_start_reads_for_one_session_and_starts_a_list(self):
+        # 2026-12-01: the separate "Let the agent pick the folder…" button is
+        # gone; page 1's Start IS that read for one session (the form opens
+        # for review), and a list's Start still starts its rows.
         code = _code(_new())
-        i = code.index('id="new-describe-go"')
-        assert "{!runMode && (" in code[i - 400 : i]
+        assert 'id="new-describe-go"' not in code
+        assert "onClick={runMode ? () => void startRun() : startReview}" in code
 
     def test_the_help_line_sits_under_the_box_not_under_options(self):
         # "Your coding CLI reads this…" explains the box; with the Options fold
         # between them, "this" read as the fold.
         code = _code(_new())
-        # Round 5: the help is the "Runs in <folder> · own branch …" line
-        # (StartsInLine), drawn right under the box, before the options.
+        # The help is the "Start: <agent> picks the folder…" line, drawn
+        # right under the box, before the options (the "Runs in" line it
+        # replaced is gone, 2026-12-01).
         assert 'id="new-describe-help"' in code
-        assert code.index("<StartsInLine") < code.index("<RunOptions")
+        assert "StartsInLine" not in code
+        assert code.index('id="new-describe-help"') < code.index("<RunOptions")
 
     def test_page_one_is_only_the_prompt(self):
         # The owner: "too much on that new first page — I should be able to

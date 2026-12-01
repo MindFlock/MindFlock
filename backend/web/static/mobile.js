@@ -2911,9 +2911,11 @@
   // is a real model turn (~10-25s), which is long enough that a button which
   // never changes reads as a page that has hung.
   var NEW_SLOW_MS = 8000;
-  // The desktop New dialog's own words (NewSessionDialog.tsx, round 5): "Start"
-  // starts it now; "Let the agent pick the folder…" reads the sentence and shows the review.
-  var NEW_GO_LABEL = "Let the agent pick the folder…";
+  // The desktop New dialog's own words (newSession/FooterActions.tsx): page 1's
+  // "Start" reads the sentence, picks the folder, name and options, and shows
+  // the review; the review's own "Start" is what starts it. Same here: step 1's
+  // button and step 2's are both "Start".
+  var NEW_GO_LABEL = "Start";
   // How long a 202 has to turn into a row in the session list before we stop
   // claiming it is starting. A create answers 202 immediately and does the
   // worktree/provisioning/tmux work in a background task, so the row is usually

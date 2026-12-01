@@ -620,40 +620,6 @@
   min-width: 0;
 }
 
-/* Borrowed wholesale from #repo-browse-btn above, because it is the same thing:
-   the button welded to the right-hand end of a text field in this card. Nothing
-   in the app styles a bare <button>, so without this the one control the strip
-   exists to offer renders as raw browser chrome beside a field that doesn't. */
-#new-describe-go {
-  border-radius: var(--radius);
-  padding: 7px 12px;
-  font-size: 12px;
-  cursor: pointer;
-  flex: none;
-  white-space: nowrap;
-  /* Overrides the row's align-items:center for this one item, so the button
-     matches the input's height exactly the way Browse… matches the Folder
-     field's — a control half the height of the box it belongs to reads as an
-     afterthought. The padding is still the floor that sizes it once the 480px
-     rule stacks the row and there is no taller sibling to match. */
-  align-self: stretch;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-#new-describe-go:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-/* Mid-turn the button is disabled but NOT hidden and not silent — it carries the
-   ring and the label. Dimming it says "not now" without taking away the only
-   thing on screen reporting that anything is happening. */
-#new-describe-go:disabled {
-  cursor: default;
-  opacity: 0.7;
-}
-
 /* The server's note about what it chose, and the inline failure. Both are asides
    about the row directly above them rather than paragraphs in their own right,
    which is what the negative top margin buys — the same reason .nf-git-nudge has
@@ -1161,8 +1127,7 @@
 
 /* Page 1's ONE primary is Start: it is what Enter does, so the accent and the
    ↵ sit on one control, and it wears what the form's Start wears because it
-   is the same POST reached without the form. "Let the agent pick the folder…" (a
-   model turn) is the secondary beside it. */
+   leads there — the agent reads the sentence and the form opens for review. */
 #new-describe-start {
   border-radius: var(--radius);
   padding: var(--ctl-pad-lg);
@@ -1183,25 +1148,15 @@
   border-color: rgba(255, 255, 255, 0.55);
 }
 
-#new-describe-go {
-  background: var(--panel-2);
-  border-color: var(--border);
-  color: var(--text);
-}
-
-#new-describe-go:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-/* The elapsed clock on whichever page-1 button is reading. */
+/* The elapsed clock on the wait line while Start's read runs. */
 .nf-elapsed {
   font-variant-numeric: tabular-nums;
   opacity: .8;
   margin-left: 2px;
 }
 
-/* "Fill the form with what I typed" — the way out of a read that failed or
-   ran out of time, right after the sentence saying so. */
+/* "Set it up myself" — the way out of a read that failed or ran out of time,
+   right after the sentence saying so. */
 .nf-fallback {
   margin-left: 6px;
   padding: var(--ctl-pad-sm);
@@ -1231,9 +1186,7 @@
   color: var(--muted);
 }
 
-/* The bold clause inside it — "nothing is created until you pick one of the
-   buttons below" — is the sentence that makes the row safe to experiment with,
-   so it gets the body colour rather than the muted one. */
+/* A bold clause inside it gets the body colour rather than the muted one. */
 .nf-describe-help b {
   color: var(--text);
   font-weight: 600;
@@ -2423,57 +2376,6 @@
   }
 }
 
-/* The folder Create session starts in, named in the help line. */
-.nf-describe-help .nf-starts-in {
-  font-weight: 600;
-}
-
-/* Page 1's "Runs in [folder ▾] · on a new branch": where Start goes,
-   on one line under the box. The folder is a real picker, sized like a chip
-   so it reads as part of the sentence. */
-.nf-starts-line {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--muted);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 4px;
-}
-
-#new-form .nf-starts-line .nf-folder-chip {
-  width: auto;
-  height: 24px;
-  min-height: 0;
-  max-width: 220px;
-  padding: 0 6px;
-  line-height: 22px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-}
-
-#new-form .nf-starts-line .nf-folder-chip:hover,
-#new-form .nf-starts-line .nf-folder-chip:focus-visible {
-  border-color: var(--accent);
-}
-
-.nf-starts-sub code {
-  font-size: 11.5px;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 260px;
-  display: inline-block;
-  vertical-align: bottom;
-}
-
 /* "No folder at …" — red, with its one way out. Start is off meanwhile. */
 .nf-folder-missing {
   margin: 4px 0 0;
@@ -2490,8 +2392,7 @@
   color: var(--red);
 }
 
-/* Who is doing what while "Let the agent pick the folder…" waits, and for how long
-   at most. */
+/* Who is doing what while Start's read waits, and for how long at most. */
 .nf-describe-wait {
   margin: 6px 0 0;
   font-size: 12px;

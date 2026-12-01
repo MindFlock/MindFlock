@@ -208,7 +208,7 @@ describe("the window", () => {
 });
 
 describe("every editable path field opens it", () => {
-  it("New / template Folder field and New's Runs in", () => {
+  it("New / template Folder field and a list's tasks-start-in", () => {
     expect(FOLDER).toContain("useFolderPickerWhile(browserOpen,");
     expect(FOLDER).not.toContain("<FolderBrowser");
     expect(DESCRIBE).toContain("useFolderPickerWhile(runBrowse,");

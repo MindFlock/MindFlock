@@ -3743,15 +3743,16 @@ because it is the hot path. Ticket is described further down.
 The Session tab is two pages, as in v0.7: a compact **Describe** card it opens
 on (*What do you want to work on?* — see
 [describe it in a sentence](#new-session-dialog-describe-it-in-a-sentence)),
-and the full form behind it (**More options**, which carries what you typed
-into the Task, or **Let the agent pick the folder…** to have the model fill it
-in). The dialog is a `role="dialog"` with `aria-modal`. The form has **← Back** to the sentence. The caret starts in the sentence
+and the full form behind it (**Set it up myself**, which carries what you
+typed into the Task, or **Start**, which has the agent fill it in for you to
+check). The dialog is a `role="dialog"` with `aria-modal`. The form has **← Back** to the sentence. The caret starts in the sentence
 box; after a refused create the dialog reopens on the form with the caret in
 **Name**, since the form is what needs fixing, and **Goes as far as** and **Ask
 me before it ships** keep what you picked (only a fresh New resets them).
 Closing the folder picker (Use this folder, `Enter`, ✕ or `Esc`) puts focus
-back where it was, so the dialog's keys work without a click; `Esc` in the
-Describe page's **Runs in → Browse…** puts back the folder you started from.
+back where it was, so the dialog's keys work without a click; `Esc` in an
+Intake list's *tasks start in* → **Browse…** puts back the folder you started
+from.
 When the chosen agent isn't installed, page 1 says so with **Open Setup** and
 Start stays off on both pages.
 
@@ -3800,7 +3801,7 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   **Create this folder**, and both Starts stay off until it exists — the
   button makes exactly that folder (`POST /api/mkdir`, the parent must exist)
   and the form then reads it as an empty folder with no repo. A plan from
-  **Let the agent pick the folder…** that proposes a new folder asks the same way.
+  page 1's **Start** that proposes a new folder asks the same way.
 - **Agent** — the agents this device has; the ones that aren't installed fold
   behind a last row, *More agents… (6 not installed)*, which lists them as
   *codex (not installed)* (`GET /api/providers/status`, this device only — an
@@ -3823,8 +3824,8 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   as `profile_model` (it reaches Claude as `ANTHROPIC_MODEL`, with or without
   an account). Changing the agent, the account or the device puts it back on
   Default, and it is never remembered into the next opening, a template or
-  the folder's last-used choice. A plan from **Let the agent pick the folder…**
-  lands on this same form, so both ways in have it. With an API-key or
+  the folder's last-used choice. A plan from page 1's **Start** lands on this
+  same form, so both ways in have it. With an API-key or
   OpenRouter account (picked, or the app default) the account names its own
   models: its own **Model** field replaces this one, never two side by side.
 - **Task** — what the agent starts on (blank starts it idle), always on the
@@ -4103,8 +4104,8 @@ schedules and last runs.
 
 ### The folder picker window (📁 Browse…)
 
-Every editable path field — New's **Folder** and its *Runs in* line, a
-template's **Folder**, **Settings → Workspace → Workspace folder** — has a
+Every editable path field — New's **Folder** and an Intake list's *tasks start
+in*, a template's **Folder**, **Settings → Workspace → Workspace folder** — has a
 **📁 Browse…** button that opens ONE floating, draggable window, **Pick a
 folder** (`FolderPickerWindow.tsx`, store in `lib/folderPicker.ts`; the field
 itself is `PathField.tsx` outside New). It is non-modal — the form under it
@@ -4267,50 +4268,46 @@ text box — and the full form is page 2. The box is the widest of the three way
 to fill the form in (a sentence, a template chip, or by hand), and **nothing in
 it is submitted**: it wears the same card as the Templates and folder-suggestion
 strips rather than looking like a second form stacked on the first. Under it,
-ONE line says where **Start** runs it: *Runs in [📦 repo ▾] · on a new
-branch*. Nothing on it follows what you type: the branch's name (made from the
-task) is only in the tooltip, because shown live it rewrote itself on every
-keystroke and the line read as reacting to the prompt. Once you start typing,
-the folder is yours: a folder suggestion that lands late no longer replaces
-it. The folder is a real picker (`#new-describe-folder`,
-the New tour's `new-folder` hook): **Recent folders** (only ones a session was
-started in), the other suggestions, then **Browse…**, which opens the folder
-picker window. A folder with no repo reads *· in the folder
-itself (no git, so no diff or PR)*; a path that doesn't exist reads *No folder
-at …* with **Create this folder**, and Start stays off. Then *Starting from a ticket, pull request or issue? **Open Intake***. A
-path typed into the sentence is not read as the folder — the line is the
-folder.
+ONE line says what **Start** does: *Start: Claude Code picks the folder, name
+and options. **You check them before anything starts.*** (the
+agent named is the one the form holds). **Page 1 names no folder** — the agent
+always picks it. It used to carry a *Runs in [📦 repo ▾] · on a new branch*
+picker, which read as where the session runs (it runs in its own worktree on a
+new branch) while the agent-pick button ignored it; the owner removed it
+(2026-12-01). Then *Starting from a ticket, pull request or issue? **Open
+Intake***. A path typed into the sentence is something the agent reads, never
+a folder anything is made in unseen.
 
-Three actions sit under it — ONE primary:
+Two actions sit under it — ONE primary:
 
-- **More options** — quiet, far left: straight to page 2, with what you typed
-  as the Task (a Task you edited since an earlier trip is kept). Nothing is
-  read and no model runs; it is the only route to the form for someone with no
-  coding CLI installed.
-- **Let the agent pick the folder…** — secondary (hidden for an Intake batch),
-  and the other way to choose the line's folder. Sends
-  the sentence to [`POST /api/session-plan`](web-api.md#post-apisession-plan--200),
+- **Set it up myself** — quiet, far left (the New tour's `new-more` hook):
+  straight to page 2, with what you typed as the Task (a Task you edited since
+  an earlier trip is kept). Nothing is read and no model runs; it is where you
+  pick the folder yourself (the **Folder** field, with Browse…, the suggestion
+  chips and New folder, holding the last-used folder), and the only route to
+  the form for someone with no coding CLI installed.
+- **Start ↵** — the primary (accent, the tour's `new-start`), and what
+  **Enter** in the box (and **Ctrl/Cmd+Enter** on page 1) does. It sends the
+  sentence to [`POST /api/session-plan`](web-api.md#post-apisession-plan--200),
   which walks the filesystem, asks one headless model turn, and fills in page 2
   for you to change before anything starts — Folder, Name (when the plan has
   one), Task, and the Works in choice — then moves the caret to Folder. It
-  leaves the agent, account, launch flags and Plan first alone. The button is
-  **`type="button"`**: the box lives inside the form.
-- **Start ↵** — the primary (accent), and what **Enter** in the box (and
-  **Ctrl/Cmd+Enter** on page 1) does: starts the session **now**, in the
-  folder the line names, with the sentence as typed as its Task, the form's
-  other choices as they stand, and the name made from the task — no model
-  turn (pressed during a read, it drops the read). A refusal (no folder, a
-  missing agent) opens the form with the sentence already in Task. After
-  **Let the agent pick the folder…** and **← Back**, it acts on that plan instead of
-  reading again. Shift+Enter starts another line.
+  leaves the agent, account, model, launch flags and Plan first alone.
+  **Nothing starts until you press Start on the form.** After **← Back**,
+  Start on the same sentence goes straight back to the form as you left it,
+  without reading again (editing the sentence, Clear or a fresh opening drops
+  that). The button is **`type="button"`**: the box lives inside the form.
+  Shift+Enter starts another line. For an Intake batch Start is **Start N
+  sessions** and starts the rows now, as before.
 
-While a turn is in flight the button shows a ring and **Asking…** (**Still
+While a turn is in flight Start shows a ring and **Asking…** (**Still
 asking…** after 8 s), and a line under the box says who and for how long at
 most: *Asking Claude Code to fill in the details… 0:04 (up to 30 s)*. The read
 gives up at **30 s** (the server's own budget, `session_plan.TIMEOUT_PLAN`, is
 the same): *The agent didn't answer within 30 seconds.* with ONE recovery,
-**Start it in <folder> instead** (with no folder: **Pick a folder…**, the
-form). Any other failure says why and offers the same button — a CLI known not
+**Set it up myself** — the form, with the sentence as its Task and the Folder
+field in view; never a start in a folder you were not shown. Any other failure
+says why and offers the same button — a CLI known not
 to be signed in says *claude isn't signed in yet — sign in under Settings →
 Agents* rather than *claude exited 1*. A **Cancel** link appears beside the
 box, which goes read-only rather than disabled so the caret and the selection
@@ -4670,9 +4667,10 @@ Voice tour) as "open my options".
 There are nine (`lib/tours/`, one file per tour, `TOURS` in `index.ts`):
 **Welcome** (over the Get set up checklist: the *next:* line, ① Install your
 agent (the checklist names which), ② Sign in to your agent, ③ Start your first session, then the
-first sidebar row), **New** (the task box, the *Runs in* folder picker,
-**Start**, then a session pane's Agent / Diff tabs and its ⋯ — hooks
-`new-task`, `new-folder`, `new-start`, `pane-tabs`, `pane-menu`; the last
+first sidebar row), **New** (the task box, **Start** — the agent picks the
+folder and you check it — **Set it up myself** to pick it yourself, then a
+session pane's Agent / Diff tabs and its ⋯ — hooks `new-task`, `new-start`,
+`new-more`, `pane-tabs`, `pane-menu`; the last
 step centres when no session is open), **Sky** (fourteen steps, every
 surface of the Sky — the toggle, a line's bar, the boxes, the bird, a stop's
 toolbar and dialog, the shelf, a grounded line, selection, the Drag / Click

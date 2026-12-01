@@ -370,33 +370,6 @@ export function provisionBlockReason(where: {
   );
 }
 
-/** Why an immediate "Start session now" must stop and ask, or "" when it can go.
- *
- * Page 1's whole point is skipping the form, so this is the ONE thing it does
- * not skip: a folder that is not there yet gets made by the create, and nothing
- * else in this flow produces something that outlives the session — close a
- * session and its worktree goes, but nobody ever comes back for the directory.
- * "Without validating on page 2" is about not re-reading a form; it was never
- * about creating a directory nobody was shown.
- *
- * Kept pure and separate from the handler so the one rule that makes the fast
- * path safe can be tested without a browser, and so it cannot drift from the
- * confirm row that renders the same fact. */
-export function immediateStartBlockReason(where: {
-  folderExists: boolean;
-  folderLabel: string;
-  confirmed: boolean;
-}): string {
-  if (where.folderExists || where.confirmed) return "";
-  return (
-    "One thing first: " +
-    where.folderLabel +
-    " does not exist yet. Press \u201CCreate this folder\u201D, then " +
-    START_LABEL +
-    " again."
-  );
-}
-
 /** Why the chosen "new worktree" will not actually happen, or "" when it will.
  *
  * A worktree is forked from a commit, so a folder with no repo in it has nothing
@@ -752,10 +725,9 @@ export function rememberedProfileVerdict(
 /** What the form's Name → Enter does, and what page 1's sentence box's Enter
  * does. Pure, so both are pinned by a test: Enter in Name submits the form
  * (one POST /api/instances, no model turn); Enter in the sentence box is
- * Start — the primary, which starts it now in the folder the line under the
- * box names (the folder is on screen there as a picker, so nothing starts
- * unseen); Shift+Enter (and any Enter in a batch's list) is a new line.
- * "Let the agent pick the folder…" — the model turn — is a click, never a key. */
+ * Start — the primary, which has the agent read the sentence and pick the
+ * folder, name and options, then opens the form for review (nothing starts
+ * unseen); Shift+Enter (and any Enter in a batch's list) is a new line. */
 export function enterAction(where: {
   field: "name" | "describe" | "other";
   shift: boolean;
@@ -770,8 +742,8 @@ export function enterAction(where: {
  *
  * On page 1 (the sentence card) the form is not on screen, and submitting it
  * once created an "untitled" session with the sentence thrown away. So on
- * page 1 the shortcut is Start, exactly like Enter: the sentence as the task,
- * in the folder the line under the box shows. A list (run mode) keeps
+ * page 1 the shortcut is Start, exactly like Enter: the agent reads the
+ * sentence and the form opens for review. A list (run mode) keeps
  * starting its rows, as its own Start button does. Page 2 submits the form
  * the user is looking at. */
 export function ctrlEnterAction(where: { page: number; runMode: boolean }): "start" | "submit" {

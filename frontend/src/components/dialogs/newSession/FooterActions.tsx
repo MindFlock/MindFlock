@@ -1,7 +1,7 @@
-/** The New dialog's action row: page 1's ONE primary (Start ↵) with "Set it
- * up myself" and "Let the agent pick the folder…" beside it (or an Intake
- * batch's Start N), or the form's ← Back / Start, with the error line beside
- * them. "Save as template…" lives in the form's More options fold — a name
+/** The New dialog's action row: page 1's ONE primary (Start ↵ — the agent
+ * reads the sentence and fills the form in for review) with "Set it up
+ * myself" beside it (or an Intake batch's Start N), or the form's ← Back /
+ * Start, with the error line beside them. "Save as template…" lives in the form's More options fold — a name
  * page 1's button gave up so the two never read as one thing. */
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
@@ -47,11 +47,9 @@ export function FooterActions({
   runMode,
   describing,
   describeSlow,
-  describeMode,
   draft,
-  runDescribe,
   startRun,
-  startNow,
+  startReview,
   setUpMyself,
   startBlocked = "",
 }: {
@@ -61,17 +59,17 @@ export function FooterActions({
   runMode: boolean;
   describing: boolean;
   describeSlow: boolean;
-  /** Which button started the read in flight. */
-  describeMode: "fill" | "start";
   draft: RunDraft;
-  runDescribe(mode?: "fill" | "start"): Promise<void>;
   startRun(): Promise<void>;
-  startNow(): void;
+  /** Page 1's Start for one session: the agent reads the sentence and the
+   * form opens for review (DescribeSection's startReview). */
+  startReview(): void;
   /** To the form, carrying what was typed as the Task. */
   setUpMyself(): void;
-  /** Why Start / the form's Start can't go yet ("" = it can): the folder
-   * named doesn't exist. Said on the button's tooltip; the red line under
-   * the folder says it on screen. */
+  /** Why the form's Start can't go yet ("" = it can): the folder named
+   * doesn't exist. Said on the button's tooltip; the red line under the
+   * folder says it on screen. Page 1 names no folder, so it is not read
+   * there. */
   startBlocked?: string;
 }) {
   return (
@@ -81,12 +79,11 @@ export function FooterActions({
         <p id="new-error" className="error" role="alert">{error}</p>
         {page === 1 ? (
           <>
-            {/* ONE primary. "Set it up myself" (the full form, nothing read) is
-                quiet and far left; "Let the agent pick the folder…" — a model
-                turn that reads the sentence and fills the form in for review —
-                is secondary, and named for the one choice it makes instead of
-                you (the "Runs in" folder); Start (accent, ↵ — what Enter does)
-                starts it now where the "Runs in" line says. */}
+            {/* ONE primary. "Set it up myself" (the full form, nothing read,
+                the Folder field first) is quiet and far left; Start (accent,
+                ↵ — what Enter does) is a model turn that reads the sentence,
+                picks the folder, name and options, and opens the form for
+                review: nothing starts until Start is pressed there. */}
             <button
               type="button"
               id="new-describe-skip"
@@ -97,38 +94,22 @@ export function FooterActions({
             >
               Set it up myself
             </button>
-            {/* For ONE session only: a list (or a split) starts from the rows
-                and choices above, so in run mode it is not drawn. */}
-            {!runMode && (
-              <button
-                // type="button" is load-bearing: the default is "submit",
-                // which would create a session from whatever the form holds.
-                type="button"
-                id="new-describe-go"
-                disabled={describing}
-                aria-busy={(describing && describeMode === "fill") || undefined}
-                title="Instead of the Runs in folder: your agent reads what you typed and picks the folder, name and options; you check them before anything starts."
-                onClick={() => void runDescribe("fill")}
-              >
-                {describing && describeMode === "fill" ? <Reading slow={describeSlow} /> : "Let the agent pick the folder…"}
-              </button>
-            )}
-            {/* Never waits on the agent: pressed during a read, it drops the
-                read and starts from the words as typed. */}
+            {/* A list (Intake's "Start together…") starts its rows now, as
+                chosen above; one session goes to the review first. */}
             <button
               type="button"
               id="new-describe-start"
               data-tour="new-start"
-              disabled={draft.starting || (runMode && describing) || (!runMode && !!startBlocked)}
-              aria-busy={(describing && describeMode === "start") || draft.starting || undefined}
+              disabled={draft.starting || describing}
+              aria-busy={describing || draft.starting || undefined}
               title={
                 runMode
                   ? "Start them now. MindFlock queues the rest and ships each one as chosen above, and the bell shows anything that needs you."
-                  : startBlocked || "Start it now in the folder shown, with what you typed as its task (Enter)"
+                  : "Your agent reads what you typed and picks the folder, name and options; you check them before anything starts (Enter)"
               }
-              onClick={runMode ? () => void startRun() : startNow}
+              onClick={runMode ? () => void startRun() : startReview}
             >
-              {describing && describeMode === "start" ? (
+              {describing ? (
                 <Reading slow={describeSlow} />
               ) : draft.starting ? (
                 "Starting…"
