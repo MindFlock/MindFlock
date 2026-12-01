@@ -339,6 +339,17 @@ never scan by itself: the row builder calls it on every snapshot. The base
 default is None, and only Claude implements it, so TOML and third-party
 providers always report None.
 
+**`pending_timers(session_name, workdir)`** returns the timers the CLI armed
+inside itself that will wake the agent with no process alive meanwhile —
+`[{kind: "wakeup" | "cron", at, id?}]`, empty when none, None when the CLI
+has no such notion (the base default). Claude reads them from this window's
+transcript (`providers/claude_timers.py`): a `/loop` `ScheduleWakeup` is
+pending until its `scheduledFor`, a `CronCreate` job until it fired (one-shot)
+or was deleted / its 30 days ran out (recurring). Measured on Claude Code
+2.1.333: with only such a timer armed the session reads `idle` in `claude
+agents --json` and has no background job, so the auto-close sweep asks this
+instead (an armed `Monitor`, by contrast, reads `busy`).
+
 Two built-in wirings:
 
 - **Claude** installs into the worktree's `.claude/settings.local.json`; the

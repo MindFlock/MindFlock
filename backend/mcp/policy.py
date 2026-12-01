@@ -53,11 +53,24 @@ __all__ = [
     "Policy",
     "parse_scope",
     "is_peer_row",
+    "no_session",
 ]
 
 SCOPES = ("readonly", "children", "all")
 DEFAULT_SCOPE = "children"
 _MAX_CHAIN = 64  # parent-chain walk bound (the server refuses cycles; belt+braces)
+
+
+def no_session(title: str) -> str:
+    """The "no such session" sentence. It names how a worker that closed
+    itself comes back: a parent reaching for a pushed or PR'd worker the
+    auto-close sweep closed (to ``ship_session`` its PR, ``get_diff`` it)
+    lands here."""
+    return (
+        "no session named %r (call list_sessions to see the titles; a "
+        "finished worker that closed itself comes back with: mindflock "
+        "reopen %s)" % (title, title)
+    )
 
 
 def parse_scope(value: Optional[str]) -> Optional[str]:
@@ -186,9 +199,7 @@ class Policy:
     def require_local(self, flock: Flock, title: str) -> dict:
         row = flock.row(title)
         if row is None:
-            raise ToolError(
-                "no session named %r (call list_sessions to see the titles)" % title
-            )
+            raise ToolError(no_session(title))
         if is_peer_row(row):
             raise ToolError(
                 "%r is a session another person shares with you over a peer "

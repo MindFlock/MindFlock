@@ -873,7 +873,8 @@ prompts keep working). `title`, `mode` (`close` default, or `delete`), `force`
 → `{ok, title, mode, worktree}`.
 
 You rarely need it for a finished worker: **finished workers close
-themselves** (see [Finished workers close themselves](#finished-workers-close-themselves)).
+themselves** once merged, pushed or in an open PR (see [Finished workers close themselves](#finished-workers-close-themselves));
+a pushed or PR'd worker's PR is then yours to carry.
 `kill_session` still works — to close one before its grace window ends, or
 to delete it outright.
 
@@ -2680,7 +2681,8 @@ worktree, or pass `force: true` to discard the work.
 
 You can also do nothing: once a worker has reported `done` (or `failed`), is
 idle, and its branch is merged into `api`'s HEAD (or never had commits of its
-own), MindFlock closes it by itself after the grace window — below.
+own, or is pushed / in an open PR that `api` now carries), MindFlock closes it
+by itself after the grace window — below.
 
 ### Finished workers close themselves
 
@@ -2705,30 +2707,59 @@ a manual ✕, never deleted — when all of these hold:
    `blocked` waits on someone, so it stays — and nothing reached it since (a
    message, a queued prompt, a person typing). Its agent is idle, gone or
    asleep, with no question or dialog up, no prompt queued, no mail waiting, no
-   background job (`expect_background_job`), not shipping by itself. A worker
+   background job (`expect_background_job`), no `/loop` wakeup or cron job
+   armed inside its CLI (they read idle with no process alive — a worker
+   watching its own PR between ticks — so its transcript is asked;
+   [providers.md](providers.md)), not shipping by itself. A worker
    that never called `report_result` (it stopped short, or its parent
    finished the job for it) counts as finished once it has commits of its
    own and all of them are merged (rule 3): the merge is the parent's word
-   that it is done. Without a report, "no commits" alone never closes it.
+   that it is done. Without a report, "no commits" alone never closes it,
+   and neither does "pushed" or "its PR is open": a push or a PR is the
+   worker's own act, often mid-task, and leaves its parent no summary.
 3. **Its work is accounted for.** A clean worktree, and either no commits
    beyond its fork point, or every commit reachable from its parent's HEAD
    (the same check `kill_session` `delete` makes) or from the HEAD of its own
    repository's main checkout (an orchestrator sitting in one repo that
    spawned workers into another merges them there), or — a `separate=true`
-   worker — its PR merged or was closed. **Unmerged work stays open**: that
-   is unfinished business, not clutter.
+   worker — its PR merged or was closed, or its work is **handed off**:
+   - *pushed* — its HEAD is contained in its upstream (`@{u}`) or
+     `origin/<branch>`, read from the LOCAL remote-tracking ref that `git
+     push` itself writes (the sweep never fetches). The last `ls-remote` the
+     row's stage probe made (cached, ~45 s old) beats that ref: when it says
+     the branch is not on origin, or names a tip that does not contain HEAD,
+     the local ref is stale and the worker is not pushed;
+   - *its PR is open* at exactly its HEAD (the row's cached PR lookup — no
+     extra GitHub calls).
+
+   From then on **you carry the PR** — CI, review comments, the merge — so
+   the worker no longer idles in the rail for the days a PR waits on review.
+   It is gone from `list_sessions` once closed: act on the PR with `git` /
+   `gh` in your own folder or `run_pr_review(pr_url=…)`, or bring the worker back (`mindflock reopen
+   <title>`, which a `ship_session` / `get_diff` on its title also tells you)
+   to `ship_session` or message it. Its branch, PR link and report stay in
+   your Thread, and its PR's merge or close is still announced (the same
+   `session.pr_state_changed` toast/push its row would have sent, naming the
+   closed worker: the sweep asks the PR every 5 min for up to 14 days).
+   **Unpushed or unmerged work stays open** (local commits
+   ahead of the remote, a stale or missing remote ref), and so does a dirty
+   tree: that is unfinished business, not clutter.
 4. **The grace window passed** — `general.auto_close_grace_minutes`, 10 by
    default — since it finished (its report, or its last turn ending, whichever
    is later), so you can still `read_output` / `get_diff` it. A merge inside
    the window closes it when the window ends; a merge after it, on the next
-   pass. Nobody may be looking: no terminal attached to it in any connected
+   pass. A worker with nothing to merge, or a handed-off one, also waits
+   while you are mid-turn (you may be about to send it, read it or
+   `ship_session` it). Nobody may be looking: no terminal attached to it in any connected
    UI, no outside `tmux attach`, nobody typed into it within the window.
 
 Its summary stays in your Thread (`finished_children`), so nothing leaves the
 parent's view. **Orphans:** when a worker's parent is closed or deleted while
 the worker's work is unmerged, it is kept and its row says *parent closed —
-review or close* (`auto_close.orphan_of`); once its work is accounted for, it
-closes like any other. The person can opt one worker out (its ⋯ → **Keep
+review or close* (`auto_close.orphan_of`); once its work is merged (or it has
+none), it closes like any other. A pushed or PR'd orphan stays flagged too
+(*pushed, but its parent is gone*): its PR still waits on someone, and with
+no parent to carry it the row is the only place that keeps it in view. The person can opt one worker out (its ⋯ → **Keep
 open**) or all of them (Settings → Agent orchestration → *Close finished
 sub-sessions automatically*, `general.auto_close_children`). Each close is
 logged with its reason, and one `system.subsessions_closed` event per parent

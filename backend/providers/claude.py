@@ -28,6 +28,7 @@ from .base import (
     seed_prompt_expr,
 )
 from . import claude_background
+from . import claude_timers
 from ._timeparse import ts_epoch
 from .launch_script import program_word, unless_killed
 
@@ -669,6 +670,14 @@ class ClaudeProvider(BaseProvider):
     def background_jobs(self, session_name: str) -> Optional[list]:
         # The scan activity_state ran on this poll, never a fresh /proc walk.
         return claude_background.recent(session_name)
+
+    def pending_timers(self, session_name: str, workdir: str) -> Optional[list]:
+        # A /loop wakeup or a cron job reads idle with no job alive (measured,
+        # see claude_timers): this window's transcript says what is armed.
+        if not workdir:
+            return None
+        found = _session_transcript(workdir, session_name)
+        return claude_timers.pending(found[2] if found else None)
 
     def activity_state_age(self, session_name: str) -> Optional[float]:
         # The live signal is real-time, so report a fresh age (0) — the web layer

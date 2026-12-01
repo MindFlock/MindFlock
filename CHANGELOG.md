@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A worker whose work is pushed or in a PR now closes, and its parent session carries the PR.** Finished workers already closed themselves once their work was merged, but one whose branch was pushed and PR'd stayed open in the sidebar the whole time the PR waited for review (sometimes days), looking like live work. Now a worker that reported done (or failed), sits idle past the grace window, and has a clean folder whose last commit is pushed (or is the head of its open PR) closes the same way: agent stopped, folder and branch kept, reopenable from Recently closed, its summary still in the parent's Thread, the toast with Undo. Its parent session handles the rest — CI, review comments, the merge. It still stays open when it has commits that are not pushed, uncommitted changes, never reported (a push alone is not "done"), its parent is mid-turn, or its parent is gone (then it shows "parent closed — review or close", since nobody else would carry the PR). An agent that reaches for a worker that closed this way is told to bring it back with `mindflock reopen <name>`.
+  - **You still hear when its PR merges.** The "PR merged or closed" notice used to come only from an open session, so it would have gone quiet once the worker closed. MindFlock now keeps checking a closed worker's PR (every 5 minutes, for up to 14 days) and sends the same notice, naming the worker.
+  - **A worker still watching its PR stays open.** One that armed a `/loop` or `/steward` wakeup or a cron job looks idle between ticks, so it would have closed and its watch with it. MindFlock now reads the worker's own conversation to see a timer is still armed and leaves it open. (A worker running a background command or a Monitor already stayed open.)
+
 ## [0.14.38] - 2026-11-30
 
 ### Added
