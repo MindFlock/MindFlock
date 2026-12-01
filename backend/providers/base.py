@@ -682,6 +682,14 @@ class BaseProvider:
         Default: None."""
         return None
 
+    def pending_timers(self, session_name: str, workdir: str) -> Optional[list]:
+        """Timers the CLI armed inside itself that will wake the agent with no
+        process alive meanwhile (Claude Code's ``/loop`` wakeup, a cron job):
+        ``[{"kind", "at", ...}]``, empty when none, or None when this CLI has
+        no such notion or it can't be told. An idle session with one is not
+        finished (``web.core.auto_close``). Default: None."""
+        return None
+
     def reports_activity(self) -> bool:
         """Whether this CLI announces its own state at all (hooks installed by
         :meth:`install_activity_hooks`, or a live query).

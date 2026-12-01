@@ -140,7 +140,7 @@ function WorkersRows() {
 /** The switch's words (exported for tests). */
 export const AUTO_CLOSE_LABEL = "Close finished sub-sessions automatically";
 export const AUTO_CLOSE_NOTE =
-  "A worker an agent started closes by itself once it has reported done, sits idle, and its work is merged. It stays in Recently closed.";
+  "A worker an agent started closes by itself once it has reported done, sits idle, and its work is merged, or pushed or in an open PR (its parent session then carries the PR). It stays in Recently closed.";
 
 export const MODEL_DOWNSHIFT_LABEL = "Switch to the next model when one runs out";
 
@@ -191,7 +191,7 @@ function AutoCloseRows() {
         <span className="notif-rule-text">
           <span className="set-label">{AUTO_CLOSE_LABEL}</span>
           <span className="set-hint notif-rule-desc">
-            {AUTO_CLOSE_NOTE} Blocked workers, unmerged work and a worker you have open stay. Turn it off
+            {AUTO_CLOSE_NOTE} Blocked workers, unpushed work, a worker with a wakeup scheduled and a worker you have open stay. Turn it off
             for one worker from its ⋯ menu: Keep open.
           </span>
         </span>

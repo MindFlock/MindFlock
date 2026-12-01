@@ -136915,7 +136915,7 @@ function WorkersRows() {
 	] });
 }
 var AUTO_CLOSE_LABEL = "Close finished sub-sessions automatically";
-var AUTO_CLOSE_NOTE = "A worker an agent started closes by itself once it has reported done, sits idle, and its work is merged. It stays in Recently closed.";
+var AUTO_CLOSE_NOTE = "A worker an agent started closes by itself once it has reported done, sits idle, and its work is merged, or pushed or in an open PR (its parent session then carries the PR). It stays in Recently closed.";
 var MODEL_DOWNSHIFT_LABEL = "Switch to the next model when one runs out";
 function ModelDownshiftRow() {
 	const s = useSettings();
@@ -136958,7 +136958,7 @@ function AutoCloseRows() {
 				children: AUTO_CLOSE_LABEL
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "set-hint notif-rule-desc",
-				children: [AUTO_CLOSE_NOTE, " Blocked workers, unmerged work and a worker you have open stay. Turn it off for one worker from its ⋯ menu: Keep open."]
+				children: [AUTO_CLOSE_NOTE, " Blocked workers, unpushed work, a worker with a wakeup scheduled and a worker you have open stay. Turn it off for one worker from its ⋯ menu: Keep open."]
 			})]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 			className: "ca-switch",

@@ -7631,7 +7631,8 @@ labels above the inputs.
   worker stays open first** (`general.auto_close_grace_minutes`, 10): a worker
   an agent spawned closes by itself once it reported done or failed, sits idle
   and its work is merged (or has none, or is pushed / in an open PR, which
-  its parent session then carries) — the toast *Closed 2 finished workers
+  its parent session then carries; that PR's *merged or closed* toast still
+  comes, naming the closed worker) — the toast *Closed 2 finished workers
   of “lead”* carries **Undo**, which reopens them and keeps them open. A
   worker's ⋯ → **Keep open** opts it out (✓ while on). A worker whose parent
   was closed with its work unmerged (or only pushed / in a PR, with nobody

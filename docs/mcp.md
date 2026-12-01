@@ -2707,7 +2707,10 @@ a manual ✕, never deleted — when all of these hold:
    `blocked` waits on someone, so it stays — and nothing reached it since (a
    message, a queued prompt, a person typing). Its agent is idle, gone or
    asleep, with no question or dialog up, no prompt queued, no mail waiting, no
-   background job (`expect_background_job`), not shipping by itself. A worker
+   background job (`expect_background_job`), no `/loop` wakeup or cron job
+   armed inside its CLI (they read idle with no process alive — a worker
+   watching its own PR between ticks — so its transcript is asked;
+   [providers.md](providers.md)), not shipping by itself. A worker
    that never called `report_result` (it stopped short, or its parent
    finished the job for it) counts as finished once it has commits of its
    own and all of them are merged (rule 3): the merge is the parent's word
@@ -2735,7 +2738,10 @@ a manual ✕, never deleted — when all of these hold:
    `gh` in your own folder or `run_pr_review(pr_url=…)`, or bring the worker back (`mindflock reopen
    <title>`, which a `ship_session` / `get_diff` on its title also tells you)
    to `ship_session` or message it. Its branch, PR link and report stay in
-   your Thread. **Unpushed or unmerged work stays open** (local commits
+   your Thread, and its PR's merge or close is still announced (the same
+   `session.pr_state_changed` toast/push its row would have sent, naming the
+   closed worker: the sweep asks the PR every 5 min for up to 14 days).
+   **Unpushed or unmerged work stays open** (local commits
    ahead of the remote, a stale or missing remote ref), and so does a dirty
    tree: that is unfinished business, not clutter.
 4. **The grace window passed** — `general.auto_close_grace_minutes`, 10 by

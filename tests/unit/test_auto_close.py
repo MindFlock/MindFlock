@@ -173,6 +173,7 @@ def _quiet(monkeypatch):
     monkeypatch.setattr(sleep, "_outside_clients", lambda name: 0)
     monkeypatch.setattr(team_runs, "owner_of_title", lambda title, exclude_run="": None)
     monkeypatch.setattr(ac, "_route_running", lambda title, parent, created=None: False)
+    monkeypatch.setattr(ac, "_pending_timers", lambda inst, title: [])
     monkeypatch.setattr(
         ac,
         "work_accounted",
@@ -1092,3 +1093,154 @@ def test_an_agent_reaching_for_a_closed_worker_is_told_how_to_reopen_it():
     text = no_session("api-w1")
     assert text.startswith("no session named 'api-w1'")
     assert "mindflock reopen api-w1" in text
+
+
+# --------------------------------------------------------------------------- #
+# a wakeup armed inside the CLI (a worker watching its PR between ticks)
+# --------------------------------------------------------------------------- #
+def test_a_pending_wakeup_or_cron_keeps_it(monkeypatch):
+    """Measured: a /loop wakeup or a cron job reads idle with no background
+    job; the transcript says it is armed (providers.claude_timers)."""
+    srv, w = _world()
+    monkeypatch.setattr(
+        ac, "_pending_timers", lambda inst, title: [{"kind": "wakeup", "at": NOW}]
+    )
+    monkeypatch.setattr(ac, "work_accounted", lambda *a: (True, ac.W_PR_OPEN))
+    assert _judge(srv, w)[:2] == (ac.KEEP, ac.R_TIMER)
+    monkeypatch.setattr(ac, "_pending_timers", lambda inst, title: [])
+    assert _judge(srv, w)[:2] == (ac.CLOSE, ac.W_PR_OPEN)
+
+
+def test_pending_timers_asks_the_workers_provider(monkeypatch):
+    from backend import providers
+
+    seen = []
+
+    class _P:
+        def pending_timers(self, name, wt):
+            seen.append((name, wt))
+            return [{"kind": "cron", "id": "c1", "at": NOW}]
+
+    monkeypatch.undo()
+    monkeypatch.setattr(providers, "resolve", lambda program: _P())
+    assert ac._pending_timers(_Inst(wt="/wt"), "w") == [
+        {"kind": "cron", "id": "c1", "at": NOW}
+    ]
+    assert seen == [("mindflock_w", "/wt")]
+
+    class _Boom:
+        def pending_timers(self, name, wt):
+            raise RuntimeError("x")
+
+    monkeypatch.setattr(providers, "resolve", lambda program: _Boom())
+    assert ac._pending_timers(_Inst(), "w") == []
+
+
+# --------------------------------------------------------------------------- #
+# a closed handed-off worker's PR is still announced
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def pr_memory(monkeypatch):
+    from backend.web.core import agent_state
+
+    mem = {}
+    monkeypatch.setattr(agent_state, "_LAST_PR_STATE", mem)
+    return mem
+
+
+def _pr_events(srv):
+    return [kw for kind, kw in srv.emitted if kind == "session.pr_state_changed"]
+
+
+def test_a_closed_handed_off_workers_pr_merge_is_still_announced(
+    monkeypatch, tmp_path, pr_memory
+):
+    w = _Inst(wt=str(tmp_path))
+    srv = _tick_world(monkeypatch, w)
+    monkeypatch.setattr(ac, "work_accounted", lambda *a: (True, ac.W_PR_OPEN))
+    url = "https://github.com/o/r/pull/7"
+    srv.pr["mf/w"] = {"state": "OPEN", "url": url, "head": "abc"}
+    assert ac.tick(srv, NOW) == ["w"]
+    rec = ac._load()["pr_watch"]["w"]
+    assert rec["branch"] == "mf/w" and rec["state"] == "OPEN" and rec["url"] == url
+    assert rec["parent"] == "lead" and rec["folder"] == str(tmp_path)
+    # The PR merges. Within PR_WATCH_EVERY_S nobody asks...
+    srv.pr["mf/w"] = {"state": "MERGED", "url": url, "head": "abc"}
+    ac.tick(srv, NOW + 60)
+    assert _pr_events(srv) == []
+    # ... then the same event its live row would have sent, naming it.
+    ac.tick(srv, NOW + ac.PR_WATCH_EVERY_S + 1)
+    (ev,) = _pr_events(srv)
+    assert ev["session"] == "w" and (ev["old"], ev["new"]) == ("OPEN", "MERGED")
+    assert ev["data"] == {"url": url, "closed": True, "parent": "lead"}
+    # Its live-row memory moved too: a reopen doesn't announce it again.
+    assert pr_memory["w"] == ("mf/w", "MERGED")
+    # Merged: no longer watched, never announced twice.
+    assert "w" not in ac._load()["pr_watch"]
+    ac.tick(srv, NOW + 3 * ac.PR_WATCH_EVERY_S)
+    assert len(_pr_events(srv)) == 1
+
+
+def _watch(title="w", **kw):
+    rec = {
+        "branch": "mf/" + title,
+        "folder": kw.pop("folder", "/nowhere"),
+        "repo": "",
+        "url": "u",
+        "state": "OPEN",
+        "parent": "lead",
+        "created_at": CREATED,
+        "closed_at": NOW,
+        "checked_at": NOW,
+    }
+    rec.update(kw)
+    with ac._Txn() as data:
+        data["pr_watch"][title] = rec
+
+
+def test_the_pr_watch_rules(monkeypatch, tmp_path, pr_memory):
+    emitted = []
+    monkeypatch.setattr(
+        events_mod.BUS, "emit", lambda kind, **kw: emitted.append((kind, kw)) or kw
+    )
+    later = NOW + ac.PR_WATCH_EVERY_S + 1
+    srv = _Srv()
+    asked = []
+    srv._pr_info = lambda wt, branch, force=False: asked.append(branch) or srv.pr.get(
+        branch
+    )
+    # A failed lookup / no PR is never a move: still watched.
+    _watch(folder=str(tmp_path))
+    assert ac.watch_prs(srv, later) == []
+    assert ac._load()["pr_watch"]["w"]["checked_at"] == later
+    # Closed without merging: announced too, then dropped.
+    srv.pr["mf/w"] = {"state": "CLOSED", "url": "u2"}
+    assert ac.watch_prs(srv, later + ac.PR_WATCH_EVERY_S + 1) == ["w"]
+    assert emitted[-1][1]["new"] == "CLOSED" and emitted[-1][1]["data"]["url"] == "u2"
+    assert "w" not in ac._load()["pr_watch"]
+    # Its folder gone and no repo to ask from: dropped unasked.
+    asked.clear()
+    _watch("gone", folder=str(tmp_path / "missing"))
+    assert ac.watch_prs(srv, later) == [] and asked == []
+    assert "gone" not in ac._load()["pr_watch"]
+    # Live again (reopened): its row speaks for it, the watch waits.
+    _watch("back", folder=str(tmp_path))
+    srv.pr["mf/back"] = {"state": "MERGED", "url": "u"}
+    assert ac.watch_prs(srv, later, live={"back"}) == []
+    assert "back" in ac._load()["pr_watch"] and "mf/back" not in asked
+    # Past the cap: dropped unasked.
+    _watch("old", folder=str(tmp_path), closed_at=NOW - ac.PR_WATCH_MAX_S - 1)
+    assert ac.watch_prs(srv, later, live={"back"}) == []
+    assert "old" not in ac._load()["pr_watch"] and "mf/old" not in asked
+
+
+def test_the_pr_watch_asks_a_bounded_number_a_pass(monkeypatch, tmp_path, pr_memory):
+    monkeypatch.setattr(events_mod.BUS, "emit", lambda kind, **kw: kw)
+    srv = _Srv()
+    asked = []
+    srv._pr_info = lambda wt, branch, force=False: asked.append(branch)
+    for n in range(ac.PR_WATCH_PER_PASS + 3):
+        _watch("w%d" % n, folder=str(tmp_path), checked_at=NOW + n)
+    ac.watch_prs(srv, NOW + 10 * ac.PR_WATCH_EVERY_S)
+    assert len(asked) == ac.PR_WATCH_PER_PASS
+    assert asked[0] == "mf/w0"  # the longest unasked first

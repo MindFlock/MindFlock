@@ -23,7 +23,10 @@ A session is closed when ALL of these hold (:func:`judge`):
    blocked means it waits on someone, so it stays — and nothing was sent to it
    since (a message, a queued prompt, a person typing); its agent is idle or
    gone (asleep counts), with no question or dialog up, no prompt queued, no
-   mail waiting, no background job, not shipping by itself. A worker that
+   mail waiting, no background job, no wakeup armed inside its CLI (a
+   ``/loop`` / ``/steward`` tick or a cron job — they read idle with no
+   process alive, so its transcript is asked: ``providers.claude_timers``),
+   not shipping by itself. A worker that
    never reported (it stopped short of ``report_result``, or its parent
    finished its work for it) counts as finished once it has commits of its
    own and all of them are merged (rule 3's merged or PR-merged): the merge
@@ -74,10 +77,22 @@ out the server's boot quiet window before its first pass and runs at most
 and a parent is gone only when it is tombstoned there — never because it is
 missing from THIS server's ENGINE (the other server may have just made it).
 
+**A handed-off worker's PR is still announced.** Its live row was what
+sent ``session.pr_state_changed`` (the "PR merged or closed" toast and
+push). A worker closed as ``W_PUSHED`` / ``W_PR_OPEN`` is remembered
+(``pr_watch``) and :func:`watch_prs` asks its PR — through the same cached
+``_pr_info`` — at most every :data:`PR_WATCH_EVERY_S`, a bounded number a
+pass, and announces a real move with the same event naming the closed
+session (``data.closed``/``data.parent`` added). It stops once the PR
+merged or closed, after :data:`PR_WATCH_MAX_S`, or while the title is live
+again (its row speaks for it).
+
 Persisted at ``<config dir>/auto_close.json`` (or ``$MINDFLOCK_AUTO_CLOSE_FILE``):
 ``{"keep_open": {title: {"created_at"}}, "orphans": {title: {"parent",
-"parent_branch", "parent_folder", "created_at", "report", "at"}}}``. Entries
-carry the session's creation time, so a reused title inherits nothing.
+"parent_branch", "parent_folder", "created_at", "report", "at"}},
+"pr_watch": {title: {"branch", "folder", "repo", "url", "state", "parent",
+"created_at", "closed_at", "checked_at"}}}``. Entries carry the session's
+creation time, so a reused title inherits nothing.
 """
 
 from __future__ import annotations
@@ -113,6 +128,8 @@ __all__ = [
     "judge",
     "work_accounted",
     "tick",
+    "watch_prs",
+    "announce_pr",
     "run_loop",
     "undo",
 ]
@@ -129,6 +146,13 @@ LEASE = "auto-close"
 LEASE_TTL_S = 3 * TICK_SECONDS
 #: The one event a pass emits per parent.
 EVENT = "system.subsessions_closed"
+#: A closed handed-off worker's PR is asked about at most this often
+#: (``_pr_info``'s cache is 60 s; a PR waiting on review moves slowly) ...
+PR_WATCH_EVERY_S = 300.0
+#: ... at most this many a pass ...
+PR_WATCH_PER_PASS = 10
+#: ... and for at most this long after the close.
+PR_WATCH_MAX_S = 14 * 86400.0
 #: Two creation times within this many seconds are the same session.
 _SAME_S = 1.0
 
@@ -160,6 +184,9 @@ R_NEW_WORK = "given more since its report"
 R_BUSY = "not idle"
 R_ASKING = "asking something"
 R_BACKGROUND = "background jobs running"
+#: A ``/loop`` wakeup or a cron job armed inside the CLI: it will wake itself
+#: (a worker watching its own PR between ticks) though it reads idle.
+R_TIMER = "a wakeup is scheduled"
 R_QUEUE = "prompts queued"
 R_MAIL = "messages waiting"
 R_AUTOPILOT = "shipping by itself"
@@ -287,7 +314,7 @@ def _load() -> Dict[str, Dict[str, dict]]:
 def _read(p: str) -> Dict[str, Dict[str, dict]]:
     data = read_json(p, {}, expect=dict) or {}
     out: Dict[str, Dict[str, dict]] = {}
-    for key in ("keep_open", "orphans"):
+    for key in ("keep_open", "orphans", "pr_watch"):
         part = data.get(key)
         out[key] = (
             {
@@ -707,6 +734,22 @@ def work_accounted(
     return None, R_UNKNOWN_GIT
 
 
+def _pending_timers(inst, title: str) -> list:
+    """Timers the worker's CLI armed inside itself (a ``/loop`` wakeup, a
+    cron job — ``providers.claude_timers``): they read idle with no process
+    alive, yet the agent will wake. [] when none or unknown. Never raises."""
+    try:
+        from backend import providers as _providers
+
+        provider = _providers.resolve(getattr(inst, "Program", "") or "")
+        wt = inst.GetWorktreePath() or ""
+        return list(
+            provider.pending_timers(tmux.to_mindflock_tmux_name(title), wt) or []
+        )
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def _last_poke(srv, title: str) -> float:
     """When anything last reached the session: a delivered message, a queued
     prompt sent, a person typing."""
@@ -908,6 +951,8 @@ def judge(
         return _stay(R_ASKING)
     if row.get("background"):
         return _stay(R_BACKGROUND)
+    if _pending_timers(inst, title):
+        return _stay(R_TIMER)
     try:
         from backend.web.core import prompt_queue as _prompt_queue
 
@@ -1156,17 +1201,179 @@ def tick(srv=None, now: Optional[float] = None) -> List[str]:
                         "closes_at": None,
                     }
                 continue
+            watch = (
+                _watch_record(srv, inst, title, parent, now)
+                if (how in _HANDED_OFF)
+                else None
+            )
             entry = _close(srv, title, parent, how)
             if entry is None:
                 continue
             closed.append(title)
+            if watch is not None:
+                _remember_pr(title, watch)
             by_parent.setdefault(parent, []).append((title, entry))
         for parent, done in by_parent.items():
             announce(parent, done)
         _prune(disk.live | set(srv.ENGINE.instances), disk.tombstoned)
+        watch_prs(srv, now, live=disk.live | set(srv.ENGINE.instances))
     except Exception as err:  # noqa: BLE001 — the sweep must never die
         _info("auto-close: pass failed (%s)", err)
     return closed
+
+
+# --------------------------------------------------------------------------- #
+# the PRs of closed handed-off workers
+# --------------------------------------------------------------------------- #
+def _watch_record(srv, inst, title: str, parent: str, now: float) -> Optional[dict]:
+    """What :func:`watch_prs` needs to keep announcing a handed-off worker's
+    PR once it is closed — read BEFORE the close (the worktree stays, but the
+    row and the instance go). None when the branch can't be told."""
+    try:
+        g = _git()
+        wt = inst.GetWorktreePath() or ""
+        branch = g.git(wt, "symbolic-ref", "--short", "-q", "HEAD") or str(
+            getattr(inst, "Branch", "") or ""
+        )
+        if not branch:
+            return None
+        try:
+            info = srv._pr_info(wt, branch)  # the row's 60 s cache
+        except Exception:  # noqa: BLE001
+            info = None
+        return {
+            "branch": branch,
+            "folder": wt,
+            "repo": g.canonical_repo_root(wt) or "",
+            "url": str((info or {}).get("url") or ""),
+            "state": str((info or {}).get("state") or "").upper(),
+            "parent": parent,
+            "created_at": _created(inst),
+            "closed_at": now,
+            "checked_at": now,
+        }
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _remember_pr(title: str, rec: Mapping) -> None:
+    try:
+        with _Txn() as data:
+            data["pr_watch"][title] = dict(rec)
+    except Exception as err:  # noqa: BLE001 — bookkeeping, never the close
+        _info("auto-close: remembering %s's PR failed (%s)", title, err)
+
+
+def announce_pr(title: str, rec: Mapping, old: str, new: str, url: str) -> None:
+    """``session.pr_state_changed`` for a CLOSED worker's PR — the event its
+    live row would have sent (same ``session``/``old``/``new``/``data.url``;
+    ``data.closed`` and ``data.parent`` say who carries it now). Also moves
+    the live-row memory (``agent_state._LAST_PR_STATE``), so reopening the
+    worker doesn't announce the same move twice. Never raises."""
+    try:
+        from backend.web.core import agent_state as _agent_state
+
+        with _agent_state._LAST_PR_STATE_LOCK:
+            _agent_state._LAST_PR_STATE[title] = (str(rec.get("branch") or ""), new)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import events as _events
+
+        _events.BUS.emit(
+            "session.pr_state_changed",
+            session=title,
+            old=old,
+            new=new,
+            data={
+                "url": url,
+                "closed": True,
+                "parent": str(rec.get("parent") or ""),
+            },
+        )
+    except Exception:  # noqa: BLE001 — a notice must never break the sweep
+        pass
+
+
+def watch_prs(srv, now: float, live: Iterable[str] = ()) -> List[str]:
+    """One look at the PRs of workers closed as handed off (``pr_watch`` in
+    the store): each is asked at most every :data:`PR_WATCH_EVERY_S` through
+    the same cached ``_pr_info`` its row used (at most
+    :data:`PR_WATCH_PER_PASS` a pass), and a real move — OPEN → MERGED /
+    CLOSED, or back — is announced like the live row would
+    (:func:`announce_pr`). Stops watching once it merged or closed, after
+    :data:`PR_WATCH_MAX_S`, or when nothing is left to ask from. A title live
+    again (reopened) is skipped: its row speaks for it. → titles announced.
+    Never raises."""
+    announced: List[str] = []
+    try:
+        watched = dict(_load().get("pr_watch") or {})
+    except Exception:  # noqa: BLE001
+        return announced
+    if not watched:
+        return announced
+    live = set(live)
+    done: List[str] = []
+    seen: Dict[str, dict] = {}
+    asked = 0
+    for title, rec in sorted(
+        watched.items(), key=lambda kv: float(kv[1].get("checked_at") or 0.0)
+    ):
+        closed_at = float(rec.get("closed_at") or 0.0)
+        if now - closed_at > PR_WATCH_MAX_S:
+            done.append(title)
+            continue
+        if title in live:
+            continue
+        if now - float(rec.get("checked_at") or 0.0) < PR_WATCH_EVERY_S:
+            continue
+        if asked >= PR_WATCH_PER_PASS:
+            break
+        branch = str(rec.get("branch") or "")
+        folder = next(
+            (
+                f
+                for f in (str(rec.get("folder") or ""), str(rec.get("repo") or ""))
+                if f and os.path.isdir(f)
+            ),
+            "",
+        )
+        if not branch or not folder:
+            done.append(title)
+            continue
+        asked += 1
+        try:
+            info = srv._pr_info(folder, branch)
+        except Exception:  # noqa: BLE001
+            info = None
+        new = str((info or {}).get("state") or "").upper()
+        old = str(rec.get("state") or "").upper()
+        url = str((info or {}).get("url") or rec.get("url") or "")
+        upd = dict(rec, checked_at=now)
+        if new:  # None = no PR or the lookup failed: never a move
+            if old and new != old:
+                announce_pr(title, rec, old, new, url)
+                announced.append(title)
+            upd.update(state=new, url=url)
+            if new in ("MERGED", "CLOSED"):
+                done.append(title)
+                continue
+        seen[title] = upd
+    if not done and not seen:
+        return announced
+    try:
+        with _Txn() as data:
+            part = data["pr_watch"]
+            for title in done:
+                part.pop(title, None)
+            for title, upd in seen.items():
+                if title in part and _same(
+                    _num(part[title].get("closed_at")), _num(upd.get("closed_at"))
+                ):
+                    part[title] = upd
+    except Exception as err:  # noqa: BLE001
+        _info("auto-close: PR watch not saved (%s)", err)
+    return announced
 
 
 async def run_loop(srv=None) -> None:
