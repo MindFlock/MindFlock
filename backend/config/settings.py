@@ -1214,8 +1214,9 @@ DEFAULT_WORKERS_DECIDE = (
     "its brief to stand alone, with what the person is going for. Say in one "
     "line where it went and carry on here; when it reports, review its diff "
     'and leave it on its own branch (ship_session depth "pr" if that is how '
-    "the person ships), never merged into yours. Not sure between here and "
-    "separate: stay here and say so."
+    "the person ships), never merged into yours; once it is pushed or its PR "
+    "is open it closes itself and the PR is yours to carry. Not sure between "
+    "here and separate: stay here and say so."
 )
 
 
@@ -1358,7 +1359,9 @@ class GeneralSettings:
     whether a worker an agent spawned is CLOSED by itself — agent stopped,
     worktree and branch kept, reopenable from Recently closed — once it has
     reported done or failed, sits idle, and its work is merged, has no commits
-    of its own, or its PR merged or closed (:mod:`backend.web.core.auto_close`).
+    of its own, its PR merged or closed, or it is handed to its parent: its
+    branch pushed or its PR open at its last commit — the parent carries the
+    PR from there (:mod:`backend.web.core.auto_close`).
     ``None`` (never set) reads as ON; ``False`` turns it off. A session's own
     "Keep open" (its ⋯ menu) still wins.
 

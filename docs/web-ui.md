@@ -7630,11 +7630,12 @@ labels above the inputs.
   (`general.auto_close_children`, on by default) and **Minutes a finished
   worker stays open first** (`general.auto_close_grace_minutes`, 10): a worker
   an agent spawned closes by itself once it reported done or failed, sits idle
-  and its work is merged (or has none) — the toast *Closed 2 finished workers
+  and its work is merged (or has none, or is pushed / in an open PR, which
+  its parent session then carries) — the toast *Closed 2 finished workers
   of “lead”* carries **Undo**, which reopens them and keeps them open. A
   worker's ⋯ → **Keep open** opts it out (✓ while on). A worker whose parent
-  was closed with its work unmerged stays, its row saying *parent closed —
-  review or close*. See [mcp.md](mcp.md#finished-workers-close-themselves).
+  was closed with its work unmerged (or only pushed / in a PR, with nobody
+  left to carry it) stays, its row saying *parent closed — review or close*. See [mcp.md](mcp.md#finished-workers-close-themselves).
 - **General → Put idle agents to sleep after** (`general.sleep_idle_minutes`,
   **45** when empty, **0 = never**) — how long an agent must have sat idle,
   its turn over, unwatched and with nothing waiting for it, before its CLI and

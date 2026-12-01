@@ -7,8 +7,10 @@ Pinned here, one rule at a time:
   in-place / peer-shared one, a team-run member, one on a running route;
 * finished: done/failed closes, blocked and no report stay, and anything sent
   to it since its report keeps it;
-* accounted for: no commits of its own, merged into the parent's HEAD, or a
-  merged/closed PR — unmerged and dirty work stays (real git repos);
+* accounted for: no commits of its own, merged into the parent's HEAD, a
+  merged/closed PR, or handed off — pushed (local remote-tracking refs, the
+  cached ls-remote beating a stale one) or its PR open at its HEAD — while
+  unpushed, dirty or unknown work stays (real git repos);
 * an orphan (parent gone, work unmerged) is kept and flagged;
 * the grace window, typing, an attached terminal; Keep open; the setting;
 * one server per config dir (the lease), and disk state, not "missing from
@@ -345,6 +347,10 @@ def test_done_or_failed_closes_blocked_and_unknown_stay(report, verdict, why):
         # Nothing merged says it is done: an idle worker may just be waiting.
         ((True, ac.W_NO_COMMITS), ac.KEEP, ac.R_NO_REPORT),
         ((True, ac.W_PR_CLOSED), ac.KEEP, ac.R_NO_REPORT),
+        # Pushed / PR'd is the worker's own act (often mid-task), not the
+        # parent's word: without a report it never closes on it.
+        ((True, ac.W_PUSHED), ac.KEEP, ac.R_NO_REPORT),
+        ((True, ac.W_PR_OPEN), ac.KEEP, ac.R_NO_REPORT),
         ((False, ac.R_UNMERGED), ac.KEEP, ac.R_UNMERGED),
     ],
 )
@@ -566,6 +572,178 @@ def test_unmerged_or_dirty_work_keeps_the_worker_open(monkeypatch):
     for why in (ac.R_UNMERGED, ac.R_DIRTY):
         monkeypatch.setattr(ac, "work_accounted", lambda *a, why=why: (False, why))
         assert _judge(srv, w)[:2] == (ac.KEEP, why)
+
+
+# --------------------------------------------------------------------------- #
+# 3b. handed off: pushed, or its PR open — the parent carries it from there
+# --------------------------------------------------------------------------- #
+def _commit(repo, name="b.txt", msg="work"):
+    with open(os.path.join(repo.wt, name), "w") as f:
+        f.write(name + "\n")
+    _git(repo.wt, "add", name)
+    _git(repo.wt, "commit", "-qm", msg)
+    return _git(repo.wt, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def origin(repo, tmp_path, monkeypatch):
+    """A bare ``origin`` for ``repo`` (no network), and an empty ls-remote
+    cache: the sweep reads only what the stage probe left there."""
+    from backend.web.core import git_ops
+
+    bare = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", str(bare))
+    _git(repo.main, "remote", "add", "origin", str(bare))
+    cache = {}
+    monkeypatch.setattr(git_ops, "_ORIGIN_SHA_CACHE", cache)
+    return SimpleNamespace(path=str(bare), cache=cache)
+
+
+def test_reason_strings_for_a_handed_off_worker():
+    assert ac.W_PUSHED == "pushed"
+    assert ac.W_PR_OPEN == "its PR is open"
+    assert ac.R_ORPHAN_PUSHED == "pushed, but its parent is gone"
+    assert ac.R_UNMERGED == "unmerged commits"
+
+
+def test_a_pushed_clean_branch_is_handed_off(repo, monkeypatch):
+    monkeypatch.undo()
+    from backend.web.core import git_ops
+
+    monkeypatch.setattr(git_ops, "_ORIGIN_SHA_CACHE", {})
+    bare = os.path.join(os.path.dirname(repo.main), "origin.git")
+    _git(repo.main, "init", "-q", "--bare", bare)
+    _git(repo.main, "remote", "add", "origin", bare)
+    _commit(repo)
+    # Committed, not pushed: unfinished business.
+    assert _accounted(repo) == (False, ac.R_UNMERGED)
+    # A plain push (no -u) writes refs/remotes/origin/mf/w itself.
+    _git(repo.wt, "push", "-q", "origin", "mf/w")
+    assert _accounted(repo) == (True, ac.W_PUSHED)
+    # Dirty after the push: kept.
+    with open(os.path.join(repo.wt, "a.txt"), "a") as f:
+        f.write("more\n")
+    assert _accounted(repo) == (False, ac.R_DIRTY)
+    _git(repo.wt, "checkout", "-q", "--", "a.txt")
+    # Committed again after the push: local commits ahead of the remote stay.
+    _commit(repo, "c.txt", "more work")
+    assert _accounted(repo) == (False, ac.R_UNMERGED)
+    _git(repo.wt, "push", "-q", "origin", "mf/w")
+    assert _accounted(repo) == (True, ac.W_PUSHED)
+
+
+def test_a_missing_or_stale_remote_ref_is_not_pushed(repo, origin, monkeypatch):
+    monkeypatch.undo()
+    from backend.web.core import git_ops
+
+    monkeypatch.setattr(git_ops, "_ORIGIN_SHA_CACHE", origin.cache)
+    head = _commit(repo)
+    _git(repo.wt, "push", "-q", "origin", "mf/w")
+    assert _accounted(repo) == (True, ac.W_PUSHED)
+    # The stage probe's ls-remote agrees: still pushed.
+    origin.cache[(repo.wt, "mf/w")] = (NOW, head)
+    assert _accounted(repo) == (True, ac.W_PUSHED)
+    # The remote says the branch is gone (deleted there): the local ref is
+    # stale, and loses.
+    origin.cache[(repo.wt, "mf/w")] = (NOW, None)
+    assert _accounted(repo) == (False, ac.R_UNMERGED)
+    # The remote names a tip this checkout never saw (force-pushed over,
+    # or moved on elsewhere): can't tell HEAD is in it, so not pushed.
+    origin.cache[(repo.wt, "mf/w")] = (NOW, "f" * 40)
+    assert _accounted(repo) == (False, ac.R_UNMERGED)
+    # No ls-remote answer at all, and the local ref gone: not pushed.
+    origin.cache.clear()
+    _git(repo.main, "update-ref", "-d", "refs/remotes/origin/mf/w")
+    assert _accounted(repo) == (False, ac.R_UNMERGED)
+    # A local ref BEHIND HEAD (fetched before the last commit): not pushed.
+    _git(repo.main, "update-ref", "refs/remotes/origin/mf/w", repo.base)
+    assert _accounted(repo) == (False, ac.R_UNMERGED)
+
+
+def test_an_upstream_under_another_name_counts(repo, origin, monkeypatch):
+    monkeypatch.undo()
+    from backend.web.core import git_ops
+
+    monkeypatch.setattr(git_ops, "_ORIGIN_SHA_CACHE", origin.cache)
+    _commit(repo)
+    _git(repo.wt, "push", "-q", "-u", "origin", "HEAD:feature/other-name")
+    assert _accounted(repo) == (True, ac.W_PUSHED)
+
+
+def test_an_open_pr_at_its_head_is_handed_off(repo, monkeypatch):
+    """No remote ref needed: the PR's head IS this commit (from the row's
+    cached _pr_info — the fake never reaches GitHub)."""
+    monkeypatch.undo()
+    from backend.web.core import git_ops
+
+    monkeypatch.setattr(git_ops, "_ORIGIN_SHA_CACHE", {})
+    head = _commit(repo)
+    inst = _Inst(wt=repo.wt, base=repo.base)
+    srv = _Srv(_Inst("lead", parent="", spawned=False, wt=repo.main), inst)
+    srv.pr["mf/w"] = {"state": "OPEN", "head": head}
+    assert _accounted(repo, srv=srv) == (True, ac.W_PR_OPEN)
+    # The PR is at an older commit: work since is not in it.
+    srv.pr["mf/w"] = {"state": "OPEN", "head": repo.base}
+    assert _accounted(repo, srv=srv) == (False, ac.R_UNMERGED)
+    # Unknown head: not proof.
+    srv.pr["mf/w"] = {"state": "OPEN", "head": ""}
+    assert _accounted(repo, srv=srv) == (False, ac.R_UNMERGED)
+
+
+@pytest.mark.parametrize("how", [ac.W_PUSHED, ac.W_PR_OPEN])
+def test_a_reported_handed_off_worker_closes_after_its_window(monkeypatch, how):
+    srv, w = _world()
+    monkeypatch.setattr(ac, "work_accounted", lambda *a: (True, how))
+    # Past the window, parent idle, nobody looking: closed.
+    assert _judge(srv, w) == (ac.CLOSE, how, None)
+    # Inside the window: waits, and says when.
+    rep_ts = NOW - 60.0
+    row = _row(last_report={"status": "done", "ts": rep_ts}, activity_since=rep_ts)
+    assert _judge(srv, w, row) == (ac.WAIT, ac.R_GRACE, rep_ts + GRACE)
+    # Its parent mid-turn may be about to ship_session / get_diff it.
+    srv.activity["lead"] = "working"
+    assert _judge(srv, w)[:2] == (ac.WAIT, ac.R_PARENT_BUSY)
+    srv.activity["lead"] = "idle"
+    # Busy itself (a turn started since — watching CI, say): kept.
+    assert _judge(srv, w, _row(activity="working"))[:2] == (ac.KEEP, ac.R_BUSY)
+    # Kept open by the person: stays.
+    ac.set_keep_open("w", True, ac._created(w))
+    assert _judge(srv, w)[:2] == (ac.KEEP, ac.R_KEEP_OPEN)
+
+
+def test_a_never_reported_pushed_worker_stays_mid_turn_and_after(monkeypatch):
+    srv, w = _world(worker=_Inst(base="f0rk"))
+    monkeypatch.setattr(ac, "work_accounted", lambda *a: (True, ac.W_PUSHED))
+    # Mid-turn: never.
+    busy = _row(last_report=None, activity="working")
+    assert _judge(srv, w, busy)[:2] == (ac.KEEP, ac.R_BUSY)
+    # Idle well past the window: still no — only a merge speaks for it.
+    assert _judge(srv, w, _row(last_report=None))[:2] == (ac.KEEP, ac.R_NO_REPORT)
+
+
+@pytest.mark.parametrize("how", [ac.W_PUSHED, ac.W_PR_OPEN])
+def test_a_handed_off_orphan_is_kept_and_flagged(monkeypatch, how):
+    """Its parent would have carried the PR; with the parent gone nobody
+    does, so the row stays ("parent closed — review or close")."""
+    w = _Inst(parent="")
+    srv = _Srv(w)
+    lead = _Inst("lead", parent="", spawned=False)
+    mailbox.post(
+        "lead",
+        "done",
+        sender="w",
+        kind="result",
+        data={"status": "done"},
+        now=NOW - 2 * GRACE,
+    )
+    ac.note_parent_gone({"lead": lead, "w": _Inst()}, "lead", lead)
+    monkeypatch.setattr(ac, "work_accounted", lambda *a: (True, how))
+    assert _judge(srv, w, _row(last_report=None))[:2] == (
+        ac.ORPHAN,
+        ac.R_ORPHAN_PUSHED,
+    )
+    monkeypatch.setattr(ac, "_server", lambda: srv)
+    assert ac.row_field(w)["orphan_of"] == "lead"
 
 
 # --------------------------------------------------------------------------- #
@@ -904,3 +1082,13 @@ def test_a_busy_store_lock_never_hangs_a_removal(monkeypatch):
     finally:
         done.set()
         t.join(5)
+
+
+def test_an_agent_reaching_for_a_closed_worker_is_told_how_to_reopen_it():
+    """ship_session / get_diff / get_session on a worker the sweep closed
+    (its PR now the parent's) names the way back."""
+    from backend.mcp.policy import no_session
+
+    text = no_session("api-w1")
+    assert text.startswith("no session named 'api-w1'")
+    assert "mindflock reopen api-w1" in text

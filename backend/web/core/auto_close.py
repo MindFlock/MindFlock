@@ -27,21 +27,35 @@ A session is closed when ALL of these hold (:func:`judge`):
    never reported (it stopped short of ``report_result``, or its parent
    finished its work for it) counts as finished once it has commits of its
    own and all of them are merged (rule 3's merged or PR-merged): the merge
-   is the parent saying it is done. It never closes on "no commits" alone.
+   is the parent saying it is done. It never closes on "no commits" alone,
+   nor on "pushed" / "its PR is open" alone: a push or a PR is the worker's
+   own act, often mid-task (push, open the PR, then watch CI), and without a
+   report its parent has no summary to carry the PR from.
 3. **Its work is accounted for.** A clean worktree, and its branch has no
    commits beyond its fork point, or every commit is reachable from its
    parent's HEAD (the reachability ``kill_session(mode="delete")`` checks) or
    from the HEAD of its own repository's main checkout (a parent sitting in
    another repository merges there), or its PR merged / was closed (a
-   ``separate=true`` worker). Unmerged work is
-   unfinished business, not clutter: it stays open. When its parent is gone
-   it is an **orphan**: kept, and its row says "parent closed — review or
-   close" (``auto_close.orphan_of``).
+   ``separate=true`` worker), or its work is **handed off**: its PR is open
+   at exactly its HEAD (``W_PR_OPEN``), or its HEAD is pushed — contained in
+   its upstream / ``origin/<branch>`` as the LOCAL remote-tracking ref says
+   (``git push`` writes that ref; the sweep never fetches), unless the stage
+   probe's cached ``ls-remote`` says the branch is not on origin or names a
+   tip without it (``W_PUSHED``). The parent carries a handed-off PR from
+   there — CI, review comments, merge — so a worker no longer idles in the
+   rail for the days its PR waits on review. Local commits not pushed are
+   unfinished business, not clutter: it stays open ("unmerged commits"),
+   and so does a dirty tree. When its parent is gone it is an **orphan**:
+   kept, and its row says "parent closed — review or close"
+   (``auto_close.orphan_of``) — a handed-off orphan too: its PR waits on
+   someone and nobody is left to carry it (``R_ORPHAN_PUSHED``).
 4. **The grace window passed** (``general.auto_close_grace_minutes``, 10 by
    default) since it finished — its report, or its last turn ending, whichever
    is later — so the parent can still ``read_output`` / ``get_diff``. A merge
    inside the window closes it when the window ends; a merge after it closes
-   it on the next pass. And nobody is looking: no terminal attached to it in
+   it on the next pass. A worker with nothing to merge, or a handed-off one,
+   also waits while its parent is mid-turn (it may be about to send it, read
+   it or ``ship_session`` it). And nobody is looking: no terminal attached to it in
    any connected UI (an open pane is one), no outside tmux client, nobody
    typed into it within the window.
 
@@ -168,6 +182,15 @@ W_MERGED = "merged into its parent"
 W_MERGED_HOME = "merged into its repository's checked-out branch"
 W_PR_MERGED = "its PR merged"
 W_PR_CLOSED = "its PR was closed"
+#: Handed to its parent: the branch is on the remote (or its PR is open at
+#: this very commit). The parent carries it from here — CI, review, merge.
+W_PUSHED = "pushed"
+W_PR_OPEN = "its PR is open"
+#: Pushed or PR'd, but its parent is gone: nobody carries the PR, so the row
+#: stays (flagged "parent closed — review or close") instead of closing.
+R_ORPHAN_PUSHED = "pushed, but its parent is gone"
+#: The verdicts that hand the work to the parent rather than finish it.
+_HANDED_OFF = (W_PUSHED, W_PR_OPEN)
 
 _LOCK = threading.RLock()
 #: How long a store transaction waits for the process lock before giving up.
@@ -581,12 +604,64 @@ def _home_ref(wt: str) -> Optional[str]:
     return g.head_sha(root) if os.path.isdir(root) else None
 
 
+def _remote_knows(wt: str, branch: str) -> Tuple[bool, Optional[str]]:
+    """What the row's last ``git ls-remote`` said about ``branch`` on origin
+    → ``(asked, sha or None)``. Read from ``git_ops``'s cache only — the
+    stage probe asks for every live clean session with commits, so the
+    answer is there and at most ~45 s old; the sweep never goes to the
+    network itself. ``(False, None)`` when it never asked."""
+    try:
+        from backend.web.core import git_ops as _git_ops
+
+        hit = _git_ops._ORIGIN_SHA_CACHE.get((wt, branch))
+    except Exception:  # noqa: BLE001
+        hit = None
+    if not hit:
+        return False, None
+    return True, (str(hit[1]) if hit[1] else None)
+
+
+def _pushed(wt: str, branch: str, head: str) -> bool:
+    """Whether every commit of ``head`` is on the remote, judged from LOCAL
+    refs: its upstream (``@{u}``) or ``origin/<branch>`` contains it. A
+    ``git push`` rewrites that remote-tracking ref itself, so no fetch is
+    needed. Conservative both ways: a ref that is missing, or behind
+    ``head`` (committed after the push), is "not pushed"; and when the stage
+    probe's ``ls-remote`` says the branch is not on origin, or names a tip
+    that does not contain ``head``, the local ref is stale and loses."""
+    g = _git()
+    live = g.git(wt, "symbolic-ref", "--short", "-q", "HEAD") or branch
+    refs: List[str] = []
+    up = g.git(wt, "rev-parse", "--symbolic-full-name", "--verify", "--quiet", "@{u}")
+    if up and up.startswith("refs/remotes/"):
+        refs.append(up)
+    if live and not live.startswith("-"):
+        own = "refs/remotes/origin/" + live
+        if own not in refs:
+            refs.append(own)
+    for ref in refs:
+        if live and ref == "refs/remotes/origin/" + live:
+            asked, sha = _remote_knows(wt, live)
+            if asked:
+                # The remote's own word beats the local ref.
+                if sha and g.commits_between(wt, sha, head, limit=1) == []:
+                    return True
+                continue
+        tip = g.git(wt, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+        if tip and g.commits_between(wt, tip, head, limit=1) == []:
+            return True
+    return False
+
+
 def work_accounted(
     srv, inst, title: str, row: Mapping, parent: str, orphan: Optional[dict]
 ) -> Tuple[Optional[bool], str]:
     """Whether the worker's work is accounted for → ``(True, how)``,
     ``(False, why not)`` or ``(None, why unknown)`` (kept, like False).
-    Shells out to git: called only for a worker that passed every cheap rule."""
+    ``how`` is :data:`W_PUSHED` / :data:`W_PR_OPEN` when the work is handed
+    to the parent rather than landed. Shells out to git (local refs only;
+    the PR answer is ``_pr_info``'s 60 s cache the row already filled):
+    called only for a worker that passed every cheap rule."""
     g = _git()
     try:
         wt = inst.GetWorktreePath() or ""
@@ -616,12 +691,17 @@ def work_accounted(
     except Exception:  # noqa: BLE001
         info = None
     state = str((info or {}).get("state") or "").upper()
-    if state == "MERGED" and (
-        not info.get("head") or info.get("head") == g.head_sha(wt)
-    ):
+    head = g.head_sha(wt) or ""
+    if state == "MERGED" and (not info.get("head") or info.get("head") == head):
         return True, W_PR_MERGED
     if state == "CLOSED":
         return True, W_PR_CLOSED
+    # Handed off: its PR is open at exactly this commit, or the commit is on
+    # the remote. The parent carries it from here (CI, review, merge).
+    if state == "OPEN" and head and info.get("head") == head:
+        return True, W_PR_OPEN
+    if head and _pushed(wt, branch, head):
+        return True, W_PUSHED
     if base or ref or home:
         return False, R_UNMERGED
     return None, R_UNKNOWN_GIT
@@ -854,6 +934,10 @@ def judge(
     ok, how = work_accounted(srv, inst, title, row, parent, orphan)
     if not ok:
         return _stay(how)
+    if how in _HANDED_OFF and adrift:
+        # Its PR waits on someone and its parent, who would have carried it,
+        # is gone: the row is the only place that still holds it.
+        return ORPHAN, R_ORPHAN_PUSHED, None
     if unreported:
         # Merged means "had commits, all landed" only against a known fork
         # point (without one, a commitless worker reads as merged too).
@@ -862,9 +946,14 @@ def judge(
         if parent and _parent_busy(srv, parent):
             # The parent merged it mid-turn and may still be using it.
             return WAIT, R_PARENT_BUSY, None
-    if how == W_NO_COMMITS and parent and _parent_busy(srv, parent):
-        # Nothing to merge is not "nothing left to do with it": its parent,
-        # still mid-turn, may be about to send it or read its folder.
+    if (
+        (how == W_NO_COMMITS or how in _HANDED_OFF)
+        and parent
+        and _parent_busy(srv, parent)
+    ):
+        # Nothing to merge (or a PR the parent now carries) is not "nothing
+        # left to do with it": its parent, still mid-turn, may be about to
+        # send it, read its folder or ship_session it.
         return WAIT, R_PARENT_BUSY, None
 
     # --- 4. the grace window, and nobody looking -------------------------- #

@@ -504,8 +504,10 @@ FastAPI app `backend.web.server:app`. Key pieces:
 - **Auto-close** (`web/core/auto_close.py`) — the lifespan's auto-close sweep
   CLOSES (worktree kept) an agent-spawned worker that reported done/failed,
   sits idle and unwatched, and whose work is merged into its parent or its
-  repository's main checkout (or has none, or its PR merged/closed; an
-  unreported worker closes only on merged commits), `general.auto_close_grace_minutes` after it
+  repository's main checkout (or has none, or its PR merged/closed, or it is
+  handed off — pushed per its local remote-tracking ref, or its PR open at
+  its HEAD — and its parent carries the PR; an unreported worker closes only
+  on merged commits), `general.auto_close_grace_minutes` after it
   finished — one `system.subsessions_closed` event per parent per pass (the
   app's toast with Undo). Its parent leaving records the worker as an orphan
   (`note_parent_gone`, from both removal paths). Like the sleep sweep it runs
