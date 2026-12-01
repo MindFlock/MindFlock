@@ -96,6 +96,8 @@ import { newSessionSubmit } from "../../lib/newSessionSubmit";
 import {
   DESCRIBE_MAX_CHARS,
   FOLDER_INIT,
+  SUBMIT_ARM_MS,
+  leafName,
   advancedSummary,
   homeRelative,
   prNeedsGithubReason,
@@ -1308,6 +1310,8 @@ export function NewSessionDialog() {
   ) : null;
 
   const {
+    buildBody,
+    postCreate,
     startRun,
     submit: submitRaw,
   } = newSessionSubmit({
@@ -1425,11 +1429,57 @@ export function NewSessionDialog() {
   };
   const draftTyped = hasTypedDraft({ describe, title, prompt, prefilledPrompt: prefilledPrompt.current });
 
+  /** Page 1's instant match landed (DescribeSection's startReview): the
+   * sentence named exactly ONE folder this dialog knows, so no model turn.
+   *
+   * A git repo with an agent ready starts NOW, as the form's defaults would
+   * start it: its own worktree on a new branch, the sentence as its task, a
+   * name made from the task, the form's agent and account, and the agent's
+   * own model (no profile_model — the Default). Where it started is said in
+   * a toast, so it is never silent. The create's own guards still apply
+   * (memory's Start anyway, a refusal reopening the form).
+   *
+   * Anything that would want a look first opens the form on that folder
+   * instead, sentence as the task: a folder with no git repo (it would run
+   * in the folder itself), or an agent that isn't installed or signed in. */
+  const startFromMatch = (f: RepoSuggestion, text: string) => {
+    setPlanNote("");
+    setError("");
+    // Into the form first, so the review, or a refused create's reopen,
+    // lands on a form that holds the folder and the task.
+    folderDo({ t: "user-set", path: f.path });
+    setPrompt(text);
+    carried.current = text;
+    const label = f.name || leafName(f.path);
+    if (!f.is_git || agentMissing || agentSignedOut) {
+      setPage(2);
+      // The same breath of hold as a plan's landing: the Enter that pressed
+      // Start must not also press the form's.
+      submitArmAt.current = Date.now() + SUBMIT_ARM_MS;
+      focusFolderNext.current = true;
+      return;
+    }
+    const body = buildBody({
+      title: "",
+      repoPath: f.path,
+      prompt: text,
+      inPlace: false,
+      initRepo: false,
+      provisioned: false,
+    });
+    delete body.profile_model;
+    void postCreate(body).then((made) => {
+      if (made) toast(`Started in ${label} on a new branch`, { duration: 5000 });
+    });
+  };
+
   const { startReview, cancelDescribe, setUpMyself } = describeFlow({
     describe,
     prompt,
     carried,
     describing,
+    suggestions,
+    startFromMatch,
     dapi,
     planRun,
     lastAnswer,

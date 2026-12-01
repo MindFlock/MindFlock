@@ -17,6 +17,7 @@ import {
   cancelPlanRun,
   describeBlockReason,
   enterAction,
+  matchFolderInSentence,
   leafName,
   planInPlace,
   startPlanRun,
@@ -37,6 +38,13 @@ export interface DescribeFlowCtx {
   prompt: string;
   carried: MutableRefObject<string>;
   describing: boolean;
+  /** The folders the dialog knows on the target device (GET
+   * /api/repos/suggest): what page 1's instant match reads the sentence
+   * against. */
+  suggestions: readonly RepoSuggestion[];
+  /** The sentence named exactly one of them: start there now (a git repo)
+   * or open the form on it, with no model turn (NewSessionDialog). */
+  startFromMatch(folder: RepoSuggestion, text: string): void;
   dapi: ReturnType<typeof deviceApi>;
   planRun: MutableRefObject<PlanRun>;
   lastAnswer: MutableRefObject<{ sentence: string; answer: PlanAnswer } | null>;
@@ -72,6 +80,8 @@ export function describeFlow(ctx: DescribeFlowCtx) {
     prompt,
     carried,
     describing,
+    suggestions,
+    startFromMatch,
     dapi,
     planRun,
     lastAnswer,
@@ -151,10 +161,15 @@ export function describeFlow(ctx: DescribeFlowCtx) {
     }
   };
 
-  /** Page 1's Start (and Enter or Ctrl+Enter in the box): the agent reads
-   * the sentence and fills the form in, and the form opens for review —
-   * nothing starts until Start is pressed there. Page 1 names no folder, so
-   * there is no "start it now" here to fall back on.
+  /** Page 1's Start (and Enter or Ctrl+Enter in the box).
+   *
+   * When the sentence names exactly ONE folder the dialog already knows
+   * (matchFolderInSentence — no model turn), that folder is used:
+   * startFromMatch starts it right away when it is a git repo, and opens the
+   * form on it otherwise. Anything else — no folder named, or two — goes to
+   * the agent: it reads the sentence and fills the form in, and the form
+   * opens for review, where nothing starts until Start is pressed. Page 1
+   * shows no folder, so nothing starts in one the sentence did not name.
    *
    * With a plan already in hand for this very sentence (Start, ← Back, Start
    * again) it goes straight back to the form, as it was left: no second model
@@ -168,6 +183,13 @@ export function describeFlow(ctx: DescribeFlowCtx) {
       setPage(2);
       submitArmAt.current = Date.now() + SUBMIT_ARM_MS;
       focusFolderNext.current = true;
+      return;
+    }
+    const text = describe.trim();
+    const hit = text && !describing ? matchFolderInSentence(text, suggestions) : null;
+    if (hit) {
+      setPlanError("");
+      startFromMatch(hit, text);
       return;
     }
     void runDescribe();
@@ -520,8 +542,8 @@ export function DescribeSection({
               e.stopPropagation();
               return;
             }
-            // Enter here is Start — the agent reads the sentence and the form
-            // opens for review; nothing starts here. Never the form's submit: this input
+            // Enter here is Start — the named project starts now, or the agent
+            // reads the sentence and the form opens for review. Never the form's submit: this input
             // sits inside <form id="new-form" onSubmit={submit}>, whose
             // fields are not on screen. stopPropagation keeps the modal
             // root's Ctrl+Enter handler out of it.
@@ -554,15 +576,17 @@ export function DescribeSection({
           </button>
         )}
       </div>
-      {/* What Start does, as ONE line under the box. Page 1 names no
-          folder: the agent picks it (and the name and options) from the
-          sentence, and the form shows them before anything starts. The way
-          to pick the folder yourself is the footer's Set it up myself. */}
+      {/* What Start does, as ONE line under the box. Page 1 shows no
+          folder: a sentence that names one project the dialog knows starts
+          there right away (a git repo, on a new branch); otherwise the agent
+          picks the folder (and the name and options) and the form shows them
+          before anything starts. The way to pick the folder yourself is the
+          footer's Set it up myself. */}
       {!runMode && (
       <>
       <p className="nf-describe-help" id="new-describe-help">
-        Start: {agentLabel} picks the folder, name and options.{" "}
-        <b>You check them before anything starts.</b>
+        Name the project and Start begins right away; otherwise {agentLabel} picks the folder and{" "}
+        <b>you check it first.</b>
       </p>
       {!batch && (
         /* Work that starts from somewhere else — a ticket, a PR, an issue —

@@ -175,8 +175,10 @@ describe("the New tour (four steps)", () => {
     expect(t.join(" ")).not.toContain("new-folder");
     expect(t.join(" ")).not.toContain("new-describe-folder");
     expect(DESCRIBE).not.toContain('data-tour="new-folder"');
-    // Start's step says the agent picks and you check before it starts.
-    expect(TOURS.new.steps[1].body).toContain("pick the folder");
-    expect(TOURS.new.steps[1].body).toContain("nothing starts until");
+    // Start's step says a named project starts at once, and otherwise the
+    // agent picks and you check before anything starts.
+    expect(TOURS.new.steps[1].body).toContain("Start begins right away");
+    expect(TOURS.new.steps[1].body).toContain("picks the folder");
+    expect(TOURS.new.steps[1].body).toContain("before anything starts");
   });
 });

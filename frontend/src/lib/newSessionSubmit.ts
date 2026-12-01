@@ -224,15 +224,17 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
 
   /** POST the create, and own everything that follows it.
    *
-   * BOTH ways of starting a session end here — the form's Create button on page
-   * 2, and page 1's "Start session", which never touches the form at all — so
+   * BOTH ways of starting a session end here — the form's Start on page 2, and
+   * page 1's Start when the sentence named one known git repo (an instant
+   * start, which never shows the form) — so
    * the optimistic close, the pending row, the alias fix and the failure reopen
    * happen once and identically. It takes a finished body rather than reading
    * state because that is the only way the second caller can work: applyPlan's
    * setState calls have not been flushed when an immediate start needs the
    * values, so it passes the answer's own fields and this function cannot tell
-   * the two apart. */
-  const postCreate = async (body: Record<string, unknown>) => {
+   * the two apart. Resolves true once the server made the session, false
+   * when it refused (the form is back on screen saying why). */
+  const postCreate = async (body: Record<string, unknown>): Promise<boolean> => {
     // The fast-track picked in the dialog, as it stood at the press.
     // Read through a ref: an immediate start reaches here after a model turn,
     // from a closure that is several renders old.
@@ -285,6 +287,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       else selectSession(inst.title);
       // Arming waits for the worktree; it never holds the dialog.
       if (lane !== "leave") void setLaneWhenReady(inst.title, lane, askFirst);
+      return true;
     } catch (err) {
       if (guess) failPendingSession(guess);
       failCreate((err as Error).message);
@@ -303,6 +306,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
         setPage(2);
         ui.openDialogFor("new-session");
       }
+      return false;
     }
   };
 

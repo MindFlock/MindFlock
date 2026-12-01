@@ -1,4 +1,5 @@
-/** The New tour: the task, Start (the agent picks the folder, you review),
+/** The New tour: the task, Start (a named project starts now; otherwise the
+ * agent picks the folder and you review),
  * Set it up myself (pick it yourself), and what to do with the session
  * afterwards. Steps 1–3 point at the New dialog's own hooks (`new-task`,
  * `new-start`, `new-more`); step 4 at a session pane's Agent/Diff tabs and
@@ -18,7 +19,7 @@ export const NEW_TOUR: TourDef = {
     {
       target: '[data-tour="new-start"], #new-describe-start, #new-create',
       title: "Start it",
-      body: "Start has your agent pick the folder, name and options from your words; you check them next, and nothing starts until you say so.",
+      body: "Name a project and Start begins right away; otherwise your agent picks the folder and you check it before anything starts.",
     },
     {
       target: '[data-tour="new-more"], #new-describe-skip',

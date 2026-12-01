@@ -1,5 +1,5 @@
-/** The New dialog's action row: page 1's ONE primary (Start ↵ — the agent
- * reads the sentence and fills the form in for review) with "Set it up
+/** The New dialog's action row: page 1's ONE primary (Start ↵ — a named
+ * project starts now; otherwise the agent fills the form in for review) with "Set it up
  * myself" beside it (or an Intake batch's Start N), or the form's ← Back /
  * Start, with the error line beside them. "Save as template…" lives in the form's More options fold — a name
  * page 1's button gave up so the two never read as one thing. */
@@ -61,8 +61,9 @@ export function FooterActions({
   describeSlow: boolean;
   draft: RunDraft;
   startRun(): Promise<void>;
-  /** Page 1's Start for one session: the agent reads the sentence and the
-   * form opens for review (DescribeSection's startReview). */
+  /** Page 1's Start for one session (DescribeSection's startReview): the
+   * one known project the sentence names starts now, or the agent reads the
+   * sentence and the form opens for review. */
   startReview(): void;
   /** To the form, carrying what was typed as the Task. */
   setUpMyself(): void;
@@ -81,9 +82,10 @@ export function FooterActions({
           <>
             {/* ONE primary. "Set it up myself" (the full form, nothing read,
                 the Folder field first) is quiet and far left; Start (accent,
-                ↵ — what Enter does) is a model turn that reads the sentence,
-                picks the folder, name and options, and opens the form for
-                review: nothing starts until Start is pressed there. */}
+                ↵ — what Enter does) starts it now in the ONE known project
+                the sentence names, or else has the agent read the sentence,
+                pick the folder, name and options, and open the form for
+                review: then nothing starts until Start is pressed there. */}
             <button
               type="button"
               id="new-describe-skip"
@@ -105,7 +107,7 @@ export function FooterActions({
               title={
                 runMode
                   ? "Start them now. MindFlock queues the rest and ships each one as chosen above, and the bell shows anything that needs you."
-                  : "Your agent reads what you typed and picks the folder, name and options; you check them before anything starts (Enter)"
+                  : "Name a project you've worked in and it starts there now, on a new branch; otherwise your agent picks the folder, name and options and you check them first (Enter)"
               }
               onClick={runMode ? () => void startRun() : startReview}
             >

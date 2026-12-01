@@ -3744,8 +3744,8 @@ The Session tab is two pages, as in v0.7: a compact **Describe** card it opens
 on (*What do you want to work on?* — see
 [describe it in a sentence](#new-session-dialog-describe-it-in-a-sentence)),
 and the full form behind it (**Set it up myself**, which carries what you
-typed into the Task, or **Start**, which has the agent fill it in for you to
-check). The dialog is a `role="dialog"` with `aria-modal`. The form has **← Back** to the sentence. The caret starts in the sentence
+typed into the Task, or **Start**, which starts right away in a project the
+sentence names, or else has the agent fill the form in for you to check). The dialog is a `role="dialog"` with `aria-modal`. The form has **← Back** to the sentence. The caret starts in the sentence
 box; after a refused create the dialog reopens on the form with the caret in
 **Name**, since the form is what needs fixing, and **Goes as far as** and **Ask
 me before it ships** keep what you picked (only a fresh New resets them).
@@ -4268,10 +4268,10 @@ text box — and the full form is page 2. The box is the widest of the three way
 to fill the form in (a sentence, a template chip, or by hand), and **nothing in
 it is submitted**: it wears the same card as the Templates and folder-suggestion
 strips rather than looking like a second form stacked on the first. Under it,
-ONE line says what **Start** does: *Start: Claude Code picks the folder, name
-and options. **You check them before anything starts.*** (the
-agent named is the one the form holds). **Page 1 names no folder** — the agent
-always picks it. It used to carry a *Runs in [📦 repo ▾] · on a new branch*
+ONE line says what **Start** does: *Name the project and Start begins right
+away; otherwise Claude Code picks the folder and **you check it first.*** (the
+agent named is the one the form holds). **Page 1 shows no folder** — the
+sentence names it, or the agent picks it. It used to carry a *Runs in [📦 repo ▾] · on a new branch*
 picker, which read as where the session runs (it runs in its own worktree on a
 new branch) while the agent-pick button ignored it; the owner removed it
 (2026-12-01). Then *Starting from a ticket, pull request or issue? **Open
@@ -4287,13 +4287,40 @@ Two actions sit under it — ONE primary:
   chips and New folder, holding the last-used folder), and the only route to
   the form for someone with no coding CLI installed.
 - **Start ↵** — the primary (accent, the tour's `new-start`), and what
-  **Enter** in the box (and **Ctrl/Cmd+Enter** on page 1) does. It sends the
+  **Enter** in the box (and **Ctrl/Cmd+Enter** on page 1) does. First, with
+  no model turn, it looks for **one project the sentence names**
+  (`matchFolderInSentence` in `newSession.ts`) among the folders the dialog
+  already knows — `GET /api/repos/suggest` on the device the session will run
+  on, the same rows as the Folder chips:
+  - a folder matches where its name's words appear in the sentence, whole
+    words, in order, any case, with `-` `_` `.` `/` or spaces between them
+    (*acme api*, *acme-api*, *~/code/acme-api* all name `acme-api`; *acmeapi*
+    and *acme* alone name nothing);
+  - a match inside a longer one is dropped (*acme-api-v2* names only
+    `acme-api-v2`);
+  - a one-word common name (*api*, *web*, *app*, *src*, *test*… —
+    `GENERIC_FOLDER_WORDS`) counts only after a place word (*in the api*,
+    *inside web*) and only when nothing else matched; a name of stopwords
+    never matches;
+  - exactly one folder left is the pick; none, two, or one name at two paths
+    goes to the agent.
+
+  A pick that is a **git repo** starts **at once**, as the form's defaults
+  would: its own worktree on a new branch, the sentence as its Task, a name
+  made from it, the form's agent and account, the agent's own model (no
+  `profile_model`) — and a toast says *Started in acme-api on a new branch*.
+  The create's guards still apply (low memory's **Start anyway**; a refusal
+  reopens the form holding the folder and the task). A pick that is a plain
+  folder, or an agent that isn't installed or signed in, opens the form on
+  that folder instead (no model turn), for a look first.
+
+  Otherwise Start sends the
   sentence to [`POST /api/session-plan`](web-api.md#post-apisession-plan--200),
   which walks the filesystem, asks one headless model turn, and fills in page 2
   for you to change before anything starts — Folder, Name (when the plan has
   one), Task, and the Works in choice — then moves the caret to Folder. It
   leaves the agent, account, model, launch flags and Plan first alone.
-  **Nothing starts until you press Start on the form.** After **← Back**,
+  **After a read, nothing starts until you press Start on the form.** After **← Back**,
   Start on the same sentence goes straight back to the form as you left it,
   without reading again (editing the sentence, Clear or a fresh opening drops
   that). The button is **`type="button"`**: the box lives inside the form.
@@ -4667,8 +4694,9 @@ Voice tour) as "open my options".
 There are nine (`lib/tours/`, one file per tour, `TOURS` in `index.ts`):
 **Welcome** (over the Get set up checklist: the *next:* line, ① Install your
 agent (the checklist names which), ② Sign in to your agent, ③ Start your first session, then the
-first sidebar row), **New** (the task box, **Start** — the agent picks the
-folder and you check it — **Set it up myself** to pick it yourself, then a
+first sidebar row), **New** (the task box, **Start** — a named project starts
+at once, otherwise the agent picks the folder and you check it — **Set it up
+myself** to pick it yourself, then a
 session pane's Agent / Diff tabs and its ⋯ — hooks `new-task`, `new-start`,
 `new-more`, `pane-tabs`, `pane-menu`; the last
 step centres when no session is open), **Sky** (fourteen steps, every

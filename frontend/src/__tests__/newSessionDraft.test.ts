@@ -75,9 +75,12 @@ describe("never throw away typed text", () => {
 });
 
 describe("page 1's Start reads the sentence, and the form opens for review", () => {
-  it("is the model read, never a create", () => {
+  it("is the instant match or the model read, never a create of its own", () => {
     const start = DESCRIBE.slice(DESCRIBE.indexOf("const startReview = () => {"));
     const body = start.slice(0, start.indexOf("\n  };"));
+    // One named project starts via startFromMatch (folderMatch.test.ts);
+    // everything else is the agent's read and the review.
+    expect(body).toContain("startFromMatch(hit, text);");
     expect(body).toContain("void runDescribe();");
     // Start, Back, Start on the same sentence: back to the form as it was
     // left, no second model turn.
@@ -99,10 +102,10 @@ describe("page 1's Start reads the sentence, and the form opens for review", () 
     expect(DESCRIBE).not.toContain("StartsInLine");
     expect(DESCRIBE).not.toContain('id="new-describe-folder"');
     expect(DESCRIBE).toContain('id="new-describe-help"');
-    expect(DESCRIBE).toContain("picks the folder, name and options.");
-    expect(DESCRIBE).toContain("You check them before anything starts.");
+    expect(DESCRIBE).toContain("Name the project and Start begins right away; otherwise {agentLabel} picks the folder and");
+    expect(DESCRIBE).toContain("<b>you check it first.</b>");
     expect(FOOTER).toContain(
-      "Your agent reads what you typed and picks the folder, name and options; you check them before anything starts (Enter)"
+      "Name a project you've worked in and it starts there now, on a new branch; otherwise your agent picks the folder, name and options and you check them first (Enter)"
     );
   });
 
