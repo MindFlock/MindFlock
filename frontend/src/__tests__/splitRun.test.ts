@@ -380,8 +380,8 @@ describe("list mode: tasks start in ANY folder", () => {
   it("Browse… opens the floating folder picker, never a prompt", () => {
     const src = dialogSrc;
     expect(src).toContain("BROWSE_VALUE");
-    // Round 5: one session's "Runs in" → Browse… opens the same picker every
-    // path field opens — the floating window (lib/folderPicker), no longer an
+    // A list's "tasks start in" → Browse… opens the same picker every path
+    // field opens — the floating window (lib/folderPicker), no longer an
     // inline browser under the line.
     const at = src.indexOf("useFolderPickerWhile(runBrowse,");
     expect(at).toBeGreaterThan(0);

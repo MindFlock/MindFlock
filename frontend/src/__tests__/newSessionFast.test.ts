@@ -16,6 +16,7 @@ import WORKSPACE from "../components/dialogs/newSession/WorkspaceFold.tsx?raw";
 import PROMPT from "../components/dialogs/newSession/PromptFold.tsx?raw";
 import LAUNCH from "../components/dialogs/newSession/LaunchFold.tsx?raw";
 import FOOTER from "../components/dialogs/newSession/FooterActions.tsx?raw";
+import CSS from "../components/dialogs/NewSessionDialog.css?raw";
 import SUBMIT from "../lib/newSessionSubmit.ts?raw";
 import {
   baseBranchFields,
@@ -115,22 +116,26 @@ describe("fast path — Name → Enter creates, no model turn", () => {
 });
 
 describe("page 1 — the sentence card, as in v0.7", () => {
-  it("draws the box and ONE line saying where Start runs, and nothing of the form", () => {
+  it("draws the box and ONE line saying what Start does, and nothing of the form", () => {
     expect(DESCRIBE).toContain('"What do you want to work on?"');
     expect(DESCRIBE).toContain('placeholder="e.g. fix the login bug in acme-api"');
-    // "Runs in [folder ▾] · on a new branch" — the folder is a real picker
-    // (recent folders + Browse…). Nothing on the line follows the sentence:
-    // the branch NAME is named from it, and showing it live made the whole
-    // line look like it reacted to the prompt (owner, 2026-10-19). The form
-    // is the footer's More options alone.
-    expect(DESCRIBE).toContain("<StartsInLine");
-    expect(DESCRIBE).toContain("Runs in");
-    expect(DESCRIBE).toContain('id="new-describe-folder"');
-    expect(DESCRIBE).toContain('data-tour="new-folder"');
-    expect(DESCRIBE).toContain('"Recent folders"');
-    expect(DESCRIBE).toContain('<option value={BROWSE_VALUE}>Browse…</option>');
+    // No folder on page 1 (owner, 2026-12-01): "Runs in [folder ▾] · on a new
+    // branch" read as where the session runs (it runs in its own worktree),
+    // and the agent-pick button ignored it anyway. The agent always picks;
+    // the line under the box says so, and that you check before it starts.
+    // Set it up myself is where a person picks the folder.
+    expect(DESCRIBE).not.toContain("StartsInLine");
+    expect(DESCRIBE).not.toContain("Runs in");
+    expect(DESCRIBE).not.toContain('id="new-describe-folder"');
+    expect(DESCRIBE).not.toContain("nf-starts-line");
+    expect(DIALOG).not.toContain("startsIn");
+    expect(DIALOG).not.toContain('" · on a new branch"');
+    expect(CSS).not.toContain(".nf-starts-line");
+    const help = DESCRIBE.slice(DESCRIBE.indexOf('id="new-describe-help"'));
+    expect(help.slice(0, help.indexOf("</p>"))).toContain("Name the project and Start begins right away");
+    expect(help.slice(0, help.indexOf("</p>"))).toContain("picks the folder and");
+    expect(DESCRIBE).toContain('aria-describedby={runMode ? undefined : "new-describe-help"}');
     expect(DESCRIBE).not.toContain('id="new-describe-change"');
-    expect(DIALOG).toContain('" · on a new branch"');
     expect(DIALOG).not.toContain('" · own branch "');
     expect(DIALOG).not.toContain("planned1");
     // The paragraph that explained three buttons is gone with them.
@@ -147,33 +152,30 @@ describe("page 1 — the sentence card, as in v0.7", () => {
     expect(SRC).not.toContain("Describe it instead…");
   });
 
-  it("has ONE primary, Start ↵, with Set it up myself and Let the agent pick the folder… beside it", () => {
+  it("has ONE primary, Start ↵, with Set it up myself beside it", () => {
     const skip = FOOTER.indexOf('id="new-describe-skip"');
-    const go = FOOTER.indexOf('id="new-describe-go"');
     const start = FOOTER.indexOf('id="new-describe-start"');
     expect(skip).toBeGreaterThan(-1);
-    expect(skip).toBeLessThan(go);
-    expect(go).toBeLessThan(start);
+    expect(skip).toBeLessThan(start);
     // Set it up myself → the form, with what was typed as its Task, no model
     // turn. Not "More options": that is the form's own fold on page 2, and one
     // name for two things read as one (consolidation round, defect #4).
-    const skipBtn = FOOTER.slice(skip, go);
+    const skipBtn = FOOTER.slice(skip, start);
     expect(skipBtn).toContain('className="nf-quiet"');
     expect(skipBtn).toContain("onClick={setUpMyself}");
     expect(skipBtn).toMatch(/>\s*Set it up myself\s*<\/button>/);
     expect(skipBtn).not.toContain("More options");
     expect(FOOTER).not.toContain("Set it up myself instead");
-    // Let the agent pick the folder… → the model fills the form in; a click, not Enter.
-    const goBtn = FOOTER.slice(go, start);
-    expect(goBtn).toContain('onClick={() => void runDescribe("fill")}');
-    expect(goBtn).toContain("Let the agent pick the folder…");
-    expect(goBtn).not.toContain("↵");
+    // The separate "Let the agent pick the folder…" is gone: Start IS it.
+    expect(FOOTER).not.toContain('id="new-describe-go"');
+    expect(FOOTER).not.toContain("Let the agent pick the folder");
     expect(FOOTER).not.toContain("Review details first");
-    // Start ↵ → create now, without the form and without waiting on the agent
-    // (it is not disabled by a read) — only by a folder that isn't there.
+    // Start ↵ → the agent reads the sentence and fills the form in for
+    // review (startReview → runDescribe); a list starts its rows. Held while
+    // the read runs (it shows the ring), never by a folder: page 1 names none.
     const startBtn = FOOTER.slice(start);
-    expect(startBtn).toContain("onClick={runMode ? () => void startRun() : startNow}");
-    expect(startBtn).toContain("disabled={draft.starting || (runMode && describing) || (!runMode && !!startBlocked)}");
+    expect(startBtn).toContain("onClick={runMode ? () => void startRun() : startReview}");
+    expect(startBtn).toContain("disabled={draft.starting || describing}");
     expect(startBtn).toContain("{START_LABEL}");
     expect(startBtn).toContain("↵");
     // The accent is Start's (NewSessionDialog.css).
@@ -185,7 +187,8 @@ describe("page 1 — the sentence card, as in v0.7", () => {
     expect(key).toContain("onEnterStart();");
     expect(key).not.toContain("runDescribe");
     expect(key).toContain("e.preventDefault();");
-    expect(DIALOG).toContain("onEnterStart: startNow,");
+    // Enter is Start: the read, then the review.
+    expect(DIALOG).toContain("onEnterStart: startReview,");
   });
 
   it("the plan lands on page 2 for review, and Create waits for a breath", () => {
@@ -223,7 +226,7 @@ describe("Ctrl/Cmd+Enter never creates a session nobody has seen", () => {
     expect(at).toBeGreaterThan(-1);
     const branch = DIALOG.slice(at, at + 700);
     expect(branch).toContain("ctrlEnterAction({ page, runMode })");
-    expect(branch).toContain("startNow()");
+    expect(branch).toContain("startReview()");
     expect(branch).not.toContain("runDescribe");
     expect(branch.indexOf("ctrlEnterAction")).toBeLessThan(branch.indexOf("submit()"));
   });

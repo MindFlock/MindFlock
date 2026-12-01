@@ -96,7 +96,8 @@ import { newSessionSubmit } from "../../lib/newSessionSubmit";
 import {
   DESCRIBE_MAX_CHARS,
   FOLDER_INIT,
-  START_LABEL,
+  SUBMIT_ARM_MS,
+  leafName,
   advancedSummary,
   homeRelative,
   prNeedsGithubReason,
@@ -274,9 +275,8 @@ export function NewSessionDialog() {
   const [describe, setDescribe] = useState("");
   const [describing, setDescribing] = useState(false);
   const [describeSlow, setDescribeSlow] = useState(false);
-  // Which page-1 button started the read (its label carries the clock), when,
-  // and whether it failed or ran out of time (the form is offered instead).
-  const [describeMode, setDescribeMode] = useState<"fill" | "start">("fill");
+  // When page 1's Start began the read (the wait line carries the clock), and
+  // whether it failed or ran out of time (the form is offered instead).
   const [describeSince, setDescribeSince] = useState(0);
   const [describeFailed, setDescribeFailed] = useState(false);
   /** Agent name → installed on THIS device (GET /api/providers/status); null
@@ -655,6 +655,10 @@ export function NewSessionDialog() {
     // closed and reopened. Bumping the seq is what makes the late one a no-op;
     // the abort is the courtesy of not waiting for it.
     cancelPlanRun(planRun.current);
+    // ...and the plan last opening's Start read is no plan for this one: a
+    // retyped sentence must not send Start straight to a form that has since
+    // been emptied (startReview).
+    lastAnswer.current = null;
     // Nothing has been filled in yet, so nothing is holding Create — a hold
     // carried over from last opening would refuse the first Enter of this one.
     submitArmAt.current = 0;
@@ -1307,7 +1311,7 @@ export function NewSessionDialog() {
 
   const {
     buildBody,
-    postCreate: postCreateRaw,
+    postCreate,
     startRun,
     submit: submitRaw,
   } = newSessionSubmit({
@@ -1367,13 +1371,6 @@ export function NewSessionDialog() {
     }
     void submitRaw();
   };
-  const postCreate = async (body: Record<string, unknown>) => {
-    if (agentMissing) {
-      setPlanError(agentMissing);
-      return;
-    }
-    await postCreateRaw(body);
-  };
 
   /** Save as template…: the whole form, under the typed name. */
   // Another template's name is refused, not saved over: the server upserts
@@ -1425,42 +1422,6 @@ export function NewSessionDialog() {
     }
   };
 
-  /** Page 1's Create session: start NOW, in the folder the form holds, with
-   * the sentence as typed as its task — no model turn. The sentence is also
-   * written into the Task box, so any refusal lands on a form that has it. */
-  const startRaw = () => {
-    const text = describe.trim();
-    if (!text) {
-      setPlanError("Type what you want to work on first.");
-      return;
-    }
-    cancelPlanRun(planRun.current);
-    setDescribing(false);
-    setDescribeSlow(false);
-    setPlanError("");
-    setPrompt(text);
-    carried.current = text;
-    if (!folderPath) {
-      setPage(2);
-      setError("Pick a folder for it, then " + START_LABEL + ".");
-      return;
-    }
-    if (startBlocked) {
-      setPlanError(startBlocked);
-      return;
-    }
-    if (agentMissing) {
-      setPage(2);
-      setError("Can't start yet — pick an agent that's installed.");
-      return;
-    }
-    void submitRaw({ prompt: text }).then((sent) => {
-      // A guard refused (a name instead of a folder, a folder to confirm…):
-      // the form is where that gets fixed.
-      if (!sent) setPage(2);
-    });
-  };
-
   /** Clear: the explicit way to throw a draft away (Create is the other). */
   const clearDraft = () => {
     resetForm("");
@@ -1468,13 +1429,57 @@ export function NewSessionDialog() {
   };
   const draftTyped = hasTypedDraft({ describe, title, prompt, prefilledPrompt: prefilledPrompt.current });
 
-  const { startNow, cancelDescribe, runDescribe, setUpMyself } = describeFlow({
+  /** Page 1's instant match landed (DescribeSection's startReview): the
+   * sentence named exactly ONE folder this dialog knows, so no model turn.
+   *
+   * A git repo with an agent ready starts NOW, as the form's defaults would
+   * start it: its own worktree on a new branch, the sentence as its task, a
+   * name made from the task, the form's agent and account, and the agent's
+   * own model (no profile_model — the Default). Where it started is said in
+   * a toast, so it is never silent. The create's own guards still apply
+   * (memory's Start anyway, a refusal reopening the form).
+   *
+   * Anything that would want a look first opens the form on that folder
+   * instead, sentence as the task: a folder with no git repo (it would run
+   * in the folder itself), or an agent that isn't installed or signed in. */
+  const startFromMatch = (f: RepoSuggestion, text: string) => {
+    setPlanNote("");
+    setError("");
+    // Into the form first, so the review, or a refused create's reopen,
+    // lands on a form that holds the folder and the task.
+    folderDo({ t: "user-set", path: f.path });
+    setPrompt(text);
+    carried.current = text;
+    const label = f.name || leafName(f.path);
+    if (!f.is_git || agentMissing || agentSignedOut) {
+      setPage(2);
+      // The same breath of hold as a plan's landing: the Enter that pressed
+      // Start must not also press the form's.
+      submitArmAt.current = Date.now() + SUBMIT_ARM_MS;
+      focusFolderNext.current = true;
+      return;
+    }
+    const body = buildBody({
+      title: "",
+      repoPath: f.path,
+      prompt: text,
+      inPlace: false,
+      initRepo: false,
+      provisioned: false,
+    });
+    delete body.profile_model;
+    void postCreate(body).then((made) => {
+      if (made) toast(`Started in ${label} on a new branch`, { duration: 5000 });
+    });
+  };
+
+  const { startReview, cancelDescribe, setUpMyself } = describeFlow({
     describe,
     prompt,
     carried,
-    startRaw,
     describing,
-    newFolderOk,
+    suggestions,
+    startFromMatch,
     dapi,
     planRun,
     lastAnswer,
@@ -1496,12 +1501,9 @@ export function NewSessionDialog() {
     setPlanNote,
     setDescribing,
     setDescribeSlow,
-    setDescribeMode,
     setDescribeSince,
     setDescribeFailed,
     setPage,
-    buildBody,
-    postCreate,
   });
 
   /** The agent would stop at its own sign-in: said before Create, with the
@@ -1539,26 +1541,6 @@ export function NewSessionDialog() {
     </p>
   );
 
-  /** What page 1's "Runs in [folder]" line says after the folder: that a
-   * worktree session gets a branch of its own, or that it runs in the folder
-   * itself. Deliberately NOT the branch's name: that is named from the
-   * sentence, so it rewrote itself on every keystroke and made the whole line
-   * look like it was reacting to the prompt. The name is in the tooltip. */
-  const startsIn = !folderPath ? null : plainFolder ? (
-    <span className="nf-starts-sub"> · in the folder itself (no git, so no diff or PR)</span>
-  ) : branchKnown ? (
-    <span
-      className="nf-starts-sub"
-      title={
-        "The agent works in its own copy on a new branch (" +
-        (folderCheck?.branchPrefix || "") +
-        "…, named from your task), so your checkout is never touched. You review the diff and open a PR from it."
-      }
-    >
-      {" · on a new branch"}
-    </span>
-  ) : null;
-
   /** Page 1's sentence box. */
   const describeProps = {
     batch,
@@ -1567,13 +1549,14 @@ export function NewSessionDialog() {
     describing,
     describeRef,
     runMode,
-    runDescribe,
     cancelDescribe,
     draft,
     planNoteShown,
     planError,
     setPlanError,
     describeFailed,
+    // Every way out of a read that failed or ran out of time: the form, with
+    // the sentence as its Task — never a start in a folder nobody was shown.
     fillFormInstead: setUpMyself,
     newFolderRow: missingRow,
     runBrowse,
@@ -1587,11 +1570,9 @@ export function NewSessionDialog() {
     // Page 1 says why Start is off when the agent isn't installed, as the
     // form does — not only after a press lands on page 2.
     agentNote: agentMissing ? missingNote : agentSignedOut ? signedOutNote : null,
-    startsIn,
     agentLabel: agentName(canonAgent(program)),
     describeSince,
-    startInstead: startRaw,
-    onEnterStart: startNow,
+    onEnterStart: startReview,
   };
 
   /** The template strip's ▶ and ⏰ (this device's list only — another
@@ -1647,10 +1628,10 @@ export function NewSessionDialog() {
           // out from under a tab that is not showing one.
           if (shownTab !== "session") return;
           e.preventDefault();
-          // Page 1 has no visible form to submit: Start from the sentence in
-          // the folder its line shows (see ctrlEnterAction), never an unseen
-          // "untitled" session.
-          if (ctrlEnterAction({ page, runMode }) === "start") startNow();
+          // Page 1 has no visible form to submit: Start, as Enter does — the
+          // agent reads the sentence and the form opens for review (see
+          // ctrlEnterAction), never an unseen "untitled" session.
+          if (ctrlEnterAction({ page, runMode }) === "start") startReview();
           else submit();
         }
       }}
@@ -2055,11 +2036,9 @@ export function NewSessionDialog() {
           runMode={runMode}
           describing={describing}
           describeSlow={describeSlow}
-          describeMode={describeMode}
           draft={draft}
-          runDescribe={runDescribe}
           startRun={startRun}
-          startNow={startNow}
+          startReview={startReview}
           setUpMyself={setUpMyself}
           startBlocked={startBlocked}
         />

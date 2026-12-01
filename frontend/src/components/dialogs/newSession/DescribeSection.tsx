@@ -12,13 +12,12 @@ import { RunItems, RunOptions, type RunDraft } from "../NewList";
 import {
   DESCRIBE_CAP_MS,
   DESCRIBE_MAX_CHARS,
-  SUGGEST_SOURCES,
   DESCRIBE_SLOW_MS,
   SUBMIT_ARM_MS,
   cancelPlanRun,
   describeBlockReason,
   enterAction,
-  immediateStartBlockReason,
+  matchFolderInSentence,
   leafName,
   planInPlace,
   startPlanRun,
@@ -33,26 +32,19 @@ import { useUi } from "../../../state/store";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
-/** The create body's plan-decided fields, as newSessionSubmit's buildBody takes them. */
-type BodyFields = {
-  title: string;
-  repoPath: string;
-  prompt: string;
-  inPlace: boolean;
-  initRepo: boolean;
-  provisioned: boolean;
-};
-
 export interface DescribeFlowCtx {
   describe: string;
   /** The Task box, and the text "Set it up myself" last carried into it. */
   prompt: string;
   carried: MutableRefObject<string>;
-  /** Create session without a plan in hand: start from the sentence as
-   * typed, in the folder the form holds (NewSessionDialog's startRaw). */
-  startRaw(): void;
   describing: boolean;
-  newFolderOk: boolean;
+  /** The folders the dialog knows on the target device (GET
+   * /api/repos/suggest): what page 1's instant match reads the sentence
+   * against. */
+  suggestions: readonly RepoSuggestion[];
+  /** The sentence named exactly one of them: start there now (a git repo)
+   * or open the form on it, with no model turn (NewSessionDialog). */
+  startFromMatch(folder: RepoSuggestion, text: string): void;
   dapi: ReturnType<typeof deviceApi>;
   planRun: MutableRefObject<PlanRun>;
   lastAnswer: MutableRefObject<{ sentence: string; answer: PlanAnswer } | null>;
@@ -74,14 +66,11 @@ export interface DescribeFlowCtx {
   setPlanNote: Set<string>;
   setDescribing: Set<boolean>;
   setDescribeSlow: Set<boolean>;
-  /** Which button started the read, and when (the button shows a clock). */
-  setDescribeMode: Set<"fill" | "start">;
+  /** When the read started (the wait line shows a clock). */
   setDescribeSince: Set<number>;
   /** The read failed or ran out of time: offer the form, pre-filled. */
   setDescribeFailed: Set<boolean>;
   setPage: Set<number>;
-  buildBody(p: BodyFields): Record<string, unknown>;
-  postCreate(body: Record<string, unknown>): Promise<void>;
 }
 
 /** The describe box's handlers, built per render like the closures they were. */
@@ -90,9 +79,9 @@ export function describeFlow(ctx: DescribeFlowCtx) {
     describe,
     prompt,
     carried,
-    startRaw,
     describing,
-    newFolderOk,
+    suggestions,
+    startFromMatch,
     dapi,
     planRun,
     lastAnswer,
@@ -114,12 +103,9 @@ export function describeFlow(ctx: DescribeFlowCtx) {
     setPlanNote,
     setDescribing,
     setDescribeSlow,
-    setDescribeMode,
     setDescribeSince,
     setDescribeFailed,
     setPage,
-    buildBody,
-    postCreate,
   } = ctx;
 
   /** Write a plan from the Describe box into the form the user is looking at.
@@ -175,32 +161,45 @@ export function describeFlow(ctx: DescribeFlowCtx) {
     }
   };
 
+  /** Page 1's Start (and Enter or Ctrl+Enter in the box).
+   *
+   * When the sentence names exactly ONE folder the dialog already knows
+   * (matchFolderInSentence — no model turn), that folder is used:
+   * startFromMatch starts it right away when it is a git repo, and opens the
+   * form on it otherwise. Anything else — no folder named, or two — goes to
+   * the agent: it reads the sentence and fills the form in, and the form
+   * opens for review, where nothing starts until Start is pressed. Page 1
+   * shows no folder, so nothing starts in one the sentence did not name.
+   *
+   * With a plan already in hand for this very sentence (Start, ← Back, Start
+   * again) it goes straight back to the form, as it was left: no second model
+   * turn, and no second answer that could pick a different folder or undo
+   * what was changed there. The cache is keyed on the sentence, so editing
+   * the box drops it, and Clear (resetForm) empties it. */
+  const startReview = () => {
+    const cached = lastAnswer.current;
+    if (cached && cached.sentence === describe.trim()) {
+      setPlanError("");
+      setPage(2);
+      submitArmAt.current = Date.now() + SUBMIT_ARM_MS;
+      focusFolderNext.current = true;
+      return;
+    }
+    const text = describe.trim();
+    const hit = text && !describing ? matchFolderInSentence(text, suggestions) : null;
+    if (hit) {
+      setPlanError("");
+      startFromMatch(hit, text);
+      return;
+    }
+    void runDescribe();
+  };
+
   /** Stop waiting. The seq bump is what actually cancels — it makes the answer
    * a no-op whenever it lands — and the abort only saves the socket. The
    * subprocess on the far side is not killed by this and runs to its own
    * timeout; it is a read-only one-shot with stdin closed, so that is bounded
    * and harmless rather than something worth building a kill channel for. */
-  /** Page 1's "Create session": it never waits on a model turn. With a
-   * plan already in hand for this very sentence (Review, then Back) it acts
-   * on that plan; otherwise it starts from the sentence as typed, in the
-   * folder the form holds (startRaw) — the line under the box names it.
-   *
-   * Acting on the cached plan is also what a second press after ticking a
-   * new folder's confirm needs: a fresh turn could answer with a different
-   * folder than the one the user just said yes to. The cache is keyed on the
-   * sentence, so editing the box drops it. */
-  const startNow = () => {
-    const cached = lastAnswer.current;
-    if (cached && cached.sentence === describe.trim()) {
-      cancelPlanRun(planRun.current);
-      setDescribing(false);
-      setDescribeSlow(false);
-      void startFromPlan(cached.answer);
-      return;
-    }
-    startRaw();
-  };
-
   const cancelDescribe = () => {
     cancelPlanRun(planRun.current);
     setDescribing(false);
@@ -226,54 +225,9 @@ export function describeFlow(ctx: DescribeFlowCtx) {
     setPage(2);
   };
 
-  /** Ask the server to read the sentence and fill the form in. */
-  /** Start an immediate create from a plan, or refuse and say why.
-   *
-   * Page 1's "Start session" is the "don't make me read the form" path, and it
-   * skips page 2 entirely — but it does NOT skip the one question that is not a
-   * validation: a folder that does not exist yet still has to be agreed to in
-   * as many words, because nothing else in this flow makes something that
-   * outlives the session. So the first press shows the question and stops, and
-   * the second press — with the tick on, and reusing the answer rather than
-   * paying for a second model turn — creates.
-   *
-   * The body comes from the ANSWER, not from the fields applyPlan has just
-   * written: those setStates are queued, so `inPlace` and friends still hold
-   * the previous opening's values at this point. applyPlan still runs, so that
-   * anything which stops the create leaves the user on a form that agrees with
-   * the sentence instead of an empty one. */
-  const startFromPlan = async (a: PlanAnswer) => {
-    // Not an error — the plan is good and the question is the point. The confirm
-    // row is already on screen (it derives from the folder applyPlan just
-    // wrote), so this only has to say which press comes next.
-    const ask = immediateStartBlockReason({
-      // `!== true`, the same direction applyPlan reads it: of the two ways to be
-      // wrong about a missing key, only one of them makes a directory nobody
-      // was shown.
-      folderExists: a.folder_exists === true,
-      folderLabel: a.folder_display || a.repo_path || "that folder",
-      confirmed: newFolderOk,
-    });
-    if (ask) {
-      setPlanError(ask);
-      return;
-    }
-    await postCreate(
-      buildBody({
-        title: a.title || "",
-        repoPath: a.repo_path || "",
-        prompt: a.prompt || "",
-        inPlace: planInPlace(a),
-        initRepo: !!a.init_repo,
-        // A plan never provisions — `provisioned` is not in the wire contract
-        // and the server never emits it — so an immediate start never does
-        // either, whatever the form happened to be holding.
-        provisioned: false,
-      })
-    );
-  };
-
-  const runDescribe = async (mode: "fill" | "start" = "fill") => {
+  /** Ask the server to read the sentence and fill the form in, then open
+   * the form for review (focused on Folder, the value most likely wrong). */
+  const runDescribe = async () => {
     // The in-flight guard comes FIRST, before describeBlockReason is consulted,
     // because that one cannot carry it: it answers "" while a turn is in flight
     // on purpose (the button is already saying "Reading…"). The button is
@@ -295,7 +249,6 @@ export function describeFlow(ctx: DescribeFlowCtx) {
     }
     setDescribing(true);
     setDescribeSlow(false);
-    setDescribeMode(mode);
     setDescribeSince(Date.now());
     setDescribeFailed(false);
     setPlanError("");
@@ -323,19 +276,10 @@ export function describeFlow(ctx: DescribeFlowCtx) {
       if (planRun.current.seq !== seq) return;
       applyPlan(a);
       setPlanNote(a.note || "");
-      // Kept so "Start session" can be pressed a second time — after ticking a
-      // new folder's confirm — without buying another CLI turn, and without the
-      // risk that the second turn answers with a DIFFERENT folder than the one
-      // just agreed to.
+      // Kept so Start can be pressed again after ← Back without buying another
+      // CLI turn, and without the risk that the second turn answers with a
+      // DIFFERENT folder than the one already reviewed (startReview).
       lastAnswer.current = { sentence: describe.trim(), answer: a };
-      if (mode === "start") {
-        // Straight to the create. Nothing below applies: there is no form to
-        // hold, no caret to move, and no page 2 to move it on.
-        setDescribing(false);
-        setDescribeSlow(false);
-        void startFromPlan(a);
-        return;
-      }
       setPage(2);
       // Create is held for a breath before the caret moves, not after: the
       // answer arrives ~10-25s after the keystroke that asked for it, by which
@@ -361,8 +305,8 @@ export function describeFlow(ctx: DescribeFlowCtx) {
       // open dialog — which is exactly what #new-error and MakePrDialog's .error
       // line already are. The remedy never changes and is already on screen, so
       // the sentence names it.
-      // The way out is the button beside it ("Fill the form with what I
-      // typed"), so the sentence only says what went wrong.
+      // The way out is the button beside it (Set it up myself: the form, with
+      // what was typed as its Task), so the sentence only says what went wrong.
       setPlanError(errMsg(err));
       setDescribeFailed(true);
     } finally {
@@ -380,9 +324,8 @@ export function describeFlow(ctx: DescribeFlowCtx) {
 
   return {
     applyPlan,
-    startNow,
+    startReview,
     cancelDescribe,
-    startFromPlan,
     runDescribe,
     setUpMyself,
     fillFormInstead: setUpMyself,
@@ -452,7 +395,6 @@ export interface DescribeSectionProps {
   describing: boolean;
   describeRef: MutableRefObject<HTMLTextAreaElement | null>;
   runMode: boolean;
-  runDescribe(mode?: "fill" | "start"): Promise<void>;
   cancelDescribe(): void;
   draft: RunDraft;
   planNoteShown: string;
@@ -460,6 +402,7 @@ export interface DescribeSectionProps {
   setPlanError: Set<string>;
   /** The read failed or timed out: show the way to the form. */
   describeFailed: boolean;
+  /** Set it up myself: the form, with the sentence as its Task. */
   fillFormInstead(): void;
   newFolderRow: ReactNode;
   runBrowse: boolean;
@@ -473,16 +416,11 @@ export interface DescribeSectionProps {
   onClear?: () => void;
   /** A note about the agent (not signed in), shown above the buttons. */
   agentNote?: ReactNode;
-  /** What the "Runs in" line says after the folder (the branch, or that it
-   * runs in the folder itself). */
-  startsIn: ReactNode;
   /** The agent's name for "Asking Claude Code to fill in the details…". */
   agentLabel: string;
   /** When the read in flight started (epoch ms). */
   describeSince: number;
-  /** The timeout's one recovery: start now from the words as typed. */
-  startInstead(): void;
-  /** Enter in the box: Start. */
+  /** Enter in the box: Start (the agent reads it; the form opens for review). */
   onEnterStart(): void;
 }
 
@@ -495,7 +433,6 @@ export function DescribeSection({
   describing,
   describeRef,
   runMode,
-  runDescribe,
   cancelDescribe,
   draft,
   planNoteShown,
@@ -513,14 +450,13 @@ export function DescribeSection({
   homePath,
   onClear,
   agentNote,
-  startsIn,
   agentLabel,
   describeSince,
-  startInstead,
   onEnterStart,
 }: DescribeSectionProps) {
-  // "Runs in" → Browse… (one session) or the list's "tasks start in" →
-  // Browse…: the same floating picker window every path field opens (never a
+  // A list's "tasks start in" → Browse… (one session's page 1 names no
+  // folder: the agent picks it, and the form's Folder field is where a
+  // person does): the same floating picker window every path field opens (never a
   // browser dialog: Electron has none). A click fills the folder; "Use this
   // folder" keeps it, and ✕ / Escape (or another field taking the window)
   // put back the folder the browse started from — the form's browse-cancel,
@@ -532,11 +468,11 @@ export function DescribeSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runBrowse]);
   useFolderPickerWhile(runBrowse, () => ({
-    title: runMode ? "Pick the folder the tasks start in" : "Pick the folder it runs in",
+    title: "Pick the folder the tasks start in",
     device,
     start: repoPath || homePath || "",
     selected: repoPath,
-    anchor: document.querySelector<HTMLElement>("#new-run-repo, #new-describe-folder"),
+    anchor: document.querySelector<HTMLElement>("#new-run-repo"),
     onSelect: (p) => folderDo({ t: "user-set", path: p }),
     onPick: (p) => {
       folderDo({ t: "user-set", path: p });
@@ -573,6 +509,8 @@ export function DescribeSection({
           id="new-describe-text"
           // The question above it is its name.
           aria-labelledby="new-describe-label"
+          // ...and the line under it says what Start does with it.
+          aria-describedby={runMode ? undefined : "new-describe-help"}
           ref={describeRef}
           rows={Math.min(8, Math.max(3, describe.split("\n").length))}
           value={describe}
@@ -588,8 +526,9 @@ export function DescribeSection({
           placeholder="e.g. fix the login bug in acme-api"
           onChange={(e) => {
             setDescribe(e.target.value);
-            // Typing means the folder on the "Runs in" line is the one being
-            // used: a folder suggestion that lands late must not swap it.
+            // Typing means the folder the form holds is the one being used
+            // (a list's "tasks start in", or Set it up myself's Folder): a
+            // folder suggestion that lands late must not swap it.
             folderDo({ t: "keep" });
             // Typing is what clears the refusal: whatever it objected to
             // has just changed, and a stale red line under a box the user
@@ -603,8 +542,8 @@ export function DescribeSection({
               e.stopPropagation();
               return;
             }
-            // Enter here is Start — the sentence as the task, in the folder
-            // the "Runs in" line shows. Never the form's submit: this input
+            // Enter here is Start — the named project starts now, or the agent
+            // reads the sentence and the form opens for review. Never the form's submit: this input
             // sits inside <form id="new-form" onSubmit={submit}>, whose
             // fields are not on screen. stopPropagation keeps the modal
             // root's Ctrl+Enter handler out of it.
@@ -637,19 +576,18 @@ export function DescribeSection({
           </button>
         )}
       </div>
-      {/* Where Start runs, as ONE line under the box: the folder is a real
-          picker (recent folders + Browse…), then whether it gets a branch of
-          its own. Nothing on it moves while you type, and the way to the full
-          form is the footer's Set it up myself alone (one name, one place). */}
+      {/* What Start does, as ONE line under the box. Page 1 shows no
+          folder: a sentence that names one project the dialog knows starts
+          there right away (a git repo, on a new branch); otherwise the agent
+          picks the folder (and the name and options) and the form shows them
+          before anything starts. The way to pick the folder yourself is the
+          footer's Set it up myself. */}
       {!runMode && (
       <>
-      <StartsInLine
-        repoPath={repoPath}
-        suggestions={suggestions}
-        folderDo={folderDo}
-        onBrowse={() => setRunBrowse(true)}
-        startsIn={startsIn}
-      />
+      <p className="nf-describe-help" id="new-describe-help">
+        Name the project and Start begins right away; otherwise {agentLabel} picks the folder and{" "}
+        <b>you check it first.</b>
+      </p>
       {!batch && (
         /* Work that starts from somewhere else — a ticket, a PR, an issue —
            lives in Intake; the draft here waits for you. */
@@ -746,15 +684,16 @@ export function DescribeSection({
           {describeFailed && !runMode && (
             <>
               {" "}
-              {/* ONE way on: start it anyway, where the line above says. With
-                  no folder to start in, the form is where one gets picked. */}
+              {/* ONE way on: the form, with the sentence as its Task and the
+                  Folder field in view — never a start in a folder nobody
+                  was shown. */}
               <button
                 type="button"
                 id="new-describe-fallback"
                 className="nf-fallback"
-                onClick={repoPath.trim() ? startInstead : fillFormInstead}
+                onClick={fillFormInstead}
               >
-                {repoPath.trim() ? "Start it in " + leafName(repoPath.trim()) + " instead" : "Pick a folder…"}
+                Set it up myself
               </button>
             </>
           )}
@@ -763,64 +702,5 @@ export function DescribeSection({
       {newFolderRow}
       {agentNote}
     </div>
-  );
-}
-
-/** Page 1's "Runs in [folder ▾] · on a new branch" — the whole of where Start
- * goes, on one line. The folder is a real picker: the server's recent folders
- * (only ones a session was started in) and the rest of its suggestions, then
- * Browse…, which opens the inline folder browser. */
-function StartsInLine({
-  repoPath,
-  suggestions,
-  folderDo,
-  onBrowse,
-  startsIn,
-}: {
-  repoPath: string;
-  suggestions: RepoSuggestion[];
-  folderDo: Dispatch<FolderAction>;
-  onBrowse(): void;
-  startsIn: ReactNode;
-}) {
-  const path = repoPath.trim();
-  const groups = SUGGEST_SOURCES.map((g) => ({
-    label: g.key === "recent" ? "Recent folders" : g.label,
-    items: suggestions.filter((s) => s.source === g.key),
-  })).filter((g) => g.items.length > 0);
-  const known = suggestions.some((s) => s.path === path);
-  return (
-    <p className="nf-starts-line" id="new-describe-help">
-      Runs in{" "}
-      <select
-        id="new-describe-folder"
-        className="nf-folder-chip"
-        data-tour="new-folder"
-        aria-label="Folder it runs in"
-        title={path || "Pick the folder it runs in"}
-        value={path}
-        onChange={(e) => {
-          if (e.target.value === BROWSE_VALUE) {
-            onBrowse();
-            return;
-          }
-          folderDo({ t: "user-set", path: e.target.value });
-        }}
-      >
-        {!path && <option value="">Pick a folder…</option>}
-        {path && !known && <option value={path}>{"📁 " + leafName(path)}</option>}
-        {groups.map((g) => (
-          <optgroup key={g.label} label={g.label}>
-            {g.items.map((s) => (
-              <option key={s.path} value={s.path} title={s.path}>
-                {(s.is_git ? "📦 " : "📁 ") + (s.name || leafName(s.path))}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-        <option value={BROWSE_VALUE}>Browse…</option>
-      </select>
-      {startsIn}
-    </p>
   );
 }

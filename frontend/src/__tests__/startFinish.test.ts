@@ -108,8 +108,8 @@ describe("one name per thing", () => {
 
   it("page 1's only way to the form is the footer's 'More options'", () => {
     const d = code("components/dialogs/newSession/DescribeSection.tsx");
-    // The "Runs in" line's own More options link duplicated the footer's
-    // button word for word: one move, one place.
+    // The old "Runs in" line's own More options link duplicated the footer's
+    // button word for word: one move, one place (the line itself is gone too).
     expect(d).not.toContain('id="new-describe-change"');
     expect(squash(d)).not.toMatch(/>\s*More options\s*<\/button>/);
     expect(d).not.toContain("function NewFolderRow");

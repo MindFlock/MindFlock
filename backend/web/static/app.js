@@ -48033,6 +48033,16 @@ function followOldServerRun() {
 //#region src/whatsNew/releases.ts
 var RELEASES = [
 	{
+		version: "0.14.39",
+		date: "2026-12-01",
+		big: false,
+		headline: "Start a session from one sentence.",
+		features: [{
+			title: "Name the project and it starts",
+			body: "New session's first page is just your sentence and Start. Name a project you've worked in and it starts right away on a new branch; otherwise your agent picks the folder and you check it first. To pick the folder yourself, use Set it up myself."
+		}]
+	},
+	{
 		version: "0.14.38",
 		date: "2026-11-30",
 		big: false,
@@ -51293,14 +51303,14 @@ var NEW_TOUR = {
 			body: "A session is one agent on its own branch — describe its task in plain words, and the agent starts on exactly this."
 		},
 		{
-			target: "[data-tour=\"new-folder\"], #new-describe-folder",
-			title: "Where it works",
-			body: "This is the repo it works in; each session gets its own branch, so your checkout is never touched."
-		},
-		{
 			target: "[data-tour=\"new-start\"], #new-describe-start, #new-create",
 			title: "Start it",
-			body: "Start begins the session now; talk to its agent in the Grid, or follow its route in the Sky."
+			body: "Name a project and Start begins right away; otherwise your agent picks the folder and you check it before anything starts."
+		},
+		{
+			target: "[data-tour=\"new-more\"], #new-describe-skip",
+			title: "Or pick the folder yourself",
+			body: "Set it up myself opens the full form, folder first, with your words as the task; each session still gets its own branch."
 		},
 		{
 			target: "[data-tour=\"pane-tabs\"], [data-tour=\"pane-menu\"]",
@@ -114015,6 +114025,129 @@ function foldChipRow(kids, rowRight, moreWidth) {
 function leafName(path) {
 	return pathLeaf(path) || path;
 }
+var GENERIC_FOLDER_WORDS = /* @__PURE__ */ new Set([
+	"api",
+	"app",
+	"apps",
+	"backend",
+	"bin",
+	"bot",
+	"build",
+	"cli",
+	"client",
+	"code",
+	"config",
+	"core",
+	"data",
+	"demo",
+	"dev",
+	"dist",
+	"docs",
+	"example",
+	"examples",
+	"frontend",
+	"home",
+	"infra",
+	"lib",
+	"libs",
+	"main",
+	"mobile",
+	"new",
+	"old",
+	"packages",
+	"project",
+	"projects",
+	"repo",
+	"repos",
+	"sample",
+	"scripts",
+	"server",
+	"service",
+	"services",
+	"site",
+	"src",
+	"temp",
+	"test",
+	"tests",
+	"tmp",
+	"tools",
+	"ui",
+	"utils",
+	"web",
+	"website",
+	"work",
+	"www"
+]);
+var FOLDER_STOPWORDS = /* @__PURE__ */ new Set([
+	"a",
+	"an",
+	"and",
+	"at",
+	"for",
+	"from",
+	"in",
+	"into",
+	"it",
+	"my",
+	"of",
+	"on",
+	"or",
+	"our",
+	"the",
+	"this",
+	"that",
+	"to",
+	"with"
+]);
+var PLACE_WORDS = /* @__PURE__ */ new Set([
+	"in",
+	"inside",
+	"into",
+	"under",
+	"within",
+	"on",
+	"at"
+]);
+var PLACE_FILLERS = /* @__PURE__ */ new Set([
+	"the",
+	"my",
+	"our"
+]);
+function folderWords(text) {
+	return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+}
+function matchFolderInSentence(sentence, folders) {
+	const words = folderWords(sentence);
+	if (!words.length) return null;
+	const hits = [];
+	const seen = /* @__PURE__ */ new Set();
+	for (const f of folders) {
+		if (!f.path || seen.has(f.path)) continue;
+		seen.add(f.path);
+		const name = folderWords(f.name || leafName(f.path));
+		if (!name.length || name.every((w) => FOLDER_STOPWORDS.has(w))) continue;
+		const weak = name.length === 1 && GENERIC_FOLDER_WORDS.has(name[0]);
+		for (let i = 0; i + name.length <= words.length; i++) {
+			if (!name.every((w, k) => words[i + k] === w)) continue;
+			if (weak) {
+				let j = i - 1;
+				if (j >= 0 && PLACE_FILLERS.has(words[j])) j--;
+				if (j < 0 || !PLACE_WORDS.has(words[j])) continue;
+			}
+			hits.push({
+				folder: f,
+				start: i,
+				len: name.length,
+				weak
+			});
+		}
+	}
+	const kept = hits.filter((h) => !hits.some((o) => o !== h && o.len > h.len && o.start <= h.start && h.start + h.len <= o.start + o.len));
+	const strong = kept.filter((h) => !h.weak);
+	const pool = strong.length ? strong : kept;
+	if (new Set(pool.map((h) => h.folder.path)).size !== 1) return null;
+	return pool[0].folder;
+}
 var FOLDER_INIT = {
 	path: "",
 	browsing: false,
@@ -114100,10 +114233,6 @@ function mayTakeOpeningFocus(where) {
 function provisionBlockReason(where) {
 	if (!where.provision || !where.plainFolder || where.initRepo) return "";
 	return "Provisioning needs a git repo, and there is none in " + where.folderPath + " — pick a folder marked 📦 above, or tick “Create a git repo in this folder”.";
-}
-function immediateStartBlockReason(where) {
-	if (where.folderExists || where.confirmed) return "";
-	return "One thing first: " + where.folderLabel + " does not exist yet. Press “Create this folder”, then Start again.";
 }
 function worktreeClampReason(where) {
 	if (where.inPlace || where.provisionOn) return "";
@@ -119126,6 +119255,7 @@ function newSessionSubmit(ctx) {
 			if (body.plan_first) useUi.getState().openMap(inst.title, { section: "plan" });
 			else selectSession(inst.title);
 			if (lane !== "leave") setLaneWhenReady(inst.title, lane, askFirst);
+			return true;
 		} catch (err) {
 			if (guess) failPendingSession(guess);
 			failCreate(err.message);
@@ -119135,6 +119265,7 @@ function newSessionSubmit(ctx) {
 				setPage(2);
 				ui.openDialogFor("new-session");
 			}
+			return false;
 		}
 	};
 	const submit = async (over = {}) => {
@@ -119207,7 +119338,7 @@ function Reading({ slow }) {
 		slow ? "Still asking…" : "Asking…"
 	] });
 }
-function FooterActions({ error, page, setPage, runMode, describing, describeSlow, describeMode, draft, runDescribe, startRun, startNow, setUpMyself, startBlocked = "" }) {
+function FooterActions({ error, page, setPage, runMode, describing, describeSlow, draft, startRun, startReview, setUpMyself, startBlocked = "" }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "modal-actions nf-actions",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -119215,44 +119346,32 @@ function FooterActions({ error, page, setPage, runMode, describing, describeSlow
 			className: "error",
 			role: "alert",
 			children: error
-		}), page === 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				id: "new-describe-skip",
-				className: "nf-quiet",
-				"data-tour": "new-more",
-				title: "The full form — folder, agent, task, name and how far it goes — with what you typed as the task",
-				onClick: setUpMyself,
-				children: "Set it up myself"
-			}),
-			!runMode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				id: "new-describe-go",
-				disabled: describing,
-				"aria-busy": describing && describeMode === "fill" || void 0,
-				title: "Instead of the Runs in folder: your agent reads what you typed and picks the folder, name and options; you check them before anything starts.",
-				onClick: () => void runDescribe("fill"),
-				children: describing && describeMode === "fill" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Reading, { slow: describeSlow }) : "Let the agent pick the folder…"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				id: "new-describe-start",
-				"data-tour": "new-start",
-				disabled: draft.starting || runMode && describing || !runMode && !!startBlocked,
-				"aria-busy": describing && describeMode === "start" || draft.starting || void 0,
-				title: runMode ? "Start them now. MindFlock queues the rest and ships each one as chosen above, and the bell shows anything that needs you." : startBlocked || "Start it now in the folder shown, with what you typed as its task (Enter)",
-				onClick: runMode ? () => void startRun() : startNow,
-				children: describing && describeMode === "start" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Reading, { slow: describeSlow }) : draft.starting ? "Starting…" : draft.listMode && draft.count >= 2 ? startLabel(draft.count) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					START_LABEL,
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "nf-key",
-						"aria-hidden": "true",
-						children: "↵"
-					})
-				] })
-			})
-		] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		}), page === 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			id: "new-describe-skip",
+			className: "nf-quiet",
+			"data-tour": "new-more",
+			title: "The full form — folder, agent, task, name and how far it goes — with what you typed as the task",
+			onClick: setUpMyself,
+			children: "Set it up myself"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			id: "new-describe-start",
+			"data-tour": "new-start",
+			disabled: draft.starting || describing,
+			"aria-busy": describing || draft.starting || void 0,
+			title: runMode ? "Start them now. MindFlock queues the rest and ships each one as chosen above, and the bell shows anything that needs you." : "Name a project you've worked in and it starts there now, on a new branch; otherwise your agent picks the folder, name and options and you check them first (Enter)",
+			onClick: runMode ? () => void startRun() : startReview,
+			children: describing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Reading, { slow: describeSlow }) : draft.starting ? "Starting…" : draft.listMode && draft.count >= 2 ? startLabel(draft.count) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				START_LABEL,
+				" ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "nf-key",
+					"aria-hidden": "true",
+					children: "↵"
+				})
+			] })
+		})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
 			id: "new-back",
 			className: "nf-quiet",
@@ -119339,7 +119458,7 @@ function SaveTemplateRow({ saveTpl }) {
 //#endregion
 //#region src/components/dialogs/newSession/DescribeSection.tsx
 function describeFlow(ctx) {
-	const { describe, prompt, carried, startRaw, describing, newFolderOk, dapi, planRun, lastAnswer, submitArmAt, focusFolderNext, foldOpenedByPlan, folderDo, planFolderDo, setError, setTitle, setPrompt, setInPlace, setInitRepo, setNewFolderOk, setProvision, setAdvancedOpen, setPromptOpen, setPlanError, setPlanNote, setDescribing, setDescribeSlow, setDescribeMode, setDescribeSince, setDescribeFailed, setPage, buildBody, postCreate } = ctx;
+	const { describe, prompt, carried, describing, suggestions, startFromMatch, dapi, planRun, lastAnswer, submitArmAt, focusFolderNext, foldOpenedByPlan, folderDo, planFolderDo, setError, setTitle, setPrompt, setInPlace, setInitRepo, setNewFolderOk, setProvision, setAdvancedOpen, setPromptOpen, setPlanError, setPlanNote, setDescribing, setDescribeSlow, setDescribeSince, setDescribeFailed, setPage } = ctx;
 	const applyPlan = (a) => {
 		setError("");
 		folderDo({
@@ -119362,16 +119481,23 @@ function describeFlow(ctx) {
 			setPromptOpen(true);
 		}
 	};
-	const startNow = () => {
+	const startReview = () => {
 		const cached = lastAnswer.current;
 		if (cached && cached.sentence === describe.trim()) {
-			cancelPlanRun(planRun.current);
-			setDescribing(false);
-			setDescribeSlow(false);
-			startFromPlan(cached.answer);
+			setPlanError("");
+			setPage(2);
+			submitArmAt.current = Date.now() + SUBMIT_ARM_MS;
+			focusFolderNext.current = true;
 			return;
 		}
-		startRaw();
+		const text = describe.trim();
+		const hit = text && !describing ? matchFolderInSentence(text, suggestions) : null;
+		if (hit) {
+			setPlanError("");
+			startFromMatch(hit, text);
+			return;
+		}
+		runDescribe();
 	};
 	const cancelDescribe = () => {
 		cancelPlanRun(planRun.current);
@@ -119391,26 +119517,7 @@ function describeFlow(ctx) {
 		}
 		setPage(2);
 	};
-	const startFromPlan = async (a) => {
-		const ask = immediateStartBlockReason({
-			folderExists: a.folder_exists === true,
-			folderLabel: a.folder_display || a.repo_path || "that folder",
-			confirmed: newFolderOk
-		});
-		if (ask) {
-			setPlanError(ask);
-			return;
-		}
-		await postCreate(buildBody({
-			title: a.title || "",
-			repoPath: a.repo_path || "",
-			prompt: a.prompt || "",
-			inPlace: planInPlace(a),
-			initRepo: !!a.init_repo,
-			provisioned: false
-		}));
-	};
-	const runDescribe = async (mode = "fill") => {
+	const runDescribe = async () => {
 		const started = startPlanRun(planRun.current, describing);
 		if (!started) return;
 		const { seq, ctl } = started;
@@ -119424,7 +119531,6 @@ function describeFlow(ctx) {
 		}
 		setDescribing(true);
 		setDescribeSlow(false);
-		setDescribeMode(mode);
 		setDescribeSince(Date.now());
 		setDescribeFailed(false);
 		setPlanError("");
@@ -119452,12 +119558,6 @@ function describeFlow(ctx) {
 				sentence: describe.trim(),
 				answer: a
 			};
-			if (mode === "start") {
-				setDescribing(false);
-				setDescribeSlow(false);
-				startFromPlan(a);
-				return;
-			}
 			setPage(2);
 			submitArmAt.current = Date.now() + SUBMIT_ARM_MS;
 			focusFolderNext.current = true;
@@ -119478,9 +119578,8 @@ function describeFlow(ctx) {
 	};
 	return {
 		applyPlan,
-		startNow,
+		startReview,
 		cancelDescribe,
-		startFromPlan,
 		runDescribe,
 		setUpMyself,
 		fillFormInstead: setUpMyself
@@ -119505,17 +119604,17 @@ function useDescribeFocus({ open, page, focusFolderNext, focusOpeningNext, opene
 		el.focus();
 	}, [open, page]);
 }
-function DescribeSection({ batch, describe, setDescribe, describing, describeRef, runMode, runDescribe, cancelDescribe, draft, planNoteShown, planError, setPlanError, describeFailed, fillFormInstead, newFolderRow, runBrowse, setRunBrowse, repoPath, folderDo, suggestions, device, homePath, onClear, agentNote, startsIn, agentLabel, describeSince, startInstead, onEnterStart }) {
+function DescribeSection({ batch, describe, setDescribe, describing, describeRef, runMode, cancelDescribe, draft, planNoteShown, planError, setPlanError, describeFailed, fillFormInstead, newFolderRow, runBrowse, setRunBrowse, repoPath, folderDo, suggestions, device, homePath, onClear, agentNote, agentLabel, describeSince, onEnterStart }) {
 	const browseFrom = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
 		browseFrom.current = runBrowse ? repoPath : null;
 	}, [runBrowse]);
 	useFolderPickerWhile(runBrowse, () => ({
-		title: runMode ? "Pick the folder the tasks start in" : "Pick the folder it runs in",
+		title: "Pick the folder the tasks start in",
 		device,
 		start: repoPath || homePath || "",
 		selected: repoPath,
-		anchor: document.querySelector("#new-run-repo, #new-describe-folder"),
+		anchor: document.querySelector("#new-run-repo"),
 		onSelect: (p) => folderDo({
 			t: "user-set",
 			path: p
@@ -119555,6 +119654,7 @@ function DescribeSection({ batch, describe, setDescribe, describing, describeRef
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
 						id: "new-describe-text",
 						"aria-labelledby": "new-describe-label",
+						"aria-describedby": runMode ? void 0 : "new-describe-help",
 						ref: describeRef,
 						rows: Math.min(8, Math.max(3, describe.split("\n").length)),
 						value: describe,
@@ -119601,12 +119701,16 @@ function DescribeSection({ batch, describe, setDescribe, describing, describeRef
 					})
 				]
 			}),
-			!runMode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StartsInLine, {
-				repoPath,
-				suggestions,
-				folderDo,
-				onBrowse: () => setRunBrowse(true),
-				startsIn
+			!runMode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "nf-describe-help",
+				id: "new-describe-help",
+				children: [
+					"Name the project and Start begins right away; otherwise ",
+					agentLabel,
+					" picks the folder and",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "you check it first." })
+				]
 			}), !batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "nf-describe-eg",
 				id: "new-intake-door",
@@ -119700,69 +119804,12 @@ function DescribeSection({ batch, describe, setDescribe, describing, describeRef
 					type: "button",
 					id: "new-describe-fallback",
 					className: "nf-fallback",
-					onClick: repoPath.trim() ? startInstead : fillFormInstead,
-					children: repoPath.trim() ? "Start it in " + leafName(repoPath.trim()) + " instead" : "Pick a folder…"
+					onClick: fillFormInstead,
+					children: "Set it up myself"
 				})] })]
 			}),
 			newFolderRow,
 			agentNote
-		]
-	});
-}
-function StartsInLine({ repoPath, suggestions, folderDo, onBrowse, startsIn }) {
-	const path = repoPath.trim();
-	const groups = SUGGEST_SOURCES.map((g) => ({
-		label: g.key === "recent" ? "Recent folders" : g.label,
-		items: suggestions.filter((s) => s.source === g.key)
-	})).filter((g) => g.items.length > 0);
-	const known = suggestions.some((s) => s.path === path);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-		className: "nf-starts-line",
-		id: "new-describe-help",
-		children: [
-			"Runs in",
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-				id: "new-describe-folder",
-				className: "nf-folder-chip",
-				"data-tour": "new-folder",
-				"aria-label": "Folder it runs in",
-				title: path || "Pick the folder it runs in",
-				value: path,
-				onChange: (e) => {
-					if (e.target.value === BROWSE_VALUE) {
-						onBrowse();
-						return;
-					}
-					folderDo({
-						t: "user-set",
-						path: e.target.value
-					});
-				},
-				children: [
-					!path && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: "Pick a folder…"
-					}),
-					path && !known && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: path,
-						children: "📁 " + leafName(path)
-					}),
-					groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
-						label: g.label,
-						children: g.items.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: s.path,
-							title: s.path,
-							children: (s.is_git ? "📦 " : "📁 ") + (s.name || leafName(s.path))
-						}, s.path))
-					}, g.label)),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: BROWSE_VALUE,
-						children: "Browse…"
-					})
-				]
-			}),
-			startsIn
 		]
 	});
 }
@@ -120000,7 +120047,6 @@ function NewSessionDialog() {
 	const [describe, setDescribe] = (0, import_react.useState)("");
 	const [describing, setDescribing] = (0, import_react.useState)(false);
 	const [describeSlow, setDescribeSlow] = (0, import_react.useState)(false);
-	const [describeMode, setDescribeMode] = (0, import_react.useState)("fill");
 	const [describeSince, setDescribeSince] = (0, import_react.useState)(0);
 	const [describeFailed, setDescribeFailed] = (0, import_react.useState)(false);
 	const [installed, setInstalled] = (0, import_react.useState)(null);
@@ -120178,6 +120224,7 @@ function NewSessionDialog() {
 		setNewFolderOk(false);
 		planFolderDo({ t: "reopen" });
 		cancelPlanRun(planRun.current);
+		lastAnswer.current = null;
 		submitArmAt.current = 0;
 		setProvision(false);
 		setInPlace(false);
@@ -120570,7 +120617,7 @@ function NewSessionDialog() {
 		busy: mkBusy,
 		error: mkError
 	}) : null;
-	const { buildBody, postCreate: postCreateRaw, startRun, submit: submitRaw } = newSessionSubmit({
+	const { buildBody, postCreate, startRun, submit: submitRaw } = newSessionSubmit({
 		title,
 		repoPath,
 		prompt,
@@ -120621,13 +120668,6 @@ function NewSessionDialog() {
 		}
 		submitRaw();
 	};
-	const postCreate = async (body) => {
-		if (agentMissing) {
-			setPlanError(agentMissing);
-			return;
-		}
-		await postCreateRaw(body);
-	};
 	const saveTplBlocked = !(saveTplName || "").trim() ? "Give it a name." : templateNameTaken(saveTplName || "", device ? templates : templatesNow()) || (!folderPath && !prompt.trim() ? "Pick a folder or write a task first." : "");
 	const saveAsTemplate = async () => {
 		if (saveTplBlocked || saveTplName === null) return;
@@ -120661,36 +120701,6 @@ function NewSessionDialog() {
 			setSaveTplBusy(false);
 		}
 	};
-	const startRaw = () => {
-		const text = describe.trim();
-		if (!text) {
-			setPlanError("Type what you want to work on first.");
-			return;
-		}
-		cancelPlanRun(planRun.current);
-		setDescribing(false);
-		setDescribeSlow(false);
-		setPlanError("");
-		setPrompt(text);
-		carried.current = text;
-		if (!folderPath) {
-			setPage(2);
-			setError("Pick a folder for it, then " + START_LABEL + ".");
-			return;
-		}
-		if (startBlocked) {
-			setPlanError(startBlocked);
-			return;
-		}
-		if (agentMissing) {
-			setPage(2);
-			setError("Can't start yet — pick an agent that's installed.");
-			return;
-		}
-		submitRaw({ prompt: text }).then((sent) => {
-			if (!sent) setPage(2);
-		});
-	};
 	const clearDraft = () => {
 		resetForm("");
 		window.setTimeout(() => describeRef.current?.focus(), 0);
@@ -120701,13 +120711,42 @@ function NewSessionDialog() {
 		prompt,
 		prefilledPrompt: prefilledPrompt.current
 	});
-	const { startNow, cancelDescribe, runDescribe, setUpMyself } = describeFlow({
+	const startFromMatch = (f, text) => {
+		setPlanNote("");
+		setError("");
+		folderDo({
+			t: "user-set",
+			path: f.path
+		});
+		setPrompt(text);
+		carried.current = text;
+		const label = f.name || leafName(f.path);
+		if (!f.is_git || agentMissing || agentSignedOut) {
+			setPage(2);
+			submitArmAt.current = Date.now() + SUBMIT_ARM_MS;
+			focusFolderNext.current = true;
+			return;
+		}
+		const body = buildBody({
+			title: "",
+			repoPath: f.path,
+			prompt: text,
+			inPlace: false,
+			initRepo: false,
+			provisioned: false
+		});
+		delete body.profile_model;
+		postCreate(body).then((made) => {
+			if (made) toast(`Started in ${label} on a new branch`, { duration: 5e3 });
+		});
+	};
+	const { startReview, cancelDescribe, setUpMyself } = describeFlow({
 		describe,
 		prompt,
 		carried,
-		startRaw,
 		describing,
-		newFolderOk,
+		suggestions,
+		startFromMatch,
 		dapi,
 		planRun,
 		lastAnswer,
@@ -120729,12 +120768,9 @@ function NewSessionDialog() {
 		setPlanNote,
 		setDescribing,
 		setDescribeSlow,
-		setDescribeMode,
 		setDescribeSince,
 		setDescribeFailed,
-		setPage,
-		buildBody,
-		postCreate
+		setPage
 	});
 	const signedOutNote = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 		className: "nf-git-nudge nf-agent-missing",
@@ -120771,14 +120807,6 @@ function NewSessionDialog() {
 			})
 		]
 	});
-	const startsIn = !folderPath ? null : plainFolder ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "nf-starts-sub",
-		children: " · in the folder itself (no git, so no diff or PR)"
-	}) : branchKnown ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "nf-starts-sub",
-		title: "The agent works in its own copy on a new branch (" + (folderCheck?.branchPrefix || "") + "…, named from your task), so your checkout is never touched. You review the diff and open a PR from it.",
-		children: " · on a new branch"
-	}) : null;
 	const describeProps = {
 		batch,
 		describe,
@@ -120786,7 +120814,6 @@ function NewSessionDialog() {
 		describing,
 		describeRef,
 		runMode,
-		runDescribe,
 		cancelDescribe,
 		draft,
 		planNoteShown,
@@ -120804,11 +120831,9 @@ function NewSessionDialog() {
 		homePath,
 		onClear: draftTyped ? clearDraft : void 0,
 		agentNote: agentMissing ? missingNote : agentSignedOut ? signedOutNote : null,
-		startsIn,
 		agentLabel: agentName(canonAgent(program)),
 		describeSince,
-		startInstead: startRaw,
-		onEnterStart: startNow
+		onEnterStart: startReview
 	};
 	const runTpl = device ? void 0 : (t) => {
 		closeDialog();
@@ -120846,7 +120871,7 @@ function NewSessionDialog() {
 				if (ctrlEnterAction({
 					page,
 					runMode
-				}) === "start") startNow();
+				}) === "start") startReview();
 				else submit();
 			}
 		},
@@ -121233,11 +121258,9 @@ function NewSessionDialog() {
 					runMode,
 					describing,
 					describeSlow,
-					describeMode,
 					draft,
-					runDescribe,
 					startRun,
-					startNow,
+					startReview,
 					setUpMyself,
 					startBlocked
 				})

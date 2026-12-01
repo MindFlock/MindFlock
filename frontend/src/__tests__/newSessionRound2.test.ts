@@ -165,10 +165,15 @@ describe("describe-first: a clock, a cap and a way out", () => {
   it("caps the read at 30 s and offers the form with the text in it", () => {
     expect(DESCRIBE_CAP_MS).toBe(30000);
     expect(DESCRIBE).toContain("}, DESCRIBE_CAP_MS);");
-    // Round 5: ONE recovery — start it anyway, in the folder the line shows
-    // ("Start it in repo instead"); with no folder, the form picks one.
-    expect(DESCRIBE).toContain('"Start it in " + leafName(repoPath.trim()) + " instead"');
-    expect(DESCRIBE).toContain("onClick={repoPath.trim() ? startInstead : fillFormInstead}");
+    // ONE recovery, and it never starts anything: Set it up myself — the
+    // form, with the sentence as its Task and the Folder field in view. The
+    // old "Start it in <repo> instead" started in a folder page 1 no longer
+    // shows (owner, 2026-12-01: the agent always picks).
+    const fallback = DESCRIBE.slice(DESCRIBE.indexOf('id="new-describe-fallback"'));
+    expect(fallback.slice(0, fallback.indexOf("</button>"))).toContain("onClick={fillFormInstead}");
+    expect(fallback.slice(0, fallback.indexOf("</button>"))).toContain("Set it up myself");
+    expect(DESCRIBE).not.toContain("startInstead");
+    expect(DESCRIBE).not.toContain('"Start it in "');
     expect(DESCRIBE).not.toContain("Fill the form with what I typed");
     // Who is asked and for how long at most, while it waits.
     expect(DESCRIBE).toContain("Asking {agentLabel} to fill in the details…");
@@ -177,9 +182,10 @@ describe("describe-first: a clock, a cap and a way out", () => {
     expect(DESCRIBE).toContain("fillFormInstead: setUpMyself");
     expect(DESCRIBE).toContain("setPrompt(text);");
   });
-  it("puts the spinner and the clock on the button that was pressed", () => {
-    expect(FOOTER).toContain('describing && describeMode === "fill"');
-    expect(FOOTER).toContain('describing && describeMode === "start"');
+  it("puts the spinner on Start, the one button that reads", () => {
+    const start = FOOTER.slice(FOOTER.indexOf('id="new-describe-start"'));
+    expect(start).toContain("{describing ? (");
+    expect(FOOTER).not.toContain("describeMode");
     expect(elapsedLabel(7.9)).toBe("0:07");
     expect(elapsedLabel(65)).toBe("1:05");
   });

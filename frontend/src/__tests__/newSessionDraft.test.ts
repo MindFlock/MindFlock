@@ -18,7 +18,6 @@ import TEMPLATES_DIALOG from "../components/dialogs/TemplatesDialog.tsx?raw";
 import TEMPLATE_EDITOR from "../components/dialogs/TemplateEditor.tsx?raw";
 import PROMPTS_DIALOG from "../components/dialogs/PromptsDialog.tsx?raw";
 import FASTTRACK from "../components/dialogs/FastTrackChoice.tsx?raw";
-import SUBMIT from "../lib/newSessionSubmit.ts?raw";
 import {
   freeTitle,
   hasTypedDraft,
@@ -75,26 +74,39 @@ describe("never throw away typed text", () => {
   });
 });
 
-describe("Create session starts now, from the words as typed", () => {
-  it("never waits on a model turn", () => {
-    const start = DESCRIBE.slice(DESCRIBE.indexOf("const startNow = () => {"));
+describe("page 1's Start reads the sentence, and the form opens for review", () => {
+  it("is the instant match or the model read, never a create of its own", () => {
+    const start = DESCRIBE.slice(DESCRIBE.indexOf("const startReview = () => {"));
     const body = start.slice(0, start.indexOf("\n  };"));
-    expect(body).toContain("startRaw();");
-    expect(body).not.toContain("runDescribe(");
-    const raw = DIALOG.slice(DIALOG.indexOf("const startRaw = () => {"));
-    const rawBody = raw.slice(0, raw.indexOf("\n  };"));
-    expect(rawBody).toContain("submitRaw({ prompt: text })");
-    expect(rawBody).toContain("setPrompt(text);");
-    expect(rawBody).not.toContain("session-plan");
-    // The create path takes the sentence as the Task.
-    expect(SUBMIT).toContain("prompt: over.prompt ?? prompt,");
+    // One named project starts via startFromMatch (folderMatch.test.ts);
+    // everything else is the agent's read and the review.
+    expect(body).toContain("startFromMatch(hit, text);");
+    expect(body).toContain("void runDescribe();");
+    // Start, Back, Start on the same sentence: back to the form as it was
+    // left, no second model turn.
+    expect(body).toContain("cached.sentence === describe.trim()");
+    expect(body).toContain("setPage(2);");
+    // Nothing on page 1 creates a session any more.
+    expect(body).not.toContain("postCreate");
+    expect(DESCRIBE).not.toContain("startFromPlan");
+    expect(DESCRIBE).not.toContain("postCreate");
+    expect(DIALOG).not.toContain("const startRaw");
+    // Clear (and every fresh opening) forgets the cached plan, so a retyped
+    // sentence reads again instead of landing on an emptied form.
+    expect(DIALOG).toContain("lastAnswer.current = null;");
   });
 
-  it("says where Start runs it, on one line under the box", () => {
+  it("says what Start does, on one line under the box, and names no folder", () => {
     expect(DESCRIBE).not.toContain("starts right away");
-    expect(DESCRIBE).toContain("Runs in");
-    expect(DESCRIBE).toContain('{"📁 " + leafName(path)}');
-    expect(FOOTER).toContain("Start it now in the folder shown, with what you typed as its task (Enter)");
+    expect(DESCRIBE).not.toContain("Runs in");
+    expect(DESCRIBE).not.toContain("StartsInLine");
+    expect(DESCRIBE).not.toContain('id="new-describe-folder"');
+    expect(DESCRIBE).toContain('id="new-describe-help"');
+    expect(DESCRIBE).toContain("Name the project and Start begins right away; otherwise {agentLabel} picks the folder and");
+    expect(DESCRIBE).toContain("<b>you check it first.</b>");
+    expect(FOOTER).toContain(
+      "Name a project you've worked in and it starts there now, on a new branch; otherwise your agent picks the folder, name and options and you check them first (Enter)"
+    );
   });
 
   it("points at Intake for work that starts from a ticket, PR or issue", () => {

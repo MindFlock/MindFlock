@@ -113,7 +113,7 @@ describe("the folder picker hands focus back (#11)", () => {
   });
 });
 
-describe("Escape in Runs in → Browse… puts the old folder back (#29)", () => {
+describe("Escape in a list's tasks-start-in → Browse… puts the old folder back (#29)", () => {
   it("remembers the folder at open and restores it on cancel", () => {
     expect(DESCRIBE).toMatch(/browseFrom\.current = runBrowse \? repoPath : null;/);
     const cancel = DESCRIBE.slice(DESCRIBE.indexOf("onCancel: () => {", DESCRIBE.indexOf("useFolderPickerWhile(runBrowse")));

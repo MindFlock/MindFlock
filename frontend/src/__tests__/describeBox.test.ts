@@ -69,27 +69,31 @@ describe("the describe box", () => {
   });
 });
 
-describe("the fill button", () => {
+describe("page 1's Start is the fill button", () => {
   it("is type=button, so it can never submit the form", () => {
     // Asserted as the pair: an id that survived a refactor which dropped the
-    // type would pass a check for either one alone. Without it clicking
-    // "Review details first" CREATES a session in whatever folder the
-    // suggestion pre-fill happened to leave behind.
-    for (const t of tags(FOOTER, "new-describe-go")) {
-      expect(t.name).toBe("button");
-      expect(attr(t, "type")).toBe("button");
-    }
+    // type would pass a check for either one alone. Without it clicking Start
+    // on page 1 would CREATE a session from whatever the unseen form holds,
+    // instead of having the agent fill it in for review.
+    const [t] = tags(FOOTER, "new-describe-start");
+    expect(t.name).toBe("button");
+    expect(attr(t, "type")).toBe("button");
+    // The separate "Let the agent pick the folder…" button is gone: Start IS
+    // that read now (owner, 2026-12-01).
+    expect(FOOTER).not.toContain("new-describe-go");
+    expect(FOOTER).not.toContain("Let the agent pick the folder");
   });
 
-  it("is labelled, and says it is still working on a slow start", () => {
+  it("is labelled, and says it is still working on a slow read", () => {
     // A button with no label is not an affordance, and both busy labels ship:
-    // the ring alone reads as a hang long before the server's 75s budget.
-    // Round 5: the secondary "Let the agent pick the folder…"; the line under the
-    // box says who is asked and the cap ("Asking Claude Code to fill in the
-    // details… 0:01 (up to 30 s)").
-    expect(FOOTER).toContain("Let the agent pick the folder…");
+    // the ring alone reads as a hang long before the server's budget. The
+    // line under the box says who is asked and the cap ("Asking Claude Code
+    // to fill in the details… 0:01 (up to 30 s)").
     expect(FOOTER).toContain('"Asking…"');
     expect(FOOTER).toContain('"Still asking…"');
+    const start = FOOTER.slice(FOOTER.indexOf('id="new-describe-start"'));
+    expect(start).toContain("{describing ? (");
+    expect(start).toContain("<Reading slow={describeSlow} />");
   });
 });
 
@@ -140,18 +144,18 @@ describe("the workspace mode is a choice with something always selected", () => 
 });
 
 describe("the dialog is two pages with the sentence first", () => {
-  // Page 1 ships three ways out — fill the form and check it, start the
-  // session without looking, or skip the model entirely — plus Back to it.
-  it.each(["new-describe-go", "new-describe-start", "new-describe-skip", "new-back"])("%s is a button", (id) => {
+  // Page 1 ships two ways on — Start (the agent fills the form, you check
+  // it) or Set it up myself (the form, nothing read) — plus Back to it.
+  it.each(["new-describe-start", "new-describe-skip", "new-back"])("%s is a button", (id) => {
     for (const t of tags(FOOTER, id)) {
       expect(t.name).toBe("button");
       expect(attr(t, "type")).toBe("button");
     }
   });
 
-  it("starts immediately from a BUTTON labelled Start (Enter does the same)", async () => {
-    // Round 5: Start ↵ is page 1's one primary; a batch's still reads
-    // "Start N sessions".
+  it("goes on from a BUTTON labelled Start (Enter does the same)", async () => {
+    // Start ↵ is page 1's one primary (the read, then the review); a batch's
+    // still reads "Start N sessions" and starts its rows.
     const { startLabel } = await import("../lib/runStart");
     expect(startLabel(3)).toBe("Start 3 sessions");
     const start = tags(FOOTER, "new-describe-start")[0];

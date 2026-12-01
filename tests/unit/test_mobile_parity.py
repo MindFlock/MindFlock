@@ -326,16 +326,16 @@ def test_new_sheet_buttons_are_the_desktops():
         / "FooterActions.tsx"
     ).read_text()
     run_start = (ROOT / "frontend" / "src" / "lib" / "runStart.ts").read_text()
-    # Round 5: Start is the one primary; the agent-assisted path and the
-    # full form are secondary (r5-new #2).
-    assert "Let the agent pick the folder…" in dialog
+    # 2026-12-01: the desktop's page-1 Start IS the agent read (the separate
+    # "Let the agent pick the folder…" is gone), so the phone's step-1 button
+    # wears the same word; step 2's Start is what starts it, on both.
+    assert "Let the agent pick the folder" not in dialog
+    assert "Set it up myself" in dialog
     assert "More options" in dialog
     assert 'return "Create session";' in run_start
-    assert (
-        '<button type="button" id="new-go">Let the agent pick the folder…</button>'
-        in html
-    )
+    assert '<button type="button" id="new-go">Start</button>' in html
     assert '<button type="button" id="new-start">Start</button>' in html
     assert ">More options</button>" in html
-    assert 'var NEW_GO_LABEL = "Let the agent pick the folder…";' in js
+    assert 'var NEW_GO_LABEL = "Start";' in js
+    assert "Let the agent pick the folder" not in html + js
     assert '"Continue"' not in js and '"Start session"' not in js

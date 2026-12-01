@@ -211,6 +211,91 @@ export function leafName(path: string): string {
   return pathLeaf(path) || path;
 }
 
+/** Folder names too common to stand for a project on their own: "fix the web
+ * app", "the api returns 500" and "add a test" say nothing about WHICH folder.
+ * A folder with one of these as its whole name only matches when the sentence
+ * points at it as a place (see matchFolderInSentence). */
+export const GENERIC_FOLDER_WORDS: ReadonlySet<string> = new Set([
+  "api", "app", "apps", "backend", "bin", "bot", "build", "cli", "client", "code",
+  "config", "core", "data", "demo", "dev", "dist", "docs", "example", "examples",
+  "frontend", "home", "infra", "lib", "libs", "main", "mobile", "new", "old",
+  "packages", "project", "projects", "repo", "repos", "sample", "scripts", "server",
+  "service", "services", "site", "src", "temp", "test", "tests", "tmp", "tools",
+  "ui", "utils", "web", "website", "work", "www",
+]);
+
+/** Words that are never a folder's name by themselves. */
+const FOLDER_STOPWORDS: ReadonlySet<string> = new Set([
+  "a", "an", "and", "at", "for", "from", "in", "into", "it", "my", "of", "on",
+  "or", "our", "the", "this", "that", "to", "with",
+]);
+
+/** Words that say "the next word is a place": "in api", "inside the web". */
+const PLACE_WORDS: ReadonlySet<string> = new Set(["in", "inside", "into", "under", "within", "on", "at"]);
+const PLACE_FILLERS: ReadonlySet<string> = new Set(["the", "my", "our"]);
+
+/** Lower-case words, split on anything that is not a letter or a digit, so
+ * "acme-api", "acme_api", "acme.api", "Acme API" and "~/code/acme-api" all
+ * read as the same run of words, and "api" is never found inside "rapid". */
+export function folderWords(text: string): string[] {
+  return (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []) as string[];
+}
+
+/** Page 1's instant match: the ONE folder the sentence names, or null.
+ *
+ * Read against the folders the dialog already knows (GET /api/repos/suggest
+ * on the device the session would run on — recent folders first), with no
+ * model turn. The rule:
+ *
+ * 1. A folder's name (its `name`, else its path's last part) is split into
+ *    words the way the sentence is (folderWords). It matches where that exact
+ *    run of words appears in the sentence, whole words only and in order — so
+ *    "acme api", "acme-api" and "ACME_API" all name acme-api, and "acme" alone
+ *    names neither acme-api nor acme-web.
+ * 2. A name that is all stopwords never matches.
+ * 3. A hit inside a longer hit at the same place is dropped: "acme-api-v2"
+ *    names acme-api-v2, not acme-api as well.
+ * 4. A one-word GENERIC name ("api", "web", "app"…) is weak: it counts only
+ *    when the sentence puts it after a place word ("in api", "inside the
+ *    web"), and only when no other folder matched at all.
+ * 5. Exactly one folder left → that folder. None, or two or more (two
+ *    folders named, or one name on two paths) → null: the agent reads it. */
+export function matchFolderInSentence(sentence: string, folders: readonly RepoSuggestion[]): RepoSuggestion | null {
+  const words = folderWords(sentence);
+  if (!words.length) return null;
+  type Hit = { folder: RepoSuggestion; start: number; len: number; weak: boolean };
+  const hits: Hit[] = [];
+  const seen = new Set<string>();
+  for (const f of folders) {
+    if (!f.path || seen.has(f.path)) continue;
+    seen.add(f.path);
+    const name = folderWords(f.name || leafName(f.path));
+    if (!name.length || name.every((w) => FOLDER_STOPWORDS.has(w))) continue;
+    const weak = name.length === 1 && GENERIC_FOLDER_WORDS.has(name[0]);
+    for (let i = 0; i + name.length <= words.length; i++) {
+      if (!name.every((w, k) => words[i + k] === w)) continue;
+      if (weak) {
+        let j = i - 1;
+        if (j >= 0 && PLACE_FILLERS.has(words[j])) j--;
+        if (j < 0 || !PLACE_WORDS.has(words[j])) continue;
+      }
+      hits.push({ folder: f, start: i, len: name.length, weak });
+    }
+  }
+  // Rule 3: drop a hit that sits inside a longer one.
+  const kept = hits.filter(
+    (h) =>
+      !hits.some(
+        (o) => o !== h && o.len > h.len && o.start <= h.start && h.start + h.len <= o.start + o.len
+      )
+  );
+  const strong = kept.filter((h) => !h.weak);
+  const pool = strong.length ? strong : kept;
+  const paths = new Set(pool.map((h) => h.folder.path));
+  if (paths.size !== 1) return null;
+  return pool[0].folder;
+}
+
 /** The Folder field's whole state, gathered into one value because both ways it
  * goes wrong are questions of ordering. Browsing writes every row the user
  * clicks straight into the field, so walking away from the browser has to put
@@ -367,33 +452,6 @@ export function provisionBlockReason(where: {
     where.folderPath +
     " — pick a folder marked \u{1F4E6} above, or tick \u201CCreate a git repo in this " +
     "folder\u201D."
-  );
-}
-
-/** Why an immediate "Start session now" must stop and ask, or "" when it can go.
- *
- * Page 1's whole point is skipping the form, so this is the ONE thing it does
- * not skip: a folder that is not there yet gets made by the create, and nothing
- * else in this flow produces something that outlives the session — close a
- * session and its worktree goes, but nobody ever comes back for the directory.
- * "Without validating on page 2" is about not re-reading a form; it was never
- * about creating a directory nobody was shown.
- *
- * Kept pure and separate from the handler so the one rule that makes the fast
- * path safe can be tested without a browser, and so it cannot drift from the
- * confirm row that renders the same fact. */
-export function immediateStartBlockReason(where: {
-  folderExists: boolean;
-  folderLabel: string;
-  confirmed: boolean;
-}): string {
-  if (where.folderExists || where.confirmed) return "";
-  return (
-    "One thing first: " +
-    where.folderLabel +
-    " does not exist yet. Press \u201CCreate this folder\u201D, then " +
-    START_LABEL +
-    " again."
   );
 }
 
@@ -752,10 +810,9 @@ export function rememberedProfileVerdict(
 /** What the form's Name → Enter does, and what page 1's sentence box's Enter
  * does. Pure, so both are pinned by a test: Enter in Name submits the form
  * (one POST /api/instances, no model turn); Enter in the sentence box is
- * Start — the primary, which starts it now in the folder the line under the
- * box names (the folder is on screen there as a picker, so nothing starts
- * unseen); Shift+Enter (and any Enter in a batch's list) is a new line.
- * "Let the agent pick the folder…" — the model turn — is a click, never a key. */
+ * Start — the primary, which has the agent read the sentence and pick the
+ * folder, name and options, then opens the form for review (nothing starts
+ * unseen); Shift+Enter (and any Enter in a batch's list) is a new line. */
 export function enterAction(where: {
   field: "name" | "describe" | "other";
   shift: boolean;
@@ -770,8 +827,8 @@ export function enterAction(where: {
  *
  * On page 1 (the sentence card) the form is not on screen, and submitting it
  * once created an "untitled" session with the sentence thrown away. So on
- * page 1 the shortcut is Start, exactly like Enter: the sentence as the task,
- * in the folder the line under the box shows. A list (run mode) keeps
+ * page 1 the shortcut is Start, exactly like Enter: the agent reads the
+ * sentence and the form opens for review. A list (run mode) keeps
  * starting its rows, as its own Start button does. Page 2 submits the form
  * the user is looking at. */
 export function ctrlEnterAction(where: { page: number; runMode: boolean }): "start" | "submit" {
