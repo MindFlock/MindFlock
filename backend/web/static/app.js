@@ -31653,6 +31653,7 @@ var BULLET = /^(\s*)(?:[-*•]|\d{1,3}[.)])\s+/;
 var MESSAGE = /^\s*[⏺●❯](?:\s|$)/;
 var MARKER = /^\s*[⏺●❯⎿](?:\s|$)/;
 var CHROME = /^\s*[─-▟⏵]/;
+var QUOTE$1 = /^(\s*)▎(?: |$)/;
 var DIFF_LINE = /^\s*\d+\s+[-+ ]\s/;
 var CODE_END = /(?:[;{}[(\\]|=>)$/;
 var CODE_START = /^(?:[)}\]]|\/\/|#|\.\w)/;
@@ -31675,13 +31676,21 @@ function textIndent(row) {
 function unmark(row) {
 	return row.replace(/^(\s*)[⏺●❯⎿](?:\s|$)/, (_m, lead) => lead + "  ");
 }
+function quoteBarCol(row) {
+	const m = QUOTE$1.exec(unmark(row.replace(/\s+$/, "")));
+	return m ? m[1].length : -1;
+}
 function cleanClaudeSelection(text, cols, startCol = 0) {
 	if (!text || cols <= 0) return text;
 	const raw = text.replace(/\r/g, "").split("\n").map((r) => r.replace(/\s+$/, ""));
-	const rows = raw.map(unmark);
+	const bars = raw.map(quoteBarCol);
+	const quoted = bars.map((b) => b >= 0);
+	if (startCol > 0 && !quoted[0] && raw.length > 1 && bars[1] >= 0 && bars[1] < startCol) quoted[0] = true;
+	const rows = raw.map(unmark).map((r, i) => bars[i] >= 0 ? r.slice(0, bars[i]) + " " + r.slice(bars[i] + 1) : r);
 	const widths = rows.map((r, i) => displayWidth(r) + (i === 0 ? startCol : 0));
 	const usable = Math.max(cols, ...widths) - 1;
 	const lines = [];
+	const lineBars = [];
 	const flush = /* @__PURE__ */ new Set();
 	let cur = "";
 	let curRow = 0;
@@ -31690,6 +31699,7 @@ function cleanClaudeSelection(text, cols, startCol = 0) {
 		const prev = rows[curRow];
 		const row = rows[i];
 		if (!cur.trim() || !row.trim()) return false;
+		if (quoted[i] !== quoted[curRow]) return false;
 		if (MARKER.test(raw[i]) || BULLET.test(row) || DIFF_LINE.test(row)) return false;
 		if (CHROME.test(row) || CHROME.test(prev)) return false;
 		if (cur.endsWith("…")) return false;
@@ -31715,11 +31725,16 @@ function cleanClaudeSelection(text, cols, startCol = 0) {
 		}
 		if (i > 0) lines.push(cur);
 		if (MESSAGE.test(raw[i])) flush.add(lines.length);
+		lineBars[lines.length] = bars[i];
 		cur = row;
 		curRow = i;
 		contIndent = i === 0 && startCol > 0 && rows.length > 1 ? indentOf(rows[1]) : textIndent(row);
 	});
 	lines.push(cur);
+	lines.forEach((l, i) => {
+		const b = lineBars[i];
+		if (b >= 0) lines[i] = l.slice(0, b) + l.slice(b + 2);
+	});
 	const indents = (startCol > 0 ? lines.slice(1) : lines).filter((l) => l.trim() && !CHROME.test(l)).map(indentOf);
 	const common = indents.length ? Math.min(...indents) : 0;
 	return lines.map((l, i) => {
@@ -31741,6 +31756,75 @@ function runsClaudeCode(session) {
 }
 function agentCopyText(text, session, cols, startCol = 0) {
 	return text && runsClaudeCode(session) ? cleanClaudeSelection(text, cols, startCol) : text;
+}
+//#endregion
+//#region src/lib/quoteBlock.ts
+function findQuoteBlock(getLine, length, y) {
+	const text = (i) => i >= 0 && i < length ? getLine(i) ?? "" : "";
+	const bar = quoteBarCol(text(y));
+	if (bar < 0) return null;
+	const inside = (i) => i >= 0 && i < length && quoteBarCol(text(i)) === bar;
+	const step = (from, dir) => {
+		let at = from;
+		for (;;) if (inside(at + dir)) at += dir;
+		else if (!text(at + dir).trim() && inside(at + 2 * dir)) at += 2 * dir;
+		else return at;
+	};
+	const start = step(y, -1);
+	const end = step(y, 1);
+	const rows = [];
+	for (let i = start; i <= end; i++) rows.push(text(i));
+	return {
+		start,
+		end,
+		rows,
+		cut: start === 0 || end === length - 1
+	};
+}
+function quoteBlockText(block, cols) {
+	return cleanClaudeSelection(block.rows.join("\n"), cols).replace(/\n{3,}/g, "\n\n").trim();
+}
+function loose(s) {
+	return s.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
+}
+function quoteProse(lines) {
+	const out = [];
+	let para = "";
+	const flush = () => {
+		if (para) out.push(para);
+		para = "";
+	};
+	for (const raw of lines) {
+		const line = raw.replace(/\*\*|__|`/g, "").replace(/\s+$/, "");
+		if (!line.trim()) {
+			flush();
+			if (out.length && out[out.length - 1] !== "") out.push("");
+			continue;
+		}
+		if (/^\s*(?:[-*+•]|\d{1,3}[.)])\s+/.test(line)) {
+			flush();
+			para = line.trimStart();
+		} else para = para ? para + " " + line.trim() : line.trim();
+	}
+	flush();
+	return out.join("\n").trim();
+}
+function quoteFromTranscript(transcript, visible) {
+	const want = loose(visible);
+	if (!want) return null;
+	const quotes = [];
+	let cur = null;
+	for (const line of transcript.replace(/\r/g, "").split("\n")) {
+		const m = /^\s{0,3}>\s?(.*)$/.exec(line);
+		if (m) (cur ||= []).push(m[1]);
+		else if (cur) {
+			quotes.push(cur);
+			cur = null;
+		}
+	}
+	if (cur) quotes.push(cur);
+	for (let i = quotes.length - 1; i >= 0; i--) if (loose(quotes[i].join(" ")).includes(want)) return quoteProse(quotes[i]);
+	return null;
 }
 //#endregion
 //#region src/lib/wsTerm.ts
@@ -32081,6 +32165,55 @@ function disableAppMouseReporting(term) {
 		}, swallow);
 	} catch {}
 }
+var QUOTE_TIP = "Click the bar to copy this whole quote";
+function attachQuoteCopy(host, term, session) {
+	let saved = null;
+	try {
+		term.registerLinkProvider({ provideLinks(y, callback) {
+			const buf = term.buffer.active;
+			const bar = runsClaudeCode(session) ? quoteBarCol(buf.getLine(y - 1)?.translateToString(true) ?? "") : -1;
+			if (bar < 0) return callback(void 0);
+			callback([{
+				range: {
+					start: {
+						x: bar + 1,
+						y
+					},
+					end: {
+						x: bar + 2,
+						y
+					}
+				},
+				text: "▎",
+				decorations: {
+					pointerCursor: true,
+					underline: false
+				},
+				hover: () => {
+					if (saved === null) saved = host.title;
+					host.title = QUOTE_TIP;
+				},
+				leave: () => {
+					if (saved !== null) host.title = saved;
+					saved = null;
+				},
+				activate: () => {
+					const b = term.buffer.active;
+					const top = b.viewportY;
+					const block = findQuoteBlock((i) => b.getLine(top + i)?.translateToString(true), term.rows, y - 1 - top);
+					const shown = block ? quoteBlockText(block, term.cols) : "";
+					if (!block || !shown) return;
+					term.clearSelection();
+					(block.cut && session ? apiText(`/api/instances/${encodeURIComponent(session)}/history?pane=agent`).then((md) => quoteFromTranscript(md, shown), () => null) : Promise.resolve(shown)).then((text) => copyText(text || shown).then((ok) => {
+						if (!ok) toast("Couldn't copy the quote");
+						else if (text) toast("Copied quote");
+						else toast("Copied the part of the quote on screen");
+					}));
+				}
+			}]);
+		} });
+	} catch {}
+}
 function attachCopyOnSelect(host, term, opts) {
 	disableAppMouseReporting(term);
 	try {
@@ -32103,6 +32236,7 @@ function attachCopyOnSelect(host, term, opts) {
 			capturedCol = startCol();
 		}
 	});
+	if (opts.agent) attachQuoteCopy(host, term, session);
 	const forClipboard = (text, col) => opts.agent ? agentCopyText(text, session, term.cols, col) : text;
 	host.addEventListener("copy", (ev) => {
 		const live = term.getSelection();

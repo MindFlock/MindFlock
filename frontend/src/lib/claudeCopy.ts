@@ -19,7 +19,12 @@
  * suggests a real line break (a new list item, a marker, a table or rule row,
  * a code-looking line end, a row cut short with "…"); the common indentation
  * is removed. Plain text can't always tell a wrapped sentence from two lines
- * that happen to fill the row, so every rule errs toward KEEPING a break. */
+ * that happen to fill the row, so every rule errs toward KEEPING a break.
+ *
+ * A markdown blockquote is drawn with a bar in front of every row ("▎ text",
+ * "▎" alone between its paragraphs), wrapped like any other text. The bar is
+ * dropped with the gutter, its rows are rejoined among themselves — never
+ * with a row outside the quote — so a quote copies as plain paragraphs. */
 
 const BULLET = /^(\s*)(?:[-*•]|\d{1,3}[.)])\s+/;
 /** The row that starts a message (Claude's reply, or what you typed). */
@@ -29,6 +34,10 @@ const MARKER = /^\s*[⏺●❯⎿](?:\s|$)/;
 /** Table borders and cells, rules, the input box and its footer (box
  * drawing, block elements, the ⏵ arrows): never part of a wrapped sentence. */
 const CHROME = /^\s*[─-▟⏵]/;
+/** A blockquote row (markers already turned into indentation): the bar, then
+ * a space or nothing (the bar alone separates the quote's paragraphs). Tested
+ * before CHROME, whose block-element range the bar is in. */
+const QUOTE = /^(\s*)▎(?: |$)/;
 /** A numbered diff line in tool output ("  71 -   foo"). */
 const DIFF_LINE = /^\s*\d+\s+[-+ ]\s/;
 /** Line ends / starts that mark code rather than a sentence wrapped between
@@ -80,6 +89,13 @@ function unmark(row: string): string {
   return row.replace(/^(\s*)[⏺●❯⎿](?:\s|$)/, (_m, lead: string) => lead + "  ");
 }
 
+/** The column of a blockquote row's bar ("▎"), or -1 when ``row`` is not one
+ * — a row that starts a message with a quote ("⏺ ▎ …") counts. */
+export function quoteBarCol(row: string): number {
+  const m = QUOTE.exec(unmark(row.replace(/\s+$/, "")));
+  return m ? m[1].length : -1;
+}
+
 /**
  * Rejoin Claude Code's wrapped rows and drop its gutter.
  *
@@ -92,7 +108,15 @@ function unmark(row: string): string {
 export function cleanClaudeSelection(text: string, cols: number, startCol = 0): string {
   if (!text || cols <= 0) return text;
   const raw = text.replace(/\r/g, "").split("\n").map((r) => r.replace(/\s+$/, ""));
-  const rows = raw.map(unmark);
+  const bars = raw.map(quoteBarCol);
+  // Quote rows are only ever rejoined with quote rows. A selection that
+  // starts inside a quote's text has no bar on its first row: it belongs to
+  // the quote under it when it started right of that quote's bar.
+  const quoted = bars.map((b) => b >= 0);
+  if (startCol > 0 && !quoted[0] && raw.length > 1 && bars[1] >= 0 && bars[1] < startCol) quoted[0] = true;
+  // The bar becomes indentation too (one column, like the space after it),
+  // so a quote's wrapped rows line up and measure exactly as drawn.
+  const rows = raw.map(unmark).map((r, i) => (bars[i] >= 0 ? r.slice(0, bars[i]) + " " + r.slice(bars[i] + 1) : r));
   const widths = rows.map((r, i) => displayWidth(r) + (i === 0 ? startCol : 0));
   // A row wider than the terminal proves it was drawn at a wider size: wrap
   // at the wider of the two. Claude Code's text stops one column short of
@@ -100,6 +124,7 @@ export function cleanClaudeSelection(text: string, cols: number, startCol = 0): 
   const usable = Math.max(cols, ...widths) - 1;
 
   const lines: string[] = [];
+  const lineBars: number[] = []; // each line's bar column (-1: not a quote row)
   const flush = new Set<number>(); // lines that start a message: flush left
   let cur = "";
   let curRow = 0; // index of the last row joined into cur
@@ -111,6 +136,7 @@ export function cleanClaudeSelection(text: string, cols: number, startCol = 0): 
     const prev = rows[curRow];
     const row = rows[i];
     if (!cur.trim() || !row.trim()) return false;
+    if (quoted[i] !== quoted[curRow]) return false;
     // Rows that always start their own line, or never belong to a sentence.
     if (MARKER.test(raw[i]) || BULLET.test(row) || DIFF_LINE.test(row)) return false;
     if (CHROME.test(row) || CHROME.test(prev)) return false;
@@ -152,6 +178,7 @@ export function cleanClaudeSelection(text: string, cols: number, startCol = 0): 
     }
     if (i > 0) lines.push(cur);
     if (MESSAGE.test(raw[i])) flush.add(lines.length);
+    lineBars[lines.length] = bars[i];
     cur = row;
     curRow = i;
     // A selection that starts mid-row has no gutter on its first row: its
@@ -160,6 +187,12 @@ export function cleanClaudeSelection(text: string, cols: number, startCol = 0): 
       i === 0 && startCol > 0 && rows.length > 1 ? indentOf(rows[1]) : textIndent(row);
   });
   lines.push(cur);
+  // Drop each quote line's bar and the space after it: the quote's text then
+  // sits where the text around it does.
+  lines.forEach((l, i) => {
+    const b = lineBars[i];
+    if (b >= 0) lines[i] = l.slice(0, b) + l.slice(b + 2);
+  });
 
   // Drop the indentation every line shares (the gutter), keep the rest. A
   // first line that starts mid-row has no gutter to share.

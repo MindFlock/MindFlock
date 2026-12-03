@@ -1552,6 +1552,15 @@ newest thing you actually asked.
   (`lib/paneHistory.ts`) — and says *Copied full agent history (N chars)*,
   *No history to copy* or *Copy failed*. On Diff, Map, Queue and Thread it is
   greyed (not hidden, so the controls don't shift as you change tabs).
+- **Copy a quote.** In a Claude Code agent pane, the bar in front of a
+  blockquote's rows (`▎`) is a link (pointer, tooltip): a click copies the
+  whole quote as plain paragraphs — bars dropped, Claude Code's wraps rejoined
+  (`lib/quoteBlock.ts` over `lib/claudeCopy.ts`) — and says *Copied quote*.
+  Only the screen is read (the wheel scrolls tmux, so xterm's own scrollback
+  is stale repaints); a quote running off the screen's edge is taken whole
+  from the session's transcript (`/history?pane=agent`), else the part on
+  screen is copied and the toast says *Copied the part of the quote on
+  screen*. A drag-copy over a quote is cleaned the same way.
 - **Calm header.** In the [calm first hour](#layout) an *untouched* header
   also leaves **Queue**, **Map** and ⏩ to **⋯** (Queue prompt…, Code map and
   Fast-track… are in it always) — a newcomer's header is name · Agent ·
