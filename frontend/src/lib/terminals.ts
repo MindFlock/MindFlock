@@ -19,7 +19,10 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { toast } from "./toast";
 import { attachFileDrop, copyText, pasteClipboard } from "./clipboard";
-import { agentCopyText } from "./agentCopy";
+import { agentCopyText, runsClaudeCode } from "./agentCopy";
+import { quoteBarCol } from "./claudeCopy";
+import { findQuoteBlock, quoteBlockText, quoteFromTranscript } from "./quoteBlock";
+import { apiText } from "../api/client";
 import { controlNotice, HELD_CLOSE, PAUSED_CLOSE, showTermNotice } from "./wsTerm";
 import { ansiPalette, SELECTION_DARK, SELECTION_LIGHT } from "./termPalette";
 
@@ -167,6 +170,74 @@ function disableAppMouseReporting(term: Terminal) {
   }
 }
 
+const QUOTE_TIP = "Click the bar to copy this whole quote";
+
+/** In a Claude Code agent pane, the bar in front of a blockquote's rows
+ * ("▎ ") is a link: clicking it copies the whole quote as clean prose, without
+ * the bars or the wrapping (lib/quoteBlock) — the rows on screen, or, when the
+ * quote runs off the screen's edge, the whole quote from the session's
+ * transcript. Hovering it shows a pointer and says so. */
+function attachQuoteCopy(host: HTMLElement, term: Terminal, session?: string) {
+  let saved: string | null = null;
+  try {
+    term.registerLinkProvider({
+      provideLinks(y, callback) {
+        const buf = term.buffer.active;
+        const bar = runsClaudeCode(session) ? quoteBarCol(buf.getLine(y - 1)?.translateToString(true) ?? "") : -1;
+        if (bar < 0) return callback(undefined);
+        callback([
+          {
+            // The bar and the space after it (buffer ranges are 1-based).
+            range: { start: { x: bar + 1, y }, end: { x: bar + 2, y } },
+            text: "▎",
+            decorations: { pointerCursor: true, underline: false },
+            hover: () => {
+              if (saved === null) saved = host.title;
+              host.title = QUOTE_TIP;
+            },
+            leave: () => {
+              if (saved !== null) host.title = saved;
+              saved = null;
+            },
+            activate: () => {
+              // The screen only: the wheel scrolls tmux, never xterm, so the
+              // rows above it are leftovers of earlier repaints, not the quote.
+              const b = term.buffer.active;
+              const top = b.viewportY;
+              const block = findQuoteBlock(
+                (i) => b.getLine(top + i)?.translateToString(true),
+                term.rows,
+                y - 1 - top
+              );
+              const shown = block ? quoteBlockText(block, term.cols) : "";
+              if (!block || !shown) return;
+              term.clearSelection();
+              // Running off the screen's edge, the rest of it is gone from the
+              // terminal: take the whole quote from the transcript instead.
+              const whole: Promise<string | null> =
+                block.cut && session
+                  ? apiText(`/api/instances/${encodeURIComponent(session)}/history?pane=agent`).then(
+                      (md) => quoteFromTranscript(md, shown),
+                      () => null
+                    )
+                  : Promise.resolve(shown);
+              void whole.then((text) =>
+                copyText(text || shown).then((ok) => {
+                  if (!ok) toast("Couldn't copy the quote");
+                  else if (text) toast("Copied quote");
+                  else toast("Copied the part of the quote on screen");
+                })
+              );
+            },
+          },
+        ]);
+      },
+    });
+  } catch {
+    /* no link API (a test double): no quote links */
+  }
+}
+
 export function attachCopyOnSelect(
   host: HTMLElement,
   term: Terminal,
@@ -200,6 +271,7 @@ export function attachCopyOnSelect(
       capturedCol = startCol();
     }
   });
+  if (opts.agent) attachQuoteCopy(host, term, session);
   // Claude Code draws its own gutter and wraps its own rows: an agent pane
   // copies the text, not the layout (see claudeCopy / agentCopy).
   const forClipboard = (text: string, col: number) =>

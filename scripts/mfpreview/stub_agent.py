@@ -5,7 +5,7 @@ with the scratch paths baked in. Each session finds its ROLE in
 ``<scratch>/roles.json`` by its tmux session name (``mindflock_<title>``)::
 
     {"<title>": {"screen": "working" | "idle" | "ask" | "crash",
-                 "lines": ["what the agent said", ...],
+                 "lines": ["what the agent said", ...],   # "▎ …": a quote
                  "ask": {"tool": "Bash command", "command": "uv add redis",
                          "why": "Add redis as a dependency"},
                  "files": {"path/in/worktree": "content"},   # written once
@@ -135,12 +135,29 @@ def header(title):
     ]
 
 
+def quote(text):
+    # A line starting "▎ " is a blockquote, drawn like Claude Code's: the bar
+    # before every row, wrapped one column short of the pane's edge.
+    rows, row = [], ""
+    for word in text.split(" "):
+        nxt = (row + " " + word) if row else "  ▎ " + word
+        if row and len(nxt) > width() - 1:
+            rows.append(row)
+            row = "  ▎ " + word
+        else:
+            row = nxt
+    return rows + [row]
+
+
 def transcript(role, extra):
     out = []
     prompt = role.get("prompt")
     if prompt:
         out += ["> " + prompt, ""]
     for line in (role.get("lines") or []) + extra:
+        if line.startswith("▎ "):
+            out += quote(line[2:]) + [""]
+            continue
         out += [("● " + line) if not line.startswith(" ") else line, ""]
     return out
 

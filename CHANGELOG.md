@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Copy a quote from Claude Code in one click.** When Claude puts text in a quote block (the rows with a bar in front), click the bar to copy the whole quote as plain paragraphs, ready to paste into an email or a ticket: no bars, no line breaks in the middle of sentences. Hovering the bar shows a pointer. If the quote runs off the top of the pane, the whole quote is copied from the conversation; when that isn't available, you get the part on screen and the toast says so. Dragging over a quote now copies it cleanly too, where it used to keep the bars and every line break.
+
 ## [0.14.40] - 2026-12-03
 
 ### Fixed
