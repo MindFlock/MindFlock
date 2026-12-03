@@ -18241,19 +18241,12 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   min-width: 32px;
 }
 
+/* The ⋯ menu's items, inside RowMenu's box (portalled, position: fixed,
+   placed on screen by lib/menuPlace; its border and shadow are .row-menu's). */
 .hub-menu {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 4px);
-  z-index: 5;
   min-width: 170px;
   display: flex;
   flex-direction: column;
-  padding: 4px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
 }
 
 .hub-menu button {
