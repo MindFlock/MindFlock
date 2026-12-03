@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.41] - 2026-12-03
+
 ### Added
 
 - **Copy a quote from Claude Code in one click.** When Claude puts text in a quote block (the rows with a bar in front), click the bar to copy the whole quote as plain paragraphs, ready to paste into an email or a ticket: no bars, no line breaks in the middle of sentences. Hovering the bar shows a pointer. If the quote runs off the top of the pane, the whole quote is copied from the conversation; when that isn't available, you get the part on screen and the toast says so. Dragging over a quote now copies it cleanly too, where it used to keep the bars and every line break.
@@ -7827,7 +7829,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.40...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.41...HEAD
+[0.14.41]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.41
 [0.14.40]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.40
 [0.14.39]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.39
 [0.14.38]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.38
