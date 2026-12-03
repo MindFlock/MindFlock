@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.40] - 2026-12-03
+
 ### Fixed
 
 - **The ⋯ menu in Shared files was cut off.** On the first rows it opened upward into the list, so its top items (Download, Copy path…) were hidden behind the filters. It now opens below the ⋯ (or above it when there is no room) and is always fully on screen.
@@ -7821,7 +7823,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.39...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.40...HEAD
+[0.14.40]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.40
 [0.14.39]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.39
 [0.14.38]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.38
 [0.14.37]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.37
