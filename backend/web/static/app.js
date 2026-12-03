@@ -164140,23 +164140,29 @@ function dragLabel(dt, n) {
 function HubCard(props) {
 	const { item, onView, checked } = props;
 	const openSend = useHubUi((s) => s.openSend);
-	const [menu, setMenu] = (0, import_react.useState)(false);
+	const [menuAt, setMenuAt] = (0, import_react.useState)(null);
+	const menu = menuAt !== null;
+	const setMenu = (open) => {
+		if (!open) setMenuAt(null);
+	};
 	const [editing, setEditing] = (0, import_react.useState)("");
 	const [val, setVal] = (0, import_react.useState)("");
 	const textual = item.kind === "text" || item.textual;
 	const [openText, setOpenText] = (0, import_react.useState)(false);
 	const compact = textual && !openText;
-	const menuRef = (0, import_react.useRef)(null);
 	const menuBtn = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => {
-		if (!menu) return;
-		menuRef.current?.querySelector("[role=\"menuitem\"]")?.focus();
-		const onDown = (e) => {
-			if (!menuRef.current?.contains(e.target) && e.target !== menuBtn.current) setMenu(false);
+	const toggleMenu = () => setMenuAt((at) => {
+		if (at) return null;
+		const r = menuBtn.current?.getBoundingClientRect();
+		if (!r) return null;
+		return {
+			x: r.right,
+			y: r.bottom + 4,
+			flipY: r.top - 4,
+			align: "end",
+			keyboard: true
 		};
-		document.addEventListener("mousedown", onDown);
-		return () => document.removeEventListener("mousedown", onDown);
-	}, [menu]);
+	});
 	const startEdit = (what) => {
 		setMenu(false);
 		setOpenText(true);
@@ -164168,20 +164174,6 @@ function HubCard(props) {
 		const patch = editing === "name" ? { name: val } : { note: val };
 		setEditing("");
 		await updateItem(item, patch);
-	};
-	const menuKey = (e) => {
-		if (e.key === "Escape") {
-			e.preventDefault();
-			e.stopPropagation();
-			setMenu(false);
-			menuBtn.current?.focus();
-			return;
-		}
-		if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-		const rows = Array.from(menuRef.current?.querySelectorAll("[role=\"menuitem\"]") || []);
-		if (!rows.length) return;
-		e.preventDefault();
-		rows[(rows.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length].focus();
 	};
 	const act = (fn) => () => {
 		setMenu(false);
@@ -164328,100 +164320,112 @@ function HubCard(props) {
 													"aria-label": "More for " + item.name,
 													"aria-haspopup": "menu",
 													"aria-expanded": menu,
-													onClick: () => setMenu((v) => !v),
+													onClick: toggleMenu,
 													children: "⋯"
 												}),
-												menu && rem && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "hub-menu",
-													role: "menu",
-													ref: menuRef,
-													onKeyDown: menuKey,
-													"aria-label": "More for " + item.name,
-													children: [
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															onClick: act(() => void saveHere([item])),
-															children: "Save to this device"
-														}),
-														textual && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															onClick: use((h) => void copyItemText(h)),
-															children: "Copy text"
-														}),
-														item.kind === "image" && canCopyImage() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															onClick: use((h) => void copyImage(h)),
-															children: "Copy image"
-														}),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															onClick: use((h) => download(h)),
-															children: "Download"
-														})
-													]
+												menuAt && rem && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
+													id: "hub-menu-" + item.id,
+													at: menuAt,
+													label: "More for " + item.name,
+													opener: menuBtn.current,
+													onClose: (refocus) => {
+														setMenuAt(null);
+														if (refocus) menuBtn.current?.focus();
+													},
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "hub-menu",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																onClick: act(() => void saveHere([item])),
+																children: "Save to this device"
+															}),
+															textual && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																onClick: use((h) => void copyItemText(h)),
+																children: "Copy text"
+															}),
+															item.kind === "image" && canCopyImage() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																onClick: use((h) => void copyImage(h)),
+																children: "Copy image"
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																onClick: use((h) => download(h)),
+																children: "Download"
+															})
+														]
+													})
 												}),
-												menu && !rem && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "hub-menu",
-													role: "menu",
-													ref: menuRef,
-													onKeyDown: menuKey,
-													"aria-label": "More for " + item.name,
-													children: [
-														textual && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															onClick: act(() => void copyItemText(item)),
-															children: "Copy text"
-														}),
-														item.kind === "image" && canCopyImage() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															onClick: act(() => void copyImage(item)),
-															children: "Copy image"
-														}),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															onClick: act(() => void copyPath(item)),
-															children: "Copy path"
-														}),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															onClick: act(() => download(item)),
-															children: "Download"
-														}),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															onClick: () => startEdit("name"),
-															children: "Rename"
-														}),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															onClick: () => startEdit("note"),
-															children: item.note ? "Edit note" : "Add a note"
-														}),
-														!item.origin && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															title: "Whether your other devices list it (and can fetch it)",
-															onClick: act(() => void updateItem(item, { local_only: !item.local_only })),
-															children: item.local_only ? "Show on my other devices" : "Keep on this device only"
-														}),
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															role: "menuitem",
-															className: "danger",
-															onClick: act(() => void removeItem$1(item)),
-															children: "Remove"
-														})
-													]
+												menuAt && !rem && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
+													id: "hub-menu-" + item.id,
+													at: menuAt,
+													label: "More for " + item.name,
+													opener: menuBtn.current,
+													onClose: (refocus) => {
+														setMenuAt(null);
+														if (refocus) menuBtn.current?.focus();
+													},
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "hub-menu",
+														children: [
+															textual && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																onClick: act(() => void copyItemText(item)),
+																children: "Copy text"
+															}),
+															item.kind === "image" && canCopyImage() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																onClick: act(() => void copyImage(item)),
+																children: "Copy image"
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																onClick: act(() => void copyPath(item)),
+																children: "Copy path"
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																onClick: act(() => download(item)),
+																children: "Download"
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																onClick: () => startEdit("name"),
+																children: "Rename"
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																onClick: () => startEdit("note"),
+																children: item.note ? "Edit note" : "Add a note"
+															}),
+															!item.origin && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																title: "Whether your other devices list it (and can fetch it)",
+																onClick: act(() => void updateItem(item, { local_only: !item.local_only })),
+																children: item.local_only ? "Show on my other devices" : "Keep on this device only"
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																role: "menuitem",
+																className: "danger",
+																onClick: act(() => void removeItem$1(item)),
+																children: "Remove"
+															})
+														]
+													})
 												})
 											]
 										})

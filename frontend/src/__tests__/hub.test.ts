@@ -416,3 +416,18 @@ describe("your other devices' shared files", () => {
     expect(LIBHUB).toContain("Bring it anyway");
   });
 });
+
+describe("the ⋯ menu is never cut off", () => {
+  it("is drawn by RowMenu (portalled, fixed, placed on screen), not inside the scrolling list", () => {
+    // It used to hang ABOVE the row inside the list (position: absolute;
+    // bottom: 100%), so on the first rows the list cut its top items off —
+    // Download among them.
+    expect(PANEL).toContain('import { RowMenu, type RowMenuOpen } from "../sidebar/RowMenu";');
+    expect(PANEL).toContain('align: "end", keyboard: true');
+    expect(PANEL.match(/<RowMenu\b/g)?.length).toBe(2);
+    expect(PANEL).not.toContain('className="hub-menu" role="menu"');
+    const menuRule = PANEL_CSS.slice(PANEL_CSS.indexOf(".hub-menu {"), PANEL_CSS.indexOf("}", PANEL_CSS.indexOf(".hub-menu {")));
+    expect(menuRule).not.toContain("position: absolute");
+    expect(menuRule).not.toContain("bottom:");
+  });
+});

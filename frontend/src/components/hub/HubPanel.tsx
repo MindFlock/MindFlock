@@ -83,6 +83,7 @@ import {
 import type { Instance } from "../../api/types";
 import { Modal } from "../Modal";
 import { HubSendStep, hubTargets } from "./HubSendStep";
+import { RowMenu, type RowMenuOpen } from "../sidebar/RowMenu";
 import "./HubPanel.css";
 
 /** Whether a key/paste target is a place the person types (then the panel
@@ -940,25 +941,30 @@ function HubCard(props: {
 }) {
   const { item, onView, checked } = props;
   const openSend = useHubUi((s) => s.openSend);
-  const [menu, setMenu] = useState(false);
+  // The ⋯ menu, as RowMenu draws it: portalled and position: fixed, placed so
+  // all of it is on screen. Drawn inside the row it opened upward into the
+  // scrolling list, which cut its top items (Download) off on the first rows.
+  const [menuAt, setMenuAt] = useState<RowMenuOpen | null>(null);
+  const menu = menuAt !== null;
+  const setMenu = (open: false) => {
+    if (!open) setMenuAt(null);
+  };
   const [editing, setEditing] = useState<"" | "name" | "note">("");
   const [val, setVal] = useState("");
   const textual = item.kind === "text" || item.textual;
   // Text items are one compact line until opened.
   const [openText, setOpenText] = useState(false);
   const compact = textual && !openText;
-  const menuRef = useRef<HTMLDivElement>(null);
   const menuBtn = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!menu) return;
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const onDown = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node) && e.target !== menuBtn.current) setMenu(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [menu]);
+  /** Hung under the ⋯, right edges aligned; flips above it when there is no
+   * room below. Focus goes to its first item, as it always did here. */
+  const toggleMenu = () =>
+    setMenuAt((at) => {
+      if (at) return null;
+      const r = menuBtn.current?.getBoundingClientRect();
+      if (!r) return null;
+      return { x: r.right, y: r.bottom + 4, flipY: r.top - 4, align: "end", keyboard: true };
+    });
 
   const startEdit = (what: "name" | "note") => {
     setMenu(false);
@@ -971,22 +977,6 @@ function HubCard(props: {
     const patch = editing === "name" ? { name: val } : { note: val };
     setEditing("");
     await updateItem(item, patch);
-  };
-
-  const menuKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      setMenu(false);
-      menuBtn.current?.focus();
-      return;
-    }
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const rows = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') || []);
-    if (!rows.length) return;
-    e.preventDefault();
-    const at = rows.indexOf(document.activeElement as HTMLElement);
-    rows[(at + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length].focus();
   };
 
   const act = (fn: () => void) => () => {
@@ -1133,12 +1123,22 @@ function HubCard(props: {
                   aria-label={"More for " + item.name}
                   aria-haspopup="menu"
                   aria-expanded={menu}
-                  onClick={() => setMenu((v) => !v)}
+                  onClick={toggleMenu}
                 >
                   ⋯
                 </button>
-                {menu && rem && (
-                  <div className="hub-menu" role="menu" ref={menuRef} onKeyDown={menuKey} aria-label={"More for " + item.name}>
+                {menuAt && rem && (
+                  <RowMenu
+                    id={"hub-menu-" + item.id}
+                    at={menuAt}
+                    label={"More for " + item.name}
+                    opener={menuBtn.current}
+                    onClose={(refocus) => {
+                      setMenuAt(null);
+                      if (refocus) menuBtn.current?.focus();
+                    }}
+                  >
+                  <div className="hub-menu">
                     <button type="button" role="menuitem" onClick={act(() => void saveHere([item]))}>
                       Save to this device
                     </button>
@@ -1156,9 +1156,20 @@ function HubCard(props: {
                       Download
                     </button>
                   </div>
+                  </RowMenu>
                 )}
-                {menu && !rem && (
-                  <div className="hub-menu" role="menu" ref={menuRef} onKeyDown={menuKey} aria-label={"More for " + item.name}>
+                {menuAt && !rem && (
+                  <RowMenu
+                    id={"hub-menu-" + item.id}
+                    at={menuAt}
+                    label={"More for " + item.name}
+                    opener={menuBtn.current}
+                    onClose={(refocus) => {
+                      setMenuAt(null);
+                      if (refocus) menuBtn.current?.focus();
+                    }}
+                  >
+                  <div className="hub-menu">
                     {textual && (
                       <button type="button" role="menuitem" onClick={act(() => void copyItemText(item))}>
                         Copy text
@@ -1195,6 +1206,7 @@ function HubCard(props: {
                       Remove
                     </button>
                   </div>
+                  </RowMenu>
                 )}
               </div>
             </div>
