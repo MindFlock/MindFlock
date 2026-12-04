@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.43] - 2026-12-04
+
 ### Fixed
 
 - **A new install or engine update answered every page with "Internal Server Error".** A library MindFlock's server uses (opentelemetry-api 1.46.0, released 2026-12-04) broke the web framework it runs on, so a fresh install had no working page at all. MindFlock now stays on the last working version. If you saw this, update MindFlock again (or reinstall the engine) to pick up the fix.
@@ -7840,7 +7842,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.42...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.43...HEAD
+[0.14.43]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.43
 [0.14.42]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.42
 [0.14.41]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.41
 [0.14.40]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.40
