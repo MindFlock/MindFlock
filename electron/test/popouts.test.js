@@ -354,12 +354,16 @@ test('the – □ ✕ buttons act on the window that sent them', () => {
 test('every window is wired the same way, over its own window', () => {
   const wire = block(mainJs, 'function wireWindow(')
   for (const ev of ["'dom-ready'", "'before-input-event'", "'did-fail-load'", "'render-process-gone'",
-    "'maximized-changed'", "'fullscreen-changed'", 'setWindowOpenHandler', "'will-navigate'", 'logger.attachWindow(w)']) {
+    "'maximized-changed'", "'fullscreen-changed'", 'setWindowOpenHandler', "'will-navigate'", 'logger.attachWindow(w)',
+    "'did-navigate'", 'le.isServerErrorLoad(', 'ctx.showError(', 'pageLoaders.set(w.webContents, ctx.load)']) {
     assert.ok(wire.includes(ev), 'wireWindow: ' + ev)
   }
   assert.ok(!/\bwin\b/.test(wire.replace(/\/\/.*$/gm, '')), 'wireWindow never uses the global win')
   assert.match(block(mainJs, 'function createWindow('), /wireWindow\(win, \{\s*isMain: true/)
   assert.match(block(mainJs, 'function createPopoutWindow('), /wireWindow\(pw, \{ isMain: false/)
+  // Both windows get a server-error page and the URL the probe asks for.
+  assert.match(block(mainJs, 'function createWindow('), /pageUrl: appUrl,\s*showError: showServerError/)
+  assert.match(block(mainJs, 'function createPopoutWindow('), /showError,\s*pageUrl: \(\) => popoutPageUrl\(current\(\)\)/)
   // The update toast is the main window's alone.
   assert.match(block(mainJs, 'function injectChrome('), /isMain \? UPDATE_JS : ''/)
 })

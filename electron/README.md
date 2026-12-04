@@ -535,7 +535,48 @@ no console to watch when something breaks. Two logs capture everything:
 - `offline.html` — shown until the server answers. Polls `diag:get` (a hidden
   `wsl.exe` probe on Windows) to say *why* nothing is answering: server
   booting, MindFlock not installed, or WSL down — with a one-click
-  **Restart WSL** button for the last case.
+  **Restart WSL** button for the last case. Loaded as `offline.html?error=…`
+  it is the main window's [server-error page](#the-server-answers-with-an-error)
+  instead (no probe polling there).
+- `loaderror.js` — pure helpers for that page: which loads count as the server
+  answering with an error, the excerpt of what it said, the background probe's
+  verdict.
+
+## The server answers with an error
+
+For Electron an HTTP error *response* is a successful load — `did-fail-load`
+never fires — so a 500 used to sit in the window as the server's raw text.
+`wireWindow` watches each window's main-frame navigations (`did-navigate`
+carries the status) and, when the server answers the app's origin with a
+**5xx**, or a **404 for the app page itself** (`/`, `/?popout=…` — a real
+MindFlock server always serves its UI there, so a 404 means another program on
+the port or an install without its UI), swaps the document for a MindFlock
+page. 401/403 and other 4xx are left alone: an access gate may answer with a
+page meant for the person, and the sign-in hand-off has to see it. Subresource
+and XHR errors are the web UI's own business.
+
+- **What it shows:** *MindFlock's server answered with an error*, the status
+  (`500 Internal Server Error`), up to 600 characters of what the server said
+  (read with `executeJavaScript` before the swap, minus the shell's injected
+  – □ ✕ and any script/style source; shown as text, never markup; omitted when
+  it only repeats the status), **Retry**, and where the full error is: the
+  server log (`~/.mindflock/desktop-server.log`, *inside WSL* on Windows) and
+  Settings → System logs once the app opens. main.log gets one line with the
+  status and the excerpt.
+- **Main window:** `offline.html?error=<status>&text=&said=&port=&log=` — the
+  same page, so **Copy diagnostics** and **Open log folder** are there too. A
+  server that stops answering while it shows still brings up the plain offline
+  page (`showOffline` treats the `error=` variant as a different page).
+- **Pop-out:** `popouts.errorPage()` as a `data:` URL, same look and draggable
+  top strip as its waiting page.
+- **Recovery without a reload storm:** the window stays on the error page while
+  `session.fetch` probes its page in the background (with the session's
+  cookies), backing off RETRY_MIN_MS → RETRY_MS (0.5 s → 2.5 s) and holding
+  there while it keeps failing. As soon as the probe gets a proper answer (or
+  none at all, which the normal load turns into the offline page) the window
+  loads its page. **Retry** (`mfdiag.action('retry-load')`, routed to the
+  sending window) loads it at once. An error load never counts as the app having
+  loaded: no backoff reset, first-launch mark, pop-out restore or sign-in.
 
 ## First launch: never silent, finishes the job
 

@@ -31,6 +31,9 @@ const eng = require('./engine')
 const pop = require('./popouts')
 // Launch flags, the per-profile dev identity and the server guard (pure).
 const lnch = require('./launch')
+// A window's page answered with an HTTP error: which loads count, the page's
+// text, the background probe's verdict (pure).
+const le = require('./loaderror')
 
 // Windows attributes toast notifications by AppUserModelID. Without setting it,
 // toasts are labeled "electron.app.MindFlock" with no icon. The packaged app
@@ -747,8 +750,16 @@ function diagnosticsText() {
 //                     Terminal → continue the engine install without it
 //   xcode-reopen      waiting on Apple's developer tools → open its installer again
 //   open-logs         the app's own log folder (what Ctrl+Shift+L opens)
+//   retry-load        the server-error page's Retry: load the sending
+//                     window's own page now (main window or pop-out)
 ipcMain.handle('diag:action', (_e, name) => {
   switch (String(name || '')) {
+    case 'retry-load': {
+      const reload = _e && _e.sender ? pageLoaders.get(_e.sender) : null
+      if (!reload) return { ok: false, error: 'no window' }
+      reload()
+      return { ok: true }
+    }
     case 'retry-start':
       lastSpawnAt = 0
       diagAt = 0
@@ -2928,10 +2939,27 @@ const OFFLINE_FILE = path.join(__dirname, 'offline.html')
 // re-loaded even though it is already the current URL: a renderer that died
 // while showing it, where the URL is still offline.html but nothing is alive
 // to render it.
+// The page's server-error state (offline.html?error=…) is the same file but
+// not the same page: a server that stops answering while it shows must still
+// bring up the plain offline page and its diagnostics.
 function showOffline(force) {
   const cur = win.webContents.getURL() || ''
-  if (!force && cur.startsWith('file://') && cur.indexOf('offline.html') !== -1) return
+  if (!force && cur.startsWith('file://') && cur.indexOf('offline.html') !== -1 &&
+    !/[?&]error=/.test(cur)) return
   win.loadFile(OFFLINE_FILE).catch(() => {})
+}
+
+// Where the server's own log is, as the error pages name it. Inside WSL on
+// Windows the path is a Linux one (serverLogPath() is '' there).
+function serverLogLabel() {
+  return WIN_WSL ? WSL_SERVER_LOG + ' (inside WSL)' : (serverLogPath() || WSL_SERVER_LOG)
+}
+
+// The server answered the app page with an HTTP error: offline.html's
+// "server-error" state (wireWindow decides when; loaderror.js describes it).
+function showServerError(info) {
+  if (!win || win.isDestroyed()) return
+  win.loadFile(OFFLINE_FILE, { query: le.errorQuery(info, serverLogLabel()) }).catch(() => {})
 }
 
 // The shell's own chrome, on every page a window loads: thin scrollbars and
@@ -3061,8 +3089,15 @@ function windowChrome() {
 //   showOffline(f)  its offline page (`f`: even when already showing it)
 //   scheduleRetry() retry load() with its own backoff
 //   failed()        extra work on a failed load (main: re-ensure the server)
+//   pageUrl()       the URL load() loads (what the error probe asks for)
+//   showError(info) its server-error page (loaderror.describe's info)
+// Returns { servedError() }: whether the window's last load of the app's
+// origin came back as an HTTP error (its did-finish-load must not treat that
+// as the app having loaded).
+const pageLoaders = new WeakMap()   // webContents -> ctx.load (Retry, see diag:action)
 function wireWindow(w, ctx) {
   logger.attachWindow(w)
+  pageLoaders.set(w.webContents, ctx.load)
 
   w.webContents.on('dom-ready', () => injectChrome(w, ctx.isMain))
   w.webContents.on('before-input-event', (_e, input) => {
@@ -3150,9 +3185,85 @@ function wireWindow(w, ctx) {
       shell.openExternal(url)
     }
   })
+  // The server answered, but with an HTTP error (loaderror.js says which
+  // loads count). For Electron that is a successful load — did-fail-load
+  // never fires — so the raw error document would just sit there. Read what
+  // it said, swap it for the server-error page, and probe the page in the
+  // background (no reloads: the page stays put) until it answers properly,
+  // then load it. A server that keeps failing is asked every RETRY_MS.
+  let servedError = null    // { status, text } of the last app-origin load, while an error
+  let readPending = false   // its document is loading; read it at did-finish-load
+  let probeTimer = null
+  let probeDelay = RETRY_MIN_MS
+  const stopProbe = () => { if (probeTimer) clearTimeout(probeTimer); probeTimer = null }
+  const probeSoon = () => {
+    stopProbe()
+    probeTimer = setTimeout(probe, probeDelay)
+    probeDelay = Math.min(RETRY_MS, probeDelay * 2)
+  }
+  const probe = () => {
+    probeTimer = null
+    if (w.isDestroyed() || !servedError) return
+    let url = ''
+    try { url = ctx.pageUrl() } catch (e) { url = '' }
+    Promise.resolve()
+      .then(() => w.webContents.session.fetch(url, {
+        credentials: 'include', cache: 'no-store', headers: { Accept: 'text/html' },
+      }))
+      .then((res) => {
+        try { if (res.body) res.body.cancel().catch(() => {}) } catch (e) { /* drained */ }
+        return res.status
+      }, () => 0)
+      .then((status) => {
+        if (w.isDestroyed() || !servedError || probeTimer) return
+        if (le.afterProbe(status) === 'load') {
+          console.log('[mindflock] server answers ' + (status || 'nothing') + ' now -> loading the page' +
+            (ctx.isMain ? '' : ' (pop-out)'))
+          ctx.load()
+        } else {
+          probeSoon()
+        }
+      })
+  }
+  w.webContents.on('did-navigate', (_e, url, code, statusText) => {
+    let sameOrigin = false
+    try { sameOrigin = !!APP_ORIGIN && new URL(url).origin === APP_ORIGIN } catch (e) { /* not a URL */ }
+    if (!sameOrigin) return   // the offline / error pages themselves
+    if (le.isServerErrorLoad(url, code, APP_URL)) {
+      servedError = { status: code, text: statusText || '' }
+      readPending = true
+      stopProbe()
+      return
+    }
+    // A proper answer: the error is over, and the next one probes fast again.
+    servedError = null
+    readPending = false
+    stopProbe()
+    probeDelay = RETRY_MIN_MS
+  })
+  w.webContents.on('did-finish-load', () => {
+    if (!readPending || !servedError) return
+    readPending = false
+    const err = servedError
+    w.webContents.executeJavaScript(le.READ_BODY_JS, true).catch(() => '').then((body) => {
+      if (w.isDestroyed() || servedError !== err) return
+      const info = le.describe(err.status, err.text, body, APP_URL)
+      console.error('[mindflock] server answered ' + le.statusLine(info.status, info.text) +
+        ' for the app page' + (ctx.isMain ? '' : ' (pop-out)') + ' -> error page, retrying' +
+        (info.said ? ' | it said: ' + le.oneLine(info.said, 300) : ''))
+      ctx.showError(info)
+      probeSoon()
+    })
+  })
+  w.on('closed', stopProbe)
+
   // Server not up yet -> offline page, retry until it answers.
   w.webContents.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
     if (!isMainFrame || code === -3 /* ABORTED */) return
+    // The offline loop takes over from a server-error probe.
+    stopProbe()
+    servedError = null
+    readPending = false
     console.log('[mindflock] load failed', code, desc, '-> offline, retrying' +
       (ctx.isMain ? '' : ' (pop-out)'))
     ctx.showOffline()
@@ -3233,6 +3344,8 @@ function wireWindow(w, ctx) {
   // Windows shutdown / log-off closes the windows WITHOUT a before-quit:
   // the pop-outs closing then are not the person docking them back.
   w.on('session-end', () => popouts.keepAll())
+
+  return { servedError: () => !!servedError }
 }
 
 function createWindow() {
@@ -3250,11 +3363,13 @@ function createWindow() {
     title: DEV ? 'MindFlock (dev)' : 'MindFlock',
   })
 
-  wireWindow(win, {
+  const mainWire = wireWindow(win, {
     isMain: true,
     load: loadApp,
     showOffline,
     scheduleRetry,
+    pageUrl: appUrl,
+    showError: showServerError,
     // Re-ensure the server on every failed load so a crash/never-started server
     // (e.g. after a WSL restart) gets relaunched instead of leaving the app
     // stuck on offline forever. Idempotent: it probes 8765 first and the spawn
@@ -3265,6 +3380,13 @@ function createWindow() {
   })
 
   win.webContents.on('did-finish-load', () => {
+    // An HTTP error from the server is not the app: wireWindow swaps it for
+    // the server-error page. The server did answer, so a bootstrap exiting
+    // from here on is still not a boot crash.
+    if (mainWire.servedError()) {
+      serverStart.answered = true
+      return
+    }
     // Real app loaded (not the bundled offline page) -> the server answered;
     // reset the cold-start backoff so the next outage probes fast again.
     if (win.webContents.getURL().startsWith(APP_URL)) {
@@ -3398,17 +3520,29 @@ function createPopoutWindow(title, at) {
   }
   // A plain "waiting" page (the diagnostics live in the main window), loaded
   // only when not already on it — a failed load never commits, see showOffline.
+  // The server-error page is a data: URL too, so which one is up is tracked.
+  let onErrorPage = false
+  const showData = (html) =>
+    pw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {})
   const showOffline = (force) => {
     if (pw.isDestroyed()) return
     const cur = pw.webContents.getURL() || ''
-    if (!force && cur.startsWith('data:')) return
-    pw.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(pop.offlinePage(current()))).catch(() => {})
+    if (!force && cur.startsWith('data:') && !onErrorPage) return
+    onErrorPage = false
+    showData(pop.offlinePage(current()))
+  }
+  // The server answered this page with an HTTP error (wireWindow decides).
+  const showError = (info) => {
+    if (pw.isDestroyed()) return
+    onErrorPage = true
+    showData(pop.errorPage(current(), Object.assign({}, info, { log: serverLogLabel() })))
   }
 
-  wireWindow(pw, { isMain: false, load, showOffline, scheduleRetry })
+  const wire = wireWindow(pw, { isMain: false, load, showOffline, scheduleRetry, showError,
+    pageUrl: () => popoutPageUrl(current()) })
 
   pw.webContents.on('did-finish-load', () => {
-    if (pw.isDestroyed()) return
+    if (pw.isDestroyed() || wire.servedError()) return
     if (pw.webContents.getURL().startsWith(APP_ORIGIN || APP_URL)) {
       retryDelay = RETRY_MIN_MS
       // The server's sign-in page (the token gate, its cookie gone): sign this
