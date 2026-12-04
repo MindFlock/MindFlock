@@ -936,7 +936,7 @@ wheels = [
 
 [[package]]
 name = "mindflock"
-version = "0.14.42"
+version = "0.14.43"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
