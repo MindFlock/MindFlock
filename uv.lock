@@ -955,6 +955,7 @@ engine = [
 web = [
     { name = "cryptography" },
     { name = "fastapi" },
+    { name = "opentelemetry-api" },
     { name = "ptyprocess", marker = "sys_platform != 'win32'" },
     { name = "pyperclip" },
     { name = "segno" },
@@ -985,6 +986,7 @@ voice = [
 web = [
     { name = "cryptography" },
     { name = "fastapi" },
+    { name = "opentelemetry-api" },
     { name = "ptyprocess", marker = "sys_platform != 'win32'" },
     { name = "pyperclip" },
     { name = "segno" },
@@ -997,6 +999,7 @@ requires-dist = [
     { name = "cryptography", marker = "extra == 'web'", specifier = ">=41" },
     { name = "fastapi", marker = "extra == 'web'" },
     { name = "mindflock", extras = ["engine"], marker = "extra == 'web'" },
+    { name = "opentelemetry-api", marker = "extra == 'web'", specifier = "<1.46" },
     { name = "psutil" },
     { name = "ptyprocess", marker = "sys_platform != 'win32' and extra == 'engine'" },
     { name = "pyobjc-framework-speech", marker = "sys_platform == 'darwin'" },
@@ -1033,6 +1036,7 @@ voice = [
 web = [
     { name = "cryptography", specifier = ">=41" },
     { name = "fastapi" },
+    { name = "opentelemetry-api", specifier = "<1.46" },
     { name = "ptyprocess", marker = "sys_platform != 'win32'" },
     { name = "pyperclip" },
     { name = "segno" },
@@ -1250,6 +1254,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/af/99/75a36172c1ed1d74ac0e91c11d642548081e2c9c63f15ee796564619556f/onnxruntime-1.31.0-cp314-cp314-win_arm64.whl", hash = "sha256:d2d5ac22f896c810be2b2b171392bb908f80b6c9a7e2d592ddb7435c928044e1", size = 15153795, upload-time = "2026-10-09T04:19:06.609Z" },
     { url = "https://files.pythonhosted.org/packages/9c/ec/23b7749edc7aad53bf4632de190399fda69a9195499426637ef1b02f06c6/onnxruntime-1.31.0-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:d25cd65874b75fdf16149120a04d0cd4551f860a3c8e2ecec785a1903e41d8aa", size = 21432344, upload-time = "2026-10-09T04:19:09.646Z" },
     { url = "https://files.pythonhosted.org/packages/f2/76/155ab0b265e9ceade28a8dd3858fdfa509b039f78010042c875940e32e58/onnxruntime-1.31.0-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:1ecc1450af28d2cf362990e188ccc81b51388f317f641ad973ab4301473200f2", size = 23772576, upload-time = "2026-10-09T04:19:12.731Z" },
+]
+
+[[package]]
+name = "opentelemetry-api"
+version = "1.45.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c1/6f/232335085d0f5b1fd61fcbae1099a2d433ac4d0e5ab5f8423a1a9861a8d8/opentelemetry_api-1.45.3.tar.gz", hash = "sha256:3b8b2769fffe5118a310c93639da9c02cbbcfde488866c721b0e7bc0d67a4ab5", size = 73279, upload-time = "2026-12-01T09:38:28.314Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/47/20/9cae605f31522831fdda12161c543b011295177d5179dcf48b3f3d89913c/opentelemetry_api-1.45.3-py3-none-any.whl", hash = "sha256:7b9fcabfdfda5167446caa86641f085915fc1eb7ea9cbd23038c861f6a3c02bf", size = 60336, upload-time = "2026-12-01T09:38:07.013Z" },
 ]
 
 [[package]]
