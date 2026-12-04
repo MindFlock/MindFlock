@@ -106,7 +106,9 @@ contextBridge.exposeInMainWorld('mfdiag', {
   installState: () => ipcRenderer.invoke('install:state'),
   // The page's other buttons, by name: 'retry-start' (respawn a server that
   // died on boot), 'copy-diagnostics', 'brew-install' / 'brew-skip' (the
-  // macOS needs-homebrew step). Main validates the name.
+  // macOS needs-homebrew step), 'retry-load' (the server-error page's Retry,
+  // in the main window or a pop-out: load that window's page now). Main
+  // validates the name.
   action: (name) => ipcRenderer.invoke('diag:action', String(name == null ? '' : name)),
 })
 

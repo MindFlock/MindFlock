@@ -78,3 +78,79 @@ test('a broken engine has its own screen with the reinstall button, ahead of a f
   assert.match(script, /if \(inst\.state === 'running' \|\| \(inst\.state === 'failed' && !broken\)\) return showInstall\(inst\)/)
   assert.match(script, /'broken-detail'\)\.textContent/)
 })
+
+// A fake DOM just big enough for the page script: every element by id, text
+// only through textContent (the page must never set innerHTML).
+function runPage(search, mfdiag) {
+  const els = new Map()
+  const el = (id) => {
+    if (!els.has(id)) {
+      els.set(id, {
+        id, hidden: false, textContent: '', disabled: false, scrollTop: 0, clientHeight: 0, scrollHeight: 0,
+        listeners: {},
+        addEventListener(ev, fn) { this.listeners[ev] = fn },
+        set innerHTML(_v) { throw new Error('innerHTML used on #' + id) },
+      })
+    }
+    return els.get(id)
+  }
+  const intervals = []
+  const calls = []
+  const bridge = mfdiag || {
+    get: () => { calls.push('get'); return Promise.resolve({ state: 'starting' }) },
+    installState: () => { calls.push('installState'); return Promise.resolve({ state: 'idle' }) },
+    action: (name) => { calls.push('action:' + name); return Promise.resolve({ ok: true }) },
+    install: () => Promise.resolve(),
+    restartWsl: () => Promise.resolve(),
+  }
+  const ctx = {
+    document: { getElementById: el, querySelectorAll: () => [] },
+    location: { search },
+    URLSearchParams,
+    navigator: { platform: 'Linux' },
+    setInterval: (fn, ms) => { intervals.push(ms) },
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    Promise,
+  }
+  ctx.window = { mfdiag: bridge, mfshell: { platform: 'linux' } }
+  vm.runInNewContext(pageScript(), ctx)
+  return { el, intervals, calls }
+}
+
+test('?error=… shows the server-error state, as text, and never starts the probe poll', () => {
+  const said = '<img src=x onerror=alert(1)> Traceback (most recent call last)'
+  const q = new URLSearchParams({ error: '500', text: 'Internal Server Error', port: '8765', said,
+    log: '~/.mindflock/desktop-server.log (inside WSL)' })
+  const { el, intervals, calls } = runPage('?' + q.toString())
+  assert.equal(el('s-server-error').hidden, false)
+  for (const s of ['checking', 'starting', 'failed-to-start', 'not-installed']) {
+    assert.equal(el('s-' + s).hidden, true, s + ' hidden')
+  }
+  assert.equal(el('se-status').textContent, '500 Internal Server Error')
+  assert.equal(el('se-port').textContent, '8765')
+  assert.equal(el('se-said').textContent, said)
+  assert.equal(el('se-said').hidden, false)
+  assert.equal(el('se-log').textContent, '~/.mindflock/desktop-server.log (inside WSL)')
+  assert.deepEqual(intervals, [], 'no diag polling in the server-error state')
+  assert.deepEqual(calls, [])
+  // Retry asks main to load the page now; the probe-driven states stay away.
+  el('se-retry').listeners.click()
+  assert.deepEqual(calls, ['action:retry-load'])
+})
+
+test('a bare error with nothing said hides the excerpt box', () => {
+  const { el } = runPage('?error=502&text=Bad%20Gateway')
+  assert.equal(el('se-status').textContent, '502 Bad Gateway')
+  assert.equal(el('se-said').hidden, true)
+  assert.equal(el('se-said-cap').hidden, true)
+})
+
+test('without ?error the page polls the probe as before', async () => {
+  const { el, intervals, calls } = runPage('')
+  assert.deepEqual(intervals, [2000])
+  assert.ok(calls.includes('get'))
+  await new Promise((r) => setImmediate(r))
+  assert.equal(el('s-starting').hidden, false)
+  assert.equal(el('s-server-error').hidden, true)
+})

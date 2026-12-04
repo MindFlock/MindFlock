@@ -67,6 +67,53 @@ function offlinePage (title) {
     '</body></html>'
 }
 
+// The page a pop-out shows when the server answered its page with an HTTP
+// error (main.js wireWindow; the main window shows offline.html's
+// "server-error" state instead). `info`: loaderror.describe's { status, text,
+// said, port } plus `log`, where the server's log is. Everything that came
+// from the server is HTML-escaped here — never put in raw. Same look and
+// draggable top strip as offlinePage. Retry asks main to load the page now
+// (`mfdiag.action('retry-load')`); main also probes in the background and
+// loads it by itself once the server answers properly.
+function errorPage (title, info) {
+  const t = escapeHtml(title)
+  const i = info || {}
+  const status = escapeHtml(String(i.status || '') + (i.text ? ' ' + i.text : ''))
+  const said = i.said ? '<pre id="said">' + escapeHtml(i.said) + '</pre>' : ''
+  const port = i.port ? ' on port ' + escapeHtml(i.port) : ''
+  const log = i.log ? '<code>' + escapeHtml(i.log) + '</code>' : 'the server log'
+  return '<!doctype html><html><head><meta charset="utf-8"><title>' + t + ' — MindFlock</title>' +
+    '<style>html,body{margin:0;height:100%;background:#0f1117;color:#d7dae3;' +
+    'font:14px system-ui,"Segoe UI",sans-serif}' +
+    '#bar{height:40px;-webkit-app-region:drag;display:flex;align-items:center;padding:0 14px;color:#8a90a2}' +
+    '#msg{display:flex;flex-direction:column;align-items:center;justify-content:center;' +
+    'min-height:calc(100% - 80px);gap:8px;padding:0 24px;box-sizing:border-box;text-align:center}' +
+    '#msg h1{font-size:16px;font-weight:600;margin:0}' +
+    '#msg p{margin:0;color:#8a90a2;max-width:520px;line-height:1.5}' +
+    '#msg small{color:#5c6272;max-width:520px;line-height:1.5}' +
+    'code{background:#1e222e;padding:2px 7px;border-radius:6px;color:#d7dae3;font-size:12.5px}' +
+    '#said{margin:4px 0;padding:10px 12px;max-width:520px;width:100%;box-sizing:border-box;max-height:160px;' +
+    'overflow-y:auto;background:#14171f;border:1px solid #5a2a2e;border-radius:8px;text-align:left;' +
+    'white-space:pre-wrap;word-break:break-word;font:11.5px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#8a90a2}' +
+    'button{margin-top:6px;padding:9px 20px;border:0;border-radius:8px;background:#7d56f4;color:#fff;' +
+    'cursor:pointer;font:600 13px system-ui,"Segoe UI",sans-serif}button:hover{background:#8f6cf6}' +
+    'button:disabled{opacity:.6;cursor:default}</style></head><body><div id="bar">' + t + '</div>' +
+    '<div id="msg"><h1>MindFlock’s server answered with an error</h1>' +
+    '<p><code>' + status + '</code></p>' +
+    '<p>The server sent back an error instead of this session. It can be a fault in the engine, ' +
+    'a damaged or out-of-date install, or another program answering' + port + '.</p>' +
+    (said ? '<small>What the server said:</small>' + said : '') +
+    '<button id="retry">Retry</button>' +
+    '<small>This window keeps trying by itself and opens the session as soon as the server answers properly.</small>' +
+    '<small>The full error is in ' + log + ' (Settings → System logs in the main window, once MindFlock opens). ' +
+    'Ctrl+Shift+L opens the app’s own log folder.</small></div>' +
+    '<script>(function(){var b=document.getElementById("retry");b.addEventListener("click",function(){' +
+    'if(b.disabled||!window.mfdiag)return;b.disabled=true;b.textContent="Retrying…";' +
+    'Promise.resolve(window.mfdiag.action("retry-load")).catch(function(){}).then(function(){' +
+    'setTimeout(function(){b.disabled=false;b.textContent="Retry"},1600)})})})()</script>' +
+    '</body></html>'
+}
+
 // A rectangle moved and sized so all of it is on `wa` (a display's work
 // area), no smaller than `min`. A missing size is the default; a missing
 // place is the middle of the work area.
@@ -360,6 +407,7 @@ module.exports = {
   popoutUrl,
   windowTitle,
   offlinePage,
+  errorPage,
   clampToWorkArea,
   placeNew,
   restorePlacement,

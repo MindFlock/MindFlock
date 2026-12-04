@@ -87,6 +87,30 @@
          Press <code class="logkey">Ctrl+Shift+L</code> for the app’s own log folder.</p>
     </section>
 
+    <!-- The server answered, but with an HTTP error instead of the app (a 5xx,
+         or a 404 for the app page). main.js loads this page as
+         offline.html?error=<status>&text=&said=&port=&log= (loaderror.js
+         errorQuery); every value is shown as text, never markup. No probe
+         polling in this state: main probes the page in the background and
+         loads the app as soon as it answers properly. -->
+    <section id="s-server-error" hidden>
+      <h1>MindFlock’s server answered with an error</h1>
+      <p><code id="se-status"></code></p>
+      <p>The app couldn’t open because the server sent back an error instead
+         of it. It can be a fault in the engine, a damaged or out-of-date
+         install, or another program answering on port <span id="se-port">8765</span>.</p>
+      <p class="logcap" id="se-said-cap" hidden>What the server said:</p>
+      <pre class="log err" id="se-said" hidden></pre>
+      <button class="action" id="se-retry">Retry</button>
+      <button class="action quiet" id="se-copy-diag">Copy diagnostics</button>
+      <button class="action quiet" id="se-open-logs">Open log folder</button>
+      <p class="hint">MindFlock keeps trying by itself and opens as soon as the
+         server answers properly.<br>
+         The full error is in the server log: <code id="se-log">~/.mindflock/desktop-server.log</code>
+         — and in Settings → System logs once MindFlock opens.<br>
+         Press <code class="logkey">Ctrl+Shift+L</code> for the app’s own log folder.</p>
+    </section>
+
     <!-- wsl.exe errored or hung: offer the fix, don't make them type anything. -->
     <section id="s-wsl-down" hidden>
       <h1>WSL isn’t responding</h1>
@@ -187,9 +211,17 @@
   </div>
 <script>
 (function () {
-  var sections = ['checking', 'starting', 'failed-to-start', 'wsl-down', 'wsl-setup',
+  var sections = ['checking', 'starting', 'failed-to-start', 'server-error', 'wsl-down', 'wsl-setup',
     'wsl-missing', 'not-installed', 'engine-broken', 'needs-homebrew', 'installing']
   var startingSince = 0
+  // ?error=<status>: the server answered with an error (see s-server-error).
+  // The page then stays on that state; the probe-driven states never replace it.
+  var params = null
+  var serverError = null
+  try {
+    params = new URLSearchParams(location.search)
+    serverError = params.get('error')
+  } catch (e) { /* no query to read: the plain offline page */ }
 
   function setAll(selector, text) {
     Array.prototype.forEach.call(document.querySelectorAll(selector), function (el) {
@@ -337,6 +369,9 @@
   wireQuiet('starting-open-logs', 'open-logs', 'Opened')
   wireQuiet('failed-open-logs', 'open-logs', 'Opened')
   wireQuiet('broken-open-logs', 'open-logs', 'Opened')
+  wireQuiet('se-retry', 'retry-load', 'Retrying…')
+  wireQuiet('se-copy-diag', 'copy-diagnostics', 'Copied')
+  wireQuiet('se-open-logs', 'open-logs', 'Opened')
 
   // The logs shortcut is Ctrl+Shift+L, or Cmd+Shift+L on a Mac (main.js
   // takes either modifier); say the one this keyboard has.
@@ -384,7 +419,21 @@
       })
   })
 
+  function showServerError() {
+    show('server-error', null)
+    var text = params.get('text') || ''
+    document.getElementById('se-status').textContent = serverError + (text ? ' ' + text : '')
+    if (params.get('port')) document.getElementById('se-port').textContent = params.get('port')
+    if (params.get('log')) document.getElementById('se-log').textContent = params.get('log')
+    var said = params.get('said') || ''
+    document.getElementById('se-said-cap').hidden = !said
+    var pre = document.getElementById('se-said')
+    pre.hidden = !said
+    pre.textContent = said
+  }
+
   function tick() {
+    if (serverError) return
     if (!window.mfdiag) { show('starting', null); return }
     Promise.all([window.mfdiag.get(), window.mfdiag.installState()])
       .then(function (r) {
@@ -413,8 +462,12 @@
       })
       .catch(function () { show('starting', null) })
   }
-  tick()
-  setInterval(tick, 2000)
+  if (serverError) {
+    showServerError()
+  } else {
+    tick()
+    setInterval(tick, 2000)
+  }
 })()
 </script>
 </body>
