@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **"Writing…" for a prompt you started and didn't send.** If you type into a session's agent prompt box, don't press Enter, and go to another session, after 5 seconds its status pill (in the sidebar, the pane header and the phone page) reads **Writing…** instead of **Idle**, so a half-written prompt isn't forgotten. It goes back to normal as soon as you send the text or clear it. The session you are in keeps its usual pill, and Working, a question or a usage limit still show over it. Works with Claude Code; other agents keep showing Idle.
+
 ## [0.14.41] - 2026-12-03
 
 ### Added

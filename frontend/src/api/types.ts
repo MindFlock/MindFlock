@@ -380,6 +380,11 @@ export interface Instance {
   budget: BudgetStatus | null;
   activity: Activity | string;
   activity_since: number;
+  /** Text a person typed into the agent's input box and did not send, left
+   * alone for 5 s or more (backend core/draft.py): `at` = epoch seconds of
+   * the last input. The row reads "Writing…" while it is set and the session
+   * is not the focused one (lib/sessionState.ts). Null/absent otherwise. */
+  draft?: { at: number } | null;
   /** The session is asking you something (backend ask-signal; lib/ask.ts):
    * a dialog on screen, or a reply that ended with a question nobody has
    * answered. Optional: an older server doesn't send it. */

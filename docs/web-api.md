@@ -81,6 +81,7 @@ List all sessions. Each item:
   "last_say": "…",             // the spoken line of the newest reply (its `Say:` line, else a digest), ≤ 320 chars, or null
   "voice": false,              // voice mode is on for this session (a phone is talking to it)
   "asking": null,              // or {"kind": "dialog"|"question", "text", "ts", "dialog_id", "parsed", "source"}: it is asking you something
+  "draft": null,               // or {"at": <epoch of the last human input>}: the idle agent's input box holds text a person typed and did not send, untouched ≥ 5 s (core/draft.py; Claude Code only) — the UI's "Writing…"
   "task_headline": "Fix pin bar drawing below terminal",  // newest MEANINGFUL prompt as a verb phrase, or null
   "task_headline_prompt": "can you please fix the bug where…",  // the prompt task_headline was read from, or null
   "mcp_attached": true,        // this launch got the MindFlock MCP tools (null = unknown)

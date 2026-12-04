@@ -128,6 +128,7 @@ html, body {
 .dot.tone-broken    { background: var(--tone-broken); }
 .dot.tone-verifying { background: var(--tone-verifying); animation: dot-pulse 1.4s ease-in-out infinite; }
 .dot.tone-verified  { background: var(--tone-verified); }
+.dot.tone-writing   { background: var(--tone-attention); }
 .dot.st-starting    { animation: dot-pulse 1.4s ease-in-out infinite; }
 @keyframes dot-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
@@ -139,6 +140,7 @@ html, body {
 .tone-broken    { --tone: var(--tone-broken); }
 .tone-verifying { --tone: var(--tone-verifying); }
 .tone-verified  { --tone: var(--tone-verified); }
+.tone-writing   { --tone: var(--tone-attention); }
 
 #picker {
   flex: 1 1 auto;

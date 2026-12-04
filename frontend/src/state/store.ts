@@ -21,6 +21,7 @@ import { toast } from "../lib/toast";
 import type { TourId } from "../lib/tours";
 import type { SkyMode } from "../lib/skyLayout";
 import { legacyFlightsRoute } from "../lib/flights";
+import { noteFocusedSession } from "../lib/sessionState";
 // A cycle (behaviorsFocus reads this store), safe because each side only
 // calls the other inside an action, never at module load.
 import { openBehaviors } from "../lib/behaviorsFocus";
@@ -612,6 +613,8 @@ export const useUi = create<UiState>((set, get) => ({
   newPrefill: "",
 
   setFocused: (title) => {
+    // Before the set: the rows it re-renders read it (a draft's "Writing…").
+    noteFocusedSession(title);
     const was = get().focused;
     if (was && title && was !== title) set({ focused: title, prevFocused: was });
     else set({ focused: title });

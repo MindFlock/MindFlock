@@ -29,6 +29,10 @@
  *                                              idle on changes nobody committed
  *                                              (`uncommitted`); a fact with
  *                                              Commit… / Carry on, not a request
+ *   idle       writing    you        no        Writing… — text typed into the
+ *   (draft)                                    agent's box and not sent, left 5 s
+ *                                              (`draft`, backend core/draft.py),
+ *                                              and you are in another session
  *   limit      waiting    nobody     no        Waiting on limit[, resumes HH:MM]
  *   offline    broken     you        yes       Offline (the chip's Restart action)
  *   offline    broken     you        no        Offline — HELD after a crash
@@ -138,7 +142,16 @@ export type SessionReason =
   | "verify_confirm"
   | "verify_failed"
   | "verify_blocked";
-export type SessionTone = "muted" | "working" | "attention" | "neutral" | "waiting" | "broken" | "verifying" | "verified";
+export type SessionTone =
+  | "muted"
+  | "working"
+  | "attention"
+  | "neutral"
+  | "waiting"
+  | "broken"
+  | "verifying"
+  | "verified"
+  | "writing";
 
 export interface SessionState {
   state: SessionStateKey;
@@ -186,8 +199,29 @@ export interface IdleUncommitted {
 export interface SessionStateExtras {
   /** Epoch ms "now" (tests); default Date.now(). */
   now?: number;
+  /** The session the person is in (tests); default the store's `focused`,
+   * as `noteFocusedSession` last heard it. */
+  focused?: string | null;
   /** The live activity to read; default `effectiveActivity(inst)`. */
   activity?: string;
+}
+
+/** The calm words of an unsent prompt left in the agent's box. */
+export const WRITING_LABEL = "Writing…";
+
+// The session the person is in (the store's `focused`; state/store.ts
+// setFocused tells it here), so a draft you are looking at stays "Idle".
+let focusedTitle: string | null = null;
+export function noteFocusedSession(title: string | null) {
+  focusedTitle = title;
+}
+
+/** Whether the row says "Writing…": the server saw text typed into the
+ * agent's input box and not sent, untouched for 5 s (`draft`; the server
+ * waits the 5 s, so a row that flips to it re-renders), and the person is in
+ * ANOTHER session — the draft in front of you needs no reminder. */
+export function showsDraft(inst: Partial<Instance>, focused: string | null): boolean {
+  return !!inst.draft && Number(inst.draft.at) > 0 && !!inst.title && inst.title !== focused;
 }
 
 /** Idle this long on uncommitted changes and the row says so (calmly). */
@@ -735,6 +769,11 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   }
   if (inst.check && inst.check.state === "failed" && !(inst.check as { stale?: boolean }).stale)
     return needsYou("checks_failing", "Checks failed — push is gated until they pass (or push anyway)");
+  // A prompt you started typing and left unsent: ahead of every calm idle
+  // reading, behind everything that works or waits on you. Only while idle —
+  // the activity above already returned for working, limit and offline.
+  if (act === "idle" && showsDraft(inst, extras?.focused !== undefined ? extras.focused : focusedTitle))
+    return { state: "idle", label: WRITING_LABEL, tone: "writing", inBell: false, restartable: false, hint: "Unsent text in the prompt box" };
   // A paused flight: calm, out of the bell, and said as what it is — "Paused
   // by you" when a person paused it (no reason), "Paused route" when the
   // server did (its reason is the hint). A halt point is above (amber).

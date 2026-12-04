@@ -30,6 +30,7 @@ from backend.session.tmux.tmux import exact_session_target
 from backend.web.core import agent_state as _agent_state
 from backend.web.core import asking as _asking
 from backend.web.core import autopilot as _autopilot
+from backend.web.core import draft as _draft
 from backend.web.core import events as _events
 from backend.web.core import ownership as _ownership
 from backend.web.core import pane_scroll_find as _pane_scroll_find
@@ -565,6 +566,8 @@ def _note_human_input(title: str, person: str = "", device: str = "") -> None:
     _server()._HUMAN_INPUT_AT[title] = time.time()
     # Whatever the session's last reply asked is being answered.
     _asking.note_input(title)
+    # An unsent prompt it was showing as "Writing…" may be sent or cleared.
+    _draft.note_input(title)
     if person:
         try:
             _ownership.note_input(title, person, device)

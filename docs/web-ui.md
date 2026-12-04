@@ -1261,6 +1261,7 @@ painted red.
 | Needs you | gold | you | yes | the reason: **Question**, **Pre-commit failed**, **Checks failing**, **Setup failed** — on the rail the chip is a button to where you act: the bell at its row (Question), its **Terminal** tab (Pre-commit failed; Checks failing with no PR yet), a worktree-setup re-run (Setup failed), the PR (Checks failing) |
 | Idle | neutral | nobody | no | **Idle** — the ship-stage chip (`Committed`, `Pushed`, `PR open`) shows beside it |
 | Idle, uncommitted | neutral | nobody | no — a fact, not a request | 20 min idle on uncommitted changes: the rail's chip reads **3 files uncommitted** (or **+120 −4 uncommitted** from a server that sends no file count), calm, and opens a small menu — **Commit…** (the Commit dialog) and **Carry on** (types *Carry on with your task — you stopped with uncommitted changes…* to the agent). The Sky's frame stays neutral and its bar carries a quiet note, *3 files uncommitted · idle 25m* · **Commit…** · **Carry on** ([below](#idle-on-uncommitted-changes)) |
+| Writing… | gold tint | you | no — a reminder, not a request | **Writing…** — you typed into the agent's prompt box, did not send it, and left it alone for 5 s while you are in another session (the row's `draft`; Claude Code only — other agents never show it). The tooltip says *Unsent text in the prompt box*. The session you are in keeps its usual chip; sending or clearing the text brings it back at once. The phone says the same for every session but the one open there |
 | Waiting on limit | blue | nobody | no | **Waiting on limit, resumes HH:MM** when the window is known |
 | Offline | red | you | yes | **Offline** — the chip is a **↻ Restart** button |
 | Verifying | violet, pulsing | the agent | no | **Verifying** — its own agent is checking its work; the tooltip says how far (*Checking its work: 3 of 5 steps done*) |
@@ -1276,7 +1277,9 @@ activity (`clarify` → Question, then **Verifying** in place of `working` or
 idle while a verify runs, `working`, `limit`, `offline`); then a verify that
 waits on you or failed (ahead of a Question in the agent's reply — that reply
 *is* the person's steps); then the git facts a resting agent leaves behind (a
-blocked commit, failing checks); then **Verified**; then idle. A row with no
+blocked commit, failing checks); then **Writing…** (ahead of every calm idle
+reading: a paused route, **Verified**, uncommitted changes); then **Verified**;
+then idle. A row with no
 `verify` (an older server) reads exactly as it did.
 
 So an agent that is *working* on its failed pre-commit is **Working**, not in

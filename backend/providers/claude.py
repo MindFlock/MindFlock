@@ -620,6 +620,28 @@ class ClaudeProvider(BaseProvider):
             return True
         return None
 
+    def input_draft(self, screen_ansi: str) -> Optional[bool]:
+        # The same box as input_holds, read with its colours: the dim text
+        # Claude Code puts in an empty box (`Try "fix lint errors"`, a
+        # suggested next prompt) is SGR 2; what a person typed is drawn in
+        # the normal colour. Only undimmed text counts.
+        from . import dialogs
+
+        raw = (screen_ansi or "").replace("\r", "").split("\n")
+        plain = [dialogs.strip_ansi(ln) for ln in raw]
+        rules = [i for i, ln in enumerate(plain) if ln.strip().startswith("──")]
+        if len(rules) < 2 or rules[-1] - rules[-2] < 2:
+            return None
+        lo, hi = rules[-2] + 1, rules[-1]
+        if not plain[lo].strip().startswith(("❯", ">", "!")):
+            return None
+        glyph = plain[lo].strip()[0]
+        typed = " ".join(dialogs.undimmed_text(ln) for ln in raw[lo:hi])
+        typed = typed.replace("\xa0", " ").strip()
+        if typed.startswith(glyph):
+            typed = typed[1:]
+        return bool(typed.strip())
+
     def working_pane_patterns(self) -> tuple:
         # Claude Code renders an interrupt hint on its status line for the whole
         # duration of a live turn — thinking, generating, or running a tool —

@@ -150,6 +150,10 @@
   background: var(--tone-working);
 }
 
+.inst .dot.tone-writing {
+  background: var(--tone-attention);
+}
+
 /* Starting: a grey pulse — nobody acts yet. */
 .inst .dot.st-starting {
   animation: cs-pulse 1.4s ease-in-out infinite;
