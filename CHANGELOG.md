@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A new install or engine update answered every page with "Internal Server Error".** A library MindFlock's server uses (opentelemetry-api 1.46.0, released 2026-12-04) broke the web framework it runs on, so a fresh install had no working page at all. MindFlock now stays on the last working version. If you saw this, update MindFlock again (or reinstall the engine) to pick up the fix.
 - **The desktop app no longer gets stuck on a bare "Internal Server Error" page.** When MindFlock's server answers with an error instead of the app (in the main window or in a session you popped out into its own window), you now see a MindFlock page that says the server answered with an error, shows the error code and what the server said, and has a **Retry** button. It tells you where the full error is: the server log (named on the page), and Settings → System logs once MindFlock opens. The window keeps checking in the background, without reloading over and over, and opens by itself as soon as the server answers properly again. The window's – □ ✕ keep working on that page.
 
 ## [0.14.42] - 2026-12-04
