@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.42] - 2026-12-04
+
 ### Added
 
 - **"Writing…" for a prompt you started and didn't send.** If you type into a session's agent prompt box, don't press Enter, and go to another session, after 5 seconds its status pill (in the sidebar, the pane header and the phone page) reads **Writing…** instead of **Idle**, so a half-written prompt isn't forgotten. It goes back to normal as soon as you send the text or clear it. The session you are in keeps its usual pill, and Working, a question or a usage limit still show over it. Works with Claude Code; other agents keep showing Idle.
@@ -7833,7 +7835,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.41...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.42...HEAD
+[0.14.42]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.42
 [0.14.41]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.41
 [0.14.40]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.40
 [0.14.39]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.39
