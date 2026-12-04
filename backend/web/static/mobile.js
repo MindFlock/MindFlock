@@ -1071,6 +1071,7 @@
   //                         in the broken tone, red) · Pre-commit failed ·
   //                         Checks failing · Setup failed
   //   idle       neutral    Idle
+  //   idle       writing    Writing… (a prompt typed and left unsent, `draft`)
   //   limit      waiting    Waiting on limit[, resumes HH:MM]
   //   offline    broken     Offline (actions: Restart)
   //
@@ -1316,6 +1317,11 @@
       return needsYou("precommit_failed", inst.failed_step ? "Pre-commit failed at: " + inst.failed_step : "Pre-commit failed");
     if (inst.check && inst.check.state === "failed" && !inst.check.stale)
       return needsYou("checks_failing", "Checks failed — push is gated until they pass (or push anyway)");
+    // Text typed into the agent's box and left unsent (the row's `draft`,
+    // backend core/draft.py, set after 5 s untouched): "Writing…", unless it
+    // is the session open here (sessionState.ts showsDraft).
+    if (act === "idle" && inst.draft && Number(inst.draft.at) > 0 && inst.title !== current)
+      return st("idle", { label: "Writing…", tone: "writing", hint: "Unsent text in the prompt box" });
     var since = Number(inst.activity_since) || 0;
     var idleFor = since > 0 ? Date.now() / 1000 - since : 0;
     var un = inst.diff_stat && inst.diff_stat.uncommitted;

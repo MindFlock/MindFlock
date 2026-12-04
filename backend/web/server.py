@@ -447,6 +447,7 @@ from backend.web.core import loop_watchdog as _loop_watchdog
 from backend.web.core import self_update as _self_update
 from backend.web.core import spoken as _spoken
 from backend.web.core import asking as _asking
+from backend.web.core import draft as _draft
 from backend.web.core import update_watch as _update_watch
 from backend.web.core import voice as _voice
 from backend.web.core import flock_mode as _flock_mode
@@ -1752,6 +1753,15 @@ def _session_asking_cached(inst, activity: str) -> Optional[dict]:
     return _probe_cached("asking", inst, lambda: _asking.current(title, inst, activity))
 
 
+def _session_draft(inst, activity: str) -> Optional[dict]:
+    """The row's ``draft`` (core.draft: ``{"at"}`` while an idle agent's
+    input box holds text a person typed and did not send, else None). Its
+    own memo, keyed on the last human input; a capture only for an idle
+    session typed into within the hour."""
+    title = getattr(inst, "Title", "") or ""
+    return _draft.for_row(title, inst, activity, _HUMAN_INPUT_AT.get(title, 0.0))
+
+
 def _voice_on(title: str) -> bool:
     """Whether voice mode is on for ``title`` (``core.voice``; one stat)."""
     try:
@@ -2122,6 +2132,9 @@ def _session_snapshot(i, queues: dict) -> dict:
     # while the activity reads clarify, a question the newest reply ended
     # on while it reads idle and nobody has answered.
     d["asking"] = _session_asking_cached(i, d["activity"])
+    # Unsent text a person left in the agent's input box (core.draft):
+    # ``{"at": <last human input>}`` or null — the UI's "Writing…".
+    d["draft"] = _session_draft(i, d["activity"])
     # Jobs the agent backgrounded and left running after its turn ended: why
     # an idle session is not finished yet (waiting), or what is wedged (stuck).
     d["background"] = _background_jobs(i, i.Title)
@@ -2186,6 +2199,7 @@ _SNAPSHOT_PROBE_KEYS = (
     "activity",
     "activity_since",
     "asking",
+    "draft",
     "background",
     "last_turn",
     "last_say",
@@ -2237,6 +2251,7 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["activity"] = "idle"
     d["activity_since"] = _agent_state.state_since(i.Title)
     d["asking"] = None
+    d["draft"] = None
     d["background"] = None
     d["last_turn"] = None
     d["last_say"] = None
@@ -2693,6 +2708,7 @@ def _republish_fast(title: str, probes, read_activity, reply: bool):
         row["activity"] = activity
         row["activity_since"] = _agent_state.state_since(title)
         row["asking"] = _session_asking_cached(inst, activity)
+        row["draft"] = _session_draft(inst, activity)
         if reply:
             row["background"] = _background_jobs(inst, title)
             row["last_turn"] = _session_last_turn_cached(inst)

@@ -25638,6 +25638,14 @@ function dropActivity(title) {
 function effectiveActivity(inst) {
 	return actShown.get(inst.title || "") || inst.activity || "idle";
 }
+var WRITING_LABEL = "Writing…";
+var focusedTitle = null;
+function noteFocusedSession(title) {
+	focusedTitle = title;
+}
+function showsDraft(inst, focused) {
+	return !!inst.draft && Number(inst.draft.at) > 0 && !!inst.title && inst.title !== focused;
+}
 var UNCOMMITTED_IDLE_S = 1200;
 var STATE_LABEL$1 = {
 	starting: "Starting",
@@ -26046,6 +26054,14 @@ function deriveSessionState(inst, extras) {
 		return needsYou("precommit_failed", step ? "Pre-commit failed at: " + step : "Pre-commit failed");
 	}
 	if (inst.check && inst.check.state === "failed" && !inst.check.stale) return needsYou("checks_failing", "Checks failed — push is gated until they pass (or push anyway)");
+	if (act === "idle" && showsDraft(inst, extras?.focused !== void 0 ? extras.focused : focusedTitle)) return {
+		state: "idle",
+		label: WRITING_LABEL,
+		tone: "writing",
+		inBell: false,
+		restartable: false,
+		hint: "Unsent text in the prompt box"
+	};
 	if (inst.flight?.state === "paused") {
 		const why = String(inst.flight.reason || "").trim();
 		return {
@@ -28271,6 +28287,7 @@ var useUi = create((set, get) => ({
 	fastTrackMenu: null,
 	newPrefill: "",
 	setFocused: (title) => {
+		noteFocusedSession(title);
 		const was = get().focused;
 		if (was && title && was !== title) set({
 			focused: title,

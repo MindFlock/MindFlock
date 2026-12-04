@@ -215,6 +215,40 @@ def strip_ansi(text: str) -> str:
     return _ANSI.sub("", text or "")
 
 
+def undimmed_text(raw: str) -> str:
+    """One captured line (``capture-pane -e``) → its text without escapes
+    and without the characters drawn DIM (SGR 2): a CLI's placeholder or
+    suggestion in its input box (Claude Code's ``Try "…"``) is dim, what a
+    person typed is not."""
+    out: List[str] = []
+    dim = False
+    pos = 0
+    raw = raw or ""
+    for m in _ANSI.finditer(raw):
+        if not dim:
+            out.append(raw[pos : m.start()])
+        pos = m.end()
+        seq = m.group(0)
+        if not (seq.startswith("\x1b[") and seq.endswith("m")):
+            continue
+        params = seq[2:-1].replace(":", ";").split(";")
+        i = 0
+        while i < len(params):
+            p = params[i]
+            if p in ("", "0", "22"):
+                dim = False
+            elif p == "2":
+                dim = True
+            elif p in ("38", "48", "58"):
+                # A colour's own numbers ("38;5;2") are not attributes.
+                nxt = params[i + 1] if i + 1 < len(params) else ""
+                i += 2 if nxt == "5" else 4 if nxt == "2" else 0
+            i += 1
+    if not dim:
+        out.append(raw[pos:])
+    return "".join(out)
+
+
 def _raw_lines(screen: str) -> List[str]:
     """The screen's lines as captured — escapes kept — index for index with
     :func:`normalize_lines`."""

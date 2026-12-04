@@ -655,6 +655,15 @@ class BaseProvider:
         fallback. Default: None."""
         return None
 
+    def input_draft(self, screen_ansi: str) -> Optional[bool]:
+        """Whether the CLI's input box on ``screen_ansi`` (``capture-pane -e``:
+        colours kept) holds text a person typed and did not submit: True, False
+        (empty, or only the CLI's own placeholder/suggestion), or None (no box
+        found: can't tell). The rows' ``draft`` (core/draft.py) reads it to say
+        "Writing…" for a half-written prompt. Default: None — a CLI that does
+        not implement it never shows Writing… and costs no capture."""
+        return None
+
     def progress_token_pattern(self) -> Optional[str]:
         """A regex with ONE capture group holding a monotonically climbing turn
         counter from the CLI's status line (e.g. the ``12.3k tokens`` figure Claude

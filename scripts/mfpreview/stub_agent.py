@@ -19,6 +19,8 @@ exits 1 so the session goes offline. The stub also answers what the server
 asks a CLI out of band (``--version``, ``agents``, ``-p``) at once, and it is
 interactive enough to look alive: any key on a question, or a typed line +
 Enter on the prompt, turns it "working" for a few seconds, then idle again.
+Its prompt box echoes what you type (Ctrl+U clears it) and shows a dim
+placeholder when empty, as Claude Code does — enough for "Writing…".
 
 The roles file is re-read every couple of seconds, so a scenario can move a
 session to another screen while the preview runs. Nothing here calls a model,
@@ -162,9 +164,12 @@ def transcript(role, extra):
     return out
 
 
-def prompt_box(footer):
+def prompt_box(footer, typed=""):
+    # Like Claude Code: what you typed in the normal colour, else a DIM
+    # placeholder — the rows' "Writing…" (core/draft.py) tells them apart.
     rule = "─" * width()
-    return [rule, "❯ ", rule, "  " + footer]
+    text = typed if typed else "\033[2mTry \"fix lint errors\"\033[0m"
+    return [rule, "❯\xa0" + text, rule, "  " + footer]
 
 
 def paint(lines, bottom):
@@ -179,7 +184,7 @@ SPIN = "✢✳✶✻✽"
 VERBS = ["Thinking", "Reading", "Editing", "Testing", "Sublimating"]
 
 
-def screen(mode, title, role, extra, t0, tokens):
+def screen(mode, title, role, extra, t0, tokens, typed=""):
     top = header(title) + transcript(role, extra)
     if mode == "working":
         secs = int(time.time() - t0)
@@ -201,7 +206,7 @@ def screen(mode, title, role, extra, t0, tokens):
                   "", " Esc to cancel · Tab to amend"]
         paint(top, bottom)
     else:
-        paint(top, prompt_box("? for shortcuts"))
+        paint(top, prompt_box("? for shortcuts", typed))
 
 
 def read_keys(timeout):
@@ -264,7 +269,7 @@ def main():
                 shown, last_marker = marker, now
             if mode == "working":
                 tokens += 37
-            screen(mode, title, role, extra, t0, tokens)
+            screen(mode, title, role, extra, t0, tokens, typed)
             keys = read_keys(1.0)
             if not keys:
                 continue
@@ -280,6 +285,8 @@ def main():
                         typed = ""
                     elif ch in "\x7f\b":
                         typed = typed[:-1]
+                    elif ch == "\x15":  # Ctrl+U clears the box
+                        typed = ""
                     elif ch.isprintable():
                         typed += ch
     finally:

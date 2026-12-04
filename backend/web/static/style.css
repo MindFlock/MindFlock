@@ -24062,6 +24062,10 @@ p.set-hint {
   background: var(--tone-working);
 }
 
+.inst .dot.tone-writing {
+  background: var(--tone-attention);
+}
+
 /* Starting: a grey pulse — nobody acts yet. */
 .inst .dot.st-starting {
   animation: cs-pulse 1.4s ease-in-out infinite;
@@ -29323,6 +29327,15 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .stagechip.tone-verified {
   color: var(--tone-working);
   background: color-mix(in srgb, var(--tone-working) 16%, transparent);
+  animation: none;
+}
+
+/* Writing… (lib/sessionState): a prompt typed into the agent's box and left
+   unsent — a gold TINT, a reminder that is yours, quieter than the filled
+   gold of a Question and apart from grey Idle and the blue Committed. */
+.stagechip.tone-writing {
+  color: var(--tone-attention);
+  background: color-mix(in srgb, var(--tone-attention) 16%, transparent);
   animation: none;
 }
 

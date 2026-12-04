@@ -79,6 +79,15 @@
   animation: none;
 }
 
+/* Writing… (lib/sessionState): a prompt typed into the agent's box and left
+   unsent — a gold TINT, a reminder that is yours, quieter than the filled
+   gold of a Question and apart from grey Idle and the blue Committed. */
+.stagechip.tone-writing {
+  color: var(--tone-attention);
+  background: color-mix(in srgb, var(--tone-attention) 16%, transparent);
+  animation: none;
+}
+
 .stagechip.s-paused {
   color: var(--tone-muted);
   background: color-mix(in srgb, var(--tone-muted) 16%, transparent);
