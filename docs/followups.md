@@ -197,3 +197,16 @@ picked and no session came with the dialog, it asks where the agent should
 look: a session (the one in view preselected; `check-*` sessions are left
 out) or a folder. A card whose last check stalled leads with **Check again**
 instead of It worked / Didn't work.
+
+## Limits
+
+- Checks run on this machine. A follow-up whose session lives on another
+  device can't be checked there: give it a local `repo_path`, or use
+  "Just remind me".
+- An agent with no MindFlock MCP tools reports by POSTing to
+  `/api/followups/<id>/checks`, as its check prompt tells it. A check agent
+  that does neither is `stalled` after `timeout_min`.
+- "Read-only" is an instruction in the check prompt, not a sandbox. A check
+  session runs with the provider's usual permissions.
+- The scheduler ticks every 20 s while the server runs. A check that comes
+  due while the server is down runs on the first tick after it starts.
