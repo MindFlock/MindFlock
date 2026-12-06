@@ -22,6 +22,7 @@ Errors are ``{"error": "…"}`` with 400 (bad input), 404 (no such follow-up),
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from typing import Optional
 
@@ -69,6 +70,33 @@ def _one(row) -> JSONResponse:
     if row is None:
         return _error(404, "no such follow-up")
     return JSONResponse({"followup": row})
+
+
+def _where_problem(fields: dict, creating: bool) -> str:
+    """Catch a check that could never start now, while the person (or agent)
+    who made it is still here, not hours later as a stalled check. Expands
+    ``~`` in the paths. ``""`` when it's fine."""
+    for key in ("repo_path", "cwd"):
+        val = fields.get(key)
+        if val:
+            val = os.path.expanduser(str(val))
+            fields[key] = val
+            if not os.path.isdir(val):
+                return "the folder %s doesn't exist (%s)" % (val, key)
+    if not creating:
+        return ""
+    mode = fields.get("mode", "agent")
+    if mode == "agent" and not fields.get("repo_path"):
+        if fields.get("session"):
+            return (
+                "there's no session named %r here: name one that exists, or "
+                "give a repo_path for the check to run in" % fields["session"]
+            )
+        return (
+            "an agent check needs a session or a repo_path to run in "
+            "(or use mode you / command)"
+        )
+    return ""
 
 
 async def _fill_from_session(fields: dict) -> None:
@@ -196,16 +224,9 @@ class FollowupAddon(Addon):
                 return _error(400, str(err))
             fields = clean["fields"]
             await _fill_from_session(fields)
-            if (
-                fields.get("mode", "agent") == "agent"
-                and not fields.get("session")
-                and not fields.get("repo_path")
-            ):
-                return _error(
-                    400,
-                    "an agent check needs a session or a repo_path to run in "
-                    "(or use mode you / command)",
-                )
+            problem = _where_problem(fields, creating=True)
+            if problem:
+                return _error(400, problem)
             row, err = await _run(store.create, clean)
             if err is not None:
                 return err
@@ -219,6 +240,9 @@ class FollowupAddon(Addon):
                 return _error(400, str(err))
             if clean["fields"].get("session"):
                 await _fill_from_session(clean["fields"])
+            problem = _where_problem(clean["fields"], creating=False)
+            if problem:
+                return _error(400, problem)
             row, err = await _run(store.patch, fid, clean)
             return err or _one(row)
 

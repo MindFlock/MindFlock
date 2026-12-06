@@ -1380,13 +1380,19 @@
   display: none;
 }
 
+/* The buttons stay in reach on a short screen: the host's dialog body
+   scrolls, and the action row sticks to its bottom edge. */
 .mfx-followup .mfx-fu-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 12px;
+  padding: 12px 0 2px;
   border-top: 1px solid var(--border);
+  background: var(--panel);
 }
 
 .mfx-followup .mfx-fu-dialog-actions .mfx-fu-btn {
@@ -1432,15 +1438,14 @@
   }
 }
 
-/* "Made in": a session picker, or a folder when there is none. */
-.mfx-followup .mfx-fu-where-box,
-.mfx-fu-dialog .mfx-fu-where-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* "Where should the agent look?": a session picker, or a folder. Shown
+   under "An agent investigates" only. */
+.mfx-followup .mfx-fu-sublabel {
+  color: var(--muted);
+  font-size: 12px;
 }
 
-.mfx-fu-dialog select.mfx-fu-where {
+.mfx-followup select.mfx-fu-where {
   width: 100%;
   min-height: 32px;
   color: var(--text);
@@ -1449,4 +1454,11 @@
   border-radius: 6px;
   padding: 4px 8px;
   font: inherit;
+}
+
+/* "Check again" leads when the last check never ran. */
+.mfx-followup .mfx-fu-decide .mfx-fu-btn.is-again.is-lead {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--text);
 }

@@ -38,7 +38,7 @@ Verdicts (`checks[].verdict`):
 | `didnt_work` | measured, and it did not | needs_you |
 | `inconclusive` | could not tell | watching if a later checkpoint exists, else needs_you |
 | `not_yet` | too early (job still running, not enough data) | watching at `next_at` (or the next checkpoint / `every`); needs_you if none |
-| `stalled` | a check started but never reported within `timeout_min` (server-set) | needs_you |
+| `stalled` | a check started but never reported within `timeout_min`, or couldn't start at all (its folder is gone, no session could start); server-set. The reason reads "the check never reported" or "the check couldn't start", and the summary starts `Couldn't start the check:` for the second | needs_you |
 | `due` | a `you`-mode check came due (server-set) | needs_you |
 
 `max_checks` or `until` running out turns what would be watching into
@@ -59,7 +59,10 @@ needs_you with `needs_you_reason: "out of checks"`.
   `due`; you look yourself and close it or schedule another check.
 - **command** — `command` runs with `sh -c` in `cwd` (default `repo_path`,
   else home), timeout 600 s. Exit 0 → `worked`, else `didnt_work`; the last
-  ~4000 characters of output are the evidence.
+  ~4000 characters of output are the evidence, and the summary is the last
+  output line: `Passed: …`, `Exit N: …`, or `Timed out after 600 s: …`. A
+  `cwd` that no longer exists is `stalled` ("couldn't start"), not
+  `didnt_work`.
 
 The check prompt (agent mode) carries: title, question, success criteria,
 baseline, how to check, the session/branch/PR/links, every earlier check, the
@@ -140,6 +143,11 @@ with the piece that failed. `GET /api/followups/when?text=…` previews.
 ## REST API (`/api/followups`)
 
 Errors are `{"error": "…"}` with 400 / 404 / 409 (wrong state) / 500.
+
+A check that could never start is refused when it is made, while whoever made
+it is still there: `repo_path` / `cwd` are `~`-expanded and must be existing
+folders (create and PATCH), and an agent check needs a `repo_path`, or a
+`session` that exists here to fill it from (400 otherwise).
 Every change emits `addon.followup.changed` (`{reason, id, status}`).
 
 | Method & path | Body | Returns |
@@ -184,4 +192,8 @@ The **Follow-ups** extension (`backend/web/static/extensions/followup/`): a
 sidebar bar with a badge (needs-you count), a pane with **Open** (Needs you /
 Checking / Watching) and **Closed** tabs, and an Add dialog with live when-text
 preview and quick chips. `followup.add` opens Add; `followup.for-session`
-opens it prefilled from the focused session.
+opens it prefilled from the focused session. When "An agent investigates" is
+picked and no session came with the dialog, it asks where the agent should
+look: a session (the one in view preselected; `check-*` sessions are left
+out) or a folder. A card whose last check stalled leads with **Check again**
+instead of It worked / Didn't work.

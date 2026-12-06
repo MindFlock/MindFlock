@@ -108,6 +108,7 @@ export function renderAdd(api, host) {
       )
     );
     commandBox.hidden = mode !== "command";
+    whereBox.hidden = mode !== "agent" || !!session;
     originBox.hidden = mode !== "agent" || !session;
     originBox.querySelector(".mfx-fu-origin-text").textContent = "Ask " + (session || "the session") + " first (it has the context); else a new read-only agent";
   }
@@ -165,7 +166,7 @@ export function renderAdd(api, host) {
               drawModes();
               whereSel.value = NO_SESSION;
               folderBox.hidden = false;
-              whereField.hidden = false;
+              drawModes();
             },
           },
           icon("close")
@@ -188,7 +189,13 @@ export function renderAdd(api, host) {
     "aria-label": "Folder to check in",
   });
   const folderBox = el("div", { class: "mfx-fu-folder" }, folder);
-  const whereBox = el("div", { class: "mfx-fu-where-box" }, whereSel, folderBox);
+  const whereBox = el(
+    "div",
+    { class: "mfx-fu-mode-extra mfx-fu-where-box" },
+    el("div", { class: "mfx-fu-sublabel", text: "Where should the agent look? Pick the session it was made in, or a folder." }),
+    whereSel,
+    folderBox
+  );
   function fillWhere(titles, preselect) {
     const opts = [el("option", { value: NO_SESSION, text: "No session: use a folder" })];
     for (const t of titles) opts.push(el("option", { value: t, text: t }));
@@ -202,7 +209,6 @@ export function renderAdd(api, host) {
       session = value;
       drawFrom();
       drawModes();
-      whereField.hidden = true;
     }
   }
   fillWhere([], "");
@@ -233,16 +239,14 @@ export function renderAdd(api, host) {
     return el("div", { class: "mfx-fu-field", "data-field": name }, el("div", { class: "mfx-fu-label", text: label }), control, extra || null, err);
   }
 
-  let whereField = null;
   const form = el(
     "div",
     { class: "mfx-fu-dialog" },
     fromSlot,
     field("title", "What did you make or change?", title),
     field("question", "What do you want to find out?", question),
-    (whereField = field("where", "Made in", whereBox)),
     field("when", "When should we check?", when.node, repeatRow),
-    field("mode", "How should we check?", modeBox, [originBox, commandBox]),
+    field("mode", "How should we check?", modeBox, [whereBox, originBox, commandBox]),
     sharper,
     status,
     el("div", { class: "mfx-fu-dialog-actions" }, el("span", { class: "mfx-fu-hint", text: "Ctrl+Enter to start" }), el("span", { class: "mfx-fu-spacer" }), cancelBtn, submit)
@@ -251,8 +255,7 @@ export function renderAdd(api, host) {
   errs.every = errs.max_checks = errs.until = errs.when;
   errs.command = errs.cwd = errs.prefer_origin = errs.mode;
   errs.pr_url = errs.links;
-  errs.repo_path = errs.session = errs.where;
-  if (session) whereField.hidden = true;
+  errs.repo_path = errs.session = errs.where = errs.mode;
   root.replaceChildren(form);
 
   function onKey(e) {

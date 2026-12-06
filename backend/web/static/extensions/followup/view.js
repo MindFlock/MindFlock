@@ -552,6 +552,7 @@ export function renderList(api, host) {
     const v = verdictInfo(last ? last.verdict : "due");
     const at = last && last.at ? last.at : f.updated_at;
     const panel = panels.get(f.id);
+    const noRun = !!(last && last.verdict === "stalled");
     const card = el(
       "article",
       { class: "mfx-fu-card is-" + v.tone + (expanded.has(f.id) ? " is-open" : ""), "data-key": "card:" + f.id },
@@ -566,9 +567,11 @@ export function renderList(api, host) {
       el(
         "div",
         { class: "mfx-fu-decide", role: "group", "aria-label": "Decide" },
-        btn("is-good", "check", "It worked", () => closeIt(f, "worked", "")),
-        btn("is-bad", "cross", "Didn't work", () => closeIt(f, "didnt_work", "")),
-        btn("is-again" + (panel === "again" ? " is-on" : ""), "repeat", "Check again", () => togglePanel(f.id, "again"), { "aria-expanded": panel === "again" ? "true" : "false" }),
+        // A check that never ran (stalled) has nothing to judge: lead with
+        // trying again, and keep the verdict buttons for when you know.
+        noRun ? null : btn("is-good", "check", "It worked", () => closeIt(f, "worked", "")),
+        noRun ? null : btn("is-bad", "cross", "Didn't work", () => closeIt(f, "didnt_work", "")),
+        btn("is-again" + (noRun ? " is-lead" : "") + (panel === "again" ? " is-on" : ""), "repeat", "Check again", () => togglePanel(f.id, "again"), { "aria-expanded": panel === "again" ? "true" : "false" }),
         btn("is-quiet" + (panel === "drop" ? " is-on" : ""), null, "Drop", () => togglePanel(f.id, "drop"), { "aria-expanded": panel === "drop" ? "true" : "false" })
       ),
       panel === "again" ? whenPanel(f, "again", "Check then", (w) => checkAgain(f, w)) : null,

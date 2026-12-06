@@ -331,8 +331,9 @@ export function checkingInfo(f, now) {
   const c = (f && f.checking) || {};
   const sess = c.session || "";
   let who;
-  if (c.via === "origin") who = sess ? "Asked " + sess + ", where it was made" : "Asked the session where it was made";
-  else if (c.via === "new") who = sess ? "A check agent in " + sess : "A new check agent";
+  // The session itself shows as a chip beside this line: never name it twice.
+  if (c.via === "origin") who = "Asked the session where it was made";
+  else if (c.via === "new") who = "A new read-only check agent";
   else if (c.via === "command") who = "Running the command";
   else who = "Checking";
   const since = num(c.since);

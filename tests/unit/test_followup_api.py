@@ -8,6 +8,7 @@ reaches the engine."""
 
 from __future__ import annotations
 
+import tempfile
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -68,7 +69,7 @@ def changed():
 def add(client, **body):
     body.setdefault("title", "Deploy v2")
     body.setdefault("question", "Did p95 drop?")
-    body.setdefault("repo_path", "/tmp/repo")
+    body.setdefault("repo_path", tempfile.gettempdir())
     body.setdefault("when", "in 1h")
     r = client.post("/api/followups", json=body)
     assert r.status_code == 201, r.text
@@ -164,23 +165,54 @@ def test_you_and_command_modes_need_no_folder(client):
     assert row["command"] == "true"
 
 
-def test_session_fills_repo_branch_pr(client, env):
+def test_session_fills_repo_branch_pr(client, env, tmp_path):
     env.sessions["sitecheck-bot"] = {
-        "repo_path": "/home/u/sitecheck",
+        "repo_path": str(tmp_path),
         "branch": "u/fix",
         "pr_url": "https://github.com/o/r/pull/7",
     }
     row = add(client, session="sitecheck-bot", repo_path="", branch="mine")
-    assert row["repo_path"] == "/home/u/sitecheck"
+    assert row["repo_path"] == str(tmp_path)
     assert row["branch"] == "mine"  # given wins
     assert row["pr_url"] == "https://github.com/o/r/pull/7"
-    # A session not on this machine is kept as the origin (it may be on
-    # another device, or come back); the check reports the missing folder.
+    # An agent check made in a session that isn't here, with no folder,
+    # could never start: say so now, not hours later as a stalled check.
     r = client.post(
         "/api/followups", json={"title": "t", "question": "q", "session": "gone"}
     )
-    assert r.status_code == 201
-    assert r.json()["followup"]["repo_path"] == ""
+    assert r.status_code == 400 and "no session named 'gone'" in r.json()["error"]
+    # With a folder it is fine: the session is kept as the origin.
+    r = client.post(
+        "/api/followups",
+        json={
+            "title": "t",
+            "question": "q",
+            "session": "gone",
+            "repo_path": str(tmp_path),
+        },
+    )
+    assert r.status_code == 201 and r.json()["followup"]["session"] == "gone"
+
+
+def test_a_folder_that_doesnt_exist_is_refused_at_once(client, tmp_path):
+    for body in (
+        {"mode": "agent", "repo_path": str(tmp_path / "nope")},
+        {"mode": "command", "command": "true", "cwd": str(tmp_path / "nope")},
+    ):
+        r = client.post("/api/followups", json={"title": "t", "question": "q", **body})
+        assert r.status_code == 400 and "doesn't exist" in r.json()["error"], body
+    row = add(client)
+    r = client.patch(
+        "/api/followups/" + row["id"], json={"cwd": str(tmp_path / "nope")}
+    )
+    assert r.status_code == 400
+
+
+def test_a_tilde_folder_is_expanded(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "proj").mkdir()
+    row = add(client, repo_path="~/proj")
+    assert row["repo_path"] == str(tmp_path / "proj")
 
 
 def test_patch(client):
@@ -316,7 +348,8 @@ def test_badge(client):
 def test_broken_file_is_500(client, env):
     env.path.write_text("{nope")
     r = client.post(
-        "/api/followups", json={"title": "t", "question": "q", "repo_path": "/r"}
+        "/api/followups",
+        json={"title": "t", "question": "q", "repo_path": tempfile.gettempdir()},
     )
     assert r.status_code == 500 and "not valid JSON" in r.json()["error"]
 

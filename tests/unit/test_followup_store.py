@@ -522,3 +522,37 @@ def test_concurrent_claims_fire_each_check_once(files):
         t.join()
     assert sorted(r["id"] for r in got) == sorted(r["id"] for r in rows)
     assert (files.path.parent / "followups.json.lock").exists()
+
+
+def test_a_check_that_couldnt_start_says_so_not_never_reported():
+    row = {
+        "checks": [],
+        "checking": None,
+        "auto_close": False,
+        "status": "checking",
+        "schedule": {
+            "next_at": None,
+            "queue": [],
+            "every_min": None,
+            "until": None,
+            "max_checks": None,
+        },
+        "needs_you_reason": "",
+    }
+    S.apply_verdict(
+        row,
+        {
+            "verdict": "stalled",
+            "summary": S.START_FAILED + "the folder /x doesn't exist",
+        },
+        0.0,
+        [],
+    )
+    assert (
+        row["status"] == "needs_you" and row["needs_you_reason"] == S.COULDNT_START
+    )
+    row2 = dict(row, checks=[], status="checking", needs_you_reason="")
+    S.apply_verdict(
+        row2, {"verdict": "stalled", "summary": "No report after 60 min"}, 0.0, []
+    )
+    assert row2["needs_you_reason"] == S.VERDICT_WORDS["stalled"]

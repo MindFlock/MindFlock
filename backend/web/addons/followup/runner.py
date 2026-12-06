@@ -306,7 +306,7 @@ async def _fail(row: dict, why: str) -> None:
         store.record_server_verdict,
         row["id"],
         "stalled",
-        "Couldn't start the check: %s" % why,
+        store.START_FAILED + why,
         only_if_checking=True,
     )
 
@@ -362,7 +362,7 @@ def command_summary(code: int, out: str) -> str:
 
 
 async def run_command_check(row: dict) -> None:
-    cwd = row.get("cwd") or row.get("repo_path") or os.path.expanduser("~")
+    cwd = os.path.expanduser(row.get("cwd") or row.get("repo_path") or "~")
     await asyncio.to_thread(store.set_checking, row["id"], "command", "")
     if not os.path.isdir(cwd):
         # Nothing was measured, so this is not "it didn't work": say why.

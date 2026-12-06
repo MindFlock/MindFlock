@@ -60,6 +60,10 @@ VERDICT_WORDS = {
     "due": "time to check",
 }
 OUT_OF_CHECKS = "out of checks"
+#: A stalled check whose summary starts with this never ran (no folder, no
+#: session could start): its reason says so, not "never reported".
+START_FAILED = "Couldn't start the check: "
+COULDNT_START = "the check couldn't start"
 NO_LATER_CHECK = "no later check scheduled"
 
 MAX_TITLE = 200
@@ -590,6 +594,10 @@ def apply_verdict(row: dict, check: dict, now: float, next_times: List[float]) -
     row["checking"] = None
     verdict = check["verdict"]
     words = VERDICT_WORDS[verdict]
+    if verdict == "stalled" and str(check.get("summary") or "").startswith(
+        START_FAILED
+    ):
+        words = COULDNT_START
     if verdict == "worked" and row["auto_close"]:
         row["status"] = "closed"
         row["outcome"] = "worked"

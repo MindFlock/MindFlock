@@ -268,11 +268,11 @@ describe("repeat and checking", () => {
 
   it("says who is checking and since when", () => {
     expect(checkingInfo(fu("a", { checking: { via: "origin", session: "api", since: nowS - 12 * 60 } }), NOW)).toEqual({
-      who: "Asked api, where it was made",
+      who: "Asked the session where it was made",
       since: "12 min",
       session: "api",
     });
-    expect(checkingInfo(fu("a", { checking: { via: "new", session: "check-a" } }), NOW).who).toBe("A check agent in check-a");
+    expect(checkingInfo(fu("a", { checking: { via: "new", session: "check-a" } }), NOW).who).toBe("A new read-only check agent");
     expect(checkingInfo(fu("a", { checking: { via: "command", since: nowS } }), NOW)).toMatchObject({ who: "Running the command", session: "" });
   });
 
