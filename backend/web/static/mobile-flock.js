@@ -176,6 +176,23 @@ var MindFlockFlock = (function () {
       out.push(kept[i++]);
     }
     while (out.length && !out[out.length - 1].trim()) out.pop();
+    // A CLI shows its last message again at the bottom of the screen: a
+    // closing paragraph that already stands in the last 60 lines goes.
+    var last = out.length - 1;
+    while (last > 0 && out[last].trim()) last--;
+    var tail = out.slice(last ? last + 1 : 0);
+    if (last > 0 && tail.length && tail.length <= 6) {
+      var seen = false;
+      for (var a = Math.max(0, last - 60); a + tail.length <= last && !seen; a++) {
+        var all = true;
+        for (var b = 0; b < tail.length && all; b++) all = out[a + b] === tail[b];
+        seen = all;
+      }
+      if (seen) {
+        out = out.slice(0, last);
+        while (out.length && !out[out.length - 1].trim()) out.pop();
+      }
+    }
     return out;
   }
 

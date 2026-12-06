@@ -2217,8 +2217,8 @@ min-height: var(--ctl-h-lg); }
 #app.flock #tabs:has(.tab.hidden) { grid-template-columns: repeat(2, 1fr); }
 
 /* --- Chat: the reader, under the header, above the box ------------------- */
-#app.flock.reading > #bar { display: flex; }
-#app.flock.reading > #approve-cards:not(.hidden) { display: flex; }
+#app.flock.reading[data-screen="session"] > #bar { display: flex; }
+#app.flock.reading[data-screen="session"] > #approve-cards:not(.hidden) { display: flex; }
 #app.flock #reader-bar { display: none; }
 .fl-size-row { display: flex; align-items: center; gap: 8px; }
 .fl-size-row .act-label { flex: 1 1 auto; }
@@ -2348,7 +2348,7 @@ min-height: var(--ctl-h-lg); }
 @container (max-width: 200px) { #app.flock .state-chip { display: inline; } }
 
 /* --- tablets and desktops: one centred column ---------------------------- */
-@media (min-width: 760px) {
+@media (min-width: 760px) and (min-height: 521px) {
   #home-bar, #home-note, #home-list > *,
   #app.flock > #bar, #app.flock > #approve-cards, #app.flock > #composer, #app.flock > #keys,
   #app.flock #reader-body > * {
@@ -2467,9 +2467,10 @@ min-height: var(--ctl-h-lg); }
 #home-list.fl-intro .fl-card { animation: fl-card-in 260ms var(--fl-ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
 /* Answered: a check, then the card folds away. */
 @keyframes fl-leave {
-  0% { opacity: 1; transform: none; max-height: 240px; }
-  55% { opacity: 1; transform: translateX(0) scale(0.98); max-height: 240px; }
-  100% { opacity: 0; transform: translateX(32px) scale(0.96); max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; }
+  0% { opacity: 1; transform: none; max-height: var(--fl-h, 240px); }
+  30% { opacity: 1; transform: scale(0.98); max-height: var(--fl-h, 240px); }
+  60% { opacity: 0; transform: translateX(32px) scale(0.96); max-height: var(--fl-h, 240px); }
+  100% { opacity: 0; transform: translateX(32px) scale(0.96); max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; }
 }
 .fl-card.fl-leaving { animation: fl-leave 520ms var(--fl-ease) forwards; overflow: hidden; pointer-events: none; }
 .fl-card.fl-leaving .fl-go { background: var(--tone-working); color: #0f1117; font-size: 0; }
@@ -2493,3 +2494,47 @@ min-height: var(--ctl-h-lg); }
 .fl-clear-text { display: flex; flex-direction: column; gap: 2px; }
 .fl-clear-text strong { color: var(--text); font-size: 17px; font-weight: 650; }
 .fl-clear-text span { color: var(--muted); font-size: 13px; }
+
+/* --- pass 3 judge answers ------------------------------------------------ */
+/* A passing note floats over the list, a small toast; it never moves the cards. */
+#home { position: relative; }
+#home-note.fl-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 5;
+  margin: 0;
+  max-width: calc(100% - 32px);
+  width: max-content;
+  padding: 10px 16px 10px 14px;
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--tone-working) 40%, var(--border));
+  background: color-mix(in srgb, var(--tone-working) 14%, var(--panel));
+  color: var(--text);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  animation: fl-rise 200ms var(--fl-ease);
+}
+#home-note.fl-toast::before { content: "✓  "; color: var(--tone-working); font-weight: 700; }
+/* One button for a route's stop: the header's (its ⋯ holds Done and Skip). */
+#app.flock[data-screen="session"] > #flight-card { display: none !important; }
+/* Below 360 the header button gives the name room. */
+@media (max-width: 359px) {
+  #app.flock #ship-btn { max-width: 34%; }
+  #app.flock #keys { overflow-x: auto; justify-content: flex-start; -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
+  #app.flock #keys .key { flex: 0 0 40px; }
+}
+/* Chat's frame: why it stopped, and a quiet "Working…" while it works. */
+#app.flock .rd-status {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--tone, var(--muted)) 40%, var(--border));
+  background: color-mix(in srgb, var(--tone, var(--muted)) 10%, var(--panel));
+  font: 600 14px/1.45 var(--fl-sans);
+  color: var(--text);
+}
+#app.flock .rd-status.tone-broken { --tone: var(--tone-broken); }
+#app.flock .rd-status.tone-attention { --tone: var(--tone-attention); }
+@keyframes fl-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+#app.flock .rd-working { margin: 4px 0 8px; font: 14px/1.4 var(--fl-sans); color: var(--tone-working); animation: fl-pulse 1.6s ease-in-out infinite; }

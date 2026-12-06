@@ -4088,6 +4088,8 @@
                  (vm && vm.head && (ss.label === "Verifying" || ss.label === "Verified")) ||
                  (rm && (ss.reason === "flight_you" || ss.reason === "flight_halted" || ss.reason === "flight_paused" ||
                          ss.label === "Paused route" || ss.label === "Paused by you"));
+      // Flock: "Working" needs no sentence after it; a hint that says more stays.
+      if (typeof flock !== "undefined" && flock.on && (ss.state === "working" || ss.state === "idle")) told = true;
       if (ss.hint && !told) {
         var h = document.createElement("span");
         h.className = "act-hint";
@@ -4130,7 +4132,7 @@
         // Flock: the git bar is one next-step button in the header; every
         // step is still here, the next one marked.
         if (typeof flock !== "undefined" && flock.on) flockGitRows(title, inst).forEach(function (r) { actListEl.appendChild(r); });
-        actListEl.appendChild(actRow("Close", "stops the agent and moves it to Recently closed",
+        actListEl.appendChild(actRow(typeof flock !== "undefined" && flock.on ? "Close session" : "Close", "stops the agent and moves it to Recently closed",
           function () { closeSession(title); }));
         // A peer (sandboxed shared-folder) session is unshared, never deleted —
         // the rail hides Delete for it too.
@@ -14496,6 +14498,7 @@
       none.textContent = "Nothing to read yet.";
       frag.appendChild(none);
     }
+    if (reader.embedded && typeof flock !== "undefined" && flock.on) flockChatFrame(frag);
     readerBody.textContent = "";
     readerBody.appendChild(frag);
   }
@@ -14802,6 +14805,8 @@
     appEl.setAttribute("data-screen", st.screen);
     if (st.screen === "home") {
       appEl.removeAttribute("data-view");
+      if (reader.open && reader.embedded) readerClose(true);   // Chat's reader belongs to the session screen
+      appEl.classList.remove("fl-dead");
       composeEl.placeholder = "Start something new…";
       flockHome(true);
     } else {
@@ -14816,6 +14821,9 @@
     if (!el) return;
     el.textContent = msg || "";
     el.classList.toggle("hidden", !msg);
+    // A passing note floats over the list (it never pushes the cards); a
+    // lost server stays in the flow, where it stays until it is back.
+    el.classList.toggle("fl-toast", !!msg && msg !== UNREACHABLE);
     clearTimeout(flockNote._t);
     if (msg && msg !== UNREACHABLE) flockNote._t = setTimeout(function () { el.classList.add("hidden"); }, 6000);
   }
@@ -14831,7 +14839,8 @@
     var needs = inst && !isPeerRow(inst) ? needsYouKind(inst) : "";
     if (needs && needs !== "ready") {
       b.classList.remove("hidden");
-      b.textContent = flockVerb(inst, needs, sessionState(inst));
+      var verb = flockVerb(inst, needs, sessionState(inst));
+      b.textContent = window.innerWidth < 360 ? (FLOCK_SHORT_VERBS[verb] || verb) : verb;
       b.setAttribute("data-act", "needs:" + needs);
       b.disabled = false;
       return;
@@ -14878,6 +14887,27 @@
     h = h.replace(/\s+[\u2014\u2013]\s+/g, ". ").replace(/\.\s+([a-z])/g, function (m, c) { return ". " + c.toUpperCase(); });
     h = h.charAt(0).toUpperCase() + h.slice(1);
     return /[.!?)…]$/.test(h) ? h : h + ".";
+  }
+  // Chat, framed by the session's state: why it stopped at the top (the Home
+  // card's line, for a halt, a broken or an offline session), and while the
+  // agent works, a quiet "Working…" at the end.
+  function flockChatFrame(frag) {
+    var inst = currentInst();
+    if (!inst) return;
+    var r = { inst: inst, ss: sessionState(inst), needs: needsYouKind(inst) };
+    if (r.needs === "halted" || r.needs === "broken" || r.needs === "checks") {
+      var top = document.createElement("div");
+      top.className = "rd-status tone-" + r.ss.tone;
+      top.textContent = flockLabelOf(inst, r.ss) + ": " + flockLine(r);
+      frag.insertBefore(top, frag.firstChild);
+    }
+    if (inst.activity === "working") {
+      var w = document.createElement("div");
+      w.className = "rd-working";
+      var ago = flockAgo(Number(inst.activity_since) || 0);
+      w.textContent = "Working" + (ago && ago !== "now" ? " · " + ago : "") + "…";
+      frag.appendChild(w);
+    }
   }
   // What Chat says for a session with nothing to read, or "" when it has.
   function flockDeadNote(inst) {
@@ -14981,6 +15011,8 @@
     if (needs === "broken" && ss.restartable) return "Restart";
     return FLOCK_NEEDS_WORDS[needs] || "Open";
   }
+  // Below 360 wide the header's button gives way to the session's name.
+  var FLOCK_SHORT_VERBS = { "Mark done": "Done", "Carry on": "Go on", "Restart": "Restart", "Answer": "Answer" };
   // One short state word per state, for the card, the header and the ⋯ sheet.
   function flockLabelOf(inst, ss) {
     if (ss.reason === "question") return inst.asking && inst.asking.kind === "dialog" ? "Permission" : "Question";
@@ -15016,7 +15048,7 @@
   // "Docs review · stop 1 of 2": where a route is, for a card's meta line.
   function flockRouteWhere(inst) {
     var fl = inst.flight || {};
-    return (fl.plan_name || "Route") + (fl.total ? " · stop " + Math.min((Number(fl.cursor) || 0) + 1, fl.total) + " of " + fl.total : "");
+    return (fl.plan_name || "Route") + (fl.total ? " · stop\u00a0" + Math.min((Number(fl.cursor) || 0) + 1, fl.total) + "\u00a0of\u00a0" + fl.total : "");
   }
   // The card's line for a route that waits on you: the stop's own words, or
   // why it halted, or for a halt point what to do. The route goes in the meta.
@@ -15030,7 +15062,7 @@
       if (t) why = t[1] + " of " + (Number(t[1]) + Number(t[2])) + " tests failed";
       return why ? (step ? step + ": " : "") + why : (step ? step + " stopped" : "It stopped");
     }
-    if (ss && ss.reason === "flight_paused") return "Waiting for you to carry on";
+    if (ss && ss.reason === "flight_paused") return step ? step + " runs when you say so" : "The next stop waits for you";
     return step || "Its next stop waits on you";
   }
   function flockLine(r) {
@@ -15206,7 +15238,13 @@
       : [h.count ? h.count + " need" + (h.count === 1 ? "s" : "") + " you" : "",
          h.working.length ? h.working.length + " working" : "",
          h.quiet.length ? h.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && h.count ? 1 : 3).join(" · ");
-    if (!listLoaded) {
+    // The first count must be the true one: until every session of yours has
+    // a known activity (the server's first scan), keep the skeleton (6 s max).
+    if (!flockEls.bootAt) flockEls.bootAt = Date.now();
+    var settling = listLoaded && !flock.introDone && Date.now() - flockEls.bootAt < 6000 &&
+      instances.some(function (i) { return !isPeerRow(i) && !i.activity; });
+    if (settling) flockEls.sig = "";
+    if (!listLoaded || settling) {
       for (var sk = 0; sk < 3; sk++) {
         var ghost = document.createElement("div");
         ghost.className = "fl-card fl-ghost";
@@ -15267,6 +15305,7 @@
     // checks off where the person can see it.
     flockEls.holdUntil = Date.now() + 760;   // no redraw may cut the exit short
     setTimeout(function () {
+      card.style.setProperty("--fl-h", card.offsetHeight + "px");   // fold from its true height
       card.classList.add("fl-leaving");
       setTimeout(function () { flockEls.holdUntil = 0; flockHome(true); }, 540);
     }, 180);

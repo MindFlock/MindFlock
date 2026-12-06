@@ -231,3 +231,23 @@ def test_chat_keeps_short_repeats_and_new_lines():
         "w",
     ]
     assert run("F.chatLines(null)") == []
+
+
+def test_chat_drops_a_closing_paragraph_the_screen_repeats():
+    lines = ["● The test races", "", "> Find out", "", "● The test races"]
+    assert run(f"F.chatLines({json.dumps(lines)})") == [
+        "● The test races",
+        "",
+        "> Find out",
+    ]
+    # a word inside an earlier line is not a repeat
+    lines = ["Done. now x", "", "b", "", "Done."]
+    assert run(f"F.chatLines({json.dumps(lines)})") == lines
+
+
+def test_back_from_chat_leaves_no_session_header_on_home():
+    css = (ROOT / "backend" / "web" / "static" / "mobile.css").read_text()
+    assert "#app.flock.reading > #bar" not in css
+    assert '#app.flock.reading[data-screen="session"] > #bar' in css
+    js = (ROOT / "backend" / "web" / "static" / "mobile.js").read_text()
+    assert "if (reader.open && reader.embedded) readerClose(true);" in js

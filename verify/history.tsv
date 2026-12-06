@@ -7,3 +7,6 @@ ts	id	event	commit	hash	note	result
 2026-12-06T22:50:18Z	flock-screen-routing	sync	eac7a0e1	79480530f938616a	socketFor gained the gone-agent rule (Shell only) and chatLines was added; model now has a gone flag + poll-gone + invariant a-gone-agent-attaches-only-its-shell (5632 states). Mutation on 124-140: 14/21 killed; the 7 survivors are the defensive guards on lines 128/130, equivalent in every reachable state (Home always has current null, a session screen is always listed). chatLines is pinned by tests/unit/test_mobile_flock.py.	holds
 2026-12-06T22:50:19Z	flock-screen-routing	run	eac7a0e1	79480530f938616a	exit 0, 1.5 s	holds
 2026-12-06T23:03:59Z	flock-screen-routing	run	eac7a0e1	79480530f938616a	exit 0, 1.4 s	holds
+2026-12-06T23:19:54Z	flock-screen-routing	run	9714049d	17f6d9d455dcee43	exit 0, 1.5 s	holds
+2026-12-06T23:20:00Z	flock-screen-routing	sync	9714049d	17f6d9d455dcee43	chatLines gained a tail de-duplication (line-wise; pinned by test_chat_drops_a_closing_paragraph_the_screen_repeats). group/home/nav/socketFor/composeTo unchanged; check re-run exhaustive 5632 states, exit 0.	holds
+2026-12-06T23:20:00Z	flock-screen-routing	run	9714049d	17f6d9d455dcee43	exit 0, 1.4 s	holds
