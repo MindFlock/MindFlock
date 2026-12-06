@@ -2538,3 +2538,5 @@ min-height: var(--ctl-h-lg); }
 #app.flock .rd-status.tone-attention { --tone: var(--tone-attention); }
 @keyframes fl-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 #app.flock .rd-working { margin: 4px 0 8px; font: 14px/1.4 var(--fl-sans); color: var(--tone-working); animation: fl-pulse 1.6s ease-in-out infinite; }
+/* A card's name is who the card is: it wraps, it is never cut. */
+.fl-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
