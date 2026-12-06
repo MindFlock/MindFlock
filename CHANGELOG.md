@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.45] - 2026-12-06
+
 ### Changed
 
 - **Type while you read on the phone.** `/m`'s full-screen reader (**Aa**)
@@ -7881,7 +7883,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.44...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.45...HEAD
+[0.14.45]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.45
 [0.14.44]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.44
 [0.14.43]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.43
 [0.14.42]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.42
