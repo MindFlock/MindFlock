@@ -2371,8 +2371,8 @@
     return connected ? "send" : "hold";
   }
   function sendCompose() {
-    if (voiceTakesSend()) return;   // voice mode: the draft goes through POST /send
-    if (everythingTakesSend()) return;   // Everything: so does a typed one (say:true)
+    if (voiceTakesSend()) { readerAfterSend(); return; }   // voice mode: the draft goes through POST /send
+    if (everythingTakesSend()) { readerAfterSend(); return; }   // Everything: so does a typed one (say:true)
     var text = composeEl.value;
     var target = composeTarget(!!current, !!(ws && ws.readyState === WebSocket.OPEN));
     if (target === "new") {
@@ -2407,6 +2407,7 @@
     } else {
       send("\r");        // empty Send = bare Enter — confirms TUI prompts
     }
+    readerAfterSend();
     composeEl.value = "";
     autosizeCompose();
     hubRenderChips();
@@ -14179,7 +14180,9 @@
   // seconds while open (never under a selection or while scrolled up:
   // "↓ Latest" goes back down). Back (a history entry), Done or Esc closes it.
   // When the server has no history for the row (a peer's), it reads what
-  // this phone's terminal holds.
+  // this phone's terminal holds. The compose box stays under it (#app.reading
+  // hides the bars, the terminal and the key bar instead of covering the whole
+  // app): type, Send, and the reply comes in below what you were reading.
   var READER_FONT_STORE = "cs_reader_font";
   var READER_SIZES = [13, 14, 15, 16, 17, 18, 20, 22, 24, 27];
   var READER_TURNS = 60;      // turns drawn on open; "Show earlier" adds more
@@ -14192,7 +14195,9 @@
   var reader = {
     open: false, title: "", pane: "agent", text: null, from: -1, seq: 0,
     busy: false, timer: null, history: false, popping: false, size: 16,
+    stick: true, after: null,
   };
+  var appEl = document.getElementById("app");
   try {
     var _rs = parseInt(localStorage.getItem(READER_FONT_STORE), 10);
     if (READER_SIZES.indexOf(_rs) >= 0) reader.size = _rs;
@@ -14456,7 +14461,9 @@
     readerApplySize();
     readerNote("Loading…");
     readerLatestBtn.classList.add("hidden");
+    reader.stick = true;
     readerEl.classList.remove("hidden");
+    appEl.classList.add("reading");
     composeEl.blur();
     readerLoad(true);
     clearInterval(reader.timer);
@@ -14472,9 +14479,12 @@
     reader.seq++;
     clearInterval(reader.timer);
     reader.timer = null;
+    clearTimeout(reader.after);
     readerEl.classList.add("hidden");
+    appEl.classList.remove("reading");
     readerBody.textContent = "";
     reader.text = null;
+    fitSoon();   // the terminal is back: fit it to the room it has now
     if (reader.history && !fromBack) {
       reader.history = false;
       reader.popping = true;
@@ -14498,7 +14508,28 @@
     readerBody.scrollTop = readerBody.scrollHeight;
     readerLoad(false);   // and catch up now
   });
-  readerBody.addEventListener("scroll", readerLatestSync, { passive: true });
+  readerBody.addEventListener("scroll", function () {
+    reader.stick = readerAtBottom();
+    readerLatestSync();
+  }, { passive: true });
+  // The keyboard coming up (or the compose box growing) shrinks the page from
+  // below: a reader at the bottom stays at the bottom, on the newest line.
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () {
+      if (reader.open && reader.stick) readerBody.scrollTop = readerBody.scrollHeight;
+      if (reader.open) readerLatestSync();
+    }).observe(readerBody);
+  }
+  // Sent from the compose box while reading: down to the newest line, and
+  // read again a beat later, when the agent has the message in its transcript
+  // (the 3 s tail carries on from there).
+  function readerAfterSend() {
+    if (!reader.open) return;
+    reader.stick = true;
+    readerBody.scrollTop = readerBody.scrollHeight;
+    clearTimeout(reader.after);
+    reader.after = setTimeout(function () { readerLoad(false); }, 1200);
+  }
   document.addEventListener("keydown", function (ev) {
     if (reader.open && ev.key === "Escape" && !ask.open) readerClose(false);
   });

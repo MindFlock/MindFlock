@@ -75,9 +75,10 @@ def test_mobile_html_has_composer_markup():
 def test_mobile_css_keys_is_bottommost_bar():
     css = client.get("/mobile.css").text
     # The home-bar safe-area inset belongs to the key bar (the bottommost
-    # bar), not the composer.
-    composer_rule = css.split("#composer {")[1].split("}")[0]
-    keys_rule = css.split("#keys {")[1].split("}")[0]
+    # bar), not the composer — except while reading (#app.reading hides the
+    # key bar, and the compose box is the bottommost bar then).
+    composer_rule = css.split("\n#composer {")[1].split("}")[0]
+    keys_rule = css.split("\n#keys {")[1].split("}")[0]
     assert "safe-area-inset-bottom" in keys_rule
     assert "safe-area-inset-bottom" not in composer_rule
 

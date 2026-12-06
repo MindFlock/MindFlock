@@ -9074,8 +9074,8 @@ is already serving. The copy of that banner written to the server log
 QR; the full banner appears only on the operator's console.
 
 **Reading a session full screen** — **Aa** at the terminal's top right
-opens the reader: the session's whole text as a page over the whole screen,
-in a size you pick (**A−** / **A+**, remembered per phone), scrolled
+opens the reader: the session's whole text as a page in place of the bars,
+the terminal and the key bar (`#app.reading`), in a size you pick (**A−** / **A+**, remembered per phone), scrolled
 natively. On the Agent tab it is the conversation (`GET
 /api/instances/<title>/history?pane=agent` — the provider transcript, drawn
 as *You* / *Claude* turns with light markdown: headings, lists, `code`,
@@ -9085,8 +9085,12 @@ the screen, a TUI's rules and box sides taken off. With no history on the
 server (a peer's row) it reads what the phone's terminal holds. It opens at
 the newest text (the last 60 turns / 1,500 lines; **Show earlier** adds
 more) and follows new output every 3 s while you are at the bottom; scrolled
-up it holds still and **↓ Latest** goes back down. **Done**, Back or Esc
-closes it; the sheets (an ask, ⋯) still come up over it.
+up it holds still and **↓ Latest** goes back down. The compose box (📎,
+Send, 🎙) stays under it, so you can answer while you read: Send goes to the
+session as it does from the terminal, takes the page down to the newest line
+and reads again a beat later, and a keyboard coming up keeps a page that was
+at the bottom on its newest line. **Done**, Back or Esc closes it; the sheets
+(an ask, ⋯) still come up over it.
 
 **Loading and losing the server** — until the first session list arrives
 the picker reads *Loading sessions…* (not *no sessions*). Only a good answer

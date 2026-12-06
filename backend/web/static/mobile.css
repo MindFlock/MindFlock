@@ -659,15 +659,27 @@ html, body {
   user-select: none;
 }
 #read-btn:active { background: var(--border); opacity: 1; }
-/* Over the whole app (the bars too), under the sheets (z-index 50). */
+/* Reading (#app.reading, mobile.js readerOpen): the reader takes the place
+   of everything above the compose box (the bars, the actions, the terminal,
+   the key bar) and the compose box stays under it, so you can answer while
+   you read. The sheets (z-index 50) still come up over both. */
 #reader {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--bg);
 }
+#app.reading > #bar,
+#app.reading > #approve-cards,
+#app.reading > #actions,
+#app.reading > #term-wrap,
+#app.reading > #diff-wrap,
+#app.reading > #keys { display: none; }
+/* The key bar held the home-bar inset; with it gone the compose box does. */
+#app.reading > #composer { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+#app.reading.kb > #composer { padding-bottom: 6px; }
 #reader-bar {
   flex: 0 0 auto;
   display: flex;
@@ -779,7 +791,7 @@ html, body {
 #reader-latest {
   position: absolute;
   right: 14px;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: 12px;
   padding: 9px 14px;
   border-radius: var(--radius-pill);
   border: 0;

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Type while you read on the phone.** `/m`'s full-screen reader (**Aa**)
+  now keeps the compose box under it (📎, Send, 🎙): answer the session
+  without leaving the page; Send takes it down to the newest line and the
+  reply comes in below. The key bar stays with the terminal (**Done**).
+
 ## [0.14.44] - 2026-12-06
 
 ### Added
