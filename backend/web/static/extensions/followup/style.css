@@ -499,11 +499,28 @@
   font-size: 13.5px;
 }
 
+/* Titles wrap: a follow-up's title is what you made, and "Overni…" in a
+   narrow pane says nothing. The badge and the time stay on the first line. */
 .mfx-followup .mfx-fu-title-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+.mfx-followup .mfx-fu-card-top {
+  flex-wrap: wrap;
+  align-items: baseline;
+  row-gap: 4px;
+}
+
+.mfx-followup .mfx-fu-card-top .mfx-fu-title {
+  flex: 1 1 14ch;
+  align-items: baseline;
+}
+
+.mfx-followup .mfx-fu-line {
+  align-items: baseline;
 }
 
 .mfx-followup .is-open > .mfx-fu-card-top .mfx-fu-title-text,
