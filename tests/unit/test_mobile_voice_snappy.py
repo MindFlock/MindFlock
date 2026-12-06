@@ -390,6 +390,5 @@ def test_the_strip_cues_and_sizes():
     css = _css()
     row = css.split("#voice-strip-row {")[1].split("}")[0]
     assert "min-height: 36px;" in row
-    btns = css.split("#voice-hush, #voice-cancel, #voice-gear {")[1].split("}")[0]
+    btns = css.split("#voice-hush, #voice-cancel {")[1].split("}")[0]
     assert "min-height: 36px;" in btns
-    assert "#voice-gear { font-size: 16px; padding: 3px 9px; min-width: 36px; }" in css

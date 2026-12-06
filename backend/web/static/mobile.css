@@ -638,6 +638,156 @@ html, body {
    panning — mobile.js translates them into tmux scrollback (SGR wheel ticks). */
 #term { position: absolute; inset: 0; padding: 4px 6px; touch-action: none; }
 #term .xterm { height: 100%; }
+
+/* --- reader: "Aa" over the terminal's top right, and the page it opens --- */
+#read-btn {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 2;   /* over #term */
+  min-width: 40px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel-2) 82%, transparent);
+  color: var(--text);
+  font: 600 14px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  opacity: 0.85;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  user-select: none;
+}
+#read-btn:active { background: var(--border); opacity: 1; }
+/* Over the whole app (the bars too), under the sheets (z-index 50). */
+#reader {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+#reader-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: max(8px, env(safe-area-inset-top)) 8px 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+#reader-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 600 15px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reader-btn {
+  flex: 0 0 auto;
+  min-width: 40px;
+  height: 36px;
+  padding: 0 10px;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: 600 14px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+.reader-btn:active { background: var(--border); }
+#reader-done { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+/* The one scroller: native momentum scroll, text selectable (copy a bit). */
+#reader-body {
+  --rd-size: 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 12px 14px calc(28px + env(safe-area-inset-bottom));
+  font: var(--rd-size)/1.55 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  user-select: text;
+  -webkit-user-select: text;
+  overflow-wrap: anywhere;
+}
+.rd-turn { margin: 0 0 18px; }
+.rd-who {
+  font-size: 0.75em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.rd-agent .rd-who { color: var(--accent); }
+.rd-user .rd-text {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 8px 12px;
+}
+.rd-text p { margin: 0 0 0.7em; white-space: pre-wrap; }
+.rd-text p:last-child { margin-bottom: 0; }
+.rd-h { font-weight: 700; font-size: 1.05em; margin: 0.9em 0 0.4em; }
+.rd-li { position: relative; margin: 0 0 0.3em; white-space: pre-wrap; }
+.rd-mark { position: absolute; margin-left: -1.2em; color: var(--muted); }
+.rd-text code, .rd-code, .rd-plain {
+  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+}
+.rd-text code {
+  font-size: 0.88em;
+  background: var(--panel-2);
+  border-radius: var(--radius-sm);
+  padding: 0.05em 0.3em;
+}
+.rd-code {
+  margin: 0.4em 0 0.8em;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 0.82em;
+  line-height: 1.45;
+  white-space: pre;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+/* A plain capture (the Terminal tab, an agent without a transcript):
+   monospace, but wrapped to the screen instead of a terminal's columns. */
+.rd-plain {
+  margin: 0;
+  font-size: 0.85em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.rd-note { color: var(--muted); padding: 24px 4px; text-align: center; }
+.rd-more {
+  display: block;
+  margin: 0 auto 16px;
+  padding: 8px 14px;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-size: 0.85em;
+}
+#reader-latest {
+  position: absolute;
+  right: 14px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  padding: 9px 14px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: 600 14px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
 /* Hide xterm's viewport scrollbar — history lives on the tmux side, so the
    xterm scrollbar has nothing to scroll. */
 .xterm .xterm-viewport { scrollbar-width: none; }
@@ -904,7 +1054,7 @@ html, body {
 #app.kb #keys { padding-bottom: 6px; }
 .key {
   flex: 1 1 0;
-  min-width: 42px;
+  min-width: 36px;   /* nine fit a 390px phone when the voice ⚙ joins them */
   background: var(--panel-2);
   color: var(--text);
   border: 1px solid var(--border);
@@ -916,6 +1066,23 @@ html, body {
 }
 .key:active { background: var(--border); }
 .key.sticky.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* The voice sheet's ⚙, last on the key bar while voice is on (mobile.js
+   voiceStripSync): a key's look, so voice costs no row of its own. */
+/* Nine keys in 375px: the gaps give the ⚙ its room. */
+#keys:has(#voice-gear:not(.hidden)) { gap: 4px; }
+#voice-gear {
+  flex: 1 1 0;
+  min-width: 36px;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 6px;
+  font-size: 16px;
+  font-family: inherit;
+  user-select: none;
+}
+#voice-gear:active { background: var(--border); }
 
 /* "Pick the folder myself" — the way out of a slow plan read. A plain link-ish
    button under the box, so it never competes with Continue. */
@@ -930,31 +1097,6 @@ html, body {
   font-size: 14px;
   text-decoration: underline;
 }
-
-/* Update banner (a newer release): one line under the bar, hidden otherwise. */
-#upd-banner {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
-  font-size: 13px;
-  color: var(--text);
-  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
-  border-bottom: 1px solid var(--border);
-}
-#upd-text { flex: 1 1 auto; min-width: 0; }
-#upd-btn {
-  flex: 0 0 auto;
-  font: inherit;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-#upd-btn[disabled] { opacity: 0.6; }
 
 /* --- sessions / session actions / recently closed / ask sheets --- */
 #sessions-sheet .sheet-box,
@@ -1240,8 +1382,8 @@ min-height: var(--ctl-h-lg); }
   text-overflow: ellipsis;
   line-height: 1.3;
 }
-/* Thumb-sized (36 px tall, the gear 36 wide): never smaller than the row. */
-#voice-hush, #voice-cancel, #voice-gear {
+/* Thumb-sized (36 px tall): never smaller than the row. */
+#voice-hush, #voice-cancel {
   flex: 0 0 auto;
   min-height: 36px;
   background: var(--panel-2);
@@ -1252,8 +1394,7 @@ min-height: var(--ctl-h-lg); }
   font-size: 13px;
   font-family: inherit;
 }
-#voice-gear { font-size: 16px; padding: 3px 9px; min-width: 36px; }
-#voice-hush:active, #voice-cancel:active, #voice-gear:active { background: var(--border); }
+#voice-hush:active, #voice-cancel:active { background: var(--border); }
 #voice-hush { border-color: var(--tone-waiting); color: var(--tone-waiting); }
 /* The level meter, only while the ⚙ sheet is open: --pick (set on
    #voice-level by mobile.js, inherited) scales the bar by its step. */

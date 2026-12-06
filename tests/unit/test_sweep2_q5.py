@@ -7,7 +7,7 @@
   without a second model turn.
 - The phone's Diff tab clears the old diff while a new one loads, Recently
   closed's Reopen says "Reopening…", and a dropped connection reads as
-  "Couldn't reach MindFlock" in the ask sheet and update banner.
+  "Couldn't reach MindFlock" in the ask sheet (and the reader).
 
 No live session is touched: every route here runs against a stubbed instance.
 """
@@ -266,18 +266,20 @@ def test_reopen_says_reopening_until_it_settles():
     assert 'btn.textContent = "Reopen";' in fail
 
 
-def test_no_browser_words_in_the_ask_sheet_or_the_update_banner():
+def test_no_browser_words_in_the_ask_sheet_or_the_reader():
+    # (The update banner these once covered is gone from /m; the reader's
+    # load failure says the same plain words.)
     for line in (
         'askErr("Couldn\'t answer: " + String(',
         'askErr("Couldn\'t send: " + String(',
-        'showUpdate("Couldn\'t update: " + err.message',
         "j: { error: String((err && err.message) || err) } };",
     ):
         assert line not in MOBILE, line
     assert 'askErr(failLine("Couldn\'t answer", errText(err, String(err))));' in MOBILE
     assert 'askErr(failLine("Couldn\'t send", errText(err, String(err))));' in MOBILE
     assert (
-        'showUpdate(failLine("Couldn\'t update", errText(err, String(err))),' in MOBILE
+        "readerNote(failLine(\"Couldn't load this session's text\", errText(err, String(err))));"
+        in MOBILE
     )
     assert MOBILE.count("j: { error: errText(err, String(err)) } };") == 2
 

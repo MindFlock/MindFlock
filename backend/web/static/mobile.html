@@ -56,12 +56,6 @@
          and the copies it holds for your other devices. A push's tap lands
          here as /m#approve=<id>. -->
     <div id="approve-cards" class="hidden" aria-live="polite"></div>
-    <!-- A newer MindFlock release (this device, or others of "Your devices"
-         behind it): one line and one button, hidden otherwise. -->
-    <div id="upd-banner" class="hidden" role="status">
-      <span id="upd-text"></span>
-      <button type="button" id="upd-btn">Update</button>
-    </div>
 
     <!-- Git workflow bar: the same guided flow the desktop pane header offers
          (Commit → Push → PR → Merge). The step recommended for the selected
@@ -76,12 +70,29 @@
 
     <div id="term-wrap">
       <div id="term"></div>
+      <!-- Read mode (mobile.js READER section): the session's whole text —
+           the agent's conversation, or the shell's scrollback — full screen
+           in a large, wrapped, natively scrolling page. -->
+      <button type="button" id="read-btn" class="hidden" aria-label="Read this session full screen">Aa</button>
       <!-- The placeholder IS the button. This line used to send the reader off
            to the desktop view to create a session, which is the one instruction
            a first-run user holding a phone cannot follow — there is no desktop
            in front of them. -->
       <button type="button" id="empty" class="hidden">No sessions yet — tap to start one</button>
       <div id="status" class="hidden"></div>
+    </div>
+
+    <!-- The reader (read-btn): over the whole app, under the sheets (an ask
+         or a ⋯ sheet still comes up over it). Back, Done or Esc closes it. -->
+    <div id="reader" class="hidden" role="dialog" aria-label="Read session">
+      <div id="reader-bar">
+        <span id="reader-title"></span>
+        <button type="button" id="reader-smaller" class="reader-btn" aria-label="Smaller text">A−</button>
+        <button type="button" id="reader-bigger" class="reader-btn" aria-label="Larger text">A+</button>
+        <button type="button" id="reader-done" class="reader-btn">Done</button>
+      </div>
+      <div id="reader-body"></div>
+      <button type="button" id="reader-latest" class="hidden">↓ Latest</button>
     </div>
 
     <!-- Diff panel: takes the terminal's place under the Diff tab (the PTY
@@ -96,13 +107,14 @@
       <div id="diff-body"></div>
     </div>
 
-    <!-- Voice strip (mobile.js VOICE section): hidden until voice mode is on.
-         The state word, the live caption (what the phone heard, the line
-         being spoken, the dialog's question, how to send), Stop talking
-         while a line is being said (the queue goes, the mic keeps
-         listening), a Cancel, the ⚙ that opens the voice sheet, and the one big button a
-         deep link (/m?s=…&voice=1) or a resume needs: a page cannot speak
-         until it has been tapped once. -->
+    <!-- Voice strip (mobile.js VOICE section): a row only while it has
+         something to say (mobile.js voiceStripSync) — the state word
+         (Listening… / Speaking… / a moment's note), Stop talking while a line
+         is being said (the queue goes, the mic keeps listening), a Cancel, an
+         error, and the one big button a deep link (/m?s=…&voice=1) or a
+         resume needs: a page cannot speak until it has been tapped once.
+         Voice on and quiet, it takes no row at all: its ⚙ lives on the key
+         bar below. -->
     <div id="voice-strip" class="hidden" role="status" aria-live="polite">
       <div id="voice-strip-row">
         <!-- One word and nothing else: Listening… / Speaking… / Quiet.
@@ -110,7 +122,6 @@
         <span id="voice-caption"></span>
         <button type="button" id="voice-hush" class="hidden">Stop talking</button>
         <button type="button" id="voice-cancel" class="hidden">Cancel</button>
-        <button type="button" id="voice-gear" aria-label="Voice settings">⚙</button>
       </div>
       <!-- The level meter while the server adapter records (the mic's ring
            follows the same level); mobile.js voiceLevel. It lies along the
@@ -172,6 +183,9 @@
       <button type="button" class="key" data-key="left" aria-label="Arrow left">←</button>
       <button type="button" class="key" data-key="right" aria-label="Arrow right">→</button>
       <button type="button" class="key" data-key="enter" aria-label="Enter">⏎</button>
+      <!-- The voice sheet's ⚙: on the key bar while voice is on (mobile.js
+           voiceStripSync), so voice never spends a row of the screen on it. -->
+      <button type="button" id="voice-gear" class="hidden" aria-label="Voice settings">⚙</button>
     </div>
 
     <!-- Commit-message sheet: commit needs a message, so tapping Commit slides

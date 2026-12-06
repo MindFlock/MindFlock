@@ -57,8 +57,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 #: Ports a preview never takes: the owner's dev server and the installed app.
 RESERVED_PORTS = frozenset({8765, 9000})
 
-#: The only directories on the server's PATH besides the scratch ``bin``.
+#: The only directories on the server's PATH besides the scratch ``bin``
+#: (``/opt/homebrew`` is where Homebrew puts tmux on Apple-silicon Macs).
 SYSTEM_PATH = (
+    "/opt/homebrew/bin",
     "/usr/local/sbin",
     "/usr/local/bin",
     "/usr/sbin",

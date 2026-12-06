@@ -27,7 +27,7 @@ def _ask_section() -> str:
     js = _js()
     return js[
         js.index("  // ASK — a session is asking you something") : js.index(
-            "  // ---- Update banner"
+            "  // ---- Reader: the session's text"
         )
     ]
 

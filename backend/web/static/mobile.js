@@ -48,6 +48,7 @@
   var sessionListEl = document.getElementById("session-list");
   var dotEl = document.getElementById("dot");
   var termWrap = document.getElementById("term-wrap");
+  var readBtn = document.getElementById("read-btn");   // the reader (READER section)
   var termHost = document.getElementById("term");
   var emptyEl = document.getElementById("empty");
   var statusEl = document.getElementById("status");
@@ -200,6 +201,7 @@
     if (term) { try { term.dispose(); } catch (e) {} term = null; }
     termHost.innerHTML = "";
     updateDot();
+    readerSyncBtn();
     if (!title) { emptyEl.classList.remove("hidden"); setStatus(""); return; }
     emptyEl.classList.add("hidden");
     try { localStorage.setItem("cs_mobile_last", title); } catch (e) {}
@@ -2722,12 +2724,73 @@
         flashStatus(ok ? "code copied to clipboard — paste " + it.ref + " in any message" : "the code is " + it.ref);
       });
     });
+    var dl = document.createElement("button");
+    dl.type = "button";
+    dl.className = "hub-row-dl";
+    dl.textContent = "Download";
+    dl.setAttribute("aria-label", "Download " + it.name + " to this phone");
+    dl.addEventListener("click", function () { hubDownload(it, dl, dl.dataset.secret === "1"); });
     btns.appendChild(use);
     btns.appendChild(copy);
+    btns.appendChild(dl);
     row.appendChild(thumb);
     row.appendChild(main);
     row.appendChild(btns);
     return row;
+  }
+  // Download: the item's bytes to this phone (GET /api/hub/items/<id>/raw
+  // ?download=1 — always an attachment, so the phone's own save / Files
+  // sheet takes it). Another device's item comes to this computer first
+  // (POST /api/hub/devices/fetch, as the desktop's Download does); one that
+  // looks like a secret asks once, on the button itself ("Download anyway"),
+  // never in a native dialog.
+  function hubSave(id, name) {
+    var a = document.createElement("a");
+    a.href = "/api/hub/items/" + encodeURIComponent(id) + "/raw?download=1";
+    a.download = name || "";
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    flashStatus("downloading " + (name || "the file") + "…");
+  }
+  function hubDownload(it, btn, secretOk) {
+    hubErr("");
+    if (!it.remote) { hubSave(it.id, it.name); return; }
+    btn.disabled = true;
+    btn.textContent = "Getting it…";
+    fetch("/api/hub/devices/fetch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: it.id, device: it.remote.device, secret_ok: !!secretOk }),
+    })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) {
+            var e = new Error((j && j.error) || "couldn't bring it from " + it.remote.deviceName + " (" + r.status + ")");
+            e.code = j && j.code;
+            throw e;
+          }
+          return j;
+        });
+      })
+      .then(function (rec) {
+        btn.disabled = false;
+        btn.textContent = "Download";
+        delete btn.dataset.secret;
+        hubSave(rec.id, rec.name || it.name);
+      })
+      .catch(function (err) {
+        btn.disabled = false;
+        if (err && err.code === "secret" && !secretOk) {
+          btn.textContent = "Download anyway";
+          btn.dataset.secret = "1";
+          hubErr(err.message + ". Tap Download anyway to bring it here.");
+          return;
+        }
+        btn.textContent = "Download";
+        hubErr(failLine("Couldn't download " + it.name, errText(err, String(err))));
+      });
   }
   function loadHubSheet() {
     hubErr("");
@@ -7562,13 +7625,12 @@
     voiceBtn.setAttribute("aria-label",
       s === "off" ? "Talk to this session" : s === "dialog" ? "Stop listening"
       : voiceIsListening() ? (voiceListen_.held ? "Release to keep it" : "Tap to keep it") : voiceTalkHint());
-    voiceStrip.classList.toggle("hidden", s === "off" && !voice.hearPending && !voiceSpeech.playing);
     if (caption !== undefined) voiceCaption(caption);
     voiceStripPaint();
     if (!voiceIsListening()) { voiceLevel(null); voiceGuessKeep(); }
     voiceCancelBtn.classList.toggle("hidden", s === "off" || s === "idle");
     if (!voiceSheet.classList.contains("hidden")) voiceOnToggle.checked = s !== "off";
-    fitSoon();   // the strip takes terminal rows
+    voiceStripSync();   // the strip takes terminal rows only when it has something
     askVoiceMirror();
     // Out of listening: the lines that waited for the mic go on.
     if (voiceSpeech.q.length && !voiceSpeech.playing && !voiceIsListening()) {
@@ -7614,6 +7676,26 @@
                            !!(voice.stt && voice.stt.paused && voice.stt.paused()), !!voice.holding && !!voiceSpeech.playing,
                            !!voice.ttsStarting, !!voice.sttLoading);
     if (voiceCaptionEl.textContent !== w) voiceCaptionEl.textContent = w;
+    voiceStripSync();
+  }
+  // The strip is a row only while it has something to say: its one word,
+  // Stop talking, Cancel, the "Tap to hear" button, an error. Voice on and
+  // quiet ("Your turn"), it has nothing, and takes no row: a whole row for
+  // the ⚙ alone was most of the time what voice cost the screen. The ⚙ is on
+  // the key bar instead, shown while voice is on. The terminal re-fits only
+  // when the strip actually comes or goes.
+  function voiceStripSync() {
+    var off = voice.state === "off";
+    voiceGearBtn.classList.toggle("hidden", off);
+    var show = !(off && !voice.hearPending && !voiceSpeech.playing) && !!(
+      voiceCaptionEl.textContent ||
+      !voiceHushBtn.classList.contains("hidden") ||
+      !voiceCancelBtn.classList.contains("hidden") ||
+      voice.hearPending ||
+      !voiceErrEl.classList.contains("hidden"));
+    if (voiceStrip.classList.contains("hidden") === !show) return;
+    voiceStrip.classList.toggle("hidden", !show);
+    fitSoon();   // the strip takes terminal rows
   }
   // A moment's word on the strip, VOICE_QUIET_CAPTION_MS long: the cue
   // that something ended — "Quiet." after a hush, "Heard nothing." when a
@@ -7632,6 +7714,7 @@
     voiceErrEl.textContent = msg || "";
     if (voiceErrEl.classList.contains("hidden") === !msg) return;
     voiceErrEl.classList.toggle("hidden", !msg);
+    voiceStripSync();
     fitSoon();   // the line takes terminal rows, as the strip does
   }
   function voiceIsListening() {
@@ -8003,8 +8086,7 @@
     voiceStripPaint();
     if (voiceHushBtn.classList.contains("hidden") === !on) return;
     voiceHushBtn.classList.toggle("hidden", !on);
-    voiceStrip.classList.toggle("hidden", voice.state === "off" && !voice.hearPending && !on);
-    fitSoon();
+    voiceStripSync();
   }
   // "Stop talking" (said — the router's kind hush, or the local table — or
   // the strip's button, or a tap on the strip while it talks): what is
@@ -12188,13 +12270,13 @@
     voice.hearPending = run;
     voiceHearBtn.textContent = label;
     voiceHearBtn.classList.remove("hidden");
-    voiceStrip.classList.remove("hidden");
+    voiceStripSync();
     fitSoon();
   }
   function voiceHearHide() {
     voice.hearPending = null;
     voiceHearBtn.classList.add("hidden");
-    if (voice.state === "off") voiceStrip.classList.add("hidden");
+    voiceStripSync();
     fitSoon();
   }
   voiceHearBtn.addEventListener("click", function () {
@@ -14086,101 +14168,341 @@
   askNotifyInline.addEventListener("click", askNotifyTap);
   askSwRegister();
 
-  // ---- Update banner: a newer release, here or on your other devices ----
-  // The same facts Settings shows (/api/update/check, /api/fleet), checked on
-  // load and every 30 minutes (the server caches the release lookup). Your
-  // other devices behind → "Update all" (the fleet rollout, one at a time,
-  // this device last); only this one → "Update". Either answers 403 to a
-  // caller who isn't this device's owner, which the banner says.
-  var updBanner = document.getElementById("upd-banner");
-  var updText = document.getElementById("upd-text");
-  var updBtn = document.getElementById("upd-btn");
-  var updAction = null;
-  function cmpVer(a, b) {
-    var pa = String(a || "").replace(/^v/i, "").split(".");
-    var pb = String(b || "").replace(/^v/i, "").split(".");
-    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
-      var d = (parseInt(pa[i], 10) || 0) - (parseInt(pb[i], 10) || 0);
-      if (d) return d;
+  // ---- Reader: the session's text, full screen, for reading ----
+  // The live terminal is the agent's TUI at 13px on a phone: tiny, and its
+  // scroll is tmux's, one wheel tick at a time. The "Aa" button at the
+  // terminal's top right opens the same text as a page — the agent's whole
+  // conversation (GET /history?pane=agent serves the provider transcript as
+  // "## User" / "## Claude" turns, else the pane's tmux scrollback), or the
+  // Terminal tab's scrollback — wrapped to the screen, in a size the reader
+  // picks (A− / A+, remembered), scrolled natively. It tails live every few
+  // seconds while open (never under a selection or while scrolled up:
+  // "↓ Latest" goes back down). Back (a history entry), Done or Esc closes it.
+  // When the server has no history for the row (a peer's), it reads what
+  // this phone's terminal holds.
+  var READER_FONT_STORE = "cs_reader_font";
+  var READER_SIZES = [13, 14, 15, 16, 17, 18, 20, 22, 24, 27];
+  var READER_TURNS = 60;      // turns drawn on open; "Show earlier" adds more
+  var READER_LINES = 1500;    // the same for plain scrollback, in lines
+  var READER_POLL_MS = 3000;
+  var readerEl = document.getElementById("reader");
+  var readerBody = document.getElementById("reader-body");
+  var readerTitleEl = document.getElementById("reader-title");
+  var readerLatestBtn = document.getElementById("reader-latest");
+  var reader = {
+    open: false, title: "", pane: "agent", text: null, from: -1, seq: 0,
+    busy: false, timer: null, history: false, popping: false, size: 16,
+  };
+  try {
+    var _rs = parseInt(localStorage.getItem(READER_FONT_STORE), 10);
+    if (READER_SIZES.indexOf(_rs) >= 0) reader.size = _rs;
+  } catch (e) {}
+
+  function readerSyncBtn() {
+    readBtn.classList.toggle("hidden", !current);
+  }
+  function readerApplySize() {
+    readerBody.style.setProperty("--rd-size", reader.size + "px");
+  }
+  function readerStep(dir) {
+    var i = READER_SIZES.indexOf(reader.size);
+    if (i < 0) i = 3;
+    i = Math.max(0, Math.min(READER_SIZES.length - 1, i + dir));
+    if (READER_SIZES[i] === reader.size) return;
+    // Keep the line under the top of the screen where it is: a bigger font
+    // moves everything, and the reader would lose their place.
+    var frac = readerBody.scrollHeight ? readerBody.scrollTop / readerBody.scrollHeight : 0;
+    var bottom = readerAtBottom();
+    reader.size = READER_SIZES[i];
+    try { localStorage.setItem(READER_FONT_STORE, String(reader.size)); } catch (e) {}
+    readerApplySize();
+    readerBody.scrollTop = bottom ? readerBody.scrollHeight : frac * readerBody.scrollHeight;
+  }
+  function readerAtBottom() {
+    return readerBody.scrollHeight - readerBody.scrollTop - readerBody.clientHeight < 48;
+  }
+  function readerLatestSync() {
+    readerLatestBtn.classList.toggle("hidden",
+      readerBody.scrollHeight - readerBody.scrollTop - readerBody.clientHeight < readerBody.clientHeight);
+  }
+
+  // What this phone's terminal holds (wrapped rows joined): the fallback when
+  // the server has no history for the row.
+  function readerLocalText() {
+    if (!term || reader.title !== current || (reader.pane === "shell") !== (tab === "shell")) return "";
+    var b = term.buffer && term.buffer.active;
+    if (!b) return "";
+    var out = [];
+    for (var i = 0; i < b.length; i++) {
+      var line = b.getLine(i);
+      if (!line) continue;
+      var t = line.translateToString(true);
+      if (line.isWrapped && out.length) out[out.length - 1] += t;
+      else out.push(t);
     }
-    return 0;
+    return out.join("\n");
   }
-  function getJSON(url) {
-    return fetch(url, { credentials: "same-origin" }).then(function (r) {
-      return r.ok ? r.json() : null;
+
+  // The transcript's turns ("## User\n…" / "## Claude\n…"), or null when the
+  // text is a plain capture.
+  function readerTurns(text) {
+    if (!/^## (User|Claude)\n/.test(text)) return null;
+    return text.replace(/\n+$/, "").split(/\n\n(?=## (?:User|Claude)\n)/).map(function (chunk) {
+      var nl = chunk.indexOf("\n");
+      return { who: chunk.slice(3, nl < 0 ? chunk.length : nl), text: nl < 0 ? "" : chunk.slice(nl + 1) };
     });
   }
-  function showUpdate(text, label, action) {
-    updText.textContent = text;
-    updBtn.textContent = label;
-    updBtn.disabled = !action;
-    updBtn.classList.toggle("hidden", !label);
-    updAction = action;
-    updBanner.classList.remove("hidden");
-  }
-  function waitForNewBuild() {
-    var t0 = Date.now();
-    var t = setInterval(function () {
-      if (Date.now() - t0 > 180000) { clearInterval(t); return; }
-      getJSON("/api/update/check").then(function (c) {
-        if (c && !c.restart_pending && c.state !== "started") { clearInterval(t); location.reload(); }
-      }).catch(function () { /* restarting */ });
-    }, 2500);
-  }
-  function startUpdate(url, body, busyText) {
-    updBtn.disabled = true;
-    fetch(url, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body || {}),
-    }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (j) {
-        if (r.status === 403) throw new Error("only this device's owner can update it — sign in with its token");
-        if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
-        showUpdate(busyText, "", null);
-        if (url === "/api/update/start") waitForNewBuild();
-      });
-    }).catch(function (err) {
-      showUpdate(failLine("Couldn't update", errText(err, String(err))), "Update", updAction);
+  function readerPlainLines(text) {
+    var lines = String(text).replace(/\r/g, "").split("\n").map(function (l) {
+      l = l.replace(/\s+$/, "");
+      // A TUI's chrome, which wraps into stubs on a narrow page: a rule (a
+      // line of box-drawing only) goes; a box's │ sides come off its text.
+      if (/^[\s\u2500-\u257f]*$/.test(l)) return "";
+      return l.replace(/^\s*[\u2502\u2503]\s?/, "").replace(/\s?[\u2502\u2503]$/, "").replace(/\s+$/, "");
     });
+    // Runs of blank lines (a TUI's empty frame) fold to one.
+    var out = [];
+    for (var i = 0; i < lines.length; i++) {
+      if (!lines[i] && out.length && !out[out.length - 1]) continue;
+      out.push(lines[i]);
+    }
+    while (out.length && !out[out.length - 1]) out.pop();
+    return out;
   }
-  function checkUpdate() {
-    getJSON("/api/update/check").then(function (c) {
-      if (!c) return;
-      if (c.restart_pending) {
-        showUpdate("Installed — restarting onto it…", "", null);
-        waitForNewBuild();
-        return;
+
+  // Inline markdown, built as DOM (never innerHTML: this is the agent's
+  // text): `code` and **bold**.
+  function readerInline(el, text) {
+    var re = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g, last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var span = document.createElement(m[0][0] === "`" ? "code" : "strong");
+      span.textContent = m[0][0] === "`" ? m[0].slice(1, -1) : m[0].slice(2, -2);
+      el.appendChild(span);
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+  }
+  // A message's markdown, light: fenced code and tables keep their shape (a
+  // block that scrolls sideways), headings and list items get their own
+  // lines, everything else wraps as prose.
+  function readerMarkdown(box, text) {
+    var lines = String(text).split("\n"), para = [];
+    function flush() {
+      if (!para.length) return;
+      var p = document.createElement("p");
+      readerInline(p, para.join("\n"));
+      box.appendChild(p);
+      para = [];
+    }
+    function pre(rows, cls) {
+      var el = document.createElement("pre");
+      el.className = cls;
+      el.textContent = rows.join("\n");
+      box.appendChild(el);
+    }
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      if (/^\s*```/.test(ln)) {
+        flush();
+        var code = [];
+        for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) code.push(lines[i]);
+        pre(code, "rd-code");
+        continue;
       }
-      if (!c.latest) return;
-      return getJSON("/api/fleet").catch(function () { return null; }).then(function (f) {
-        var behind = ((f && f.in_fleet && f.members) || []).filter(function (m) {
-          return !m.self && m.reachable && m.version && cmpVer(c.latest, m.version) > 0;
-        });
-        var here = !!c.available;
-        if (f && f.update && f.update.state === "running") {
-          showUpdate("Updating your devices to v" + c.latest + "…", "", null);
-        } else if (behind.length) {
-          var n = behind.length + (here ? 1 : 0);
-          showUpdate(
-            "MindFlock v" + c.latest + " is out — " + n + " of your devices " + (n === 1 ? "is" : "are") + " behind",
-            "Update all",
-            function () { startUpdate("/api/fleet/update", { tag: "v" + c.latest }, "Updating your devices one at a time…"); }
-          );
-        } else if (here && !c.blocked) {
-          showUpdate("MindFlock v" + c.latest + " is out", "Update", function () {
-            startUpdate("/api/update/start", {}, "Updating — this page reloads when it's back…");
-          });
-        } else {
-          updBanner.classList.add("hidden");
-        }
-      });
-    }).catch(function () { /* offline: try again later */ });
+      if (/^\s*\|.*\|\s*$/.test(ln)) {
+        flush();
+        var rows = [ln];
+        while (i + 1 < lines.length && /^\s*\|.*\|\s*$/.test(lines[i + 1])) rows.push(lines[++i]);
+        pre(rows, "rd-code");
+        continue;
+      }
+      if (!ln.trim()) { flush(); continue; }
+      var h = /^(#{1,6})\s+(.*)$/.exec(ln);
+      if (h) {
+        flush();
+        var hd = document.createElement("div");
+        hd.className = "rd-h";
+        readerInline(hd, h[2]);
+        box.appendChild(hd);
+        continue;
+      }
+      var li = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(ln);
+      if (li) {
+        flush();
+        var item = document.createElement("div");
+        item.className = "rd-li";
+        item.style.paddingLeft = (1.2 + Math.min(4, Math.floor(li[1].length / 2)) * 1.1) + "em";
+        var mark = document.createElement("span");
+        mark.className = "rd-mark";
+        mark.textContent = /^\d/.test(li[2]) ? li[2] : "•";
+        item.appendChild(mark);
+        readerInline(item, li[3]);
+        box.appendChild(item);
+        continue;
+      }
+      para.push(ln);
+    }
+    flush();
   }
-  updBtn.addEventListener("click", function () { if (updAction) updAction(); });
-  checkUpdate();
-  setInterval(checkUpdate, 30 * 60 * 1000);
+
+  function readerRender(text) {
+    var turns = readerTurns(text);
+    var items = turns || readerPlainLines(text);
+    var page = turns ? READER_TURNS : READER_LINES;
+    // `from` is fixed when the reader opens (and moved only by "Show
+    // earlier"): new output appends below, so what is above never shifts
+    // under a reader who scrolled up.
+    if (reader.from < 0 || reader.from > items.length) reader.from = Math.max(0, items.length - page);
+    var frag = document.createDocumentFragment();
+    if (reader.from > 0) {
+      var more = document.createElement("button");
+      more.type = "button";
+      more.className = "rd-more";
+      var n = Math.min(page, reader.from);
+      more.textContent = "Show " + n + " earlier " + (turns ? (n === 1 ? "message" : "messages") : (n === 1 ? "line" : "lines"));
+      more.addEventListener("click", function () {
+        var h0 = readerBody.scrollHeight, t0 = readerBody.scrollTop;
+        reader.from = Math.max(0, reader.from - page);
+        readerRender(reader.text);
+        readerBody.scrollTop = t0 + (readerBody.scrollHeight - h0);   // stay on the same line
+      });
+      frag.appendChild(more);
+    }
+    if (turns) {
+      for (var i = reader.from; i < turns.length; i++) {
+        var sec = document.createElement("section");
+        var mine = turns[i].who === "User";
+        sec.className = "rd-turn " + (mine ? "rd-user" : "rd-agent");
+        var who = document.createElement("div");
+        who.className = "rd-who";
+        who.textContent = mine ? "You" : turns[i].who;
+        sec.appendChild(who);
+        var body = document.createElement("div");
+        body.className = "rd-text";
+        readerMarkdown(body, turns[i].text);
+        sec.appendChild(body);
+        frag.appendChild(sec);
+      }
+    } else {
+      var pl = document.createElement("pre");
+      pl.className = "rd-plain";
+      pl.textContent = items.slice(reader.from).join("\n");
+      frag.appendChild(pl);
+    }
+    if (!items.length) {
+      var none = document.createElement("div");
+      none.className = "rd-note";
+      none.textContent = "Nothing to read yet.";
+      frag.appendChild(none);
+    }
+    readerBody.textContent = "";
+    readerBody.appendChild(frag);
+  }
+  function readerNote(msg) {
+    readerBody.textContent = "";
+    var el = document.createElement("div");
+    el.className = "rd-note";
+    el.textContent = msg;
+    readerBody.appendChild(el);
+  }
+
+  function readerLoad(first) {
+    if (!reader.open || reader.busy) return;
+    if (!first) {
+      // Never under a selection (a refresh would move the text under it).
+      var sel = window.getSelection && window.getSelection();
+      if (sel && !sel.isCollapsed && readerBody.contains(sel.anchorNode)) return;
+    }
+    var seq = ++reader.seq, title = reader.title, pane = reader.pane;
+    reader.busy = true;
+    fetch("/api/instances/" + encodeURIComponent(title) + "/history?pane=" + pane, { credentials: "same-origin" })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          if (!r.ok) throw new Error(t || ("HTTP " + r.status));
+          return t;
+        });
+      })
+      .catch(function (err) {
+        var local = readerLocalText();
+        if (local.trim()) return local;
+        throw err;
+      })
+      .then(function (text) {
+        reader.busy = false;
+        if (seq !== reader.seq || !reader.open) return;
+        if (!first && text === reader.text) return;
+        var stick = first || readerAtBottom(), top = readerBody.scrollTop;
+        reader.text = text;
+        readerRender(text);
+        readerBody.scrollTop = stick ? readerBody.scrollHeight : top;
+        readerLatestSync();
+      }, function (err) {
+        reader.busy = false;
+        if (seq !== reader.seq || !reader.open) return;
+        if (reader.text == null) readerNote(failLine("Couldn't load this session's text", errText(err, String(err))));
+      });
+  }
+
+  function readerOpen() {
+    if (!current || reader.open) return;
+    reader.open = true;
+    reader.title = current;
+    reader.pane = tab === "shell" ? "shell" : "agent";
+    reader.text = null;
+    reader.from = -1;
+    reader.busy = false;
+    readerTitleEl.textContent = nameOf(current) + (reader.pane === "shell" ? " · Terminal" : "");
+    readerApplySize();
+    readerNote("Loading…");
+    readerLatestBtn.classList.add("hidden");
+    readerEl.classList.remove("hidden");
+    composeEl.blur();
+    readerLoad(true);
+    clearInterval(reader.timer);
+    reader.timer = setInterval(function () {
+      if (!document.hidden && readerAtBottom()) readerLoad(false);
+    }, READER_POLL_MS);
+    // Back closes it (Android's back gesture, a browser's Back).
+    try { history.pushState({ mfReader: true }, ""); reader.history = true; } catch (e) {}
+  }
+  function readerClose(fromBack) {
+    if (!reader.open) return;
+    reader.open = false;
+    reader.seq++;
+    clearInterval(reader.timer);
+    reader.timer = null;
+    readerEl.classList.add("hidden");
+    readerBody.textContent = "";
+    reader.text = null;
+    if (reader.history && !fromBack) {
+      reader.history = false;
+      reader.popping = true;
+      try { history.back(); } catch (e) { reader.popping = false; }
+    }
+    reader.history = false;
+  }
+  window.addEventListener("popstate", function () {
+    if (reader.popping) { reader.popping = false; return; }
+    // Another layer's entry (an ask opened over the reader) popped: ours is
+    // the one now current, and the reader stays.
+    if (!reader.open || !reader.history || (history.state && history.state.mfReader)) return;
+    reader.history = false;
+    readerClose(true);
+  });
+  readBtn.addEventListener("click", readerOpen);
+  document.getElementById("reader-done").addEventListener("click", function () { readerClose(false); });
+  document.getElementById("reader-smaller").addEventListener("click", function () { readerStep(-1); });
+  document.getElementById("reader-bigger").addEventListener("click", function () { readerStep(1); });
+  readerLatestBtn.addEventListener("click", function () {
+    readerBody.scrollTop = readerBody.scrollHeight;
+    readerLoad(false);   // and catch up now
+  });
+  readerBody.addEventListener("scroll", readerLatestSync, { passive: true });
+  document.addEventListener("keydown", function (ev) {
+    if (reader.open && ev.key === "Escape" && !ask.open) readerClose(false);
+  });
+  readerSyncBtn();
 
   applyViewport();
   poll();
