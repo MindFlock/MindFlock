@@ -66,6 +66,15 @@ var MindFlockFlock = (function () {
     return null;
   }
 
+  // "New since you looked": a quiet session whose last change came after you
+  // last had it on screen. since and seenAt are seconds; a session never
+  // opened here is not new (or every card would be, on a fresh phone).
+  function fresh(row, since, seenAt) {
+    if (!row || group(row) !== "quiet") return false;
+    var a = Number(since), b = Number(seenAt);
+    return isFinite(a) && isFinite(b) && b > 0 && a > b;
+  }
+
   // ---- the screen -------------------------------------------------------
   // state: { screen: "home" | "session", current: title | null,
   //          view: "chat" | "agent" | "shell" | "diff", note: "" }
@@ -129,7 +138,7 @@ var MindFlockFlock = (function () {
 
   return {
     GROUPS: GROUPS, VIEWS: VIEWS,
-    group: group, home: home, shipStep: shipStep,
+    group: group, home: home, shipStep: shipStep, fresh: fresh,
     start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
   };
 })();

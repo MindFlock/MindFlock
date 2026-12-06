@@ -14638,6 +14638,7 @@
   // select(title) — after: the Chat tab reads the session now on screen.
   function flockSelected(title) {
     if (!flock.on || flock.state.screen !== "session") return;
+    flockSeen(title);
     if (reader.open && reader.embedded && reader.title !== title) readerClose(true);
     flockShowView(flock.state.view);
   }
@@ -14661,8 +14662,24 @@
     return flockEls.lastNames && flockEls.lastNames[title] || title || "That session";
   }
 
+  // When each session was last on screen here (seconds), for "New".
+  var FLOCK_SEEN_STORE = "mf_m_seen";
+  function flockSeenMap() {
+    try { return JSON.parse(localStorage.getItem(FLOCK_SEEN_STORE) || "{}") || {}; } catch (e) { return {}; }
+  }
+  function flockSeen(title) {
+    if (!title) return;
+    var m = flockSeenMap();
+    m[title] = Date.now() / 1000;
+    var keep = {};
+    instances.forEach(function (i) { if (m[i.title]) keep[i.title] = m[i.title]; });
+    keep[title] = m[title];
+    try { localStorage.setItem(FLOCK_SEEN_STORE, JSON.stringify(keep)); } catch (e) {}
+  }
+
   function flockBack() {
     if (!flock.on || flock.state.screen !== "session") return;
+    flockSeen(current);
     if (flock.history) {
       flock.history = false;
       flock.popping = true;
@@ -14885,10 +14902,12 @@
     if (where) bits.push(where);
     return bits.join("  ·  ");
   }
-  function flockCard(r) {
+  function flockCard(r, seen) {
     var inst = r.inst, ss = r.ss;
+    var isNew = FL.fresh(r, Number(inst.activity_since) || 0, seen && seen[inst.title]);
     var card = document.createElement("div");
-    card.className = "fl-card tone-" + ss.tone + (r.needs ? " fl-needs" : "") + (isPeerRow(inst) ? " fl-peer" : "");
+    card.className = "fl-card tone-" + ss.tone + (r.needs ? " fl-needs" : "") + (isPeerRow(inst) ? " fl-peer" : "") +
+      (isNew ? " fl-fresh" : "");
     card.setAttribute("data-title", inst.title);
     var main = document.createElement("button");
     main.type = "button";
@@ -14915,6 +14934,12 @@
     var state = document.createElement("span");
     state.className = "fl-state";
     state.textContent = ss.label;
+    if (isNew) {
+      var nw = document.createElement("span");
+      nw.className = "fl-new";
+      nw.textContent = "New since you looked";
+      state.appendChild(nw);
+    }
     body.appendChild(state);
     var line = flockClip(flockLine(r), r.needs ? 120 : 90);
     if (line) {
@@ -14981,9 +15006,12 @@
     if (flock.state.screen !== "home" && !force) { flockBadge(); return; }
     var rows = flockRows();
     var h = FL.home(rows);
+    var seen = flockSeenMap();
+    if (window.MindFlockHomeTodo) window.MindFlockHomeTodo.refresh();
     var sig = rows.map(function (r) {
       return [r.title, r.needs, r.ss.label, flockLine(r), flockMeta(r.inst), rowName(r.inst),
-              flockAgo(Number(r.inst.activity_since) || 0)].join("\u0001");
+              flockAgo(Number(r.inst.activity_since) || 0),
+              FL.fresh(r, Number(r.inst.activity_since) || 0, seen[r.title])].join("\u0001");
     }).join("\u0002") + "|" + listLoaded;
     flockBadge(h);
     if (sig === flockEls.sig && !force) return;
@@ -15022,9 +15050,12 @@
       c.textContent = String(h[g].length);
       head.appendChild(c);
       sec.appendChild(head);
-      h[g].forEach(function (r) { sec.appendChild(flockCard(r)); });
+      h[g].forEach(function (r) { sec.appendChild(flockCard(r, seen)); });
       list.appendChild(sec);
+      if (g === "needs" && flockEls.todo) list.appendChild(flockEls.todo);
     });
+    // The To-do group (mobile-todo.js) sits after Needs you, or first.
+    if (flockEls.todo && !flockEls.todo.parentNode) list.insertBefore(flockEls.todo, list.firstChild);
   }
   // The back button's badge: how many OTHER sessions need you.
   function flockBadge(h) {
@@ -15113,6 +15144,16 @@
     flockEls.menu.addEventListener("click", function (ev) { if (ev.target === flockEls.menu) closeSheet(flockEls.menu); });
     flockEls.ship.addEventListener("click", function () { flockShipRun(flockEls.ship.getAttribute("data-act"), current); });
     flockEdgeSwipe();
+    // The To-do group (mobile-todo.js): a seam — no script, no group.
+    if (window.MindFlockHomeTodo) {
+      flockEls.todo = document.createElement("section");
+      flockEls.todo.className = "fl-group fl-g-todo hidden";
+      window.MindFlockHomeTodo.mount(flockEls.todo, {
+        has: function (t) { return !!instByTitle(t); },
+        name: function (t) { return nameOf(t); },
+        open: function (t) { select(t); },
+      });
+    }
     flockPaint();
   }
   flockInit();

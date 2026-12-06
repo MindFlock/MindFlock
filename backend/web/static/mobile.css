@@ -2249,3 +2249,79 @@ min-height: var(--ctl-h-lg); }
 #app.flock[data-screen="home"] #voice-btn[data-state="off"] { display: none; }
 #app.flock #composer #voice-gear { flex: 0 0 auto; min-width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
 #app.flock #composer #voice-gear.hidden { display: none; }
+
+/* --- Home: New since you looked ------------------------------------------ */
+.fl-new {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: rgba(var(--accent-rgb), 0.18);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.fl-fresh { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.fl-fresh .fl-line { color: var(--text); }
+
+/* --- Home: To-do (mobile-todo.js) ---------------------------------------- */
+.fl-g-todo.hidden { display: none; }
+.fl-todo {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.fl-todo-check {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  margin: 1px 0;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  background: transparent;
+  position: relative;
+  touch-action: manipulation;
+}
+/* The hit area is 44 px; the ring is 28. */
+.fl-todo-check::after { content: ""; position: absolute; inset: -9px; }
+.fl-todo-check:active { background: rgba(var(--accent-rgb), 0.25); border-color: var(--accent); }
+.fl-todo-check[disabled] { background: var(--accent); border-color: var(--accent); }
+.fl-todo-you .fl-todo-check { border-color: var(--tone-attention); }
+.fl-todo-body { flex: 1 1 auto; min-width: 0; }
+.fl-todo-text { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.fl-todo-meta { margin-top: 3px; font-size: 12.5px; color: var(--muted); }
+.fl-todo-high .fl-todo-meta { color: var(--tone-attention); }
+#app .fl-todo-session {
+  border: 0;
+  background: none;
+  padding: 0;
+  min-height: 24px;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+}
+.fl-todo-more {
+  width: 100%;
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+.fl-todo-err { margin-top: 4px; font-size: 13px; color: var(--tone-broken); }
+
+/* --- landscape phones: one header row ------------------------------------ */
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.flock #bar { flex-wrap: nowrap; padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
+  #app.flock #tabs { flex: 0 1 340px; order: 0; margin: 0; }
+  #app.flock .tab { height: 32px; }
+  #app.flock #picker, #app.flock #back-btn, #app.flock #more-btn { height: 40px; }
+  #home-bar { padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: 6px; }
+  #home-title { font-size: 19px; }
+}
