@@ -49,7 +49,7 @@ def _css() -> str:
 
 def _voice_section(js: str) -> str:
     start = js.index("  // VOICE — talking to the selected session from the phone")
-    end = js.index("  // ---- Update banner: a newer release")
+    end = js.index("  // ---- Reader: the session's text")
     return js[start:end]
 
 

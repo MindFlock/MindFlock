@@ -3491,7 +3491,10 @@ folder a copy lands in keep that name, so nothing stored or scripted breaks.)
   "your phone" and shows as a **chip** above the box (thumbnail, name, ✕)
   with its code in the message — 📎, pick, Send. Sessions → **Shared
   files** lists the items: **Add to message** puts one in, **Copy code**
-  copies its code; tick several (a box per row) and the bar under the list
+  copies its code, **Download** saves the file to the phone (`raw?download=1`,
+  an attachment, so the phone's own save / Files sheet takes it — another
+  device's item is brought to this computer first, and one that looks like a
+  secret asks on the button itself: **Download anyway**); tick several (a box per row) and the bar under the list
   **Add N to message** puts them all in at once (a chip each), **Copy
   codes**, **Clear**. A message holding a code is expanded before it is
   typed (the agent gets the path); a session on another device gets nothing
@@ -7611,8 +7614,8 @@ labels above the inputs.
   devices are behind, the row keeps the fleet wording ("MindFlock vY is out —
   2 of your devices are behind") and opens Settings → Your devices. The
   desktop app shows its own toast where its shell drives; the in-app toast
-  covers a dev engine there (`managed_by_shell: false`). `/m` shows a one-line
-  banner with **Update** / **Update all**; Settings → Your devices offers
+  covers a dev engine there (`managed_by_shell: false`). `/m` has no update
+  banner (updating is a computer's job, not a phone's); Settings → Your devices offers
   **Update all my devices to vY** and follows the rollout one line per device.
   The install itself: `update.installing` is one quiet toast (*Updating to
   vY…*), `update.done` one toast and a bell row (*Updated to vY*, with a
@@ -9070,6 +9073,21 @@ is already serving. The copy of that banner written to the server log
 (the Settings → System logs pane, `GET /api/logs`) is redacted — no token, no
 QR; the full banner appears only on the operator's console.
 
+**Reading a session full screen** — **Aa** at the terminal's top right
+opens the reader: the session's whole text as a page over the whole screen,
+in a size you pick (**A−** / **A+**, remembered per phone), scrolled
+natively. On the Agent tab it is the conversation (`GET
+/api/instances/<title>/history?pane=agent` — the provider transcript, drawn
+as *You* / *Claude* turns with light markdown: headings, lists, `code`,
+**bold**, code blocks and tables that scroll sideways); with no transcript,
+or on the Terminal tab (`pane=shell`), the pane's tmux scrollback wrapped to
+the screen, a TUI's rules and box sides taken off. With no history on the
+server (a peer's row) it reads what the phone's terminal holds. It opens at
+the newest text (the last 60 turns / 1,500 lines; **Show earlier** adds
+more) and follows new output every 3 s while you are at the bottom; scrolled
+up it holds still and **↓ Latest** goes back down. **Done**, Back or Esc
+closes it; the sheets (an ask, ⋯) still come up over it.
+
 **Loading and losing the server** — until the first session list arrives
 the picker reads *Loading sessions…* (not *no sessions*). Only a good answer
 replaces the list: a sign-in lapse, a server error or no answer keeps the last
@@ -9489,7 +9507,11 @@ returns; a send to another session is a caption here, never spoken), *Quiet.* fo
 otherwise nothing — never the words it hears (they are in the box already,
 as you speak), never the line being said, no hints; one line, so nothing
 on the strip pops up or grows as words are typed or a line plays. Beside
-it, **Cancel** and **⚙** (and **Stop talking** while a line plays). The
+it, **Cancel** (and **Stop talking** while a line plays). The strip is a
+row only while it has something to say — a word, Cancel, Stop talking, *Tap
+to hear*, an error (`voiceStripSync`); voice on and quiet (*Your turn*) it
+takes no row at all. The **⚙** that opens the voice sheet sits last on the
+soft-key bar while voice is on, never on a row of its own. The
 hints and the words so far still reach the ask sheet's voice line, which is
 unchanged. **The mic is still:** while it records, a constant thin red ring
 round the 🎙 (and the ask sheet's) whose opacity alone eases (150 ms) between

@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Read a session full screen on the phone.** **Aa** at the top right of
+  `/m`'s terminal opens the session's whole text as a page: the agent's
+  conversation as *You* / *Claude* turns with light markdown (headings,
+  lists, `code`, code blocks and tables that scroll sideways), or on the
+  Terminal tab its scrollback wrapped to the screen. **A−** / **A+** pick the
+  size (remembered), it scrolls natively, follows new output while you are
+  at the bottom (**↓ Latest** when you are not), and **Done**, Back or Esc
+  closes it. It reads `GET /api/instances/<title>/history`, the desktop
+  History overlay's source.
+- **Download Shared files on the phone.** Each row of `/m`'s Shared files
+  sheet has **Download**: the file goes to the phone's own save / Files
+  sheet. Another device's item is brought to this computer first (as the
+  desktop's Download does); one that looks like a secret asks once, on the
+  button (**Download anyway**).
+
+### Changed
+
+- **The phone's voice ⚙ no longer takes a row.** With voice on, the ⚙ sits
+  last on the soft-key bar, and the voice strip shows only while it has
+  something to say (*Listening…*, Cancel, Stop talking, an error) — voice on
+  and quiet gives the terminal its rows back. The soft keys fit a 375 px
+  phone without scrolling sideways.
+
+### Removed
+
+- **The phone's update banner.** `/m` no longer offers **Update** /
+  **Update all**; Settings → Your devices on a computer still does.
+
 ## [0.14.43] - 2026-12-04
 
 ### Fixed
