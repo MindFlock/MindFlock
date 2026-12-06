@@ -1,0 +1,187 @@
+# Follow-ups
+
+A **follow-up** is something you made (a change, a deploy, a long test, a
+training run, a config tweak, an experiment) plus the question you need
+answered about it later: *did it work?* At the time you choose, MindFlock
+checks on it — by asking an agent to investigate, by reminding you, or by
+running a command — records a **verdict**, and puts anything that needs your
+call on your To-do list and your phone. Nothing you started quietly goes stale.
+
+Why it exists: the owner runs many sessions; results that only show hours or
+days later (an overnight eval, error rates a day after a deploy, autoscaling
+under next week's load) are exactly the ones nobody comes back to. A To-do
+says "do X"; a follow-up says "find out whether X worked", knows the baseline
+and how to measure, and does the looking itself.
+
+## Lifecycle
+
+```
+watching ──(next check due)──▶ checking ──(verdict)──▶ needs_you ──(you close)──▶ closed
+   ▲                              │                         │
+   └──── not_yet / inconclusive ──┘   (a later checkpoint)   └── check again ──▶ watching
+```
+
+- **watching** — a next check is scheduled (`schedule.next_at`).
+- **checking** — a check is running: an agent is investigating, or a command
+  is running. `checking` says how and where.
+- **needs_you** — a verdict came back that you have to act on (worked / didn't
+  / inconclusive with no later checkpoint / the check stalled / a "remind me"
+  check came due). A To-do item (`kind: needs_you`, key `followup:<id>`) is
+  open for as long as this lasts, and a `followup.needs_you` push goes out.
+- **closed** — you decided: `outcome` is `worked`, `didnt_work` or `dropped`.
+
+Verdicts (`checks[].verdict`):
+
+| verdict | meaning | next state |
+|---|---|---|
+| `worked` | the success criteria are met | needs_you (or closed when `auto_close`) |
+| `didnt_work` | measured, and it did not | needs_you |
+| `inconclusive` | could not tell | watching if a later checkpoint exists, else needs_you |
+| `not_yet` | too early (job still running, not enough data) | watching at `next_at` (or the next checkpoint / `every`); needs_you if none |
+| `stalled` | a check started but never reported within `timeout_min` (server-set) | needs_you |
+| `due` | a `you`-mode check came due (server-set) | needs_you |
+
+`max_checks` or `until` running out turns what would be watching into
+needs_you with `needs_you_reason: "out of checks"`.
+
+## Check modes
+
+- **agent** (default) — the check is an agent investigation. If the
+  follow-up's `session` (where it was made) still exists on this machine and is
+  not asleep or offline, the
+  check prompt is delivered to that session as a MindFlock message (it has the
+  context) — `checking.via: "origin"`. Otherwise (or with
+  `prefer_origin: false`) a new session is started in `repo_path`, read-only,
+  titled `check-<slug>`, with the check prompt — `checking.via: "new"`. Either
+  way the agent answers with the MCP tool `report_check` (or
+  `POST /api/followups/{id}/checks`).
+- **you** — just a reminder: the follow-up turns needs_you with verdict
+  `due`; you look yourself and close it or schedule another check.
+- **command** — `command` runs with `sh -c` in `cwd` (default `repo_path`,
+  else home), timeout 600 s. Exit 0 → `worked`, else `didnt_work`; the last
+  ~4000 characters of output are the evidence.
+
+The check prompt (agent mode) carries: title, question, success criteria,
+baseline, how to check, the session/branch/PR/links, every earlier check, the
+follow-up id, and the instruction to investigate WITHOUT changing files and
+call `report_check(id, verdict, summary, evidence, next_check)` exactly once.
+
+## Data model
+
+Stored in `$MINDFLOCK_FOLLOWUPS_FILE`, else `<config dir>/followups.json`
+(`{"followups": [...]}`, atomic writes, one process lock, path through
+`home_guard`). Times are epoch seconds (float).
+
+```jsonc
+{
+  "id": "a1b2c3d4",                 // 8 hex
+  "title": "Decodo: halve request rate",          // what you made/changed (≤200)
+  "question": "Did errors stay flat while traffic halved?",  // (≤2000)
+  "success": "Decodo 4xx rate ≤ last week's, volume ~50%",   // optional (≤2000)
+  "baseline": "Last week: 1.2M req/day, 0.8% 4xx",            // optional (≤4000)
+  "how": "Grafana dashboard X, panel Y; or `uv run scripts/decodo_stats.py`", // optional (≤8000)
+  "mode": "agent",                  // agent | you | command
+  "prefer_origin": true,            // agent mode: ask the origin session first
+  "command": "",                    // command mode
+  "cwd": "",                        // command mode (default repo_path)
+  "session": "sitecheck-bot",       // where it was made (optional)
+  "repo_path": "/home/…/sitecheck-bot7",  // where a new check agent runs
+  "branch": "", "pr_url": "", "links": [],  // context (≤20 links)
+  "tags": [], "priority": "normal", // high | normal | low
+  "created_by": "you",              // you | agent | assistant
+  "auto_close": false,              // a `worked` verdict closes it outright
+  "timeout_min": 180,               // a check with no report by then → stalled
+  "schedule": {
+    "next_at": 1796600000.0,        // null while checking / needs_you / closed
+    "queue": [1796900000.0],        // later fixed checkpoints, ascending
+    "every_min": null,              // repeat interval (≥15) after the queue is empty
+    "max_checks": null,             // cap on checks made
+    "until": null                   // no checks scheduled after this
+  },
+  "status": "watching",             // watching | checking | needs_you | closed
+  "needs_you_reason": "",           // one line, while needs_you
+  "checking": null,                 // {since, via: origin|new|command, session}
+  "checks": [                       // oldest first
+    {"n": 1, "at": 1796600100.0, "by": "agent", "via": "new",
+     "session": "check-decodo-dec7", "verdict": "not_yet",
+     "summary": "Only 6 h of data since the deploy.",
+     "evidence": "…", "next_at": 1796686500.0}
+  ],
+  "outcome": null,                  // worked | didnt_work | dropped (when closed)
+  "outcome_note": "",
+  "created_at": 0, "updated_at": 0, "closed_at": null
+}
+```
+
+When `session` is set and that session exists locally, the server fills
+`repo_path` (the repository root, not a throwaway worktree, unless only the
+worktree exists), `branch` and `pr_url` from it if they were not given.
+
+## When text
+
+`when` (create, snooze, reopen, update) is natural language, parsed server-side
+in local time (`parse_when(text, now) -> list[float]`). Several checkpoints are
+separated by `,` `;` or ` then `. Accepted pieces:
+
+- `now`
+- `in 30m`, `in 3h`, `in 2d`, `in 1w`, `in 90 minutes`, `in 2 hours`,
+  `in 3 days`, `in 2 weeks` (also without `in`: `3h`, `2d`)
+- `tonight` (21:00, tomorrow if past), `tomorrow` (09:00), `tomorrow 2pm`,
+  `tomorrow at 14:30`, `eod` / `end of day` (17:00, tomorrow if past)
+- weekday names / 3-letter forms, optional time: `mon`, `friday 4pm`
+  (the next such day, 09:00 default; today counts only if the time is still ahead)
+- `next week` (next Monday 09:00)
+- a bare time: `9am`, `14:00`, `5:30pm` (today if still ahead, else tomorrow)
+- dates: `2026-12-08`, `2026-12-08 14:00`, `2026-12-08T14:00` (09:00 default)
+
+`every` is `30m` / `6h` / `1d` / `1w` (minimum 15 m). Unparseable text is a 400
+with the piece that failed. `GET /api/followups/when?text=…` previews.
+
+## REST API (`/api/followups`)
+
+Errors are `{"error": "…"}` with 400 / 404 / 409 (wrong state) / 500.
+Every change emits `addon.followup.changed` (`{reason, id, status}`).
+
+| Method & path | Body | Returns |
+|---|---|---|
+| `GET /api/followups?closed=0\|1&limit=` | | `{followups, counts: {watching, checking, needs_you, closed, due_24h}}` — open ones ordered needs_you, checking, watching (by next_at); `closed=1` adds closed (newest first) |
+| `GET /api/followups/{id}` | | `{followup}` |
+| `POST /api/followups` | `title`, `question` (required); `when` (default `tomorrow`), `every`, `max_checks`, `until` (when text), `mode`, `prefer_origin`, `command`, `cwd`, `success`, `baseline`, `how`, `session`, `repo_path`, `branch`, `pr_url`, `links`, `tags`, `priority`, `created_by`, `auto_close`, `timeout_min` | 201 `{followup}` |
+| `PATCH /api/followups/{id}` | any create field except `created_by`; `when` replaces the schedule | `{followup}` |
+| `DELETE /api/followups/{id}` | | `{ok}` |
+| `POST /api/followups/{id}/check-now` | | `{followup}` (409 when closed or already checking) |
+| `POST /api/followups/{id}/snooze` | `{when}` | `{followup}` — status watching, next_at = first parsed time, rest queued |
+| `POST /api/followups/{id}/close` | `{outcome, note}` | `{followup}` |
+| `POST /api/followups/{id}/reopen` | `{when?}` | `{followup}` (default `tomorrow`) |
+| `POST /api/followups/{id}/checks` | `{verdict, summary, evidence?, next_check? (when text), by?, session?}` | `{followup}` — records the verdict, applies the state table |
+| `GET /api/followups/when?text=&every=` | | `{ok, times: [epoch], labels: [str], every_min}` or `{ok: false, error}` |
+| `GET /api/followups/badge` | | `{count, title}` — count = needs_you |
+
+## Events, push and To-do
+
+- `addon.followup.changed` on every change (clients refetch).
+- `followup.checking` `{id, title, via, session}` when a check starts.
+- `followup.needs_you` `{id, title, verdict, detail}` when one turns needs_you;
+  the notify addon's `followup_needs_you` rule (default on) pushes it.
+- While needs_you, a To-do item with key `followup:<id>` (kind `needs_you`,
+  source `agent` for agent verdicts, `you` otherwise; session = the check
+  session or the origin; text `Follow-up: <title> — <verdict in words>`;
+  details = question + summary) is open; leaving needs_you closes it
+  (`auto_closed`). Checking it off in the To-do list does NOT close the
+  follow-up — the follow-up pane is where you decide.
+
+## MCP tools
+
+`add_followup`, `list_followups`, `update_followup`, `report_check` — see
+docs/mcp.md. The server instructions tell agents: started something whose
+result only shows later (training/eval, long test, deploy, infra/config
+change, perf fix)? `add_followup` with the question, the baseline you can see
+now, how to measure, and when.
+
+## UI
+
+The **Follow-ups** extension (`backend/web/static/extensions/followup/`): a
+sidebar bar with a badge (needs-you count), a pane with **Open** (Needs you /
+Checking / Watching) and **Closed** tabs, and an Add dialog with live when-text
+preview and quick chips. `followup.add` opens Add; `followup.for-session`
+opens it prefilled from the focused session.
