@@ -1,0 +1,9 @@
+# made by 100x verify mutate
+# command: uv run python -u verify/check_followups.py
+# defect: backend/web/addons/followup/store.py:609 edit: a stalled check falls through and is never put in front of the person
+# exit: 1
+# digest: 7116098331b0606a
+FAIL  followups-never-lost. a planted defect made the check fail at backend/web/addons/followup/store.py:609: edit: a stalled check falls through and is never put in front of the person (exit 1)
+... 500 states
+FAIL post:tick-stalled-needs-you: a stalled check left it checking
+Start: two checkpoints (in 1h, in 3h). Steps: advance, tick, advance, advance, tick
