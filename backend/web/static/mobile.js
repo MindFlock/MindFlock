@@ -75,6 +75,13 @@
   var tab = "agent";            // "agent" | "shell"
   var ctrlActive = false;       // sticky Ctrl modifier
   var instances = [];
+  // The Flock layout (FLOCK section, mobile-flock.js): a Home of every session
+  // first, one session's screen second. ?layout=classic (or ⋯ → Classic
+  // layout) gives the page as it was: one session on screen, the rest behind
+  // its name. The rules that decide what is on screen and where typing goes
+  // are window.MindFlockFlock's, so node checks the same code (verify/).
+  var FL = window.MindFlockFlock || null;
+  var flock = { on: false, state: FL ? FL.start() : null, history: false, popping: false, deepDone: false };
   // The session list's reachability. `listLoaded` flips on the first good
   // answer from /api/instances (until then the header says "Loading
   // sessions…", not "no sessions"); `pollFails` counts failed polls in a row,
@@ -145,6 +152,9 @@
 
   function connect() {
     if (!current) return;
+    // Flock: the socket goes only to the session on screen (socketFor), never
+    // from Home — the rule verify/check_flock_nav.mjs checks.
+    if (flock.on && FL.socketFor(flock.state, flockList()) !== current) return;
     closedByUs = false;
     var path = tab === "shell" ? "/shell" : "/terminal";
     var proto = location.protocol === "https:" ? "wss" : "ws";
@@ -192,6 +202,7 @@
 
   // Switch the displayed session (or tab) without leaking the old terminal.
   function select(title) {
+    flockFollow(title);
     if (title === current && term) return;
     disconnect();
     if (current && title && title !== current) previousSel = current;
@@ -243,10 +254,13 @@
     updateVerifyCard();
     voiceOnSelect(title);
     if (view === "diff") loadDiff();
+    flockSelected(title);
   }
 
   function switchTab(next) {
-    if (next === view) return;
+    if (next === "chat") { flockTab("chat"); return; }
+    if (flock.on && reader.open && reader.embedded) readerClose(true);
+    if (next === view) { flockMark(); return; }
     view = next;
     document.querySelectorAll(".tab").forEach(function (b) {
       b.classList.toggle("active", b.dataset.tab === next);
@@ -391,6 +405,10 @@
     // O1: attention-first — sessions that need the human sort to the top, the
     // same order the bell lists them in, so triage works without a sidebar.
     renderRows();
+    // Flock: Home is the landing. Nothing opens by itself except the ?s= link
+    // a notification tapped through; a session that went away while open
+    // sends its screen Home (flockPolled).
+    if (flock.on) { flockPolled(); return; }
     // Keep the current selection if it still exists; else pick a sensible one.
     var titles = instances.map(function (i) { return i.title; });
     var want = prev && titles.indexOf(prev) >= 0 ? prev : null;
@@ -692,6 +710,7 @@
       btn.classList.toggle("is-next", act === next);
       btn.disabled = !inst || gitBusy;
     });
+    flockShipSync(inst, next);
   }
 
   // One git request at a time: a Push, PR, Merge or Commit turns the action
@@ -1748,6 +1767,7 @@
         updateVerifyCard();
         voiceOnPoll();
         askOnPoll();
+        flockHome();
       })
       .catch(function () { /* transient; next tick retries */ });
   }
@@ -2375,6 +2395,13 @@
     if (everythingTakesSend()) { readerAfterSend(); return; }   // Everything: so does a typed one (say:true)
     var text = composeEl.value;
     var target = composeTarget(!!current, !!(ws && ws.readyState === WebSocket.OPEN));
+    // Flock: what you type goes where composeTo says — a new session from
+    // Home, the session on screen from its screen, and nowhere else.
+    if (flock.on) {
+      var to = FL.composeTo(flock.state);
+      if (to.kind === "new") target = "new";
+      else if (to.title !== current) target = "hold";
+    }
     if (target === "new") {
       openNewSheet();
       newTextEl.value = text.trim();
@@ -4069,6 +4096,9 @@
             function () { sessionCall(title, "resume", "Resuming " + nameOf(title) + "…", "Resume failed"); }));
         if (vm && !vm.waits)
           actListEl.appendChild(waitBlock(title, vm, "act-verify"));
+        // Flock: the git bar is one next-step button in the header; every
+        // step is still here, the next one marked.
+        if (typeof flock !== "undefined" && flock.on) flockGitRows(title, inst).forEach(function (r) { actListEl.appendChild(r); });
         actListEl.appendChild(actRow("Close", "stops the agent and moves it to Recently closed",
           function () { closeSession(title); }));
         // A peer (sandboxed shared-folder) session is unshared, never deleted —
@@ -4084,6 +4114,11 @@
     actSpeedRow = actListEl.appendChild(actRow("Scroll speed", touchSpeedHint(touchSpeed.speed, touchSpeed.def),
       function () { actSpeedOpen = !actSpeedOpen; renderActSheet(); }, "act-speed-row"));
     if (actSpeedOpen) actListEl.appendChild(touchSpeedPicker());
+    // (typeof: tests run this function alone, without the FLOCK section.)
+    if (typeof flock !== "undefined") {
+      if (flock.on && title && current === title) actListEl.appendChild(flockSizeRow());
+      actListEl.appendChild(flockLayoutRow());
+    }
   }
 
   // ⋯ → Scroll speed: the phone's own speed, a few steps; the tapped one
@@ -4615,7 +4650,9 @@
   pickerEl.addEventListener("click", openSessionsSheet);
 
   document.querySelectorAll(".tab").forEach(function (b) {
-    b.addEventListener("click", function () { switchTab(b.dataset.tab); });
+    b.addEventListener("click", function () {
+      if (flock.on) flockTab(b.dataset.tab); else switchTab(b.dataset.tab);
+    });
   });
 
   // Git workflow bar. Commit opens the message sheet; the rest POST straight
@@ -12928,7 +12965,13 @@
     if (ask.open) { askRelist(); return; }
     if (!ask.deepDone) { askDeepLink(); if (ask.open) return; }
     if (!ask.popup) return;
+    // Flock: on Home the ask is a card at the top of the list, one tap away;
+    // a sheet popping over the whole flock would hide what else needs you.
+    // On a session's screen only ITS ask comes up by itself; the others are
+    // the badge on ‹ (and the notification), not a sheet over your reading.
+    if (flock.on && flock.state.screen === "home") return;
     var fresh = all.filter(function (e) {
+      if (flock.on && e.title !== current) return false;
       return e.kind === "dialog" && e.parsed && !ask.answered[e.key] && !ask.later[e.key] && !ask.seen[e.key] && !askTypingInto(e.title);
     });
     if (fresh.length) askShow(fresh[0], "auto");
@@ -14449,9 +14492,10 @@
       });
   }
 
-  function readerOpen() {
+  function readerOpen(embedded) {
     if (!current || reader.open) return;
     reader.open = true;
+    reader.embedded = embedded === true;
     reader.title = current;
     reader.pane = tab === "shell" ? "shell" : "agent";
     reader.text = null;
@@ -14471,11 +14515,13 @@
       if (!document.hidden && readerAtBottom()) readerLoad(false);
     }, READER_POLL_MS);
     // Back closes it (Android's back gesture, a browser's Back).
+    if (reader.embedded) return;   // the Chat tab: back is the Flock's, not the reader's
     try { history.pushState({ mfReader: true }, ""); reader.history = true; } catch (e) {}
   }
   function readerClose(fromBack) {
     if (!reader.open) return;
     reader.open = false;
+    reader.embedded = false;
     reader.seq++;
     clearInterval(reader.timer);
     reader.timer = null;
@@ -14500,7 +14546,7 @@
     reader.history = false;
     readerClose(true);
   });
-  readBtn.addEventListener("click", readerOpen);
+  readBtn.addEventListener("click", function () { readerOpen(false); });
   document.getElementById("reader-done").addEventListener("click", function () { readerClose(false); });
   document.getElementById("reader-smaller").addEventListener("click", function () { readerStep(-1); });
   document.getElementById("reader-bigger").addEventListener("click", function () { readerStep(1); });
@@ -14537,6 +14583,533 @@
 
   applyViewport();
   poll();
+  // --- FLOCK: Home of every session, then one session's screen ---------------
+  // The page in two screens (docs/web-ui.md "Phone"):
+  //   Home     every session in three groups — Needs you, Working, Quiet —
+  //            with what each is doing; no terminal attached, and the box at
+  //            the bottom starts a new session (composeTarget "new").
+  //   Session  one session: ‹ back, its name and state, the ONE next git
+  //            step, ⋯, and Chat (the reader) · Live (the agent's terminal) ·
+  //            Shell · Diff.
+  // What is on screen and where typing may go is MindFlockFlock.nav /
+  // socketFor / composeTo (mobile-flock.js), applied here; select() stays the
+  // one way a session gets on screen, so voice, the ask sheet's "Open the
+  // session", a new session's attach and the ?s= link all land right.
+  var FLOCK_LAYOUT_STORE = "mf_m_layout";    // "classic" | "flock" (default)
+  var FLOCK_VIEW_STORE = "mf_m_view";        // the first tab a session opens on: "chat" | "agent"
+  var flockEls = {};
+
+  function flockWanted() {
+    var q = new URLSearchParams(location.search).get("layout");
+    if (q === "classic" || q === "flock") {
+      try { localStorage.setItem(FLOCK_LAYOUT_STORE, q); } catch (e) {}
+      return q === "flock";
+    }
+    try { return localStorage.getItem(FLOCK_LAYOUT_STORE) !== "classic"; } catch (e) { return true; }
+  }
+  function flockPref() {
+    try { return localStorage.getItem(FLOCK_VIEW_STORE) === "agent" ? "agent" : "chat"; } catch (e) { return "chat"; }
+  }
+  function flockList() {
+    return instances.map(function (inst) {
+      return { title: inst.title, peer: isPeerRow(inst),
+               // Paused still attaches: its Shell works, and the agent socket's
+               // 4423 refusal is connect()'s to explain (PAUSED_LINE).
+               ready: !isLoading(inst.title) && !inst.workspace_missing };
+    });
+  }
+  function flockApply(next) {
+    if (!flock.on || next === flock.state) return;
+    var was = flock.state;
+    flock.state = next;
+    flockPaint();
+    if (was.screen !== next.screen) flockHistory(next.screen);
+  }
+
+  // select(title) — before the selection moves: the screen follows it.
+  function flockFollow(title) {
+    if (!flock.on) return;
+    if (!title) { flockApply(FL.nav(flock.state, { type: "back" }, flockList())); return; }
+    if (flock.state.screen === "session" && flock.state.current === title) return;
+    flockApply(FL.nav(flock.state, { type: "open", title: title, pref: flockPref() }, flockList()));
+  }
+  // select(title) — after: the Chat tab reads the session now on screen.
+  function flockSelected(title) {
+    if (!flock.on || flock.state.screen !== "session") return;
+    if (reader.open && reader.embedded && reader.title !== title) readerClose(true);
+    flockShowView(flock.state.view);
+  }
+  // A poll: a session that went away while open sends its screen Home; the
+  // ?s= link opens its session once, the first time the list has it.
+  function flockPolled() {
+    if (!flock.on) return;
+    if (!flock.deepDone && deepLink) {
+      var t = resolveDeepLink(deepLink, instances.map(function (x) { return x.title; }));
+      if (t) { flock.deepDone = true; select(t); return; }
+      if (selfDevice !== null || deepLink.indexOf("::") < 0) flock.deepDone = true;
+    }
+    var next = FL.nav(flock.state, { type: "poll" }, flockList());
+    if (next !== flock.state) {
+      var gone = flock.state.current;
+      select(null);
+      flockNote(nameOfGone(gone) + " closed");
+    }
+  }
+  function nameOfGone(title) {
+    return flockEls.lastNames && flockEls.lastNames[title] || title || "That session";
+  }
+
+  function flockBack() {
+    if (!flock.on || flock.state.screen !== "session") return;
+    if (flock.history) {
+      flock.history = false;
+      flock.popping = true;
+      try { history.back(); } catch (e) { flock.popping = false; }
+    }
+    select(null);
+  }
+  function flockHistory(screen) {
+    if (screen === "session" && !flock.history) {
+      try { history.pushState({ mfFlock: "session" }, ""); flock.history = true; } catch (e) {}
+    }
+    if (screen === "home") flock.history = false;
+  }
+  window.addEventListener("popstate", function () {
+    if (!flock.on) return;
+    if (flock.popping) { flock.popping = false; return; }
+    if (history.state && history.state.mfFlock) return;
+    if (history.state && (history.state.mfReader || history.state.mfAsk)) return;
+    if (flock.state.screen !== "session") return;
+    if (typeof ask !== "undefined" && ask.open) return;   // the asking sheet's own back
+    flock.history = false;
+    select(null);
+  });
+
+  // The tab bar: Chat is the reader on the agent's conversation; Live and
+  // Shell are the two terminals; Diff the changes. The socket stays on the
+  // agent behind Chat and Diff, so coming back is instant.
+  function flockTab(v) {
+    if (!flock.on) { if (v !== "chat") switchTab(v); return; }
+    var next = FL.nav(flock.state, { type: "tab", view: v }, flockList());
+    if (next === flock.state && flock.state.view !== v) return;   // refused (a peer's Shell / Diff)
+    flock.state = next;
+    if (v === "agent" || v === "chat") { try { localStorage.setItem(FLOCK_VIEW_STORE, v); } catch (e) {} }
+    flockShowView(v);
+    flockPaint();
+  }
+  function flockShowView(v) {
+    if (v === "chat") {
+      if (view !== "agent" || tab !== "agent") switchTab("agent");
+      if (!reader.open && current) readerOpen(true);
+      flockMark();
+      return;
+    }
+    if (reader.open && reader.embedded) readerClose(true);
+    if (v !== view) switchTab(v);
+    flockMark();
+    fitSoon();
+  }
+  // Paint the tab bar from the Flock's state (the one place the visible tab
+  // is decided); switchTab's own toggling is the classic layout's.
+  function flockMark() {
+    if (!flock.on || flock.state.screen !== "session") return;
+    var v = flock.state.view;
+    document.querySelectorAll(".tab").forEach(function (b) {
+      var on = b.dataset.tab === v;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    appEl.setAttribute("data-view", v);
+  }
+
+  function flockPaint() {
+    var st = flock.state;
+    appEl.setAttribute("data-screen", st.screen);
+    if (st.screen === "home") {
+      appEl.removeAttribute("data-view");
+      composeEl.placeholder = "Start something new…";
+      flockHome(true);
+    } else {
+      appEl.setAttribute("data-view", st.view);
+      composeEl.placeholder = composeEl.getAttribute("data-ph") || "";
+      flockNote("");
+    }
+  }
+
+  function flockNote(msg) {
+    var el = flockEls.note;
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("hidden", !msg);
+    clearTimeout(flockNote._t);
+    if (msg) flockNote._t = setTimeout(function () { el.classList.add("hidden"); }, 6000);
+  }
+
+  // --- the next-step button --------------------------------------------------
+  function flockShipSync(inst, next) {
+    var b = flockEls.ship;
+    if (!b) return;
+    var step = !inst || isPeerRow(inst) ? null : FL.shipStep(inst, next);
+    b.classList.toggle("hidden", !step);
+    if (!step) { b.removeAttribute("data-act"); return; }
+    b.textContent = step.label;
+    b.setAttribute("data-act", step.act);
+    b.disabled = gitBusy;
+  }
+  function flockShipRun(act, title) {
+    if (gitBusy || !title) return;
+    switch (act) {
+      case "commit": openCommitSheet(); break;
+      case "push": doPush(false, title); break;
+      case "pr": doMakePr(title); break;
+      case "merge": doMerge(false, title); break;
+    }
+  }
+  function flockGitRows(title, inst) {
+    var next = nextAct(inst);
+    var rows = [
+      ["commit", "Commit…", "write a message and commit the changes"],
+      ["push", "Push", "send the branch to its remote"],
+      ["pr", "Open PR", "open a pull request for the branch"],
+      ["merge", "Merge", "merge its pull request"],
+    ];
+    return rows.map(function (r) {
+      var row = actRow(r[1], r[0] === next ? "the next step · " + r[2] : r[2], function () {
+        closeActSheet();
+        if (title !== current) select(title);
+        flockShipRun(r[0], title);
+      }, r[0] === next ? "act-next" : "");
+      return row;
+    });
+  }
+  // Chat's text size (the reader's A− / A+), on ⋯ so the chat has no
+  // buttons floating over its words.
+  function flockSizeRow() {
+    var row = document.createElement("div");
+    row.className = "new-row act-row fl-size-row";
+    var l = document.createElement("span");
+    l.className = "act-label";
+    l.textContent = "Chat text";
+    row.appendChild(l);
+    var val = document.createElement("span");
+    val.className = "act-hint";
+    val.textContent = reader.size + " px";
+    row.appendChild(val);
+    [["A−", -1, "Smaller chat text"], ["A+", 1, "Larger chat text"]].forEach(function (d) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "fl-size-btn";
+      b.textContent = d[0];
+      b.setAttribute("aria-label", d[2]);
+      b.addEventListener("click", function () { readerStep(d[1]); val.textContent = reader.size + " px"; });
+      row.appendChild(b);
+    });
+    return row;
+  }
+  function flockLayoutRow() {
+    var toClassic = flock.on;
+    return actRow(toClassic ? "Classic layout" : "Flock layout",
+      toClassic ? "one session on screen, the others behind its name (the old phone page)"
+                : "a Home of every session first, then one session's screen",
+      function () {
+        try { localStorage.setItem(FLOCK_LAYOUT_STORE, toClassic ? "classic" : "flock"); } catch (e) {}
+        var u = new URL(location.href);
+        u.searchParams.delete("layout");
+        location.replace(u.toString());
+      });
+  }
+
+  // --- Home ----------------------------------------------------------------
+  var FLOCK_GROUP_HEAD = { needs: "Needs you", working: "Working", quiet: "Quiet" };
+  // The pill on a Needs-you card says what pressing it does. An ask opens its
+  // question; a route's stop, a halt, a plan or a broken agent opens that
+  // session's ⋯, where Done / Retry / Skip / Restart already are; work
+  // that is ready opens the session, whose header holds the next git step.
+  var FLOCK_NEEDS_WORDS = {
+    asking: "Answer", approval: "Approve", wait_for_me: "Done?", halted: "Retry?",
+    plan: "Review", broken: "Fix", checks: "Fix", behaviors: "Review", ready: "Ship",
+  };
+  function flockAgo(sec) {
+    if (!(sec > 0)) return "";
+    var d = Date.now() / 1000 - sec;
+    if (d < 60) return "now";
+    if (d < 3600) return Math.floor(d / 60) + "m";
+    if (d < 86400) return Math.floor(d / 3600) + "h";
+    return Math.floor(d / 86400) + "d";
+  }
+  function flockRows() {
+    var ranked = instances.slice().sort(function (a, b) { return attnRank(a) - attnRank(b); });
+    var own = ranked.filter(function (i) { return !isPeerRow(i); });
+    var peers = ranked.filter(function (i) { return isPeerRow(i); });
+    return own.concat(peers).map(function (inst) {
+      var ss = sessionState(inst);
+      return { title: inst.title, needs: needsYouKind(inst), state: ss.state, inst: inst, ss: ss };
+    });
+  }
+  function flockLine(r) {
+    var inst = r.inst;
+    if (r.needs === "asking" && inst.asking && inst.asking.text) return String(inst.asking.text);
+    if (r.needs && r.ss.hint && r.needs !== "ready") {
+      // The state word already says the first half of most hints.
+      var h = String(r.ss.hint), lab = String(r.ss.label || "");
+      if (lab && h.indexOf(lab) === 0) h = h.slice(lab.length).replace(/^[\s—:-]+/, "");
+      return h || inst.task_headline || "";
+    }
+    return inst.task_headline || inst.task || r.ss.hint || "";
+  }
+  // Cut in words, not by the box: a card stays the same height whatever the
+  // agent wrote, and the whole text is one tap away.
+  function flockClip(text, max) {
+    text = String(text || "").replace(/\s+/g, " ").trim();
+    if (text.length <= max) return text;
+    var cut = text.slice(0, max - 1);
+    var sp = cut.lastIndexOf(" ");
+    return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,.;:—-]+$/, "") + "…";
+  }
+  function flockMeta(inst) {
+    var bits = [];
+    var fl = inst.flight;
+    if (fl && fl.id && fl.state !== "done") {
+      var stepName = fl.step && fl.step.title ? String(fl.step.title) : "";
+      bits.push("↻ " + (fl.plan_name || "Route") + (fl.total ? " · " + Math.min(fl.cursor + 1, fl.total) + "/" + fl.total : "") +
+                (stepName ? " " + stepName : ""));
+    }
+    var ds = inst.diff_stat || {};
+    var un = ds.uncommitted || {};
+    var add = Number(un.additions) || 0, del = Number(un.deletions) || 0;
+    if (add || del) bits.push("+" + add + " −" + del + " uncommitted");
+    else if ((Number(ds.additions) || 0) || (Number(ds.deletions) || 0)) bits.push("+" + (Number(ds.additions) || 0) + " −" + (Number(ds.deletions) || 0));
+    var where = inst.device ? peerWho(inst) : (inst.repo || inst.folder_label || "");
+    if (where) bits.push(where);
+    return bits.join("  ·  ");
+  }
+  function flockCard(r) {
+    var inst = r.inst, ss = r.ss;
+    var card = document.createElement("div");
+    card.className = "fl-card tone-" + ss.tone + (r.needs ? " fl-needs" : "") + (isPeerRow(inst) ? " fl-peer" : "");
+    card.setAttribute("data-title", inst.title);
+    var main = document.createElement("button");
+    main.type = "button";
+    main.className = "fl-main";
+    main.setAttribute("aria-label", rowName(inst) + ", " + ss.label);
+    card.appendChild(main);
+    var dot = document.createElement("span");
+    dot.className = "dot tone-" + ss.tone + " st-" + ss.state;
+    dot.setAttribute("aria-hidden", "true");
+    main.appendChild(dot);
+    var body = document.createElement("span");
+    body.className = "fl-body";
+    var top = document.createElement("span");
+    top.className = "fl-top";
+    var name = document.createElement("span");
+    name.className = "fl-name";
+    name.textContent = rowName(inst);
+    top.appendChild(name);
+    var when = document.createElement("span");
+    when.className = "fl-when";
+    when.textContent = flockAgo(Number(inst.activity_since) || 0);
+    top.appendChild(when);
+    body.appendChild(top);
+    var state = document.createElement("span");
+    state.className = "fl-state";
+    state.textContent = ss.label;
+    body.appendChild(state);
+    var line = flockClip(flockLine(r), r.needs ? 120 : 90);
+    if (line) {
+      var l = document.createElement("span");
+      l.className = "fl-line" + (r.needs === "asking" ? " fl-ask" : "");
+      l.textContent = line;
+      body.appendChild(l);
+    }
+    var meta = flockMeta(inst);
+    if (meta) {
+      var m = document.createElement("span");
+      m.className = "fl-meta";
+      m.textContent = meta;
+      body.appendChild(m);
+    }
+    main.appendChild(body);
+    if (r.needs) {
+      var go = document.createElement("button");
+      go.type = "button";
+      go.className = "fl-go";
+      go.textContent = FLOCK_NEEDS_WORDS[r.needs] || "Open";
+      go.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
+      card.appendChild(go);
+    }
+    flockPress(main, inst.title, r.needs);
+    return card;
+  }
+  // A Needs-you card's pill: answer it from Home where the page already can.
+  function flockNeeds(title, needs) {
+    if (needs === "asking" && askOpenFor(title, "row")) return;
+    if (needs === "ready" || needs === "asking") { select(title); return; }
+    openActSheet(title);
+  }
+  // Tap: an ask opens its sheet over Home (answer without the terminal);
+  // anything else opens the session. Long press: its ⋯.
+  function flockPress(card, title, needs) {
+    var timer = null, pressed = false, x0 = 0, y0 = 0;
+    function cancel() { if (timer) { clearTimeout(timer); timer = null; } }
+    card.addEventListener("pointerdown", function (ev) {
+      pressed = false; x0 = ev.clientX; y0 = ev.clientY; cancel();
+      timer = setTimeout(function () { timer = null; pressed = true; openActSheet(title); }, LONG_PRESS_MS);
+    });
+    card.addEventListener("pointermove", function (ev) {
+      if (Math.abs(ev.clientX - x0) > 10 || Math.abs(ev.clientY - y0) > 10) cancel();
+    });
+    card.addEventListener("pointerup", cancel);
+    card.addEventListener("pointercancel", cancel);
+    card.addEventListener("contextmenu", function (ev) {
+      ev.preventDefault(); cancel();
+      if (!pressed) { pressed = true; openActSheet(title); }
+    });
+    card.addEventListener("click", function () {
+      if (pressed) { pressed = false; return; }
+      if (needs === "asking" && askOpenFor(title, "row")) return;
+      select(title);
+    });
+  }
+
+  function flockHome(force) {
+    if (!flock.on || !flockEls.list) return;
+    var names = {};
+    instances.forEach(function (i) { names[i.title] = rowName(i); });
+    flockEls.lastNames = names;
+    if (flock.state.screen !== "home" && !force) { flockBadge(); return; }
+    var rows = flockRows();
+    var h = FL.home(rows);
+    var sig = rows.map(function (r) {
+      return [r.title, r.needs, r.ss.label, flockLine(r), flockMeta(r.inst), rowName(r.inst),
+              flockAgo(Number(r.inst.activity_since) || 0)].join("\u0001");
+    }).join("\u0002") + "|" + listLoaded;
+    flockBadge(h);
+    if (sig === flockEls.sig && !force) return;
+    flockEls.sig = sig;
+    var list = flockEls.list;
+    list.textContent = "";
+    flockEls.sub.textContent = !listLoaded ? "Loading sessions…"
+      : !h.total ? "No sessions yet"
+      : [h.count ? h.count + " need" + (h.count === 1 ? "s" : "") + " you" : "",
+         h.working.length ? h.working.length + " working" : "",
+         h.quiet.length ? h.quiet.length + " quiet" : ""].filter(Boolean).join(" · ");
+    if (listLoaded && !h.total) {
+      var empty = document.createElement("div");
+      empty.className = "fl-empty";
+      var p = document.createElement("p");
+      p.textContent = "Nothing running. Type what you want done in the box below and a session starts on it.";
+      empty.appendChild(p);
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "fl-empty-go";
+      b.textContent = "Start a session";
+      b.addEventListener("click", openNewSheet);
+      empty.appendChild(b);
+      list.appendChild(empty);
+      return;
+    }
+    FL.GROUPS.forEach(function (g) {
+      if (!h[g].length) return;
+      var sec = document.createElement("section");
+      sec.className = "fl-group fl-g-" + g;
+      var head = document.createElement("h2");
+      head.className = "fl-head";
+      head.textContent = FLOCK_GROUP_HEAD[g];
+      var c = document.createElement("span");
+      c.className = "fl-count";
+      c.textContent = String(h[g].length);
+      head.appendChild(c);
+      sec.appendChild(head);
+      h[g].forEach(function (r) { sec.appendChild(flockCard(r)); });
+      list.appendChild(sec);
+    });
+  }
+  // The back button's badge: how many OTHER sessions need you.
+  function flockBadge(h) {
+    var b = flockEls.badge;
+    if (!b) return;
+    h = h || FL.home(flockRows());
+    var n = h.needs.filter(function (r) { return r.title !== current; }).length;
+    b.textContent = n ? String(n) : "";
+    b.classList.toggle("hidden", !n);
+  }
+
+  // Home's ⋯: the page-wide things that used to hide in the Sessions sheet.
+  function flockMenu() {
+    var sheet = flockEls.menu;
+    var listEl = flockEls.menuList;
+    listEl.textContent = "";
+    function row(label, hint, run) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "new-row act-row";
+      var l = document.createElement("span"); l.className = "act-label"; l.textContent = label; b.appendChild(l);
+      if (hint) { var hh = document.createElement("span"); hh.className = "act-hint"; hh.textContent = hint; b.appendChild(hh); }
+      b.addEventListener("click", function () { closeSheet(sheet); run(); });
+      listEl.appendChild(b);
+    }
+    row("New session", "say what you want done; it picks the folder", openNewSheet);
+    row("Shared files", "files and pictures every session can use", openHubSheet);
+    row("Recently closed", "reopen a session you closed", openRecentSheet);
+    row("Voice", "talk to your sessions, and its settings", voiceSheetOpen);
+    row("Open a session's terminal first", flockPref() === "agent" ? "on: sessions open on Live" : "off: sessions open on Chat", function () {
+      try { localStorage.setItem(FLOCK_VIEW_STORE, flockPref() === "agent" ? "chat" : "agent"); } catch (e) {}
+    });
+    var lay = flockLayoutRow();
+    lay.addEventListener("click", function () { closeSheet(sheet); });
+    listEl.appendChild(lay);
+    // Page notifications live with the page-wide things now.
+    var notify = document.getElementById("ask-notify-row");
+    if (notify) listEl.appendChild(notify);
+    askNotifyRender();
+    openSheet(sheet);
+  }
+
+  // Swipe in from the left edge of a session's screen: back Home.
+  function flockEdgeSwipe() {
+    var x0 = -1, y0 = 0;
+    document.addEventListener("touchstart", function (ev) {
+      if (!flock.on || flock.state.screen !== "session" || ev.touches.length !== 1) { x0 = -1; return; }
+      var t = ev.touches[0];
+      x0 = t.clientX <= 24 ? t.clientX : -1; y0 = t.clientY;
+    }, { passive: true, capture: true });
+    document.addEventListener("touchend", function (ev) {
+      if (x0 < 0) return;
+      var t = ev.changedTouches[0];
+      var dx = t.clientX - x0, dy = Math.abs(t.clientY - y0);
+      x0 = -1;
+      if (dx > 72 && dy < 48) flockBack();
+    }, { passive: true, capture: true });
+  }
+
+  function flockInit() {
+    flock.on = !!FL && flockWanted();
+    appEl.classList.toggle("flock", flock.on);
+    if (!flock.on) return;
+    flockEls.home = document.getElementById("home");
+    flockEls.list = document.getElementById("home-list");
+    flockEls.sub = document.getElementById("home-sub");
+    flockEls.note = document.getElementById("home-note");
+    flockEls.ship = document.getElementById("ship-btn");
+    flockEls.badge = document.getElementById("back-badge");
+    flockEls.menu = document.getElementById("home-sheet");
+    flockEls.menuList = document.getElementById("home-sheet-list");
+    composeEl.setAttribute("data-ph", composeEl.placeholder);
+    var liveTab = document.querySelector('.tab[data-tab="agent"]');
+    var shellTab = document.querySelector('.tab[data-tab="shell"]');
+    if (liveTab) liveTab.textContent = "Live";
+    if (shellTab) shellTab.textContent = "Shell";
+    document.getElementById("back-btn").addEventListener("click", flockBack);
+    document.getElementById("home-new").addEventListener("click", openNewSheet);
+    document.getElementById("home-menu").addEventListener("click", flockMenu);
+    document.getElementById("home-sheet-done").addEventListener("click", function () { closeSheet(flockEls.menu); });
+    flockEls.menu.addEventListener("click", function (ev) { if (ev.target === flockEls.menu) closeSheet(flockEls.menu); });
+    flockEls.ship.addEventListener("click", function () { flockShipRun(flockEls.ship.getAttribute("data-act"), current); });
+    flockEdgeSwipe();
+    flockPaint();
+  }
+  flockInit();
+
   // Visibility-aware cadence: 4s while visible, ~30s while the tab is hidden
   // (a backgrounded phone browser doesn't need a fresh session list) — 10s
   // while page notifications are on, or an ask would wait half a minute.

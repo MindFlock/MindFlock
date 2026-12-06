@@ -1,0 +1,138 @@
+/* MindFlock phone page — the Flock layout's pure rules (mobile.js FLOCK).
+ *
+ * Three things the phone decides that must never be wrong, kept here as plain
+ * functions of their inputs so node can run them (tests/unit/data/flock and
+ * verify/check_flock_nav.mjs) on exactly the code the page runs:
+ *
+ *   group(row)        which Home group a session sits in: needs / working / quiet
+ *   home(rows)        the whole Home list: three groups, ordered, counted
+ *   shipStep(inst, a) the one "next step" button: Commit N files / Push / Open PR / Merge
+ *   nav(state, act)   the screen: Home or one session, which tab, and where
+ *                     the socket and anything you type are allowed to go
+ *
+ * No DOM, no fetch, no globals read. window.MindFlockFlock in the page,
+ * module.exports under node. */
+var MindFlockFlock = (function () {
+  "use strict";
+
+  var GROUPS = ["needs", "working", "quiet"];
+  var VIEWS = ["chat", "agent", "shell", "diff"];
+  // States that mean "busy on its own": the rail's working, starting, the
+  // verify run and a usage limit it waits out by itself.
+  var BUSY = { working: true, starting: true, verifying: true, limit: true };
+
+  // row: { title, needs: "" | kind, state: rail state word }
+  function group(row) {
+    if (row && row.needs) return "needs";
+    if (row && BUSY[row.state]) return "working";
+    return "quiet";
+  }
+
+  // rows in attention order (mobile.js attnRank) → { needs: [], working: [],
+  // quiet: [], count: needs.length, total }. A row's place inside its group is
+  // the order it came in, so the rail's ranking survives.
+  function home(rows) {
+    var out = { needs: [], working: [], quiet: [], count: 0, total: 0 };
+    var seen = {};
+    (rows || []).forEach(function (r) {
+      if (!r || !r.title || seen[r.title]) return;
+      seen[r.title] = true;
+      out[group(r)].push(r);
+      out.total += 1;
+    });
+    out.count = out.needs.length;
+    return out;
+  }
+
+  function n(v) { var x = Number(v); return isFinite(x) && x > 0 ? Math.floor(x) : 0; }
+  function plural(k, one, many) { return k + " " + (k === 1 ? one : many); }
+
+  // inst: an /api/instances row; act: mobile.js nextAct(inst) ("commit" |
+  // "push" | "pr" | "merge" | null). → { act, label } or null when there is
+  // nothing to ship. Commit is offered only with something to commit: a stage
+  // of "agent" with a clean tree has nothing to put in a commit.
+  function shipStep(inst, act) {
+    if (!inst || !act) return null;
+    if (act === "commit") {
+      var un = (inst.diff_stat && inst.diff_stat.uncommitted) || {};
+      var files = n(un.files);
+      var forced = inst.stage === "interrupt" || !!inst.stage_reset;
+      if (!files && !forced) return null;
+      return { act: "commit", label: files ? "Commit " + plural(files, "file", "files") : "Commit" };
+    }
+    if (act === "push") return { act: "push", label: "Push" };
+    if (act === "pr") return { act: "pr", label: "Open PR" };
+    if (act === "merge") return { act: "merge", label: "Merge" };
+    return null;
+  }
+
+  // ---- the screen -------------------------------------------------------
+  // state: { screen: "home" | "session", current: title | null,
+  //          view: "chat" | "agent" | "shell" | "diff", note: "" }
+  // list:  [{ title, peer: bool, ready: bool }] — ready = has a terminal to
+  //        attach to (not loading, not paused, workspace there)
+  function start() { return { screen: "home", current: null, view: "chat", note: "" }; }
+
+  function find(list, title) {
+    for (var i = 0; i < (list || []).length; i++) if (list[i] && list[i].title === title) return list[i];
+    return null;
+  }
+  function firstView(row, pref) {
+    if (row && row.peer) return "agent";        // a peer's row has its agent and nothing else
+    return pref === "agent" ? "agent" : "chat";
+  }
+
+  // act: { type: "open", title, pref } | { type: "back" } | { type: "tab", view }
+  //    | { type: "poll" } | { type: "closed", title }
+  // Every refusal returns the SAME state object, so a caller can tell.
+  function nav(state, act, list) {
+    var s = state || start();
+    var a = act || {};
+    if (a.type === "open") {
+      var row = find(list, a.title);
+      if (!row) return s;
+      return { screen: "session", current: row.title, view: firstView(row, a.pref), note: "" };
+    }
+    if (a.type === "back") {
+      if (s.screen === "home" && !s.note) return s;
+      return { screen: "home", current: null, view: s.view, note: "" };
+    }
+    if (a.type === "tab") {
+      if (s.screen !== "session" || VIEWS.indexOf(a.view) < 0 || a.view === s.view) return s;
+      var cur = find(list, s.current);
+      if (cur && cur.peer && a.view !== "agent" && a.view !== "chat") return s;
+      return { screen: s.screen, current: s.current, view: a.view, note: s.note };
+    }
+    if (a.type === "poll" || a.type === "closed") {
+      if (s.screen !== "session") return s;
+      var gone = a.type === "closed" ? a.title === s.current : !find(list, s.current);
+      if (!gone) return s;
+      return { screen: "home", current: null, view: s.view, note: "gone" };
+    }
+    return s;
+  }
+
+  // Where the socket may point: the session on screen, and only when it has a
+  // terminal to attach to. Home holds none.
+  function socketFor(state, list) {
+    if (!state || state.screen !== "session" || !state.current) return null;
+    var row = find(list, state.current);
+    return row && row.ready ? row.title : null;
+  }
+
+  // Where text typed in the box goes: on Home it starts a new session
+  // ("new"); on a session screen it goes to that session and nowhere else.
+  function composeTo(state) {
+    if (!state || state.screen !== "session" || !state.current) return { kind: "new", title: null };
+    return { kind: "send", title: state.current };
+  }
+
+  return {
+    GROUPS: GROUPS, VIEWS: VIEWS,
+    group: group, home: home, shipStep: shipStep,
+    start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
+  };
+})();
+
+if (typeof window !== "undefined") window.MindFlockFlock = MindFlockFlock;
+if (typeof module !== "undefined" && module.exports) module.exports = MindFlockFlock;

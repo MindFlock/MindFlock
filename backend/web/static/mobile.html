@@ -22,7 +22,27 @@
 </head>
 <body>
   <div id="app">
+    <!-- Home (mobile.js FLOCK, mobile-flock.js): every session in three
+         groups — Needs you, Working, Quiet — and the box at the bottom starts
+         a new one. No terminal is attached here. ?layout=classic hides it and
+         the page opens on one session as before. -->
+    <section id="home" aria-label="Your sessions">
+      <header id="home-bar">
+        <span class="home-bird" aria-hidden="true"></span>
+        <div class="home-head">
+          <h1 id="home-title">MindFlock</h1>
+          <div id="home-sub" aria-live="polite">Loading sessions…</div>
+        </div>
+        <button type="button" id="home-new" aria-label="New session"><span aria-hidden="true">+</span></button>
+        <button type="button" id="home-menu" aria-label="More">⋯</button>
+      </header>
+      <div id="home-note" class="hidden" role="status"></div>
+      <div id="home-list"></div>
+    </section>
+
     <header id="bar">
+      <!-- Flock: back to Home, with how many OTHER sessions need you. -->
+      <button type="button" id="back-btn" aria-label="All sessions"><span class="back-chev" aria-hidden="true">‹</span><span id="back-badge" class="hidden"></span></button>
       <span id="dot" class="dot tone-muted" title="session state"></span>
       <!-- The session picker is a BUTTON that opens the Sessions sheet, not a
            native <select>: an <option> can carry neither the rail's coloured
@@ -34,6 +54,10 @@
       </button>
       <!-- The current session's actions: the same sheet a row's ⋯ (or a long
            press on the row) opens in the Sessions sheet. -->
+      <!-- Flock: the ONE next git step for this session (Commit 3 files →
+           Push → Open PR → Merge); hidden when there is nothing to ship.
+           Every step is also under ⋯. -->
+      <button type="button" id="ship-btn" class="hidden"></button>
       <button type="button" id="more-btn" aria-label="Session actions">⋯</button>
       <!-- Start work from the phone. Everything else on this bar is about the
            session you are looking at; this is the one control that has to exist
@@ -41,7 +65,10 @@
            not in the git action bar (that row acts on the selected session and
            disables itself when there isn't one). -->
       <button type="button" id="new-btn" aria-label="New session">+</button>
-      <div id="tabs">
+      <div id="tabs" role="tablist">
+        <!-- Flock only: the agent's conversation, rendered (the reader). -->
+        <button type="button" class="tab" data-tab="chat">Chat</button>
+        <!-- Flock names them Live and Shell (mobile.js flockInit). -->
         <button type="button" class="tab active" data-tab="agent">Agent</button>
         <button type="button" class="tab" data-tab="shell">Terminal</button>
         <!-- Read the work before you approve it: the same diff the desktop
@@ -227,6 +254,18 @@
           <button type="button" id="sessions-recent">Recently closed</button>
           <button type="button" id="sessions-new">New session</button>
           <button type="button" id="sessions-done">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Home's ⋯ (Flock): New session, Shared files, Recently closed, Voice,
+         which tab a session opens on, the layout, page notifications. -->
+    <div id="home-sheet" class="sheet hidden" role="dialog" aria-label="More" aria-modal="true">
+      <div class="sheet-box">
+        <div class="sheet-title">MindFlock</div>
+        <div id="home-sheet-list" class="sheet-list"></div>
+        <div class="sheet-actions">
+          <button type="button" id="home-sheet-done">Done</button>
         </div>
       </div>
     </div>
@@ -583,6 +622,9 @@
   <!-- The phone's own voice reads text shaped by this (GET /api/voice pronounce
        + the shared tables); a caption shows the text as written. -->
   <script src="/spoken-text.js"></script>
+  <!-- The Flock layout's rules (Home groups, the next git step, which screen
+       is on and where typing goes) — pure, checked by node in verify/. -->
+  <script src="/mobile-flock.js"></script>
   <script src="/mobile.js"></script>
 </body>
 </html>

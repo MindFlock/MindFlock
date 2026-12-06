@@ -1847,3 +1847,401 @@ min-height: var(--ctl-h-lg); }
 /* Another of your devices' item (core/hub_remote.py): read-only here; its
    code brings it to this computer when the message is sent. */
 .hub-row.is-remote { border-style: dashed; }
+
+
+/* =========================================================================
+   FLOCK layout (mobile.js FLOCK, mobile-flock.js). #app.flock, with
+   data-screen="home" | "session" and data-view="chat" | "agent" | "shell" |
+   "diff". Without .flock (?layout=classic) none of this applies and the page
+   is the classic one, element for element.
+
+   The look: a phone app, not a terminal page. System sans for every word a
+   person reads (monospace stays in the terminal, code and commands); one
+   column of cards with the rail's tone as a 4px edge; 44px targets; the
+   accent only on the thing to press next.
+   ========================================================================= */
+#home, #back-btn, #ship-btn, .tab[data-tab="chat"] { display: none; }
+
+#app.flock {
+  --fl-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --fl-r: 14px;
+  height: 100dvh;
+  font-family: var(--fl-sans);
+}
+#app.flock button, #app.flock textarea, #app.flock input, #app.flock select { font-family: var(--fl-sans); }
+#app.flock .sheet, #app.flock .sheet-box { font-family: var(--fl-sans); }
+#app.flock .sheet-title { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+
+/* --- which parts each screen shows ------------------------------------- */
+#app.flock[data-screen="home"] > #home { display: flex; }
+#app.flock[data-screen="home"] > #bar,
+#app.flock[data-screen="home"] > #actions,
+#app.flock[data-screen="home"] > #term-wrap,
+#app.flock[data-screen="home"] > #reader,
+#app.flock[data-screen="home"] > #diff-wrap,
+#app.flock[data-screen="home"] > #keys { display: none; }
+#app.flock[data-screen="home"] > #composer { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+#app.flock[data-screen="home"].kb > #composer { padding-bottom: 8px; }
+/* The git bar is the one next-step button now; the + is Home's. */
+#app.flock > #actions,
+#app.flock #new-btn,
+#app.flock #read-btn,
+#app.flock #empty { display: none !important; }
+/* Soft keys belong to a terminal: Live and Shell only. */
+#app.flock[data-view="chat"] > #keys,
+#app.flock[data-view="diff"] > #keys { display: none; }
+#app.flock[data-view="chat"] > #composer { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+
+/* --- Home ----------------------------------------------------------------- */
+#home {
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--bg);
+}
+#home-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+}
+.home-bird {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  background: var(--accent);
+  -webkit-mask: url(/logo.png) center / contain no-repeat;
+  mask: url(/logo.png) center / contain no-repeat;
+}
+.home-head { flex: 1 1 auto; min-width: 0; }
+#home-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+#home-sub {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#home-new, #home-menu {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 22px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+#home-new { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 26px; font-weight: 400; }
+#home-new:active, #home-menu:active { transform: scale(0.94); }
+#home-note {
+  margin: 0 16px 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 14px;
+}
+#home-note.hidden { display: none; }
+#home-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 max(12px, env(safe-area-inset-right)) 16px max(12px, env(safe-area-inset-left));
+}
+.fl-group { margin: 6px 0 14px; }
+.fl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 4px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.fl-g-needs .fl-head { color: var(--tone-attention); }
+.fl-count {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: 0;
+  display: inline-grid;
+  place-items: center;
+}
+.fl-g-needs .fl-count { background: var(--tone-attention); border-color: var(--tone-attention); color: #1b1600; }
+
+.fl-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0 12px 0 0;
+  border-radius: var(--fl-r);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  overflow: hidden;
+  transition: transform 120ms ease, background 120ms ease;
+}
+.fl-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 4px 14px 18px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  touch-action: manipulation;
+}
+.fl-card:not(:has(.fl-go)) { padding-right: 0; }
+.fl-card:not(:has(.fl-go)) .fl-main { padding-right: 14px; }
+/* The rail's tone, as an edge: the colour you scan for. */
+.fl-card::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 4px;
+  background: var(--tone, var(--tone-neutral));
+  opacity: 0.9;
+}
+.fl-card:has(.fl-main:active) { transform: scale(0.985); background: var(--panel-2, var(--panel)); }
+.fl-main > .dot { margin-top: 7px; }
+.fl-needs {
+  border-color: color-mix(in srgb, var(--tone, var(--tone-attention)) 45%, var(--border));
+  background: color-mix(in srgb, var(--tone, var(--tone-attention)) 7%, var(--panel));
+}
+.fl-g-quiet .fl-main { padding-top: 11px; padding-bottom: 11px; }
+.fl-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fl-top { display: flex; align-items: baseline; gap: 8px; }
+.fl-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fl-when { flex: 0 0 auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fl-state { font-size: 13px; font-weight: 600; color: var(--tone, var(--muted)); }
+.fl-line {
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--text);
+  opacity: 0.92;
+  overflow-wrap: anywhere;
+}
+.fl-g-quiet .fl-line { color: var(--muted); opacity: 1; font-size: 14px; }
+.fl-line.fl-ask { font-weight: 500; opacity: 1; }
+.fl-meta {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.fl-go {
+  flex: 0 0 auto;
+  align-self: center;
+  border: 0;
+  touch-action: manipulation;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 18px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 650;
+  display: inline-grid;
+  place-items: center;
+  white-space: nowrap;
+}
+.fl-empty { padding: 48px 20px; text-align: center; color: var(--muted); font-size: 16px; line-height: 1.5; }
+.fl-empty-go {
+  margin-top: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 24px;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+/* --- the session screen's header --------------------------------------- */
+#app.flock #bar {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  column-gap: 6px;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(4px, env(safe-area-inset-left));
+}
+#app.flock #back-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 6px 0 2px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent);
+  touch-action: manipulation;
+}
+#app.flock #back-btn:active { background: var(--border); }
+.back-chev { font-size: 34px; line-height: 1; font-weight: 300; margin-top: -4px; }
+#back-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--tone-attention);
+  color: #1b1600;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+#back-badge.hidden { display: none; }
+#app.flock #dot { display: none; }
+#app.flock #picker {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  background: transparent;
+  border: 0;
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+}
+#app.flock #picker-title { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; max-width: 100%; }
+#app.flock #state-chip {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tone, var(--muted));
+  height: auto;
+  line-height: 1.2;
+}
+#app.flock #ship-btn {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  height: 36px;
+  max-width: 46%;
+  padding: 0 14px;
+  border-radius: 18px;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  touch-action: manipulation;
+}
+#app.flock #ship-btn.hidden { display: none; }
+#app.flock #ship-btn[disabled] { opacity: 0.5; }
+#app.flock #more-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid var(--border);
+  font-size: 20px;
+}
+/* The tabs: their own full-width row, a segmented control. */
+#app.flock #tabs {
+  flex: 1 0 100%;
+  order: 9;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 3px;
+  margin: 0 4px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+#app.flock .tab[data-tab="chat"] { display: block; }
+#app.flock .tab {
+  height: 34px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  touch-action: manipulation;
+}
+#app.flock .tab.active { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+#app.flock .tab.hidden { display: none; }
+#app.flock #tabs:has(.tab.hidden) { grid-template-columns: repeat(2, 1fr); }
+
+/* --- Chat: the reader, under the header, above the box ------------------- */
+#app.flock.reading > #bar { display: flex; }
+#app.flock.reading > #approve-cards:not(.hidden) { display: flex; }
+#app.flock #reader-bar { display: none; }
+.fl-size-row { display: flex; align-items: center; gap: 8px; }
+.fl-size-row .act-label { flex: 1 1 auto; }
+.fl-size-btn {
+  min-width: 48px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+}
+#app.flock #reader-body { padding-top: 14px; }
+#app.flock .rd-turn { margin-bottom: 14px; }
+#app.flock .rd-user .rd-text { border-radius: 16px 16px 4px 16px; }
+
+/* --- the box ------------------------------------------------------------- */
+#app.flock #compose { font-size: 16px; border-radius: 20px; padding-left: 14px; padding-right: 14px; }
+#app.flock #send { border-radius: 20px; font-weight: 650; }
+#app.flock .sheet-box { border-radius: 18px 18px 0 0; }
+#app.flock .new-row { min-height: 48px; border-radius: 12px; }
+#app.flock .act-next .act-label { color: var(--accent); }
+#app.flock .act-next { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+#app.flock .new-row.act-row { height: auto; min-height: 48px; padding-top: 8px; padding-bottom: 8px; }
