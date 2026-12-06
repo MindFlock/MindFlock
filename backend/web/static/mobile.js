@@ -661,7 +661,7 @@
     var ss = sessionState(inst);
     dotEl.className = "dot tone-" + ss.tone + " st-" + ss.state;
     dotEl.title = ss.hint || ss.label;
-    stateChipEl.textContent = ss.label;
+    stateChipEl.textContent = flock.on ? flockLabelOf(inst, ss) : ss.label;
     stateChipEl.className = "state-chip tone-" + ss.tone;
     stateChipEl.title = ss.hint || "";
   }
@@ -4025,7 +4025,11 @@
     return b;
   }
 
-  function openActSheet(title) {
+  // Flock: a Home pill opens the sheet FOCUSED on what the session needs —
+  // the route stop's Done / Skip, a Restart — with "All actions" one row down.
+  var actFocus = false;
+  function openActSheet(title, focus) {
+    actFocus = focus === true;
     actFor = title || "";
     actBusy = false;
     actSpeedOpen = false;
@@ -4051,7 +4055,7 @@
       var ss = sessionState(inst);
       var chip = document.createElement("span");
       chip.className = "state-chip tone-" + ss.tone;
-      chip.textContent = ss.label;
+      chip.textContent = typeof flock !== "undefined" && flock.on ? flockLabelOf(inst, ss) : ss.label;
       actStateEl.appendChild(chip);
       var peer = isPeerRow(inst);
       var vm = peer ? null : verifyModel(inst);
@@ -4080,6 +4084,13 @@
       if (vm && (inst.status === "paused" || inst.workspace_missing)) vm = null;
       if (rm) actListEl.appendChild(waitBlock(title, rm, "act-route"));
       if (vm && vm.waits) actListEl.appendChild(waitBlock(title, vm, "act-verify"));
+      if (actFocus && typeof flock !== "undefined" && flock.on && !isPeerRow(inst)) {
+        if (ss.restartable)
+          actListEl.appendChild(actRow("Restart", "relaunches the agent, resuming the conversation",
+            function () { sessionCall(title, "revive", "Restarting " + nameOf(title) + "…", "Restart failed"); }, "act-next"));
+        flockFocusRows(title).forEach(function (r) { actListEl.appendChild(r); });
+        return;
+      }
       if (isPeerRow(inst)) {
         // Theirs: say whose it is; Restart, Close, Delete… are the sharer's.
         actListEl.appendChild(folderNote(peerWho(inst) + "'s session · " + peerModeWords(inst) +
@@ -4110,6 +4121,12 @@
       }
     } else if (title) {
       actListEl.appendChild(folderNote("This session is no longer open."));
+    }
+    if (typeof flock !== "undefined" && flock.on) {
+      var sub = document.createElement("div");
+      sub.className = "act-sub";
+      sub.textContent = "This phone";
+      actListEl.appendChild(sub);
     }
     actListEl.appendChild(actRow("Recently closed", "reopen a session you closed",
       function () { closeActSheet(); openRecentSheet(); }));
@@ -13184,6 +13201,7 @@
     var at = askIndex(list, e.key);
     var n = rowOrder.indexOf(e.title);
     askNumEl.textContent = n >= 0 ? String(n + 1) : "";
+    if (flock.on) askNumEl.classList.toggle("hidden", ask.all.length < 2);
     askNameEl.textContent = nameOf(e.title);
     askNavEl.classList.toggle("hidden", list.length < 2 && !(ask.gone && list.length));
     askStepEl.textContent = (at >= 0 ? at + 1 : "–") + " of " + list.length;
@@ -14511,6 +14529,9 @@
     readerEl.classList.remove("hidden");
     appEl.classList.add("reading");
     composeEl.blur();
+    // The Chat tab of a session with no terminal: its history went with it.
+    reader.dead = reader.embedded && typeof flock !== "undefined" ? flockDeadNote(currentInst()) : "";
+    if (reader.dead) { readerNote(reader.dead); return; }
     readerLoad(true);
     clearInterval(reader.timer);
     reader.timer = setInterval(function () {
@@ -14765,9 +14786,21 @@
   }
 
   // --- the next-step button --------------------------------------------------
+  // The header's one button: what the session needs from you when it needs
+  // something (the card's verb: Answer, Mark done, Retry, Restart…), else the
+  // next git step. The other git steps are always under ⋯.
   function flockShipSync(inst, next) {
     var b = flockEls.ship;
     if (!b) return;
+    flockPlaceholder(inst);
+    var needs = inst && !isPeerRow(inst) ? needsYouKind(inst) : "";
+    if (needs && needs !== "ready") {
+      b.classList.remove("hidden");
+      b.textContent = flockVerb(inst, needs, sessionState(inst));
+      b.setAttribute("data-act", "needs:" + needs);
+      b.disabled = false;
+      return;
+    }
     var step = !inst || isPeerRow(inst) ? null : FL.shipStep(inst, next);
     b.classList.toggle("hidden", !step);
     if (!step) { b.removeAttribute("data-act"); return; }
@@ -14775,7 +14808,27 @@
     b.setAttribute("data-act", step.act);
     b.disabled = gitBusy;
   }
+  // What Chat says for a session with nothing to read, or "" when it has.
+  function flockDeadNote(inst) {
+    if (!inst || isPeerRow(inst)) return "";
+    if (inst.workspace_missing) return "This session's folder is gone. Delete it from ⋯.";
+    if (inst.activity === "offline") return "The agent's terminal is gone. Restart (above) brings it back with its conversation.";
+    return "";
+  }
+  // The box says where it sends: "Message api-auth…", or that it can't yet.
+  // Chat that showed a dead session reads again once it is back.
+  function flockPlaceholder(inst) {
+    if (!flock.on || flock.state.screen !== "session" || !inst) return;
+    var dead = flockDeadNote(inst);
+    var want = dead ? "Restart to send" : window.innerWidth < 360 ? "Message" : "Message " + rowName(inst) + "…";
+    if (composeEl.placeholder !== want) composeEl.placeholder = want;
+    if (reader.open && reader.embedded && reader.dead && !dead && reader.title === inst.title) {
+      readerClose(true);
+      readerOpen(true);
+    }
+  }
   function flockShipRun(act, title) {
+    if (act && act.indexOf("needs:") === 0) { if (title) flockNeeds(title, act.slice(6)); return; }
     if (gitBusy || !title) return;
     switch (act) {
       case "commit": openCommitSheet(); break;
@@ -14845,9 +14898,21 @@
   // session's ⋯, where Done / Retry / Skip / Restart already are; work
   // that is ready opens the session, whose header holds the next git step.
   var FLOCK_NEEDS_WORDS = {
-    asking: "Answer", approval: "Approve", wait_for_me: "Done?", halted: "Retry?",
+    asking: "Answer", approval: "Approve", wait_for_me: "Mark done", halted: "Retry",
     plan: "Review", broken: "Fix", checks: "Fix", behaviors: "Review", ready: "Ship",
   };
+  // The verb for what a session needs, the same on its card and its header.
+  function flockVerb(inst, needs, ss) {
+    if (ss.reason === "flight_paused") return "Carry on";
+    if (needs === "broken" && ss.restartable) return "Restart";
+    return FLOCK_NEEDS_WORDS[needs] || "Open";
+  }
+  // One short state word per state, for the card, the header and the ⋯ sheet.
+  function flockLabelOf(inst, ss) {
+    if (ss.reason === "question") return inst.asking && inst.asking.kind === "dialog" ? "Permission" : "Question";
+    if (ss.reason === "flight_you") return "Your step";
+    return ss.label;
+  }
   function flockAgo(sec) {
     if (!(sec > 0)) return "";
     var d = Date.now() / 1000 - sec;
@@ -14868,20 +14933,30 @@
   // A route stop that waits on you, in Home's words: "Look over the new
   // guide · Docs review, stop 1 of 2". The rail's hint says the same with
   // "press Done", which on Home is the pill.
-  function flockRouteLine(inst) {
+  // "Docs review · stop 1 of 2": where a route is, for a card's meta line.
+  function flockRouteWhere(inst) {
+    var fl = inst.flight || {};
+    return (fl.plan_name || "Route") + (fl.total ? " · stop " + Math.min((Number(fl.cursor) || 0) + 1, fl.total) + " of " + fl.total : "");
+  }
+  // The card's line for a route that waits on you: the stop's own words, or
+  // why it halted, or for a halt point what to do. The route goes in the meta.
+  function flockRouteLine(inst, ss) {
     var fl = inst.flight || {};
     var step = fl.step && fl.step.title ? String(fl.step.title).trim() : "";
-    var where = (fl.plan_name || "Route") + (fl.total ? ", stop " + Math.min((Number(fl.cursor) || 0) + 1, fl.total) + " of " + fl.total : "");
     if (fl.state === "halted") {
       var why = String(fl.reason || "").trim();
-      return (step ? step + (why ? ": " + why : "") : why || "stopped") + " · " + where;
+      // A test run's tally reads as people say it; the raw output is in Chat.
+      var t = /(\d+) failed,? (\d+) passed/.exec(why);
+      if (t) why = t[1] + " of " + (Number(t[1]) + Number(t[2])) + " tests failed";
+      return why ? (step ? step + ": " : "") + why : (step ? step + " stopped" : "It stopped");
     }
-    return (step || "its next stop") + " · " + where;
+    if (ss && ss.reason === "flight_paused") return "Waiting for you to carry on";
+    return step || "Its next stop waits on you";
   }
   function flockLine(r) {
     var inst = r.inst;
     if (r.needs === "asking" && inst.asking && inst.asking.text) return String(inst.asking.text);
-    if ((r.needs === "wait_for_me" || r.needs === "halted") && inst.flight && inst.flight.id) return flockRouteLine(inst);
+    if ((r.needs === "wait_for_me" || r.needs === "halted") && inst.flight && inst.flight.id) return flockRouteLine(inst, r.ss);
     if (r.needs && r.ss.hint && r.needs !== "ready") {
       // The state word already says the first half of most hints.
       var h = String(r.ss.hint), lab = String(r.ss.label || "");
@@ -14902,7 +14977,10 @@
   function flockMeta(inst, needs) {
     var bits = [];
     var fl = inst.flight;
+    var ago = flockAgo(Number(inst.activity_since) || 0);
+    if (ago) bits.push(ago === "now" ? "just now" : ago + " ago");
     var routeSaid = (needs === "wait_for_me" || needs === "halted") && fl && fl.id;
+    if (routeSaid) bits.push(flockRouteWhere(inst));
     if (fl && fl.id && fl.state !== "done" && !routeSaid) {
       var stepName = fl.step && fl.step.title ? String(fl.step.title) : "";
       bits.push("↻ " + (fl.plan_name || "Route") + (fl.total ? " · " + Math.min(fl.cursor + 1, fl.total) + "/" + fl.total : "") +
@@ -14918,12 +14996,7 @@
     return bits.join("  ·  ");
   }
   // The card's state word, short: the line under it carries the detail.
-  function flockLabel(r) {
-    var ss = r.ss;
-    if (ss.reason === "flight_you") return "Your step";
-    if (ss.reason === "flight_paused") return "Paused at its halt point";
-    return ss.label;
-  }
+  function flockLabel(r) { return flockLabelOf(r.inst, r.ss); }
   function flockCard(r, seen) {
     var inst = r.inst, ss = r.ss;
     var isNew = FL.fresh(r, Number(inst.activity_since) || 0, seen && seen[inst.title]);
@@ -14948,10 +15021,6 @@
     name.className = "fl-name";
     name.textContent = rowName(inst);
     top.appendChild(name);
-    var when = document.createElement("span");
-    when.className = "fl-when";
-    when.textContent = flockAgo(Number(inst.activity_since) || 0);
-    top.appendChild(when);
     body.appendChild(top);
     var state = document.createElement("span");
     state.className = "fl-state";
@@ -14982,7 +15051,7 @@
       var go = document.createElement("button");
       go.type = "button";
       go.className = "fl-go";
-      go.textContent = ss.reason === "flight_paused" ? "Carry on?" : FLOCK_NEEDS_WORDS[r.needs] || "Open";
+      go.textContent = flockVerb(inst, r.needs, ss);
       go.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
       card.appendChild(go);
     }
@@ -14993,7 +15062,13 @@
   function flockNeeds(title, needs) {
     if (needs === "asking" && askOpenFor(title, "row")) return;
     if (needs === "ready" || needs === "asking") { select(title); return; }
-    openActSheet(title);
+    openActSheet(title, true);
+  }
+  // The focused sheet's way on: the session itself, or every action.
+  function flockFocusRows(title) {
+    var open = actRow("Open the session", "", function () { closeActSheet(); select(title); });
+    var all = actRow("All actions", "commit, push, close, verify…", function () { actFocus = false; renderActSheet(); });
+    return title === current ? [all] : [open, all];
   }
   // Tap: an ask opens its sheet over Home (answer without the terminal);
   // anything else opens the session. Long press: its ⋯.
@@ -15044,7 +15119,7 @@
       : !h.total ? "No sessions yet"
       : [h.count ? h.count + " need" + (h.count === 1 ? "s" : "") + " you" : "",
          h.working.length ? h.working.length + " working" : "",
-         h.quiet.length ? h.quiet.length + " quiet" : ""].filter(Boolean).join(" · ");
+         h.quiet.length ? h.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 360 && h.count ? 1 : 3).join(" · ");
     if (listLoaded && !h.total) {
       var empty = document.createElement("div");
       empty.className = "fl-empty";
@@ -15150,6 +15225,8 @@
     flockEls.menu = document.getElementById("home-sheet");
     flockEls.menuList = document.getElementById("home-sheet-list");
     composeEl.setAttribute("data-ph", composeEl.placeholder);
+    var actDone = document.getElementById("act-done");
+    if (actDone) actDone.textContent = "Close";
     var liveTab = document.querySelector('.tab[data-tab="agent"]');
     var shellTab = document.querySelector('.tab[data-tab="shell"]');
     if (liveTab) liveTab.textContent = "Live";

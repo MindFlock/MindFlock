@@ -1,0 +1,470 @@
+$ node verify/check_flock_nav.mjs
+mutate flock-screen-routing
+files backend/web/static/mobile-flock.js
+planted 300 of 482 possible edits (sampled, seed 1, at most 300).
+killed    149. The check failed on a planted defect.
+survived  151. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     149 of 300 caught of the defects that ran, 49.7%.
+
+survivors. Each is a defect the check did not notice.
+  backend/web/static/mobile-flock.js:18  word: "needs" becomes "working"
+  backend/web/static/mobile-flock.js:18  word: "needs" becomes "chat"
+  backend/web/static/mobile-flock.js:18  word: "needs" becomes "agent"
+  backend/web/static/mobile-flock.js:18  word: "needs" becomes "diff"
+  backend/web/static/mobile-flock.js:18  word: "working" becomes "needs"
+  backend/web/static/mobile-flock.js:18  word: "working" becomes "quiet"
+  backend/web/static/mobile-flock.js:18  word: "working" becomes "chat"
+  backend/web/static/mobile-flock.js:18  word: "working" becomes "diff"
+  backend/web/static/mobile-flock.js:18  word: "quiet" becomes "working"
+  backend/web/static/mobile-flock.js:18  word: "quiet" becomes "chat"
+  backend/web/static/mobile-flock.js:18  word: "quiet" becomes "agent"
+  backend/web/static/mobile-flock.js:18  word: "quiet" becomes "diff"
+  backend/web/static/mobile-flock.js:19  word: "chat" becomes "needs"
+  backend/web/static/mobile-flock.js:19  word: "chat" becomes "quiet"
+  backend/web/static/mobile-flock.js:19  word: "chat" becomes "shell"
+  backend/web/static/mobile-flock.js:19  word: "chat" becomes "diff"
+  backend/web/static/mobile-flock.js:19  word: "agent" becomes "needs"
+  backend/web/static/mobile-flock.js:19  word: "agent" becomes "quiet"
+  backend/web/static/mobile-flock.js:19  word: "agent" becomes "chat"
+  backend/web/static/mobile-flock.js:19  word: "agent" becomes "shell"
+  backend/web/static/mobile-flock.js:19  word: "agent" becomes "diff"
+  backend/web/static/mobile-flock.js:19  word: "shell" becomes "quiet"
+  backend/web/static/mobile-flock.js:19  word: "shell" becomes "chat"
+  backend/web/static/mobile-flock.js:19  word: "shell" becomes "diff"
+  backend/web/static/mobile-flock.js:19  word: "diff" becomes "needs"
+  backend/web/static/mobile-flock.js:19  word: "diff" becomes "quiet"
+  backend/web/static/mobile-flock.js:19  word: "diff" becomes "chat"
+  backend/web/static/mobile-flock.js:19  word: "diff" becomes "agent"
+  backend/web/static/mobile-flock.js:19  word: "diff" becomes "shell"
+  backend/web/static/mobile-flock.js:22  boolean: true becomes false
+  backend/web/static/mobile-flock.js:22  boolean: true becomes false
+  backend/web/static/mobile-flock.js:27  operand: delete row &&
+  backend/web/static/mobile-flock.js:35  number: 0 becomes 1
+  backend/web/static/mobile-flock.js:38  condition: !r || !r.title || seen[r.title] becomes false
+  backend/web/static/mobile-flock.js:38  logic: || becomes &&
+  backend/web/static/mobile-flock.js:38  logic: || becomes &&
+  backend/web/static/mobile-flock.js:39  boolean: true becomes false
+  backend/web/static/mobile-flock.js:47  number: 0 becomes 1
+  backend/web/static/mobile-flock.js:47  number: 0 becomes 1
+  backend/web/static/mobile-flock.js:48  arithmetic: + becomes -
+  backend/web/static/mobile-flock.js:48  compare: === becomes !==
+  backend/web/static/mobile-flock.js:55  condition: !inst || !act becomes false
+  backend/web/static/mobile-flock.js:55  operand: delete !inst ||
+  backend/web/static/mobile-flock.js:55  operand: delete || !act
+  backend/web/static/mobile-flock.js:55  logic: || becomes &&
+  backend/web/static/mobile-flock.js:56  condition: act === "commit" becomes true
+  backend/web/static/mobile-flock.js:56  condition: act === "commit" becomes false
+  backend/web/static/mobile-flock.js:56  word: "commit" becomes "quiet"
+  backend/web/static/mobile-flock.js:56  word: "commit" becomes "chat"
+  backend/web/static/mobile-flock.js:56  word: "commit" becomes "shell"
+  backend/web/static/mobile-flock.js:59  word: "interrupt" becomes "needs"
+  backend/web/static/mobile-flock.js:59  word: "interrupt" becomes "chat"
+  backend/web/static/mobile-flock.js:59  word: "interrupt" becomes "shell"
+  backend/web/static/mobile-flock.js:59  logic: || becomes &&
+  backend/web/static/mobile-flock.js:60  condition: !files && !forced becomes true
+  backend/web/static/mobile-flock.js:60  operand: delete !files &&
+  backend/web/static/mobile-flock.js:61  word: "commit" becomes "needs"
+  backend/web/static/mobile-flock.js:61  word: "commit" becomes "working"
+  backend/web/static/mobile-flock.js:61  word: "commit" becomes "chat"
+  backend/web/static/mobile-flock.js:61  word: "commit" becomes "agent"
+  backend/web/static/mobile-flock.js:61  word: "commit" becomes "shell"
+  backend/web/static/mobile-flock.js:61  word: "file" becomes "working"
+  backend/web/static/mobile-flock.js:61  word: "files" becomes "needs"
+  backend/web/static/mobile-flock.js:61  word: "files" becomes "working"
+  backend/web/static/mobile-flock.js:61  word: "files" becomes "quiet"
+  backend/web/static/mobile-flock.js:61  word: "files" becomes "chat"
+  backend/web/static/mobile-flock.js:61  word: "files" becomes "shell"
+  backend/web/static/mobile-flock.js:61  word: "Commit" becomes "needs"
+  backend/web/static/mobile-flock.js:61  word: "Commit" becomes "quiet"
+  backend/web/static/mobile-flock.js:61  word: "Commit" becomes "agent"
+  backend/web/static/mobile-flock.js:61  word: "Commit" becomes "shell"
+  backend/web/static/mobile-flock.js:63  condition: act === "push" becomes true
+  backend/web/static/mobile-flock.js:63  condition: act === "push" becomes false
+  backend/web/static/mobile-flock.js:63  compare: === becomes !==
+  backend/web/static/mobile-flock.js:63  word: "push" becomes "needs"
+  backend/web/static/mobile-flock.js:63  word: "push" becomes "working"
+  backend/web/static/mobile-flock.js:63  word: "push" becomes "quiet"
+  backend/web/static/mobile-flock.js:63  word: "push" becomes "chat"
+  backend/web/static/mobile-flock.js:63  word: "push" becomes "agent"
+  backend/web/static/mobile-flock.js:63  word: "push" becomes "shell"
+  backend/web/static/mobile-flock.js:63  word: "push" becomes "working"
+  backend/web/static/mobile-flock.js:63  word: "push" becomes "quiet"
+  backend/web/static/mobile-flock.js:63  word: "push" becomes "chat"
+  backend/web/static/mobile-flock.js:63  word: "push" becomes "agent"
+  backend/web/static/mobile-flock.js:63  word: "Push" becomes "needs"
+  backend/web/static/mobile-flock.js:63  word: "Push" becomes "working"
+  backend/web/static/mobile-flock.js:63  word: "Push" becomes "quiet"
+  backend/web/static/mobile-flock.js:63  word: "Push" becomes "agent"
+  backend/web/static/mobile-flock.js:63  word: "Push" becomes "shell"
+  backend/web/static/mobile-flock.js:64  condition: act === "pr" becomes true
+  backend/web/static/mobile-flock.js:64  condition: act === "pr" becomes false
+  backend/web/static/mobile-flock.js:64  compare: === becomes !==
+  backend/web/static/mobile-flock.js:64  word: "pr" becomes "chat"
+  backend/web/static/mobile-flock.js:64  word: "pr" becomes "agent"
+  backend/web/static/mobile-flock.js:64  word: "pr" becomes "shell"
+  backend/web/static/mobile-flock.js:64  word: "pr" becomes "needs"
+  backend/web/static/mobile-flock.js:64  word: "pr" becomes "working"
+  backend/web/static/mobile-flock.js:64  word: "pr" becomes "quiet"
+  backend/web/static/mobile-flock.js:64  word: "pr" becomes "chat"
+  backend/web/static/mobile-flock.js:65  condition: act === "merge" becomes true
+  backend/web/static/mobile-flock.js:65  condition: act === "merge" becomes false
+  backend/web/static/mobile-flock.js:65  word: "merge" becomes "needs"
+  backend/web/static/mobile-flock.js:65  word: "merge" becomes "working"
+  backend/web/static/mobile-flock.js:65  word: "merge" becomes "chat"
+  backend/web/static/mobile-flock.js:65  word: "merge" becomes "agent"
+  backend/web/static/mobile-flock.js:65  word: "merge" becomes "shell"
+  backend/web/static/mobile-flock.js:65  word: "merge" becomes "working"
+  backend/web/static/mobile-flock.js:65  word: "merge" becomes "quiet"
+  backend/web/static/mobile-flock.js:65  word: "merge" becomes "agent"
+  backend/web/static/mobile-flock.js:65  word: "Merge" becomes "needs"
+  backend/web/static/mobile-flock.js:65  word: "Merge" becomes "working"
+  backend/web/static/mobile-flock.js:73  condition: !row || group(row) !== "quiet" becomes true
+  backend/web/static/mobile-flock.js:73  operand: delete !row ||
+  backend/web/static/mobile-flock.js:73  operand: delete || group(row) !== "quiet"
+  backend/web/static/mobile-flock.js:73  logic: || becomes &&
+  backend/web/static/mobile-flock.js:73  compare: !== becomes ===
+  backend/web/static/mobile-flock.js:73  word: "quiet" becomes "shell"
+  backend/web/static/mobile-flock.js:73  word: "quiet" becomes "diff"
+  backend/web/static/mobile-flock.js:73  boolean: false becomes true
+  backend/web/static/mobile-flock.js:75  logic: && becomes ||
+  backend/web/static/mobile-flock.js:75  logic: && becomes ||
+  backend/web/static/mobile-flock.js:75  compare: > becomes >=
+  backend/web/static/mobile-flock.js:75  logic: && becomes ||
+  backend/web/static/mobile-flock.js:75  compare: > becomes >=
+  backend/web/static/mobile-flock.js:83  word: "chat" becomes "working"
+  backend/web/static/mobile-flock.js:83  word: "chat" becomes "quiet"
+  backend/web/static/mobile-flock.js:83  word: "chat" becomes "shell"
+  backend/web/static/mobile-flock.js:83  word: "chat" becomes "diff"
+  backend/web/static/mobile-flock.js:86  compare: < becomes <=
+  backend/web/static/mobile-flock.js:86  operand: delete list[i] &&
+  backend/web/static/mobile-flock.js:106  condition: s.screen === "home" && !s.note becomes false
+  backend/web/static/mobile-flock.js:106  word: "home" becomes "working"
+  backend/web/static/mobile-flock.js:106  word: "home" becomes "quiet"
+  backend/web/static/mobile-flock.js:106  word: "home" becomes "chat"
+  backend/web/static/mobile-flock.js:106  word: "home" becomes "agent"
+  backend/web/static/mobile-flock.js:110  operand: delete || a.view === s.view
+  backend/web/static/mobile-flock.js:112  operand: delete cur &&
+  backend/web/static/mobile-flock.js:115  condition: a.type === "poll" || a.type === "closed" becomes true
+  backend/web/static/mobile-flock.js:127  operand: delete || state.screen !== "session"
+  backend/web/static/mobile-flock.js:127  operand: delete || !state.current
+  backend/web/static/mobile-flock.js:127  logic: || becomes &&
+  backend/web/static/mobile-flock.js:127  logic: || becomes &&
+  backend/web/static/mobile-flock.js:135  operand: delete !state ||
+  backend/web/static/mobile-flock.js:135  operand: delete || state.screen !== "session"
+  backend/web/static/mobile-flock.js:135  logic: || becomes &&
+  backend/web/static/mobile-flock.js:147  operand: delete typeof module !== "undefined" &&
+  backend/web/static/mobile-flock.js:147  operand: delete && module.exports
+  backend/web/static/mobile-flock.js:147  word: "undefined" becomes "needs"
+  backend/web/static/mobile-flock.js:147  word: "undefined" becomes "quiet"
+  backend/web/static/mobile-flock.js:147  word: "undefined" becomes "chat"
+  backend/web/static/mobile-flock.js:147  word: "undefined" becomes "agent"
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  survived  backend/web/static/mobile-flock.js:18  word: "needs" becomes "working"
+  survived  backend/web/static/mobile-flock.js:18  word: "needs" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:18  word: "needs" becomes "agent"
+  survived  backend/web/static/mobile-flock.js:18  word: "needs" becomes "diff"
+  survived  backend/web/static/mobile-flock.js:18  word: "working" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:18  word: "working" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:18  word: "working" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:18  word: "working" becomes "diff"
+  survived  backend/web/static/mobile-flock.js:18  word: "quiet" becomes "working"
+  survived  backend/web/static/mobile-flock.js:18  word: "quiet" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:18  word: "quiet" becomes "agent"
+  survived  backend/web/static/mobile-flock.js:18  word: "quiet" becomes "diff"
+  survived  backend/web/static/mobile-flock.js:19  word: "chat" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:19  word: "chat" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:19  word: "chat" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:19  word: "chat" becomes "diff"
+  survived  backend/web/static/mobile-flock.js:19  word: "agent" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:19  word: "agent" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:19  word: "agent" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:19  word: "agent" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:19  word: "agent" becomes "diff"
+  survived  backend/web/static/mobile-flock.js:19  word: "shell" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:19  word: "shell" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:19  word: "shell" becomes "diff"
+  survived  backend/web/static/mobile-flock.js:19  word: "diff" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:19  word: "diff" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:19  word: "diff" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:19  word: "diff" becomes "agent"
+  survived  backend/web/static/mobile-flock.js:19  word: "diff" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:22  boolean: true becomes false
+  survived  backend/web/static/mobile-flock.js:22  boolean: true becomes false
+  killed    backend/web/static/mobile-flock.js:26  logic: && becomes ||. exit 1
+  killed    backend/web/static/mobile-flock.js:26  word: "needs" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:26  word: "needs" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:27  condition: row && BUSY[row.state] becomes true. exit 1
+  killed    backend/web/static/mobile-flock.js:27  condition: row && BUSY[row.state] becomes false. exit 1
+  survived  backend/web/static/mobile-flock.js:27  operand: delete row &&
+  killed    backend/web/static/mobile-flock.js:27  operand: delete && BUSY[row.state]. exit 1
+  killed    backend/web/static/mobile-flock.js:27  logic: && becomes ||. exit 1
+  killed    backend/web/static/mobile-flock.js:27  word: "working" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:27  word: "working" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:28  word: "quiet" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:28  word: "quiet" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:28  word: "quiet" becomes "diff". exit 1
+  survived  backend/web/static/mobile-flock.js:35  number: 0 becomes 1
+  killed    backend/web/static/mobile-flock.js:35  number: 0 becomes 1. exit 1
+  killed    backend/web/static/mobile-flock.js:37  logic: || becomes &&. exit 1
+  killed    backend/web/static/mobile-flock.js:38  condition: !r || !r.title || seen[r.title] becomes true. exit 1
+  survived  backend/web/static/mobile-flock.js:38  condition: !r || !r.title || seen[r.title] becomes false
+  survived  backend/web/static/mobile-flock.js:38  logic: || becomes &&
+  survived  backend/web/static/mobile-flock.js:38  logic: || becomes &&
+  survived  backend/web/static/mobile-flock.js:39  boolean: true becomes false
+  killed    backend/web/static/mobile-flock.js:41  number: 1 becomes 0. exit 1
+  survived  backend/web/static/mobile-flock.js:47  number: 0 becomes 1
+  survived  backend/web/static/mobile-flock.js:47  number: 0 becomes 1
+  survived  backend/web/static/mobile-flock.js:48  arithmetic: + becomes -
+  survived  backend/web/static/mobile-flock.js:48  compare: === becomes !==
+  survived  backend/web/static/mobile-flock.js:55  condition: !inst || !act becomes false
+  survived  backend/web/static/mobile-flock.js:55  operand: delete !inst ||
+  survived  backend/web/static/mobile-flock.js:55  operand: delete || !act
+  survived  backend/web/static/mobile-flock.js:55  logic: || becomes &&
+  survived  backend/web/static/mobile-flock.js:56  condition: act === "commit" becomes true
+  survived  backend/web/static/mobile-flock.js:56  condition: act === "commit" becomes false
+  survived  backend/web/static/mobile-flock.js:56  word: "commit" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:56  word: "commit" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:56  word: "commit" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:59  word: "interrupt" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:59  word: "interrupt" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:59  word: "interrupt" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:59  logic: || becomes &&
+  survived  backend/web/static/mobile-flock.js:60  condition: !files && !forced becomes true
+  survived  backend/web/static/mobile-flock.js:60  operand: delete !files &&
+  survived  backend/web/static/mobile-flock.js:61  word: "commit" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:61  word: "commit" becomes "working"
+  survived  backend/web/static/mobile-flock.js:61  word: "commit" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:61  word: "commit" becomes "agent"
+  survived  backend/web/static/mobile-flock.js:61  word: "commit" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:61  word: "file" becomes "working"
+  survived  backend/web/static/mobile-flock.js:61  word: "files" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:61  word: "files" becomes "working"
+  survived  backend/web/static/mobile-flock.js:61  word: "files" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:61  word: "files" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:61  word: "files" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:61  word: "Commit" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:61  word: "Commit" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:61  word: "Commit" becomes "agent"
+  survived  backend/web/static/mobile-flock.js:61  word: "Commit" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:63  condition: act === "push" becomes true
+  survived  backend/web/static/mobile-flock.js:63  condition: act === "push" becomes false
+  survived  backend/web/static/mobile-flock.js:63  compare: === becomes !==
+  survived  backend/web/static/mobile-flock.js:63  word: "push" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:63  word: "push" becomes "working"
+  survived  backend/web/static/mobile-flock.js:63  word: "push" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:63  word: "push" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:63  word: "push" becomes "agent"
+  survived  backend/web/static/mobile-flock.js:63  word: "push" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:63  word: "push" becomes "working"
+  survived  backend/web/static/mobile-flock.js:63  word: "push" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:63  word: "push" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:63  word: "push" becomes "agent"
+  survived  backend/web/static/mobile-flock.js:63  word: "Push" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:63  word: "Push" becomes "working"
+  survived  backend/web/static/mobile-flock.js:63  word: "Push" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:63  word: "Push" becomes "agent"
+  survived  backend/web/static/mobile-flock.js:63  word: "Push" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:64  condition: act === "pr" becomes true
+  survived  backend/web/static/mobile-flock.js:64  condition: act === "pr" becomes false
+  survived  backend/web/static/mobile-flock.js:64  compare: === becomes !==
+  survived  backend/web/static/mobile-flock.js:64  word: "pr" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:64  word: "pr" becomes "agent"
+  survived  backend/web/static/mobile-flock.js:64  word: "pr" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:64  word: "pr" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:64  word: "pr" becomes "working"
+  survived  backend/web/static/mobile-flock.js:64  word: "pr" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:64  word: "pr" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:65  condition: act === "merge" becomes true
+  survived  backend/web/static/mobile-flock.js:65  condition: act === "merge" becomes false
+  survived  backend/web/static/mobile-flock.js:65  word: "merge" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:65  word: "merge" becomes "working"
+  survived  backend/web/static/mobile-flock.js:65  word: "merge" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:65  word: "merge" becomes "agent"
+  survived  backend/web/static/mobile-flock.js:65  word: "merge" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:65  word: "merge" becomes "working"
+  survived  backend/web/static/mobile-flock.js:65  word: "merge" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:65  word: "merge" becomes "agent"
+  survived  backend/web/static/mobile-flock.js:65  word: "Merge" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:65  word: "Merge" becomes "working"
+  survived  backend/web/static/mobile-flock.js:73  condition: !row || group(row) !== "quiet" becomes true
+  survived  backend/web/static/mobile-flock.js:73  operand: delete !row ||
+  survived  backend/web/static/mobile-flock.js:73  operand: delete || group(row) !== "quiet"
+  survived  backend/web/static/mobile-flock.js:73  logic: || becomes &&
+  survived  backend/web/static/mobile-flock.js:73  compare: !== becomes ===
+  survived  backend/web/static/mobile-flock.js:73  word: "quiet" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:73  word: "quiet" becomes "diff"
+  survived  backend/web/static/mobile-flock.js:73  boolean: false becomes true
+  survived  backend/web/static/mobile-flock.js:75  logic: && becomes ||
+  survived  backend/web/static/mobile-flock.js:75  logic: && becomes ||
+  survived  backend/web/static/mobile-flock.js:75  compare: > becomes >=
+  survived  backend/web/static/mobile-flock.js:75  logic: && becomes ||
+  survived  backend/web/static/mobile-flock.js:75  compare: > becomes >=
+  killed    backend/web/static/mobile-flock.js:83  word: "home" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:83  word: "home" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:83  word: "home" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:83  word: "home" becomes "shell". exit 1
+  survived  backend/web/static/mobile-flock.js:83  word: "chat" becomes "working"
+  survived  backend/web/static/mobile-flock.js:83  word: "chat" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:83  word: "chat" becomes "shell"
+  survived  backend/web/static/mobile-flock.js:83  word: "chat" becomes "diff"
+  killed    backend/web/static/mobile-flock.js:86  number: 0 becomes 1. exit 1
+  survived  backend/web/static/mobile-flock.js:86  compare: < becomes <=
+  killed    backend/web/static/mobile-flock.js:86  logic: || becomes &&. exit 1
+  killed    backend/web/static/mobile-flock.js:86  condition: list[i] && list[i].title === title becomes true. exit 1
+  killed    backend/web/static/mobile-flock.js:86  condition: list[i] && list[i].title === title becomes false. exit 1
+  survived  backend/web/static/mobile-flock.js:86  operand: delete list[i] &&
+  killed    backend/web/static/mobile-flock.js:86  operand: delete && list[i].title === title. exit 1
+  killed    backend/web/static/mobile-flock.js:86  logic: && becomes ||. exit 1
+  killed    backend/web/static/mobile-flock.js:86  compare: === becomes !==. exit 1
+  killed    backend/web/static/mobile-flock.js:90  condition: row && row.peer becomes true. exit 1
+  killed    backend/web/static/mobile-flock.js:90  logic: && becomes ||. exit 1
+  killed    backend/web/static/mobile-flock.js:90  word: "agent" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:90  word: "agent" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:90  word: "agent" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "agent" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "agent" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "agent" becomes "chat". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "agent" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "agent" becomes "diff". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "agent" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "agent" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "agent" becomes "chat". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "agent" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "agent" becomes "diff". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "chat" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "chat" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:91  word: "chat" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:98  logic: || becomes &&. exit 1
+  killed    backend/web/static/mobile-flock.js:99  logic: || becomes &&. exit 1
+  killed    backend/web/static/mobile-flock.js:100  condition: a.type === "open" becomes true. exit 1
+  killed    backend/web/static/mobile-flock.js:100  compare: === becomes !==. exit 1
+  killed    backend/web/static/mobile-flock.js:100  word: "open" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:100  word: "open" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:100  word: "open" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:100  word: "open" becomes "chat". exit 1
+  killed    backend/web/static/mobile-flock.js:100  word: "open" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:102  condition: !row becomes true. exit 1
+  killed    backend/web/static/mobile-flock.js:103  word: "session" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:103  word: "session" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:105  condition: a.type === "back" becomes true. exit 1
+  killed    backend/web/static/mobile-flock.js:105  compare: === becomes !==. exit 1
+  killed    backend/web/static/mobile-flock.js:105  word: "back" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:105  word: "back" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:105  word: "back" becomes "chat". exit 1
+  killed    backend/web/static/mobile-flock.js:105  word: "back" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:106  condition: s.screen === "home" && !s.note becomes true. exit 1
+  survived  backend/web/static/mobile-flock.js:106  condition: s.screen === "home" && !s.note becomes false
+  killed    backend/web/static/mobile-flock.js:106  operand: delete s.screen === "home" &&. exit 1
+  killed    backend/web/static/mobile-flock.js:106  operand: delete && !s.note. exit 1
+  killed    backend/web/static/mobile-flock.js:106  compare: === becomes !==. exit 1
+  survived  backend/web/static/mobile-flock.js:106  word: "home" becomes "working"
+  survived  backend/web/static/mobile-flock.js:106  word: "home" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:106  word: "home" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:106  word: "home" becomes "agent"
+  killed    backend/web/static/mobile-flock.js:106  logic: && becomes ||. exit 1
+  killed    backend/web/static/mobile-flock.js:107  word: "home" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:109  condition: a.type === "tab" becomes false. exit 1
+  killed    backend/web/static/mobile-flock.js:109  compare: === becomes !==. exit 1
+  killed    backend/web/static/mobile-flock.js:109  word: "tab" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:109  word: "tab" becomes "chat". exit 1
+  killed    backend/web/static/mobile-flock.js:109  word: "tab" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:109  word: "tab" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:110  condition: s.screen !== "session" || VIEWS.indexOf(a.view) < 0 || a.view === s.view becomes false. exit 1
+  killed    backend/web/static/mobile-flock.js:110  operand: delete s.screen !== "session" ||. exit 1
+  killed    backend/web/static/mobile-flock.js:110  operand: delete || VIEWS.indexOf(a.view) < 0. exit 1
+  survived  backend/web/static/mobile-flock.js:110  operand: delete || a.view === s.view
+  killed    backend/web/static/mobile-flock.js:110  compare: !== becomes ===. exit 1
+  killed    backend/web/static/mobile-flock.js:110  word: "session" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:110  word: "session" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:110  word: "session" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:110  word: "session" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:110  compare: < becomes <=. exit 1
+  killed    backend/web/static/mobile-flock.js:110  number: 0 becomes 1. exit 1
+  killed    backend/web/static/mobile-flock.js:110  compare: === becomes !==. exit 1
+  killed    backend/web/static/mobile-flock.js:112  condition: cur && cur.peer && a.view !== "agent" && a.view !== "chat" becomes false. exit 1
+  survived  backend/web/static/mobile-flock.js:112  operand: delete cur &&
+  killed    backend/web/static/mobile-flock.js:112  operand: delete && cur.peer. exit 1
+  killed    backend/web/static/mobile-flock.js:112  logic: && becomes ||. exit 1
+  killed    backend/web/static/mobile-flock.js:112  logic: && becomes ||. exit 1
+  killed    backend/web/static/mobile-flock.js:112  word: "agent" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:112  word: "agent" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:112  word: "agent" becomes "diff". exit 1
+  killed    backend/web/static/mobile-flock.js:112  logic: && becomes ||. exit 1
+  killed    backend/web/static/mobile-flock.js:112  word: "chat" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:112  word: "chat" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:112  word: "chat" becomes "diff". exit 1
+  survived  backend/web/static/mobile-flock.js:115  condition: a.type === "poll" || a.type === "closed" becomes true
+  killed    backend/web/static/mobile-flock.js:115  operand: delete || a.type === "closed". exit 1
+  killed    backend/web/static/mobile-flock.js:115  word: "poll" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:115  word: "poll" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:115  word: "poll" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:115  word: "poll" becomes "chat". exit 1
+  killed    backend/web/static/mobile-flock.js:115  word: "poll" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:115  logic: || becomes &&. exit 1
+  killed    backend/web/static/mobile-flock.js:115  compare: === becomes !==. exit 1
+  killed    backend/web/static/mobile-flock.js:115  word: "closed" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:115  word: "closed" becomes "chat". exit 1
+  killed    backend/web/static/mobile-flock.js:116  condition: s.screen !== "session" becomes false. exit 1
+  killed    backend/web/static/mobile-flock.js:116  compare: !== becomes ===. exit 1
+  killed    backend/web/static/mobile-flock.js:116  word: "session" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:116  word: "session" becomes "chat". exit 1
+  killed    backend/web/static/mobile-flock.js:116  word: "session" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:117  word: "closed" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:117  word: "closed" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:117  word: "closed" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:117  word: "closed" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:118  condition: !gone becomes false. exit 1
+  killed    backend/web/static/mobile-flock.js:119  word: "home" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:119  word: "home" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:119  word: "home" becomes "chat". exit 1
+  killed    backend/web/static/mobile-flock.js:119  word: "home" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:119  word: "home" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:119  word: "gone" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:119  word: "gone" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:119  word: "gone" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:127  condition: !state || state.screen !== "session" || !state.current becomes true. exit 1
+  survived  backend/web/static/mobile-flock.js:127  operand: delete || state.screen !== "session"
+  survived  backend/web/static/mobile-flock.js:127  operand: delete || !state.current
+  survived  backend/web/static/mobile-flock.js:127  logic: || becomes &&
+  killed    backend/web/static/mobile-flock.js:127  word: "session" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:127  word: "session" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:127  word: "session" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:127  word: "session" becomes "chat". exit 1
+  killed    backend/web/static/mobile-flock.js:127  word: "session" becomes "shell". exit 1
+  survived  backend/web/static/mobile-flock.js:127  logic: || becomes &&
+  killed    backend/web/static/mobile-flock.js:135  condition: !state || state.screen !== "session" || !state.current becomes false. exit 1
+  survived  backend/web/static/mobile-flock.js:135  operand: delete !state ||
+  survived  backend/web/static/mobile-flock.js:135  operand: delete || state.screen !== "session"
+  survived  backend/web/static/mobile-flock.js:135  logic: || becomes &&
+  killed    backend/web/static/mobile-flock.js:135  compare: !== becomes ===. exit 1
+  killed    backend/web/static/mobile-flock.js:135  word: "session" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:135  word: "session" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:135  word: "session" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:135  word: "new" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:135  word: "new" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:135  word: "new" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:136  word: "send" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:136  word: "send" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:136  word: "send" becomes "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:146  condition: typeof window !== "undefined" becomes true. exit 1
+  killed    backend/web/static/mobile-flock.js:146  compare: !== becomes ===. exit 1
+  killed    backend/web/static/mobile-flock.js:146  word: "undefined" becomes "needs". exit 1
+  killed    backend/web/static/mobile-flock.js:146  word: "undefined" becomes "working". exit 1
+  killed    backend/web/static/mobile-flock.js:146  word: "undefined" becomes "quiet". exit 1
+  killed    backend/web/static/mobile-flock.js:146  word: "undefined" becomes "agent". exit 1
+  killed    backend/web/static/mobile-flock.js:147  condition: typeof module !== "undefined" && module.exports becomes false. exit 2
+  survived  backend/web/static/mobile-flock.js:147  operand: delete typeof module !== "undefined" &&
+  survived  backend/web/static/mobile-flock.js:147  operand: delete && module.exports
+  survived  backend/web/static/mobile-flock.js:147  word: "undefined" becomes "needs"
+  survived  backend/web/static/mobile-flock.js:147  word: "undefined" becomes "quiet"
+  survived  backend/web/static/mobile-flock.js:147  word: "undefined" becomes "chat"
+  survived  backend/web/static/mobile-flock.js:147  word: "undefined" becomes "agent"
