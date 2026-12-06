@@ -1,10 +1,10 @@
 # made by 100x verify mutate
 # command: node verify/check_flock_nav.mjs
-# defect: backend/web/static/mobile-flock.js:26 logic: && becomes ||
+# defect: backend/web/static/mobile-flock.js:128 condition: !state || state.screen !== "session" || !state.current becomes true
 # exit: 1
-# digest: 732b5d6b1c243800
-FAIL  flock-screen-routing. a planted defect made the check fail at backend/web/static/mobile-flock.js:26: logic: && becomes || (exit 1)
-Model phone Flock screen: Home or one session, socket, typing, Home groups. 2816 states, 31744 transitions, deepest path 11.
+# digest: 7c70f89facc66a76
+FAIL  flock-screen-routing. a planted defect made the check fail at backend/web/static/mobile-flock.js:128: condition: !state || state.screen !== "session" || !state.current becomes true (exit 1)
+Model phone Flock screen: Home or one session, socket, typing, Home groups. 5632 states, 69120 transitions, deepest path 12.
 Exhaustive. Every reachable state was visited, so a pass is a proof for this model and these bounds.
   assumes two sessions (one yours, one a peer's) and one title that is never listed; more sessions only repeat the same cases
   assumes a poll is atomic: the list arrives and the screen is fixed before anything else runs (one JS task in the page)
@@ -14,56 +14,62 @@ Exhaustive. Every reachable state was visited, so a pass is a proof for this mod
   assumes poll-drop is not asked which fields it pins: builds the list; the invariants judge the screen after it
   assumes poll-return is not asked which fields it pins: builds the list; the invariants judge the screen after it
   assumes poll-ready is not asked which fields it pins: builds the list; the invariants judge the screen after it
+  assumes poll-gone is not asked which fields it pins: builds the list; the invariants judge the socket after it
   assumes poll-asks is not asked which fields it pins: builds the list; the invariants judge Home after it
   assumes poll-busy is not asked which fields it pins: builds the list; the invariants judge Home after it
-pass  inv:home-holds-no-socket. 2816 states checked, exhaustive
-pass  inv:socket-is-the-session-on-screen. 2816 states checked, exhaustive
-pass  inv:typing-goes-to-the-session-on-screen. 2816 states checked, exhaustive
-pass  inv:session-screen-is-listed. 2816 states checked, exhaustive
-pass  inv:home-has-nothing-current. 2816 states checked, exhaustive
-pass  inv:peer-has-no-shell-or-diff. 2816 states checked, exhaustive
-FAIL  inv:home-groups-partition. the Needs-you count is not the number of sessions that need you (and 1375 more).
-pass  guard:open. 8448 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
-pass  post:open. 3200 transitions checked, exhaustive
-pass  pinned:open. nav pinned on 2000 of 3200 transitions. Each was asked against up to 7 other values, a sample and not a proof, and the model holds more values of nav than the 8 it was asked with
+pass  inv:home-holds-no-socket. 5632 states checked, exhaustive
+FAIL  inv:socket-is-the-session-on-screen. a ready session on screen has no socket (and 575 more). Steps: open("a").
+pass  inv:typing-goes-to-the-session-on-screen. 5632 states checked, exhaustive
+pass  inv:a-gone-agent-attaches-only-its-shell. 5632 states checked, exhaustive
+pass  inv:session-screen-is-listed. 5632 states checked, exhaustive
+pass  inv:home-has-nothing-current. 5632 states checked, exhaustive
+pass  inv:peer-has-no-shell-or-diff. 5632 states checked, exhaustive
+pass  inv:home-groups-partition. 5632 states checked, exhaustive
+pass  guard:open. 16896 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
+pass  post:open. 6400 transitions checked, exhaustive
+pass  pinned:open. nav pinned on 2000 of 6400 transitions. Each was asked against up to 7 other values, a sample and not a proof, and the model holds more values of nav than the 8 it was asked with
 pass  values:open. tried ["a","p","z"]. They are not all numbers, so zero, a negative and a fraction are not asked for
-pass  guard:open-pref-agent. 2816 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
-pass  post:open-pref-agent. 1664 transitions checked, exhaustive
-pass  pinned:open-pref-agent. nav pinned. Each was asked against up to 7 other values, a sample and not a proof, and the model holds more values of nav than the 8 it was asked with
+pass  guard:open-pref-agent. 5632 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
+pass  post:open-pref-agent. 3328 transitions checked, exhaustive
+pass  pinned:open-pref-agent. nav pinned on 2000 of 3328 transitions. Each was asked against up to 7 other values, a sample and not a proof, and the model holds more values of nav than the 8 it was asked with
 pass  values:open-pref-agent. tried ["a"]. They are not all numbers, so zero, a negative and a fraction are not asked for
-pass  guard:back. 2816 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
-pass  post:back. 1792 transitions checked, exhaustive
-pass  pinned:back. nav pinned. Each was asked against up to 8 other values, a sample and not a proof, and the model holds more values of nav than the 8 it was asked with
-pass  guard:tab. 14080 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
-pass  post:tab. 1792 transitions checked, exhaustive
-pass  pinned:tab. nav pinned. Each was asked against up to 8 other values, a sample and not a proof, and the model holds more values of nav than the 8 it was asked with
+pass  guard:back. 5632 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
+pass  post:back. 3584 transitions checked, exhaustive
+pass  pinned:back. nav pinned on 2000 of 3584 transitions. Each was asked against up to 8 other values, a sample and not a proof, and the model holds more values of nav than the 8 it was asked with
+pass  guard:tab. 28160 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
+pass  post:tab. 3584 transitions checked, exhaustive
+pass  pinned:tab. nav pinned on 2000 of 3584 transitions. Each was asked against up to 8 other values, a sample and not a proof, and the model holds more values of nav than the 8 it was asked with
 pass  values:tab. tried ["chat","agent","shell","diff","bogus"]. They are not all numbers, so zero, a negative and a fraction are not asked for
-pass  guard:closed. 8448 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
-pass  post:closed. 768 transitions checked, exhaustive
+pass  guard:closed. 16896 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
+pass  post:closed. 1536 transitions checked, exhaustive
 pass  pinned:closed. nav pinned. Each was asked against up to 8 other values, a sample and not a proof, and the model holds more values of nav than the 8 it was asked with
 pass  values:closed. tried ["a","p","z"]. They are not all numbers, so zero, a negative and a fraction are not asked for
-pass  guard:poll-drop. 5632 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
-pass  post:poll-drop. 3200 transitions checked, exhaustive
+pass  guard:poll-drop. 11264 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
+pass  post:poll-drop. 6400 transitions checked, exhaustive
 pass  pinned:poll-drop. left out on purpose: builds the list; the invariants judge the screen after it
 pass  values:poll-drop. tried ["a","p"]. They are not all numbers, so zero, a negative and a fraction are not asked for
-pass  guard:poll-return. 5632 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
-pass  post:poll-return. 2432 transitions checked, exhaustive
+pass  guard:poll-return. 11264 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
+pass  post:poll-return. 4864 transitions checked, exhaustive
 pass  pinned:poll-return. left out on purpose: builds the list; the invariants judge the screen after it
 pass  values:poll-return. tried ["a","p"]. They are not all numbers, so zero, a negative and a fraction are not asked for
-pass  guard:poll-ready. 5632 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
-pass  post:poll-ready. 5632 transitions checked, exhaustive
+pass  guard:poll-ready. 11264 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
+pass  post:poll-ready. 11264 transitions checked, exhaustive
 pass  pinned:poll-ready. left out on purpose: builds the list; the invariants judge the screen after it
 pass  values:poll-ready. tried ["a","p"]. They are not all numbers, so zero, a negative and a fraction are not asked for
-pass  guard:poll-asks. 5632 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
-pass  post:poll-asks. 5632 transitions checked, exhaustive
+pass  guard:poll-gone. 5632 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
+pass  post:poll-gone. 5632 transitions checked, exhaustive
+pass  pinned:poll-gone. left out on purpose: builds the list; the invariants judge the socket after it
+pass  values:poll-gone. tried ["a"]. They are not all numbers, so zero, a negative and a fraction are not asked for
+pass  guard:poll-asks. 11264 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
+pass  post:poll-asks. 11264 transitions checked, exhaustive
 pass  pinned:poll-asks. left out on purpose: builds the list; the invariants judge Home after it
 pass  values:poll-asks. tried ["a","p"]. They are not all numbers, so zero, a negative and a fraction are not asked for
-pass  guard:poll-busy. 5632 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
-pass  post:poll-busy. 5632 transitions checked, exhaustive
+pass  guard:poll-busy. 11264 enabled and refused cases agree with the implementation, every refusal the state back as it was, exhaustive
+pass  post:poll-busy. 11264 transitions checked, exhaustive
 pass  pinned:poll-busy. left out on purpose: builds the list; the invariants judge Home after it
 pass  values:poll-busy. tried ["a","p"]. They are not all numbers, so zero, a negative and a fraction are not asked for
 pass  pure. no apply changed its input
 pass  deadlock. every state has a step or is a stopping point, exhaustive
-pass  coverage. every step was possible somewhere, 10 of 10
-pass  live:back-reaches-home. holds from 768 states under strong fairness, exhaustive
-pass  live:a-listed-session-can-be-opened. holds from 1024 states under strong fairness, exhaustive
+pass  coverage. every step was possible somewhere, 11 of 11
+pass  live:back-reaches-home. holds from 1536 states under strong fairness, exhaustive
+pass  live:a-listed-session-can-be-opened. holds from 2048 states under strong fairness, exhaustive

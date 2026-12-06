@@ -2,3 +2,8 @@ ts	id	event	commit	hash	note	result
 2026-12-06T22:27:24Z	flock-screen-routing	add	97151310	37a7c78b28e04373	The phone's Flock screen never attaches a terminal or sends typed text to any session but the one on screen, Home holds no socket and starts a new session, back always reaches Home, a peer's session shows no Shell or Diff, and Home's groups partition the flock with the Needs-you count exact	unchecked
 2026-12-06T22:27:24Z	flock-screen-routing	run	97151310	37a7c78b28e04373	exit 0, 0.7 s	holds
 2026-12-06T22:30:57Z	flock-screen-routing	mutate	97151310	37a7c78b28e04373	killed 149, survived 151, invalid 0. 300 planted of 482 possible, seed 1. Report in verify/mutation/flock-screen-routing.txt	killed 149 of 300
+2026-12-06T22:49:31Z	flock-screen-routing	run	eac7a0e1	79480530f938616a	exit 0, 1.4 s	holds
+2026-12-06T22:50:11Z	flock-screen-routing	mutate	eac7a0e1	79480530f938616a	killed 14, survived 7, invalid 0. 21 planted. Report in verify/mutation/flock-screen-routing.txt	killed 14 of 21
+2026-12-06T22:50:18Z	flock-screen-routing	sync	eac7a0e1	79480530f938616a	socketFor gained the gone-agent rule (Shell only) and chatLines was added; model now has a gone flag + poll-gone + invariant a-gone-agent-attaches-only-its-shell (5632 states). Mutation on 124-140: 14/21 killed; the 7 survivors are the defensive guards on lines 128/130, equivalent in every reachable state (Home always has current null, a session screen is always listed). chatLines is pinned by tests/unit/test_mobile_flock.py.	holds
+2026-12-06T22:50:19Z	flock-screen-routing	run	eac7a0e1	79480530f938616a	exit 0, 1.5 s	holds
+2026-12-06T23:03:59Z	flock-screen-routing	run	eac7a0e1	79480530f938616a	exit 0, 1.4 s	holds

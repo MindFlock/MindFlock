@@ -181,3 +181,53 @@ def test_socket_and_typing_follow_the_screen():
     )  # still setting up
     assert run(f"F.composeTo({json.dumps(home)})") == {"kind": "new", "title": None}
     assert run(f"F.composeTo({json.dumps(a)})") == {"kind": "send", "title": "a"}
+
+
+def test_a_session_whose_agent_is_gone_keeps_only_its_shell_socket():
+    rows = [{"title": "g", "peer": False, "ready": True, "gone": True}]
+    on = lambda view: {"screen": "session", "current": "g", "view": view, "note": ""}
+    for view, want in (("chat", None), ("agent", None), ("diff", None), ("shell", "g")):
+        assert (
+            run(f"F.socketFor({json.dumps(on(view))}, {json.dumps(rows)})") == want
+        ), view
+
+
+def test_chat_drops_the_cli_chrome_and_a_redrawn_frame():
+    screen = [
+        "> Add a password reset",
+        "",
+        "● I'll add a model.",
+        "",
+        "✻ Sublimating… (2607s · ↓ 96542 tokens ·",
+        "thinking)",
+        "",
+        '❯ Try "fix lint errors"',
+        "",
+        "  ⏸ manual mode on · esc to interrupt",
+        "",
+        "* Claude Code (stub)",
+        "",
+        "> Add a password reset",
+        "",
+        "● I'll add a model.",
+        "",
+        "  ? for shortcuts",
+    ]
+    assert run(f"F.chatLines({json.dumps(screen)})") == [
+        "> Add a password reset",
+        "",
+        "● I'll add a model.",
+        "",
+        "* Claude Code (stub)",
+    ]
+
+
+def test_chat_keeps_short_repeats_and_new_lines():
+    assert run('F.chatLines(["a", "b", "a", "b"])') == ["a", "b", "a", "b"]
+    assert run('F.chatLines(["x", "y", "z", "x", "y", "z", "w"])') == [
+        "x",
+        "y",
+        "z",
+        "w",
+    ]
+    assert run("F.chatLines(null)") == []

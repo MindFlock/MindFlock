@@ -18,7 +18,7 @@ const MAX_DEPTH = num(process.env.MAX_DEPTH, Infinity);
 
 const TITLES = ['a', 'p'];
 const listOf = (s) => TITLES.filter((t) => s.rows[t].on).map((t) => ({
-  title: t, peer: t === 'p', ready: s.rows[t].ready, needs: s.rows[t].needs, state: s.rows[t].needs ? 'needs_you' : s.rows[t].busy ? 'working' : 'idle',
+  title: t, peer: t === 'p', ready: s.rows[t].ready, gone: !!s.rows[t].gone, needs: s.rows[t].needs, state: s.rows[t].needs ? 'needs_you' : s.rows[t].busy ? 'working' : 'idle',
 }));
 const listed = (s, t) => !!(s.rows[t] && s.rows[t].on);
 const withNav = (s, nav) => (nav === s.nav ? s : { ...s, nav });
@@ -41,7 +41,7 @@ const model = {
   refuses: 'unchanged',
   init: () => ({
     nav: F.start(),
-    rows: { a: { on: true, ready: true, needs: '', busy: false }, p: { on: true, ready: true, needs: '', busy: true } },
+    rows: { a: { on: true, ready: true, needs: '', busy: false, gone: false }, p: { on: true, ready: true, needs: '', busy: true, gone: false } },
   }),
   terminal: () => true,
   actions: [
@@ -111,6 +111,8 @@ const model = {
       apply: (s, t) => pollWith(s, t, { on: true }) },
     { name: 'poll-ready', params: () => TITLES, pre: () => true, pinned: 'builds the list; the invariants judge the screen after it',
       apply: (s, t) => pollWith(s, t, { ready: !s.rows[t].ready }) },
+    { name: 'poll-gone', params: () => ['a'], pre: () => true, pinned: 'builds the list; the invariants judge the socket after it',
+      apply: (s, t) => pollWith(s, t, { gone: !s.rows[t].gone }) },
     { name: 'poll-asks', params: () => TITLES, pre: () => true, pinned: 'builds the list; the invariants judge Home after it',
       apply: (s, t) => pollWith(s, t, { needs: s.rows[t].needs ? '' : 'asking' }) },
     { name: 'poll-busy', params: () => TITLES, pre: () => true, pinned: 'builds the list; the invariants judge Home after it',
@@ -120,13 +122,17 @@ const model = {
     { name: 'home-holds-no-socket', holds: (s) => s.nav.screen !== 'home' || F.socketFor(s.nav, listOf(s)) === null || 'Home has a terminal socket' },
     { name: 'socket-is-the-session-on-screen', holds: (s) => {
       const k = F.socketFor(s.nav, listOf(s));
-      if (k === null) return s.nav.screen !== 'session' || !s.rows[s.nav.current].ready || 'a ready session on screen has no socket';
+      if (k === null) return s.nav.screen !== 'session' || !s.rows[s.nav.current].ready || (s.rows[s.nav.current].gone && s.nav.view !== 'shell') || 'a ready session on screen has no socket';
       return (k === s.nav.current && listed(s, k) && s.rows[k].ready) || `the socket points at ${k}, not the session on screen`;
     } },
     { name: 'typing-goes-to-the-session-on-screen', holds: (s) => {
       const c = F.composeTo(s.nav);
       if (s.nav.screen === 'home') return (c.kind === 'new' && c.title === null) || 'typing on Home must start a new session';
       return (c.kind === 'send' && c.title === s.nav.current) || `typing goes to ${c.title}, not ${s.nav.current}`;
+    } },
+    { name: 'a-gone-agent-attaches-only-its-shell', holds: (s) => {
+      const k = F.socketFor(s.nav, listOf(s));
+      return k === null || !s.rows[k].gone || s.nav.view === 'shell' || 'a socket to an agent that is gone';
     } },
     { name: 'session-screen-is-listed', holds: (s) => s.nav.screen !== 'session' || listed(s, s.nav.current) || 'a session screen for a session that is gone' },
     { name: 'home-has-nothing-current', holds: (s) => s.nav.screen !== 'home' || s.nav.current === null || 'Home with a session still current' },

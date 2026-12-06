@@ -2414,3 +2414,50 @@ min-height: var(--ctl-h-lg); }
 @media (prefers-reduced-motion: reduce) {
   #app.flock *, #app.flock *::before, #app.flock *::after { animation: none !important; transition: none !important; }
 }
+
+/* --- pass 2 judge answers ------------------------------------------------ */
+/* The focus ring goes round the whole card, not inside its clip. */
+.fl-main:focus-visible, .fl-go:focus-visible { outline: none; }
+.fl-card:has(.fl-main:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fl-go:focus-visible { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+/* A pointer gets hover, as a finger gets the press. */
+@media (hover: hover) {
+  .fl-main:hover { background: rgba(255, 255, 255, 0.03); }
+  #app.flock .new-row:hover, #app.flock .tab:not(.active):hover { background: rgba(255, 255, 255, 0.05); color: var(--text); }
+  .fl-go:hover, #app.flock #ship-btn:hover, #app.flock #send:hover, #home-new:hover { filter: brightness(1.08); }
+}
+/* The ask sheet's mic rests neutral, like the composer's. */
+#app.flock #asking-mic:not([data-state="listening"]):not([data-state="speaking"]):not([data-state="working"]) { border-color: var(--border); color: var(--muted); }
+/* Home is the flock's: one session's cards (plan, route, verify) wait on its screen. */
+#app.flock[data-screen="home"] > #approve-cards,
+#app.flock[data-screen="home"] > #plan-card,
+#app.flock[data-screen="home"] > #flight-card,
+#app.flock[data-screen="home"] > #verify-card { display: none !important; }
+#app.flock #asking-mic { display: inline-grid; place-items: center; line-height: 0; }
+/* Chat of a session with no transcript: prose in the body face. */
+#app.flock .rd-plain.rd-prose { font-family: var(--fl-sans); font-size: 15px; line-height: 1.5; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 12px; }
+/* A session whose agent is gone: Live says so, and Send rests. */
+#app.flock #term-wrap[data-dead] > * { display: none; }
+#app.flock #term-wrap[data-dead] { overflow: hidden; }
+#app.flock #term-wrap[data-dead]::after {
+  content: attr(data-dead);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font: 15px/1.5 var(--fl-sans);
+}
+#app.flock #term-wrap { position: relative; }
+#app.flock.fl-dead[data-screen="session"]:not([data-view="shell"]) #send { opacity: 0.45; pointer-events: none; }
+#app.flock.fl-dead[data-screen="session"]:not([data-view="shell"]) #status { visibility: hidden; }
+/* Diff's controls are 44 to press too. */
+#app.flock #diff-base, #app.flock #diff-refresh { min-height: 44px; }
+/* To-do rings: colour says priority, nothing else. */
+.fl-todo-you .fl-todo-check::after { border-color: var(--muted); }
+.fl-todo-high .fl-todo-check::after { border-color: var(--tone-attention); }
+/* ⋯: one-line rows sit centred; the list fades at its bottom edge when it scrolls. */
+#app.flock .act-row { justify-content: center; }
+#app.flock #act-list { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); padding-bottom: 28px; }

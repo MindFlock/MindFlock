@@ -70,7 +70,7 @@ var MindFlockHomeTodo = (function () {
     var check = document.createElement("button");
     check.type = "button";
     check.className = "fl-todo-check";
-    check.setAttribute("aria-label", "Done: " + t.text);
+    check.setAttribute("aria-label", "Mark done: " + t.text);
     check.addEventListener("click", function () { tick(t, check); });
     el.appendChild(check);
     var body = document.createElement("div");

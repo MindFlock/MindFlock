@@ -126,6 +126,18 @@
     });
   }
 
+  // xterm (the vendored 5.x) queues a viewport refresh on an animation frame
+  // and does not cancel it on dispose(); the frame then throws ("reading
+  // 'dimensions'"). The refresh of a term being thrown away has nothing to
+  // draw, so it becomes a no-op first.
+  function disposeTerm(t) {
+    try {
+      var vp = t._core && t._core.viewport;
+      if (vp && typeof vp._innerRefresh === "function") vp._innerRefresh = function () {};
+    } catch (e) {}
+    try { t.dispose(); } catch (e) {}
+  }
+
   function send(data) {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(data);
   }
@@ -138,6 +150,9 @@
   function doFit() {
     if (!fit || !term) return;
     if (!termHost.clientWidth || !termHost.clientHeight) return;
+    // Flock: an agent that is gone has no terminal to size (Live shows a
+    // note); xterm's viewport refresh throws on a never-written term.
+    if (appEl.classList.contains("fl-dead") && tab !== "shell") return;
     try { fit.fit(); } catch (e) { return; }
     if (ws && ws.readyState === WebSocket.OPEN)
       ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
@@ -209,7 +224,7 @@
     current = title;
     awaitingReady = "";          // a new selection supersedes a provisioning wait
     setCtrl(false);
-    if (term) { try { term.dispose(); } catch (e) {} term = null; }
+    if (term) { disposeTerm(term); term = null; }
     termHost.innerHTML = "";
     updateDot();
     readerSyncBtn();
@@ -2019,7 +2034,8 @@
       'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       '<path d="M2 9.5c3.4-2.8 6.8-2.3 10 2 3.2-4.3 6.6-4.8 10-2"/></svg>';
     var words = document.createElement("span");
-    words.textContent = (fl.plan_name || "Route") + " · " + youStepLabel(fl.step.title);
+    words.textContent = typeof flock !== "undefined" && flock.on ? flockRouteWhere(inst).replace(" · stop", ", stop") + ": " + String(fl.step.title || "your step")
+                                 : (fl.plan_name || "Route") + " · " + youStepLabel(fl.step.title);
     head.appendChild(words);
     card.appendChild(head);
     var btns = document.createElement("div");
@@ -4015,6 +4031,7 @@
     main.className = "act-label";
     main.textContent = label;
     b.appendChild(main);
+    if (hint && typeof flock !== "undefined" && flock.on) hint = flockHint(hint);
     if (hint) {
       var h = document.createElement("span");
       h.className = "act-hint";
@@ -4074,7 +4091,7 @@
       if (ss.hint && !told) {
         var h = document.createElement("span");
         h.className = "act-hint";
-        h.textContent = "  " + ss.hint;
+        h.textContent = "  " + (typeof flock !== "undefined" && flock.on ? flockHint(ss.hint) : ss.hint);
         actStateEl.appendChild(h);
       }
       // What the route and Verify wait on, and the taps that answer them —
@@ -4082,6 +4099,7 @@
       // nothing (Verify, or Verify again once verified) comes after Restart /
       // Wake / Resume, and not at all while the agent is gone or starting.
       if (vm && (inst.status === "paused" || inst.workspace_missing)) vm = null;
+      if (rm && typeof flock !== "undefined" && flock.on) rm = flockWaitWords(inst, rm);
       if (rm) actListEl.appendChild(waitBlock(title, rm, "act-route"));
       if (vm && vm.waits) actListEl.appendChild(waitBlock(title, vm, "act-verify"));
       if (actFocus && typeof flock !== "undefined" && flock.on && !isPeerRow(inst)) {
@@ -14417,6 +14435,8 @@
   function readerRender(text) {
     var turns = readerTurns(text);
     var items = turns || readerPlainLines(text);
+    var prose = !turns && reader.embedded && reader.pane === "agent" && typeof flock !== "undefined" && flock.on;
+    if (prose) items = FL.chatLines(items);
     var page = turns ? READER_TURNS : READER_LINES;
     // `from` is fixed when the reader opens (and moved only by "Show
     // earlier"): new output appends below, so what is above never shifts
@@ -14453,10 +14473,21 @@
         frag.appendChild(sec);
       }
     } else {
-      var pl = document.createElement("pre");
-      pl.className = "rd-plain";
-      pl.textContent = items.slice(reader.from).join("\n");
-      frag.appendChild(pl);
+      if (prose) {
+        // Chat: each paragraph its own block, in the body face.
+        items.slice(reader.from).join("\n").split(/\n\s*\n/).forEach(function (para) {
+          if (!para.trim()) return;
+          var pp = document.createElement("div");
+          pp.className = "rd-plain rd-prose";
+          pp.textContent = para;
+          frag.appendChild(pp);
+        });
+      } else {
+        var pl = document.createElement("pre");
+        pl.className = "rd-plain";
+        pl.textContent = items.slice(reader.from).join("\n");
+        frag.appendChild(pl);
+      }
     }
     if (!items.length) {
       var none = document.createElement("div");
@@ -14638,7 +14669,8 @@
       return { title: inst.title, peer: isPeerRow(inst),
                // Paused still attaches: its Shell works, and the agent socket's
                // 4423 refusal is connect()'s to explain (PAUSED_LINE).
-               ready: !isLoading(inst.title) && !inst.workspace_missing };
+               ready: !isLoading(inst.title) && !inst.workspace_missing,
+               gone: !isPeerRow(inst) && inst.activity === "offline" };
     });
   }
   function flockApply(next) {
@@ -14660,6 +14692,8 @@
   function flockSelected(title) {
     if (!flock.on || flock.state.screen !== "session") return;
     flockSeen(title);
+    flockBadge();   // "others need you" leaves this one out from the first paint
+    flockShipSync(currentInst(), nextAct(currentInst() || {}));
     if (reader.open && reader.embedded && reader.title !== title) readerClose(true);
     flockShowView(flock.state.view);
   }
@@ -14771,7 +14805,7 @@
       flockHome(true);
     } else {
       appEl.setAttribute("data-view", st.view);
-      composeEl.placeholder = composeEl.getAttribute("data-ph") || "";
+      flockPlaceholder(currentInst());
       flockNote("");
     }
   }
@@ -14808,6 +14842,42 @@
     b.setAttribute("data-act", step.act);
     b.disabled = gitBusy;
   }
+  // The route block in ⋯, in the Flock's words: "Docs review, stop 1 of 2:
+  // Look over the new guide", and hints as sentences without dashes.
+  var FLOCK_ACT_HINTS = {
+    route_done: "You did it. The route goes on.",
+    route_skip: "Leave this stop. The route goes on.",
+  };
+  function flockWaitWords(inst, m) {
+    var fl = inst.flight || {};
+    var step = fl.step && fl.step.title ? String(fl.step.title).trim() : "";
+    var out = {};
+    for (var k in m) out[k] = m[k];
+    var where = flockRouteWhere(inst).replace(" · stop", ", stop");
+    if (fl.state === "waiting_you" && step) out.head = where + ": " + step;
+    else if (fl.state === "paused") out.head = where + ": paused" + (step ? " before " + step : "");
+    else if (fl.state === "halted") out.head = where + ": " + flockRouteLine(inst, sessionState(inst));
+    if (fl.state === "paused" && fl.reason === "halt point") out.detail = "It stopped where the route said to wait for you.";
+    out.acts = (m.acts || []).map(function (a) {
+      var h = FLOCK_ACT_HINTS[a.key];
+      if (!h) return a;
+      var b = {}; for (var j in a) b[j] = a[j];
+      b.hint = h;
+      return b;
+    });
+    return out;
+  }
+  // A ⋯ hint as a sentence: a capital, no dash, a full stop.
+  var FLOCK_HINT_WORDS = {
+    "its agent works out steps to check its work and does them": "Checks its own work, step by step.",
+  };
+  function flockHint(h) {
+    h = String(h).trim();
+    if (FLOCK_HINT_WORDS[h]) return FLOCK_HINT_WORDS[h];
+    h = h.replace(/\s+[\u2014\u2013]\s+/g, ". ").replace(/\.\s+([a-z])/g, function (m, c) { return ". " + c.toUpperCase(); });
+    h = h.charAt(0).toUpperCase() + h.slice(1);
+    return /[.!?)…]$/.test(h) ? h : h + ".";
+  }
   // What Chat says for a session with nothing to read, or "" when it has.
   function flockDeadNote(inst) {
     if (!inst || isPeerRow(inst)) return "";
@@ -14822,6 +14892,9 @@
     var dead = flockDeadNote(inst);
     var want = dead ? "Restart to send" : window.innerWidth < 360 ? "Message" : "Message " + rowName(inst) + "…";
     if (composeEl.placeholder !== want) composeEl.placeholder = want;
+    appEl.classList.toggle("fl-dead", !!dead);
+    var tw = document.getElementById("term-wrap");
+    if (tw) { if (dead) tw.setAttribute("data-dead", dead.replace(" (above)", " above")); else tw.removeAttribute("data-dead"); }
     if (reader.open && reader.embedded && reader.dead && !dead && reader.title === inst.title) {
       readerClose(true);
       readerOpen(true);
@@ -14984,8 +15057,7 @@
     if (routeSaid) bits.push(flockRouteWhere(inst));
     if (fl && fl.id && fl.state !== "done" && !routeSaid) {
       var stepName = fl.step && fl.step.title ? String(fl.step.title) : "";
-      bits.push("↻ " + (fl.plan_name || "Route") + (fl.total ? " · " + Math.min(fl.cursor + 1, fl.total) + "/" + fl.total : "") +
-                (stepName ? " " + stepName : ""));
+      bits.push(flockRouteWhere(inst) + (stepName ? ": " + stepName : ""));
     }
     var ds = inst.diff_stat || {};
     var un = ds.uncommitted || {};
@@ -15008,7 +15080,7 @@
     var main = document.createElement("button");
     main.type = "button";
     main.className = "fl-main";
-    main.setAttribute("aria-label", rowName(inst) + ", " + ss.label);
+    main.setAttribute("aria-label", rowName(inst) + ", " + flockLabelOf(inst, ss));
     card.appendChild(main);
     var dot = document.createElement("span");
     dot.className = "dot tone-" + ss.tone + " st-" + ss.state;
@@ -15120,7 +15192,7 @@
       : !h.total ? "No sessions yet"
       : [h.count ? h.count + " need" + (h.count === 1 ? "s" : "") + " you" : "",
          h.working.length ? h.working.length + " working" : "",
-         h.quiet.length ? h.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 360 && h.count ? 1 : 3).join(" · ");
+         h.quiet.length ? h.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && h.count ? 1 : 3).join(" · ");
     if (!listLoaded) {
       for (var sk = 0; sk < 3; sk++) {
         var ghost = document.createElement("div");
@@ -15232,6 +15304,7 @@
     "home-menu": '<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>',
     "more-btn": '<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>',
     "home-new": '<path d="M12 5v14M5 12h14"/>',
+    "asking-mic": '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
   };
   function flockIcon(path) {
     return '<svg class="fl-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + "</svg>";

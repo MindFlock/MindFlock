@@ -122,11 +122,61 @@ var MindFlockFlock = (function () {
   }
 
   // Where the socket may point: the session on screen, and only when it has a
-  // terminal to attach to. Home holds none.
+  // terminal to attach to. Home holds none. A session whose agent is gone
+  // (row.gone) still has its Shell, but nothing to attach on Live or Chat.
   function socketFor(state, list) {
     if (!state || state.screen !== "session" || !state.current) return null;
     var row = find(list, state.current);
-    return row && row.ready ? row.title : null;
+    if (!row || !row.ready) return null;
+    if (row.gone && state.view !== "shell") return null;
+    return row.title;
+  }
+
+  // Chat for a session with no transcript reads its screen. These are the
+  // agent CLI's own chrome, not what it said: a spinner line, the mode bar,
+  // the shortcut hint, the prompt's suggestion.
+  var CHROME = [
+    /esc to interrupt/i,
+    /\?\s*for shortcuts/i,
+    /^\s*\S\s+\S+\u2026\s*\(\d+s\b/,      // ✻ Sublimating… (2607s · ↓ 96542 tokens …
+    /^\s*(thinking|tokens)\)?\s*$/,           // that line's wrapped tail
+    /^\s*[\u23f8\u23f5]+\s/,                  // ⏸ manual mode on / ⏵⏵ accept edits on
+    /^\s*\u276f\s*Try "/,                      // ❯ Try "fix lint errors"
+  ];
+  function chrome(line) {
+    for (var i = 0; i < CHROME.length; i++) if (CHROME[i].test(line)) return true;
+    return false;
+  }
+  // lines: the screen's lines, top first → the same minus chrome, blank
+  // runs folded to one, and a redrawn frame dropped.
+  function chatLines(lines) {
+    var kept = [];
+    (lines || []).forEach(function (l) {
+      l = String(l);
+      if (chrome(l)) return;
+      if (!l.trim() && (!kept.length || !kept[kept.length - 1].trim())) return;
+      kept.push(l);
+    });
+    // A redrawn frame: lines that repeat, in order, the frame of the last P
+    // lines kept (the newest copy may be cut short by the screen's bottom).
+    var out = [];
+    for (var i = 0; i < kept.length; ) {
+      var skip = 0;
+      for (var p = 3; p <= Math.min(60, out.length) && !skip; p++) {
+        var k = Math.min(p, kept.length - i);
+        if (k < 3) break;
+        var same = true, words = false;
+        for (var j = 0; j < k && same; j++) {
+          same = kept[i + j] === out[out.length - p + j];
+          if (kept[i + j].trim()) words = true;
+        }
+        if (same && words) skip = k;
+      }
+      if (skip) { i += skip; continue; }
+      out.push(kept[i++]);
+    }
+    while (out.length && !out[out.length - 1].trim()) out.pop();
+    return out;
   }
 
   // Where text typed in the box goes: on Home it starts a new session
@@ -140,6 +190,7 @@ var MindFlockFlock = (function () {
     GROUPS: GROUPS, VIEWS: VIEWS,
     group: group, home: home, shipStep: shipStep, fresh: fresh,
     start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
+    chatLines: chatLines,
   };
 })();
 
