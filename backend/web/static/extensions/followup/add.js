@@ -82,7 +82,7 @@ export function renderAdd(api, host) {
   const command = el("textarea", { class: "mfx-fu-textarea mfx-fu-mono", rows: 2, maxLength: 8000, placeholder: "e.g. uv run pytest tests/integration -q", "aria-label": "Command" });
   const cwd = el("input", { class: "mfx-fu-input", type: "text", maxLength: 1000, placeholder: "Run in (optional; default: the repo)", "aria-label": "Working directory" });
   const preferOrigin = el("input", { type: "checkbox", checked: true });
-  const commandBox = el("div", { class: "mfx-fu-mode-extra" }, command, cwd, el("p", { class: "mfx-fu-hint", text: "Runs with sh -c, up to 10 minutes. Exit 0 means it worked; the output is the evidence." }));
+  const commandBox = el("div", { class: "mfx-fu-mode-extra" }, command, cwd, el("p", { class: "mfx-fu-hint", text: "Runs with sh -c, up to 10 minutes. Exit 0 means it worked. The output is the evidence." }));
   const originBox = el("label", { class: "mfx-fu-check-line" }, preferOrigin, el("span", { class: "mfx-fu-origin-text" }));
 
   function drawModes() {

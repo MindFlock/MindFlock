@@ -48,8 +48,8 @@ export function outcomeInfo(outcome) {
  * mode icon. */
 export const MODES = [
   { id: "agent", label: "An agent investigates", short: "Agent checks", icon: "agent", hint: "It reads the logs, runs the numbers, and reports a verdict." },
-  { id: "you", label: "Just remind me", short: "Reminds you", icon: "bell", hint: "At that time it lands in Needs you; you look yourself." },
-  { id: "command", label: "Run a command", short: "Runs a command", icon: "terminal", hint: "Exit 0 means it worked; the output is the evidence." },
+  { id: "you", label: "Just remind me", short: "Reminds you", icon: "bell", hint: "At that time it lands in Needs you, and you take the look." },
+  { id: "command", label: "Run a command", short: "Runs a command", icon: "terminal", hint: "Exit 0 means it worked. The output is the evidence." },
 ];
 
 export function modeInfo(mode) {
