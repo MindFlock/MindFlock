@@ -13743,6 +13743,12 @@
     var e = ask.entry;
     if (!e) return;
     closeSheet(sessionsSheet);
+    // Flock: the sheet's history entry becomes the session's. Going back
+    // (async) and then pushing would have that back pop the session right off.
+    if (typeof flock !== "undefined" && flock.on && ask.history) {
+      ask.history = false;
+      try { history.replaceState({ mfFlock: "session" }, ""); flock.history = true; } catch (x) {}
+    }
     askClose();
     select(e.title);
   }
@@ -14659,10 +14665,8 @@
 
   function flockWanted() {
     var q = new URLSearchParams(location.search).get("layout");
-    if (q === "classic" || q === "flock") {
-      try { localStorage.setItem(FLOCK_LAYOUT_STORE, q); } catch (e) {}
-      return q === "flock";
-    }
+    // A link's ?layout= is for this visit; ⋯ → layout is what is remembered.
+    if (q === "classic" || q === "flock") return q === "flock";
     try { return localStorage.getItem(FLOCK_LAYOUT_STORE) !== "classic"; } catch (e) { return true; }
   }
   function flockPref() {
@@ -14677,9 +14681,21 @@
                gone: !isPeerRow(inst) && inst.activity === "offline" };
     });
   }
+  // What you type belongs to the screen you typed it on: each session keeps
+  // its own draft, and Home its own, so nothing follows you to another.
+  var flockDrafts = {};
+  function flockDraftSwap(was, next) {
+    var from = was.screen === "session" ? was.current : "";
+    var to = next.screen === "session" ? next.current : "";
+    if (from === to) return;
+    flockDrafts[from || ""] = composeEl.value;
+    composeEl.value = flockDrafts[to || ""] || "";
+    if (typeof autosizeCompose === "function") autosizeCompose();
+  }
   function flockApply(next) {
     if (!flock.on || next === flock.state) return;
     var was = flock.state;
+    flockDraftSwap(was, next);
     flock.state = next;
     flockPaint();
     if (was.screen !== next.screen) flockHistory(next.screen);
@@ -14707,7 +14723,13 @@
     if (!flock.on) return;
     if (!flock.deepDone && deepLink) {
       var t = resolveDeepLink(deepLink, instances.map(function (x) { return x.title; }));
-      if (t) { flock.deepDone = true; select(t); return; }
+      if (t) {
+        flock.deepDone = true;
+        // The link has done its job: a reload or a relaunch starts on Home.
+        try { var u = new URL(location.href); u.searchParams.delete("s"); history.replaceState(history.state, "", u.toString()); } catch (x) {}
+        select(t);
+        return;
+      }
       if (selfDevice !== null || deepLink.indexOf("::") < 0) flock.deepDone = true;
     }
     var next = FL.nav(flock.state, { type: "poll" }, flockList());
@@ -14840,15 +14862,18 @@
     if (needs && needs !== "ready") {
       b.classList.remove("hidden");
       var verb = flockVerb(inst, needs, sessionState(inst));
-      b.textContent = window.innerWidth < 360 ? (FLOCK_SHORT_VERBS[verb] || verb) : verb;
+      b.textContent = window.innerWidth < 376 ? (FLOCK_SHORT_VERBS[verb] || verb) : verb;
       b.setAttribute("data-act", "needs:" + needs);
       b.disabled = false;
       return;
     }
     var step = !inst || isPeerRow(inst) ? null : FL.shipStep(inst, next);
+    // Mid-turn work is not the next step: commit waits for the agent to stop.
+    var busy = inst && (inst.activity === "working" || /^(starting|verifying)$/.test(sessionState(inst).state));
+    if (busy) step = null;
     b.classList.toggle("hidden", !step);
     if (!step) { b.removeAttribute("data-act"); return; }
-    b.textContent = step.label;
+    b.textContent = window.innerWidth < 376 ? step.label.replace(/ files?$/, "") : step.label;
     b.setAttribute("data-act", step.act);
     b.disabled = gitBusy;
   }
@@ -14921,7 +14946,7 @@
   function flockPlaceholder(inst) {
     if (!flock.on || flock.state.screen !== "session" || !inst) return;
     var dead = flockDeadNote(inst);
-    var want = dead ? "Restart to send" : window.innerWidth < 360 ? "Message" : "Message " + rowName(inst) + "…";
+    var want = dead ? "Restart to send" : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
     if (composeEl.placeholder !== want) composeEl.placeholder = want;
     appEl.classList.toggle("fl-dead", !!dead);
     var tw = document.getElementById("term-wrap");
@@ -15353,7 +15378,7 @@
       b.type = "button";
       b.className = "new-row act-row";
       var l = document.createElement("span"); l.className = "act-label"; l.textContent = label; b.appendChild(l);
-      if (hint) { var hh = document.createElement("span"); hh.className = "act-hint"; hh.textContent = hint; b.appendChild(hh); }
+      if (hint) { var hh = document.createElement("span"); hh.className = "act-hint"; hh.textContent = flockHint(hint); b.appendChild(hh); }
       b.addEventListener("click", function () { closeSheet(sheet); run(); });
       listEl.appendChild(b);
     }

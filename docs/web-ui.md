@@ -9071,8 +9071,9 @@ every state of a small model of them (`verify/ledger.tsv`), and
   the action:
   - **Answer** opens the ask sheet over Home, with the dialog's options, so a
     permission is two taps.
-  - **Done?**, **Carry on?**, **Retry?** and **Fix** open that session's ⋯,
-    where the route's Done / Skip / Retry and Restart already are.
+  - **Mark done**, **Carry on**, **Retry**, **Restart** and **Fix** open a
+    short ⋯ with only that stop's choices (Done / Skip, Retry, Restart), then
+    **Open the session** and **All actions**.
   - **Ship** opens the session.
 - **To-do.** The open items of the To-do list (`GET /api/todo`), needs-you and
   high priority first, each with a ✓ that ticks it off (`PATCH
@@ -9085,7 +9086,10 @@ every state of a small model of them (`verify/ledger.tsv`), and
 
 A card shows the name, the state word, the question or what the session is
 doing (its task headline), the route and its stop, the change count and the
-repo. Tap a card to open the session. Long-press it for its ⋯.
+repo. Tap a card to open the session. Tapping an asking card opens its question;
+the sheet's **Open the session** goes to the session. Long-press a card for its ⋯.
+What you type stays with the screen you typed it on: each session keeps its
+own draft, and Home its own.
 
 The box at the bottom of Home starts a new session. Text sent there opens the
 new-session sheet with that sentence. Home holds no terminal socket. The mic
@@ -9099,9 +9103,11 @@ shows under Home's header.
 **A session's screen** has:
 
 - the header: ‹ (with a badge of how many *other* sessions need you), the name
-  and state word, and one **next-step button**: *Commit 3 files*, *Push*,
-  *Open PR* or *Merge*. The button is hidden when there is nothing to ship, and
-  a clean tree offers no commit. ⋯ completes the header.
+  and state word, and one button. When the session needs you, it is the
+  card's verb (*Answer*, *Mark done*, *Retry*, *Restart*…). Otherwise it is
+  the **next git step**: *Commit 3 files*, *Push*, *Open PR* or *Merge*. It is
+  hidden when there is nothing to ship, while the agent is still working, and
+  for a clean tree. ⋯ completes the header.
 - the tabs: **Chat · Live · Shell · Diff**.
   - Chat is the reader below, as the session's own view.
   - Live is the agent's terminal, and Shell is the worktree's shell.
@@ -9123,14 +9129,16 @@ terminal-first switch, the layout switch, and the page notification button
 (moved there from the Sessions sheet). The name in a session's header still
 opens the numbered **Sessions** sheet that voice's "session 2" uses.
 
-`?s=<title>` opens that session's screen, and back goes to Home. On phones in
+`?s=<title>` opens that session's screen, and back goes to Home. The link
+is dropped from the address once used, so a reload starts on Home. On phones in
 landscape the tabs share the header row. On screens 760 px and wider, Home,
 the sheets and Chat sit in one centred column.
 
 **Classic layout.** `?layout=classic`, or ⋯ → *Classic layout*, gives the page
 described below, element for element: one session on screen and the others
-behind its name. The choice is remembered (localStorage `mf_m_layout`).
-`?layout=flock`, or ⋯ → *Flock layout*, comes back.
+behind its name. The ⋯ choice is remembered (localStorage `mf_m_layout`). A link's
+`?layout=` applies to that visit only. `?layout=flock`, or ⋯ → *Flock
+layout*, comes back.
 
 ### The classic layout and the parts both layouts share
 

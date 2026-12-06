@@ -251,3 +251,88 @@ def test_back_from_chat_leaves_no_session_header_on_home():
     assert '#app.flock.reading[data-screen="session"] > #bar' in css
     js = (ROOT / "backend" / "web" / "static" / "mobile.js").read_text()
     assert "if (reader.open && reader.embedded) readerClose(true);" in js
+
+
+JS = ROOT / "backend" / "web" / "static" / "mobile.js"
+
+
+def test_raw_rows_through_the_real_classifier_land_in_their_groups():
+    """Ask 10 on the page's own code: raw /api/instances rows go through
+    mobile.js needsYouKind + sessionState (as flockRows does), then FL.home.
+    The expected group of each row is written by hand."""
+    js = JS.read_text()
+    src = js[js.index("  var SESSION_STATES = {") : js.index("  function poll() {")]
+
+    def flight(state, title, actor="robot"):
+        return {
+            "id": "f_" + title,
+            "plan_name": "Ticket to PR",
+            "cursor": 1,
+            "total": 3,
+            "state": state,
+            "step": {"id": "s2", "kind": "checks", "title": title, "actor": actor},
+        }
+
+    rows = [
+        (
+            "question",
+            "needs",
+            {
+                "activity": "idle",
+                "asking": {"kind": "question", "text": "Redis?", "ts": 1},
+            },
+        ),
+        (
+            "permission",
+            "needs",
+            {
+                "activity": "clarify",
+                "asking": {"kind": "dialog", "text": "Run uv add?", "ts": 1},
+            },
+        ),
+        (
+            "route-you",
+            "needs",
+            {"activity": "idle", "flight": flight("waiting_you", "Try it", "you")},
+        ),
+        (
+            "halted",
+            "needs",
+            {"activity": "idle", "flight": flight("halted", "CI checks")},
+        ),
+        ("working", "working", {"activity": "working"}),
+        ("limit", "working", {"activity": "limit"}),
+        ("offline", "needs", {"activity": "offline"}),
+        (
+            "idle-dirty",
+            "quiet",
+            {
+                "activity": "idle",
+                "diff_stat": {
+                    "uncommitted": {"files": 2, "additions": 5, "deletions": 1}
+                },
+            },
+        ),
+        ("verified", "quiet", {"activity": "idle", "verify": {"state": "passed"}}),
+        ("clean", "quiet", {"activity": "idle"}),
+    ]
+    insts = [dict(status="running", title=t, **extra) for t, _, extra in rows]
+    script = (
+        "var localStorage = { getItem: function () { return null; }, setItem: function () {} };\n"
+        + src
+        + "\nvar FL = require("
+        + json.dumps(str(FLOCK))
+        + ");\nvar insts = "
+        + json.dumps(insts)
+        + ";\nvar h = FL.home(insts.map(function (i) { var ss = sessionState(i);"
+        " return { title: i.title, needs: needsYouKind(i), state: ss.state }; }));\n"
+        "var out = {}; FL.GROUPS.forEach(function (g) { h[g].forEach(function (r) { out[r.title] = g; }); });\n"
+        "console.log(JSON.stringify({ groups: out, count: h.count }));\n"
+    )
+    res = subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, timeout=30
+    )
+    assert res.returncode == 0, res.stderr
+    got = json.loads(res.stdout)
+    assert got["groups"] == {t: g for t, g, _ in rows}
+    assert got["count"] == sum(1 for _, g, _ in rows if g == "needs")
