@@ -548,9 +548,7 @@ def test_a_check_that_couldnt_start_says_so_not_never_reported():
         0.0,
         [],
     )
-    assert (
-        row["status"] == "needs_you" and row["needs_you_reason"] == S.COULDNT_START
-    )
+    assert row["status"] == "needs_you" and row["needs_you_reason"] == S.COULDNT_START
     row2 = dict(row, checks=[], status="checking", needs_you_reason="")
     S.apply_verdict(
         row2, {"verdict": "stalled", "summary": "No report after 60 min"}, 0.0, []
