@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.45] - 2026-12-06
+
+### Changed
+
+- **Type while you read on the phone.** `/m`'s full-screen reader (**Aa**)
+  now keeps the compose box under it (📎, Send, 🎙): answer the session
+  without leaving the page; Send takes it down to the newest line and the
+  reply comes in below. The key bar stays with the terminal (**Done**).
+
 ## [0.14.44] - 2026-12-06
 
 ### Added
@@ -7874,7 +7883,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.44...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.45...HEAD
+[0.14.45]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.45
 [0.14.44]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.44
 [0.14.43]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.43
 [0.14.42]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.42

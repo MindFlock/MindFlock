@@ -7,7 +7,8 @@
   voice is on, and the strip is a row only while it has something to say
   (``voiceStripSync``).
 - The reader: "Aa" at the terminal's top right opens the session's whole
-  text (``/history``) full screen — transcript turns, or wrapped scrollback.
+  text (``/history``) full screen — transcript turns, or wrapped scrollback —
+  with the compose box still under it, to type into while reading.
 The pure pieces run under node.
 """
 
@@ -144,7 +145,7 @@ def test_reader_markup_and_wiring():
         "reader-latest",
     ):
         assert 'id="%s"' % el in html, el
-    assert 'id="reader" class="hidden" role="dialog"' in html
+    assert 'id="reader" class="hidden" role="region"' in html
     # The whole history (the provider transcript, else tmux scrollback), the
     # pane following the tab the terminal is on.
     assert '"/history?pane=" + pane' in js
@@ -157,8 +158,41 @@ def test_reader_markup_and_wiring():
     assert ".innerHTML" not in reader
     css = _css()
     assert "#read-btn {" in css and "#reader {" in css
-    # Under the sheets: an ask still comes up over it.
-    assert "z-index: 40;" in css.split("#reader {")[1].split("}")[0]
+    # A row of the app, not an overlay: the sheets (absolute, z 50) still
+    # come up over it.
+    assert "position: absolute" not in css.split("#reader {")[1].split("}")[0]
+
+
+def test_reader_leaves_the_compose_box_to_type_into():
+    html, js, css = _html(), _js(), _css()
+    # The compose box stays: reading hides what is above it (and the key
+    # bar), never the box itself, its 📎 chips or the voice strip.
+    hidden = css.split("#app.reading > #bar,")[1].split("{ display: none; }")[0]
+    hidden = "#app.reading > #bar," + hidden
+    for gone in ("#bar", "#actions", "#term-wrap", "#diff-wrap", "#keys"):
+        assert "#app.reading > %s" % gone in hidden, gone
+    for kept in ("#composer", "#hub-chips", "#voice-strip"):
+        assert kept not in hidden, kept
+    # With the key bar gone, the compose box holds the home-bar inset.
+    assert (
+        "#app.reading > #composer { padding-bottom: calc(6px + "
+        "env(safe-area-inset-bottom)); }" in css
+    )
+    assert html.index('id="reader"') < html.index('id="composer"')
+    opener = _whole(js, "readerOpen")
+    assert 'appEl.classList.add("reading");' in opener
+    closer = _whole(js, "readerClose")
+    assert 'appEl.classList.remove("reading");' in closer
+    assert "fitSoon();" in closer
+    # Every Send path (typed, voice, Everything) brings the page down to the
+    # newest line and reads again.
+    send = _whole(js, "sendCompose")
+    assert send.count("readerAfterSend();") == 3
+    after = _whole(js, "readerAfterSend")
+    assert "if (!reader.open) return;" in after
+    assert "readerLoad(false)" in after
+    # The keyboard shrinking the page keeps a reader at the bottom there.
+    assert "new ResizeObserver(" in js and "reader.stick" in js
 
 
 @needs_node

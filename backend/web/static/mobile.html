@@ -82,9 +82,10 @@
       <div id="status" class="hidden"></div>
     </div>
 
-    <!-- The reader (read-btn): over the whole app, under the sheets (an ask
-         or a ⋯ sheet still comes up over it). Back, Done or Esc closes it. -->
-    <div id="reader" class="hidden" role="dialog" aria-label="Read session">
+    <!-- The reader (read-btn): in place of everything above the compose box
+         (#app.reading), which stays under it to type into; the sheets (an
+         ask, ⋯) still come up over it. Back, Done or Esc closes it. -->
+    <div id="reader" class="hidden" role="region" aria-label="Read session">
       <div id="reader-bar">
         <span id="reader-title"></span>
         <button type="button" id="reader-smaller" class="reader-btn" aria-label="Smaller text">A−</button>

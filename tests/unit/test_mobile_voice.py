@@ -131,7 +131,7 @@ def test_mobile_css_voice_rules():
     url_rule = css.split("#voice-safari-url {")[1].split("}")[0]
     assert "font-size: 16px" in url_rule
     # The strip must never claim the composer's rule (keys stays bottommost).
-    assert css.count("#composer {") == 1
+    assert css.count("\n#composer {") == 1
 
 
 # --------------------------------------------------------------------------- #
@@ -512,7 +512,9 @@ def test_mobile_js_spoken_replies_say_per_prompt():
     # Everything with voice off: a typed prompt goes through /send too, say:true.
     every = _fn(js, "everythingTakesSend")
     assert "body: JSON.stringify({ text: text, dialog_safe: true, say: true })" in every
-    assert "if (everythingTakesSend()) return;" in _fn(js, "sendCompose")
+    assert "if (everythingTakesSend()) { readerAfterSend(); return; }" in _fn(
+        js, "sendCompose"
+    )
     # Dictated words set the flag; emptying the box clears it.
     assert "voiceAppend(p.text);" in _fn(js, "voiceHeardWords")
     assert "voice.dictated = true;" in _fn(js, "voiceAppend")
@@ -948,7 +950,9 @@ def test_mobile_js_reply_loop_rules():
     # Voice follows the selected session.
     assert "voiceOnSelect(title);" in _fn(js, "select")
     # The Send button sends a dictated draft at once, through /send.
-    assert "if (voiceTakesSend()) return;" in _fn(js, "sendCompose")
+    assert "if (voiceTakesSend()) { readerAfterSend(); return; }" in _fn(
+        js, "sendCompose"
+    )
     # Speaking pauses recognition so the phone does not hear itself.
     # Speaking pauses recognition so the phone does not hear itself; lines
     # are queued, never cut by the next one (test_mobile_speech_queue).
