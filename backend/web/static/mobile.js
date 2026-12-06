@@ -81,7 +81,7 @@
   // its name. The rules that decide what is on screen and where typing goes
   // are window.MindFlockFlock's, so node checks the same code (verify/).
   var FL = window.MindFlockFlock || null;
-  var flock = { on: false, state: FL ? FL.start() : null, history: false, popping: false, deepDone: false };
+  var flock = { on: false, cleared: {}, introDone: false, state: FL ? FL.start() : null, history: false, popping: false, deepDone: false };
   // The session list's reachability. `listLoaded` flips on the first good
   // answer from /api/instances (until then the header says "Loading
   // sessions…", not "no sessions"); `pollFails` counts failed polls in a row,
@@ -13157,6 +13157,7 @@
   // Answered (or sent): out of the list, the next ask if there is one.
   function askDone(e, msg) {
     ask.answered[e.key] = true;
+    if (typeof flock !== "undefined" && flock.on) flockCleared(e.title);
     if (msg) flashStatus(nameOf(e.title) + ": " + msg);
     if (!ask.open || !ask.entry || ask.entry.key !== e.key) return;
     askAdvance();
@@ -14998,9 +14999,15 @@
     var ranked = instances.slice().sort(function (a, b) { return attnRank(a) - attnRank(b); });
     var own = ranked.filter(function (i) { return !isPeerRow(i); });
     var peers = ranked.filter(function (i) { return isPeerRow(i); });
+    var now = Date.now();
     return own.concat(peers).map(function (inst) {
       var ss = sessionState(inst);
-      return { title: inst.title, needs: needsYouKind(inst), state: ss.state, inst: inst, ss: ss };
+      var needs = needsYouKind(inst), state = ss.state;
+      // Answered here a moment ago: it is back at work, whatever the last
+      // poll said, until the next polls catch up (10 s at most).
+      var at = flock.cleared[inst.title];
+      if (at && now - at < FLOCK_CLEARED_MS && needs === "asking") { needs = ""; state = "working"; }
+      return { title: inst.title, needs: needs, state: state, inst: inst, ss: ss };
     });
   }
   // A route stop that waits on you, in Home's words: "Look over the new
@@ -15174,6 +15181,7 @@
     instances.forEach(function (i) { names[i.title] = rowName(i); });
     flockEls.lastNames = names;
     if (flock.state.screen !== "home" && !force) { flockBadge(); return; }
+    if (flockEls.holdUntil && Date.now() < flockEls.holdUntil) return;
     var rows = flockRows();
     var h = FL.home(rows);
     var seen = flockSeenMap();
@@ -15188,6 +15196,11 @@
     flockEls.sig = sig;
     var list = flockEls.list;
     list.textContent = "";
+    var intro = listLoaded && h.total && !flock.introDone;
+    if (intro) flock.introDone = true;
+    list.classList.toggle("fl-intro", !!intro);
+    if (flockEls.lastCount != null && h.count < flockEls.lastCount) flockPop(flockEls.sub);
+    flockEls.lastCount = listLoaded ? h.count : null;
     flockEls.sub.textContent = !listLoaded ? "Loading sessions…"
       : !h.total ? "No sessions yet"
       : [h.count ? h.count + " need" + (h.count === 1 ? "s" : "") + " you" : "",
@@ -15218,6 +15231,8 @@
       list.appendChild(empty);
       return;
     }
+    if (!h.count) list.appendChild(flockAllClear(h));
+    var nth = 0;
     FL.GROUPS.forEach(function (g) {
       if (!h[g].length) return;
       var sec = document.createElement("section");
@@ -15230,12 +15245,54 @@
       c.textContent = String(h[g].length);
       head.appendChild(c);
       sec.appendChild(head);
-      h[g].forEach(function (r) { sec.appendChild(flockCard(r, seen)); });
+      h[g].forEach(function (r) {
+        var card = flockCard(r, seen);
+        if (intro) card.style.setProperty("--i", String(Math.min(nth++, 8)));
+        sec.appendChild(card);
+      });
       list.appendChild(sec);
       if (g === "needs" && flockEls.todo) list.appendChild(flockEls.todo);
     });
     // The To-do group (mobile-todo.js) sits after Needs you, or first.
     if (flockEls.todo && !flockEls.todo.parentNode) list.insertBefore(flockEls.todo, list.firstChild);
+  }
+  // Answered from the phone: the card checks off and leaves, the count ticks
+  // down, and the session reads as working until the server says otherwise.
+  var FLOCK_CLEARED_MS = 10000;
+  function flockCleared(title) {
+    flock.cleared[title] = Date.now();
+    var card = flockEls.list && flockEls.list.querySelector('.fl-card[data-title="' + cssEscape(title) + '"]');
+    if (!card || flock.state.screen !== "home") { flockHome(true); flockBadge(); return; }
+    // The sheet closes first (askAdvance, right after this), then the card
+    // checks off where the person can see it.
+    flockEls.holdUntil = Date.now() + 760;   // no redraw may cut the exit short
+    setTimeout(function () {
+      card.classList.add("fl-leaving");
+      setTimeout(function () { flockEls.holdUntil = 0; flockHome(true); }, 540);
+    }, 180);
+  }
+  function cssEscape(v) { return window.CSS && CSS.escape ? CSS.escape(v) : String(v).replace(/["\\]/g, "\\$&"); }
+  function flockPop(el) {
+    if (!el) return;
+    el.classList.remove("fl-pop");
+    void el.offsetWidth;   // restart the animation
+    el.classList.add("fl-pop");
+  }
+  // Nothing needs you: say so, plainly, where the cards were.
+  function flockAllClear(h) {
+    var box = document.createElement("div");
+    box.className = "fl-clear";
+    box.innerHTML = '<svg class="fl-ico" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>';
+    var t = document.createElement("div");
+    t.className = "fl-clear-text";
+    var a = document.createElement("strong");
+    a.textContent = "Nothing needs you";
+    t.appendChild(a);
+    var b = document.createElement("span");
+    b.textContent = h.working.length ? h.working.length + " working on their own" : "Everything is quiet";
+    t.appendChild(b);
+    box.appendChild(t);
+    return box;
   }
   // The back button's badge: how many OTHER sessions need you.
   function flockBadge(h) {

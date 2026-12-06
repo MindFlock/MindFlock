@@ -2461,3 +2461,35 @@ min-height: var(--ctl-h-lg); }
 /* ⋯: one-line rows sit centred; the list fades at its bottom edge when it scrolls. */
 #app.flock .act-row { justify-content: center; }
 #app.flock #act-list { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); padding-bottom: 28px; }
+/* --- pass 3: the moment -------------------------------------------------- */
+/* First open: the cards arrive in order, needs-you first. */
+@keyframes fl-card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+#home-list.fl-intro .fl-card { animation: fl-card-in 260ms var(--fl-ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+/* Answered: a check, then the card folds away. */
+@keyframes fl-leave {
+  0% { opacity: 1; transform: none; max-height: 240px; }
+  55% { opacity: 1; transform: translateX(0) scale(0.98); max-height: 240px; }
+  100% { opacity: 0; transform: translateX(32px) scale(0.96); max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; }
+}
+.fl-card.fl-leaving { animation: fl-leave 520ms var(--fl-ease) forwards; overflow: hidden; pointer-events: none; }
+.fl-card.fl-leaving .fl-go { background: var(--tone-working); color: #0f1117; font-size: 0; }
+.fl-card.fl-leaving .fl-go::after { content: "✓"; font-size: 18px; font-weight: 700; }
+/* The count ticks down with a small pop. */
+@keyframes fl-pop { 0% { transform: scale(1); } 40% { transform: scale(1.08); color: var(--text); } 100% { transform: scale(1); } }
+.fl-pop { display: inline-block; transform-origin: left center; animation: fl-pop 280ms var(--fl-ease); }
+/* Nothing needs you. */
+.fl-clear {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 6px 0 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--tone-working) 35%, var(--border));
+  background: color-mix(in srgb, var(--tone-working) 9%, var(--panel));
+  color: var(--tone-working);
+  animation: fl-rise 260ms var(--fl-ease);
+}
+.fl-clear-text { display: flex; flex-direction: column; gap: 2px; }
+.fl-clear-text strong { color: var(--text); font-size: 17px; font-weight: 650; }
+.fl-clear-text span { color: var(--muted); font-size: 13px; }
