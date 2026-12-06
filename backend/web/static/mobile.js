@@ -14957,6 +14957,7 @@
     var inst = r.inst;
     if (r.needs === "asking" && inst.asking && inst.asking.text) return String(inst.asking.text);
     if ((r.needs === "wait_for_me" || r.needs === "halted") && inst.flight && inst.flight.id) return flockRouteLine(inst, r.ss);
+    if (r.needs === "broken" && flockDeadNote(inst)) return flockDeadNote(inst).replace(" (above)", "").replace(" from ⋯", "");
     if (r.needs && r.ss.hint && r.needs !== "ready") {
       // The state word already says the first half of most hints.
       var h = String(r.ss.hint), lab = String(r.ss.label || "");
@@ -15120,6 +15121,16 @@
       : [h.count ? h.count + " need" + (h.count === 1 ? "s" : "") + " you" : "",
          h.working.length ? h.working.length + " working" : "",
          h.quiet.length ? h.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 360 && h.count ? 1 : 3).join(" · ");
+    if (!listLoaded) {
+      for (var sk = 0; sk < 3; sk++) {
+        var ghost = document.createElement("div");
+        ghost.className = "fl-card fl-ghost";
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.innerHTML = "<i></i><i></i><i></i>";
+        list.appendChild(ghost);
+      }
+      return;
+    }
     if (listLoaded && !h.total) {
       var empty = document.createElement("div");
       empty.className = "fl-empty";
@@ -15212,10 +15223,32 @@
     }, { passive: true, capture: true });
   }
 
+  // One icon family (24-grid, 1.75 stroke, round caps) for the Flock's
+  // controls, in place of the emoji and type glyphs the classic page uses.
+  var FLOCK_ICONS = {
+    "hub-attach": '<path d="M21 11.5 12.3 20.2a5.5 5.5 0 0 1-7.8-7.8l8.7-8.7a3.7 3.7 0 0 1 5.2 5.2l-8.7 8.7a1.8 1.8 0 0 1-2.6-2.6l8-8"/>',
+    "voice-btn": '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+    "voice-gear": '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+    "home-menu": '<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>',
+    "more-btn": '<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>',
+    "home-new": '<path d="M12 5v14M5 12h14"/>',
+  };
+  function flockIcon(path) {
+    return '<svg class="fl-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + "</svg>";
+  }
+  function flockIcons() {
+    Object.keys(FLOCK_ICONS).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && !el.querySelector(".fl-ico")) el.innerHTML = flockIcon(FLOCK_ICONS[id]);
+    });
+    var chev = document.querySelector("#back-btn .back-chev");
+    if (chev) chev.innerHTML = flockIcon('<path d="M15 5l-7 7 7 7"/>');
+  }
   function flockInit() {
     flock.on = !!FL && flockWanted();
     appEl.classList.toggle("flock", flock.on);
     if (!flock.on) return;
+    flockIcons();
     flockEls.home = document.getElementById("home");
     flockEls.list = document.getElementById("home-list");
     flockEls.sub = document.getElementById("home-sub");

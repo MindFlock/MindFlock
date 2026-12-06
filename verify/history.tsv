@@ -1,0 +1,4 @@
+ts	id	event	commit	hash	note	result
+2026-12-06T22:27:24Z	flock-screen-routing	add	97151310	37a7c78b28e04373	The phone's Flock screen never attaches a terminal or sends typed text to any session but the one on screen, Home holds no socket and starts a new session, back always reaches Home, a peer's session shows no Shell or Diff, and Home's groups partition the flock with the Needs-you count exact	unchecked
+2026-12-06T22:27:24Z	flock-screen-routing	run	97151310	37a7c78b28e04373	exit 0, 0.7 s	holds
+2026-12-06T22:30:57Z	flock-screen-routing	mutate	97151310	37a7c78b28e04373	killed 149, survived 151, invalid 0. 300 planted of 482 possible, seed 1. Report in verify/mutation/flock-screen-routing.txt	killed 149 of 300

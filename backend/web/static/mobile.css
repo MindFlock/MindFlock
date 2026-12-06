@@ -2365,3 +2365,52 @@ min-height: var(--ctl-h-lg); }
   #app.flock #picker-title { font-size: 16px; }
   #app.flock #ship-btn { padding: 0 12px; }
 }
+
+/* --- pass 2: craft ------------------------------------------------------- */
+:root { --fl-ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
+.fl-ico { display: block; flex: 0 0 auto; }
+#app.flock #hub-attach, #app.flock #voice-btn, #app.flock #voice-gear,
+#home-menu, #app.flock #more-btn, #home-new { display: inline-grid; place-items: center; line-height: 0; }
+#app.flock .back-chev { font-size: 0; margin: 0; }
+#app.flock .back-chev .fl-ico { width: 24px; height: 24px; }
+/* Moving between Home and a session: the new screen slides in from its side. */
+@keyframes fl-from-right { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes fl-from-left { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@keyframes fl-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+#app.flock[data-screen="home"] #home { animation: fl-from-left 220ms var(--fl-ease); }
+#app.flock[data-screen="session"] > #bar,
+#app.flock[data-screen="session"] > #reader,
+#app.flock[data-screen="session"] > #term-wrap { animation: fl-from-right 220ms var(--fl-ease); }
+#app.flock .sheet:not(.hidden) .sheet-box { animation: fl-rise 200ms var(--fl-ease); }
+/* Presses answer under the finger. */
+.fl-go, #app.flock #ship-btn, #app.flock #send, #home-new, .fl-empty-go {
+  transition: transform 150ms var(--fl-ease), filter 150ms var(--fl-ease);
+}
+.fl-go:active, #app.flock #ship-btn:active, #app.flock #send:active, #home-new:active, .fl-empty-go:active {
+  transform: scale(0.95);
+  filter: brightness(1.12);
+}
+.fl-go:focus-visible, #app.flock #ship-btn:focus-visible, #app.flock .tab:focus-visible,
+.fl-main:focus-visible, #app.flock .new-row:focus-visible, .fl-todo-check:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#app.flock .tab { transition: background 150ms var(--fl-ease), color 150ms var(--fl-ease); }
+/* Loading: three quiet card shapes, not a blank list. */
+.fl-ghost { display: block; padding: 16px 16px 16px 20px; pointer-events: none; }
+.fl-ghost i {
+  display: block;
+  height: 12px;
+  margin: 8px 0;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--border) 0%, rgba(255, 255, 255, 0.08) 50%, var(--border) 100%);
+  background-size: 200% 100%;
+  animation: fl-shimmer 1.4s linear infinite;
+}
+.fl-ghost i:nth-child(1) { width: 40%; height: 16px; }
+.fl-ghost i:nth-child(2) { width: 85%; }
+.fl-ghost i:nth-child(3) { width: 55%; }
+@keyframes fl-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #app.flock *, #app.flock *::before, #app.flock *::after { animation: none !important; transition: none !important; }
+}
