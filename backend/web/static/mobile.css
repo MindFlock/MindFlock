@@ -2245,3 +2245,7 @@ min-height: var(--ctl-h-lg); }
 #app.flock .act-next .act-label { color: var(--accent); }
 #app.flock .act-next { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
 #app.flock .new-row.act-row { height: auto; min-height: 48px; padding-top: 8px; padding-bottom: 8px; }
+/* Voice talks to one session: on Home the mic shows only while voice is on. */
+#app.flock[data-screen="home"] #voice-btn[data-state="off"] { display: none; }
+#app.flock #composer #voice-gear { flex: 0 0 auto; min-width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+#app.flock #composer #voice-gear.hidden { display: none; }

@@ -292,6 +292,8 @@
     // The toast lives inside whichever panel is on screen — parked in the
     // terminal wrap it would be display:none along with it under the Diff tab,
     // which is exactly where "pushed" / "merge failed" needs to be readable.
+    // Flock's Home has no terminal to carry it: the line is Home's note.
+    if (flock.on && flock.state.screen === "home") flockNote(msg);
     var host = view === "diff" ? diffWrap : termWrap;
     if (statusEl.parentNode !== host) host.appendChild(statusEl);
     statusEl.textContent = msg;
@@ -14742,7 +14744,7 @@
     el.textContent = msg || "";
     el.classList.toggle("hidden", !msg);
     clearTimeout(flockNote._t);
-    if (msg) flockNote._t = setTimeout(function () { el.classList.add("hidden"); }, 6000);
+    if (msg && msg !== UNREACHABLE) flockNote._t = setTimeout(function () { el.classList.add("hidden"); }, 6000);
   }
 
   // --- the next-step button --------------------------------------------------
@@ -15099,6 +15101,11 @@
     var shellTab = document.querySelector('.tab[data-tab="shell"]');
     if (liveTab) liveTab.textContent = "Live";
     if (shellTab) shellTab.textContent = "Shell";
+    // Voice's ⚙ rides the key bar, which Chat, Diff and Home do not show:
+    // in the Flock it sits beside the mic it belongs to.
+    var gear = document.getElementById("voice-gear");
+    var mic = document.getElementById("voice-btn");
+    if (gear && mic && mic.parentNode) mic.parentNode.insertBefore(gear, mic.nextSibling);
     document.getElementById("back-btn").addEventListener("click", flockBack);
     document.getElementById("home-new").addEventListener("click", openNewSheet);
     document.getElementById("home-menu").addEventListener("click", flockMenu);
