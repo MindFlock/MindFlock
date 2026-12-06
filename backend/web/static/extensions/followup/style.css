@@ -1,0 +1,1416 @@
+/* followup extension styles — loaded into layer(components); every selector
+ * is scoped under .mfx-followup (the host's surface root) and every class
+ * carries the mfx-fu- prefix. Colours come from the app's tokens only (--bg,
+ * --panel, --panel-2, --border, --text, --muted, --accent, --green, --red,
+ * --gold), mixed with color-mix, exactly as the To-do extension does, so the
+ * pane follows the light/dark theme and every accent.
+ *
+ * Tones: good = green (worked), bad = red (didn't work), neutral = muted
+ * (inconclusive / not yet / dropped), warning = gold (the check stalled),
+ * due = accent (time to look yourself). */
+
+/* --- frame ---------------------------------------------------------------- */
+.mfx-followup {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+  --fu-tone: var(--muted);
+}
+
+.mfx-followup.mfx-fu-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--panel);
+  container-type: inline-size;
+}
+
+.mfx-followup .mfx-fu-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.mfx-followup [hidden] {
+  display: none !important;
+}
+
+.mfx-followup button,
+.mfx-followup select {
+  font: inherit;
+  color: inherit;
+}
+
+.mfx-followup :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.mfx-followup .mfx-fu-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.mfx-followup .mfx-fu-muted {
+  color: var(--muted);
+}
+
+.mfx-followup .mfx-fu-spacer {
+  flex: 1;
+}
+
+.mfx-followup .mfx-fu-mono {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+
+/* tone variables: one place maps a tone to a colour */
+.mfx-followup .is-good {
+  --fu-tone: var(--green);
+}
+.mfx-followup .is-bad {
+  --fu-tone: var(--red);
+}
+.mfx-followup .is-neutral {
+  --fu-tone: var(--muted);
+}
+.mfx-followup .is-warning {
+  --fu-tone: var(--gold);
+}
+.mfx-followup .is-due,
+.mfx-followup .is-checking {
+  --fu-tone: var(--accent);
+}
+
+/* --- header: tabs, Add, the state line -------------------------------------- */
+.mfx-followup .mfx-fu-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 4px;
+  flex: none;
+}
+
+.mfx-followup .mfx-fu-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  flex: none;
+}
+
+.mfx-followup .mfx-fu-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 5px;
+  padding: 3px 10px;
+  cursor: pointer;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mfx-followup .mfx-fu-tab:hover {
+  color: var(--text);
+}
+
+.mfx-followup .mfx-fu-tab.is-on {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.mfx-followup .mfx-fu-count {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.mfx-followup .mfx-fu-count.is-needs,
+.mfx-followup .mfx-fu-section.is-needs .mfx-fu-count {
+  background: color-mix(in srgb, var(--gold) 28%, transparent);
+}
+
+.mfx-followup .mfx-fu-state {
+  flex: none;
+  padding: 0 12px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* --- buttons ------------------------------------------------------------------ */
+.mfx-followup .mfx-fu-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.mfx-followup .mfx-fu-btn:hover {
+  border-color: var(--accent);
+}
+
+.mfx-followup .mfx-fu-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.mfx-followup .mfx-fu-btn .mfx-fu-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mfx-followup .mfx-fu-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg, #fff);
+  font-weight: 600;
+}
+
+.mfx-followup .mfx-fu-btn.is-primary:hover {
+  background: color-mix(in srgb, var(--accent) 85%, #000);
+}
+
+.mfx-followup .mfx-fu-btn.is-quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  padding: 0 8px;
+}
+
+.mfx-followup .mfx-fu-btn.is-quiet:hover,
+.mfx-followup .mfx-fu-btn.is-quiet.is-on {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.mfx-followup .mfx-fu-btn.is-good {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
+  background: color-mix(in srgb, var(--green) 9%, var(--panel-2));
+}
+
+.mfx-followup .mfx-fu-btn.is-good:hover {
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 18%, var(--panel-2));
+}
+
+.mfx-followup .mfx-fu-btn.is-bad,
+.mfx-followup .mfx-fu-btn.is-danger {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 40%, var(--border));
+  background: color-mix(in srgb, var(--red) 7%, var(--panel-2));
+}
+
+.mfx-followup .mfx-fu-btn.is-bad:hover,
+.mfx-followup .mfx-fu-btn.is-danger:hover {
+  border-color: var(--red);
+  background: color-mix(in srgb, var(--red) 15%, var(--panel-2));
+}
+
+.mfx-followup .mfx-fu-btn.is-again.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+}
+
+.mfx-followup .mfx-fu-add-btn {
+  height: 26px;
+  padding: 0 10px 0 8px;
+}
+
+.mfx-followup .mfx-fu-icon-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.mfx-followup .mfx-fu-icon-btn:hover,
+.mfx-followup .mfx-fu-icon-btn.is-on {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* --- error line + undo strip -------------------------------------------------- */
+.mfx-followup .mfx-fu-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin: 0 10px 6px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--red) 55%, var(--border));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--red) 10%, var(--panel));
+  font-size: 12px;
+}
+
+.mfx-followup .mfx-fu-error-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-undo {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  padding: 4px 4px 4px 12px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  font-size: 12px;
+  animation: mfx-fu-rise 0.16s ease-out;
+}
+
+.mfx-followup .mfx-fu-undo-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mfx-followup .mfx-fu-undo-btn {
+  appearance: none;
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--bg) 40%, transparent);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bg);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mfx-followup .mfx-fu-undo-btn:hover {
+  background: color-mix(in srgb, var(--bg) 16%, transparent);
+}
+
+.mfx-followup .mfx-fu-undo .mfx-fu-icon-btn {
+  width: 24px;
+  height: 24px;
+  color: color-mix(in srgb, var(--bg) 70%, var(--text));
+}
+
+.mfx-followup .mfx-fu-undo .mfx-fu-icon-btn:hover {
+  color: var(--bg);
+  background: color-mix(in srgb, var(--bg) 16%, transparent);
+}
+
+.mfx-followup .mfx-fu-undo :focus-visible {
+  outline-color: var(--bg);
+}
+
+@keyframes mfx-fu-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* --- list + sections ------------------------------------------------------------ */
+.mfx-followup .mfx-fu-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 10px 56px;
+}
+
+.mfx-followup .mfx-fu-loading {
+  color: var(--muted);
+  padding: 16px 4px;
+}
+
+.mfx-followup .mfx-fu-section {
+  margin: 4px 0 14px;
+}
+
+.mfx-followup .mfx-fu-section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mfx-followup .mfx-fu-section.is-needs > .mfx-fu-section-head {
+  color: var(--text);
+}
+
+.mfx-followup .mfx-fu-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mfx-followup .mfx-fu-rows {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+/* --- empty state ------------------------------------------------------------------ */
+.mfx-followup .mfx-fu-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 22px 6px;
+}
+
+.mfx-followup .mfx-fu-empty-head {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mfx-followup .mfx-fu-empty-line {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--muted);
+}
+
+.mfx-followup .mfx-fu-example {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mfx-followup .mfx-fu-example-q {
+  color: var(--text);
+}
+
+/* --- Needs-you cards ---------------------------------------------------------------- */
+.mfx-followup .mfx-fu-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px 10px 15px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.mfx-followup .mfx-fu-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--fu-tone);
+}
+
+.mfx-followup .mfx-fu-card:hover {
+  border-color: color-mix(in srgb, var(--fu-tone) 45%, var(--border));
+}
+
+.mfx-followup .mfx-fu-card-top,
+.mfx-followup .mfx-fu-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mfx-followup .mfx-fu-title {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.mfx-followup .mfx-fu-card .mfx-fu-title {
+  font-size: 13.5px;
+}
+
+.mfx-followup .mfx-fu-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mfx-followup .is-open > .mfx-fu-card-top .mfx-fu-title-text,
+.mfx-followup .is-open > .mfx-fu-line .mfx-fu-title-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-caret {
+  color: var(--muted);
+  transition: transform 0.12s ease;
+}
+
+.mfx-followup .mfx-fu-caret svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mfx-followup .mfx-fu-title[aria-expanded="true"] .mfx-fu-caret {
+  transform: rotate(90deg);
+}
+
+.mfx-followup .mfx-fu-time {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mfx-followup .mfx-fu-question {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-q-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.mfx-followup .mfx-fu-summary {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fu-tone) 8%, var(--panel));
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.mfx-followup .mfx-fu-summary.is-muted {
+  color: var(--muted);
+}
+
+.mfx-followup .mfx-fu-reason,
+.mfx-followup .mfx-fu-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-decide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+/* --- badges and chips ----------------------------------------------------------------- */
+.mfx-followup .mfx-fu-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fu-tone) 15%, transparent);
+  color: var(--fu-tone);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mfx-followup .mfx-fu-badge.is-neutral {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.mfx-followup .mfx-fu-badge .mfx-fu-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mfx-followup .mfx-fu-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mfx-followup .mfx-fu-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.mfx-followup .mfx-fu-chip .mfx-fu-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.mfx-followup .mfx-fu-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.mfx-followup .mfx-fu-chip.is-session {
+  max-width: 28ch;
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
+.mfx-followup button.mfx-fu-chip.is-session {
+  cursor: pointer;
+}
+
+.mfx-followup button.mfx-fu-chip.is-session:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.mfx-followup .mfx-fu-chip.is-session.is-muted {
+  color: var(--muted);
+  background: transparent;
+  border-style: dashed;
+}
+
+.mfx-followup .mfx-fu-chip.is-high {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 40%, var(--border));
+}
+
+.mfx-followup .mfx-fu-chip-x {
+  appearance: none;
+  display: inline-flex;
+  margin-right: -3px;
+  padding: 1px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.mfx-followup .mfx-fu-chip-x:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+/* --- evidence -------------------------------------------------------------------------- */
+.mfx-followup .mfx-fu-evidence {
+  min-width: 0;
+}
+
+.mfx-followup .mfx-fu-evidence-head {
+  width: max-content;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mfx-followup .mfx-fu-evidence-head:hover {
+  color: var(--text);
+}
+
+.mfx-followup .mfx-fu-pre {
+  margin: 4px 0 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-2);
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre;
+  cursor: text;
+}
+
+/* --- rows: checking, watching, closed ---------------------------------------------------- */
+.mfx-followup .mfx-fu-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 10px;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.mfx-followup .mfx-fu-row + .mfx-fu-row {
+  border-top: 1px solid var(--border);
+}
+
+.mfx-followup .mfx-fu-row:hover {
+  background: color-mix(in srgb, var(--text) 3%, var(--bg));
+}
+
+.mfx-followup .mfx-fu-row .mfx-fu-title {
+  font-weight: 500;
+}
+
+.mfx-followup .mfx-fu-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  padding-left: 24px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mfx-followup .mfx-fu-sub .mfx-fu-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mfx-followup .mfx-fu-who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-mode-dot {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.mfx-followup .mfx-fu-countdown {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mfx-followup .mfx-fu-countdown.is-overdue {
+  color: var(--gold);
+}
+
+.mfx-followup .mfx-fu-abs {
+  font-variant-numeric: tabular-nums;
+}
+
+.mfx-followup .mfx-fu-repeat-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mfx-followup .mfx-fu-actions {
+  display: inline-flex;
+  gap: 1px;
+  margin-right: -4px;
+}
+
+.mfx-followup .mfx-fu-actions .mfx-fu-icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
+/* a check running now: a soft pulsing dot in the accent */
+.mfx-followup .mfx-fu-pulse {
+  flex: none;
+  width: 18px;
+  height: 8px;
+  display: inline-flex;
+  justify-content: center;
+}
+
+.mfx-followup .mfx-fu-pulse::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: mfx-fu-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes mfx-fu-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.mfx-followup .mfx-fu-row.is-closed .mfx-fu-sub {
+  padding-left: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mfx-followup .mfx-fu-pulse::before,
+  .mfx-followup .mfx-fu-undo {
+    animation: none;
+  }
+  .mfx-followup .mfx-fu-caret {
+    transition: none;
+  }
+}
+
+/* --- inline panels (check again, reschedule, edit, drop, reopen) ----------------------------- */
+.mfx-followup .mfx-fu-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  cursor: default;
+}
+
+.mfx-followup .mfx-fu-panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.mfx-followup .mfx-fu-input,
+.mfx-followup .mfx-fu-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.mfx-followup .mfx-fu-input {
+  height: 28px;
+  padding: 0 8px;
+}
+
+.mfx-followup .mfx-fu-textarea {
+  min-height: 52px;
+  max-height: 280px;
+  padding: 6px 8px;
+  resize: vertical;
+  line-height: 1.45;
+  overflow-y: auto;
+}
+
+.mfx-followup .mfx-fu-textarea.mfx-fu-mono {
+  font-size: 12px;
+}
+
+.mfx-followup .mfx-fu-input:focus,
+.mfx-followup .mfx-fu-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.mfx-followup .mfx-fu-input.mfx-fu-narrow {
+  width: 64px;
+  text-align: center;
+}
+
+/* the when picker */
+.mfx-followup .mfx-fu-when {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mfx-followup .mfx-fu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.mfx-followup .mfx-fu-chip-btn {
+  appearance: none;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mfx-followup .mfx-fu-chip-btn:hover {
+  border-color: var(--accent);
+}
+
+.mfx-followup .mfx-fu-chip-btn.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel-2));
+}
+
+.mfx-followup .mfx-fu-when-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mfx-followup .mfx-fu-when-icon {
+  position: absolute;
+  left: 8px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.mfx-followup .mfx-fu-when-input {
+  padding-left: 30px;
+}
+
+.mfx-followup .mfx-fu-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 18px;
+  color: var(--green);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-preview:empty {
+  display: none;
+}
+
+.mfx-followup .mfx-fu-preview.is-error {
+  color: var(--red);
+}
+
+.mfx-followup .mfx-fu-preview .mfx-fu-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* --- the full record ------------------------------------------------------------------------ */
+.mfx-followup .mfx-fu-record {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  cursor: default;
+}
+
+.mfx-followup .mfx-fu-dl {
+  display: grid;
+  grid-template-columns: minmax(84px, max-content) minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0 0 10px;
+}
+
+.mfx-followup .mfx-fu-dl dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mfx-followup .mfx-fu-dl dd {
+  margin: 0;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mfx-followup .mfx-fu-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--accent);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-link:hover {
+  text-decoration: underline;
+}
+
+.mfx-followup .mfx-fu-link.is-text {
+  color: var(--text);
+}
+
+.mfx-followup .mfx-fu-timeline-head {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* the timeline: a thin rail, one dot per event in the event's tone */
+.mfx-followup .mfx-fu-timeline {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0 18px;
+  list-style: none;
+}
+
+.mfx-followup .mfx-fu-timeline::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border);
+}
+
+.mfx-followup .mfx-fu-tl {
+  position: relative;
+  padding: 0 0 10px;
+  min-width: 0;
+}
+
+.mfx-followup .mfx-fu-tl:last-child {
+  padding-bottom: 0;
+}
+
+.mfx-followup .mfx-fu-tl::before {
+  content: "";
+  position: absolute;
+  left: -17px;
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--panel);
+  background: var(--fu-tone);
+}
+
+.mfx-followup .mfx-fu-tl.is-created::before {
+  background: var(--panel);
+  border-color: var(--muted);
+}
+
+.mfx-followup .mfx-fu-tl-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.mfx-followup .mfx-fu-tl-n {
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mfx-followup .mfx-fu-tl-when,
+.mfx-followup .mfx-fu-tl-by {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-tl-label {
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-tl-summary {
+  margin: 3px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-tl-next {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* --- the Add dialog --------------------------------------------------------------------------- */
+/* The host's shared dialog is a fixed card sized for a database explorer;
+   while this dialog is the one open, the card hugs the form instead. */
+#ext-dialog-panel:has(.mfx-fu-dialog-root) {
+  width: min(640px, 96vw);
+  height: auto;
+  max-height: 90vh;
+}
+
+.mfx-followup .mfx-fu-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 2px 2px 0;
+}
+
+.mfx-followup .mfx-fu-from-slot:empty {
+  display: none;
+}
+
+.mfx-followup .mfx-fu-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mfx-followup .mfx-fu-label {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.mfx-followup .mfx-fu-input.mfx-fu-big {
+  height: 36px;
+  padding: 0 11px;
+  font-size: 14.5px;
+}
+
+.mfx-followup .mfx-fu-field-error {
+  color: var(--red);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mfx-followup .mfx-fu-repeat {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mfx-followup .mfx-fu-repeat > span:first-of-type {
+  color: var(--text);
+}
+
+.mfx-followup .mfx-fu-repeat-fields {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mfx-followup .mfx-fu-repeat .mfx-fu-input.mfx-fu-narrow {
+  height: 26px;
+}
+
+.mfx-followup .mfx-fu-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mfx-followup .mfx-fu-mode {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mfx-followup .mfx-fu-mode:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+
+.mfx-followup .mfx-fu-mode.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.mfx-followup .mfx-fu-mode-icon {
+  color: var(--muted);
+}
+
+.mfx-followup .mfx-fu-mode.is-on .mfx-fu-mode-icon {
+  color: var(--accent);
+}
+
+.mfx-followup .mfx-fu-mode-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mfx-followup .mfx-fu-mode-label {
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.mfx-followup .mfx-fu-mode-hint {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.mfx-followup .mfx-fu-mode-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.mfx-followup .mfx-fu-check-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mfx-followup .mfx-fu-sharper {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 10px;
+}
+
+.mfx-followup .mfx-fu-sharper[open] {
+  padding-bottom: 10px;
+}
+
+.mfx-followup .mfx-fu-sharper[open] > .mfx-fu-field + .mfx-fu-field {
+  margin-top: 10px;
+}
+
+.mfx-followup .mfx-fu-sharper-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  font-weight: 600;
+  font-size: 12.5px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.mfx-followup .mfx-fu-sharper-head::-webkit-details-marker {
+  display: none;
+}
+
+.mfx-followup .mfx-fu-sharper-caret {
+  color: var(--muted);
+  transition: transform 0.12s ease;
+}
+
+.mfx-followup .mfx-fu-sharper[open] .mfx-fu-sharper-caret {
+  transform: rotate(90deg);
+}
+
+.mfx-followup .mfx-fu-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  width: max-content;
+  border-radius: 7px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+
+.mfx-followup .mfx-fu-seg-btn {
+  appearance: none;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mfx-followup .mfx-fu-seg-btn.is-on {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.mfx-followup .mfx-fu-seg-btn.is-high.is-on {
+  background: color-mix(in srgb, var(--red) 16%, transparent);
+  color: var(--red);
+}
+
+.mfx-followup .mfx-fu-dialog-status {
+  min-height: 0;
+  font-size: 12px;
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+
+.mfx-followup .mfx-fu-dialog-status:empty {
+  display: none;
+}
+
+.mfx-followup .mfx-fu-dialog-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.mfx-followup .mfx-fu-dialog-actions .mfx-fu-btn {
+  height: 30px;
+  padding: 0 14px;
+}
+
+/* --- narrow panes and phones ------------------------------------------------------------------ */
+@container (max-width: 420px) {
+  .mfx-followup .mfx-fu-sub {
+    padding-left: 0;
+  }
+  .mfx-followup .mfx-fu-abs {
+    display: none;
+  }
+  .mfx-followup .mfx-fu-dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .mfx-followup .mfx-fu-dl dd {
+    margin-bottom: 6px;
+  }
+  .mfx-followup .mfx-fu-card {
+    padding: 9px 10px 9px 13px;
+  }
+}
+
+@media (max-width: 520px) {
+  .mfx-followup .mfx-fu-modes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mfx-followup .mfx-fu-mode {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: center;
+  }
+  .mfx-followup .mfx-fu-mode-hint {
+    grid-column: 2;
+  }
+  .mfx-followup .mfx-fu-dialog-actions .mfx-fu-hint {
+    display: none;
+  }
+}
