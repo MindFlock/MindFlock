@@ -14865,9 +14865,23 @@
       return { title: inst.title, needs: needsYouKind(inst), state: ss.state, inst: inst, ss: ss };
     });
   }
+  // A route stop that waits on you, in Home's words: "Look over the new
+  // guide · Docs review, stop 1 of 2". The rail's hint says the same with
+  // "press Done", which on Home is the pill.
+  function flockRouteLine(inst) {
+    var fl = inst.flight || {};
+    var step = fl.step && fl.step.title ? String(fl.step.title).trim() : "";
+    var where = (fl.plan_name || "Route") + (fl.total ? ", stop " + Math.min((Number(fl.cursor) || 0) + 1, fl.total) + " of " + fl.total : "");
+    if (fl.state === "halted") {
+      var why = String(fl.reason || "").trim();
+      return (step ? step + (why ? ": " + why : "") : why || "stopped") + " · " + where;
+    }
+    return (step || "its next stop") + " · " + where;
+  }
   function flockLine(r) {
     var inst = r.inst;
     if (r.needs === "asking" && inst.asking && inst.asking.text) return String(inst.asking.text);
+    if ((r.needs === "wait_for_me" || r.needs === "halted") && inst.flight && inst.flight.id) return flockRouteLine(inst);
     if (r.needs && r.ss.hint && r.needs !== "ready") {
       // The state word already says the first half of most hints.
       var h = String(r.ss.hint), lab = String(r.ss.label || "");
@@ -14885,10 +14899,11 @@
     var sp = cut.lastIndexOf(" ");
     return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,.;:—-]+$/, "") + "…";
   }
-  function flockMeta(inst) {
+  function flockMeta(inst, needs) {
     var bits = [];
     var fl = inst.flight;
-    if (fl && fl.id && fl.state !== "done") {
+    var routeSaid = (needs === "wait_for_me" || needs === "halted") && fl && fl.id;
+    if (fl && fl.id && fl.state !== "done" && !routeSaid) {
       var stepName = fl.step && fl.step.title ? String(fl.step.title) : "";
       bits.push("↻ " + (fl.plan_name || "Route") + (fl.total ? " · " + Math.min(fl.cursor + 1, fl.total) + "/" + fl.total : "") +
                 (stepName ? " " + stepName : ""));
@@ -14901,6 +14916,13 @@
     var where = inst.device ? peerWho(inst) : (inst.repo || inst.folder_label || "");
     if (where) bits.push(where);
     return bits.join("  ·  ");
+  }
+  // The card's state word, short: the line under it carries the detail.
+  function flockLabel(r) {
+    var ss = r.ss;
+    if (ss.reason === "flight_you") return "Your step";
+    if (ss.reason === "flight_paused") return "Paused at its halt point";
+    return ss.label;
   }
   function flockCard(r, seen) {
     var inst = r.inst, ss = r.ss;
@@ -14933,7 +14955,7 @@
     body.appendChild(top);
     var state = document.createElement("span");
     state.className = "fl-state";
-    state.textContent = ss.label;
+    state.textContent = flockLabel(r);
     if (isNew) {
       var nw = document.createElement("span");
       nw.className = "fl-new";
@@ -14948,7 +14970,7 @@
       l.textContent = line;
       body.appendChild(l);
     }
-    var meta = flockMeta(inst);
+    var meta = flockMeta(inst, r.needs);
     if (meta) {
       var m = document.createElement("span");
       m.className = "fl-meta";
@@ -14960,7 +14982,7 @@
       var go = document.createElement("button");
       go.type = "button";
       go.className = "fl-go";
-      go.textContent = FLOCK_NEEDS_WORDS[r.needs] || "Open";
+      go.textContent = ss.reason === "flight_paused" ? "Carry on?" : FLOCK_NEEDS_WORDS[r.needs] || "Open";
       go.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
       card.appendChild(go);
     }
@@ -15009,7 +15031,7 @@
     var seen = flockSeenMap();
     if (window.MindFlockHomeTodo) window.MindFlockHomeTodo.refresh();
     var sig = rows.map(function (r) {
-      return [r.title, r.needs, r.ss.label, flockLine(r), flockMeta(r.inst), rowName(r.inst),
+      return [r.title, r.needs, r.ss.label, flockLine(r), flockMeta(r.inst, r.needs), rowName(r.inst),
               flockAgo(Number(r.inst.activity_since) || 0),
               FL.fresh(r, Number(r.inst.activity_since) || 0, seen[r.title])].join("\u0001");
     }).join("\u0002") + "|" + listLoaded;

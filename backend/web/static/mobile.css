@@ -2325,3 +2325,47 @@ min-height: var(--ctl-h-lg); }
   #home-bar { padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: 6px; }
   #home-title { font-size: 19px; }
 }
+
+/* --- pass 1: structure ----------------------------------------------------
+   Type: five roles — display 22, title 17, body 15, label 13, caption 12. */
+#home-sub { font-size: 13px; }
+.fl-meta, .fl-todo-meta, .fl-new { font-size: 12px; }
+.fl-go, .fl-todo-more, #app.flock #ship-btn, #app.flock .tab { font-size: 15px; }
+#app.flock .act-label { font-size: 15px; }
+#app.flock .act-hint { font-size: 13px; line-height: 1.3; }
+/* A long list in a sheet scrolls; its rows never squash. */
+#app.flock .sheet-list > * { flex-shrink: 0; }
+/* Tablets and desktops: one readable column, centred. */
+@media (min-width: 760px) {
+  #home-bar, #home-note, #home-list > * { width: 100%; max-width: 720px; margin-left: auto; margin-right: auto; }
+  #home-list { padding-left: 16px; padding-right: 16px; }
+  #app.flock .sheet-box { max-width: 640px; margin: 0 auto; border-radius: 18px 18px 0 0; }
+  #app.flock .sheet { justify-content: center; }
+  #app.flock #reader-body > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+}
+/* 44 px to press, everywhere in the Flock (the shapes may look smaller). */
+#app.flock .tab { height: 40px; }
+#app.flock #tabs { padding: 2px; }
+.fl-go { min-height: 44px; border-radius: 22px; }
+#app.flock #compose { min-height: 44px; }
+#app.flock #send, #app.flock #hub-attach, #app.flock #voice-btn { min-height: 44px; min-width: 44px; }
+#app.flock .key { min-height: 44px; }
+#app.flock #state-chip, #app.flock .state-chip { font-size: 12px; }
+.fl-todo-check {
+  width: 44px;
+  height: 44px;
+  margin: -8px -6px -8px -8px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+.fl-todo-check::after { content: ""; position: absolute; inset: 8px; border-radius: 50%; border: 2px solid var(--muted); }
+.fl-todo-you .fl-todo-check::after { border-color: var(--tone-attention); }
+.fl-todo-check:active::after { background: rgba(var(--accent-rgb), 0.25); border-color: var(--accent); }
+.fl-todo-check[disabled]::after { background: var(--accent); border-color: var(--accent); }
+.fl-todo-check[disabled] { background: transparent; }
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.flock .tab { height: 40px; }
+  #app.flock #keys .key { min-height: 40px; }
+}
+#app.flock .tab, #app.flock[data-screen] .tab { height: 44px; border-radius: 10px; }
