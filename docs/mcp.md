@@ -333,7 +333,7 @@ against every fresh listing.
 
 ## The tools
 
-The 45 tools. Every result is JSON text. Clients that negotiate protocol
+The 49 tools. Every result is JSON text. Clients that negotiate protocol
 `2025-06-18` or later also get `structuredContent`. Arguments are checked
 against each tool's JSON schema, and a violation comes back as a tool error
 with a fix-it message, not a protocol error. The check is lenient about what
@@ -385,6 +385,10 @@ it.
 | `add_todo` | write (the person's To-do list), every scope | **no** |
 | `list_todos` | read | **no** |
 | `update_todo` | write (your own items, your descendants', items with no session; any item with `person_asked`) | **no** |
+| `add_followup` | write (a check-later note for the person's scheduler), every scope | yes |
+| `list_followups` | read | yes |
+| `update_followup` | write (your own follow-ups, your descendants', ones with no session; any with `person_asked`) | **no** |
+| `report_check` | report — a follow-up check's verdict, every scope, no parent needed | yes |
 | `list_devices` | read | **no** |
 | `send_session` | write, pushes code (or carries it as a git bundle) and starts a session on another device (yourself or a session you manage) | **no** |
 | `send_files` | write, sends files from your worktree into another device's inbox (yourself or a session you manage) | **no** |
@@ -393,7 +397,7 @@ it.
 
 "Auto-approved" is the `--allowedTools` list for Claude and the
 `approval_mode = "approve"` table for Codex. The server also sends
-`instructions` (under 2000 characters, because Claude truncates at 2048) that
+`instructions` (at most 2000 characters, because Claude truncates at 2048) that
 teach the worker and orchestrator workflows below. In the tables that follow,
 "self" means the session the MCP runs in.
 
@@ -429,6 +433,12 @@ skip-permissions**:
   pre-approved list yet (see [Routes](#routes-from-a-sentence-to-a-running-route)).
 - `add_todo`, `list_todos` and `update_todo` are not on the pre-approved
   list yet either (see [To-do](#to-do-what-the-person-does-by-hand)).
+- Of the follow-up tools, `add_followup`, `list_followups` and
+  `report_check` ARE pre-approved: registering a check for later only tells
+  the person's scheduler, and a fresh read-only check session parked on a
+  dialog would leave its check `stalled`. `update_followup` (reschedule,
+  close, check now, remove, edit) asks (see
+  [Follow-ups](#follow-ups-did-it-work)).
 - `send_session` pushes a branch and starts a session on another machine,
   and `send_files` sends files to one (both `openWorldHint` true);
   `list_devices` is a read that is not pre-approved yet (see [Devices](#devices-send-a-session-to-another-of-your-machines)).
@@ -1680,6 +1690,108 @@ in every scope including `readonly`. Anything else is refused with the
 owning session's name. Sends `PATCH /api/todo/items/{id}`; the server's
 `{"error": …}` comes back as the tool error.
 
+## Follow-ups: did it work?
+
+Agents start the things whose result only shows later: a training or eval
+run, a long test or benchmark, a deploy, an infra/config/scaling change, a
+perf or flakiness fix, a data backfill. Nobody comes back to check. A
+**follow-up** ([followups.md](followups.md)) is that thing plus the question
+to answer about it, the baseline, how to measure and when; at that time the
+server asks an agent to check (the session that made it if it is still
+around, else a fresh read-only `check-<slug>` session), reminds the person, or
+runs a command, and the verdict goes to the person's To-do list and phone
+when they must decide. Four tools over `/api/followups`: the agent that
+starts the job registers the follow-up in one call, and the check agent
+answers in one call. The server `instructions` say it in one line: result
+shows later? `add_followup` with the baseline now.
+
+`add_followup`, `list_followups` and `report_check` work in **every** scope,
+`readonly` included (a check session runs read-only and has no parent), and
+from an external client; `update_followup` follows the `update_todo`
+ownership rule. None is served in
+[peer mode](#peer-mode-shared-folder-sessions). Times come back readable,
+in the server machine's local time: `"Mon 2026-12-07 09:00 (in 17h)"`.
+
+### `add_followup`
+
+`{title, question, when?, every?, max_checks?, success?, baseline?, how?,
+mode?, command?, links?, pr_url?, priority?, auto_close?}` → `{id, title,
+status, next_check?, later_checks?, session?}`.
+
+| Argument | Default | Notes |
+|---|---|---|
+| `title` | required | what you made or changed, ≤ 200 chars (one line) |
+| `question` | required | what to find out, ≤ 2000 chars |
+| `when` | `tomorrow` | natural language, local time: `in 6h`, `tomorrow 9am`, `fri 4pm`; several checkpoints with `,` `;` or ` then ` ([when text](followups.md#when-text)) |
+| `every` | — | repeat interval after the checkpoints: `30m`, `6h`, `1d`, `1w` (min 15 m) |
+| `max_checks` | — | cap on checks made |
+| `success` | — | the bar to call it worked, ≤ 2000 chars |
+| `baseline` | — | the numbers you can see NOW, ≤ 4000 chars |
+| `how` | — | exact commands, dashboards, files or logs to read, ≤ 8000 chars |
+| `mode` | `agent` | `agent` (an agent investigates), `you` (only remind the person) or `command` |
+| `command` | — | `mode: "command"` only (and required there): runs with `sh -c`; exit 0 = worked |
+| `links` | — | URLs, at most 20 |
+| `pr_url` | — | the PR it rides on |
+| `priority` | `normal` | `high`, `normal` or `low` |
+| `auto_close` | false | a `worked` verdict closes it outright |
+
+Sends `POST /api/followups`, stamped `session` = the caller's own session
+title (nothing for an external client; the server then fills `repo_path`,
+`branch` and `pr_url` from that session) and `created_by: "agent"`. `when`
+is always sent (`tomorrow` when absent); `mode` `agent` and `priority`
+`normal` are sent as absent. An unreadable `when` is the server's 400, as a
+tool error naming the piece.
+
+### `list_followups`
+
+`{closed?, mine?, id?, limit?}` → `{mine, followups: [row], more, counts?,
+note?}`. A row is `{id, title, status, next_check?, needs_you_reason?,
+outcome?, verdict?, checks?, checking_via?, session?, question}`: `verdict`
+is the last check's, `checks` how many there were, and `question` is cut to
+about 160 characters. `mine` defaults to true inside a session (only the
+follow-ups whose `session` is the caller) and false for an external client.
+`closed` adds closed ones (`GET /api/followups?closed=1`). `limit` (default
+50, max 500) is applied after the `mine` filter, so it is not sent. `id`
+returns that one in full as `{followup}` (`GET /api/followups/{id}`): the
+stored record plus `next_check`, and every check with a readable `at_label`.
+
+### `update_followup`
+
+`{id, when?, close?, note?, check_now?, remove?, title?, question?,
+success?, baseline?, how?, every?, priority?, person_asked?}` → `{followup:
+{id, title, status, next_check?, ...}}` (`{removed: id, followup}` for a
+remove). ONE action per call; two together are refused before any request:
+
+| Action | Sends |
+|---|---|
+| `when` | `POST …/{id}/snooze {when}`, or `POST …/{id}/reopen {when}` when the follow-up is closed |
+| `close` (`worked`, `didnt_work`, `dropped`) + `note?` | `POST …/{id}/close {outcome, note?}` |
+| `check_now: true` | `POST …/{id}/check-now` (a 409 when closed or already checking) |
+| `remove: true` | `DELETE …/{id}` |
+| `title`, `question`, `success`, `baseline`, `how`, `every`, `priority` | `PATCH …/{id}` with those fields |
+
+The follow-up is read first (`GET /api/followups/{id}`) for the ownership
+check: under scope `all` any; otherwise one whose `session` is the caller or
+one of its descendants, or that has none (an external client: none, or a
+session it spawned and their descendants). `person_asked: true` lifts that
+when the person asked for the change; an agent never sets it on its own.
+
+### `report_check`
+
+`{id, verdict, summary, evidence?, next_check?}` → `{id, title, status,
+verdict, next_check?, needs_you_reason?}`. How a check answers: the check
+prompt tells the agent to investigate WITHOUT changing files and call this
+exactly once. `verdict` is `worked`, `didnt_work`, `inconclusive` or
+`not_yet` (`stalled` and `due` are server-set); `summary` 1-3 sentences with
+the numbers; `evidence` what was read; `next_check` (when text) says when to
+look again — pass it with `not_yet`, or the follow-up falls back to its
+queue / `every` and goes to the person if none is left. Sends
+`POST /api/followups/{id}/checks` with `by: "agent"` and `session` = the
+caller (absent for an external client). Unlike `report_result` it needs no
+parent: a fresh check session, any other session or an external client may
+answer. The server applies the [state table](followups.md#lifecycle); a 409
+(e.g. closed) comes back as the tool error.
+
 ## Devices: send a session to another of your machines
 
 "Send tripwire to my Mac": one call carries a session's work to another of
@@ -2455,6 +2567,11 @@ items with no session (any item under `all`, or with `person_asked: true`
 when the person asked for the change). See
 [To-do](#to-do-what-the-person-does-by-hand).
 
+**Follow-ups.** `add_followup`, `list_followups` and `report_check` work in
+every scope, `readonly` included, and `report_check` needs no parent.
+`update_followup` follows the `update_todo` rule. See
+[Follow-ups](#follow-ups-did-it-work).
+
 An unknown scope value, or an auto-attached server that can't confirm its
 session, runs `readonly`.
 
@@ -3071,8 +3188,8 @@ launches, and a stub Anthropic API that records the tool list of each request
 
 A session created by a [peer link](peer-link.md) — its folder shared with
 another person's MindFlock — gets a different MCP: `MINDFLOCK_MCP_MODE=peer`.
-It serves ONLY the peer toolset (never the flock tools, the To-do ones
-included) and never touches the HTTP API, tmux or the settings file:
+It serves ONLY the peer toolset (never the flock tools, the To-do and
+follow-up ones included) and never touches the HTTP API, tmux or the settings file:
 
 | Tool | Does |
 |---|---|
@@ -3129,6 +3246,7 @@ saying a person decides it — see [peer-link.md](peer-link.md#joint-tasks--cont
 | Run files | `~/.mindflock/run/mcp-<tmux name>.json`, plus a digest when the name had to be sanitized (`MINDFLOCK_RUN_DIR`), removed with the session and by `mindflock uninstall` |
 | Create failures | `GET /api/create_failures?title=…` ([web-api.md](web-api.md#get-apicreate_failures)) |
 | To-do | the To-do extension's `/api/todo` routes ([web-api.md](web-api.md)); the tools in `backend/mcp/todos.py` |
+| Follow-ups | the `/api/followups` routes ([followups.md](followups.md)); the tools in `backend/mcp/followups.py` |
 | Mailbox store | `~/.mindflock/mailbox.json` (`MINDFLOCK_MAILBOX_FILE`) |
 | Routes | [web-api.md](web-api.md#inter-agent-messages) |
 | Settings + env vars | [configuration.md](configuration.md#environment-variables) |
