@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The phone page opens on your whole flock.** `/m` now starts on a Home of
+  every session, grouped as Needs you, To-do, Working and Quiet. Each card
+  shows its question or route stop and a pill that acts on it:
+  - **Answer** opens the question, so a permission is two taps from Home.
+  - **Done?**, **Retry?** and **Fix** open the session's ⋯.
+  - The To-do items tick off right there.
+  - Quiet sessions that changed since you last opened them say **New since you
+    looked**.
+
+  A tap opens one session's screen. It has ‹ back (with how many others need
+  you), one next git step (*Commit 3 files* / *Push* / *Open PR* / *Merge*),
+  ⋯, and **Chat · Live · Shell · Diff**. Chat, the rendered conversation, is
+  the default tab. The phone's back or a swipe in from the left edge goes
+  Home. What you type goes only to the session on screen, and Home's box
+  starts a new one. `?layout=classic`, or ⋯ → *Classic layout*, brings back
+  the old page.
+
 ## [0.14.45] - 2026-12-06
 
 ### Changed

@@ -9053,6 +9053,87 @@ seen.
 
 ## Mobile UI (`/m`)
 
+### The Flock layout (the default)
+
+`/m` opens to **Home**, a list of every session, not to one terminal. One
+session's screen is a tap away, and back (the ‹ button, the phone's back, or a
+swipe in from the left edge) always returns Home. The rules that decide what is
+on screen live in `backend/web/static/mobile-flock.js`, a pure module the page
+loads before `mobile.js`. They cover the Home groups, the next git step, and
+where the socket and typed text may go. `verify/check_flock_nav.mjs` walks
+every state of a small model of them (`verify/ledger.tsv`), and
+`tests/unit/test_mobile_flock.py` pins literal outcomes.
+
+**Home** shows the flock in groups, attention first:
+
+- **Needs you.** Each card has a question, a route stop waiting on you, a halt,
+  an offline agent, a plan to approve, or work ready to ship. Its pill names
+  the action:
+  - **Answer** opens the ask sheet over Home, with the dialog's options, so a
+    permission is two taps.
+  - **Done?**, **Carry on?**, **Retry?** and **Fix** open that session's ⋯,
+    where the route's Done / Skip / Retry and Restart already are.
+  - **Ship** opens the session.
+- **To-do.** The open items of the To-do list (`GET /api/todo`), needs-you and
+  high priority first, each with a ✓ that ticks it off (`PATCH
+  /api/todo/items/<id>`). The section comes from `mobile-todo.js`. Drop that
+  script line and Home has no To-do group.
+- **Working.**
+- **Quiet.** A quiet session that changed after you last had it on screen is
+  marked **New since you looked**. That is stored per phone in localStorage
+  `mf_m_seen`.
+
+A card shows the name, the state word, the question or what the session is
+doing (its task headline), the route and its stop, the change count and the
+repo. Tap a card to open the session. Long-press it for its ⋯.
+
+The box at the bottom of Home starts a new session. Text sent there opens the
+new-session sheet with that sentence. Home holds no terminal socket. The mic
+shows on Home only while voice is on.
+
+On Home, an ask never pops up by itself: it is the card at the top. On a
+session's screen, only that session's ask pops up. The others are the badge on
+‹ and the notification. A status line such as *Couldn't reach MindFlock…*
+shows under Home's header.
+
+**A session's screen** has:
+
+- the header: ‹ (with a badge of how many *other* sessions need you), the name
+  and state word, and one **next-step button**: *Commit 3 files*, *Push*,
+  *Open PR* or *Merge*. The button is hidden when there is nothing to ship, and
+  a clean tree offers no commit. ⋯ completes the header.
+- the tabs: **Chat · Live · Shell · Diff**.
+  - Chat is the reader below, as the session's own view.
+  - Live is the agent's terminal, and Shell is the worktree's shell.
+  - The soft keys show on Live and Shell only.
+
+A session opens on Chat, or on Live with Home ⋯ → *Open a session's terminal
+first* (localStorage `mf_m_view`). A peer's shared session opens on Live and
+has no Shell or Diff. ⋯ keeps every old action and adds:
+
+- all four git steps, the next one marked;
+- *Chat text* (the reader's A− / A+);
+- *Classic layout*.
+
+The voice ⚙ sits beside the mic. The terminal socket follows the session on
+screen (`connect()` refuses any other), and Send goes only to that session.
+
+Home's ⋯ holds New session, Shared files, Recently closed, Voice, the
+terminal-first switch, the layout switch, and the page notification button
+(moved there from the Sessions sheet). The name in a session's header still
+opens the numbered **Sessions** sheet that voice's "session 2" uses.
+
+`?s=<title>` opens that session's screen, and back goes to Home. On phones in
+landscape the tabs share the header row. On screens 760 px and wider, Home,
+the sheets and Chat sit in one centred column.
+
+**Classic layout.** `?layout=classic`, or ⋯ → *Classic layout*, gives the page
+described below, element for element: one session on screen and the others
+behind its name. The choice is remembered (localStorage `mf_m_layout`).
+`?layout=flock`, or ⋯ → *Flock layout*, comes back.
+
+### The classic layout and the parts both layouts share
+
 A single full-screen terminal for phones: session picker, state dot and chip,
 Agent/Terminal/Diff tabs, a `+` that starts a session, and a soft-key bar (esc,
 sticky ctrl, tab, arrows, enter — the sticky ctrl folds the next key into a
