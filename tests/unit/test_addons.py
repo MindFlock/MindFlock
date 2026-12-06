@@ -27,6 +27,7 @@ def test_manifest_lists_migrated_addons():
         "mindflock",
         "assistant",
         "todo",
+        "followup",
         "settings",
         "doctor",
         "connections",
