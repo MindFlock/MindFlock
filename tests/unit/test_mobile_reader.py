@@ -43,7 +43,9 @@ def _whole(js: str, name: str) -> str:
 
 
 def _run(script: str):
-    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30)
+    res = subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, timeout=30
+    )
     assert res.returncode == 0, res.stderr
     return json.loads(res.stdout)
 
@@ -66,7 +68,9 @@ def test_voice_gear_lives_on_the_key_bar():
     html = _html()
     keys = html.split('<div id="keys">')[1].split("</div>")[0]
     assert 'id="voice-gear" class="hidden"' in keys
-    strip = html.split('<div id="voice-strip"')[1].split('<div id="voice-safari-banner"')[0]
+    strip = html.split('<div id="voice-strip"')[1].split(
+        '<div id="voice-safari-banner"'
+    )[0]
     assert "voice-gear" not in strip
     # Not a .key: the soft-key handler would swallow its pointerdown.
     assert 'class="key' not in keys.split('id="voice-gear"')[0].rsplit("<button", 1)[1]
@@ -130,8 +134,15 @@ def test_reader_markup_and_wiring():
     html, js = _html(), _js()
     term_wrap = html.split('<div id="term-wrap">')[1].split('<div id="diff-wrap"')[0]
     assert 'id="read-btn" class="hidden"' in term_wrap
-    for el in ("reader", "reader-title", "reader-smaller", "reader-bigger",
-               "reader-done", "reader-body", "reader-latest"):
+    for el in (
+        "reader",
+        "reader-title",
+        "reader-smaller",
+        "reader-bigger",
+        "reader-done",
+        "reader-body",
+        "reader-latest",
+    ):
         assert 'id="%s"' % el in html, el
     assert 'id="reader" class="hidden" role="dialog"' in html
     # The whole history (the provider transcript, else tmux scrollback), the
@@ -153,10 +164,7 @@ def test_reader_markup_and_wiring():
 @needs_node
 def test_reader_turns_and_plain_lines():
     js = _js()
-    script = (
-        _whole(js, "readerTurns")
-        + _whole(js, "readerPlainLines")
-        + r"""
+    script = _whole(js, "readerTurns") + _whole(js, "readerPlainLines") + r"""
 var t = "## User\nfix the bug\n\n## Claude\nDone.\n\nTwo paragraphs.\n\n## User\nthanks\n";
 console.log(JSON.stringify({
   turns: readerTurns(t),
@@ -164,7 +172,6 @@ console.log(JSON.stringify({
   lines: readerPlainLines("a  \n\n\n\nb\r\n\n\n"),
 }));
 """
-    )
     out = _run(script)
     assert out["turns"] == [
         {"who": "User", "text": "fix the bug"},
@@ -200,7 +207,7 @@ console.log(JSON.stringify(box.kids.map(dump)));
     assert para["tag"] == "p"
     assert {"tag": "code", "cls": "", "text": "code", "kids": []} in para["kids"]
     assert {"tag": "strong", "cls": "", "text": "bold", "kids": []} in para["kids"]
-    assert " <b>x</b>" in para["kids"]   # a text node: shown, never parsed
+    assert " <b>x</b>" in para["kids"]  # a text node: shown, never parsed
     assert [k["cls"] for k in out[2:4]] == ["rd-li", "rd-li"]
     assert out[4] == {"tag": "pre", "cls": "rd-code", "text": "raw <i>", "kids": []}
     assert out[5]["cls"] == "rd-code" and out[5]["text"].count("\n") == 1

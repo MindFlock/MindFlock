@@ -278,7 +278,7 @@ def test_no_browser_words_in_the_ask_sheet_or_the_reader():
     assert 'askErr(failLine("Couldn\'t answer", errText(err, String(err))));' in MOBILE
     assert 'askErr(failLine("Couldn\'t send", errText(err, String(err))));' in MOBILE
     assert (
-        'readerNote(failLine("Couldn\'t load this session\'s text", errText(err, String(err))));'
+        "readerNote(failLine(\"Couldn't load this session's text\", errText(err, String(err))));"
         in MOBILE
     )
     assert MOBILE.count("j: { error: errText(err, String(err)) } };") == 2
