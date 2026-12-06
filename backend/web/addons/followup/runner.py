@@ -140,8 +140,10 @@ def check_prompt(row: dict, port: int) -> str:
 def check_title(title: str, taken: Callable[[str], bool]) -> str:
     """``check-<slug>`` from the follow-up's title, ``-2``, ``-3``… while
     ``taken``."""
-    slug = re.sub(r"[^a-z0-9]+", "-", str(title or "").lower()).strip("-")[:32]
-    base = "check-" + (slug.strip("-") or "followup")
+    words = re.sub(r"[^a-z0-9]+", " ", str(title or "").lower()).split()
+    # Four words read as a name in the sidebar; a whole title gets cut mid-word.
+    slug = "-".join(words[:4])[:32].strip("-")
+    base = "check-" + (slug or "followup")
     name, n = base, 2
     while taken(name):
         name = "%s-%d" % (base, n)
@@ -347,15 +349,28 @@ async def run_agent(row: dict) -> None:
     await asyncio.to_thread(store.set_checking, row["id"], "new", started)
 
 
+def command_summary(code: int, out: str) -> str:
+    """What a command check says on its card: pass/fail and the output's
+    last line — the line a person would read first — not the command."""
+    lines = [ln.strip() for ln in (out or "").splitlines() if ln.strip()]
+    last = lines[-1][:240] if lines else "no output"
+    if code == 0:
+        return "Passed: %s" % last
+    if code == 124:
+        return "Timed out after %d s: %s" % (COMMAND_TIMEOUT_S, last)
+    return "Exit %d: %s" % (code, last)
+
+
 async def run_command_check(row: dict) -> None:
     cwd = row.get("cwd") or row.get("repo_path") or os.path.expanduser("~")
     await asyncio.to_thread(store.set_checking, row["id"], "command", "")
     if not os.path.isdir(cwd):
-        code, out = 127, "the folder %s doesn't exist" % cwd
-    else:
-        code, out = await asyncio.to_thread(run_command, row["command"], cwd)
+        # Nothing was measured, so this is not "it didn't work": say why.
+        await _fail(row, "the folder %s doesn't exist" % cwd)
+        return
+    code, out = await asyncio.to_thread(run_command, row["command"], cwd)
     verdict = "worked" if code == 0 else "didnt_work"
-    summary = "`%s` exited %d." % (row["command"][:200], code)
+    summary = command_summary(code, out)
     await asyncio.to_thread(
         store.record_server_verdict,
         row["id"],

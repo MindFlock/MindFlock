@@ -647,7 +647,7 @@
 }
 
 .mfx-followup .mfx-fu-chip.is-session {
-  max-width: 28ch;
+  max-width: min(100%, 46ch);
   color: var(--text);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
   border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
@@ -1413,4 +1413,23 @@
   .mfx-followup .mfx-fu-dialog-actions .mfx-fu-hint {
     display: none;
   }
+}
+
+/* "Made in": a session picker, or a folder when there is none. */
+.mfx-followup .mfx-fu-where-box,
+.mfx-fu-dialog .mfx-fu-where-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mfx-fu-dialog select.mfx-fu-where {
+  width: 100%;
+  min-height: 32px;
+  color: var(--text);
+  background: var(--panel-2, var(--panel));
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
 }

@@ -243,7 +243,7 @@ def test_command_mode_real_shell_failure(fakes, events):
     c = got["checks"][-1]
     assert c["verdict"] == "didnt_work" and c["by"] == "command"
     assert c["via"] == "command" and c["evidence"].strip() == "hi"
-    assert "exited 1" in c["summary"]
+    assert c["summary"] == "Exit 1: hi"
     assert got["status"] == "needs_you"
     assert (
         "followup.checking",
@@ -345,12 +345,29 @@ def test_check_prompt_stays_under_the_mailbox_cap(fakes):
     assert "report_check" in text and "/checks instead." in text
 
 
+def test_command_summary_reads_the_output_not_the_command():
+    assert R.command_summary(0, "build ok\n\np95 212 ms\n") == "Passed: p95 212 ms"
+    assert R.command_summary(2, "") == "Exit 2: no output"
+    assert R.command_summary(124, "partial").startswith("Timed out after")
+
+
+def test_command_check_in_a_missing_folder_is_stalled_not_failed(fakes, events):
+    row = new(fakes, mode="command", command="true", cwd="/nonexistent/followup-x")
+    got = _fire_command(row)
+    c = got["checks"][-1]
+    assert c["verdict"] == "stalled" and "doesn't exist" in c["summary"]
+
+
 def test_check_title():
     assert R.check_title("Decodo: halve!", lambda t: False) == "check-decodo-halve"
+    assert (
+        R.check_title("Auto-changelog from PR labels", lambda t: False)
+        == "check-auto-changelog-from-pr"
+    )
     assert R.check_title("!!!", lambda t: False) == "check-followup"
     taken = {"check-x", "check-x-2"}
     assert R.check_title("X", taken.__contains__) == "check-x-3"
-    assert len(R.check_title("a" * 100, lambda t: False)) == len("check-") + 32
+    assert len(R.check_title("a" * 100, lambda t: False)) <= len("check-") + 32
 
 
 # --------------------------------------------------------------------------- #

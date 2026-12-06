@@ -9,12 +9,14 @@
  * `host.ctx` may carry {session, fromSession, title, question}: the
  * `followup.for-session` command passes the focused session, shown as a
  * "from <session>" chip (the server fills repo, branch and PR from it).
+ * Without one, "Made in" offers the sessions (the one in view preselected)
+ * or a folder: an agent check needs to know where to look.
  *
  * Keys: Enter in the title moves on to the question (never submits by
  * accident); Ctrl/Cmd+Enter anywhere submits; Esc closes. A 400 from the
  * server shows next to the field it names, else in the status line. */
 
-import { autoGrow, call, el, errText, icon, prioritySwitch, whenPicker } from "./ui.js";
+import { autoGrow, call, el, errText, focusedSession, icon, prioritySwitch, whenPicker } from "./ui.js";
 import { buildCreateBody, errorField, MODES, relTime } from "./model.js";
 
 export function renderAdd(api, host) {
@@ -161,6 +163,9 @@ export function renderAdd(api, host) {
               session = "";
               drawFrom();
               drawModes();
+              whereSel.value = NO_SESSION;
+              folderBox.hidden = false;
+              whereField.hidden = false;
             },
           },
           icon("close")
@@ -168,6 +173,52 @@ export function renderAdd(api, host) {
       )
     );
   }
+  // --- "Made in": a session, or a folder ------------------------------------------
+  const NO_SESSION = "";
+  const whereSel = el("select", {
+    class: "mfx-fu-input mfx-fu-where",
+    "aria-label": "Made in which session?",
+    onChange: () => pickWhere(whereSel.value),
+  });
+  const folder = el("input", {
+    class: "mfx-fu-input",
+    type: "text",
+    maxLength: 1000,
+    placeholder: "Folder an agent checks in, e.g. ~/MindFlock/app",
+    "aria-label": "Folder to check in",
+  });
+  const folderBox = el("div", { class: "mfx-fu-folder" }, folder);
+  const whereBox = el("div", { class: "mfx-fu-where-box" }, whereSel, folderBox);
+  function fillWhere(titles, preselect) {
+    const opts = [el("option", { value: NO_SESSION, text: "No session: use a folder" })];
+    for (const t of titles) opts.push(el("option", { value: t, text: t }));
+    whereSel.replaceChildren(...opts);
+    whereSel.value = titles.includes(preselect) ? preselect : NO_SESSION;
+    folderBox.hidden = !!whereSel.value;
+  }
+  function pickWhere(value) {
+    folderBox.hidden = !!value;
+    if (value) {
+      session = value;
+      drawFrom();
+      drawModes();
+      whereField.hidden = true;
+    }
+  }
+  fillWhere([], "");
+  call(api, "/api/instances")
+    .then((rows) => {
+      if (disposed) return;
+      const titles = (Array.isArray(rows) ? rows : [])
+        .map((r) => r && r.title)
+        .filter((t) => typeof t === "string" && t && !t.startsWith("check-"))
+        .sort((a, b) => a.localeCompare(b));
+      fillWhere(titles, focusedSession(api));
+      if (whereSel.value && !session) pickWhere(whereSel.value);
+    })
+    .catch(() => {
+      /* no session list: the folder box still works */
+    });
   drawFrom();
   drawModes();
 
@@ -182,12 +233,14 @@ export function renderAdd(api, host) {
     return el("div", { class: "mfx-fu-field", "data-field": name }, el("div", { class: "mfx-fu-label", text: label }), control, extra || null, err);
   }
 
+  let whereField = null;
   const form = el(
     "div",
     { class: "mfx-fu-dialog" },
     fromSlot,
     field("title", "What did you make or change?", title),
     field("question", "What do you want to find out?", question),
+    (whereField = field("where", "Made in", whereBox)),
     field("when", "When should we check?", when.node, repeatRow),
     field("mode", "How should we check?", modeBox, [originBox, commandBox]),
     sharper,
@@ -198,6 +251,8 @@ export function renderAdd(api, host) {
   errs.every = errs.max_checks = errs.until = errs.when;
   errs.command = errs.cwd = errs.prefer_origin = errs.mode;
   errs.pr_url = errs.links;
+  errs.repo_path = errs.session = errs.where;
+  if (session) whereField.hidden = true;
   root.replaceChildren(form);
 
   function onKey(e) {
@@ -259,6 +314,9 @@ export function renderAdd(api, host) {
     if (!body.title) return showError("Say what you made or changed.", "title");
     if (!body.question) return showError("Say what you want to find out.", "question");
     if (body.mode === "command" && !body.command) return showError("Type the command to run.", "command");
+    if (!session && folder.value.trim()) body.repo_path = folder.value.trim();
+    if (body.mode === "agent" && !body.session && !body.repo_path)
+      return showError("Pick the session it was made in, or a folder for the agent to check in.", "where");
     busy = true;
     submit.disabled = true;
     try {

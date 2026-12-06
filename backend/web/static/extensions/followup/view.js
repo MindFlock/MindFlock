@@ -558,7 +558,9 @@ export function renderList(api, host) {
       el("div", { class: "mfx-fu-card-top" }, verdictBadge(last ? last.verdict : "due"), titleBtn(f), el("span", { class: "mfx-fu-time", title: absTime(at, now), text: ago(at, now) })),
       el("p", { class: "mfx-fu-question" }, el("span", { class: "mfx-fu-q-mark", text: "Q" }), el("span", { text: f.question || "" })),
       last && last.summary ? el("p", { class: "mfx-fu-summary", text: last.summary }) : el("p", { class: "mfx-fu-summary is-muted", text: capital(needsReason(f)) }),
-      f.needs_you_reason && last && last.summary ? el("p", { class: "mfx-fu-reason", text: capital(f.needs_you_reason) }) : null,
+      // The badge already says the verdict; a reason line earns its place only
+      // when it adds something ("out of checks", "no later check scheduled").
+      extraReason(f, last) ? el("p", { class: "mfx-fu-reason", text: capital(extraReason(f, last)) }) : null,
       evidenceBlock(last && last.evidence),
       el("div", { class: "mfx-fu-chips-row" }, sessionChips(f), modeChip(f)),
       el(
@@ -895,4 +897,13 @@ export function renderList(api, host) {
       root.replaceChildren();
     },
   };
+}
+
+
+/** The needs-you reason when it says more than the verdict badge does. */
+const PLAIN_VERDICT_WORDS = ["it worked", "it didn't work", "couldn't tell", "too early to tell", "the check never reported", "time to check"];
+function extraReason(f, last) {
+  const why = String((f && f.needs_you_reason) || "").trim();
+  if (!why || !last || !last.summary) return "";
+  return PLAIN_VERDICT_WORDS.includes(why.toLowerCase()) ? "" : why;
 }
