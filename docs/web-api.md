@@ -4693,6 +4693,50 @@ server made itself is marked `auto_closed: true` and does not count; a later
 round of the ask — a re-run, a re-parked stop — does come back). Ticking an
 auto item off by hand does not confirm the verify or move the flight.
 
+### Follow-ups
+
+**Follow-ups** (addon id `followup`, prefix `/api/followups`; an Addon API v3
+extension, bar "Follow-ups", badge `/api/followups/badge`) record something
+you made plus the question to answer about it later, and check on it at the
+time you choose: an agent investigates (the origin session by message, else a
+new read-only `check-<slug>` session), a command runs, or you are reminded.
+The full contract — data model, states, verdict table, when text — is
+[followups.md](followups.md). Store: `$MINDFLOCK_FOLLOWUPS_FILE`, else
+`~/.mindflock/followups.json`.
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/api/followups?closed=0\|1&limit=500` | | `{followups, counts: {watching, checking, needs_you, closed, due_24h}}` — open ones needs_you, checking, watching (by `next_at`); `closed=1` adds the closed ones, newest first |
+| GET | `/api/followups/{id}` | | `{followup}` |
+| POST | `/api/followups` | `title`, `question` (required); `when` (default `tomorrow`), `every`, `max_checks`, `until`, `mode` (`agent`/`you`/`command`), `prefer_origin`, `command`, `cwd`, `success`, `baseline`, `how`, `session`, `repo_path`, `branch`, `pr_url`, `links`, `tags`, `priority`, `created_by`, `auto_close`, `timeout_min` | 201 `{followup}`; a local `session` fills `repo_path` (its repo root) / `branch` / `pr_url`; an agent check with neither `session` nor `repo_path` is a 400 |
+| PATCH | `/api/followups/{id}` | any create field but `created_by`; `when` replaces the checkpoints | `{followup}` — 409 for `when` on a closed one |
+| DELETE | `/api/followups/{id}` | | `{ok: true}` |
+| POST | `/api/followups/{id}/check-now` | | `{followup}` — due now, the scheduler runs it at once; 409 when closed or already checking |
+| POST | `/api/followups/{id}/snooze` | `{when}` | `{followup}` — watching from the first time, the rest queued; 409 when closed or checking |
+| POST | `/api/followups/{id}/close` | `{outcome: worked\|didnt_work\|dropped, note?}` | `{followup}` — 409 when already closed |
+| POST | `/api/followups/{id}/reopen` | `{when?}` (default `tomorrow`) | `{followup}` — 409 unless closed |
+| POST | `/api/followups/{id}/checks` | `{verdict: worked\|didnt_work\|inconclusive\|not_yet, summary, evidence?, next_check?, by?, session?}` | `{followup}` — the verdict table applied; 409 when closed |
+| GET | `/api/followups/when?text=&every=` | | `{ok: true, times: [epoch], labels: [str], every_min}` or `{ok: false, error}` |
+| GET | `/api/followups/badge` | | `{count: needs_you, title}` |
+
+Errors are `{"error": "…"}`: 400 bad input (an unparseable when text names
+the piece), 404 no such follow-up, 409 wrong state, 500 the file can't be
+read or written.
+
+**Scheduler.** Every ~20 s the server claims the due checks under the store
+lock (status `checking`, so two ticks never fire one twice) and runs them;
+a check with no report after `timeout_min` gets the `stalled` verdict. An
+agent check that can't even start (no folder, the create refused) is
+`stalled` at once with the reason.
+
+**Events.** `addon.followup.changed` after every change (`data: {reason, id,
+status}`; clients refetch). `followup.checking` when a check starts (`data:
+{id, title, via: origin|new|command, session}`). `followup.needs_you` when one
+turns needs_you (`data: {id, title, verdict, detail}`) — pushed by the notify
+rule `followup_needs_you` (on by default). While needs_you, a To-do item with
+key `followup:<id>` (kind `needs_you`) is open; leaving needs_you closes it
+(`auto_closed`). Ticking that item off does not close the follow-up.
+
 ## Authentication
 
 A single shared bearer token gates the whole server — HTTP routes and
