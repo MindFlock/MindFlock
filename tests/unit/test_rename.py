@@ -438,6 +438,33 @@ def test_flights_guests_and_fences_follow():
     assert sessions["mindflock_w"]["by"] == "new"
 
 
+def test_followups_follow_but_past_checks_keep_their_name(monkeypatch):
+    from backend.web.addons.followup import store
+
+    monkeypatch.delenv("MINDFLOCK_FOLLOWUPS_FILE", raising=False)
+    rows = [
+        {
+            "id": "f1",
+            "title": "rate",
+            "question": "flat?",
+            "session": "old",
+            "status": "checking",
+            "checking": {"session": "old", "started_at": 1.0},
+            "checks": [{"session": "old", "verdict": "not_yet"}],
+        },
+        {"id": "f2", "title": "other", "question": "q", "session": "x"},
+    ]
+    store._dump(rows)
+
+    rename.rename_session(_srv(_Inst("old")), "old", "new")
+
+    got = {r["id"]: r for r in store._read(strict=True)}
+    assert got["f1"]["session"] == "new"
+    assert got["f1"]["checking"]["session"] == "new"
+    assert got["f1"]["checks"][0]["session"] == "old"
+    assert got["f2"]["session"] == "x"
+
+
 def test_a_failing_store_never_stops_the_rename(monkeypatch):
     def boom(old, new):
         raise RuntimeError("x")

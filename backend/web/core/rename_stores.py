@@ -283,6 +283,19 @@ def _flights(old: str, new: str) -> None:
             m._save_flights_locked(flights)
 
 
+def _followups(old: str, new: str) -> None:
+    """A follow-up's ``session`` (where it was made, whose agent checks it)
+    and the check in flight (``checking.session``) follow the rename. A past
+    check (``checks``) keeps the name it ran under, like Recently closed."""
+    from backend.web.addons.followup import store as m
+
+    def run(tx):
+        if _swap_fields(tx.rows, old, new, ("session",), ("checks",)):
+            tx.dirty = True
+
+    m._transact(run)
+
+
 def _worker_order(old: str, new: str) -> None:
     from backend.web.core import worker_order as m
 
@@ -565,6 +578,7 @@ def install() -> None:
     register("favorites", _favorites, files=("favorites.json",))
     register("remote origin", _remote_origin, files=("remote_origin.json",))
     register("flights", _flights, files=("flights.json",))
+    register("follow-ups", _followups, files=("followups.json",))
     register("worker order", _worker_order, files=("worker_order.json",))
     register("guest links", _guests, files=("guest_links.json",))
     register("test plans", _test_plans, files=("test_plans.json",))
