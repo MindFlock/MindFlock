@@ -1461,9 +1461,42 @@ def _is_role(obj, role: str) -> bool:
     return t == role or (role == "user" and t in _USER_ENTRY_TYPES)
 
 
+_PASTED_RE = None
+
+
+def unwrap_pasted(text):
+    """``text`` with Claude Code's paste wrappers taken off, their content
+    kept: newer CLIs file a pasted prompt (and MindFlock types every
+    multi-line prompt as a paste: a route's stop, a judge's question, a
+    worker's brief) as ``<pasted_content id="…">…</pasted_content id="…">``.
+    Read as is, the entry starts with ``<`` and every reader that skips tag
+    noise (slash-command echoes) dropped the prompt itself. Anything that is
+    not a str comes back unchanged."""
+    global _PASTED_RE
+    if not isinstance(text, str) or "<pasted_content" not in text:
+        return text
+    if _PASTED_RE is None:
+        import re
+
+        _PASTED_RE = re.compile(
+            r"<pasted_content\b[^>]*>\n?(.*?)\n?</pasted_content\b[^>]*>", re.S
+        )
+    out = _PASTED_RE.sub(lambda m: m.group(1), text)
+    # A prompt that is nothing but the paste: no blank lines left around it.
+    whole = text.strip()
+    if whole.startswith("<pasted_content") and whole.endswith(">"):
+        return out.strip()
+    return out
+
+
 def _entry_text(obj) -> Optional[str]:
     """The human-readable body of one transcript entry, or None to skip it
-    (meta entries, tool_use/tool_result-only turns, non-conversation lines)."""
+    (meta entries, tool_use/tool_result-only turns, non-conversation lines).
+    A pasted prompt's ``<pasted_content>`` wrapper is taken off."""
+    return unwrap_pasted(_entry_text_raw(obj))
+
+
+def _entry_text_raw(obj) -> Optional[str]:
     if not isinstance(obj, dict):
         return None
     if obj.get("type") == "queue-operation":
