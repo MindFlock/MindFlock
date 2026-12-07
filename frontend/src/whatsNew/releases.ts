@@ -37,6 +37,34 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.15.0",
+    date: "2026-12-07",
+    big: true,
+    headline: "Follow-ups, one To-do window, and a phone page built around your whole flock.",
+    features: [
+      {
+        title: "Follow-ups: find out later whether it worked",
+        body:
+          "Say what you changed, what you want to find out and when. At that time an agent checks, a command runs or you get a reminder, and the answer lands in Needs you. Agents can add one themselves when they start something whose result only shows later.",
+      },
+      {
+        title: "To-dos and follow-ups in one window",
+        body:
+          "Open the To-do window: follow-ups that need you lead Needs you, the ones being watched sit under your to-dos, and Follow up… adds one.",
+      },
+      {
+        title: "Select several, delete them at once",
+        body:
+          "In the To-do window, Shift+click selects a range and Ctrl+click one more row. Delete them (or mark them done) from the bar at the bottom, with Undo for a few seconds.",
+      },
+      {
+        title: "The phone opens on your whole flock",
+        body:
+          "Your phone page now starts on every session, grouped by what needs you, with the answer one tap away. Tap a session for its chat, live screen, shell and diff. ?layout=classic brings back the old page.",
+      },
+    ],
+  },
+  {
     version: "0.14.39",
     date: "2026-12-01",
     big: false,
