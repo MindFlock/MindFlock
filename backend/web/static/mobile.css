@@ -2621,3 +2621,78 @@ min-height: var(--ctl-h-lg); }
 
 /* The new-session sheet's buttons are pills like every other primary. */
 #app.flock #new-go, #app.flock #new-cancel, #app.flock #new-start, #app.flock #new-back { border-radius: 22px; min-height: 44px; padding: 0 18px; }
+
+/* --- review round 4 ------------------------------------------------------ */
+/* Working and Quiet: rows, name and state on one line. */
+#app.flock .fl-compact .fl-main { padding-top: 9px; padding-bottom: 9px; }
+#app.flock .fl-compact .fl-top { flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
+#app.flock .fl-compact .fl-name { flex: 0 1 auto; font-size: 16px; }
+#app.flock .fl-compact .fl-state { font-size: 12.5px; }
+#app.flock .fl-compact .fl-line { font-size: 13.5px; color: var(--muted); opacity: 1; }
+#app.flock .fl-compact .fl-new { margin-left: 6px; }
+#home-sub { white-space: normal; }
+
+/* A session's status floats over whatever tab is up. A failure stays. */
+#fl-session-toast {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 40;
+  max-width: min(92vw, 560px);
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--panel-2, var(--panel));
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  animation: fl-toast-in 200ms var(--fl-ease) both;
+}
+@keyframes fl-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+#fl-session-toast.fl-toast-fail { border-color: var(--tone-broken); color: var(--text); }
+#fl-session-toast.fl-toast-fail::after { content: "  ✕"; color: var(--muted); }
+#app.flock[data-screen="session"] #status { display: none !important; }
+#app.flock[data-screen="home"] #fl-session-toast { display: none; }
+
+/* Chat: a dialog that waits is one row with its way to answer. */
+.rd-waiting {
+  display: flex; align-items: center; gap: 12px;
+  margin: 12px 0 4px; padding: 10px 12px 10px 14px;
+  border-radius: 12px;
+  border-left: 4px solid var(--tone-attention);
+  background: color-mix(in srgb, var(--tone-attention) 10%, var(--panel));
+  font-size: 15px; line-height: 1.35;
+}
+.rd-waiting > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.rd-waiting-go {
+  flex: 0 0 auto; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px;
+  background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 650;
+}
+
+/* Offline: starting is off too. */
+#app.flock.fl-offline #home-new, #app.flock.fl-offline[data-screen="home"] #send { opacity: 0.45; pointer-events: none; }
+
+/* Landscape phone: Home's title and counts share one line; the ask sheet's
+   actions stay on screen. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.flock .home-head { display: flex; align-items: baseline; gap: 10px; }
+  #app.flock #home-bar { padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
+  #app.flock #home-title { font-size: 18px; }
+  #asking-sheet.sheet-center { padding: 8px; }
+  #asking-sheet .sheet-box { max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  #asking-sheet .sheet-box > * { flex-shrink: 0; }
+  #asking-sheet .sheet-box > #asking-question, #asking-sheet .sheet-box > #asking-options { flex-shrink: 1; min-height: 2.4em; overflow-y: auto; }
+}
+/* Landscape: the name beats the tabs. The tabs take their words' width. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.flock[data-screen="session"] #tabs { flex: 0 1 auto; }
+  #app.flock[data-screen="session"] .tab { flex: 0 0 auto; padding-left: 12px; padding-right: 12px; }
+  #app.flock[data-screen="session"] #picker { flex: 1 1 auto; min-width: 7.5em; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.flock[data-screen="session"] #picker-title { font-size: 15.5px; }
+  #app.flock[data-screen="session"] .tab { padding-left: 10px; padding-right: 10px; }
+}
+@media (max-width: 359px) { #app.flock #picker-title { font-size: 15.5px; } }

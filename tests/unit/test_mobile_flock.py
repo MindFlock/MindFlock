@@ -220,8 +220,8 @@ def test_chat_keeps_short_repeats_and_whole_turns():
     assert run('F.chatLines(["a", "b", "a", "b"])') == ["a", "b", "a", "b"]
     short = ["x", "y", "z", "x", "y", "z", "w"]
     assert run(f"F.chatLines({json.dumps(short)})") == short
-    # The same question asked twice with the same answer is two turns.
-    twice = ["> do X", "", "● Done X.", "", "──", "> do X", "", "● Done X."]
+    # A different answer to the same question is a new turn.
+    twice = ["> do X", "", "● Done X.", "", "> do X", "", "● Did X again."]
     assert run(f"F.chatLines({json.dumps(twice)})") == twice
     assert run("F.chatLines(null)") == []
 
@@ -367,3 +367,47 @@ def test_flock_decides_the_send_target_before_voice_or_everything():
     assert "if (!flockOff) {" in fn
     assert "var sock = ws;" in fn
     assert 'setTimeout(function () { send("\\r"); }, 150);' not in fn
+
+
+def test_chat_shows_each_turn_once_and_never_a_reply_above_its_prompt():
+    """Round 4: a resize redraws a 5-line frame; the copy cut at the top
+    starts with the reply. Chat shows the banner, the prompt, the reply."""
+    frame = [
+        "* Claude Code (stub)",
+        "",
+        "> Rewrite the guide",
+        "",
+        "● Rewrote docs/guide.md.",
+    ]
+    screen = ["● Rewrote docs/guide.md.", ""] + frame + [""] + frame + [""] + frame
+    assert run(f"F.chatLines({json.dumps(screen)})") == frame
+
+
+def test_chat_drops_a_dialog_and_the_tmux_bar():
+    screen = [
+        "> Export invoices as CSV",
+        "",
+        "● The export needs a job queue; I'll add redis.",
+        "",
+        "Bash command",
+        "",
+        "  uv add redis",
+        "  Add redis as a dependency",
+        "",
+        "Do you want to proceed?",
+        "❯ 1. Yes",
+        "  2. Yes, and don't ask again for this command",
+        "  3. No, and tell Claude what to do differently (esc)",
+        "",
+        "Esc to cancel · Tab to amend",
+        "[mindflock0:bash* ",
+        "23:50",
+    ]
+    assert run(f"F.chatLines({json.dumps(screen)})") == [
+        "> Export invoices as CSV",
+        "",
+        "● The export needs a job queue; I'll add redis.",
+    ]
+    # A numbered list that is not a Yes/No dialog stays.
+    plan = ["● Plan:", "1. Add the model", "2. Add the route", "Ready?"]
+    assert run(f"F.chatLines({json.dumps(plan)})") == plan

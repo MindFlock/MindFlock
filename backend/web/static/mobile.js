@@ -304,6 +304,7 @@
     // provisioning line select() puts up a second later for that same session,
     // and the phone was left on a blank black terminal with no message at all.
     if (statusFlashTimer) { clearTimeout(statusFlashTimer); statusFlashTimer = null; }
+    if (flock.on && flock.state.screen === "session") flockToast(msg);
     if (!msg) { statusEl.classList.add("hidden"); statusEl.textContent = ""; return; }
     // The toast lives inside whichever panel is on screen — parked in the
     // terminal wrap it would be display:none along with it under the Diff tab,
@@ -3496,7 +3497,10 @@
       .catch(function (err) {
         if (seq !== planSeq) return;
         planDone(seq);
-        loadFolders(errText(err, "couldn't read that") +
+        var why = errText(err, "couldn't read that");
+        // The server's reason is for a log; the phone says it plainly.
+        if (/newsession|answered without|nothing to read|timed out|no cli/i.test(why)) why = "Couldn't work out the folder from that";
+        loadFolders(why +
                     " — pick the folder yourself.", 1);
       });
   }
@@ -14545,7 +14549,19 @@
       none.textContent = "Nothing to read yet.";
       frag.appendChild(none);
     }
-    if (reader.embedded && typeof flock !== "undefined" && flock.on) flockChatFrame(frag);
+    if (reader.embedded && typeof flock !== "undefined" && flock.on) {
+      if (prose && items.length && !frag.querySelector(".rd-prose")) {
+        // Only the CLI's banner so far: say so, with what it was asked.
+        var ci = currentInst() || {};
+        var asked = String(ci.task_headline || ci.task || ci.prompt || "").trim();
+        var nn = document.createElement("div");
+        nn.className = "rd-note";
+        nn.textContent = (ci.activity === "working" || ci.status === "loading" ? "Starting\u2026" : "Nothing said yet.") +
+          (asked ? " Asked: \u201c" + flockClip(asked, 120) + "\u201d" : "");
+        frag.appendChild(nn);
+      }
+      flockChatFrame(frag);
+    }
     readerBody.textContent = "";
     readerBody.appendChild(frag);
   }
@@ -14683,7 +14699,7 @@
     reader.after = setTimeout(function () { readerLoad(false); }, 1200);
   }
   document.addEventListener("keydown", function (ev) {
-    if (reader.open && ev.key === "Escape" && !ask.open) readerClose(false);
+    if (reader.open && ev.key === "Escape" && !ask.open && !reader.embedded) readerClose(false);   // Flock Chat is a tab, not a sheet
   });
   readerSyncBtn();
 
@@ -14840,7 +14856,7 @@
     var next = FL.nav(flock.state, { type: "tab", view: v }, flockList());
     if (next === flock.state && flock.state.view !== v) return;   // refused (a peer's Shell / Diff)
     flock.state = next;
-    if (v === "agent" || v === "chat") { try { localStorage.setItem(FLOCK_VIEW_STORE, v); } catch (e) {} }
+    // A tab tap is for this visit; only Home ⋯ → terminal first is remembered.
     flockShowView(v);
     flockPaint();
   }
@@ -14876,6 +14892,7 @@
     if (st.screen === "home") {
       appEl.removeAttribute("data-view");
       if (reader.open && reader.embedded) readerClose(true);   // Chat's reader belongs to the session screen
+      if (flockEls.toast) flockEls.toast.className = "hidden";
       appEl.classList.remove("fl-dead");
       // The box starts a session from Home: it says so, and its button is Start.
       composeEl.placeholder = voice.state !== "off" ? "New session…" : "Start something new…";
@@ -14889,10 +14906,35 @@
     }
   }
 
+  // A session screen's status (pushed, push failed, reconnecting…) floats
+  // over Chat, Diff and the terminals alike, where it can be read. A failure
+  // stays until it is tapped away or another line replaces it.
+  var FLOCK_FAIL = /\b(fail|failed|couldn't|could not|error|rejected|refused|denied)\b/i;
+  function flockPlainStatus(msg) {
+    msg = String(msg || "");
+    if (/no origin remote/i.test(msg)) return "Couldn't push: this folder has no remote.";
+    msg = msg.replace(/^(push|commit|merge|pr|pull request) failed:\s*/i, function (m, what) {
+      return "Couldn't " + (/^pr|pull/i.test(what) ? "open the PR" : what.toLowerCase()) + ": ";
+    });
+    return msg.charAt(0).toUpperCase() + msg.slice(1);
+  }
+  function flockToast(msg) {
+    var el = flockEls.toast;
+    if (!el) return;
+    if (!msg) {
+      if (!el.classList.contains("fl-toast-fail")) el.classList.add("hidden");
+      return;
+    }
+    var fail = FLOCK_FAIL.test(msg) && msg !== UNREACHABLE;
+    el.textContent = flockPlainStatus(msg);
+    el.classList.toggle("fl-toast-fail", fail);
+    el.classList.remove("hidden");
+    el.setAttribute("role", fail ? "alert" : "status");
+  }
   function flockOfflineNote() {
     if (flock.state.screen !== "home") return;
     var ago = pollOkAt ? flockAgo(pollOkAt / 1000) : "";
-    flockNote(UNREACHABLE + (ago && ago !== "now" ? " Showing what was true " + ago + " ago." : " Showing what was last true."));
+    flockNote(UNREACHABLE + (ago && ago !== "now" ? " Showing what was true " + ago + " ago." : " Showing what was true a moment ago."));
   }
   function flockNote(msg) {
     var el = flockEls.note;
@@ -14984,6 +15026,23 @@
       top.textContent = flockLabelOf(inst, r.ss) + ": " + flockLine(r);
       frag.insertBefore(top, frag.firstChild);
     }
+    if (r.needs === "asking" && inst.asking) {
+      // A waiting dialog is one row with its way to answer, not the CLI's
+      // keyboard menu (chatLines leaves that out).
+      var wait = document.createElement("div");
+      wait.className = "rd-waiting";
+      var wt = document.createElement("span");
+      var ynd = flockYesNo(flockDialogFor(inst));
+      wt.textContent = "Waiting on you: " + flockClip(ynd && ynd.d.command ? String(ynd.d.command) : String(inst.asking.text || "a question"), 90);
+      wait.appendChild(wt);
+      var wb = document.createElement("button");
+      wb.type = "button";
+      wb.className = "rd-waiting-go";
+      wb.textContent = "Answer";
+      wb.addEventListener("click", function () { flockNeeds(inst.title, "asking"); });
+      wait.appendChild(wb);
+      frag.appendChild(wait);
+    }
     if (inst.activity === "working") {
       var w = document.createElement("div");
       w.className = "rd-working";
@@ -15025,7 +15084,10 @@
     }
   }
   function flockGitRows(title, inst) {
-    var next = nextAct(inst);
+    // "The next step" is the header's own rule (FL.shipStep): a clean tree
+    // has no commit to make, so Commit is never marked next there.
+    var st = FL.shipStep(inst, nextAct(inst));
+    var next = st ? st.act : null;
     var rows = [
       ["commit", "Commit…", "write a message and commit the changes"],
       ["push", "Push", "send the branch to its remote"],
@@ -15171,11 +15233,11 @@
     var sp = cut.lastIndexOf(" ");
     return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,.;:—-]+$/, "") + "…";
   }
-  function flockMeta(inst, needs) {
+  function flockMeta(inst, needs, compact) {
     var bits = [];
     var fl = inst.flight;
     var ago = flockAgo(Number(inst.activity_since) || 0);
-    if (ago && ago !== "now") bits.push(ago + " ago");   // "just now" on every card says nothing
+    if (ago && ago !== "now" && !compact) bits.push(ago + " ago");   // "just now" on every card says nothing
     var routeSaid = (needs === "wait_for_me" || needs === "halted") && fl && fl.id;
     if (routeSaid) bits.push(flockRouteWhere(inst));
     if (fl && fl.id && fl.state !== "done" && !routeSaid) {
@@ -15185,10 +15247,11 @@
     var ds = inst.diff_stat || {};
     var un = ds.uncommitted || {};
     var add = Number(un.additions) || 0, del = Number(un.deletions) || 0;
-    if (add || del) bits.push("+" + add + " −" + del + " uncommitted");
-    else if ((Number(ds.additions) || 0) || (Number(ds.deletions) || 0)) bits.push("+" + (Number(ds.additions) || 0) + " −" + (Number(ds.deletions) || 0));
+    // One unbreakable count: "+4 −0" never splits across lines.
+    if (add || del) bits.push("+" + add + "\u00a0\u2212" + del + (compact ? "" : " uncommitted"));
+    else if ((Number(ds.additions) || 0) || (Number(ds.deletions) || 0)) bits.push("+" + (Number(ds.additions) || 0) + "\u00a0\u2212" + (Number(ds.deletions) || 0));
     var where = inst.device ? peerWho(inst) : (inst.repo || inst.folder_label || "");
-    if (where) bits.push(where);
+    if (where && !compact) bits.push(where);
     return bits.join("  ·  ");
   }
   // The card's state word, short: the line under it carries the detail.
@@ -15196,8 +15259,11 @@
   function flockCard(r, seen) {
     var inst = r.inst, ss = r.ss;
     var isNew = FL.fresh(r, Number(inst.activity_since) || 0, seen && seen[inst.title]);
+    // Working and Quiet are rows to glance down: name and state on one line,
+    // then a short line of what it is on with its route and change count.
+    var compact = !r.needs;
     var card = document.createElement("div");
-    card.className = "fl-card tone-" + ss.tone + (r.needs ? " fl-needs" : "") + (isPeerRow(inst) ? " fl-peer" : "") +
+    card.className = "fl-card tone-" + ss.tone + (r.needs ? " fl-needs" : " fl-compact") + (isPeerRow(inst) ? " fl-peer" : "") +
       (isNew ? " fl-fresh" : "");
     card.setAttribute("data-title", inst.title);
     var main = document.createElement("button");
@@ -15224,19 +15290,22 @@
     if (isNew) {
       var nw = document.createElement("span");
       nw.className = "fl-new";
-      nw.textContent = "New since you looked";
+      nw.textContent = compact ? "New" : "New since you looked";
       state.appendChild(nw);
     }
-    body.appendChild(state);
-    var line = flockClip(flockLine(r), r.needs ? 120 : 64);
+    if (compact) top.appendChild(state); else body.appendChild(state);
+    var line = flockClip(flockLine(r), r.needs ? 120 : 44);
     if (line) {
       var l = document.createElement("span");
       l.className = "fl-line" + (r.needs === "asking" ? " fl-ask" : "");
       l.textContent = line;
       body.appendChild(l);
     }
-    var meta = flockMeta(inst, r.needs);
-    if (meta) {
+    var meta = flockMeta(inst, r.needs, compact);
+    if (meta && compact && line) {
+      // one row under the name: what it is on · its route · its changes
+      body.lastChild.textContent = line + "  \u00b7  " + meta;
+    } else if (meta) {
       var m = document.createElement("span");
       m.className = "fl-meta";
       m.textContent = meta;
@@ -15447,8 +15516,11 @@
       c.textContent = String(h[g].length);
       head.appendChild(c);
       sec.appendChild(head);
-      // Quiet folds after a handful: what needs you stays near the top.
-      var fold = g === "quiet" && h[g].length > FLOCK_QUIET_SHOWN + 1 && !flock.quietOpen;
+      // Every group folds after a handful, so the whole flock is a glance:
+      // the rest are one tap away.
+      var opened = !!(flock.open && flock.open[g]);
+      var long = h[g].length > FLOCK_QUIET_SHOWN + 1;
+      var fold = long && !opened;
       h[g].forEach(function (r, k) {
         if (fold && k >= FLOCK_QUIET_SHOWN) return;
         var card = flockCard(r, seen);
@@ -15456,12 +15528,16 @@
         if (intro) card.style.setProperty("--i", String(Math.min(nth++, 8)));
         sec.appendChild(card);
       });
-      if (g === "quiet" && h[g].length > FLOCK_QUIET_SHOWN + 1) {
+      if (long) {
         var more = document.createElement("button");
         more.type = "button";
         more.className = "fl-more";
-        more.textContent = flock.quietOpen ? "Show fewer" : "Show " + (h[g].length - FLOCK_QUIET_SHOWN) + " more";
-        more.addEventListener("click", function () { flock.quietOpen = !flock.quietOpen; flockHome(true); });
+        more.textContent = opened ? "Show fewer" : "Show " + (h[g].length - FLOCK_QUIET_SHOWN) + " more";
+        more.addEventListener("click", function () {
+          flock.open = flock.open || {};
+          flock.open[g] = !opened;
+          flockHome(true);
+        });
         sec.appendChild(more);
       }
       list.appendChild(sec);
@@ -15600,6 +15676,11 @@
     flockEls.note = document.getElementById("home-note");
     flockEls.ship = document.getElementById("ship-btn");
     flockEls.badge = document.getElementById("back-badge");
+    flockEls.toast = document.createElement("div");
+    flockEls.toast.id = "fl-session-toast";
+    flockEls.toast.className = "hidden";
+    flockEls.toast.addEventListener("click", function () { flockEls.toast.className = "hidden"; });
+    appEl.appendChild(flockEls.toast);
     flockEls.menu = document.getElementById("home-sheet");
     flockEls.menuList = document.getElementById("home-sheet-list");
     composeEl.setAttribute("data-ph", composeEl.placeholder);

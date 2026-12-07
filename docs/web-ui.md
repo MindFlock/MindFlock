@@ -9086,9 +9086,12 @@ every state of a small model of them (`verify/ledger.tsv`), and
   /api/todo/items/<id>`). The section comes from `mobile-todo.js`. Drop that
   script line and Home has no To-do group.
 - **Working.**
-- **Quiet.** Folds after five sessions behind **Show N more**. A quiet session
-  that changed after you last had it on screen is marked **New since you
-  looked**. That is stored per phone in localStorage
+- **Quiet.** A quiet session that changed after you last had it on screen is
+  marked **New** (**New since you looked** on a full card).
+
+Working and Quiet sessions are compact rows: the name and state word on one
+line, then what it is on, its route and its change count. Needs-you cards are
+full cards. Every group folds after five behind **Show N more**. That is stored per phone in localStorage
   `mf_m_seen`.
 
 A card shows the name, the state word, the question or what the session is
@@ -9124,8 +9127,17 @@ than that the prompt is gone.
 - the tabs: **Chat · Agent · Terminal · Diff**, the desktop pane's names.
   - Chat is the reader below, as the session's own view. Read from the screen
     (no transcript), your prompts sit apart in tinted blocks, the agent's words
-    are plain prose, and the CLI's banner is left out. A halted, broken or
-    your-step session starts Chat with the line its card shows.
+    are plain prose, and the CLI's banner, its status bar and its keyboard
+    hints are left out. Each turn shows once, in order, even after the screen
+    was redrawn (`chatLines` in mobile-flock.js). A dialog that waits is one
+    *Waiting on you: uv add redis* row with **Answer**, not the CLI's numbered
+    menu. A halted, broken or your-step session starts Chat with the line its
+    card shows. A session with nothing said yet says so, with what it was asked.
+  - Results of Commit, Push, Open PR and Merge (and any other status line) float
+    as a toast over whichever tab is up. A failure stays until you tap it, in
+    plain words (*Couldn't push: this folder has no remote.*).
+  - Tapping a tab is for this visit. Only Home ⋯ → *Open a session's terminal
+    first* changes the tab a session opens on.
   - Agent is the agent's terminal, and Terminal is the worktree's shell.
   - The soft keys show on Agent and Terminal only.
 

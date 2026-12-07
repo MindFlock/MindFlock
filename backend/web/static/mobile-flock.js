@@ -138,18 +138,51 @@ var MindFlockFlock = (function () {
   var CHROME = [
     /esc to interrupt/i,
     /\?\s*for shortcuts/i,
-    /^\s*\S\s+\S+\u2026\s*\(\d+s\b/,      // ✻ Sublimating… (2607s · ↓ 96542 tokens …
+    /^\s*\S\s+\S+…\s*\(\d+s\b/,      // ✻ Sublimating… (2607s · ↓ 96542 tokens …
     /^\s*(thinking|tokens)\)?\s*$/,           // that line's wrapped tail
-    /^\s*[\u23f8\u23f5]+\s/,                  // ⏸ manual mode on / ⏵⏵ accept edits on
-    /^\s*\u276f\s*Try "/,                      // ❯ Try "fix lint errors"
+    /^\s*[⏸⏵]+\s/,                  // ⏸ manual mode on / ⏵⏵ accept edits on
+    /^\s*❯\s*Try "/,                      // ❯ Try "fix lint errors"
+    /^\s*Esc to cancel\b/i,                    // a dialog's keyboard hints
+    /^\s*\[[\w.\-]{1,40}[:\]]\s*(\d+:)?[\w.\-]*[*\-#!~Z]?(\s|$)/,   // tmux's status bar: [mindflock0:bash*
+    /^\s*\d{1,2}:\d{2}(\s+\d{1,2}-[A-Za-z]{3}-\d{2,4})?\s*$/,      // …and its clock, wrapped
   ];
-  var PROMPT = /^\s*[>\u276f]\s*\S/;   // a line you typed: "> Add a reset flow"
+  // A line you typed: "> Add a reset flow" (not a dialog's "❯ 1. Yes").
+  var PROMPT = /^\s*[>❯]\s*(?!\d+\.\s)\S/;
+  // A dialog's options: a run of numbered lines, one a Yes or a No.
+  var OPTION = /^\s*[❯>]?\s*\d+\.\s+\S/;
+  var YESNO = /^\s*[❯>]?\s*\d+\.\s+(Yes|No)\b/;
+  var SAID = /^\s*\u25cf\s/;   // the agent speaking: "● I'll add redis."
   function chrome(line) {
     for (var i = 0; i < CHROME.length; i++) if (CHROME[i].test(line)) return true;
     return false;
   }
-  // lines: the screen's lines, top first → the same minus chrome, blank
-  // runs folded to one, and a redrawn frame dropped.
+  function same(a, b) {
+    if (a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  function prefixOf(a, b) {   // a, cut short at the screen's bottom, is the start of b
+    if (!a.length || a.length > b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      var last = i === a.length - 1;
+      if (a[i] !== b[i] && !(last && a[i] && b[i].indexOf(a[i]) === 0)) return false;
+    }
+    return true;
+  }
+  function trimEnd(a) { a = a.slice(); while (a.length && !a[a.length - 1].trim()) a.pop(); return a; }
+
+  // lines: the screen's lines, top first → what was said, each turn once and
+  // in order. Only ever drops lines: the result is the input minus some lines,
+  // in the input's order (so an answer can't come before its question).
+  //   1. the CLI's chrome, tmux's bar and blank runs go;
+  //   2. a dialog (its question and its numbered Yes/No options) goes: the
+  //      page shows a waiting dialog as its own row, and an old one is UI;
+  //   3. a redrawn frame (6+ lines repeating the ones before) goes;
+  //   4. lines above the first prompt that the screen shows again below it
+  //      go (a frame cut at the top: a reply before its question);
+  //   5. a turn (a prompt and what follows) that repeats the turn before it,
+  //      or the start of it, goes: a resize redraws the screen;
+  //   6. a closing paragraph the CLI shows again, with no prompt between, goes.
   function chatLines(lines) {
     var kept = [];
     (lines || []).forEach(function (l) {
@@ -158,44 +191,93 @@ var MindFlockFlock = (function () {
       if (!l.trim() && (!kept.length || !kept[kept.length - 1].trim())) return;
       kept.push(l);
     });
-    // A redrawn frame: a run of at least 6 lines (3 with words) that repeats,
-    // in order, the lines kept P back. Shorter runs stay: the same short
-    // question asked twice is two turns, not a redraw. The newest copy may be
-    // cut short by the screen's bottom (its last line a prefix). The result is
-    // always the input minus some lines, in the input's order.
+    // 2. dialogs
+    var drop = {};
+    for (var i = 0; i < kept.length; i++) {
+      if (!OPTION.test(kept[i])) continue;
+      var j = i, run = [], yn = false;
+      while (j < kept.length && (OPTION.test(kept[j]) || (!kept[j].trim() && j + 1 < kept.length && OPTION.test(kept[j + 1])))) {
+        if (kept[j].trim()) { run.push(j); if (YESNO.test(kept[j])) yn = true; }
+        j++;
+      }
+      if (run.length >= 2 && yn) {
+        run.forEach(function (k) { drop[k] = true; });
+        // …its question, and the box above it (the tool and what it would
+        // run), back to what was said before it.
+        for (var q = i - 1; q >= 0 && q >= i - 3; q--) {
+          if (!kept[q].trim()) continue;
+          if (/\?\s*$/.test(kept[q])) {
+            drop[q] = true;
+            for (var b = q - 1; b >= 0 && b >= q - 8; b--) {
+              if (PROMPT.test(kept[b]) || SAID.test(kept[b])) break;
+              drop[b] = true;
+            }
+          }
+          break;
+        }
+      }
+      i = j;
+    }
+    kept = kept.filter(function (l, k) { return !drop[k]; }).filter(function (l, k, all) {
+      return l.trim() || (k > 0 && all[k - 1].trim());
+    });
+    // 3. a redrawn frame
     var MIN_RUN = 6, MIN_WORDS = 3;
     var out = [];
-    for (var i = 0; i < kept.length; ) {
+    for (i = 0; i < kept.length; ) {
       var skip = 0;
       for (var p = MIN_RUN; p <= Math.min(80, out.length) && !skip; p++) {
         var k = Math.min(p, kept.length - i);
         if (k < MIN_RUN) break;
-        var same = true, words = 0;
-        for (var j = 0; j < k && same; j++) {
+        var ok = true, words = 0;
+        for (j = 0; j < k && ok; j++) {
           var mine = kept[i + j], was = out[out.length - p + j];
           var cut = i + j === kept.length - 1 && mine.length > 0 && was.indexOf(mine) === 0;
-          same = mine === was || cut;
+          ok = mine === was || cut;
           if (mine.trim()) words++;
         }
-        if (same && words >= MIN_WORDS) skip = k;
+        if (ok && words >= MIN_WORDS) skip = k;
       }
       if (skip) { i += skip; continue; }
       out.push(kept[i++]);
     }
+    // 4. above the first prompt
+    var first = -1;
+    for (i = 0; i < out.length && first < 0; i++) if (PROMPT.test(out[i])) first = i;
+    if (first > 0) {
+      var below = {};
+      out.slice(first).forEach(function (l) { if (l.trim()) below[l] = true; });
+      var head = out.slice(0, first).filter(function (l) { return !l.trim() || !below[l]; });
+      out = head.concat(out.slice(first));
+    }
+    // 5. turns
+    var turns = [], cur = [];
+    out.forEach(function (l) {
+      if (PROMPT.test(l) && cur.length) { turns.push(cur); cur = []; }
+      cur.push(l);
+    });
+    if (cur.length) turns.push(cur);
+    var kt = [];
+    turns.forEach(function (t, n) {
+      var prev = kt.length ? trimEnd(kt[kt.length - 1]) : null;
+      var mine = trimEnd(t);
+      if (n > 0 && prev && PROMPT.test(t[0]) && (same(mine, prev) || prefixOf(mine, prev))) return;
+      kt.push(t);
+    });
+    out = [];
+    kt.forEach(function (t) { out = out.concat(t); });
+    while (out.length && !out[0].trim()) out.shift();
     while (out.length && !out[out.length - 1].trim()) out.pop();
-    // A CLI shows its last message again at the bottom of the screen: a
-    // closing paragraph that already stands in the last 60 lines goes, but
-    // only when no prompt of yours sits between the two copies. After a
-    // prompt, the same words are a new answer to a new turn.
+    // 6. a closing paragraph shown again
     var last = out.length - 1;
     while (last > 0 && out[last].trim()) last--;
     var tail = out.slice(last ? last + 1 : 0);
     if (last > 0 && tail.length && tail.length <= 6) {
       var seenAt = -1;
-      for (var a = last - tail.length; a >= Math.max(0, last - 60) && seenAt < 0; a--) {
+      for (var x = last - tail.length; x >= Math.max(0, last - 60) && seenAt < 0; x--) {
         var all = true;
-        for (var b = 0; b < tail.length && all; b++) all = out[a + b] === tail[b];
-        if (all) seenAt = a;
+        for (var y = 0; y < tail.length && all; y++) all = out[x + y] === tail[y];
+        if (all) seenAt = x;
       }
       var turned = false;
       for (var c = seenAt + tail.length; seenAt >= 0 && c < last && !turned; c++) turned = PROMPT.test(out[c]);
