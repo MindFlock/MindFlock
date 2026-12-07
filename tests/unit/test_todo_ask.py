@@ -319,3 +319,64 @@ def test_thread_survives_history_and_restore(client, files):
     assert hist[0]["thread"][0]["text"] == "Which?"
     todo = client.post("/api/todo/history/a1/restore").json()["todo"]
     assert todo["thread"][0]["text"] == "Which?"
+
+
+# --------------------------------------------------------------------------- #
+# The fallback: an answer left in the terminal
+# --------------------------------------------------------------------------- #
+def _transcript(note, *after):
+    parts = ["## User\nearlier work", "## Claude\ndone that", "## User\n" + note]
+    parts += ["## %s\n%s" % (who, text) for who, text in after]
+    return "\n\n".join(parts) + "\n"
+
+
+def test_reply_after_note_takes_the_last_reply_before_a_new_prompt(files):
+    item = _item()
+    note = ask_mod.note_text(item, "Which account?", "claude")
+    t = _transcript(
+        note,
+        ("Claude", "Let me check the config."),
+        ("Claude", "Use the **staging-admin** account."),
+        ("User", "now do something else"),
+        ("Claude", "on it"),
+    )
+    assert ask_mod.reply_after_note(t, "a1") == "Use the **staging-admin** account."
+    # Only the LAST note counts; nothing after it yet = no answer.
+    assert ask_mod.reply_after_note(t + "\n## User\n" + note + "\n", "a1") == ""
+    assert ask_mod.reply_after_note(t, "zz") == ""
+    assert ask_mod.reply_after_note(None, "a1") == ""
+
+
+def test_a_terminal_answer_lands_when_the_turn_ends(files, monkeypatch, bus):
+    from backend.web.addons.todo import auto
+
+    files.write([_item(thread=[{"role": "you", "text": "Which account?", "at": 1.0}])])
+    note = ask_mod.note_text(_item(), "Which account?", "claude")
+    text = _transcript(note, ("Claude", "Use staging-admin."))
+    monkeypatch.setattr(ask_mod, "_transcript_of", lambda title: text)
+
+    auto.handle({"event": "session.turn_ended", "session": LIVE, "data": {}})
+
+    thread = files.read()[0]["thread"]
+    assert thread[-1]["role"] == "agent" and thread[-1]["text"] == "Use staging-admin."
+    assert thread[-1]["from"] == LIVE
+    assert "todo.answered" in [e["event"] for e in bus]
+    # Answered now: a second turn end adds nothing.
+    auto.handle({"event": "session.turn_ended", "session": LIVE, "data": {}})
+    assert len(files.read()[0]["thread"]) == 2
+
+
+def test_no_fallback_when_answered_by_the_tool_or_no_transcript(files, monkeypatch):
+    answered = [
+        {"role": "you", "text": "Which account?", "at": 1.0},
+        {"role": "agent", "text": "staging-admin", "at": 2.0},
+    ]
+    files.write([_item(thread=answered)])
+    called = []
+    monkeypatch.setattr(ask_mod, "_transcript_of", lambda t: called.append(t) or "x")
+    assert ask_mod.answer_from_transcript(LIVE) == []
+    assert called == []  # nothing waits: the transcript is never read
+    files.write([_item(thread=answered[:1])])
+    monkeypatch.setattr(ask_mod, "_transcript_of", lambda t: None)
+    assert ask_mod.answer_from_transcript(LIVE) == []
+    assert len(files.read()[0]["thread"]) == 1

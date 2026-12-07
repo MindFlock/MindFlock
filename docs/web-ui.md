@@ -4521,7 +4521,11 @@ from, one click from going back to it. It is the built-in **To-do extension**
   answers with `update_todo(answer=…)`, and the answer appears under your
   question (links and code blocks rendered like details, *Updated the to-do's
   details* when it also rewrote the to-do), with a push (*An agent answers your
-  to-do question*, on by default). The thread is stored on the to-do, so it is
+  to-do question*, on by default). An agent that answers in its terminal
+  instead still reaches you: when its turn ends with the question unanswered,
+  its last reply after your question is taken from its transcript as the
+  answer (Claude sessions; other CLIs keep no readable transcript). The
+  thread is stored on the to-do, so it is
   still there in History and after a reload; ask follow-ups in the same box —
   an answer that arrives while you type shows up without losing your draft.
   When the session is **closed**, the box says so and its button is **Reopen &

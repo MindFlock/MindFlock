@@ -14,7 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   see?") and the question goes to the session that added it. The agent
   answers with `update_todo(answer=…)` and can rewrite the to-do's text or
   details in the same call; the answer shows under your question, with a push
-  (*An agent answers your to-do question*). The thread stays on the to-do.
+  (*An agent answers your to-do question*). An answer left only in the
+  agent's terminal is picked up from its transcript when its turn ends.
+  The thread stays on the to-do.
   A closed session is offered **Reopen & ask** (from Recently closed); one
   whose folder is gone, or on another device, says so plainly. docs/web-ui.md
   "To-do".

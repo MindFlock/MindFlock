@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Optional, Tuple
 
 from . import store
@@ -249,3 +250,86 @@ async def ask(tid: str, question: str, reopen: bool = False) -> dict:
         "reopened": reopened,
         "detail": _status_line(title, reopened),
     }
+
+
+# --------------------------------------------------------------------------- #
+# The fallback: an answer left in the terminal
+# --------------------------------------------------------------------------- #
+#: What every note starts with, before the to-do's id (see :func:`note_text`).
+NOTE_HEAD = "Your person asks about to-do "
+
+#: Where the transcript text says who spoke (session_stats._agent_transcript_text).
+_SECTION = re.compile(r"\n\n## (User|Claude)\n")
+
+
+def reply_after_note(transcript: Optional[str], tid: str) -> str:
+    """The agent's reply to the LAST note about to-do ``tid`` in a rendered
+    transcript: its last message before anything else was typed in after the
+    note, or ``""`` (no note, no reply yet, or a new prompt came first)."""
+    if not transcript or not tid:
+        return ""
+    i = transcript.rfind(NOTE_HEAD + tid + " ")
+    if i < 0:
+        return ""
+    parts = _SECTION.split(transcript[i:])
+    # parts: [rest of the note, who, text, who, text, ...]
+    last = ""
+    for who, body in zip(parts[1::2], parts[2::2]):
+        if who == "User":
+            break
+        if body.strip():
+            last = body.strip()
+    return last
+
+
+def _transcript_of(title: str) -> Optional[str]:
+    srv = _server()
+    inst = srv.ENGINE.instances.get(title)
+    if inst is None:
+        return None
+    try:
+        wt = inst.GetWorktreePath() or ""
+    except Exception:  # noqa: BLE001
+        wt = ""
+    if not wt:
+        return None
+    from backend.session.tmux import tmux as _tmux
+    from backend.web.core.session_stats import _agent_transcript_text
+
+    return _agent_transcript_text(wt, _tmux.to_mindflock_tmux_name(title))
+
+
+def answer_from_transcript(title: str) -> list:
+    """After ``title``'s turn ends: every to-do of it still waiting on a
+    question, whose note the agent answered in its terminal instead of with
+    ``update_todo(answer=…)``, gets that reply as its answer. → the ids
+    answered. An agent that called the tool already answered (nothing waits);
+    a provider with no transcript, or a turn that ended before the note was
+    typed in, answers nothing. Never raises."""
+    try:
+        waiting = [
+            i
+            for i in store.list_items()
+            if i.get("session") == title
+            and not i.get("done")
+            and store.waiting_question(i)
+        ]
+        if not waiting:
+            return []
+        text = _transcript_of(title)
+        done = []
+        for item in waiting:
+            reply = reply_after_note(text, str(item.get("id") or ""))
+            if not reply:
+                continue
+            reply = reply[: store.MAX_MESSAGE]
+            answer = (reply, title)
+            got = store.patch_item(item["id"], {}, answer)
+            if got:
+                from backend.web.addons.todo import _emit_answered
+
+                _emit_answered(got, answer)  # the same push as the tool's
+                done.append(item["id"])
+        return done
+    except Exception:  # noqa: BLE001 — a fallback never breaks the event worker
+        return []
