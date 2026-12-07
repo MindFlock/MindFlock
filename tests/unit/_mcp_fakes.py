@@ -325,7 +325,12 @@ class FakeFlockApi(Api):
             for k, v in payload.items():
                 if k == "priority" and v in ("", "normal"):
                     item.pop("priority", None)
-                else:
+                elif k == "answer":
+                    msg = {"role": "agent", "text": v, "at": self.clock.now}
+                    if payload.get("from"):
+                        msg["from"] = payload["from"]
+                    item.setdefault("thread", []).append(msg)
+                elif k != "from":
                     item[k] = v
             return {"todo": item}
         if method == "DELETE" and len(rest) == 2 and rest[0] == "items":

@@ -14,7 +14,10 @@
  * selection back on the new rows and drops keys whose row is gone (filtered
  * out, deleted elsewhere), so a bulk action never reaches a row the person
  * cannot see. Rows waiting out a bulk delete's undo window are hidden the same
- * way. The pure parts are exported for the tests. */
+ * way. A click inside a `data-nosel` area of a row (the to-do's chat) is the
+ * area's own: it neither selects nor clears, whatever the modifier keys, so
+ * Shift+click can select text there and Ctrl+click can open a link. The pure
+ * parts are exported for the tests. */
 
 import { isTextEntry } from "./ui.js";
 
@@ -44,6 +47,17 @@ export function nextSelection(order, selected, anchor, target, how) {
   const range = rangeKeys(order, known ? anchor : target, target);
   const next = how === "add-range" ? new Set([...selected, ...range]) : new Set(range);
   return { selected: next, anchor: known ? anchor : target };
+}
+
+/** Is `node` inside a `data-nosel` area of its row? (Reads only `closest`,
+ * so a plain object stands in for an element in the tests.) */
+export function inNoSelect(node) {
+  if (!node || typeof node.closest !== "function") return false;
+  const zone = node.closest("[data-nosel]");
+  if (!zone) return false;
+  const row = node.closest("[data-sel]");
+  // The zone must sit INSIDE the row (a zone around rows is no exception).
+  return !row || (typeof row.contains === "function" ? row.contains(zone) && row !== zone : true);
 }
 
 /** "todo:ab12" → {kind: "todo", id: "ab12"}. */
@@ -117,7 +131,7 @@ export function selectionController(scope, onChange) {
   function onClick(e) {
     if (e.button !== 0) return;
     const row = rowOf(e);
-    if (!row || isTextEntry(e.target)) return;
+    if (!row || isTextEntry(e.target) || inNoSelect(e.target)) return;
     const mod = e.ctrlKey || e.metaKey;
     const key = row.dataset.sel;
     if (!e.shiftKey && !mod) {
@@ -137,7 +151,7 @@ export function selectionController(scope, onChange) {
   // Shift+mousedown would also start a text selection across the rows.
   function onMouseDown(e) {
     if (e.button !== 0 || !(e.shiftKey || e.ctrlKey || e.metaKey)) return;
-    if (rowOf(e) && !isTextEntry(e.target)) e.preventDefault();
+    if (rowOf(e) && !isTextEntry(e.target) && !inNoSelect(e.target)) e.preventDefault();
   }
 
   scope.addEventListener("click", onClick, true);

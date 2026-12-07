@@ -1150,6 +1150,236 @@
   font-size: 12px;
 }
 
+/* --- the chat (ask the agent that added it) ------------------------------- */
+.mfx-todo .mfx-todo-ask-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  min-width: 24px;
+  margin-top: -1px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.mfx-todo .mfx-todo-row:hover .mfx-todo-ask-btn,
+.mfx-todo .mfx-todo-row:focus-within .mfx-todo-ask-btn,
+.mfx-todo .mfx-todo-ask-btn.has-thread {
+  opacity: 1;
+}
+
+.mfx-todo .mfx-todo-ask-btn:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.mfx-todo .mfx-todo-ask-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  opacity: 1;
+}
+
+.mfx-todo .mfx-todo-ask-btn.is-waiting {
+  color: var(--gold);
+}
+
+.mfx-todo .mfx-todo-ask-btn.is-new {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  opacity: 1;
+}
+
+.mfx-todo .mfx-todo-ask-btn.is-new::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+
+.mfx-todo .mfx-todo-ask-n {
+  font-variant-numeric: tabular-nums;
+}
+
+.mfx-todo .mfx-todo-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel-2) 60%, transparent);
+  cursor: auto;
+  user-select: text;
+}
+
+.mfx-todo .mfx-todo-chat-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.mfx-todo .mfx-todo-chat-head .mfx-todo-icon {
+  align-self: center;
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-chat-title {
+  font-weight: 600;
+}
+
+.mfx-todo .mfx-todo-chat-sub {
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.mfx-todo .mfx-todo-msg {
+  max-width: 92%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+
+.mfx-todo .mfx-todo-msg.is-you {
+  align-self: flex-end;
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+
+.mfx-todo .mfx-todo-msg.is-agent {
+  align-self: flex-start;
+}
+
+.mfx-todo .mfx-todo-msg-who {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-msg-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mfx-todo .mfx-todo-msg-text {
+  white-space: pre-wrap;
+}
+
+.mfx-todo .mfx-todo-msg-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-chat-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-chat-status.is-error {
+  color: var(--red);
+}
+
+.mfx-todo .mfx-todo-chat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gold);
+  animation: mfx-todo-chat-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes mfx-todo-chat-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mfx-todo .mfx-todo-chat-dot {
+    animation: none;
+  }
+}
+
+.mfx-todo .mfx-todo-chat-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-askbox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mfx-todo .mfx-todo-ask-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.mfx-todo .mfx-todo-ask-input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  max-height: 160px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: none;
+  overflow-y: auto;
+}
+
+.mfx-todo .mfx-todo-ask-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.mfx-todo .mfx-todo-ask-send {
+  flex: none;
+  height: 30px;
+}
+
 /* Narrow panes: chips drop under the text, the outcome word goes. */
 @container (max-width: 380px) {
   .mfx-todo .mfx-todo-outcome {

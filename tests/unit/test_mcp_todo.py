@@ -390,6 +390,55 @@ class TestUpdate:
         assert out["todo"]["text"] == "re worded"
         assert out["todo"]["priority"] == "high"
 
+    def test_answer_goes_with_the_amend_in_one_patch(self):
+        box, api, ctx = self._seeded()
+        out = box.update_todo(
+            {
+                "id": "s0",
+                "answer": "Use the admin account from 1Password.",
+                "details": "Log in as admin@staging",
+            },
+            ctx,
+        )
+        assert out["answered"] is True
+        assert (
+            "PATCH",
+            "/api/todo/items/s0",
+            {
+                "details": "Log in as admin@staging",
+                "answer": "Use the admin account from 1Password.",
+                "from": "w1",
+            },
+        ) in api.calls
+        assert api.todos[0]["thread"][-1]["from"] == "w1"
+        assert "question" not in out["todo"]
+
+    def test_answer_alone_is_a_change_and_follows_the_owner_rule(self):
+        box, api, ctx = self._seeded(scope="readonly")
+        assert box.update_todo({"id": "s0", "answer": "Yes."}, ctx)["answered"]
+        with pytest.raises(ToolError, match="belongs to session"):
+            box.update_todo({"id": "s4", "answer": "Yes."}, ctx)
+        with pytest.raises(ToolError, match="don't go together"):
+            box.update_todo({"id": "s0", "answer": "x", "remove": True}, ctx)
+        with pytest.raises(ToolError, match="limit is"):
+            box.update_todo({"id": "s0", "answer": "x" * 4001}, ctx)
+
+    def test_the_description_says_how_to_answer(self):
+        assert "answer=" in todos.D_UPDATE
+        assert "never answer only in your terminal" in todos.D_UPDATE
+
+    def test_list_shows_the_waiting_question_and_the_full_thread(self):
+        box, api, ctx = self._seeded()
+        api.todos[0]["thread"] = [
+            {"role": "you", "text": "Which account?", "at": 1.0},
+        ]
+        rows = box.list_todos({}, ctx)["todos"]
+        assert rows[0]["question"] == "Which account?"
+        full = box.list_todos({"id": "s0"}, ctx)["todo"]
+        assert full["thread"] == [{"role": "you", "text": "Which account?", "at": 1.0}]
+        api.todos[0]["thread"].append({"role": "agent", "text": "admin", "at": 2.0})
+        assert "question" not in box.list_todos({}, ctx)["todos"][0]
+
     def test_readonly_may_check_off_its_own(self):
         box, api, ctx = self._seeded(scope="readonly")
         assert box.update_todo({"id": "s0", "done": True}, ctx)["todo"]["done"]

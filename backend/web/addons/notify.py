@@ -589,6 +589,22 @@ NOTIFY_RULES: List[dict] = [
         "tags": ["alarm_clock"],
     },
     {
+        # An agent answered the question you asked about one of its to-dos
+        # (addons/todo/ask.py). You asked and are waiting, so it rings by
+        # default. ``detail``: who answered, the to-do, the answer's start.
+        "id": "todo_answered",
+        "label": "An agent answers your to-do question",
+        "description": "You asked about a to-do and the agent that added it answered.",
+        "event": "todo.answered",
+        "old": None,
+        "new": None,
+        "title": "To-do answered",
+        "body": "{detail}",
+        "default_enabled": True,
+        "priority": 4,
+        "tags": ["speech_balloon"],
+    },
+    {
         # A follow-up turned needs_you (addons/followup): a check came back
         # worked / didn't work / couldn't tell, stalled, or a "remind me"
         # check came due. You asked to be told, so it rings by default.

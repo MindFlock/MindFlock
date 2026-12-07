@@ -66,7 +66,16 @@ _VERIFY_EVENTS = frozenset(
 )
 _FLIGHT_EVENTS = frozenset({"flight.needs_you", "flight.changed", "flight.finished"})
 _RUN_EVENTS = frozenset({"run.needs_you", "run.changed", "run.finished"})
-WATCHED = _VERIFY_EVENTS | _FLIGHT_EVENTS | _RUN_EVENTS | {"session.deleted"}
+WATCHED = (
+    _VERIFY_EVENTS
+    | _FLIGHT_EVENTS
+    | _RUN_EVENTS
+    | {
+        "session.deleted",
+        # A to-do question the agent answered in its terminal (ask.py's fallback).
+        "session.turn_ended",
+    }
+)
 
 TEXT_MAX = 300
 
@@ -630,6 +639,13 @@ def handle(env: dict) -> None:
         return
     if name == "session.deleted":
         resolve()
+        return
+    if name == "session.turn_ended":
+        title = str(env.get("session") or "")
+        if title:
+            from . import ask
+
+            ask.answer_from_transcript(title)
 
 
 def _clean(item: dict) -> dict:

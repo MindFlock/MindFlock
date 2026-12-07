@@ -384,7 +384,7 @@ it.
 | `run_pr_review` | write, flies the PR review route (may push; a merge stop needs `confirm_merge`) | **no** |
 | `add_todo` | write (the person's To-do list), every scope | **no** |
 | `list_todos` | read | **no** |
-| `update_todo` | write (your own items, your descendants', items with no session; any item with `person_asked`) | **no** |
+| `update_todo` | write (your own items, your descendants', items with no session; any item with `person_asked`), and `answer` the person's question about one | **no** |
 | `add_followup` | write (a check-later note for the person's scheduler), every scope | yes |
 | `list_followups` | read | yes |
 | `update_followup` | write (your own follow-ups, your descendants', ones with no session; any with `person_asked`) | **no** |
@@ -1671,13 +1671,26 @@ details?, has_more_details?}`: `details` is cut to about 300 characters and
 client (asking for it there notes that and shows everyone's). `include_done`
 (default false) adds checked-off items still on the list. `id` returns that
 one item in full as `{todo}`, details uncut, with its `source`, `link`,
-`created_at` and `done_at`. `limit` defaults to 100 (max 500). Sends
+`created_at` and `done_at`, and the whole `thread` (the person's questions
+and the answers). A row whose last message is the person's carries it as
+`question`: they are waiting on an `update_todo(answer=…)`. `limit` defaults
+to 100 (max 500). Sends
 `GET /api/todo`.
 
 ### `update_todo`
 
-`{id, done?, text?, details?, priority?, due?, link?, remove?,
-person_asked?}` → `{todo: row}` (`{removed: id, todo: row}` for a remove).
+`{id, answer?, done?, text?, details?, priority?, due?, link?, remove?,
+person_asked?}` → `{todo: row}` (`{removed: id, todo: row}` for a remove;
+`answered: true` with an answer).
+`answer` replies to the person's question about the to-do: they ask from the
+To-do window, and the question reaches the session that added it as a
+MindFlock note (`[MindFlock note …] Your person asks about to-do <id> "<text>"
+… «question» … call update_todo with id="<id>" and answer="…"`; framed as a
+question to answer, not an instruction). The answer (≤ 4000 characters) is
+shown under the to-do, so an agent never answers only in its terminal; with
+`text` / `details` in the same call it also rewrites the to-do (one `PATCH`,
+the answer records what it rewrote). It follows the ownership rule below like
+any change, and can't go with `remove`.
 `done: true` checks the item off, `false` reopens it; `priority: "normal"`
 clears a priority; `due: ""` and `link: ""` clear those; `remove: true` takes
 the item off the list (it stays in History; `DELETE /api/todo/items/{id}`).

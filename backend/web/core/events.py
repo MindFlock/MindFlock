@@ -281,6 +281,11 @@ EVENT_NAMES = (
     # reminder dialog and the "A todo comes due" push). data: {id, text, due,
     # detail}.
     "todo.due",
+    # An agent answered the person's question about a to-do it added
+    # (addons/todo: PATCH /api/todo/items/<id> with "answer", the MCP
+    # update_todo(answer=…); ``session`` is the answering session). data:
+    # {id, text, session, detail}. The "An agent answers your question" push.
+    "todo.answered",
     # Follow-ups (addons/followup; docs/followups.md). A check started — an
     # agent asked (the origin session, or a new check-<slug> one) or a command
     # running (``session`` is the check's session or ""; data: {id, title,

@@ -13,6 +13,11 @@ descendants' and items with no session; any item under scope ``all``) and,
 with ``person_asked=true``, any item: the list is the person's, so "mark the
 staging login done" works from whichever session they say it in.
 
+The person can ask about a to-do from the To-do window; the question reaches
+the session that added it as a MindFlock note, and that agent replies with
+``update_todo(id, answer=…)`` — shown under the to-do, optionally with
+``text`` / ``details`` rewriting it in the same call (web/addons/todo/ask.py).
+
 Peer mode (:mod:`backend.mcp.peer_tools`) never serves these: a peer's agent
 does not reach the owner's list.
 """
@@ -44,6 +49,8 @@ PRIORITIES = ("high", "normal", "low")
 MAX_ADD = 20
 MAX_TEXT = 500
 MAX_DETAILS = 20000
+#: One answer to the person's question about a to-do (the store's limit).
+MAX_ANSWER = 4000
 #: How much of an item's details a list_todos row shows.
 DETAILS_PREVIEW = 300
 DEFAULT_LIST_LIMIT = 100
@@ -78,7 +85,12 @@ D_LIST = (
     "it before add_todo so the same step is not added twice."
 )
 D_UPDATE = (
-    "Change a To-do item by id: done=true checks it off (false reopens it), "
+    'Change a To-do item by id: answer="…" replies to the person\'s '
+    "question about it (asked in the To-do window; it reaches you as a "
+    "MindFlock note naming the id): plain words, the exact steps, commands "
+    "or values; shown under the to-do, so never answer only in your terminal. "
+    "If the answer changes what they must do, pass text and/or details in "
+    "the same call. done=true checks it off (false reopens it), "
     'text, details, priority (high | normal | low), due ("YYYY-MM-DDTHH:MM", '
     '"" clears), link ("" clears); remove=true takes it off the list (it '
     "stays in History). You may change your own items, your descendants' and "
@@ -151,6 +163,12 @@ S_UPDATE = _obj(
         "link": {"type": "string", "maxLength": 2000},
         "remove": {"type": "boolean"},
         "person_asked": {"type": "boolean"},
+        "answer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": MAX_ANSWER,
+            "description": "your reply to the person's question about it",
+        },
     },
     ("id",),
 )
@@ -231,10 +249,21 @@ def _row(item: dict, full: bool = False) -> Dict[str, Any]:
         else:
             out["details"] = details[:DETAILS_PREVIEW].rstrip() + "…"
             out["has_more_details"] = True
+    thread = item.get("thread") if isinstance(item.get("thread"), list) else []
+    last = thread[-1] if thread and isinstance(thread[-1], dict) else {}
+    if last.get("role") == "you" and last.get("text"):
+        # Unanswered: the person is waiting on this (answer=… replies).
+        out["question"] = str(last["text"])
     if full:
         for key in ("source", "link", "created_at", "done_at"):
             if item.get(key):
                 out[key] = item[key]
+        if thread:
+            out["thread"] = [
+                {k: m[k] for k in ("role", "text", "at", "from", "amended") if k in m}
+                for m in thread
+                if isinstance(m, dict)
+            ]
     return out
 
 
@@ -394,11 +423,19 @@ class TodoTools:
             change["due"] = due
         if args.get("link") is not None:
             change["link"] = str(args["link"]).strip()
-        remove = bool(args.get("remove"))
-        if not change and not remove:
+        answer = str(args.get("answer") or "").strip()
+        if len(answer) > MAX_ANSWER:
             raise ToolError(
-                "nothing to change: pass done, text, details, priority, due, "
-                "link or remove"
+                "answer is %d characters; the limit is %d — keep it short and "
+                "put long steps in details" % (len(answer), MAX_ANSWER)
+            )
+        remove = bool(args.get("remove"))
+        if remove and answer:
+            raise ToolError("answer and remove don't go together: answer first")
+        if not change and not remove and not answer:
+            raise ToolError(
+                "nothing to change: pass answer, done, text, details, priority, "
+                "due, link or remove"
             )
         flock = self.flock()
         items, _ = self._todo_items()
@@ -414,8 +451,16 @@ class TodoTools:
             if remove:
                 self.api.delete(path)
                 return {"removed": todo_id, "todo": _row(item)}
-            resp = self.api.patch(path, change)
+            body = dict(change)
+            if answer:
+                body["answer"] = answer
+                if flock.self_title:
+                    body["from"] = flock.self_title
+            resp = self.api.patch(path, body)
         except client.ApiError as err:
             raise self._todo_error(err, "update_todo(%s)" % todo_id) from None
         todo = resp.get("todo") if isinstance(resp, dict) else None
-        return {"todo": _row(todo if isinstance(todo, dict) else dict(item, **change))}
+        out = {"todo": _row(todo if isinstance(todo, dict) else dict(item, **change))}
+        if answer:
+            out["answered"] = True
+        return out

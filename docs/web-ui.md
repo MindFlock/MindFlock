@@ -4510,6 +4510,32 @@ from, one click from going back to it. It is the built-in **To-do extension**
   the window closes first): to-dos go to History (Restore brings one back),
   history entries and follow-ups are removed for good. Rows a filter hides are
   never part of a selection.
+- **Ask about a to-do.** A to-do an agent added has a speech-bubble button at
+  the end of its line (the number of messages once there are some; gold while
+  a question waits; a dot when an answer came that you haven't seen). It opens
+  the row on a small chat: **Ask <session>** — *what exactly they need you to
+  do*. Type the question (`Enter` asks, `Shift+Enter` a new line) and it goes
+  to the session that added the to-do, through its mailbox like any message:
+  typed in once the agent is idle, a sleeping session woken for it, a paused
+  one when you resume it (the line under the thread says which). The agent
+  answers with `update_todo(answer=…)`, and the answer appears under your
+  question (links and code blocks rendered like details, *Updated the to-do's
+  details* when it also rewrote the to-do), with a push (*An agent answers your
+  to-do question*, on by default). An agent that answers in its terminal
+  instead still reaches you: when its turn ends with the question unanswered,
+  its last reply after your question is taken from its transcript as the
+  answer (Claude sessions; other CLIs keep no readable transcript). The
+  thread is stored on the to-do, so it is
+  still there in History and after a reload; ask follow-ups in the same box —
+  an answer that arrives while you type shows up without losing your draft.
+  When the session is **closed**, the box says so and its button is **Reopen &
+  ask**: the session comes back from Recently closed on its own folder and gets
+  the question (the to-do follows it if it reopens under a new name). A session
+  closed **with its folder deleted** (or never here) is *gone*: the chat says
+  nobody is left to answer and the details are all there is. A session on
+  **another device** is read-only from here (as for agents — [mcp.md](mcp.md)),
+  so there is no box. Clicks inside the chat never change the row selection
+  (Shift+click selects text there).
 - **The due reminder** stays: a timed entry still pops up its reminder when its
   time comes, and its **Open the To-do list** button opens the window.
 - **Show or hide** the bar in **Customize → Sidebar** like any bar; **turn the
