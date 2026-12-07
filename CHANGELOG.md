@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-07
+
 ### Added
 
 - **Follow-ups, in the To-do window.** Say what you made and what you want to
@@ -37,6 +39,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Home. What you type goes only to the session on screen, and Home's box
   starts a new one. `?layout=classic`, or ⋯ → *Classic layout*, brings back
   the old page.
+
+### Fixed
+
+- **A route's judge stop no longer halts under the agent's answer.** Claude
+  Code now files a pasted prompt inside a `<pasted_content>` tag, and
+  MindFlock types every multi-line prompt as a paste, so the transcript
+  reader took the judge's question for tag noise and stopped with "the agent
+  gave no ANSWER: line". The pinned-prompt line dropped pasted prompts the
+  same way.
+- **Delete or Ctrl+W inside an extension's window** (the To-do window,
+  Database, …) no longer closes the session that was last focused.
 
 ## [0.14.45] - 2026-12-06
 
@@ -7914,7 +7927,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.14.45...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.0
 [0.14.45]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.45
 [0.14.44]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.44
 [0.14.43]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.43
