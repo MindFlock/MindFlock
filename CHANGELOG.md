@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-07
+
 ### Added
 
 - **Ask the agent about a to-do.** Each to-do an agent added has a chat
@@ -7941,7 +7943,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.15.1...HEAD
+[0.15.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.1
 [0.15.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.0
 [0.14.45]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.45
 [0.14.44]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.44
