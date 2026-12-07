@@ -411,3 +411,31 @@ def test_chat_drops_a_dialog_and_the_tmux_bar():
     # A numbered list that is not a Yes/No dialog stays.
     plan = ["● Plan:", "1. Add the model", "2. Add the route", "Ready?"]
     assert run(f"F.chatLines({json.dumps(plan)})") == plan
+
+
+def test_back_closes_every_sheet_by_its_own_close_button():
+    """Review 5: Back with a sheet open closes that sheet (Android's back
+    gesture), so every sheet in the table must exist with the button that
+    closes it, and the Flock's popstate asks the table first."""
+    import re
+
+    static = ROOT / "backend" / "web" / "static"
+    js = (static / "mobile.js").read_text(encoding="utf-8")
+    html = (static / "mobile.html").read_text(encoding="utf-8")
+    m = re.search(r"var FLOCK_SHEET_CLOSE = \{(.*?)\};", js, re.S)
+    assert m, "the sheet table is gone"
+    pairs = re.findall(r'"([\w-]+)":\s*"([\w-]+)"', m.group(1))
+    assert len(pairs) >= 10
+    for sheet, button in pairs:
+        assert f'id="{sheet}"' in html, sheet
+        assert f'id="{button}"' in html, button
+        assert 'class="sheet' in html.split(f'id="{sheet}"')[1][:40], sheet
+    # every plain sheet in the page is in the table (the asking sheet keeps its own entry)
+    sheets = set(re.findall(r'<div id="([\w-]+)" class="sheet[ "]', html)) - {
+        "asking-sheet"
+    }
+    assert sheets <= {s for s, _ in pairs}, sheets - {s for s, _ in pairs}
+    pop = js.split(
+        'window.addEventListener("popstate", function () {\n    if (!flock.on) return;'
+    )[1][:120]
+    assert "sheetBackPopstate()" in pop

@@ -13799,7 +13799,7 @@
   function askHistoryPush() {
     if (ask.history || !ask.open) return;
     // A Back of our own still on its way would pop this entry: after it.
-    if (ask.popping) { setTimeout(askHistoryPush, 80); return; }
+    if (ask.popping || (typeof sheetBack !== "undefined" && sheetBack.popping)) { setTimeout(askHistoryPush, 80); return; }
     try { history.pushState({ mfAsk: true }, ""); ask.history = true; } catch (e) {}
   }
   function askHistoryPop() {
@@ -14553,11 +14553,13 @@
       if (prose && items.length && !frag.querySelector(".rd-prose")) {
         // Only the CLI's banner so far: say so, with what it was asked.
         var ci = currentInst() || {};
-        var asked = String(ci.task_headline || ci.task || ci.prompt || "").trim();
+        // Its task as the session holds it (the planner may have reworded
+        // what you typed), so no quote marks.
+        var asked = String(ci.task || ci.prompt || ci.task_headline || "").trim();
         var nn = document.createElement("div");
         nn.className = "rd-note";
         nn.textContent = (ci.activity === "working" || ci.status === "loading" ? "Starting\u2026" : "Nothing said yet.") +
-          (asked ? " Asked: \u201c" + flockClip(asked, 120) + "\u201d" : "");
+          (asked ? " Its task: " + flockClip(asked, 120) : "");
         frag.appendChild(nn);
       }
       flockChatFrame(frag);
@@ -14794,7 +14796,14 @@
     if (next !== flock.state) {
       var gone = flock.state.current;
       select(null);
-      flockNote(nameOfGone(gone) + " closed");
+      // What you were typing to it comes Home with you, said plainly.
+      var kept = flockDrafts[gone || ""] || "";
+      delete flockDrafts[gone || ""];
+      if (kept.trim() && !composeEl.value.trim()) {
+        composeEl.value = kept;
+        if (typeof autosizeCompose === "function") autosizeCompose();
+        flockNote(nameOfGone(gone) + " was closed. Your draft is in the box below.", 12000);
+      } else flockNote(nameOfGone(gone) + " was closed.");
     }
   }
   function nameOfGone(title) {
@@ -14828,12 +14837,14 @@
   }
   function flockHistory(screen) {
     if (screen === "session" && !flock.history) {
+      if (sheetBack.popping) { setTimeout(function () { flockHistory(flock.state.screen); }, 80); return; }
       try { history.pushState({ mfFlock: "session", title: flock.state.current }, ""); flock.history = true; } catch (e) {}
     }
     if (screen === "home") flock.history = false;
   }
   window.addEventListener("popstate", function () {
     if (!flock.on) return;
+    if (sheetBackPopstate()) return;   // a sheet's entry: Back closed it
     if (flock.popping) { flock.popping = false; return; }
     if (history.state && history.state.mfFlock) {
       // Forward after Back: the entry names its session; open it again.
@@ -14928,6 +14939,9 @@
     var fail = FLOCK_FAIL.test(msg) && msg !== UNREACHABLE;
     el.textContent = flockPlainStatus(msg);
     el.classList.toggle("fl-toast-fail", fail);
+    // Just under the header, whatever its height (one row in landscape).
+    var bar = document.getElementById("bar");
+    if (bar) el.style.top = Math.round(bar.getBoundingClientRect().bottom - appEl.getBoundingClientRect().top + 8) + "px";
     el.classList.remove("hidden");
     el.setAttribute("role", fail ? "alert" : "status");
   }
@@ -14936,7 +14950,7 @@
     var ago = pollOkAt ? flockAgo(pollOkAt / 1000) : "";
     flockNote(UNREACHABLE + (ago && ago !== "now" ? " Showing what was true " + ago + " ago." : " Showing what was true a moment ago."));
   }
-  function flockNote(msg) {
+  function flockNote(msg, ms) {
     var el = flockEls.note;
     if (!el) return;
     el.textContent = msg || "";
@@ -14946,7 +14960,7 @@
     var lost = !!msg && msg.indexOf(UNREACHABLE) === 0;
     el.classList.toggle("fl-toast", !!msg && !lost);
     clearTimeout(flockNote._t);
-    if (msg && !lost) flockNote._t = setTimeout(function () { el.classList.add("hidden"); }, 6000);
+    if (msg && !lost) flockNote._t = setTimeout(function () { el.classList.add("hidden"); }, ms || 6000);
   }
 
   // --- the next-step button --------------------------------------------------
@@ -15094,14 +15108,21 @@
       ["pr", "Open PR", "open a pull request for the branch"],
       ["merge", "Merge", "merge its pull request"],
     ];
-    return rows.map(function (r) {
+    // A folder with no remote has nowhere to push: say so, don't offer it.
+    if (inst && inst.has_origin === false) {
+      var off = actRow("Push, Open PR, Merge", "this folder has no remote", function () {}, "act-off");
+      off.disabled = true;
+      return [rows[0]].map(gitRow).concat([off]);
+    }
+    return rows.map(gitRow);
+    function gitRow(r) {
       var row = actRow(r[1], r[0] === next ? "the next step · " + r[2] : r[2], function () {
         closeActSheet();
         if (title !== current) select(title);
         flockShipRun(r[0], title);
       }, r[0] === next ? "act-next" : "");
       return row;
-    });
+    }
   }
   // Chat's text size (the reader's A− / A+), on ⋯ so the chat has no
   // buttons floating over its words.
@@ -15156,6 +15177,7 @@
   // The verb for what a session needs, the same on its card and its header.
   function flockVerb(inst, needs, ss) {
     if (ss.reason === "flight_paused") return "Carry on…";
+    if (needs === "ready") { var st = FL.shipStep(inst, nextAct(inst)); if (st) return st.label; }
     if (needs === "broken" && ss.restartable) return "Restart…";
     return FLOCK_NEEDS_WORDS[needs] || "Open";
   }
@@ -15163,6 +15185,11 @@
   function flockLabelOf(inst, ss) {
     if (ss.reason === "question") return inst.asking && inst.asking.kind === "dialog" ? "Permission" : "Question";
     if (ss.reason === "flight_you") return "Your step";
+    if (needsYouKind(inst) === "ready") {
+      var st = FL.shipStep(inst, nextAct(inst));
+      var READY = { commit: "Ready to commit", push: "Ready to push", pr: "Ready for a PR", merge: "Ready to merge" };
+      if (st && READY[st.act]) return READY[st.act];
+    }
     return ss.label;
   }
   function flockAgo(sec) {
@@ -15256,14 +15283,16 @@
   }
   // The card's state word, short: the line under it carries the detail.
   function flockLabel(r) { return flockLabelOf(r.inst, r.ss); }
-  function flockCard(r, seen) {
+  function flockCard(r, seen, slim) {
     var inst = r.inst, ss = r.ss;
     var isNew = FL.fresh(r, Number(inst.activity_since) || 0, seen && seen[inst.title]);
     // Working and Quiet are rows to glance down: name and state on one line,
     // then a short line of what it is on with its route and change count.
-    var compact = !r.needs;
+    // Needs-you cards after the first are the same two lines, with their pill:
+    // the first is the one to do now, in full.
+    var compact = !r.needs || !!slim;
     var card = document.createElement("div");
-    card.className = "fl-card tone-" + ss.tone + (r.needs ? " fl-needs" : " fl-compact") + (isPeerRow(inst) ? " fl-peer" : "") +
+    card.className = "fl-card tone-" + ss.tone + (r.needs ? " fl-needs" : "") + (compact ? " fl-compact" : "") + (isPeerRow(inst) ? " fl-peer" : "") +
       (isNew ? " fl-fresh" : "");
     card.setAttribute("data-title", inst.title);
     var main = document.createElement("button");
@@ -15294,7 +15323,7 @@
       state.appendChild(nw);
     }
     if (compact) top.appendChild(state); else body.appendChild(state);
-    var line = flockClip(flockLine(r), r.needs ? 120 : 44);
+    var line = flockClip(flockLine(r), compact ? 44 : 120);
     if (line) {
       var l = document.createElement("span");
       l.className = "fl-line" + (r.needs === "asking" ? " fl-ask" : "");
@@ -15312,7 +15341,7 @@
       body.appendChild(m);
     }
     main.appendChild(body);
-    var yn = r.needs === "asking" ? flockYesNo(flockDialogFor(inst)) : null;
+    var yn = r.needs === "asking" && !compact ? flockYesNo(flockDialogFor(inst)) : null;
     if (yn) {
       // A permission answers itself on Home: what it would run, then Yes in
       // one tap; No… opens the sheet (a reason, "don't ask again").
@@ -15405,7 +15434,14 @@
   // A Needs-you card's pill: answer it from Home where the page already can.
   function flockNeeds(title, needs) {
     if (needs === "asking" && askOpenFor(title, "row")) return;
-    if (needs === "ready" || needs === "asking") { select(title); return; }
+    if (needs === "ready") {
+      // The pill says the header's step (Push, Open PR…) and does it.
+      var st = FL.shipStep(instByTitle(title), nextAct(instByTitle(title)));
+      if (title !== current) select(title);
+      if (st) flockShipRun(st.act, title);
+      return;
+    }
+    if (needs === "asking") { select(title); return; }
     openActSheet(title, true);
   }
   // The focused sheet's way on: the session itself, or every action.
@@ -15523,7 +15559,7 @@
       var fold = long && !opened;
       h[g].forEach(function (r, k) {
         if (fold && k >= FLOCK_QUIET_SHOWN) return;
-        var card = flockCard(r, seen);
+        var card = flockCard(r, seen, g === "needs" && k > 0);
         if (g === "needs" && k === 0) card.classList.add("fl-first");   // the one filled pill: do this first
         if (intro) card.style.setProperty("--i", String(Math.min(nth++, 8)));
         sec.appendChild(card);
@@ -15593,6 +15629,9 @@
     var n = h.needs.filter(function (r) { return r.title !== current; }).length;
     b.textContent = n ? String(n) : "";
     b.classList.toggle("hidden", !n);
+    var back = document.getElementById("back-btn");
+    if (back) back.setAttribute("aria-label", "All sessions" + (n ? ", " + n + (n === 1 ? " other needs" : " others need") + " you" : ""));
+    b.title = n ? n + (n === 1 ? " other session needs" : " other sessions need") + " you" : "";
   }
 
   // Home's ⋯: the page-wide things that used to hide in the Sessions sheet.
@@ -15665,6 +15704,61 @@
     var chev = document.querySelector("#back-btn .back-chev");
     if (chev) chev.innerHTML = flockIcon('<path d="M15 5l-7 7 7 7"/>');
   }
+
+  // Back closes the top sheet (Android's back gesture, a browser's Back), in
+  // the Flock. Each sheet that opens holds one history entry; Back pops it and
+  // the sheet closes the way its own Close / Cancel does. A sheet closed any
+  // other way pops its entry itself, and a push that lands while one of those
+  // pops is on its way waits for it, or the pop would take the new entry.
+  // The asking sheet keeps its own entry (askHistoryPush).
+  var FLOCK_SHEET_CLOSE = {
+    "act-sheet": "act-done", "home-sheet": "home-sheet-done", "commit-sheet": "commit-cancel",
+    "sessions-sheet": "sessions-done", "recent-sheet": "recent-done", "hub-sheet": "hub-done",
+    "new-sheet": "new-cancel", "ask-sheet": "ask-cancel", "voice-sheet": "voice-done",
+    "voice-tut": "voice-tut-ok",
+  };
+  var sheetBack = { held: [], popping: 0 };
+  function sheetBackPush(id) {
+    if (sheetBack.popping) { setTimeout(function () { sheetBackPush(id); }, 80); return; }
+    var el = document.getElementById(id);
+    if (!el || el.classList.contains("hidden") || sheetBack.held.indexOf(id) >= 0) return;
+    try { history.pushState({ mfSheet: id }, ""); sheetBack.held.push(id); } catch (e) {}
+  }
+  function sheetBackWatch() {
+    var mo = new MutationObserver(function (records) {
+      var gone = 0;
+      records.forEach(function (r) {
+        var id = r.target.id, open = !r.target.classList.contains("hidden");
+        var at = sheetBack.held.indexOf(id);
+        if (open && at < 0) sheetBackPush(id);
+        else if (!open && at >= 0) { sheetBack.held.splice(at, 1); gone++; }
+      });
+      if (gone) {
+        sheetBack.popping += 1;   // one traversal, one popstate
+        try { history.go(-gone); } catch (e) { sheetBack.popping = 0; }
+      }
+    });
+    Object.keys(FLOCK_SHEET_CLOSE).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) mo.observe(el, { attributes: true, attributeFilter: ["class"] });
+    });
+  }
+  // From the Flock's popstate: true when the entry was a sheet's.
+  function sheetBackPopstate() {
+    if (sheetBack.popping) { sheetBack.popping = Math.max(0, sheetBack.popping - 1); return true; }
+    var top = sheetBack.held[sheetBack.held.length - 1];
+    if (!top) return false;
+    // A layer above the sheet (the asking sheet) took this Back: ours is current.
+    if (history.state && history.state.mfSheet === top) return true;
+    var id = sheetBack.held.pop();
+    var el = document.getElementById(id);
+    if (!el || el.classList.contains("hidden")) return true;
+    var btn = document.getElementById(FLOCK_SHEET_CLOSE[id]);
+    if (btn && !btn.disabled) btn.click(); else closeSheet(el);
+    // A sheet that would not close (a commit on its way) keeps its entry.
+    if (!el.classList.contains("hidden")) sheetBackPush(id);
+    return true;
+  }
   function flockInit() {
     flock.on = !!FL && flockWanted();
     appEl.classList.toggle("flock", flock.on);
@@ -15698,6 +15792,7 @@
     flockEls.menu.addEventListener("click", function (ev) { if (ev.target === flockEls.menu) closeSheet(flockEls.menu); });
     flockEls.ship.addEventListener("click", function () { flockShipRun(flockEls.ship.getAttribute("data-act"), current); });
     flockEdgeSwipe();
+    sheetBackWatch();
     // The To-do group (mobile-todo.js): a seam — no script, no group.
     if (window.MindFlockHomeTodo) {
       flockEls.todo = document.createElement("section");

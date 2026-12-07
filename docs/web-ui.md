@@ -9087,12 +9087,16 @@ every state of a small model of them (`verify/ledger.tsv`), and
   script line and Home has no To-do group.
 - **Working.**
 - **Quiet.** A quiet session that changed after you last had it on screen is
-  marked **New** (**New since you looked** on a full card).
+  marked **New** (**New since you looked** on a full card). When you last had
+  each session on screen is stored per phone in localStorage `mf_m_seen`.
 
-Working and Quiet sessions are compact rows: the name and state word on one
-line, then what it is on, its route and its change count. Needs-you cards are
-full cards. Every group folds after five behind **Show N more**. That is stored per phone in localStorage
-  `mf_m_seen`.
+The first Needs-you card is a full card: the question, the command it would
+run and **Yes** / **No…** for a permission. The other Needs-you sessions,
+and Working and Quiet, are compact rows: the name and state word on one line,
+then what it is on, its route and its change count; a Needs-you row keeps its
+pill. Every group folds after five behind **Show N more**. A session whose
+work is ready says what for (*Ready for a PR*), and its pill is the header's
+next step (**Open PR**), which it runs.
 
 A card shows the name, the state word, the question or what the session is
 doing (its task headline), the route and its stop, the change count and the
@@ -9132,10 +9136,17 @@ than that the prompt is gone.
     was redrawn (`chatLines` in mobile-flock.js). A dialog that waits is one
     *Waiting on you: uv add redis* row with **Answer**, not the CLI's numbered
     menu. A halted, broken or your-step session starts Chat with the line its
-    card shows. A session with nothing said yet says so, with what it was asked.
+    card shows. A session with nothing said yet says so, with its task.
   - Results of Commit, Push, Open PR and Merge (and any other status line) float
-    as a toast over whichever tab is up. A failure stays until you tap it, in
-    plain words (*Couldn't push: this folder has no remote.*).
+    as a toast under the header, over whichever tab is up. A failure stays until
+    you tap it, in plain words (*Couldn't push: this folder has no remote.*).
+    A folder with no remote shows Push, Open PR and Merge as one greyed row in
+    ⋯ (*this folder has no remote*).
+  - Back (the button, a browser's Back, Android's back gesture, an edge swipe)
+    closes the top sheet first; with no sheet open it goes Home. Every sheet
+    holds one history entry while it is open (`FLOCK_SHEET_CLOSE` in mobile.js).
+  - A session closed while you are on it sends you Home with a note, and what
+    you had typed to it moves to Home's box.
   - Tapping a tab is for this visit. Only Home ⋯ → *Open a session's terminal
     first* changes the tab a session opens on.
   - Agent is the agent's terminal, and Terminal is the worktree's shell.

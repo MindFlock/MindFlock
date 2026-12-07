@@ -2696,3 +2696,41 @@ min-height: var(--ctl-h-lg); }
   #app.flock[data-screen="session"] .tab { padding-left: 10px; padding-right: 10px; }
 }
 @media (max-width: 359px) { #app.flock #picker-title { font-size: 15.5px; } }
+
+/* --- review 5 -------------------------------------------------------------- */
+/* Below 360 the session's name never cuts: it takes a second line, and the
+   step button gives up padding before the name gives up letters. */
+@media (max-width: 359px) {
+  #app.flock[data-screen="session"] #picker-title {
+    white-space: normal;
+    overflow-wrap: break-word;
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  #app.flock #ship-btn { padding: 0 10px; font-size: 14px; max-width: 46%; }
+  #app.flock[data-screen="session"] #picker { height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
+  #app.flock[data-screen="home"] #compose::placeholder { font-size: 14px; }
+}
+/* Wide screens: Chat keeps its column by padding, so its own margins (your
+   bubble set in from the left) still work inside it. */
+@media (min-width: 760px) and (min-height: 521px) {
+  #app.flock #reader-body > * { max-width: none; margin-left: 0; margin-right: 0; }
+  #app.flock #reader-body > .rd-you { margin-left: 12%; }
+  #app.flock #reader-body {
+    padding-left: max(16px, calc(50% - 344px));
+    padding-right: max(16px, calc(50% - 344px));
+  }
+}
+/* The session toast sits under the header (set from JS), clear of Chat's
+   last row and the box. */
+#fl-session-toast { bottom: auto; top: 120px; }
+@keyframes fl-toast-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* A folder with no remote: the git rows it cannot use, said once, greyed. */
+#app.flock .act-row.act-off { opacity: 0.55; cursor: default; }
+/* To-do's session link: a real tap target. */
+#app .fl-todo-session { min-height: 44px; padding: 0 4px; }
+/* Needs-you after the first: two lines with the pill, like the rows below. */
+#app.flock .fl-card.fl-needs.fl-compact { padding-top: 10px; padding-bottom: 10px; }
+#fl-session-toast { width: max-content; max-width: min(calc(100vw - 32px), 560px); }
