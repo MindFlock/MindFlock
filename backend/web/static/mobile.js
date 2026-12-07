@@ -2409,16 +2409,21 @@
     return connected ? "send" : "hold";
   }
   function sendCompose() {
-    if (voiceTakesSend()) { readerAfterSend(); return; }   // voice mode: the draft goes through POST /send
-    if (everythingTakesSend()) { readerAfterSend(); return; }   // Everything: so does a typed one (say:true)
     var text = composeEl.value;
-    var target = composeTarget(!!current, !!(ws && ws.readyState === WebSocket.OPEN));
     // Flock: what you type goes where composeTo says — a new session from
-    // Home, the session on screen from its screen, and nowhere else.
-    if (flock.on) {
-      var to = FL.composeTo(flock.state);
-      if (to.kind === "new") target = "new";
-      else if (to.title !== current) target = "hold";
+    // Home, the session on screen from its screen, and nowhere else. This is
+    // decided first, so voice mode and Everything (which send to their own
+    // session) never take a draft typed on Home.
+    var flockTo = flock.on ? FL.composeTo(flock.state) : null;
+    var flockOff = !!flockTo && (flockTo.kind === "new" || flockTo.title !== current);
+    if (!flockOff) {
+      if (voiceTakesSend()) { readerAfterSend(); return; }   // voice mode: the draft goes through POST /send
+      if (everythingTakesSend()) { readerAfterSend(); return; }   // Everything: so does a typed one (say:true)
+    }
+    var target = composeTarget(!!current, !!(ws && ws.readyState === WebSocket.OPEN));
+    if (flockTo) {
+      if (flockTo.kind === "new") target = "new";
+      else if (flockTo.title !== current) target = "hold";
     }
     if (target === "new") {
       openNewSheet();
@@ -2440,14 +2445,18 @@
       // A shared-file code (file:k7m2, or an old hub:k7m2) goes in
       // expanded: the agent gets the item's path, name and kind (HUB section).
       hubAttached = {};
+      // The socket at the moment of Send: a later step (the hub lookup, the
+      // Enter a beat after) goes to it or nowhere, never to a session opened since.
+      var sock = ws;
+      var sendHere = function (d) { if (ws === sock) send(d); };
       if (HUB_REF_RE.test(text) && hubHere()) {
         hubExpand(text).then(function (typed) {
-          send(typed);
-          setTimeout(function () { send("\r"); }, 150);
+          sendHere(typed);
+          setTimeout(function () { sendHere("\r"); }, 150);
         });
       } else {
         send(text);
-        setTimeout(function () { send("\r"); }, 150);
+        setTimeout(function () { sendHere("\r"); }, 150);
       }
     } else {
       send("\r");        // empty Send = bare Enter — confirms TUI prompts
@@ -7752,6 +7761,8 @@
     var w = voiceStripWord(voice.state, !!voiceSpeech.playing || voice.state === "speaking", Date.now() < voice.quietUntil ? voice.quietWord : "",
                            !!(voice.stt && voice.stt.paused && voice.stt.paused()), !!voice.holding && !!voiceSpeech.playing,
                            !!voice.ttsStarting, !!voice.sttLoading);
+    // Flock Home has no session on screen: name the one voice is with.
+    if (w && flock.on && flock.state && flock.state.screen === "home" && voice.session) w = nameOf(voice.session) + " \u00b7 " + w;
     if (voiceCaptionEl.textContent !== w) voiceCaptionEl.textContent = w;
     voiceStripSync();
   }
@@ -14450,7 +14461,13 @@
     // `from` is fixed when the reader opens (and moved only by "Show
     // earlier"): new output appends below, so what is above never shifts
     // under a reader who scrolled up.
-    if (reader.from < 0 || reader.from > items.length) reader.from = Math.max(0, items.length - page);
+    if (prose) {
+      // Chat reads a screen that redraws: its lines are not stable indexes,
+      // so the window is counted from the end (the newest line is always the
+      // last shown, and nothing above it can come from later in the list).
+      if (reader.from < 0 || !reader.back) reader.back = page;
+      reader.from = Math.max(0, items.length - reader.back);
+    } else if (reader.from < 0 || reader.from > items.length) reader.from = Math.max(0, items.length - page);
     var frag = document.createDocumentFragment();
     if (reader.from > 0) {
       var more = document.createElement("button");
@@ -14461,6 +14478,7 @@
       more.addEventListener("click", function () {
         var h0 = readerBody.scrollHeight, t0 = readerBody.scrollTop;
         reader.from = Math.max(0, reader.from - page);
+        if (prose) reader.back = items.length - reader.from;
         readerRender(reader.text);
         readerBody.scrollTop = t0 + (readerBody.scrollHeight - h0);   // stay on the same line
       });
@@ -14561,6 +14579,7 @@
     reader.pane = tab === "shell" ? "shell" : "agent";
     reader.text = null;
     reader.from = -1;
+    reader.back = 0;
     reader.busy = false;
     readerTitleEl.textContent = nameOf(current) + (reader.pane === "shell" ? " · Terminal" : "");
     readerApplySize();
@@ -14653,8 +14672,8 @@
   //            with what each is doing; no terminal attached, and the box at
   //            the bottom starts a new session (composeTarget "new").
   //   Session  one session: ‹ back, its name and state, the ONE next git
-  //            step, ⋯, and Chat (the reader) · Live (the agent's terminal) ·
-  //            Shell · Diff.
+  //            step, ⋯, and Chat (the reader) · Agent (the agent's terminal) ·
+  //            Terminal (the worktree's shell) · Diff — the desktop pane's names.
   // What is on screen and where typing may go is MindFlockFlock.nav /
   // socketFor / composeTo (mobile-flock.js), applied here; select() stays the
   // one way a session gets on screen, so voice, the ask sheet's "Open the
@@ -14785,8 +14804,8 @@
     select(null);
   });
 
-  // The tab bar: Chat is the reader on the agent's conversation; Live and
-  // Shell are the two terminals; Diff the changes. The socket stays on the
+  // The tab bar: Chat is the reader on the agent's conversation; Agent and
+  // Terminal are the two terminals; Diff the changes. The socket stays on the
   // agent behind Chat and Diff, so coming back is instant.
   function flockTab(v) {
     if (!flock.on) { if (v !== "chat") switchTab(v); return; }
@@ -14825,6 +14844,7 @@
   function flockPaint() {
     var st = flock.state;
     appEl.setAttribute("data-screen", st.screen);
+    if (typeof voiceStripPaint === "function" && voice.state !== "off") voiceStripPaint();   // Home names voice's session
     if (st.screen === "home") {
       appEl.removeAttribute("data-view");
       if (reader.open && reader.embedded) readerClose(true);   // Chat's reader belongs to the session screen
@@ -14873,7 +14893,7 @@
     if (busy) step = null;
     b.classList.toggle("hidden", !step);
     if (!step) { b.removeAttribute("data-act"); return; }
-    b.textContent = window.innerWidth < 376 ? step.label.replace(/ files?$/, "") : step.label;
+    b.textContent = window.innerWidth < 376 ? step.label.replace(/ (\d+) files?$/, " ($1)") : step.label;   // "Commit (12)": a count of files, not of commits
     b.setAttribute("data-act", step.act);
     b.disabled = gitBusy;
   }
@@ -15386,7 +15406,7 @@
     row("Shared files", "files and pictures every session can use", openHubSheet);
     row("Recently closed", "reopen a session you closed", openRecentSheet);
     row("Voice", "talk to your sessions, and its settings", voiceSheetOpen);
-    row("Open a session's terminal first", flockPref() === "agent" ? "on: sessions open on Live" : "off: sessions open on Chat", function () {
+    row("Open a session's terminal first", flockPref() === "agent" ? "on: sessions open on Agent" : "off: sessions open on Chat", function () {
       try { localStorage.setItem(FLOCK_VIEW_STORE, flockPref() === "agent" ? "chat" : "agent"); } catch (e) {}
     });
     var lay = flockLayoutRow();
@@ -15454,10 +15474,6 @@
     composeEl.setAttribute("data-ph", composeEl.placeholder);
     var actDone = document.getElementById("act-done");
     if (actDone) actDone.textContent = "Close";
-    var liveTab = document.querySelector('.tab[data-tab="agent"]');
-    var shellTab = document.querySelector('.tab[data-tab="shell"]');
-    if (liveTab) liveTab.textContent = "Live";
-    if (shellTab) shellTab.textContent = "Shell";
     // Voice's ⚙ rides the key bar, which Chat, Diff and Home do not show:
     // in the Flock it sits beside the mic it belongs to.
     var gear = document.getElementById("voice-gear");

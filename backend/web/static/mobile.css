@@ -1887,7 +1887,7 @@ min-height: var(--ctl-h-lg); }
 #app.flock #new-btn,
 #app.flock #read-btn,
 #app.flock #empty { display: none !important; }
-/* Soft keys belong to a terminal: Live and Shell only. */
+/* Soft keys belong to a terminal: Agent and Terminal only. */
 #app.flock[data-view="chat"] > #keys,
 #app.flock[data-view="diff"] > #keys { display: none; }
 #app.flock[data-view="chat"] > #composer { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
@@ -2436,7 +2436,7 @@ min-height: var(--ctl-h-lg); }
 #app.flock #asking-mic { display: inline-grid; place-items: center; line-height: 0; }
 /* Chat of a session with no transcript: prose in the body face. */
 #app.flock .rd-plain.rd-prose { font-family: var(--fl-sans); font-size: 15px; line-height: 1.5; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 12px; }
-/* A session whose agent is gone: Live says so, and Send rests. */
+/* A session whose agent is gone: the Agent tab says so, and Send rests. */
 #app.flock #term-wrap[data-dead] > * { display: none; }
 #app.flock #term-wrap[data-dead] { overflow: hidden; }
 #app.flock #term-wrap[data-dead]::after {

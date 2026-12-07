@@ -143,6 +143,7 @@ var MindFlockFlock = (function () {
     /^\s*[\u23f8\u23f5]+\s/,                  // ⏸ manual mode on / ⏵⏵ accept edits on
     /^\s*\u276f\s*Try "/,                      // ❯ Try "fix lint errors"
   ];
+  var PROMPT = /^\s*[>\u276f]\s*\S/;   // a line you typed: "> Add a reset flow"
   function chrome(line) {
     for (var i = 0; i < CHROME.length; i++) if (CHROME[i].test(line)) return true;
     return false;
@@ -157,38 +158,48 @@ var MindFlockFlock = (function () {
       if (!l.trim() && (!kept.length || !kept[kept.length - 1].trim())) return;
       kept.push(l);
     });
-    // A redrawn frame: lines that repeat, in order, the frame of the last P
-    // lines kept (the newest copy may be cut short by the screen's bottom).
+    // A redrawn frame: a run of at least 6 lines (3 with words) that repeats,
+    // in order, the lines kept P back. Shorter runs stay: the same short
+    // question asked twice is two turns, not a redraw. The newest copy may be
+    // cut short by the screen's bottom (its last line a prefix). The result is
+    // always the input minus some lines, in the input's order.
+    var MIN_RUN = 6, MIN_WORDS = 3;
     var out = [];
     for (var i = 0; i < kept.length; ) {
       var skip = 0;
-      for (var p = 3; p <= Math.min(60, out.length) && !skip; p++) {
+      for (var p = MIN_RUN; p <= Math.min(80, out.length) && !skip; p++) {
         var k = Math.min(p, kept.length - i);
-        if (k < 3) break;
-        var same = true, words = false;
+        if (k < MIN_RUN) break;
+        var same = true, words = 0;
         for (var j = 0; j < k && same; j++) {
-          same = kept[i + j] === out[out.length - p + j];
-          if (kept[i + j].trim()) words = true;
+          var mine = kept[i + j], was = out[out.length - p + j];
+          var cut = i + j === kept.length - 1 && mine.length > 0 && was.indexOf(mine) === 0;
+          same = mine === was || cut;
+          if (mine.trim()) words++;
         }
-        if (same && words) skip = k;
+        if (same && words >= MIN_WORDS) skip = k;
       }
       if (skip) { i += skip; continue; }
       out.push(kept[i++]);
     }
     while (out.length && !out[out.length - 1].trim()) out.pop();
     // A CLI shows its last message again at the bottom of the screen: a
-    // closing paragraph that already stands in the last 60 lines goes.
+    // closing paragraph that already stands in the last 60 lines goes, but
+    // only when no prompt of yours sits between the two copies. After a
+    // prompt, the same words are a new answer to a new turn.
     var last = out.length - 1;
     while (last > 0 && out[last].trim()) last--;
     var tail = out.slice(last ? last + 1 : 0);
     if (last > 0 && tail.length && tail.length <= 6) {
-      var seen = false;
-      for (var a = Math.max(0, last - 60); a + tail.length <= last && !seen; a++) {
+      var seenAt = -1;
+      for (var a = last - tail.length; a >= Math.max(0, last - 60) && seenAt < 0; a--) {
         var all = true;
         for (var b = 0; b < tail.length && all; b++) all = out[a + b] === tail[b];
-        seen = all;
+        if (all) seenAt = a;
       }
-      if (seen) {
+      var turned = false;
+      for (var c = seenAt + tail.length; seenAt >= 0 && c < last && !turned; c++) turned = PROMPT.test(out[c]);
+      if (seenAt >= 0 && !turned) {
         out = out.slice(0, last);
         while (out.length && !out[out.length - 1].trim()) out.pop();
       }

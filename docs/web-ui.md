@@ -9108,14 +9108,14 @@ shows under Home's header.
   the **next git step**: *Commit 3 files*, *Push*, *Open PR* or *Merge*. It is
   hidden when there is nothing to ship, while the agent is still working, and
   for a clean tree. ⋯ completes the header.
-- the tabs: **Chat · Live · Shell · Diff**.
+- the tabs: **Chat · Agent · Terminal · Diff**, the desktop pane's names.
   - Chat is the reader below, as the session's own view.
-  - Live is the agent's terminal, and Shell is the worktree's shell.
-  - The soft keys show on Live and Shell only.
+  - Agent is the agent's terminal, and Terminal is the worktree's shell.
+  - The soft keys show on Agent and Terminal only.
 
-A session opens on Chat, or on Live with Home ⋯ → *Open a session's terminal
-first* (localStorage `mf_m_view`). A peer's shared session opens on Live and
-has no Shell or Diff. ⋯ keeps every old action and adds:
+A session opens on Chat, or on Agent with Home ⋯ → *Open a session's terminal
+first* (localStorage `mf_m_view`). A peer's shared session opens on Agent and
+has no Terminal or Diff. ⋯ keeps every old action and adds:
 
 - all four git steps, the next one marked;
 - *Chat text* (the reader's A− / A+);

@@ -193,10 +193,15 @@ def test_a_session_whose_agent_is_gone_keeps_only_its_shell_socket():
 
 
 def test_chat_drops_the_cli_chrome_and_a_redrawn_frame():
-    screen = [
+    frame = [
+        "* Claude Code (stub)",
+        "  a scripted screen",
+        "",
         "> Add a password reset",
         "",
         "● I'll add a model.",
+    ]
+    chrome = [
         "",
         "✻ Sublimating… (2607s · ↓ 96542 tokens ·",
         "thinking)",
@@ -205,43 +210,50 @@ def test_chat_drops_the_cli_chrome_and_a_redrawn_frame():
         "",
         "  ⏸ manual mode on · esc to interrupt",
         "",
-        "* Claude Code (stub)",
-        "",
-        "> Add a password reset",
-        "",
-        "● I'll add a model.",
-        "",
-        "  ? for shortcuts",
     ]
-    assert run(f"F.chatLines({json.dumps(screen)})") == [
-        "> Add a password reset",
-        "",
-        "● I'll add a model.",
-        "",
-        "* Claude Code (stub)",
-    ]
+    # Three redraws, the newest cut short by the screen's bottom.
+    screen = frame + chrome + frame + chrome + frame[:-1] + ["● I'll add a"]
+    assert run(f"F.chatLines({json.dumps(screen)})") == frame
 
 
-def test_chat_keeps_short_repeats_and_new_lines():
+def test_chat_keeps_short_repeats_and_whole_turns():
     assert run('F.chatLines(["a", "b", "a", "b"])') == ["a", "b", "a", "b"]
-    assert run('F.chatLines(["x", "y", "z", "x", "y", "z", "w"])') == [
-        "x",
-        "y",
-        "z",
-        "w",
-    ]
+    short = ["x", "y", "z", "x", "y", "z", "w"]
+    assert run(f"F.chatLines({json.dumps(short)})") == short
+    # The same question asked twice with the same answer is two turns.
+    twice = ["> do X", "", "● Done X.", "", "──", "> do X", "", "● Done X."]
+    assert run(f"F.chatLines({json.dumps(twice)})") == twice
     assert run("F.chatLines(null)") == []
 
 
+def test_chat_keeps_order_whatever_it_drops():
+    """chatLines only ever removes lines: its output is a subsequence of
+    the input, so Chat can never show an answer above its question."""
+    import random
+
+    rnd = random.Random(7)
+    pool = ["> ask", "● said", "", "──", "* banner", "  sub", "● more"]
+    cases = [[rnd.choice(pool) for _ in range(rnd.randint(0, 40))] for _ in range(300)]
+    script = (
+        "var F=require(" + json.dumps(str(FLOCK)) + ");"
+        "var bad=0;" + "var cases=" + json.dumps(cases) + ";"
+        "cases.forEach(function(c){var o=F.chatLines(c),i=0;"
+        "o.forEach(function(l){while(i<c.length&&c[i]!==l)i++;if(i>=c.length)bad++;i++;});});"
+        "console.log(bad);"
+    )
+    res = subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, timeout=30
+    )
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.strip() == "0"
+
+
 def test_chat_drops_a_closing_paragraph_the_screen_repeats():
-    lines = ["● The test races", "", "> Find out", "", "● The test races"]
-    assert run(f"F.chatLines({json.dumps(lines)})") == [
-        "● The test races",
-        "",
-        "> Find out",
-    ]
-    # a word inside an earlier line is not a repeat
-    lines = ["Done. now x", "", "b", "", "Done."]
+    # The CLI shows its last message again under a rule, no prompt between.
+    lines = ["> Find out", "", "● The test races", "", "──", "", "● The test races"]
+    assert run(f"F.chatLines({json.dumps(lines)})") == lines[:5]
+    # A word inside a longer line is not a repeat.
+    lines = ["● The test races in CI", "", "──", "", "● The test races"]
     assert run(f"F.chatLines({json.dumps(lines)})") == lines
 
 
@@ -336,3 +348,22 @@ def test_raw_rows_through_the_real_classifier_land_in_their_groups():
     got = json.loads(res.stdout)
     assert got["groups"] == {t: g for t, g, _ in rows}
     assert got["count"] == sum(1 for _, g, _ in rows if g == "needs")
+
+
+def test_flock_decides_the_send_target_before_voice_or_everything():
+    """Voice mode and Everything send to their own session; in the Flock a
+    draft typed on Home (or on another session's screen) must never reach
+    them. sendCompose asks FL.composeTo first, and every delayed step of a
+    send (the hub lookup, the Enter a beat later) goes to the socket of the
+    moment Send was pressed or nowhere."""
+    js = JS.read_text()
+    fn = js[
+        js.index("  function sendCompose() {") : js.index(
+            "  function autosizeCompose() {"
+        )
+    ]
+    assert fn.index("FL.composeTo(flock.state)") < fn.index("voiceTakesSend()")
+    assert fn.index("FL.composeTo(flock.state)") < fn.index("everythingTakesSend()")
+    assert "if (!flockOff) {" in fn
+    assert "var sock = ws;" in fn
+    assert 'setTimeout(function () { send("\\r"); }, 150);' not in fn
