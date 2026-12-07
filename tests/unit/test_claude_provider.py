@@ -2028,3 +2028,20 @@ def test_agents_json_ttl_survives_a_broken_memory_reading(monkeypatch):
 
     monkeypatch.setattr(memory_pressure, "is_low", boom)
     assert claude_mod._agents_json_ttl() == claude_mod._AGENTS_JSON_TTL
+
+
+def test_unwrap_pasted_keeps_the_prompt_and_drops_the_wrapper():
+    from backend.providers.claude import _entry_text, unwrap_pasted
+
+    wrapped = '\n\n<pasted_content id="31c5">\nline one\nline two\n</pasted_content id="31c5">\n'
+    assert unwrap_pasted(wrapped).strip() == "line one\nline two"
+    # Text around a paste stays; two pastes both unwrap.
+    two = 'see <pasted_content id="a">A</pasted_content id="a"> and <pasted_content id="b">B</pasted_content id="b">'
+    assert unwrap_pasted(two) == "see A and B"
+    assert unwrap_pasted("plain") == "plain"
+    assert unwrap_pasted(None) is None
+    # The pinned-prompt readers see the prompt, not a "<" that reads as noise.
+    obj = {"type": "user", "message": {"content": wrapped}}
+    assert _entry_text(obj).lstrip().startswith("line one")
+    obj = {"type": "user", "message": {"content": [{"type": "text", "text": wrapped}]}}
+    assert _entry_text(obj).lstrip().startswith("line one")

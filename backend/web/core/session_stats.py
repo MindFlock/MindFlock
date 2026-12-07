@@ -204,7 +204,7 @@ def _agent_transcript_text(workdir: str, session_name: str = ""):
     if not workdir:
         return None
     try:
-        from backend.providers.claude import _session_transcript
+        from backend.providers.claude import _session_transcript, unwrap_pasted
 
         newest = _session_transcript(workdir, session_name)
     except Exception:  # noqa: BLE001 — history is best-effort
@@ -227,7 +227,7 @@ def _agent_transcript_text(workdir: str, session_name: str = ""):
                     # the message from the conversation for good.
                     if obj.get("operation") != "enqueue":
                         continue
-                    queued = obj.get("content")
+                    queued = unwrap_pasted(obj.get("content"))
                     if isinstance(queued, str) and queued.strip():
                         parts.append("## User\n" + queued)
                     continue
@@ -246,12 +246,16 @@ def _agent_transcript_text(workdir: str, session_name: str = ""):
                     continue
                 content = (obj.get("message") or {}).get("content")
                 texts = []
+                # A pasted prompt (every multi-line prompt MindFlock types:
+                # a route's stop, a judge's question) is filed wrapped in
+                # <pasted_content>; unwrapped, it is the prompt again instead
+                # of "tag noise" the check below would drop.
                 if isinstance(content, str):
-                    texts.append(content)
+                    texts.append(unwrap_pasted(content))
                 elif isinstance(content, list):
                     for blk in content:
                         if isinstance(blk, dict) and blk.get("type") == "text":
-                            t = blk.get("text") or ""
+                            t = unwrap_pasted(blk.get("text") or "")
                             if t.strip():
                                 texts.append(t)
                 if not texts:
