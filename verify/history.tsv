@@ -15,3 +15,4 @@ ts	id	event	commit	hash	note	result
 2026-12-07T04:12:59Z	flock-screen-routing	run	d8b37705	43dd13bf13a970f6	exit 0, 1.5 s	holds
 2026-12-07T05:09:58Z	flock-screen-routing	run	b12f07c1	c9e7603329a3fc0d	exit 0, 1.6 s	holds
 2026-12-07T05:10:00Z	flock-screen-routing	sync	b12f07c1	c9e7603329a3fc0d	chatLines rewritten as turns (dialogs, tmux bar, reply-above-prompt, repeated turns), pinned by test_chat_* incl. the 300-case order property; nav/socketFor/composeTo unchanged	holds
+2026-12-07T05:37:02Z	flock-screen-routing	run	f7fcc67a	c9e7603329a3fc0d	exit 0, 1.5 s	holds
