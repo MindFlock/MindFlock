@@ -1,0 +1,18 @@
+$ uv run python -u verify/check_followups.py
+mutate followups-never-lost
+files backend/web/addons/followup/store.py
+planted 3 edits from the list you wrote.
+killed    3. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     3 of 3 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    backend/web/addons/followup/store.py:609  edit: a stalled check falls through and is never put in front of the person. exit 1
+  killed    backend/web/addons/followup/store.py:1035  edit: a claimed follow-up is checking with no start time, so the stall timer never sees it. exit 1
+  killed    backend/web/addons/followup/store.py:936  edit: closing leaves a next check scheduled. exit 1

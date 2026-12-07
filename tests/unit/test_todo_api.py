@@ -71,11 +71,31 @@ def test_manifest_validates_and_matches_the_contract():
     assert d["module"] == "/extensions/todo/index.js"
     assert d["bar_label"] == "To-do" and d["stylesheet"] is True
     assert d["api_version"] == 1 and d["badge"] == "/api/todo/badge"
-    assert [c["id"] for c in d["commands"]] == ["todo.open", "todo.add", "todo.history"]
+    assert [c["id"] for c in d["commands"]] == [
+        "todo.open",
+        "todo.add",
+        "todo.history",
+        "todo.followups",
+        "todo.followup-add",
+        "todo.followup-session",
+    ]
     assert {s["id"]: s["kind"] for s in d["surfaces"]} == {
         "list": "pane",
         "add": "dialog",
+        "followup-add": "dialog",
     }
+    # Two buttons: a third squeezes the bar's label to "T…" at the sidebar's
+    # width. Following up is in the window and the command palette.
+    assert [b["command"] for b in d["buttons"]] == ["todo.open", "todo.add"]
+
+
+def test_the_followup_commands_are_findable_by_their_old_names():
+    """The palette still finds "Follow-ups: …" though the To-do extension
+    owns them now (one window, one bar)."""
+    titles = {c.id: c.title for c in TodoAddon().extension().commands}
+    assert titles["todo.followups"] == "Follow-ups: Open"
+    assert titles["todo.followup-add"] == "Follow-ups: Add one"
+    assert titles["todo.followup-session"] == "Follow-ups: Follow up on this session"
 
 
 def test_todo_is_listed_in_the_addon_manifest(client):

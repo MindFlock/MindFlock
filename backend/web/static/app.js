@@ -40493,7 +40493,11 @@ function endShortcutAllowed() {
 	if (typingTarget(active)) return false;
 	if (active?.closest?.(".cm-root")) return false;
 	if (threadTabFocused()) return false;
+	if (extSurfaceFocused(active)) return false;
 	return true;
+}
+function extSurfaceFocused(el = typeof document !== "undefined" ? document.activeElement : null) {
+	return !!el?.closest?.(".ext-surface");
 }
 function skyBoxFocused(el = typeof document !== "undefined" ? document.activeElement : null) {
 	if (el?.closest?.(".fl-chain-view")) {

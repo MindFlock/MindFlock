@@ -303,6 +303,10 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
         "MINDFLOCK_TEMPLATE_RUNS_FILE",
         str(tmp_path / "mindflock" / "template_runs.json"),
     )
+    # Follow-ups (addons/followup/store.py): GET /api/followups reads it.
+    monkeypatch.setenv(
+        "MINDFLOCK_FOLLOWUPS_FILE", str(tmp_path / "mindflock" / "followups.json")
+    )
     monkeypatch.setenv("MINDFLOCK_TOOL_FEED_DIR", str(tmp_path / "tool-feed"))
     # User event hooks (``~/.mindflock/hooks/<event>/*`` + ``hooks/all/*``): the
     # events bus runs them on EVERY emit, so without this a developer's real

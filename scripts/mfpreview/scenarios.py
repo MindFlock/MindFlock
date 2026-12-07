@@ -73,6 +73,13 @@ def make_repos(sb: Sandbox) -> Dict[str, str]:
             sb.git(repo, "add", "-A")
             sb.git(repo, "commit", "-qm", msg)
         paths[name] = str(repo)
+    # acme-web has a remote (a bare repo in the sandbox), so its sessions
+    # show the git steps a real one does: Push, then Open PR.
+    web = sb.repos_dir / "acme-web"
+    bare = sb.repos_dir / "acme-web.git"
+    sb.git(sb.repos_dir, "init", "-q", "--bare", str(bare))
+    sb.git(web, "remote", "add", "origin", str(bare))
+    sb.git(web, "push", "-q", "-u", "origin", "main")
     api = sb.repos_dir / "acme-api"
     sb.git(api, "checkout", "-q", "-b", "feature/rate-limit")
     (api / "app" / "ratelimit.py").write_text("LIMIT = 100\n")
