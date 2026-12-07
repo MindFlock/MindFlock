@@ -10,3 +10,5 @@ ts	id	event	commit	hash	note	result
 2026-12-06T23:19:54Z	flock-screen-routing	run	9714049d	17f6d9d455dcee43	exit 0, 1.5 s	holds
 2026-12-06T23:20:00Z	flock-screen-routing	sync	9714049d	17f6d9d455dcee43	chatLines gained a tail de-duplication (line-wise; pinned by test_chat_drops_a_closing_paragraph_the_screen_repeats). group/home/nav/socketFor/composeTo unchanged; check re-run exhaustive 5632 states, exit 0.	holds
 2026-12-06T23:20:00Z	flock-screen-routing	run	9714049d	17f6d9d455dcee43	exit 0, 1.4 s	holds
+2026-12-07T04:12:47Z	flock-screen-routing	run	bf6b8548	43dd13bf13a970f6	exit 0, 1.4 s	holds
+2026-12-07T04:12:48Z	flock-screen-routing	sync	bf6b8548	43dd13bf13a970f6	chatLines: frame repeats need 6 lines (3 with words), a cut-short newest copy counts, closing-paragraph drop only with no prompt between; pinned by test_chat_* incl. a 300-case order property. nav/socketFor/composeTo unchanged; check exit 0.	holds
