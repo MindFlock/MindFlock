@@ -205,3 +205,49 @@ def test_session_tokens_zero_when_not_started(clean_tokens_cache, monkeypatch):
     monkeypatch.setattr(providers, "resolve", lambda program: _FakeProvider({}))
     tok = st._session_tokens(inst)
     assert tok["in"] == 0 and tok["out"] == 0 and tok["cost"] == 0.0
+
+
+def test_a_pasted_judge_prompt_and_its_answer_are_read(tmp_path, monkeypatch):
+    """2026-12-07: Claude Code files a pasted prompt as
+    <pasted_content id=…>…</pasted_content id=…>, and MindFlock types every
+    multi-line prompt as a paste. The "<" made the whole prompt read as tag
+    noise, so a route's judge stop never found its question and halted with
+    "the agent gave no ANSWER: line" right under the agent's ANSWER: yes."""
+    from backend.web.core.flight_kinds import judge as J
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    workdir = str(tmp_path / "wt")
+    question = (
+        "Does this branch's open pull request carry the label "
+        "`coderabbit-reviewed-locally`? Check with `gh pr view --json labels`."
+    )
+    prompt = J.agent_prompt(question, ["yes", "no"])
+    _write_transcript(
+        str(tmp_path),
+        workdir,
+        [
+            {
+                "type": "user",
+                "message": {
+                    "content": '\n\n<pasted_content id="31c5">\n'
+                    + prompt
+                    + '\n</pasted_content id="31c5">\n'
+                },
+            },
+            {
+                "type": "assistant",
+                "message": {"content": [{"type": "text", "text": "ANSWER: yes"}]},
+            },
+            # Slash-command plumbing is still noise.
+            {
+                "type": "user",
+                "message": {"content": "<command-name>/model</command-name>"},
+            },
+        ],
+    )
+    text = st._agent_transcript_text(workdir)
+    assert "pasted_content" not in text
+    assert "## User\n[MindFlock route] A judge stop" in text
+    assert "/model" not in text
+    assert J.answer_after(text, question) == "yes"
