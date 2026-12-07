@@ -1,0 +1,47 @@
+$ node verify/check_flock_nav.mjs
+mutate flock-screen-routing
+files backend/web/static/mobile-flock.js (lines 124 to 140)
+planted 21 edits, every one this command can make here.
+killed    14. The check failed on a planted defect.
+survived  7. The check passed with the defect in place.
+invalid   0. The edit left code that does not parse, so it was not run.
+score     14 of 21 caught of the defects that ran, 66.7%.
+
+survivors. Each is a defect the check did not notice.
+  backend/web/static/mobile-flock.js:128  condition: !state || state.screen !== "session" || !state.current becomes false
+  backend/web/static/mobile-flock.js:128  operand: delete !state ||
+  backend/web/static/mobile-flock.js:128  operand: delete || state.screen !== "session"
+  backend/web/static/mobile-flock.js:128  operand: delete || !state.current
+  backend/web/static/mobile-flock.js:128  logic: || becomes &&
+  backend/web/static/mobile-flock.js:128  logic: || becomes &&
+  backend/web/static/mobile-flock.js:130  operand: delete !row ||
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+
+every defect
+  killed    backend/web/static/mobile-flock.js:128  condition: !state || state.screen !== "session" || !state.current becomes true. exit 1
+  survived  backend/web/static/mobile-flock.js:128  condition: !state || state.screen !== "session" || !state.current becomes false
+  survived  backend/web/static/mobile-flock.js:128  operand: delete !state ||
+  survived  backend/web/static/mobile-flock.js:128  operand: delete || state.screen !== "session"
+  survived  backend/web/static/mobile-flock.js:128  operand: delete || !state.current
+  survived  backend/web/static/mobile-flock.js:128  logic: || becomes &&
+  killed    backend/web/static/mobile-flock.js:128  compare: !== becomes ===. exit 1
+  killed    backend/web/static/mobile-flock.js:128  word: "session" becomes "shell". exit 1
+  survived  backend/web/static/mobile-flock.js:128  logic: || becomes &&
+  killed    backend/web/static/mobile-flock.js:130  condition: !row || !row.ready becomes true. exit 1
+  killed    backend/web/static/mobile-flock.js:130  condition: !row || !row.ready becomes false. exit 1
+  survived  backend/web/static/mobile-flock.js:130  operand: delete !row ||
+  killed    backend/web/static/mobile-flock.js:130  operand: delete || !row.ready. exit 1
+  killed    backend/web/static/mobile-flock.js:130  logic: || becomes &&. exit 1
+  killed    backend/web/static/mobile-flock.js:131  condition: row.gone && state.view !== "shell" becomes true. exit 1
+  killed    backend/web/static/mobile-flock.js:131  condition: row.gone && state.view !== "shell" becomes false. exit 1
+  killed    backend/web/static/mobile-flock.js:131  operand: delete row.gone &&. exit 1
+  killed    backend/web/static/mobile-flock.js:131  operand: delete && state.view !== "shell". exit 1
+  killed    backend/web/static/mobile-flock.js:131  logic: && becomes ||. exit 1
+  killed    backend/web/static/mobile-flock.js:131  compare: !== becomes ===. exit 1
+  killed    backend/web/static/mobile-flock.js:131  word: "shell" becomes "session". exit 1

@@ -1847,3 +1847,892 @@ min-height: var(--ctl-h-lg); }
 /* Another of your devices' item (core/hub_remote.py): read-only here; its
    code brings it to this computer when the message is sent. */
 .hub-row.is-remote { border-style: dashed; }
+
+
+/* =========================================================================
+   FLOCK layout (mobile.js FLOCK, mobile-flock.js). #app.flock, with
+   data-screen="home" | "session" and data-view="chat" | "agent" | "shell" |
+   "diff". Without .flock (?layout=classic) none of this applies and the page
+   is the classic one, element for element.
+
+   The look: a phone app, not a terminal page. System sans for every word a
+   person reads (monospace stays in the terminal, code and commands); one
+   column of cards with the rail's tone as a 4px edge; 44px targets; the
+   accent only on the thing to press next.
+   ========================================================================= */
+#home, #back-btn, #ship-btn, .tab[data-tab="chat"] { display: none; }
+
+#app.flock {
+  --fl-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --fl-r: 14px;
+  height: 100dvh;
+  font-family: var(--fl-sans);
+}
+#app.flock button, #app.flock textarea, #app.flock input, #app.flock select { font-family: var(--fl-sans); }
+#app.flock .sheet, #app.flock .sheet-box { font-family: var(--fl-sans); }
+#app.flock .sheet-title { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+
+/* --- which parts each screen shows ------------------------------------- */
+#app.flock[data-screen="home"] > #home { display: flex; }
+#app.flock[data-screen="home"] > #bar,
+#app.flock[data-screen="home"] > #actions,
+#app.flock[data-screen="home"] > #term-wrap,
+#app.flock[data-screen="home"] > #reader,
+#app.flock[data-screen="home"] > #diff-wrap,
+#app.flock[data-screen="home"] > #keys { display: none; }
+#app.flock[data-screen="home"] > #composer { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+#app.flock[data-screen="home"].kb > #composer { padding-bottom: 8px; }
+/* The git bar is the one next-step button now; the + is Home's. */
+#app.flock > #actions,
+#app.flock #new-btn,
+#app.flock #read-btn,
+#app.flock #empty { display: none !important; }
+/* Soft keys belong to a terminal: Agent and Terminal only. */
+#app.flock[data-view="chat"] > #keys,
+#app.flock[data-view="diff"] > #keys { display: none; }
+#app.flock[data-view="chat"] > #composer { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+
+/* --- Home ----------------------------------------------------------------- */
+#home {
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--bg);
+}
+#home-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+}
+.home-bird {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  background: var(--accent);
+  -webkit-mask: url(/logo.png) center / contain no-repeat;
+  mask: url(/logo.png) center / contain no-repeat;
+}
+.home-head { flex: 1 1 auto; min-width: 0; }
+#home-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+#home-sub {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#home-new, #home-menu {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 22px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+#home-new { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-size: 26px; font-weight: 400; }
+#home-new:active, #home-menu:active { transform: scale(0.94); }
+#home-note {
+  margin: 0 16px 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 14px;
+}
+#home-note.hidden { display: none; }
+#home-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 max(12px, env(safe-area-inset-right)) 16px max(12px, env(safe-area-inset-left));
+}
+.fl-group { margin: 6px 0 14px; }
+.fl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 4px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.fl-g-needs .fl-head { color: var(--tone-attention); }
+.fl-count {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: 0;
+  display: inline-grid;
+  place-items: center;
+}
+.fl-g-needs .fl-count { background: var(--tone-attention); border-color: var(--tone-attention); color: #1b1600; }
+
+.fl-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0 12px 0 0;
+  border-radius: var(--fl-r);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  overflow: hidden;
+  transition: transform 120ms ease, background 120ms ease;
+}
+.fl-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 4px 14px 18px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  touch-action: manipulation;
+}
+.fl-card:not(:has(.fl-go)) { padding-right: 0; }
+.fl-card:not(:has(.fl-go)) .fl-main { padding-right: 14px; }
+/* The rail's tone, as an edge: the colour you scan for. */
+.fl-card::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 4px;
+  background: var(--tone, var(--tone-neutral));
+  opacity: 0.9;
+}
+.fl-card:has(.fl-main:active) { transform: scale(0.985); background: var(--panel-2, var(--panel)); }
+.fl-main > .dot { margin-top: 7px; }
+.fl-needs {
+  border-color: color-mix(in srgb, var(--tone, var(--tone-attention)) 45%, var(--border));
+  background: color-mix(in srgb, var(--tone, var(--tone-attention)) 7%, var(--panel));
+}
+.fl-g-quiet .fl-main { padding-top: 11px; padding-bottom: 11px; }
+.fl-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fl-top { display: flex; align-items: baseline; gap: 8px; }
+.fl-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fl-state { font-size: 13px; font-weight: 600; color: var(--tone, var(--muted)); }
+.fl-line {
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--text);
+  opacity: 0.92;
+  overflow-wrap: anywhere;
+}
+.fl-g-quiet .fl-line { color: var(--muted); opacity: 1; font-size: 14px; }
+.fl-line.fl-ask { font-weight: 500; opacity: 1; }
+.fl-meta {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.fl-go {
+  flex: 0 0 auto;
+  align-self: center;
+  border: 0;
+  touch-action: manipulation;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 15px;
+  font-weight: 650;
+  display: inline-grid;
+  place-items: center;
+  white-space: nowrap;
+}
+.fl-empty { padding: 48px 20px; text-align: center; color: var(--muted); font-size: 16px; line-height: 1.5; }
+.fl-empty-go {
+  margin-top: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 24px;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+/* --- the session screen's header --------------------------------------- */
+#app.flock #bar {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  column-gap: 6px;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(4px, env(safe-area-inset-left));
+}
+#app.flock #back-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 6px 0 2px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent);
+  touch-action: manipulation;
+}
+#app.flock #back-btn:active { background: var(--border); }
+.back-chev { font-size: 34px; line-height: 1; font-weight: 300; margin-top: -4px; }
+#back-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--tone-attention);
+  color: #1b1600;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+#back-badge.hidden { display: none; }
+#app.flock #dot { display: none; }
+#app.flock #picker {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  background: transparent;
+  border: 0;
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+}
+#app.flock #picker-title { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; max-width: 100%; }
+#app.flock #state-chip {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tone, var(--muted));
+  height: auto;
+  line-height: 1.2;
+}
+#app.flock #ship-btn {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  height: 44px;
+  max-width: 40%;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 15px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  touch-action: manipulation;
+}
+#app.flock #ship-btn.hidden { display: none; }
+#app.flock #ship-btn[disabled] { opacity: 0.5; }
+#app.flock #more-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid var(--border);
+  font-size: 20px;
+}
+/* The tabs: their own full-width row, a segmented control. */
+#app.flock #tabs {
+  flex: 1 0 100%;
+  order: 9;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 2px;
+  margin: 0 4px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+#app.flock .tab[data-tab="chat"] { display: block; }
+#app.flock .tab {
+  height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  touch-action: manipulation;
+}
+#app.flock .tab.active { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+#app.flock .tab.hidden { display: none; }
+#app.flock #tabs:has(.tab.hidden) { grid-template-columns: repeat(2, 1fr); }
+
+/* --- Chat: the reader, under the header, above the box ------------------- */
+#app.flock.reading[data-screen="session"] > #bar { display: flex; }
+#app.flock.reading[data-screen="session"] > #approve-cards:not(.hidden) { display: flex; }
+#app.flock #reader-bar { display: none; }
+.fl-size-row { display: flex; align-items: center; gap: 8px; }
+.fl-size-row .act-label { flex: 1 1 auto; }
+.fl-size-btn {
+  min-width: 48px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+}
+#app.flock #reader-body { padding-top: 14px; }
+#app.flock .rd-turn { margin-bottom: 14px; }
+#app.flock .rd-user .rd-text { border-radius: 16px 16px 4px 16px; }
+
+/* --- the box ------------------------------------------------------------- */
+#app.flock #compose { font-size: 16px; min-height: 44px; border-radius: 20px; padding-left: 14px; padding-right: 14px; }
+#app.flock #compose::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app.flock #send, #app.flock #hub-attach, #app.flock #voice-btn { min-height: 44px; min-width: 44px; }
+#app.flock .key { min-height: 44px; }
+#app.flock #send { border-radius: 20px; font-weight: 650; }
+#app.flock .sheet:not(.sheet-center) .sheet-box { border-radius: 18px 18px 0 0; }
+#app.flock .act-label { font-size: 15px; }
+#app.flock .act-hint { font-size: 13px; line-height: 1.3; }
+#app.flock .act-hint:empty { display: none; }
+#app.flock .act-sub { margin: 10px 2px 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+#app.flock .state-chip { font-size: 12px; }
+#app.flock .asking-kind { font-size: 12px; }
+#app.flock .asking-opt, #app.flock #asking-later, #app.flock #asking-open, #app.flock #asking-mic, #app.flock #act-done { min-height: 44px; }
+/* A long list in a sheet scrolls; its rows never squash, and its last row
+   clears the sheet's footer. */
+#app.flock .sheet-list > * { flex-shrink: 0; }
+#app.flock #act-list { padding-bottom: 8px; scroll-padding-bottom: 56px; }
+#app.flock .new-row { min-height: 48px; border-radius: 12px; }
+#app.flock .act-next .act-label { color: var(--accent); }
+#app.flock .act-next { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+#app.flock .new-row.act-row { height: auto; min-height: 48px; padding-top: 8px; padding-bottom: 8px; }
+/* Voice talks to one session: on Home the mic shows only while voice is on. */
+#app.flock[data-screen="home"] #voice-btn[data-state="off"] { display: none; }
+#app.flock #composer #voice-gear { flex: 0 0 auto; min-width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+#app.flock #composer #voice-gear.hidden { display: none; }
+
+/* --- Home: New since you looked ------------------------------------------ */
+.fl-new {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: rgba(var(--accent-rgb), 0.18);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.fl-fresh { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.fl-fresh .fl-line { color: var(--text); }
+
+/* --- Home: To-do (mobile-todo.js) ---------------------------------------- */
+.fl-g-todo.hidden { display: none; }
+.fl-todo {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.fl-todo-check {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  margin: -8px -6px -8px -8px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  position: relative;
+  touch-action: manipulation;
+}
+/* The hit area is 44 px; the ring is 28. */
+.fl-todo-check::after { content: ""; position: absolute; inset: 8px; border-radius: 50%; border: 2px solid var(--muted); }
+.fl-todo-you .fl-todo-check::after { border-color: var(--tone-attention); }
+.fl-todo-check:active::after { background: rgba(var(--accent-rgb), 0.25); border-color: var(--accent); }
+.fl-todo-check[disabled]::after { background: var(--accent); border-color: var(--accent); }
+.fl-todo-body { flex: 1 1 auto; min-width: 0; }
+.fl-todo-text { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.fl-todo-meta { margin-top: 3px; font-size: 12px; color: var(--muted); }
+.fl-todo-high .fl-todo-meta { color: var(--tone-attention); }
+#app .fl-todo-session {
+  border: 0;
+  background: none;
+  padding: 0;
+  min-height: 24px;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+}
+.fl-todo-more {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+}
+.fl-todo-err { margin-top: 4px; font-size: 13px; color: var(--tone-broken); }
+
+/* --- landscape phones: one header row ------------------------------------ */
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.flock #bar { flex-wrap: nowrap; padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
+  #app.flock #tabs { flex: 0 1 340px; order: 0; margin: 0; }
+  #app.flock .tab { height: 40px; }
+  #app.flock #keys .key { min-height: 40px; }
+  #app.flock #more-btn { order: 10; }
+  #app.flock #picker, #app.flock #back-btn, #app.flock #more-btn { height: 40px; }
+  #home-bar { padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: 6px; }
+  #home-title { font-size: 19px; }
+}
+
+/* Type: five roles — display 22, title 17, body 15, label 13, caption 12. */
+#home-sub { font-size: 13px; }
+.fl-meta, .fl-new { font-size: 12px; }
+/* The state word never hides in the Flock: the name gives way first. */
+@container (max-width: 200px) { #app.flock .state-chip { display: inline; } }
+
+/* --- tablets and desktops: one centred column ---------------------------- */
+@media (min-width: 760px) and (min-height: 521px) {
+  #home-bar, #home-note, #home-list > *,
+  #app.flock > #bar, #app.flock > #approve-cards, #app.flock > #composer, #app.flock > #keys,
+  #app.flock #reader-body > * {
+    width: 100%;
+    max-width: 720px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  #home-list { padding-left: 16px; padding-right: 16px; }
+  #app.flock .sheet-box { max-width: 640px; margin: 0 auto; }
+  #app.flock .sheet { justify-content: center; }
+}
+@media (max-width: 359px) {
+  #app.flock #picker-title { font-size: 16px; }
+  #app.flock #ship-btn { padding: 0 12px; }
+}
+
+/* --- pass 2: craft ------------------------------------------------------- */
+:root { --fl-ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
+.fl-ico { display: block; flex: 0 0 auto; }
+#app.flock #hub-attach, #app.flock #voice-btn, #app.flock #voice-gear,
+#home-menu, #app.flock #more-btn, #home-new { display: inline-grid; place-items: center; line-height: 0; }
+#app.flock .back-chev { font-size: 0; margin: 0; }
+#app.flock .back-chev .fl-ico { width: 24px; height: 24px; }
+/* Moving between Home and a session: the new screen slides in from its side. */
+@keyframes fl-from-right { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes fl-from-left { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+@keyframes fl-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+#app.flock[data-screen="home"] #home { animation: fl-from-left 220ms var(--fl-ease); }
+#app.flock[data-screen="session"] > #bar,
+#app.flock[data-screen="session"] > #reader,
+#app.flock[data-screen="session"] > #term-wrap { animation: fl-from-right 220ms var(--fl-ease); }
+#app.flock .sheet:not(.hidden) .sheet-box { animation: fl-rise 200ms var(--fl-ease); }
+/* Presses answer under the finger. */
+.fl-go, #app.flock #ship-btn, #app.flock #send, #home-new, .fl-empty-go {
+  transition: transform 150ms var(--fl-ease), filter 150ms var(--fl-ease);
+}
+.fl-go:active, #app.flock #ship-btn:active, #app.flock #send:active, #home-new:active, .fl-empty-go:active {
+  transform: scale(0.95);
+  filter: brightness(1.12);
+}
+.fl-go:focus-visible, #app.flock #ship-btn:focus-visible, #app.flock .tab:focus-visible,
+.fl-main:focus-visible, #app.flock .new-row:focus-visible, .fl-todo-check:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#app.flock .tab { transition: background 150ms var(--fl-ease), color 150ms var(--fl-ease); }
+/* Loading: three quiet card shapes, not a blank list. */
+.fl-ghost { display: block; padding: 16px 16px 16px 20px; pointer-events: none; }
+.fl-ghost i {
+  display: block;
+  height: 12px;
+  margin: 8px 0;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--border) 0%, rgba(255, 255, 255, 0.08) 50%, var(--border) 100%);
+  background-size: 200% 100%;
+  animation: fl-shimmer 1.4s linear infinite;
+}
+.fl-ghost i:nth-child(1) { width: 40%; height: 16px; }
+.fl-ghost i:nth-child(2) { width: 85%; }
+.fl-ghost i:nth-child(3) { width: 55%; }
+@keyframes fl-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  #app.flock *, #app.flock *::before, #app.flock *::after { animation: none !important; transition: none !important; }
+}
+
+/* --- pass 2 judge answers ------------------------------------------------ */
+/* The focus ring goes round the whole card, not inside its clip. */
+.fl-main:focus-visible, .fl-go:focus-visible { outline: none; }
+.fl-card:has(.fl-main:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fl-go:focus-visible { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+/* A pointer gets hover, as a finger gets the press. */
+@media (hover: hover) {
+  .fl-main:hover { background: rgba(255, 255, 255, 0.03); }
+  #app.flock .new-row:hover, #app.flock .tab:not(.active):hover { background: rgba(255, 255, 255, 0.05); color: var(--text); }
+  .fl-go:hover, #app.flock #ship-btn:hover, #app.flock #send:hover, #home-new:hover { filter: brightness(1.08); }
+}
+/* The ask sheet's mic rests neutral, like the composer's. */
+#app.flock #asking-mic:not([data-state="listening"]):not([data-state="speaking"]):not([data-state="working"]) { border-color: var(--border); color: var(--muted); }
+/* Home is the flock's: one session's cards (plan, route, verify) wait on its screen. */
+#app.flock[data-screen="home"] > #approve-cards,
+#app.flock[data-screen="home"] > #plan-card,
+#app.flock[data-screen="home"] > #flight-card,
+#app.flock[data-screen="home"] > #verify-card { display: none !important; }
+#app.flock #asking-mic { display: inline-grid; place-items: center; line-height: 0; }
+/* Chat of a session with no transcript: prose in the body face. */
+#app.flock .rd-plain.rd-prose { font-family: var(--fl-sans); font-size: 15px; line-height: 1.5; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 12px; }
+/* A session whose agent is gone: the Agent tab says so, and Send rests. */
+#app.flock #term-wrap[data-dead] > * { display: none; }
+#app.flock #term-wrap[data-dead] { overflow: hidden; }
+#app.flock #term-wrap[data-dead]::after {
+  content: attr(data-dead);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font: 15px/1.5 var(--fl-sans);
+}
+#app.flock #term-wrap { position: relative; }
+#app.flock.fl-dead[data-screen="session"]:not([data-view="shell"]) #send { opacity: 0.45; pointer-events: none; }
+#app.flock.fl-dead[data-screen="session"]:not([data-view="shell"]) #status { visibility: hidden; }
+/* Diff's controls are 44 to press too. */
+#app.flock #diff-base, #app.flock #diff-refresh { min-height: 44px; }
+/* To-do rings: colour says priority, nothing else. */
+.fl-todo-you .fl-todo-check::after { border-color: var(--muted); }
+.fl-todo-high .fl-todo-check::after { border-color: var(--tone-attention); }
+/* ⋯: one-line rows sit centred; the list fades at its bottom edge when it scrolls. */
+#app.flock .act-row { justify-content: center; }
+#app.flock #act-list { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); padding-bottom: 28px; }
+/* --- pass 3: the moment -------------------------------------------------- */
+/* First open: the cards arrive in order, needs-you first. */
+@keyframes fl-card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+#home-list.fl-intro .fl-card { animation: fl-card-in 260ms var(--fl-ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+/* Answered: a check, then the card folds away. */
+@keyframes fl-leave {
+  0% { opacity: 1; transform: none; max-height: var(--fl-h, 240px); }
+  30% { opacity: 1; transform: scale(0.98); max-height: var(--fl-h, 240px); }
+  60% { opacity: 0; transform: translateX(32px) scale(0.96); max-height: var(--fl-h, 240px); }
+  100% { opacity: 0; transform: translateX(32px) scale(0.96); max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; }
+}
+.fl-card.fl-leaving { animation: fl-leave 520ms var(--fl-ease) forwards; overflow: hidden; pointer-events: none; }
+.fl-card.fl-leaving .fl-go { background: var(--tone-working); color: #0f1117; font-size: 0; }
+.fl-card.fl-leaving .fl-go::after { content: "✓"; font-size: 18px; font-weight: 700; }
+/* The count ticks down with a small pop. */
+@keyframes fl-pop { 0% { transform: scale(1); } 40% { transform: scale(1.08); color: var(--text); } 100% { transform: scale(1); } }
+.fl-pop { display: inline-block; transform-origin: left center; animation: fl-pop 280ms var(--fl-ease); }
+/* Nothing needs you. */
+.fl-clear {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 6px 0 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--tone-working) 35%, var(--border));
+  background: color-mix(in srgb, var(--tone-working) 9%, var(--panel));
+  color: var(--tone-working);
+  animation: fl-rise 260ms var(--fl-ease);
+}
+.fl-clear-text { display: flex; flex-direction: column; gap: 2px; }
+.fl-clear-text strong { color: var(--text); font-size: 17px; font-weight: 650; }
+.fl-clear-text span { color: var(--muted); font-size: 13px; }
+
+/* --- pass 3 judge answers ------------------------------------------------ */
+/* A passing note floats over the list, a small toast; it never moves the cards. */
+#home { position: relative; }
+#home-note.fl-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 5;
+  margin: 0;
+  max-width: calc(100% - 32px);
+  width: max-content;
+  padding: 10px 16px 10px 14px;
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--tone-working) 40%, var(--border));
+  background: color-mix(in srgb, var(--tone-working) 14%, var(--panel));
+  color: var(--text);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  animation: fl-rise 200ms var(--fl-ease);
+}
+#home-note.fl-toast::before { content: "✓  "; color: var(--tone-working); font-weight: 700; }
+/* One button for a route's stop: the header's (its ⋯ holds Done and Skip). */
+#app.flock[data-screen="session"] > #flight-card { display: none !important; }
+/* Below 360 the header button gives the name room. */
+@media (max-width: 359px) {
+  #app.flock #ship-btn { max-width: 34%; }
+  #app.flock #keys { overflow-x: auto; justify-content: flex-start; -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
+  #app.flock #keys .key { flex: 0 0 40px; }
+}
+/* Chat's frame: why it stopped, and a quiet "Working…" while it works. */
+#app.flock .rd-status {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--tone, var(--muted)) 40%, var(--border));
+  background: color-mix(in srgb, var(--tone, var(--muted)) 10%, var(--panel));
+  font: 600 14px/1.45 var(--fl-sans);
+  color: var(--text);
+}
+#app.flock .rd-status.tone-broken { --tone: var(--tone-broken); }
+#app.flock .rd-status.tone-attention { --tone: var(--tone-attention); }
+@keyframes fl-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+#app.flock .rd-working { margin: 4px 0 8px; font: 14px/1.4 var(--fl-sans); color: var(--tone-working); animation: fl-pulse 1.6s ease-in-out infinite; }
+/* A card's name is who the card is: it wraps, it is never cut. */
+.fl-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* --- review round 3 (UI and UX) ------------------------------------------ */
+/* A diff is code: it keeps its columns. */
+#app.flock #diff-body { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+#app.flock #diff-body .file, #app.flock #diff-body .note { font-family: inherit; }
+
+/* One signal per state: the edge and the word. No tint, no frame, no dot. */
+#app.flock .fl-needs { background: var(--panel); border-color: var(--border); }
+#app.flock .fl-main > .dot { display: none; }
+/* One filled pill on Home: the first thing to do. The rest are outlined. */
+#app.flock .fl-card .fl-go {
+  background: transparent;
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+#app.flock .fl-card.fl-first .fl-go:not(.fl-no) { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+/* Working and Quiet are rows to glance at: a short line of what each is on (cut in words, mobile.js flockCard). */
+#app.flock .fl-g-working .fl-main, #app.flock .fl-g-quiet .fl-main { padding-top: 10px; padding-bottom: 10px; }
+#app.flock .fl-g-working .fl-card, #app.flock .fl-g-quiet .fl-card { margin-bottom: 6px; }
+.fl-more {
+  display: block; width: 100%; min-height: 44px; margin: 2px 0 0;
+  border: 1px dashed var(--border); border-radius: var(--fl-r);
+  background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600;
+}
+
+/* A permission answers itself: its command, then Yes / No… */
+.fl-card.fl-has-yn { flex-wrap: wrap; padding-right: 0; }
+.fl-card.fl-has-yn .fl-main { flex-basis: 100%; padding-right: 14px; padding-bottom: 8px; }
+.fl-cmd {
+  display: block;
+  margin: 3px 0 2px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 7%, var(--panel));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.fl-yn { display: flex; gap: 10px; width: 100%; padding: 0 14px 14px 18px; }
+.fl-yn .fl-go { flex: 1 1 0; }
+.fl-yn .fl-yes:disabled { opacity: 0.6; }
+
+/* Offline: the cards are what was true when the server last answered. */
+#app.flock.fl-offline .fl-card { opacity: 0.5; filter: saturate(0.25); }
+#app.flock.fl-offline .fl-go { pointer-events: none; }
+#app.flock.fl-offline #home-note { color: var(--tone-attention); }
+
+/* The box is the way to start; + is a quiet second door. */
+#app.flock #home-new { background: transparent; border-color: var(--border); color: var(--accent); }
+
+/* Chat: who said what. Yours sits apart, tinted; the agent's is prose. */
+#app.flock .rd-prose.rd-you {
+  margin-left: 12%;
+  padding: 9px 13px;
+  border-radius: 16px 16px 4px 16px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  color: var(--text);
+}
+#app.flock #reader-body { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+
+/* A to-do ticked off waits a moment with Undo before it is saved. */
+.fl-todo.fl-todo-ticked .fl-todo-text { text-decoration: line-through; opacity: 0.55; }
+.fl-todo.fl-todo-ticked .fl-todo-check::after { background: var(--tone-working); border-color: var(--tone-working); }
+.fl-todo.fl-todo-ticked .fl-todo-check::before {
+  content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; z-index: 1;
+  color: #0f1117; font-weight: 700; font-size: 15px;
+}
+.fl-todo-undo {
+  flex: 0 0 auto; align-self: center; min-height: 44px; padding: 0 14px;
+  border: 0; border-radius: 22px; background: transparent; color: var(--accent); font: inherit; font-weight: 650;
+}
+
+/* Landscape phone: Home is a column, not a 844 px stretch. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #home-bar, #home-note, #home-list > * { width: 100%; max-width: 600px; margin-left: auto; margin-right: auto; }
+}
+
+/* The new-session sheet's buttons are pills like every other primary. */
+#app.flock #new-go, #app.flock #new-cancel, #app.flock #new-start, #app.flock #new-back { border-radius: 22px; min-height: 44px; padding: 0 18px; }
+
+/* --- review round 4 ------------------------------------------------------ */
+/* Working and Quiet: rows, name and state on one line. */
+#app.flock .fl-compact .fl-main { padding-top: 9px; padding-bottom: 9px; }
+#app.flock .fl-compact .fl-top { flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
+#app.flock .fl-compact .fl-name { flex: 0 1 auto; font-size: 16px; }
+#app.flock .fl-compact .fl-state { font-size: 12.5px; }
+#app.flock .fl-compact .fl-line { font-size: 13.5px; color: var(--muted); opacity: 1; }
+#app.flock .fl-compact .fl-new { margin-left: 6px; }
+#home-sub { white-space: normal; }
+
+/* A session's status floats over whatever tab is up. A failure stays. */
+#fl-session-toast {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 40;
+  max-width: min(92vw, 560px);
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--panel-2, var(--panel));
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  animation: fl-toast-in 200ms var(--fl-ease) both;
+}
+@keyframes fl-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+#fl-session-toast.fl-toast-fail { border-color: var(--tone-broken); color: var(--text); }
+#fl-session-toast.fl-toast-fail::after { content: "  ✕"; color: var(--muted); }
+#app.flock[data-screen="session"] #status { display: none !important; }
+#app.flock[data-screen="home"] #fl-session-toast { display: none; }
+
+/* Chat: a dialog that waits is one row with its way to answer. */
+.rd-waiting {
+  display: flex; align-items: center; gap: 12px;
+  margin: 12px 0 4px; padding: 10px 12px 10px 14px;
+  border-radius: 12px;
+  border-left: 4px solid var(--tone-attention);
+  background: color-mix(in srgb, var(--tone-attention) 10%, var(--panel));
+  font-size: 15px; line-height: 1.35;
+}
+.rd-waiting > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.rd-waiting-go {
+  flex: 0 0 auto; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px;
+  background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 650;
+}
+
+/* Offline: starting is off too. */
+#app.flock.fl-offline #home-new, #app.flock.fl-offline[data-screen="home"] #send { opacity: 0.45; pointer-events: none; }
+
+/* Landscape phone: Home's title and counts share one line; the ask sheet's
+   actions stay on screen. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.flock .home-head { display: flex; align-items: baseline; gap: 10px; }
+  #app.flock #home-bar { padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
+  #app.flock #home-title { font-size: 18px; }
+  #asking-sheet.sheet-center { padding: 8px; }
+  #asking-sheet .sheet-box { max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  #asking-sheet .sheet-box > * { flex-shrink: 0; }
+  #asking-sheet .sheet-box > #asking-question, #asking-sheet .sheet-box > #asking-options { flex-shrink: 1; min-height: 2.4em; overflow-y: auto; }
+}
+/* Landscape: the name beats the tabs. The tabs take their words' width. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.flock[data-screen="session"] #tabs { flex: 0 1 auto; }
+  #app.flock[data-screen="session"] .tab { flex: 0 0 auto; padding-left: 12px; padding-right: 12px; }
+  #app.flock[data-screen="session"] #picker { flex: 1 1 auto; min-width: 7.5em; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.flock[data-screen="session"] #picker-title { font-size: 15.5px; }
+  #app.flock[data-screen="session"] .tab { padding-left: 10px; padding-right: 10px; }
+}
+@media (max-width: 359px) { #app.flock #picker-title { font-size: 15.5px; } }
+
+/* --- review 5 -------------------------------------------------------------- */
+/* The session's name never cuts: it takes another line and the header
+   grows; below 360 the step button gives up padding first. */
+#app.flock[data-screen="session"] #picker-title {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+  line-height: 1.15;
+}
+#app.flock[data-screen="session"] #picker { height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
+@media (max-width: 359px) {
+  #app.flock #ship-btn { padding: 0 10px; font-size: 14px; max-width: 46%; }
+  #app.flock[data-screen="home"] #compose::placeholder { font-size: 14px; }
+}
+@media (max-width: 300px) {
+  #app.flock #ship-btn { padding: 0 8px; font-size: 13px; max-width: 40%; }
+}
+/* Wide screens: Chat keeps its column by padding, so its own margins (your
+   bubble set in from the left) still work inside it. */
+@media (min-width: 760px) and (min-height: 521px) {
+  #app.flock #reader-body > * { width: auto; max-width: none; margin-left: 0; margin-right: 0; }
+  #app.flock #reader-body > .rd-you { margin-left: auto; width: fit-content; max-width: 80%; }
+  #app.flock #reader-body {
+    padding-left: max(16px, calc(50% - 344px));
+    padding-right: max(16px, calc(50% - 344px));
+  }
+}
+/* The session toast sits under the header (set from JS), clear of Chat's
+   last row and the box. */
+#fl-session-toast { bottom: auto; top: 120px; }
+@keyframes fl-toast-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* A folder with no remote: the git rows it cannot use, said once, greyed. */
+#app.flock .act-row.act-off { opacity: 0.55; cursor: default; }
+/* To-do's session link: a real tap target. */
+#app .fl-todo-session { min-height: 44px; padding: 0 4px; }
+/* Needs-you after the first: two lines with the pill, like the rows below. */
+#app.flock .fl-card.fl-needs.fl-compact { padding-top: 10px; padding-bottom: 10px; }
+#fl-session-toast { width: max-content; max-width: min(calc(100vw - 32px), 560px); }
