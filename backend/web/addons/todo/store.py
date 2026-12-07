@@ -58,11 +58,32 @@ HISTORY_CAP = 2000
 ARCHIVE_AFTER_S = 7 * 86400.0
 OUTCOMES = ("done", "removed")
 
+#: The to-do's chat (``thread``): the person's questions about it and the
+#: answers of the agent that added it (``ask.py``; docs/web-ui.md "Ask about
+#: a to-do"). Who said it: ``you`` (the person) or ``agent``.
+THREAD_ROLES = ("you", "agent")
+#: One message of the thread, and how many a to-do keeps (the oldest go).
+MAX_MESSAGE = 4000
+MAX_THREAD = 60
+#: What an answer may rewrite of the to-do it answers (``amended``).
+AMEND_FIELDS = ("text", "details")
+
 #: A reminder's local time, as the UI and the assistant write it.
 DUE_FMT = "%Y-%m-%dT%H:%M"
 
 _KNOWN = frozenset(
-    ("id", "text", "done", "priority", "kind", "source", "created_at", "done_at", "due")
+    (
+        "id",
+        "text",
+        "done",
+        "priority",
+        "kind",
+        "source",
+        "created_at",
+        "done_at",
+        "due",
+        "thread",
+    )
     + TEXT_FIELDS
     + REMINDER_FIELDS
 )
@@ -223,10 +244,53 @@ def norm_item(raw: dict, index: int) -> dict:
             val = num(raw.get(key))
             if val:
                 out[key] = val
+    thread = norm_thread(raw.get("thread"))
+    if thread:
+        out["thread"] = thread
     for key, val in raw.items():
         if key not in _KNOWN and key not in out:
             out[key] = val
     return out
+
+
+def norm_thread(raw) -> List[dict]:
+    """A stored ``thread`` → its canonical messages, oldest first: ``{role,
+    text, at}`` plus ``from`` (the answering session) and ``amended`` (what
+    an answer rewrote) when set. A malformed message is dropped, never the
+    whole thread; only the newest :data:`MAX_THREAD` are kept."""
+    if not isinstance(raw, list):
+        return []
+    out: List[dict] = []
+    for msg in raw:
+        if not isinstance(msg, dict):
+            continue
+        role = _opt_str(msg.get("role")).lower()
+        text = msg.get("text")
+        if role not in THREAD_ROLES or not isinstance(text, str) or not text.strip():
+            continue
+        row: dict = {"role": role, "text": text[:MAX_MESSAGE], "at": num(msg.get("at"))}
+        sender = _opt_str(msg.get("from"))
+        if sender:
+            row["from"] = sender[:MAX_SHORT]
+        amended = msg.get("amended")
+        if isinstance(amended, list):
+            fields = [f for f in AMEND_FIELDS if f in amended]
+            if fields:
+                row["amended"] = fields
+        out.append(row)
+    return out[-MAX_THREAD:]
+
+
+def waiting_question(item: dict) -> str:
+    """The person's newest question when nobody has answered it yet, else
+    ``""`` (the thread's last message is theirs)."""
+    thread = item.get("thread") if isinstance(item, dict) else None
+    if not isinstance(thread, list) or not thread:
+        return ""
+    last = thread[-1]
+    if not isinstance(last, dict) or last.get("role") != "you":
+        return ""
+    return str(last.get("text") or "")
 
 
 def _norm_list(data) -> List[dict]:
@@ -559,6 +623,29 @@ def clean_patch(body) -> dict:
     return _clean_fields(body, PATCH_FIELDS)
 
 
+def clean_message(value, what: str = "the question") -> str:
+    """One thread message, validated → its stored text (surrounding blank
+    lines trimmed). Raises ``ValueError`` with the reason."""
+    if not isinstance(value, str):
+        raise ValueError("%s must be a string" % what)
+    text = value.strip()
+    if not text:
+        raise ValueError("%s can't be empty" % what)
+    if len(text) > MAX_MESSAGE:
+        raise ValueError("%s is too long (max %d characters)" % (what, MAX_MESSAGE))
+    return text
+
+
+def clean_answer(body) -> Optional[Tuple[str, str]]:
+    """A PATCH body's ``answer`` (+ ``from``, the answering session) →
+    ``(text, sender)``, or None when the body carries no answer."""
+    if not isinstance(body, dict) or body.get("answer") is None:
+        return None
+    text = clean_message(body["answer"], "answer")
+    sender = _check_str(body, "from", MAX_SHORT) or ""
+    return text, sender
+
+
 def _apply(tx: _Tx, item: dict, changes: dict) -> str:
     """Apply validated ``changes`` to ``item`` in place → the change's reason
     (``done`` / ``reopened`` / ``updated``), or ``""`` when nothing changed."""
@@ -711,16 +798,58 @@ def add_items(entries: List[dict]) -> Tuple[List[dict], List[dict]]:
     return _transact(fn)
 
 
-def patch_item(tid: str, changes: dict) -> Optional[dict]:
-    """Apply validated changes (:func:`clean_patch`) → the item, or None."""
+def patch_item(
+    tid: str, changes: dict, answer: Optional[Tuple[str, str]] = None
+) -> Optional[dict]:
+    """Apply validated changes (:func:`clean_patch`) → the item, or None.
+
+    ``answer`` (:func:`clean_answer`): an agent's reply to the person's
+    question, added to the thread in the same write as the changes — the
+    message records which of ``text`` / ``details`` it rewrote (``amended``),
+    and the change's reason is ``answered``."""
 
     def fn(tx: _Tx):
         item = tx.find(tid)
         if item is None:
             return None
+        before = {k: item.get(k) for k in AMEND_FIELDS}
         reason = _apply(tx, item, changes)
+        if answer is not None:
+            msg = {"role": "agent", "text": answer[0], "at": tx.now}
+            if answer[1]:
+                msg["from"] = answer[1]
+            amended = [k for k in AMEND_FIELDS if item.get(k) != before[k]]
+            if amended:
+                msg["amended"] = amended
+            _append(item, msg)
+            reason = "answered"
         if reason:
             tx.changed(reason, tid)
+        return item
+
+    return _transact(fn)
+
+
+def _append(item: dict, msg: dict) -> None:
+    thread = norm_thread(item.get("thread"))
+    thread.append(msg)
+    item["thread"] = thread[-MAX_THREAD:]
+
+
+def add_question(tid: str, text: str, session: str = "") -> Optional[dict]:
+    """The person asks about to-do ``tid`` (``text`` from
+    :func:`clean_message`) → the item, or None. ``session`` set = the
+    question went to a reopened session under that (new) title: the item
+    follows it, so the answer's owner check and the chip both point there."""
+
+    def fn(tx: _Tx):
+        item = tx.find(tid)
+        if item is None:
+            return None
+        if session and item.get("session") != session:
+            item["session"] = session
+        _append(item, {"role": "you", "text": text, "at": tx.now})
+        tx.changed("asked", tid)
         return item
 
     return _transact(fn)

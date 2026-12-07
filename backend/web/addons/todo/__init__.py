@@ -12,6 +12,12 @@ the ``/api/todo`` routes. The frontend is the plain ES module tree under
 ``backend/web/static/extensions/todo/``; the MCP tools (``add_todo`` …) speak
 these same routes.
 
+Each to-do has a small chat (``ask.py``): ``POST /api/todo/items/<id>/ask``
+sends the person's question to the session that added it, and that agent
+answers with ``PATCH`` ``{"answer", "from"}`` (the MCP ``update_todo(answer=…)``),
+which also emits ``todo.answered`` (the "An agent answered your to-do
+question" push).
+
 Every change, whoever made it, emits ``addon.todo.changed`` (``data:
 {"reason", "id", "open", "needs_you"}``); clients refetch on it. Errors are
 ``{"error": "…"}`` with 400 (bad input), 404 (no such item) or 500 (the file
@@ -34,7 +40,34 @@ from ..base import (
     ExtensionSpec,
     ExtensionSurface,
 )
+from . import ask as _ask
 from . import auto, store
+
+
+def _emit_answered(item: dict, answer) -> None:
+    """``todo.answered``: an agent answered the person's question about a
+    to-do (the ``todo_answered`` push names who and quotes the start)."""
+    try:
+        from backend.web.core import events as _events
+
+        text, sender = answer
+        who = sender or "The agent"
+        preview = " ".join(text.split())
+        if len(preview) > 160:
+            preview = preview[:159].rstrip() + "…"
+        _events.BUS.emit(
+            "todo.answered",
+            session=sender,
+            data={
+                "id": item.get("id", ""),
+                "text": item.get("text", ""),
+                "session": sender,
+                "detail": "%s answered about “%s”: %s"
+                % (who, item.get("text", ""), preview),
+            },
+        )
+    except Exception:  # noqa: BLE001 — the list still shows it on refetch
+        pass
 
 
 def _error(status: int, message: str) -> JSONResponse:
@@ -161,16 +194,39 @@ class TodoAddon(Addon):
 
         @router.patch("/items/{todo_id}")
         async def patch_item(todo_id: str, request: Request) -> JSONResponse:
+            body = await _body(request)
             try:
-                changes = store.clean_patch(await _body(request))
+                changes = store.clean_patch(body)
+                answer = store.clean_answer(body)
             except ValueError as err:
                 return _error(400, str(err))
-            item, err = await _run(store.patch_item, todo_id, changes)
+            item, err = await _run(store.patch_item, todo_id, changes, answer)
             if err is not None:
                 return err
             if item is None:
                 return _error(404, "no such to-do")
+            if answer is not None:
+                _emit_answered(item, answer)
             return JSONResponse({"todo": item})
+
+        @router.post("/items/{todo_id}/ask")
+        async def ask_item(todo_id: str, request: Request) -> JSONResponse:
+            body = await _body(request)
+            if not isinstance(body, dict):
+                return _error(400, 'send {"text": "your question"}')
+            try:
+                out = await _ask.ask(
+                    todo_id, body.get("text"), reopen=bool(body.get("reopen"))
+                )
+            except ValueError as err:
+                return _error(400, str(err))
+            except _ask.AskError as err:
+                return JSONResponse(err.body(), status_code=err.status)
+            except store.StoreError as err:
+                return _error(500, str(err))
+            except OSError as err:
+                return _error(500, "couldn't save the question: %s" % err)
+            return JSONResponse(out)
 
         @router.delete("/items/{todo_id}")
         async def delete_item(todo_id: str) -> JSONResponse:

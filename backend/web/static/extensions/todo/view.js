@@ -9,8 +9,17 @@
  *
  * Rows: checkbox, text, quiet chips (kind, session — one click focuses it —,
  * source, due, details marker). A click on the row expands it: the details
- * read-friendly (links, fenced code with Copy), the editors (details,
- * priority, due, link) and Delete. Done and Delete leave an inline
+ * read-friendly (links, fenced code with Copy), the to-do's chat, the editors
+ * (details, priority, due, link) and Delete.
+ *
+ * Chat ("Ask about a to-do", chat.js): an item a session added has a chat
+ * button on its line; it opens the row on a small thread — the person's
+ * questions and the agent's answers — with a box to ask. The question goes to
+ * that session (POST /api/todo/items/<id>/ask); a closed one is reopened from
+ * Recently closed when asked, a remote one is read-only. The answer arrives
+ * as an `addon.todo.changed` refetch. The box keeps its draft and caret
+ * across redraws, so an answer shows up while the person types the next
+ * question; clicks inside the chat never change the selection (data-nosel). Done and Delete leave an inline
  * "Done · Undo" strip for 6 s — never window.confirm/alert/prompt (Electron
  * has none).
  *
@@ -45,6 +54,7 @@ import {
   toDueString,
 } from "./model.js";
 import { autoGrow, call, el, errText, focusedSession, icon, isTextEntry, prioritySwitch, renderDetails, sessionTag } from "./ui.js";
+import { amendedLine, askFailure, askTarget, hasChat, lastAt, pruneSeen, threadOf, unseenAnswers, waiting } from "./chat.js";
 import { deleteWords, selectionController, splitKey } from "./select.js";
 import { renderList as renderFollowups } from "../followup/view.js";
 
@@ -108,6 +118,15 @@ export function renderList(api, host) {
   const goneSessions = new Set();
   let lastSession = "";
   let tagOn = api.storage.get("tagSession", true) !== false;
+  /** The chat: drafts by item id (they survive redraws), each item's last
+   * ask outcome ({sending} | {detail} | {error, action}), and when the person
+   * last saw each thread (epoch s; api.storage, so "new answer" survives a
+   * reload). */
+  const askDrafts = new Map();
+  const askState = new Map();
+  let chatSeen = api.storage.get("chatSeen", {}) || {};
+  let seenTimer = null;
+  let askComposing = false;
   let title = "";
   let disposed = false;
   let inflight = 0;
@@ -551,7 +570,15 @@ export function renderList(api, host) {
   /** Is someone typing in the list (an editor, the due or link field)? */
   function typingInList() {
     const a = document.activeElement;
-    return !!a && list.contains(a) && isTextEntry(a);
+    if (!a || !list.contains(a) || !isTextEntry(a)) return false;
+    // The ask box keeps its draft and caret across a redraw (askDrafts), so
+    // an answer can land while the next question is typed — except mid-IME
+    // composition, which a re-created field would break.
+    return !isAskInput(a) || askComposing;
+  }
+
+  function isAskInput(n) {
+    return !!n && !!n.classList && n.classList.contains("mfx-todo-ask-input");
   }
 
   /** Rebuild the list body, keeping scroll, focus and expanded rows; deferred
@@ -570,6 +597,7 @@ export function renderList(api, host) {
     const rows = [...list.querySelectorAll(".mfx-todo-row, .mfx-todo-hrow")];
     const focusedRow = inList ? a.closest(".mfx-todo-row, .mfx-todo-hrow") : null;
     const rowAt = focusedRow ? rows.indexOf(focusedRow) : -1;
+    const caret = inList && isAskInput(a) ? [a.selectionStart, a.selectionEnd, a.scrollTop] : null;
 
     list.replaceChildren(...(tab === "todo" ? drawTodo() : drawHistory()));
     list.setAttribute("aria-busy", "false");
@@ -583,8 +611,17 @@ export function renderList(api, host) {
       const now = [...list.querySelectorAll(".mfx-todo-row, .mfx-todo-hrow")];
       target = now[Math.min(rowAt, now.length - 1)] || null;
     }
-    if (target) target.focus({ preventScroll: true });
-    else scroll.focus({ preventScroll: true });
+    if (target) {
+      target.focus({ preventScroll: true });
+      if (caret && isAskInput(target) && typeof target.setSelectionRange === "function") {
+        try {
+          target.setSelectionRange(caret[0], caret[1]);
+          target.scrollTop = caret[2];
+        } catch (_) {
+          /* a field that no longer takes a range */
+        }
+      }
+    } else scroll.focus({ preventScroll: true });
   }
 
   function emptyState(head, line) {
@@ -791,6 +828,7 @@ export function renderList(api, host) {
       },
       icon("chevron")
     );
+    const chatBtn = hasChat(t, opts.known) ? askButton(t, isOpen) : null;
     const node = el(
       "div",
       {
@@ -810,8 +848,8 @@ export function renderList(api, host) {
           toggleExpand(t.id);
         },
       },
-      el("div", { class: "mfx-todo-line" }, grip, check, el("div", { class: "mfx-todo-main" }, text, el("span", { class: "mfx-todo-chips" }, chips(t, opts))), expandBtn),
-      isOpen ? more(t) : null
+      el("div", { class: "mfx-todo-line" }, grip, check, el("div", { class: "mfx-todo-main" }, text, el("span", { class: "mfx-todo-chips" }, chips(t, opts))), chatBtn, expandBtn),
+      isOpen ? more(t, opts.known) : null
     );
     return node;
   }
@@ -874,8 +912,208 @@ export function renderList(api, host) {
     if (n) n.focus({ preventScroll: false });
   }
 
-  /** The expanded part of a row: details, editors, delete. */
-  function more(t) {
+  /** The chat button on a row's line: the number of messages, marked when
+   * an answer came that the person has not seen, or a question waits. */
+  function askButton(t, isOpen) {
+    const th = threadOf(t);
+    const fresh = isOpen ? 0 : unseenAnswers(t, chatSeen[t.id]);
+    const who = t.session || "the agent";
+    const label = fresh ? fresh + (fresh === 1 ? " new answer from " : " new answers from ") + who : waiting(t) ? "Waiting for " + who + "'s answer" : th.length ? th.length + (th.length === 1 ? " message" : " messages") + " with " + who : "Ask " + who + " about this";
+    return el(
+      "button",
+      {
+        class: "mfx-todo-ask-btn" + (fresh ? " is-new" : "") + (waiting(t) ? " is-waiting" : "") + (th.length ? " has-thread" : ""),
+        type: "button",
+        title: label,
+        "aria-label": label,
+        "data-key": "askbtn:" + t.id,
+        onClick: (e) => {
+          e.stopPropagation();
+          openChat(t.id);
+        },
+      },
+      icon("chat"),
+      th.length ? el("span", { class: "mfx-todo-ask-n", text: String(th.length) }) : null
+    );
+  }
+
+  function stamp(at) {
+    const d = new Date((Number(at) || 0) * 1000);
+    if (!at || isNaN(d.getTime())) return "";
+    const today = new Date();
+    return d.toDateString() === today.toDateString() ? clock(d) : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + clock(d);
+  }
+
+  /** The thread under an open row and the box to ask. Inside `data-nosel`:
+   * a click here is never a selection gesture. */
+  function chatArea(t, known) {
+    const target = askTarget(t, known);
+    const th = threadOf(t);
+    if (target.state === "none" && !th.length) return null;
+    markSeen(t);
+    const who = target.session || "the agent";
+    const st = askState.get(t.id) || {};
+    const parts = [];
+    parts.push(
+      el(
+        "div",
+        { class: "mfx-todo-chat-head" },
+        icon("chat"),
+        el("span", { class: "mfx-todo-chat-title", text: target.state === "none" ? "Questions" : "Ask " + who }),
+        target.state === "live" || target.state === "closed" ? el("span", { class: "mfx-todo-chat-sub", text: "what exactly they need you to do" }) : null
+      )
+    );
+    if (th.length) {
+      parts.push(
+        el(
+          "div",
+          { class: "mfx-todo-thread", role: "log", "aria-label": "Conversation with " + who },
+          th.map((m) =>
+            el(
+              "div",
+              { class: "mfx-todo-msg is-" + m.role },
+              el("div", { class: "mfx-todo-msg-who" }, el("span", { class: "mfx-todo-msg-name", text: m.role === "you" ? "You" : m.from || who }), el("span", { class: "mfx-todo-msg-time", text: m.pending ? "sending…" : stamp(m.at) })),
+              m.role === "agent" ? renderDetails(m.text) : el("div", { class: "mfx-todo-msg-text", text: m.text }),
+              amendedLine(m) ? el("div", { class: "mfx-todo-msg-note" }, icon("edit"), el("span", { text: amendedLine(m) })) : null
+            )
+          )
+        )
+      );
+    }
+    if (st.error) {
+      parts.push(
+        el(
+          "div",
+          { class: "mfx-todo-chat-status is-error", role: "alert" },
+          el("span", { text: st.error }),
+          st.action === "reopen" ? el("button", { class: "mfx-todo-btn", type: "button", "data-key": "askreopen:" + t.id, text: "Reopen " + who + " and ask", onClick: () => void sendAsk(t.id, true) }) : null
+        )
+      );
+    } else if (waiting(t) && !st.sending) {
+      parts.push(el("div", { class: "mfx-todo-chat-status is-waiting", role: "status" }, el("span", { class: "mfx-todo-chat-dot", "aria-hidden": "true" }), el("span", { text: st.detail || "Waiting for " + who + "'s answer. It shows up here." })));
+    }
+    if (target.state === "remote") {
+      parts.push(el("p", { class: "mfx-todo-chat-note", text: who + " runs on another device. Sessions there are read-only from here, so ask on that device." }));
+    } else if (target.state === "none") {
+      parts.push(el("p", { class: "mfx-todo-chat-note", text: "No session to ask about this one." }));
+    } else {
+      parts.push(askBox(t, target, who, st));
+    }
+    return el("section", { class: "mfx-todo-chat", "data-nosel": "", "aria-label": "Ask " + who }, parts);
+  }
+
+  function askBox(t, target, who, st) {
+    const closed = target.state === "closed";
+    const ta = el("textarea", {
+      class: "mfx-todo-ask-input",
+      rows: 1,
+      maxLength: 4000,
+      value: askDrafts.get(t.id) || "",
+      placeholder: threadOf(t).length ? "Ask a follow-up…" : "What do you need to know? e.g. which account, what should I see…",
+      "aria-label": "Ask " + who + " about this to-do",
+      "data-key": "ask:" + t.id,
+      disabled: !!st.sending,
+      onInput: () => {
+        if (ta.value) askDrafts.set(t.id, ta.value);
+        else askDrafts.delete(t.id);
+      },
+      onCompositionstart: () => {
+        askComposing = true;
+      },
+      onCompositionend: () => {
+        askComposing = false;
+      },
+      onKeydown: (e) => {
+        e.stopPropagation();
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          void sendAsk(t.id, closed);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          focusKey("row:" + t.id);
+        }
+      },
+      onClick: (e) => e.stopPropagation(),
+    });
+    autoGrow(ta);
+    const send = el("button", { class: "mfx-todo-btn is-primary mfx-todo-ask-send", type: "button", "data-key": "asksend:" + t.id, disabled: !!st.sending, onClick: () => void sendAsk(t.id, closed) }, closed ? "Reopen & ask" : st.sending ? "Sending…" : "Ask");
+    return el(
+      "div",
+      { class: "mfx-todo-askbox" },
+      el("div", { class: "mfx-todo-ask-row" }, ta, send),
+      el("div", { class: "mfx-todo-hint", text: closed ? who + " is closed: asking reopens it from Recently closed, on its own folder. Enter asks · Shift+Enter new line" : "Enter asks · Shift+Enter new line · the answer shows up here" })
+    );
+  }
+
+  function markSeen(t) {
+    const at = lastAt(t);
+    if (!at || (chatSeen[t.id] || 0) >= at) return;
+    chatSeen = Object.assign({}, chatSeen, { [t.id]: at });
+    cancel(seenTimer);
+    seenTimer = later(() => {
+      seenTimer = null;
+      try {
+        api.storage.set("chatSeen", pruneSeen(chatSeen, todos.map((x) => x.id)));
+      } catch (_) {
+        /* storage full or gone: "new" just shows again */
+      }
+    }, 500);
+  }
+
+  function focusAsk(id) {
+    const ta = [...list.querySelectorAll(".mfx-todo-ask-input")].find((x) => x.getAttribute("data-key") === "ask:" + id);
+    if (ta && !ta.disabled) {
+      ta.focus({ preventScroll: false });
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+    return ta;
+  }
+
+  function openChat(id) {
+    if (!expanded.has(id)) expanded.add(id);
+    draw(true);
+    const ta = focusAsk(id);
+    if (!ta) {
+      const n = [...list.querySelectorAll(".mfx-todo-chat")].find((x) => x.closest("[data-id]") && x.closest("[data-id]").dataset.id === id);
+      if (n) n.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  /** Send the draft of item `id` to the session that added it. `reopen`:
+   * the session is closed; bring it back from Recently closed first. */
+  async function sendAsk(id, reopen) {
+    const t = find(id);
+    const text = (askDrafts.get(id) || "").trim();
+    if (!t || !text || (askState.get(id) || {}).sending) return;
+    const msg = { role: "you", text, at: Date.now() / 1000, pending: true };
+    askDrafts.delete(id);
+    askState.set(id, { sending: true });
+    t.thread = threadOf(t).concat([msg]);
+    mutSeq++;
+    inflight++;
+    draw(true);
+    try {
+      const r = await call(api, "/api/todo/items/" + encodeURIComponent(id) + "/ask", { json: reopen ? { text, reopen: true } : { text } });
+      if (r && r.todo && r.todo.id) todos = todos.map((x) => (x.id === id ? r.todo : x));
+      askState.set(id, { detail: (r && r.detail) || "" });
+    } catch (err) {
+      api.log.error("ask", err);
+      const f = askFailure(err);
+      const item = find(id);
+      if (item) item.thread = threadOf(item).filter((m) => m !== msg);
+      if (!askDrafts.get(id)) askDrafts.set(id, text);
+      askState.set(id, { error: f.line, action: f.action });
+    } finally {
+      inflight--;
+      if (inflight === 0) scheduleLoad(250);
+    }
+    if (disposed) return;
+    draw(true);
+    focusAsk(id);
+  }
+
+  /** The expanded part of a row: details, the chat, editors, delete. */
+  function more(t, known) {
     const fields = el("div", { class: "mfx-todo-fields" });
     const tier = tierOf(t);
     fields.append(
@@ -899,6 +1137,7 @@ export function renderList(api, host) {
       "div",
       { class: "mfx-todo-more", onClick: (e) => e.stopPropagation() },
       detailsArea(t),
+      chatArea(t, known),
       fields,
       meta.length ? el("div", { class: "mfx-todo-meta", text: meta.join(" · ") }) : null
     );
