@@ -152,6 +152,14 @@ AUTO_APPROVED_TOOLS = (
     # list exists to spare them. Changing an item still asks.
     "add_todo",
     "list_todos",
+    # Follow-ups: registering one is telling the person "check this later"
+    # (an ask each time would discourage the very habit), reading is a read,
+    # and report_check is a report like report_result — a fresh read-only
+    # check session parked on a dialog would leave its check stalled.
+    # Changing or removing one still asks.
+    "add_followup",
+    "list_followups",
+    "report_check",
     # A report about MindFlock itself: the tool only stores a draft that the
     # person reads and sends from the app, so asking first would be a second
     # confirmation of the same thing.

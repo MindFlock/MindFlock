@@ -87,10 +87,28 @@ class TodoAddon(Addon):
                 ),
                 # Code-backed: the module opens the list on its history view.
                 ExtensionCommand(id="todo.history", title="To-do: History"),
+                # The follow-ups live in the To-do window (addons/followup
+                # serves their API only).
+                ExtensionCommand(
+                    id="todo.followups",
+                    title="Follow-ups: Open",
+                ),
+                ExtensionCommand(
+                    id="todo.followup-add",
+                    title="Follow-ups: Add one",
+                    surface="followup-add",
+                ),
+                ExtensionCommand(
+                    id="todo.followup-session",
+                    title="Follow-ups: Follow up on this session",
+                ),
             ],
             surfaces=[
                 ExtensionSurface(id="list", kind="pane", title="To-do"),
                 ExtensionSurface(id="add", kind="dialog", title="Add a to-do"),
+                ExtensionSurface(
+                    id="followup-add", kind="dialog", title="Add a follow-up"
+                ),
             ],
             stylesheet=True,
             api_version=1,

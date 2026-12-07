@@ -6,6 +6,10 @@
  * and every accent. Gold = waiting on you, red = overdue / high / delete,
  * green = done. */
 
+/* The follow-ups run inside this window (their slots carry .mfx-followup);
+ * an @import inside the host's layered import lands in the same layer. */
+@import url("../followup/style.css");
+
 /* --- frame ---------------------------------------------------------------- */
 .mfx-todo {
   color: var(--text);
@@ -1275,4 +1279,94 @@
   font-weight: 600;
   line-height: 18px;
   white-space: nowrap;
+}
+
+/* --- follow-ups inside the window ----------------------------------------- */
+.mfx-todo .mfx-followup {
+  container-type: inline-size;
+}
+
+.mfx-todo .mfx-todo-fu-needs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0 8px;
+}
+
+.mfx-todo .mfx-todo-fu-head {
+  flex-wrap: wrap;
+}
+
+.mfx-todo .mfx-todo-fu-line {
+  color: var(--muted);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 12px;
+}
+
+.mfx-todo .mfx-todo-fu-head .mfx-todo-link-btn {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.mfx-todo .mfx-todo-fu-empty {
+  margin: 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mfx-todo .mfx-todo-fu-rest .mfx-fu-section {
+  margin: 2px 0 10px;
+}
+
+.mfx-todo .mfx-todo-fu-strip:empty {
+  display: none;
+}
+
+.mfx-todo .mfx-todo-add-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+/* --- picking several rows (select.js) --------------------------------------- */
+.mfx-todo .is-gone {
+  display: none !important;
+}
+
+.mfx-todo .mfx-todo-row.is-selected,
+.mfx-todo .mfx-todo-hrow.is-selected,
+.mfx-todo .mfx-fu-row.is-selected,
+.mfx-todo .mfx-fu-card.is-selected {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.mfx-todo.is-selecting .mfx-todo-row,
+.mfx-todo.is-selecting .mfx-todo-hrow,
+.mfx-todo.is-selecting .mfx-fu-row,
+.mfx-todo.is-selecting .mfx-fu-card {
+  user-select: none;
+}
+
+.mfx-todo .mfx-todo-selbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  font-size: 12px;
+}
+
+.mfx-todo .mfx-todo-selbar[hidden] {
+  display: none;
+}
+
+.mfx-todo .mfx-todo-sel-text {
+  font-weight: 600;
 }

@@ -55,6 +55,7 @@ from .connections import ConnectionsAddon
 from .dbclient import DbClientAddon
 from .doctor import DoctorAddon
 from .fleet import FleetAddon
+from .followup import FollowupAddon
 from .notify import NotifyAddon
 from .onboarding import OnboardingAddon
 from .optimizer import OptimizerAddon
@@ -125,6 +126,7 @@ RESERVED_EXTENSION_IDS = frozenset(
         "github",
         "workflow",
         "todo",
+        "followup",
     }
 )
 
@@ -160,6 +162,9 @@ def build_addons(ctx: AppContext) -> List[Addon]:
         # To-do: one list of what a person has to do by hand (shares the
         # Assistant's todos.json; auto-fed by Verify, routes and team runs).
         TodoAddon(ctx),
+        # Follow-ups: did what you made work? Checks it later, puts the
+        # verdict on the To-do list (docs/followups.md).
+        FollowupAddon(ctx),
         SettingsAddon(ctx),
         DoctorAddon(ctx),
         ConnectionsAddon(ctx),

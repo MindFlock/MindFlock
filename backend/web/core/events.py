@@ -281,6 +281,15 @@ EVENT_NAMES = (
     # reminder dialog and the "A todo comes due" push). data: {id, text, due,
     # detail}.
     "todo.due",
+    # Follow-ups (addons/followup; docs/followups.md). A check started — an
+    # agent asked (the origin session, or a new check-<slug> one) or a command
+    # running (``session`` is the check's session or ""; data: {id, title,
+    # via: "origin"|"new"|"command", session}). For UI refetch only.
+    "followup.checking",
+    # A follow-up turned needs_you: a verdict came back, its check stalled, or
+    # a "remind me" check came due (data: {id, title, verdict, detail}). The
+    # notify rule followup_needs_you pushes it; a To-do item opens with it.
+    "followup.needs_you",
     # The hub changed: an item was added, changed, removed, restored or
     # expired (core.hub is the one emitter; ``session`` is always "";
     # data: {"count": int}). For UI refetch only; never sent to a guest.
