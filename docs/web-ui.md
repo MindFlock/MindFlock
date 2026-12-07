@@ -9067,21 +9067,28 @@ every state of a small model of them (`verify/ledger.tsv`), and
 **Home** shows the flock in groups, attention first:
 
 - **Needs you.** Each card has a question, a route stop waiting on you, a halt,
-  an offline agent, a plan to approve, or work ready to ship. Its pill names
-  the action:
-  - **Answer** opens the ask sheet over Home, with the dialog's options, so a
-    permission is two taps.
-  - **Mark done**, **Carry on**, **Retry**, **Restart** and **Fix** open a
+  an offline agent, a plan to approve, or work ready to ship. Only the first
+  card's pill is filled; the rest are outlined. The pill names the action:
+  - A **permission** with a plain yes/no shows the command it would run and
+    **Yes** / **No…** on the card: Yes answers in one tap (`POST
+    /api/instances/<t>/answer`, the dialog's id read once per ask from `GET
+    …/dialog?quiet=1`); No… opens the ask sheet (a reason, "don't ask
+    again").
+  - **Answer** opens the ask sheet over Home for any other ask.
+  - **Mark done…**, **Carry on…**, **Retry…**, **Restart…** and **Fix…** open a
     short ⋯ with only that stop's choices (Done / Skip, Retry, Restart), then
-    **Open the session** and **All actions**.
+    **Open the session** and **All actions**. The "…" means a choice follows;
+    the words are the same at every width.
   - **Ship** opens the session.
 - **To-do.** The open items of the To-do list (`GET /api/todo`), needs-you and
-  high priority first, each with a ✓ that ticks it off (`PATCH
+  high priority first, each with a ✓ that ticks it off. The row shows the tick
+  and **Undo** for 5 s; only then is it saved (`PATCH
   /api/todo/items/<id>`). The section comes from `mobile-todo.js`. Drop that
   script line and Home has no To-do group.
 - **Working.**
-- **Quiet.** A quiet session that changed after you last had it on screen is
-  marked **New since you looked**. That is stored per phone in localStorage
+- **Quiet.** Folds after five sessions behind **Show N more**. A quiet session
+  that changed after you last had it on screen is marked **New since you
+  looked**. That is stored per phone in localStorage
   `mf_m_seen`.
 
 A card shows the name, the state word, the question or what the session is
@@ -9091,14 +9098,20 @@ the sheet's **Open the session** goes to the session. Long-press a card for its 
 What you type stays with the screen you typed it on: each session keeps its
 own draft, and Home its own.
 
-The box at the bottom of Home starts a new session. Text sent there opens the
-new-session sheet with that sentence. Home holds no terminal socket. The mic
-shows on Home only while voice is on.
+The box at the bottom of Home starts a new session, and its button says
+**Start**. The sentence goes straight to the plan step (*Start this
+session?*), the same `POST /api/session-plan` the new-session sheet uses.
+This is decided before voice: with voice on, typed text on Home still starts
+a session, and the voice strip names the session it listens for (*Voice →
+api-auth · Listening…*). Home holds no terminal socket. The mic shows on Home
+only while voice is on.
 
 On Home, an ask never pops up by itself: it is the card at the top. On a
 session's screen, only that session's ask pops up. The others are the badge on
-‹ and the notification. A status line such as *Couldn't reach MindFlock…*
-shows under Home's header.
+‹ and the notification. When polls stop answering, Home greys its cards,
+disables their pills and says *Couldn't reach MindFlock… Showing what was
+true 2m ago.*; an ask sheet opened then says it can't reach MindFlock rather
+than that the prompt is gone.
 
 **A session's screen** has:
 
@@ -9109,7 +9122,10 @@ shows under Home's header.
   hidden when there is nothing to ship, while the agent is still working, and
   for a clean tree. ⋯ completes the header.
 - the tabs: **Chat · Agent · Terminal · Diff**, the desktop pane's names.
-  - Chat is the reader below, as the session's own view.
+  - Chat is the reader below, as the session's own view. Read from the screen
+    (no transcript), your prompts sit apart in tinted blocks, the agent's words
+    are plain prose, and the CLI's banner is left out. A halted, broken or
+    your-step session starts Chat with the line its card shows.
   - Agent is the agent's terminal, and Terminal is the worktree's shell.
   - The soft keys show on Agent and Terminal only.
 
@@ -9130,8 +9146,9 @@ terminal-first switch, the layout switch, and the page notification button
 opens the numbered **Sessions** sheet that voice's "session 2" uses.
 
 `?s=<title>` opens that session's screen, and back goes to Home. The link
-is dropped from the address once used, so a reload starts on Home. On phones in
-landscape the tabs share the header row. On screens 760 px and wider, Home,
+is dropped from the address once used, so a reload starts on Home. Browser
+Forward after Back reopens the session. On phones in landscape the tabs share
+the header row and Home is a 600 px column. The Diff tab is monospace. On screens 760 px and wider, Home,
 the sheets and Chat sit in one centred column.
 
 **Classic layout.** `?layout=classic`, or ⋯ → *Classic layout*, gives the page
