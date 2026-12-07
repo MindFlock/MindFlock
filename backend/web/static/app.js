@@ -48188,6 +48188,16 @@ function followOldServerRun() {
 //#region src/whatsNew/releases.ts
 var RELEASES = [
 	{
+		version: "0.15.1",
+		date: "2026-12-07",
+		big: false,
+		headline: "Ask the agent what a to-do means.",
+		features: [{
+			title: "Chat with a to-do",
+			body: "Click the speech bubble on a to-do an agent added and ask what exactly it needs. The session that wrote it answers under the to-do, and can rewrite it if the answer changes what you have to do."
+		}]
+	},
+	{
 		version: "0.15.0",
 		date: "2026-12-07",
 		big: true,
