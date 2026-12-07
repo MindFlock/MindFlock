@@ -78,17 +78,17 @@ Stored in `$MINDFLOCK_FOLLOWUPS_FILE`, else `<config dir>/followups.json`
 ```jsonc
 {
   "id": "a1b2c3d4",                 // 8 hex
-  "title": "Decodo: halve request rate",          // what you made/changed (≤200)
+  "title": "Proxy: halve request rate",          // what you made/changed (≤200)
   "question": "Did errors stay flat while traffic halved?",  // (≤2000)
-  "success": "Decodo 4xx rate ≤ last week's, volume ~50%",   // optional (≤2000)
+  "success": "Proxy 4xx rate ≤ last week's, volume ~50%",   // optional (≤2000)
   "baseline": "Last week: 1.2M req/day, 0.8% 4xx",            // optional (≤4000)
-  "how": "Grafana dashboard X, panel Y; or `uv run scripts/decodo_stats.py`", // optional (≤8000)
+  "how": "Grafana dashboard X, panel Y; or `uv run scripts/api_stats.py`", // optional (≤8000)
   "mode": "agent",                  // agent | you | command
   "prefer_origin": true,            // agent mode: ask the origin session first
   "command": "",                    // command mode
   "cwd": "",                        // command mode (default repo_path)
-  "session": "sitecheck-bot",       // where it was made (optional)
-  "repo_path": "/home/…/sitecheck-bot7",  // where a new check agent runs
+  "session": "api-worker",       // where it was made (optional)
+  "repo_path": "/home/…/api-worker",  // where a new check agent runs
   "branch": "", "pr_url": "", "links": [],  // context (≤20 links)
   "tags": [], "priority": "normal", // high | normal | low
   "created_by": "you",              // you | agent | assistant
@@ -106,7 +106,7 @@ Stored in `$MINDFLOCK_FOLLOWUPS_FILE`, else `<config dir>/followups.json`
   "checking": null,                 // {since, via: origin|new|command, session}
   "checks": [                       // oldest first
     {"n": 1, "at": 1796600100.0, "by": "agent", "via": "new",
-     "session": "check-decodo-dec7", "verdict": "not_yet",
+     "session": "check-proxy-dec7", "verdict": "not_yet",
      "summary": "Only 6 h of data since the deploy.",
      "evidence": "…", "next_at": 1796686500.0}
   ],

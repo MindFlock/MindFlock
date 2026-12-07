@@ -29,7 +29,7 @@ def _tree():
         row("w1a", parent="w1", spawned=True),
         row("other"),
         # A fresh check session: no parent, read-only.
-        row("check-decodo"),
+        row("check-proxy"),
     ]
 
 
@@ -247,14 +247,14 @@ class TestAdd:
         box, api, store, ctx = _box()
         out = box.add_followup(
             {
-                "title": "Decodo: halve request rate",
+                "title": "Proxy: halve request rate",
                 "question": "Did errors stay flat while traffic halved?",
                 "when": "tomorrow 9am, in 1w",
                 "every": "1d",
                 "max_checks": 5,
                 "success": "4xx ≤ last week",
                 "baseline": "1.2M req/day, 0.8% 4xx",
-                "how": "uv run scripts/decodo_stats.py",
+                "how": "uv run scripts/api_stats.py",
                 "links": ["https://grafana/x", "  "],
                 "pr_url": "https://github.com/o/r/pull/1",
                 "priority": "high",
@@ -264,14 +264,14 @@ class TestAdd:
         )
         ((path, body),) = _sent(api, "POST", "/api/followups")
         assert body == {
-            "title": "Decodo: halve request rate",
+            "title": "Proxy: halve request rate",
             "question": "Did errors stay flat while traffic halved?",
             "when": "tomorrow 9am, in 1w",
             "every": "1d",
             "max_checks": 5,
             "success": "4xx ≤ last week",
             "baseline": "1.2M req/day, 0.8% 4xx",
-            "how": "uv run scripts/decodo_stats.py",
+            "how": "uv run scripts/api_stats.py",
             "links": ["https://grafana/x"],
             "pr_url": "https://github.com/o/r/pull/1",
             "priority": "high",
@@ -280,7 +280,7 @@ class TestAdd:
             "created_by": "agent",
         }
         assert out["id"] == store.items[0]["id"]
-        assert out["title"] == "Decodo: halve request rate"
+        assert out["title"] == "Proxy: halve request rate"
         assert out["status"] == "watching"
         assert out["next_check"].endswith("(in 1h)")
         assert out["session"] == "w1"
@@ -587,14 +587,14 @@ class TestUpdate:
 # --------------------------------------------------------------------------- #
 class TestReportCheck:
     def test_from_a_fresh_check_session_without_a_parent(self):
-        box, api, store, ctx = _box(me="check-decodo", scope="readonly")
+        box, api, store, ctx = _box(me="check-proxy", scope="readonly")
         store.seed(id="d1", session="other")
         out = box.report_check(
             {
                 "id": "d1",
                 "verdict": "worked",
                 "summary": " 4xx 0.7% vs 0.8%; volume 52%. ",
-                "evidence": "decodo_stats.py output…",
+                "evidence": "api_stats.py output…",
             },
             ctx,
         )
@@ -603,9 +603,9 @@ class TestReportCheck:
         assert body == {
             "verdict": "worked",
             "summary": "4xx 0.7% vs 0.8%; volume 52%.",
-            "evidence": "decodo_stats.py output…",
+            "evidence": "api_stats.py output…",
             "by": "agent",
-            "session": "check-decodo",
+            "session": "check-proxy",
         }
         assert out["status"] == "needs_you" and out["verdict"] == "worked"
         assert out["needs_you_reason"] == "it worked"

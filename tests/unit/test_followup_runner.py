@@ -75,7 +75,7 @@ def events():
 
 
 def new(fakes, **body):
-    body.setdefault("title", "Decodo: halve request rate")
+    body.setdefault("title", "Proxy: halve request rate")
     body.setdefault("question", "Did errors stay flat?")
     body.setdefault("repo_path", str(fakes.repo))
     body.setdefault("when", "in 1h")
@@ -96,23 +96,23 @@ def test_nothing_due_fires_nothing(fakes):
 
 
 def test_origin_session_gets_the_message(fakes, events):
-    row = new(fakes, session="sitecheck-bot")
-    fakes.origins["sitecheck-bot"] = "ok"
+    row = new(fakes, session="api-worker")
+    fakes.origins["api-worker"] = "ok"
     assert tick(NOW + 2 * H) == [row["id"]]
     [(title, text)] = fakes.delivered
-    assert title == "sitecheck-bot" and row["id"] in text
+    assert title == "api-worker" and row["id"] in text
     assert fakes.started == []
     got = S.get(row["id"])
     assert got["status"] == "checking"
     assert got["checking"]["via"] == "origin"
-    assert got["checking"]["session"] == "sitecheck-bot"
+    assert got["checking"]["session"] == "api-worker"
     assert (
         "followup.checking",
         {
             "id": row["id"],
             "title": row["title"],
             "via": "origin",
-            "session": "sitecheck-bot",
+            "session": "api-worker",
         },
     ) in events
     assert tick(NOW + 2 * H) == []  # claimed once
@@ -120,30 +120,30 @@ def test_origin_session_gets_the_message(fakes, events):
 
 @pytest.mark.parametrize("state", ["asleep", "offline", "gone"])
 def test_unavailable_origin_starts_a_new_session(fakes, state):
-    row = new(fakes, session="sitecheck-bot")
-    fakes.origins["sitecheck-bot"] = state
+    row = new(fakes, session="api-worker")
+    fakes.origins["api-worker"] = state
     tick(NOW + 2 * H)
     assert fakes.delivered == []
     [payload] = fakes.started
-    assert payload["title"] == "check-decodo-halve-request-rate"
+    assert payload["title"] == "check-proxy-halve-request-rate"
     assert payload["repo_path"] == str(fakes.repo)
     assert payload["program"] == "claude" and payload["in_place"] is True
     assert row["id"] in payload["prompt"]
     got = S.get(row["id"])
     assert got["checking"]["via"] == "new"
-    assert got["checking"]["session"] == "check-decodo-halve-request-rate"
+    assert got["checking"]["session"] == "check-proxy-halve-request-rate"
 
 
 def test_prefer_origin_false_skips_it(fakes):
-    new(fakes, session="sitecheck-bot", prefer_origin=False)
-    fakes.origins["sitecheck-bot"] = "ok"
+    new(fakes, session="api-worker", prefer_origin=False)
+    fakes.origins["api-worker"] = "ok"
     tick(NOW + 2 * H)
     assert fakes.delivered == [] and len(fakes.started) == 1
 
 
 def test_a_refused_message_falls_back_to_a_new_session(fakes):
-    new(fakes, session="sitecheck-bot")
-    fakes.origins["sitecheck-bot"] = "ok"
+    new(fakes, session="api-worker")
+    fakes.origins["api-worker"] = "ok"
     fakes.deliver_ok = (False, "unknown session")
     tick(NOW + 2 * H)
     assert len(fakes.delivered) == 1 and len(fakes.started) == 1
@@ -151,11 +151,11 @@ def test_a_refused_message_falls_back_to_a_new_session(fakes):
 
 def test_unique_title_and_worktree_fallback(fakes):
     row = new(fakes)
-    fakes.taken |= {"check-decodo-halve-request-rate"}
+    fakes.taken |= {"check-proxy-halve-request-rate"}
     fakes.start_answers = [(400, {"error": "in place refused"}), (202, {"title": "x"})]
     tick(NOW + 2 * H)
     first, second = fakes.started
-    assert first["title"] == "check-decodo-halve-request-rate-2"
+    assert first["title"] == "check-proxy-halve-request-rate-2"
     assert first["in_place"] is True and "in_place" not in second
     assert S.get(row["id"])["checking"]["session"] == "x"
 
@@ -200,7 +200,7 @@ def test_report_lands_while_checking(fakes):
     )
     assert got["status"] == "watching" and got["schedule"]["next_at"] == NOW + 9 * H
     assert got["checks"][0]["via"] == "new"
-    assert got["checks"][0]["session"] == "check-decodo-halve-request-rate"
+    assert got["checks"][0]["session"] == "check-proxy-halve-request-rate"
 
 
 # --------------------------------------------------------------------------- #
@@ -291,7 +291,7 @@ def test_tick_runs_command_checks_in_the_background(fakes):
 def test_check_prompt_carries_everything(fakes):
     row = new(
         fakes,
-        session="sitecheck-bot",
+        session="api-worker",
         success="4xx <= last week",
         baseline="1.2M req/day, 0.8% 4xx",
         how="Grafana dashboard X",
@@ -314,12 +314,12 @@ def test_check_prompt_carries_everything(fakes):
     text = R.check_prompt(S.get(row["id"]), 9000)
     for needle in (
         row["id"],
-        "Decodo: halve request rate",
+        "Proxy: halve request rate",
         "Did errors stay flat?",
         "4xx <= last week",
         "1.2M req/day, 0.8% 4xx",
         "Grafana dashboard X",
-        "sitecheck-bot",
+        "api-worker",
         "u/halve",
         "https://github.com/o/r/pull/9",
         "https://grafana/x",
@@ -359,7 +359,7 @@ def test_command_check_in_a_missing_folder_is_stalled_not_failed(fakes, events):
 
 
 def test_check_title():
-    assert R.check_title("Decodo: halve!", lambda t: False) == "check-decodo-halve"
+    assert R.check_title("Proxy: halve!", lambda t: False) == "check-proxy-halve"
     assert (
         R.check_title("Auto-changelog from PR labels", lambda t: False)
         == "check-auto-changelog-from-pr"

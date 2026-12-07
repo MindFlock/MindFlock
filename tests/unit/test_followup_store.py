@@ -398,7 +398,7 @@ def test_delete(files, events):
 # To-do bridge
 # --------------------------------------------------------------------------- #
 def test_needs_you_opens_one_todo_and_leaving_closes_it(files):
-    a = new(session="sitecheck-bot")
+    a = new(session="api-worker")
     claim(NOW + 2 * H)
     S.set_checking(a["id"], "new", "check-halve", NOW + 2 * H)
     report(a["id"], "didnt_work", NOW + 3 * H, summary="4xx doubled")
@@ -412,7 +412,7 @@ def test_needs_you_opens_one_todo_and_leaving_closes_it(files):
     report(a["id"], "worked", NOW + 4 * H, by="you")
     [item] = files.open_todos()
     assert item["text"].endswith("— it worked") and item["source"] == "you"
-    assert item["session"] == "sitecheck-bot"  # no check session: the origin
+    assert item["session"] == "api-worker"  # no check session: the origin
     S.snooze(a["id"], [NOW + 9 * H], NOW + 5 * H)
     assert files.open_todos() == []
     [done] = files.todos()

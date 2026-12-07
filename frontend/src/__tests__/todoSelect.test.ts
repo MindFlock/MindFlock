@@ -97,10 +97,10 @@ describe("one window for to-dos and follow-ups", () => {
     expect(fu.ui.toast).toBe(api.ui.toast);
   });
   it("filters follow-ups by every word, across title, question, session and the last check", () => {
-    const f = { title: "Decodo rate", question: "Did errors stay flat?", session: "api-auth", checks: [{ summary: "p95 down 30%" }] };
+    const f = { title: "Proxy rate", question: "Did errors stay flat?", session: "api-auth", checks: [{ summary: "p95 down 30%" }] };
     expect(fuView.matches(f, "")).toBe(true);
-    expect(fuView.matches(f, "decodo FLAT")).toBe(true);
+    expect(fuView.matches(f, "proxy FLAT")).toBe(true);
     expect(fuView.matches(f, "api-auth p95")).toBe(true);
-    expect(fuView.matches(f, "decodo billing")).toBe(false);
+    expect(fuView.matches(f, "proxy billing")).toBe(false);
   });
 });

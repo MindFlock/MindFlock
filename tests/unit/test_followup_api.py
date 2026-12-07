@@ -158,12 +158,12 @@ def test_you_and_command_modes_need_no_folder(client):
 
 
 def test_session_fills_repo_branch_pr(client, env, tmp_path):
-    env.sessions["sitecheck-bot"] = {
+    env.sessions["api-worker"] = {
         "repo_path": str(tmp_path),
         "branch": "u/fix",
         "pr_url": "https://github.com/o/r/pull/7",
     }
-    row = add(client, session="sitecheck-bot", repo_path="", branch="mine")
+    row = add(client, session="api-worker", repo_path="", branch="mine")
     assert row["repo_path"] == str(tmp_path)
     assert row["branch"] == "mine"  # given wins
     assert row["pr_url"] == "https://github.com/o/r/pull/7"

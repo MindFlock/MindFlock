@@ -42,7 +42,7 @@ export function renderAdd(api, host) {
     type: "text",
     maxLength: 200,
     value: typeof ctx.title === "string" ? ctx.title : "",
-    placeholder: "e.g. Halved the Decodo request rate",
+    placeholder: "e.g. Halved the Proxy request rate",
     "aria-label": "What did you make or change?",
     onKeydown: (e) => {
       if (e.key === "Enter" && !e.isComposing && !(e.ctrlKey || e.metaKey)) {
