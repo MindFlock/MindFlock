@@ -53,9 +53,16 @@ const CLOSED_LIMIT = 200;
 
 const OUTCOME_WORDS = { worked: "Closed: it worked", didnt_work: "Closed: it didn't work", dropped: "Dropped" };
 
-export function renderList(api, host) {
+export function renderList(api, host, opts) {
   const root = host.el;
-  root.classList.add("mfx-fu-root");
+  /** Embedded in the To-do window (todo/view.js): no tabs or head of its
+   * own; the needs-you cards, the checking/watching rows and the closed rows
+   * go into three slots the host window places, its error and undo strips
+   * into a fourth, and every draw reports the counts through onState. */
+  const embed = opts && opts.embed ? opts.embed : null;
+  if (!embed) root.classList.add("mfx-fu-root");
+  let filterQ = "";
+  let closedWanted = false;
 
   // --- state -----------------------------------------------------------------
   let items = [];
@@ -120,8 +127,11 @@ export function renderList(api, host) {
     el("button", { class: "mfx-fu-icon-btn", type: "button", "aria-label": "Dismiss", onClick: () => hideError() }, icon("close"))
   );
 
-  const list = el("div", { class: "mfx-fu-list" });
-  const scroll = el("div", { class: "mfx-fu-scroll" }, list);
+  const list = embed ? embed.restEl : el("div", { class: "mfx-fu-list" });
+  const scroll = embed ? embed.scrollEl : el("div", { class: "mfx-fu-scroll" }, list);
+  const zones = embed ? [embed.needsEl, embed.restEl, embed.closedEl] : [list];
+  const inZones = (n) => !!n && zones.some((z) => z.contains(n));
+  const allIn = (sel) => zones.flatMap((z) => [...z.querySelectorAll(sel)]);
 
   const undoText = el("span", { class: "mfx-fu-undo-text" });
   const undoStrip = el(
@@ -132,7 +142,8 @@ export function renderList(api, host) {
     el("button", { class: "mfx-fu-icon-btn", type: "button", "aria-label": "Dismiss", onClick: () => commitUndo() }, icon("close"))
   );
 
-  root.replaceChildren(el("div", { class: "mfx-fu-wrap" }, head, stateLine, errLine, scroll, undoStrip));
+  if (embed) embed.stripEl.replaceChildren(errLine, undoStrip);
+  else root.replaceChildren(el("div", { class: "mfx-fu-wrap" }, head, stateLine, errLine, scroll, undoStrip));
 
   // --- helpers ---------------------------------------------------------------
   function openAdd() {
@@ -189,7 +200,7 @@ export function renderList(api, host) {
   function setTitle() {
     const c = headerCounts(items, counts);
     const next = paneTitle(c.needs_you);
-    if (next !== title) {
+    if (next !== title && !embed) {
       title = next;
       try {
         host.setTitle(next);
@@ -283,7 +294,7 @@ export function renderList(api, host) {
     loadTimer = later(() => {
       loadTimer = null;
       void load();
-      if (closed !== null || tab === "closed") void loadClosed();
+      if (closed !== null || tab === "closed" || closedWanted) void loadClosed();
     }, ms);
   }
 
@@ -323,13 +334,13 @@ export function renderList(api, host) {
       api.log.error("closed", err);
       if (closed === null) closedFailed = errText(err);
       else showError("Could not load closed follow-ups: " + errText(err));
-      if (tab === "closed") draw();
+      if (tab === "closed" || closedWanted) draw();
       return;
     }
     if (disposed || req !== closedReq) return;
     closed = closedList(Array.isArray(r && r.followups) ? r.followups : []);
     closedFailed = "";
-    if (tab === "closed") draw();
+    if (tab === "closed" || closedWanted) draw();
   }
 
   function showTab(next) {
@@ -341,7 +352,7 @@ export function renderList(api, host) {
     tabOpen.classList.toggle("is-on", tab === "open");
     tabClosed.classList.toggle("is-on", tab === "closed");
     if (tab === "closed") void loadClosed();
-    if (changed) {
+    if (changed && !embed) {
       scroll.scrollTop = 0;
       draw(true);
     }
@@ -350,7 +361,7 @@ export function renderList(api, host) {
   // --- drawing ---------------------------------------------------------------
   function typingInList() {
     const a = document.activeElement;
-    return !!a && list.contains(a) && isTextEntry(a);
+    return !!a && inZones(a) && isTextEntry(a);
   }
 
   /** Rebuild the body, keeping scroll, focus and anything typed in an open
@@ -364,9 +375,9 @@ export function renderList(api, host) {
     pendingDraw = false;
     const y = scroll.scrollTop;
     const a = document.activeElement;
-    const focusKey = a && list.contains(a) ? a.getAttribute("data-key") : null;
+    const focusKey = a && inZones(a) ? a.getAttribute("data-key") : null;
     const typed = new Map();
-    for (const n of list.querySelectorAll("input[data-key], textarea[data-key], select[data-key]")) {
+    for (const n of allIn("input[data-key], textarea[data-key], select[data-key]")) {
       typed.set(n.getAttribute("data-key"), n.type === "checkbox" ? n.checked : n.value);
     }
     for (const p of pickers) p.dispose();
@@ -377,10 +388,11 @@ export function renderList(api, host) {
     const c = headerCounts(visible(items), pendingCountsAdjust());
     stateLine.textContent = loaded ? headerLine(c, now) : "";
     stateLine.hidden = tab !== "open" || !loaded || !(c.needs_you + c.checking + c.watching);
-    list.replaceChildren(...(tab === "open" ? drawOpen(now) : drawClosed(now)));
+    if (embed) drawEmbedded(now, c);
+    else list.replaceChildren(...(tab === "open" ? drawOpen(now) : drawClosed(now)));
     scroll.scrollTop = y;
 
-    for (const n of list.querySelectorAll("input[data-key], textarea[data-key], select[data-key]")) {
+    for (const n of allIn("input[data-key], textarea[data-key], select[data-key]")) {
       const k = n.getAttribute("data-key");
       if (!typed.has(k)) continue;
       const v = typed.get(k);
@@ -391,14 +403,14 @@ export function renderList(api, host) {
       }
     }
     if (focusKey) {
-      const t = [...list.querySelectorAll("[data-key]")].find((n) => n.getAttribute("data-key") === focusKey);
+      const t = allIn("[data-key]").find((n) => n.getAttribute("data-key") === focusKey);
       if (t) t.focus({ preventScroll: true });
     }
   }
 
   /** Records waiting out an undo are not shown, and not counted. */
   function visible(list_) {
-    return list_.filter((f) => !pending.has(f.id));
+    return list_.filter((f) => !pending.has(f.id) && matches(f, filterQ));
   }
   function pendingCountsAdjust() {
     // The server's counts include held records; recount locally while any
@@ -447,6 +459,41 @@ export function renderList(api, host) {
     return out;
   }
 
+  /** The embedded layout: cards into needsEl, the other open rows into
+   * restEl (their own small headings), closed rows into closedEl once the
+   * host asked for them; the host draws every heading around the slots. */
+  function drawEmbedded(now, c) {
+    const s = loaded ? buildSections(visible(items)) : { needsYou: [], checking: [], watching: [] };
+    embed.needsEl.replaceChildren(...s.needsYou.map((f) => needsCard(f, now)));
+    const rest = [];
+    if (!loaded) {
+      rest.push(loadFailed ? failed("Could not load follow-ups", loadFailed, load) : el("p", { class: "mfx-fu-loading", text: "Loading…" }));
+    } else {
+      if (s.checking.length) rest.push(section("is-checking", "Checking now", s.checking.length, el("div", { class: "mfx-fu-rows" }, s.checking.map((f) => checkingRow(f, now)))));
+      if (s.watching.length) rest.push(section("is-watching", "Watching", s.watching.length, el("div", { class: "mfx-fu-rows" }, s.watching.map((f) => watchingRow(f, now)))));
+    }
+    embed.restEl.replaceChildren(...rest);
+    const closedRows = closed === null ? null : closed.filter((f) => !pending.has(f.id) && matches(f, filterQ));
+    if (closedWanted) {
+      if (closedRows === null) {
+        embed.closedEl.replaceChildren(closedFailed ? failed("Could not load closed follow-ups", closedFailed, loadClosed) : el("p", { class: "mfx-fu-loading", text: "Loading…" }));
+      } else embed.closedEl.replaceChildren(el("div", { class: "mfx-fu-rows" }, closedRows.map((f) => closedRow(f, now))));
+    } else embed.closedEl.replaceChildren();
+    try {
+      embed.onState({
+        loaded,
+        failed: !loaded && !!loadFailed,
+        needs: s.needsYou.length,
+        checking: s.checking.length,
+        watching: s.watching.length,
+        line: loaded ? headerLine(c, now) : "",
+        closed: closedRows === null ? null : closedRows.length,
+      });
+    } catch (err) {
+      api.log.error("onState", err);
+    }
+  }
+
   function drawClosed(now) {
     if (closed === null) return [closedFailed ? failed("Could not load closed follow-ups", closedFailed, loadClosed) : el("p", { class: "mfx-fu-loading", text: "Loading…" })];
     const rows = closed.filter((f) => !pending.has(f.id));
@@ -474,7 +521,7 @@ export function renderList(api, host) {
     else panels.set(id, kind);
     draw(true);
     later(() => {
-      const box = list.querySelector('[data-panel="' + CSS.escape(id) + '"] input, [data-panel="' + CSS.escape(id) + '"] textarea');
+      const box = allIn('[data-panel="' + CSS.escape(id) + '"] input, [data-panel="' + CSS.escape(id) + '"] textarea')[0];
       if (box) box.focus();
     }, 0);
   }
@@ -555,7 +602,7 @@ export function renderList(api, host) {
     const noRun = !!(last && last.verdict === "stalled");
     const card = el(
       "article",
-      { class: "mfx-fu-card is-" + v.tone + (expanded.has(f.id) ? " is-open" : ""), "data-key": "card:" + f.id },
+      { class: "mfx-fu-card is-" + v.tone + (expanded.has(f.id) ? " is-open" : ""), "data-key": "card:" + f.id, "data-sel": "fu:" + f.id },
       el("div", { class: "mfx-fu-card-top" }, verdictBadge(last ? last.verdict : "due"), titleBtn(f), el("span", { class: "mfx-fu-time", title: absTime(at, now), text: ago(at, now) })),
       el("p", { class: "mfx-fu-question" }, el("span", { class: "mfx-fu-q-mark", text: "Q" }), el("span", { text: f.question || "" })),
       last && last.summary ? el("p", { class: "mfx-fu-summary", text: last.summary }) : el("p", { class: "mfx-fu-summary is-muted", text: capital(needsReason(f)) }),
@@ -585,7 +632,7 @@ export function renderList(api, host) {
     const c = checkingInfo(f, now);
     const row = el(
       "div",
-      { class: "mfx-fu-row is-checking" + (expanded.has(f.id) ? " is-open" : ""), role: "listitem", "data-key": "row:" + f.id },
+      { class: "mfx-fu-row is-checking" + (expanded.has(f.id) ? " is-open" : ""), role: "listitem", "data-key": "row:" + f.id, "data-sel": "fu:" + f.id },
       el(
         "div",
         { class: "mfx-fu-line" },
@@ -606,7 +653,7 @@ export function renderList(api, host) {
     const panel = panels.get(f.id);
     const row = el(
       "div",
-      { class: "mfx-fu-row is-watching" + (expanded.has(f.id) ? " is-open" : ""), role: "listitem", "data-key": "row:" + f.id },
+      { class: "mfx-fu-row is-watching" + (expanded.has(f.id) ? " is-open" : ""), role: "listitem", "data-key": "row:" + f.id, "data-sel": "fu:" + f.id },
       el(
         "div",
         { class: "mfx-fu-line" },
@@ -642,7 +689,7 @@ export function renderList(api, host) {
     const panel = panels.get(f.id);
     const row = el(
       "div",
-      { class: "mfx-fu-row is-closed" + (expanded.has(f.id) ? " is-open" : ""), role: "listitem", "data-key": "row:" + f.id },
+      { class: "mfx-fu-row is-closed" + (expanded.has(f.id) ? " is-open" : ""), role: "listitem", "data-key": "row:" + f.id, "data-sel": "fu:" + f.id },
       el("div", { class: "mfx-fu-line" }, outcomeBadge(f.outcome), titleBtn(f), el("span", { class: "mfx-fu-time", title: absTime(f.closed_at, now), text: ago(f.closed_at || f.updated_at, now) })),
       f.outcome_note ? el("p", { class: "mfx-fu-note", text: f.outcome_note }) : null,
       el("div", { class: "mfx-fu-sub" }, el("span", { class: "mfx-fu-muted", text: checkCount(f) }), el("span", { class: "mfx-fu-spacer" }), btn("is-quiet" + (panel === "reopen" ? " is-on" : ""), "reopen", "Reopen", () => togglePanel(f.id, "reopen"))),
@@ -852,7 +899,7 @@ export function renderList(api, host) {
       if (pendingDraw && !typingInList()) draw();
     }, 0);
   }
-  list.addEventListener("focusout", onFocusOut);
+  for (const z of zones) z.addEventListener("focusout", onFocusOut);
 
   showTab(tab);
   setTitle();
@@ -863,7 +910,7 @@ export function renderList(api, host) {
   const tick = setInterval(() => {
     if (document.hidden) return;
     void load();
-    if (tab === "closed") void loadClosed();
+    if (tab === "closed" || closedWanted) void loadClosed();
   }, REFRESH_MS);
   if (api.events && typeof api.events.subscribe === "function") {
     for (const name of ["addon.followup.changed", "addon.followup.checking", "addon.followup.needs_you"]) {
@@ -876,6 +923,23 @@ export function renderList(api, host) {
   }
 
   return {
+    /** Embedded: the host window's filter text. */
+    setFilter(q) {
+      const next = String(q || "");
+      if (next === filterQ) return;
+      filterQ = next;
+      draw();
+    },
+    /** Embedded: the host shows (or hides) the closed rows. */
+    showClosed(on) {
+      closedWanted = !!on;
+      if (closedWanted) void loadClosed();
+      draw(true);
+    },
+    /** Refetch now (after a change made outside this view). */
+    reload() {
+      scheduleLoad(0);
+    },
     dispose() {
       disposed = true;
       // A decision still inside its undo window is the person's choice: send it.
@@ -895,13 +959,28 @@ export function renderList(api, host) {
           /* ignore */
         }
       }
-      list.removeEventListener("focusout", onFocusOut);
+      for (const z of zones) z.removeEventListener("focusout", onFocusOut);
+      if (embed) {
+        for (const z of zones) z.replaceChildren();
+        embed.stripEl.replaceChildren();
+        return;
+      }
       root.classList.remove("mfx-fu-root");
       root.replaceChildren();
     },
   };
 }
 
+
+/** The filter: every word of `q` appears in the title, question, session,
+ * branch or the latest check's summary (case-insensitive). */
+export function matches(f, q) {
+  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const last = Array.isArray(f.checks) && f.checks.length ? f.checks[f.checks.length - 1] : null;
+  const hay = [f.title, f.question, f.session, f.branch, last && last.summary].filter(Boolean).join(" ").toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
 
 /** The needs-you reason when it says more than the verdict badge does. */
 const PLAIN_VERDICT_WORDS = ["it worked", "it didn't work", "couldn't tell", "too early to tell", "the check never reported", "time to check"];

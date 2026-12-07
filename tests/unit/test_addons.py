@@ -43,8 +43,9 @@ def test_manifest_lists_migrated_addons():
     # Each UI addon contributes a frontend descriptor with a known slot. The
     # "connections" addon is API-only (its list renders inline in the Settings →
     # Connections screen), so it has no frontend descriptor; nor has "fleet"
-    # (Settings → Your devices reads /api/fleet directly).
-    api_only = {"connections", "fleet", "onboarding"}
+    # (Settings → Your devices reads /api/fleet directly); nor has "followup"
+    # (the To-do window holds the follow-ups).
+    api_only = {"connections", "fleet", "onboarding", "followup"}
     for a in data["addons"]:
         if a["id"] in api_only:
             assert a["frontend"] == [], a["id"]

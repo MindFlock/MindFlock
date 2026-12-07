@@ -7,7 +7,7 @@
  * makes an agent's verdict better but is never required.
  *
  * `host.ctx` may carry {session, fromSession, title, question}: the
- * `followup.for-session` command passes the focused session, shown as a
+ * `todo.followup-session` command passes the focused session, shown as a
  * "from <session>" chip (the server fills repo, branch and PR from it).
  * Without one, "Made in" offers the sessions (the one in view preselected)
  * or a folder: an agent check needs to know where to look.

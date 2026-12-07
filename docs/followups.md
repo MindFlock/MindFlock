@@ -176,7 +176,7 @@ Every change emits `addon.followup.changed` (`{reason, id, status}`).
   session or the origin; text `Follow-up: <title> — <verdict in words>`;
   details = question + summary) is open; leaving needs_you closes it
   (`auto_closed`). Checking it off in the To-do list does NOT close the
-  follow-up — the follow-up pane is where you decide.
+  follow-up — its card in the To-do window is where you decide.
 
 ## MCP tools
 
@@ -188,15 +188,39 @@ now, how to measure, and when.
 
 ## UI
 
-The **Follow-ups** extension (`backend/web/static/extensions/followup/`): a
-sidebar bar with a badge (needs-you count), a pane with **Open** (Needs you /
-Checking / Watching) and **Closed** tabs, and an Add dialog with live when-text
-preview and quick chips. `followup.add` opens Add; `followup.for-session`
-opens it prefilled from the focused session. When "An agent investigates" is
-picked and no session came with the dialog, it asks where the agent should
-look: a session (the one in view preselected; `check-*` sessions are left
-out) or a folder. A card whose last check stalled leads with **Check again**
-instead of It worked / Didn't work.
+The follow-ups live in the **To-do window** (one window and one sidebar bar
+for both; docs/web-ui.md "To-do"). The `followup` addon serves the API and runs
+the checks but has no window, bar or module of its own; the To-do extension
+mounts the views in `backend/web/static/extensions/followup/` (`view.js` in
+its embedded mode, `add.js` as its `followup-add` dialog, `style.css` through
+an `@import` in the To-do stylesheet). In the window:
+
+- **Needs you** holds the follow-up cards first (verdict, question, latest
+  summary, evidence, It worked / Didn't work / Check again / Drop), then the
+  to-dos that need you. The follow-up's own `followup:<id>` To-do item is not
+  listed beside its card (it still counts in the bar's badge).
+- **Follow-ups**, under the to-dos: the state in words (*1 needs you · 3
+  watching, next check in 29 min*), **Follow up…**, then *Checking now* and
+  *Watching*. With none open it says what a follow-up is for.
+- **History** lists **Closed follow-ups** after the finished to-dos, each with
+  Reopen.
+- The window's filter filters the follow-ups too (every word, across title,
+  question, session, branch and the last check's summary).
+- **Follow up…** (beside **Details…** under the add box, and in the section's
+  head) opens Add, with a live when-text preview and quick chips. The command
+  palette keeps the names: *Follow-ups: Open* (`todo.followups`, the window
+  scrolled to the section), *Follow-ups: Add one* (`todo.followup-add`),
+  *Follow-ups: Follow up on this session* (`todo.followup-session`, Add
+  prefilled from the focused session).
+
+When "An agent investigates" is picked and no session came with the dialog,
+Add asks where the agent should look: a session (the one in view preselected;
+`check-*` sessions are left out) or a folder. A card whose last check stalled
+leads with **Check again** instead of It worked / Didn't work.
+
+Several follow-ups (and to-dos) can be selected and deleted at once:
+Shift+click / Ctrl+click, see docs/web-ui.md "To-do". Deleting a follow-up
+removes it (`DELETE /api/followups/{id}`), unlike Drop, which closes it.
 
 ## Limits
 

@@ -256,7 +256,18 @@ export function endShortcutAllowed(): boolean {
   // "remove this" key — it must never end the agent.
   if ((active as HTMLElement | null)?.closest?.(".cm-root")) return false;
   if (threadTabFocused()) return false;
+  // Not from inside an extension's window (the To-do window, Database, …):
+  // its rows are focusable, Delete there removes the row (or the selected
+  // rows), and the keymap's capture listener would otherwise take the key
+  // first and close whatever session the store still calls focused.
+  if (extSurfaceFocused(active)) return false;
   return true;
+}
+
+/** The keyboard is inside an extension surface (`.ext-surface`, the host's
+ * container for a pane or dialog body an extension draws). */
+export function extSurfaceFocused(el: Element | null = typeof document !== "undefined" ? document.activeElement : null): boolean {
+  return !!(el as HTMLElement | null)?.closest?.(".ext-surface");
 }
 
 /** The keyboard is on a box of the Sky that is not the session itself

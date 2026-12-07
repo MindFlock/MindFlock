@@ -16,7 +16,6 @@ from fastapi.testclient import TestClient
 from backend.web import server
 from backend.web.addons import RESERVED_EXTENSION_IDS
 from backend.web.addons import assistant as A
-from backend.web.addons.base import validate_extension_spec
 from backend.web.addons.followup import FollowupAddon, runner
 from backend.web.addons.followup import store as S
 from backend.web.core import events as E
@@ -79,23 +78,16 @@ def add(client, **body):
 # --------------------------------------------------------------------------- #
 # Manifest + registration
 # --------------------------------------------------------------------------- #
-def test_manifest_is_valid_and_registered():
-    spec = FollowupAddon().extension()
-    assert validate_extension_spec("followup", spec) == []
-    assert spec.module == "/extensions/followup/index.js"
-    assert spec.badge == "/api/followups/badge" and spec.stylesheet is True
-    assert [c.id for c in spec.commands] == [
-        "followup.open",
-        "followup.add",
-        "followup.for-session",
-    ]
-    assert {(s.id, s.kind) for s in spec.surfaces} == {
-        ("list", "pane"),
-        ("add", "dialog"),
-    }
+def test_no_window_of_its_own_but_registered():
+    """The To-do window holds the follow-ups: this addon adds no bar, pane or
+    module of its own, only the API (and the To-do manifest declares the
+    follow-up commands and the Add dialog: test_todo_api)."""
+    assert FollowupAddon().extension() is None
     assert "followup" in RESERVED_EXTENSION_IDS
-    ids = [a["id"] for a in TestClient(server.app).get("/api/addons").json()["addons"]]
-    assert "followup" in ids
+    addons = {
+        a["id"]: a for a in TestClient(server.app).get("/api/addons").json()["addons"]
+    }
+    assert "followup" in addons and addons["followup"]["extension"] is None
 
 
 def test_routes_are_on_the_real_app(env):

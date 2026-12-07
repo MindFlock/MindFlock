@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Follow-ups, in the To-do window.** Say what you made and what you want to
+  find out, and when: MindFlock checks then (an agent investigates, a command
+  runs, or it reminds you), records a verdict, and puts what needs your call in
+  **Needs you**. They share the To-do window and its bar: follow-up cards lead
+  Needs you, the ones being watched sit under the to-dos, closed ones under
+  History, and **Follow up…** adds one. docs/followups.md.
+- **Select several rows in the To-do window and delete them at once.**
+  Shift+click selects a range, Ctrl/Cmd+click one more, Ctrl+A all shown; the
+  bar at the bottom deletes them (or marks the to-dos done), with Undo for 6 s.
+
 ## [0.14.44] - 2026-12-06
 
 ### Added

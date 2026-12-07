@@ -4695,8 +4695,9 @@ auto item off by hand does not confirm the verify or move the flight.
 
 ### Follow-ups
 
-**Follow-ups** (addon id `followup`, prefix `/api/followups`; an Addon API v3
-extension, bar "Follow-ups", badge `/api/followups/badge`) record something
+**Follow-ups** (addon id `followup`, prefix `/api/followups`; API only: the
+To-do window shows them, and the To-do extension declares their commands and
+Add dialog; `/api/followups/badge` stays for clients that count them) record something
 you made plus the question to answer about it later, and check on it at the
 time you choose: an agent investigates (the origin session by message, else a
 new read-only `check-<slug>` session), a command runs, or you are reminded.

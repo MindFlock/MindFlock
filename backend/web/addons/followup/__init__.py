@@ -11,8 +11,9 @@ and puts what needs your call on the To-do list and the phone.
 This package is the backend half (the contract is docs/followups.md):
 ``when.py`` parses the when text, ``store.py`` is the one file and the state
 machine, ``runner.py`` the scheduler and the check runners, and this module
-the manifest and the ``/api/followups`` routes. The frontend is the static
-extension under ``backend/web/static/extensions/followup/``; the MCP tools
+the ``/api/followups`` routes. There is no window of its own: the views and
+the Add dialog under ``backend/web/static/extensions/followup/`` run inside
+the To-do window (the To-do extension declares and mounts them); the MCP tools
 (``add_followup`` … ``report_check``) speak these same routes.
 
 Errors are ``{"error": "…"}`` with 400 (bad input), 404 (no such follow-up),
@@ -29,14 +30,7 @@ from typing import Optional
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from ..base import (
-    Addon,
-    AppContext,
-    ExtensionButton,
-    ExtensionCommand,
-    ExtensionSpec,
-    ExtensionSurface,
-)
+from ..base import Addon, AppContext
 from . import runner, store, when as _when
 
 
@@ -120,42 +114,12 @@ class FollowupAddon(Addon):
         self._router = self._build_router()
 
     # --- manifest --------------------------------------------------------- #
-    def extension(self) -> ExtensionSpec:
-        return ExtensionSpec(
-            module="/extensions/followup/index.js",
-            bar_label="Follow-ups",
-            buttons=[
-                ExtensionButton(
-                    command="followup.open",
-                    label="Open",
-                    title="Open the follow-ups",
-                ),
-                ExtensionButton(
-                    command="followup.add", label="Add", title="Add a follow-up"
-                ),
-            ],
-            commands=[
-                ExtensionCommand(
-                    id="followup.open", title="Follow-ups: Open", surface="list"
-                ),
-                ExtensionCommand(
-                    id="followup.add", title="Follow-ups: Add one", surface="add"
-                ),
-                # Code-backed: the module opens Add prefilled from the focused
-                # session.
-                ExtensionCommand(
-                    id="followup.for-session",
-                    title="Follow-ups: Follow up on this session",
-                ),
-            ],
-            surfaces=[
-                ExtensionSurface(id="list", kind="pane", title="Follow-ups"),
-                ExtensionSurface(id="add", kind="dialog", title="Add a follow-up"),
-            ],
-            stylesheet=True,
-            api_version=1,
-            badge="/api/followups/badge",
-        )
+    def extension(self) -> None:
+        """No window or sidebar bar of its own: the To-do window holds the
+        follow-ups (addons/todo declares their commands and the Add dialog,
+        and static/extensions/todo mounts static/extensions/followup's
+        views). This addon serves the API and runs the checks."""
+        return None
 
     # --- lifecycle -------------------------------------------------------- #
     async def on_startup(self, ctx: AppContext) -> None:

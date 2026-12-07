@@ -4493,6 +4493,23 @@ from, one click from going back to it. It is the built-in **To-do extension**
   the quick-add dialog. Both are also in the command palette (*To-do: Open the
   list*, *To-do: Add an item*), and the voice assistant's *open To-do* opens the
   window.
+- **Follow-ups are in the same window** (there is no Follow-ups bar or window
+  of their own): their needs-you cards lead **Needs you**, the ones being
+  checked or watched sit in a **Follow-ups** section under the to-dos, closed
+  ones under **History**, and **Follow up…** (beside **Details…**) adds one.
+  What they are and how they are checked: [followups.md](followups.md).
+- **Select several, delete them at once.** In either tab, **Ctrl+click** (Cmd
+  on a Mac) adds or removes a row, **Shift+click** selects every row from the
+  last one clicked to this one (to-dos, follow-ups and history entries alike),
+  **Ctrl+Shift+click** adds that range, and **Ctrl+A** selects every row shown.
+  A bar at the bottom says how many are selected, with **Delete** (or
+  **Forget** for history entries only, `Del` / `Backspace` too) and **Mark
+  done** when open to-dos are among them; `Esc` or ✕ clears it. A plain click
+  still opens a row (and clears a selection). Delete hides the rows at once and
+  says *Deleted 3 items* with **Undo** for 6 s; only then is it sent (also when
+  the window closes first): to-dos go to History (Restore brings one back),
+  history entries and follow-ups are removed for good. Rows a filter hides are
+  never part of a selection.
 - **The due reminder** stays: a timed entry still pops up its reminder when its
   time comes, and its **Open the To-do list** button opens the window.
 - **Show or hide** the bar in **Customize → Sidebar** like any bar; **turn the
