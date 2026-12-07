@@ -13234,6 +13234,7 @@
   // Questions.
   function askKindWord(e, d) {
     if (e.kind !== "dialog" || askIsSelect(d)) return "Question";
+    if (!d) return "Permission";   // not read yet (or no server): the word Home's card uses
     if (d && /\bplan\b/i.test(String(d.heading || ""))) return "Plan approval";
     var opts = (d && d.options) || [];
     if ((d && d.command) || opts.some(function (o) { return o.kind === "yes" || o.kind === "no" || o.kind === "always"; }))
