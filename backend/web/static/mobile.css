@@ -2540,3 +2540,84 @@ min-height: var(--ctl-h-lg); }
 #app.flock .rd-working { margin: 4px 0 8px; font: 14px/1.4 var(--fl-sans); color: var(--tone-working); animation: fl-pulse 1.6s ease-in-out infinite; }
 /* A card's name is who the card is: it wraps, it is never cut. */
 .fl-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* --- review round 3 (UI and UX) ------------------------------------------ */
+/* A diff is code: it keeps its columns. */
+#app.flock #diff-body { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+#app.flock #diff-body .file, #app.flock #diff-body .note { font-family: inherit; }
+
+/* One signal per state: the edge and the word. No tint, no frame, no dot. */
+#app.flock .fl-needs { background: var(--panel); border-color: var(--border); }
+#app.flock .fl-main > .dot { display: none; }
+/* One filled pill on Home: the first thing to do. The rest are outlined. */
+#app.flock .fl-card .fl-go {
+  background: transparent;
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+#app.flock .fl-card.fl-first .fl-go:not(.fl-no) { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+/* Working and Quiet are rows to glance at: a short line of what each is on (cut in words, mobile.js flockCard). */
+#app.flock .fl-g-working .fl-main, #app.flock .fl-g-quiet .fl-main { padding-top: 10px; padding-bottom: 10px; }
+#app.flock .fl-g-working .fl-card, #app.flock .fl-g-quiet .fl-card { margin-bottom: 6px; }
+.fl-more {
+  display: block; width: 100%; min-height: 44px; margin: 2px 0 0;
+  border: 1px dashed var(--border); border-radius: var(--fl-r);
+  background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600;
+}
+
+/* A permission answers itself: its command, then Yes / No… */
+.fl-card.fl-has-yn { flex-wrap: wrap; padding-right: 0; }
+.fl-card.fl-has-yn .fl-main { flex-basis: 100%; padding-right: 14px; padding-bottom: 8px; }
+.fl-cmd {
+  display: block;
+  margin: 3px 0 2px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 7%, var(--panel));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.fl-yn { display: flex; gap: 10px; width: 100%; padding: 0 14px 14px 18px; }
+.fl-yn .fl-go { flex: 1 1 0; }
+.fl-yn .fl-yes:disabled { opacity: 0.6; }
+
+/* Offline: the cards are what was true when the server last answered. */
+#app.flock.fl-offline .fl-card { opacity: 0.5; filter: saturate(0.25); }
+#app.flock.fl-offline .fl-go { pointer-events: none; }
+#app.flock.fl-offline #home-note { color: var(--tone-attention); }
+
+/* The box is the way to start; + is a quiet second door. */
+#app.flock #home-new { background: transparent; border-color: var(--border); color: var(--accent); }
+
+/* Chat: who said what. Yours sits apart, tinted; the agent's is prose. */
+#app.flock .rd-prose.rd-you {
+  margin-left: 12%;
+  padding: 9px 13px;
+  border-radius: 16px 16px 4px 16px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  color: var(--text);
+}
+#app.flock #reader-body { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+
+/* A to-do ticked off waits a moment with Undo before it is saved. */
+.fl-todo.fl-todo-ticked .fl-todo-text { text-decoration: line-through; opacity: 0.55; }
+.fl-todo.fl-todo-ticked .fl-todo-check::after { background: var(--tone-working); border-color: var(--tone-working); }
+.fl-todo.fl-todo-ticked .fl-todo-check::before {
+  content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; z-index: 1;
+  color: #0f1117; font-weight: 700; font-size: 15px;
+}
+.fl-todo-undo {
+  flex: 0 0 auto; align-self: center; min-height: 44px; padding: 0 14px;
+  border: 0; border-radius: 22px; background: transparent; color: var(--accent); font: inherit; font-weight: 650;
+}
+
+/* Landscape phone: Home is a column, not a 844 px stretch. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #home-bar, #home-note, #home-list > * { width: 100%; max-width: 600px; margin-left: auto; margin-right: auto; }
+}
+
+/* The new-session sheet's buttons are pills like every other primary. */
+#app.flock #new-go, #app.flock #new-cancel, #app.flock #new-start, #app.flock #new-back { border-radius: 22px; min-height: 44px; padding: 0 18px; }

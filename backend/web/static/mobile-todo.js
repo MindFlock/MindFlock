@@ -13,7 +13,8 @@ var MindFlockHomeTodo = (function () {
   "use strict";
   var REFRESH_MS = 15000;      // the list is people's work: it moves slowly
   var MAX_SHOWN = 6;
-  var state = { items: [], at: 0, busy: false, host: null, hooks: null, err: "", more: false };
+  var UNDO_MS = 5000;          // a tick waits this long, with Undo, before it is saved
+  var state = { items: [], at: 0, busy: false, host: null, hooks: null, err: "", more: false, pending: {} };
 
   function open(items) {
     return (items || []).filter(function (t) { return t && !t.done; });
@@ -44,8 +45,20 @@ var MindFlockHomeTodo = (function () {
       }, function () { state.busy = false; state.at = Date.now(); });
   }
 
-  function tick(t, btn) {
-    btn.disabled = true;
+  // A tick checks the row off where you see it, with Undo for a few
+  // seconds; only then is it saved. A stray tap while scrolling costs
+  // nothing.
+  function tick(t) {
+    if (state.pending[t.id]) return;
+    state.pending[t.id] = setTimeout(function () { save(t); }, UNDO_MS);
+    render();
+  }
+  function undo(t) {
+    clearTimeout(state.pending[t.id]);
+    delete state.pending[t.id];
+    render();
+  }
+  function save(t) {
     fetch("/api/todo/items/" + encodeURIComponent(t.id), {
       method: "PATCH",
       credentials: "same-origin",
@@ -53,11 +66,12 @@ var MindFlockHomeTodo = (function () {
       body: JSON.stringify({ done: true }),
     }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
+      delete state.pending[t.id];
       t.done = true;
       render();
       fetchNow(true);
     }).catch(function () {
-      btn.disabled = false;
+      delete state.pending[t.id];
       state.err = "Couldn't tick that off. Try again.";
       render();
     });
@@ -65,13 +79,16 @@ var MindFlockHomeTodo = (function () {
 
   function row(t) {
     var el = document.createElement("div");
-    el.className = "fl-todo" + (t.kind === "needs_you" ? " fl-todo-you" : "") + (t.priority === "high" ? " fl-todo-high" : "");
+    var ticked = !!state.pending[t.id];
+    el.className = "fl-todo" + (t.kind === "needs_you" ? " fl-todo-you" : "") + (t.priority === "high" ? " fl-todo-high" : "") +
+      (ticked ? " fl-todo-ticked" : "");
     el.setAttribute("data-todo", t.id);
     var check = document.createElement("button");
     check.type = "button";
     check.className = "fl-todo-check";
     check.setAttribute("aria-label", "Mark done: " + t.text);
-    check.addEventListener("click", function () { tick(t, check); });
+    check.setAttribute("aria-pressed", ticked ? "true" : "false");
+    check.addEventListener("click", function () { if (ticked) undo(t); else tick(t); });
     el.appendChild(check);
     var body = document.createElement("div");
     body.className = "fl-todo-body";
@@ -99,6 +116,15 @@ var MindFlockHomeTodo = (function () {
       body.appendChild(m);
     }
     el.appendChild(body);
+    if (ticked) {
+      var u = document.createElement("button");
+      u.type = "button";
+      u.className = "fl-todo-undo";
+      u.textContent = "Undo";
+      u.setAttribute("aria-label", "Undo: " + t.text);
+      u.addEventListener("click", function () { undo(t); });
+      el.appendChild(u);
+    }
     return el;
   }
 

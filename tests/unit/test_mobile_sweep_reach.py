@@ -88,9 +88,11 @@ def _poll_script(js: str) -> str:
     return (
         _STUBS
         + "var instances = [];\n"
+        + "var flock = { on: false };\n"
         + _var(js, "listLoaded")
         + _var(js, "pollFails")
         + _var(js, "UNREACHABLE")
+        + _var(js, "pollOkAt")
         + "".join(_whole(js, n) for n in ("pollFailed", "pollAnswered", "poll"))
     )
 

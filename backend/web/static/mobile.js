@@ -91,6 +91,7 @@
   var listLoaded = false;
   var pollFails = 0;
   var UNREACHABLE = "Couldn't reach MindFlock. Is it still running?";
+  var pollOkAt = 0;   // the last poll that answered: Home offline says how old its cards are
   // Title whose terminal we are deliberately NOT attaching to yet because the
   // server is still provisioning it (status "loading"), or because it is
   // PAUSED and this is its agent tab (the server refuses that socket with
@@ -1632,7 +1633,7 @@
     if (fl.state === "halted") {
       // The remedy that usually works leads (lib/flights.ts haltedRemedies):
       // Let the agent fix it on a test, CI or Verify failure, else Retry.
-      var RETRY = { key: "route_retry", label: "Retry", hint: "runs " + (at || "this stop") + " again" };
+      var RETRY = { key: "route_retry", label: "Retry", hint: at ? "\u201c" + at + "\u201d runs again" : "runs this stop again" };
       var FIX = { key: "route_fix", label: "Let the agent fix it", hint: "the agent gets the failure, then " + (at || "the stop") + " runs again" };
       var fixLeads = !!fl.step && FIX_LEADS[fl.step.kind] === true;
       return {
@@ -1739,10 +1740,13 @@
   function pollFailed() {
     pollFails += 1;
     if (pollFails >= 2) setStatus(UNREACHABLE);
+    if (pollFails >= 2 && flock.on) { appEl.classList.add("fl-offline"); flockOfflineNote(); }
   }
   function pollAnswered() {
     if (pollFails >= 2 && statusEl.textContent === UNREACHABLE) setStatus("");
+    if (pollFails >= 2 && flock.on) { appEl.classList.remove("fl-offline"); if (flock.state.screen === "home") flockNote(""); }
     pollFails = 0;
+    pollOkAt = Date.now();
     listLoaded = true;
   }
 
@@ -2430,6 +2434,9 @@
       newTextEl.value = text.trim();
       composeEl.value = "";
       autosizeCompose();
+      // From Flock Home the words are already the answer to "what should it
+      // work on?": read them now, straight to "Start this session?".
+      if (flockTo && newTextEl.value) describeIt();
       return;
     }
     if (target === "hold") {
@@ -7762,7 +7769,7 @@
                            !!(voice.stt && voice.stt.paused && voice.stt.paused()), !!voice.holding && !!voiceSpeech.playing,
                            !!voice.ttsStarting, !!voice.sttLoading);
     // Flock Home has no session on screen: name the one voice is with.
-    if (w && flock.on && flock.state && flock.state.screen === "home" && voice.session) w = nameOf(voice.session) + " \u00b7 " + w;
+    if (w && flock.on && flock.state && flock.state.screen === "home" && voice.session) w = "Voice \u2192 " + nameOf(voice.session) + " \u00b7 " + w;
     if (voiceCaptionEl.textContent !== w) voiceCaptionEl.textContent = w;
     voiceStripSync();
   }
@@ -13197,9 +13204,18 @@
     if (note) ask.note = note;
     fetch("/api/instances/" + encodeURIComponent(e.title) + "/dialog?quiet=1")
       .then(function (r) { if (r.status === 204) voiceDialogNote(e.title, ""); return r.status === 204 ? false : r.ok ? r.json() : false; })   // 204: nothing on screen
-      .catch(function () { return false; })
+      .catch(function () { return "unreachable"; })
       .then(function (d) {
         if (seq !== ask.dialogSeq || !ask.entry || ask.entry.key !== e.key) return;
+        // No answer at all is not "it stopped asking": the prompt may well
+        // still wait. Say what is true.
+        if (d === "unreachable") {
+          ask.dialog = null;
+          ask.note = "Can't reach MindFlock. Try again when you're back online.";
+          askSelSync();
+          askRender();
+          return;
+        }
         if (d && d.kind === "question") {
           ask.entry.kind = "question";
           ask.entry.text = String(d.question || ask.entry.text || "");
@@ -14452,6 +14468,9 @@
     flush();
   }
 
+  var READER_BANNER = /^\s*[*\u273b\u2733]\s+(Welcome to\s+)?Claude Code\b/;
+  var READER_YOU = /^\s*[>\u276f]\s+/;
+  var READER_SAID = /^\s*\u25cf\s+/;
   function readerRender(text) {
     var turns = readerTurns(text);
     var items = turns || readerPlainLines(text);
@@ -14501,12 +14520,15 @@
       }
     } else {
       if (prose) {
-        // Chat: each paragraph its own block, in the body face.
+        // Chat: each paragraph its own block, in the body face. What you
+        // typed ("> …") is set apart from what the agent said ("● …"),
+        // and the CLI's own banner is not part of the conversation.
         items.slice(reader.from).join("\n").split(/\n\s*\n/).forEach(function (para) {
-          if (!para.trim()) return;
+          if (!para.trim() || READER_BANNER.test(para)) return;
+          var you = READER_YOU.test(para), agent = READER_SAID.test(para);
           var pp = document.createElement("div");
-          pp.className = "rd-plain rd-prose";
-          pp.textContent = para;
+          pp.className = "rd-plain rd-prose" + (you ? " rd-you" : agent ? " rd-said" : "");
+          pp.textContent = you ? para.replace(READER_YOU, "") : agent ? para.replace(READER_SAID, "") : para;
           frag.appendChild(pp);
         });
       } else {
@@ -14789,14 +14811,19 @@
   }
   function flockHistory(screen) {
     if (screen === "session" && !flock.history) {
-      try { history.pushState({ mfFlock: "session" }, ""); flock.history = true; } catch (e) {}
+      try { history.pushState({ mfFlock: "session", title: flock.state.current }, ""); flock.history = true; } catch (e) {}
     }
     if (screen === "home") flock.history = false;
   }
   window.addEventListener("popstate", function () {
     if (!flock.on) return;
     if (flock.popping) { flock.popping = false; return; }
-    if (history.state && history.state.mfFlock) return;
+    if (history.state && history.state.mfFlock) {
+      // Forward after Back: the entry names its session; open it again.
+      var t = history.state.title;
+      if (flock.state.screen === "home" && t && instByTitle(t)) { flock.history = true; select(t); }
+      return;
+    }
     if (history.state && (history.state.mfReader || history.state.mfAsk)) return;
     if (flock.state.screen !== "session") return;
     if (typeof ask !== "undefined" && ask.open) return;   // the asking sheet's own back
@@ -14849,15 +14876,23 @@
       appEl.removeAttribute("data-view");
       if (reader.open && reader.embedded) readerClose(true);   // Chat's reader belongs to the session screen
       appEl.classList.remove("fl-dead");
-      composeEl.placeholder = "Start something new…";
+      // The box starts a session from Home: it says so, and its button is Start.
+      composeEl.placeholder = voice.state !== "off" ? "New session…" : "Start something new…";
+      if (sendBtn) { sendBtn.textContent = "Start"; sendBtn.setAttribute("aria-label", "Start a session"); }
       flockHome(true);
     } else {
       appEl.setAttribute("data-view", st.view);
+      if (sendBtn) { sendBtn.textContent = "Send"; sendBtn.setAttribute("aria-label", "Send"); }
       flockPlaceholder(currentInst());
       flockNote("");
     }
   }
 
+  function flockOfflineNote() {
+    if (flock.state.screen !== "home") return;
+    var ago = pollOkAt ? flockAgo(pollOkAt / 1000) : "";
+    flockNote(UNREACHABLE + (ago && ago !== "now" ? " Showing what was true " + ago + " ago." : " Showing what was last true."));
+  }
   function flockNote(msg) {
     var el = flockEls.note;
     if (!el) return;
@@ -14865,9 +14900,10 @@
     el.classList.toggle("hidden", !msg);
     // A passing note floats over the list (it never pushes the cards); a
     // lost server stays in the flow, where it stays until it is back.
-    el.classList.toggle("fl-toast", !!msg && msg !== UNREACHABLE);
+    var lost = !!msg && msg.indexOf(UNREACHABLE) === 0;
+    el.classList.toggle("fl-toast", !!msg && !lost);
     clearTimeout(flockNote._t);
-    if (msg && msg !== UNREACHABLE) flockNote._t = setTimeout(function () { el.classList.add("hidden"); }, 6000);
+    if (msg && !lost) flockNote._t = setTimeout(function () { el.classList.add("hidden"); }, 6000);
   }
 
   // --- the next-step button --------------------------------------------------
@@ -14882,7 +14918,8 @@
     if (needs && needs !== "ready") {
       b.classList.remove("hidden");
       var verb = flockVerb(inst, needs, sessionState(inst));
-      b.textContent = window.innerWidth < 376 ? (FLOCK_SHORT_VERBS[verb] || verb) : verb;
+      b.textContent = verb;
+      b.setAttribute("aria-label", verb.replace("…", "") + " " + rowName(inst));
       b.setAttribute("data-act", "needs:" + needs);
       b.disabled = false;
       return;
@@ -14940,7 +14977,7 @@
     var inst = currentInst();
     if (!inst) return;
     var r = { inst: inst, ss: sessionState(inst), needs: needsYouKind(inst) };
-    if (r.needs === "halted" || r.needs === "broken" || r.needs === "checks") {
+    if (r.needs === "halted" || r.needs === "broken" || r.needs === "checks" || r.needs === "wait_for_me") {
       var top = document.createElement("div");
       top.className = "rd-status tone-" + r.ss.tone;
       top.textContent = flockLabelOf(inst, r.ss) + ": " + flockLine(r);
@@ -15042,22 +15079,23 @@
 
   // --- Home ----------------------------------------------------------------
   var FLOCK_GROUP_HEAD = { needs: "Needs you", working: "Working", quiet: "Quiet" };
+  var FLOCK_QUIET_SHOWN = 5;
   // The pill on a Needs-you card says what pressing it does. An ask opens its
   // question; a route's stop, a halt, a plan or a broken agent opens that
   // session's ⋯, where Done / Retry / Skip / Restart already are; work
   // that is ready opens the session, whose header holds the next git step.
+  // A pill that opens a choice ends in "…" (Mark done… opens Done / Skip);
+  // the same words at every width.
   var FLOCK_NEEDS_WORDS = {
-    asking: "Answer", approval: "Approve", wait_for_me: "Mark done", halted: "Retry",
-    plan: "Review", broken: "Fix", checks: "Fix", behaviors: "Review", ready: "Ship",
+    asking: "Answer", approval: "Approve", wait_for_me: "Mark done…", halted: "Retry…",
+    plan: "Review", broken: "Fix…", checks: "Fix…", behaviors: "Review", ready: "Ship",
   };
   // The verb for what a session needs, the same on its card and its header.
   function flockVerb(inst, needs, ss) {
-    if (ss.reason === "flight_paused") return "Carry on";
-    if (needs === "broken" && ss.restartable) return "Restart";
+    if (ss.reason === "flight_paused") return "Carry on…";
+    if (needs === "broken" && ss.restartable) return "Restart…";
     return FLOCK_NEEDS_WORDS[needs] || "Open";
   }
-  // Below 360 wide the header's button gives way to the session's name.
-  var FLOCK_SHORT_VERBS = { "Mark done": "Done", "Carry on": "Go on", "Restart": "Restart", "Answer": "Answer" };
   // One short state word per state, for the card, the header and the ⋯ sheet.
   function flockLabelOf(inst, ss) {
     if (ss.reason === "question") return inst.asking && inst.asking.kind === "dialog" ? "Permission" : "Question";
@@ -15136,7 +15174,7 @@
     var bits = [];
     var fl = inst.flight;
     var ago = flockAgo(Number(inst.activity_since) || 0);
-    if (ago) bits.push(ago === "now" ? "just now" : ago + " ago");
+    if (ago && ago !== "now") bits.push(ago + " ago");   // "just now" on every card says nothing
     var routeSaid = (needs === "wait_for_me" || needs === "halted") && fl && fl.id;
     if (routeSaid) bits.push(flockRouteWhere(inst));
     if (fl && fl.id && fl.state !== "done" && !routeSaid) {
@@ -15164,7 +15202,7 @@
     var main = document.createElement("button");
     main.type = "button";
     main.className = "fl-main";
-    main.setAttribute("aria-label", rowName(inst) + ", " + flockLabelOf(inst, ss));
+    // Read whole: name, state, the question or line, then the meta.
     card.appendChild(main);
     var dot = document.createElement("span");
     dot.className = "dot tone-" + ss.tone + " st-" + ss.state;
@@ -15189,7 +15227,7 @@
       state.appendChild(nw);
     }
     body.appendChild(state);
-    var line = flockClip(flockLine(r), r.needs ? 120 : 90);
+    var line = flockClip(flockLine(r), r.needs ? 120 : 64);
     if (line) {
       var l = document.createElement("span");
       l.className = "fl-line" + (r.needs === "asking" ? " fl-ask" : "");
@@ -15204,16 +15242,95 @@
       body.appendChild(m);
     }
     main.appendChild(body);
-    if (r.needs) {
+    var yn = r.needs === "asking" ? flockYesNo(flockDialogFor(inst)) : null;
+    if (yn) {
+      // A permission answers itself on Home: what it would run, then Yes in
+      // one tap; No… opens the sheet (a reason, "don't ask again").
+      if (yn.d.command) {
+        var cmd = document.createElement("code");
+        cmd.className = "fl-cmd";
+        cmd.textContent = flockClip(String(yn.d.command), 140);
+        body.insertBefore(cmd, body.querySelector(".fl-meta"));
+      }
+      card.classList.add("fl-has-yn");
+      var row = document.createElement("div");
+      row.className = "fl-yn";
+      var yes = document.createElement("button");
+      yes.type = "button";
+      yes.className = "fl-go fl-yes";
+      yes.textContent = "Yes";
+      yes.setAttribute("aria-label", "Yes, " + rowName(inst) + " may " + flockClip(String(yn.d.command || inst.asking.text || "go ahead"), 80));
+      yes.addEventListener("click", function () { flockAnswerYes(inst.title, yn, yes); });
+      var no = document.createElement("button");
+      no.type = "button";
+      no.className = "fl-go fl-no";
+      no.textContent = "No\u2026";
+      no.setAttribute("aria-label", "No, or other answers for " + rowName(inst));
+      no.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
+      row.appendChild(yes);
+      row.appendChild(no);
+      card.appendChild(row);
+    } else if (r.needs) {
       var go = document.createElement("button");
       go.type = "button";
       go.className = "fl-go";
-      go.textContent = flockVerb(inst, r.needs, ss);
+      var verb = flockVerb(inst, r.needs, ss);
+      go.textContent = verb;
+      go.setAttribute("aria-label", verb.replace("\u2026", "") + " " + rowName(inst));
       go.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
       card.appendChild(go);
     }
     flockPress(main, inst.title, r.needs);
     return card;
+  }
+
+  // --- a permission's Yes, on its card -------------------------------------
+  // The card reads the prompt's options once per ask (GET /dialog?quiet=1):
+  // with a plain Yes and No it shows them; anything richer keeps Answer.
+  var flockDialogs = {};
+  function flockDialogFor(inst) {
+    var a = inst && inst.asking;
+    if (!a || a.kind !== "dialog") return null;
+    var key = [a.ts || 0, a.dialog_id || "", a.text || ""].join("|");
+    var c = flockDialogs[inst.title];
+    if (c && c.key === key) return c.d;
+    flockDialogs[inst.title] = { key: key, d: null };
+    var title = inst.title;
+    fetch("/api/instances/" + encodeURIComponent(title) + "/dialog?quiet=1")
+      .then(function (r) { return r.ok && r.status !== 204 ? r.json() : false; })
+      .catch(function () { return false; })
+      .then(function (d) {
+        var c2 = flockDialogs[title];
+        if (!c2 || c2.key !== key) return;
+        c2.d = d && typeof d === "object" ? d : false;
+        if (flock.state.screen === "home") flockHome(true);
+      });
+    return null;
+  }
+  function flockYesNo(d) {
+    if (!d || !d.id || !d.parsed || askIsSelect(d)) return null;
+    var opts = d.options || [];
+    var yes = opts.filter(function (o) { return o.kind === "yes"; })[0];
+    var no = opts.filter(function (o) { return o.kind === "no"; })[0];
+    return yes && no ? { d: d, yes: yes, no: no } : null;
+  }
+  function flockAnswerYes(title, yn, btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    askPostAnswer(title, { keys: askOptKeys(yn.yes), dialog_id: String(yn.d.id), by: "user" }).then(function (x) {
+      if (x.r.ok || (x.r.status === 409 && x.j.dialog_answered)) {
+        voiceDialogAnswered(title, yn.d.id);
+        var e = ask.all.filter(function (q) { return q.title === title; })[0];
+        if (e) askDone(e, "answered Yes");
+        else { flockCleared(title); flashStatus(nameOf(title) + ": answered Yes"); }
+        return;
+      }
+      btn.disabled = false;
+      delete flockDialogs[title];
+      // The prompt moved on, or no answer came back: the sheet shows what is true now.
+      if (x.r.status === 409) { askOpenFor(title, "row"); return; }
+      flockNote(failLine("Couldn't answer " + nameOf(title), x.j.error || (x.r.status ? "HTTP " + x.r.status : UNREACHABLE)));
+    });
   }
   // A Needs-you card's pill: answer it from Home where the page already can.
   function flockNeeds(title, needs) {
@@ -15266,7 +15383,8 @@
     var sig = rows.map(function (r) {
       return [r.title, r.needs, r.ss.label, flockLine(r), flockMeta(r.inst, r.needs), rowName(r.inst),
               flockAgo(Number(r.inst.activity_since) || 0),
-              FL.fresh(r, Number(r.inst.activity_since) || 0, seen[r.title])].join("\u0001");
+              FL.fresh(r, Number(r.inst.activity_since) || 0, seen[r.title]),
+              flockDialogs[r.title] && flockDialogs[r.title].d ? "d" : ""].join("\u0001");
     }).join("\u0002") + "|" + listLoaded;
     flockBadge(h);
     if (sig === flockEls.sig && !force) return;
@@ -15328,11 +15446,23 @@
       c.textContent = String(h[g].length);
       head.appendChild(c);
       sec.appendChild(head);
-      h[g].forEach(function (r) {
+      // Quiet folds after a handful: what needs you stays near the top.
+      var fold = g === "quiet" && h[g].length > FLOCK_QUIET_SHOWN + 1 && !flock.quietOpen;
+      h[g].forEach(function (r, k) {
+        if (fold && k >= FLOCK_QUIET_SHOWN) return;
         var card = flockCard(r, seen);
+        if (g === "needs" && k === 0) card.classList.add("fl-first");   // the one filled pill: do this first
         if (intro) card.style.setProperty("--i", String(Math.min(nth++, 8)));
         sec.appendChild(card);
       });
+      if (g === "quiet" && h[g].length > FLOCK_QUIET_SHOWN + 1) {
+        var more = document.createElement("button");
+        more.type = "button";
+        more.className = "fl-more";
+        more.textContent = flock.quietOpen ? "Show fewer" : "Show " + (h[g].length - FLOCK_QUIET_SHOWN) + " more";
+        more.addEventListener("click", function () { flock.quietOpen = !flock.quietOpen; flockHome(true); });
+        sec.appendChild(more);
+      }
       list.appendChild(sec);
       if (g === "needs" && flockEls.todo) list.appendChild(flockEls.todo);
     });
@@ -15441,7 +15571,7 @@
   var FLOCK_ICONS = {
     "hub-attach": '<path d="M21 11.5 12.3 20.2a5.5 5.5 0 0 1-7.8-7.8l8.7-8.7a3.7 3.7 0 0 1 5.2 5.2l-8.7 8.7a1.8 1.8 0 0 1-2.6-2.6l8-8"/>',
     "voice-btn": '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
-    "voice-gear": '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+    "voice-gear": '<circle cx="12" cy="12" r="3"/><path d="M10.3 2.6h3.4l.5 2.6 1.8.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.8 2.6.5v3.4l-2.6.5-.8 1.8 1.5 2.2-2.4 2.4-2.2-1.5-1.8.8-.5 2.6h-3.4l-.5-2.6-1.8-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.8-2.6-.5v-3.4l2.6-.5.8-1.8-1.5-2.2 2.4-2.4 2.2 1.5 1.8-.8z"/>',
     "home-menu": '<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>',
     "more-btn": '<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>',
     "home-new": '<path d="M12 5v14M5 12h14"/>',
