@@ -4493,6 +4493,23 @@ from, one click from going back to it. It is the built-in **To-do extension**
   the quick-add dialog. Both are also in the command palette (*To-do: Open the
   list*, *To-do: Add an item*), and the voice assistant's *open To-do* opens the
   window.
+- **Follow-ups are in the same window** (there is no Follow-ups bar or window
+  of their own): their needs-you cards lead **Needs you**, the ones being
+  checked or watched sit in a **Follow-ups** section under the to-dos, closed
+  ones under **History**, and **Follow up…** (beside **Details…**) adds one.
+  What they are and how they are checked: [followups.md](followups.md).
+- **Select several, delete them at once.** In either tab, **Ctrl+click** (Cmd
+  on a Mac) adds or removes a row, **Shift+click** selects every row from the
+  last one clicked to this one (to-dos, follow-ups and history entries alike),
+  **Ctrl+Shift+click** adds that range, and **Ctrl+A** selects every row shown.
+  A bar at the bottom says how many are selected, with **Delete** (or
+  **Forget** for history entries only, `Del` / `Backspace` too) and **Mark
+  done** when open to-dos are among them; `Esc` or ✕ clears it. A plain click
+  still opens a row (and clears a selection). Delete hides the rows at once and
+  says *Deleted 3 items* with **Undo** for 6 s; only then is it sent (also when
+  the window closes first): to-dos go to History (Restore brings one back),
+  history entries and follow-ups are removed for good. Rows a filter hides are
+  never part of a selection.
 - **The due reminder** stays: a timed entry still pops up its reminder when its
   time comes, and its **Open the To-do list** button opens the window.
 - **Show or hide** the bar in **Customize → Sidebar** like any bar; **turn the
@@ -9052,6 +9069,135 @@ Settings → General → Help / the palette like every tour. Any exit marks it
 seen.
 
 ## Mobile UI (`/m`)
+
+### The Flock layout (the default)
+
+`/m` opens to **Home**, a list of every session, not to one terminal. One
+session's screen is a tap away, and back (the ‹ button, the phone's back, or a
+swipe in from the left edge) always returns Home. The rules that decide what is
+on screen live in `backend/web/static/mobile-flock.js`, a pure module the page
+loads before `mobile.js`. They cover the Home groups, the next git step, and
+where the socket and typed text may go. `verify/check_flock_nav.mjs` walks
+every state of a small model of them (`verify/ledger.tsv`), and
+`tests/unit/test_mobile_flock.py` pins literal outcomes.
+
+**Home** shows the flock in groups, attention first:
+
+- **Needs you.** Each card has a question, a route stop waiting on you, a halt,
+  an offline agent, a plan to approve, or work ready to ship. Only the first
+  card's pill is filled; the rest are outlined. The pill names the action:
+  - A **permission** with a plain yes/no shows the command it would run and
+    **Yes** / **No…** on the card: Yes answers in one tap (`POST
+    /api/instances/<t>/answer`, the dialog's id read once per ask from `GET
+    …/dialog?quiet=1`); No… opens the ask sheet (a reason, "don't ask
+    again").
+  - **Answer** opens the ask sheet over Home for any other ask.
+  - **Mark done…**, **Carry on…**, **Retry…**, **Restart…** and **Fix…** open a
+    short ⋯ with only that stop's choices (Done / Skip, Retry, Restart), then
+    **Open the session** and **All actions**. The "…" means a choice follows;
+    the words are the same at every width.
+  - **Ship** opens the session.
+- **To-do.** The open items of the To-do list (`GET /api/todo`), needs-you and
+  high priority first, each with a ✓ that ticks it off. The row shows the tick
+  and **Undo** for 5 s; only then is it saved (`PATCH
+  /api/todo/items/<id>`). The section comes from `mobile-todo.js`. Drop that
+  script line and Home has no To-do group.
+- **Working.**
+- **Quiet.** A quiet session that changed after you last had it on screen is
+  marked **New** (**New since you looked** on a full card). When you last had
+  each session on screen is stored per phone in localStorage `mf_m_seen`.
+
+The first Needs-you card is a full card: the question, the command it would
+run and **Yes** / **No…** for a permission. The other Needs-you sessions,
+and Working and Quiet, are compact rows: the name and state word on one line,
+then what it is on, its route and its change count; a Needs-you row keeps its
+pill. Every group folds after five behind **Show N more**. A session whose
+work is ready says what for (*Ready for a PR*), and its pill is the header's
+next step (**Open PR**), which it runs.
+
+A card shows the name, the state word, the question or what the session is
+doing (its task headline), the route and its stop, the change count and the
+repo. Tap a card to open the session. Tapping an asking card opens its question;
+the sheet's **Open the session** goes to the session. Long-press a card for its ⋯.
+What you type stays with the screen you typed it on: each session keeps its
+own draft, and Home its own.
+
+The box at the bottom of Home starts a new session, and its button says
+**Start**. The sentence goes straight to the plan step (*Start this
+session?*), the same `POST /api/session-plan` the new-session sheet uses.
+This is decided before voice: with voice on, typed text on Home still starts
+a session, and the voice strip names the session it listens for (*Voice →
+api-auth · Listening…*). Home holds no terminal socket. The mic shows on Home
+only while voice is on.
+
+On Home, an ask never pops up by itself: it is the card at the top. On a
+session's screen, only that session's ask pops up. The others are the badge on
+‹ and the notification. When polls stop answering, Home greys its cards,
+disables their pills and says *Couldn't reach MindFlock… Showing what was
+true 2m ago.*; an ask sheet opened then says it can't reach MindFlock rather
+than that the prompt is gone.
+
+**A session's screen** has:
+
+- the header: ‹ (with a badge of how many *other* sessions need you), the name
+  and state word, and one button. When the session needs you, it is the
+  card's verb (*Answer*, *Mark done*, *Retry*, *Restart*…). Otherwise it is
+  the **next git step**: *Commit 3 files*, *Push*, *Open PR* or *Merge*. It is
+  hidden when there is nothing to ship, while the agent is still working, and
+  for a clean tree. ⋯ completes the header.
+- the tabs: **Chat · Agent · Terminal · Diff**, the desktop pane's names.
+  - Chat is the reader below, as the session's own view. Read from the screen
+    (no transcript), your prompts sit apart in tinted blocks, the agent's words
+    are plain prose, and the CLI's banner, its status bar and its keyboard
+    hints are left out. Each turn shows once, in order, even after the screen
+    was redrawn (`chatLines` in mobile-flock.js). A dialog that waits is one
+    *Waiting on you: uv add redis* row with **Answer**, not the CLI's numbered
+    menu. A halted, broken or your-step session starts Chat with the line its
+    card shows. A session with nothing said yet says so, with its task.
+  - Results of Commit, Push, Open PR and Merge (and any other status line) float
+    as a toast under the header, over whichever tab is up. A failure stays until
+    you tap it, in plain words (*Couldn't push: this folder has no remote.*).
+    A folder with no remote shows Push, Open PR and Merge as one greyed row in
+    ⋯ (*this folder has no remote*).
+  - Back (the button, a browser's Back, Android's back gesture, an edge swipe)
+    closes the top sheet first; with no sheet open it goes Home. Every sheet
+    holds one history entry while it is open (`FLOCK_SHEET_CLOSE` in mobile.js).
+  - A session closed while you are on it sends you Home with a note, and what
+    you had typed to it moves to Home's box.
+  - Tapping a tab is for this visit. Only Home ⋯ → *Open a session's terminal
+    first* changes the tab a session opens on.
+  - Agent is the agent's terminal, and Terminal is the worktree's shell.
+  - The soft keys show on Agent and Terminal only.
+
+A session opens on Chat, or on Agent with Home ⋯ → *Open a session's terminal
+first* (localStorage `mf_m_view`). A peer's shared session opens on Agent and
+has no Terminal or Diff. ⋯ keeps every old action and adds:
+
+- all four git steps, the next one marked;
+- *Chat text* (the reader's A− / A+);
+- *Classic layout*.
+
+The voice ⚙ sits beside the mic. The terminal socket follows the session on
+screen (`connect()` refuses any other), and Send goes only to that session.
+
+Home's ⋯ holds New session, Shared files, Recently closed, Voice, the
+terminal-first switch, the layout switch, and the page notification button
+(moved there from the Sessions sheet). The name in a session's header still
+opens the numbered **Sessions** sheet that voice's "session 2" uses.
+
+`?s=<title>` opens that session's screen, and back goes to Home. The link
+is dropped from the address once used, so a reload starts on Home. Browser
+Forward after Back reopens the session. On phones in landscape the tabs share
+the header row and Home is a 600 px column. The Diff tab is monospace. On screens 760 px and wider, Home,
+the sheets and Chat sit in one centred column.
+
+**Classic layout.** `?layout=classic`, or ⋯ → *Classic layout*, gives the page
+described below, element for element: one session on screen and the others
+behind its name. The ⋯ choice is remembered (localStorage `mf_m_layout`). A link's
+`?layout=` applies to that visit only. `?layout=flock`, or ⋯ → *Flock
+layout*, comes back.
+
+### The classic layout and the parts both layouts share
 
 A single full-screen terminal for phones: session picker, state dot and chip,
 Agent/Terminal/Diff tabs, a `+` that starts a session, and a soft-key bar (esc,

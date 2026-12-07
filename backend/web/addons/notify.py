@@ -589,6 +589,23 @@ NOTIFY_RULES: List[dict] = [
         "tags": ["alarm_clock"],
     },
     {
+        # A follow-up turned needs_you (addons/followup): a check came back
+        # worked / didn't work / couldn't tell, stalled, or a "remind me"
+        # check came due. You asked to be told, so it rings by default.
+        # ``detail`` carries the follow-up's title and the verdict.
+        "id": "followup_needs_you",
+        "label": "A follow-up needs you",
+        "description": "A check on something you made came back, or is due.",
+        "event": "followup.needs_you",
+        "old": None,
+        "new": None,
+        "title": "Follow-up",
+        "body": "{detail}",
+        "default_enabled": True,
+        "priority": 4,
+        "tags": ["mag"],
+    },
+    {
         # A flight landed, halted or was cancelled — once per finish.
         "id": "flight_finished",
         "label": "A route finishes",

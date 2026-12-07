@@ -45,6 +45,8 @@ import {
   toDueString,
 } from "./model.js";
 import { autoGrow, call, el, errText, focusedSession, icon, isTextEntry, prioritySwitch, renderDetails, sessionTag } from "./ui.js";
+import { deleteWords, selectionController, splitKey } from "./select.js";
+import { renderList as renderFollowups } from "../followup/view.js";
 
 const REFRESH_MS = 30000;
 const UNDO_MS = 6000;
@@ -65,6 +67,22 @@ export function requestTab(tab) {
   for (const v of live) v.showTab(tab);
 }
 
+/** A follow-up's needs-you To-do item ("followup:<id>"): the window shows the
+ * follow-up's own card instead, with its decision buttons. */
+export function isFollowupMirror(t) {
+  return !!t && typeof t.key === "string" && t.key.startsWith("followup:");
+}
+
+/** The follow-up extension's code, run inside this window: its "add" dialog
+ * is this extension's "followup-add" surface. */
+export function followupApi(api) {
+  return Object.assign({}, api, {
+    ui: Object.assign({}, api.ui, {
+      openDialog: (surfaceId, ref, ctx) => api.ui.openDialog(!surfaceId || surfaceId === "add" ? "followup-add" : surfaceId, ref, ctx),
+    }),
+  });
+}
+
 export function renderList(api, host) {
   const root = host.el;
   root.classList.add("mfx-todo-root");
@@ -76,6 +94,7 @@ export function renderList(api, host) {
   let loaded = false;
   let loadFailed = "";
   let tab = (host.ctx && host.ctx.tab) === "history" || wantTab === "history" ? "history" : "todo";
+  let scrollToFollowups = (host.ctx && host.ctx.tab) === "followups" || wantTab === "followups";
   wantTab = null;
   let q = "";
   let history = null;
@@ -124,6 +143,7 @@ export function renderList(api, host) {
     "aria-label": "Filter by text, details or session",
     onInput: () => {
       q = filter.value;
+      if (fu) fu.setFilter(q);
       if (tab === "history") scheduleHistory(250);
       else draw();
     },
@@ -133,6 +153,7 @@ export function renderList(api, host) {
         e.stopPropagation();
         filter.value = "";
         q = "";
+        if (fu) fu.setFilter("");
         if (tab === "history") scheduleHistory(0);
         else draw();
       }
@@ -191,7 +212,19 @@ export function renderList(api, host) {
       }
     },
   });
-  const addRow = el("div", { class: "mfx-todo-add" }, el("div", { class: "mfx-todo-add-box" }, addInput, addBtn), el("div", { class: "mfx-todo-add-meta" }, tag.node, moreBtn));
+  const followBtn = el("button", {
+    class: "mfx-todo-link-btn",
+    type: "button",
+    text: "Follow up…",
+    title: "Find out later whether something worked: MindFlock checks and tells you",
+    onClick: () => openFollowupAdd(),
+  });
+  const addRow = el(
+    "div",
+    { class: "mfx-todo-add" },
+    el("div", { class: "mfx-todo-add-box" }, addInput, addBtn),
+    el("div", { class: "mfx-todo-add-meta" }, tag.node, el("span", { class: "mfx-todo-add-links" }, followBtn, moreBtn))
+  );
 
   const errText_ = el("span", { class: "mfx-todo-error-text" });
   let errTimer = null;
@@ -216,7 +249,27 @@ export function renderList(api, host) {
     el("button", { class: "mfx-todo-icon-btn", type: "button", "aria-label": "Dismiss", onClick: () => hideUndo() }, icon("close"))
   );
 
-  const wrap = el("div", { class: "mfx-todo-wrap" }, head, addRow, errLine, scroll, undoStrip);
+  const selText = el("span", { class: "mfx-todo-sel-text" });
+  const selDone = el("button", { class: "mfx-todo-btn", type: "button", onClick: () => doneSelected() }, icon("check"), el("span", { class: "mfx-todo-sel-done-label" }));
+  const selDel = el("button", { class: "mfx-todo-btn is-danger", type: "button", title: "Delete (Del)", onClick: () => deleteSelected() }, icon("trash"), el("span", { class: "mfx-todo-sel-del-label" }));
+  const selBar = el(
+    "div",
+    { class: "mfx-todo-selbar", role: "toolbar", "aria-label": "Selected items", hidden: true },
+    selText,
+    el("span", { class: "mfx-todo-spacer" }),
+    selDone,
+    selDel,
+    el("button", { class: "mfx-todo-icon-btn", type: "button", "aria-label": "Clear the selection", title: "Clear (Esc)", onClick: () => sel && sel.clear() }, icon("close"))
+  );
+  // The follow-ups live in this window too: their slots are placed by draw().
+  const fuNeeds = el("div", { class: "mfx-followup mfx-todo-fu-needs" });
+  const fuRest = el("div", { class: "mfx-followup mfx-todo-fu-rest" });
+  const fuClosed = el("div", { class: "mfx-followup mfx-todo-fu-closed" });
+  const fuStrip = el("div", { class: "mfx-followup mfx-todo-fu-strip" });
+  let fu = null;
+  let fuState = null;
+
+  const wrap = el("div", { class: "mfx-todo-wrap" }, head, addRow, errLine, fuStrip, scroll, selBar, undoStrip);
   root.replaceChildren(wrap);
 
   // --- helpers ---------------------------------------------------------------
@@ -249,22 +302,123 @@ export function renderList(api, host) {
     errTimer = null;
   }
 
-  function showUndo(label, run, action) {
+  /** `commit` (optional) is the change itself, held back for the undo
+   * window: it runs when the strip goes (time, ✕, the next change, the
+   * window closing) unless Undo ran first. */
+  function showUndo(label, run, action, commit) {
     hideUndo();
     undoText.textContent = label;
     undoBtn.textContent = action || "Undo";
     undoStrip.hidden = false;
-    undo = { run, timer: later(hideUndo, UNDO_MS) };
+    undo = { run, commit, timer: later(hideUndo, UNDO_MS) };
   }
   function hideUndo() {
-    if (undo) cancel(undo.timer);
+    const u = undo;
+    if (u) cancel(u.timer);
     undo = null;
     undoStrip.hidden = true;
+    if (u && u.commit) u.commit();
   }
   function runUndo() {
     const u = undo;
-    hideUndo();
+    if (u) cancel(u.timer);
+    undo = null;
+    undoStrip.hidden = true;
     if (u) u.run();
+  }
+
+  function openFollowupAdd() {
+    // No ctx: the dialog's "Made in" preselects the session in view itself.
+    try {
+      api.ui.openDialog("followup-add");
+    } catch (err) {
+      api.log.error("open follow-up dialog", err);
+    }
+  }
+
+  // --- selection -------------------------------------------------------------
+
+  /** Open to-dos among the selected keys (what "Mark done" acts on). */
+  function selectedOpenTodos(keys) {
+    return keys
+      .map(splitKey)
+      .filter((k) => k.kind === "todo")
+      .map((k) => find(k.id))
+      .filter((t) => t && !t.done);
+  }
+
+  function onSelection(keys) {
+    selBar.hidden = !keys.length;
+    root.classList.toggle("is-selecting", keys.length > 0);
+    if (!keys.length) return;
+    selText.textContent = keys.length + " selected";
+    const open = selectedOpenTodos(keys);
+    selDone.hidden = !open.length;
+    selDone.lastChild.textContent = open.length === keys.length ? "Mark done" : "Mark " + open.length + " done";
+    selDel.lastChild.textContent = deleteWords(keys).button;
+  }
+
+  function doneSelected() {
+    if (!sel) return;
+    const items = selectedOpenTodos(sel.keys());
+    if (!items.length) return;
+    sel.clear();
+    for (const t of items) setDone(t.id, true);
+    showUndo("Checked off " + items.length + (items.length === 1 ? " item" : " items"), () => {
+      for (const t of items) setDone(t.id, false);
+    });
+  }
+
+  /** Delete every selected row: hidden at once, sent when the undo window
+   * ends. To-dos go to History (Restore brings them back); history entries
+   * and follow-ups are removed for good. */
+  function deleteSelected() {
+    if (!sel) return;
+    const keys = sel.keys();
+    if (!keys.length) return;
+    sel.hide(keys);
+    const words = deleteWords(keys);
+    showUndo(
+      words.done,
+      () => sel && sel.show(keys),
+      "Undo",
+      () => void commitDelete(keys)
+    );
+  }
+
+  const DELETE_PATH = {
+    todo: (id) => "/api/todo/items/" + encodeURIComponent(id),
+    hist: (id) => "/api/todo/history/" + encodeURIComponent(id),
+    fu: (id) => "/api/followups/" + encodeURIComponent(id),
+  };
+
+  async function commitDelete(keys) {
+    mutSeq++;
+    inflight++;
+    const results = await Promise.allSettled(
+      keys.map((k) => {
+        const { kind, id } = splitKey(k);
+        const path = DELETE_PATH[kind];
+        return path ? call(api, path(id), { method: "DELETE" }) : Promise.resolve();
+      })
+    );
+    inflight--;
+    const failedKeys = keys.filter((_, i) => results[i].status === "rejected");
+    const gone = new Set(keys.filter((k) => !failedKeys.includes(k)).map((k) => k));
+    todos = todos.filter((t) => !gone.has("todo:" + t.id));
+    if (history) history = history.filter((h) => !gone.has("hist:" + h.id));
+    if (failedKeys.length) {
+      const why = results.find((r) => r.status === "rejected");
+      api.log.error("bulk delete", why && why.reason);
+      if (sel && !disposed) sel.show(failedKeys);
+      if (!disposed) showError("Could not delete " + failedKeys.length + " of " + keys.length + ": " + errText(why && why.reason));
+    }
+    if (disposed) return;
+    setTitle();
+    draw();
+    scheduleLoad(150);
+    if (history !== null) scheduleHistory(300);
+    if (fu && keys.some((k) => splitKey(k).kind === "fu")) fu.reload();
   }
 
   function setTitle() {
@@ -385,6 +539,7 @@ export function renderList(api, host) {
     addRow.hidden = tab !== "todo";
     filter.placeholder = tab === "history" ? "Search history" : "Filter";
     if (tab === "history") void loadHistory();
+    if (fu) fu.showClosed(tab === "history");
     if (changed) {
       scroll.scrollTop = 0;
       draw(true);
@@ -451,21 +606,24 @@ export function renderList(api, host) {
       }
       return [el("p", { class: "mfx-todo-loading", text: "Loading…" })];
     }
-    const s = buildSections(todos, q, lingering);
+    const fuOn = !!(fu && fuState && fuState.loaded);
+    const s = buildSections(fuOn ? todos.filter((t) => !isFollowupMirror(t)) : todos, q, lingering);
+    const fuNeedsN = fuOn ? fuState.needs : 0;
     const known = knownSessions();
     const parts = [];
-    if (!s.open && !s.shown) {
+    if (!s.open && !s.shown && !fuNeedsN) {
       parts.push(emptyState("Nothing to do", EMPTY_LINE));
-    } else if (!s.shown) {
+    } else if (!s.shown && !fuNeedsN && s.open) {
       parts.push(emptyState("Nothing matches", "No open item mentions “" + q.trim() + "”. History has the finished ones."));
     }
-    if (s.needsYou.length) {
-      const n = s.needsYou.reduce((acc, g) => acc + g.items.length, 0);
+    if (s.needsYou.length || fuNeedsN) {
+      const n = s.needsYou.reduce((acc, g) => acc + g.items.length, 0) + fuNeedsN;
       parts.push(
         el(
           "section",
           { class: "mfx-todo-section is-needs", "aria-label": "Needs you" },
           el("h3", { class: "mfx-todo-section-head" }, el("span", { text: "Needs you" }), el("span", { class: "mfx-todo-count is-needs", text: String(n) })),
+          fuNeedsN ? fuNeeds : null,
           s.needsYou.map((g) =>
             el(
               "div",
@@ -501,6 +659,10 @@ export function renderList(api, host) {
           )
         )
       );
+    }
+    if (fu) {
+      const fuSection = followupsSection();
+      if (fuSection) parts.push(fuSection);
     }
     const done = todos.filter((t) => t.done && !lingering.has(t.id)).length;
     if (done) {
@@ -638,6 +800,7 @@ export function renderList(api, host) {
         "aria-label": t.text,
         "data-key": "row:" + t.id,
         "data-id": t.id,
+        "data-sel": "todo:" + t.id,
         "data-scope": scope,
         onClick: (e) => {
           if (e.detail > 1) return;
@@ -882,7 +1045,44 @@ export function renderList(api, host) {
 
   // --- history ---------------------------------------------------------------
 
+  /** The open follow-ups (checking, watching) under the to-dos, with the
+   * state in words and the way to add one. Null while a filter hides all. */
+  function followupsSection() {
+    const st = fuState || { loaded: false, needs: 0, checking: 0, watching: 0, line: "" };
+    const open = st.needs + st.checking + st.watching;
+    if (q.trim() && st.loaded && !open) return null;
+    const rest = st.checking + st.watching;
+    const head = el(
+      "h3",
+      { class: "mfx-todo-section-head mfx-todo-fu-head" },
+      el("span", { text: "Follow-ups" }),
+      st.loaded && open ? el("span", { class: "mfx-todo-fu-line", text: st.line }) : null,
+      el("span", { class: "mfx-todo-spacer" }),
+      el("button", { class: "mfx-todo-link-btn", type: "button", "data-key": "fu:add", text: "Follow up…", title: "Add a follow-up", onClick: () => openFollowupAdd() })
+    );
+    const empty =
+      st.loaded && !open
+        ? el("p", { class: "mfx-todo-fu-empty", text: "Started something whose result only shows later? Follow up on it: say what you want to find out and when, and MindFlock checks and tells you." })
+        : null;
+    return el("section", { class: "mfx-todo-section mfx-todo-fu", "aria-label": "Follow-ups", "data-key": "fu:section" }, head, rest || !st.loaded ? fuRest : null, empty);
+  }
+
   function drawHistory() {
+    const parts = drawHistoryTodos();
+    if (fu && fuState && fuState.closed !== 0 && !(q.trim() && fuState.closed === null)) {
+      parts.push(
+        el(
+          "section",
+          { class: "mfx-todo-day mfx-todo-fu", "aria-label": "Closed follow-ups" },
+          el("h3", { class: "mfx-todo-section-head" }, el("span", { text: "Closed follow-ups" }), fuState.closed ? el("span", { class: "mfx-todo-tier-n", text: String(fuState.closed) }) : null),
+          fuClosed
+        )
+      );
+    }
+    return parts;
+  }
+
+  function drawHistoryTodos() {
     if (history === null) {
       if (historyFailed) {
         return [
@@ -982,6 +1182,7 @@ export function renderList(api, host) {
         "aria-expanded": isOpen ? "true" : "false",
         "aria-label": (removed ? "Removed: " : "Done: ") + (h.text || ""),
         "data-key": "hrow:" + k,
+        "data-sel": "hist:" + h.id,
         "data-hkey": k,
         onClick: (e) => {
           if (e.target.closest("button, a, input, textarea, .mfx-todo-more")) return;
@@ -1337,6 +1538,25 @@ export function renderList(api, host) {
     const t = e.target;
     if (isTextEntry(t)) return;
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+    const inLists = scroll.contains(t);
+    if (inLists || sel.size()) {
+      if (inLists && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "a" || e.key === "A")) {
+        e.preventDefault();
+        sel.selectAll();
+        return;
+      }
+      if (sel.size() && plain && (e.key === "Delete" || e.key === "Backspace")) {
+        e.preventDefault();
+        deleteSelected();
+        return;
+      }
+      if (sel.size() && e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        sel.clear();
+        return;
+      }
+    }
     if (plain && (e.key === "n" || e.key === "N") && !e.shiftKey) {
       e.preventDefault();
       if (tab !== "todo") showTab("todo");
@@ -1436,12 +1656,51 @@ export function renderList(api, host) {
   root.addEventListener("pointerenter", onEnter);
   scroll.tabIndex = -1;
 
+  // --- follow-ups + selection -------------------------------------------------
+  const fuSig = (st) => (st ? [st.loaded, st.failed, st.needs, st.checking, st.watching, st.line, st.closed].join("|") : "");
+  try {
+    fu = renderFollowups(
+      followupApi(api),
+      { el: document.createElement("div"), surfaceId: "list", setTitle() {}, close() {} },
+      {
+        embed: {
+          needsEl: fuNeeds,
+          restEl: fuRest,
+          closedEl: fuClosed,
+          stripEl: fuStrip,
+          scrollEl: scroll,
+          onState: (st) => {
+            const changed = fuSig(st) !== fuSig(fuState);
+            fuState = st;
+            if (changed && fu) draw();
+          },
+        },
+      }
+    );
+  } catch (err) {
+    api.log.error("follow-ups", err);
+    fu = null;
+  }
+  const sel = selectionController(scroll, onSelection);
+
   // --- start -----------------------------------------------------------------
-  const view = { showTab };
+  function showFollowups() {
+    showTab("todo");
+    later(() => {
+      const n = list.querySelector('[data-key="fu:section"]');
+      if (n) n.scrollIntoView({ block: "start" });
+    }, 0);
+  }
+  const view = { showTab: (t) => (t === "followups" ? showFollowups() : showTab(t)) };
   live.add(view);
   showTab(tab);
   draw(true);
   void load();
+  if (scrollToFollowups) {
+    scrollToFollowups = false;
+    // After the first load, so the section is where it will stay.
+    later(showFollowups, 400);
+  }
 
   // A hidden window skips its tick: nobody is looking, and the events
   // stream and the next visible tick catch it up.
@@ -1480,7 +1739,11 @@ export function renderList(api, host) {
 
   return {
     dispose() {
+      // A bulk delete inside its undo window is the person's choice: send it.
+      hideUndo();
       disposed = true;
+      sel.dispose();
+      if (fu) fu.dispose();
       if (seen) seen.disconnect();
       document.removeEventListener("visibilitychange", onHidden);
       live.delete(view);

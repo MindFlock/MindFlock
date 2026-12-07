@@ -255,6 +255,22 @@ describe("Ctrl+W / Delete guard: typing targets", () => {
     expect(close.when!()).toBe(true);
     expect(del.when!()).toBe(true);
   });
+
+  it("BOTH bindings stand down inside an extension's window — Delete on a To-do row is the row's", () => {
+    // 2026-12-07: Delete on a focused row of the To-do window closed the
+    // session the store still called focused (the keymap listens in capture,
+    // so the window never saw the key).
+    useUi.setState({ focused: "sess-A" } as never);
+    const close = KEYMAP.find((e) => e.id === "close")!;
+    const del = KEYMAP.find((e) => e.aliasOf === "close")!;
+    const surface = el("DIV", { className: "ext-surface mfx-todo mfx-todo-root" });
+    const scroll = el("DIV", { className: "mfx-todo-scroll", parent: surface });
+    for (const active of [surface, el("DIV", { className: "mfx-todo-row", parent: scroll }), el("BUTTON", { className: "mfx-fu-btn", parent: scroll })]) {
+      withDom({ active });
+      expect(close.when!(), active.className).toBe(false);
+      expect(del.when!(), active.className).toBe(false);
+    }
+  });
 });
 
 // --- the two verbs ---------------------------------------------------------------

@@ -59,6 +59,10 @@ _TOOLS = (
     # The person's To-do list: adding to it never asks.
     "add_todo",
     "list_todos",
+    # Follow-ups: registering, reading and answering a check never ask.
+    "add_followup",
+    "list_followups",
+    "report_check",
     # A draft for the person to send: never asks.
     "report_issue",
 )
@@ -836,8 +840,9 @@ def test_every_auto_approved_tool_is_a_read_or_the_report():
     """Both lists come from AUTO_APPROVED_TOOLS; each entry must be a real
     tool, and every one but the reports (report_result, and a split lead's
     propose_run_plan / report_integrated — the user approves the plan, the
-    server re-verifies the merge) and add_todo (it only adds a line to the
-    person's own To-do list) must be read-only."""
+    server re-verifies the merge), add_todo (it only adds a line to the
+    person's own To-do list), add_followup / report_check (a check-later note
+    for the person, and a check's answer) must be read-only."""
     from backend.mcp.tools import build_tools
     from tests.unit._mcp_fakes import make_box
 
@@ -850,6 +855,8 @@ def test_every_auto_approved_tool_is_a_read_or_the_report():
             "propose_run_plan",
             "report_integrated",
             "add_todo",
+            "add_followup",
+            "report_check",
             "report_issue",
         ):
             assert by[name].annotations["readOnlyHint"] is True, name

@@ -316,7 +316,7 @@ def test_sheet_draws_route_and_verify_blocks():
     # a remote, peer, provisioning, paused or workspace-missing session.
     assert fn.index("if (vm && vm.waits)") < fn.index('actRow("Restart"')
     plain = fn.index("if (vm && !vm.waits")
-    assert fn.index('actRow("Resume session"') < plain < fn.index('actRow("Close"')
+    assert fn.index('actRow("Resume session"') < plain < fn.index("closeSession(title)")
     assert "if (vm && !canStartVerify(inst))" in fn
 
 
