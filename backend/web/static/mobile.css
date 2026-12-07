@@ -2698,26 +2698,28 @@ min-height: var(--ctl-h-lg); }
 @media (max-width: 359px) { #app.flock #picker-title { font-size: 15.5px; } }
 
 /* --- review 5 -------------------------------------------------------------- */
-/* Below 360 the session's name never cuts: it takes a second line, and the
-   step button gives up padding before the name gives up letters. */
+/* The session's name never cuts: it takes another line and the header
+   grows; below 360 the step button gives up padding first. */
+#app.flock[data-screen="session"] #picker-title {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+  line-height: 1.15;
+}
+#app.flock[data-screen="session"] #picker { height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
 @media (max-width: 359px) {
-  #app.flock[data-screen="session"] #picker-title {
-    white-space: normal;
-    overflow-wrap: break-word;
-    line-height: 1.15;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-  }
   #app.flock #ship-btn { padding: 0 10px; font-size: 14px; max-width: 46%; }
-  #app.flock[data-screen="session"] #picker { height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
   #app.flock[data-screen="home"] #compose::placeholder { font-size: 14px; }
+}
+@media (max-width: 300px) {
+  #app.flock #ship-btn { padding: 0 8px; font-size: 13px; max-width: 40%; }
 }
 /* Wide screens: Chat keeps its column by padding, so its own margins (your
    bubble set in from the left) still work inside it. */
 @media (min-width: 760px) and (min-height: 521px) {
-  #app.flock #reader-body > * { max-width: none; margin-left: 0; margin-right: 0; }
-  #app.flock #reader-body > .rd-you { margin-left: 12%; }
+  #app.flock #reader-body > * { width: auto; max-width: none; margin-left: 0; margin-right: 0; }
+  #app.flock #reader-body > .rd-you { margin-left: auto; width: fit-content; max-width: 80%; }
   #app.flock #reader-body {
     padding-left: max(16px, calc(50% - 344px));
     padding-right: max(16px, calc(50% - 344px));
