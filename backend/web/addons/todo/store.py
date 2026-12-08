@@ -67,6 +67,20 @@ MAX_MESSAGE = 4000
 MAX_THREAD = 60
 #: What an answer may rewrite of the to-do it answers (``amended``).
 AMEND_FIELDS = ("text", "details")
+#: A thread message's optional ``kind``: ``check`` = part of an agent check
+#: (the person's "Have an agent check" and the agent's report).
+MSG_KINDS = ("check",)
+
+#: An agent check (``check.py``; docs/web-ui.md "Have an agent check"): the
+#: person handed the to-do to an agent, which does or verifies it and reports
+#: with ``update_todo(answer=…)``. ``check`` on the item: ``{session, state,
+#: at, how, reported_at?}``. ``working`` while the agent is on it; its report
+#: makes it ``done`` (it checked the to-do off) or ``needs_you`` (the person
+#: still has to act); ``stopped`` = its session went away before it reported.
+CHECK_STATES = ("working", "done", "needs_you", "stopped")
+#: How the check reached its agent: ``sent`` to the session that added the
+#: to-do, or a ``new`` session started for it.
+CHECK_HOW = ("sent", "new")
 
 #: A reminder's local time, as the UI and the assistant write it.
 DUE_FMT = "%Y-%m-%dT%H:%M"
@@ -83,6 +97,7 @@ _KNOWN = frozenset(
         "done_at",
         "due",
         "thread",
+        "check",
     )
     + TEXT_FIELDS
     + REMINDER_FIELDS
@@ -247,6 +262,9 @@ def norm_item(raw: dict, index: int) -> dict:
     thread = norm_thread(raw.get("thread"))
     if thread:
         out["thread"] = thread
+    check = norm_check(raw.get("check"))
+    if check:
+        out["check"] = check
     for key, val in raw.items():
         if key not in _KNOWN and key not in out:
             out[key] = val
@@ -277,8 +295,38 @@ def norm_thread(raw) -> List[dict]:
             fields = [f for f in AMEND_FIELDS if f in amended]
             if fields:
                 row["amended"] = fields
+        kind = _opt_str(msg.get("kind")).lower()
+        if kind in MSG_KINDS:
+            row["kind"] = kind
         out.append(row)
     return out[-MAX_THREAD:]
+
+
+def norm_check(raw) -> dict:
+    """A stored ``check`` → ``{session, state, at, how?, reported_at?}``, or
+    ``{}`` when it is malformed (no session, an unknown state)."""
+    if not isinstance(raw, dict):
+        return {}
+    session = _opt_str(raw.get("session"))[:MAX_SHORT]
+    state = _opt_str(raw.get("state")).lower()
+    if not session or state not in CHECK_STATES:
+        return {}
+    out: dict = {"session": session, "state": state, "at": num(raw.get("at"))}
+    how = _opt_str(raw.get("how")).lower()
+    if how in CHECK_HOW:
+        out["how"] = how
+    reported = num(raw.get("reported_at"))
+    if reported:
+        out["reported_at"] = reported
+    return out
+
+
+def checking(item: dict) -> str:
+    """The session an agent check of ``item`` is in flight with, else ``""``."""
+    check = item.get("check") if isinstance(item, dict) else None
+    if isinstance(check, dict) and check.get("state") == "working":
+        return str(check.get("session") or "")
+    return ""
 
 
 def waiting_question(item: dict) -> str:
@@ -806,7 +854,12 @@ def patch_item(
     ``answer`` (:func:`clean_answer`): an agent's reply to the person's
     question, added to the thread in the same write as the changes — the
     message records which of ``text`` / ``details`` it rewrote (``amended``),
-    and the change's reason is ``answered``."""
+    and the change's reason is ``answered``.
+
+    An agent check in flight (:func:`checking`) ends with the answer — its
+    report (``kind: "check"``; the reason is ``checked``): ``state`` becomes
+    ``done`` when the same write checked the to-do off, else ``needs_you``.
+    The to-do checked off without an answer ends it as ``done`` too."""
 
     def fn(tx: _Tx):
         item = tx.find(tid)
@@ -814,6 +867,7 @@ def patch_item(
             return None
         before = {k: item.get(k) for k in AMEND_FIELDS}
         reason = _apply(tx, item, changes)
+        in_flight = bool(checking(item))
         if answer is not None:
             msg = {"role": "agent", "text": answer[0], "at": tx.now}
             if answer[1]:
@@ -821,8 +875,18 @@ def patch_item(
             amended = [k for k in AMEND_FIELDS if item.get(k) != before[k]]
             if amended:
                 msg["amended"] = amended
+            if in_flight:
+                msg["kind"] = "check"
             _append(item, msg)
             reason = "answered"
+        if in_flight and (answer is not None or item.get("done")):
+            # The check's report (or the to-do got checked off meanwhile):
+            # done when the to-do is, else it needs the person.
+            check = dict(item["check"])
+            check["state"] = "done" if item.get("done") else "needs_you"
+            check["reported_at"] = tx.now
+            item["check"] = check
+            reason = "checked" if answer is not None else reason
         if reason:
             tx.changed(reason, tid)
         return item
@@ -851,6 +915,55 @@ def add_question(tid: str, text: str, session: str = "") -> Optional[dict]:
         _append(item, {"role": "you", "text": text, "at": tx.now})
         tx.changed("asked", tid)
         return item
+
+    return _transact(fn)
+
+
+def start_check(tids: List[str], session: str, how: str, line: str) -> List[dict]:
+    """An agent check of each of ``tids`` went to ``session`` (``how``:
+    ``sent`` / ``new``) → the items stamped (unknown ids skipped). Each gets
+    ``check: {session, state: "working", at, how}`` and the person's ask on
+    its thread (``line``, ``kind: "check"``), so the report reads as its
+    reply."""
+
+    def fn(tx: _Tx):
+        out = []
+        for tid in tids:
+            item = tx.find(tid)
+            if item is None:
+                continue
+            item["check"] = {
+                "session": session,
+                "state": "working",
+                "at": tx.now,
+                "how": how,
+            }
+            _append(item, {"role": "you", "text": line, "at": tx.now, "kind": "check"})
+            tx.changed("checking", tid)
+            out.append(item)
+        return out
+
+    return _transact(fn)
+
+
+def stop_checks(session: str) -> List[str]:
+    """``session`` went away: every check still in flight with it is
+    ``stopped`` (the row stops saying an agent is on it) → their ids."""
+    if not session:
+        return []
+
+    def fn(tx: _Tx):
+        out = []
+        for item in tx.items:
+            if checking(item) != session:
+                continue
+            check = dict(item["check"])
+            check["state"] = "stopped"
+            check["reported_at"] = tx.now
+            item["check"] = check
+            tx.changed("check_stopped", item["id"])
+            out.append(item["id"])
+        return out
 
     return _transact(fn)
 

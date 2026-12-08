@@ -639,6 +639,8 @@ def handle(env: dict) -> None:
         return
     if name == "session.deleted":
         resolve()
+        # An agent check in flight with it can't report any more.
+        store.stop_checks(str(env.get("session") or ""))
         return
     if name == "session.turn_ended":
         title = str(env.get("session") or "")

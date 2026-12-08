@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **To-do: Have an agent check.** Many to-dos are things an agent can do
+  itself, so every open row in the To-do window has a one-click button (and
+  **Have agents check N** for a selection) that hands the to-do to an agent:
+  the session that added it when it is open and running (a MindFlock note,
+  worded as an instruction), otherwise a new `check-<words>` session with a
+  self-contained task, in the folder the to-do's session worked in — or one
+  you pick inline when none is known (to-dos for one folder share a session).
+  The row shows **Agent checking** while it works; the agent reports with
+  `update_todo(answer=…)` and the report lands in the to-do's conversation,
+  with a push (*An agent checks a to-do for you*). Verified done, it checks the
+  to-do off (**Agent checked**); something only you can do (a login, a device
+  test, a decision) comes back as **Agent: needs you** with exactly what is
+  left. The agent is told not to merge, deploy, push, pay or delete because a
+  to-do says so unless the to-do is exactly that step. API: `POST
+  /api/todo/items/{id}/check`, `POST /api/todo/check`, the item's `check`
+  field, the `todo.checked` event.
+
 ## [0.15.2] - 2026-12-08
 
 ### Added

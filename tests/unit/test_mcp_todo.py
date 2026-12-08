@@ -476,3 +476,45 @@ class TestUpdate:
         )
         with pytest.raises(ToolError, match=r"update_todo\(s0\) failed: priority"):
             box.update_todo({"id": "s0", "priority": "high"}, ctx)
+
+
+# --------------------------------------------------------------------------- #
+# Agent checks ("Have an agent check"): the checking session reports
+# --------------------------------------------------------------------------- #
+class TestAgentCheck:
+    def _seeded(self):
+        box, api, ctx = _box(me="w1")
+        _seed(
+            api,
+            {
+                "text": "Check the deploy is green",
+                "session": "other",
+                "check": {"session": "w1", "state": "working", "at": 1.0},
+            },
+            {"text": "stranger's", "session": "other"},
+        )
+        return box, api, ctx
+
+    def test_the_checking_session_may_report_on_another_sessions_todo(self):
+        box, api, ctx = self._seeded()
+        out = box.update_todo(
+            {"id": "s0", "answer": "CI is green: run 812 passed.", "done": True}, ctx
+        )
+        assert out["answered"] is True
+        assert (
+            "PATCH",
+            "/api/todo/items/s0",
+            {"done": True, "answer": "CI is green: run 812 passed.", "from": "w1"},
+        ) in api.calls
+        with pytest.raises(ToolError, match="belongs to session"):
+            box.update_todo({"id": "s1", "answer": "x"}, ctx)
+
+    def test_list_shows_who_checks_it(self):
+        box, api, ctx = self._seeded()
+        rows = box.list_todos({"mine": False}, ctx)["todos"]
+        assert rows[0]["check"] == {"session": "w1", "state": "working"}
+        assert "check" not in rows[1]
+
+    def test_the_description_says_how_to_report_a_check(self):
+        assert "Agent check of to-do" in todos.D_UPDATE
+        assert "done=true only when you verified" in todos.D_UPDATE

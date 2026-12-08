@@ -1380,6 +1380,139 @@
   height: 30px;
 }
 
+/* --- have an agent check --------------------------------------------------- */
+.mfx-todo .mfx-todo-chip.is-check {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.mfx-todo .mfx-todo-chip.is-check .mfx-todo-chat-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+}
+
+.mfx-todo .mfx-todo-chip.is-check.is-working {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.mfx-todo .mfx-todo-chip.is-check.is-done {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 50%, var(--border));
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+}
+
+.mfx-todo .mfx-todo-chip.is-check.is-needs_you {
+  border-color: color-mix(in srgb, var(--gold) 60%, var(--border));
+  background: color-mix(in srgb, var(--gold) 16%, transparent);
+}
+
+.mfx-todo .mfx-todo-chip.is-check.is-stopped {
+  color: var(--muted);
+  border-style: dashed;
+  font-weight: 400;
+}
+
+.mfx-todo button.mfx-todo-chip.is-check:hover {
+  border-color: var(--accent);
+}
+
+.mfx-todo .mfx-todo-check-line:hover {
+  color: var(--accent);
+}
+
+.mfx-todo .mfx-todo-check-line:disabled {
+  cursor: progress;
+  opacity: 0.4;
+}
+
+.mfx-todo .mfx-todo-checkarea {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 12px;
+  cursor: auto;
+}
+
+.mfx-todo .mfx-todo-checkarea .mfx-todo-hint {
+  margin: 0;
+}
+
+.mfx-todo .mfx-todo-checkarea.is-working {
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-checkarea.is-working .mfx-todo-chat-dot {
+  background: var(--accent);
+}
+
+.mfx-todo .mfx-todo-hint.is-error {
+  color: var(--red);
+}
+
+.mfx-todo .mfx-todo-msg.is-agent.is-check {
+  border-left: 3px solid color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+
+.mfx-todo .mfx-todo-folderbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+  padding: 8px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+  font-size: 12px;
+}
+
+.mfx-todo .mfx-todo-folderbar[hidden] {
+  display: none;
+}
+
+.mfx-todo .mfx-todo-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mfx-todo .mfx-todo-folder-text {
+  font-weight: 500;
+}
+
+.mfx-todo .mfx-todo-folder-row {
+  display: flex;
+  gap: 6px;
+}
+
+.mfx-todo .mfx-todo-folder-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.mfx-todo .mfx-todo-folder-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.mfx-todo .mfx-todo-folder-err {
+  color: var(--red);
+}
+
+.mfx-todo .mfx-todo-folder-err[hidden] {
+  display: none;
+}
+
 /* Narrow panes: chips drop under the text, the outcome word goes. */
 @container (max-width: 380px) {
   .mfx-todo .mfx-todo-outcome {

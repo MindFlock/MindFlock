@@ -19,7 +19,17 @@
  * Recently closed when asked, a remote one is read-only. The answer arrives
  * as an `addon.todo.changed` refetch. The box keeps its draft and caret
  * across redraws, so an answer shows up while the person types the next
- * question; clicks inside the chat never change the selection (data-nosel). Done and Delete leave an inline
+ * question; clicks inside the chat never change the selection (data-nosel).
+ *
+ * Have an agent check (chat.js checkOf / checkChip): an open row's line has
+ * a button that hands the to-do to an agent (POST /api/todo/check) — the
+ * session that added it when it is live, else a new session — which does or
+ * verifies it and reports on the thread. Several selected rows go at once
+ * (one new session per folder). While an agent is on it the row shows an
+ * "Agent checking" chip; its report turns that into "Agent checked" (it
+ * checked the to-do off) or "Agent: needs you". A to-do with no known folder
+ * opens the folder bar (an inline field with the recent repos) — never
+ * window.prompt. Done and Delete leave an inline
  * "Done · Undo" strip for 6 s — never window.confirm/alert/prompt (Electron
  * has none).
  *
@@ -54,7 +64,7 @@ import {
   toDueString,
 } from "./model.js";
 import { autoGrow, call, el, errText, focusedSession, icon, isTextEntry, prioritySwitch, renderDetails, sessionTag } from "./ui.js";
-import { amendedLine, askFailure, askTarget, hasChat, lastAt, pruneSeen, threadOf, unseenAnswers, waiting } from "./chat.js";
+import { amendedLine, askFailure, askTarget, canCheck, checkChip, checking, checkOf, checkOutcome, checkWords, hasChat, lastAt, pruneSeen, threadOf, unseenAnswers, waiting } from "./chat.js";
 import { deleteWords, selectionController, splitKey } from "./select.js";
 import { renderList as renderFollowups } from "../followup/view.js";
 
@@ -127,6 +137,11 @@ export function renderList(api, host) {
   let chatSeen = api.storage.get("chatSeen", {}) || {};
   let seenTimer = null;
   let askComposing = false;
+  /** Have an agent check: each item's last outcome ({sending} | {detail} |
+   * {error}), and the folder bar's ask ({ids, line, sending, error}). */
+  const checkState = new Map();
+  let folderAsk = null;
+  let folderSuggested = false;
   let title = "";
   let disposed = false;
   let inflight = 0;
@@ -268,14 +283,50 @@ export function renderList(api, host) {
     el("button", { class: "mfx-todo-icon-btn", type: "button", "aria-label": "Dismiss", onClick: () => hideUndo() }, icon("close"))
   );
 
+  // The folder bar: a to-do with no known folder asks here which folder a
+  // new session should check it in (outside the list, so a redraw never
+  // drops what is typed).
+  const folderListId = "mfx-todo-folders-" + Math.random().toString(36).slice(2, 8);
+  const folderList = el("datalist", { id: folderListId });
+  const folderText = el("span", { class: "mfx-todo-folder-text" });
+  const folderErr = el("div", { class: "mfx-todo-folder-err", role: "alert", hidden: true });
+  const folderInput = el("input", {
+    class: "mfx-todo-folder-input",
+    type: "text",
+    placeholder: "Folder, e.g. ~/code/my-repo",
+    "aria-label": "Folder for the new session",
+    spellcheck: false,
+    onKeydown: (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        void submitFolder();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        hideFolderAsk();
+      }
+    },
+  });
+  folderInput.setAttribute("list", folderListId);
+  const folderGo = el("button", { class: "mfx-todo-btn is-primary", type: "button", onClick: () => void submitFolder() }, "Start");
+  const folderBar = el(
+    "div",
+    { class: "mfx-todo-folderbar", role: "group", "aria-label": "Pick a folder for the new session", hidden: true },
+    el("div", { class: "mfx-todo-folder-head" }, icon("agent"), folderText, el("span", { class: "mfx-todo-spacer" }), el("button", { class: "mfx-todo-icon-btn", type: "button", "aria-label": "Cancel", title: "Cancel (Esc)", onClick: () => hideFolderAsk() }, icon("close"))),
+    el("div", { class: "mfx-todo-folder-row" }, folderInput, folderList, folderGo),
+    folderErr
+  );
+
   const selText = el("span", { class: "mfx-todo-sel-text" });
   const selDone = el("button", { class: "mfx-todo-btn", type: "button", onClick: () => doneSelected() }, icon("check"), el("span", { class: "mfx-todo-sel-done-label" }));
   const selDel = el("button", { class: "mfx-todo-btn is-danger", type: "button", title: "Delete (Del)", onClick: () => deleteSelected() }, icon("trash"), el("span", { class: "mfx-todo-sel-del-label" }));
+  const selCheck = el("button", { class: "mfx-todo-btn", type: "button", title: "Hand them to agents to do or verify", onClick: () => checkSelected() }, icon("agent"), el("span", { class: "mfx-todo-sel-check-label" }));
   const selBar = el(
     "div",
     { class: "mfx-todo-selbar", role: "toolbar", "aria-label": "Selected items", hidden: true },
     selText,
     el("span", { class: "mfx-todo-spacer" }),
+    selCheck,
     selDone,
     selDel,
     el("button", { class: "mfx-todo-icon-btn", type: "button", "aria-label": "Clear the selection", title: "Clear (Esc)", onClick: () => sel && sel.clear() }, icon("close"))
@@ -288,7 +339,7 @@ export function renderList(api, host) {
   let fu = null;
   let fuState = null;
 
-  const wrap = el("div", { class: "mfx-todo-wrap" }, head, addRow, errLine, fuStrip, scroll, selBar, undoStrip);
+  const wrap = el("div", { class: "mfx-todo-wrap" }, head, addRow, errLine, fuStrip, scroll, folderBar, selBar, undoStrip);
   root.replaceChildren(wrap);
 
   // --- helpers ---------------------------------------------------------------
@@ -375,6 +426,112 @@ export function renderList(api, host) {
     selDone.hidden = !open.length;
     selDone.lastChild.textContent = open.length === keys.length ? "Mark done" : "Mark " + open.length + " done";
     selDel.lastChild.textContent = deleteWords(keys).button;
+    const can = open.filter(canCheck);
+    selCheck.hidden = !can.length;
+    selCheck.lastChild.textContent = can.length === 1 ? "Have an agent check" : "Have agents check " + can.length;
+  }
+
+  function checkSelected() {
+    if (!sel) return;
+    const ids = selectedOpenTodos(sel.keys())
+      .filter(canCheck)
+      .map((t) => t.id);
+    if (!ids.length) return;
+    sel.clear();
+    void startCheck(ids, "");
+  }
+
+  // --- have an agent check ---------------------------------------------------
+
+  /** Hand `ids` to agents (POST /api/todo/check). `folder`: where a new
+   * session runs when the to-do's own folder is unknown. */
+  async function startCheck(ids, folder) {
+    ids = ids.filter((id) => canCheck(find(id)) && !(checkState.get(id) || {}).sending);
+    if (!ids.length) return;
+    for (const id of ids) checkState.set(id, { sending: true });
+    mutSeq++;
+    inflight++;
+    draw(true);
+    let failed = "";
+    try {
+      const r = await call(api, "/api/todo/check", { json: folder ? { ids, folder } : { ids } });
+      const fresh = new Map(((r && r.todos) || []).map((x) => [x.id, x]));
+      todos = todos.map((x) => fresh.get(x.id) || x);
+      for (const row of (r && r.results) || []) {
+        checkState.set(row.id, row.ok ? { detail: row.detail || "" } : row.code === "need_folder" ? {} : { error: row.error || "Couldn't hand it to an agent." });
+      }
+      const out = checkOutcome(r && r.results);
+      if (out.needFolder.length) {
+        const one = (r.results || []).find((x) => x.code === "need_folder");
+        askFolder(out.needFolder, out.needFolder.length === 1 ? one.error : out.needFolder.length + " to-dos have no folder to be checked in. Pick one for a new session:");
+      } else if (folderAsk) hideFolderAsk();
+      if (out.errors.length) showError(out.errors.length === 1 ? out.errors[0] : out.errors.length + " couldn't go to an agent: " + out.errors[0]);
+    } catch (err) {
+      api.log.error("check", err);
+      failed = errText(err);
+      for (const id of ids) checkState.set(id, folder ? {} : { error: failed });
+      if (!folder) showError("Couldn't hand it to an agent: " + failed);
+    } finally {
+      inflight--;
+      if (inflight === 0) scheduleLoad(250);
+    }
+    if (disposed) return;
+    if (folder && folderAsk) {
+      folderAsk.sending = false;
+      folderAsk.error = failed;
+      paintFolderAsk();
+    }
+    draw(true);
+  }
+
+  function askFolder(ids, line) {
+    folderAsk = { ids, line, sending: false, error: "" };
+    paintFolderAsk();
+    if (!folderSuggested) {
+      folderSuggested = true;
+      void loadFolderSuggestions();
+    }
+    folderInput.focus({ preventScroll: true });
+  }
+
+  function hideFolderAsk() {
+    folderAsk = null;
+    paintFolderAsk();
+  }
+
+  function paintFolderAsk() {
+    folderBar.hidden = !folderAsk;
+    if (!folderAsk) return;
+    folderText.textContent = folderAsk.line;
+    folderGo.disabled = !!folderAsk.sending;
+    folderGo.textContent = folderAsk.sending ? "Starting…" : "Start";
+    folderErr.hidden = !folderAsk.error;
+    folderErr.textContent = folderAsk.error || "";
+  }
+
+  async function loadFolderSuggestions() {
+    try {
+      const r = await api.request("/api/repos/suggest");
+      const paths = ((r && r.suggestions) || []).map((x) => x && x.path).filter((x) => typeof x === "string" && x);
+      folderList.replaceChildren(...paths.map((p) => el("option", { value: p })));
+    } catch (_) {
+      /* no suggestions: the field still takes a typed path */
+    }
+  }
+
+  async function submitFolder() {
+    if (!folderAsk || folderAsk.sending) return;
+    const folder = folderInput.value.trim();
+    if (!folder) {
+      folderAsk.error = "Type the folder the new session should work in.";
+      paintFolderAsk();
+      folderInput.focus();
+      return;
+    }
+    folderAsk.sending = true;
+    folderAsk.error = "";
+    paintFolderAsk();
+    await startCheck(folderAsk.ids.slice(), folder);
   }
 
   function doneSelected() {
@@ -752,6 +909,27 @@ export function renderList(api, host) {
 
   function chips(t, opts) {
     const out = [];
+    const cc = checkChip(t);
+    if (cc && !(t.done && cc.state !== "done")) {
+      out.push(
+        el(
+          "button",
+          {
+            class: "mfx-todo-chip is-check is-" + cc.state,
+            type: "button",
+            title: cc.title,
+            "aria-label": cc.label + ": " + cc.title,
+            "data-key": "row:" + t.id + ":check",
+            onClick: (e) => {
+              e.stopPropagation();
+              openChat(t.id);
+            },
+          },
+          cc.state === "working" ? el("span", { class: "mfx-todo-chat-dot", "aria-hidden": "true" }) : icon("agent"),
+          el("span", { class: "mfx-todo-chip-text", text: cc.label })
+        )
+      );
+    }
     if (t.kind && KIND_LABELS[t.kind]) out.push(el("span", { class: "mfx-todo-chip is-kind is-" + t.kind, text: KIND_LABELS[t.kind] }));
     const tier = tierOf(t);
     if (opts.tierChip && tier !== "normal") out.push(el("span", { class: "mfx-todo-chip is-tier is-" + tier, text: TIER_LABELS[tier] }));
@@ -829,6 +1007,7 @@ export function renderList(api, host) {
       icon("chevron")
     );
     const chatBtn = hasChat(t, opts.known) ? askButton(t, isOpen) : null;
+    const checkLineBtn = checkButton(t);
     const node = el(
       "div",
       {
@@ -848,7 +1027,7 @@ export function renderList(api, host) {
           toggleExpand(t.id);
         },
       },
-      el("div", { class: "mfx-todo-line" }, grip, check, el("div", { class: "mfx-todo-main" }, text, el("span", { class: "mfx-todo-chips" }, chips(t, opts))), chatBtn, expandBtn),
+      el("div", { class: "mfx-todo-line" }, grip, check, el("div", { class: "mfx-todo-main" }, text, el("span", { class: "mfx-todo-chips" }, chips(t, opts))), checkLineBtn, chatBtn, expandBtn),
       isOpen ? more(t, opts.known) : null
     );
     return node;
@@ -912,6 +1091,51 @@ export function renderList(api, host) {
     if (n) n.focus({ preventScroll: false });
   }
 
+  /** "Have an agent check" on an open row's line (one click). */
+  function checkButton(t) {
+    if (!canCheck(t)) return null;
+    const st = checkState.get(t.id) || {};
+    return el(
+      "button",
+      {
+        class: "mfx-todo-ask-btn mfx-todo-check-line",
+        type: "button",
+        title: "Have an agent check this: it does or verifies it and reports here",
+        "aria-label": "Have an agent check: " + t.text,
+        "data-key": "chkline:" + t.id,
+        disabled: !!st.sending,
+        onClick: (e) => {
+          e.stopPropagation();
+          void startCheck([t.id], "");
+        },
+      },
+      icon("agent")
+    );
+  }
+
+  /** The check part of an open row: the button and where it goes, or who is
+   * on it. Inside `data-nosel`. */
+  function checkArea(t, known) {
+    if (t.done) return null;
+    const st = checkState.get(t.id) || {};
+    if (checking(t)) {
+      const c = checkOf(t);
+      return el(
+        "div",
+        { class: "mfx-todo-checkarea is-working", "data-nosel": "", role: "status" },
+        el("span", { class: "mfx-todo-chat-dot", "aria-hidden": "true" }),
+        el("span", { text: st.detail || c.session + " is checking this. Its report shows up in the conversation below." })
+      );
+    }
+    const w = checkWords(t, known);
+    return el(
+      "div",
+      { class: "mfx-todo-checkarea", "data-nosel": "" },
+      el("button", { class: "mfx-todo-btn mfx-todo-check-btn", type: "button", "data-key": "checkbtn:" + t.id, disabled: !!st.sending, onClick: () => void startCheck([t.id], "") }, icon("agent"), st.sending ? "Sending…" : w.button),
+      el("span", { class: "mfx-todo-hint" + (st.error ? " is-error" : ""), text: st.error || w.hint })
+    );
+  }
+
   /** The chat button on a row's line: the number of messages, marked when
    * an answer came that the person has not seen, or a question waits. */
   function askButton(t, isOpen) {
@@ -959,7 +1183,7 @@ export function renderList(api, host) {
         "div",
         { class: "mfx-todo-chat-head" },
         icon("chat"),
-        el("span", { class: "mfx-todo-chat-title", text: target.state === "none" ? "Questions" : "Ask " + who }),
+        el("span", { class: "mfx-todo-chat-title", text: target.state === "none" ? (th.some((m) => m.kind === "check") ? "Agent check" : "Questions") : "Ask " + who }),
         target.state === "live" || target.state === "closed" ? el("span", { class: "mfx-todo-chat-sub", text: "what exactly they need you to do" }) : null
       )
     );
@@ -971,10 +1195,11 @@ export function renderList(api, host) {
           th.map((m) =>
             el(
               "div",
-              { class: "mfx-todo-msg is-" + m.role },
+              { class: "mfx-todo-msg is-" + m.role + (m.kind === "check" ? " is-check" : "") },
               el("div", { class: "mfx-todo-msg-who" }, el("span", { class: "mfx-todo-msg-name", text: m.role === "you" ? "You" : m.from || who }), el("span", { class: "mfx-todo-msg-time", text: m.pending ? "sending…" : stamp(m.at) })),
               m.role === "agent" ? renderDetails(m.text) : el("div", { class: "mfx-todo-msg-text", text: m.text }),
-              amendedLine(m) ? el("div", { class: "mfx-todo-msg-note" }, icon("edit"), el("span", { text: amendedLine(m) })) : null
+              amendedLine(m) ? el("div", { class: "mfx-todo-msg-note" }, icon("edit"), el("span", { text: amendedLine(m) })) : null,
+              m.kind === "check" && m.role === "agent" ? el("div", { class: "mfx-todo-msg-note" }, icon("agent"), el("span", { text: "Agent check report" })) : null
             )
           )
         )
@@ -1137,6 +1362,7 @@ export function renderList(api, host) {
       "div",
       { class: "mfx-todo-more", onClick: (e) => e.stopPropagation() },
       detailsArea(t),
+      checkArea(t, known),
       chatArea(t, known),
       fields,
       meta.length ? el("div", { class: "mfx-todo-meta", text: meta.join(" · ") }) : null

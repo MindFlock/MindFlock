@@ -192,14 +192,44 @@ def _status_line(title: str, reopened: bool) -> str:
     return "Sent to %s. It answers here once it is free." % title
 
 
+def provider_of(title: str) -> str:
+    """The agent CLI of local session ``title`` (``""`` when unknown)."""
+    inst = _server().ENGINE.instances.get(title)
+    return str(getattr(inst, "Program", "") or "")
+
+
+async def send_note(title: str, note: str) -> dict:
+    """Leave ``note`` for ``title``'s agent as a MindFlock note (the mailbox
+    lane: typed in once it is idle, a sleeper woken) → the stored message.
+    The To-do chat's question and an agent check (check.py) both go this
+    way."""
+    import asyncio
+
+    from backend.web.core import events as _events
+    from backend.web.core import mailbox as _mailbox
+
+    msg = await asyncio.to_thread(
+        lambda: _mailbox.post(title, note, kind=_mailbox.NOTE_KIND, delivery="auto")
+    )
+    _events.BUS.emit(
+        "session.message",
+        session=title,
+        data={
+            "id": msg["id"],
+            "from": "",
+            "kind": _mailbox.NOTE_KIND,
+            "text": _mailbox.sanitize(note)[:200],
+            "delivery": msg["state"],
+        },
+    )
+    return msg
+
+
 async def ask(tid: str, question: str, reopen: bool = False) -> dict:
     """Ask the agent behind to-do ``tid`` → ``{todo, session, sent, detail,
     reopened}``. Raises :class:`AskError` (404 no such to-do, 409/410 nobody
     to ask, …) or ``ValueError`` (a bad question)."""
     import asyncio
-
-    from backend.web.core import events as _events
-    from backend.web.core import mailbox as _mailbox
 
     text = store.clean_message(question)
     items = await asyncio.to_thread(store.list_items)
@@ -220,24 +250,8 @@ async def ask(tid: str, question: str, reopen: bool = False) -> dict:
             )
         title = await _reopen(entry)
         reopened = True
-    srv = _server()
-    inst = srv.ENGINE.instances.get(title)
-    provider = str(getattr(inst, "Program", "") or "")
-    note = note_text(item, text, provider)
-    msg = await asyncio.to_thread(
-        lambda: _mailbox.post(title, note, kind=_mailbox.NOTE_KIND, delivery="auto")
-    )
-    _events.BUS.emit(
-        "session.message",
-        session=title,
-        data={
-            "id": msg["id"],
-            "from": "",
-            "kind": _mailbox.NOTE_KIND,
-            "text": _mailbox.sanitize(note)[:200],
-            "delivery": msg["state"],
-        },
-    )
+    note = note_text(item, text, provider_of(title))
+    msg = await send_note(title, note)
     todo = await asyncio.to_thread(
         store.add_question, tid, text, title if title != item.get("session") else ""
     )
@@ -257,18 +271,24 @@ async def ask(tid: str, question: str, reopen: bool = False) -> dict:
 # --------------------------------------------------------------------------- #
 #: What every note starts with, before the to-do's id (see :func:`note_text`).
 NOTE_HEAD = "Your person asks about to-do "
+#: What an agent check's note or task says before each to-do's id
+#: (check.py), so a report left in the terminal lands the same way.
+CHECK_HEAD = "Agent check of to-do "
 
 #: Where the transcript text says who spoke (session_stats._agent_transcript_text).
 _SECTION = re.compile(r"\n\n## (User|Claude)\n")
 
 
 def reply_after_note(transcript: Optional[str], tid: str) -> str:
-    """The agent's reply to the LAST note about to-do ``tid`` in a rendered
-    transcript: its last message before anything else was typed in after the
+    """The agent's reply to the LAST note (a question or an agent check)
+    about to-do ``tid`` in a rendered transcript: its last message before anything else was typed in after the
     note, or ``""`` (no note, no reply yet, or a new prompt came first)."""
     if not transcript or not tid:
         return ""
-    i = transcript.rfind(NOTE_HEAD + tid + " ")
+    i = max(
+        transcript.rfind(NOTE_HEAD + tid + " "),
+        transcript.rfind(CHECK_HEAD + tid + " "),
+    )
     if i < 0:
         return ""
     parts = _SECTION.split(transcript[i:])
@@ -300,9 +320,10 @@ def _transcript_of(title: str) -> Optional[str]:
 
 
 def answer_from_transcript(title: str) -> list:
-    """After ``title``'s turn ends: every to-do of it still waiting on a
-    question, whose note the agent answered in its terminal instead of with
-    ``update_todo(answer=…)``, gets that reply as its answer. → the ids
+    """After ``title``'s turn ends: every to-do of it (or with an agent check
+    in flight with it) still waiting on a question or a check, whose note the
+    agent answered in its terminal instead of with ``update_todo(answer=…)``,
+    gets that reply as its answer (a check's report: ``needs_you``). → the ids
     answered. An agent that called the tool already answered (nothing waits);
     a provider with no transcript, or a turn that ended before the note was
     typed in, answers nothing. Never raises."""
@@ -310,7 +331,7 @@ def answer_from_transcript(title: str) -> list:
         waiting = [
             i
             for i in store.list_items()
-            if i.get("session") == title
+            if (i.get("session") == title or store.checking(i) == title)
             and not i.get("done")
             and store.waiting_question(i)
         ]

@@ -4641,12 +4641,25 @@ Item shape (optional fields only when set):
  "created_at": 1795000000.0, "done_at": 1795000500.0,          // done_at only while done
  "due", "snoozed_until", "dismissed_at", "notified_at",      // reminders
  "thread": [{"role": "you" | "agent", "text": "≤ 4000 chars", "at": 1795000600.0,
-             "from": "answering-session", "amended": ["text", "details"]}]}
+             "from": "answering-session", "amended": ["text", "details"],
+             "kind": "check"}],
+ "check": {"session": "check-deploy", "state": "working"|"done"|"needs_you"|"stopped",
+           "at": 1795000700.0, "how": "sent"|"new", "reported_at": 1795000800.0}}
 ```
 
 `thread` is the to-do's chat, oldest first (at most 60 messages; `from` and
 `amended` only on an answer that has them): the person's questions (`you`)
-and the answers of the agent that added the to-do (`agent`).
+and the answers of the agent that added the to-do (`agent`). `kind: "check"`
+marks the messages of an agent check: the person's hand-off and the agent's
+report.
+
+`check` is the to-do's agent check ("Have an agent check"): the session that
+has it, `how` it got there (`sent` to the session that added the to-do, or a
+`new` session), and its `state` — `working` until the agent reports, then
+`done` (the report checked the to-do off) or `needs_you` (it is still the
+person's); `stopped` when that session was closed or deleted first. Any
+answer while it is `working` is the report (and checking the to-do off
+without one ends it as `done`).
 
 A history entry is the item plus `closed_at` and `outcome` (`done` |
 `removed`). Open items are kept in three tiers — high, normal, low — by a
@@ -4659,6 +4672,8 @@ priority puts the item at the END of that tier.
 | POST | `/api/todo/items` | one item (`text` required; `details, priority, kind, session, source, key, link, due`) or `{items: […]}` (≤ 50, all or nothing) | `{added: [item…], updated: [item…], counts}` — an OPEN item with the same non-empty `key` is updated in place, not duplicated |
 | PATCH | `/api/todo/items/{id}` | any of `text, details, priority ("high"/"low"/"" or "normal" = clear), done, due ("" clears), kind ("" clears), session, link`; `answer` (≤ 4000) + `from` (the answering session) adds an agent answer to `thread` in the same write | `{todo: item}` — `done` stamps / clears `done_at`; a new `due` resets the reminder; an answer records which of `text` / `details` the same PATCH rewrote (`amended`) and emits `todo.answered` |
 | POST | `/api/todo/items/{id}/ask` | `{text: "the question" (≤ 4000), reopen?: bool}` | `{todo, session, sent: message id, reopened, detail}` — the question is sent to the item's `session` as a MindFlock note (mailbox kind `note`, delivery `auto`: typed in when idle, a sleeper woken) telling it to answer with `update_todo(id, answer=…)`, then stored on `thread`; `detail` says what happens next. Refused, nothing stored: 404 `not_found`; 409 `no_session` (no session added it), `remote` (`<device>::<title>`: read-only from here), `closed` (in Recently closed with its folder; `entry` = its id — send again with `reopen: true` to reopen it first, and the item's `session` follows a new title); 410 `gone` (folder deleted, or nothing to reopen); `reopen_failed` with the reopen's status. Body `{error, code, entry?}` |
+| POST | `/api/todo/items/{id}/check` | `{folder?: "/path"}` | **Have an agent check**: `{todo, session, how: "sent"\|"new", detail}`. The to-do goes to the session that added it as a MindFlock note (mailbox kind `note`, delivery `auto`) when that session is LOCAL, open and its agent not offline; otherwise a new session `check-<slug>` is created (the Run now create, default agent) with a self-contained task, in `folder`, else the folder its session worked in (an offline session's repository, or its Recently closed entry's). Either way the agent is told to do or verify it, not to take irreversible or outward steps (merge, deploy, push, pay, delete …) unless the to-do is exactly that one step, and to report with `update_todo(answer=…, done=true only when verified)`; the item gets `check: {state: "working"}` and the hand-off on its `thread`. Refused, nothing stored: 404 `not_found`; 409 `done` (already checked off), `busy` (an open session already has it), `need_folder` (no folder known: send again with `folder`); 400 for a folder that doesn't exist; 502 `start_failed` with the create's error. Body `{error, code}` |
+| POST | `/api/todo/check` | `{ids: [...] (≤ 50), folder?}` | The same for several: `{results: [{id, ok: true, session, how, detail} \| {id, ok: false, code, error}], todos: [item…]}` in the order asked. To-dos that need a new session share ONE per folder (its task lists each, reported separately). `folder` applies to every one whose folder is unknown |
 | DELETE | `/api/todo/items/{id}` | | `{ok: true}` — moved to history, outcome `removed` |
 | POST | `/api/todo/order` | `{ids: [...]}` open ids in the wanted order | `{todos: […]}` — unknown ids ignored, open items not named keep their relative order after the named ones; tiers still win |
 | GET | `/api/todo/history?limit=200&q=text` | | `{history: [entry…]}` newest first: done items still in the list + the history file; `q` matches text, details and session |
@@ -4673,10 +4688,13 @@ at startup and on the slow pass).
 **Event.** `addon.todo.changed` on the bus after every change to the list or
 history, whoever made it (these routes, the MCP tools, the Assistant's routes,
 an auto source): `data: {reason: "added"|"updated"|"done"|"reopened"|"removed"|
-"restored"|"order"|"archived"|"asked"|"answered", id, open, needs_you}`.
+"restored"|"order"|"archived"|"asked"|"answered"|"checking"|"checked"|
+"check_stopped", id, open, needs_you}`.
 Clients refetch on it. An answer also emits `todo.answered` (`session` = the
 answering session; `data: {id, text, session, detail}`), which the
-`todo_answered` notify rule pushes.
+`todo_answered` notify rule pushes; an agent check's report emits
+`todo.checked` instead (`data: {id, text, session, state: "done"|"needs_you",
+detail}`; the `todo_checked` rule).
 The reminder loop stamping `notified_at` is bookkeeping and emits only
 `todo.due`.
 
