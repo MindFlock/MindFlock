@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-08
+
 ### Added
 
 - **Delete a scheduled saved route from Schedule.** A saved route on a timer
@@ -7951,7 +7953,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.15.2...HEAD
+[0.15.2]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.2
 [0.15.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.1
 [0.15.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.0
 [0.14.45]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.45
