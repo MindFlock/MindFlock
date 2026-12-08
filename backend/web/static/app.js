@@ -117517,6 +117517,7 @@ function TemplatesDialogView(p) {
 		const schedOpen = p.planSched?.id === f.id;
 		const folderOpen = p.planFolder?.id === f.id;
 		const noFolder = !(f.session?.repo_path || "").trim();
+		const delAsk = p.planDelete?.id === f.id ? p.planDelete : null;
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "tpl-card sch-flyway" + (scheduled ? " is-scheduled" : "") + (paused ? " is-paused" : "") + (!paused && lastRunFailed(info) ? " is-failing" : ""),
 			"data-plan": f.id,
@@ -117564,6 +117565,14 @@ function TemplatesDialogView(p) {
 								title: "Edit — when it runs, and the repository, agent and model its sessions start in",
 								onClick: () => p.onEditPlan?.(f),
 								children: "Edit"
+							}),
+							!f.builtin && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "tpl-btn tpl-del sch-plan-del",
+								title: "Delete this saved route — its schedule goes with it",
+								disabled: !!delAsk?.busy,
+								onClick: () => p.onAskDeletePlan?.(f),
+								children: "Delete"
 							})
 						]
 					})]
@@ -117602,6 +117611,37 @@ function TemplatesDialogView(p) {
 							children: "Pick one"
 						})
 					]
+				}),
+				delAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "tpl-confirm",
+					role: "group",
+					"aria-live": "polite",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+							"Delete “",
+							f.name,
+							"”? Its schedule goes with it."
+						] }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "tpl-btn tpl-del tpl-confirm-yes",
+							disabled: delAsk.busy,
+							onClick: () => p.onDeletePlan?.(f),
+							children: delAsk.busy ? "Deleting…" : "Delete"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "tpl-btn tpl-confirm-no",
+							autoFocus: true,
+							onClick: () => p.onAskDeletePlan?.(null),
+							children: "Cancel"
+						})
+					]
+				}),
+				delAsk?.error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "error",
+					"aria-live": "polite",
+					children: delAsk.error
 				})
 			]
 		}, "plan:" + f.id);
@@ -117851,6 +117891,7 @@ function TemplatesDialog({ embedded = false, target: embeddedTarget = null } = {
 	const [planSched, setPlanSched] = (0, import_react.useState)(null);
 	const [planPreview, setPlanPreview] = (0, import_react.useState)(null);
 	const [planFolder, setPlanFolder] = (0, import_react.useState)(null);
+	const [planDelete, setPlanDelete] = (0, import_react.useState)(null);
 	const planFolderSeeded = (0, import_react.useRef)(false);
 	const [takeoff, setTakeoff] = (0, import_react.useState)(null);
 	const [agents, setAgents] = (0, import_react.useState)([]);
@@ -118122,6 +118163,26 @@ function TemplatesDialog({ embedded = false, target: embeddedTarget = null } = {
 			setPlanFlagging("");
 		}
 	};
+	const removePlan = async (f) => {
+		setPlanDelete({
+			id: f.id,
+			busy: true,
+			error: ""
+		});
+		try {
+			await deletePlan(f.id);
+			setPlanDelete(null);
+			if (planSched?.id === f.id) setPlanSched(null);
+			if (planFolder?.id === f.id) setPlanFolder(null);
+			toast(`Deleted “${f.name}”`);
+		} catch (err) {
+			setPlanDelete({
+				id: f.id,
+				busy: false,
+				error: "Couldn't delete: " + errMsg(err)
+			});
+		}
+	};
 	const runPlan = async (f, path = "", keep = false) => {
 		if (runningPlan) return;
 		const repo = (path || f.session?.repo_path || "").trim();
@@ -118227,6 +118288,7 @@ function TemplatesDialog({ embedded = false, target: embeddedTarget = null } = {
 				setPlanSched(null);
 				setPlanFolder(null);
 			}
+			if (a.t === "new" || a.t === "edit" || a.t === "schedule" || a.t === "ask-delete") setPlanDelete(null);
 			dispatch(a);
 		},
 		dirty,
@@ -118310,7 +118372,18 @@ function TemplatesDialog({ embedded = false, target: embeddedTarget = null } = {
 			error: ""
 		} : ps),
 		onPlanSave: () => void savePlanSchedule(),
-		onPlanStop: () => void savePlanSchedule(true)
+		onPlanStop: () => void savePlanSchedule(true),
+		planDelete,
+		onAskDeletePlan: (f) => {
+			if (!f) return setPlanDelete(null);
+			if (!dirty) dispatch({ t: "cancel" });
+			setPlanDelete({
+				id: f.id,
+				busy: false,
+				error: ""
+			});
+		},
+		onDeletePlan: (f) => void removePlan(f)
 	}), takeoff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TakeoffDialog, {
 		plan: takeoff,
 		onClose: () => setTakeoff(null)

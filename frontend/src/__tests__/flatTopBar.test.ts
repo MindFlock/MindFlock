@@ -345,6 +345,43 @@ describe("Schedule lists the scheduled chains", () => {
     expect(held).toContain(">Resume</button>");
   });
 
+  it("a saved stop has Delete behind an inline confirm row; a built-in has no Delete", () => {
+    const late = (h: string) => h.slice(h.indexOf('data-plan="p_late"'), h.indexOf('data-plan="p_held"'));
+    const html = view(FLYWAYS);
+    expect(late(html)).toContain('class="tpl-btn tpl-del sch-plan-del"');
+    expect(late(html)).not.toContain("tpl-confirm");
+    const asking = (ask: { id: string; busy: boolean; error: string }) =>
+      renderToStaticMarkup(
+        createElement(TemplatesDialogView, {
+          templates: [],
+          ui: TEMPLATES_UI_INIT,
+          form: formFromTemplate(null),
+          busy: false,
+          loaded: true,
+          onForm: () => {},
+          dispatch: () => {},
+          onSave: () => {},
+          onDelete: () => {},
+          onClose: () => {},
+          now: NOW,
+          flyways: FLYWAYS,
+          planDelete: ask,
+        })
+      );
+    const open = late(asking({ id: "p_late", busy: false, error: "" }));
+    expect(open).toContain("Delete “Nightly deps”?");
+    expect(open).toContain('class="tpl-btn tpl-del tpl-confirm-yes"');
+    expect(open).toContain(">Cancel</button>");
+    // Only the asking card asks.
+    expect(asking({ id: "p_late", busy: false, error: "" }).match(/tpl-confirm-yes/g)).toHaveLength(1);
+    expect(late(asking({ id: "p_late", busy: true, error: "" }))).toContain("Deleting…");
+    expect(late(asking({ id: "p_late", busy: false, error: "Could not delete: gone" }))).toContain("Could not delete: gone");
+    const builtin = plan({ id: "builtin:nightly", name: "Built in", builtin: true, runs: { next_at: at(22) } });
+    const b = view([builtin]);
+    expect(b).toContain('data-plan="builtin:nightly"');
+    expect(b).not.toContain("sch-plan-del");
+  });
+
   it("a saved stop on a schedule with no time set is Not scheduled, with Schedule…", () => {
     const unset = plan({ id: "p_unset", name: "No time yet", trigger: { kind: "schedule", schedule: null, paused: false } });
     const html = view([FLYWAYS[0], unset]);
