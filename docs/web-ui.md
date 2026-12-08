@@ -4007,7 +4007,12 @@ and *To send text to a session that's already running, use Prompts.*, with
   /api/flights/start {plan_id}` — the new session is selected once its row
   exists, and Schedule closes) and **Edit** (closes Schedule and
   opens that saved route's card on the Sky's shelf, its **Starts:** section
-  open on the schedule). With no scheduled flyway the section is not drawn
+  open on the schedule). A saved route of your own also has **Delete**,
+  behind the card's inline confirm row (*Delete “Weekly blog post”? Its
+  schedule goes with it.* — `DELETE /api/flights/plans/{id}`, then a
+  *Deleted “…”* toast); a built-in has none, since the server would only
+  reset it — **Pause** or **Change schedule → Stop schedule** stops it
+  starting. With no scheduled flyway the section is not drawn
   at all (`scheduledFlyways` / `flywayNextLine` in `TemplatesDialog.tsx`).
 
 Every card has **▶ Run now**, **Edit** and **Delete** at its top right.

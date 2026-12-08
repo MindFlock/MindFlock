@@ -37,6 +37,19 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.15.2",
+    date: "2026-12-08",
+    big: false,
+    headline: "Delete a scheduled saved route from Schedule.",
+    features: [
+      {
+        title: "Delete from Schedule",
+        body:
+          "A saved route that starts on a timer now has Delete on its Schedule card, so you can remove it without leaving the dialog. Built-in routes can still be paused or have their schedule stopped.",
+      },
+    ],
+  },
+  {
     version: "0.15.1",
     date: "2026-12-07",
     big: false,

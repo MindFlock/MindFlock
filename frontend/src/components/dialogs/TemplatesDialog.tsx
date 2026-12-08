@@ -22,7 +22,9 @@
  * with no repository asks for a folder in the card first, never a dead-end
  * error), **Schedule…** / **Change schedule** (the same compact row),
  * **Skip next** / **Pause** (trigger.schedule.skip_until / trigger.paused),
- * and **Edit** — its Takes off dialog (when, repository, agent, model).
+ * **Edit** — its Takes off dialog (when, repository, agent, model) — and
+ * **Delete** behind the same inline confirm row (a built-in has none: the
+ * server would only reset it; Pause or Stop schedule stops it instead).
  *
  * Every confirm is a row in the card, never a browser dialog: Electron has
  * no window.confirm/prompt/alert, and a Delete that silently does nothing is
@@ -72,7 +74,7 @@ import { api } from "../../api/client";
 import type { FleetStatus } from "../../api/types";
 import { useConfig, useFlightPlans, useGithubConnected, useInstances } from "../../state/queries";
 import { scheduleOfWhen, whenFormOf, type FlightPlan, type FlightSchedule, type WhenForm } from "../../lib/flights";
-import { savePlan, takeOff } from "../../lib/flightsApi";
+import { deletePlan, savePlan, takeOff } from "../../lib/flightsApi";
 import { Bird } from "../flights/Bird";
 import { TakeoffDialog } from "../flights/TakeoffDialog";
 import { PathField } from "../PathField";
@@ -511,6 +513,13 @@ interface ViewProps {
   onPlanFolder?: (patch: Partial<{ path: string; keep: boolean }> | null) => void;
   /** The folder row's Run now: start it in `path` (and keep it when `keep`). */
   onRunPlanIn?: (plan: ScheduledFlyway, path: string, keep: boolean) => void;
+  /** The plan card asking "delete?" (its inline confirm row), and whether
+   * the delete is in flight / why it failed. */
+  planDelete?: { id: string; busy: boolean; error: string } | null;
+  /** Open (a plan) or close (null) a plan card's delete question. */
+  onAskDeletePlan?: (plan: ScheduledFlyway | null) => void;
+  /** The confirm row's Delete: the saved route goes, its schedule with it. */
+  onDeletePlan?: (plan: ScheduledFlyway) => void;
 }
 
 /** Markup only: everything it shows comes in as props. */
@@ -913,6 +922,7 @@ export function TemplatesDialogView(p: ViewProps) {
     const schedOpen = p.planSched?.id === f.id;
     const folderOpen = p.planFolder?.id === f.id;
     const noFolder = !(f.session?.repo_path || "").trim();
+    const delAsk = p.planDelete?.id === f.id ? p.planDelete : null;
     return (
       <div
         key={"plan:" + f.id}
@@ -966,6 +976,19 @@ export function TemplatesDialogView(p: ViewProps) {
             >
               Edit
             </button>
+            {/* A built-in can't go (the server resets it instead): Pause or
+                Change schedule → Stop schedule is how it stops starting. */}
+            {!f.builtin && (
+              <button
+                type="button"
+                className="tpl-btn tpl-del sch-plan-del"
+                title="Delete this saved route — its schedule goes with it"
+                disabled={!!delAsk?.busy}
+                onClick={() => p.onAskDeletePlan?.(f)}
+              >
+                Delete
+              </button>
+            )}
           </div>
         </div>
         {schedOpen && p.planSched ? (
@@ -1001,6 +1024,28 @@ export function TemplatesDialogView(p: ViewProps) {
               Pick one
             </button>
           </div>
+        )}
+        {delAsk && (
+          <div className="tpl-confirm" role="group" aria-live="polite">
+            <span>Delete “{f.name}”? Its schedule goes with it.</span>
+            <button
+              type="button"
+              className="tpl-btn tpl-del tpl-confirm-yes"
+              disabled={delAsk.busy}
+              onClick={() => p.onDeletePlan?.(f)}
+            >
+              {delAsk.busy ? "Deleting…" : "Delete"}
+            </button>
+            {/* Focus on the harmless answer: Enter never deletes. */}
+            <button type="button" className="tpl-btn tpl-confirm-no" autoFocus onClick={() => p.onAskDeletePlan?.(null)}>
+              Cancel
+            </button>
+          </div>
+        )}
+        {delAsk?.error && (
+          <p className="error" aria-live="polite">
+            {delAsk.error}
+          </p>
         )}
       </div>
     );
@@ -1226,6 +1271,7 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
   const [planSched, setPlanSched] = useState<{ id: string; form: WhenFields; error: string; busy: boolean } | null>(null);
   const [planPreview, setPlanPreview] = useState<CronPreview | null>(null);
   const [planFolder, setPlanFolder] = useState<{ id: string; path: string; keep: boolean } | null>(null);
+  const [planDelete, setPlanDelete] = useState<{ id: string; busy: boolean; error: string } | null>(null);
   const planFolderSeeded = useRef(false);
   // A plan card's Edit: its Takes off dialog, over Schedule.
   const [takeoff, setTakeoff] = useState<ScheduledFlyway | null>(null);
@@ -1570,6 +1616,21 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
     }
   };
 
+  /** A plan card's confirmed Delete: the saved route goes (and with it its
+   * schedule). The list re-reads from the server (deletePlan refreshes). */
+  const removePlan = async (f: ScheduledFlyway) => {
+    setPlanDelete({ id: f.id, busy: true, error: "" });
+    try {
+      await deletePlan(f.id);
+      setPlanDelete(null);
+      if (planSched?.id === f.id) setPlanSched(null);
+      if (planFolder?.id === f.id) setPlanFolder(null);
+      toast(`Deleted “${f.name}”`);
+    } catch (err) {
+      setPlanDelete({ id: f.id, busy: false, error: "Couldn't delete: " + errMsg(err) });
+    }
+  };
+
   /** Run now: a flight takes off on the plan in a new session. With no
    * repository there is nowhere to start one, so the card asks (its folder
    * row) instead of failing with "pick a folder". */
@@ -1656,6 +1717,7 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
             setPlanSched(null);
             setPlanFolder(null);
           }
+          if (a.t === "new" || a.t === "edit" || a.t === "schedule" || a.t === "ask-delete") setPlanDelete(null);
           dispatch(a);
         }}
         dirty={dirty}
@@ -1724,6 +1786,14 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
         onPlanForm={(patch) => setPlanSched((ps) => (ps ? { ...ps, form: { ...ps.form, ...patch }, error: "" } : ps))}
         onPlanSave={() => void savePlanSchedule()}
         onPlanStop={() => void savePlanSchedule(true)}
+        planDelete={planDelete}
+        onAskDeletePlan={(f) => {
+          if (!f) return setPlanDelete(null);
+          // One question at a time: a template's confirm or a clean editor steps aside.
+          if (!dirty) dispatch({ t: "cancel" });
+          setPlanDelete({ id: f.id, busy: false, error: "" });
+        }}
+        onDeletePlan={(f) => void removePlan(f)}
       />
       {takeoff && <TakeoffDialog plan={takeoff} onClose={() => setTakeoff(null)} />}
     </>

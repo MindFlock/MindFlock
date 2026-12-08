@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-08
+
+### Added
+
+- **Delete a scheduled saved route from Schedule.** A saved route on a timer
+  now has **Delete** on its Schedule card, behind the same inline confirm row
+  templates use (*Delete “…”? Its schedule goes with it.*). Built-in routes
+  have none — the server only resets them; Pause or Stop schedule stops them.
+  docs/web-ui.md "Schedule".
+
 ## [0.15.1] - 2026-12-07
 
 ### Added
@@ -7943,7 +7953,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.15.2...HEAD
+[0.15.2]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.2
 [0.15.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.1
 [0.15.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.0
 [0.14.45]: https://github.com/MindFlock/MindFlock/releases/tag/v0.14.45
