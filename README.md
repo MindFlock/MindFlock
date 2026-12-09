@@ -4,6 +4,16 @@
 
 **A private flock of AI coding agents — started by your ticket queue, merged by you.**
 
+<a href="#what-it-looks-like-in-use"><img src="https://mindflock.ai/poster.png" width="840" alt="The MindFlock Grid: five sessions side by side, each its own worktree and agent with a live terminal — one working a ticket, one asking a question, one on Verify, one halted at CI checks, one waiting for you to approve the merge. Sample data."></a>
+
+[![Download for Windows](https://img.shields.io/badge/Download-Windows-2563eb?style=for-the-badge)](https://github.com/MindFlock/MindFlock/releases/latest/download/MindFlock-Setup.exe)
+[![Download for macOS](https://img.shields.io/badge/Download-macOS-2563eb?style=for-the-badge)](https://github.com/MindFlock/MindFlock/releases/latest/download/MindFlock.dmg)
+[![Download for Linux](https://img.shields.io/badge/Download-Linux-2563eb?style=for-the-badge)](https://github.com/MindFlock/MindFlock/releases/latest/download/MindFlock.AppImage)
+
+<sub>No desktop? <code>curl -LsSf https://raw.githubusercontent.com/MindFlock/MindFlock/main/install.sh | sh</code>, then <code>mindflock init</code> — Windows and the rest under <a href="#get-started-5-min">Get started</a>.</sub>
+
+Star the repo to follow along: we ship most days.
+
 [![CI](https://github.com/MindFlock/MindFlock/actions/workflows/ci.yml/badge.svg)](https://github.com/MindFlock/MindFlock/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/MindFlock/MindFlock?include_prereleases)](https://github.com/MindFlock/MindFlock/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
@@ -11,14 +21,58 @@
 [![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)](#requirements)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
+<table>
+<tr>
+<td width="50%" valign="top" align="left">
+
+**Agents side by side, one worktree each**<br>
+Each session is one agent on its own branch in its own git worktree; the Grid puts them next to each other, a live terminal each.
+
+</td>
+<td width="50%" valign="top" align="left">
+
+**Started by your ticket queue**<br>
+Work assigned to you in GitHub Issues, Jira, Linear, Shortcut or Asana becomes a session with the agent already seeded with the ticket. Nothing typed.
+
+</td>
+</tr>
+<tr>
+<td valign="top" align="left">
+
+**Merged by you**<br>
+Finished work gets a check card — branch, diff, PR, and the proof behind each of the agent's claims — then commit → push → PR → merge is one click each.
+
+</td>
+<td valign="top" align="left">
+
+**Any agent CLI**<br>
+Every coding-agent CLI is a TOML file: Claude Code, Codex, aider and others are bundled, and you can add your own.
+
+</td>
+</tr>
+<tr>
+<td valign="top" align="left">
+
+**No cloud in the middle**<br>
+No MindFlock service, no account, no telemetry. The one code egress is your agent CLI's own call to its vendor, which a local model closes.
+
+</td>
+<td valign="top" align="left">
+
+**To-do, and your phone**<br>
+To-do lists the agents blocked on you and the work ready to check; the phone page at `/m` has the Ready to check group too, with a Diff tab and the git action bar.
+
+</td>
+</tr>
+</table>
+
 [What is it?](#what-is-mindflock) •
 [Where your code goes](#where-your-code-goes) •
 [Does it actually work?](#what-it-looks-like-in-use) •
 [How is this different?](#how-is-this-different) •
 [Get started](#get-started-5-min) •
 [Download](#download) •
-[How It Works](#how-it-works) •
-[Documentation](#documentation)
+[Docs](#documentation)
 
 </div>
 
