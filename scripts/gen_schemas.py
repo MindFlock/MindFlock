@@ -393,7 +393,7 @@ def _provider_key_schema(
         schema = {
             "type": "string",
             "maxLength": 200,
-            "pattern": r"^[^{}]*\{id\}[^{}]*$",
+            "pattern": r"^$|^[^{}]*\{id\}[^{}]*$",
             "examples": ["--session-id {id}"],
         }
     elif "validate_session_glob" in wrappers:

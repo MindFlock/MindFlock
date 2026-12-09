@@ -355,7 +355,7 @@
         "session_id_flag": {
           "type": "string",
           "maxLength": 200,
-          "pattern": "^[^{}]*\\{id\\}[^{}]*$",
+          "pattern": "^$|^[^{}]*\\{id\\}[^{}]*$",
           "examples": [
             "--session-id {id}"
           ],
