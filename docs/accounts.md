@@ -180,4 +180,9 @@ login.
 - Usage limits are read from the meter of whichever login the *server* sees. A
   session on an auth profile is metered on a different subscription, so its
   queue holds on the pane's own limit banner alone rather than on a reading that
-  is about somebody else's quota.
+  is about somebody else's quota. Claude sessions on a profile now report their
+  own account's windows through the statusline feed
+  (`ClaudeProvider.account_usage(profile_id)`, see [providers.md](providers.md)
+  "Claude's own reports"), and a turn their limit cuts off records a
+  `StopFailure` `rate_limit` the queue can read with the session's name. The
+  pill and the queue do not read either yet.

@@ -23,6 +23,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
 ### Added
 
+- **Claude sessions report limits and sign-in failures themselves.** Each
+  Claude worktree's local settings now carry a `StopFailure` hook and a
+  `statusLine` that chains to yours. When a turn ends on an API error, Claude's
+  own `error` field (`rate_limit`, `authentication_failed`, …) is recorded and
+  the session reads idle at once. Before, the marker stayed "working" until it
+  aged out. Claude's `rate_limits` from the statusline (written at most every
+  15 s) give the plan-usage reading for the server's login, so the OAuth usage
+  endpoint is called once every 15 min instead of every minute while a
+  session reports. Each account also gets its own reading, at
+  `ClaudeProvider.account_usage`. Your own status line still shows, and a
+  `statusLine` you set in the worktree's local settings file is left alone.
+  To turn it off, set `MINDFLOCK_CLAUDE_SIGNALS=0` (both parts) or
+  `MINDFLOCK_CLAUDE_STATUSLINE=0` (status line only). See docs/providers.md
+  "Claude's own reports".
+
 - **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
   from any shell.** Every MCP tool (spawn_session, send_message,
   wait_for_session, report_result, add_todo, …) now runs as a shell command
