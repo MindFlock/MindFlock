@@ -37,6 +37,29 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.15.4",
+    date: "2026-12-08",
+    big: true,
+    headline: "To-do moves to the top bar, and agent work comes back to you to check.",
+    features: [
+      {
+        title: "To-do in the top bar",
+        body:
+          "To-do sits next to Intake (Alt+T). Its red count is agents blocked on you, answered right in the dialog; its purple count is work ready to check plus to-dos that need you. Pin as pane keeps the old grid pane.",
+      },
+      {
+        title: "Ready to check",
+        body:
+          "Finished agent work gets a check card: what the agent says it did, the proof behind each claim (or \"claim only\"), steps to check it yourself, and Looks good, Send back or Have an agent check all.",
+      },
+      {
+        title: "The bell is a feed",
+        body:
+          "What waits on you lives in To-do now; the bell keeps the history of what happened. Verify steps and Wait for me stops are no longer copied into your list.",
+      },
+    ],
+  },
+  {
     version: "0.15.3",
     date: "2026-12-08",
     big: false,
