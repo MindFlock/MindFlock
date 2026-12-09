@@ -154,6 +154,12 @@ def _setup_trust(old: str, new: str) -> None:
                 move_key(req["sessions"], old, new)
 
 
+def _review_notes(old: str, new: str) -> None:
+    from backend.web.core import review_notes as m
+
+    m.rename(old, new)
+
+
 def _pr_watch(old: str, new: str) -> None:
     from backend.web.core import pr_watch as m
 
@@ -595,6 +601,7 @@ def install() -> None:
     register("ownership", _ownership, files=("session_owner.json",))
     register("sleep", _sleep, files=("sleeping.json",))
     register("pr_watch", _pr_watch, files=("pr_watch.json",))
+    register("review notes", _review_notes, files=("review_notes.json",))
     register("setup_trust", _setup_trust, files=("setup_trust.json",))
     register("held", _held, files=("held.json",))
     register("prompt queue", _prompt_queue, files=("prompt_queues.json",))

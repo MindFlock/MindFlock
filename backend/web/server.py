@@ -150,6 +150,7 @@ and re-imports its helpers, so tests that patch ``server._x`` still reach it.
     peer             peer links: /api/peer* (backend.peer.service does the work)
     team_runs        team runs /api/runs* and GET /api/outbox
     flights          Flights /api/flights* (plans, flights, describe, kinds)
+    review_notes     the Diff tab's review notes /api/instances/{t}/review-notes*
 
 Convention: extracted modules call back through the server namespace for
 anything monkeypatched in tests (``_server()._foo(...)``), and this module
@@ -749,6 +750,7 @@ from backend.web.routes import hub as _hub_routes
 from backend.web.routes import feedback as _feedback_routes
 from backend.web.routes import help as _help_routes
 from backend.web.routes import flock as _flock_routes
+from backend.web.routes import review_notes as _review_notes_routes
 from backend.web.routes.peer import (
     _peer_body,
     _peer_call,
@@ -12079,6 +12081,10 @@ app.include_router(_feedback_routes.router)
 
 # --- Ask how something works (questions about MindFlock): routes/help.py -----
 app.include_router(_help_routes.router)
+
+# --- Review notes on the Diff tab (sent to the agent as one batch):
+# routes/review_notes.py ---------------------------------------------------
+app.include_router(_review_notes_routes.router)
 
 # --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
 # core/pr_watch.py (each module carries its own router) -----------------------

@@ -3567,12 +3567,52 @@ folder a copy lands in keep that name, so nothing stored or scripted breaks.)
   when the message is expanded. A device that can't be asked is one line
   saying why.
 
-## Diff → instruction
+## Review notes on the diff
 
-Select any text in a pane's **Diff** tab and a floating **✦ Ask agent** button
-appears. It sends a one-line message (the file + a short excerpt + your note)
-into that session's agent and flips the pane to the Agent tab — acting on a
-review finding without leaving the diff.
+Read a session's diff in its **Diff** tab and leave notes as you go, then
+hand them to its agent in one go — a ten-comment review is one message, not
+ten interruptions of the agent's turn.
+
+* **A line:** hover a line (or focus it) and press the **+** beside its
+  number. In Split view the right side notes the file as the session has it;
+  a removed line has its own + on the left. **A range:** with a note open,
+  Shift-click the + of another line of the same file (or focus it and press
+  Shift+Enter) and the note stretches to cover both; the covered lines are
+  tinted. A range stays inside one hunk. **A whole file:** **✎ Note** on the
+  file's header.
+* **Keyboard:** each file's first line is a Tab stop; ↑/↓ walk the lines of
+  that side, ←/→ cross a Split row, Enter opens a note. In the note,
+  Ctrl+Enter (⌘+Enter) saves and Esc cancels, back to the line you came from.
+  Pasting an image into a note attaches it (saved in the session's folder the
+  way a pasted screenshot is; its path goes with the note — the folder keeps
+  only the newest few pastes, so send soon).
+* **Notes N** in the tab's toolbar lists every note on the session, unsent
+  first: the file and line (click it to jump there — a collapsed file opens,
+  a one-file view goes back to all files), the note, **Edit**, **Delete**
+  (with Undo on the toast) and, on a sent one, **Send again**.
+* **Send N notes** gives every unsent note to the agent as ONE message in a
+  fixed format (the file, the line or lines, the code those lines held, your
+  comment — [mcp.md](mcp.md#list_review_notes)). It goes through the agent's
+  prompt queue: typed now when the agent is idle, else queued until its turn
+  ends. Sent notes stay, dimmed, with when they went. A stopped agent is not
+  started for it: the toast says so and the notes stay unsent.
+* **Or let the agent fetch them:** tell it "I left notes on the diff". Its
+  MindFlock tool `list_review_notes` reads the unsent notes in the same
+  format and marks them "taken by the agent".
+* **The badge** on a pane's Diff tab counts its unsent notes.
+* **When the code moves:** a note remembers the code it was left on. When
+  that line changes or goes (the agent edited it, or a commit moved it), the
+  note is **outdated**: it leaves the diff — it is never drawn at a line that
+  now holds something else — and stays in the list with the code it was left
+  on, and the agent is told to find the spot by that code. Notes on removed
+  lines show only on the diff they were left on (All changes or
+  Uncommitted), since the two number removed lines differently.
+
+Notes live on this computer per session (`~/.mindflock/review_notes.json`),
+follow a rename, and go when the session is deleted. The phone page has no
+note tools. (This replaces the older one-shot "✦ Ask agent" on a text
+selection, which the current Diff tab no longer had: one note and Send does
+the same.)
 
 ## Bulk session actions
 

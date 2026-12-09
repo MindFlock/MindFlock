@@ -532,6 +532,7 @@ NOT_SESSION_KEYED = {
     "rename_migration.json": "core.rename's own once-marker",
     "test_plans.json": "registered",
     "pr_watch.json": "registered",
+    "review_notes.json": "registered",
     "setup_trust.json": "registered (the sessions waiting on an approval)",
     "prefs.json": "session search's on/off switch (core.session_search), one per device",
     "profile_home.json": "account-profile options (providers.profile_home), keyed by profile id",

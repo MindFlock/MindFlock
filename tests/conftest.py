@@ -232,6 +232,14 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # The held-offline records (``~/.mindflock/held.json``, core.held): every
     # row reads them and _ensure_agent_session REFUSES a session they name.
     monkeypatch.setenv("MINDFLOCK_HELD_FILE", str(tmp_path / "mindflock" / "held.json"))
+    # The Diff tab's review notes and the PR watch are per-session stores that
+    # a session delete / rename reaches: never the owner's real ones.
+    monkeypatch.setenv(
+        "MINDFLOCK_REVIEW_NOTES_FILE", str(tmp_path / "mindflock" / "review_notes.json")
+    )
+    monkeypatch.setenv(
+        "MINDFLOCK_PR_WATCH_FILE", str(tmp_path / "mindflock" / "pr_watch.json")
+    )
     # The memory history (``~/.mindflock/logs/memory.jsonl``) and the
     # clean-stop marker: the boot pass (core.revive.stop_evidence) reads both
     # to tell a crash from a shutdown, and the owner's real history would

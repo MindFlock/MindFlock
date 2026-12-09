@@ -419,7 +419,7 @@ against every fresh listing.
 
 ## The tools
 
-The 51 tools. Every result is JSON text. Clients that negotiate protocol
+The 52 tools. Every result is JSON text. Clients that negotiate protocol
 `2025-06-18` or later also get `structuredContent`. Arguments are checked
 against each tool's JSON schema, and a violation comes back as a tool error
 with a fix-it message, not a protocol error. The check is lenient about what
@@ -477,6 +477,7 @@ it.
 | `update_followup` | write (your own follow-ups, your descendants', ones with no session; any with `person_asked`) | **no** |
 | `report_check` | report — a follow-up check's verdict, every scope, no parent needed | yes |
 | `watch_pr` | read (`status`: the PR's checks from GitHub); write (`once`, `standing`, `off`: notes queued to yourself or a session you manage) | yes |
+| `list_review_notes` | read (the person's unsent notes on your diff, or a managed session's); write with `take` (marks them received) | yes |
 | `list_devices` | read | **no** |
 | `send_session` | write, pushes code (or carries it as a git bundle) and starts a session on another device (yourself or a session you manage) | **no** |
 | `send_files` | write, sends files from your worktree into another device's inbox (yourself or a session you manage) | **no** |
@@ -532,6 +533,9 @@ skip-permissions**:
   (MindFlock's own one-line notes, check names quoted). Arming it on another
   session needs that session to be one you manage. A gated worker that just
   pushed would otherwise park on a dialog the moment it hands its PR to CI.
+- `list_review_notes` IS pre-approved (see
+  [Review notes](#review-notes-the-persons-notes-on-your-diff)): it reads
+  the person's notes, and with `take` only marks them received.
 - `send_session` pushes a branch and starts a session on another machine,
   and `send_files` sends files to one (both `openWorldHint` true);
   `list_devices` is a read that is not pre-approved yet (see [Devices](#devices-send-a-session-to-another-of-your-machines)).
@@ -2000,6 +2004,59 @@ check from another CI app has no log here; its own summary is in the row.
 `next_step.step` is one of `none`, `wait`, `resolve_conflicts`,
 `fix_commit`, `commit`, `add_remote`, `pull`, `push`, `open_pr`,
 `update_branch`, `fix_checks`, `resolve_comments`, `merge`, `done`.
+
+## Review notes: the person's notes on your diff
+
+The person reads a session's diff in the web UI's **Diff** tab and leaves
+notes on a line, a range of lines or a whole file
+([web-ui.md](web-ui.md#review-notes-on-the-diff)). **Send N notes** types
+them to the agent as one prompt through its prompt queue, between turns.
+Or the person just says "I left notes on the diff", and the agent pulls them
+itself. The work is the routes under `/api/instances/{title}/review-notes`
+([web-api.md](web-api.md#review-notes)); the tool is a thin call of them.
+
+### `list_review_notes`
+
+`{title?, take?}` → `{title, unsent, text?, left?, outdated?, taken?,
+hint?}`. `title` defaults to the caller's own session; another session must
+be one it manages (a descendant, or scope `all`). `take` (default false)
+marks the returned notes received ("pulled"): the person sees the agent has
+them, and a later Send does not repeat them. `take` on your own session
+needs a scope that may write (not `readonly`).
+
+`text` is exactly what Send would type, for the unsent notes that fit in
+one prompt (at most 50 notes and about 24,000 characters; `left` counts the
+rest — call again after taking these). The format is fixed:
+
+````text
+Review notes from the person reading your diff in MindFlock (2). Each names a place in the code, quotes the code as it was when the note was left, and gives their comment as a JSON string. Work through every note.
+
+Note 1 of 2
+File: backend/app.py
+Lines: 40-41
+Code:
+```
+def load():
+    return read()
+```
+Comment: "Handle a missing file here: \"read\" raises."
+
+Note 2 of 2
+File: README.md
+Scope: whole file
+Comment: "Say how to run the tests."
+````
+
+Per note: `File:` (a plain path as is, else a JSON string), then `Line: n`
+or `Lines: a-b` (with `(removed: numbered as in the base, before this
+change)` on a removed line) or `Scope: whole file`; `Status: outdated` when
+the code on those lines has changed since the note was left (the note is
+never moved: find the spot by the quoted code); `Code:` in a backtick fence
+longer than any backtick run inside it (at most 30 lines shown, 300
+characters each); `Comment:` as a JSON string literal; and `Image:` with
+the path of a pasted screenshot, when the note has one. Notes come in
+file, line, then creation order. The comment is the person's own words to
+the agent, not third-party text; the code is the session's own.
 
 ## Devices: send a session to another of your machines
 
