@@ -1421,6 +1421,43 @@ def _turn_live_on_screen(provider, screen: str) -> bool:
         return False
 
 
+def _failure_kind(provider, name: str, since=None) -> str:
+    """The ``kind`` of the session's current turn failure as the CLI itself
+    reported it (``limit`` / ``auth`` / ``billing`` / ``error``), else "".
+    A file read; never raises."""
+    try:
+        f = provider.turn_failure(name, since=since)
+    except Exception:  # noqa: BLE001 — a signal never breaks a poll
+        return ""
+    return str(f.get("kind") or "") if isinstance(f, dict) else ""
+
+
+def turn_failure_row(inst, activity: str) -> Optional[dict]:
+    """The row's ``turn_failure``: ``{"kind", "error", "ts", "message"}``
+    while the session reads idle (or limit) because its last turn ended on an
+    error the CLI reported itself — ``auth`` is "signed out", ``billing`` an
+    account problem — else None. Only a live, started session; a file read
+    (the provider's), never a capture. Never raises."""
+    if activity not in ("idle", "limit"):
+        return None
+    try:
+        if not inst.Started():
+            return None
+        provider = providers.resolve(getattr(inst, "Program", "") or "")
+        name = tmux.to_mindflock_tmux_name(inst.Title)
+        f = provider.turn_failure(name)
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(f, dict) or not f.get("kind"):
+        return None
+    return {
+        "kind": str(f["kind"]),
+        "error": str(f.get("error") or ""),
+        "ts": f.get("ts"),
+        "message": str(f.get("message") or "")[:300],
+    }
+
+
 def _idle_or_limit(
     srv,
     title: str,
@@ -1428,9 +1465,17 @@ def _idle_or_limit(
     provider,
     force: bool = False,
     screen: Optional[str] = None,
+    since: Optional[float] = None,
 ) -> str:
     """``"limit"`` when a session that LOOKS idle is really parked on a
     usage-limit screen, else ``"idle"``.
+
+    The CLI's own word comes first: a provider that reports how its turn
+    failed (:meth:`BaseProvider.turn_failure`; Claude's ``StopFailure`` hook,
+    ``error: rate_limit``) is believed without a capture, and only while that
+    failure is still the newest thing the session did — the next prompt
+    retires it. ``since``: the tmux incarnation's start, so a failure from a
+    previous run is never read. No report: the pane check below, as before.
 
     The CLI's own idle report (a Stop-hook marker) is authoritative about the
     turn having ENDED and says nothing about WHY — a turn cut short by the
@@ -1462,6 +1507,8 @@ def _idle_or_limit(
     probe's own when one is due (the throttle and its forced/miss rules are
     unchanged — only the capture is shared).
     Never raises."""
+    if _failure_kind(provider, name, since) == "limit":
+        return "limit"
     now = time.time()
     rec = _LIMIT_PROBE.get(title)
     stale = rec is None or now - float(rec.get("at") or 0.0) >= _LIMIT_RECHECK_S
@@ -1939,7 +1986,13 @@ def _agent_activity(
             return _verdict(
                 rec,
                 _idle_or_limit(
-                    srv, title, name, provider, force=ended_a_turn, screen=screen
+                    srv,
+                    title,
+                    name,
+                    provider,
+                    force=ended_a_turn,
+                    screen=screen,
+                    since=created,
                 ),
                 now,
                 source="marker",

@@ -355,7 +355,7 @@ def clean_workdir(workdir: str, report: Report, dry_run: bool = False) -> None:
     scratch artifacts, and drops the matching ``.git/info/exclude`` lines. The
     directory itself is never removed.
     """
-    from backend.providers import activity_markers
+    from backend.providers import activity_markers, claude_signals
     from backend.workspace_setup import WORKSPACE_ARTIFACTS
 
     for rel in _hook_files(workdir):
@@ -365,10 +365,14 @@ def clean_workdir(workdir: str, report: Report, dry_run: bool = False) -> None:
         if dry_run:
             # Peek without writing so --dry-run doesn't over-report files that
             # only contain the user's own hooks.
-            if _has_mindflock_hooks(path):
+            if _has_mindflock_hooks(path) or claude_signals.statusline_installed(path):
                 report.did("would strip MindFlock hooks from %s" % path)
             continue
-        if activity_markers.remove_activity_hooks(path):
+        # The chaining statusLine (claude_signals) is a plain key, not a hook
+        # entry: strip it FIRST, so a file left holding nothing but our hooks
+        # is still deleted by the hook pass below rather than rewritten.
+        signals = claude_signals.remove_signals(path)
+        if activity_markers.remove_activity_hooks(path) or signals:
             report.did("stripped MindFlock hooks from %s" % path)
         if activity_markers.remove_git_exclude(workdir, rel):
             report.did("removed %s from %s/.git/info/exclude" % (rel, workdir))

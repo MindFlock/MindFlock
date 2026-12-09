@@ -252,7 +252,14 @@ def _refresh_limit_state(inst, title: str, name: str) -> float:
         text = ""
     provider = providers.resolve(getattr(inst, "Program", "") or "")
     try:
-        state = provider.usage_limit_state(text, now)
+        # With the session named, a CLI that reports its own failures answers
+        # first (Claude's StopFailure ``rate_limit``, which also knows a limit
+        # whose banner has already left the pane); the pane text otherwise.
+        # A provider written before the argument existed reads the pane.
+        try:
+            state = provider.usage_limit_state(text, now, session_name=name)
+        except TypeError:
+            state = provider.usage_limit_state(text, now)
     except Exception:  # noqa: BLE001 — detection must never break the drain
         state = {"limited": False, "reset_at": None}
     # "Now using usage credits" is the newest notice on the pane (the

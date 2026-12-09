@@ -28,7 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `statusLine` that chains to yours. When a turn ends on an API error, Claude's
   own `error` field (`rate_limit`, `authentication_failed`, …) is recorded and
   the session reads idle at once. Before, the marker stayed "working" until it
-  aged out. Claude's `rate_limits` from the statusline (written at most every
+  aged out. A `rate_limit` makes the session read "limit" and holds its queue
+  even when no banner is left on screen. A login failure is meant to read
+  **Signed out**, and a billing one **Account problem**, both red and in the
+  bell; the row field that carries them is not wired yet. Claude's `rate_limits` from the statusline (written at most every
   15 s) give the plan-usage reading for the server's login, so the OAuth usage
   endpoint is called once every 15 min instead of every minute while a
   session reports. Each account also gets its own reading, at

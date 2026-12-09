@@ -183,6 +183,8 @@ login.
   is about somebody else's quota. Claude sessions on a profile now report their
   own account's windows through the statusline feed
   (`ClaudeProvider.account_usage(profile_id)`, see [providers.md](providers.md)
-  "Claude's own reports"), and a turn their limit cuts off records a
-  `StopFailure` `rate_limit` the queue can read with the session's name. The
-  pill and the queue do not read either yet.
+  "Claude's own reports"). A turn that their limit cuts off records a
+  `StopFailure` `rate_limit`, which the session's activity and its queue
+  hold read first. So a session on a profile now reads `limit`, and its queue
+  holds, even after the banner has left the pane. The plan-usage pill does
+  not read the per-account readings yet.

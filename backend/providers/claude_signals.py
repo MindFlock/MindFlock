@@ -379,6 +379,17 @@ def merge_signals(settings_path, workdir: str) -> bool:
     return _atomic_write_json(settings_path, data)
 
 
+def statusline_installed(settings_path) -> bool:
+    """Whether ``settings_path`` holds MindFlock's chaining statusLine (for
+    ``mindflock uninstall --dry-run``). Never raises."""
+    try:
+        with open(settings_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and _is_ours(data.get("statusLine"))
+
+
 def remove_signals(settings_path) -> bool:
     """Strip our StopFailure entry and our statusLine from ``settings_path``
     (the user's own entries stay). For ``mindflock uninstall``: its hook pass

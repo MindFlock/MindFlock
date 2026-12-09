@@ -1404,7 +1404,25 @@ installed 2.1.341 binary (2026-12-09).
   now, session_name=…)` answers a current `rate_limit` first (`source:
   "stopfailure"`; reset from the error text, else the session's statusline
   window at 100 %, else the caller's bounded fallback) and the banner match
-  otherwise. Callers that pass no `session_name` get the banner match as before.
+  otherwise. `BaseProvider` has the same `session_name` argument (ignored)
+  and a `turn_failure()` that returns None.
+
+  Who reads it: the activity probe (`agent_state._idle_or_limit`) calls
+  `provider.turn_failure(name, since=<tmux session_created>)` before it
+  captures the pane. A current `limit` reads `limit` with no capture, and
+  any other answer falls through to the banner check. The queue drain
+  (`queue_driver._refresh_limit_state`) passes `session_name`, and a provider
+  written without that argument is asked again without it. So the hold
+  starts even when the banner has already left the pane, and the next prompt
+  the queue sends clears it. `agent_state.turn_failure_row(inst, activity)`
+  is the row's `turn_failure` = `{kind, error, ts, message}` behind an idle or
+  limit reading. The row does not carry it yet: that needs one line in
+  `server.py`'s row builder. Once it does, the web UI (`lib/sessionState.ts`)
+  shows `auth` as
+  **Signed out** and `billing` as **Account problem**: red, in the bell,
+  under the "needs input" notify switch. `mindflock uninstall` strips the
+  statusLine before the hooks (`claude_signals.remove_signals`), so a
+  settings file that held only MindFlock's entries is still deleted.
 - **Statusline feed.** Claude passes its own `rate_limits` (`five_hour` /
   `seven_day`: `used_percentage`, `resets_at` in epoch seconds; Pro/Max/Ultra
   only, after the first reply) to a `statusLine` command. A local `statusLine`
