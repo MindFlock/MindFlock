@@ -167,6 +167,10 @@ AUTO_APPROVED_TOOLS = (
     # one you manage. An ask each time would park a gated worker that just
     # pushed on a dialog, the moment it hands its PR to CI.
     "watch_pr",
+    # The person's own notes on a session's diff, left FOR its agent: reading
+    # them is the point of "I left notes on the diff", and take=true only
+    # marks them taken. An ask first would park a gated agent on a dialog.
+    "list_review_notes",
     # A report about MindFlock itself: the tool only stores a draft that the
     # person reads and sends from the app, so asking first would be a second
     # confirmation of the same thing.

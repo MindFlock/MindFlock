@@ -1333,12 +1333,14 @@ def provision_workspace(
     settings: ProvisionSettings,
     *,
     seed_caches: bool = True,
+    session_name: str = "",
 ) -> None:
     """Run the provisioning sequence against an already-created workspace.
 
     Setup commands (configured or auto-detected), cache-env pinning, cache
     seeding and git-excluding of mindflock's scratch artifacts. Each step is
-    idempotent so it is safe to re-run on resume.
+    idempotent so it is safe to re-run on resume. ``session_name`` names the
+    session a repository script waiting for approval is reported for.
     """
     directory = Path(directory)
     _logger.info("provision: provisioning %s (branch %s)", directory, branch_name)
@@ -1351,7 +1353,7 @@ def provision_workspace(
     workspace_setup.pin_cache_env(directory, settings.caches)
     if seed_caches:
         workspace_setup.seed_caches(settings.caches, directory, log_prefix="provision")
-    _install_precommit_log_wrapper(directory)
+    _install_precommit_log_wrapper(directory, session_name)
     workspace_setup.exclude_artifacts(directory)
     if settings.open_cursor:
         _launch_cursor(directory)
@@ -1373,8 +1375,42 @@ def _launch_cursor(directory: Path) -> None:
         _logger.warning("provision: failed to launch %s: %s", _ide.ide_name(), err)
 
 
-def _install_precommit_log_wrapper(directory: Path) -> None:
+def _install_precommit_log_wrapper(directory: Path, session_name: str = "") -> None:
+    """Run the repository's ``auto_fix_precommit_hook.py`` when it has one —
+    only once a person approved that file's exact text
+    (:mod:`backend.web.core.setup_trust`, kind ``script``): it is code from
+    the repository, and a pulled or fork-PR checkout can change it. Until
+    then it is skipped (provisioning goes on) and the request waits in the
+    person's To-do; approving runs it in the workspaces that waited."""
     script = directory / "auto_fix_precommit_hook.py"
+    if not script.is_file():
+        return
+    try:
+        from backend.web.core import setup_trust as _trust
+
+        text = _trust.script_text(str(directory))
+        waiting = text and _trust.gate(
+            _trust.KIND_SCRIPT,
+            text,
+            str(directory),
+            title=session_name,
+            wt_path=str(directory),
+        )
+    except Exception as err:  # noqa: BLE001 — unsure = don't run it
+        _logger.warning("provision: couldn't check %s's approval (%s)", script, err)
+        return
+    if waiting:
+        _logger.warning(
+            "provision: %s is new or changed and waits for your approval; not run",
+            script,
+        )
+        return
+    run_precommit_script(directory)
+
+
+def run_precommit_script(directory: Path) -> None:
+    """Run an (approved) ``auto_fix_precommit_hook.py`` in ``directory``."""
+    script = Path(directory) / "auto_fix_precommit_hook.py"
     if not script.is_file():
         return
     # `uv run` may resolve/install an environment on first use — be generous.
@@ -1517,17 +1553,22 @@ def write_launcher(
     # skip_permissions rides along so a CLI whose skip-all-prompts switch is
     # an env var (LauncherSpec.skip_perms_env) gets it here too; without one
     # the program is byte-identical.
-    launch_program = _launch_program(program, spec, skip_permissions=skip_permissions)
     all_args = tuple(local_args) + tuple(launch_args or ())
-    if all_args:
-        import shlex
 
-        launch_program = "%s %s" % (
-            launch_program,
-            " ".join(shlex.quote(str(a)) for a in all_args),
+    def _prog(with_prompt: bool) -> str:
+        word = _launch_program(
+            program, spec, skip_permissions=skip_permissions, with_prompt=with_prompt
         )
-    prog = f"{launch_program}{flag}"
-    first = f"{prog}{seed}"
+        if all_args:
+            import shlex
+
+            word = "%s %s" % (word, " ".join(shlex.quote(str(a)) for a in all_args))
+        return f"{word}{flag}"
+
+    prog = _prog(False)
+    # A launch that carries the prompt may start with a subcommand ahead of
+    # every flag (spec.prompt_subcommand: hermes `chat`); resumes never do.
+    first = f"{_prog(True) if seed else prog}{seed}"
     seed_fn = ""
     if seed_by_keys:
         # `seeder & cli` backgrounds the seeder and runs the CLI in the
@@ -1686,7 +1727,10 @@ class ProvisionedWorktree(GitWorktree):
             self.baseCommitSHA = _resolve_base_sha(self.worktreePath, base_branch)
         if self._provision_settings is not None:
             provision_workspace(
-                self.worktreePath, self.branchName, self._provision_settings
+                self.worktreePath,
+                self.branchName,
+                self._provision_settings,
+                session_name=self.sessionName,
             )
         else:
             _logger.warning(
@@ -1749,7 +1793,12 @@ class ProvisionedCloneWorktree(GitWorktree):
             )
             self.baseCommitSHA = _resolve_base_sha(str(d), base_branch)
         if self._provision_settings is not None:
-            provision_workspace(str(d), self.branchName, self._provision_settings)
+            provision_workspace(
+                str(d),
+                self.branchName,
+                self._provision_settings,
+                session_name=self.sessionName,
+            )
         else:
             _logger.warning(
                 "provision: settings unavailable; skipping re-provision of %s", d

@@ -25,7 +25,9 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import subprocess
+import threading
 import time
 from typing import Dict, Optional
 
@@ -45,6 +47,8 @@ from backend.web.core import mailbox as _mailbox
 from backend.web.core import user_guards as _user_guards
 from backend.web.core import ports as _ports
 from backend.web.core import prompt_queue as _prompt_queue
+from backend.web.core import send_outcome as _send_outcome
+from backend.web.core import spawn_intent as _spawn_intent
 from backend.web.core import sleep as _sleep
 from backend.web.core import worktree_setup as _wt_setup
 
@@ -105,6 +109,17 @@ _QUEUE_IDLE_SETTLE_MARKER = 4.0
 # behind a guess ("a pane I have never seen is working"), which bought roughly
 # this much grace by accident; stating it here says what is actually meant.
 _QUEUE_BOOT_GRACE = 20.0
+# A CLI that declares a ``[launch] ready_pattern`` (its input box, drawn) gets
+# its first queued prompt only once a screen line matches it — the same wait
+# the provisioned launcher's seeder does. Idle is not ready: a CLI that pauses
+# while loading reads idle, and the prompt typed then went to the raw terminal.
+# Bounded: past this long after the launch the prompt goes anyway.
+_QUEUE_READY_WAIT = 60.0
+# The first prompt typed into a CLI that takes none at launch: how long after
+# its Enter the screen is read for the draft still sitting in the input box,
+# and how long it must then stay unchanged before the one Enter retry.
+_FIRST_PROMPT_CHECK_AFTER = 2.0
+_FIRST_PROMPT_STILL_FOR = 1.5
 _QUEUE_STATE: Dict[str, dict] = (
     {}
 )  # title -> {"armed", "sent_at", "sent_text", "rebooted_at", "idle_since"}
@@ -376,10 +391,23 @@ def _send_queued_item(title: str, name: str, nxt: dict, rec: dict, now: float) -
         return False
     text = guarded
     typed = srv._voice_say(inst, title, text) if say else text
+    _send_outcome.reset()
+    first = inst is not None and float(rec.get("sent_at") or 0.0) < _launched_at(
+        inst, rec
+    )
     if not srv._send_to_agent(name, typed, submit=True):
         if say:
             srv._voice_say_cancel(title)
         return False
+    # Sent or UNCONFIRMED (the text never showed in the input box before the
+    # Enter): either way it is popped and never typed again by itself — a
+    # resend could run it twice. Unconfirmed is shown on the Queue tab.
+    outcome = _send_outcome.take()
+    _send_outcome.record(title, outcome, "queue", nxt["text"])
+    # A first prompt left sitting in the input box gets ONE more Enter (never
+    # a retype): the CLI was still drawing when the first Enter landed.
+    if first and _types_first_prompt(inst):
+        _start_thread(_confirm_submitted, name, typed, getattr(inst, "Program", ""))
     entry = _prompt_queue.record_sent(title, nxt["id"])
     rec["armed"] = False
     rec["sent_at"] = now
@@ -392,6 +420,7 @@ def _send_queued_item(title: str, name: str, nxt: dict, rec: dict, now: float) -
             "text": nxt["text"][:200],
             "remaining": len(entry["items"]),
             "loop": entry["loop"],
+            "outcome": outcome,
         },
     )
     if log.ErrorLog is not None:
@@ -404,6 +433,98 @@ def _send_queued_item(title: str, name: str, nxt: dict, rec: dict, now: float) -
         except Exception:  # noqa: BLE001
             pass
     return True
+
+
+def _launched_at(inst, rec: dict) -> float:
+    """When ``inst``'s agent last started, as far as the drain knows: the
+    session's creation, or a relaunch the drain (or note_launched) did."""
+    return max(_created_epoch(inst), float(rec.get("rebooted_at") or 0.0))
+
+
+def _provider_of(inst):
+    try:
+        return providers.resolve(getattr(inst, "Program", "") or "")
+    except Exception:  # noqa: BLE001 — an unresolvable CLI declares nothing
+        return None
+
+
+def _types_first_prompt(inst) -> bool:
+    """Whether ``inst``'s CLI takes no prompt at launch, so its first prompt
+    reaches it through this queue, typed in."""
+    prov = _provider_of(inst)
+    if prov is None:
+        return False
+    try:
+        spec = prov.launcher_spec()
+    except Exception:  # noqa: BLE001
+        return False
+    if spec.prompt_arg:
+        return False
+    exe = os.path.basename((getattr(inst, "Program", "") or " ").split()[0]).lower()
+    return exe not in ("bash", "sh", "zsh", "fish", "dash")
+
+
+def _start_thread(fn, *args) -> None:
+    """Run ``fn(*args)`` on a daemon thread (tests replace this)."""
+    threading.Thread(target=fn, args=args, daemon=True).start()
+
+
+def _draft_visible(provider, screen: str, sent: str) -> bool:
+    """Whether ``screen`` still shows ``sent`` waiting in the input box.
+
+    A provider that reads its own box (``input_holds``) answers exactly.
+    Otherwise: the end of the sent text's last line (whitespace folded, at
+    least 12 characters of it) on one of the screen's bottom 6 lines — where
+    a CLI's input box sits. Short text is no evidence."""
+    try:
+        held = provider.input_holds(screen, sent) if provider is not None else None
+    except Exception:  # noqa: BLE001
+        held = None
+    if held is not None:
+        return bool(held)
+    lines = [ln for ln in (sent or "").splitlines() if ln.strip()]
+    if not lines:
+        return False
+    tail = " ".join(lines[-1].split())[-40:]
+    if len(tail) < 12:
+        return False
+    bottom = [ln for ln in (screen or "").splitlines() if ln.strip()][-6:]
+    return any(tail in " ".join(re.sub(r"[│┃|]", " ", ln).split()) for ln in bottom)
+
+
+def _confirm_submitted(name: str, sent: str, program: str) -> None:
+    """THE ONE ENTER RETRY for a first prompt typed into a CLI that takes none
+    at launch. Its Enter can land before the CLI has absorbed the paste and do
+    nothing, which leaves the whole task sitting in the input box until a
+    person presses Enter. So: a moment after the send, if the draft is still
+    in the box and the screen then stays exactly the same (a CLI that took
+    the prompt redraws: a spinner, the reply), press Enter once more. Never a
+    second time, never into a dialog, never raises."""
+    try:
+        provider = providers.resolve(program or "")
+    except Exception:  # noqa: BLE001
+        provider = None
+    try:
+        time.sleep(_FIRST_PROMPT_CHECK_AFTER)
+        first, err = _agent_io.capture_screen(name)
+        if err is not None or not first or not _draft_visible(provider, first, sent):
+            return
+        time.sleep(_FIRST_PROMPT_STILL_FOR)
+        again, err = _agent_io.capture_screen(name)
+        if err is not None or again != first:
+            return
+        probe = getattr(provider, "dialog_on_screen", None)
+        if callable(probe) and probe(again):
+            return
+        _server()._send_to_agent(name, "", submit=True)
+        if log.ErrorLog is not None:
+            log.ErrorLog.Printf(
+                "[MONITORING] first prompt to %s was still in its input box; "
+                "pressed Enter once more",
+                name,
+            )
+    except Exception:  # noqa: BLE001 — a retry is best-effort
+        pass
 
 
 def _took_off_on_prompt(title: str) -> None:
@@ -957,6 +1078,7 @@ def _drain_one_queue(title: str) -> None:
                     kind="queued prompt",
                     source="prompt queue",
                     args={},
+                    intent=_spawn_intent.QUEUE,
                 )
             except _launch_gate.QueueFull as err:
                 # The prompt stays queued; the row says why (queue.waiting).
@@ -1032,6 +1154,12 @@ def _drain_one_queue(title: str) -> None:
     if not _pane_holds_agent(name):
         rec["idle_since"] = None
         return
+    # Ready gate: a provider that declares its input box (``[launch]
+    # ready_pattern``, what the provisioned seeder waits for) is typed into
+    # only once that box is on screen — bounded, so a CLI that redrew its box
+    # never stalls the queue for good (_ready_for_prompt).
+    if not _ready_for_prompt(inst, name, rec, now):
+        return
     # Usage-limit gate: if the pane shows a limit that hasn't reset yet, either
     # hold (wait_for_limit on — the UI shows the countdown and a later pass sends
     # once the window reopens) or stop the queue (wait_for_limit off — flip
@@ -1042,6 +1170,45 @@ def _drain_one_queue(title: str) -> None:
             srv._emit_queue_changed(title)
         return
     _send_queued_item(title, name, nxt, rec, now)
+
+
+def _ready_for_prompt(inst, name: str, rec: dict, now: float) -> bool:
+    """THE READY GATE: whether the agent's input box is up, by its provider's
+    ``[launch] ready_pattern`` on a fresh capture. True when the provider
+    declares none, the screen can't be read (no evidence holds nothing), the
+    pattern shows, the launch is known and older than
+    :data:`_QUEUE_READY_WAIT` (the box is long drawn; a mismatch then says
+    nothing), or the pattern has not shown for that long of otherwise-ready
+    passes: late, never dropped. Never raises."""
+    try:
+        launched = _launched_at(inst, rec)
+    except Exception:  # noqa: BLE001
+        launched = 0.0
+    if launched > 0 and now - launched >= _QUEUE_READY_WAIT:
+        rec.pop("unready_since", None)
+        return True
+    try:
+        pattern = _send_outcome.ready_pattern_of(
+            providers.resolve(getattr(inst, "Program", "") or "")
+        )
+    except Exception:  # noqa: BLE001
+        pattern = ""
+    if not pattern:
+        return True
+    try:
+        screen, err = _agent_io.capture_screen(name)
+    except Exception:  # noqa: BLE001
+        screen, err = None, "capture failed"
+    ready = None if err is not None else _send_outcome.ready_on_screen(pattern, screen)
+    if ready is not False:
+        rec.pop("unready_since", None)
+        return True
+    since = rec.setdefault("unready_since", now)
+    return now - since >= _QUEUE_READY_WAIT
+
+
+#: The old name of :data:`_QUEUE_READY_WAIT` (one cap, two callers' tests).
+_QUEUE_READY_MAX = _QUEUE_READY_WAIT
 
 
 def _queue_relaunch(title: str, rec: dict, inst=None) -> Optional[str]:
@@ -1105,7 +1272,11 @@ _launch_gate.register_kind("queued prompt", _restore_relaunch)
 # window reopened. This watcher covers exactly that gap, and pays for itself:
 # the candidate list comes from the snapshot the /api/events tick already keeps
 # (a dict read), so a flock with nothing limited does no work at all.
-_LIMIT_RESUME_PROMPT = "continue"
+#: What it types: a FIXED continuation (core.send_outcome), safe to send twice
+#: — the agent checks whether its last action completed and does not repeat
+#: it — and attributed in its text to MindFlock, not the person. It was a bare
+#: "continue", which read in the transcript as the person's own word.
+_LIMIT_RESUME_PROMPT = _send_outcome.CONTINUE_AFTER_LIMIT
 
 #: "Usage is back" is one fact about the account, not one per session — several
 #: sessions typically unblock in the same pass. Announce it once per window.
@@ -1187,7 +1358,11 @@ def _watch_one_limited(title: str) -> None:
         time.sleep(0.15)  # let the CLI redraw its prompt before we type
         if _dialog_on_screen(inst, name):
             return  # the menu (or another prompt) is still up: next pass
+        _send_outcome.reset()
         if srv._send_to_agent(name, _LIMIT_RESUME_PROMPT, submit=True):
+            _send_outcome.record(
+                title, _send_outcome.take(), "usage resume", _LIMIT_RESUME_PROMPT
+            )
             rec["armed"] = False
             rec["sent_at"] = now
             rec["sent_text"] = _LIMIT_RESUME_PROMPT
@@ -1282,9 +1457,13 @@ def _mail_type(inst, title: str, name: str, msg: dict, now: float):
     )
     if claimed is None:
         return None
+    _send_outcome.reset()
     if not _server()._send_to_agent(name, line, submit=True):
         _mailbox.release(title, msg["id"])
         return None
+    # Typed but maybe unseen: the message stays delivered (never typed twice),
+    # and an unconfirmed delivery is shown like a queued one.
+    _send_outcome.record(title, _send_outcome.take(), "message", line)
     rec = _MAIL_STATE.setdefault(title, {"idle_since": None, "sent_at": 0.0})
     rec["sent_at"] = now
     rec["idle_since"] = None

@@ -34,6 +34,10 @@ from tests.unit.test_team_run_split_driver import (  # noqa: F401 — the fixtur
     env,
 )
 
+# What runs AFTER a person approved the repository's commands
+# (core.setup_trust); the gate itself: test_setup_trust.py.
+pytestmark = pytest.mark.usefixtures("trust_all")
+
 
 def _release_ready(env, rid, lead):
     """Every piece merged, checked at the lead's HEAD, the card prepared."""

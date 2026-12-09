@@ -173,10 +173,11 @@ spellings. `BaseProvider.launcher_spec()` supplies them:
 | `resume_fallback` | retry-once-then-plain-launch on a failed resume (never after a SIGKILL — exit 137 passes through for the server's [auto-revive](session-engine.md#when-the-oom-killer-fires-anyway-agents-go-first-and-come-back)) | use the bare resume (aider) |
 | `natural_codes` | exit codes meaning a deliberate quit | — |
 | `command` | the real entry command when it isn't the bare binary | launch the program verbatim |
-| `env` | `NAME=value` prefix assignments every launch carries (`[launch] env` + `no_update_env`) | nothing prefixed |
+| `env` | `NAME=value` prefix assignments every launch carries (`[launch] env` + `no_update_env`); `{session}` / `{worktree}` in a value are filled per session | nothing prefixed |
 | `skip_perms_env` | the env form of `skip_perms_flag` (goose-style `GOOSE_MODE=auto`) | — |
-| `fixed_args` | argv right after the command on every launch (`no_update_args`) | — |
-| `ready_pattern` | `grep -E` regex: the CLI's input box is on screen (keystroke seeder only) | wait for a quiet pane |
+| `fixed_args` | argv right after the command on every launch (`no_update_args`, then `[launch] args`) | — |
+| `ready_pattern` | `grep -E` regex: the CLI's input box is on screen (keystroke seeder, and the prompt queue's first send) | wait for a quiet pane |
+| `prompt_subcommand` | words right after the executable on the launch that carries the prompt (hermes `chat`) | — |
 
 `Claude` states its historical values as data (so the generated script is
 byte-identical), `GenericProvider` reads them straight from its
@@ -199,11 +200,17 @@ too.
 `goose session`, `cline -i` — or whose binary differs from its name (`antigravity`
 → `agy`). It replaces the executable token and keeps any trailing args.
 
+`fixed_args` carries a TOML provider's `[launch] args` too (after
+`no_update_args`, the order of the plain launch line). Before, those flags
+reached a plain session and stopped short of the provisioned launcher, so an
+ingested ticket's session ran without them. No bundled provider declares
+`args`, so every golden launcher is unchanged.
+
 ### Seeding a prompt into a CLI that takes no argument
 
-aider, goose, kiro, kimi and eleven of the CLIs that complete Orca's
-catalog (amp, ante, autohand, crush, freebuff, hermes, jcode, muse,
-reasonix, rovo, zcode) take their first instruction interactively, so
+aider, goose, kiro, kimi and ten of the CLIs that complete Orca's
+catalog (amp, ante, autohand, crush, freebuff, jcode, muse, reasonix,
+rovo, zcode) take their first instruction interactively, so
 a seeded session on one of them would start idle and the ticket would sit
 unread. For those, `launch_script.seed_by_keys_function()` emits a shell
 function that waits until the CLI looks ready (capped at ~60s), then pastes
@@ -246,6 +253,30 @@ launcher is unchanged. The plain-session path (no provisioned launcher) holds
 a typed CLI's first prompt in the prompt queue instead, typed once the agent
 reads idle; opencode and cline now skip that queue, since their prompt rides
 on the command.
+
+The queue applies the same two safeguards to that first prompt
+(`web/core/queue_driver.py`):
+
+- **The ready gate.** For a CLI that declares `ready_pattern`, the drain
+  types only once a screen line matches it (Python's `re`, with the POSIX
+  classes `[[:alnum:]]` etc. translated, one line at a time as `grep -E`
+  does). Idle is not ready: a CLI that sits still while it loads reads idle.
+  The gate holds for at most 60 seconds after the launch; a failed capture
+  or a CLI without a pattern never holds.
+- **One Enter retry.** An Enter that lands before the CLI has absorbed the
+  paste does nothing, and the whole task sits in the input box until a
+  person presses Enter. So 2 seconds after the first prompt typed into a CLI
+  that takes none at launch, the drain reads the screen. If the draft is
+  still in the box (the provider's own `input_holds` when it has one,
+  otherwise the end of the prompt's last line on the bottom six screen
+  lines) and the screen is unchanged 1.5 seconds later, it presses Enter
+  once more. It never presses Enter twice, never into a dialog, and never
+  on a short prompt (under 12 characters is no evidence). A CLI at work
+  redraws (a spinner, the reply), and a moving screen is left alone.
+
+The provisioned launcher's seeder (`seed_by_keys_function`) does not retry
+yet: its text is pinned by the launch-parity goldens, and none of the CLIs
+tested live (aider, goose, opencode, cline) needed a second Enter.
 
 Passing the prompt as argv is still strongly preferred — no race, no readiness
 wait — and is what every `prompt_arg` provider does. The keystroke path is
@@ -457,13 +488,18 @@ effort_args = ["--brain", "{level}"]      # optional: reasoning-effort flag
 effort_levels = ["low", "high"]           # the level names it accepts, cheapest first
 effort_ultra_level = "galaxybrain"        # optional: flag value for the top rung
 effort_keyword = "megathink"              # ...or a prompt keyword, when it has no flag
-env = { MYCLI_TELEMETRY = "0" }           # every launch: MYCLI_TELEMETRY=0 mycli …
+env = { MYCLI_TELEMETRY = "0", MYCLI_RUNTIME = "/tmp/mycli-{session}" }  # every launch
 skip_perms_env = { MYCLI_MODE = "auto" }  # env form of skip_perms_flag
 model_args = ["--model", "{model}"]       # when the session names a model
 prompt_separator = true                   # `--` before the prompt_arg expansion
 no_update_args = ["--no-update-check"]    # keep an updater screen off the first Enter
 no_update_env = { MYCLI_NO_UPDATE = "1" } # ...or its env form
 ready_pattern = "^> ?$"                   # ERE: its input box is drawn (typed prompts only)
+prompt_subcommand = "chat"                # mycli chat … <prompt> on the prompt launch only
+session_id_flag = "--session-id {id}"     # MindFlock names each fresh session (see below)
+# ...or, for a CLI with no such flag, where its session files are:
+session_glob = "~/.mycli/projects/{cwd_dashed}/*.jsonl"
+session_id_pattern = '^([0-9a-f-]{36})\.jsonl$'   # group 1 = the id (default: name up to the first ".")
 
 [exit]
 natural_codes = [0, 130]         # clean-quit codes (no auto-resume)
@@ -584,6 +620,44 @@ that for the original eight.
   drawn rather than at the first quiet second (see [Seeding a prompt into a
   CLI that takes no argument](#seeding-a-prompt-into-a-cli-that-takes-no-argument)).
   At most 200 characters, no `'`, no `!`, no control characters.
+- **`prompt_subcommand`** — a word (or list of words) put right after the
+  executable, ahead of the command's own words and every flag, on the launch
+  that carries the prompt as an argument only; a resume or a launch without a
+  prompt has none. hermes starts on a prompt as `hermes chat … --query=<p>`.
+  Needs `prompt_arg`; a word starting with `-` is refused. A binary-path
+  override keeps it (`/opt/x/hermes chat --tui …`).
+- **`{session}` / `{worktree}` in `env` values** — filled per session: the
+  session's tmux name and its folder. The plain launch line fills them in
+  when it knows them. The provisioned launcher and a relaunch, which do not
+  know them, have the shell fill them at launch: `{session}` is
+  `$(tmux display-message -p -t "$TMUX_PANE" "#S")` (the pane's own session,
+  never a bare `tmux`) and `{worktree}` is `$PWD` (every launch starts in the
+  session's folder). Other `{…}` text is left as written. jcode keeps one
+  daemon per `JCODE_RUNTIME_DIR`, and this is what gives each session its
+  own.
+- **`session_id_flag`** — for a CLI that lets the caller name a new session:
+  a flag template with `{id}` exactly once (`--session-id {id}`). Every fresh
+  launch of a plain session gets a new UUID, and the launch command writes it
+  to the session's thread marker as it runs
+  (`thread_markers.record_shell`), so `resume_id_flag` has an id from the
+  first crash on. The write happens at launch, not when the command is built:
+  a relaunch clears the marker after building, and a resume chain's
+  `|| fresh` fallback names an id that exists only if the fallback runs.
+  Only flag characters are allowed (it sits unquoted on the line). Not used
+  by the provisioned launcher, which resumes with `resume_flag`. If a person
+  starts a new conversation inside the CLI (`/new`, `/clear`), the marker
+  still names the first one.
+- **`session_glob`** / **`session_id_pattern`** — for a CLI with no such flag
+  that writes one file per session into a folder derived from the working
+  directory. The glob must start with `~/`, `/` or `{cwd}` and has no `..`.
+  `{cwd}` is the session's folder, `{cwd_dashed}` that folder with every `/`,
+  `\` and `:` turned into `-`, and `{cwd_slug}` the same without its leading
+  dashes; the folder's own glob characters match literally. While the session
+  runs, `GenericProvider.record_thread` binds it ONCE per launch to the newest
+  matching file written since the launch (5 s slack) whose id no other window
+  has claimed. The id is the file name up to its first `.`, or group 1 of
+  `session_id_pattern`. A store that is one database, or one flat folder
+  with the working directory only inside each file, cannot be read this way.
 
 ### Red-zone guard (`red_zone_guard`, `tool_hook_events`)
 
@@ -1079,9 +1153,9 @@ waiting, `dialog_layout`). Those must be captured from a live session, so for
 now activity comes from pane movement, a dialog shows no answer buttons, and no
 trust gate is answered by keystroke (`trust_patterns` is empty on purpose;
 where the CLI has a flag that skips its trust screen, its command carries it).
-Resume by id (`resume_id_flag`) is declared where documented but stays unused
-until something records a TOML provider's thread id; until then a relaunch
-uses the bulk resume flag with a fresh fallback. The start prompt of `kiro`
+Resume by id (`resume_id_flag`) is used where the session's own id gets
+recorded (see "Which agents resume by id" below); the others relaunch with the
+bulk resume flag and a fresh fallback. The start prompt of `kiro`
 and `kimi` is typed into the pane after start (the quiet-pane seeder: no
 `ready_pattern` yet — neither input box has been captured, kimi is not
 installed here and kiro needs a sign-in), the others take it on the command
@@ -1192,12 +1266,12 @@ What each of the 25 sends:
 | `continue` | `cn` | positional after `--` | `--auto` | `--resume` / — | — | — |
 | `mistral-vibe` | `vibe` | positional after `--` | `--auto-approve` | `--continue` / `--resume <id>` | `--model` | — |
 | `rovo` | `acli rovodev run` | typed in after start | `--yolo` | `--restore` / `--restore <id>` | — | — |
-| `hermes` | `hermes --tui` | typed in after start | `--yolo` | `--continue` / `--resume <id>` | `--model` | — |
+| `hermes` | `hermes --tui` (`hermes chat --tui` with a task) | `--query=` | `--yolo` | `--continue` / `--resume <id>` | `--model` | — |
 | `openclaw` | `openclaw tui` | `--message=` | — | — | — | — |
 | `muse` | `muse --trust-workspace` | typed in after start | `--yolo` | `--continue` / — | `--model` | — |
 | `dsh` | `dsh-tui .` | positional after `--` | env `DSH_PERMISSION_MODE=danger-full-access` | `--continue` / `--resume <id>` | — | — |
 | `zcode` | `zcode` | typed in after start | `--mode yolo` | `--continue` / `--resume <id>` | — | — |
-| `jcode` | `jcode --no-update` | typed in after start | — | — / `--resume <id>` | `--model` | `--no-update` |
+| `jcode` | `jcode --no-update` (own `JCODE_RUNTIME_DIR` per session) | typed in after start | — | — / `--resume <id>` | `--model` | `--no-update` |
 | `reasonix` | `reasonix` | typed in after start | `--yolo` | `--continue` / `--resume <id>` | `--model` | — |
 | `command-code` | `command-code --trust` | positional after `--` | `--yolo` | `--continue` / `--resume <id>` | `--model` | `COMMANDCODE_SKIP_UPDATES=1` |
 | `trae` | `traecli` | positional after `--` | `--yolo` | `--resume` / `--resume=<id>` | `--model` | — |
@@ -1209,18 +1283,41 @@ uses `--auto`, not `--allow "*"`. `amp` gets no skip flag because the docs call
 `dsh-tui` take the first prompt at start where Orca types it in. The `qoder-cn`
 continue flag is `-c`. For `trae`, `-c` is `--config`, so `--resume` is used.
 
+### Which agents resume by id
+
+After a crash, a relaunch resumes the window's own conversation
+(`resume_id_flag`) only when its id was recorded. Read from each CLI's source
+or published bundle, or its docs, in 2026-12:
+
+- **Named by MindFlock at launch** (`session_id_flag = "--session-id {id}"`):
+  gemini, qwen, grok, openclaude, qoder, qoder-cn (each starts a NEW session
+  under the id and refuses one in use), pi, omp, codebuddy (open the id, or
+  create a session under it). gemini's and qwen's flags are in their `--help`
+  and source, not on their docs sites; qoder's docs call it a resume flag,
+  but its 1.1.109 bundle starts a new session.
+- **Read back from the session files** (`session_glob`): reasonix
+  (`~/.reasonix/projects/<folder>/sessions/<id>.jsonl`) and auggie
+  (`~/.augment/sessions-v2/--<folder>--/<id>.jsonl`, from its 1.2.3 bundle;
+  resumed with `--session <id>`).
+- **No mechanism the schema can use** (bulk `--continue` resume): opencode
+  (`-s` creates a missing id only in v2, and only a `ses…` id; 1.17.15 here
+  continues only), kilo, mimo-code, crush, cursor, kiro, devin, droid,
+  kimi, autohand, ante, prime-agent, freebuff, mistral-vibe, rovo, hermes,
+  dsh, zcode, jcode, command-code, trae, muse. Their ids live in a SQLite
+  store (opencode, kilo, mimo-code, crush, kiro, devin, hermes, zcode), in a
+  flat folder or one keyed only inside the file (prime-agent, jcode,
+  autohand, ante, mistral-vibe, muse, rovo), in a bucket shared by
+  checkouts (kimi: every worktree files under the main checkout; freebuff:
+  by folder basename, and an unknown id silently opens the newest chat), or
+  only on screen at exit, in hook payloads and in the agent's own shell env.
+  copilot was not checked.
+
 What the data schema cannot say yet, per agent:
 
-- `hermes`: Orca starts it on a prompt with `hermes chat --query=<p> --tui`
-  through a shell wrapper. The launch line puts the command's flags before the
-  prompt argument and cannot put `chat` first, so the task is typed in.
-- `pi`, `omp`, `prime-agent`: resume by id or transcript path needs the id
-  recorded, which nothing does for a data provider (true of every
-  `resume_id_flag` here).
+- `prime-agent` and the others in "No mechanism" above: resume by id needs
+  the id read off the exit banner or a hook, which the schema has no key for.
 - `dsh`: Orca detects it by two binaries (`dsh-tui` and the `dsh` engine). The
   doctor checks `dsh-tui` only, and the install hint installs both packages.
-- `jcode`: Orca gives every pane its own `JCODE_RUNTIME_DIR` (one daemon per
-  dir). `[launch] env` values are fixed strings, so sessions share one daemon.
 - `zcode`, `dsh`: their banners keep animating. The typed-in seeder waits for a
   quiet pane, so zcode's task goes in at the 60 s cap until a `ready_pattern`
   is captured from a live session. dsh-tui takes its prompt as an argument, so

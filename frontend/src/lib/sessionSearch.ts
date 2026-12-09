@@ -9,6 +9,7 @@
 
 import { useSyncExternalStore } from "react";
 import { api } from "../api/client";
+import { humanBytes } from "./cleanup";
 
 export interface SearchStatus {
   available: boolean;
@@ -115,6 +116,25 @@ export function fetchHandoff(target: HandoffTarget, form: HandoffForm): Promise<
 export function handoffCreateBody(source: HandoffSource, program: string, prompt: string): Record<string, unknown> {
   if (source.folder && source.folder_exists) return { title: "", repo_path: source.folder, program, prompt };
   return { title: "", repo_path: source.repo, program, prompt, provisioned: true };
+}
+
+/** The status line under Settings → General → Search past sessions. */
+export function searchStatusText(st: SearchStatus | null): string {
+  if (!st) return "";
+  if (!st.available) return st.error || "Not available: this computer's SQLite has no full-text search (FTS5).";
+  if (!st.enabled) return "Off. Nothing is copied.";
+  const parts: string[] = [];
+  if (st.sessions === 0 && st.messages === 0) {
+    parts.push(st.indexing || !st.last_pass ? "Indexing your sessions…" : "On. No conversations to index yet.");
+  } else {
+    parts.push(
+      st.sessions + (st.sessions === 1 ? " conversation" : " conversations") + " indexed (" + humanBytes(st.bytes) + ")"
+    );
+    if (st.indexing) parts.push("indexing…");
+  }
+  if (st.full) parts.push("the index is full, so newer conversations aren't added");
+  if (st.error) parts.push("last pass failed: " + st.error);
+  return parts.join(" · ");
 }
 
 /** "3 days ago"-style age for a result row; "" for no date. */

@@ -235,9 +235,11 @@ class TestProvisionerLogsStringIds:
         mock_exec: AsyncMock,
         tmp_path: Path,
         strict_logs: _StrictHandler,
+        trust_all,
     ) -> None:
         """Both pre-commit-wrapper lines (install + failure warning) fire when the
-        cloned repo actually ships auto_fix_precommit_hook.py."""
+        cloned repo actually ships auto_fix_precommit_hook.py (and its text is
+        approved: ``trust_all``; the gate is tested in test_setup_trust.py)."""
         story = _string_id_ticket(_LINEAR_ID, "lin", "linear")
         directory = _expected_directory(tmp_path, story)
         mock_exec.side_effect = [

@@ -54,6 +54,13 @@ dependencies = "auto"
 # current HEAD. Output: .mindflock_check.log.
 check_command = "npm test"
 
+# The environment variable NAMES this project needs, never their values
+# (`^[A-Z_][A-Z0-9_]{0,127}$`, at most 100). A name set nowhere a session
+# sees it (not in the server's environment, not in the worktree's .env) is
+# reported at session start: the session card, `secrets_missing` in the
+# setup status, a line in .mindflock_setup.log. Nothing else changes.
+secrets = ["STRIPE_KEY", "DATABASE_URL"]
+
 # Verify: opt this repo in to automatic behaviors. The first push of each
 # branch in this repo gets its behaviors written from its diff (one set per
 # branch, even when several windows share it), which turn up to be checked once
@@ -85,11 +92,75 @@ Its commands run after the repo's own, its files are carried too, and its
 `dependencies` wins. Saved with `POST /api/settings` (`{"repository":
 {"worktree_setup": {…}}}`).
 
-**Trust.** Setup commands — the repo's and yours — and the package managers
-(whose install scripts are the repo's code too) run for a repo you started a
-session in, with your permissions: the same trust as the agent the session
-launches, which runs that repo's code anyway. They never run for a shared
-(peer-link) folder: its `.mindflock.toml` came from another machine.
+**Trust: the repository's commands run only once you approved their text.**
+A pull, a fork's PR checked out for review, or an agent's edit in its own
+worktree can change `.mindflock.toml`. So `setup_commands` and
+`check_command` from the file (and a provisioned workspace's
+`auto_fix_precommit_hook.py`, in both provisioning paths — a session's and
+unattended ticket intake's) run only when the SHA-256 of their exact text
+is one you approved for that repository (`backend/web/core/setup_trust.py`,
+an idea taken from Orca). Every earlier approval is remembered, so going back
+to a branch with an approved version never asks again. Until you approve:
+
+- the worktree is made and the automatic preparation runs, but nothing of the
+  repository's runs: the setup status reads `state: "approval"` with the text
+  (`approval`) and queued prompts wait; a check reads `state: "approval"` and
+  the push gate stays shut; the provisioning script is skipped;
+- the session pane shows the exact text with **Approve and run** / **Don't
+  run**, and a To-do item ("needs you") names the repository. A ticket
+  session from unattended intake waits the same way; a repository you have
+  approved runs as before.
+
+Approving runs what waited, in every session that waited for it. Declining
+runs nothing: setup reads `declined` and stops holding prompts, a check reads
+`failed`, and the same text asks again next time.
+
+Only you can approve: `POST /api/setup-trust/approve` (`{id, hash}`, the hash
+you were shown), `/decline` and `/forget` answer 403 unless
+`auth.may_configure` says the request is the person at this device (never one
+relayed by another MindFlock, never a guest link), and no MCP tool reaches
+them. `GET /api/setup-trust` lists what waits and what is approved. The store
+is `~/.mindflock/setup_trust.json` (`MINDFLOCK_SETUP_TRUST_FILE` overrides).
+
+Needs no approval: the commands in **your own** `repository.worktree_setup`
+block (and `config.toml`'s `[workspace]`), and the automatic preparation (pin
+files, a lockfile's install — MindFlock's own fixed recipe; the package
+managers still run the repo's install scripts with your permissions, as the
+agent runs the repo's code anyway).
+
+**Upgrading.** Once per home, two things are approved as they stand, each
+with `how: "migrated"` and one WARNING log line naming the session or
+workspace it came from:
+
+- every live or Recently closed session's repository commands its status
+  files show were already running (setup ok/failed/running, a recorded
+  check), and a provisioned session's precommit script;
+- the precommit script of every provisioned checkout still on disk under the
+  provisioning folders (a session's `repository.workspace_dir`, default
+  `~/.mindflock/workspaces`, and ticket intake's `workspace_dir`, default
+  `./workspaces` under the server's folder) — provisioning ran it unasked
+  before. This covers a repository intake provisions whose sessions are all
+  closed.
+
+The server does this at boot, but whichever process gates first does it
+before deciding — the ticket pipeline runs in its own process, and a check
+can start seconds after boot — and the checkout being gated never counts as
+evidence. So an upgraded server with an active pipeline starts with nothing
+waiting; a repository that never ran its commands here, or changes them
+later, asks, and its ticket still gets its workspace (the step waits; the
+ticket is not failed). A repository with no forge remote is keyed by the
+checkout its clones came from, so each fresh clone shares one approval.
+
+**Known limit.** The approvals live in `~/.mindflock/setup_trust.json`, a
+file your user can write, and the approve route accepts the local device's
+own token. A local agent running as you with shell access could therefore
+edit the file or call the route itself — the same as for every person-only
+route. The red-zone guard does not protect this file. The gate stops a
+repository's text from running unseen; it is not a sandbox against an agent
+you already run.
+
+Nothing of `.mindflock.toml` ever runs for a shared (peer-link) folder: it
+came from another machine.
 
 Verify's other per-repo settings are *not* here: they are keyed by GitHub slug
 in `repository.verify_repo_settings["owner/name"]` and edited in Verify →
@@ -146,7 +217,12 @@ Each session also gets a **port block** (O4): 10 consecutive ports starting
 at a deterministic base (persisted in `~/.mindflock/ports.json`), exported
 as `PORT` / `MINDFLOCK_PORT_BASE` / `MINDFLOCK_PORT_COUNT` into both the
 agent's tmux session and the environment `setup_commands` / `check_command`
-run in. The same environment carries `MINDFLOCK_AGENT_SERVER_PORT`, the
+run in. `setup_commands` / `check_command` also see `MINDFLOCK_ROOT_PATH` (the
+main checkout), `MINDFLOCK_WORKTREE_PATH` and `MINDFLOCK_WORKSPACE_NAME` (the
+worktree's folder name), and the same values under the names other worktree
+tools set — `CONDUCTOR_ROOT_PATH`, `CONDUCTOR_WORKSPACE_PATH`,
+`CONDUCTOR_WORKSPACE_NAME`, `GHOSTX_ROOT_PATH` — so a repository's setup
+scripts written for those run unchanged. The same environment carries `MINDFLOCK_AGENT_SERVER_PORT`, the
 MindFlock server's own port, which `mindflock agent` in the session's shell
 uses ([mcp.md](mcp.md#from-a-shell-mindflock-agent)). Point your dev server at `$PORT` and the sidebar's "Open preview ↗"
 action opens it.
@@ -1171,6 +1247,22 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   Settings → Your devices → One link for all devices shows a setup
   checklist with each step's live status and its fix. See
   [web-ui.md](web-ui.md) (Settings → Your devices).
+- **Search past sessions** (`general.session_search`, bool, default
+  `false`; Settings → General, `PUT /api/session-search/settings`): keep a
+  full-text index of the user and assistant turns of this device's Claude
+  Code and Codex conversations in `~/.mindflock/session-search/index.sqlite3`
+  (0600), a second copy of that text, for the palette's past-session search,
+  `mindflock search` and the `search_sessions` MCP tool. Turning it off
+  deletes the index. Per device, never synced. See
+  [web-api.md](web-api.md) "Session search and hand-off".
+- **Each phone signs in on its own** (`general.phone_pairing`, bool,
+  default `false`; Settings → Your phone, `PUT /api/mobile/pairing`): with
+  the sign-in gate on, the phone QR carries a one-time ticket (one phone,
+  once, within 10 minutes) instead of the access token, and each phone keeps
+  a sign-in of its own (`~/.mindflock/phones.json`, 0600, hashed), listed and
+  signed out one at a time. Off: links carry the token as before and paired
+  phones' sign-ins are not accepted. Per device, never synced. See
+  [web-api.md](web-api.md) "Paired phones".
 - **Reach my devices from anywhere** (`general.devices_anywhere`, bool,
   default `false`; Settings → Your devices, `POST /api/devices/anywhere`):
   this device keeps a Cloudflare quick tunnel up and leaves its address,
@@ -1592,6 +1684,13 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   with a systemd user manager only — elsewhere launches are unchanged.
   `MINDFLOCK_AGENT_SCOPE=0` / `MINDFLOCK_GITNEXUS_GATE=0` turn the two
   halves off. No Settings screen shows it yet.
+- **Phone delivery switches** (`quiet_while_viewing`,
+  `push_only_when_away`; Settings → Notifications → Phone alerts) — saved in
+  the same `notifications.muted_rules` list as default-on rules: on unless
+  their id is there. With both on (the default), the phone push stays quiet
+  about a session you are looking at and while you are active at the desktop
+  (a question still reaches the phone once the desktop is idle). See
+  [web-ui.md](web-ui.md) "Quiet while you're looking".
 - **Notification rules** (`notifications.muted_rules` / `enabled_rules`,
   Settings → Notifications) — which session events notify you. Default-on rules
   are opt-*out* (their id lands in `muted_rules`), noisier ones are opt-*in*

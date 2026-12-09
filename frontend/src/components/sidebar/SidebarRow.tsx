@@ -707,6 +707,7 @@ export const SidebarRow = memo(function SidebarRow({
               ss.tone +
               " st-" +
               ss.state +
+              (ss.end ? " end-" + ss.end : "") +
               (disconnected ? " disconnected" : "") +
               (disconnected || nested || nest.stem || lchip || pchip ? "" : " dot-quiet")
             }

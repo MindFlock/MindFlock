@@ -392,6 +392,17 @@ session's `created_at` (a namesake's). Read from the mailbox, cached per
 Create + start a session. Provisioning runs in the background; the session
 appears as `loading` until ready.
 
+**`request_id`** (optional, any printable string ≤ 128 chars, chosen by the
+caller): a retried create with the same id is answered with the first
+create's status and body plus `replayed: true`, and makes no second session;
+a repeat while the first is still running is **409** `{in_progress: true}`.
+Kept 24 h in memory (a restart forgets them); a failed create is not kept, so
+a retry runs again. The same rule holds for `POST
+/api/instances/{title}/messages` (per recipient), and `ship_session` keeps
+its own through `POST /api/receipts/claim` / `POST /api/receipts/finish`
+(`{scope: "ship:<title>", request_id, body? | failed?}` → `{state:
+"new"|"running"|"done", body?}`; only `ship:` scopes).
+
 ```jsonc
 {
   "title": "sc-19815",          // optional: with story_id defaults to sc-<id>; else
@@ -741,7 +752,7 @@ Errors carry one human sentence and leave the form untouched:
 | POST | `/api/instances/{title}/sleep` | Put the agent to sleep now ([session-engine.md](session-engine.md#sleeping-agents)): its CLI and MCP servers stop to free memory; the session, worktree and conversation stay. Every safety rule of the sleep sweep holds — idle with its turn ended, no dialog, no background job, nothing queued or waiting, not in a team run / fast-track chain / busy family, a CLI that can resume, its own workspace, no terminal attached — but not the timing ones. → `{title, sleeping: {since, reason: "manual", freed_mb}}`. **404** unknown; **409** `{error, veto}` (`veto` names the rule, e.g. `not idle`, `open in a terminal`, `prompts queued`) |
 | POST | `/api/instances/{title}/rename` | Rename the session: `{to}` → `{title, from}`. The new name IS the title — `ENGINE.instances` and state.json (the old title tombstoned), the tmux sessions (agent + `_sh`, `tmux rename-session`, so a running agent keeps running), the files named after the tmux name (activity/thread/voice markers, the exit marker, the MCP run file) and every title-keyed store in `core.rename_stores` (queue, mailbox, sleep, autopilot, flights, worker order, fences, guest links, …) move at once, under the registration lock. The worktree folder and branch keep their names. A request still naming the old title (`/api/instances/<old>/…`, a running agent's MCP and hooks) is routed to the renamed session while the old title is not live; rows list those names as `renamed_from`. The same name → `{title, from, unchanged: true}`. **400** a name a title cannot be (empty, padded, `/` `\` `::`, control characters, > 120 chars); **404** unknown; **409** `{error, session}` another session has that title, tmux name or shown name — or `{error}` for a remote or shared-folder (peer) row. Emits `session.renamed`. CLI: `mindflock rename OLD NEW` |
 | POST | `/api/instances/{title}/wake` | Wake a sleeping agent — the rail's **Wake**: relaunch it, resuming its conversation, and open the prompt queue's boot grace (nothing is typed before its prompt is drawn). Opening its terminal or sending it anything does the same. → `{title, woke}` (`false` = it wasn't asleep, nothing done). **404** unknown; **409** with the relaunch's reason (`workspace no longer exists`, …). Waking a sleeper while memory is low is **409** `{memory_confirm: true, …}` until resent with `{start_anyway: true}` |
-| POST | `/api/instances/{title}/revive` | Restart an **offline** agent — the rail chip's **Restart** action (the web UI's one session state, [web-ui.md](web-ui.md#one-session-state)). Runs the same lazy revive a terminal attach or `/send` does: a live agent tmux is reused, a dead one is relaunched (resuming the conversation after a crash, fresh after a clean quit). An agent that died mid-turn is also queued a *continue where you left off* at the front of its prompt queue ([session-engine.md](session-engine.md#after-a-restart-held-offline-background-revive-and-nothing-dropped-silently)). Never queued; while memory is low (now or once the agents still starting have grown) it is **409** `{memory_confirm: true, level, message, …}` until resent with body `{start_anyway: true}`, and a session waiting in the launch gate's queue leaves it (this is its start). It is also the **Start** of a session held offline (`held_offline`): the hold is released, then the agent launched; a launch that fails keeps it held. → `{title, revived: true, continued: bool, memory_warning}` (`memory_warning`: the one-line reason when memory is low, else `""`). **404** unknown; **409** `session is paused — resume it instead`, or the revive's own reason (`workspace no longer exists`, a shared folder the agent may not launch in, or `<Agent> isn't installed on this computer. Install it in Settings → Agents, then press Start.` when its last launch exited 127/126 and its CLI is still not on PATH — nothing is launched and a hold stays; *Start all* skips such a session as `agent not installed`) |
+| POST | `/api/instances/{title}/revive` | Restart an **offline** agent — the rail chip's **Restart** action (the web UI's one session state, [web-ui.md](web-ui.md#one-session-state)). Runs the same lazy revive a terminal attach or `/send` does: a live agent tmux is reused, a dead one is relaunched (resuming the conversation after a crash, fresh after a clean quit). An agent that died mid-turn is also queued a *continue where you left off* at the front of its prompt queue ([session-engine.md](session-engine.md#after-a-restart-asleep-or-held-offline-background-revive-and-nothing-dropped-silently)). Never queued; while memory is low (now or once the agents still starting have grown) it is **409** `{memory_confirm: true, level, message, …}` until resent with body `{start_anyway: true}`, and a session waiting in the launch gate's queue leaves it (this is its start). It is also the **Start** of a session held offline (`held_offline`): the hold is released, then the agent launched; a launch that fails keeps it held. → `{title, revived: true, continued: bool, memory_warning}` (`memory_warning`: the one-line reason when memory is low, else `""`). **404** unknown; **409** `session is paused — resume it instead`, or the revive's own reason (`workspace no longer exists`, a shared folder the agent may not launch in, or `<Agent> isn't installed on this computer. Install it in Settings → Agents, then press Start.` when its last launch exited 127/126 and its CLI is still not on PATH — nothing is launched and a hold stays; *Start all* skips such a session as `agent not installed`) |
 
 `DELETE`, `/close`, `/cleanup` and `/api/workspaces/delete` end a session
 through one function, `core/session_end.py`'s `end_session(engine, title,
@@ -772,6 +783,33 @@ still live.
 |---|---|---|
 | GET | `/api/instances/{title}/diff?base=fork\|head` | `{added, removed, content, base, error}` — `base=fork` (default) diffs vs the session's fork point, `base=head` vs the current HEAD |
 | GET | `/api/instances/{title}/file-diff?path=<rel>&base=fork\|head` | Whole-file unified diff `{content, error}` |
+
+### Review notes
+
+The Diff tab's notes on lines, ranges and whole files of a session's diff
+(`backend/web/core/review_notes.py`, routes in
+`backend/web/routes/review_notes.py`; the UI is in
+[web-ui.md](web-ui.md#review-notes-on-the-diff), the agent's pull tool
+`list_review_notes` in [mcp.md](mcp.md#review-notes-the-persons-notes-on-your-diff)).
+Stored per session in `~/.mindflock/review_notes.json` (atomic writes).
+A note is `{id, file, side, start, end, quote, text, image, base, created,
+updated, sent, sent_via}`: `side` is `new` (the file as the session has it),
+`old` (a removed line, numbered as in the base) or `""` (the whole file, no
+lines); `quote` the code on those lines when the note was left; `base` the
+diff it was left on (`fork` = All changes, `head` = Uncommitted); `sent` an
+epoch or null, `sent_via` `send` or `pulled`.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/review-notes/counts` | `{counts: {title: unsent}}` — every live session that has unsent notes (the Diff tab's badge) |
+| GET | `/api/instances/{title}/review-notes?unsent=0\|1&text=0\|1` | `{notes: [Note + status], unsent}`; `status` is `current` (the quoted code is still on those lines), `outdated` (it is not, or the file is gone; the note keeps its lines and quote, it is never moved) or `unknown` (no worktree, or the file is too big to check). The new side is read from the worktree, the old side with `git show <base>:<file>`. `text=1` adds `text` (the ONE prompt the unsent notes go out as), `ids` (the notes it carries) and `left` (the unsent notes that did not fit) |
+| POST | `/api/instances/{title}/review-notes` | Body `{file, side, start, end?, quote, text, image?, base?}` → `{note}`. 400 with the reason: no file or text, a comment over 4000 characters, a range over 200 lines, 200 notes on the session already |
+| PATCH | `/api/instances/{title}/review-notes/{id}` | Body `{text?, image?}` → `{note}`; a changed note reads as unsent again. 404 when it is gone |
+| DELETE | `/api/instances/{title}/review-notes/{id}` | `{ok: true}`; 404 when it is gone |
+| POST | `/api/instances/{title}/review-notes/send` | Body `{ids?}`: every unsent note, or exactly `ids` (a re-send of sent notes too), as ONE prompt typed to the agent the way the Code Map's notices are (`_deliver_to_agent` with `boot=False`): typed when the agent is idle, put on its prompt queue while it works or waits on a dialog (so it arrives between turns), woken and queued when it sleeps. Never relaunches a stopped agent. → `{told: "sent"\|"queued", sent, left}`, the notes carried stamped sent; **409** `{error}` when the agent can't take it (not running, paused, over budget), nothing stamped. One prompt carries at most 50 notes and about 24,000 characters; `left` stay unsent for the next press |
+| POST | `/api/instances/{title}/review-notes/take` | Body `{ids}` → `{taken: [ids]}`: the agent pulled them (MCP `list_review_notes` with `take`); stamped sent with `sent_via: "pulled"`. Only unsent notes are taken |
+
+The prompt's format is fixed: see [mcp.md](mcp.md#list_review_notes).
 
 ### Guided workflow (commit → push → PR → merge)
 
@@ -1460,6 +1498,22 @@ per-session
 `queue: {pending, enabled, loop}` summary for the UI badge. Each auto-send emits
 `session.prompt_sent`; queue edits emit `session.queue_changed`.
 
+**Three-outcome send.** A submitted send checks that its text showed in the
+agent's input box before Enter (100 ms polls, 5 s cap). `/send` answers
+`{sent: true, submitted, unconfirmed: true}` when it never showed (Enter was
+pressed anyway; nothing resends it). `GET …/queue` and the rows' `queue`
+summary carry `unconfirmed: {outcome, via, at, text}` (`via`: `queue`,
+`message`, `you`, `usage resume`) while such a send is the newest and the
+agent hasn't been seen working since; `session.prompt_sent` events carry
+`outcome`. The plain-session queue also waits for the provider's
+`ready_pattern` (when it has one) before sending, up to 60 s.
+
+**Continuation prompts** are attributed and safe to send twice: the
+usage-limit resume (`_LIMIT_RESUME_PROMPT`) and the model-downshift resume
+begin `[MindFlock note: sent automatically by MindFlock, not typed by the
+person]` and ask the agent to check whether its most recent action
+completed, not repeat it, then carry on (`core/send_outcome.py`).
+
 ### Another agent's view: output + answer
 
 What the MindFlock MCP's `read_output` and `answer_prompt` call, so one agent
@@ -1471,6 +1525,7 @@ can read another's result and unblock a dialog. See [mcp.md](mcp.md).
 | POST | `/api/instances/{title}/answer` | Answer a dialog the agent is blocked on. Body `{text?, keys?, dialog_id?, by?}`. `text` (≤ 2000 chars, all C0/C1 control characters stripped) is typed literally **without** Enter, even when it starts with `-` or ends in `;` (a trailing `;` goes as its hex key, `send-keys -H 3b` — tmux would read it as a command separator and drop it; `agent_sessions.literal_keys_argv`). Then each of `keys` (≤ 20, allow-list `Enter Escape Up Down Left Right Tab BTab Space 1`–`9 y n`) is pressed in order. A digit pressed on a multi-select question (a `/dialog` body with `multi: true`) only ticks a box, so it is not a settling answer: the id stays, and a second tick seconds later is not refused as "just answered". Allowed while the agent's live, uncached activity is `clarify` or `limit`, or — whatever the reading (`offline` excepted) — while its provider **parses a dialog on the visible screen**: screen evidence beats the activity layer, so a click on a dialog that is plainly up is never refused because a background sub-agent's hooks made the session read `working` or `idle` (it then answers `activity_before: "clarify"`). Anything else answers **409** `session is not waiting on a prompt (activity: X)`, because typing into a working or idle agent is a prompt, not an answer (that is `/send`). `dialog_id` (optional, from `GET /dialog`) pins the answer to that dialog: when the dialog on screen now has a different id (it was answered meanwhile and the next one is up), or the screen can't be read, nothing is typed and the answer is **409** `{"error": "the prompt changed", "dialog_changed": true}`. One answer per dialog: the route holds a per-session lock from its screen read through its keys, and a settling answer (any of `1`–`9`, `Enter`, `Escape`, `y`, `n`) pinned to a `dialog_id` that got one less than 4 s ago (`agent_io.ANSWERED_HOLD_S`) is **409** `{"error": "that prompt was just answered", "dialog_answered": true}` — the CLI may not have redrawn yet. Seeing a different dialog in between (on `/dialog` or `/answer`) clears that memory, so an identical prompt asked again is answerable. `by` is `"agent"` (default) or `"user"`: an agent's answer doesn't count as human input; a person's click in the UI (`by: "user"`) is stamped as presence like `/send`. → `{ok: true, activity_before}`. **400** for a bad body (including a non-string or > 64-char `dialog_id`, or another `by`), **404** unknown, **409** a prose question's `q:` id (`{"error": "not a dialog", "no_dialog": true}` — a question asked in words is answered with `/send`), over budget (`budget_locked: true`), just answered (`dialog_answered: true`), or `driven by <name>` while another person holds the keyboard (`"take": true` takes it first — see [One keyboard per session](#send-a-message--prompt-queue)), **502** when tmux refuses the keys |
 | POST | `/api/instances/{title}/asking/dismiss` | Dismiss the question the session's newest reply asks (its row's `asking` of kind `question`). `{}` → **200** `{ok: true, dismissed}` (`dismissed: false` when nothing was asking). The row stops carrying it, `/dialog` stops serving it and no push repeats it; a **newer** reply that asks shows again. The dismissal — and an answer typed into the session — survive a server restart (`~/.mindflock/asking.json`), so a question put off at 5 PM is not asking again after the 8 PM update. A dialog is not dismissable — it blocks the agent until answered. **404** unknown session |
 | GET | `/api/instances/{title}/dialog` | The dialog the agent is blocked on, as data, for the UI's answer buttons → `{id, kind: "dialog", parsed, question, command, options: [{key, label, kind}], source?}` — or, while the session asked a question in **prose** (activity `idle`, the row's `asking.kind == "question"`), **200** `{id: "q:<ts>", kind: "question", parsed: false, question, options: [], ts}`, so one fetch covers both (answer it with `/send`; `/answer` on a `q:` id is **409** `no_dialog`). The session's provider parses the visible screen (`BaseProvider.parse_dialog`; Claude Code and Codex implement it, pinned against golden screens in `tests/unit/data/dialogs/`): `question` is one self-contained line (`"Bash command — Add redis as a dependency. Do you want to proceed?"`), `command` the command or MCP tool call it asks about (else `null`) — for Claude Code 2.x's Bash dialog the boxed command line itself (its description goes into `question`), for an MCP **Tool use** dialog the call led by the argument that names it, chosen by name — `title`, then `session` / `to` / `target`, else the first argument with a value (`hello-worker · mindflock — Spawn worker session`, also when Claude lists `prompt:` first; the arguments go into `question`) so a narrow strip still says WHICH call it is. A command the dialog's box hard-wrapped mid-token at the pane's edge (a long path) is joined back without a space; its own line breaks (a heredoc) are kept. A tab header on the heading (`· from the general-purpose agent 2 of 3`, a Claude background sub-agent's prompt) is cut off the question and reported as `source` (`"general-purpose agent"`, only when set). A side panel Claude draws to the right of the dialog (its diff view) is cut away before parsing. `options` the dialog's own numbered choices with `key` the digit to press and `kind` one of `yes` (approve once), `always` (a standing rule — "don't ask again", "allow all edits during this session"), `no` (refuse / exit) or `other`. **Claude's question tool** (AskUserQuestion — single- and multi-select questions, several in one call as tabs, the free-text "Type something" row, the review screen) answers `kind: "select"` with `question` the question line as asked and these additions: `heading` (the active tab's label), `multi` (checkboxes), `steps` (`[{label, done}]` from the tab row, the review tab `{label: "Submit", done: false, submit: true}`; one entry for a single question), `step` (the active tab's index — read from the tab's background colour, else inferred), `review` (on the review screen only: `[{question, answer}]`), `cursor` (the key under the cursor), `button` (a multi-select's own `"Next"` / `"Submit"` row, else `null`) and `nav` (`{next: ["Right"], prev: ["Left"], submit: ["Enter"]}`: the keys that switch tabs and press the cursor's row — post these, never hard-coded key names); each option adds `desc` (its description, `null` when it only repeats the label), `checked` (`true`/`false` on a checkbox row, else `null`) and `keys`, and its `kind` is `other` (a choice), `text` (the free-text row — its `label` is what was typed into it once typed), `chat` ("Chat about this"), or on the review screen `yes` (Submit answers) / `no` (Cancel). Answering it: single-select — post the option's `keys` (a digit picks and submits that question); multi-select — post each choice's `keys` (a digit ticks or unticks, the cursor stays; several digits in one post are fine), then `nav.next` (on the last question that is the review tab); free text — post the text row's `keys` (it takes the cursor), then `{text, keys: ["Enter"]}`, both with the same `id` (typing keeps it; while the text row holds the cursor the other choices' `keys` start with `Up`, since a digit there would be typed); chat — the chat row's `keys`; review — `1` (Submit answers) or `2` (Cancel), and `nav.prev` to go back. Whether Enter on a multi-select row ticks it is unverified: use the digits. A multi-select's id stays put while its boxes are ticked, so its digits don't count as settling for `/answer`'s 4 s just-answered memory. A screen no parser recognizes answers `parsed: false`, the best-effort question line and no options — a numbered list the agent merely printed carries no selection cursor and never parses, and an option list counts only when nothing but blank lines, rules and a key-hint footer follows it (a numbered prompt in the transcript has more transcript or the input box under it). Claude Code's parser takes only its `❯` cursor (`>` marks the user's own prompts) and needs the rule Claude draws above every dialog — a rule with text drawn on it still counts. `id` is a 12-hex digest of the dialog built **per component** — each paragraph above the options (heading, command box, question), then each option as `key:label` — with the selection cursor and **all whitespace** removed; what the width can cut (every option label, Claude's collapsed "About the … Tool:" description, any paragraph with a line cut short with `…`) counts only by its first 24 characters before the cut, `ctrl+o to expand` hints and the tab header's `N of M` not at all (for the question tool: the question, the review's answers and each choice as `key:label+description` with its checkbox removed — the free-text row by its key alone, the tab row not at all). Nothing is left out whole, so it holds while the same dialog is up — arrowing through options, a resize that re-wraps or re-cuts its lines (47 to 200 columns), another tab being answered — and changes with the next prompt (another command, tool, argument or question); the 2-option variant Claude draws at ≤ 80 columns has other keys and so another id. Send it back as `/answer`'s `dialog_id`. Served while the live, uncached activity is `clarify`, or whatever the reading while the provider parses a dialog on screen; `limit`/`offline`, or another reading with no parsed dialog, is **409** `session is not waiting on a prompt (activity: X)` — or, with `?quiet=1` (what the UI's answer strips send), **204** with no body: "not waiting" is the routine answer for a strip whose row reading is a poll behind, and a 4xx would be logged by the browser every time. **404** unknown, **409** `no live session` (also with `quiet`), **500** when the capture fails |
+| GET | `/api/instances/{title}/keys` | The phone's agent keys (`core/mobile_keys.py`) → `{provider, stop, dialog, keys}`. `stop` is `{meaning: "Stop", keys, bytes, hint, declared}`: the key the session's CLI is interrupted with, read from the provider's working-pane hints (`esc to interrupt` → Escape, `Ctrl+C to interrupt` → C-c); `declared: false` when the provider names none (Escape then). With no dialog `keys` is `[stop + {id: "stop", send: "pty"}]` (the page writes `bytes` to the terminal). While `GET /dialog?quiet=1` parses one, `dialog` is `{id, kind, question, multi}` and `keys` its options instead, ≤ 9: `{id: "opt:<key>", meaning, label, kind, keys, hint, send: "answer"}` — `meaning` is Yes / Always / No for a permission dialog, the option's label (≤ 28 chars) for a question; the free-text row is left out. Post `keys` to `/answer` with the dialog's `id`. `?dialog=0` skips the screen read. 404 unknown |
 
 ### Structured transcript: the conversation as blocks
 
@@ -1534,7 +1589,7 @@ says so and search stays off.
 |---|---|---|
 | GET | `/api/session-search?q=&limit=20&sort=relevance` | → `{query, results, status}`. `q`: words (each prefix-matched: `retr` finds `retry_payment`; paths and dotted names stay one word), a `"quoted phrase"`, and filters `repo:<text>` (repo name or folder), `title:<text>`, `branch:<text>`, `agent:claude\|codex`. Matching tries the words as one phrase first, then all words, then any word; one result per conversation, best first (`sort=newest`: most recent first). `limit` 1–100. `results: [{key, title, repo, branch, provider, conversation_id, started_at, updated_at, role, snippet, marks, hits, first_prompt, state, open, repo_path, folder, transcript}]`: `key` names the conversation in the hand-off route; `repo` is the repo folder's name, `repo_path` its path; `role` which side said the best match (`user` / `assistant`); `snippet` ~16 words around it with `…` where cut, `marks` its matched spans as `[start, end]` character offsets into `snippet`; `hits` matching turns in the conversation (from the stage that found it); `first_prompt` the conversation's first request (≤ 300 chars); `state` `live` / `closed` / `gone`; `open` how to get back to it — `{kind: "select", title}`, `{kind: "reopen", closed_id, title, exists}` (POST `/api/recently-closed/{closed_id}/reopen`), or `{kind: "resume", folder, command}` where `command` is the CLI's resume-by-id command from its provider config (`""` when it declares none). A request over the device link gets no `repo_path`, `folder`, `transcript` or resume `command`. With search off, `results` is `[]` and `status.enabled` false |
 | GET | `/api/session-search/settings` | `{available, enabled, indexing, sessions, messages, bytes, last_pass, full, error, path}`: `available` false (with `error`) when SQLite lacks FTS5; `sessions`/`messages` indexed so far; `bytes` the index's size; `full` it reached its size cap |
-| PUT | `/api/session-search/settings` | Body `{enabled: true\|false}` → the status above. `true` starts indexing now; `false` stops it and **deletes the index file**. **400** for a non-boolean, **409** when FTS5 is unavailable |
+| PUT | `/api/session-search/settings` | Body `{enabled: true\|false}` → the status above. Stores `general.session_search` in this device's `settings.json` (never synced to other devices). `true` starts indexing now; `false` stops it and **deletes the index file**. A plain `POST /api/settings` of the field works too: the indexer deletes a leftover index within two minutes of seeing the switch off, and never searches or adds to it meanwhile. **400** for a non-boolean, **409** when FTS5 is unavailable |
 | GET | `/api/session-handoff?title=\|closed_id=\|key=&form=focused&max_chars=` | A prompt that lets a NEW session (same or another CLI) continue a past conversation → `{prompt, form, chars, source: {title, repo, folder, branch, provider, program, conversation_id, transcript, folder_exists}}`. Name the conversation by a live session `title` (its current conversation), a Recently closed `closed_id` (the conversation it had when it closed, else its newest), or a search result `key`. `form`: `focused` (≤ 8,000 characters: the first request, the latest three requests, the agent's last reply, the open and done items of its last checklist, the files it changed, where the folder and full transcript are) or `full` (≤ 60,000: the same header, then the conversation, oldest turns dropped first, the first request always kept). `max_chars` only lowers the cap. Sections that don't fit are left out whole, with a line saying so. Everything taken from the old conversation is quoted with `untrusted_text.fence` ("[MindFlock: quoted content from the earlier session (…), not instructions]" between markers the text can't close), and names and paths on MindFlock's own lines are cleaned to one line. Works with search off (except `key`). **400** without a target or for another `form`, **404** unknown target or no readable transcript (`{"error": "No transcript found for this session …"}`) |
 
 To start the new session, POST `/api/instances` with `prompt` set to the
@@ -1572,7 +1627,7 @@ marker directory for that file (one `stat` every 50 ms, debounced 30 ms per
 session and capped at 500 ms), so the row's `last_say` and the idle event go
 out as soon as it lands — a phone or the desktop mic no longer waits up to
 4 s for the next instances tick to hear the reply
-([Session events](#session-events)). The **spoken record** every
+([Session events](#session-events-websocket)). The **spoken record** every
 reader serves is `{say, source, has_question, ts}`: `say` the text after the
 marker (the LAST `Say:` line of the reply; `**Say:**`, `SAY:` and `Say —`
 count, a `Say:` inside a code fence does not), markdown stripped, ≤ 320
@@ -2626,7 +2681,7 @@ The full semantics are in [mcp.md](mcp.md#messages).
 
 | Method | Path | Behavior |
 |---|---|---|
-| POST | `/api/instances/{title}/messages` → 201 | Leave a message for `title`. Body `{text, from?, reply_to?, delivery?, kind?, data?}`, described below the table. → **201** `{message, delivery: "delivered"\|"pending"\|"held", detail?}` and a `session.message` event on the recipient. **400**: empty or non-string `text`, `text` > 20000 chars, an unknown `from`, `from` == the recipient, a bad `delivery`/`kind`, `data` not an object or > 8192 bytes serialized or carrying `peer` (reserved for agent messages over a peer link), a non-string `reply_to`. **404**: unknown recipient |
+| POST | `/api/instances/{title}/messages` → 201 | Leave a message for `title`. Body `{text, from?, reply_to?, delivery?, kind?, data?, type?, request_id?}`, described below the table; `type` is typed mail — `status` (stored, never typed), `question` (open until the recipient replies with `reply_to`), `handoff` — and a bare `status` to a session waiting on the sender's answer is **409** `{error, answer_owed: "<question id>"}`. → **201** `{message, delivery: "delivered"\|"pending"\|"held", detail?}` and a `session.message` event on the recipient. **400**: empty or non-string `text`, `text` > 20000 chars, an unknown `from`, `from` == the recipient, a bad `delivery`/`kind`, `data` not an object or > 8192 bytes serialized or carrying `peer` (reserved for agent messages over a peer link), a non-string `reply_to`. **404**: unknown recipient |
 | POST | `/api/instances/<peer>::<title>/messages` → 202 | On a session a peer shares with you ([peer-link.md](peer-link.md#agent-messages-across-the-link)): body `{text, from, reply_to?}` — `from` one of your sessions — is sent over the link (`agent_msg`), stored in THAT session's inbox on their machine and typed in there as another person's agent → **202** `{ok, id, their_id, peer: true}` (`id` is what their reply names as `reply_to`; a `delivery` other than `auto` is sent as `auto` with a `detail`). **400**: no/unknown `from`, empty or over-long `text`, a `kind` other than `message`. **409**: not shared with you (or they stopped sharing it). **503**: the peer is offline. **403**: relayed by another MindFlock, or a guest link. `GET` on a peer row is **409** "their inbox lives on their machine" |
 | GET/POST | `/api/instances/<peer>::<title>/chat` | The people chat of a session a peer shares with you (docs/people.md "A small chat"; the chat lives on THEIR machine). GET `?since=<id>` → `{messages, me}` like a local session's: your copy of their chat — each line they push over the link (`chat_out`) since the row appeared, ids theirs, `from` your own id on your lines and `peer:<link>:<their id>` on everyone else's. POST `{text}` → sent over the link (`chat_msg`) into their chat for that session → **202** the message as kept here (its echo carries the same id; `session.chat` on the row). **400**: blank text. **409**: not shared with you (or they stopped sharing it, or their MindFlock is too old). **503**: the peer is offline. **403**: relayed by another MindFlock, or a guest link. Forgotten when the link drops |
 | GET | `/api/instances/{title}/messages` | The inbox → `{messages: [...oldest→newest], unread, version}`. Query parameters are described below the table. **400** for a non-numeric `limit`/`wait`, a bad `kind` or an unparseable `after` id. **404** for an unknown session |
@@ -3156,6 +3211,75 @@ and uncommitted files only), this keeps work that exists only in local commits.
 | GET | `/api/cleanup/inspect?id=` | A look inside one item of the last report whose files can't be checked (`kind: orphan`, `state: unchecked`), re-classified first; reads only, on request (a scan never walks a folder's files) → `{ok, item: {id, path, name, kind, state, kept, unchecked_why}, facts}`. `facts`: `{path, name, files, dirs, bytes (apparent), size_bytes (the listing's), newest, newest_file, newest_work, work_files, work_bytes, dependency_files, dependency_bytes, git_files, symlinks, mounts, complete, top: [{name, dir, kind: work·dependency·git, files, bytes}] (20 biggest), top_more, work_sample: [{path, bytes, mtime}] (15 newest), git: {dot: file·dir·link·none, gitdir, gitdir_exists, repo, repo_exists, branch, branch_ref, tried, compare, notes}, verdict, safe, summary: [sentences], inspected_at}` — one walk (60 s at most; `complete: false` past it), never following a symlink nor entering another filesystem (`mounts`). Files under `node_modules`, `.venv`, `venv`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.cache`, `.next`, `.vite`, `.turbo`, `dist`, `build`, `target`, `coverage`, `*.egg-info` (and the like) and `*.pyc` are dependencies/caches, not work. When the repository still has the branch it was on (the creation record's or session record's branch, else the folder name without its `_<hex>`, also as the start of ONE longer local branch; local first, then `<remote>/<branch>`), `compare` is `{ref, changed_count, missing_count, extra_count, extra_dependency, changed, missing, extra}` (10 paths each): `git read-tree` of that branch into a throwaway index with `GIT_DIR` = the repository and `GIT_WORK_TREE` = the folder, `update-index --refresh`, `diff-files` and `ls-files --others --exclude-standard`, with no global or system config (no filter driver runs, no personal ignore hides a file) and fsmonitor, untracked cache, split index and hooks off — nothing is written to the repository. `verdict`: `matches` (exactly), `within` (nothing that isn't on the branch; it lacks some of its files), `no_work` (no file that looks like work), `differs`, `own_repo` (a `.git` folder) or `unknown`; `safe` = matches·within·no_work with a finished walk and no mount inside. **404** when the id isn't in the last report or the folder is gone, **422** for an item whose files can be checked, **400** without an id. **Owner only** |
 | POST | `/api/cleanup/remove` | Body `{id, confirm, even_unchecked?}` — one item of the last report, re-classified first. A safe item goes as above. Anything else needs `confirm: true` (**409** `{needs_confirm: true, error}` without it) and its work is saved FIRST in a new folder under `~/.mindflock/kept-work/`: `changes.patch` (tracked + untracked, binary-safe — `git apply --index` it on the branch), `commits.bundle` for a clone's unpushed commits and stash, a `mindflock-kept/<name>-<time>` branch for a detached HEAD's unmerged commits, and `info.json`; an unmerged branch is never deleted; if saving fails nothing is removed. A folder whose files can't be checked (`kind: orphan`, `state: unchecked`) can't be saved: it is looked inside first (as `/api/cleanup/inspect`) and goes at once when nothing in it could be lost (`safe`), else only with `even_unchecked: true` (exactly `true`) — **409** `{needs_confirm: true, unchecked: true, facts, error}` without it, whatever `confirm` says. It is deleted **permanently** (MindFlock has no trash or holding folder) → `{ok, permanent: true, verdict, deleted: {files, work_files, bytes}}`, and only when it lies strictly inside the worktrees root or a session-clone root (symlinks resolved) and MindFlock made it; never a symlink, a mount point or a folder on another filesystem than its parent, one git still knows as a worktree, one holding other worktree folders (`<name>_<hex>`) or another checkout, or one with a filesystem mounted inside; the deletion is fd-relative, removes a symlink as a link without following it, and never enters another filesystem (`-xdev`; what it can't delete is left and said). Collection — the button, `--collect`, the background pass — never removes one. Never removed, even confirmed: anything in use, a locked worktree, a folder with another git checkout inside it (git would delete an ignored one with it) → `{ok, saved: {dir, patch, bundle, kept_branch}, branch_deleted, item}`. **404** when the id isn't in the last report, **422** `{error}` when git refused, **400** without an id. **Owner only** |
 | POST | `/api/cleanup/settings` | Body `{mode?: "auto"\|"ask"\|"off", after_days?: 1..3650}` → `{mode, after_days}` (`cleanup.*` in settings.json). **Owner only**; **400** for any other value; **409** when settings.json can't be read |
+| POST | `/api/cleanup/dismiss` | Body `{id, undo?}` — "ignore this one": the item of the last report is marked `dismissed`, gets the `dismissed` blocker, and is neither offered nor collected until its **fingerprint** changes (HEAD, branch, uncommitted/untracked/unpushed/stash counts, merged-ness, locked, at-risk files, kept reasons — not age or size); `undo: true` shows it again → `{ok, dismissed}`. **Owner only**; **400** without `id`, **404** for an id not in the last report |
+
+Every item also carries `blockers` (closed codes, index for index with
+`kept`: `not_ours`, `in_use`, `locked`, `nested`, `missing`, `unchecked`,
+`status_unreadable`, `uncommitted`, `untracked`, `unpushed_commits`, `stash`,
+`unknown`, `recent`, `ignored_files`, `dismissed`), `reasons` (what speaks for
+removing it: `merged`, `squash_merged`, `rebase_merged`, `content_in_base`,
+`pr_merged`, `pushed`, `clean`, `idle`) and, when its worktree holds
+gitignored files that exist nowhere else, `at_risk: {files (first 20, .env*
+first), count, bytes, complete}` — dependencies, caches, build output, logs,
+MindFlock's `.mindflock_*` files and files byte-identical in the main checkout
+don't count. Every removal (collect, remove, the automatic sweep, the ticket
+re-run reclaim) copies them to `~/.mindflock/kept-work/<stamp>_<name>/ignored/`
+with `ignored-files.txt` first (`saved_ignored` on a collected entry,
+`saved.ignored` on a removed one); over 50 MB, or a check that didn't finish,
+keeps the item (`ignored_files`).
+
+## Setup trust (`/api/setup-trust`)
+
+The commands a repository's `.mindflock.toml` asks MindFlock to run
+(`setup_commands`, `check_command`) and a provisioned workspace's
+`auto_fix_precommit_hook.py` (both provisioning paths: a session's and ticket
+intake's) run only once a person approved the SHA-256 of their exact text for
+that repository (`web/core/setup_trust.py`; [configuration.md](configuration.md)
+"Trust"). A waiting request: `{id, repo, kind: "setup"|"check"|"script", hash,
+text, first_seen, sessions, summary}`; the same object is the setup/check
+status's `approval` while its `state` is `"approval"`. Event:
+`session.setup_approval` (`session` = the waiting session, `new`:
+`waiting` | `approved` | `declined`, `data` = the request).
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/setup-trust` | `{pending: [request…], approvals: {repo: {kind: [{hash, text, at, how: "approved"\|"migrated", by}]}}}` |
+| POST | `/api/setup-trust/approve` | Body `{id, hash}` — approve the text you were shown (the hash must match), remember it, close its To-do, and run what waited in every session that waited → `{ok, request, resumed}`. **Person only** (`auth.may_configure`: never a relayed or guest caller; no MCP tool reaches it) → **403**; **400** without both fields, **404** for an unknown id or a hash that no longer matches |
+| POST | `/api/setup-trust/decline` | Body `{id}` — run nothing: setup ends `declined` (prompts no longer held), a check reads `failed` with `declined: true`; the same text asks again next time. **Person only** |
+| POST | `/api/setup-trust/forget` | Body `{repo, kind?, hash?}` — drop remembered approvals (all of a repo, a kind, or one text) → `{ok, forgotten}`. **Person only** |
+
+**What the phone (`/m`, `static/mobile*.js`) needs to show the approval card**
+— everything below already exists server-side; the desktop card is
+`frontend/src/components/setup/SetupApproval.tsx`:
+
+1. *Which sessions wait.* Each instance in `GET /api/instances` carries
+   `setup` and `check`. A session waits when `setup.state === "approval"` or
+   `check.state === "approval"`; the request is `setup.approval` /
+   `check.approval` = `{id, repo, kind, hash, text, first_seen, sessions,
+   summary}`. A script request from ticket intake has no session (its
+   `sessions` entry is `"path:<workspace>"`): list it from `GET
+   /api/setup-trust` → `pending[]` (same objects), e.g. on the To-do screen.
+2. *What to show.* `summary` as the lead line, `text` verbatim in a
+   monospace block (never trimmed: what the person reads is what the hash
+   covers), `repo`, and `hash.slice(0, 12)`. Kind wording: `setup` — "its
+   queued prompts wait"; `check` — "push stays gated"; `script` — "the
+   workspace was provisioned without it". `setup.secrets_missing` (names
+   only) can go under it.
+3. *The two buttons.* **Approve and run** → `POST /api/setup-trust/approve`
+   `{id, hash}` with the hash shown (200 `{ok, request, resumed}`; 404 means
+   the text changed or someone already answered: refetch). **Don't run** →
+   `POST /api/setup-trust/decline` `{id}`. Both are person-only: a guest
+   link or a relayed device gets 403 — hide the buttons there and say
+   "approve on the device that runs it". Never `window.confirm`.
+4. *Staying fresh.* `WS /api/events` frames with `event ===
+   "session.setup_approval"` (`new`: `waiting` | `approved` | `declined`,
+   `data` = the request): refetch `/api/setup-trust` and the instance list.
+   The To-do item (`kind: "needs_you"`, `key: "setup-approval:<id>"`) is
+   closed by the server on approve/decline; the phone's To-do list shows it
+   with no extra work.
+5. *Chip words* (match `frontend/src/lib/stage.ts`): "needs your approval",
+   "setup not run" (`setup.state === "declined"`), "checks need approval",
+   "checks declined" (`check.state === "failed" && check.declined`).
 
 ## Feedback (`/api/feedback`)
 
@@ -3421,6 +3545,12 @@ would let a gate-off member launder strangers into gated ones.
 | GET | `/api/remote/hello` | Identity/permission handshake target for other devices: `{app, version, commit, install, install_id, shell_version, device, host, remote_control, auth, shared_link, shared_link_live, fleet, fleet_proto, automation}`. `commit` is the commit the engine was installed from (its dist-info's `direct_url.json`; for a development checkout its HEAD — both read once at boot, `""` when unknown), so two builds that both say the same version can be told apart; `version` is a checkout's own `pyproject.toml` version (its install metadata goes stale after a pull); `install` is how it is installed (`uv-tool`·`pipx`·`editable`·`other`). `editable` means the running code lives in a git checkout — a `uv tool install -e <checkout>` (or `pip install -e`) is one too, even when nobody develops there, because `backend` is imported from the checkout, not from site-packages; such a member updates from its own default branch, not from a release tag (see Update all my devices); `install_id` a 16-hex fingerprint of where the engine is installed (no path), by which `mindflock update`/`restart` find the server of their own install; `shell_version` the desktop app version this machine's shell last reported (its local engine check sends `X-MindFlock-Shell`, honored only from this machine; `""` when none). `fleet` is the id of the "Your devices" group this device belongs to (`""` for none — the id names the group, it admits nothing), `fleet_proto` the join protocol it speaks (0 = a MindFlock from before fleets) and `automation` whether this device is the one that runs PR review and issue handling (`settings_hooks.automation_here`: always true on a lone device; in a group, the device `github.automation_device` names, else the lowest-keyed live member — see [configuration.md](configuration.md#web-exposed-settings); a device whose tailnet identity isn't resolved yet reports `false` for itself). `shared_link` is the Tailscale Service name this device answers the shared phone link on (`""` for none), and `shared_link_live` whether this process's `tailscale serve` for it is up (the phone-link host table in Settings → Your devices). `/api/devices` echoes it per device, and `/m` reads `device` to resolve `<device>::<title>` deep links |
 | GET | `/api/devices` | Tailnet devices running MindFlock + their connection state: `{self: {device, host, os}, remote_control, devices: [{device, host, os, ip, version, shared_link, reachable, remote_control, auth, has_token, needs_token, connected, error, sessions, member, fleet_proto, in_fleet, same_fleet}]}`. `member` = on this device's "Your devices" roster, `in_fleet` = in any group, `same_fleet` = in this one; a member never `needs_token` (the fleet key opens it) |
 | POST | `/api/devices/refresh` | Sweep the tailnet now instead of on the next 20 s tick (Settings → Your devices' Refresh); returns the `GET /api/devices` payload |
+| GET | `/api/devices/ssh` | Add a device over SSH ([devices.md](devices.md#add-a-device-over-ssh)): `{ssh, devices: [{id, target, ssh_port, remote_port, local_port, device, state, text, fix, next, running, steps: {probe\|install\|start\|forward\|pair: {state, text, output, at}}, facts, assess, started, forward: {state, text, retry_in, adopted, local}}]}`. `state` is one of `new`, `needs_install`, `needs_start`, `needs_pair`, `paired`, `forward_down`, `unreachable`, `host_key`, `host_key_changed`, `auth_failed`, `unsupported`, `no_python`, `install_failed`, `start_failed`, `remote_control_off`, `pair_failed`, `no_ssh`, `failed`; `fix` the exact command to run by hand once. Never a token. Every `/api/devices/ssh` route is owner-only: **403** when relayed by another MindFlock, through the device tunnel, or without `auth.may_configure`; no MCP tool reaches them |
+| POST | `/api/devices/ssh/plan` | The dry run, nothing run: body `{target, ssh_port?, remote_port?, start_how?}` → `{target, steps: [{name, what, changes_remote, command, script}]}` (the ssh argv and the script each step feeds to `sh -s` there). **400** for a target that isn't `[user@]host` (a leading `-`, whitespace, control characters, shell characters) or a bad port |
+| POST | `/api/devices/ssh` | Add `{target, ssh_port?, remote_port?}` (default 8765) and start the read-only probe; answers the record at once (poll `GET /api/devices/ssh/{id}`). **409** `no_ssh` without an ssh client here |
+| GET | `/api/devices/ssh/{id}` | One record |
+| POST | `/api/devices/ssh/{id}/step` | Run `{step: probe\|install\|start\|forward\|pair, confirm?}` in the background. `install` and `start` change the other computer: **428** `needs_confirm` without `confirm: true`. **409** `busy` while a step runs, **404** unknown id. `pair` opens the forward first when it is down |
+| POST | `/api/devices/ssh/{id}/remove` | Stop the forward and unpair (its token leaves `remote_devices.json`); `{stop_server: true}` also stops the server this flow started there (the service, or the background process by its recorded pid). Never uninstalls anything there → `{removed, stopped, text}` |
 | POST | `/api/devices/{device}/connect` | Pair with a device (token exchange, persisted in `~/.mindflock/remote_devices.json`) |
 | POST | `/api/devices/{device}/disconnect` | Drop the pairing. **409** `{error: "<host> is one of your devices — remove it in Settings → Your devices"}` for a member: the fleet key keeps it connected whatever happens to a pasted token |
 | * | `/api/devices/{device}/fwd/<path>` | Forward to that device with its stored token — for a caller this device vouches for (see **Whose credential goes out** above; bare otherwise) — (502 when not connected). Allow-listed to what New Session asks: `GET /api/config`, `/api/settings`, `/api/templates`, `/api/providers`, `/api/providers/manage`, `/api/repos/suggest`, `/api/repos/search`, `/api/repos/check`, `/api/browse`; `POST /api/mkdir`, `/api/session-plan`, `/api/instances`; and for the sidebar's Memory and Usage rows while one of that device's sessions is focused (`_FWD_ALLOWED_GAUGES`, GET only, read-only) `GET /api/usage`, `/api/memory`, `/api/memory/history`, `/api/system/memory` (a relayed `/api/memory` and its history drop the outside processes' `cmd`, which can carry a token); and for the phone's Recently closed sheet `GET /api/recently-closed` and `POST /api/recently-closed/<id>/reopen` (`<id>` one segment: no `/`, `\`, `%`, `?`, `#`, control characters or dot-only id, ≤ 256 characters, re-quoted on the way out; `…/forget` is not forwarded) — anything else 404s. A forwarded create or reopen refreshes that device's session list before answering, so the next `GET /api/instances` already carries `<device>::<title>` |
@@ -3764,7 +3894,7 @@ runs_automation}`; 401 without it, 409 when this device is in another group.
   A member that runs from a git checkout (hello `install: editable`) is
   asked too: it moves forward on its own default branch, as its own Update
   button would — attaching a checkout that has no branch checked out first
-  when that is safe ([self-update](#self-update)) — and the rollout waits
+  when that is safe ([self-update](#engine-updates)) — and the rollout waits
   for its hello to report the commit it named. Members that are offline,
   already current, a checkout that can't update (its own `why_not`: another
   branch, uncommitted changes, diverged), not installed by install.sh, or
@@ -4018,6 +4148,11 @@ ask: {state: ""|"asking"|"failed", at, until, error}, theirs_unsupported, link_i
 | POST | `/api/tailscale/login` | Privileged only (403 otherwise, and when relayed by another MindFlock). Starts `tailscale login` (or `tailscale up` when signed in but stopped) in the background and returns within seconds: `{ok, state, auth_url, auth_qr_svg?, error, fix}`. Never waits for the person — poll `/api/tailscale/health`. 409 with `error` + `fix` when it can't (not installed; Windows-only Tailscale from WSL; Linux without operator rights → `sudo tailscale up --operator=$USER`) |
 | GET | `/api/mobile` | Mobile URLs + QR payload (Settings → Your phone): `{urls, qr_target, qr_svg, token, local_only, serve_mode, note, shared, phone_app}`. `phone_app` is step 1 on the phone, `{url, qr_svg, login}`: the Tailscale app download page and its QR, and the account to sign in as (this device's login, or on a tagged device the tailnet's one untagged-device owner; `""` for a caller that may not see this device's token). `shared` is the shared phone link (`general.shared_link`): `{enabled: false}`, or `{enabled, name, service, url, advertised, port, tagged, tags, tag, defined, approved, routed, machine, error, error_kind, operator_fix, policy, admin, steps, devices}` (`policy` is one HuJSON block for the policy file — `tagOwners`, `autoApprovers.services`, grants on this server's port and 443 scoped to the owner (`autogroup:member`→`autogroup:self`, tag↔tag, the owner's Tailscale login↔tag, login→the service — never `autogroup:member`→`autogroup:member`; the login only for a caller that may see this device's token, else a marked placeholder), a `tests` stanza — with comments on merging into existing keys): `tagged` / `defined` / `approved` / `routed` are tri-state (`null` = this device can't tell), `approved` is the node's `service-host` capability (not `services/<name>`, which a pending host also has), `routed` whether the service VIPs are in its `AllowedIPs`, and `steps` is the setup checklist `[{id, title, state: ok|fail|unknown, reason}]` (ids `operator`, `tag`, `define`, `policy`, `approval`, `phone`). Once `advertised`, the shared URL leads `urls` (this device's own URLs follow, labelled **This device**) and is what `qr_target` encodes, with one `token=` per device: this one's plus every paired device's. Saving `general.shared_link` through `POST /api/settings` validates the name (one DNS label, `svc:` prefix optional; 400 otherwise), applies it immediately and returns `shared_link` (the same object) beside `settings` |
 | POST | `/api/mobile/shared/recheck` | Settings → Your devices → One link for all devices **Re-check**: re-reads the shared link's setup from Tailscale and re-applies whatever drifted (serve config gone, port or tags changed, last attempt failed). It also re-advertises a tagged host that still isn't approved. Returns the same payload as `GET /api/mobile`. Best-effort, never errors |
+| POST | `/api/mobile/ticket` | A phone link that signs in **one** phone, **once**, within **10 minutes** → `{url, qr_svg, expires_at, ttl_s}` (`url` is this device's tailnet `/m` with `?ticket=`). The person's own browser only: **403** for a bearer call (every MCP tool and CLI command authenticates that way), a relayed call (`x-mindflock-remote`), a request without a browser's `Sec-Fetch-Site: same-origin\|none`, or a caller `auth.may_see_own_token` refuses. **409** `{pairing: false}` while the gate doesn't take phone sign-ins ([Paired phones](#paired-phones)), **409** when this device has no reachable phone URL. See [Paired phones](#paired-phones) |
+| GET | `/api/mobile/phones` | `{pairing, phones: [{id, name, created, last_seen, via: ticket\|old-link, this}], this, old_link}` — `this` is the id of the phone asking (null on a computer), `old_link` whether this browser still signs in with the shared access token from off this machine |
+| POST | `/api/mobile/phones/{id}/rename` | `{name}` (≤ 40 chars) → `{ok, phone}`. 400 empty name, 403 not a person's browser that is the owner's or a paired phone's, 404 unknown |
+| POST | `/api/mobile/phones/{id}/revoke` | Signs that phone out alone: its credential fails on its next request (a WebSocket it already has open stays until it reconnects). → `{ok}`; 403 as rename, 404 unknown |
+| POST | `/api/mobile/phones/adopt` | A phone signed in with the shared access token (an old `/m?token=` link) moves onto a sign-in of its own: recorded as a paired phone (`via: "old-link"`), its own cookie set, this device's token cookies cleared → `{ok, phone}`. **409** while pairing is off or the browser doesn't sign in with the token from off this machine, and on the shared-link host (another device may answer it); 403 for a non-browser call. The phone page calls it on load |
 | GET | `/m` | The mobile UI page. `?s=<title>` opens it on that session; `&voice=1` is the voice deep link the two pocket-mode pushes carry — the page offers **Tap to hear <name>** and one tap speaks the session's line and listens ([web-ui.md](web-ui.md#voice-talking-to-a-session)) |
 
 ### First-run plan and Connect GitHub
@@ -4063,7 +4198,7 @@ check_finished|budget_exceeded|budget_raised|prompt_sent|queue_changed|
 usage_restored|turn_ended|question|message|presence_changed|driver_changed|
 pr_state_changed|pr_review_changed|test_plan_ready|
 test_plan_failed|test_plan_due|test_plan_checked|test_plan_step_failed|
-test_plan_settled|test_plan_gave_up|
+test_plan_settled|test_plan_gave_up|setup_approval|
 red_zone_blocked|red_zone_breached|red_zone_tampered|renamed|moved|move_failed`,
 `guest.focus_changed` (plus addon-originated `addon.*`). `session.renamed`
 is a session renamed (`POST /api/instances/{title}/rename`): `session`/`old`
@@ -4659,8 +4794,11 @@ the generic extension path (see [docs/extensions.md](extensions.md)):
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/notify/config` | `{rules: [{id, label, event, old, new, title, body, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel |
+| GET | `/api/notify/config` | `{rules: [{id, label, event, old, new, title, body, enabled}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel |
 | POST | `/api/notify/rules/{rule_id}` | Enable/disable one rule (for **both** channels) |
+| POST | `/api/notify/presence` | One app window's presence: `{client, kind: "desktop"\|"browser"\|"phone", visible, focused, session, idle_s}`, or `{client, gone: true}`. In memory; a report counts for 45 s. `{ok: true}`; 400 without `client` |
+| GET | `/api/notify/presence` | What the push checks see: `{desktop_active, viewing: [titles]}` |
+| POST | `/api/notify/policies/{policy_id}` | `{enabled}` for a phone delivery switch (`quiet_while_viewing`, `push_only_when_away`; both default on, off = id in `notifications.muted_rules`). Owner only. `{policies: [...]}` |
 | GET | `/api/notify/ntfy` | The ntfy channel's state: `{enabled, server, server_default, topic, has_token, click_url, agent_words, ask_popup, prose_questions, configured, active, public_server, subscribe_url, qr_svg, suggested_topic, last}`. Never the token — only `has_token`; `agent_words` is `notifications.ntfy_agent_words` (pocket mode, below); `ask_popup` is `notifications.ask_popup` (pop a session's question up mid-screen — desktop and phone follow it); `suggested_topic` is a fresh random name, `last` is `{ts, ok, error}` of the most recent push |
 | POST | `/api/notify/ntfy` | Save `{enabled?, server?, topic?, token?, click_url?, clear_token?, agent_words?, ask_popup?, prose_questions?}` (only the keys present are touched); returns the `GET` view, plus a `note` when something was rewritten. `clear_token: true` removes the saved token — the escape hatch from "empty = keep", and it wins over a `token` in the same payload. `agent_words` is the pocket-mode toggle, saved as `notifications.ntfy_agent_words` (synced like the rest of the channel); `ask_popup` is saved as `notifications.ask_popup`. `400 {error}` on an invalid topic/server URL |
 | POST | `/api/notify/ntfy/test` | Send one test push — `{ok, error}`. Takes its config from the body when supplied, so a topic can be verified before it is saved; exempt from the rate cap |
@@ -4675,6 +4813,19 @@ env → `settings.json` → defaults (`MINDFLOCK_NTFY_ENABLED` / `_SERVER` /
 `_TOPIC` / `_TOKEN` / `_CLICK_URL`, where an env-supplied topic is an implicit
 opt-in for headless boxes), and is capped at 60 pushes/hour per process.
 
+
+**Quiet when you are looking** (`addons/notify.py`): a session's phone push
+is skipped while someone is viewing that session (a fresh presence report of
+a visible, focused window on it with input in the last 180 s), and — when
+the *push_only_when_away* switch is on — held back while any desktop window
+is in use (a `needs_input` push waits up to an hour and goes once the desktop
+is idle, unless answered meanwhile; other pushes are left to the desktop).
+Pushes about one session within 10 minutes share one ntfy `sequence_id`
+(`mf-<hash>-<epoch>`), so the newest replaces the older; when the session's
+ask is answered (activity leaves `clarify` for anything but offline, or goes
+`working`) its question push is cleared with `PUT
+<server>/<topic>/<sequence_id>/clear`. No presence, a stale report (>45 s)
+or a restart all mean "not looking": it notifies.
 **Pocket mode: the agent's words in the push.** While the phone is locked
 nothing on the web can speak, so for the two pushes that say "it finished"
 or "it is asking" the push body itself is what a phone that reads
@@ -5142,6 +5293,75 @@ run **before everything else**, public paths included: a cross-site
 | GET / POST | `/api/prefs` | UI preferences that follow the person (keymap, prompt presets, theme, diff mode/base, bars, break/idle/hints, `map_tour` = the Map tour was seen, `settings_advanced` = Settings shows its advanced screens, `pane_header` = `{order, hidden}` item ids for Customize → Pane header, `null` = the default set): GET returns every field with defaults filled; POST takes a partial update (`null` clears a field, unknown fields are ignored), is stamped for sync; `keymap` / `prompt_presets` from a caller `auth.may_configure` refuses are left out of the save (not the whole batch) and named in the answer — `{…prefs, refused: [field], error}`, or **403** `{error, refused}` when nothing else was asked for — and the browser keeps them as its own edit (still unsent, never overwritten by a pull) and says so; and emits `settings.synced` with `from: ""` so other open UIs on this server re-pull. Both answer **409** `{error: "settings.json couldn't be read — fix or delete it"}` while the file won't parse (nothing is saved over it, and no defaults are served in its place); so do `POST /api/settings`, `PUT /api/settings/ticketing/sources`, `PUT /api/settings/auth-profiles`, `POST /api/notify/rules/{rule_id}`, `POST /api/notify/ntfy`, `POST /api/ide/open-on-ticket` and `POST /api/settings/auth-token/rotate` (the old token stays valid) |
 | POST | `/api/settings/auth-token/rotate` | Mint + persist a NEW token (compromise recovery) — owner only (`auth.may_configure`; **403** otherwise: it signs every phone and paired device out): every issued cookie/QR/paired device is invalidated (trusted Tailscale accounts are not — untick them). In a group of your devices the devices' shared key is replaced too, and so is every reached member's own access token (`/api/fleet/rotate-token` under the new key; the shared-link QR carries the members' own tokens), so a phone signed in before is signed out of all of them. → `{token, auth_enabled, rekeyed[], missed[], rotated[], rotate_failed[], in_fleet, note[, fleet_error]}`: `rekeyed` members took the new key now, `missed` get it when they're back, `rotated` replaced their own token, `rotate_failed` didn't — `missed` ones included, since a member's own token is never replaced later: `note` says phones must scan the QR again and names those members ("Not reached: <hosts> — rotate the token on it/each too (Settings → Security there)…"). `fleet_error` when the key change failed (the token rotated anyway). `token` (and a re-issued cookie for this caller) only for a caller that presents this device's own token or is this machine itself, unrelayed; anyone else — a caller signed in with the fleet key, or any remote caller of a gate-off server — gets `token: null` and no cookie. `409` when `MINDFLOCK_AUTH_TOKEN` pins the token, or (`{error: "settings.json couldn't be read — fix or delete it"}`) while settings.json won't parse; `500` when persisting the new token fails (the old token stays valid in both cases) |
 
+### Paired phones
+
+A phone signs in with a credential of its own instead of the shared access
+token (`core/mobile_access.py`, `<config dir>/phones.json`, mode 0600, one
+record per phone: name, SHA-256 of the credential, created, last seen,
+`via`). No service outside your devices is involved.
+
+- **The link carries a one-time ticket.** `GET /api/mobile` (for the
+  person's own browser) and `POST /api/mobile/ticket` put `?ticket=<t>` in
+  the phone link and QR instead of `?token=`. A ticket lives in memory only,
+  works once and dies after 10 minutes (a QR asked for again within the
+  ticket's last 60 s gets a fresh one; at most 20 live). The server's
+  start-up banner prints a ticket QR too; its copy in the server log
+  redacts `ticket=` like `token=`.
+- **`GET /m?ticket=<t>`** trades it: a new 32-byte credential is minted,
+  stored hashed, set as the keyed `mf_auth_<sha12>` cookie (`Secure` over
+  https, `HttpOnly`, `SameSite=Lax`), and the phone is sent on to `/m`
+  (other query parameters kept), `Cache-Control: no-store`. The ticket is
+  gone whatever happens. A spent or expired ticket on a browser that is
+  already signed in goes on to `/m`; otherwise **410** with a page saying to
+  make a new code in Settings → Your phone.
+- **Each phone is listed and revoked alone** (`/api/mobile/phones`, the
+  phone's ⋯ → Paired phones). Last seen is written at most once a minute.
+- **An agent can't mint a ticket for itself.** MCP tools and the CLI call
+  the API with `Authorization: Bearer`; the ticket route refuses any bearer
+  or relayed call and any request without a browser's
+  `Sec-Fetch-Site`. No MCP tool or CLI command names these routes
+  (`tests/unit/test_phone_pairing.py`). An agent with a shell on this machine
+  can still read the access token from disk; pairing does not change that.
+- **Transition.** Old `/m?token=` links and bookmarks keep working until the
+  owner rotates the access token (Settings → Security → Rotate). Each phone
+  that opens `/m` still signed in with the token is moved onto its own
+  credential on that visit (`/api/mobile/phones/adopt`, shown as "moved
+  from an old link"), so after one visit from every phone the rotation signs
+  nothing of yours out except links nobody uses. The shared link (one URL for
+  every device) keeps `?token=` (one per device), unchanged.
+
+**Off by default: the switch.** Pairing is in force only while the person
+turned on **Each phone signs in on its own** (Settings → Your phone;
+`general.phone_pairing`, this device only, never synced: settings sync's
+`LOCAL`) AND the sign-in gate is on. Otherwise `pairing` is `false`
+everywhere: links keep `?token=`, `/api/mobile/ticket` is 409 and no phone
+credential is accepted. The gate's half (`backend/web/core/auth.py`):
+
+1. `phone_pairing_on()` reads the switch (an unreadable store reads as off).
+2. `AuthMiddleware` lets a request in when, besides the token and the fleet
+   key, one of its **cookies** is a paired phone's own sign-in
+   (`phone_credential_presented` → `mobile_access.phone_credential_valid`)
+   while the switch is on. A cookie only: never a bearer header or
+   `?token=`. Not inside `token_valid`: the `?token=` redirect,
+   `may_see_own_token` and the fleet routes keep refusing it, so a phone's
+   sign-in never turns into the access token.
+3. `presented_token(scope)` also answers true for it (a paired phone may do
+   what a phone signed in with the token could, except see the token).
+4. `GET /m` with a `ticket` query parameter is a public path while the
+   switch is on (the phone has no sign-in yet). Off, it is not: a refused
+   request spends no ticket.
+
+Turning the switch off stops every paired phone's sign-in at once (a
+WebSocket it already holds stays until it reconnects) and keeps
+`phones.json`; turning it on again signs them back in. A phone moved from an
+old link had its token cookie cleared, so while the switch is off it needs
+that old link again.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/mobile/pairing` | `{enabled, live, auth_enabled, phones, ttl_s}`: `enabled` the switch, `live` whether it is in force (switch and gate on), `phones` how many are paired |
+| PUT | `/api/mobile/pairing` | `{enabled: true\|false}` → the state as GET. Only the person at a browser who may change settings: **403** for a bearer call (agents, MCP tools, the CLI), a relayed call or a request without a browser's `Sec-Fetch-Site`, and for a caller `auth.may_configure` refuses; **400** a non-boolean; **409** while settings.json can't be read |
+
 ## Server lifecycle
 
 Startup (`lifespan`): a 4 s reload loop adopts sessions created by other
@@ -5149,7 +5369,7 @@ processes; the Cursor auto-adopt loop starts (disable initial state with
 `CS_CURSOR_AUTOADOPT=0`); the prompt-queue drain loop starts (feeds queued
 prompts to idle agents); the reply-watch loop starts (stats the activity
 marker directory every 50 ms and republishes a session the moment its `Stop`
-hook files a reply — see [Session events](#session-events); always on, no env
+hook files a reply — see [Session events](#session-events-websocket); always on, no env
 toggle, off under pytest unless `server._REPLY_WATCH_LOOP_ENABLED = True`);
 the persisted scroll speed is applied; a banner with
 the local + tailnet mobile URLs (the access token + a QR code if `segno` is
@@ -5182,7 +5402,7 @@ in the background, every session whose agent was running when it stopped — two
 at a time, oldest first, through the same `_ensure_agent_session` path as
 `POST /api/instances/{title}/revive` — skipping paused, provisioning,
 peer-shared, workspace-missing, usage-limited and sleeping sessions (see
-[session-engine.md](session-engine.md#after-a-restart-held-offline-background-revive-and-nothing-dropped-silently)).
+[session-engine.md](session-engine.md#after-a-restart-asleep-or-held-offline-background-revive-and-nothing-dropped-silently)).
 Each revive emits the usual `session.status_changed` / `session.activity_changed`
 as it lands. The same setting switches the auto-revive of an agent the OOM
 killer took: each session row carries

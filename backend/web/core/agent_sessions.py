@@ -29,6 +29,7 @@ from backend.session import provisioned as provisioning
 from backend.session import tmux
 from backend.session.tmux.tmux import exact_pane_target
 from backend.web.core import proc as _proc
+from backend.web.core import send_outcome as _send_outcome
 from backend.web.core.terminal import (
     apply_scroll_speed,
     _clear_exit_marker,
@@ -691,7 +692,17 @@ def _send_to_agent(name: str, text: str, submit: bool = True) -> bool:
     box handles). A MULTI-LINE text goes in as one bracketed paste instead
     (:func:`_paste_into`): typed as keys, a CLI that submits on LF fired it one
     line at a time. Returns False if the session doesn't exist or tmux errored,
-    so callers (the single-send endpoint, the queue drain) can report/retry."""
+    so callers (the single-send endpoint, the queue drain) can report/retry.
+
+    A submitted text is checked before its Enter: the typer waits (polling
+    ~100 ms, capped ~5 s) for the text to show in the agent's input box —
+    the provider's own reader (``input_holds``) where it has one, else the
+    text's tail newly on screen — and presses Enter either way. True then
+    means tmux took the keys; whether the text was SEEN is the third outcome,
+    read with :func:`backend.web.core.send_outcome.take` right after
+    (``sent`` / ``unconfirmed``). Never retried here: a resend could run a
+    prompt twice."""
+    _send_outcome.reset()
     if not name:
         return False
     exists = (
@@ -707,6 +718,12 @@ def _send_to_agent(name: str, text: str, submit: bool = True) -> bool:
         return False
     with _typing_lock(name):
         settle = 0.15
+        # The screen before typing: the landed check counts the text's tail
+        # on it, so a prompt already visible from an earlier turn proves
+        # nothing (core.send_outcome.text_landed). Only for a submitted text:
+        # an unsubmitted paste is left for a person to read anyway.
+        check = bool(submit and text and text.strip())
+        before = _screen_or_none(name) if check else None
         if "\n" in text or "\r" in text:
             if not _paste_into(name, text):
                 return False
@@ -724,6 +741,21 @@ def _send_to_agent(name: str, text: str, submit: bool = True) -> bool:
             )
             if typed.returncode != 0:
                 return False
+        outcome = _send_outcome.SENT
+        if check:
+            # Wait for evidence the text is in the agent's input box before
+            # pressing Enter — at most ~5 s, then Enter anyway, marked
+            # UNCONFIRMED (never retried: a resend could run it twice). A
+            # screen that can't be read at all is no evidence and no reason
+            # to wait.
+            landed = before is not None and _send_outcome.wait_landed(
+                lambda: _screen_or_none(name),
+                text,
+                before,
+                _input_reader(name, text),
+            )
+            if not landed:
+                outcome = _send_outcome.UNCONFIRMED
         if submit:
             time.sleep(settle)  # end the paste burst so Enter submits, not newlines
             _proc.run_capped(
@@ -732,7 +764,43 @@ def _send_to_agent(name: str, text: str, submit: bool = True) -> bool:
                 stderr=subprocess.DEVNULL,
                 timeout=10,
             )
+    _send_outcome.note(outcome)
     return True
+
+
+def _screen_or_none(name: str):
+    """The visible screen of tmux session ``name``, or None when it can't be
+    read (or is blank: a TUI always draws something). Never raises."""
+    try:
+        from backend.web.core import agent_io as _agent_io
+
+        text, err = _agent_io.capture_screen(name)
+    except Exception:  # noqa: BLE001
+        return None
+    if err is not None or not isinstance(text, str) or not text.strip():
+        return None
+    return text
+
+
+def _input_reader(name: str, text: str):
+    """The provider's own input-box reader for tmux session ``name``
+    (``BaseProvider.input_holds`` with ``text`` bound in), or None
+    when the session's CLI has none or the session can't be found. Read off
+    the engine by tmux name, so the typer's signature stays as it is."""
+    try:
+        from backend.providers.base import BaseProvider
+
+        srv = _server()
+        for title, inst in list(srv.ENGINE.instances.items()):
+            if tmux.to_mindflock_tmux_name(title) != name:
+                continue
+            provider = providers.resolve(getattr(inst, "Program", "") or "")
+            if type(provider).input_holds is BaseProvider.input_holds:
+                return None
+            return lambda screen: provider.input_holds(screen, text)
+    except Exception:  # noqa: BLE001
+        return None
+    return None
 
 
 def _send_escape_to_agent(name: str) -> bool:

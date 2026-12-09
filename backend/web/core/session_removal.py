@@ -397,6 +397,10 @@ def _forget_session_state(title: str) -> None:
     _sleep.drop(title)
     # …nor held offline.
     _held.drop(title)
+    # …nor keeps its review notes (the Diff tab's notes are per session).
+    from backend.web.core import review_notes as _review_notes
+
+    _review_notes.drop(title)
     # …nor described by the dead session's last task.
     _task_headlines.drop(title)
     # …nor still waiting in the launch gate (a relaunch, wake or revive

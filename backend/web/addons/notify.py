@@ -1095,6 +1095,204 @@ def dialog_actions(
     return actions[:MAX_ACTIONS]
 
 
+# --------------------------------------------------------------------------- #
+# Quiet when you are looking: presence, delivery switches, slots, retraction
+# --------------------------------------------------------------------------- #
+# The phone push (ntfy) is for when you are NOT at the screen. Three checks at
+# the emitter, each erring toward notifying:
+#
+# * **Viewing** — no push about a session someone has in front of them right
+#   now on any device: an app window that is visible and focused, on that
+#   session, with input in the last :data:`ACTIVE_IDLE_S`. The app reports it
+#   (``POST /api/notify/presence``, a few seconds after every change and
+#   every :data:`PRESENCE_EVERY_S`); a report older than
+#   :data:`PRESENCE_FRESH_S` counts for nothing. No report = not looking =
+#   notify.
+# * **Away** — a phone push only while no DESKTOP is active (a visible,
+#   focused app window with input in the last :data:`ACTIVE_IDLE_S`); the
+#   desktop says it itself (its toast, its own OS notification). A question
+#   (``needs_input``) is never dropped for this: it waits
+#   (:data:`DEFER_MAX_S` at most) and is pushed the moment the desktop goes
+#   idle or away, unless it was answered meanwhile.
+# * **One slot per session per burst** — pushes about one session within
+#   :data:`BURST_S` of each other share one ntfy ``sequence_id``: the newest
+#   replaces the older in the phone's drawer instead of stacking.
+#
+# And **retraction**: when a session's ask is answered anywhere (its activity
+# leaves ``clarify``, or it is working again after a question), the question's
+# notification is cleared on the phone (ntfy ``PUT /<topic>/<id>/clear``).
+#
+# The first two are switches (:data:`DELIVERY_POLICIES`, Settings →
+# Notifications), on by default, saved with the rule switches
+# (``muted_rules``). Presence is in memory: a restart knows nobody is
+# looking, so it notifies.
+
+#: A presence report counts for this long after it arrives.
+PRESENCE_FRESH_S = 45.0
+#: How often the app re-reports while nothing changes (the app's constant —
+#: frontend lib/presence.ts — must stay under PRESENCE_FRESH_S).
+PRESENCE_EVERY_S = 20.0
+#: Input this recent makes a focused window ACTIVE (else: idle, away).
+ACTIVE_IDLE_S = 180.0
+#: Pushes about one session this close together share one ntfy slot.
+BURST_S = 600.0
+#: How long a question held back by an active desktop waits for it to go idle.
+DEFER_MAX_S = 3600.0
+#: How often held-back questions are looked at again.
+DEFER_CHECK_S = 15.0
+_MAX_CLIENTS = 64
+
+DELIVERY_POLICIES: List[dict] = [
+    {
+        "id": "quiet_while_viewing",
+        "label": "Quiet while you're looking",
+        "description": (
+            "No phone push about a session you have open in front of you, on "
+            "any device. If MindFlock can't tell, it notifies."
+        ),
+        "default_enabled": True,
+    },
+    {
+        "id": "push_only_when_away",
+        "label": "Phone only when you're away from the desktop",
+        "description": (
+            "While you're active at the desktop app, it tells you itself. A "
+            "question still reaches the phone once the desktop goes idle, "
+            "unless you answered it."
+        ),
+        "default_enabled": True,
+    },
+]
+_POLICY_IDS = frozenset(p["id"] for p in DELIVERY_POLICIES)
+
+_PRESENCE_LOCK = threading.Lock()
+#: client id -> {"kind", "visible", "focused", "session", "idle_s", "at"}
+_PRESENCE: dict = {}
+
+
+def note_presence(payload: dict, now: Optional[float] = None) -> Optional[str]:
+    """Store one app window's presence report → an error string, or None.
+    ``{"client": str, "kind": "desktop"|"browser"|"phone", "visible",
+    "focused", "session": str|null, "idle_s": seconds since its last
+    input}``; ``"gone": true`` forgets the client (a window closing)."""
+    if not isinstance(payload, dict):
+        return "body must be an object"
+    client = str(payload.get("client") or "").strip()[:64]
+    if not client:
+        return "client is required"
+    now = time.time() if now is None else float(now)
+    with _PRESENCE_LOCK:
+        if payload.get("gone"):
+            _PRESENCE.pop(client, None)
+            return None
+        try:
+            idle = max(0.0, float(payload.get("idle_s") or 0.0))
+        except (TypeError, ValueError):
+            idle = ACTIVE_IDLE_S * 10
+        kind = str(payload.get("kind") or "browser")
+        _PRESENCE[client] = {
+            "kind": kind if kind in ("desktop", "browser", "phone") else "browser",
+            "visible": bool(payload.get("visible")),
+            "focused": bool(payload.get("focused")),
+            "session": str(payload.get("session") or "")[:200],
+            "idle_s": idle,
+            "at": now,
+        }
+        for k in [k for k, v in _PRESENCE.items() if now - v["at"] > PRESENCE_FRESH_S]:
+            del _PRESENCE[k]
+        while len(_PRESENCE) > _MAX_CLIENTS:
+            del _PRESENCE[min(_PRESENCE, key=lambda k: _PRESENCE[k]["at"])]
+    return None
+
+
+def _active(rec: dict, now: float) -> bool:
+    """A fresh report of a visible, focused window with recent input."""
+    age = now - float(rec.get("at") or 0.0)
+    if age > PRESENCE_FRESH_S:
+        return False
+    if not (rec.get("visible") and rec.get("focused")):
+        return False
+    return float(rec.get("idle_s") or 0.0) + age <= ACTIVE_IDLE_S
+
+
+def viewing(session: str, now: Optional[float] = None) -> bool:
+    """Whether someone has ``session`` in front of them right now, on any
+    device (see the block comment). False when unsure."""
+    if not session:
+        return False
+    now = time.time() if now is None else float(now)
+    with _PRESENCE_LOCK:
+        return any(
+            r.get("session") == session and _active(r, now) for r in _PRESENCE.values()
+        )
+
+
+def desktop_active(now: Optional[float] = None) -> bool:
+    """Whether a desktop app window (or a desktop browser tab) is in use right
+    now. False when unsure."""
+    now = time.time() if now is None else float(now)
+    with _PRESENCE_LOCK:
+        return any(
+            r.get("kind") != "phone" and _active(r, now) for r in _PRESENCE.values()
+        )
+
+
+def presence_view(now: Optional[float] = None) -> dict:
+    """``{"desktop_active", "viewing": [titles]}`` — what the push checks see."""
+    now = time.time() if now is None else float(now)
+    with _PRESENCE_LOCK:
+        recs = list(_PRESENCE.values())
+    return {
+        "desktop_active": any(
+            r.get("kind") != "phone" and _active(r, now) for r in recs
+        ),
+        "viewing": sorted(
+            {r["session"] for r in recs if r.get("session") and _active(r, now)}
+        ),
+    }
+
+
+def policy_enabled(policy_id: str) -> bool:
+    """Whether a delivery switch is on (saved like a rule: a default-on
+    switch is off only while its id is in ``muted_rules``). Never raises."""
+    rule = next((p for p in DELIVERY_POLICIES if p["id"] == policy_id), None)
+    if rule is None:
+        return False
+    try:
+        notifs = settings_store.load_settings().notifications
+        return _rule_enabled(rule, set(notifs.muted_rules), set(notifs.enabled_rules))
+    except Exception:  # noqa: BLE001 — unreadable settings: the default
+        return bool(rule.get("default_enabled", True))
+
+
+def _policies_with_state() -> List[dict]:
+    return [
+        {
+            **{k: v for k, v in p.items() if k != "default_enabled"},
+            "enabled": policy_enabled(p["id"]),
+        }
+        for p in DELIVERY_POLICIES
+    ]
+
+
+def _session_hash(session: str) -> str:
+    import hashlib
+
+    return hashlib.sha1(session.encode("utf-8", "replace")).hexdigest()[:12]
+
+
+#: The ``needs_input`` events that ASK (their answer retracts the push).
+def _answered(envelope: dict) -> bool:
+    """Whether ``envelope`` says a session's ask was answered: its activity
+    left ``clarify`` for anything but offline, or it is working again."""
+    if envelope.get("event") != "session.activity_changed":
+        return False
+    old, new = envelope.get("old"), envelope.get("new")
+    if new == "working":
+        return True
+    return old == "clarify" and new not in ("clarify", "offline", None)
+
+
 class NotifyAddon(Addon):
     id = "notify"
     label = "Notifications"
@@ -1109,6 +1307,13 @@ class NotifyAddon(Addon):
         # push, for _NEEDS_INPUT_MEMORY_S.
         self._asked: dict = {}
         self._push_lock = threading.Lock()
+        # session -> {"seq", "at", "ask"}: its ntfy slot for this burst, and
+        # whether the push in it is a question (retracted when answered).
+        self._slots: dict = {}
+        # session -> {"at", "publish": kwargs}: a question held back while the
+        # desktop is active (pushed when it goes idle, dropped when answered).
+        self._deferred: dict = {}
+        self._defer_timer: Optional[threading.Timer] = None
 
     # --- ntfy channel (server-side dispatch) ------------------------------- #
     async def on_startup(self, ctx: AppContext) -> None:
@@ -1147,6 +1352,8 @@ class NotifyAddon(Addon):
             if not cfg.active:
                 return
             data = envelope.get("data") or {}
+            if _answered(envelope):
+                self._retract(cfg, str(envelope.get("session") or ""))
             if envelope.get("event") == "device.join_requested" and data.get("via"):
                 # A copy of a request waiting on another member (shown here
                 # so it can be approved here): that member already pushed it.
@@ -1225,8 +1432,7 @@ class NotifyAddon(Addon):
                     # Not under the agent's words: that body is read aloud, and
                     # the click action (plus Open) carries the URL anyway.
                     message += "\n" + click
-                ntfy.publish_soon(
-                    cfg,
+                publish = dict(
                     title=_fill(rule.get("title", ""), envelope),
                     message=message,
                     priority=rule.get("priority"),
@@ -1234,6 +1440,7 @@ class NotifyAddon(Addon):
                     click=click or None,
                     actions=actions or None,
                 )
+                self._deliver(cfg, session, rule, publish)
         except Exception as err:  # noqa: BLE001 — a push never breaks an emit
             ntfy.log_error(
                 "ntfy dispatch for %s failed: %s", envelope.get("event"), err
@@ -1258,6 +1465,106 @@ class NotifyAddon(Addon):
             return (session, str(dialog["id"]))
         return None
 
+    # --- quiet when you are looking (see the block above the class) -------- #
+    def _deliver(self, cfg, session: str, rule: dict, publish: dict) -> str:
+        """Push now, hold back, or stay quiet → ``"pushed"`` / ``"deferred"``
+        / ``"viewing"`` / ``"desktop"``. Only a session's own push is gated:
+        a push about no session (a device asking to join) always goes."""
+        ask = rule.get("id") == "needs_input"
+        now = time.time()
+        if session and policy_enabled("quiet_while_viewing") and viewing(session, now):
+            return "viewing"
+        if session and policy_enabled("push_only_when_away") and desktop_active(now):
+            if not ask:
+                return "desktop"
+            with self._push_lock:
+                self._deferred[session] = {"at": now, "publish": publish}
+            self._arm_defer()
+            return "deferred"
+        self._publish(cfg, session, publish, ask, now)
+        return "pushed"
+
+    def _publish(self, cfg, session: str, publish: dict, ask: bool, now: float) -> None:
+        """Publish into ``session``'s slot for this burst (a new slot after
+        :data:`BURST_S` of quiet)."""
+        seq = None
+        if session:
+            with self._push_lock:
+                slot = self._slots.get(session)
+                if slot is None or now - slot["at"] > BURST_S:
+                    slot = {
+                        "seq": "mf-%s-%d" % (_session_hash(session), int(now)),
+                        "at": now,
+                        "ask": False,
+                    }
+                    self._slots[session] = slot
+                slot["at"] = now
+                slot["ask"] = ask
+                seq = slot["seq"]
+                for k in [
+                    k for k, v in self._slots.items() if now - v["at"] > BURST_S * 6
+                ]:
+                    del self._slots[k]
+        ntfy.publish_soon(cfg, sequence_id=seq, **publish)
+
+    def _retract(self, cfg, session: str) -> bool:
+        """``session``'s ask was answered: drop its held-back question, and
+        clear its question push from the phone. True when a clear was sent."""
+        if not session:
+            return False
+        with self._push_lock:
+            self._deferred.pop(session, None)
+            slot = self._slots.get(session)
+            if slot is None or not slot.get("ask"):
+                return False
+            slot["ask"] = False
+            seq = slot["seq"]
+        ntfy.clear_soon(cfg, seq)
+        return True
+
+    def _arm_defer(self) -> None:
+        with self._push_lock:
+            if self._defer_timer is not None:
+                return
+            t = threading.Timer(DEFER_CHECK_S, self._flush_deferred)
+            t.daemon = True
+            self._defer_timer = t
+        t.start()
+
+    def _flush_deferred(self, now: Optional[float] = None) -> List[str]:
+        """Push the held-back questions once no desktop is active (or they
+        waited :data:`DEFER_MAX_S`… then dropped — the bell and the app still
+        hold them); re-arm while any wait. Returns the sessions pushed."""
+        now = time.time() if now is None else float(now)
+        pushed: List[str] = []
+        with self._push_lock:
+            self._defer_timer = None
+            due = list(self._deferred.items())
+        try:
+            cfg = ntfy.load()
+        except Exception:  # noqa: BLE001
+            cfg = None
+        active = desktop_active(now)
+        for session, rec in due:
+            if now - rec["at"] > DEFER_MAX_S:
+                with self._push_lock:
+                    self._deferred.pop(session, None)
+                continue
+            if active or cfg is None or not cfg.active:
+                continue
+            with self._push_lock:
+                if self._deferred.pop(session, None) is None:
+                    continue  # answered meanwhile
+            if policy_enabled("quiet_while_viewing") and viewing(session, now):
+                continue
+            self._publish(cfg, session, rec["publish"], True, now)
+            pushed.append(session)
+        with self._push_lock:
+            waiting = bool(self._deferred)
+        if waiting:
+            self._arm_defer()
+        return pushed
+
     # --- routes ----------------------------------------------------------- #
     def _build_router(self) -> APIRouter:
         router = APIRouter(prefix="/api/notify")
@@ -1266,7 +1573,56 @@ class NotifyAddon(Addon):
         def get_config() -> JSONResponse:
             """The notification rules the frontend subscribes with, each tagged
             with its current ``enabled`` state so the client skips muted ones."""
-            return JSONResponse({"rules": _rules_with_state()})
+            return JSONResponse(
+                {"rules": _rules_with_state(), "policies": _policies_with_state()}
+            )
+
+        @router.post("/presence")
+        def post_presence(payload: dict) -> JSONResponse:
+            """One app window says whether it is visible, focused, on which
+            session, and how long since its last input (the push checks:
+            quiet while viewing, phone only when away). Any signed-in
+            client; it changes no setting. ``{"ok": true}``."""
+            err = note_presence(payload or {})
+            if err:
+                return JSONResponse({"error": err}, status_code=400)
+            return JSONResponse({"ok": True})
+
+        @router.get("/presence")
+        def get_presence() -> JSONResponse:
+            """What the push checks see now: ``{"desktop_active", "viewing"}``."""
+            return JSONResponse(presence_view())
+
+        @router.post("/policies/{policy_id}")
+        def set_policy(
+            policy_id: str,
+            payload: dict,
+            allowed: bool = Depends(_web_auth.configure_allowed),
+        ) -> JSONResponse:
+            """Turn one delivery switch on/off (:data:`DELIVERY_POLICIES`),
+            saved like a default-on rule (off = its id in ``muted_rules``).
+            Owner only. Returns ``{"policies": [...]}``."""
+            if not allowed:
+                return _web_auth.configure_refused()
+            if policy_id not in _POLICY_IDS:
+                return JSONResponse(
+                    {"error": f"unknown switch: {policy_id}"}, status_code=404
+                )
+            enabled = bool((payload or {}).get("enabled", True))
+            notifs = settings_store.load_settings().notifications
+            muted = [m for m in notifs.muted_rules if m != policy_id]
+            if not enabled:
+                muted.append(policy_id)
+            try:
+                settings_store.update_settings(
+                    notifications={
+                        "muted_rules": muted,
+                        "enabled_rules": list(notifs.enabled_rules),
+                    }
+                )
+            except settings_store.SettingsUnreadable:
+                return _unreadable_response()
+            return JSONResponse({"policies": _policies_with_state()})
 
         @router.post("/rules/{rule_id}")
         def set_rule(

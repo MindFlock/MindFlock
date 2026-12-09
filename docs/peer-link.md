@@ -357,7 +357,7 @@ raw Ed25519 public key:
 - when reconnecting, against the pinned `peer_pub`.
 
 Both checks are constant-time. On a mismatch the client closes and reports
-"peer identity changed: possible MITM". Frames: [see below](#frames).
+"peer identity changed: possible MITM". Frames: [see below](#frames--contract-wirepy).
 
 ```
 S→C  {"t":"hello","v":1,"nonce":<b64 32B>,"name":<display name>}
@@ -1682,6 +1682,10 @@ back. `tests/e2e/test_join_trial.py` replays the whole walk
   LPE inside the sandbox breaks every boundary above.
 
 ## Connecting across networks
+
+Your OWN computers don't need any of this: a computer you can `ssh` into
+is added and reached through your ssh, no Tailscale or relay — see
+[devices.md → Add a device over SSH](devices.md#add-a-device-over-ssh).
 
 The base design assumes the joiner can open a TCP connection to the inviter
 (same LAN, or one tailnet). Two people on different networks are usually

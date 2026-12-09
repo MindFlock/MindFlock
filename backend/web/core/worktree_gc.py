@@ -142,6 +142,66 @@ UNKNOWN = "unknown"
 SAFE = "safe"
 MISSING = "missing"
 
+#: Why an item is kept, as closed codes: ``item["blockers"]``, index for
+#: index with the plain-words ``kept``. The UI maps them to its own words;
+#: nothing parses a sentence to learn why.
+B_NOT_OURS = "not_ours"
+B_IN_USE = "in_use"
+B_LOCKED = "locked"
+B_NESTED = "nested"
+B_MISSING = "missing"
+B_UNCHECKED = "unchecked"
+B_STATUS_UNREADABLE = "status_unreadable"
+B_UNCOMMITTED = "uncommitted"
+B_UNTRACKED = "untracked"
+B_UNPUSHED = "unpushed_commits"
+B_STASH = "stash"
+B_UNKNOWN = "unknown"
+B_RECENT = "recent"
+#: Gitignored files that exist nowhere else and can't be saved first (too
+#: many/large, or the check didn't finish).
+B_IGNORED_FILES = "ignored_files"
+#: The person said "ignore this one" and it hasn't changed since
+#: (``worktree_gc_driver.dismiss``).
+B_DISMISSED = "dismissed"
+BLOCKERS = (
+    B_NOT_OURS,
+    B_IN_USE,
+    B_LOCKED,
+    B_NESTED,
+    B_MISSING,
+    B_UNCHECKED,
+    B_STATUS_UNREADABLE,
+    B_UNCOMMITTED,
+    B_UNTRACKED,
+    B_UNPUSHED,
+    B_STASH,
+    B_UNKNOWN,
+    B_RECENT,
+    B_IGNORED_FILES,
+    B_DISMISSED,
+)
+
+#: Why a safe item may go, as closed codes (``item["reasons"]``).
+R_MERGED = "merged"  # every commit is in a base branch
+R_SQUASHED = "squash_merged"
+R_REBASED = "rebase_merged"
+R_LANDED = "content_in_base"  # merging it would change nothing
+R_PR_MERGED = "pr_merged"  # its PR was merged at this HEAD
+R_PUSHED = "pushed"  # every commit is on a remote
+R_CLEAN = "clean"  # nothing uncommitted
+R_IDLE = "idle"  # unused longer than the threshold
+REASONS = (
+    R_MERGED,
+    R_SQUASHED,
+    R_REBASED,
+    R_LANDED,
+    R_PR_MERGED,
+    R_PUSHED,
+    R_CLEAN,
+    R_IDLE,
+)
+
 #: Branches never deleted, whatever a record says.
 _PROTECTED_BRANCHES = {"main", "master", "staging", "develop", "development", "HEAD"}
 
@@ -1934,29 +1994,42 @@ def _classify(
         size_bytes=None,
         free_bytes=None,
         kept=[],
+        blockers=[],
+        reasons=[],
+        at_risk={"files": [], "count": 0, "complete": True},
         safe=False,
         state=UNKNOWN,
     )
     kept: List[str] = item["kept"]
+    # The same reasons as closed codes (BLOCKERS), index for index with
+    # ``kept``: the UI maps them to its own words, and "why is this kept"
+    # can be answered without parsing a sentence.
+    blockers: List[str] = item["blockers"]
+
+    def keep(code: str, text: str) -> None:
+        kept.append(text)
+        blockers.append(code)
+
     if not ours:
-        kept.append("not created by MindFlock")
+        keep(B_NOT_OURS, "not created by MindFlock")
     if item["in_use"]:
-        kept.append(item["in_use"])
+        keep(B_IN_USE, item["in_use"])
     if rec.get("locked"):
-        kept.append("locked in git")
+        keep(B_LOCKED, "locked in git")
     if nested:
-        kept.append(
+        keep(
+            B_NESTED,
             "contains %s inside it (%s)"
             % (
                 _plural(len(nested), "other worktree or checkout"),
                 ", ".join(os.path.relpath(n, path) for n in list(nested)[:3])
                 + ("…" if len(nested) > 3 else ""),
-            )
+            ),
         )
 
     if not os.path.isdir(path):
         item["state"] = MISSING
-        kept.append("its folder is already gone; only git's record of it is left")
+        keep(B_MISSING, "its folder is already gone; only git's record of it is left")
         return item
 
     last = max(
@@ -1981,7 +2054,7 @@ def _classify(
     if kind == KIND_ORPHAN:
         why, text = unchecked_why(path, rec.get("repo") or "")
         item["unchecked_why"] = why
-        kept.append(text)
+        keep(B_UNCHECKED, text)
         item["state"] = _state(True, False)
         if item["state"] == HOLDS_WORK:
             item["state"] = UNCHECKED
@@ -1990,16 +2063,16 @@ def _classify(
     holds = False
     sc = status_counts(path)
     if sc is None:
-        kept.append("couldn't read git status")
+        keep(B_STATUS_UNREADABLE, "couldn't read git status")
         holds = True
     else:
         item["tracked_changes"] = sc["tracked"]
         item["untracked_files"] = sc["untracked"]
         if sc["tracked"]:
-            kept.append(_plural(sc["tracked"], "uncommitted change"))
+            keep(B_UNCOMMITTED, _plural(sc["tracked"], "uncommitted change"))
             holds = True
         if sc["untracked"]:
-            kept.append(_plural(sc["untracked"], "untracked file"))
+            keep(B_UNTRACKED, _plural(sc["untracked"], "untracked file"))
             holds = True
 
     unsaved_at = -1
@@ -2009,7 +2082,7 @@ def _classify(
         item["head"] = _out(path, "rev-parse", "HEAD") or ""
         remotes = _out(path, "remote")
         if remotes is None:
-            kept.append("couldn't list its remotes")
+            keep(B_UNKNOWN, "couldn't list its remotes")
             holds = True
         else:
             n = (
@@ -2018,24 +2091,26 @@ def _classify(
                 else _count(path, "--branches")
             )
             if n is None:
-                kept.append("couldn't tell whether its commits are pushed")
+                keep(B_UNKNOWN, "couldn't tell whether its commits are pushed")
                 holds = True
             elif n:
                 item["unsaved_commits"] = n
-                kept.append(
+                keep(
+                    B_UNPUSHED,
                     _plural(n, "commit")
                     + " on no remote"
-                    + ("" if remotes else " (it has no remote)")
+                    + ("" if remotes else " (it has no remote)"),
                 )
                 holds = True
         stash = _out(path, "stash", "list")
         if stash is None:
-            kept.append("couldn't read its stash")
+            keep(B_UNKNOWN, "couldn't read its stash")
             holds = True
         elif stash:
             item["stashes"] = len(stash.splitlines())
-            kept.append(
-                _plural(item["stashes"], "stash entry").replace("entrys", "entries")
+            keep(
+                B_STASH,
+                _plural(item["stashes"], "stash entry").replace("entrys", "entries"),
             )
             holds = True
     else:
@@ -2045,7 +2120,7 @@ def _classify(
         if bases:
             item["merged_into"] = bases[0].rsplit("/", 1)[-1]
         if not head:
-            kept.append("couldn't read its HEAD")
+            keep(B_UNKNOWN, "couldn't read its HEAD")
             holds = True
         else:
             how = merged_into(repo, head, bases)
@@ -2053,7 +2128,10 @@ def _classify(
             if not how:
                 n = _count(repo, head, "--not", *bases, "--remotes")
                 if n is None:
-                    kept.append("couldn't tell whether its commits are saved elsewhere")
+                    keep(
+                        B_UNKNOWN,
+                        "couldn't tell whether its commits are saved elsewhere",
+                    )
                     holds = True
                 elif n:
                     item["unsaved_commits"] = n
@@ -2061,12 +2139,12 @@ def _classify(
                     why = _plural(n, "commit") + " in no base branch and on no remote"
                     note = stale_note(base, now)
                     item["base_stale"] = bool(note)
-                    kept.append(why + (" (" + note + ")" if note else ""))
+                    keep(B_UNPUSHED, why + (" (" + note + ")" if note else ""))
                     holds = True
 
     recent = bool(last) and now - last < after_days * DAY
     if recent:
-        kept.append("used " + _ago(now - last))
+        keep(B_RECENT, "used " + _ago(now - last))
 
     # The landed rung: the branch's work is already in a base branch as other
     # commits (a squash or rebase merge, the base moved on since). Asked only
@@ -2083,14 +2161,16 @@ def _classify(
         if found:
             stashed = stash_made_on(repo, item.get("branch") or "", head)
             if stashed is None:
-                kept.append("couldn't read the stash")
+                keep(B_UNKNOWN, "couldn't read the stash")
             elif stashed:
-                kept.append(
+                keep(
+                    B_STASH,
                     _plural(stashed, "stash entry").replace("entrys", "entries")
-                    + " made on it"
+                    + " made on it",
                 )
             else:
                 kept.pop(unsaved_at)
+                blockers.pop(unsaved_at)
                 item["merged"] = "content"
                 # The branch name, as for the other rungs ("origin/main" ->
                 # "main"): branch_deletable compares it with the branch.
@@ -2112,16 +2192,260 @@ def _classify(
         try:
             if usage.pr_merged(item):
                 kept.pop(unsaved_at)
+                blockers.pop(unsaved_at)
                 item["merged"] = "pr"
                 item["unsaved_commits"] = 0
                 holds = False
         except Exception:  # noqa: BLE001 — unknown is "not merged"
             pass
 
+    # Gitignored files that exist nowhere else (a ``.env``, local config):
+    # listed on the item, and saved into the kept-work folder before any
+    # removal (:func:`save_ignored`). Only when they can't be saved — too
+    # many, too large, or the check didn't finish — do they keep the item.
+    risk = at_risk_ignored(path, rec.get("repo") or "" if kind == KIND_WORKTREE else "")
+    item["at_risk"] = {k: risk[k] for k in ("files", "count", "bytes", "complete")}
+    if not risk["complete"]:
+        keep(B_IGNORED_FILES, "couldn't finish checking its gitignored files")
+        holds = True
+    elif risk["bytes"] > AT_RISK_SAVE_MAX:
+        keep(
+            B_IGNORED_FILES,
+            "%s that exist nowhere else, too large to save first (%s)"
+            % (_plural(risk["count"], "gitignored file"), _human_bytes(risk["bytes"])),
+        )
+        holds = True
+
     item["safe"] = not kept and ours and kind in (KIND_WORKTREE, KIND_CLONE)
     item["state"] = _state(holds, recent)
     item["safe_reason"] = safe_reason(item) if item["safe"] else ""
+    item["reasons"] = reason_codes(item, recent)
     return item
+
+
+def reason_codes(item: dict, recent: bool = False) -> List[str]:
+    """What speaks FOR removing an item, as closed codes (:data:`REASONS`):
+    its merged-ness evidence, nothing uncommitted, unused long enough."""
+    out: List[str] = []
+    how = item.get("merged")
+    if item.get("kind") == KIND_CLONE:
+        if not item.get("unsaved_commits") and not item.get("stashes"):
+            out.append(R_PUSHED)
+    elif how == "ancestor":
+        out.append(R_MERGED)
+    elif how == "content":
+        mh = item.get("merged_how")
+        out.append(
+            R_SQUASHED if mh == "squash" else R_REBASED if mh == "rebase" else R_LANDED
+        )
+    elif how == "pr":
+        out.append(R_PR_MERGED)
+    elif (
+        item.get("head")
+        and not item.get("unsaved_commits")
+        and item.get("state") != MISSING
+    ):
+        out.append(R_PUSHED)
+    if not item.get("tracked_changes") and not item.get("untracked_files"):
+        if (
+            item.get("state") not in (MISSING, UNCHECKED)
+            and item.get("kind") != KIND_ORPHAN
+        ):
+            out.append(R_CLEAN)
+    if item.get("last_used") and not recent:
+        out.append(R_IDLE)
+    return out
+
+
+# ------------------------------------------------- gitignored files at risk
+#
+# Removing a worktree deletes its gitignored files too, and some exist
+# nowhere else: a ``.env`` written by hand, a local config. Orca names these
+# "at-risk local files"; here they are counted per item, listed (``.env*``
+# first), and copied into the kept-work folder before the folder goes. What
+# is rebuilt by a tool (dependencies, caches, build output, code indexes)
+# and MindFlock's own scratch files never count, and neither does a file the
+# repository's main checkout has byte for byte (``copy_untracked`` and the
+# pin files put those there).
+
+#: At most this many files are named on an item (the count is complete).
+AT_RISK_LIST = 20
+#: The check looks at this many files at most, for this long; past either
+#: it is incomplete, and an incomplete check keeps the item.
+AT_RISK_MAX_FILES = 2000
+AT_RISK_TIMEOUT = 15.0
+#: More than this many bytes of them can't be saved first: the item is kept.
+AT_RISK_SAVE_MAX = 50 * 1024**2
+#: Folder names rebuilt by tools, beyond :data:`DEPENDENCY_DIRS`.
+_REGENERABLE_EXTRA = frozenset(
+    {
+        ".gitnexus",
+        ".gitnexus-v2",
+        ".wrangler",
+        ".serverless",
+        ".vercel",
+        ".netlify",
+        "out",
+        ".expo",
+        ".dart_tool",
+        "Pods",
+        "DerivedData",
+        "vendor",
+    }
+)
+_REGENERABLE_FILES = frozenset({".DS_Store", "Thumbs.db", ".testmondata", ".coverage"})
+
+
+def _regenerable(rel: str) -> bool:
+    parts = [p for p in rel.replace("\\", "/").split("/") if p]
+    if not parts:
+        return True
+    for p in parts:
+        if is_dependency_dir(p) or p in _REGENERABLE_EXTRA:
+            return True
+    name = parts[-1]
+    if name.startswith(".mindflock_") or parts[0].startswith(".mindflock_"):
+        return True
+    if name in _REGENERABLE_FILES or name.endswith(_DEPENDENCY_SUFFIXES):
+        return True
+    return name.endswith((".log", ".tmp", ".swp"))
+
+
+def _same_file(a: str, b: str) -> bool:
+    """Whether ``b`` exists and holds the same bytes as ``a``."""
+    try:
+        sa, sb = os.stat(a), os.stat(b)
+    except OSError:
+        return False
+    if not stat.S_ISREG(sb.st_mode) or sa.st_size != sb.st_size:
+        return False
+    if sa.st_ino == sb.st_ino and sa.st_dev == sb.st_dev:
+        return True
+    try:
+        import filecmp
+
+        return filecmp.cmp(a, b, shallow=False)
+    except OSError:
+        return False
+
+
+def at_risk_ignored(path: str, repo: str = "", *, full: bool = False) -> dict:
+    """Gitignored files in ``path`` that exist nowhere else →
+    ``{"files", "count", "bytes", "complete"}``: ``files`` lists the first
+    :data:`AT_RISK_LIST` (all of them with ``full``), ``.env*`` first.
+    ``repo`` = the main checkout to compare with ("" = nothing to compare:
+    a clone, whose files exist only in it). Read-only."""
+    out = {"files": [], "count": 0, "bytes": 0, "complete": True}
+    cp = _git(
+        path,
+        "ls-files",
+        "-z",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+        "--no-empty-directory",
+    )
+    if cp.returncode != 0:
+        out["complete"] = False
+        return out
+    main = repo if repo and norm(repo) != norm(path) and os.path.isdir(repo) else ""
+    deadline = time.monotonic() + AT_RISK_TIMEOUT
+    found: List[str] = []
+    total = 0
+    seen = 0
+
+    def consider(rel: str) -> bool:
+        nonlocal total, seen
+        seen += 1
+        if seen > AT_RISK_MAX_FILES or time.monotonic() > deadline:
+            out["complete"] = False
+            return False
+        full_path = os.path.join(path, rel)
+        if os.path.islink(full_path) or not os.path.isfile(full_path):
+            return True
+        if main and _same_file(full_path, os.path.join(main, rel)):
+            return True
+        found.append(rel)
+        try:
+            total += os.path.getsize(full_path)
+        except OSError:
+            pass
+        return True
+
+    for entry in (e for e in (cp.stdout or "").split("\0") if e):
+        rel = entry.rstrip("/")
+        if _regenerable(rel):
+            continue
+        top = os.path.join(path, rel)
+        if os.path.isdir(top) and not os.path.islink(top):
+            going = True
+            for dirpath, dirnames, filenames in os.walk(top):
+                dirnames[:] = [
+                    d
+                    for d in dirnames
+                    if not os.path.islink(os.path.join(dirpath, d))
+                    and not _regenerable(d)
+                ]
+                for fn in filenames:
+                    r = os.path.relpath(os.path.join(dirpath, fn), path)
+                    if _regenerable(r):
+                        continue
+                    if not consider(r):
+                        going = False
+                        break
+                if not going:
+                    break
+            if not going:
+                break
+        elif not consider(rel):
+            break
+    found.sort(key=lambda f: (not os.path.basename(f).startswith(".env"), f))
+    out["files"] = found if full else found[:AT_RISK_LIST]
+    out["count"] = len(found)
+    out["bytes"] = total
+    return out
+
+
+def save_ignored(item: dict, dest: str = "", now: Optional[float] = None) -> str:
+    """Copy ``item``'s at-risk gitignored files (:func:`at_risk_ignored`,
+    looked up afresh) into ``<dest>/ignored/`` — ``dest`` default: a new
+    kept-work folder. Returns the folder ("" when there was nothing to
+    save). Raises OSError/RuntimeError when they could not all be saved —
+    the caller then removes nothing."""
+    path = item["path"]
+    repo = item.get("repo") or "" if item.get("kind") == KIND_WORKTREE else ""
+    risk = at_risk_ignored(path, repo, full=True)
+    if not risk["complete"]:
+        raise RuntimeError("couldn't finish checking its gitignored files")
+    if not risk["count"]:
+        return ""
+    if risk["bytes"] > AT_RISK_SAVE_MAX:
+        raise RuntimeError(
+            "its gitignored files that exist nowhere else are too large to save (%s)"
+            % _human_bytes(risk["bytes"])
+        )
+    if not dest:
+        now = time.time() if now is None else now
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
+        base = os.path.basename(path) or item_id(path)
+        dest = os.path.join(kept_root(), "%s_%s" % (stamp, base))
+        n = 1
+        while os.path.exists(dest):
+            n += 1
+            dest = os.path.join(kept_root(), "%s_%s-%d" % (stamp, base, n))
+    target = os.path.join(dest, "ignored")
+    for rel in risk["files"]:
+        src = os.path.join(path, rel)
+        dst = os.path.join(target, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+    with open(os.path.join(dest, "ignored-files.txt"), "w", encoding="utf-8") as f:
+        f.write(
+            "Gitignored files that existed only in %s, copied here before it "
+            "was removed:\n%s\n" % (path, "\n".join(risk["files"]))
+        )
+    return dest
 
 
 #: Why an orphan can't be checked (``unchecked_why``), most specific first.
@@ -2555,6 +2879,18 @@ def collect(
                 }
             )
             continue
+        kept_ignored = ""
+        if (fresh.get("at_risk") or {}).get("count"):
+            try:
+                kept_ignored = save_ignored(fresh)
+            except (OSError, RuntimeError) as exc:
+                skipped.append(
+                    {
+                        "path": it["path"],
+                        "reason": "couldn't save its gitignored files first: %s" % exc,
+                    }
+                )
+                continue
         err = _remove(fresh, root, usage, force=False)
         if err:
             skipped.append({"path": it["path"], "reason": err})
@@ -2579,6 +2915,7 @@ def collect(
                 "branch": fresh.get("branch") or "",
                 "merged": fresh.get("merged") or "",
                 "freed_bytes": size,
+                "saved_ignored": kept_ignored,
             }
         )
         freed += int(size or 0)
@@ -2620,7 +2957,7 @@ def save_work(item: dict, now: Optional[float] = None) -> dict:
         dest = os.path.join(kept_root(), "%s_%s-%d" % (stamp, base, n))
     os.makedirs(dest)
     path = item["path"]
-    saved = {"dir": dest, "patch": "", "bundle": "", "kept_branch": ""}
+    saved = {"dir": dest, "patch": "", "bundle": "", "kept_branch": "", "ignored": ""}
     if item.get("tracked_changes") or item.get("untracked_files"):
         try:
             with scratch_index_env(path) as env:
@@ -2667,6 +3004,8 @@ def save_work(item: dict, now: Optional[float] = None) -> dict:
         if cp.returncode != 0:
             raise RuntimeError("couldn't keep its detached commits on a branch")
         saved["kept_branch"] = ref
+    if (item.get("at_risk") or {}).get("count"):
+        saved["ignored"] = save_ignored(item, dest=dest)
     info = {
         "path": path,
         "kind": item.get("kind"),
@@ -2748,6 +3087,19 @@ def remove_one(
     records = load_records()
     saved: Optional[dict] = None
     if item.get("safe"):
+        if (item.get("at_risk") or {}).get("count"):
+            try:
+                kept_dir = save_ignored(item, now=now)
+            except (OSError, RuntimeError) as exc:
+                return {"ok": False, "error": "Nothing was removed: %s" % exc}
+            if kept_dir:
+                saved = {
+                    "dir": kept_dir,
+                    "patch": "",
+                    "bundle": "",
+                    "kept_branch": "",
+                    "ignored": kept_dir,
+                }
         err = _remove(item, root, usage, force=False)
     else:
         try:

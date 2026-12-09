@@ -1036,6 +1036,44 @@ def _build_parser() -> argparse.ArgumentParser:
         help="a published release at or above what each device runs (default: the newest)",
     )
     d_upd.add_argument("--yes", "-y", action="store_true", help="don't ask first")
+    d_ssh = dev_sub.add_parser(
+        "add-ssh",
+        parents=[server_opts_nested],
+        help=(
+            "add a computer you can ssh into: check it, install/start MindFlock "
+            "there (asks first), forward a port to it and pair"
+        ),
+    )
+    d_ssh.add_argument(
+        "target",
+        metavar="USER@HOST",
+        help="what you'd type after `ssh` (an ~/.ssh/config alias works)",
+    )
+    d_ssh.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print every command each step would run there, run nothing",
+    )
+    d_ssh.add_argument(
+        "--ssh-port",
+        type=int,
+        default=None,
+        metavar="N",
+        help="ssh port (default: your ssh config)",
+    )
+    d_ssh.add_argument(
+        "--remote-port",
+        type=int,
+        default=None,
+        metavar="N",
+        help="MindFlock's port there (default 8765)",
+    )
+    d_ssh.add_argument(
+        "--yes",
+        "-y",
+        action="store_true",
+        help="don't ask before installing or starting MindFlock there",
+    )
 
     from backend import cli_clean
 
@@ -2234,9 +2272,9 @@ def _cmd_search(args: argparse.Namespace) -> int:
         return 1
     if not st.get("enabled"):
         print(
-            "Session search is off. Turn it on in the app: Ctrl+P, type a "
-            "search, then pick Search past sessions (it copies conversation "
-            "text into a local index).",
+            "Session search is off. Turn it on in the app: Settings > General > "
+            "Search past sessions (it copies conversation text into a local "
+            "index).",
             file=sys.stderr,
         )
         return 1
@@ -4452,6 +4490,151 @@ def _cmd_join(args: argparse.Namespace) -> int:
     )
 
 
+#: How long ``devices add-ssh`` waits for one step (an install downloads uv,
+#: Python and the app there).
+_SSH_STEP_WAIT_S = 960.0
+
+
+def _print_ssh_plan(plan: dict, only: Optional[str] = None) -> None:
+    """The dry run: each step, the ssh command and the script it feeds."""
+    for i, st in enumerate(plan.get("steps") or [], 1):
+        if only and st.get("name") != only:
+            continue
+        mark = (
+            "changes that computer" if st.get("changes_remote") else "read-only there"
+        )
+        print("%d. %s — %s (%s)" % (i, st.get("name"), st.get("what"), mark))
+        print("   $ %s" % st.get("command"))
+        script = str(st.get("script") or "").rstrip("\n")
+        if script:
+            print("   stdin:")
+            for line in script.splitlines():
+                print("     " + line)
+
+
+def _ssh_wait(base: str, dev_id: str) -> dict:
+    """Poll the device until no step runs (or the budget is spent)."""
+    deadline = time.monotonic() + _SSH_STEP_WAIT_S
+    rec: dict = {}
+    while time.monotonic() < deadline:
+        rec = (
+            client.get(
+                base, "/api/devices/ssh/%s" % urllib.parse.quote(dev_id, safe="")
+            )
+            or {}
+        )
+        if not rec.get("running"):
+            return rec
+        time.sleep(1.0)
+    raise client.ClientError(
+        "still running after %d s — see Settings → Your devices" % int(_SSH_STEP_WAIT_S)
+    )
+
+
+def _cmd_devices_add_ssh(args: argparse.Namespace, base: str) -> int:
+    """``mindflock devices add-ssh USER@HOST`` (also ``device add-ssh``): the
+    Settings → Your devices → Add over SSH flow from a terminal. Everything
+    runs in the server (core.ssh_device); this prints each step's outcome
+    and asks before anything is installed or started there."""
+    body = {
+        "target": args.target,
+        "ssh_port": args.ssh_port,
+        "remote_port": args.remote_port,
+    }
+    plan = client.post(base, "/api/devices/ssh/plan", body) or {}
+    if args.dry_run:
+        print("Adding %s over SSH would run (nothing was run):" % plan.get("target"))
+        _print_ssh_plan(plan)
+        return 0
+    rec = client.post(base, "/api/devices/ssh", body) or {}
+    dev_id = str(rec.get("id") or "")
+    print("checking %s over ssh…" % rec.get("target"))
+    tried: set = set()
+    posted: Dict[str, int] = {}
+    while True:
+        rec = _ssh_wait(base, dev_id)
+        for name in ("probe", "install", "start", "forward", "pair"):
+            st = (rec.get("steps") or {}).get(name) or {}
+            if (
+                st.get("state") in ("ok", "failed")
+                and (name, st.get("at")) not in tried
+            ):
+                tried.add((name, st.get("at")))
+                print(
+                    "%s %s: %s"
+                    % (
+                        "✓" if st["state"] == "ok" else "✗",
+                        name,
+                        st.get("text") or st["state"],
+                    )
+                )
+                if (
+                    st["state"] == "failed"
+                    and name in ("install", "start")
+                    and st.get("output")
+                ):
+                    print("  output there (last lines):")
+                    for line in str(st["output"]).splitlines()[-25:]:
+                        print("    " + line)
+        state, nxt = str(rec.get("state") or ""), str(rec.get("next") or "")
+        if state == "paired":
+            dev = rec.get("device")
+            print(
+                "connected: %s — its sessions show here as %s::<title> (forward %s)"
+                % (dev, dev, (rec.get("forward") or {}).get("local") or "")
+            )
+            return 0
+        last = (rec.get("steps") or {}).get(nxt) or {}
+        posted[nxt] = posted.get(nxt, 0) + 1
+        if not nxt or last.get("state") == "failed" or posted[nxt] > 2:
+            print("! %s" % (rec.get("text") or state), file=sys.stderr)
+            if rec.get("fix"):
+                print(
+                    "  run this once yourself, then try again:\n    %s" % rec["fix"],
+                    file=sys.stderr,
+                )
+            return 1
+        if nxt in ("install", "start"):
+            how = (rec.get("assess") or {}).get("start_how") or "service"
+            if nxt == "start" and how == "background":
+                plan = (
+                    client.post(
+                        base,
+                        "/api/devices/ssh/plan",
+                        dict(body, start_how="background"),
+                    )
+                    or plan
+                )
+            print("\n%s\nNext, on %s:" % (rec.get("text") or "", rec.get("target")))
+            _print_ssh_plan(plan, only=nxt)
+            if not args.yes and not _confirm("Run this on %s?" % rec.get("target")):
+                print(
+                    "stopped before %s — run the same command again to continue" % nxt
+                )
+                return 1
+            client.post(
+                base,
+                "/api/devices/ssh/%s/step" % urllib.parse.quote(dev_id, safe=""),
+                {"step": nxt, "confirm": True},
+            )
+            print(
+                "%s…"
+                % ("installing (a few minutes)" if nxt == "install" else "starting")
+            )
+            continue
+        client.post(
+            base,
+            "/api/devices/ssh/%s/step" % urllib.parse.quote(dev_id, safe=""),
+            {"step": nxt},
+        )
+        print(
+            "%s…"
+            % {"pair": "connecting", "forward": "forwarding", "probe": "checking"}.get(
+                nxt, nxt
+            )
+        )
+
+
 def _cmd_devices(args: argparse.Namespace) -> int:
     """``mindflock devices …`` — thin client over ``/api/fleet`` (Settings →
     Devices in the UI). The server does the device-to-device talking; the CLI
@@ -4461,6 +4644,8 @@ def _cmd_devices(args: argparse.Namespace) -> int:
         # The new computer: there may be no server yet — start one.
         return _bootstrap_join(_ensure_server(args), args.join, args)
     base = client.discover(args.host, args.port)
+    if cmd == "add-ssh":
+        return _cmd_devices_add_ssh(args, base)
     if cmd == "bootstrap":
         _print_bootstrap(client.post(base, "/api/fleet/bootstrap") or {})
         return 0
@@ -4799,6 +4984,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         from backend import slot
 
         return slot.main(argv[1:])
+    if argv[:2] == ["device", "add-ssh"]:
+        # `mindflock device add-ssh` reads naturally in the singular too.
+        argv = ["devices"] + argv[1:]
     if argv[:2] == ["serve", "service"]:
         # `serve service install|status|uninstall` (backend.service): before
         # the big parser, whose `serve` takes an optional positional mode word

@@ -602,7 +602,7 @@ prunes workspaces untouched for 3 days. See
 ### MindFlock MCP (`backend/mcp`, `providers/mcp_attach.py`)
 
 A stdlib-only Model Context Protocol server, `python -P -m backend.mcp` or
-`mindflock mcp`, that gives an agent 51 tools over the rest of the flock:
+`mindflock mcp`, that gives an agent 52 tools over the rest of the flock:
 list and inspect sessions, read their output and diffs, message them, spawn
 workers (or start tickets as workers), wait for them, answer their dialogs,
 ship their work (commit, push, PR, merge, or arm Fast-track), close
@@ -714,6 +714,7 @@ independent cadences, so each side has to tolerate the other being older. See
 | `~/.mindflock/session_templates.json` | web (templates addon) | saved new-session templates |
 | `~/.mindflock/flights/` | web (`core/flights.py`) + pipeline | `plans.json` (flight plans, synced as `store:flight_plans`), `flights.json` (flights, local; the pipeline arms intake flights here too), `schedule_runs.json` (scheduled plans' run record, local) |
 | `~/.mindflock/remote_devices.json` | web (remote) | paired tailnet devices + tokens |
+| `~/.mindflock/ssh_devices.json` | web (ssh_device) | devices added over SSH: target, ports, step results, the forward's pid/argv — no token, no key (`MINDFLOCK_SSH_DEVICES_FILE` overrides); the forward's ssh stderr in `logs/ssh-forward-<id>.log` |
 | `~/.mindflock/settings.json` | web (settings addon) | the web settings store |
 | `~/.mindflock/settings_sync.json` | web (`core/settings_sync.py`) | settings-sync stamps: which device last changed each synced field, pins kept separate |
 | `~/.mindflock/red_zones.json` | config (`backend/config/red_zones.py`) + web | keep-out (red) and only-here (green) zones per repo ([web-ui.md → Zones](web-ui.md#zones-keep-out-red-and-only-here-green)); read by the agent tool hook too |

@@ -65,6 +65,8 @@ _TOOLS = (
     "report_check",
     # PR watch: a read, or notes between turns to yourself / a managed one.
     "watch_pr",
+    # The person's notes on the diff, left for the agent.
+    "list_review_notes",
     # A draft for the person to send: never asks.
     "report_issue",
 )
@@ -879,6 +881,7 @@ def test_every_auto_approved_tool_is_a_read_or_the_report():
             "report_check",
             "report_issue",
             "watch_pr",
+            "list_review_notes",
         ):
             assert by[name].annotations["readOnlyHint"] is True, name
     assert "list_tickets" in mcp_attach.AUTO_APPROVED_TOOLS

@@ -202,7 +202,12 @@ every stored tmux session as a side effect of changing one field.
 ## Git worktrees (`session/git/`)
 
 - `GitWorktree` composes ops/git/diff/branch mixins. Worktree dirs live at
-  `~/.mindflock/worktrees/<sanitized-branch>_<hex-nanotime>`.
+  `~/.mindflock/worktrees/<sanitized-branch>_<hex-nanotime>`. A folder name
+  is never reused (the suffix steps past any path that already exists):
+  agent CLIs key their conversation history by the working directory, so a
+  new session in a deleted one's folder would open on its old conversation.
+  (A provisioned **clone**-strategy workspace is `<workspace_dir>/<branch>`
+  on purpose: a re-run of the same ticket resumes in it.)
 - New branch names are sanitized (lowercase, spaces→dash, `[a-z0-9-_/.]`
   only). A provisioned worktree session whose branch already exists in the base
   clone under exactly that spelling uses it as spelled — a PR's `Feature/X`
@@ -274,10 +279,20 @@ carry) and **before** the agent launches; the web server sets it to
    `skipped`, seconds, note) lands in the status file.
 3. **Runs the declared setup commands** (the repo's `.mindflock.toml`, then
    the user's `repository.worktree_setup` block — see
-   [configuration.md](configuration.md)), 900 s each.
+   [configuration.md](configuration.md)), 900 s each, with the workspace
+   variables (`MINDFLOCK_ROOT_PATH` / `_WORKTREE_PATH` / `_WORKSPACE_NAME`
+   and the `CONDUCTOR_*` / `GHOSTX_ROOT_PATH` spellings). The repo's own
+   commands run only once a person approved their exact text
+   (`web/core/setup_trust.py`); until then none of the declared commands
+   run, the status ends `state: "approval"` with `approval` (the request:
+   repository, kind, SHA-256, text) and prompts stay held. Approving re-runs
+   just this step (`start_setup(resume=True)`); declining ends it
+   `declined`, which holds nothing. `[workspace] secrets` names that are set
+   nowhere the session sees are written to the log and to
+   `secrets_missing`.
 
 Everything is logged to `.mindflock_setup.log`; `.mindflock_setup.json`
-holds `state` (running → ok | failed), `hold`, `error` (one line: "npm ci in
+holds `state` (running → ok | failed | approval | declined), `hold`, `error` (one line: "npm ci in
 frontend exited 1") and `steps`. **Only declared setup commands hold queued
 prompts** (`hold: true`, the O2 contract); the automatic part runs beside the
 agent, whose first prompt gets a one-line note naming the steps and the
@@ -762,6 +777,11 @@ tmux, no agent) until someone presses Start.
   The boot pass itself is off under pytest (`_HOLD_ON_START_ENABLED`) and,
   launching nothing, stays on under `MINDFLOCK_REVIVE_ON_START=0`.
 
+A held record may also carry `resume` (the session's resume command) and
+`intent` (core.spawn_intent) — set when the launch gate refused its
+automatic restore (`held.hold_refused_restore`, reason
+`REASON_RESTORE_REFUSED`); the row then has `held_resume`.
+
 ### Asleep after a shutdown
 
 The laptop was turned off with agents running; the next morning every session
@@ -818,7 +838,11 @@ it something.
   marker past its 6 h freshness) and stores `mid_turn: true` in the sleep
   record. Its wake (`sleep.woke`, whoever caused it) puts revive's
   `CONTINUE_PROMPT` at the front of the prompt queue; an idle one gets
-  nothing. Flights read such a sleeper as offline, not as a finished turn.
+  nothing. `CONTINUE_PROMPT` is `send_outcome.CONTINUE_AFTER_RESTART`:
+  attributed (`[MindFlock note: sent automatically by MindFlock, not typed by
+  the person]`) and safe to send twice — it asks the agent to check whether
+  its most recent action completed and not to repeat it. A queue that still
+  holds the older wording counts it as the continue already waiting. Flights read such a sleeper as offline, not as a finished turn.
 
 ### The background revive sweep (opt-in)
 
@@ -1243,6 +1267,37 @@ agent start asks first. It answers **go / wait / refuse** from:
   the `MINDFLOCK_MAX_LIVE_AGENTS` env var wins; default one per 1.2 GB of
   RAM, 16 on 20 GB; `0` = no cap). The cap applies to automatic starts only.
   Both settings are per device and never synced.
+
+#### Spawn intent: who asked
+
+Every queued launch also records **who it is for**
+(`backend/web/core/spawn_intent.py`): `person` / `command` (a person's click
+or command) or a system start — `restore` (the revive sweep after a restart),
+`schedule`, `route`, `pipeline`, `agent` (an orchestrator's worker),
+`queue` (a queued prompt or message waking a session). Callers may pass
+`intent=`; otherwise it is read from the gate's `kind` and `source`. Only a
+caller can say a person asked.
+
+- A person's start is **never queued or refused** by the memory gate:
+  `gate_auto(..., intent="person")` answers go, and `enqueue(...,
+  intent="person")` starts it at once (`started: true`). The confirm/refuse
+  flow for a person (`person_refusal`, *start anyway*) is unchanged — it
+  warns.
+- A system start the queue refuses (`QueueFull`) is **recorded**:
+  `launch_gate.refused()` and `GET /api/launch-gate`'s `refused` (last hour)
+  list `{title, kind, source, intent, intent_label, at, error}`.
+- A refused **automatic restore** also holds its session offline (reason
+  *"its automatic restore was refused (too many starts waiting for
+  memory)"*) with its **resume command** (`held_resume`, e.g. `cd
+  '<worktree>' && claude --continue`, from the provider's `resume_flag`), so
+  it shows on the session as held, never silently dropped. The revive sweep
+  says who asked: an automatic sweep queues with `intent="restore"`, a
+  person's **Start all** with `intent="person", paced=True` — it waits its
+  turn for memory like any start (the person was asked first) but is never
+  refused (`QueueFull` cannot happen to it).
+
+Queued records and the persisted queue carry `intent`; `_public` adds
+`intent` and `intent_label`. The memory gauge and levels are unchanged.
 
 #### Memory: admission by measured cost
 

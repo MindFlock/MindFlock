@@ -18,6 +18,20 @@ export interface QueueSummary {
   loop: boolean;
   wait_for_limit: boolean;
   limited_until: number;
+  /** The newest send MindFlock typed but never saw in the agent's input box
+   * (backend core/send_outcome.py): Enter was pressed anyway and it is never
+   * resent. Gone once the agent is seen working after it. */
+  unconfirmed?: UnconfirmedSend | null;
+}
+
+/** A send the server could not confirm landed (`queue.unconfirmed`). */
+export interface UnconfirmedSend {
+  outcome: "unconfirmed";
+  /** "queue" | "message" | "you" | "usage resume" — who typed it. */
+  via: string;
+  /** Epoch seconds. */
+  at: number;
+  text: string;
 }
 
 export interface BudgetStatus {
@@ -28,8 +42,34 @@ export interface BudgetStatus {
   locked: boolean;
 }
 
+/** A repository's commands waiting for a person's approval
+ * (GET /api/setup-trust; backend/web/core/setup_trust.py `public`). */
+export interface SetupApprovalRequest {
+  id: string;
+  /** The repository (`owner/name`, or its folder). */
+  repo: string;
+  kind: "setup" | "check" | "script";
+  /** SHA-256 of the exact text (sent back with the approval). */
+  hash: string;
+  /** The exact text that would run. */
+  text: string;
+  first_seen?: number;
+  /** The sessions waiting on it. */
+  sessions: string[];
+  /** One plain sentence ("owner/name asks MindFlock to run …"). */
+  summary: string;
+}
+
 export interface SetupSummary {
+  /** running | ok | failed | approval (the repository's commands wait for
+   * your approval; nothing of them ran) | declined. */
   state: string;
+  /** state "approval": what waits. */
+  approval?: SetupApprovalRequest;
+  /** A check you declined to run (state "failed"; nothing ran). */
+  declined?: boolean;
+  /** `[workspace] secrets` names set nowhere the session would see them. */
+  secrets_missing?: string[];
   steps?: Array<{ name: string; state: string; detail?: string; how?: string; note?: string; seconds?: number }>;
   failed_step?: string | null;
   /** Whether queued prompts wait for it (only declared setup commands make
@@ -388,6 +428,14 @@ export interface Instance {
   budget: BudgetStatus | null;
   activity: Activity | string;
   activity_since: number;
+  /** The person's Escape / Ctrl+C that ended the current idle turn (epoch
+   * seconds), or null (backend core/agent_io.py "Honest end states").
+   * Optional: an older server doesn't send it. */
+  stopped_by_you?: number | null;
+  /** Why the current idle can't confirm the turn finished: "no_report" (a
+   * CLI that reports its turns left no fresh report) or "probe" (the session
+   * couldn't be read; the reading is carried over), or null. Optional. */
+  end_unconfirmed?: "no_report" | "probe" | string | null;
   /** Text a person typed into the agent's input box and did not send, left
    * alone for 5 s or more (backend core/draft.py): `at` = epoch seconds of
    * the last input. The row reads "Writing…" while it is set and the session

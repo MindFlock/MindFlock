@@ -90,6 +90,10 @@ class _FakeSession:
         self._calls.append({"url": url, "json": json, "headers": headers or {}})
         return self._response
 
+    def put(self, url, headers=None):
+        self._calls.append({"url": url, "method": "PUT", "headers": headers or {}})
+        return self._response
+
     async def __aenter__(self):
         return self
 
@@ -1334,3 +1338,222 @@ async def test_two_servers_push_one_event_once(monkeypatch, tmp_path):
     assert len(seen) == 1
     push(111, 8765)  # this server again: not the other server's push
     assert await _settle(lambda: len(seen) == 2)
+
+
+# --------------------------------------------------------------------------- #
+# Quiet when you are looking: sequence ids, clearing, presence, slots
+# --------------------------------------------------------------------------- #
+def test_publish_carries_a_sequence_id_and_clear_dismisses_it(http):
+    cfg = ntfy.NtfyConfig(
+        enabled=True, server="https://ntfy.example", topic="t1", token="tok"
+    )
+    ok, _ = asyncio.run(
+        ntfy.publish(cfg, title="T", message="M", sequence_id="mf-abc-1")
+    )
+    assert ok and http[-1]["json"]["sequence_id"] == "mf-abc-1"
+    # A malformed id is dropped, never sent (the push still goes).
+    asyncio.run(ntfy.publish(cfg, title="T", message="M", sequence_id="bad id/../"))
+    assert "sequence_id" not in http[-1]["json"]
+    ok, err = asyncio.run(ntfy.clear(cfg, "mf-abc-1"))
+    assert ok and err == ""
+    assert http[-1]["method"] == "PUT"
+    assert http[-1]["url"] == "https://ntfy.example/t1/mf-abc-1/clear"
+    assert http[-1]["headers"]["Authorization"] == "Bearer tok"
+    http.state["response"] = _FakeResponse(404)
+    assert asyncio.run(ntfy.clear(cfg, "mf-abc-1"))[0] is False
+    assert asyncio.run(ntfy.clear(cfg, "bad id"))[0] is False
+
+
+@pytest.fixture
+def quiet(monkeypatch):
+    """Presence cleared, pushes and clears captured, notifications on."""
+    notify_addon._PRESENCE.clear()
+    cleared: list = []
+    monkeypatch.setattr(ntfy, "clear_soon", lambda cfg, seq: cleared.append(seq))
+    monkeypatch.setattr(notify_addon, "_read_dialog", lambda s: None)
+    monkeypatch.setattr(notify_addon, "_read_unparsed_dialog", lambda s: None)
+    S.update_settings(notifications={"ntfy_enabled": True, "ntfy_topic": "t1"})
+    yield cleared
+    notify_addon._PRESENCE.clear()
+
+
+def _look(
+    session="alpha",
+    kind="desktop",
+    idle=0.0,
+    focused=True,
+    visible=True,
+    client_id="c1",
+):
+    assert (
+        notify_addon.note_presence(
+            {
+                "client": client_id,
+                "kind": kind,
+                "visible": visible,
+                "focused": focused,
+                "session": session,
+                "idle_s": idle,
+            }
+        )
+        is None
+    )
+
+
+def test_no_push_about_the_session_you_are_looking_at(pushes, quiet):
+    _look("alpha", kind="phone")
+    a = _addon()
+    assert (
+        a._deliver(
+            ntfy.load(), "alpha", {"id": "needs_input"}, {"title": "x", "message": "m"}
+        )
+        == "viewing"
+    )
+    a._on_event(_clarify("alpha"))
+    assert pushes == []
+    # Another session still pushes (a phone in hand is not a desktop).
+    a._on_event(_clarify("beta"))
+    assert [p["title"] for p in pushes] == ["beta needs you: Question"]
+
+
+def test_unsure_presence_notifies(pushes, quiet):
+    # Stale, unfocused, hidden or idle windows count for nothing.
+    _look("alpha", focused=False)
+    _addon()._on_event(_clarify("alpha"))
+    assert len(pushes) == 1
+    notify_addon._PRESENCE.clear()
+    _look("alpha", idle=notify_addon.ACTIVE_IDLE_S + 1)
+    _addon()._on_event(_clarify("alpha"))
+    assert len(pushes) == 2
+    notify_addon._PRESENCE.clear()
+    assert (
+        notify_addon.note_presence(
+            {
+                "client": "old",
+                "kind": "desktop",
+                "visible": True,
+                "focused": True,
+                "session": "alpha",
+            },
+            now=time.time() - 120,
+        )
+        is None
+    )
+    assert (
+        notify_addon.viewing("alpha") is False
+        and notify_addon.desktop_active() is False
+    )
+    assert notify_addon.note_presence({}) == "client is required"
+
+
+def test_a_question_waits_for_the_desktop_to_go_idle(pushes, quiet):
+    _look("beta")  # at the desktop, on another session
+    a = _addon()
+    a._on_event(_clarify("alpha"))
+    assert pushes == [] and "alpha" in a._deferred
+    if a._defer_timer is not None:
+        a._defer_timer.cancel()
+    # Still at the desk: nothing yet.
+    assert a._flush_deferred() == []
+    # The desk goes quiet: the question reaches the phone, once.
+    _look("beta", focused=False)
+    assert a._flush_deferred() == ["alpha"]
+    assert [p["title"] for p in pushes] == ["alpha needs you: Question"]
+    assert pushes[0]["sequence_id"].startswith("mf-")
+    assert a._flush_deferred() == []
+    if a._defer_timer is not None:
+        a._defer_timer.cancel()
+
+
+def test_a_deferred_question_answered_meanwhile_never_pushes(pushes, quiet):
+    _look("beta")
+    a = _addon()
+    a._on_event(_clarify("alpha"))
+    if a._defer_timer is not None:
+        a._defer_timer.cancel()
+    a._on_event({**_clarify("alpha"), "old": "clarify", "new": "working"})
+    _look("beta", focused=False)
+    assert a._flush_deferred() == [] and pushes == []
+
+
+def test_switches_off_restore_todays_pushes(pushes, quiet):
+    _look("alpha")
+    for pid in ("quiet_while_viewing", "push_only_when_away"):
+        r = client.post("/api/notify/policies/" + pid, json={"enabled": False})
+        assert r.status_code == 200
+    cfgd = client.get("/api/notify/config").json()
+    assert {p["id"]: p["enabled"] for p in cfgd["policies"]} == {
+        "quiet_while_viewing": False,
+        "push_only_when_away": False,
+    }
+    _addon()._on_event(_clarify("alpha"))
+    assert len(pushes) == 1
+    assert (
+        client.post("/api/notify/policies/nope", json={"enabled": False}).status_code
+        == 404
+    )
+    # Turning one back on drops it from muted_rules again.
+    client.post("/api/notify/policies/quiet_while_viewing", json={"enabled": True})
+    assert "quiet_while_viewing" not in S.load_settings().notifications.muted_rules
+
+
+def test_one_slot_per_session_per_burst_and_retract_on_answer(
+    pushes, quiet, monkeypatch
+):
+    a = _addon()
+    cfg = ntfy.load()
+    a._publish(cfg, "alpha", {"title": "1", "message": "m"}, True, 1000.0)
+    a._publish(cfg, "alpha", {"title": "2", "message": "m"}, True, 1000.0 + 60)
+    a._publish(cfg, "beta", {"title": "3", "message": "m"}, False, 1000.0 + 60)
+    seqs = [p["sequence_id"] for p in pushes]
+    assert seqs[0] == seqs[1] and seqs[2] != seqs[0]
+    # A quiet burst later: a new slot.
+    a._publish(
+        cfg,
+        "alpha",
+        {"title": "4", "message": "m"},
+        True,
+        1000.0 + 60 + notify_addon.BURST_S + 1,
+    )
+    assert pushes[-1]["sequence_id"] != seqs[0]
+    # Answered elsewhere → the question push is cleared, once.
+    a._on_event({**_clarify("alpha"), "old": "clarify", "new": "idle"})
+    assert quiet == [pushes[-1]["sequence_id"]]
+    a._on_event({**_clarify("alpha"), "old": "clarify", "new": "working"})
+    assert len(quiet) == 1
+    # Going offline is not an answer; a non-question slot is never cleared.
+    assert (
+        notify_addon._answered(
+            {"event": "session.activity_changed", "old": "clarify", "new": "offline"}
+        )
+        is False
+    )
+    a._on_event({**_clarify("beta"), "old": "idle", "new": "working"})
+    assert len(quiet) == 1
+
+
+def test_presence_route_round_trips(quiet):
+    r = client.post(
+        "/api/notify/presence",
+        json={
+            "client": "w1",
+            "kind": "desktop",
+            "visible": True,
+            "focused": True,
+            "session": "alpha",
+            "idle_s": 3,
+        },
+    )
+    assert r.json() == {"ok": True}
+    assert client.get("/api/notify/presence").json() == {
+        "desktop_active": True,
+        "viewing": ["alpha"],
+    }
+    client.post("/api/notify/presence", json={"client": "w1", "gone": True})
+    assert client.get("/api/notify/presence").json() == {
+        "desktop_active": False,
+        "viewing": [],
+    }
+    assert (
+        client.post("/api/notify/presence", json={"kind": "desktop"}).status_code == 400
+    )

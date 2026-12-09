@@ -1263,6 +1263,24 @@ class GeneralSettings:
     the same way (:mod:`backend.web.core.devices_anywhere`,
     ``docs/devices-anywhere.md``). Off by default; per device, never synced.
 
+    ``session_search``: "Search past sessions" — Settings → General.
+    On: :mod:`backend.web.core.session_search` keeps a full-text index of
+    the user and assistant turns of this device's Claude Code / Codex
+    conversations in ``<config dir>/session-search/index.sqlite3`` (a second
+    copy of that text). Off (the default): nothing is read, and turning it
+    off deletes the index. Set through ``PUT /api/session-search/settings``;
+    per device, never synced (each device indexes its own sessions).
+
+    ``phone_pairing``: "Each phone signs in on its own" — Settings → Your
+    phone. On (and the sign-in gate on): the phone link carries a one-time
+    ticket instead of the access token, each phone trades it for a sign-in
+    of its own, and the gate accepts those sign-ins
+    (:mod:`backend.web.core.mobile_access`, ``auth.phone_pairing_on``). Off
+    (the default): links carry the token as before and paired phones' own
+    sign-ins are not accepted (their list is kept). Set through
+    ``PUT /api/mobile/pairing``; per device, never synced (each device's gate
+    is its own).
+
     ``onboarded``: DERIVED — ``True`` exactly when ``setup.repo.done``. Kept as
     a field so settings sync and every existing reader keep working; a store
     that still carries the old standalone ``onboarded: true`` is migrated on
@@ -1480,6 +1498,8 @@ class GeneralSettings:
     serve_mode: str = ""  # "" / "local" | "tailscale"
     shared_link: str = ""  # "" = off | a Tailscale Service name, e.g. "mindflock"
     devices_anywhere: bool = False  # Reach my devices from anywhere (see docstring)
+    session_search: bool = False  # Search past sessions (see docstring)
+    phone_pairing: bool = False  # Each phone signs in on its own (see docstring)
     ingestion_autostart: Optional[bool] = None
     intake_paused: Optional[List[str]] = None  # LEGACY, unread (see docstring)
     setup_devices: str = ""  # "" (not asked) | "first" | "join"
@@ -1538,6 +1558,10 @@ class GeneralSettings:
             d["shared_link"] = self.shared_link
         if self.devices_anywhere:
             d["devices_anywhere"] = True
+        if self.session_search:
+            d["session_search"] = True
+        if self.phone_pairing:
+            d["phone_pairing"] = True
         if self.ingestion_autostart is not None:
             d["ingestion_autostart"] = self.ingestion_autostart
         if self.intake_paused is not None:
@@ -1614,6 +1638,8 @@ class GeneralSettings:
             serve_mode=str(d.get("serve_mode", "") or "").strip().lower(),
             shared_link=str(d.get("shared_link", "") or "").strip().lower(),
             devices_anywhere=d.get("devices_anywhere") is True,
+            session_search=d.get("session_search") is True,
+            phone_pairing=d.get("phone_pairing") is True,
             ingestion_autostart=_opt_bool(d.get("ingestion_autostart")),
             intake_paused=_intake_kinds(d.get("intake_paused")),
             setup_devices=_setup_devices(d.get("setup_devices")),

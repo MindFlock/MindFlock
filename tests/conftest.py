@@ -140,6 +140,22 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # reach the live server through it.
     monkeypatch.delenv("MINDFLOCK_AGENT_SERVER_PORT", raising=False)
     monkeypatch.setenv("MINDFLOCK_ASSISTANT_DIR", str(tmp_path / "assistant"))
+    # ...but the Assistant module reads that once, at import, and the To-do
+    # store resolves todos.json through its ASSIST_TODOS: without this, any
+    # test that raises a To-do (a setup approval, an add_todo) wrote it into
+    # the person's REAL ~/.mindflock-assistant/todos.json. Same folder.
+    try:
+        from backend.web.addons import assistant as _assistant
+
+        _adir = tmp_path / "assistant"
+        monkeypatch.setattr(_assistant, "ASSIST_DIR", _adir)
+        monkeypatch.setattr(_assistant, "ASSIST_TODOS", _adir / "todos.json")
+        monkeypatch.setattr(_assistant, "ASSIST_CLAUDE_MD", _adir / "CLAUDE.md")
+        monkeypatch.setattr(
+            _assistant, "ASSIST_USER_MD", _adir / "user_instructions.md"
+        )
+    except Exception:  # noqa: BLE001 — import is best-effort here
+        pass
     # Point Claude pre-trust seeding (providers.claude.pre_trust_workdir, F2)
     # at a per-test file so no test can ever read or write the user's real
     # ``~/.claude.json``.
@@ -216,6 +232,25 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # The held-offline records (``~/.mindflock/held.json``, core.held): every
     # row reads them and _ensure_agent_session REFUSES a session they name.
     monkeypatch.setenv("MINDFLOCK_HELD_FILE", str(tmp_path / "mindflock" / "held.json"))
+    # Paired phones (core.mobile_access): their hashed sign-ins and names —
+    # a pairing test must never add a phone to the owner's real list.
+    monkeypatch.setenv(
+        "MINDFLOCK_PHONES_FILE", str(tmp_path / "mindflock" / "phones.json")
+    )
+    # The Diff tab's review notes and the PR watch are per-session stores that
+    # a session delete / rename reaches: never the owner's real ones.
+    monkeypatch.setenv(
+        "MINDFLOCK_PHONES_FILE", str(tmp_path / "mindflock" / "phones.json")
+    )
+    monkeypatch.setenv(
+        "MINDFLOCK_SSH_DEVICES_FILE", str(tmp_path / "mindflock" / "ssh_devices.json")
+    )
+    monkeypatch.setenv(
+        "MINDFLOCK_REVIEW_NOTES_FILE", str(tmp_path / "mindflock" / "review_notes.json")
+    )
+    monkeypatch.setenv(
+        "MINDFLOCK_PR_WATCH_FILE", str(tmp_path / "mindflock" / "pr_watch.json")
+    )
     # The memory history (``~/.mindflock/logs/memory.jsonl``) and the
     # clean-stop marker: the boot pass (core.revive.stop_evidence) reads both
     # to tell a crash from a shutdown, and the owner's real history would
@@ -311,6 +346,17 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_FOLLOWUPS_FILE", str(tmp_path / "mindflock" / "followups.json")
     )
+    # Setup trust (core.setup_trust): approvals of the commands a repository
+    # asks MindFlock to run start empty in every test, never the real home.
+    monkeypatch.setenv(
+        "MINDFLOCK_SETUP_TRUST_FILE", str(tmp_path / "mindflock" / "setup_trust.json")
+    )
+    # ...and its upgrade step never scans the real provisioning dirs nor the
+    # live engine from inside a gate; its tests switch it back on.
+    monkeypatch.setenv("MINDFLOCK_SETUP_TRUST_AUTO_MIGRATE", "0")
+    monkeypatch.setenv(
+        "MINDFLOCK_PROVISIONING_ROOTS", str(tmp_path / "no-provisioning")
+    )
     monkeypatch.setenv("MINDFLOCK_TOOL_FEED_DIR", str(tmp_path / "tool-feed"))
     # User event hooks (``~/.mindflock/hooks/<event>/*`` + ``hooks/all/*``): the
     # events bus runs them on EVERY emit, so without this a developer's real
@@ -394,6 +440,15 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
         _settings.invalidate()  # drop any cached parse from a prior test
     except Exception:  # noqa: BLE001 — settings module import is best-effort here
         pass
+
+
+@pytest.fixture
+def trust_all(monkeypatch):
+    """Every repository command counts as approved — for tests about what
+    happens AFTER approval (the gate itself: tests/unit/test_setup_trust.py)."""
+    from backend.web.core import setup_trust
+
+    monkeypatch.setattr(setup_trust, "gate", lambda *a, **k: None)
 
 
 @pytest.fixture(autouse=True)

@@ -218,3 +218,21 @@ def test_routes(monkeypatch):
         c.post("/api/instances/zz/pr-watch", json={"mode": "once"}).status_code == 404
     )
     assert c.get("/api/instances/d::s1/pr-watch").status_code == 409
+
+
+def test_a_renamed_session_keeps_its_watch(tmp_path, monkeypatch):
+    """The store is keyed by session title: a rename moves the entry."""
+    from backend.fsutil import atomic_write_json, read_json
+    from backend.web.core import pr_watch, rename_stores
+
+    path = tmp_path / "pr_watch.json"
+    monkeypatch.setenv("MINDFLOCK_PR_WATCH_FILE", str(path))
+    atomic_write_json(
+        str(path), {"old-name": {"mode": "standing"}, "other": {"mode": "once"}}
+    )
+    rename_stores._pr_watch("old-name", "new-name")
+    assert read_json(str(path), {}, expect=dict) == {
+        "new-name": {"mode": "standing"},
+        "other": {"mode": "once"},
+    }
+    assert pr_watch.store_path() == str(path)

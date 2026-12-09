@@ -87,6 +87,49 @@ def test_off_by_default_and_off_deletes_the_index(tmp_path, monkeypatch):
     assert not os.path.exists(ss.db_path())
 
 
+def test_switch_is_a_device_local_setting(tmp_path, monkeypatch):
+    """The switch is ``general.session_search`` in settings.json: off by
+    default, written by set_enabled, round-trips, and never synced."""
+    import json as _json
+
+    from backend.config import settings as settings_store
+    from backend.web.core import settings_sync
+
+    monkeypatch.setenv("MINDFLOCK_SESSION_SEARCH_DIR", str(tmp_path / "idx"))
+    monkeypatch.setattr(ss, "kick", lambda: None)
+    assert settings_store.load_settings().general.session_search is False
+    assert "session_search" not in settings_store.GeneralSettings().to_dict()
+    ss.set_enabled(True)
+    doc = _json.loads(settings_store.settings_path().read_text())
+    assert doc["general"]["session_search"] is True
+    assert ss.enabled() is True
+    g = settings_store.GeneralSettings.from_dict({"session_search": "yes"})
+    assert g.session_search is False  # only a real true turns it on
+    assert "session_search" in settings_sync.LOCAL["general"]
+    assert not os.path.exists(tmp_path / "idx" / "prefs.json")
+
+
+def test_turned_off_by_a_plain_settings_save_still_deletes_the_index(
+    store, monkeypatch
+):
+    """Off through any route (a settings save, a hand edit): the next
+    background step deletes the copy, and a pass never rebuilds it."""
+    from backend.config import settings as settings_store
+
+    t = store / "c0.jsonl"
+    t.write_text(_user("keep this private"))
+    ss.refresh([_src(t)], sleep=lambda s: None)
+    assert os.path.exists(ss.db_path())
+    settings_store.update_settings(general={"session_search": False})
+    assert ss.refresh([_src(t)], sleep=lambda s: None)["files"] == 0
+    assert ss._step() == ss.INTERVAL_S
+    assert not os.path.exists(ss.db_path())
+    kicked = []
+    monkeypatch.setattr(ss, "kick", lambda: kicked.append(1))
+    ss.ensure_running()  # nothing left to delete: no thread wanted
+    assert kicked == []
+
+
 def test_indexes_user_and_assistant_only_and_finds_with_snippet(store):
     t = store / "c1.jsonl"
     t.write_text(
@@ -301,3 +344,25 @@ def test_routes(store, monkeypatch):
     off = c.put("/api/session-search/settings", json={"enabled": False}).json()
     assert off["enabled"] is False and not os.path.exists(ss.db_path())
     assert c.get("/api/session-search", params={"q": "octopus"}).json()["results"] == []
+
+
+def test_only_the_owner_can_flip_the_switch(monkeypatch):
+    """The switch is a setting: someone who may not configure gets 403 and
+    nothing changes."""
+    import asyncio
+
+    from backend.web import server
+    from backend.web.core import session_search as ss
+
+    async def no(_scope):
+        return False
+
+    monkeypatch.setattr(server._auth, "may_configure", no)
+    called = []
+    monkeypatch.setattr(ss, "set_enabled", lambda v: called.append(v))
+
+    class Req:
+        scope = {}
+
+    resp = asyncio.run(server.session_search_set({"enabled": True}, Req()))
+    assert resp.status_code == 403 and called == []

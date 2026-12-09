@@ -501,7 +501,7 @@ mindflock mcp --print-config --scope all     # an external client allowed to man
 
 ### `mindflock agent [--list | TOOL [--help] [--json JSON] [--ARG VALUE ...]]`
 
-Runs **one MindFlock MCP tool** from a shell: the same 51 tools the MCP
+Runs **one MindFlock MCP tool** from a shell: the same 52 tools the MCP
 server serves (`spawn_session`, `send_message`, `wait_for_session`,
 `report_result`, `add_todo`, …), as the session the shell runs in. It is how
 an agent on a CLI without MCP (aider, opencode, cline, …) coordinates, and it
@@ -892,8 +892,9 @@ it into `mindflock new … --prompt` or paste it into any agent. `--json` prints
 the server's reply as is.
 
 Search is **off by default**, because it keeps a copy of the conversations'
-text in `~/.mindflock/session-search/index.sqlite3`; the CLI can't turn it on.
-While it is off, `search` says how to turn it on in the app and exits 1. No
+text in `~/.mindflock/session-search/index.sqlite3`. Turn it on in the app
+(Settings → General → Search past sessions); the CLI can't. While it is off,
+`search` says so and exits 1. No
 query: exit 2. `--handoff` works only with search on (it names a search
 result); a live or closed session's hand-off is in the app.
 
@@ -1098,6 +1099,7 @@ MindFlock is refused.
 | `devices deny DEVICE\|ID` | refuses it |
 | `devices remove DEVICE [--yes] [--keep-tokens]` | takes a device out. The rest get a new key; any that were offline get it automatically when they're back (they are listed). By default every device's own access token is replaced too, so tokens the removed device collected stop working: phones signed in before scan the QR again, and other places that hold a token need the new one. A device whose token couldn't be replaced (an offline one included) is listed on stderr — replace it there in Settings → Security. `--keep-tokens` only re-keys the group. If DEVICE ran PR review and issue handling, they move to this computer. The question and the output also say: if the device was lost or stolen, remove it from your tailnet in the Tailscale admin console too — that cuts it off everywhere at once, even from devices that are offline now. Naming **this** computer is `devices leave` |
 | `devices update [--tag vX.Y.Z] [--yes]` | updates MindFlock on every one of your devices to the newest release (or `--tag`, a published release), **one at a time, this computer last** (`POST /api/fleet/update`). It prints each device's progress as it goes and moves to the next device only once that one's own server answers on the new version; it stops at the first device that fails, rolls back or doesn't come back (exit 1, with why). Devices that are offline, already current, a development checkout, not installed by install.sh, or too old to be updated remotely are skipped with the reason. A desktop app on a device updates itself on its next launch |
+| `devices add-ssh USER@HOST [--dry-run] [--ssh-port N] [--remote-port N] [--yes]` (also `device add-ssh`) | adds a computer you can `ssh` into (Settings → Your devices → Add over SSH; [devices.md](devices.md#add-a-device-over-ssh)). It checks it over ssh (read-only), then for each step that changes that computer — install MindFlock with the documented `install.sh`, start it bound to 127.0.0.1 there — prints the exact command and script and asks first (`--yes` skips the question); then it opens a supervised `ssh -N -L` forward and pairs through it with that computer's own access token, read over ssh (never in argv, never printed). `--dry-run` prints every step's command and runs nothing. Exit 1 with the reason and the command to run by hand (an unaccepted host key, a login that needs a prompt, unreachable, unsupported, install/start failed with the remote output, remote control off there); run it again to resume |
 | `devices leave [--yes]` | takes **this** computer out. If it ran PR review and issue handling for your devices, they move first to the remaining device with the lowest device key. Settings sync stops here, and on its own this computer runs PR review and issue handling itself again. Leaving changes neither your devices' shared key nor any access token — remove this computer from another of your devices for that. A computer that left can join again through any of your devices |
 
 `DEVICE` is the device name (its MagicDNS label) or the host name shown in the

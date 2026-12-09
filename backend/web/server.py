@@ -150,6 +150,7 @@ and re-imports its helpers, so tests that patch ``server._x`` still reach it.
     peer             peer links: /api/peer* (backend.peer.service does the work)
     team_runs        team runs /api/runs* and GET /api/outbox
     flights          Flights /api/flights* (plans, flights, describe, kinds)
+    review_notes     the Diff tab's review notes /api/instances/{t}/review-notes*
 
 Convention: extracted modules call back through the server namespace for
 anything monkeypatched in tests (``_server()._foo(...)``), and this module
@@ -181,7 +182,14 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
@@ -268,6 +276,8 @@ from backend.web.core import remote as _remote
 from backend.web.core import stage_reset as _stage_reset
 from backend.web.core import pending as _pending
 from backend.web.core import prompt_queue as _prompt_queue
+from backend.web.core import send_outcome as _send_outcome
+from backend.web.core import spawn_intent as _spawn_intent
 from backend.web.core import red_zone_monitor as _red_zone_monitor
 from backend.web.core import ntfy as _ntfy
 from backend.web.core import find_query as _find_query
@@ -465,6 +475,7 @@ from backend.web.core import draft as _draft
 from backend.web.core import update_watch as _update_watch
 from backend.web.core import voice as _voice
 from backend.web.core import flock_mode as _flock_mode
+from backend.web.core import mobile_access as _mobile_access
 from backend.web.core.mobile_access import (
     _local_only_mode,
     _mobile_banner,
@@ -750,6 +761,7 @@ from backend.web.routes import hub as _hub_routes
 from backend.web.routes import feedback as _feedback_routes
 from backend.web.routes import help as _help_routes
 from backend.web.routes import flock as _flock_routes
+from backend.web.routes import review_notes as _review_notes_routes
 from backend.web.routes.peer import (
     _peer_body,
     _peer_call,
@@ -1129,6 +1141,27 @@ async def lifespan(app: FastAPI):
 
     if _worktree_gc.enabled():
         _register_task(_worktree_gc.run_loop(sys.modules[__name__]))
+    # Setup trust (core.setup_trust): once per home, approve the repository
+    # commands sessions — and provisioned checkouts on disk — were already
+    # running before approvals existed, so nobody's fleet stops on the
+    # upgrade (the first gate also runs it, whichever process gets there
+    # first). Off under pytest (real ENGINE).
+    if not _restart._under_pytest():
+        from backend.web.core import setup_trust as _setup_trust
+
+        async def _setup_trust_migrate() -> None:
+            try:
+                await asyncio.to_thread(_setup_trust.migrate_workspaces)
+                await asyncio.to_thread(
+                    lambda: _setup_trust.migrate(
+                        _setup_trust.known_worktrees(sys.modules[__name__])
+                    )
+                )
+            except Exception as err:  # noqa: BLE001 — unmigrated = asks
+                if log.WarningLog is not None:
+                    log.WarningLog.Printf("setup trust migration: %s", err)
+
+        _register_task(_setup_trust_migrate())
     # Windows' own memory (backend.host_memory): inside WSL, one PowerShell
     # loop feeds memory_pressure so the gate and the shield see a short host,
     # not just the VM. A no-op elsewhere; off under pytest.
@@ -1300,7 +1333,8 @@ _LOG_QUIET = os.environ.get("MINDFLOCK_LOG_QUIET", "1").lower() not in (
 )
 _LOG_QUIET_PREFIXES = ("/vendor/", "/static/")
 _LOG_QUIET_PATHS = frozenset({"/api/instances", "/api/events", "/favicon.ico"})
-_LOG_TOKEN_RE = re.compile(r"(token=)[^&]*")  # keep access tokens out of the log
+# Keep access tokens (and phone links' one-time tickets) out of the log.
+_LOG_TOKEN_RE = re.compile(r"((?:token|ticket)=)[^&]*")
 _LOG_SLOW_MS = 1500.0
 
 
@@ -2124,6 +2158,8 @@ def _queue_summary(title: str, queues: dict) -> dict:
     waiting = _queue_gate_full_reason(title)
     if waiting:
         out["waiting"] = waiting
+    # The newest send MindFlock could not confirm (core.send_outcome).
+    out.update(_send_outcome.row_fields(title))
     return out
 
 
@@ -2185,6 +2221,15 @@ def _session_snapshot(i, queues: dict) -> dict:
     # feeds never rendered once; ``agent_state.state_since`` is the real thing,
     # and every layer now writes it (see agent_state._verdict).
     d["activity_since"] = _agent_state.state_since(i.Title)
+    # How the current idle ended, when "finished" would overclaim
+    # (core.agent_io "Honest end states"): ``stopped_by_you`` (epoch of the
+    # person's Escape / Ctrl+C) and ``end_unconfirmed`` ("probe" /
+    # "no_report"). Dict reads.
+    d.update(
+        _agent_io.end_state_fields(
+            i.Title, getattr(i, "Program", "") or "", d["activity"], d["activity_since"]
+        )
+    )
     # "It is asking you something" (core.asking): ``{kind: "dialog" |
     # "question", text, ts, dialog_id, parsed, source}`` or null — a dialog
     # while the activity reads clarify, a question the newest reply ended
@@ -2262,6 +2307,8 @@ _SNAPSHOT_PROBE_KEYS = (
     "budget",
     "activity",
     "activity_since",
+    "stopped_by_you",
+    "end_unconfirmed",
     "asking",
     "draft",
     "background",
@@ -2314,6 +2361,7 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["budget"] = _budget_status_for(i.Title, 0.0)
     d["activity"] = "idle"
     d["activity_since"] = _agent_state.state_since(i.Title)
+    d["stopped_by_you"] = d["end_unconfirmed"] = None
     d["asking"] = None
     d["draft"] = None
     d["background"] = None
@@ -3167,7 +3215,20 @@ def get_mobile(request: Request) -> JSONResponse:
     gets the bare URLs, ``token: null``."""
     try:
         mine = _auth.may_see_own_token(request.scope)
-        info = _mobile_info(include_tokens=mine)
+        # Paired phones (core.mobile_access): the QR's link carries a
+        # one-time ticket, minted only for the person at a browser.
+        ticket = (
+            _mobile_access.mint_ticket()
+            if mine
+            and _mobile_access.pairing_live()
+            and _phone_link_person(request.scope)
+            else None
+        )
+        info = (
+            _mobile_info(include_tokens=mine, ticket=ticket)
+            if ticket
+            else _mobile_info(include_tokens=mine)
+        )
         # The first-run checklist marks "Your phone" only when ITS "Show QR"
         # asked (?setup=1): Settings and the restart poll also read this route.
         if mine and info.get("qr_svg") and request.query_params.get("setup") == "1":
@@ -5373,6 +5434,95 @@ def _provider_plans(prov) -> bool:
         return False
 
 
+async def _once_per_request(scope: str, payload: Optional[dict], run) -> JSONResponse:
+    """Run ``run()`` (→ a JSONResponse) at most once per ``request_id``.
+
+    A body with ``request_id`` (any printable string ≤ 128 chars, chosen by
+    the caller) claims it in ``scope`` (core.spawn_intent receipts): the
+    first request runs and a success is kept for 24 h; a repeat gets the
+    same status and body back with ``"replayed": true`` and changes nothing;
+    a repeat while the first still runs is 409 ``{"in_progress": true}``. A
+    failure is not kept, so fixing and retrying runs again. Without
+    ``request_id``: exactly as before."""
+    rid = (payload or {}).pop("request_id", None) if isinstance(payload, dict) else None
+    if rid is None:
+        return await run()
+    if not _spawn_intent.valid_request_id(rid):
+        return JSONResponse(
+            {
+                "error": "request_id must be a printable string of at most 128 characters"
+            },
+            status_code=400,
+        )
+    got = _spawn_intent.receipt_begin(scope, rid)
+    if got is not None and got[0] == "done":
+        body = dict(got[2]) if isinstance(got[2], dict) else {"result": got[2]}
+        body["replayed"] = True
+        body["request_id"] = rid
+        return JSONResponse(body, status_code=got[1])
+    if got is not None:
+        return JSONResponse(
+            {
+                "error": "request %s is still being handled — ask again in a moment"
+                % rid,
+                "in_progress": True,
+                "request_id": rid,
+            },
+            status_code=409,
+        )
+    try:
+        resp = await run()
+    except BaseException:
+        _spawn_intent.receipt_drop(scope, rid)
+        raise
+    try:
+        body = json.loads(bytes(resp.body).decode("utf-8"))
+    except Exception:  # noqa: BLE001 — an answer we can't keep: don't
+        _spawn_intent.receipt_drop(scope, rid)
+        return resp
+    _spawn_intent.receipt_finish(scope, rid, resp.status_code, body)
+    return resp
+
+
+@app.post("/api/receipts/claim")
+async def claim_receipt(payload: dict) -> JSONResponse:
+    """A multi-step tool (the MCP's ``ship_session``) claims its
+    ``request_id`` before it starts: ``{"scope": "ship:<title>",
+    "request_id"}`` → ``{"state": "new"}`` (run it, then ``/finish``),
+    ``{"state": "done", "body"}`` (it already ran: that was the answer) or
+    ``{"state": "running"}``. Only ``ship:`` scopes: spawn and send keep
+    their own receipts on their routes."""
+    scope = str((payload or {}).get("scope") or "")
+    rid = (payload or {}).get("request_id")
+    if not scope.startswith("ship:") or not _spawn_intent.valid_request_id(rid):
+        return JSONResponse(
+            {"error": "scope ship:<title> and a request_id"}, status_code=400
+        )
+    got = _spawn_intent.receipt_begin(scope, rid)
+    if got is None:
+        return JSONResponse({"state": "new"})
+    if got[0] == "done":
+        return JSONResponse({"state": "done", "body": got[2]})
+    return JSONResponse({"state": "running"})
+
+
+@app.post("/api/receipts/finish")
+async def finish_receipt(payload: dict) -> JSONResponse:
+    """Keep (``{"scope", "request_id", "body"}``) or drop (``"failed":
+    true``) a claimed ``ship:`` request's answer."""
+    scope = str((payload or {}).get("scope") or "")
+    rid = (payload or {}).get("request_id")
+    if not scope.startswith("ship:") or not _spawn_intent.valid_request_id(rid):
+        return JSONResponse(
+            {"error": "scope ship:<title> and a request_id"}, status_code=400
+        )
+    if (payload or {}).get("failed"):
+        _spawn_intent.receipt_drop(scope, rid)
+    else:
+        _spawn_intent.receipt_finish(scope, rid, 200, (payload or {}).get("body"))
+    return JSONResponse({"ok": True})
+
+
 @app.post("/api/instances")
 async def create_instance(payload: dict, request: Request) -> JSONResponse:
     """Create a session and Start it in the background (returns 202 immediately).
@@ -5390,13 +5540,21 @@ async def create_instance(payload: dict, request: Request) -> JSONResponse:
     **409** ``{"memory_confirm": true, ...}`` until it is resent with
     ``start_anyway: true``. A team run's members (``run_member``) are paced by
     the run's own planner.
+
+    ``request_id`` (optional): a retried create with the same id answers the
+    first create's response (``replayed: true``) instead of making a second
+    session (:func:`_once_per_request`).
     """
-    return await _session_create.create_requested(
+    return await _once_per_request(
+        "spawn",
         payload,
-        person=_auth.request_person(request),
-        # Over the device link: who asked (core.remote_origin) — None for
-        # this device's own browser/CLI/agents.
-        link=_remote_origin.link_of(request),
+        lambda: _session_create.create_requested(
+            payload,
+            person=_auth.request_person(request),
+            # Over the device link: who asked (core.remote_origin) — None for
+            # this device's own browser/CLI/agents.
+            link=_remote_origin.link_of(request),
+        ),
     )
 
 
@@ -6958,6 +7116,91 @@ async def instance_check_run(title: str) -> JSONResponse:
 
 
 # --------------------------------------------------------------------------- #
+# Setup trust (core.setup_trust): the repository commands waiting for a
+# person's approval, and the person's answer. Approve/decline/forget are the
+# device owner's only (auth.may_configure; no MCP tool reaches them).
+@app.get("/api/setup-trust")
+async def setup_trust_list() -> JSONResponse:
+    """``{pending: [request], approvals: {repo: {kind: [approval]}}}``."""
+    from backend.web.core import setup_trust as _st
+
+    pend, appr = await asyncio.to_thread(lambda: (_st.pending_list(), _st.approvals()))
+    return JSONResponse({"pending": [_st.public(p) for p in pend], "approvals": appr})
+
+
+@app.post("/api/setup-trust/approve")
+async def setup_trust_approve(request: Request, payload: dict = None) -> JSONResponse:
+    """Approve one waiting request: ``{id, hash}`` (the hash the person was
+    shown). Runs what waited on it. 403 unless the person at this device;
+    404 unknown (or the text changed: ``hash`` no longer matches)."""
+    from backend.web.core import setup_trust as _st
+
+    if not await _auth.may_configure(request.scope):
+        return JSONResponse(
+            {"error": "only you can approve commands a repository asks to run"},
+            status_code=403,
+        )
+    body = payload if isinstance(payload, dict) else {}
+    pid, digest = str(body.get("id") or ""), str(body.get("hash") or "")
+    if not pid or not digest:
+        return JSONResponse({"error": "id and hash are required"}, status_code=400)
+    req = await asyncio.to_thread(_st.approve, pid, by="person", digest=digest)
+    if req is None:
+        return JSONResponse(
+            {
+                "error": "no such request waiting (approved already, or its text changed)"
+            },
+            status_code=404,
+        )
+    resumed = await asyncio.to_thread(_st.resume, sys.modules[__name__], req)
+    for who in resumed:
+        if who in ENGINE.instances:
+            await asyncio.to_thread(_republish_session, who)
+    return JSONResponse({"ok": True, "request": _st.public(req), "resumed": resumed})
+
+
+@app.post("/api/setup-trust/decline")
+async def setup_trust_decline(request: Request, payload: dict = None) -> JSONResponse:
+    """Decline one waiting request (``{id}``): nothing of it runs; the
+    sessions that waited stop waiting (setup ``declined``; a check reads as
+    failed). The same text asks again next time. 403 unless the person."""
+    from backend.web.core import setup_trust as _st
+
+    if not await _auth.may_configure(request.scope):
+        return JSONResponse(
+            {"error": "only you can decline commands a repository asks to run"},
+            status_code=403,
+        )
+    pid = str((payload or {}).get("id") or "") if isinstance(payload, dict) else ""
+    req = await asyncio.to_thread(_st.decline, pid) if pid else None
+    if req is None:
+        return JSONResponse({"error": "no such request waiting"}, status_code=404)
+    stopped = await asyncio.to_thread(_st.decline_waiting, req)
+    for who in stopped:
+        if who in ENGINE.instances:
+            await asyncio.to_thread(_republish_session, who)
+    return JSONResponse({"ok": True, "declined": stopped})
+
+
+@app.post("/api/setup-trust/forget")
+async def setup_trust_forget(request: Request, payload: dict = None) -> JSONResponse:
+    """Withdraw approvals: ``{repo, kind?, hash?}`` (``repo`` = the key in
+    ``approvals``). 403 unless the person."""
+    from backend.web.core import setup_trust as _st
+
+    if not await _auth.may_configure(request.scope):
+        return JSONResponse({"error": "only you can change approvals"}, status_code=403)
+    body = payload if isinstance(payload, dict) else {}
+    key = str(body.get("repo") or "")
+    if not key:
+        return JSONResponse({"error": "repo is required"}, status_code=400)
+    n = await asyncio.to_thread(
+        _st.forget, key, str(body.get("kind") or ""), str(body.get("hash") or "")
+    )
+    return JSONResponse({"ok": True, "forgotten": n})
+
+
+# --------------------------------------------------------------------------- #
 # Code Map + red zones. The analysis lives in core.code_map, the store and the
 # guard file in config.red_zones, the reconcile loop + events in
 # core.red_zone_monitor; these routes are the thin HTTP skin over them. Every
@@ -8329,6 +8572,12 @@ def _deliver_to_agent(
         if say:
             _voice_say_cancel(title)
         return False, _SEND_FAILED
+    # Sent, or UNCONFIRMED (never seen in the input box before the Enter —
+    # core.send_outcome): recorded for the Queue tab, and left in this
+    # thread's slot for /send, which says so; ``told`` stays "sent".
+    _outcome = _send_outcome.take()
+    _send_outcome.record(title, _outcome, "you", text)
+    _send_outcome.note(_outcome)
     return "sent", None
 
 
@@ -8762,6 +9011,7 @@ async def instance_send(
             text = guard.prompt or ""
     asleep = _sleep.is_sleeping(title)
     held = await asyncio.to_thread(_held_down, title)
+    sent_how = _send_outcome.SENT
     if enter:
         told, reason = await asyncio.to_thread(
             lambda: _enter_on_agent(inst, title, say=say, extra=extra)
@@ -8771,15 +9021,33 @@ async def instance_send(
             lambda: _dictate_on_agent(inst, title, text, erase)
         )
     else:
-        told, reason = await asyncio.to_thread(
-            lambda: _deliver_to_agent(
-                inst,
-                title,
-                text,
-                boot=True,
-                submit=submit,
-                dialog_safe=dialog_safe,
-                say=say,
+        told, reason, sent_how = await asyncio.to_thread(
+            lambda: (
+                *_deliver_to_agent(
+                    inst,
+                    title,
+                    text,
+                    boot=True,
+                    submit=submit,
+                    dialog_safe=dialog_safe,
+                    say=say,
+                ),
+                _send_outcome.take(),
+            )
+        )
+    if (
+        not enter
+        and not dictating
+        and told == "sent"
+        and sent_how == _send_outcome.UNCONFIRMED
+    ):
+        # Typed and Enter pressed, but the text never showed in the agent's
+        # input box: say so — never resend it (core.send_outcome).
+        return JSONResponse(
+            _hub_flag(
+                {"sent": True, "submitted": submit, "unconfirmed": True},
+                hub_unknown,
+                hub_why,
             )
         )
     if told is False:
@@ -8912,6 +9180,9 @@ def _queue_state_json(title: str) -> dict:
         # Why the queue can't relaunch its agent ("" = nothing holds it): the
         # launch gate's own queue is full (core.queue_driver).
         "waiting": _queue_gate_full_reason(title),
+        # {"via", "at", "text"} of the newest send that was never seen in the
+        # input box (core.send_outcome), or null.
+        "unconfirmed": _send_outcome.row_fields(title).get("unconfirmed"),
     }
 
 
@@ -9136,13 +9407,16 @@ async def post_queue_send_now(
     typed = guard.prompt if guard.rewritten else typed
     if say:
         typed = await asyncio.to_thread(_voice_say, inst, title, typed)
-    ok = await asyncio.to_thread(_send_to_agent, name, typed, True)
+    ok, sent_how = await asyncio.to_thread(
+        lambda: (_send_to_agent(name, typed, True), _send_outcome.take())
+    )
     if not ok:
         if say:
             _voice_say_cancel(title)
         return JSONResponse(
             {"error": "failed to send to agent session"}, status_code=502
         )
+    _send_outcome.record(title, sent_how, "you", it["text"])
     entry = _prompt_queue.record_sent(title, item_id)
     # Sync the drain's in-memory pacing so the next pass doesn't double-send
     # on top of this one (armed flips back once the agent is seen working).
@@ -9346,10 +9620,27 @@ def _query_bool(raw, default: bool) -> bool:
 async def post_message(
     title: str, payload: dict, request: Request = None  # type: ignore[assignment]
 ) -> JSONResponse:
+    """Leave a message for ``title``'s agent (:func:`_post_message`), at most
+    once per ``request_id`` (:func:`_once_per_request`)."""
+    payload = dict(payload or {})
+    return await _once_per_request(
+        "send:%s" % title,
+        payload,
+        lambda: _post_message(title, payload, request),
+    )
+
+
+async def _post_message(
+    title: str, payload: dict, request: Request = None  # type: ignore[assignment]
+) -> JSONResponse:
     """Leave a message for ``title``'s agent.
 
     Body ``{"text", "from"?, "reply_to"?, "delivery"?: auto|inbox|now,
-    "kind"?: message|result, "data"?: object}``. ``from`` is a live session's
+    "kind"?: message|result, "data"?: object, "type"?: status|question|handoff,
+    "request_id"?}``. ``type`` is typed mail (core.mailbox): a status is
+    stored, never typed; a question stays open until answered; a bare status
+    to a session waiting on the sender's answer is 409 ``{"answer_owed":
+    "<question id>"}``. ``from`` is a live session's
     title, or "" (default) for the CLI / an external client. ``auto`` types it
     in when the recipient is next stably idle; ``inbox`` only stores it;
     ``now`` (only into your own descendants, or from "") types it immediately
@@ -9401,6 +9692,11 @@ async def post_message(
     kind = payload.get("kind") or "message"
     if kind not in _mailbox.KINDS:
         return bad("bad kind: %r (message or result)" % (kind,))
+    mail_type = payload.get("type") or ""
+    if mail_type and mail_type not in _mailbox.MAIL_TYPES:
+        return bad("bad type: %r (status, question or handoff)" % (mail_type,))
+    if mail_type and kind == "result":
+        return bad("a result has no type")
     data = payload.get("data")
     if data is not None:
         if not isinstance(data, dict):
@@ -9446,7 +9742,12 @@ async def post_message(
                 reply_to=reply_to,
                 delivery=delivery,
                 detail=detail,
+                mail_type=mail_type,
             )
+        )
+    except _mailbox.AnswerOwed as owed:
+        return JSONResponse(
+            {"error": str(owed), "answer_owed": owed.question_id}, status_code=409
         )
     except ValueError as err:
         return bad(str(err))
@@ -9472,6 +9773,8 @@ async def post_message(
         "text": _mailbox.sanitize(text)[:200],
         "delivery": result,
     }
+    if mail_type:
+        event_data["type"] = mail_type
     if kind == "result":
         # A worker's report: the UI says done / blocked / failed without
         # fetching the message.
@@ -12009,6 +12312,9 @@ app.include_router(_feedback_routes.router)
 # --- Ask how something works (questions about MindFlock): routes/help.py -----
 app.include_router(_help_routes.router)
 
+# --- Review notes on the Diff tab (sent to the agent as one batch):
+# routes/review_notes.py ---------------------------------------------------
+app.include_router(_review_notes_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---
 from backend.web.core import user_guards as _user_guards  # noqa: E402
 from backend.web.routes import user_guards as _user_guards_routes  # noqa: E402
@@ -12019,6 +12325,12 @@ app.include_router(_user_guards_routes.router)
 from backend.web.routes import session_ports as _session_ports_routes  # noqa: E402
 
 app.include_router(_session_ports_routes.router)
+
+# --- Add a device over SSH (owner-only; its router's lifespan adopts/stops the
+# supervised ssh forwards): routes/ssh_device.py, core/ssh_device.py ----------
+from backend.web.routes import ssh_device as _ssh_device_routes  # noqa: E402
+
+app.include_router(_ssh_device_routes.router)
 
 # --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
 # core/pr_watch.py (each module carries its own router) -----------------------
@@ -15776,16 +16088,22 @@ async def session_search_settings() -> JSONResponse:
 
 
 @app.put("/api/session-search/settings")
-async def session_search_set(payload: dict) -> JSONResponse:
+async def session_search_set(payload: dict, request: Request) -> JSONResponse:
     """``{"enabled": true}`` starts indexing; ``false`` stops it and DELETES
-    the index file."""
+    the index file. A settings change: owner only (``auth.may_configure``)."""
+    from backend.config.settings import UNREADABLE_HINT, SettingsUnreadable
     from backend.web.core import session_search as _ss
 
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
     if not isinstance((payload or {}).get("enabled"), bool):
         return JSONResponse({"error": "enabled must be true or false"}, status_code=400)
     if payload["enabled"] and not _ss.fts5_available():
         return JSONResponse({"error": _ss.UNAVAILABLE}, status_code=409)
-    await asyncio.to_thread(_ss.set_enabled, payload["enabled"])
+    try:
+        await asyncio.to_thread(_ss.set_enabled, payload["enabled"])
+    except SettingsUnreadable:
+        return JSONResponse({"error": UNREADABLE_HINT}, status_code=409)
     return JSONResponse(await asyncio.to_thread(_ss.status))
 
 
@@ -16112,6 +16430,10 @@ def _note_pane_input(inst, title: str, data) -> None:
     try:
         if is_terminal_reply(data) or not _agent_io.settling_input(data):
             return
+        if _agent_io.is_stop_input(data):
+            # Escape / Ctrl+C on a working agent: its turn, if it ends now,
+            # was stopped by the person (core.agent_io "Honest end states").
+            _agent_io.note_stop_key(title, data, _agent_activity_cached(inst, title))
         if _pane_input_answers(inst, title):
             _voice_actions.note_answered(title)
     except Exception:  # noqa: BLE001 — a stamp must never cost a keystroke
@@ -17005,6 +17327,268 @@ async def events_ws(ws: WebSocket) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Phone: smart keys and paired phones (core.mobile_keys, core.mobile_access)
+# --------------------------------------------------------------------------- #
+_PHONE_LINK_REFUSED = (
+    "only you can do this, from MindFlock in your browser or on your phone; "
+    "agents and the command line can't"
+)
+
+
+def _phone_link_person(scope) -> bool:
+    """Whether a request is a person's browser: not relayed by another
+    MindFlock, no bearer token (what the MCP tools, the CLI and anything an
+    agent runs authenticate with — a browser signs in with a cookie), and a
+    browser's own same-origin fetch. What minting a phone ticket and
+    managing paired phones require, so an agent cannot pair a phone for
+    itself through the API. (An agent with a shell on this machine can read
+    the access token from disk; the gate cannot tell it from you.)"""
+    headers = {k.lower(): v for k, v in (scope.get("headers") or [])}
+    if b"authorization" in headers or b"x-mindflock-remote" in headers:
+        return False
+    site = headers.get(b"sec-fetch-site", b"").decode("latin-1").lower()
+    return site in ("same-origin", "none")
+
+
+@app.get("/api/instances/{title}/keys")
+async def instance_keys(title: str, dialog: str = "1") -> JSONResponse:
+    """The phone's smart keys for this session (core.mobile_keys): Stop and
+    the key the session's CLI is interrupted with, or — while it shows a
+    parsed dialog — that dialog's options with the keys that answer them.
+    ``?dialog=0`` skips reading the screen (the row says nothing asks).
+    → ``{provider, stop, dialog, keys}``; 404 unknown."""
+    inst, err = _inst_or_404(title)
+    if err is not None:
+        return err
+    from backend.web.core import mobile_keys as _mobile_keys
+
+    shown = None
+    if dialog not in ("0", "false"):
+        try:
+            got = await instance_dialog(title, quiet="1")
+            if getattr(got, "status_code", 0) == 200:
+                shown = json.loads(bytes(got.body).decode("utf-8"))
+        except Exception:  # noqa: BLE001 — no dialog read: Stop alone
+            shown = None
+    return JSONResponse(_mobile_keys.key_map(getattr(inst, "Program", "") or "", shown))
+
+
+def _phone_pairing_state() -> dict:
+    """Settings → Your phone's "Each phone signs in on its own": the switch
+    (``enabled``), whether it is in force (``live``: the switch AND the
+    sign-in gate are on) and how many phones are paired."""
+    return {
+        "enabled": _auth.phone_pairing_on(),
+        "live": _mobile_access.pairing_live(),
+        "auth_enabled": _auth.auth_enabled(),
+        "phones": len(_mobile_access.list_phones()),
+        "ttl_s": _mobile_access.TICKET_TTL_S,
+    }
+
+
+@app.get("/api/mobile/pairing")
+def mobile_pairing() -> JSONResponse:
+    """``{enabled, live, auth_enabled, phones, ttl_s}`` (see
+    :func:`_phone_pairing_state`)."""
+    return JSONResponse(_phone_pairing_state())
+
+
+@app.put("/api/mobile/pairing")
+async def mobile_pairing_set(request: Request, payload: dict = None) -> JSONResponse:
+    """``{"enabled": true|false}`` turns phone pairing on or off for THIS
+    device (``general.phone_pairing``; never synced). The person at a
+    browser who may change settings only: a bearer call (an agent, the
+    CLI) or a relayed one is 403. Off, paired phones' sign-ins stop working
+    at once; their list is kept, and turning it on again signs them back
+    in. → the state as GET; 400 a non-boolean, 409 settings.json unreadable."""
+    from backend.config import settings as _settings_store
+    from backend.config.settings import UNREADABLE_HINT, SettingsUnreadable
+
+    if not _phone_link_person(request.scope):
+        return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
+    on = (payload or {}).get("enabled")
+    if not isinstance(on, bool):
+        return JSONResponse({"error": "enabled must be true or false"}, status_code=400)
+    try:
+        await asyncio.to_thread(
+            _settings_store.update_settings, general={"phone_pairing": on}
+        )
+    except SettingsUnreadable:
+        return JSONResponse({"error": UNREADABLE_HINT}, status_code=409)
+    return JSONResponse(_phone_pairing_state())
+
+
+@app.post("/api/mobile/ticket")
+def mobile_ticket(request: Request) -> JSONResponse:
+    """A phone link that signs in ONE phone, once, within 10 minutes:
+    ``{url, qr_svg, expires_at, ttl_s}``. The person's only (a browser on
+    this machine or signed in with this device's token); 409 while the gate
+    doesn't take phone sign-ins (``pairing: false``) or no phone can reach
+    this server."""
+    if not (
+        _phone_link_person(request.scope)
+        and _auth.may_see_own_token(request.scope, open_gate=True)
+    ):
+        return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
+    if not _mobile_access.pairing_live():
+        return JSONResponse(
+            {
+                "error": "phone links carry the access token on this server "
+                "(its sign-in gate is off, or doesn't take phone sign-ins yet)",
+                "pairing": False,
+            },
+            status_code=409,
+        )
+    link = _mobile_access.phone_link(_mobile_access.mint_ticket())
+    if link is None:
+        return JSONResponse(
+            {
+                "error": "no phone can reach this server yet (local mode, or no Tailscale)"
+            },
+            status_code=409,
+        )
+    return JSONResponse(dict(link, ttl_s=_mobile_access.TICKET_TTL_S))
+
+
+def _phone_old_link(request: Request) -> bool:
+    """Whether this browser is signed in with the shared access token from
+    off this machine: a phone that came in on an old ``?token=`` link."""
+    try:
+        cookies = _auth._cookies_from(request.scope.get("headers") or [])
+        return any(_auth.own_token_valid(c) for c in cookies) and not (
+            _auth._from_this_machine(request.scope)
+        )
+    except Exception:  # noqa: BLE001
+        return False
+
+
+@app.get("/api/mobile/phones")
+def mobile_phones(request: Request) -> JSONResponse:
+    """The paired phones: ``{pairing, phones: [{id, name, created,
+    last_seen, via, this}], this, old_link}`` — ``this`` the id of the
+    phone asking (None for a computer), ``old_link`` whether this browser
+    still signs in with the shared token."""
+    mine = _mobile_access.phones_from_cookies(request.scope.get("headers") or [])
+    rows = _mobile_access.list_phones()
+    for r in rows:
+        r["this"] = r["id"] in mine
+    return JSONResponse(
+        {
+            "pairing": _mobile_access.pairing_live(),
+            "phones": rows,
+            "this": mine[0] if mine else None,
+            "old_link": _phone_old_link(request),
+        }
+    )
+
+
+def _phone_manager(request: Request) -> bool:
+    """Who may rename or revoke a phone: a person's browser (never a bearer
+    call or a relay) that is the owner's or a paired phone's."""
+    if not _phone_link_person(request.scope):
+        return False
+    return _auth.may_see_own_token(request.scope, open_gate=True) or bool(
+        _mobile_access.phones_from_cookies(request.scope.get("headers") or [])
+    )
+
+
+@app.post("/api/mobile/phones/{pid}/rename")
+def mobile_phone_rename(
+    pid: str, request: Request, payload: dict = None
+) -> JSONResponse:
+    """``{name}`` → ``{ok, phone}``; 403 not the person, 404 unknown."""
+    if not _phone_manager(request):
+        return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
+    name = str((payload or {}).get("name") or "")
+    if not name.strip():
+        return JSONResponse({"error": "a name is required"}, status_code=400)
+    got = _mobile_access.rename_phone(pid, name)
+    if got is None:
+        return JSONResponse({"error": "no such phone"}, status_code=404)
+    return JSONResponse({"ok": True, "phone": got})
+
+
+@app.post("/api/mobile/phones/{pid}/revoke")
+def mobile_phone_revoke(pid: str, request: Request) -> JSONResponse:
+    """Sign one phone out: its credential stops working on its next request;
+    every other phone and browser stays signed in. 403 not the person, 404
+    unknown."""
+    if not _phone_manager(request):
+        return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
+    if not _mobile_access.revoke_phone(pid):
+        return JSONResponse({"error": "no such phone"}, status_code=404)
+    return JSONResponse({"ok": True})
+
+
+@app.post("/api/mobile/phones/adopt")
+def mobile_phone_adopt(request: Request) -> JSONResponse:
+    """Move a phone that signs in with the shared access token (an old
+    ``/m?token=`` link) onto a sign-in of its own: records it as a paired
+    phone, sets its own cookie and clears this device's token cookies from
+    it. Only while the gate takes phone sign-ins, and never on the shared
+    link (another device may answer it). → ``{ok, phone}``; 409 when there
+    is nothing to move."""
+    if not _phone_link_person(request.scope):
+        return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
+    if not _mobile_access.pairing_live() or not _phone_old_link(request):
+        return JSONResponse(
+            {"error": "nothing to move", "moved": False}, status_code=409
+        )
+    from urllib.parse import urlparse
+
+    shared = _shared_link.advertised_url() or ""
+    if shared and urlparse(shared).hostname == (request.url.hostname or ""):
+        return JSONResponse(
+            {"error": "not on the shared link", "moved": False}, status_code=409
+        )
+    got = _mobile_access.adopt_old_link(request.headers.get("user-agent", ""))
+    if got is None:
+        return JSONResponse({"error": "couldn't save the phone"}, status_code=500)
+    cred, phone = got
+    resp = JSONResponse({"ok": True, "phone": phone})
+    secure = request.url.scheme == "https"
+    _auth.set_guest_cookie(resp, cred, secure=secure)
+    own = _auth.get_token()
+    gone = dict(path="/", secure=secure, httponly=True, samesite="lax")
+    if own and _auth.own_token_valid(request.cookies.get(_auth.COOKIE_NAME)):
+        resp.delete_cookie(_auth.COOKIE_NAME, **gone)
+    if own:
+        resp.delete_cookie(_auth.cookie_name_for(own), **gone)
+    return resp
+
+
+def _mobile_ticket_answer(request: Request, ticket: str):
+    """``/m?ticket=…``: trade the ticket for this phone's own sign-in and go
+    on to ``/m`` (the other query parameters kept). A spent or expired one
+    goes on too when the browser is signed in already, else it gets a page
+    that says how to get a new link (410)."""
+    from urllib.parse import urlencode
+
+    rest = [
+        (k, v)
+        for k, v in request.query_params.multi_items()
+        if k != _mobile_access.TICKET_PARAM
+    ]
+    target = "/m" + ("?" + urlencode(rest) if rest else "")
+    got = _mobile_access.redeem_ticket(ticket, request.headers.get("user-agent", ""))
+    if got is not None:
+        resp = RedirectResponse(url=target, status_code=302)
+        _auth.set_guest_cookie(resp, got[0], secure=request.url.scheme == "https")
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+    headers = request.scope.get("headers") or []
+    if (
+        not _auth.auth_enabled()
+        or _auth.presented_token(request.scope)
+        or _mobile_access.phones_from_cookies(headers)
+    ):
+        return RedirectResponse(url=target, status_code=302)
+    return HTMLResponse(_mobile_access.TICKET_SPENT_HTML, status_code=410)
+
+
+# --------------------------------------------------------------------------- #
 # Mobile single-terminal view
 #
 # A stripped-down page (one full-screen xterm.js + a session picker + a
@@ -17015,11 +17599,16 @@ async def events_ws(ws: WebSocket) -> None:
 # below would otherwise only expose it as ``/mobile.html``).
 # --------------------------------------------------------------------------- #
 @app.get("/m")
-def mobile_view(request: Request) -> FileResponse:
+def mobile_view(request: Request):
     """Serve the mobile (``/m``) single-page shell for phone access.
 
     A load from off this machine is a phone (or another device) that made it
-    here, which is what the first-run checklist's "Your phone" step means."""
+    here, which is what the first-run checklist's "Your phone" step means.
+    A phone link's ``?ticket=`` is traded for the phone's own sign-in
+    first (:func:`_mobile_ticket_answer`)."""
+    ticket = request.query_params.get(_mobile_access.TICKET_PARAM)
+    if ticket is not None:
+        return _mobile_ticket_answer(request, ticket)
     try:
         host = (request.client.host if request.client else "") or ""
         if host and host not in ("127.0.0.1", "::1", "localhost", "testclient"):

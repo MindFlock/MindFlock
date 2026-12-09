@@ -1,7 +1,8 @@
 /** Settings → General (partial 101 + the scroll-speed wiring from
- * section 20): the terminal scroll speed; in the Advanced fold, the cost budget, what happens when usage
- * runs out or MindFlock restarts, idle sleep, the plan estimate and terminal
- * scroll speed; then, last, Help — the tours (replay any of them) and the
+ * section 20): the terminal scroll speed and the "Search past sessions"
+ * switch (sessionSearch/SessionSearchSetting.tsx); in the Advanced fold, the
+ * cost budget, what happens when usage runs out or MindFlock restarts, idle
+ * sleep, the plan estimate and terminal scroll speed; then, last, Help — the tours (replay any of them) and the
  * hints switch. One plain line per control; the long why sits in a "Learn
  * more" fold. The comfort switches (Reduce motion, Take a break, Idle flock)
  * live on Appearance — they are about how the app looks and feels. The
@@ -24,6 +25,7 @@ import { replayTour } from "../../onboarding/replayTour";
 import { replayPeopleTour } from "./peer/replayPeopleTour";
 import { openWhatsNew } from "../../whatsNew/WhatsNew";
 import { HOW_IT_WORKS_TITLE, HowItWorks, openHowItWorks } from "../../onboarding/HowItWorks";
+import { SessionSearchSetting } from "../../sessionSearch/SessionSearchSetting";
 import "./General.css";
 
 export function General(_: ScreenProps) {
@@ -37,6 +39,8 @@ export function General(_: ScreenProps) {
       {/* The one everyday knob leads: the terminal's wheel speed (basic mode
           shows it too). */}
       <ScrollSpeedRow />
+      {/* Opt-in, and a privacy choice: shown in basic mode too. */}
+      <SessionSearchSetting />
       <AdvancedFold id="general-advanced" summary="Budgets, resume and sleep" defaultOpen={false}>
         <label className="set-row">
           <span className="set-label">Per-session budget (USD, 0 = off)</span>
@@ -272,6 +276,8 @@ function KeepAwakeRow() {
 function Tours() {
   const enabled = useUi((s) => s.hintsEnabled);
   const setHintsEnabled = useUi((s) => s.setHintsEnabled);
+  const tipsOn = useUi((s) => s.tipsEnabled);
+  const setTipsEnabled = useUi((s) => s.setTipsEnabled);
   return (
     <div className="onboarding-block general-help" id="general-tours" data-tour="settings-tours">
       <h3 className="set-section-title">Help</h3>
@@ -323,6 +329,28 @@ function Tours() {
             onChange={(e) => {
               setHintsEnabled(e.target.checked);
               if (!flashSaved(e.currentTarget)) toast(e.target.checked ? "Hints re-enabled" : "Hints turned off");
+            }}
+          />
+          <span className="ca-slider" />
+        </label>
+      </div>
+      {/* Feature tips (lib/featureTips): their own switch, per browser. */}
+      <div
+        className="set-row set-switch-row"
+        id="general-feature-tips"
+        title="One short tip at a time beside a control you haven't used yet. A tip goes for good once you use its feature or dismiss it. Kept in this browser only."
+      >
+        <span className="notif-rule-text">
+          <span className="set-label">Show feature tips</span>
+          <span className="set-hint notif-rule-desc">Now and then, one line about something you haven't tried yet.</span>
+        </span>
+        <label className="ca-switch">
+          <input
+            type="checkbox"
+            checked={tipsOn}
+            onChange={(e) => {
+              setTipsEnabled(e.target.checked);
+              if (!flashSaved(e.currentTarget)) toast(e.target.checked ? "Feature tips on" : "Feature tips off");
             }}
           />
           <span className="ca-slider" />

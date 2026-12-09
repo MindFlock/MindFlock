@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as _dt
+import hashlib
 import json
 import os
 import threading
@@ -434,6 +435,122 @@ def _save_state(d: dict) -> None:
         pass
 
 
+# ------------------------------------------------------------- dismissals
+#
+# "Ignore this one" in the cleanup list: the person has seen an item and
+# doesn't want it offered (or collected) again. The dismissal is keyed by a
+# FINGERPRINT of what the item holds — HEAD, branch, uncommitted and
+# unpushed counts, stash, merged-ness, its at-risk gitignored files, and
+# why it is kept — so it lasts exactly until the item changes, then the item
+# comes back on its own. Age and size are left out: the item getting older
+# is not the item changing. Kept in the driver's state file.
+
+#: Kept-reasons that don't change what an item IS (left out of the print).
+_FP_SKIP = {gc.B_RECENT, gc.B_DISMISSED}
+#: Dismissals remembered at most (the oldest drop off).
+MAX_DISMISSED = 500
+
+
+def fingerprint(item: dict) -> str:
+    """What must change for a dismissed item to come back (see above)."""
+    risk = item.get("at_risk") or {}
+    facts = {
+        "path": gc.norm(item.get("path") or ""),
+        "kind": item.get("kind") or "",
+        "head": item.get("head") or "",
+        "branch": item.get("branch") or "",
+        "tracked": item.get("tracked_changes") or 0,
+        "untracked": item.get("untracked_files") or 0,
+        "unsaved": item.get("unsaved_commits") or 0,
+        "stashes": item.get("stashes") or 0,
+        "merged": item.get("merged") or "",
+        "locked": bool(item.get("locked")),
+        "at_risk": [risk.get("count") or 0, list(risk.get("files") or [])],
+        "blockers": sorted(
+            b for b in (item.get("blockers") or []) if b not in _FP_SKIP
+        ),
+    }
+    raw = json.dumps(facts, sort_keys=True).encode("utf-8", "replace")
+    return hashlib.sha256(raw).hexdigest()[:24]
+
+
+def dismissals() -> Dict[str, dict]:
+    d = _state().get("dismissed")
+    return d if isinstance(d, dict) else {}
+
+
+def apply_dismissals(items: List[dict]) -> None:
+    """Mark the items the person said to ignore and that haven't changed
+    since: ``dismissed: true``, never safe (so never collected), kept with
+    :data:`worktree_gc.B_DISMISSED`. A changed one loses its mark (and
+    its stored dismissal on the next :func:`dismiss` write)."""
+    marks = dismissals()
+    if not marks:
+        return
+    for it in items:
+        mark = marks.get(it.get("id") or "")
+        if not isinstance(mark, dict):
+            continue
+        if mark.get("fp") != fingerprint(it):
+            it["dismissed"] = False
+            continue
+        it["dismissed"] = True
+        it["dismissed_at"] = mark.get("at")
+        if gc.B_DISMISSED not in (it.get("blockers") or []):
+            it.setdefault("kept", []).append("you said to ignore it until it changes")
+            it.setdefault("blockers", []).append(gc.B_DISMISSED)
+        it["safe"] = False
+        it["safe_reason"] = ""
+
+
+def dismiss(item_id: str, *, undo: bool = False) -> dict:
+    """The person's "ignore this one" (``undo``: show it again) for the item
+    ``item_id`` of the last report. ``{"ok", "item"?}``; ``missing`` when
+    the id isn't in it."""
+    item = _find_item(item_id)
+    if item is None:
+        return {
+            "ok": False,
+            "missing": True,
+            "error": "Not in the current list; refresh it.",
+        }
+    st = _state()
+    marks = st.get("dismissed") if isinstance(st.get("dismissed"), dict) else {}
+    # Forget marks whose item is gone from the report or changed since.
+    with _lock:
+        current = {i.get("id"): i for i in (_report.get("items") or [])}
+    marks = {
+        k: v
+        for k, v in marks.items()
+        if k in current
+        and isinstance(v, dict)
+        and v.get("fp") == fingerprint(current[k])
+    }
+    if undo:
+        marks.pop(item_id, None)
+    else:
+        marks[item_id] = {
+            "fp": fingerprint(item),
+            "at": time.time(),
+            "path": item.get("path"),
+        }
+        while len(marks) > MAX_DISMISSED:
+            marks.pop(min(marks, key=lambda k: float(marks[k].get("at") or 0)))
+    st["dismissed"] = marks
+    _save_state(st)
+    with _lock:
+        for it in _report.get("items") or []:
+            if it.get("id") == item_id:
+                if undo:
+                    it["dismissed"] = False
+                else:
+                    apply_dismissals([it])
+                break
+        if isinstance(_report.get("items"), list):
+            _report["summary"] = gc.summarize(_report["items"])
+    return {"ok": True, "dismissed": not undo}
+
+
 def _make_report(items, bases, now, cfg, *, sizing: bool) -> dict:
     return {
         "items": items,
@@ -494,6 +611,7 @@ def scan(
         items, bases = gc.classify_all(
             usage, after_days=cfg["after_days"], now=now, fetch=fetch, progress=tell
         )
+        apply_dismissals(items)
         left = gc.measure_sizes(items, now=now, walk=False, keep_only_these=True)
         sizing = bool(measure and left)
         rep = _make_report(list(items), bases, now, cfg, sizing=sizing)
@@ -660,11 +778,17 @@ def collect_now(srv=None, *, limit: Optional[int] = None, log=None) -> dict:
         cfg = settings()
         rep = scan(srv)
         usage = build_usage(srv, after_days=cfg["after_days"])
+
+        def _recheck(it: dict) -> dict:
+            fresh = _refresh_one(
+                it, build_usage(srv, after_days=cfg["after_days"]), cfg["after_days"]
+            )
+            apply_dismissals([fresh])  # an ignored item is never collected
+            return fresh
+
         res = gc.collect(
             rep["items"],
-            lambda it: _refresh_one(
-                it, build_usage(srv, after_days=cfg["after_days"]), cfg["after_days"]
-            ),
+            _recheck,
             usage=usage,
             limit=limit if limit is not None else 10**6,
             after_remove=_after_remove(srv),

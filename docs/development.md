@@ -351,7 +351,7 @@ backend/
 ├── cmd/                  # Go-style command executor (mockable)
 ├── config/               # ~/.mindflock config.json + state.json (Go byte-compatible) + settings.py (the web settings store)
 ├── log/                  # Go-style file logger ({tempdir}/mindflock.log)
-├── mcp/                  # the MindFlock MCP stdio server (27 tools + 7 peer-only tools; stdlib only)
+├── mcp/                  # the MindFlock MCP stdio server (52 tools + 10 peer-only tools; stdlib only)
 ├── peer/                 # peer links: invites, pinned-key TLS, relay/tunnel, sandboxed shared folder
 ├── providers/            # coding-agent CLI abstraction + pricing + usage history (+ mcp_attach.py)
 ├── session/              # Instance lifecycle

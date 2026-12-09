@@ -195,7 +195,12 @@ export function stateChip(ss: SessionState): ChipState {
   // A flight's chip carries the step's title, which can be long: it gets a
   // width cap and an ellipsis (SidebarRow.css), the full words in its title.
   if (ss.reason === "flight_you" || ss.reason === "flight_paused" || isPausedRouteChip(ss)) cls += " chip-flight";
-  return { label: ss.label, cls: cls + " tone-" + ss.tone, title: ss.hint || ss.label };
+  // An end state's own shape leads its words (■ Stopped by you, ◌ Can't
+  // confirm it finished): it reads without colour, on the rail and the
+  // grid header alike. `ss.label` stays the plain word for the bell/voice.
+  if (ss.end) cls += " chip-end-" + ss.end;
+  const label = ss.glyph ? ss.glyph + " " + ss.label : ss.label;
+  return { label, cls: cls + " tone-" + ss.tone, title: ss.hint || ss.label };
 }
 
 /** The pill for a live agent state, on its own — no session, no stage.
@@ -229,6 +234,18 @@ export function checkChip(
   const cmd = String((c as { command?: string }).command || "");
   if (c.state === "running")
     return { label: "Checks…", cls: "s-provisioning", title: "Checks running: " + cmd };
+  if (c.state === "approval")
+    return {
+      label: "Checks: approve?",
+      cls: "s-idle",
+      title: "Not run yet: approve the repository's check command first (" + cmd + ")",
+    };
+  if (c.state === "failed" && c.declined)
+    return {
+      label: "Checks declined",
+      cls: "s-idle",
+      title: "You declined the repository's check command (" + cmd + ") — push is gated (or push anyway)",
+    };
   if (c.state === "failed") {
     const rc = (c as { rc?: number | null }).rc;
     return {
@@ -349,6 +366,24 @@ export function liveStep(inst: Partial<Instance>): LiveStep | null {
   // Worktree setup outranks everything: queued prompts are HELD while it runs,
   // and the autopilot refuses to act at all, so it must be visible.
   const setup = inst.setup;
+  // The repository's own setup commands are new or changed: nothing of them
+  // ran, and queued prompts wait for a person (core/setup_trust.py). The
+  // card on the pane holds the text and the buttons.
+  if (setup?.state === "approval")
+    return {
+      label: "needs your approval",
+      tone: "blocked",
+      title:
+        (setup.approval?.repo || "This repository") +
+        " asks MindFlock to run new or changed setup commands. Nothing of them has run; " +
+        "queued prompts wait until you approve or decline them on the session.",
+    };
+  if (setup?.state === "declined")
+    return {
+      label: "setup not run",
+      tone: "quiet",
+      title: "You declined the repository's setup commands, so they didn't run. Prompts are not held.",
+    };
   // The automatic preparation (deps, pin files) holds nothing: the agent works
   // beside it, so it is said, not escalated.
   if (setup && setup.hold === false) {
@@ -408,6 +443,20 @@ export function liveStep(inst: Partial<Instance>): LiveStep | null {
   const check = inst.check;
   if (check?.state === "running")
     return { label: "checks", tone: "work", title: "Running the verification check." };
+  if (check?.state === "approval")
+    return {
+      label: "checks need approval",
+      tone: "blocked",
+      title:
+        "The repository's check command is new or changed and hasn't run: approve or decline it on the " +
+        "session. Push stays gated until it passes.",
+    };
+  if (check?.state === "failed" && check.declined)
+    return {
+      label: "checks declined",
+      tone: "quiet",
+      title: "You declined the repository's check command, so it didn't run. Push stays gated (or push anyway).",
+    };
   if (check?.state === "failed")
     return {
       label: "checks ✗",

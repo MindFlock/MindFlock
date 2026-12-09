@@ -31,8 +31,9 @@ def test_the_route_is_a_thin_wrapper():
     src = inspect.getsource(server.create_instance)
     body = src.split('"""')[-1]  # past the docstring: the code itself
     # One call into core.session_create (the launch gate's asking lives there
-    # too, in create_requested)…
-    assert "return await _session_create.create_requested(" in body
+    # too, in create_requested), at most once per request_id…
+    assert "return await _once_per_request(" in body
+    assert "lambda: _session_create.create_requested(" in body
     assert body.count("await ") == 1
     # …stamping the person the request is for, never one named in the payload.
     assert "person=_auth.request_person(request)" in body

@@ -1061,6 +1061,18 @@ session's name highlights **Focus: <name>**. **Join with code …** is offered
 only for a real code shape (a dashed `XXXX-XXXX` device code or an
 `mfp1:`/`mfp2:` invite) — an eight-letter word like *worktree* is not a code.
 
+**New session: <text>** — any typed query except a code also gets this row
+(`newSessionRow` in `palette/paletteRank.ts`; the label is cut at 60
+characters with …, the full text is kept). It does not start anything by
+itself: it opens the [New dialog](#new-session-dialog-describe-it-in-a-sentence)
+with the text in its describe box, one task (never split into a batch), the
+same create path as **New**. **Start** there begins at once when the sentence
+names one known project; otherwise the agent picks the folder and you check it
+first. The row is the `Enter` default when no command matched and no Settings
+entry matched better than by just containing one of its words
+(`settingsMatchStrong`); otherwise it comes after the matches, before the
+past-session search rows.
+
 **Shortcut sheet** (`?`, or **? Help → Keyboard shortcuts**) — in a browser tab, each row
 leads with the combo that works there (Alt+N before Ctrl+N, Delete before
 Ctrl+W), keys the browser keeps for itself (Ctrl+N/W/T, Ctrl+Tab, Ctrl+PgUp/Dn,
@@ -1528,6 +1540,22 @@ card — *Checks haven't passed for this commit* — and a **Push anyway** butto
 and **Delete** on a session whose folder is gone asks the same way. These used
 to be browser `confirm()`s, which the desktop app does not implement, so the
 buttons did nothing there.
+
+### Honest end states
+
+Two idle readings no longer say plain *Idle*, because "done" would overclaim:
+
+| State | Glyph | Tone | Means |
+|---|---|---|---|
+| **Stopped by you** | ■ (square dot) | neutral | You pressed Esc / Ctrl+C in its terminal while it worked, and the turn ended within 30 s. Not an error, not done. |
+| **Can't confirm it finished** | ◌ (dashed ring) | muted | It worked and now reads idle, but not from the CLI's own turn-end report (`end_unconfirmed: "no_report"`), or the session couldn't be read and the reading is carried over (`"probe"`). |
+
+The shape leads the chip's words in the rail and the grid header
+(`chipState` in `lib/stage.ts`) and the rail dot takes the same shape, so it
+reads without colour. Neither is in the bell (bell rules unchanged); a
+question, failed pre-commit or failing checks still outrank both. The fields
+come from the instance row (`stopped_by_you`, `end_unconfirmed`); an older
+server sends neither and the row reads *Idle* as before.
 
 ### The pane header
 
@@ -2088,6 +2116,21 @@ session. Message… opens the session's Thread tab with its composer
 addressed to that session (`Ctrl+K S` does the same). Queue prompt… opens the
 Queue tab with the caret in its box. Neither asks through a browser prompt:
 the desktop app has none, so those entries used to do nothing there.
+
+### Sends MindFlock can't confirm
+
+Before pressing Enter, MindFlock checks that the text it typed shows in the
+agent's input box (polling every 100 ms for up to 5 s; the provider's own
+input-box reader, a fresh piece of the text, or a new collapsed-paste
+placeholder counts). When it never shows, Enter is pressed anyway and the
+send is **unconfirmed** — never retried by itself, since a second copy could
+run twice. The Queue tab then shows *"Sent by …, but MindFlock couldn't see it
+arrive — it won't be resent"* with one button, **Check the session** (opens
+its Agent tab), and Send now / Send toasts say the same. The line goes away
+once the agent is seen working after the send, after a later confirmed send,
+or after 6 hours. For a provider with a `ready_pattern` (aider, …), the queue
+also waits until that pattern shows before it sends (at most 60 s, then it
+sends anyway).
 
 ## Agent teams (MindFlock MCP)
 
@@ -2868,7 +2911,9 @@ checks, behaviors and *ready for PR* stay on the sessions (their chips, the
 Sky's Needs you strip). Its panel (*Notifications — what happened while you
 were away*, about 400px wide) starts with one line while that group isn't
 empty — **N waiting on you → To-do** (`#notif-waiting`, its tooltip naming
-the first few) — then the history feed. Opening it puts focus on its first
+the first few) — then the history feed. While nothing waits there, that line
+is replaced by **Needs you moved to To-do. Open To-do** until 2027-03-08 or
+until you click it (a [moved hint](#moved-hints)). Opening it puts focus on its first
 row; `Esc` closes only the panel (select mode, if on, stays on) and gives
 focus back to the bell.
 
@@ -3151,6 +3196,32 @@ session it was reporting on.** The event that triggered it has already been
 emitted, the websocket clients and shell hooks have already seen it, and the
 browser channel fires independently. A wrong token or an unreachable ntfy server
 costs you the phone alert and nothing else.
+
+### Quiet while you're looking (phone pushes)
+
+Every app window reports, every 20 s and a moment after each change, whether
+it is visible and focused, which session it is on and how long since your
+last input (`frontend/src/lib/lookingPresence.ts` → `POST
+/api/notify/presence`). The phone push (ntfy) reads it at the emitter:
+
+- **Quiet while you're looking** — no push about a session someone has open,
+  focused and in use (input in the last 3 minutes) on any device.
+- **Phone only when you're away from the desktop** — while a desktop window is
+  in use, the desktop tells you itself. A question is held, not dropped: it
+  reaches the phone once the desktop goes idle (or the window loses focus),
+  unless it was answered meanwhile.
+- **One slot per session per burst** — pushes about one session within 10
+  minutes share one ntfy `sequence_id`, so the newest replaces the older one
+  in the phone's drawer.
+- **Retracted when answered** — a question's push is cleared from the phone
+  (ntfy `PUT /<topic>/<id>/clear`) once the session leaves `clarify` or works
+  again, wherever it was answered.
+
+The first two are switches under Settings → Notifications → Phone alerts →
+*When the phone stays quiet*, both on by default. A report older than 45 s
+counts for nothing, and a restart forgets them all: when MindFlock can't
+tell, it notifies. The desktop app's own OS notifications and the browser
+addon already stayed quiet while their window had focus; that is unchanged.
 
 ### When a session asks you something
 
@@ -3598,12 +3669,52 @@ folder a copy lands in keep that name, so nothing stored or scripted breaks.)
   when the message is expanded. A device that can't be asked is one line
   saying why.
 
-## Diff → instruction
+## Review notes on the diff
 
-Select any text in a pane's **Diff** tab and a floating **✦ Ask agent** button
-appears. It sends a one-line message (the file + a short excerpt + your note)
-into that session's agent and flips the pane to the Agent tab — acting on a
-review finding without leaving the diff.
+Read a session's diff in its **Diff** tab and leave notes as you go, then
+hand them to its agent in one go — a ten-comment review is one message, not
+ten interruptions of the agent's turn.
+
+* **A line:** hover a line (or focus it) and press the **+** beside its
+  number. In Split view the right side notes the file as the session has it;
+  a removed line has its own + on the left. **A range:** with a note open,
+  Shift-click the + of another line of the same file (or focus it and press
+  Shift+Enter) and the note stretches to cover both; the covered lines are
+  tinted. A range stays inside one hunk. **A whole file:** **✎ Note** on the
+  file's header.
+* **Keyboard:** each file's first line is a Tab stop; ↑/↓ walk the lines of
+  that side, ←/→ cross a Split row, Enter opens a note. In the note,
+  Ctrl+Enter (⌘+Enter) saves and Esc cancels, back to the line you came from.
+  Pasting an image into a note attaches it (saved in the session's folder the
+  way a pasted screenshot is; its path goes with the note — the folder keeps
+  only the newest few pastes, so send soon).
+* **Notes N** in the tab's toolbar lists every note on the session, unsent
+  first: the file and line (click it to jump there — a collapsed file opens,
+  a one-file view goes back to all files), the note, **Edit**, **Delete**
+  (with Undo on the toast) and, on a sent one, **Send again**.
+* **Send N notes** gives every unsent note to the agent as ONE message in a
+  fixed format (the file, the line or lines, the code those lines held, your
+  comment — [mcp.md](mcp.md#list_review_notes)). It goes through the agent's
+  prompt queue: typed now when the agent is idle, else queued until its turn
+  ends. Sent notes stay, dimmed, with when they went. A stopped agent is not
+  started for it: the toast says so and the notes stay unsent.
+* **Or let the agent fetch them:** tell it "I left notes on the diff". Its
+  MindFlock tool `list_review_notes` reads the unsent notes in the same
+  format and marks them "taken by the agent".
+* **The badge** on a pane's Diff tab counts its unsent notes.
+* **When the code moves:** a note remembers the code it was left on. When
+  that line changes or goes (the agent edited it, or a commit moved it), the
+  note is **outdated**: it leaves the diff — it is never drawn at a line that
+  now holds something else — and stays in the list with the code it was left
+  on, and the agent is told to find the spot by that code. Notes on removed
+  lines show only on the diff they were left on (All changes or
+  Uncommitted), since the two number removed lines differently.
+
+Notes live on this computer per session (`~/.mindflock/review_notes.json`),
+follow a rename, and go when the session is deleted. The phone page has no
+note tools. (This replaces the older one-shot "✦ Ask agent" on a text
+selection, which the current Diff tab no longer had: one note and Send does
+the same.)
 
 ## Bulk session actions
 
@@ -5029,6 +5140,56 @@ dialog, and never lists an entry above the running version. Reopen it from the
 palette (**What's new**), the sidebar's **? Help → What's new**, **Settings →
 General → Help**, or a click on the version beside the wordmark. Details: `docs/vision/whats-new.md`.
 
+### Feature tips
+
+Now and then a small card beside a control names one feature you haven't used
+yet, in one sentence (`lib/featureTips.ts` holds the list and every rule;
+`components/tips/FeatureTips.tsx` draws it). The card has a button that does
+the thing (**Open To-do**, **Show the Sky**, **Open it** …), **Got it**, and **No more
+tips**, plus the feature's shortcut where it has one. `Esc` dismisses it; hover
+or focus keeps it up. It is a note (`role="note"`), not a dialog, and it never
+takes focus.
+
+The tips: the command palette, To-do, the rail's Needs-you sort, the pane's
+Queue tab, the Sky, Intake, Schedule, the phone page (Settings → Phone) and the
+shortcut sheet. Each one retires for good once you use its feature (opening
+the dialog, switching the view, picking the tab), whether tips are on or not.
+
+The rules:
+
+- At most one tip on screen, and at most one appearance every 4 hours.
+- Nothing in the first minute after the page loads, and nothing before you
+  have a session (the first run belongs to the welcome tour and Get set up).
+- Never over a dialog, a popover or a tour, never while a terminal or a text
+  box had keys in the last 8 seconds, and never in a hidden tab, a pop-out
+  window, a guest view or a narrow window. A tip whose control isn't on screen
+  waits.
+- Got it, No more tips, `Esc` or the button retire it. One left alone fades
+  after 40 seconds and is retired after its third appearance.
+- **Settings → General → Help → Show feature tips** turns them all off.
+  Turning it back on shows the tips you dismissed again; ones you used stay
+  retired.
+
+Everything stays in this browser's localStorage and nothing is sent to the
+server: `mf_feature_tips` (`{used, dismissed, shown, last}`) and
+`mf_feature_tips_on` (the switch; while unset it follows **Show hints**, so
+turning hints off before this release also means no tips).
+
+### Moved hints
+
+When a release moves something, its old place can carry one quiet line that
+says where it went, with a link there (`lib/movedHints.ts`,
+`components/tips/MovedHint.tsx`). Clicking the link hides the line in this
+browser (`mf_moved_seen`). Every hint has a `removeAfter` date at most 120 days
+after its release, and a test fails CI once that date has passed, so a stale
+hint gets deleted, not forgotten. Each hint names the release whose CHANGELOG
+records the move, and the test checks that release exists.
+
+Today there is one: the bell's empty Needs-you place says **Needs you moved to
+To-do.** (0.15.4, until 2027-03-08). Moves that already have a lasting pointer
+keep it instead: the **Set in Intake ›** rows in Settings and the phone page's
+*Voice settings moved to Settings → Voice*.
+
 ### Connect GitHub
 
 `dialogs/ConnectGitHub.tsx`, `/api/github/*`. One sign-in for opening and
@@ -5139,8 +5300,19 @@ Turn on to index the conversations of your sessions on this device (it keeps a
 copy of their text in a local file)*. Choosing it turns search on (the palette
 stays open) and says *Session search is on. The first index takes a few
 minutes.*; results appear as the index fills. Without SQLite FTS5 no row is
-shown. Turning it off (`PUT /api/session-search/settings {enabled: false}`)
-deletes the file; there is no Settings switch for it yet.
+shown.
+
+The same switch is **Settings → General → Search past sessions** (basic mode
+too; the palette finds it as *search past sessions*, *history* or *session
+search*; `components/sessionSearch/SessionSearchSetting.tsx`). Under its
+explanation a status line reads *Off. Nothing is copied.*, *Indexing your
+sessions…*, or *N conversations indexed (5.4 MB)*, plus *indexing…*, *the
+index is full, so newer conversations aren't added* or the last pass's error
+when they apply; it refreshes every 10 s while on. The switch is disabled
+(with the reason as its status) when this computer's SQLite has no FTS5.
+Turning it off deletes the file at once and says *Session search is off. Its
+copy was deleted.* The setting is `general.session_search` in this device's
+`settings.json`; each device has its own and settings sync never copies it.
 
 Choosing a result opens the **Past session** dialog
 (`components/sessionSearch/PastSessionDialog.tsx`): the title, repo · branch ·
@@ -7759,6 +7931,56 @@ A few screens got quieter:
   **Off**; **Unused for *N* days** is `cleanup.after_days` (14). The palette
   finds it under "disk space", "cleanup", "old worktrees", "reclaim". The
   older **Recently closed → Remove unused worktrees** sweep is unchanged.
+  **Explains itself** (`worktree_gc.py`): each row carries its reasons as
+  closed codes too — `blockers` (index for index with the plain `kept`:
+  `in_use`, `uncommitted`, `untracked`, `unpushed_commits`, `stash`,
+  `recent`, `not_ours`, `locked`, `nested`, `missing`, `unchecked`,
+  `status_unreadable`, `unknown`, `ignored_files`, `dismissed`) and
+  `reasons` for what speaks for removing it (`merged`, `squash_merged`,
+  `rebase_merged`, `content_in_base`, `pr_merged`, `pushed`, `clean`,
+  `idle`), on the `<li>` as `data-blockers` / `data-reasons`. A row whose
+  worktree holds **gitignored files that exist nowhere else** (a hand-written
+  `.env`, local config — not dependencies, caches, build output, code
+  indexes, MindFlock's own `.mindflock_*` files, nor a file the main
+  checkout has byte for byte) says so under its reason, `.env*` first:
+  "2 gitignored files exist only here: .env, local/config.json. Removing it
+  copies them to the kept-work folder first." Every removal — automatic,
+  **Remove *M* safe**, a row's **Remove**, and the ticket re-run reclaim —
+  copies them to `~/.mindflock/kept-work/<stamp>_<name>/ignored/` (with
+  `ignored-files.txt`) before the folder goes; when they can't be saved
+  (over 50 MB, or the check didn't finish) the row is kept
+  (`ignored_files`) and says why. Merged-ness and the mode are unchanged.
+  **Ignore** on a row (`POST /api/cleanup/dismiss {id}`, owner only) stops offering and
+  collecting it until it **changes**: the dismissal is keyed by a
+  fingerprint of its HEAD, branch, uncommitted/unpushed/stash counts,
+  merged-ness, at-risk files and kept reasons (not its age or size), so it
+  comes back by itself when one of those moves. Ignored rows sit in their
+  own fold, **Ignored by you (until they change)**, with **Show again**
+  (`{id, undo: true}`).
+- **Waiting for your approval** (`components/setup/SetupApproval.tsx`, on
+  every session pane above its body): the commands a repository's
+  `.mindflock.toml` asks MindFlock to run (`setup_commands`,
+  `check_command`) and a provisioned workspace's
+  `auto_fix_precommit_hook.py` run only once you approved their exact text
+  (`core/setup_trust.py`, [configuration.md](configuration.md)). Until then
+  the card says what waits ("acme/app asks MindFlock to run new or changed
+  setup commands. Nothing of it has run; this session's queued prompts wait
+  for your answer."), shows the exact text and the start of its SHA-256,
+  with **Approve and run** and **Don't run** (`POST
+  /api/setup-trust/approve` / `decline`, person-only). One shared query
+  (`GET /api/setup-trust`, every 30 s and on `session.setup_approval`), so
+  ten panes make one request; a toast names the repository when something
+  new waits, and a To-do item does the same for whoever isn't looking. The
+  same card lists `[workspace] secrets` names that aren't set anywhere the
+  session sees them.
+  The session's step chip (`lib/stage.ts`) says it too: **needs your
+  approval** (setup waits; blocked tone) and **setup not run** after **Don't
+  run**; **checks need approval** / **checks declined**, with the smaller
+  check chip reading **Checks: approve?** / **Checks declined** (an ordinary
+  failure still reads **Checks ✗**). An armed autopilot chain notes "waiting
+  for your approval of the repository's setup commands" (or "…check
+  command") instead of looking stuck, and a declined check stops the chain
+  with that reason rather than sending the agent to "fix" it.
 - **Site traffic** (key `traffic`, `--mindflock-dev` shell only;
   `screens/Traffic.tsx`, pure rules in `lib/traffic.ts`; reads
   `GET /api/traffic`, see [web-api.md](web-api.md)). The maintainer's reach
@@ -8053,7 +8275,8 @@ labels above the inputs.
   still `#general-tours`) — under *Tours*, one **Replay** per tour
   (Welcome · New · Intake · Verify · Schedule · Settings) and the master
   **Show hints** switch, which also stops tours opening by themselves (see
-  [Tours](#tours)). The per-session budget, **Resume sessions when usage comes
+  [Tours](#tours)), and **Show feature tips** (`#general-feature-tips`, see
+  [Feature tips](#feature-tips)). The per-session budget, **Resume sessions when usage comes
   back**, **Revive sessions after a restart** and **Put idle agents to sleep
   after** sit in General's Advanced fold (advanced mode) with the plan window
   budget and scroll speed; their keys are unchanged.
@@ -8403,7 +8626,22 @@ labels above the inputs.
   lands on the login prompt, which is the intended trade: one extra tap on a new
   device instead of this machine's token sitting on a third party's server.
 
-  Below the four rows one line, `#mobile-voice`, says *Voice settings moved
+  Under the four rows, **Each phone signs in on its own**
+  (`screens/PhonePairing.tsx`, `#mobile-pairing`; off by default, this
+  computer only, never synced): on, and with sign-in on (Settings →
+  Security), the QR in row 4 carries a one-time ticket instead of the access
+  token. It signs in one phone, once, within 10 minutes, and row 4 says so;
+  the screen fetches a fresh QR a minute before the ticket expires and
+  whenever a phone pairs. The line under the switch says what is in force
+  (*Off…*, *On, but sign-in is off on this computer…*, *On. 2 phones
+  paired.*). The paired phones are listed with their name, when each was
+  last seen (*moved from an old link* for one that came in on a `?token=`
+  link) and **Rename** / **Sign out…** (asks once inline: *Sign out
+  iPhone · Safari? Sign out / Keep*). Turning it off stops every paired
+  phone's sign-in at once and keeps the list; turning it back on signs them
+  in again. How it works: [web-api.md, "Paired phones"](web-api.md#paired-phones).
+
+  Below that one line, `#mobile-voice`, says *Voice settings moved
   to Settings → Voice* and links there (the old anchor still lands on it).
 
 - **Voice** (screen key `voice`; also `mobile-voice`, `speech`,
@@ -9760,6 +9998,75 @@ row of `/api/repos/suggest`, or **New folder…**'s picked parent plus a
 validated one-segment name, and Start refuses anything that isn't absolute
 anyway. The create answers **202**, so the new session is selected from the next
 poll tick, when its row actually appears in the list.
+
+### Keys, the agent's keys, the reader's rows and paired phones
+
+**The key bar is yours to arrange** (⋯ → *Keys*, `mobile-keys.js`). The
+editor lists every key with ↑ / ↓ to move it, *Hide* / *Show*, and *Remove*
+on keys you added. Built-in keys that start hidden: Alt, Shift+Tab, Home, End,
+PgUp, PgDn, Ctrl+C, Ctrl+D, Ctrl+R, Ctrl+L, Ctrl+Z. *Add a key* takes a
+**key combo** (`ctrl+c`, `alt+b`, `shift+tab`, `ctrl+up`, `f5`, `esc`;
+`+` or `-` between the parts) or a **text snippet** (sent as typed; tick
+*Press Enter after* to submit it), with an optional label. The layout is
+stored in this browser only (`localStorage` `mf_m_keys`), and nothing is
+stored while it equals the default, which is exactly the old bar: esc, ctrl,
+tab, ↑ ↓ ← →, ⏎. *Reset* goes back to it.
+
+**Ctrl and Alt lock.** Tap once and the next key (a soft key or a letter on
+the phone keyboard) gets the modifier, then it lets go, as before. Tap twice
+quickly (within 0.45 s) and it stays down, underlined, until you tap it again.
+
+**The agent's keys** (the row above the key bar, on the Agent tab while you
+watch the terminal). While the agent works it shows **Stop**, with the key it
+sends underneath ("Esc", or "Ctrl+C" for goose). While a dialog the server
+can parse is up, the row is that dialog's own answers instead (**Yes**,
+**Always**, **No**, or a question's choices), each with its key, sent
+through `/answer` pinned to that dialog. The keys come from the server
+(`GET /api/instances/<t>/keys`, `core/mobile_keys.py`), which reads them from
+the session's provider: Stop from the interrupt hint the CLI prints while it
+works, the answers from the provider's dialog parser. Nothing about a
+particular CLI is written in the page. A CLI that declares no interrupt hint
+(aider, gemini) still gets Stop as Esc. Unticking *Agent keys above the bar* in
+the Keys editor turns the row off for this browser.
+
+**The reader's rows** (*Aa*, `mobile-reader.js`). Where the server serves the
+structured transcript (`GET /api/instances/<t>/conversation`), the reader
+shows the agent's conversation as rows instead of flattened text:
+
+- *You*: what you sent (a queued message says so, and so does a picture you
+  pasted with it).
+- A **work row**: every tool call, edit and note between your message and the
+  answer, as one collapsed row ("6 steps · 2 files edited · 1 failed", and the
+  tools it used). Tap to open the steps. An edit opens to a compact diff (40
+  lines at most; the rest is counted, "in the Diff tab").
+- A **checklist**: the agent's to-do list as it ended, with ticks.
+- The **answer**: a finished turn ends on what the agent said last.
+
+While the agent is still on the newest turn, each run of work and each thing
+it says shows as it comes. Refreshes ask only for what is past the last
+offset read. **Fallback:** on a server without that endpoint (it answers a
+plain 404), for a CLI the server has no transcript decoder for, before the
+CLI has written a transcript (no conversation id yet), on another
+device's session, or when the fetch fails before anything was shown, the
+reader shows the flattened text exactly as before. The compose box under the
+reader is unchanged.
+
+**A repository's commands waiting for your approval.** When the row's
+`setup` (or `check`) reads state `approval`, a card under the route card
+says so, shows the exact text that would run and its hash prefix, and answers
+it (*Approve and run* / *Don't run*: `POST /api/setup-trust/approve` |
+`/decline`). A server without setup approvals never sends that state and the
+card never shows.
+
+**Paired phones** (⋯ → *Paired phones*). Every phone signed in with a link of
+its own is listed with its name (from its browser, e.g. "iPhone · Safari";
+tap *Rename* to change it), when it was last seen, and *Sign out* (asks once
+inline) which signs out that phone alone. This phone is marked *(this
+phone)*. A phone that loads `/m` signed in with the old shared access token
+is moved onto a sign-in of its own on that visit, and the page says so.
+How the links work is in [docs/web-api.md, "Paired phones"](web-api.md#paired-phones).
+While *Each phone signs in on its own* is off on the computer (the default),
+the sheet says so and links work as before.
 
 ### A session is asking you something
 

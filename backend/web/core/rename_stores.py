@@ -142,6 +142,33 @@ def _prompt_queue(old: str, new: str) -> None:
             m._save(data)
 
 
+def _setup_trust(old: str, new: str) -> None:
+    """A pending approval remembers the sessions waiting on it by title."""
+    from backend.web.core import setup_trust as m
+
+    if not any(old in (p.get("sessions") or {}) for p in m.pending_list()):
+        return
+    with m._edit() as d:
+        for req in d["pending"].values():
+            if isinstance(req, dict) and isinstance(req.get("sessions"), dict):
+                move_key(req["sessions"], old, new)
+
+
+def _review_notes(old: str, new: str) -> None:
+    from backend.web.core import review_notes as m
+
+    m.rename(old, new)
+
+
+def _pr_watch(old: str, new: str) -> None:
+    from backend.web.core import pr_watch as m
+
+    with m._LOCK:
+        data = m._load()
+        if move_key(data, old, new):
+            m._save(data)
+
+
 def _autopilot(old: str, new: str) -> None:
     from backend.web.core import autopilot as m
 
@@ -573,6 +600,9 @@ def install() -> None:
     )
     register("ownership", _ownership, files=("session_owner.json",))
     register("sleep", _sleep, files=("sleeping.json",))
+    register("pr_watch", _pr_watch, files=("pr_watch.json",))
+    register("review notes", _review_notes, files=("review_notes.json",))
+    register("setup_trust", _setup_trust, files=("setup_trust.json",))
     register("held", _held, files=("held.json",))
     register("prompt queue", _prompt_queue, files=("prompt_queues.json",))
     register("autopilot", _autopilot, files=("autopilot.json",))

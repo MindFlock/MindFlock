@@ -8,7 +8,7 @@ Remote devices, Peer links, Auth), the invite/join flow in
 
 | Screen (key) | What is there | What is NOT there |
 |---|---|---|
-| **Your devices** (`devices`) | Tailscale on this device · **Make reachable** (the one Tailscale-mode switch; **Restart server to apply** when needed) · **Reach my devices from anywhere** (no Tailscale needed; `general.devices_anywhere`) · the roster · **Add a device** (pair by code) / **Ask to join** → **Approve** · Paste a code · **Run here** (`github.automation_device`) · **Settings sync** · **One link for all devices** (the shared phone link + its setup checklist) · **Advanced**: Trusted Tailscale accounts, Allow remote control, Pair by pasted token | the access token |
+| **Your devices** (`devices`) | Tailscale on this device · **Make reachable** (the one Tailscale-mode switch; **Restart server to apply** when needed) · **Reach my devices from anywhere** (no Tailscale needed; `general.devices_anywhere`) · the roster · **Add a device** (pair by code) / **Ask to join** → **Approve** · Paste a code · **Add over SSH** (a computer you can `ssh` into, [below](#add-a-device-over-ssh)) · **Run here** (`github.automation_device`) · **Settings sync** · **One link for all devices** (the shared phone link + its setup checklist) · **Advanced**: Trusted Tailscale accounts, Allow remote control, Pair by pasted token | the access token |
 | **Your phone** (`mobile`) | the three steps in order (Tailscale on this computer — with the doctor's diagnosis when it's missing; Tailscale on the phone; scan) · **one** QR · the `/m` links · a pointer to Your devices → Make reachable when the server is local-only | the token, the Tailscale-mode switch, the shared-link setup |
 | **People** (`peer`) | **Invite someone** / **Join someone**, links, the shared folder, messages; Advanced: the peer-links switch, relay, listen address | anything about your own devices |
 | **Security** (`security`) | **Require access token** (auto / on / off) · this device's token (Show / Copy / **Regenerate**) · "Trusting your own devices lives in Your devices" | trusted accounts, remote control, token pairing, settings sync |
@@ -48,6 +48,108 @@ Remote devices, Peer links, Auth), the invite/join flow in
   sidebar's **Connect…** on such a device lands here with it preselected.
   (`POST /api/devices/{device}/connect`; was the sidebar's Connect dialog and
   Security's *Pair a device you don't own*.)
+
+## Add a device over SSH
+
+A third way to add and reach one of your computers, beside Tailscale and
+**Reach my devices from anywhere**: if you can already `ssh` into it, type
+`user@host` in **Settings → Your devices → Add over SSH** (or run
+`mindflock device add-ssh user@host`). MindFlock does the rest through
+your own `ssh`, one visible step at a time. A device added this way is
+an ordinary device everywhere else: its sessions show as
+`<device>::<title>`, the sidebar drives them, `send_session` and Send files
+reach it, and `/api/devices/<device>/fwd/…` forwards to it.
+
+| Step | What runs | Changes that computer? |
+|---|---|---|
+| **Check** | one `ssh` call that reads the system, arch, Python, uv, tmux, git, curl/wget, an existing `mindflock` and its version, and whether a server answers there | no |
+| **Install** (or **Update**) | the documented installer, `curl -LsSf https://raw.githubusercontent.com/MindFlock/MindFlock/<ref>/install.sh \| MINDFLOCK_INSTALL_REF=<ref> sh`, pinned to THIS computer's version (`main` from a source checkout) — the same line `mindflock devices bootstrap` prints | yes — only after you press the button that shows the command |
+| **Start** | `mindflock serve service install local --port 8765` (a systemd user service on Linux, a launchd agent on macOS); without a systemd user manager, `mindflock serve local` in the background (stderr in `~/.mindflock/logs/serve.log` there) | yes — same confirmation |
+| **Forward** | `ssh -N -L 127.0.0.1:<spare>:127.0.0.1:8765 …` from this computer, kept up by this server | no |
+| **Pair** | reads that computer's access token with `mindflock token` over ssh, then pairs through the forward exactly like **Pair by pasted token** | no |
+
+`--dry-run` (CLI) and **Show what will run** (Settings) print every command
+and the exact script each step feeds to `sh -s` there, and run nothing. Each
+step is resumable: a failed one shows its output and the button to try it
+again; the others keep their result.
+
+**What you see when it doesn't work** — each is its own state, with the
+fix:
+
+- *unreachable* — ssh's own reason (name not found, refused, timed out).
+- *host key not accepted* — run the command shown (`ssh user@host`) once in
+  a terminal, check the key ssh shows you and answer yes, then **Check
+  again**. A *changed* host key is refused outright: check with whoever runs
+  that computer and fix `~/.ssh/known_hosts` yourself.
+- *can't log in without asking* — load your key into `ssh-agent` (or set up
+  whatever makes `ssh user@host` work without a prompt in a terminal).
+- *not supported* — a Windows computer, or one without curl and wget.
+- *no supported Python* / *install failed* / *didn't start* — the remote
+  output is shown under the step.
+- *remote control is off there* — the device answered but refuses to be
+  driven: turn on **Allow remote control** in Settings → Your devices →
+  Advanced on THAT computer (its MindFlock is reachable from this computer
+  at the forward's `http://127.0.0.1:<port>`), then **Connect** again.
+- *forward down (retrying)* — the ssh forward died; it is restarted after
+  1, 2, 5, 10, 30, then every 60 s, and the ladder starts over once it has
+  stayed up for a minute. The device shows unreachable meanwhile.
+
+**Remove** stops the forward and unpairs (its token leaves
+`remote_devices.json`). **Also stop the MindFlock this started there** is off
+by default and only offered when this flow started it; it stops that
+service or background server and leaves it installed. MindFlock never
+uninstalls anything there.
+
+### Security
+
+- **Only your own `ssh`.** The system `ssh` binary with your
+  `~/.ssh/config`, agent, keys, `known_hosts` and ProxyJump. MindFlock never
+  asks for, reads, stores or logs a password or a private key. Every call
+  runs with `BatchMode=yes`, so ssh never prompts; a key that needs a
+  passphrase must already be in your agent.
+- **Host keys are never weakened.** No `StrictHostKeyChecking` (or any
+  other host-key option) is ever passed; an unknown key fails the step and
+  you accept it through ssh itself, in a terminal.
+- **No shell strings.** Every argument is an argv list. The target is
+  checked first — `[user@]host`, no leading `-`, no whitespace, control
+  characters or shell characters — and passed after `--`. What runs there
+  is a fixed script on stdin (`sh -s`); nothing you typed is in it, only
+  port numbers MindFlock formats itself.
+- **Nothing changes there without a button.** Check, Forward and Pair only
+  read; Install and Start each need their own press (the API answers 428
+  `needs_confirm` without `confirm: true`), after the command was shown.
+- **The token stays out of argv and logs.** It travels on the ssh
+  channel's stdout, straight into the existing pasted-token store
+  (`remote_devices.json`, mode 0600). It is not in `ssh_devices.json`, the
+  forward's log, the API or the CLI output.
+- **Owner-only.** The `/api/devices/ssh` routes need `auth.may_configure`
+  and refuse a request relayed by another MindFlock or arriving through the
+  device tunnel. No MCP tool and no agent path reaches them.
+- **The forward listens on this computer's 127.0.0.1 only.** Anyone who
+  can already run programs on THIS computer can reach that port, and a
+  local-only MindFlock there sees the connection as local (its access-token
+  gate is off by default in local mode). On a computer other people log in
+  to, turn **Require access token** on in Settings → Security on the device
+  you add.
+- **The forward is never orphaned.** It runs in its own process group with
+  its pid and argv recorded in `ssh_devices.json`. Stopping this server
+  stops every forward; the next start adopts a forward a crash left behind
+  (only when that pid still runs exactly that `ssh` command — a reused pid
+  is never touched; "can't tell" is never treated as "dead") or starts a
+  fresh one, and kills a recorded forward nobody wants any more.
+
+### Not done (yet)
+
+- **Windows computers** as the device: not supported (the service command
+  doesn't cover Windows, and the scripts are POSIX `sh`). Install MindFlock
+  there yourself and pair it another way.
+- **Turning on remote control there** for you: you flip it on that computer.
+- **Password or OTP prompts**: never relayed — use keys and an agent.
+- **Rollback** of an update made by Install: re-run it with another
+  version by hand (`MINDFLOCK_INSTALL_REF=vX.Y.Z`).
+- **ControlMaster sharing** for the forward: it always opens its own
+  connection (`ControlMaster=no`, `ControlPath=none`) so it can be torn down
+  by stopping its process.
 
 ## Send a session to another device
 

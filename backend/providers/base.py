@@ -194,8 +194,14 @@ class LauncherSpec:
     * ``ready_pattern`` — for a CLI with no ``prompt_arg``: the ``grep -E``
       regex that says its input box is drawn, so the keystroke seeder types
       the first prompt then (``""`` = wait for a quiet pane, as before).
-    Empty ``env``/``skip_perms_env``/``fixed_args``/``ready_pattern`` leave
-    every generated script byte-identical to before they existed.
+    * ``prompt_subcommand`` — argv words put right after the executable on a
+      launch that carries the prompt as an argument (hermes: ``chat``, so its
+      first launch is ``hermes chat --tui … --query=<p>``). ``()`` = none.
+    * ``env`` values may hold ``{session}`` / ``{worktree}``: the launcher
+      fills them at run time (the pane's tmux session, the launch folder).
+    Empty ``env``/``skip_perms_env``/``fixed_args``/``ready_pattern``/
+    ``prompt_subcommand`` leave every generated script byte-identical to
+    before they existed.
     """
 
     skip_perms_flag: str = ""
@@ -208,6 +214,7 @@ class LauncherSpec:
     skip_perms_env: Sequence[Tuple[str, str]] = ()
     fixed_args: Sequence[str] = ()
     ready_pattern: str = ""
+    prompt_subcommand: Sequence[str] = ()
 
 
 @dataclass(frozen=True)
