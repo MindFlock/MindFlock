@@ -166343,11 +166343,16 @@ function BlockingDetail({ it, leave }) {
 }
 //#endregion
 //#region src/components/todo/TodoListEmbed.tsx
-function embedCtx(tab) {
-	return tab === "history" ? {
+function embedCtx(tab, pane) {
+	const base = tab === "history" ? {
 		embedded: true,
 		tab: "history"
 	} : { embedded: true };
+	if (!pane) return base;
+	if (pane.host) base.detailHost = pane.host;
+	base.onPick = pane.onPick;
+	base.onControls = pane.onControls;
+	return base;
 }
 function TodoExtOff() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
@@ -166367,23 +166372,36 @@ function TodoExtOff() {
 		]
 	});
 }
-function TodoListEmbed({ tab, onClose }) {
+function TodoListEmbed({ tab, onClose, pane }) {
 	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
 	const mountRef = (0, import_react.useRef)(null);
 	const [key, setKey] = (0, import_react.useState)("");
 	const on = extensionEnabled(TODO_EXT_ID);
 	const closeRef = (0, import_react.useRef)(onClose);
 	closeRef.current = onClose;
+	const paneRef = (0, import_react.useRef)(pane);
+	paneRef.current = pane;
+	const paneHost = pane ? pane.host : void 0;
 	(0, import_react.useEffect)(() => {
 		const el = mountRef.current;
-		if (!el || !on) return;
-		const m = mountExtEmbed(TODO_EXT_ID, "list", el, embedCtx(tab), () => closeRef.current());
+		if (!el || !on || paneHost === null) return;
+		const p = paneRef.current;
+		const m = mountExtEmbed(TODO_EXT_ID, "list", el, embedCtx(tab, p ? {
+			host: p.host,
+			onPick: (id) => paneRef.current?.onPick(id),
+			onControls: (c) => paneRef.current?.onControls(c)
+		} : null), () => closeRef.current());
 		setKey(m.key);
 		return () => {
 			m.dispose();
+			paneRef.current?.onControls(null);
 			setKey("");
 		};
-	}, [tab, on]);
+	}, [
+		tab,
+		on,
+		paneHost
+	]);
 	if (!on) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoExtOff, {});
 	const view = key ? extEmbedView(key) : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -167106,6 +167124,7 @@ function settlePick(pick, rows, cards) {
 	const open = cards.filter((c) => !c.verdict || c.verdict.state === "open");
 	if (pick?.group === "blocking" && rows.some((r) => r.key === pick.key)) return pick;
 	if (pick?.group === "ready" && cards.some((c) => c.id === pick.id)) return pick;
+	if (pick?.group === "yours") return pick;
 	if (rows.length) return {
 		group: "blocking",
 		key: rows[0].key
@@ -167142,6 +167161,33 @@ function TodoDialogBody({ target }) {
 		pick,
 		rows,
 		cards
+	]);
+	const [listHost, setListHost] = (0, import_react.useState)(null);
+	const [listCtl, setListCtl] = (0, import_react.useState)(null);
+	const onListPick = (0, import_react.useCallback)((id) => {
+		setPick((p) => id ? {
+			group: "yours",
+			id
+		} : p?.group === "yours" ? null : p);
+	}, []);
+	const pickHere = (next) => {
+		setPick(next);
+		listCtl?.pick?.(null);
+	};
+	const nothingShown = shown === null;
+	const autoFirst = (0, import_react.useRef)(false);
+	(0, import_react.useEffect)(() => {
+		if (!nothingShown || listTab !== "todo" || !listCtl?.pick) {
+			autoFirst.current = false;
+			return;
+		}
+		if (autoFirst.current) return;
+		autoFirst.current = true;
+		listCtl.pick("first");
+	}, [
+		nothingShown,
+		listTab,
+		listCtl
 	]);
 	(0, import_react.useEffect)(() => {
 		const hit = rowForTarget(rows, target);
@@ -167220,7 +167266,7 @@ function TodoDialogBody({ target }) {
 								it: r,
 								selected: shown?.group === "blocking" && shown.key === r.key,
 								flashing: flash === r.key,
-								onSelect: () => setPick({
+								onSelect: () => pickHere({
 									group: "blocking",
 									key: r.key
 								}),
@@ -167229,7 +167275,7 @@ function TodoDialogBody({ target }) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckGroup, {
 							selectedId: shown?.group === "ready" ? shown.id : null,
-							onSelect: (id) => setPick({
+							onSelect: (id) => pickHere({
 								group: "ready",
 								id
 							})
@@ -167239,24 +167285,34 @@ function TodoDialogBody({ target }) {
 							id: "todo-group-yours",
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoListEmbed, {
 								tab: listTab,
-								onClose: close
+								onClose: close,
+								pane: {
+									host: listHost,
+									onPick: onListPick,
+									onControls: setListCtl
+								}
 							})
 						})
 					]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "todo-detail-pane",
 					"aria-live": "polite",
-					children: selRow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingDetail, {
+					children: [selRow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingDetail, {
 						it: selRow,
 						leave: close
 					}) : shown?.group === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardDetail, {
 						id: shown.id,
 						onClose: () => setPick(null)
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					}) : shown?.group === "yours" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "todo-detail-empty muted",
 						id: "todo-detail-empty",
 						children: empty ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."
-					})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "todo-ext-detail",
+						id: "todo-ext-detail",
+						ref: setListHost,
+						hidden: shown?.group !== "yours"
+					})]
 				})]
 			})]
 		})

@@ -60,6 +60,12 @@
  *                   todo.history command reach an embedded window too)
  *   ctx.onTab       (tab) => void — called whenever the tab changes, so the
  *                   dialog can mark its History button
+ *   ctx.detailHost  an element in the dialog's right pane: a row then never
+ *                   opens in place — a click picks it (one at a time) and its
+ *                   details, check, chat and fields draw in the host
+ *   ctx.onPick      (id | null) => void — the picked row changed (null: none,
+ *                   or it is gone); the controls gain pick(id | "first" |
+ *                   null): "first" picks the list's first row once it has one
  *
  * The standalone pane (Pin as pane) keeps the layout above. */
 
@@ -130,6 +136,13 @@ export function isEmbedded(ctx) {
   return !!ctx && typeof ctx === "object" && ctx.embedded === true;
 }
 
+/** The dialog's right-pane element (ctx.detailHost) when embedded, else null. */
+export function detailHostOf(ctx) {
+  if (!isEmbedded(ctx)) return null;
+  const h = ctx.detailHost;
+  return h && typeof h === "object" && typeof h.appendChild === "function" ? h : null;
+}
+
 /** The items the embedded list draws: what an agent or a person added —
  * no old auto copy, no follow-up mirror (its card is under Watching). */
 export function ownItems(todos) {
@@ -158,6 +171,11 @@ export function renderList(api, host) {
   const embedded = isEmbedded(ctx);
   root.classList.add("mfx-todo-root");
   root.classList.toggle("is-embedded", embedded);
+  // Picked rows draw their details in the dialog's right pane (detailHostOf).
+  const paneHost = detailHostOf(ctx);
+  if (paneHost) paneHost.classList.add("mfx-todo", "mfx-todo-pane-detail");
+  let reportedPick = null;
+  let wantFirst = false;
 
   // --- state -----------------------------------------------------------------
   let todos = [];
@@ -789,7 +807,7 @@ export function renderList(api, host) {
   /** Is someone typing in the list (an editor, the due or link field)? */
   function typingInList() {
     const a = document.activeElement;
-    if (!a || !list.contains(a) || !isTextEntry(a)) return false;
+    if (!a || !(list.contains(a) || (paneHost && paneHost.contains(a))) || !isTextEntry(a)) return false;
     // The ask box keeps its draft and caret across a redraw (askDrafts), so
     // an answer can land while the next question is typed — except mid-IME
     // composition, which a re-created field would break.
@@ -821,6 +839,7 @@ export function renderList(api, host) {
     list.replaceChildren(...(tab === "todo" ? drawTodo() : drawHistory()));
     list.setAttribute("aria-busy", "false");
     scroll.scrollTop = y;
+    drawPane();
 
     if (!inList) return;
     const pick = (k) => (k ? [...list.querySelectorAll("[data-key]")].find((n) => n.getAttribute("data-key") === k) : null);
@@ -1126,7 +1145,8 @@ export function renderList(api, host) {
 
   /** One open item. `scope` names the run of rows it can be dragged within. */
   function row(t, scope, opts) {
-    const isOpen = expanded.has(t.id);
+    const picked = !!paneHost && expanded.has(t.id);
+    const isOpen = !paneHost && expanded.has(t.id);
     const editing = editText === t.id;
     const check = el("input", {
       class: "mfx-todo-check",
@@ -1168,12 +1188,12 @@ export function renderList(api, host) {
       },
       icon("chevron")
     );
-    const chatBtn = hasChat(t, opts.known) ? askButton(t, isOpen) : null;
+    const chatBtn = hasChat(t, opts.known) ? askButton(t, isOpen || picked) : null;
     const checkLineBtn = checkButton(t);
     const node = el(
       "div",
       {
-        class: "mfx-todo-row" + (isOpen ? " is-open" : "") + (t.done ? " is-done" : "") + (t.id.startsWith("tmp-") ? " is-pending" : ""),
+        class: "mfx-todo-row" + (isOpen ? " is-open" : "") + (picked ? " is-picked" : "") + (t.done ? " is-done" : "") + (t.id.startsWith("tmp-") ? " is-pending" : ""),
         role: "listitem",
         tabindex: "0",
         "aria-label": t.text,
@@ -1181,6 +1201,7 @@ export function renderList(api, host) {
         "data-id": t.id,
         "data-sel": "todo:" + t.id,
         "data-scope": scope,
+        "aria-current": picked ? "true" : null,
         onClick: (e) => {
           if (e.detail > 1) return;
           if (e.target.closest("button, a, input, textarea, select, label, .mfx-todo-more, .mfx-todo-grip")) return;
@@ -1248,8 +1269,14 @@ export function renderList(api, host) {
     return input;
   }
 
+  /** Matches in the list and, embedded with a pane, in the pane. */
+  function findAll(selector) {
+    const out = [...list.querySelectorAll(selector)];
+    return paneHost ? out.concat([...paneHost.querySelectorAll(selector)]) : out;
+  }
+
   function focusKey(k) {
-    const n = [...list.querySelectorAll("[data-key]")].find((x) => x.getAttribute("data-key") === k);
+    const n = findAll("[data-key]").find((x) => x.getAttribute("data-key") === k);
     if (n) n.focus({ preventScroll: false });
   }
 
@@ -1448,7 +1475,7 @@ export function renderList(api, host) {
   }
 
   function focusAsk(id) {
-    const ta = [...list.querySelectorAll(".mfx-todo-ask-input")].find((x) => x.getAttribute("data-key") === "ask:" + id);
+    const ta = findAll(".mfx-todo-ask-input").find((x) => x.getAttribute("data-key") === "ask:" + id);
     if (ta && !ta.disabled) {
       ta.focus({ preventScroll: false });
       ta.setSelectionRange(ta.value.length, ta.value.length);
@@ -1457,11 +1484,11 @@ export function renderList(api, host) {
   }
 
   function openChat(id) {
-    if (!expanded.has(id)) expanded.add(id);
+    openOne(id);
     draw(true);
     const ta = focusAsk(id);
     if (!ta) {
-      const n = [...list.querySelectorAll(".mfx-todo-chat")].find((x) => x.closest("[data-id]") && x.closest("[data-id]").dataset.id === id);
+      const n = findAll(".mfx-todo-chat").find((x) => x.closest("[data-id]") && x.closest("[data-id]").dataset.id === id);
       if (n) n.scrollIntoView({ block: "nearest" });
     }
   }
@@ -1497,6 +1524,88 @@ export function renderList(api, host) {
     if (disposed) return;
     draw(true);
     focusAsk(id);
+  }
+
+  /** With a pane: the picked row's card there (or nothing), keeping focus,
+   * the ask box's caret and the pane's scroll; tells the dialog what is
+   * picked when that changed. */
+  function drawPane() {
+    if (!paneHost) return;
+    let t = null;
+    if (tab === "todo" && loaded) {
+      if (wantFirst && !expanded.size) {
+        const first = list.querySelector(".mfx-todo-row[data-id]");
+        if (first && !first.dataset.id.startsWith("tmp-")) {
+          expanded.add(first.dataset.id);
+          first.classList.add("is-picked");
+          first.setAttribute("aria-current", "true");
+          wantFirst = false;
+        }
+      }
+      for (const id of expanded) t = find(id) || null;
+    }
+    if (!t && tab === "todo" && !loaded) return; // keep the pick until the list is here
+    if (!t) expanded.clear();
+    const id = t ? t.id : null;
+    const a = document.activeElement;
+    const inPane = !!a && paneHost.contains(a);
+    const key = inPane ? a.getAttribute("data-key") || (a.closest("[data-key]") || {}).getAttribute?.("data-key") : null;
+    const caret = inPane && isAskInput(a) ? [a.selectionStart, a.selectionEnd, a.scrollTop] : null;
+    const box = paneHost.parentElement;
+    const y = box ? box.scrollTop : 0;
+    paneHost.replaceChildren(...(t ? [detailCard(t, knownSessions())] : []));
+    if (box) box.scrollTop = id === reportedPick ? y : 0;
+    if (key) {
+      const n = [...paneHost.querySelectorAll("[data-key]")].find((x) => x.getAttribute("data-key") === key);
+      if (n) {
+        n.focus({ preventScroll: true });
+        if (caret && isAskInput(n) && typeof n.setSelectionRange === "function") {
+          try {
+            n.setSelectionRange(caret[0], caret[1]);
+            n.scrollTop = caret[2];
+          } catch (_) {
+            /* a field that no longer takes a range */
+          }
+        }
+      }
+    }
+    if (id !== reportedPick) {
+      reportedPick = id;
+      if (typeof ctx.onPick === "function") {
+        try {
+          ctx.onPick(id);
+        } catch (err) {
+          api.log.error("ctx.onPick", err);
+        }
+      }
+    }
+  }
+
+  /** A picked row in the pane: done box, its text, chips and the expanded
+   * part (details, the agent's check, the chat, fields). */
+  function detailCard(t, known) {
+    const check = el("input", {
+      class: "mfx-todo-check",
+      type: "checkbox",
+      checked: !!t.done,
+      "aria-label": "Done: " + t.text,
+      "data-key": "pchk:" + t.id,
+      onChange: () => setDone(t.id, check.checked),
+    });
+    return el(
+      "div",
+      { class: "mfx-todo-pane-card", "data-id": t.id },
+      el("div", { class: "mfx-todo-pane-kind", text: "Your list" }),
+      el(
+        "div",
+        { class: "mfx-todo-pane-head" },
+        check,
+        el("h3", { class: "mfx-todo-pane-title", text: t.text || "(no text)", title: "Double-click the row on the left to rename" }),
+        checkButton(t)
+      ),
+      el("span", { class: "mfx-todo-chips" }, chips(t, { known, tierChip: true })),
+      more(t, known)
+    );
   }
 
   /** The expanded part of a row: details, the chat, editors, delete. */
@@ -1859,7 +1968,37 @@ export function renderList(api, host) {
 
   // --- actions ---------------------------------------------------------------
 
+  /** Open row `id` (with a pane: the one picked row). */
+  function openOne(id) {
+    if (paneHost && !expanded.has(id)) {
+      expanded.clear();
+      wantFirst = false;
+    }
+    expanded.add(id);
+  }
+
+  /** With a pane: pick row `id` ("first": the list's first row, once there
+   * is one; null: none). */
+  function pickItem(id) {
+    if (id === "first") {
+      if (expanded.size) return;
+      wantFirst = true;
+      draw();
+      return;
+    }
+    wantFirst = false;
+    if (id ? expanded.size === 1 && expanded.has(id) : !expanded.size) return;
+    expanded.clear();
+    if (id) expanded.add(id);
+    if (editDetails && editDetails !== id) editDetails = null;
+    draw(true);
+  }
+
   function toggleExpand(id) {
+    if (paneHost) {
+      pickItem(id);
+      return;
+    }
     if (expanded.has(id)) {
       expanded.delete(id);
       if (editDetails === id) editDetails = null;
@@ -1882,9 +2021,9 @@ export function renderList(api, host) {
 
   function startEditDetails(id) {
     editDetails = id;
-    expanded.add(id);
+    openOne(id);
     draw(true);
-    const ta = list.querySelector(".mfx-todo-details-edit");
+    const ta = findAll(".mfx-todo-details-edit")[0];
     if (ta) {
       ta.focus();
       ta.setSelectionRange(ta.value.length, ta.value.length);
@@ -2326,7 +2465,7 @@ export function renderList(api, host) {
   live.add(view);
   if (typeof ctx.onControls === "function") {
     try {
-      ctx.onControls({ showTab: view.showTab, tab: () => tab });
+      ctx.onControls({ showTab: view.showTab, tab: () => tab, pick: (id) => (paneHost ? pickItem(id === "first" ? "first" : id ? String(id) : null) : undefined) });
     } catch (err) {
       api.log.error("ctx.onControls", err);
     }
@@ -2381,6 +2520,16 @@ export function renderList(api, host) {
       hideUndo();
       disposed = true;
       sel.dispose();
+      if (paneHost) {
+        paneHost.replaceChildren();
+        if (reportedPick && typeof ctx.onPick === "function") {
+          try {
+            ctx.onPick(null);
+          } catch (_) {
+            /* the dialog is going */
+          }
+        }
+      }
       if (fu) fu.dispose();
       if (seen) seen.disconnect();
       document.removeEventListener("visibilitychange", onHidden);

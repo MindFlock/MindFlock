@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **To-do: a to-do opens on the right.** In the To-do dialog a click on one
+  of your to-dos picks it and shows it in the right-hand pane — details, Have
+  an agent check, the chat, priority, due date and link — instead of opening
+  it in place in the narrow list. With nothing blocked and nothing to check,
+  your first to-do opens there, so the pane is no longer an empty half of the
+  dialog. The pinned grid pane keeps opening rows in place.
+
 ## [0.15.4] - 2026-12-08
 
 ## [0.15.4] - 2026-12-08

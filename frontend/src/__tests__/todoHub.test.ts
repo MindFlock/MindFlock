@@ -179,10 +179,24 @@ describe("the dialog's selection", () => {
     expect(settlePick({ group: "ready", id: "rv_x" }, rs, cards)).toEqual({ group: "ready", id: "rv_x" });
     expect(settlePick(null, [], cards)).toEqual({ group: "ready", id: "rv_y" });
     expect(settlePick(null, [], [])).toBeNull();
+    // A to-do of yours stays picked, Blocking rows or not: the list says
+    // when it is gone (onPick(null)).
+    expect(settlePick({ group: "yours", id: "t1" }, rs, cards)).toEqual({ group: "yours", id: "t1" });
   });
   it("hands the extension's list ctx.embedded (and its History tab)", () => {
     expect(embedCtx("todo")).toEqual({ embedded: true });
     expect(embedCtx("history")).toEqual({ embedded: true, tab: "history" });
+  });
+  it("hands it the right pane, so a picked to-do draws there", () => {
+    const host = {} as HTMLElement;
+    const onPick = () => {};
+    const onControls = () => {};
+    expect(embedCtx("todo", { host, onPick, onControls })).toEqual({ embedded: true, detailHost: host, onPick, onControls });
+    expect(embedCtx("history", { host: null, onPick, onControls })).toEqual({ embedded: true, tab: "history", onPick, onControls });
+    const body = code("components/todo/TodoDialog.tsx");
+    expect(body).toContain('id="todo-ext-detail" ref={setListHost} hidden={shown?.group !== "yours"}');
+    expect(body).toContain('listCtl.pick("first");');
+    expect(body).toContain("listCtl?.pick?.(null);");
   });
 });
 
@@ -260,7 +274,7 @@ describe("the dialog", () => {
   it("builds the Ready to check group and its detail from the review module's interface", () => {
     const dlg = code("components/todo/TodoDialog.tsx");
     expect(dlg).toContain('import { CheckCardDetail, ReadyToCheckGroup, useReviewCards, type ReviewCard } from "./review";');
-    expect(dlg).toContain("onSelect={(id) => setPick({ group: \"ready\", id })}");
+    expect(dlg).toContain("onSelect={(id) => pickHere({ group: \"ready\", id })}");
     expect(dlg).toContain("<CheckCardDetail id={shown.id} onClose={() => setPick(null)} />");
   });
 });
@@ -291,7 +305,7 @@ describe("the extension host mounts a surface in place", () => {
     expect(host).toContain('kind: "pane" | "dialog" | "embed";');
     expect(has(fn("extensions/host.ts", "mountExtEmbed"), "rec.embeds.set(key, runtime);")).toBe(true);
     expect(has(fn("extensions/host.ts", "deactivateExtension"), "for (const runtime of rec.embeds.values()) disposeRuntime(extId, runtime);")).toBe(true);
-    expect(code("components/todo/TodoListEmbed.tsx")).toContain('mountExtEmbed(TODO_EXT_ID, "list", el, embedCtx(tab), () => closeRef.current())');
+    expect(code("components/todo/TodoListEmbed.tsx")).toContain('mountExtEmbed(TODO_EXT_ID, "list", el, ctx, () => closeRef.current())');
   });
   it("is a no-op for an extension that is off", async () => {
     const { mountExtEmbed } = await import("../extensions/host");

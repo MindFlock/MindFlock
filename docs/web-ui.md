@@ -4526,7 +4526,13 @@ Schedule.
   checklist with Done / Skip, Retry / Skip, Carry on); then **Answer…**,
   **Review the plan**, **Open session**, **Show its route**. A check card: its
   claims with their proof, the check-it-yourself steps and the verdict bar.
-  The first Blocking row is selected on open (else the first card); a dialog
+  One of your to-dos: a click on its row (or its chevron) picks it — the row
+  is marked, it never opens in place — and its card fills the pane: the done
+  box, its text and chips, details, **Have an agent check**, the chat with the
+  session that added it, priority, due, link and Delete. Picking a Blocking
+  row or a card un-picks it.
+  The first Blocking row is selected on open (else the first card, else your
+  first to-do — the pane is never left empty while there is something); a dialog
   target (a row key or session title — the bell's line, `mf-open-bell`)
   selects and flashes that row.
 - **Pin as pane** closes the dialog, opens the To-do extension's grid window
