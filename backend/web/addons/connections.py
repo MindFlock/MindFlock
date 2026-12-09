@@ -23,11 +23,12 @@ import re
 import time
 from typing import List, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
 from backend import doctor
 from backend.config import settings as settings_store
+from backend.web.core import auth as _web_auth
 
 from .base import Addon, AppContext
 from .settings import _github_token_source
@@ -1291,6 +1292,64 @@ def cached_payload(refresh: bool = False) -> dict:
     return payload
 
 
+def account_homes_view() -> dict:
+    """``GET /api/connections/accounts``: ``{"profiles": {id: status},
+    "limit_swap": mode, "limit_swap_modes": [...]}``, where each status is
+    :func:`backend.providers.profile_home.home_status` plus
+    ``copied_login_with`` (labels of the logins this one is a copy of)."""
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    out: dict = {
+        "profiles": {},
+        "limit_swap_modes": list(ph.LIMIT_SWAP_MODES),
+        "limit_swap_wired": ph.LIMIT_SWAP_WIRED,
+    }
+    try:
+        profiles = ap.load_profiles()
+        copied = ph.copied_logins(profiles)
+        for p in profiles:
+            if p.kind != "account":
+                continue
+            st = ph.home_status(p)
+            st["copied_login_with"] = copied.get(p.id, [])
+            out["profiles"][p.id] = st
+    except Exception as err:  # noqa: BLE001 — a status read must not 500
+        out["error"] = str(err)
+    try:
+        out["limit_swap"] = ph.limit_swap_mode()
+    except Exception:  # noqa: BLE001
+        out["limit_swap"] = "off"
+    return out
+
+
+def save_account_homes(body: dict) -> JSONResponse:
+    from backend.providers import auth_profiles as ap
+    from backend.providers import profile_home as ph
+
+    try:
+        if "limit_swap" in body:
+            ph.set_limit_swap_mode(str(body.get("limit_swap") or ""))
+        if "share_history" in body:
+            pid = str(body.get("profile_id") or "").strip()
+            prof = ap.get_profile(pid)
+            if prof is None or prof.kind != "account":
+                return JSONResponse(
+                    {"error": "no CLI-account profile '%s'" % pid}, status_code=404
+                )
+            ph.set_share_history(pid, bool(body.get("share_history")))
+            res = ph.ensure(prof)
+            if not res.get("ok") and res.get("reason"):
+                view = account_homes_view()
+                view["warning"] = res["reason"]
+                return JSONResponse(view)
+    except ValueError as err:
+        return JSONResponse({"error": str(err)}, status_code=400)
+    except OSError as err:
+        return JSONResponse({"error": str(err)}, status_code=500)
+    return JSONResponse(account_homes_view())
+
+
 class ConnectionsAddon(Addon):
     id = "connections"
     label = "Connections"
@@ -1331,6 +1390,25 @@ class ConnectionsAddon(Addon):
                     "auth": auth.to_dict(),
                 }
             )
+
+        @router.get("/accounts")
+        def get_account_homes() -> JSONResponse:
+            """Per ``account`` profile: what its config dir shares with the
+            real CLI home, whether its login is a copy of another's, and the
+            two options (history sharing, limit swap). Read-only, no network."""
+            return JSONResponse(account_homes_view())
+
+        @router.post("/accounts")
+        def post_account_homes(
+            body: Optional[dict] = None,
+            allowed: bool = Depends(_web_auth.configure_allowed),
+        ) -> JSONResponse:
+            """``{"profile_id", "share_history": bool}`` and/or
+            ``{"limit_swap": "off"|"ask"|"auto"}``. Owner only. A history
+            change re-provisions that profile at once."""
+            if not allowed:
+                return _web_auth.configure_refused()
+            return save_account_homes(body or {})
 
         return router
 
