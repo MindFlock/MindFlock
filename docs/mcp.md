@@ -419,7 +419,7 @@ against every fresh listing.
 
 ## The tools
 
-The 49 tools. Every result is JSON text. Clients that negotiate protocol
+The 50 tools. Every result is JSON text. Clients that negotiate protocol
 `2025-06-18` or later also get `structuredContent`. Arguments are checked
 against each tool's JSON schema, and a violation comes back as a tool error
 with a fix-it message, not a protocol error. The check is lenient about what
@@ -436,6 +436,7 @@ it.
 | `get_session` | read | yes |
 | `read_output` | read | yes |
 | `get_diff` | read | yes |
+| `search_sessions` | read | **no** (not yet on the auto-approved list) |
 | `send_message` | write | **no** |
 | `check_inbox` | read (marks read) | yes |
 | `wait_for_message` | wait | yes |
@@ -646,6 +647,33 @@ stat, then again with the files you need. For `base: "fork"` the server pins
 the diff's format (`a/` and `b/` prefixes, unquoted paths, no colour, no
 external diff tool), so your gitconfig can't break the per-file split. The
 `head` diff is still plain `git diff HEAD` and follows your gitconfig.
+
+### `search_sessions`
+
+Where did an agent already work on this? Searches the conversations of past
+and present sessions (live and closed; Claude Code and Codex transcripts),
+user and assistant turns only, never tool output.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `query` | required unless `handoff` | words (prefix-matched), a `"quoted phrase"`, and filters `repo:<name>` `title:<text>` `branch:<text>` `agent:claude\|codex` |
+| `limit` | 10 (1–50) | results |
+| `sort` | `relevance` | or `newest` |
+| `handoff` | — | a result's `key`: return its hand-off prompt instead of searching |
+| `form` | `focused` | with `handoff`: `focused` or `full` |
+
+→ `{enabled, indexing, results: [{key, title, repo, branch, provider,
+updated_at, state, role, snippet, first_prompt, open}], note?}`. `state` is
+`live`, `closed` (in Recently closed) or `gone`; `open` says how to get back
+to it: `{kind: "select", title}`, `{kind: "reopen", closed_id, title,
+exists}` or `{kind: "resume", folder, command}` (`command` only for a CLI
+whose config declares a resume-by-id flag). With `handoff`: the hand-off
+`{prompt, form, chars, source}` (see [web-api.md](web-api.md) "Session search
+and hand-off").
+
+The index is **opt-in**: until a person turns it on in the app, `enabled` is
+false, `results` is empty and `note` says so. No tool turns it on. Backed by
+`GET /api/session-search` and `GET /api/session-handoff`.
 
 ### `send_message`
 
