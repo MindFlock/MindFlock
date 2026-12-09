@@ -48598,6 +48598,16 @@ function followOldServerRun() {
 //#region src/whatsNew/releases.ts
 var RELEASES = [
 	{
+		version: "0.15.6",
+		date: "2026-12-09",
+		big: false,
+		headline: "To-do details read like a page.",
+		features: [{
+			title: "Markdown in to-dos",
+			body: "A to-do's details and the agent's answers now show headings, lists, task boxes, quotes, bold, inline code and clickable links. In the To-do dialog's right pane they read at a larger size in a framed area."
+		}]
+	},
+	{
 		version: "0.15.5",
 		date: "2026-12-09",
 		big: false,
