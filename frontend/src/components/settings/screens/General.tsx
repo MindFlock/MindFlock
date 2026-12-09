@@ -272,6 +272,8 @@ function KeepAwakeRow() {
 function Tours() {
   const enabled = useUi((s) => s.hintsEnabled);
   const setHintsEnabled = useUi((s) => s.setHintsEnabled);
+  const tipsOn = useUi((s) => s.tipsEnabled);
+  const setTipsEnabled = useUi((s) => s.setTipsEnabled);
   return (
     <div className="onboarding-block general-help" id="general-tours" data-tour="settings-tours">
       <h3 className="set-section-title">Help</h3>
@@ -323,6 +325,28 @@ function Tours() {
             onChange={(e) => {
               setHintsEnabled(e.target.checked);
               if (!flashSaved(e.currentTarget)) toast(e.target.checked ? "Hints re-enabled" : "Hints turned off");
+            }}
+          />
+          <span className="ca-slider" />
+        </label>
+      </div>
+      {/* Feature tips (lib/featureTips): their own switch, per browser. */}
+      <div
+        className="set-row set-switch-row"
+        id="general-feature-tips"
+        title="One short tip at a time beside a control you haven't used yet. A tip goes for good once you use its feature or dismiss it. Kept in this browser only."
+      >
+        <span className="notif-rule-text">
+          <span className="set-label">Show feature tips</span>
+          <span className="set-hint notif-rule-desc">Now and then, one line about something you haven't tried yet.</span>
+        </span>
+        <label className="ca-switch">
+          <input
+            type="checkbox"
+            checked={tipsOn}
+            onChange={(e) => {
+              setTipsEnabled(e.target.checked);
+              if (!flashSaved(e.currentTarget)) toast(e.target.checked ? "Feature tips on" : "Feature tips off");
             }}
           />
           <span className="ca-slider" />

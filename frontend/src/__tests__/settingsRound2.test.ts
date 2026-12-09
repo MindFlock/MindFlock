@@ -220,7 +220,8 @@ describe("palette settings search", () => {
   });
 
   it("is merged into the palette's results in one place", () => {
-    expect(paletteSrc).toContain('import { settingsActions } from "./settingsSearch";');
+    // (settingsMatchStrong rides the same import: when "New session: <text>" leads.)
+    expect(paletteSrc).toMatch(/import \{ settingsActions(, settingsMatchStrong)? \} from "\.\/settingsSearch";/);
     expect(paletteSrc.match(/settingsActions\(/g)).toHaveLength(1);
   });
 });

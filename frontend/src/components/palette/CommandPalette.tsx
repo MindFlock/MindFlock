@@ -27,13 +27,13 @@ import { deriveSessionState } from "../../lib/sessionState";
 import { needsYouNow } from "../../lib/needsYou";
 import { inRailOrder } from "../../lib/railSort";
 import { openDevicesFor, routePastedCode } from "../../lib/deviceActions";
-import { fuzzyScore, isKeyHint, paletteCode, rankActions, type PaletteAction } from "./paletteRank";
+import { fuzzyScore, isKeyHint, newSessionRow, paletteCode, rankActions, type PaletteAction } from "./paletteRank";
 
 export { fuzzyScore };
 import { openSettings } from "../../lib/openSettings";
 import { TEMPLATES_CHANGED, ensureTemplates, runProblem, templatesNow } from "../../lib/templates";
 import { runTemplateNow } from "../../lib/templateRun";
-import { settingsActions } from "./settingsSearch";
+import { settingsActions, settingsMatchStrong } from "./settingsSearch";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { TOURS, TOUR_IDS } from "../../lib/tours";
 import { replayTour } from "../onboarding/replayTour";
@@ -503,6 +503,9 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
         run: () => setShowAll(true),
       }),
     });
+    // What the commands and sessions themselves matched (before the Settings
+    // rows and the code row join): "New session: <text>" leads when it is 0.
+    const commandHits = out.length;
     // Settings rows ("Settings → GitHub") go right after the commands whose
     // own names contain what was typed, before looser matches.
     if (query.trim()) {
@@ -528,6 +531,16 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
         hint: code.kind === "peer" ? "another person · People" : "your devices",
         run: () => void routePastedCode(query),
       });
+    // "New session: <text>" after everything that matched — first when no
+    // command or session did and Settings only found a term inside the
+    // sentence ("retry logic" holds "log"), so Enter on a task nothing knows
+    // opens New with it — and before the past sessions, so their late answer
+    // never moves it. (A code gets no create row: newSessionRow.)
+    const create = newSessionRow(query, (text) => useUi.getState().openNewWith(text, { batch: false }));
+    if (create) {
+      if (!commandHits && !settingsMatchStrong(query)) out.unshift(create);
+      else out.push(create);
+    }
     // Past sessions go last: commands and live sessions answer first, and a
     // search that is still on its way never moves the highlighted row.
     const res = searched && searched.q === query.trim() ? searched.res : null;
