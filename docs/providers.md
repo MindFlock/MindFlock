@@ -1379,6 +1379,85 @@ else `~/.mindflock/run`), written atomically and read first by every process:
 The first good reading per process logs the payload's keys and which windows
 are null at debug level (`backend.providers.claude_usage_api`).
 
+### Claude's own reports: `StopFailure` and the statusline feed
+
+`providers/claude_signals.py` reads two things Claude Code says about itself,
+installed on the same re-pin as the activity hooks, into the same worktree
+`.claude/settings.local.json` (never `~/.claude/settings.json`). Both are
+optional and fall back to the screen banner and the OAuth endpoint above.
+Checked against the Claude Code hooks, statusline and settings docs and the
+installed 2.1.341 binary (2026-12-09).
+
+- **`StopFailure` hook.** Claude fires it *instead of* `Stop` when a turn ends
+  on an API error, with `error` = `rate_limit`, `authentication_failed`,
+  `oauth_org_not_allowed`, `account_on_hold`, `billing_error`,
+  `invalid_request`, `model_not_found`, `server_error`, `max_output_tokens`,
+  `cloud_credential_error` or `unknown`. Before this hook such a turn left the
+  activity marker on `working` until it aged out. The hook (tag
+  `# mindflock-activity signal`, so uninstall strips it) writes
+  `<marker dir>/<session>.stopfail.json` = `{ts, error, details, message,
+  session_id, profile}` and an `idle` marker. `turn_failure(session)` maps it
+  to `limit` (`rate_limit`), `auth` (signed out: `authentication_failed`,
+  `oauth_org_not_allowed`, `cloud_credential_error`), `billing` (`billing_error`,
+  `account_on_hold`) or `error`, and only while it is still the newest event
+  (any later hook writes a newer marker). `ClaudeProvider.usage_limit_state(text,
+  now, session_name=…)` answers a current `rate_limit` first (`source:
+  "stopfailure"`; reset from the error text, else the session's statusline
+  window at 100 %, else the caller's bounded fallback) and the banner match
+  otherwise. `BaseProvider` has the same `session_name` argument (ignored)
+  and a `turn_failure()` that returns None.
+
+  Who reads it: the activity probe (`agent_state._idle_or_limit`) calls
+  `provider.turn_failure(name, since=<tmux session_created>)` before it
+  captures the pane. A current `limit` reads `limit` with no capture, and
+  any other answer falls through to the banner check. The queue drain
+  (`queue_driver._refresh_limit_state`) passes `session_name`, and a provider
+  written without that argument is asked again without it. So the hold
+  starts even when the banner has already left the pane, and the next prompt
+  the queue sends clears it. `agent_state.turn_failure_row(inst, activity)`
+  is the row's `turn_failure` = `{kind, error, ts, message}` behind an idle or
+  limit reading. The row does not carry it yet: that needs one line in
+  `server.py`'s row builder. Once it does, the web UI (`lib/sessionState.ts`)
+  shows `auth` as
+  **Signed out** and `billing` as **Account problem**: red, in the bell,
+  under the "needs input" notify switch. `mindflock uninstall` strips the
+  statusLine before the hooks (`claude_signals.remove_signals`), so a
+  settings file that held only MindFlock's entries is still deleted.
+- **Statusline feed.** Claude passes its own `rate_limits` (`five_hour` /
+  `seven_day`: `used_percentage`, `resets_at` in epoch seconds; Pro/Max/Ultra
+  only, after the first reply) to a `statusLine` command. A local `statusLine`
+  **replaces** the user's (settings precedence local > project > user, and
+  `statusLine` is a plain key), so MindFlock's command **chains**: it runs the
+  statusLine it hides (the project's `.claude/settings.json`, else
+  `$CLAUDE_CONFIG_DIR`/`~/.claude` `settings.json`) with the same stdin and
+  passes its output through, copying `padding`/`refreshInterval` at install.
+  A `statusLine` the user put in the local file is left alone (no feed there).
+  For a MindFlock session the command writes `<marker dir>/<session>.limits.json`
+  = `{ts, rate_limits, profile, config_dir, session_id}`, at most every 15 s
+  (sooner when a window reaches 100 %). `account_usage(profile)` returns the
+  newest reading for one account in `usage_live()`'s shape, no HTTP.
+  `claude_usage_api.live_usage()` folds the newest drop from a session on the
+  server's own login (no profile, same config dir) into the machine reading
+  (`SharedReading.push`, newer-wins, a passed `resets_at` reads as a fresh
+  window). It then carries `source: "statusline"` and `http_fetched_at`; the
+  5-hour/7-day windows come from Claude, `extra` and per-model meters from
+  the last fetch. While a drop is under 3 min old the OAuth fetch runs once
+  per 15 min instead of once a minute.
+
+Both scripts drain stdin and exit 0 unless `$MINDFLOCK_SESSION_NAME` is set or
+the pane's tmux session is a `mindflock_` one; the statusLine still chains the
+user's command outside MindFlock. They read no credential and never run
+`claude`. Off switches (the server's environment, applied on the next re-pin):
+`MINDFLOCK_CLAUDE_SIGNALS=0` removes both, `MINDFLOCK_CLAUDE_STATUSLINE=0` only
+the statusLine.
+
+**Not built.** Hook events are not spooled: MindFlock's hooks write files and
+never call the server, so a server restart loses nothing (the tool feed is
+already an append-only JSONL). Answering a permission prompt through a held
+`PermissionRequest` reply is not built: the docs do not say whether Claude
+shows its own dialog while that hook runs, and a hook held for minutes would
+block a person answering at the terminal.
+
 ### Credential sources for `usage_live()`
 
 Claude's live reading needs the OAuth access token the Claude CLI already holds.

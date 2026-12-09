@@ -371,8 +371,43 @@ def _shared() -> _usage_cache.SharedReading:
                 backoff_base=_BACKOFF_BASE,
                 backoff_cap=_BACKOFF_CAP,
                 plan_update=_plan_update,
+                live_keys=_LIVE_KEYS,
             )
         return _SHARED
+
+
+#: The reading keys Claude's statusline ``rate_limits`` carries (the 5-hour
+#: and 7-day windows and the headline drawn from them). A statusline reading
+#: newer than the fetched one replaces exactly these; ``extra`` (credits) and
+#: the per-model weekly meters stay from the last fetch.
+_LIVE_KEYS = ("session", "weekly", "window_kind", "percent_used", "end")
+
+#: How often one process looks for a newer statusline drop.
+_FOLD_EVERY = 5.0
+_fold_at = 0.0
+
+
+def _fold_statusline() -> None:
+    """Take the newest ``rate_limits`` a Claude session on THIS login (no
+    auth profile, the same config dir) reported through its statusline
+    (:mod:`claude_signals`) into the machine's shared reading. A fresh one
+    stands in for the OAuth fetch, which then runs only every
+    ``live_fetch_every`` seconds. Throttled per process; never raises."""
+    global _fold_at
+    now = time.time()
+    if now - _fold_at < _FOLD_EVERY:
+        return
+    _fold_at = now
+    try:
+        from . import claude_signals
+
+        reading = claude_signals.account_usage("")
+        if reading:
+            at = reading.pop("fetched_at")
+            reading.pop("source", None)
+            _shared().push(reading, at, now)
+    except Exception:  # noqa: BLE001 — the feed is optional; the fetch remains
+        pass
 
 
 #: How old a reading a caller DECIDING on it (the queue's limit hold, the
@@ -389,5 +424,10 @@ def live_usage(max_age: Optional[float] = None) -> Optional[dict]:
     and every process honours it. Meanwhile the last good reading is served
     with ``stale: True`` and its ``fetched_at``; None only when no fetch has
     ever succeeded or the last success is older than ``max_age`` (default
-    ``_STALE_MAX``)."""
+    ``_STALE_MAX``).
+
+    Claude's own statusline report, where a session on this login sends one,
+    is folded in first (:func:`_fold_statusline`); the reading then carries
+    ``source: "statusline"``."""
+    _fold_statusline()
     return _shared().get(max_age)

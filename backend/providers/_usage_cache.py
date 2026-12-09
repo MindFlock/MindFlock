@@ -135,6 +135,15 @@ class SharedReading:
 
     When the run dir is unavailable everything runs from process memory with
     the same TTL/backoff rules.
+
+    A LOCAL report of the same meter (Claude's statusline ``rate_limits``)
+    comes in through :meth:`push` and is kept beside the fetched one as
+    ``"live": {"reading", "at"}``, newer-wins. While it is fresher than
+    ``live_fresh`` the remote fetch runs only every ``live_fetch_every``
+    seconds (it still brings what the local report lacks); :meth:`view`
+    lays the live reading's ``live_keys`` over the fetched reading when the
+    live one is newer (``source: "statusline"``, ``fetched_at`` = when it was
+    reported, ``http_fetched_at`` = the remote reading's).
     """
 
     def __init__(
@@ -150,6 +159,9 @@ class SharedReading:
         retry_after_cap: float = 3600.0,
         plan_update: Optional[Callable[[dict, dict, float], dict]] = None,
         path: Optional[str] = None,
+        live_keys: Optional[tuple] = None,
+        live_fresh: float = 180.0,
+        live_fetch_every: float = 900.0,
     ) -> None:
         self.name = name
         self.fetch = fetch
@@ -160,6 +172,9 @@ class SharedReading:
         self.backoff_cap = backoff_cap
         self.retry_after_cap = retry_after_cap
         self.plan_update = plan_update
+        self.live_keys = live_keys
+        self.live_fresh = live_fresh
+        self.live_fetch_every = live_fetch_every
         self._path = path
         self._lock = _threading.Lock()
         self._inflight = False
@@ -245,7 +260,22 @@ class SharedReading:
             return False
         if now < self._f(st, "backoff_until"):
             return False
+        # The meter is reporting itself locally: the remote fetch is only
+        # for what that report lacks, so it runs far less often.
+        live_at = self._live_at(st)
+        if (
+            live_at
+            and now - live_at < self.live_fresh
+            and now - self._f(st, "fetched_at") < self.live_fetch_every
+        ):
+            return False
         return now - self._f(st, "attempt_at") >= self.ttl
+
+    def _live_at(self, st: dict) -> float:
+        lv = st.get("live")
+        if not isinstance(lv, dict) or not isinstance(lv.get("reading"), dict):
+            return 0.0
+        return self._f(lv, "at")
 
     def view(
         self, st: dict, now: float, max_age: Optional[float] = None
@@ -253,20 +283,72 @@ class SharedReading:
         """The reading to serve from ``st`` (a copy carrying ``fetched_at``,
         ``stale`` and ``backoff_until``), or None when there has never been a
         good reading or the last one is older than ``max_age`` (default
-        ``stale_max``)."""
+        ``stale_max``). A pushed live reading newer than the fetched one is
+        laid over it (see the class docstring)."""
         rd = st.get("reading")
-        if not isinstance(rd, dict) or not rd:
+        if not isinstance(rd, dict):
+            rd = {}
+        at = self._f(st, "fetched_at") if rd else 0.0
+        live_at = self._live_at(st)
+        live = None
+        if live_at and live_at > at and live_at <= now + 60:
+            live = st["live"]["reading"]
+        if not rd and not live:
             return None
-        at = self._f(st, "fetched_at")
+        if live:
+            out = dict(rd)
+            keys = self.live_keys if self.live_keys is not None else tuple(live)
+            for k in keys:
+                if k in live:
+                    out[k] = live[k]
+                else:
+                    out.pop(k, None)
+            out["source"] = "statusline"
+            out["http_fetched_at"] = at
+            at = live_at
+        else:
+            out = dict(rd)
         age = now - at
         if age > (self.stale_max if max_age is None else min(max_age, self.stale_max)):
             return None
-        out = dict(rd)
         out["fetched_at"] = at
         out["stale"] = age > self.stale_after
         bo = self._f(st, "backoff_until")
         out["backoff_until"] = bo if bo > now else 0.0
         return out
+
+    def push(self, reading: dict, at: float, now: Optional[float] = None) -> bool:
+        """Keep ``reading`` — the meter as reported locally at epoch ``at`` —
+        when it is newer than both the live and the fetched reading on file
+        (never a rollback to an older report) and not from the future. Folds
+        it into the plan shape like a fetch. True when stored. Never raises."""
+        if not isinstance(reading, dict) or not reading:
+            return False
+        now = time.time() if now is None else now
+        try:
+            at = float(at)
+        except (TypeError, ValueError):
+            return False
+        if at > now + 60 or now - at > self.stale_max:
+            return False
+        with self._lock:
+            try:
+                st = self.load()
+                if at <= self._live_at(st) or at <= self._f(st, "fetched_at"):
+                    return False
+                st["live"] = {"reading": dict(reading), "at": at}
+                if self.plan_update is not None:
+                    try:
+                        plan = st.get("plan")
+                        st["plan"] = self.plan_update(
+                            plan if isinstance(plan, dict) else {}, reading, at
+                        )
+                    except Exception:  # noqa: BLE001 — shape memory is enrichment
+                        pass
+                self._save(st)
+                return True
+            except Exception:  # noqa: BLE001 — a local report never breaks a caller
+                return False
 
     # --- the read --------------------------------------------------------- #
     def get(self, max_age: Optional[float] = None) -> Optional[dict]:
