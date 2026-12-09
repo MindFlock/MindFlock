@@ -200,7 +200,14 @@
       <button type="button" id="voice-btn" aria-label="Talk to this session" data-state="off">🎙</button>
     </div>
 
-    <!-- Keys that are awkward or impossible on a phone soft-keyboard. -->
+    <!-- The agent's own keys, meaning first (mobile-keys.js, GET /keys):
+         "Stop · Esc" while a turn runs, the dialog's options while it asks.
+         Shown only while the agent's terminal is on screen and there is one. -->
+    <div id="smart-keys" class="hidden" role="toolbar" aria-label="Agent keys"></div>
+
+    <!-- Keys that are awkward or impossible on a phone soft-keyboard. The
+         buttons below are the default bar; mobile-keys.js redraws them from
+         this browser's own layout (⋯ → Keys). -->
     <div id="keys">
       <button type="button" class="key" data-key="esc">esc</button>
       <button type="button" class="key sticky" id="ctrl">ctrl</button>
@@ -265,6 +272,59 @@
         <div id="home-sheet-list" class="sheet-list"></div>
         <div class="sheet-actions">
           <button type="button" id="home-sheet-done">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ⋯ → Keys: this browser's key bar (mobile-keys.js). Reorder with the
+         arrows, Hide / Show, add a key combo or a text snippet; Reset gives
+         back esc ctrl tab ↑ ↓ ← → ⏎. -->
+    <div id="keys-sheet" class="sheet hidden" role="dialog" aria-label="Keys" aria-modal="true">
+      <div class="sheet-box">
+        <div class="sheet-title">Keys</div>
+        <div class="ke-note">The bar under the message box, on this phone. Ctrl and Alt: tap once for the next key, tap twice to keep them down until you tap again.</div>
+        <div id="keys-edit-list" class="sheet-list ke-list"></div>
+        <div class="ke-add">
+          <div class="ke-add-title">Add a key</div>
+          <div class="ke-kinds" role="radiogroup" aria-label="What the key sends">
+            <label class="ke-kind"><input type="radio" name="keys-add-kind" id="keys-add-combo-kind" checked> Key combo</label>
+            <label class="ke-kind"><input type="radio" name="keys-add-kind" id="keys-add-text-kind"> Text</label>
+          </div>
+          <div id="keys-add-combo-row" class="ke-field">
+            <input type="text" id="keys-add-combo" autocomplete="off" autocapitalize="none" spellcheck="false"
+                   placeholder="ctrl+c, alt+b, shift+tab, f5" aria-label="Key combo">
+          </div>
+          <div id="keys-add-text-row" class="ke-field hidden">
+            <input type="text" id="keys-add-text" autocomplete="off" autocapitalize="none" spellcheck="false"
+                   placeholder="/compact" aria-label="Text the key types">
+            <label class="ke-check"><input type="checkbox" id="keys-add-enter" checked> Press Enter after</label>
+          </div>
+          <div class="ke-field">
+            <input type="text" id="keys-add-label" maxlength="12" autocomplete="off" autocapitalize="none"
+                   placeholder="Label on the key (optional)" aria-label="Label on the key">
+          </div>
+          <div id="keys-add-error" class="new-error hidden" aria-live="polite"></div>
+          <button type="button" id="keys-add" class="ke-add-btn">Add key</button>
+        </div>
+        <label class="ke-check ke-smart"><input type="checkbox" id="keys-smart" checked> Agent keys above the bar: Stop while it works, the answers when it asks</label>
+        <div class="sheet-actions">
+          <button type="button" id="keys-reset">Reset</button>
+          <button type="button" id="keys-done">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ⋯ → Paired phones (GET /api/mobile/phones): each phone signed in by
+         a one-time link, with its name and when it was last seen; Rename and
+         Sign out per phone. -->
+    <div id="phones-sheet" class="sheet hidden" role="dialog" aria-label="Paired phones" aria-modal="true">
+      <div class="sheet-box">
+        <div class="sheet-title">Paired phones</div>
+        <div id="phones-note" class="ke-note"></div>
+        <div id="phones-list" class="sheet-list"></div>
+        <div id="phones-error" class="new-error hidden" aria-live="polite"></div>
+        <div class="sheet-actions">
+          <button type="button" id="phones-done">Done</button>
         </div>
       </div>
     </div>
@@ -628,6 +688,12 @@
   <script src="/mobile-review.js"></script>
   <!-- Home's To-do group (a seam: drop this line and the group goes). -->
   <script src="/mobile-todo.js"></script>
+  <!-- The key bar's layout and the agent's keys (a seam: without it the
+       static bar above stays as it is). -->
+  <script src="/mobile-keys.js"></script>
+  <!-- The reader's rows from the structured transcript (a seam: without it
+       the reader shows the flattened text). -->
+  <script src="/mobile-reader.js"></script>
   <script src="/mobile.js"></script>
 </body>
 </html>

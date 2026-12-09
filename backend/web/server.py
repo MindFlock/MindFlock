@@ -182,7 +182,14 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
@@ -467,6 +474,7 @@ from backend.web.core import draft as _draft
 from backend.web.core import update_watch as _update_watch
 from backend.web.core import voice as _voice
 from backend.web.core import flock_mode as _flock_mode
+from backend.web.core import mobile_access as _mobile_access
 from backend.web.core.mobile_access import (
     _local_only_mode,
     _mobile_banner,
@@ -1324,7 +1332,8 @@ _LOG_QUIET = os.environ.get("MINDFLOCK_LOG_QUIET", "1").lower() not in (
 )
 _LOG_QUIET_PREFIXES = ("/vendor/", "/static/")
 _LOG_QUIET_PATHS = frozenset({"/api/instances", "/api/events", "/favicon.ico"})
-_LOG_TOKEN_RE = re.compile(r"(token=)[^&]*")  # keep access tokens out of the log
+# Keep access tokens (and phone links' one-time tickets) out of the log.
+_LOG_TOKEN_RE = re.compile(r"((?:token|ticket)=)[^&]*")
 _LOG_SLOW_MS = 1500.0
 
 
@@ -3205,7 +3214,20 @@ def get_mobile(request: Request) -> JSONResponse:
     gets the bare URLs, ``token: null``."""
     try:
         mine = _auth.may_see_own_token(request.scope)
-        info = _mobile_info(include_tokens=mine)
+        # Paired phones (core.mobile_access): the QR's link carries a
+        # one-time ticket, minted only for the person at a browser.
+        ticket = (
+            _mobile_access.mint_ticket()
+            if mine
+            and _mobile_access.pairing_live()
+            and _phone_link_person(request.scope)
+            else None
+        )
+        info = (
+            _mobile_info(include_tokens=mine, ticket=ticket)
+            if ticket
+            else _mobile_info(include_tokens=mine)
+        )
         # The first-run checklist marks "Your phone" only when ITS "Show QR"
         # asked (?setup=1): Settings and the restart poll also read this route.
         if mine and info.get("qr_svg") and request.query_params.get("setup") == "1":
@@ -17129,6 +17151,221 @@ async def events_ws(ws: WebSocket) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Phone: smart keys and paired phones (core.mobile_keys, core.mobile_access)
+# --------------------------------------------------------------------------- #
+_PHONE_LINK_REFUSED = (
+    "only you can do this, from MindFlock in your browser or on your phone; "
+    "agents and the command line can't"
+)
+
+
+def _phone_link_person(scope) -> bool:
+    """Whether a request is a person's browser: not relayed by another
+    MindFlock, no bearer token (what the MCP tools, the CLI and anything an
+    agent runs authenticate with — a browser signs in with a cookie), and a
+    browser's own same-origin fetch. What minting a phone ticket and
+    managing paired phones require, so an agent cannot pair a phone for
+    itself through the API. (An agent with a shell on this machine can read
+    the access token from disk; the gate cannot tell it from you.)"""
+    headers = {k.lower(): v for k, v in (scope.get("headers") or [])}
+    if b"authorization" in headers or b"x-mindflock-remote" in headers:
+        return False
+    site = headers.get(b"sec-fetch-site", b"").decode("latin-1").lower()
+    return site in ("same-origin", "none")
+
+
+@app.get("/api/instances/{title}/keys")
+async def instance_keys(title: str, dialog: str = "1") -> JSONResponse:
+    """The phone's smart keys for this session (core.mobile_keys): Stop and
+    the key the session's CLI is interrupted with, or — while it shows a
+    parsed dialog — that dialog's options with the keys that answer them.
+    ``?dialog=0`` skips reading the screen (the row says nothing asks).
+    → ``{provider, stop, dialog, keys}``; 404 unknown."""
+    inst, err = _inst_or_404(title)
+    if err is not None:
+        return err
+    from backend.web.core import mobile_keys as _mobile_keys
+
+    shown = None
+    if dialog not in ("0", "false"):
+        try:
+            got = await instance_dialog(title, quiet="1")
+            if getattr(got, "status_code", 0) == 200:
+                shown = json.loads(bytes(got.body).decode("utf-8"))
+        except Exception:  # noqa: BLE001 — no dialog read: Stop alone
+            shown = None
+    return JSONResponse(_mobile_keys.key_map(getattr(inst, "Program", "") or "", shown))
+
+
+@app.post("/api/mobile/ticket")
+def mobile_ticket(request: Request) -> JSONResponse:
+    """A phone link that signs in ONE phone, once, within 10 minutes:
+    ``{url, qr_svg, expires_at, ttl_s}``. The person's only (a browser on
+    this machine or signed in with this device's token); 409 while the gate
+    doesn't take phone sign-ins (``pairing: false``) or no phone can reach
+    this server."""
+    if not (
+        _phone_link_person(request.scope)
+        and _auth.may_see_own_token(request.scope, open_gate=True)
+    ):
+        return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
+    if not _mobile_access.pairing_live():
+        return JSONResponse(
+            {
+                "error": "phone links carry the access token on this server "
+                "(its sign-in gate is off, or doesn't take phone sign-ins yet)",
+                "pairing": False,
+            },
+            status_code=409,
+        )
+    link = _mobile_access.phone_link(_mobile_access.mint_ticket())
+    if link is None:
+        return JSONResponse(
+            {
+                "error": "no phone can reach this server yet (local mode, or no Tailscale)"
+            },
+            status_code=409,
+        )
+    return JSONResponse(dict(link, ttl_s=_mobile_access.TICKET_TTL_S))
+
+
+def _phone_old_link(request: Request) -> bool:
+    """Whether this browser is signed in with the shared access token from
+    off this machine: a phone that came in on an old ``?token=`` link."""
+    try:
+        cookies = _auth._cookies_from(request.scope.get("headers") or [])
+        return any(_auth.own_token_valid(c) for c in cookies) and not (
+            _auth._from_this_machine(request.scope)
+        )
+    except Exception:  # noqa: BLE001
+        return False
+
+
+@app.get("/api/mobile/phones")
+def mobile_phones(request: Request) -> JSONResponse:
+    """The paired phones: ``{pairing, phones: [{id, name, created,
+    last_seen, via, this}], this, old_link}`` — ``this`` the id of the
+    phone asking (None for a computer), ``old_link`` whether this browser
+    still signs in with the shared token."""
+    mine = _mobile_access.phones_from_cookies(request.scope.get("headers") or [])
+    rows = _mobile_access.list_phones()
+    for r in rows:
+        r["this"] = r["id"] in mine
+    return JSONResponse(
+        {
+            "pairing": _mobile_access.pairing_live(),
+            "phones": rows,
+            "this": mine[0] if mine else None,
+            "old_link": _phone_old_link(request),
+        }
+    )
+
+
+def _phone_manager(request: Request) -> bool:
+    """Who may rename or revoke a phone: a person's browser (never a bearer
+    call or a relay) that is the owner's or a paired phone's."""
+    if not _phone_link_person(request.scope):
+        return False
+    return _auth.may_see_own_token(request.scope, open_gate=True) or bool(
+        _mobile_access.phones_from_cookies(request.scope.get("headers") or [])
+    )
+
+
+@app.post("/api/mobile/phones/{pid}/rename")
+def mobile_phone_rename(
+    pid: str, request: Request, payload: dict = None
+) -> JSONResponse:
+    """``{name}`` → ``{ok, phone}``; 403 not the person, 404 unknown."""
+    if not _phone_manager(request):
+        return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
+    name = str((payload or {}).get("name") or "")
+    if not name.strip():
+        return JSONResponse({"error": "a name is required"}, status_code=400)
+    got = _mobile_access.rename_phone(pid, name)
+    if got is None:
+        return JSONResponse({"error": "no such phone"}, status_code=404)
+    return JSONResponse({"ok": True, "phone": got})
+
+
+@app.post("/api/mobile/phones/{pid}/revoke")
+def mobile_phone_revoke(pid: str, request: Request) -> JSONResponse:
+    """Sign one phone out: its credential stops working on its next request;
+    every other phone and browser stays signed in. 403 not the person, 404
+    unknown."""
+    if not _phone_manager(request):
+        return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
+    if not _mobile_access.revoke_phone(pid):
+        return JSONResponse({"error": "no such phone"}, status_code=404)
+    return JSONResponse({"ok": True})
+
+
+@app.post("/api/mobile/phones/adopt")
+def mobile_phone_adopt(request: Request) -> JSONResponse:
+    """Move a phone that signs in with the shared access token (an old
+    ``/m?token=`` link) onto a sign-in of its own: records it as a paired
+    phone, sets its own cookie and clears this device's token cookies from
+    it. Only while the gate takes phone sign-ins, and never on the shared
+    link (another device may answer it). → ``{ok, phone}``; 409 when there
+    is nothing to move."""
+    if not _phone_link_person(request.scope):
+        return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
+    if not _mobile_access.pairing_live() or not _phone_old_link(request):
+        return JSONResponse(
+            {"error": "nothing to move", "moved": False}, status_code=409
+        )
+    from urllib.parse import urlparse
+
+    shared = _shared_link.advertised_url() or ""
+    if shared and urlparse(shared).hostname == (request.url.hostname or ""):
+        return JSONResponse(
+            {"error": "not on the shared link", "moved": False}, status_code=409
+        )
+    got = _mobile_access.adopt_old_link(request.headers.get("user-agent", ""))
+    if got is None:
+        return JSONResponse({"error": "couldn't save the phone"}, status_code=500)
+    cred, phone = got
+    resp = JSONResponse({"ok": True, "phone": phone})
+    secure = request.url.scheme == "https"
+    _auth.set_guest_cookie(resp, cred, secure=secure)
+    own = _auth.get_token()
+    gone = dict(path="/", secure=secure, httponly=True, samesite="lax")
+    if own and _auth.own_token_valid(request.cookies.get(_auth.COOKIE_NAME)):
+        resp.delete_cookie(_auth.COOKIE_NAME, **gone)
+    if own:
+        resp.delete_cookie(_auth.cookie_name_for(own), **gone)
+    return resp
+
+
+def _mobile_ticket_answer(request: Request, ticket: str):
+    """``/m?ticket=…``: trade the ticket for this phone's own sign-in and go
+    on to ``/m`` (the other query parameters kept). A spent or expired one
+    goes on too when the browser is signed in already, else it gets a page
+    that says how to get a new link (410)."""
+    from urllib.parse import urlencode
+
+    rest = [
+        (k, v)
+        for k, v in request.query_params.multi_items()
+        if k != _mobile_access.TICKET_PARAM
+    ]
+    target = "/m" + ("?" + urlencode(rest) if rest else "")
+    got = _mobile_access.redeem_ticket(ticket, request.headers.get("user-agent", ""))
+    if got is not None:
+        resp = RedirectResponse(url=target, status_code=302)
+        _auth.set_guest_cookie(resp, got[0], secure=request.url.scheme == "https")
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+    headers = request.scope.get("headers") or []
+    if (
+        not _auth.auth_enabled()
+        or _auth.presented_token(request.scope)
+        or _mobile_access.phones_from_cookies(headers)
+    ):
+        return RedirectResponse(url=target, status_code=302)
+    return HTMLResponse(_mobile_access.TICKET_SPENT_HTML, status_code=410)
+
+
+# --------------------------------------------------------------------------- #
 # Mobile single-terminal view
 #
 # A stripped-down page (one full-screen xterm.js + a session picker + a
@@ -17139,11 +17376,16 @@ async def events_ws(ws: WebSocket) -> None:
 # below would otherwise only expose it as ``/mobile.html``).
 # --------------------------------------------------------------------------- #
 @app.get("/m")
-def mobile_view(request: Request) -> FileResponse:
+def mobile_view(request: Request):
     """Serve the mobile (``/m``) single-page shell for phone access.
 
     A load from off this machine is a phone (or another device) that made it
-    here, which is what the first-run checklist's "Your phone" step means."""
+    here, which is what the first-run checklist's "Your phone" step means.
+    A phone link's ``?ticket=`` is traded for the phone's own sign-in
+    first (:func:`_mobile_ticket_answer`)."""
+    ticket = request.query_params.get(_mobile_access.TICKET_PARAM)
+    if ticket is not None:
+        return _mobile_ticket_answer(request, ticket)
     try:
         host = (request.client.host if request.client else "") or ""
         if host and host not in ("127.0.0.1", "::1", "localhost", "testclient"):

@@ -9919,6 +9919,73 @@ validated one-segment name, and Start refuses anything that isn't absolute
 anyway. The create answers **202**, so the new session is selected from the next
 poll tick, when its row actually appears in the list.
 
+### Keys, the agent's keys, the reader's rows and paired phones
+
+**The key bar is yours to arrange** (⋯ → *Keys*, `mobile-keys.js`). The
+editor lists every key with ↑ / ↓ to move it, *Hide* / *Show*, and *Remove*
+on keys you added. Built-in keys that start hidden: Alt, Shift+Tab, Home, End,
+PgUp, PgDn, Ctrl+C, Ctrl+D, Ctrl+R, Ctrl+L, Ctrl+Z. *Add a key* takes a
+**key combo** (`ctrl+c`, `alt+b`, `shift+tab`, `ctrl+up`, `f5`, `esc`;
+`+` or `-` between the parts) or a **text snippet** (sent as typed; tick
+*Press Enter after* to submit it), with an optional label. The layout is
+stored in this browser only (`localStorage` `mf_m_keys`), and nothing is
+stored while it equals the default, which is exactly the old bar: esc, ctrl,
+tab, ↑ ↓ ← →, ⏎. *Reset* goes back to it.
+
+**Ctrl and Alt lock.** Tap once and the next key (a soft key or a letter on
+the phone keyboard) gets the modifier, then it lets go, as before. Tap twice
+quickly (within 0.45 s) and it stays down, underlined, until you tap it again.
+
+**The agent's keys** (the row above the key bar, on the Agent tab while you
+watch the terminal). While the agent works it shows **Stop**, with the key it
+sends underneath ("Esc", or "Ctrl+C" for goose). While a dialog the server
+can parse is up, the row is that dialog's own answers instead (**Yes**,
+**Always**, **No**, or a question's choices), each with its key, sent
+through `/answer` pinned to that dialog. The keys come from the server
+(`GET /api/instances/<t>/keys`, `core/mobile_keys.py`), which reads them from
+the session's provider: Stop from the interrupt hint the CLI prints while it
+works, the answers from the provider's dialog parser. Nothing about a
+particular CLI is written in the page. A CLI that declares no interrupt hint
+(aider, gemini) still gets Stop as Esc. Unticking *Agent keys above the bar* in
+the Keys editor turns the row off for this browser.
+
+**The reader's rows** (*Aa*, `mobile-reader.js`). Where the server serves the
+structured transcript (`GET /api/instances/<t>/conversation`), the reader
+shows the agent's conversation as rows instead of flattened text:
+
+- *You*: what you sent (a queued message says so).
+- A **work row**: every tool call, edit and note between your message and the
+  answer, as one collapsed row ("6 steps · 2 files edited · 1 failed", and the
+  tools it used). Tap to open the steps. An edit opens to a compact diff (40
+  lines at most; the rest is counted, "in the Diff tab").
+- A **checklist**: the agent's to-do list as it ended, with ticks.
+- The **answer**: a finished turn ends on what the agent said last.
+
+While the agent is still on the newest turn, each run of work and each thing
+it says shows as it comes. Refreshes ask only for what is past the last
+offset read. **Fallback:** on a server without that endpoint (it answers a
+plain 404), for a CLI the server has no transcript decoder for, on another
+device's session, or when the fetch fails before anything was shown, the
+reader shows the flattened text exactly as before. The compose box under the
+reader is unchanged.
+
+**A repository's commands waiting for your approval.** When the row's
+`setup` (or `check`) reads state `approval`, a card under the route card
+says so, shows the exact text that would run and its hash prefix, and answers
+it (*Approve and run* / *Don't run*: `POST /api/setup-trust/approve` |
+`/decline`). A server without setup approvals never sends that state and the
+card never shows.
+
+**Paired phones** (⋯ → *Paired phones*). Every phone signed in with a link of
+its own is listed with its name (from its browser, e.g. "iPhone · Safari";
+tap *Rename* to change it), when it was last seen, and *Sign out* (asks once
+inline) which signs out that phone alone. This phone is marked *(this
+phone)*. A phone that loads `/m` signed in with the old shared access token
+is moved onto a sign-in of its own on that visit, and the page says so.
+How the links work is in [docs/web-api.md, "Paired phones"](web-api.md#paired-phones);
+until the auth gate takes phone sign-ins the list is empty and links work as
+before.
+
 ### A session is asking you something
 
 When a session waits on you — a permission prompt or other dialog, or a reply
