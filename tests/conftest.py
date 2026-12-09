@@ -243,6 +243,9 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
         "MINDFLOCK_PHONES_FILE", str(tmp_path / "mindflock" / "phones.json")
     )
     monkeypatch.setenv(
+        "MINDFLOCK_SSH_DEVICES_FILE", str(tmp_path / "mindflock" / "ssh_devices.json")
+    )
+    monkeypatch.setenv(
         "MINDFLOCK_REVIEW_NOTES_FILE", str(tmp_path / "mindflock" / "review_notes.json")
     )
     monkeypatch.setenv(
