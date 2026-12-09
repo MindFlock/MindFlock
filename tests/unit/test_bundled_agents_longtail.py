@@ -12,6 +12,8 @@ is a deliberate edit here.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from backend import doctor, providers
@@ -29,7 +31,8 @@ def _resume(cmd: str, flag: str) -> str:
 LONG_TAIL = {
     "openclaude": (
         "openclaude",
-        "DISABLE_AUTOUPDATER=1 openclaude --dangerously-skip-permissions -- <P>",
+        "<REC>; DISABLE_AUTOUPDATER=1 openclaude --dangerously-skip-permissions"
+        " --session-id <ID> -- <P>",
         _resume("DISABLE_AUTOUPDATER=1 openclaude", "--continue"),
     ),
     "autohand": (
@@ -45,14 +48,19 @@ LONG_TAIL = {
     ),
     "pi": (
         "pi",
-        "PI_SKIP_VERSION_CHECK=1 pi -- <P>",
+        "<REC>; PI_SKIP_VERSION_CHECK=1 pi --session-id <ID> -- <P>",
         _resume("PI_SKIP_VERSION_CHECK=1 pi", "--continue"),
     ),
-    "omp": ("omp", "omp --yolo -- <P>", _resume("omp", "--continue")),
+    "omp": (
+        "omp",
+        "<REC>; omp --yolo --session-id <ID> -- <P>",
+        _resume("omp", "--continue"),
+    ),
     "prime-agent": ("prime-agent", "prime-agent -- <P>", "prime-agent"),
     "qoder-cn": (
         "qoderclicn",
-        "qoderclicn --dangerously-skip-permissions --prompt-interactive <P>",
+        "<REC>; qoderclicn --dangerously-skip-permissions --session-id <ID>"
+        " --prompt-interactive <P>",
         _resume("qoderclicn", "-c"),
     ),
     "amp": ("amp", "AMP_SKIP_UPDATE_CHECK=1 amp", "AMP_SKIP_UPDATE_CHECK=1 amp"),
@@ -75,7 +83,12 @@ LONG_TAIL = {
         "acli rovodev run --yolo",
         _resume("acli rovodev run", "--restore"),
     ),
-    "hermes": ("hermes", "hermes --tui --yolo", _resume("hermes --tui", "--continue")),
+    # The task rides on `chat --query=` (chat-only); resumes stay `hermes --tui`.
+    "hermes": (
+        "hermes",
+        "hermes chat --tui --yolo --query=<P>",
+        _resume("hermes --tui", "--continue"),
+    ),
     "openclaw": ("openclaw", "openclaw tui --message=<P>", "openclaw tui"),
     "muse": (
         "muse",
@@ -88,7 +101,14 @@ LONG_TAIL = {
         _resume("dsh-tui .", "--continue"),
     ),
     "zcode": ("zcode", "zcode --mode yolo", _resume("zcode", "--continue")),
-    "jcode": ("jcode", "jcode --no-update", "jcode --no-update"),
+    # Its own daemon per session: the session's name fills the runtime dir,
+    # by the shell when the launch context does not name the session.
+    "jcode": (
+        "jcode",
+        "JCODE_RUNTIME_DIR=/tmp/mf-jcode-s jcode --no-update",
+        'JCODE_RUNTIME_DIR="/tmp/mf-jcode-$(tmux display-message -p -t'
+        ' "$TMUX_PANE" "#S" 2>/dev/null)" jcode --no-update',
+    ),
     "reasonix": ("reasonix", "reasonix --yolo", _resume("reasonix", "--continue")),
     "command-code": (
         "command-code",
@@ -207,7 +227,10 @@ def _seeded(p, program, **kw):
     )
     if '"$(cat ' not in cmd:
         return cmd
-    return cmd.replace(cmd[cmd.index('"$(cat ') : cmd.index('.md)"') + 5], "<P>")
+    cmd = cmd.replace(cmd[cmd.index('"$(cat ') : cmd.index('.md)"') + 5], "<P>")
+    # A CLI MindFlock names at launch: the marker write and the fresh UUID.
+    cmd = re.sub(r"^\{ mkdir -p .*? 2>/dev/null; ", "<REC>; ", cmd)
+    return re.sub(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "<ID>", cmd)
 
 
 @pytest.mark.parametrize("name", sorted(LONG_TAIL))
@@ -244,7 +267,7 @@ def test_provisioned_launcher_speaks_its_flags(name, tmp_path):
     assert spec.command in script
     assert spec.skip_perms_flag in script
     for k, v in tuple(spec.env) + tuple(spec.skip_perms_env):
-        assert "%s=%s" % (k, v) in script
+        assert launch_script.runtime_env_assignments({k: v}) in script
     if spec.skip_perms_flag != "--dangerously-skip-permissions":
         assert "--dangerously-skip-permissions" not in script  # not Claude's
     if spec.prompt_arg:
