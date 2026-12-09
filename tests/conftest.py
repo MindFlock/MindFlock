@@ -232,6 +232,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # The held-offline records (``~/.mindflock/held.json``, core.held): every
     # row reads them and _ensure_agent_session REFUSES a session they name.
     monkeypatch.setenv("MINDFLOCK_HELD_FILE", str(tmp_path / "mindflock" / "held.json"))
+    # Paired phones (core.mobile_access): their hashed sign-ins and names —
+    # a pairing test must never add a phone to the owner's real list.
+    monkeypatch.setenv(
+        "MINDFLOCK_PHONES_FILE", str(tmp_path / "mindflock" / "phones.json")
+    )
     # The Diff tab's review notes and the PR watch are per-session stores that
     # a session delete / rename reaches: never the owner's real ones.
     monkeypatch.setenv(

@@ -17197,6 +17197,53 @@ async def instance_keys(title: str, dialog: str = "1") -> JSONResponse:
     return JSONResponse(_mobile_keys.key_map(getattr(inst, "Program", "") or "", shown))
 
 
+def _phone_pairing_state() -> dict:
+    """Settings → Your phone's "Each phone signs in on its own": the switch
+    (``enabled``), whether it is in force (``live``: the switch AND the
+    sign-in gate are on) and how many phones are paired."""
+    return {
+        "enabled": _auth.phone_pairing_on(),
+        "live": _mobile_access.pairing_live(),
+        "auth_enabled": _auth.auth_enabled(),
+        "phones": len(_mobile_access.list_phones()),
+        "ttl_s": _mobile_access.TICKET_TTL_S,
+    }
+
+
+@app.get("/api/mobile/pairing")
+def mobile_pairing() -> JSONResponse:
+    """``{enabled, live, auth_enabled, phones, ttl_s}`` (see
+    :func:`_phone_pairing_state`)."""
+    return JSONResponse(_phone_pairing_state())
+
+
+@app.put("/api/mobile/pairing")
+async def mobile_pairing_set(request: Request, payload: dict = None) -> JSONResponse:
+    """``{"enabled": true|false}`` turns phone pairing on or off for THIS
+    device (``general.phone_pairing``; never synced). The person at a
+    browser who may change settings only: a bearer call (an agent, the
+    CLI) or a relayed one is 403. Off, paired phones' sign-ins stop working
+    at once; their list is kept, and turning it on again signs them back
+    in. → the state as GET; 400 a non-boolean, 409 settings.json unreadable."""
+    from backend.config import settings as _settings_store
+    from backend.config.settings import UNREADABLE_HINT, SettingsUnreadable
+
+    if not _phone_link_person(request.scope):
+        return JSONResponse({"error": _PHONE_LINK_REFUSED}, status_code=403)
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
+    on = (payload or {}).get("enabled")
+    if not isinstance(on, bool):
+        return JSONResponse({"error": "enabled must be true or false"}, status_code=400)
+    try:
+        await asyncio.to_thread(
+            _settings_store.update_settings, general={"phone_pairing": on}
+        )
+    except SettingsUnreadable:
+        return JSONResponse({"error": UNREADABLE_HINT}, status_code=409)
+    return JSONResponse(_phone_pairing_state())
+
+
 @app.post("/api/mobile/ticket")
 def mobile_ticket(request: Request) -> JSONResponse:
     """A phone link that signs in ONE phone, once, within 10 minutes:

@@ -213,20 +213,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reader shows each turn as your message, one collapsed row for its tool
   calls and edits (opening to the steps, and an edit to a compact diff), the
   agent's checklist with ticks, and its answer. It reads only what is new on
-  a refresh. Without that endpoint it shows the flattened text as before.
+  a refresh. Without that endpoint, or before the CLI has written a
+  transcript, it shows the flattened text as before.
 - **Phone: a card for a repository's commands waiting for approval.** A
   session whose setup or check command waits for your approval shows the
   exact text with *Approve and run* / *Don't run*.
-- **Paired phones (dormant until the auth gate takes phone sign-ins).** The
-  phone link can carry a one-time ticket instead of the access token: it
-  signs in one phone, once, within 10 minutes, and the phone keeps a
-  sign-in of its own. Each phone is listed with its name and when it was
-  last seen, and can be signed out alone (⋯ → Paired phones). Old
-  `?token=` links keep working until the token is rotated, and each phone
-  that visits with one is moved onto its own sign-in. Only a person's
-  browser can make a ticket: bearer calls (MCP tools, the CLI) and relayed
-  calls are refused. Turned on by a small change to `auth.py`, described in
-  docs/web-api.md "Paired phones".
+- **Each phone signs in on its own (off by default).** A new switch in
+  Settings → Your phone. On, with sign-in on, the phone QR carries a
+  one-time ticket instead of the access token: it signs in one phone, once,
+  within 10 minutes, and the phone keeps a sign-in of its own. The QR
+  refreshes itself before the ticket expires and after each phone pairs.
+  Each phone is listed with its name and when it was last seen, and can be
+  renamed or signed out alone, on the computer or from the phone's ⋯ →
+  Paired phones. Old `?token=` links keep working until the token is
+  rotated, and each phone that visits with one is moved onto its own
+  sign-in. Only a person at a browser can make a ticket or flip the switch:
+  bearer calls (MCP tools, the CLI) and relayed calls are refused. A phone's
+  sign-in is never the access token: it can't be used as a bearer, in a
+  `?token=` link, or to reveal the token. Off: today's behaviour, and paired
+  phones are signed out until it is turned back on. The switch is per
+  computer and never synced.
 
 - **Claude sessions report limits and sign-in failures themselves.** Each
   Claude worktree's local settings now carry a `StopFailure` hook and a

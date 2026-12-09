@@ -81,8 +81,11 @@ var MindFlockReader = (function () {
   function turns(blocks) {
     var out = [], cur = null;
     (blocks || []).forEach(function (b) {
-      if (b.kind === "user") { cur = { user: b, body: [] }; out.push(cur); return; }
-      if (!cur) { cur = { user: null, body: [] }; out.push(cur); }
+      if (b.kind === "user") { cur = { user: b, body: [], pictures: 0 }; out.push(cur); return; }
+      if (!cur) { cur = { user: null, body: [], pictures: 0 }; out.push(cur); }
+      // A picture right after your message (nothing else yet) is one you
+      // pasted with it: it goes on your row, not into the agent's work.
+      if (b.kind === "image" && cur.user && !cur.body.length) { cur.pictures++; return; }
       cur.body.push(b);
     });
     return out;
@@ -144,7 +147,8 @@ var MindFlockReader = (function () {
     var all = turns(blocks), out = [];
     all.forEach(function (t, ti) {
       var newest = ti === all.length - 1;
-      if (t.user) out.push({ type: "you", key: "u" + t.user.offset, text: t.user.text || "", queued: !!t.user.queued, turn: ti });
+      if (t.user) out.push({ type: "you", key: "u" + t.user.offset, text: t.user.text || "", queued: !!t.user.queued,
+                             pictures: t.pictures || 0, turn: ti });
       var body = t.body.filter(function (b) { return b.kind !== "todo"; });
       var todo = lastTodo(t.body);
       if (newest && live) {
@@ -265,7 +269,9 @@ var MindFlockReader = (function () {
       if (r.type === "you" || r.type === "answer") {
         var mine = r.type === "you";
         var sec = el("section", "rd-turn " + (mine ? "rd-user" : "rd-agent"));
-        sec.appendChild(el("div", "rd-who", mine ? (deps.you || "You") + (r.queued ? " · queued" : "") : (deps.agent || "Agent")));
+        var who = mine ? (deps.you || "You") + (r.queued ? " · queued" : "") +
+          (r.pictures ? " · " + r.pictures + (r.pictures === 1 ? " picture" : " pictures") : "") : (deps.agent || "Agent");
+        sec.appendChild(el("div", "rd-who", who));
         var body = el("div", "rd-text");
         deps.markdown(body, r.text);
         sec.appendChild(body);

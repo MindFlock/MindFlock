@@ -558,11 +558,12 @@ def _shared_link_devices(name: str) -> list:
 # (``src/main/runtime/rpc/server/pairing/pairing-ticket-exchange.ts``); this
 # is MindFlock's own implementation over its cookie gate.
 #
-# The auth gate (``core/auth.py``) accepts a phone credential only once it
-# carries the hook described in docs/web-api.md "Paired phones" (it sets
-# ``auth.PHONE_PAIRING = True``). Until then :func:`pairing_live` is False and
-# everything here stays dormant: the QR keeps carrying ``?token=`` as before,
-# so no phone can be handed a link the gate would refuse.
+# The auth gate (``core/auth.py``) accepts a phone credential only while the
+# person's switch is on (``general.phone_pairing``, Settings → Your phone,
+# "Each phone signs in on its own"; ``auth.phone_pairing_on``) and the gate
+# itself is on. Otherwise :func:`pairing_live` is False and everything here
+# stays dormant: the QR keeps carrying ``?token=`` as before, so no phone can
+# be handed a link the gate would refuse.
 #
 # Stored as ``<config dir>/phones.json`` (``MINDFLOCK_PHONES_FILE`` overrides),
 # credentials only as their SHA-256: ``{"phones": {id: {name, hash, created,
@@ -670,12 +671,12 @@ def _save_phones(phones: dict) -> bool:
 
 
 def pairing_live() -> bool:
-    """Whether phone links carry tickets: the auth gate is on AND it knows
-    phone credentials (``auth.PHONE_PAIRING``, set by the gate's hook). With
-    the gate off a link carries no secret at all, so there is nothing to
-    trade a ticket for."""
+    """Whether phone links carry tickets: the auth gate is on AND the person
+    turned phone pairing on (``auth.phone_pairing_on``). With the gate off a
+    link carries no secret at all, so there is nothing to trade a ticket
+    for."""
     try:
-        return bool(getattr(_auth, "PHONE_PAIRING", False)) and _auth.auth_enabled()
+        return _auth.phone_pairing_on() and _auth.auth_enabled()
     except Exception:  # noqa: BLE001
         return False
 

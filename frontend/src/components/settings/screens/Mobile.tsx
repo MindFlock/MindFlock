@@ -13,7 +13,14 @@
  * Tailscale-mode switch ("Make reachable"), the shared phone link and the
  * access token live on Settings → Your devices / Security.
  *
- * Below the rows, one line (`#mobile-voice`) points at Settings → Voice
+ * Under the rows, "Each phone signs in on its own" (screens/PhonePairing.tsx):
+ * the switch for paired phones and their list. While it is in force the QR
+ * carries a one-time ticket instead of the access token (GET /api/mobile
+ * answers `ticket: {expires_at, ttl_s}`); this screen fetches a fresh QR a
+ * minute before the ticket expires and whenever a phone pairs, so the QR on
+ * screen always works.
+ *
+ * Below that, one line (`#mobile-voice`) points at Settings → Voice
  * (screens/Voice.tsx), where the phone page's speech settings moved when the
  * desktop app got a mic too. */
 
@@ -23,6 +30,7 @@ import { copyText } from "../../../lib/clipboard";
 import { toast } from "../../../lib/toast";
 import { useConfig } from "../../../state/queries";
 import type { ScreenProps } from "../SettingsDialog";
+import { PhonePairing, ticketRefreshDelayMs } from "./PhonePairing";
 import { TailscaleCard, type TailscaleHealth } from "./TailscaleCard";
 
 interface MobilePayload {
@@ -34,6 +42,17 @@ interface MobilePayload {
   urls?: Array<{ label: string; url: string }>;
   /** Step 2 on the phone: the Tailscale app, signed in as `login`. */
   phone_app?: { url: string; qr_svg?: string; login?: string };
+  /** Set while phone pairing is in force: the QR carries a one-time ticket
+   * that dies at `expires_at` (epoch seconds). */
+  ticket?: { expires_at: number; ttl_s: number } | null;
+  pairing?: boolean;
+}
+
+/** Row 4's line under the QR: what scanning it does. */
+export function signInHint(data: Pick<MobilePayload, "ticket"> | null): string {
+  if (data?.ticket)
+    return "This QR signs in one phone, once. It changes after each phone and every 10 minutes; each phone keeps its own sign-in.";
+  return "Scanning signs the phone in. Opening a link by hand asks for the access token (Settings → Security).";
 }
 
 export type RowState = "ok" | "fail" | "wait";
@@ -152,6 +171,14 @@ export function Mobile(p: ScreenProps) {
     if (p.active) void load();
   }, [p.active, load]);
 
+  // A ticket QR: fetch a fresh one a minute before this one expires.
+  const expiresAt = data?.ticket?.expires_at || 0;
+  useEffect(() => {
+    if (!p.active || !expiresAt) return;
+    const t = window.setTimeout(() => void load(), ticketRefreshDelayMs(expiresAt, Date.now() / 1000));
+    return () => window.clearTimeout(t);
+  }, [p.active, expiresAt, load]);
+
   const one = computerRow(health, { caps, error: healthErr });
   const three = reachableRow(data, { caps });
   const ready = one.state === "ok" && three === "ok";
@@ -218,15 +245,13 @@ export function Mobile(p: ScreenProps) {
                 )}
                 {data.note && <p>{data.note}</p>}
                 <UrlList urls={phoneUrls(data.urls)} />
-                <p id="mobile-sign-in-hint">
-                  Scanning signs the phone in. Opening a link by hand asks for the access token (Settings →
-                  Security).
-                </p>
+                <p id="mobile-sign-in-hint">{signInHint(data)}</p>
               </>
             )}
           </div>
         </Row>
       </ol>
+      <PhonePairing active={p.active} onChange={load} />
       {/* Voice used to live here; the mic and old links still scroll to this. */}
       <p className="set-hint voice-moved" id="mobile-voice">
         Voice settings moved to{" "}

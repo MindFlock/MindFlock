@@ -5000,7 +5000,7 @@
     phonesList.textContent = "";
     phonesNote.textContent = j.pairing
       ? "A phone link from MindFlock's Settings, then Your phone, signs in one phone, once, within 10 minutes. Signing one out leaves the others signed in."
-      : "This computer's phone links still carry its access token, so phones share one sign-in. Settings, then Security, then Rotate signs them all out.";
+      : "This computer's phone links carry its access token, so phones share one sign-in. To give each phone its own, turn on Settings, then Your phone, then Each phone signs in on its own.";
     if (j.old_link) phonesNote.textContent += " This phone signs in with the shared access token.";
     if (!j.phones.length) {
       var none = document.createElement("div");
@@ -14926,7 +14926,10 @@
       return r.json().catch(function () { return null; }).then(function (j) {
         if (r.status === 404 && !(j && j.error)) { readerConvOk = false; throw new Error("no endpoint"); }
         if (!r.ok || !j || !Array.isArray(j.blocks)) throw new Error((j && j.error) || ("HTTP " + r.status));
+        // No decoder for this CLI (provider ""), or no transcript file yet
+        // (no conversation id, nothing read, nothing held): the flat text.
         if (!j.provider) throw new Error("no decoder");
+        if (!j.conversation_id && !j.blocks.length && !(conv && conv.blocks.length)) throw new Error("no transcript");
         var next = RD.merge(conv, j);
         if (j.more && pages > 1 && next.offset > (conv ? conv.offset : -1)) return readerFetchBlocks(title, next, pages - 1);
         return next;

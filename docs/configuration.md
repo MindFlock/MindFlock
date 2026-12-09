@@ -1255,6 +1255,14 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   `mindflock search` and the `search_sessions` MCP tool. Turning it off
   deletes the index. Per device, never synced. See
   [web-api.md](web-api.md) "Session search and hand-off".
+- **Each phone signs in on its own** (`general.phone_pairing`, bool,
+  default `false`; Settings → Your phone, `PUT /api/mobile/pairing`): with
+  the sign-in gate on, the phone QR carries a one-time ticket (one phone,
+  once, within 10 minutes) instead of the access token, and each phone keeps
+  a sign-in of its own (`~/.mindflock/phones.json`, 0600, hashed), listed and
+  signed out one at a time. Off: links carry the token as before and paired
+  phones' sign-ins are not accepted. Per device, never synced. See
+  [web-api.md](web-api.md) "Paired phones".
 - **Reach my devices from anywhere** (`general.devices_anywhere`, bool,
   default `false`; Settings → Your devices, `POST /api/devices/anywhere`):
   this device keeps a Cloudflare quick tunnel up and leaves its address,
