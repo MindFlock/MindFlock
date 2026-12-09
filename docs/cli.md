@@ -448,6 +448,48 @@ mindflock mcp --print-config                 # paste the line for your client
 mindflock mcp --print-config --scope all     # an external client allowed to manage every session
 ```
 
+### `mindflock agent [--list | TOOL [--help] [--json JSON] [--ARG VALUE ...]]`
+
+Runs **one MindFlock MCP tool** from a shell: the same 49 tools the MCP
+server serves (`spawn_session`, `send_message`, `wait_for_session`,
+`report_result`, `add_todo`, …), as the session the shell runs in. It is how
+an agent on a CLI without MCP (aider, opencode, cline, …) coordinates, and it
+works for scripts and people too. The tool list, argument schemas, identity
+and scope rules are the MCP server's own; see
+[mcp.md → From a shell](mcp.md#from-a-shell-mindflock-agent).
+
+- `mindflock agent --list` lists the tools, one line each plus their
+  arguments (`*` = required); `--list --format json` prints the MCP tool
+  definitions.
+- `mindflock agent TOOL --help` prints the tool's description and flags.
+- Flags are generated from the tool's input schema: `timeout_s` is
+  `--timeout-s`; a list repeats its flag or takes one JSON list; a boolean is
+  `--x` / `--no-x`; `--json '{…}'` (or `--json -` for stdin) gives every
+  argument at once and flags override its keys.
+- stdout is the tool's JSON result, exit 0. A failure is JSON on stderr
+  (`{error, kind, …}`), exit 2 for bad arguments or an unknown tool, 1 for a
+  refusal or tool error, 130 when interrupted.
+- Before the tool name: `--host` / `--port` (default: `$MINDFLOCK_HOST` /
+  `$MINDFLOCK_PORT`; inside a session, the server that runs it; else
+  `127.0.0.1:8765`) and `--scope readonly|children|all` (default:
+  `$MINDFLOCK_MCP_SCOPE`, else the agent MCP scope in Settings, else
+  `children`).
+
+```bash
+mindflock agent whoami
+mindflock agent send_message --to parent --text "API half done"
+mindflock agent wait_for_session --titles orch-w1 --titles orch-w2 --timeout-s 600
+mindflock agent report_result --status done --summary "…" --claims '[{"text": "…", "evidence": "…"}]'
+```
+
+### `mindflock guide [worker|orchestrator|all] [--list]`
+
+Prints the agent playbook: the MCP server's own instructions with each tool
+spelled as `mindflock agent <tool>`, plus a short header on the flags.
+`worker` is how to be a worker (report back, fences, messages) and ends with
+a `report_result` example; `orchestrator` is spawning, waiting, merging,
+routes and team runs; `all` (the default) is everything. Needs no server.
+
 ### `mindflock slot [--pool NAME] [--max N] [--timeout SECS] [--no-wait-memory] -- CMD [ARGS...]`
 
 A machine-wide gate for heavy commands (`backend/slot.py`). The OOM that takes
