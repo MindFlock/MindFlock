@@ -1553,17 +1553,22 @@ def write_launcher(
     # skip_permissions rides along so a CLI whose skip-all-prompts switch is
     # an env var (LauncherSpec.skip_perms_env) gets it here too; without one
     # the program is byte-identical.
-    launch_program = _launch_program(program, spec, skip_permissions=skip_permissions)
     all_args = tuple(local_args) + tuple(launch_args or ())
-    if all_args:
-        import shlex
 
-        launch_program = "%s %s" % (
-            launch_program,
-            " ".join(shlex.quote(str(a)) for a in all_args),
+    def _prog(with_prompt: bool) -> str:
+        word = _launch_program(
+            program, spec, skip_permissions=skip_permissions, with_prompt=with_prompt
         )
-    prog = f"{launch_program}{flag}"
-    first = f"{prog}{seed}"
+        if all_args:
+            import shlex
+
+            word = "%s %s" % (word, " ".join(shlex.quote(str(a)) for a in all_args))
+        return f"{word}{flag}"
+
+    prog = _prog(False)
+    # A launch that carries the prompt may start with a subcommand ahead of
+    # every flag (spec.prompt_subcommand: hermes `chat`); resumes never do.
+    first = f"{_prog(True) if seed else prog}{seed}"
     seed_fn = ""
     if seed_by_keys:
         # `seeder & cli` backgrounds the seeder and runs the CLI in the

@@ -117,6 +117,28 @@ class ProviderConfig:
     #: thread id so siblings sharing a workdir don't all resume the newest
     #: conversation. Empty = provider can't resume by id (bulk resume_flag only).
     resume_id_flag: str = ""
+    #: For a CLI that lets the caller NAME its new session: the flag template
+    #: (``{id}`` = a fresh UUID MindFlock picks) put on every fresh launch, so
+    #: the id :attr:`resume_id_flag` resumes is known from the start instead
+    #: of discovered (``[launch] session_id_flag = "--session-id {id}"``).
+    #: The launch command records the id when the fresh launch runs
+    #: (:func:`backend.providers.thread_markers.record_shell`). Plain
+    #: sessions only: the provisioned launcher resumes with
+    #: :attr:`resume_flag`. ``""`` = none.
+    session_id_flag: str = ""
+    #: For a CLI that names one file per session in a folder derived from the
+    #: working directory: a glob for this session's files
+    #: (``[launch] session_glob``). ``~`` is the home directory, ``{cwd}``
+    #: the session's folder, ``{cwd_dashed}`` that folder with every ``/``,
+    #: ``\\`` and ``:`` turned into ``-`` and ``{cwd_slug}`` the same without
+    #: its leading dashes. The newest file written since the launch that no
+    #: other window claimed is this window's (see :meth:`thread_id_from`).
+    #: ``""`` = none.
+    session_glob: str = ""
+    #: A regex over a :attr:`session_glob` match's file name whose first
+    #: group is the session id (``[launch] session_id_pattern``). ``""`` =
+    #: the name up to its first ``.``.
+    session_id_pattern: str = ""
     #: Template that passes a session's initial prompt to the CLI at launch
     #: (``{prompt}`` placeholder, substituted with a shell-safe expression that
     #: expands to the prompt text). E.g. codex accepts a bare positional prompt
@@ -194,6 +216,12 @@ class ProviderConfig:
     #: A pattern that never shows still types it after 15 quiet seconds (or
     #: the 60 s cap). ``""`` = the quiet-pane wait alone.
     ready_pattern: str = ""
+    #: argv words put right after the executable — ahead of the command's own
+    #: words and every flag — on a launch that carries the prompt as an
+    #: argument (``[launch] prompt_subcommand``). hermes starts on a prompt
+    #: as ``hermes chat --query=<p>``, while a resume or a launch without a
+    #: prompt stays ``hermes --tui``. Needs :attr:`prompt_arg`. ``()`` = none.
+    prompt_subcommand: Tuple[str, ...] = ()
     # --- reasoning effort (per-launch "think harder about this one") -------- #
     #: argv template tokens that ask this CLI for a specific reasoning effort,
     #: with ``{level}`` standing in for the level name — codex
@@ -394,13 +422,53 @@ class ProviderConfig:
         merged.update(dict(self.no_update_env))
         return tuple(sorted(merged.items()))
 
-    def env_for(self, skip_permissions: bool = False) -> Dict[str, str]:
+    def env_for(
+        self,
+        skip_permissions: bool = False,
+        session: Optional[str] = None,
+        worktree: Optional[str] = None,
+    ) -> Dict[str, str]:
         """The env one launch carries: :meth:`base_env`, plus
-        :attr:`skip_perms_env` when the session skips permissions."""
+        :attr:`skip_perms_env` when the session skips permissions. With
+        ``session`` / ``worktree`` given, the ``{session}`` / ``{worktree}``
+        placeholders in the values are filled (:func:`fill_env`)."""
         env = dict(self.base_env())
         if skip_permissions:
             env.update(dict(self.skip_perms_env))
+        if session is not None or worktree is not None:
+            env = fill_env(env, session or "", worktree or "")
         return env
+
+    def session_files(self, workdir: str) -> List[str]:
+        """:attr:`session_glob` filled for ``workdir`` and expanded: the
+        matching files (``[]`` without a glob or folder)."""
+        import glob as _glob
+
+        if not self.session_glob or not workdir:
+            return []
+        cwd = os.path.abspath(workdir)
+        dashed = re.sub(r"[/\\:]", "-", cwd)
+        pattern = (
+            self.session_glob.replace("{cwd_dashed}", _glob.escape(dashed))
+            .replace("{cwd_slug}", _glob.escape(dashed.lstrip("-")))
+            .replace("{cwd}", _glob.escape(cwd))
+        )
+        return _glob.glob(os.path.expanduser(pattern))
+
+    def thread_id_from(self, path: str) -> str:
+        """The session id a :attr:`session_glob` file names, or ``""``."""
+        name = os.path.basename(path)
+        if not self.session_id_pattern:
+            return name.split(".", 1)[0]
+        m = re.search(self.session_id_pattern, name)
+        return (m.group(1) or "") if m and m.groups() else ""
+
+    def prompt_binary(self) -> str:
+        """:meth:`resolved_binary` with :attr:`prompt_subcommand` put right
+        after the executable (``hermes --tui`` → ``hermes chat --tui``): the
+        command of a launch that carries its prompt as an argument. The same
+        string as :meth:`resolved_binary` when there is no subcommand."""
+        return insert_subcommand(self.resolved_binary(), self.prompt_subcommand)
 
     def prompt_template(self, args: Tuple[str, ...] = ()) -> str:
         """:attr:`prompt_arg`, behind ``-- `` when :attr:`prompt_separator` is
@@ -506,6 +574,44 @@ def detect_auth(files: Tuple[str, ...], envs: Tuple[str, ...]) -> str:
     return ""
 
 
+#: ``[launch] env`` value placeholders, filled per session: the session's
+#: tmux name and its working folder. jcode keeps one daemon per
+#: ``JCODE_RUNTIME_DIR``, so ``JCODE_RUNTIME_DIR = "/tmp/x-{session}"`` gives
+#: every session its own. Any other ``{…}`` text is left as written.
+ENV_SESSION = "{session}"
+ENV_WORKTREE = "{worktree}"
+
+
+def fill_env(env, session: str, worktree: str) -> Dict[str, str]:
+    """``env`` (a dict or pairs) with :data:`ENV_SESSION` /
+    :data:`ENV_WORKTREE` replaced in every value. Plain ``str.replace``, not
+    ``format``: a value's other braces stay as they are."""
+    items = env.items() if hasattr(env, "items") else env
+    return {
+        str(k): str(v).replace(ENV_SESSION, session).replace(ENV_WORKTREE, worktree)
+        for k, v in items
+    }
+
+
+def insert_subcommand(command: str, words) -> str:
+    """``command`` with ``words`` put right after its executable
+    (``hermes --tui`` + ``chat`` → ``hermes chat --tui``); unchanged without
+    words. The executable is found the way every launch path finds it
+    (:func:`~backend.providers.base.split_program`)."""
+    words = tuple(words or ())
+    if not words or not command:
+        return command
+    from .base import split_program
+
+    exe, rest = split_program(command)
+    if not exe:
+        return command
+    if command.lstrip()[:1] in "\"'":
+        exe = shlex.quote(exe)  # a quoted Windows path stays one word
+    sub = " ".join(shlex.quote(w) for w in words)
+    return " ".join(x for x in (exe, sub, rest) if x)
+
+
 def validate_launch_args(value) -> Tuple[str, ...]:
     """Return a normalized launch-args tuple or raise ``ValueError``.
 
@@ -569,6 +675,76 @@ def validate_env_table(value, what: str = "env") -> Tuple[Tuple[str, str], ...]:
     return tuple(sorted(out))
 
 
+_ID_FLAG_RE = re.compile(r"^[A-Za-z0-9_=.,:/{} -]+$")
+
+
+def validate_session_id_flag(value) -> str:
+    """``[launch] session_id_flag``: a flag template holding ``{id}`` once,
+    made of flag characters only (it is put on a shell command line
+    unquoted, like ``resume_id_flag``). ``""`` / absent = none."""
+    if value in (None, ""):
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("session_id_flag must be a string")
+    if value.count("{id}") != 1:
+        raise ValueError("session_id_flag must contain {id} exactly once")
+    if not _ID_FLAG_RE.match(value) or len(value) > 200:
+        raise ValueError("session_id_flag may hold only flag characters")
+    if value.replace("{id}", "").count("{") or value.replace("{id}", "").count("}"):
+        raise ValueError("session_id_flag's only placeholder is {id}")
+    return value.strip()
+
+
+def validate_session_glob(value) -> str:
+    """``[launch] session_glob``: an absolute or ``~/`` glob, one line, at
+    most 300 characters, no ``..`` segment. ``""`` / absent = none."""
+    if value in (None, ""):
+        return ""
+    if not isinstance(value, str) or len(value) > 300:
+        raise ValueError("session_glob must be a string of at most 300 characters")
+    if any(ord(c) < 32 for c in value):
+        raise ValueError("session_glob must not contain control characters")
+    if not (
+        value.startswith("~/") or value.startswith("/") or value.startswith("{cwd}")
+    ):
+        raise ValueError("session_glob must start with ~/, / or {cwd}")
+    if ".." in value.replace("\\", "/").split("/"):
+        raise ValueError("session_glob must not contain ..")
+    return value
+
+
+def validate_session_id_pattern(value) -> str:
+    """``[launch] session_id_pattern``: a regex with at least one group."""
+    if value in (None, ""):
+        return ""
+    if not isinstance(value, str) or len(value) > 200:
+        raise ValueError(
+            "session_id_pattern must be a string of at most 200 characters"
+        )
+    try:
+        rx = re.compile(value)
+    except re.error as err:
+        raise ValueError("session_id_pattern is not a valid regex: %s" % err)
+    if rx.groups < 1:
+        raise ValueError("session_id_pattern needs a group around the id")
+    return value
+
+
+def _validate_prompt_subcommand(value, prompt_arg) -> Tuple[str, ...]:
+    """``[launch] prompt_subcommand``: a word (``"chat"``) or a list of them,
+    launch-args rules; only meaningful with a ``prompt_arg`` (it is put on the
+    launch that carries the prompt), so it is refused without one."""
+    if isinstance(value, str):
+        value = [value] if value.strip() else []
+    words = validate_launch_args(value)
+    if words and not prompt_arg:
+        raise ValueError("prompt_subcommand needs a prompt_arg")
+    for w in words:
+        if w.startswith("-"):
+            raise ValueError("prompt_subcommand %r is a flag, not a word" % w)
+    return words
+
+
 def _validate_model_args(value) -> Tuple[str, ...]:
     """``[launch] model_args``: launch-args rules, plus at least one token must
     carry ``{model}`` (a template that never names the model would start every
@@ -577,6 +753,49 @@ def _validate_model_args(value) -> Tuple[str, ...]:
     if args and not any("{model}" in a for a in args):
         raise ValueError("model_args must contain {model}")
     return args
+
+
+#: POSIX bracket classes ``grep -E`` knows, as Python ``re`` spells them
+#: inside a bracket expression (``[[:alnum:]_-]`` → ``[a-zA-Z0-9_-]``).
+_POSIX_CLASSES = {
+    "alnum": "a-zA-Z0-9",
+    "alpha": "a-zA-Z",
+    "blank": " \\t",
+    "digit": "0-9",
+    "lower": "a-z",
+    "upper": "A-Z",
+    "space": "\\s",
+    "xdigit": "0-9A-Fa-f",
+    "punct": "!-/:-@\\[-`{-~",
+    "graph": "!-~",
+    "print": " -~",
+}
+
+
+def ready_regex(pattern: str):
+    """``pattern`` (a ``[launch] ready_pattern``, an extended regex for
+    ``grep -E``) compiled for Python, its POSIX classes translated; None when
+    empty or unusable. Match it per screen line, as grep does."""
+    if not pattern:
+        return None
+    src = re.sub(
+        r"\[:([a-z]+):\]",
+        lambda m: _POSIX_CLASSES.get(m.group(1), m.group(0)),
+        pattern,
+    )
+    try:
+        return re.compile(src)
+    except re.error:
+        return None
+
+
+def ready_on_screen(pattern: str, screen: str) -> Optional[bool]:
+    """Whether a line of ``screen`` matches ``ready_pattern`` (grep's
+    per-line rule); None when there is no usable pattern."""
+    rx = ready_regex(pattern)
+    if rx is None:
+        return None
+    return any(rx.search(line) for line in (screen or "").splitlines())
 
 
 def validate_ready_pattern(value) -> str:
@@ -597,10 +816,9 @@ def validate_ready_pattern(value) -> str:
         raise ValueError("ready_pattern must not contain control characters")
     if "'" in value or "!" in value:
         raise ValueError("ready_pattern must not contain ' or !")
-    try:
-        re.compile(value)
-    except re.error as err:
-        raise ValueError("ready_pattern is not a valid regex: %s" % err)
+    # Compiled as the queue reads it: POSIX classes translated first.
+    if ready_regex(value) is None:
+        raise ValueError("ready_pattern is not a valid regex")
     return value
 
 
@@ -1284,6 +1502,10 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_flag="--resume latest",
         resume_fallback=True,
         resume_id_flag="--resume {id}",
+        # --session-id "Start a new session with a manually provided UUID"
+        # (0.62.0 --help; source: refused when the id already exists, and
+        # never combined with --resume).
+        session_id_flag="--session-id {id}",
         model_args=("--model", "{model}"),
         # One question, nothing touched: -p is headless, and --approval-mode
         # plan is "read-only mode" (0.62.0 --help). Appended to the executable,
@@ -1382,6 +1604,10 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_flag="--continue",
         resume_fallback=True,
         resume_id_flag="--resume {id}",
+        # -s/--session-id <UUID> "Use a specific UUID for a new session"
+        # (docs.grok.com/build/cli/reference; features/sessions: it never
+        # resumes an existing one).
+        session_id_flag="--session-id {id}",
         model_args=("--model", "{model}"),
         effort_args=("--effort", "{level}"),
         effort_levels=("low", "medium", "high", "xhigh", "max"),
@@ -1463,6 +1689,10 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_flag="--continue",
         resume_fallback=True,
         resume_id_flag="--resume {id}",
+        # --session-id <uuid>: the docs disagree (sessions page: "specify a
+        # session ID"; cli-reference: "resume"); the published 1.1.109 bundle
+        # starts a NEW session under it and refuses one already in use.
+        session_id_flag="--session-id {id}",
         model_args=("-m", "{model}"),
         idle_pattern="",
         trust_patterns=(),
@@ -1486,6 +1716,10 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_flag="--continue",
         resume_fallback=True,
         resume_id_flag="--resume {id}",
+        # --session-id "Uses a specific session ID (must be a valid UUID)"
+        # (workbuddy.ai/docs/cli/reference); the 2.190.0 bundle opens it or
+        # creates a session under it.
+        session_id_flag="--session-id {id}",
         model_args=("--model", "{model}"),
         idle_pattern="",
         trust_patterns=(),
@@ -1506,6 +1740,10 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_flag="--continue",
         resume_fallback=True,
         resume_id_flag="--resume {id}",
+        # --session-id "Specify a session ID for this run": a UUID, refused
+        # when it exists, never with --continue/--resume (QwenLM/qwen-code
+        # source, packages/cli/src/config; not on the docs site).
+        session_id_flag="--session-id {id}",
         model_args=("--model", "{model}"),
         idle_pattern="",
         trust_patterns=(),
@@ -1580,6 +1818,9 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_flag="--continue",
         resume_fallback=True,
         resume_id_flag="--resume {id}",
+        # --session-id <uuid> "Use a specific session ID for the conversation"
+        # (src/main.tsx; refused when already in use, as in Claude Code).
+        session_id_flag="--session-id {id}",
         model_args=("--model", "{model}"),
         # Its source reads Claude Code's own updater switch.
         no_update_env=(("DISABLE_AUTOUPDATER", "1"),),
@@ -1670,6 +1911,9 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_flag="--continue",
         resume_fallback=True,
         resume_id_flag="--session {id}",
+        # --session-id <id> "Use the current directory's existing session with
+        # the ID, creating it otherwise" (packages/coding-agent src/cli/args.ts).
+        session_id_flag="--session-id {id}",
         model_args=("--model", "{model}"),
         no_update_env=(("PI_SKIP_VERSION_CHECK", "1"),),
         idle_pattern="",
@@ -1694,6 +1938,10 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_flag="--continue",
         resume_fallback=True,
         resume_id_flag="--resume {id}",
+        # --session-id <uuid>: open that session, or "start a new session under
+        # it when none exists, so a launcher can pass the same ID every time"
+        # (docs/cli-reference; a lowercase UUID).
+        session_id_flag="--session-id {id}",
         model_args=("--model", "{model}"),
         idle_pattern="",
         trust_patterns=(),
@@ -1736,6 +1984,9 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_flag="-c",
         resume_fallback=True,
         resume_id_flag="-r {id}",
+        # --session-id (docs.qoder.cn/cli/sessions); the 1.1.109 bundle shares
+        # qoder's logic: a new session under that UUID.
+        session_id_flag="--session-id {id}",
         idle_pattern="",
         trust_patterns=(),
         trust_keystroke="enter",
@@ -1776,6 +2027,12 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         prompt_separator=True,
         resume_flag="--continue",
         resume_fallback=True,
+        # --session <path|id-prefix> resumes one (docs cli/reference). Its
+        # files: ~/.augment/sessions-v2/--<cwd without its leading /, with
+        # / \ : as ->--/<id>.jsonl — read in the published 1.2.3 bundle, not
+        # in the docs.
+        resume_id_flag="--session {id}",
+        session_glob="~/.augment/sessions-v2/--{cwd_slug}--/*.jsonl",
         model_args=("--model", "{model}"),
         no_update_env=(("AUGMENT_DISABLE_AUTO_UPDATE", "1"),),
         idle_pattern="",
@@ -1919,9 +2176,14 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         command="hermes --tui",
         # hermesagent.com CLI reference: bare `hermes` is the classic REPL,
         # --tui the full-screen one; --yolo; -c/--continue; -r/--resume <id>;
-        # -m/--model. Orca starts it on a prompt as `hermes chat --query=<p>
-        # --tui` through a shell wrapper; the launch line cannot put `chat`
-        # ahead of the other flags yet, so the task is typed in after start.
+        # -m/--model. A task starts it as `hermes chat --tui --query=<p>`
+        # (NousResearch/hermes-agent source, hermes_cli/_parser.py: -q/--query
+        # exists on `chat` only, and bare `hermes` runs the same cmd_chat;
+        # the shared flags parse before or after `chat`). With --tui the
+        # query is the first turn and the TUI stays open. Resumes stay
+        # `hermes --tui …`.
+        prompt_arg="--query={prompt}",
+        prompt_subcommand=("chat",),
         skip_perms_flag="--yolo",
         resume_flag="--continue",
         resume_fallback=True,
@@ -2035,6 +2297,12 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_id_flag="--resume {id}",
         model_args=("--model", "{model}"),
         no_update_args=("--no-update",),
+        # One daemon per JCODE_RUNTIME_DIR: its own per session (as Orca
+        # does per pane). jcode creates the dir before binding (source:
+        # server_lifecycle.rs try_acquire_spawn_lock, server.rs Server::run);
+        # its longest socket name is jcode-debug.sock, so the short prefix
+        # keeps the path inside the OS's ~104-byte socket limit.
+        launch_env=(("JCODE_RUNTIME_DIR", "/tmp/mf-jcode-{session}"),),
         idle_pattern="",
         trust_patterns=(),
         trust_keystroke="enter",
@@ -2056,6 +2324,10 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_flag="--continue",
         resume_fallback=True,
         resume_id_flag="--resume {id}",
+        # One file per session, named by its id (esengine/DeepSeek-Reasonix
+        # source, contract/config/paths.go: projects/<abs path with / \ :
+        # as ->/sessions/<id>.jsonl; -r takes that id).
+        session_glob="~/.reasonix/projects/{cwd_dashed}/sessions/*.jsonl",
         model_args=("--model", "{model}"),
         idle_pattern="",
         trust_patterns=(),
@@ -2194,6 +2466,11 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
         dialog_layout=validate_dialog_layout(classify.get("dialog_layout", "")),
         progress_pattern=classify.get("progress_pattern", ""),
         resume_id_flag=launch.get("resume_id_flag", ""),
+        session_id_flag=validate_session_id_flag(launch.get("session_id_flag", "")),
+        session_glob=validate_session_glob(launch.get("session_glob", "")),
+        session_id_pattern=validate_session_id_pattern(
+            launch.get("session_id_pattern", "")
+        ),
         prompt_arg=launch.get("prompt_arg", ""),
         # Validated like launch args (they end up in an argv list, not a shell),
         # so a user CLI can opt into model-written commit messages from TOML.
@@ -2212,6 +2489,9 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
             launch.get("no_update_env"), "[launch] no_update_env"
         ),
         ready_pattern=validate_ready_pattern(launch.get("ready_pattern", "")),
+        prompt_subcommand=_validate_prompt_subcommand(
+            launch.get("prompt_subcommand", ()), launch.get("prompt_arg", "")
+        ),
         # Reasoning effort, opt-in from TOML: the flag template, the level names
         # this CLI accepts, and — for the top rung — either a level name of its
         # own or a prompt keyword. Validated like the other arg lists, since they

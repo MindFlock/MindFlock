@@ -288,6 +288,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`.mindflock.toml` `secrets = [...]`**: the environment variable names a
   project needs (never values). A name set nowhere the session sees it is
   reported at session start.
+### Added
+
+- **Eleven more agent CLIs, bundled as data.** Gemini CLI, Cursor CLI
+  (`cursor-agent`), Kiro CLI, Grok Build, Devin CLI, Factory Droid, Qoder,
+  CodeBuddy Code, Qwen Code, Kimi Code and MiniMax Code now ship as provider
+  configs (no Python): install command, sign-in command, skip-permissions
+  flag, start prompt, resume and model flags. Each flag was checked against
+  the CLI's own `--help` (gemini, cursor-agent, kiro-cli) or its vendor's
+  docs; docs/providers.md lists how each one was verified and what is still
+  missing (no captured pane patterns yet, so activity comes from pane
+  movement).
+- **Every agent CLI in Orca's catalog, bundled.** 25 more providers bring
+  the bundled count to 44: OpenClaude, Autohand Code, Ante, MiMo Code, Pi,
+  Oh My Pi, Prime Agent, Qoder CN, Amp, Auggie, Kilo Code, Crush, Freebuff,
+  Continue CLI (`cn`), Mistral Vibe, Rovo Dev (`acli rovodev run`), Hermes
+  Agent, OpenClaw, Muse Code, DeepSeek Harness (`dsh-tui`), ZCode, jcode,
+  Reasonix, Command Code and TRAE CLI. Two of Orca's names are aliases:
+  `codebuff` runs Freebuff (Codebuff shut down on 2026-12-01) and `opencode2`
+  is the opencode v2 binary's second name. None of the 25 is installed on the
+  dev machine; flags come from each vendor's docs, and where only Orca's
+  source vouches for one, docs/providers.md says so in a 47-row table of
+  Orca's catalog. Unconfirmed skip-permissions, prompt and resume flags were
+  left out rather than guessed. They register after every earlier agent, so
+  the default-agent fallback is unchanged.
+- **Provider TOML: more launch-line shapes.** `[launch] prompt_subcommand`
+  puts words right after the executable on the launch that carries the
+  prompt (Hermes starts on a task as `hermes chat … --query=<task>`).
+  `{session}` and `{worktree}` in a `[launch] env` value are filled per
+  session (jcode now gets its own `JCODE_RUNTIME_DIR` per session, so
+  sessions no longer share one daemon). Absent, launch lines are
+  byte-identical to before.
+- **Resume by id for TOML agents.** `[launch] session_id_flag` names a new
+  session's id at launch, and the launch command records it as it runs, so
+  `resume_id_flag` resumes that session's own conversation after a crash
+  instead of the newest one in the folder. gemini, qwen, grok, openclaude,
+  pi, omp, qoder, qoder-cn and codebuddy are named this way. For a CLI
+  without such a flag, `[launch] session_glob` (with `session_id_pattern`)
+  reads the id back from the newest session file written since the launch
+  that no other window claimed: reasonix and auggie (auggie also resumes by
+  id now, with `--session <id>`). The 22 others keep the bulk `--continue`;
+  docs/providers.md says why for each. Not used by the provisioned launcher.
 - **Provider TOML: launch env, model flag, `--` separator, updater
   switches.** New optional `[launch]` keys: `env` (variables set for every
   launch), `skip_perms_env` (the env form of the skip-permissions flag),
@@ -358,6 +399,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   completed, not repeat it, then carry on.
 
 ### Fixed
+
+- **A TOML agent's `[launch] args` reach provisioned workspaces.** They were
+  on a plain session's launch line but missing from `.mindflock_launch.sh`,
+  so an ingested ticket's session ran without them.
+- **A typed first prompt waits for the input box and is not left
+  unsent.** For a CLI that takes no prompt at launch, the prompt queue now
+  types the first prompt only once the CLI's `ready_pattern` shows (at most
+  60 s after launch). If the task is still sitting in the input box 2 s
+  after its Enter and the screen has not moved, Enter is pressed once more.
 
 - **A ticket's first prompt reaches aider, opencode and cline whole.**
   Checked against the real CLIs (aider 0.86.2, opencode 1.17.15, cline

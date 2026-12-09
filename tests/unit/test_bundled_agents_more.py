@@ -8,6 +8,8 @@ a deliberate edit here.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from backend import providers
@@ -34,14 +36,18 @@ def _seeded(p, program, **kw):
     cmd = p.build_launch_command(
         LaunchContext(program=program, prompt="fix it", session_name="s", **kw)
     )
-    return cmd.replace(cmd[cmd.index('"$(cat ') : cmd.index('.md)"') + 5], "<P>")
+    cmd = cmd.replace(cmd[cmd.index('"$(cat ') : cmd.index('.md)"') + 5], "<P>")
+    # A CLI MindFlock names at launch: the marker write and the fresh UUID.
+    cmd = re.sub(r"^\{ mkdir -p .*? 2>/dev/null; ", "<REC>; ", cmd)
+    return re.sub(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "<ID>", cmd)
 
 
 #: name -> (program alias, first launch with prompt + skip-perms, resume line)
 NEW = {
     "gemini": (
         "gemini",
-        "gemini --skip-trust --approval-mode yolo --prompt-interactive <P>",
+        "<REC>; gemini --skip-trust --approval-mode yolo --session-id <ID>"
+        " --prompt-interactive <P>",
         "gemini --skip-trust --resume latest || " + KILL % "gemini --skip-trust",
     ),
     "cursor": (
@@ -56,7 +62,8 @@ NEW = {
     ),
     "grok": (
         "grok",
-        "GROK_DISABLE_AUTOUPDATER=1 grok --always-approve -- <P>",
+        "<REC>; GROK_DISABLE_AUTOUPDATER=1 grok --always-approve --session-id <ID>"
+        " -- <P>",
         "GROK_DISABLE_AUTOUPDATER=1 grok --continue || "
         + KILL % "GROK_DISABLE_AUTOUPDATER=1 grok",
     ),
@@ -73,17 +80,18 @@ NEW = {
     ),
     "qoder": (
         "qodercli",
-        "qoder --dangerously-skip-permissions --prompt-interactive <P>",
+        "<REC>; qoder --dangerously-skip-permissions --session-id <ID>"
+        " --prompt-interactive <P>",
         "qoder --continue || " + KILL % "qoder",
     ),
     "codebuddy": (
         "codebuddy",
-        "codebuddy --dangerously-skip-permissions <P>",
+        "<REC>; codebuddy --dangerously-skip-permissions --session-id <ID> <P>",
         "codebuddy --continue || " + KILL % "codebuddy",
     ),
     "qwen": (
         "qwen",
-        "qwen --approval-mode yolo --prompt-interactive <P>",
+        "<REC>; qwen --approval-mode yolo --session-id <ID> --prompt-interactive <P>",
         "qwen --continue || " + KILL % "qwen",
     ),
     "kimi": (

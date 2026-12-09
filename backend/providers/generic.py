@@ -7,7 +7,9 @@ Claude/MindFlock-specific), resuming with the configured flag.
 
 from __future__ import annotations
 
+import os
 import shlex
+import uuid
 from typing import Optional
 
 from .base import (
@@ -20,7 +22,8 @@ from .base import (
     seed_prompt_expr,
 )
 from .config import ProviderConfig
-from .launch_script import env_assignments, program_word, unless_killed
+from . import thread_markers
+from .launch_script import program_word, runtime_env_assignments, unless_killed
 
 
 class GenericProvider(BaseProvider):
@@ -44,27 +47,41 @@ class GenericProvider(BaseProvider):
         # ``resolved_binary`` honors a user binary-path override (settings/env),
         # falling back to ``command``/``name`` — so with no override this is
         # byte-identical to the pre-override behaviour.
-        base = program_word(cfg.resolved_binary())
-        # Updater switches first, right after the command — the same spot the
-        # provisioned launcher puts them (launch_script.launch_program).
-        if cfg.no_update_args:
-            base = "%s %s" % (
-                base,
-                " ".join(shlex.quote(a) for a in cfg.no_update_args),
-            )
-        launch_args = cfg.launch_args_shell()
-        if launch_args:
-            base = "%s %s" % (base, launch_args)
-        if ctx.launch_args:
-            base = "%s %s" % (base, " ".join(shlex.quote(a) for a in ctx.launch_args))
-        if ctx.skip_permissions and cfg.skip_perms_flag:
-            base = "%s %s" % (base, cfg.skip_perms_flag)
         # Launch env (+ the env form of skip-permissions) as prefix
         # assignments, so every command of a resume chain carries it. None
-        # declared -> nothing prefixed, the command is unchanged.
-        env_prefix = env_assignments(cfg.env_for(ctx.skip_permissions))
-        if env_prefix:
-            base = "%s %s" % (env_prefix, base)
+        # declared -> nothing prefixed, the command is unchanged. A value's
+        # {session} / {worktree} is this session's tmux name / folder, filled
+        # here when known and by the shell at launch otherwise (a relaunch's
+        # context names no folder; the pane starts in it).
+        env = cfg.env_for(ctx.skip_permissions)
+        if ctx.session_name:
+            env = {k: v.replace("{session}", ctx.session_name) for k, v in env.items()}
+        if ctx.workdir:
+            env = {k: v.replace("{worktree}", ctx.workdir) for k, v in env.items()}
+        env_prefix = runtime_env_assignments(env)
+
+        def _line(binary: str) -> str:
+            line = program_word(binary)
+            # Updater switches first, right after the command — the same spot
+            # the provisioned launcher puts them (launch_script.launch_program).
+            if cfg.no_update_args:
+                line = "%s %s" % (
+                    line,
+                    " ".join(shlex.quote(a) for a in cfg.no_update_args),
+                )
+            launch_args = cfg.launch_args_shell()
+            if launch_args:
+                line = "%s %s" % (line, launch_args)
+            if ctx.launch_args:
+                line = "%s %s" % (
+                    line,
+                    " ".join(shlex.quote(a) for a in ctx.launch_args),
+                )
+            if ctx.skip_permissions and cfg.skip_perms_flag:
+                line = "%s %s" % (line, cfg.skip_perms_flag)
+            return "%s %s" % (env_prefix, line) if env_prefix else line
+
+        base = _line(cfg.resolved_binary())
         # Seed an initial prompt as a launch argument when the provider declares
         # how to pass one (``prompt_arg`` template). ``fresh`` is the base with
         # that seed appended, so a first launch — and a resume that has nothing
@@ -75,10 +92,21 @@ class GenericProvider(BaseProvider):
         template = cfg.prompt_template(
             tuple(cfg.launch_args) + tuple(ctx.launch_args or ())
         )
-        if template:
-            expr = seed_prompt_expr(ctx.session_name, ctx.prompt)
-            if expr:
-                fresh = "%s %s" % (base, template.format(prompt=expr))
+        expr = seed_prompt_expr(ctx.session_name, ctx.prompt) if template else ""
+        if expr and cfg.prompt_subcommand:
+            # A launch that carries the prompt may need a subcommand ahead of
+            # every flag (hermes `chat`); `base` (resume, no prompt) never has it.
+            fresh = _line(cfg.prompt_binary())
+        # A CLI that lets MindFlock name its new session gets a fresh id on
+        # every fresh launch, recorded by the launch itself as it runs (so a
+        # resume-chain fallback that never runs records nothing).
+        if cfg.session_id_flag and ctx.session_name:
+            tid = str(uuid.uuid4())
+            rec = thread_markers.record_shell(ctx.session_name, tid)
+            if rec:
+                fresh = "%s; %s %s" % (rec, fresh, cfg.session_id_flag.format(id=tid))
+        if expr:
+            fresh = "%s %s" % (fresh, template.format(prompt=expr))
         if ctx.resume:
             # Resume THIS window's own conversation when one was recorded —
             # the bulk resume flag (`resume --last` / `--continue`) picks the
@@ -138,9 +166,55 @@ class GenericProvider(BaseProvider):
             command=cfg.resolved_binary(),
             env=cfg.base_env(),
             skip_perms_env=tuple(cfg.skip_perms_env),
-            fixed_args=tuple(cfg.no_update_args),
+            # The updater switches, then the provider's own `[launch] args`
+            # — the order build_launch_command puts them in.
+            fixed_args=tuple(cfg.no_update_args) + tuple(cfg.launch_args),
             ready_pattern=cfg.ready_pattern,
+            prompt_subcommand=tuple(cfg.prompt_subcommand),
         )
+
+    def record_thread(
+        self,
+        session_name: str,
+        workdir: str,
+        since_ts=None,
+        profile_id: str = "",
+    ) -> None:
+        """Bind this window to its own session id from the CLI's session
+        files (``[launch] session_glob``), so a crash-resume runs
+        ``resume_id_flag`` on it instead of the folder's newest conversation.
+
+        The file is the newest one written since this launch (5 s of slack,
+        like codex: the CLI may write it a moment before tmux reports the
+        pane) whose id no other window has claimed. Bound ONCE per launch: a
+        recorded id stays put, since a sibling in the same folder whose file
+        is newer may not have claimed it yet (a fresh launch clears the
+        marker; a resume keeps the id it resumed). A CLI MindFlock names at
+        launch (``session_id_flag``) records itself. Never raises."""
+        cfg = self.cfg
+        if not cfg.session_glob or not session_name or not workdir:
+            return
+        try:
+            if thread_markers.read(session_name):
+                return
+            taken = thread_markers.claimed(exclude_session=session_name)
+            best, best_t = "", None
+            for path in cfg.session_files(workdir):
+                try:
+                    t = os.path.getmtime(path)
+                except OSError:
+                    continue
+                if since_ts is not None and t < float(since_ts) - 5.0:
+                    continue
+                tid = cfg.thread_id_from(path)
+                if not tid or tid in taken:
+                    continue
+                if best_t is None or t > best_t:
+                    best, best_t = tid, t
+            if best:
+                thread_markers.record(session_name, best, profile_id)
+        except Exception:  # noqa: BLE001 — thread binding is enrichment only
+            pass
 
     def session_model_args(self, model: str) -> tuple:
         """``[launch] model_args`` filled with ``model`` (``()`` without)."""
