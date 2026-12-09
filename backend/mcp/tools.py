@@ -1,4 +1,4 @@
-"""The 49 MindFlock MCP tools: schemas, descriptions and handlers.
+"""The 50 MindFlock MCP tools: schemas, descriptions and handlers.
 
 The ship and ticket tools (``ship_session``, ``set_autopilot``,
 ``spawn_ticket_session``, ``list_tickets``) live in :mod:`backend.mcp.ship`,
@@ -12,8 +12,9 @@ Follow-up tools (``add_followup``, ``list_followups``, ``update_followup``,
 ``report_check``) in :mod:`backend.mcp.followups`, and the device
 tools (``list_devices``, ``send_session``, ``send_files``) in
 :mod:`backend.mcp.devices`, and the ``hub`` tool (the user's shared files,
-images and snippets; one tool with an ``action``) in :mod:`backend.mcp.hub`
-— all mixins of :class:`Toolbox`.
+images and snippets; one tool with an ``action``) in :mod:`backend.mcp.hub`,
+and ``watch_pr`` (a session's PR checks, and notes between turns when the PR
+changes) in :mod:`backend.mcp.prwatch` — all mixins of :class:`Toolbox`.
 
 Every handler goes through the HTTP API (:mod:`backend.mcp.api`) — the MCP
 server holds no engine state of its own beyond three in-memory facts: which
@@ -48,6 +49,7 @@ from backend.mcp import devices as _devices
 from backend.mcp.devices import is_device_row
 from backend.mcp import flights as _flights
 from backend.mcp import followups as _followups
+from backend.mcp import prwatch as _prwatch
 from backend.mcp import feedback as _feedback
 from backend.mcp import hub as _hub
 from backend.mcp import runs as _runs
@@ -102,11 +104,11 @@ ORCHESTRATOR:
 4. get_diff: stat then files=[…]
 5. git merge <branch> or ship_session(depth="pr"); set_autopilot ships at turn end. Merge PRs only if asked: confirm_merge.
 6. Merged/pushed workers auto-close; kill_session: now
-needs_input: read_output(view="screen"), answer_prompt/ask user.
+needs_input: read_output(view=screen), answer_prompt/ask user.
 TEAM RUN: start_team_run; wait_for_run/get_run/list_runs/control_run. Split lead: propose_run_plan; report_integrated on conflict.
 Routes: describe_flight → start_flight (dry_run first); flight_status, control_flight, edit_flight/save_flight_plan/run_pr_review.
-Also get_session/check_inbox/wait_for_message/set_parent/verify_session/confirm_verify. Message-now/route any session; ship/close/delete: descendants.
-Devices: list_devices/send_session/send_files; shared files: hub.
+Also get_session/check_inbox/wait_for_message/set_parent/verify_session/confirm_verify/watch_pr. Message-now/route any session; ship/close/delete: descendants.
+Devices: list_devices/send_session/send_files; files: hub.
 Long job: expect_background_job/MINDFLOCK_EXPECT=6h
 Result later? add_followup (baseline now); list_followups/update_followup; report_check.
 Person must act (test/login/decide)? add_todo each, even if said in chat; list_todos/update_todo.
@@ -1145,6 +1147,7 @@ class Toolbox(
     _flights.FlightTools,
     _todos.TodoTools,
     _followups.FollowupTools,
+    _prwatch.PrWatchTools,
     _devices.DeviceTools,
     _hub.HubTools,
     _feedback.FeedbackTools,
@@ -3456,6 +3459,16 @@ def build_tools(box: Toolbox) -> List[Tool]:
             _followups.S_REPORT,
             box.report_check,
             _WRITE,
+        ),
+        # PR watch: arming one only queues notes to a session (its own, or one
+        # it manages); its status reads GitHub (openWorld, read-only there).
+        Tool(
+            "watch_pr",
+            "Watch a pull request",
+            _prwatch.D_WATCH_PR,
+            _prwatch.S_WATCH_PR,
+            box.watch_pr,
+            _WRITE_WORLD,
         ),
         # Devices: listing them is a read; sending a session pushes its branch
         # and starts a session on another machine (openWorld), so it prompts.

@@ -798,6 +798,44 @@ no response whose only content is "gh is not installed".
 | POST | `/api/instances/{title}/ship-now` | **Ship what is there now** — the bell's Commit / Open PR on an ask-first fast-track, and "take what's there now": arms the target (`{lane}` — the UI sends the target the row showed — else the session's own record) without "ask first" and **without the 30 s idle dwell**, under this server's lease so the driver acts on its next pass. **Never the Settings fast-track rung**: a session with no fast-track of its own is refused (409 `this session has no fast-track of its own`). `{commit_message}` (the approval card's edited message) is committed as written. → `{ok: true, lane, autopilot}`. **409** `{error, activity}` while the agent is working (`the agent is mid-turn — stop it first`), on a dialog, or at its usage limit; **409** on a copy session (`{driver}`), a team run's lead, a one-for-all member, or a paused team run's member; 400 when the target ships nothing (`leave`); 404 unknown title |
 | POST | `/api/instances/{title}/reset-stage` | ↺ **back to idle** — pins this session's guided ladder back to its start on a clean branch, so the header stops insisting on Push / Open PR / Merge while you keep working on the same branch. **Nothing git-facing happens**: no reset, no revert, no PR close, and the published `stage` is untouched — the pin (`backend/web/core/stage_reset.py`) rides the row as `stage_reset` and only the UI ladder reads it. It releases itself when the worktree moves (dirty tree or new commit), never on the stage label. Also takes down the finished cycle's leftovers: a **halted** fast-track record (a live chain is left strictly alone) and a **stale** verification result (a current failure is never touched — the push gate reads it). → `{ok: true, pinned, dirty, cleared[], row}`, where `row` is the recomputed session row so the presser's window flips now rather than on the next tick, and `pinned` is `false` on an already-dirty tree (that ladder is at its start already). 404 unknown title, 409 workspace not ready |
 
+### PR checks and PR watch
+
+A session's open pull request check by check, the two prompts built from it,
+and the PR watch (`backend/web/core/pr_checks.py`, `pr_watch.py`). GitHub is
+reached with the one token chain the PR buttons use (Settings →
+`$GH_TOKEN`/`$GITHUB_TOKEN` → `gh auth token` → config.toml); with none, the
+document says why instead of failing. Reading a job log needs the token's
+`actions: read`. A `<device>::<title>` row is 409, an unknown title 404.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/instances/{title}/pr-checks` | `?force=1` skips the cache (still at most once per 5 s). → `{title, branch, pr: {number, url, state, head, base, author} \| null, head_sha, checks: [row], summary: {verdict, total, failed, pending, passed, skipped}, comments: {unresolved, error} \| null, conflicts: [path], next_step: {step, label, why}, watch, why, rate_limited_until, fetched_at}`. A row is `{id, kind: "check"\|"status", name, state: "failed"\|"pending"\|"passed"\|"skipped", conclusion, seconds, url, app, job_id, summary}`, failed first; both the Checks API and the commit Status API are read, so `verdict` is the one `merge_state.checks` carries. `comments` (open PRs only) counts the unresolved, not-outdated review threads without the PR author's own comments (GraphQL, the PR monitor's read); `unresolved: null` with `error` when they couldn't be read. `next_step.step` is one of `none`, `wait`, `resolve_conflicts`, `fix_commit`, `commit`, `add_remote`, `pull`, `push`, `open_pr`, `update_branch`, `fix_checks`, `resolve_comments`, `merge`, `done` (`pr_checks.next_step`, a pure function of the row plus these facts). `why` is set when the checks could not be read at all (no remote, no token, GitHub's own error); `rate_limited_until` (epoch) while GitHub's rate limit holds — the last good answer is served meanwhile. Rows are cached 15 s while a check runs, 2 min once all finished; review threads 2 min |
+| GET | `/api/instances/{title}/pr-checks/log` | `?id=<row id>` → `{id, tail, error}`: the end of that check's GitHub Actions job log — the last 100 lines, timestamps stripped, the window ending 3 lines after the last `##[error]` marker, at most 6,000 characters, from a download of the log's last 256 KiB only. Only an id among the PR's current rows is read (404 otherwise); a check from another CI app answers `error` and no tail. Finished jobs' tails are cached |
+| POST | `/api/instances/{title}/pr-checks/fix` | **Fix checks**: builds a prompt from the first 5 failed checks — each name, conclusion, duration, link and log tail (or the check's own summary when it has no log), the log quoted as data (`backend/untrusted_text.fence`) — and puts it on the session's prompt queue, delivered when the agent is idle → `{queued, id, pending, held, checks, chars}`. `held: true` when the session's queue is paused or held (the prompt waits there). 400 when the session has no open PR or nothing is failing |
+| POST | `/api/instances/{title}/pr-comments/resolve` | **Resolve comments**: the same from the unresolved review threads (file:line, link, each comment quoted as data; at most 20 threads, 3,000 characters a comment) → `{queued, id, pending, held, threads, chars}`. 400 with no open PR, no unresolved thread, or when they couldn't be read |
+| GET | `/api/instances/{title}/pr-watch` | → `{mode: "off"\|"once"\|"standing", events, since, until, by, notes: [{at, key, text}], parked, now: {stage, pr_url, checks, merge_state}}`. `notes` are the last 10 delivered, `parked` counts notes waiting for a paused queue |
+| POST | `/api/instances/{title}/pr-watch` | Body `{mode, events?, minutes?, by?}` → the same document. `once`: the first change is delivered, then the watch ends; with no change by `minutes` (default 120) a last note says so. `standing`: every change until `off` (no deadline unless `minutes`). `events` ⊆ `ci`, `conflict`, `merged`, `closed`, `review` (default all). 400 on a bad mode, event or `minutes` (1–10080) |
+
+**What the watch reports, and how.** Off by default for every session. It
+polls nothing itself: `merged` / `closed` and `review` come from the
+`session.pr_state_changed` / `session.pr_review_changed` events the stage
+probe already emits; `ci` (every check on the head finished: passed, or
+something failed — a running check is not a result) and `conflict` (GitHub's
+`mergeable_state` is `dirty`) come from the `merge_state` the instances tick
+already publishes on rows at the `pr` stage, looked at every 10 s. A head
+must have been seen for 25 s before its CI result counts, because
+`merge_state` is cached for 20 s and can still carry the previous head's
+verdict right after a push. Each note is one line starting `[MindFlock PR
+watch]`, put FIRST on the session's prompt queue so it is delivered at the
+next idle, never inside a turn; a queue its owner paused with prompts in it,
+or one a worker order holds, is never switched on by a note — the note waits
+(`parked`) until the queue runs. Every event has a key (`ci:<sha>:<verdict>`,
+`conflict:<sha>`, `pr:<n>:<state>`, `review:<n>:<verdict>`) delivered once
+(the last two again only after 10 min). Arming records the current CI and
+conflict state without a note, so only changes are reported; `now` says
+where things stand. A CI failure note names the failing checks (one cached
+read). Stored in `~/.mindflock/pr_watch.json` (`$MINDFLOCK_PR_WATCH_FILE`).
+
 ### Assigned tickets, PR auto-review + issue handling
 
 | Method | Path | Behavior |

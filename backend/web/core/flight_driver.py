@@ -2763,6 +2763,40 @@ def _verify_evidence(flight: Optional[dict], step: dict) -> List[str]:
     return out
 
 
+def _checks_evidence(flight: Optional[dict], step: dict) -> str:
+    """For a failed CI checks stop: the Fix checks prompt — each failed
+    check (the first 5) with its link and the end of its GitHub Actions job
+    log, quoted as data (:func:`pr_checks.fix_checks_prompt`). Read only
+    when the failure is handed to the agent, through pr_checks' caches.
+    Blocking; ``""`` when the stop did not itself see the checks fail, they
+    can't be read, or none is failing (the reason still names them)."""
+    if not flight or step.get("kind") != "checks" or not flight.get("session"):
+        return ""
+    # Only on the stop's own observation of a failure (_checks_obs): the
+    # names in the reason came from there, and nothing else asks GitHub.
+    if (_CHECKS.get(flight.get("id") or "") or {}).get("verdict") != "failed":
+        return ""
+    from backend.web.core import github_pr as _gh
+    from backend.web.core import pr_checks as _pc
+
+    sess = _session_obs(flight, time.time(), False)
+    wt, branch = str(sess.get("folder") or ""), str(sess.get("branch") or "")
+    if not wt or not branch:
+        return ""
+
+    async def _build() -> str:
+        doc = await _pc.read_checks(wt, branch)
+        failed = await _pc.failed_with_tails(wt, doc["checks"])
+        pr = {"number": _pc._number_from_url(str(sess.get("pr_url") or ""))}
+        return _pc.fix_checks_prompt(pr, failed, doc.get("head_sha") or "")
+
+    try:
+        return str(_gh._run_sync(_build()) or "")
+    except Exception as err:  # noqa: BLE001 — the reason alone still goes
+        _warn("flight %s: couldn't read the failed checks: %v", flight.get("id"), err)
+        return ""
+
+
 def _deliver_fix(flight: dict, step: dict, action: dict) -> None:
     """Hand a stop's failure to the flight's agent (blocking)."""
     _deliver(flight["session"], _fix_note(step, action, flight))
@@ -2780,6 +2814,9 @@ def _fix_note(step: dict, action: dict, flight: Optional[dict] = None) -> str:
     evidence = _verify_evidence(flight, step)
     if evidence:
         text += "\nWhat Verify saw:\n" + "\n".join(evidence)
+    ci = _checks_evidence(flight, step)
+    if ci:
+        text += "\n\n" + ci + "\n"
     then = ""
     if step.get("kind") == "review":
         # A reviewer's findings: each one fixed or rebutted, on the record.
