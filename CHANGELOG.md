@@ -50,6 +50,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a minute after the last turn ends. By default this happens only while
   plugged in, on Windows and macOS; Linux can't tell, so there it starts
   off. Change it from the tray menu: While plugged in, Always, or Never.
+### Added
+
+- **Rail: a "Needs you first" order.** ⇅ beside the filter box (or Customize
+  → Session list) sorts the session list by itself: sessions that need you on
+  top, then finished and being checked, working, idle, and offline or
+  sleeping — your drag order inside each group, an orchestrator and its
+  workers kept together. It stays calm: at most one move every 3 s, nothing
+  moves while the pointer is over the list, a row is dragged or keyboard
+  focused, and a row you just answered keeps its place for 30 s. Alt+N and
+  `Ctrl+K N` follow the order on screen. Manual stays the default; panes, the
+  grid and the Sky never reorder.
 
 ## [0.15.6] - 2026-12-09
 

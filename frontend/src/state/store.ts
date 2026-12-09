@@ -22,6 +22,7 @@ import type { TourId } from "../lib/tours";
 import type { SkyMode } from "../lib/skyLayout";
 import { legacyFlightsRoute } from "../lib/flights";
 import { noteFocusedSession } from "../lib/sessionState";
+import { normRailSort, type RailSortMode } from "../lib/railSort";
 // A cycle (behaviorsFocus reads this store), safe because each side only
 // calls the other inside an action, never at module load.
 import { openBehaviors } from "../lib/behaviorsFocus";
@@ -225,6 +226,11 @@ interface UiState {
   /** User drag order of sidebar rows (stable; selection never reorders).
    * Holds session titles AND window sentinels — one rail, one order. */
   order: string[];
+  /** How the rail orders its rows (lib/railSort): "manual" (the default — the
+   * drag order above) or "needs_you" (Needs you first: by class, the drag
+   * order inside each class). Panes and the Sky never follow it. */
+  railSort: RailSortMode;
+  setRailSort(mode: RailSortMode): void;
   /** The rail's rows exactly as rendered and numbered (display order, with
    * device grouping, collapse and the filter applied) — session titles and
    * window sentinels. Published by the Sidebar after each render; the
@@ -559,6 +565,7 @@ export const useUi = create<UiState>((set, get) => ({
   sidebarHidden: load<string>("cs_sidebar", "", false) === "hidden",
   sidebarWidth: clampSidebarWidth(load<number>("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
   order: load<string[]>("cs_order", []),
+  railSort: normRailSort(load<string>("mf_rail_sort", "manual", false)),
   railOrder: [],
   mru: load<string[]>("cs_mru", []),
   filter: "",
@@ -684,6 +691,10 @@ export const useUi = create<UiState>((set, get) => ({
   setOrder: (order) => {
     save("cs_order", order);
     set({ order });
+  },
+  setRailSort: (mode) => {
+    save("mf_rail_sort", mode, false);
+    set({ railSort: mode });
   },
   setRailOrder: (keys) => {
     const cur = get().railOrder;

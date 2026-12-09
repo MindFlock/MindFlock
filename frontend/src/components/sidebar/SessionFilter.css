@@ -43,6 +43,37 @@
   border-color: var(--accent);
 }
 
+/* The order control (lib/railSort): the same ⇅ in both states, so the filter
+   row never shifts; lit (accent fill) for Needs you first — the rail is
+   moving rows by itself and says so. */
+.rail-sort-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--muted);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1;
+  padding: 3px 7px;
+  min-height: var(--ctl-h-sm);
+  white-space: nowrap;
+}
+
+.rail-sort-toggle:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.rail-sort-toggle.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.18);
+}
+
 .filter-empty {
   padding: 10px 12px;
   font-size: 12px;

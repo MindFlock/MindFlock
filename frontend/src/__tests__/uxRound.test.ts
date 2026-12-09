@@ -285,7 +285,7 @@ describe("queue panel, hidden sessions, keyed sidebar, polling", () => {
 
   it("renders keyed rows that update in place", () => {
     expect(SIDEBAR).toContain("<SidebarRow");
-    expect(SIDEBAR).toContain('<ul id="instance-list">');
+    expect(SIDEBAR).toMatch(/<ul\s+id="instance-list"/);
     expect(ROW).toContain("stagechip");
     expect(SESSION_ACTIONS.duplicate.label).toBe("Duplicate session");
   });

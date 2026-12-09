@@ -28106,6 +28106,142 @@ function fitDecision(cur, avail, need, hyst = FIT_HYSTERESIS_PX) {
 	};
 }
 //#endregion
+//#region src/lib/railSort.ts
+var RAIL_SORT_LABEL = {
+	manual: "Manual",
+	needs_you: "Needs you first"
+};
+function normRailSort(v) {
+	return v === "needs_you" ? "needs_you" : "manual";
+}
+var CLASS_NEEDS_YOU = 0;
+var CLASS_DONE = 1;
+var CLASS_WORKING = 2;
+var CLASS_IDLE = 3;
+var CLASS_RESTING = 4;
+var SETTLE_MS = 3e3;
+var LEAVE_GRACE_MS = 3e4;
+var NEW_GRACE_MS = 12e4;
+function railClassOf(inst, needsKind) {
+	if (needsKind && needsKind !== "ready") return CLASS_NEEDS_YOU;
+	if (needsKind === "ready") return CLASS_DONE;
+	const ss = deriveSessionState(inst);
+	if (ss.inBell) return CLASS_NEEDS_YOU;
+	if (ss.label === VERIFYING_LABEL || ss.label === VERIFIED_LABEL) return CLASS_DONE;
+	if (ss.state === "offline" || ss.label === SLEEPING_LABEL || inst.status === "paused") return CLASS_RESTING;
+	if (ss.state === "working" || ss.state === "starting" || ss.state === "limit") return CLASS_WORKING;
+	if (inst.check?.state === "running") return CLASS_DONE;
+	return CLASS_IDLE;
+}
+function sortRailBlocks(keys, parentOf, classOf) {
+	const present = new Set(keys);
+	const rootOf = (k) => {
+		let r = k;
+		for (let hops = 0; hops <= keys.length; hops++) {
+			const p = parentOf(r) || "";
+			if (!p || p === r || !present.has(p)) return r;
+			r = p;
+			if (r === k) return k;
+		}
+		return k;
+	};
+	const blocks = /* @__PURE__ */ new Map();
+	for (const k of keys) {
+		const r = rootOf(k);
+		if (!blocks.has(r)) blocks.set(r, []);
+		blocks.get(r).push(k);
+	}
+	const rank = (members) => Math.min(...members.map((k) => classOf(k) ?? CLASS_IDLE));
+	const out = [...blocks.values()].map((members, i) => ({
+		members,
+		i,
+		c: rank(members)
+	})).sort((a, b) => a.c - b.c || a.i - b.i).flatMap((b) => b.members);
+	return out.every((k, i) => k === keys[i]) ? keys : out;
+}
+function railSortStep(prev, input) {
+	const { mode, keys, parentOf, classOf, frozen, now } = input;
+	if (mode === "manual") return {
+		state: {
+			mode,
+			applied: /* @__PURE__ */ new Map(),
+			firstSeen: /* @__PURE__ */ new Map(),
+			leftAt: /* @__PURE__ */ new Map(),
+			due: null
+		},
+		keys,
+		wakeAt: null
+	};
+	if (prev && prev.mode === mode && !keys.length) return {
+		state: prev,
+		keys,
+		wakeAt: null
+	};
+	const fresh = !prev || prev.mode !== mode;
+	const applied = /* @__PURE__ */ new Map();
+	const firstSeen = /* @__PURE__ */ new Map();
+	const leftAt = /* @__PURE__ */ new Map();
+	const want = /* @__PURE__ */ new Map();
+	let wakeAt = null;
+	const wake = (t) => {
+		if (t > now && (wakeAt === null || t < wakeAt)) wakeAt = t;
+	};
+	for (const k of keys) {
+		let live = classOf(k);
+		if (fresh) {
+			applied.set(k, live);
+			want.set(k, live);
+			continue;
+		}
+		const seen = prev.firstSeen.get(k) ?? (prev.applied.has(k) ? void 0 : now);
+		if (seen !== void 0 && now - seen < NEW_GRACE_MS) {
+			firstSeen.set(k, seen);
+			wake(seen + NEW_GRACE_MS);
+			if (live > CLASS_WORKING) live = CLASS_WORKING;
+		}
+		const sorted = prev.applied.get(k) ?? live;
+		applied.set(k, sorted);
+		let w = live;
+		if (sorted === CLASS_NEEDS_YOU && live !== CLASS_NEEDS_YOU) {
+			const left = prev.leftAt.get(k) ?? now;
+			leftAt.set(k, left);
+			if (now - left < LEAVE_GRACE_MS) {
+				wake(left + LEAVE_GRACE_MS);
+				w = CLASS_NEEDS_YOU;
+			}
+		}
+		want.set(k, w);
+	}
+	let due = fresh ? null : prev.due;
+	if (!keys.some((k) => want.get(k) !== applied.get(k))) due = null;
+	else {
+		if (due === null) due = now + SETTLE_MS;
+		if (now >= due && !frozen) {
+			for (const k of keys) applied.set(k, want.get(k));
+			due = null;
+		} else if (!frozen) wake(due);
+	}
+	return {
+		state: {
+			mode,
+			applied,
+			firstSeen,
+			leftAt,
+			due
+		},
+		keys: sortRailBlocks(keys, parentOf, (k) => applied.get(k)),
+		wakeAt
+	};
+}
+function inRailOrder(titles, railOrder) {
+	const at = new Map(railOrder.map((k, i) => [k, i]));
+	return titles.map((t, i) => ({
+		t,
+		i,
+		r: at.get(t) ?? Infinity
+	})).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.t);
+}
+//#endregion
 //#region src/lib/behaviorsFocus.ts
 var _n$1 = 0;
 var useBehaviorsFocus = create((set) => ({
@@ -28238,6 +28374,7 @@ var useUi = create((set, get) => ({
 	sidebarHidden: load$1("cs_sidebar", "", false) === "hidden",
 	sidebarWidth: clampSidebarWidth(load$1("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
 	order: load$1("cs_order", []),
+	railSort: normRailSort(load$1("mf_rail_sort", "manual", false)),
 	railOrder: [],
 	mru: load$1("cs_mru", []),
 	filter: "",
@@ -28361,6 +28498,10 @@ var useUi = create((set, get) => ({
 	setOrder: (order) => {
 		save("cs_order", order);
 		set({ order });
+	},
+	setRailSort: (mode) => {
+		save("mf_rail_sort", mode, false);
+		set({ railSort: mode });
 	},
 	setRailOrder: (keys) => {
 		const cur = get().railOrder;
@@ -40270,7 +40411,9 @@ function needsYouNow() {
 	const outbox = queryClient.getQueryData(["outbox"]);
 	const flights = queryClient.getQueryData(["flights"]);
 	const plans = queryClient.getQueryData(["test-plans"]);
-	return needsYouTitles(rows, outbox?.groups?.waiting, flights, plans?.plans);
+	const titles = needsYouTitles(rows, outbox?.groups?.waiting, flights, plans?.plans);
+	const ui = useUi.getState();
+	return ui.railSort === "needs_you" ? inRailOrder(titles, ui.railOrder) : titles;
 }
 function jumpToNeedsYou(current) {
 	const order = needsYouNow();
@@ -54373,7 +54516,9 @@ function buildPaletteActions({ config, host, extensions }) {
 		top: TOP.shortcuts,
 		run: () => host.toggleShortcuts()
 	});
-	const { rows } = orderedInstances(instances$2(), ui.order);
+	const { rows: manualRows } = orderedInstances(instances$2(), ui.order);
+	const byTitle = new Map(manualRows.map((r) => [r.title, r]));
+	const rows = ui.railSort === "needs_you" ? inRailOrder([...byTitle.keys()], ui.railOrder).map((t) => byTitle.get(t)) : manualRows;
 	const t = ui.focused;
 	if (t) {
 		const name = windowName(t);
@@ -73830,6 +73975,25 @@ function GuestBar() {
 }
 //#endregion
 //#region src/components/sidebar/SessionFilter.tsx
+function RailSortToggle() {
+	const mode = useUi((s) => s.railSort);
+	const setMode = useUi((s) => s.setRailSort);
+	const next = mode === "manual" ? "needs_you" : "manual";
+	const on = mode === "needs_you";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		id: "rail-sort-toggle",
+		type: "button",
+		className: "rail-sort-toggle" + (on ? " on" : ""),
+		"aria-pressed": on,
+		"aria-label": "Order: " + RAIL_SORT_LABEL[mode] + " — switch to " + RAIL_SORT_LABEL[next],
+		title: "Order: " + RAIL_SORT_LABEL[mode] + (on ? " — sessions that need you rise to the top by themselves (calmly: never while the pointer is over the list). Click for Manual." : " — your drag order. Click for Needs you first: sessions that need you rise to the top, your order kept inside each group."),
+		onClick: () => setMode(next),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"aria-hidden": "true",
+			children: "⇅"
+		})
+	});
+}
 function SessionFilter() {
 	const filter = useUi((s) => s.filter);
 	const setFilter = useUi((s) => s.setFilter);
@@ -73837,38 +74001,63 @@ function SessionFilter() {
 	const setFilterPeek = useUi((s) => s.setFilterPeek);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "sidebar-search",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-			id: "session-filter",
-			type: "text",
-			placeholder: "Filter by name or branch…  ( / )",
-			autoComplete: "off",
-			spellCheck: false,
-			"aria-label": "Filter sessions",
-			value: filter,
-			autoFocus: peek,
-			onChange: (e) => setFilter(e.target.value),
-			onBlur: (e) => {
-				if (peek && !e.target.value.trim()) setFilterPeek(false);
-			},
-			onKeyDown: (e) => {
-				if (e.key === "Escape") {
-					setFilter("");
-					setFilterPeek(false);
-					e.target.blur();
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				id: "session-filter",
+				type: "text",
+				placeholder: "Filter by name or branch…  ( / )",
+				autoComplete: "off",
+				spellCheck: false,
+				"aria-label": "Filter sessions",
+				value: filter,
+				autoFocus: peek,
+				onChange: (e) => setFilter(e.target.value),
+				onBlur: (e) => {
+					if (peek && !e.target.value.trim()) setFilterPeek(false);
+				},
+				onKeyDown: (e) => {
+					if (e.key === "Escape") {
+						setFilter("");
+						setFilterPeek(false);
+						e.target.blur();
+					}
 				}
-			}
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			id: "session-filter-clear",
-			type: "button",
-			title: "Clear filter",
-			"aria-label": "Clear filter",
-			onClick: (e) => {
-				setFilter("");
-				(e.currentTarget.previousElementSibling || null)?.focus();
-			},
-			children: "✕"
-		})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				id: "session-filter-clear",
+				type: "button",
+				title: "Clear filter",
+				"aria-label": "Clear filter",
+				onClick: (e) => {
+					setFilter("");
+					(e.currentTarget.previousElementSibling || null)?.focus();
+				},
+				children: "✕"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RailSortToggle, {})
+		]
 	});
+}
+//#endregion
+//#region src/components/sidebar/useRailSort.ts
+function useRailSort(opts) {
+	const state = (0, import_react.useRef)(null);
+	const last = (0, import_react.useRef)(opts.keys);
+	const [, wake] = (0, import_react.useState)(0);
+	const step = railSortStep(state.current, {
+		...opts,
+		now: Date.now()
+	});
+	state.current = step.state;
+	const at = step.wakeAt;
+	(0, import_react.useEffect)(() => {
+		if (at === null) return;
+		const t = setTimeout(() => wake((n) => n + 1), Math.max(0, at - Date.now()) + 25);
+		return () => clearTimeout(t);
+	}, [at]);
+	const prev = last.current;
+	if (prev.length !== step.keys.length || prev.some((k, i) => k !== step.keys[i])) last.current = step.keys;
+	return last.current;
 }
 //#endregion
 //#region src/components/sidebar/SidebarResizer.tsx
@@ -77263,6 +77452,13 @@ function closeDrawerForModal() {
 	ui.toggleSidebar();
 	return true;
 }
+function focusVisible(el) {
+	try {
+		return el instanceof Element && el.matches(":focus-visible");
+	} catch {
+		return false;
+	}
+}
 function Sidebar({ onOpenChat }) {
 	(0, import_react.useEffect)(() => {
 		const on = () => void closeDrawerForModal();
@@ -77293,6 +77489,7 @@ function Sidebar({ onOpenChat }) {
 		openDialogFor: s.openDialogFor,
 		order: s.order,
 		railPulse: s.railPulse,
+		railSort: s.railSort,
 		setBarOrder: s.setBarOrder,
 		setOrder: s.setOrder,
 		showFilter: s.showFilter,
@@ -77382,14 +77579,32 @@ function Sidebar({ onOpenChat }) {
 		ui.extPanes
 	]);
 	const winFiltered = (0, import_react.useMemo)(() => windows.filter((w) => matchesWindowFilter(w.title, ui.filter)), [windows, ui.filter]);
-	const railKeys = (0, import_react.useMemo)(() => {
-		const parentOf = new Map(allRows.map((i) => [i.title, i.parent || ""]));
-		return keepFamiliesTogether(orderedKeys([...allRows.map((i) => i.title), ...windows.map((w) => w.key)], order), (k) => parentOf.get(k));
-	}, [
+	const parentOf = (0, import_react.useMemo)(() => new Map(allRows.map((i) => [i.title, i.parent || ""])), [allRows]);
+	const manualKeys = (0, import_react.useMemo)(() => keepFamiliesTogether(orderedKeys([...allRows.map((i) => i.title), ...windows.map((w) => w.key)], order), (k) => parentOf.get(k)), [
 		allRows,
 		windows,
-		order
+		order,
+		parentOf
 	]);
+	const needsRows = useNeedsYou();
+	const needsKind = (0, import_react.useMemo)(() => {
+		const m = /* @__PURE__ */ new Map();
+		for (const r of needsRows) if (r.title && !m.has(r.title)) m.set(r.title, r.kind);
+		return m;
+	}, [needsRows]);
+	const instByTitle = (0, import_react.useMemo)(() => new Map(allRows.map((i) => [i.title, i])), [allRows]);
+	const [overList, setOverList] = (0, import_react.useState)(false);
+	const [keysInList, setKeysInList] = (0, import_react.useState)(false);
+	const railKeys = useRailSort({
+		mode: ui.railSort,
+		keys: manualKeys,
+		parentOf: (k) => parentOf.get(k),
+		classOf: (k) => {
+			const inst = instByTitle.get(k);
+			return inst ? railClassOf(inst, needsKind.get(k)) : CLASS_IDLE;
+		},
+		frozen: overList || keysInList || !!dragging
+	});
 	const popped = usePoppedOut();
 	const onScreen = (0, import_react.useMemo)(() => new Set(computeVisible(instances, {
 		hidden: ui.hidden,
@@ -77431,7 +77646,7 @@ function Sidebar({ onOpenChat }) {
 		if (!dragKey || dragKey === targetKey) return;
 		ui.setOrder(movedRailOrder({
 			saved: order,
-			live: railKeys,
+			live: manualKeys,
 			drag: dragKey,
 			target: targetKey,
 			before,
@@ -77638,6 +77853,12 @@ function Sidebar({ onOpenChat }) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
 							id: "instance-list",
+							onPointerEnter: () => setOverList(true),
+							onPointerLeave: () => setOverList(false),
+							onFocus: (e) => setKeysInList(focusVisible(e.target)),
+							onBlur: (e) => {
+								if (!e.currentTarget.contains(e.relatedTarget)) setKeysInList(false);
+							},
 							children: [grouped ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceHeader, {
 									label: devices?.self?.host || "This device",
@@ -145041,6 +145262,8 @@ function SidebarBarsPicker() {
 	const openDialogFor = useUi((s) => s.openDialogFor);
 	const showFilter = useUi((s) => s.showFilter);
 	const setShowFilter = useUi((s) => s.setShowFilter);
+	const railSort = useUi((s) => s.railSort);
+	const setRailSort = useUi((s) => s.setRailSort);
 	const extBars = useExtensionBarDefs();
 	const extKeys = extBars.map((b) => b.key);
 	const bars = orderedBars(barOrder, extBars);
@@ -145102,9 +145325,9 @@ function SidebarBarsPicker() {
 				className: "cz-heading",
 				children: "Session list"
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
 				className: "cz-list",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 					className: "cz-row cz-row-plain",
 					"data-item": "session-filter",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -145135,7 +145358,34 @@ function SidebarBarsPicker() {
 							]
 						})]
 					})]
-				})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					className: "cz-row cz-row-plain",
+					"data-item": "rail-sort",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "cz-switch",
+						htmlFor: "cz-rail-sort",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							id: "cz-rail-sort",
+							type: "checkbox",
+							role: "switch",
+							checked: railSort === "needs_you",
+							onChange: () => setRailSort(railSort === "needs_you" ? "manual" : "needs_you")
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "cz-track",
+							"aria-hidden": "true"
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "cz-text",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+							className: "cz-name",
+							htmlFor: "cz-rail-sort",
+							children: "Needs you first"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "cz-note",
+							children: "Sessions that need you rise to the top, then finished, working, idle, offline · your drag order inside each · off: Manual"
+						})]
+					})]
+				})]
 			})
 		]
 	});

@@ -984,6 +984,30 @@ cannot see — the sessions of a sleeping remote device, a filtered-out row —
 and reordering two rows would silently shuffle rows that were not on screen.
 Merging keeps the absent ones where they were.
 
+**Order: Manual or Needs you first.** The rail's order is **Manual** (your
+drag order) unless you switch it to **Needs you first** — the ⇅ button beside
+the filter box, or Customize → Session list (kept in this browser,
+`mf_rail_sort`, beside the drag order). Rows then fall in five classes, read
+from the [one session state](#one-session-state) and the Needs-you list
+(`lib/needsYou.ts`): **needs you** (any reason on the list but *ready for
+PR*), **done and checking** (its verify running or just passed, the
+verification check running, pushed and ready for a PR), **working** (also
+starting and waiting on a limit), **idle** (and every window row), and
+**resting** (offline but out of the bell — held after a crash, which the
+rail's offline notice offers to Start, coming back by itself, folder missing —
+sleeping, paused). Inside a
+class your drag order decides, and a drag still sets it. A family moves as one
+block ranked by its most urgent member, keeping its own order, so workers stay
+nested; a run group sits at its most urgent member. The order is calm
+(`lib/railSort.ts`): a change waits up to 3 s so a burst lands as one move;
+nothing moves while the pointer is over the list, a row is dragged or a row
+has keyboard focus; a row that stops needing you keeps its place for 30 s, so
+answering it does not make it jump away under the cursor; a new session ranks
+at least with the working ones for 2 minutes. Alt+N numbers, `Ctrl+K N` and the
+palette's Focus rows follow the rail as shown. It only reorders rows: what is
+hidden or folded stays so, and panes, the grid and the Sky keep their own
+order.
+
 **Command palette** — `Ctrl+P` or `Ctrl+Shift+P` (`Cmd` on Mac, or the top bar's
 magnifier icon) opens a fuzzy-filtered palette over everything. Commands come
 first and the jump rows last: **New session…**, then the dialog openers — Open
