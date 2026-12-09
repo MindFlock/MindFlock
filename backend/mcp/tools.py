@@ -129,14 +129,25 @@ def _peer_marks(row: dict) -> Dict[str, Any]:
     }
 
 
-def report_footer(title: str, parent: str, provider: str) -> str:
+#: How a worker WITHOUT the MindFlock MCP reports: the same tool, run from its
+#: shell (:mod:`backend.mcp.agent_cli`).
+CLI_REPORT_TOOL = (
+    "`mindflock agent report_result` from your shell (--status, --summary, "
+    "--claims '<JSON list>', --how-to-check '<JSON list>'; `mindflock guide "
+    "worker` has the rules)"
+)
+
+
+def report_footer(title: str, parent: str, provider: str, cli: bool = False) -> str:
     """The report-back footer appended to a spawned worker's prompt; names the
-    tool the way that worker's CLI exposes it."""
-    tool = (
-        "mcp__mindflock__report_result"
-        if provider == "claude"
-        else 'the report_result tool of the "mindflock" MCP server'
-    )
+    tool the way that worker's CLI exposes it — ``cli=True`` for a CLI the
+    MindFlock MCP is not attached to, which reports with ``mindflock agent``."""
+    if cli:
+        tool = CLI_REPORT_TOOL
+    elif provider == "claude":
+        tool = "mcp__mindflock__report_result"
+    else:
+        tool = 'the report_result tool of the "mindflock" MCP server'
     return _FOOTER.format(title=title, parent=parent, tool=tool)
 
 
@@ -320,8 +331,8 @@ _D_SPAWN = (
     "branch forked from YOUR HEAD commit (uncommitted changes excluded: commit "
     "first). prompt must be self-contained (it cannot see your conversation): "
     "name the files it owns, disjoint across parallel workers. It is "
-    "asked to report_result when its CLI gets the MindFlock tools (report_back "
-    'says whether). Defaults: your program, your repository, title "<you>-w<N>". '
+    "asked to report_result (report_back; without this MCP via its shell: "
+    'report_via). Defaults: your program, your repository, title "<you>-w<N>". '
     "Returns {title, branch, folder, base_sha, status, ready}; waits up to 45s "
     "for the start (wait_ready). Then wait_for_session or end your turn; do not "
     "poll. separate=true is for an idea that is not your branch's work: own "
@@ -1937,10 +1948,11 @@ class Toolbox(
 
     def _footer_decision(
         self, me: Optional[str], my_row: Optional[dict], program: str, want: bool
-    ) -> Tuple[bool, str, str]:
-        """(append footer?, reason when not, child provider name). Reads
-        ``/api/config`` fresh: the attach toggle may have changed since the
-        last spawn."""
+    ) -> Tuple[bool, str, str, bool]:
+        """(append footer?, reason when not, child provider name, report from
+        the shell?). Reads ``/api/config`` fresh: the attach toggle may have
+        changed since the last spawn. A CLI the MCP is not attached to still
+        gets the footer, naming ``mindflock agent report_result``."""
         config = self.api.config(refresh=True)
         if program:
             provider = _provider_of_program(program)
@@ -1951,12 +1963,13 @@ class Toolbox(
         else:
             provider = _provider_of_program(str(config.get("default_program") or ""))
         if not want:
-            return False, "report_back=false", provider
+            return False, "report_back=false", provider, False
         if not me:
             return (
                 False,
                 "you are not a MindFlock session, so there is no parent to report to",
                 provider,
+                False,
             )
         caps = (config.get("caps") or {}).get("agent_mcp")
         if not isinstance(caps, dict) or not caps.get("enabled"):
@@ -1966,15 +1979,11 @@ class Toolbox(
                 "(Settings toggle off or an older server), so the worker would "
                 "have no report_result tool; poll it with wait_for_session",
                 provider,
+                False,
             )
         if provider not in (caps.get("providers") or []):
-            return (
-                False,
-                "%s workers do not get the MindFlock MCP attached automatically; "
-                "use wait_for_session and read_output" % (provider or "this CLI's"),
-                provider,
-            )
-        return True, "", provider
+            return True, "", provider, True
+        return True, "", provider, False
 
     def _post_spawn(
         self,
@@ -2211,7 +2220,7 @@ class Toolbox(
         explicit_title = (args.get("title") or "").strip()
         if explicit_title:
             self._check_title(flock, explicit_title)
-        footer, reason, provider = self._footer_decision(
+        footer, reason, provider, via_cli = self._footer_decision(
             me, my_row, program, args.get("report_back", True)
         )
 
@@ -2231,7 +2240,7 @@ class Toolbox(
             )
             payload["title"] = title
             payload["prompt"] = args["prompt"] + (
-                report_footer(title, me or "", provider) if footer else ""
+                report_footer(title, me or "", provider, cli=via_cli) if footer else ""
             )
             try:
                 created = self._post_spawn(payload, warnings, separate_base)
@@ -2335,6 +2344,8 @@ class Toolbox(
             "ready": ready,
             "report_back": footer,
         }
+        if via_cli:
+            out["report_via"] = "shell"
         if not footer:
             out["reason"] = reason
         out.update(separate_out)

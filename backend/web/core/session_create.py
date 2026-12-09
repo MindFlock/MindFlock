@@ -535,6 +535,7 @@ async def _create(
             )
 
         prompt = await asyncio.to_thread(_decorate)
+        prompt += await asyncio.to_thread(agent_cli_note, program, prompt)
 
     # O2: prepare the worktree (repo-committed .mindflock.toml [workspace] +
     # the user's repository.worktree_setup + the automatic recipe: pin files,
@@ -996,6 +997,45 @@ async def _check_request(
         "hidden_by": hidden_by,
         "fence": fence,
     }
+
+
+#: The first prompt's pointer for a session whose CLI the MindFlock MCP is not
+#: attached to: its agent reaches the same tools from its shell
+#: (``mindflock agent``, :mod:`backend.mcp.agent_cli`).
+AGENT_CLI_NOTE = (
+    "\n\nMindFlock: your CLI has no MindFlock tools built in; run `mindflock "
+    "guide` in your shell to message, spawn or report with `mindflock agent`."
+)
+
+
+def agent_cli_note(program: str, prompt: str) -> str:
+    """:data:`AGENT_CLI_NOTE` when the agent tools are on (Settings) and
+    ``program`` is a known agent CLI the MCP is not attached to, else "".
+
+    Never for a bare shell (its "prompt" is typed into bash, which would run
+    the note's backticks) nor an unknown program (``generic``: maybe not an
+    agent at all). Never twice: a prompt that already names ``mindflock
+    agent`` (a spawned worker's report-back footer) gets nothing. Blocking
+    (reads the settings file)."""
+    if "mindflock agent" in prompt:
+        return ""
+    srv = _server()
+    try:
+        exe = os.path.basename((program or "").split()[0]).lower()
+    except IndexError:
+        return ""
+    if exe in srv._BARE_SHELLS:
+        return ""
+    caps = srv._agent_mcp_caps()
+    if not caps.get("enabled"):
+        return ""
+    try:
+        name = srv.providers.resolve(program or "").name
+    except Exception:  # noqa: BLE001 — an unknown CLI gets no pointer
+        return ""
+    if name in ("", "generic") or name in (caps.get("providers") or ()):
+        return ""
+    return AGENT_CLI_NOTE
 
 
 def _check_shape(

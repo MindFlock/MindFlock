@@ -2232,11 +2232,15 @@ def _split_base(
     return payload, provider, (slug + "-w") if slug else "worker-"
 
 
-def _footer_ok(provider: str) -> bool:
-    """``spawn_session``'s footer rule: the worker gets a report_result tool
-    only when the MCP is attached to its CLI."""
+def _footer_ok(provider: str) -> str:
+    """``spawn_session``'s footer rule → ``""`` (no footer: the agent tools
+    are off), ``"mcp"`` (the MCP is attached to the worker's CLI) or
+    ``"shell"`` (it is not: the footer names ``mindflock agent
+    report_result``, run from the worker's shell)."""
     caps = _server()._agent_mcp_caps()
-    return bool(caps.get("enabled")) and provider in (caps.get("providers") or [])
+    if not caps.get("enabled"):
+        return ""
+    return "mcp" if provider in (caps.get("providers") or []) else "shell"
 
 
 def _create_failure(title: str, since: float = 0.0) -> str:
@@ -2422,7 +2426,9 @@ async def _run_split(flight: dict, step: dict, action: dict) -> dict:
             )
             payload["title"] = title
             payload["prompt"] = text + (
-                _mcp_tools.report_footer(title, parent, provider) if footer else ""
+                _mcp_tools.report_footer(title, parent, provider, cli=footer == "shell")
+                if footer
+                else ""
             )
             status, body = await _session_create.create_result(payload, auto="flight")
             err = str(body.get("error") or "")
@@ -2505,7 +2511,9 @@ async def spawn_worker(
         )
         payload["title"] = title
         payload["prompt"] = prompt + (
-            _mcp_tools.report_footer(title, parent, provider) if footer else ""
+            _mcp_tools.report_footer(title, parent, provider, cli=footer == "shell")
+            if footer
+            else ""
         )
         status, body = await _session_create.create_result(payload, auto="flight")
         err = str(body.get("error") or "")

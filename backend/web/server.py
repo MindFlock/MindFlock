@@ -4448,9 +4448,11 @@ def _intake_prompt_tail(lineage: dict, title: str, program: str):
 
     The orchestrator's ``note`` (scoping the worker: "only the API half"), then
     the MCP's report-back footer — the same text ``spawn_session`` appends —
-    when the caller asked for it, has a parent to report to, and the worker's
-    CLI will actually get a ``report_result`` tool. ``reason`` says why there is
-    no footer when one was asked for."""
+    when the caller asked for it, has a parent to report to, and the agent
+    tools are on. A worker whose CLI the MCP is not attached to gets the footer
+    naming ``mindflock agent report_result`` (run from its shell), as
+    ``spawn_session`` gives it. ``reason`` says why there is no footer when one
+    was asked for."""
     parent = lineage.get("parent") or ""
     text = ""
     if lineage.get("note"):
@@ -4462,16 +4464,17 @@ def _intake_prompt_tail(lineage: dict, title: str, program: str):
         return text, False, ""
     if not parent:
         return text, False, "no parent to report to"
-    why = _mcp_unattachable(program)
-    if why is not None:
-        return text, False, why
+    caps = _agent_mcp_caps()
+    if not caps.get("enabled"):
+        return text, False, _PB_NO_TOOLS
     from backend.mcp.tools import report_footer
 
     try:
         provider = providers.resolve(program or "").name
     except Exception:  # noqa: BLE001
         provider = ""
-    return text + report_footer(title, parent, provider), True, ""
+    shell = provider not in (caps.get("providers") or ())
+    return text + report_footer(title, parent, provider, cli=shell), True, ""
 
 
 def _no_git_response() -> JSONResponse:

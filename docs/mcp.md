@@ -130,7 +130,16 @@ replaces your own MCP settings file) take an extra server only through an
 environment variable, and the attach is per-launch argv. Register the server with them by hand
 ([below](#using-it-from-your-own-client)). A provider can opt in with
 `mcp_args` templates or by overriding `mcp_launch_args(spec)`. `GET /api/config` → `caps.agent_mcp.providers`
-lists the providers that do.
+lists the providers that do. An agent on any of them can still use every
+tool from its shell with `mindflock agent <tool>`
+([From a shell](#from-a-shell-mindflock-agent)). While the agent tools are
+on, a session created through `POST /api/instances` (the New Session dialog,
+`mindflock new`) on such a CLI has one line appended to its first prompt:
+*MindFlock: your CLI has no MindFlock tools built in; run `mindflock guide`
+in your shell to message, spawn or report with `mindflock agent`.*
+(`session_create.agent_cli_note`). Never for a bare shell, an unknown
+program (`generic`), a prompt that already names `mindflock agent` (a
+worker's footer) or a session started without a prompt.
 
 ### What the server process is given
 
@@ -275,6 +284,83 @@ external client:
 If a CLI you registered by hand runs **inside** a MindFlock session's tmux
 pane, the MCP still works out which session it is from the pane (see
 [Identity](#identity)) and acts as that session.
+
+### From a shell: `mindflock agent`
+
+Every tool also runs as a shell command, so an agent on a CLI without MCP
+(or a script, or you) can spawn, message, wait and report:
+
+```bash
+mindflock agent --list                          # the tools, one line each, plus their arguments
+mindflock agent spawn_session --help            # one tool's description and flags
+mindflock agent whoami
+mindflock agent spawn_session --prompt "fix the retry in upload.py" --only 'src/upload/**'
+mindflock agent wait_for_session --titles orch-w1 --titles orch-w2 --timeout-s 600
+mindflock agent send_message --to parent --text "API half done"
+mindflock agent report_result --status done --summary "…" \
+  --claims '[{"text": "tests pass", "evidence": "42 passed", "how": "pytest tests/unit/x.py"}]'
+mindflock guide worker                          # the WORKER instructions below, spelled for a shell
+```
+
+It is not a second implementation. `backend/mcp/agent_cli.py` builds the MCP
+server's own tool list (`build_tools`), validates the arguments with the
+server's own validator and runs the tool's handler once, with the same
+identity rules and scope policy:
+
+- **Flags come from each tool's input schema.** `timeout_s` is
+  `--timeout-s` (`--timeout_s` works too). A list repeats its flag
+  (`--titles a --titles b`) or takes one JSON list; an object or a list of
+  objects takes JSON; a boolean is `--x` / `--no-x`. `--json '{…}'` passes
+  every argument at once (`--json -` reads it from stdin); flags override its
+  keys. Numbers and booleans are coerced exactly as for an MCP client.
+- **Output.** stdout is the tool's result as the MCP server sends it as text:
+  one JSON object (or the tool's plain text), exit 0. Any failure is one JSON
+  object on stderr, `{error, kind, tool?, data?, hint?}`: exit 2 for bad
+  arguments or an unknown tool (`kind` `invalid_arguments`, `unknown_tool`,
+  `usage`), 1 for a tool error or refusal (`tool_error`; `data` keeps a
+  refusal's details, `hint` marks a MindFlock fault) or a crash (`internal`),
+  130 when interrupted.
+- **Identity.** A session's shell has no `MINDFLOCK_SESSION_TITLE`, so the
+  session comes from the tmux pane, as in [Identity](#identity). Inside a
+  MindFlock tmux session (`mindflock_…`, or a set `MINDFLOCK_SESSION_TITLE`)
+  the call counts as managed: when it cannot confirm which session it is in it
+  fails closed to `readonly`, like an attached server. Anywhere else it is an
+  [external client](#external-clients).
+- **Server.** `--host`/`--port` (before the tool name), then
+  `MINDFLOCK_HOST`/`MINDFLOCK_PORT`. A session's shell has neither, and its
+  `PORT` is the session's own dev-port block. So next comes
+  `MINDFLOCK_AGENT_SERVER_PORT`, which every session's environment carries
+  (the port of the server that launched it, `ports.env_for`; its own name so
+  a test run in a session's shell never finds the live server through
+  `MINDFLOCK_PORT`). A session launched before that existed falls back to the
+  port the server left in the tmux server's environment
+  (`MINDFLOCK_SERVER_PORT`, then `UVICORN_PORT`, from `tmux
+  show-environment -g`), then the default `127.0.0.1:8765`. Inside a
+  MindFlock tmux session a candidate is kept only when that server lists this
+  session.
+- **Scope.** `--scope`, then `MINDFLOCK_MCP_SCOPE`, then the scope set for
+  agents in Settings (`general.agent_mcp_scope`), then `children`.
+- **Memory between calls.** An MCP server process remembers when it last
+  handed each session work (the `wait_for_session` idle rule), the dialog
+  `read_output` last showed (what `answer_prompt` pins to) and the sessions it
+  spawned (what an external client manages). One CLI call is one process, so
+  these live in `<mindflock home>/agent_cli/<hash of the caller>.json` and
+  expire after two days.
+- **Waits** (`wait_for_session`, `wait_for_message`, `wait_for_run`) block in
+  the shell up to `--timeout-s` (still capped at 1500 s). Keep it under your
+  shell tool's own time limit and call again; Ctrl-C stops the wait.
+- **Peer mode** (`MINDFLOCK_MCP_MODE=peer`) serves only the peer tools, as the
+  server does.
+
+Not from a shell: the `hub` actions that act *for* a session (put, take,
+remove-own) need the per-session key that only the attached MCP is given
+(`MINDFLOCK_SESSION_KEY`), so the server refuses them.
+
+`mindflock guide [worker|orchestrator|all]` prints this server's
+instructions (`INSTRUCTIONS` in `backend/mcp/tools.py`) for a shell: tool names
+as `mindflock agent <tool>`, the lines that topic needs, a short header on the
+flags and, for `worker`, a `report_result` example. A provider without MCP
+can be told in its launch prompt to run `mindflock guide worker`.
 
 ### Auth
 
@@ -658,8 +744,8 @@ person-only checks.
 | `fence_reason` | — | one line shown with the fence |
 | `overlap` | `wait` | a fence (`only`) that overlaps an unfinished worker's waits for it; `parallel` lets them run together |
 
-→ `{title, branch, folder, base_sha, status, ready, report_back, reason?,
-separate?, base?, note?, prompt_delivery?, order?, warnings?, hint?}`. `prompt_delivery: "held"` and
+→ `{title, branch, folder, base_sha, status, ready, report_back, report_via?,
+reason?, separate?, base?, note?, prompt_delivery?, order?, warnings?, hint?}`. `prompt_delivery: "held"` and
 `order: {held, after, why, fence, agent_deferred}` mean MindFlock is holding
 its task — and, with `agent_deferred: true`, its agent: it starts when its
 turn comes (see [Order](#order)).
@@ -792,16 +878,20 @@ How the worker is created:
   memory (`why` memory, warming or none) has a `hint` that adds *One more
   session needs ~950 MB; 400 MB more would have to be free.*
 
-**The report-back footer** is appended only when all three hold:
+**The report-back footer** is appended only when both hold:
 
 - the caller is a session,
-- the server attaches the MCP (`caps.agent_mcp.enabled`),
-- the worker's CLI is one it attaches to (`caps.agent_mcp.providers`).
+- the server attaches the MCP (`caps.agent_mcp.enabled`).
 
 Otherwise `report_back: false` and `reason` says why. The footer tells the
 worker who it is and who spawned it. It asks the worker to commit on its own
 branch (no merge, push or PR unless asked), then call `report_result` once
-with `done`, `failed` or `blocked`.
+with `done`, `failed` or `blocked`. A worker whose CLI the MCP is not attached
+to (not in `caps.agent_mcp.providers`: aider, opencode, cline, …) gets the
+same footer naming `` `mindflock agent report_result` from your shell `` with
+its flags, and the result says `report_via: "shell"`. Intake starts
+(`spawn_ticket_session`) and route fan-outs (`split`, review workers) build
+their footer on the server by the same rule.
 
 ### `wait_for_session`
 
@@ -1051,8 +1141,9 @@ How it works:
   start state, and the processed-stories ledger updated.
 - The request carries `parent` = you, `spawned: true`, `report_back` and your
   `note`. The server appends the same report-back footer `spawn_session` does,
-  when there is a parent and the ticket's CLI gets the MindFlock tools, and
-  says in `reason` when it didn't.
+  when there is a parent and the agent tools are on (a ticket CLI without the
+  MCP gets the `mindflock agent report_result` form), and says in `reason`
+  when it didn't.
 - **The source's default Goes as far as rung is not applied.** `autopilot`
   defaults to `off`: the worker reports back and you decide what ships. Pass
   `autopilot` to arm one rung at creation (the per-start override the panel's
@@ -3216,7 +3307,13 @@ launches, and a stub Anthropic API that records the tool list of each request
   wait keeps running. Ending the turn is the other way to wait: reports and
   messages are typed in when the agent is idle.
 - **Waits are capped at 1500 s,** under Claude Code's 30-minute stdio idle
-  abort. On timeout, call the tool again.
+  abort. On timeout, call the tool again. `mindflock agent` keeps the cap.
+- **Not every start of a non-MCP CLI mentions `mindflock agent`.** Spawned
+  workers (their footer) and `POST /api/instances` sessions with a prompt
+  (one appended line) are told; a session the person starts from the Intake
+  panels (ticket, issue, epic, PR review), or with no prompt at all, is not.
+  The launch prompt of the provider itself (`backend/providers/`) is the
+  place that would cover them all.
 - **Long-poll tracking is per server process.** If several MindFlock servers
   share one `mailbox.json`, a long-poll on one doesn't hold another's lane.
   Exactly-once still holds; only the preference for the poll is lost.

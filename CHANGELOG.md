@@ -21,6 +21,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attachment and check names, a route's `{subject}` and a Call stop's HTTP
   body stay on one clean line, so a ticket title can no longer start a new
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
+### Added
+
+- **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
+  from any shell.** Every MCP tool (spawn_session, send_message,
+  wait_for_session, report_result, add_todo, …) now runs as a shell command
+  with flags generated from its schema, so agents on CLIs without the
+  MindFlock MCP (aider, opencode, cline, copilot, antigravity, …) can spawn,
+  message, wait and report. Same tools, identity and scope rules as the MCP
+  server; JSON result on stdout, JSON errors on stderr. `mindflock guide
+  worker|orchestrator` prints the playbook. Workers started on such CLIs by
+  `spawn_session`, an agent's Intake start or a route's split now get the
+  report-back footer naming `mindflock agent report_result` instead of none,
+  and a session started on one from the New Session dialog gets one line in
+  its first prompt pointing at `mindflock guide`. Every session's environment
+  now carries `MINDFLOCK_AGENT_SERVER_PORT` (its MindFlock server's port), so
+  the command reaches the right server from inside a session.
 
 ## [0.15.6] - 2026-12-09
 

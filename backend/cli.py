@@ -1091,6 +1091,21 @@ def _build_parser() -> argparse.ArgumentParser:
         help="print the Claude Code / Codex registration snippets and exit",
     )
 
+    # `agent` and `guide` are dispatched in main() before this parser runs;
+    # they are registered here only so the command table lists them.
+    sub.add_parser(
+        "agent",
+        add_help=False,
+        help="run one agent tool (spawn_session, send_message, report_result, "
+        "...) from a shell: mindflock agent --list",
+    )
+    sub.add_parser(
+        "guide",
+        add_help=False,
+        help="print the agent playbook (worker, orchestrator) for agents that "
+        "use `mindflock agent`",
+    )
+
     slot_p = sub.add_parser(
         "slot",
         help="run a heavy command (tests, builds) once a machine-wide slot is free",
@@ -1211,7 +1226,7 @@ _HELP_GROUPS = (
         "This computer",
         ("update", "restart", "clean", "devices", "join", "token", "uninstall"),
     ),
-    ("Advanced", ("accounts", "peer", "events", "mcp", "slot")),
+    ("Advanced", ("accounts", "peer", "events", "mcp", "agent", "guide", "slot")),
 )
 
 
@@ -4653,7 +4668,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     """Parse ``argv`` and dispatch to the matching subcommand; return the exit code.
 
     ``slot`` is dispatched before the parser is even built (it wraps commit
-    hooks: startup cost matters, and its command's flags must pass through).
+    hooks: startup cost matters, and its command's flags must pass through),
+    and so are ``agent`` and ``guide`` (:mod:`backend.mcp.agent_cli`: flags
+    generated per tool, JSON errors).
     ``doctor``, ``mcp`` and the J1 session commands
     (new/ls/attach/close/delete/rm/pause/resume/sleep/wake/open/events/msg/inbox/run/
     templates/flights/flight) run in-process; any other invocation — including no subcommand at all — falls
@@ -4670,6 +4687,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         from backend import slot
 
         return slot.main(argv[1:])
+    if argv[:1] in (["agent"], ["guide"]):
+        # Before the big parser too: `agent` builds each tool's flags from the
+        # MCP tool's own schema (backend.mcp.agent_cli), and both print JSON /
+        # plain text an agent parses — never argparse's usage or a traceback.
+        from backend.mcp import agent_cli
+
+        if argv[0] == "agent":
+            return agent_cli.agent_main(argv[1:])
+        return agent_cli.guide_main(argv[1:])
     args = _build_parser().parse_args(argv)
     if args.command == "doctor":
         return _cmd_doctor(fix=args.fix, show_all=args.show_all)

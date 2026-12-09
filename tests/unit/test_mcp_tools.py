@@ -1050,11 +1050,20 @@ class TestSpawn:
     def test_codex_footer_and_unsupported_provider(self):
         box, api, clock = make_box(_tree())
         api.created_status = "running"
-        box.spawn_session({"prompt": "p", "program": "codex"}, _ctx(clock))
+        codex = box.spawn_session({"prompt": "p", "program": "codex"}, _ctx(clock))
         payload = [c[2] for c in api.calls if c[:2] == ("POST", "/api/instances")][-1]
         assert 'report_result tool of the "mindflock" MCP server' in payload["prompt"]
+        assert codex["report_back"] is True and "report_via" not in codex
+        # A CLI the MCP is not attached to still reports: from its shell,
+        # with `mindflock agent report_result` (backend.mcp.agent_cli).
         out = box.spawn_session({"prompt": "p", "program": "aider"}, _ctx(clock))
-        assert out["report_back"] is False and "aider" in out["reason"]
+        payload = [c[2] for c in api.calls if c[:2] == ("POST", "/api/instances")][-1]
+        assert out["report_back"] is True and out["report_via"] == "shell"
+        assert "reason" not in out
+        assert "`mindflock agent report_result` from your shell" in payload["prompt"]
+        assert payload["prompt"].endswith(
+            report_footer(out["title"], "orch", "aider", cli=True)
+        )
 
     def test_report_back_false(self):
         box, api, clock = make_box(_tree())

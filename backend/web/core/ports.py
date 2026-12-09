@@ -147,10 +147,34 @@ def prune(live_titles) -> None:
 
 
 def env_for(title: str, port: Optional[int] = None) -> Dict[str, str]:
-    """The env vars a session's processes see for its port block."""
+    """The env vars a session's processes see for its port block, plus the
+    port of THIS MindFlock server (``MINDFLOCK_AGENT_SERVER_PORT``), which
+    ``mindflock agent`` in the session's shell talks to
+    (:mod:`backend.mcp.agent_cli`) — ``PORT`` there is the dev block, not
+    the server."""
     p = port if port is not None else allocate(title)
-    return {
+    env = {
         "PORT": str(p),
         "MINDFLOCK_PORT_BASE": str(p),
         "MINDFLOCK_PORT_COUNT": str(BLOCK_SIZE),
     }
+    server = _server_port()
+    if server is not None:
+        env[_AGENT_SERVER_PORT_ENV] = str(server)
+    return env
+
+
+#: :data:`backend.mcp.agent_cli.SERVER_PORT_ENV` (spelled here so this module
+#: keeps no import on the MCP package; a test pins the two together).
+_AGENT_SERVER_PORT_ENV = "MINDFLOCK_AGENT_SERVER_PORT"
+
+
+def _server_port() -> Optional[int]:
+    """The port this server listens on, as the MCP attach config names it
+    (``mcp_attach.server_port``), or None when it cannot be told."""
+    try:
+        from backend.providers.mcp_attach import server_port
+
+        return int(server_port())
+    except Exception:  # noqa: BLE001 — a port block never fails over it
+        return None

@@ -146,7 +146,9 @@ Each session also gets a **port block** (O4): 10 consecutive ports starting
 at a deterministic base (persisted in `~/.mindflock/ports.json`), exported
 as `PORT` / `MINDFLOCK_PORT_BASE` / `MINDFLOCK_PORT_COUNT` into both the
 agent's tmux session and the environment `setup_commands` / `check_command`
-run in. Point your dev server at `$PORT` and the sidebar's "Open preview ↗"
+run in. The same environment carries `MINDFLOCK_AGENT_SERVER_PORT`, the
+MindFlock server's own port, which `mindflock agent` in the session's shell
+uses ([mcp.md](mcp.md#from-a-shell-mindflock-agent)). Point your dev server at `$PORT` and the sidebar's "Open preview ↗"
 action opens it.
 
 ## `config.toml`
