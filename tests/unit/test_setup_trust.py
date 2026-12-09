@@ -389,3 +389,21 @@ def test_a_worktree_folder_name_is_never_reused(tmp_path, monkeypatch):
     os.makedirs(first)
     _, second = wtmod.resolve_worktree_paths(str(tmp_path), "b")
     assert second != first and second.endswith("b_11")
+
+
+def test_a_renamed_session_still_waits_on_its_approval(tmp_path, monkeypatch):
+    from backend.fsutil import atomic_write_json
+    from backend.web.core import rename_stores, setup_trust
+
+    path = setup_trust._path()
+    assert "pytest" in path or str(tmp_path) in path or "/tmp" in path
+    atomic_write_json(
+        path,
+        {
+            "approved": {},
+            "pending": {"p1": {"id": "p1", "sessions": {"old": {"wt": "/w"}}}},
+        },
+    )
+    rename_stores._setup_trust("old", "new")
+    assert [sorted(p["sessions"]) for p in setup_trust.pending_list()] == [["new"]]
+    assert setup_trust.pending_for("old") == []

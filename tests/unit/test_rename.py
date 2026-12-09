@@ -532,6 +532,7 @@ NOT_SESSION_KEYED = {
     "rename_migration.json": "core.rename's own once-marker",
     "test_plans.json": "registered",
     "pr_watch.json": "registered",
+    "setup_trust.json": "registered (the sessions waiting on an approval)",
     "prefs.json": "session search's on/off switch (core.session_search), one per device",
     "profile_home.json": "account-profile options (providers.profile_home), keyed by profile id",
     "keybindings.json": "a file name in an agent CLI's own config dir (providers.profile_home), not a store",
