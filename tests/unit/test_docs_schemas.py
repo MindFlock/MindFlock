@@ -173,6 +173,8 @@ def _sample(schema):
     """A value for every key: its default, else a plausible one."""
     if "default" in schema and schema["default"] not in ("", [], {}, None):
         return schema["default"]
+    if schema.get("examples"):
+        return schema["examples"][0]
     if "anyOf" in schema:
         return _sample(schema["anyOf"][0])
     if "enum" in schema:

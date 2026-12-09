@@ -296,12 +296,30 @@
         "prompt_arg": {
           "type": "string",
           "default": "",
-          "description": "Template that passes a session's initial prompt to the CLI at launch (`{prompt}` placeholder, substituted with a shell-safe expression that expands to the prompt text). E.g. codex accepts a bare positional prompt (`\"{prompt}\"` -> `codex \"<prompt>\"`); a CLI wanting a flag would use `\"--message {prompt}\"`. Empty = this provider can't be seeded a start prompt, so a session created with one launches idle (the prior behaviour). Fills `ProviderConfig.prompt_arg`."
+          "description": "Template that passes a session's initial prompt to the CLI at launch (`{prompt}` placeholder, substituted with a shell-safe expression that expands to the prompt text). E.g. codex accepts a bare positional prompt (`\"{prompt}\"` -> `codex \"<prompt>\"`); a CLI wanting a flag would use `\"--message {prompt}\"`. Empty = this provider can't be seeded a start prompt, so a session created with one launches idle (the prior behaviour). Fills `ProviderConfig.prompt_arg, prompt_subcommand`."
         },
         "prompt_separator": {
           "type": "boolean",
           "default": false,
           "description": "Put `--` between the launch flags and the `prompt_arg` expansion, so a prompt that starts with `-` (`- [ ] fix …`) or equals a subcommand name (`help`) is read as the prompt, not as CLI syntax. Skipped when the launch args already hold a bare `--` (after one, a second `--` would itself become the prompt). False = the prompt follows the flags directly (the previous behaviour). Fills `ProviderConfig.prompt_separator`."
+        },
+        "prompt_subcommand": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ],
+          "examples": [
+            "chat"
+          ],
+          "default": [],
+          "description": "argv words put right after the executable — ahead of the command's own words and every flag — on a launch that carries the prompt as an argument (`[launch] prompt_subcommand`). hermes starts on a prompt as `hermes chat --query=<p>`, while a resume or a launch without a prompt stays `hermes --tui`. Needs `prompt_arg`. `()` = none. Fills `ProviderConfig.prompt_subcommand`."
         },
         "ready_pattern": {
           "type": "string",
@@ -324,6 +342,35 @@
           "type": "string",
           "default": "",
           "description": "Template appended to the base command to resume ONE specific conversation by id (`{id}` placeholder), e.g. codex `\"resume {id}\"`, antigravity `\"--conversation {id}\"`. Used with a per-window recorded thread id so siblings sharing a workdir don't all resume the newest conversation. Empty = provider can't resume by id (bulk resume_flag only). Fills `ProviderConfig.resume_id_flag`."
+        },
+        "session_glob": {
+          "type": "string",
+          "maxLength": 300,
+          "examples": [
+            "~/.mycli/sessions/*.json"
+          ],
+          "default": "",
+          "description": "For a CLI that names one file per session in a folder derived from the working directory: a glob for this session's files (`[launch] session_glob`). `~` is the home directory, `{cwd}` the session's folder, `{cwd_dashed}` that folder with every `/`, `\\\\` and `:` turned into `-` and `{cwd_slug}` the same without its leading dashes. The newest file written since the launch that no other window claimed is this window's (see `thread_id_from`). `\"\"` = none. Fills `ProviderConfig.session_glob`."
+        },
+        "session_id_flag": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[^{}]*\\{id\\}[^{}]*$",
+          "examples": [
+            "--session-id {id}"
+          ],
+          "default": "",
+          "description": "For a CLI that lets the caller NAME its new session: the flag template (`{id}` = a fresh UUID MindFlock picks) put on every fresh launch, so the id `resume_id_flag` resumes is known from the start instead of discovered (`[launch] session_id_flag = \"--session-id {id}\"`). The launch command records the id when the fresh launch runs (`backend.providers.thread_markers.record_shell`). Plain sessions only: the provisioned launcher resumes with `resume_flag`. `\"\"` = none. Fills `ProviderConfig.session_id_flag`."
+        },
+        "session_id_pattern": {
+          "type": "string",
+          "maxLength": 200,
+          "format": "regex",
+          "examples": [
+            "^(.+)\\.json$"
+          ],
+          "default": "",
+          "description": "A regex over a `session_glob` match's file name whose first group is the session id (`[launch] session_id_pattern`). `\"\"` = the name up to its first `.`. Fills `ProviderConfig.session_id_pattern`."
         },
         "skip_perms_env": {
           "type": "object",

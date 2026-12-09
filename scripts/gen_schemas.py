@@ -65,7 +65,9 @@ def field_docs(cls: type) -> Dict[str, str]:
     block above a field, else a trailing ``# comment`` on its line."""
     out: Dict[str, str] = {}
     pending: List[str] = []
-    field_re = re.compile(r"^\s+([A-Za-z_][A-Za-z0-9_]*)\s*:[^=]*?(?:=.*?)?(?:#\s*(.*))?$")
+    field_re = re.compile(
+        r"^\s+([A-Za-z_][A-Za-z0-9_]*)\s*:[^=]*?(?:=.*?)?(?:#\s*(.*))?$"
+    )
     for line in inspect.getsource(cls).splitlines():
         stripped = line.strip()
         if stripped.startswith("#:"):
@@ -141,7 +143,9 @@ class _Read:
     has_default: bool = False
     fields: List[str] = dataclasses.field(default_factory=list)
     wrappers: List[str] = dataclasses.field(default_factory=list)
-    item_keys: Dict[str, bool] = dataclasses.field(default_factory=dict)  # key → required
+    item_keys: Dict[str, bool] = dataclasses.field(
+        default_factory=dict
+    )  # key → required
     item_defaults: Dict[str, Any] = dataclasses.field(default_factory=dict)
     is_map: bool = False
     map_enum: Optional[List[str]] = None
@@ -200,7 +204,11 @@ def _wrappers_around(target: ast.AST, root: ast.AST) -> List[str]:
         here = stack
         if isinstance(node, ast.Call):
             fn = node.func
-            name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
+            name = (
+                fn.id
+                if isinstance(fn, ast.Name)
+                else (fn.attr if isinstance(fn, ast.Attribute) else "")
+            )
             if name and name != "get":
                 here = stack + [name]
         return any(visit(child, here) for child in ast.iter_child_nodes(node))
@@ -227,7 +235,9 @@ def provider_reads() -> Tuple[List[_Read], Dict[str, List[str]]]:
     the parser builds from reads (``program``)."""
     from backend.providers import config as pconfig
 
-    func = ast.parse(textwrap.dedent(inspect.getsource(pconfig._config_from_toml))).body[0]
+    func = ast.parse(
+        textwrap.dedent(inspect.getsource(pconfig._config_from_toml))
+    ).body[0]
     assert isinstance(func, ast.FunctionDef)
     raw_name = func.args.args[0].arg
     tables: Dict[str, Tuple[str, ...]] = {raw_name: ()}
@@ -238,7 +248,9 @@ def provider_reads() -> Tuple[List[_Read], Dict[str, List[str]]]:
     def note(table: Tuple[str, ...], key: str) -> _Read:
         return reads.setdefault((table, key), _Read(table=table, key=key))
 
-    def collect(node: ast.AST, field: Optional[str], root: ast.AST) -> List[Tuple[Tuple[str, ...], str]]:
+    def collect(
+        node: ast.AST, field: Optional[str], root: ast.AST
+    ) -> List[Tuple[Tuple[str, ...], str]]:
         found: List[Tuple[Tuple[str, ...], str]] = []
         for sub in ast.walk(node):
             g = _get_call(sub)
@@ -294,7 +306,9 @@ def provider_reads() -> Tuple[List[_Read], Dict[str, List[str]]]:
                             and isinstance(cond.comparators[0], ast.Tuple)
                         ):
                             source.map_enum = [
-                                e.value for e in cond.comparators[0].elts if isinstance(e, ast.Constant)
+                                e.value
+                                for e in cond.comparators[0].elts
+                                if isinstance(e, ast.Constant)
                             ]
                 elif isinstance(gen.target, ast.Name):
                     var = gen.target.id
@@ -310,7 +324,11 @@ def provider_reads() -> Tuple[List[_Read], Dict[str, List[str]]]:
                             source.item_keys[s[1]] = True
 
     for stmt in func.body:
-        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+        if (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+        ):
             name = stmt.targets[0].id
             sub_table = _is_table_assign(stmt.value)
             g = _get_call(sub_table) if sub_table is not None else None
@@ -344,10 +362,14 @@ def provider_reads() -> Tuple[List[_Read], Dict[str, List[str]]]:
         for tk in local_reads.get(name, []):
             if not reads[tk].direct:
                 reads[tk].union_str = True
-    return list(reads.values()), {k: [".".join(t + (key,)) for t, key in v] for k, v in local_reads.items()}
+    return list(reads.values()), {
+        k: [".".join(t + (key,)) for t, key in v] for k, v in local_reads.items()
+    }
 
 
-def _provider_key_schema(r: _Read, hints: Dict[str, Any], docs: Dict[str, str]) -> Dict[str, Any]:
+def _provider_key_schema(
+    r: _Read, hints: Dict[str, Any], docs: Dict[str, str]
+) -> Dict[str, Any]:
     from backend.providers import config as pconfig
     from backend.providers.dialogs import LAYOUTS
 
@@ -363,7 +385,38 @@ def _provider_key_schema(r: _Read, hints: Dict[str, Any], docs: Dict[str, str]) 
             "additionalProperties": {"type": ["string", "number", "boolean"]},
         }
     elif wrappers & {"validate_launch_args", "_validate_model_args"}:
-        schema = {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 512}}
+        schema = {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1, "maxLength": 512},
+        }
+    elif "validate_session_id_flag" in wrappers:
+        schema = {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": r"^[^{}]*\{id\}[^{}]*$",
+            "examples": ["--session-id {id}"],
+        }
+    elif "validate_session_glob" in wrappers:
+        schema = {
+            "type": "string",
+            "maxLength": 300,
+            "examples": ["~/.mycli/sessions/*.json"],
+        }
+    elif "validate_session_id_pattern" in wrappers:
+        schema = {
+            "type": "string",
+            "maxLength": 200,
+            "format": "regex",
+            "examples": [r"^(.+)\.json$"],
+        }
+    elif field == "prompt_subcommand":
+        schema = {
+            "anyOf": [
+                {"type": "string"},
+                {"type": "array", "items": {"type": "string"}},
+            ],
+            "examples": ["chat"],
+        }
     elif "validate_ready_pattern" in wrappers:
         schema = {"type": "string", "maxLength": 200, "format": "regex"}
     elif r.is_map:
@@ -377,14 +430,26 @@ def _provider_key_schema(r: _Read, hints: Dict[str, Any], docs: Dict[str, str]) 
             "items": {
                 "type": "object",
                 "properties": {
-                    k: dict({"type": "string"}, **({"default": r.item_defaults[k]} if k in r.item_defaults else {}))
+                    k: dict(
+                        {"type": "string"},
+                        **(
+                            {"default": r.item_defaults[k]}
+                            if k in r.item_defaults
+                            else {}
+                        ),
+                    )
                     for k in r.item_keys
                 },
                 "required": sorted(k for k, req in r.item_keys.items() if req),
             },
         }
     elif r.union_str:
-        schema = {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
+        schema = {
+            "anyOf": [
+                {"type": "string"},
+                {"type": "array", "items": {"type": "string"}},
+            ]
+        }
     elif "bool" in wrappers:
         schema = {"type": "boolean"}
     elif "float" in wrappers:
@@ -432,12 +497,21 @@ def provider_schema() -> Dict[str, Any]:
             props[r.key] = _provider_key_schema(r, hints, docs)
             if r.required:
                 required.append(r.key)
-        children = sorted({t[len(path)] for t in tables if len(t) > len(path) and t[: len(path)] == path})
+        children = sorted(
+            {
+                t[len(path)]
+                for t in tables
+                if len(t) > len(path) and t[: len(path)] == path
+            }
+        )
         for child in children:
             if child not in props:
                 props[child] = table_schema(path + (child,))
             else:
-                props[child] = dict(table_schema(path + (child,)), description=props[child].get("description", ""))
+                props[child] = dict(
+                    table_schema(path + (child,)),
+                    description=props[child].get("description", ""),
+                )
         out: Dict[str, Any] = {"type": "object", "properties": props}
         if required:
             out["required"] = required
@@ -470,7 +544,9 @@ def provider_schema() -> Dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 
-def _dataclass_schema(cls: type, overrides: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+def _dataclass_schema(
+    cls: type, overrides: Dict[str, Dict[str, Any]]
+) -> Dict[str, Any]:
     hints = typing.get_type_hints(cls)
     docs = field_docs(cls)
     props: Dict[str, Any] = {}
@@ -491,7 +567,11 @@ def _dataclass_schema(cls: type, overrides: Dict[str, Dict[str, Any]]) -> Dict[s
         if docs.get(f.name):
             schema["description"] = docs[f.name]
         props[f.name] = schema
-    out: Dict[str, Any] = {"type": "object", "properties": props, "additionalProperties": False}
+    out: Dict[str, Any] = {
+        "type": "object",
+        "properties": props,
+        "additionalProperties": False,
+    }
     if required:
         out["required"] = required
     doc = inspect.getdoc(cls)
@@ -504,13 +584,22 @@ def extension_schema() -> Dict[str, Any]:
     from backend.web.addons import base
 
     slug = {"type": "string", "pattern": base.EXTENSION_ID_RE.pattern}
-    command_id = {"type": "string", "pattern": r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$"}
+    command_id = {
+        "type": "string",
+        "pattern": r"^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$",
+    }
     defs = {
         "button": _dataclass_schema(base.ExtensionButton, {"command": command_id}),
-        "command": _dataclass_schema(base.ExtensionCommand, {"id": command_id, "surface": slug}),
+        "command": _dataclass_schema(
+            base.ExtensionCommand, {"id": command_id, "surface": slug}
+        ),
         "surface": _dataclass_schema(
             base.ExtensionSurface,
-            {"id": slug, "kind": {"type": "string", "enum": list(base.EXTENSION_SURFACE_KINDS)}, "back_command": command_id},
+            {
+                "id": slug,
+                "kind": {"type": "string", "enum": list(base.EXTENSION_SURFACE_KINDS)},
+                "back_command": command_id,
+            },
         ),
     }
     spec = _dataclass_schema(
@@ -562,7 +651,9 @@ def render(name: str) -> str:
 
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--check", action="store_true", help="exit 1 if a committed schema is stale")
+    ap.add_argument(
+        "--check", action="store_true", help="exit 1 if a committed schema is stale"
+    )
     args = ap.parse_args(argv)
     stale = []
     for name in SCHEMAS:
@@ -578,7 +669,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             path.write_text(text, encoding="utf-8")
             print("wrote", path.relative_to(ROOT))
     if stale:
-        print("stale: %s — run: uv run python scripts/gen_schemas.py" % ", ".join(stale), file=sys.stderr)
+        print(
+            "stale: %s — run: uv run python scripts/gen_schemas.py" % ", ".join(stale),
+            file=sys.stderr,
+        )
         return 1
     return 0
 
