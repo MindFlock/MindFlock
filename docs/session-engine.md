@@ -873,6 +873,29 @@ sweep** (`web/core/revive.py`):
   summary per sweep (`revive sweep (startup): revived 3, skipped 2: 1 paused,
   1 usage limit; 4 already running; told 1 to continue`).
 
+### Saved scrollback
+
+tmux keeps a pane's history only while the tmux server runs, and a relaunch —
+after a reboot, or waking a sleeping agent — always creates a new pane. So the
+server saves each agent pane's text to disk (`core/scrollback_store.py`):
+every 30 s one `tmux list-panes -a` reads a fingerprint per `mindflock_*`
+session (created, last output, history size, cursor), and only a pane whose
+fingerprint moved is captured (`capture-pane -p -J -S -`, plain text), at most
+six per pass, off the event loop, into `~/.mindflock/scrollback/<tmux
+name>.txt` (mode 0600, the newest 512 KB). A clean shutdown saves every
+changed pane once more. An empty capture never replaces a saved one.
+
+Every launch goes through `core.terminal._wrap_launch_cmd`; when the session
+has saved text, the wrapper first `cat`s a one-shot `<name>.replay` into the
+new pane — the saved text dimmed, then a reverse-video divider "earlier
+output, saved <date time> · it is not part of this run" — and then starts the
+agent. It is the pane's output, never the agent's input; it stays in the new
+pane's tmux history (web, phone, `tmux attach`), and the next save carries it
+forward. The file is deleted with the session (a session-removed hook; close
+and delete alike), and files no session has used for 14 days are pruned (a
+rename leaves one behind). Off: `general.save_scrollback: false` or
+`MINDFLOCK_SCROLLBACK=0`.
+
 ### Sleeping agents
 
 An open agent window holds its CLI and one copy of every MCP server the user

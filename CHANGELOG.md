@@ -23,6 +23,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
 ### Added
 
+- **`mindflock serve service install | status | uninstall`.** Runs the server
+  as a login service: a systemd user unit on Linux (`KillMode=process`, so a
+  service restart never takes the tmux sessions down; a crash-loop brake of 5
+  starts per 15 minutes; a lingering report with the exact `loginctl
+  enable-linger` command, never run for you), a launchd agent on macOS.
+  `install` is idempotent, prints what it wrote, and never starts a second
+  server on a taken port. `status` says who really owns the running server —
+  the service, another unit, the desktop app's launcher or a terminal — and
+  how to restart that one. No token or pairing link in the unit or the
+  journal. Not built on Windows (the desktop app starts the server there).
+- **Scrollback that survives a reboot.** Each agent pane's text is saved to
+  `~/.mindflock/scrollback/` when it changed (an idle pane costs nothing), and
+  shown dimmed under a dated divider above the agent's new screen when the
+  session comes back in a new pane. Deleted with the session.
+  `general.save_scrollback` (default on) / `MINDFLOCK_SCROLLBACK=0`.
+- **Keep the machine awake while agents work** (`general.keep_awake`: off |
+  auto | on, default off). A sleep lock (systemd-inhibit on Linux, caffeinate
+  on macOS) that is released when the server dies, even killed. WSL: the
+  Windows host decides sleep, so it does nothing there — use the desktop app's
+  keep-awake. `GET /api/server/keep-awake` shows its state.
+- **Rolling backups of `state.json`.** Hourly copies, five kept, in
+  `~/.mindflock/backups/`; a `state.json` that doesn't parse at boot is
+  quarantined and the newest good backup restored, with a needs-you to-do.
 - **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
   from any shell.** Every MCP tool (spawn_session, send_message,
   wait_for_session, report_result, add_todo, …) now runs as a shell command
