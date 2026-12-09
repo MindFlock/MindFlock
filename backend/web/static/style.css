@@ -19681,6 +19681,581 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   max-height: 220px;
   overflow-y: auto;
 }
+/* Check cards (components/todo/review): the "Ready to check" list group and
+   the card's detail with its verdict bar. Everything through the theme's
+   variables, so the accent and light themes follow. Card look matches the
+   Intake/Schedule cards (.tpl-card): --panel-2 fill, --border, --radius-lg. */
+
+/* ---- the list group -------------------------------------------------- */
+
+.rv-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rv-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 0 2px;
+  font-size: 12px;
+}
+
+.rv-group-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* Accent-tinted like Intake's tab counts: a non-zero count is the call to action. */
+.rv-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-pill);
+  padding: 0 7px;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.rv-group-sub {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.rv-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rv-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: inherit;
+}
+
+.rv-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+
+.rv-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rv-row.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.rv-row-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rv-row-title {
+  font-weight: 600;
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rv-row-meta,
+.rv-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ---- chips ----------------------------------------------------------- */
+
+.rv-sess {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rv-sess-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone-neutral);
+}
+
+.rv-status {
+  flex: none;
+  font-size: 10.5px;
+  line-height: 1.5;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.rv-status-all_checked {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 50%, transparent);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+
+.rv-status-failed {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 50%, transparent);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+
+.rv-status-unchecked,
+.rv-status-no_proof {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
+  background: color-mix(in srgb, var(--gold) 8%, transparent);
+}
+
+.rv-status-checking {
+  color: var(--tone-waiting);
+  border-color: color-mix(in srgb, var(--tone-waiting) 45%, transparent);
+  background: color-mix(in srgb, var(--tone-waiting) 10%, transparent);
+}
+
+.rv-status-sent_back {
+  color: var(--muted);
+  border-style: dashed;
+}
+
+.rv-stat {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+
+.rv-add {
+  color: var(--green);
+}
+
+.rv-del {
+  color: var(--red);
+}
+
+.rv-dim {
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.rv-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.rv-link:hover {
+  text-decoration: underline;
+}
+
+/* ---- the detail ------------------------------------------------------ */
+
+.rv-detail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  overflow: hidden;
+}
+
+.rv-empty {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.rv-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rv-head-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rv-title {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rv-x {
+  flex: none;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rv-x:hover {
+  color: var(--text);
+  background: var(--panel);
+}
+
+.rv-branch {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--text);
+}
+
+.rv-head-acts {
+  display: flex;
+  gap: 6px;
+}
+
+.rv-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 16px 12px;
+}
+
+.rv-sec {
+  padding: 10px 0 4px;
+}
+
+.rv-sec + .rv-sec {
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.rv-sec h4 {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.rv-sec h4 .rv-dim {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.rv-says {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rv-claims,
+.rv-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rv-claim {
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.rv-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.rv-claim-pass .rv-mark {
+  color: var(--green-ink);
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.rv-claim-fail .rv-mark {
+  color: var(--red-ink);
+  background: var(--red);
+  border-color: var(--red);
+}
+
+.rv-claim-fail {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+}
+
+.rv-claim-none .rv-mark {
+  border-style: dashed;
+}
+
+.rv-claim-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rv-claim-text {
+  font-size: 13px;
+}
+
+.rv-claim-proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rv-how {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  overflow-wrap: anywhere;
+}
+
+.rv-who {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  font-size: 10.5px;
+}
+
+.rv-output summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--accent);
+}
+
+.rv-output pre {
+  margin: 6px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+.rv-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.rv-step-works {
+  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
+}
+
+.rv-step-doesnt {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+}
+
+.rv-step-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.rv-expect {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rv-step-acts {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+
+/* ---- buttons --------------------------------------------------------- */
+
+.rv-btn {
+  cursor: pointer;
+  font-size: 12px;
+  font-family: inherit;
+  padding: var(--ctl-pad, 5px 12px);
+  min-height: var(--ctl-h, 28px);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.rv-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.rv-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.rv-btn-sm {
+  font-size: 11px;
+  padding: var(--ctl-pad-sm, 3px 10px);
+  min-height: var(--ctl-h-sm, 24px);
+}
+
+.rv-btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.rv-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  border-color: var(--accent);
+}
+
+.rv-btn-warn {
+  border-color: color-mix(in srgb, var(--red) 60%, var(--border));
+  color: var(--red);
+}
+
+.rv-works.on {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--green-ink);
+}
+
+.rv-doesnt.on {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--red-ink);
+}
+
+/* ---- the verdict bar ------------------------------------------------- */
+
+.rv-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.rv-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rv-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.rv-grow {
+  flex: 1;
+}
+
+.rv-err {
+  font-size: 12px;
+  color: var(--red);
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+}
+
+.rv-sendback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.rv-sendback textarea {
+  resize: vertical;
+  min-height: 56px;
+  padding: 7px 9px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.rv-sendback textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
 /* A pop-out window (popout/PopoutApp.tsx): a window bar over one pane.
 
    The page skeleton (styles/base.css) is the main window's — a 260px/1fr
@@ -20702,6 +21277,18 @@ body #mf-winctl {
 #topbar .tb-count.is-failing {
   background: var(--red);
   color: var(--red-ink);
+}
+
+/* To-do's second count (work to check + your own to-dos): purple, a fixed
+   violet rather than --accent, which some themes swap to near-black. Two
+   pills side by side keep a hairline between them. */
+#topbar .tb-count.tb-count-todo {
+  background: #7d56f4;
+  color: #fff;
+}
+
+#topbar .tb-count.tb-count-blocking + .tb-count.tb-count-todo {
+  margin-left: 3px;
 }
 
 /* Flock mark before the sidebar toggle. The PNG is used as a pure-alpha mask
@@ -26078,19 +26665,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   display: block;
 }
 
-/* Unread history (nothing actionable): a small neutral dot, not a number —
-   so it never nags and never needs clearing to "go away". */
-#notif-btn.has-unread::after {
-  content: "";
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-
 .notif-badge {
   position: absolute;
   top: -3px;
@@ -26107,12 +26681,12 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   font-weight: 700;
 }
 
-/* Badge = "needs action now" (amber); auto-clears the instant it's resolved.
-   The hairline is in the region's text color, so an amber pill still reads on an
-   amber top bar (Goldfinch, Toucan) — --gold is a global, not a region token. */
-.notif-badge.attn {
-  background: var(--gold-fill);
-  color: var(--gold-ink);
+/* Badge = unread feed rows (the bell is a feed; what waits on you is To-do's
+   red count). The accent, never the red or the amber of "act now"; the
+   hairline in the region's text colour keeps it legible on a tinted bar. */
+.notif-badge.unread {
+  background: rgba(var(--accent-rgb), 0.92);
+  color: #fff;
   box-shadow: 0 0 0 1px var(--text);
 }
 
@@ -26249,51 +26823,40 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 
 /* --- O1: needs-attention — surfaced in the notification-bell popover ------ */
-/* (Amber badge `.notif-badge.attn` is defined next to the base badge rule.) */
-/* The bell takes the badge's amber, not --gold, so the icon and the pill on it
-   are one object rather than two shades of yellow. --gold is the read-on-the-
-   page variant and is dark on light (#9a7400): next to an #f0b429 badge it read
-   as a brown bell wearing an amber sticker.
-   The fill token is safe here despite being a foreground: this glyph is a solid
-   filled path (fill="currentColor", no strokes), so it holds its shape at 15px
-   far better than type would — and in this state it is never the only signal,
-   since .notif-badge.attn sits on top of it wearing a 1px --text ring for
-   exactly this reason. */
-#notif-btn.has-attn {
-  color: var(--gold-fill);
-}
-
-/* Pinned live section at the top of the bell popover, above the history. It
-   scrolls on its own so a long list never pushes the history off the panel. */
-/* `flex-shrink: 0`: it was `0 1 auto`, so beside a long history the two
-   shrank in proportion to their heights and "Needs you" was squeezed to a
-   sliver (one row of four showing, the rest behind a tiny scroll). It keeps
-   its height now, up to its own cap, and the history takes what is left. */
-.notif-attn {
-  flex: 0 0 auto;
-  max-height: 55vh;
-  overflow-y: auto;
-  padding: 5px 6px 6px;
+/* "3 waiting on you → To-do": what blocks an agent lives in To-do (its
+   Blocking group); the bell keeps this one line pointing there, at its top. */
+.notif-waiting {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
   margin: 0;
+  padding: 7px 10px;
+  border: 0;
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 215, 0, 0.05);
+  background: rgba(var(--accent-rgb), 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
 }
 
-/* Stays put while the list scrolls under it (top: -5px cancels the section's
-   padding); painted with the section's own tint so it reads as one surface. */
-.notif-attn-head {
-  position: sticky;
-  top: -5px;
-  z-index: 1;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--muted);
-  margin: -5px -6px 3px;
-  padding: 5px 9px 3px;
-  background: linear-gradient(rgba(255, 215, 0, 0.05), rgba(255, 215, 0, 0.05)), var(--panel);
+.notif-waiting:hover,
+.notif-waiting:focus-visible {
+  background: rgba(var(--accent-rgb), 0.14);
 }
 
+.notif-waiting-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--red);
+}
+
+/* The Needs-you row look (.attn-*): To-do's Blocking rows wear it
+   (components/todo/BlockingRow.tsx, TodoDialog.css). */
 .attn-item {
   display: flex;
   align-items: center;
@@ -26367,19 +26930,8 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   font-size: 11px;
 }
 
-.notif-attn .attn-more {
-  display: block;
-  font-size: 11px;
-  margin: 4px 0 0 6px;
-  color: var(--muted);
-}
-
-.notif-attn .attn-more:hover {
-  color: var(--text);
-}
-
-/* A row asked for by name (`mf-open-bell` with a title, a history row): one
-   accent pulse, so the eye lands on it after the scroll. */
+/* A row asked for by name (To-do's target, the bell's line): one accent
+   pulse, so the eye lands on it after the scroll. */
 .attn-item.flash,
 .attn-wait.flash > .ob-item {
   animation: notif-flash 1.4s ease-out;
@@ -26396,70 +26948,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   }
 }
 
-/* --- Waiting rows (WaitingRow.tsx) in the bell ----------------------------- */
-/* WaitingRow is the Intake kit's two-column card; at the bell's 400px it
-   stacks — the session and its chips, then the buttons, then the preview. */
-.attn-wait {
-  padding: 2px 0;
-}
-
-.attn-wait + .attn-wait,
-.attn-item + .attn-wait,
-.attn-wait + .attn-item {
-  margin-top: 4px;
-}
-
-.notif-attn .ob-item {
-  grid-template-columns: minmax(0, 1fr);
-  padding: 7px 9px;
-  font-size: 12px;
-}
-
-.notif-attn .ob-item .pr-open-ref {
-  font-size: 12px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.notif-attn .ob-item .ik-item-start {
-  grid-column: 1;
-  grid-row: 3;
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  align-items: center;
-  max-width: none;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.notif-attn .ob-item .ik-item-start .ob-acts {
-  justify-content: flex-start;
-}
-
-.notif-attn .ob-item .ik-item-start .pr-review-btn,
-.notif-attn .ob-item .ik-item-start .ob-ship {
-  min-width: 0;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  font-size: 12px;
-}
-
-.notif-attn .ob-item .ik-item-drawer {
-  grid-row: 4;
-}
-
-.notif-attn .ob-item .ob-card {
-  margin-top: 6px;
-  padding: 7px 9px;
-}
-
-.notif-attn .ob-item .ob-kv {
-  grid-template-columns: 62px minmax(0, 1fr);
-  font-size: 11.5px;
-}
-
-
 /* A join request's Approve, right on its row (the code to compare is in the
    row's text). */
 .notif-item .notif-approve {
@@ -26470,13 +26958,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   padding: var(--ctl-pad-xs);
   min-height: var(--ctl-h-xs);
   font-size: 11px;
-}
-
-/* An answer strip with nothing to say — a dialog the provider couldn't read,
-   no question, no command, no buttons, no note — is an empty yellow box with
-   a lone ↗ (the row itself already opens the session): draw nothing. */
-.notif-attn .flock-answer.is-unparsed:not(:has(.fa-q, .fa-opt, .fa-note, .fa-hint, .fa-state)) {
-  display: none;
 }
 }
 
@@ -48294,6 +48775,312 @@ input.path-miss {
 }
 
 /* 340 */
+
+@layer components{
+/* --- To-do (components/todo/TodoDialog.tsx) ------------------------------ */
+/* A wide top-bar dialog: a list on the left in groups (Blocking an agent,
+   Ready to check, then the To-do extension's own list), the selected item's
+   detail on the right. Its top edge and ceiling are the top-bar dialogs'
+   shared ones (.modal.top-dialog, Modal.css) — never set here. The Blocking
+   rows reuse the bell's .attn-* row look (NotificationsBell.css). */
+
+#todo-card {
+  width: min(1120px, 96vw);
+  min-height: min(520px, var(--dlg-max-h));
+  padding: 16px 18px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.todo-head .todo-intro {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.todo-head button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.todo-head button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.todo-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.todo-list {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+
+.todo-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+
+.todo-count {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: var(--radius);
+  font-size: 9.5px;
+  line-height: 15px;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0;
+  background: rgba(var(--accent-rgb), 0.85);
+  color: #fff;
+}
+
+.todo-count.is-red {
+  background: var(--red);
+  color: var(--red-ink);
+}
+
+/* --- Blocking rows (BlockingRow.tsx) -------------------------------------- */
+.todo-blocking .todo-row {
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+
+.todo-blocking .todo-row + .todo-row {
+  margin-top: 4px;
+}
+
+.todo-blocking .attn-item {
+  padding: 6px 6px;
+}
+
+.todo-blocking .todo-row.is-selected {
+  border-color: rgba(var(--accent-rgb), 0.7);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+.todo-blocking .attn-title {
+  max-width: 55%;
+}
+
+.todo-blocking .todo-row-act {
+  margin-left: auto;
+  padding: var(--ctl-pad-xs);
+  min-height: var(--ctl-h-xs);
+  font-size: 11px;
+}
+
+.todo-blocking .attn-verify {
+  flex-basis: 100%;
+  margin: 2px 0 2px 13px;
+  cursor: default;
+  font-size: 12px;
+}
+
+/* A row asked for by name (the bell's line, a rail chip): one accent pulse. */
+.todo-blocking .todo-row.flash {
+  animation: notif-flash 1.4s ease-out;
+}
+
+/* The waiting rows (outbox/WaitingRow.tsx) are the Intake kit's two-column
+   card; in the list's ~400px they stack — the session and its chips, then
+   the buttons, then the preview. (These were the bell's, when the bell had
+   a Needs-you section.) */
+.todo-blocking .attn-wait {
+  padding: 2px 0;
+}
+
+.todo-blocking .ob-item {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 7px 9px;
+  font-size: 12px;
+}
+
+.todo-blocking .ob-item .pr-open-ref {
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.todo-blocking .ob-item .ik-item-start {
+  grid-column: 1;
+  grid-row: 3;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  max-width: none;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.todo-blocking .ob-item .ik-item-start .ob-acts {
+  justify-content: flex-start;
+}
+
+.todo-blocking .ob-item .ik-item-start .pr-review-btn,
+.todo-blocking .ob-item .ik-item-start .ob-ship {
+  min-width: 0;
+  padding: var(--ctl-pad-sm);
+  min-height: var(--ctl-h-sm);
+  font-size: 12px;
+}
+
+.todo-blocking .ob-item .ik-item-drawer {
+  grid-row: 4;
+}
+
+.todo-blocking .ob-item .ob-card {
+  margin-top: 6px;
+  padding: 7px 9px;
+}
+
+.todo-blocking .ob-item .ob-kv {
+  grid-template-columns: 62px minmax(0, 1fr);
+  font-size: 11.5px;
+}
+
+/* An answer strip with nothing to say — a dialog the provider couldn't read,
+   no question, no command, no buttons, no note — is an empty box with a lone
+   ↗: draw nothing (the detail's Open session is there). */
+.todo-blocking .flock-answer.is-unparsed:not(:has(.fa-q, .fa-opt, .fa-note, .fa-hint, .fa-state)) {
+  display: none;
+}
+
+/* --- The right side ----------------------------------------------------- */
+.todo-detail-pane {
+  min-height: 0;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  padding: 2px 4px 2px 16px;
+}
+
+.todo-detail-empty {
+  padding: 40px 12px;
+  text-align: center;
+  font-size: 12.5px;
+}
+
+.todo-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.todo-detail-kind {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+
+.todo-blocking-detail[data-kind="halted"] .todo-detail-kind {
+  color: var(--red);
+}
+
+.todo-detail-title {
+  margin: 0;
+  font-size: 16px;
+}
+
+.todo-detail-sub {
+  font-size: 11px;
+}
+
+.todo-detail-reason {
+  margin: 0;
+  font-size: 13px;
+}
+
+.todo-detail-question {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--panel-2);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  white-space: pre-wrap;
+  font-size: 12.5px;
+}
+
+.todo-detail-stop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.todo-detail-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.todo-detail-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* --- Your list (the To-do extension, embedded) ---------------------------- */
+.todo-ext-off {
+  margin: 0;
+  font-size: 12px;
+}
+
+.todo-ext-embed .ext-surface-status {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* A narrow window: one column, the detail under the list. */
+@media (max-width: 760px) {
+  .todo-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .todo-detail-pane {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    padding: 12px 0 0;
+  }
+
+  .todo-head .todo-intro {
+    display: none;
+  }
+}
+}
+
+/* 350 — after
+   NotificationsBell.css (.attn-* rows) and Outbox.css (.ob-item), which its
+   Blocking rows reuse and, in the narrow list, restack */
 
 @layer theme{
 /* ---------------------------------------------------------------------------

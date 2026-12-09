@@ -29431,7 +29431,7 @@ var LEAD_ASKS = {
 	lead_gone: "its lead is gone — nothing can merge or ship",
 	stray: "changes no worker owns in the lead's folder — commit or discard them yourself"
 };
-var num$8 = (v) => Number(v) || 0;
+var num$9 = (v) => Number(v) || 0;
 var str$5 = (v) => v == null ? "" : String(v);
 function runNote(event, data, info = {}) {
 	const d = data || {};
@@ -29473,8 +29473,8 @@ function runNote(event, data, info = {}) {
 			};
 		}
 		case "run.finished": {
-			const shipped = num$8(d.shipped);
-			const failed = num$8(d.failed);
+			const shipped = num$9(d.shipped);
+			const failed = num$9(d.failed);
 			const lane = info.lane?.(run) || "";
 			const word = lane === "pr" || lane === "merge" ? shipped === 1 ? " PR" : " PRs" : " " + laneDoneWord(lane);
 			const what = str$5(d.outcome) || shipped + word;
@@ -29521,13 +29521,13 @@ function groupLanding(runId, runs, rows) {
 var RUNS_LIVE_MS = 5e3;
 var RUNS_IDLE_MS = 3e4;
 var ROUTE_MISSING_MS = 12e4;
-var missing = (e) => e instanceof ApiError && (e.status === 404 || e.status === 405);
+var missing$1 = (e) => e instanceof ApiError && (e.status === 404 || e.status === 405);
 async function fetchRuns() {
 	let list;
 	try {
 		list = (await api("/api/runs"))?.runs || [];
 	} catch (e) {
-		if (missing(e)) return null;
+		if (missing$1(e)) return null;
 		throw e;
 	}
 	const nowS = Date.now() / 1e3;
@@ -29561,7 +29561,7 @@ function useRun(id) {
 			try {
 				return (await api("/api/runs/" + encodeURIComponent(String(id))))?.run || null;
 			} catch (e) {
-				if (missing(e)) return null;
+				if (missing$1(e)) return null;
 				throw e;
 			}
 		},
@@ -29576,7 +29576,7 @@ async function fetchOutbox() {
 	try {
 		return await api("/api/outbox?group=all");
 	} catch (e) {
-		if (missing(e)) return null;
+		if (missing$1(e)) return null;
 		throw e;
 	}
 }
@@ -29968,7 +29968,7 @@ function openHumanSteps(plan) {
 function needsConfirmation(plan) {
 	return openHumanSteps(plan).length > 0;
 }
-function failCount(plan) {
+function failCount$1(plan) {
 	const run = latestRun(plan);
 	if (!run) return 0;
 	const results = run.results || {};
@@ -30293,7 +30293,7 @@ function said(plan) {
 	}
 	const run = latestRun(plan);
 	if (isFailing(plan) && run) {
-		const failed = failCount(plan);
+		const failed = failCount$1(plan);
 		const first = steps.find((s) => run.results?.[s.id]?.result === "fail");
 		const open = openHumanSteps(plan).length;
 		return {
@@ -30350,7 +30350,7 @@ function said(plan) {
 	const missing = unansweredCount(plan);
 	const cant = cantCheckCount(plan);
 	if (missing) {
-		const passed = steps.length - missing - failCount(plan);
+		const passed = steps.length - missing - failCount$1(plan);
 		const blank = missing - cant;
 		const line = [
 			passed ? passed + " of " + steps.length + " steps passed" : "",
@@ -31136,12 +31136,12 @@ async function saveHere(items) {
 	const got = await bringHere(rem);
 	if (got.length) say(got.length === 1 ? "Saved " + got[0].name + " on this device as " + got[0].ref : batchLine(got.length, rem.length, "Saved") + " on this device");
 }
-var bridged$3 = false;
+var bridged$4 = false;
 function bridgeHubEvents() {
-	if (bridged$3) return;
+	if (bridged$4) return;
 	const ev = typeof window !== "undefined" ? window.mindflock?.events : void 0;
 	if (!ev) return;
-	bridged$3 = true;
+	bridged$4 = true;
 	ev.subscribe("hub.changed", () => refreshHub());
 }
 var _n = 0;
@@ -38177,7 +38177,7 @@ var clip$5 = (s, n = 34) => {
 	const t = s.replace(/\s+/g, " ").trim();
 	return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
-var num$7 = (v, d) => {
+var num$8 = (v, d) => {
 	const n = Number(v);
 	return Number.isFinite(n) && v !== "" && v !== null && v !== void 0 ? n : d;
 };
@@ -38207,11 +38207,11 @@ function stopSummary(step) {
 		}
 		case "wait": {
 			const until = String(c.until ?? "").trim();
-			const secs = num$7(c.seconds, 0) > 0 ? num$7(c.seconds, 0) : num$7(c.minutes, 10) * 60;
+			const secs = num$8(c.seconds, 0) > 0 ? num$8(c.seconds, 0) : num$8(c.minutes, 10) * 60;
 			return until ? "until " + until : durationWord(secs);
 		}
-		case "reviews": return num$7(c.quiet_minutes, 10) + " min quiet";
-		case "checks": return "up to " + num$7(c.timeout_minutes, 60) + " min";
+		case "reviews": return num$8(c.quiet_minutes, 10) + " min quiet";
+		case "checks": return "up to " + num$8(c.timeout_minutes, 60) + " min";
 		case "command": {
 			const cmd = String(c.command ?? "").trim();
 			return cmd ? clip$5(cmd, 30) : "no command yet";
@@ -38226,13 +38226,13 @@ function stopSummary(step) {
 		}
 		case "split": {
 			const lines = (Array.isArray(c.prompts) ? c.prompts.map(String) : String(c.prompts ?? "").split("\n")).filter((l) => l.trim()).length;
-			const n = lines > 1 ? lines : Math.max(1, num$7(c.count, 1));
+			const n = lines > 1 ? lines : Math.max(1, num$8(c.count, 1));
 			return n + (n === 1 ? " worker" : " workers") + " in parallel";
 		}
 		case "loop": {
-			const times = Math.max(0, num$7(c.times, 3));
+			const times = Math.max(0, num$8(c.times, 3));
 			const until = String(c.until ?? "").trim();
-			const every = num$7(c.every_seconds, 0) > 0 ? num$7(c.every_seconds, 0) : Math.max(0, num$7(c.every_minutes, 0)) * 60;
+			const every = num$8(c.every_seconds, 0) > 0 ? num$8(c.every_seconds, 0) : Math.max(0, num$8(c.every_minutes, 0)) * 60;
 			const parts = [times > 0 ? times + (times === 1 ? " run" : " runs") : until ? "" : "until stopped"];
 			if (until) parts.push("until " + clip$5(until, 22));
 			if (every) parts.push("every " + durationWord(every));
@@ -38255,8 +38255,8 @@ function durationWord(seconds) {
 	return Math.floor(n / 3600) + " h " + Math.floor(n % 3600 / 60) + " min";
 }
 function loopMark(step, rec) {
-	const times = Math.max(0, Math.floor(num$7(step.config?.times, 3)));
-	const runs = Math.max(0, Math.floor(num$7(rec?.detail?.runs, 0)));
+	const times = Math.max(0, Math.floor(num$8(step.config?.times, 3)));
+	const runs = Math.max(0, Math.floor(num$8(rec?.detail?.runs, 0)));
 	const st = rec?.state;
 	return {
 		runs,
@@ -38415,8 +38415,8 @@ function loopIdlePill(m, via) {
 }
 function loopPace(via) {
 	const c = via?.step?.config || {};
-	let secs = Math.floor(num$7(c.every_seconds, 0));
-	if (secs <= 0) secs = Math.floor(num$7(c.every_minutes, 0)) * 60;
+	let secs = Math.floor(num$8(c.every_seconds, 0));
+	if (secs <= 0) secs = Math.floor(num$8(c.every_minutes, 0)) * 60;
 	return secs > 0 ? " · every " + durationWord(secs) : "";
 }
 function loopCaption(m, via) {
@@ -38429,15 +38429,15 @@ function loopCaption(m, via) {
 function fixOf(detail) {
 	const f = detail?.fix;
 	if (!f || typeof f !== "object") return void 0;
-	const round = Math.max(1, Math.floor(num$7(f.round, 1)));
-	const of = f.of === null || f.of === void 0 ? null : Math.max(0, Math.floor(num$7(f.of, 0))) || null;
+	const round = Math.max(1, Math.floor(num$8(f.round, 1)));
+	const of = f.of === null || f.of === void 0 ? null : Math.max(0, Math.floor(num$8(f.of, 0))) || null;
 	return {
 		active: !!f.active,
 		round,
-		rounds: Math.max(round, Math.floor(num$7(f.rounds, round))),
+		rounds: Math.max(round, Math.floor(num$8(f.rounds, round))),
 		of,
 		reason: String(f.reason ?? ""),
-		since: num$7(f.since, 0),
+		since: num$8(f.since, 0),
 		to: String(f.to ?? "") || LOOP_AGENT,
 		...f.kind ? { kind: String(f.kind) } : {},
 		...f.outcome === "fixed" || f.outcome === "halted" ? { outcome: f.outcome } : {}
@@ -40283,6 +40283,771 @@ function jumpToNeedsYou(current) {
 	toast(windowName(next) + " — " + (order.indexOf(next) + 1) + " of " + order.length + " that need you");
 }
 //#endregion
+//#region src/extensions/host.ts
+var HOST_API_VERSION = 2;
+var records = /* @__PURE__ */ new Map();
+var known = /* @__PURE__ */ new Map();
+var epochCounter = 0;
+var version$1 = 0;
+var listeners$9 = /* @__PURE__ */ new Set();
+function subscribeHost(cb) {
+	listeners$9.add(cb);
+	return () => {
+		listeners$9.delete(cb);
+	};
+}
+function hostVersion() {
+	return version$1;
+}
+function bump() {
+	version$1++;
+	for (const cb of listeners$9) cb();
+}
+function buildTarget(extId, surfaceId, ref) {
+	return extId + ":" + surfaceId + (ref ? ":" + ref : "");
+}
+function parseTarget(target) {
+	const a = target.indexOf(":");
+	if (a < 0) return {
+		extId: target,
+		surfaceId: ""
+	};
+	const b = target.indexOf(":", a + 1);
+	if (b < 0) return {
+		extId: target.slice(0, a),
+		surfaceId: target.slice(a + 1)
+	};
+	return {
+		extId: target.slice(0, a),
+		surfaceId: target.slice(a + 1, b),
+		ref: target.slice(b + 1)
+	};
+}
+function extError(extId, msg, err) {
+	if (err !== void 0) console.error("[extension " + extId + "] " + msg, err);
+	else console.error("[extension " + extId + "] " + msg);
+}
+function errText$3(err) {
+	return String(err?.message || err);
+}
+function getRecord(ext) {
+	let rec = records.get(ext.id);
+	if (!rec) {
+		rec = {
+			ext,
+			status: "idle",
+			commands: /* @__PURE__ */ new Map(),
+			surfaces: /* @__PURE__ */ new Map(),
+			disposables: [],
+			panes: /* @__PURE__ */ new Map(),
+			embeds: /* @__PURE__ */ new Map(),
+			refCounters: /* @__PURE__ */ new Map()
+		};
+		records.set(ext.id, rec);
+	}
+	return rec;
+}
+function syncExtensions(list) {
+	known = new Map(list.filter((e) => e.enabled).map((e) => [e.id, e]));
+	for (const id of [...records.keys()]) if (!known.has(id)) deactivateExtension(id);
+	for (const [id, rec] of records) {
+		const ext = known.get(id);
+		if (ext) rec.ext = ext;
+	}
+}
+function injectStylesheet(rec, spec) {
+	if (rec.style || typeof document === "undefined") return;
+	const dir = spec.module.slice(0, spec.module.lastIndexOf("/") + 1);
+	const el = document.createElement("style");
+	el.dataset.mfx = rec.ext.id;
+	el.textContent = "@import url(\"" + dir + "style.css\") layer(components);";
+	document.head.appendChild(el);
+	rec.style = el;
+}
+function activateExtension(ext) {
+	const rec = getRecord(ext);
+	if (rec.activation) return rec.activation;
+	if (rec.status === "error") return Promise.resolve();
+	rec.status = "loading";
+	bump();
+	rec.activation = (async () => {
+		try {
+			const spec = ext.extension;
+			if ((spec.api_version || 1) > HOST_API_VERSION) throw new Error("needs host API level " + spec.api_version + " (this app provides 2)");
+			if (spec.stylesheet) injectStylesheet(rec, spec);
+			const url = rec.retries ? spec.module + "?retry=" + rec.retries : spec.module;
+			const entry = (await __vitePreload(() => import(
+				/* @vite-ignore */
+				url
+), []))?.default ?? window.mindflockExtensions?.[ext.id];
+			if (!entry || typeof entry.activate !== "function") throw new Error("module exports no activate()");
+			const apiObj = rec.api ?? (rec.api = makeApi(ext));
+			rec.status = "active";
+			rec.activating = true;
+			try {
+				await entry.activate(apiObj);
+			} finally {
+				rec.activating = false;
+			}
+			bump();
+		} catch (err) {
+			rec.status = "error";
+			rec.error = errText$3(err);
+			extError(ext.id, "activation failed", err);
+			toast("Extension " + (ext.label || ext.id) + " failed: " + rec.error);
+			drainRegistrations(rec);
+			bump();
+		}
+	})();
+	return rec.activation;
+}
+function drainRegistrations(rec) {
+	for (const d of rec.disposables.splice(0)) try {
+		d.dispose();
+	} catch (err) {
+		extError(rec.ext.id, "dispose failed", err);
+	}
+	rec.commands.clear();
+	rec.surfaces.clear();
+}
+function deactivateExtension(extId) {
+	const rec = records.get(extId);
+	if (!rec) return;
+	records.delete(extId);
+	drainRegistrations(rec);
+	for (const [key, runtime] of rec.panes) {
+		disposeRuntime(extId, runtime);
+		useUi.getState().closeExtPane(key);
+	}
+	rec.panes.clear();
+	for (const runtime of rec.embeds.values()) disposeRuntime(extId, runtime);
+	rec.embeds.clear();
+	if (rec.dialog) {
+		const s = useUi.getState();
+		if (s.openDialog === "extension" && s.dialogTarget === rec.dialog.target) s.closeDialog();
+		disposeRuntime(extId, rec.dialog);
+		rec.dialog = void 0;
+	}
+	rec.style?.remove();
+	bump();
+}
+function routeCommand(commandId, view) {
+	if (view.registered) return { kind: "handler" };
+	const cmd = view.spec.commands.find((c) => c.id === commandId);
+	if (cmd?.surface) {
+		const surface = view.spec.surfaces.find((s) => s.id === cmd.surface);
+		if (surface) return surface.kind === "dialog" ? {
+			kind: "dialog",
+			surfaceId: surface.id,
+			ref: cmd.ref || void 0
+		} : {
+			kind: "pane",
+			surfaceId: surface.id,
+			ref: cmd.ref || void 0
+		};
+	}
+	if (view.status === "idle" || view.status === "loading") return { kind: "activate" };
+	return { kind: "unknown" };
+}
+async function runCommand(extId, commandId, ...args) {
+	const ext = known.get(extId);
+	if (!ext) {
+		extError(extId, "runCommand: unknown or disabled extension");
+		return;
+	}
+	const rec = getRecord(ext);
+	const invoke = () => {
+		const handler = rec.commands.get(commandId);
+		if (!handler) return false;
+		try {
+			handler(...args);
+		} catch (err) {
+			extError(extId, "command " + commandId + " failed", err);
+			toast("Extension " + (ext.label || extId) + ": " + commandId + " failed");
+		}
+		return true;
+	};
+	const route = routeCommand(commandId, {
+		registered: rec.commands.has(commandId),
+		status: rec.status,
+		spec: ext.extension
+	});
+	switch (route.kind) {
+		case "handler":
+			invoke();
+			return;
+		case "dialog":
+			openExtDialog(extId, route.surfaceId, route.ref);
+			return;
+		case "pane":
+			openExtPane(extId, route.surfaceId, { ref: route.ref });
+			return;
+		case "activate":
+			if (rec.activating) {
+				extError(extId, "command " + commandId + " ran during activate() before being registered");
+				return;
+			}
+			await activateExtension(ext);
+			if (!invoke() && rec.status === "active") {
+				extError(extId, "command " + commandId + " is not registered");
+				toast("Extension " + (ext.label || extId) + ": unknown command " + commandId);
+			}
+			return;
+		default:
+			extError(extId, "command " + commandId + " is not registered");
+			if (rec.status === "active") toast("Extension " + (ext.label || extId) + ": unknown command " + commandId);
+	}
+}
+function extensionEnabled(extId) {
+	return known.has(extId);
+}
+function extensionOffText(label) {
+	return "The " + label + " extension is turned off (Settings → Extensions)";
+}
+function runAppExtCommand(extId, commandId, label, say = (msg) => toast(msg)) {
+	if (!extensionEnabled(extId)) {
+		say(extensionOffText(label));
+		return false;
+	}
+	runCommand(extId, commandId);
+	return true;
+}
+function makeSurfaceEl(extId) {
+	const el = document.createElement("div");
+	el.className = "ext-surface mfx-" + extId;
+	return el;
+}
+function openExtPane(extId, surfaceId, opts) {
+	const ext = known.get(extId);
+	if (!ext) {
+		extError(extId, "openPane: unknown or disabled extension");
+		return "";
+	}
+	const rec = getRecord(ext);
+	const surface = ext.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "pane");
+	if (!surface) {
+		extError(extId, "openPane: no pane surface " + JSON.stringify(surfaceId));
+		return "";
+	}
+	let ref = opts?.ref;
+	if (surface.multi) {
+		if (!ref) {
+			const n = (rec.refCounters.get(surfaceId) || 0) + 1;
+			rec.refCounters.set(surfaceId, n);
+			ref = "#" + n;
+		}
+	} else if (ref) {
+		extError(extId, "openPane: surface " + surfaceId + " is single-instance — ref not allowed");
+		return "";
+	}
+	const key = buildTarget(extId, surfaceId, ref);
+	const title = opts?.title || surface.title || ext.label;
+	if (!rec.panes.has(key)) rec.panes.set(key, {
+		kind: "pane",
+		el: makeSurfaceEl(extId),
+		surfaceId,
+		ref,
+		ctx: opts?.ctx,
+		started: false,
+		epoch: ++epochCounter
+	});
+	useUi.getState().openExtPane(key, title);
+	const ui = useUi.getState();
+	if (ui.openDialog === "extension" && ui.dialogTarget && parseTarget(ui.dialogTarget).extId === extId) ui.closeDialog();
+	activateExtension(ext);
+	bump();
+	return key;
+}
+function closeExtPane(extId, surfaceId, ref) {
+	if (((known.get(extId) || records.get(extId)?.ext)?.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "pane"))?.multi && !ref) {
+		extError(extId, "closePane: surface " + surfaceId + " is multi-instance — a ref is required");
+		return;
+	}
+	closeExtPaneByKey(buildTarget(extId, surfaceId, ref));
+}
+function closeExtPaneByKey(key) {
+	const { extId } = parseTarget(key);
+	const rec = records.get(extId);
+	const runtime = rec?.panes.get(key);
+	if (rec && runtime) {
+		rec.panes.delete(key);
+		disposeRuntime(extId, runtime);
+	}
+	useUi.getState().closeExtPane(key);
+	bump();
+}
+function openExtDialog(extId, surfaceId, ref, ctx) {
+	const ext = known.get(extId);
+	if (!ext) {
+		extError(extId, "openDialog: unknown or disabled extension");
+		return;
+	}
+	const rec = getRecord(ext);
+	const surface = surfaceId ? ext.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "dialog") : ext.extension.surfaces.find((s) => s.kind === "dialog");
+	if (!surface) {
+		extError(extId, "openDialog: no dialog surface" + (surfaceId ? " " + JSON.stringify(surfaceId) : ""));
+		return;
+	}
+	const target = buildTarget(extId, surface.id, ref);
+	ensureDialogRuntime(rec, target, surface.id, ref, ctx);
+	useUi.getState().openDialogFor("extension", target);
+	activateExtension(ext);
+	bump();
+}
+function ensureDialogRuntime(rec, target, surfaceId, ref, ctx) {
+	if (rec.dialog && rec.dialog.target !== target) {
+		disposeRuntime(rec.ext.id, rec.dialog);
+		rec.dialog = void 0;
+	}
+	if (!rec.dialog) {
+		const surface = rec.ext.extension.surfaces.find((s) => s.id === surfaceId);
+		rec.dialog = {
+			kind: "dialog",
+			target,
+			el: makeSurfaceEl(rec.ext.id),
+			surfaceId,
+			ref,
+			ctx,
+			started: false,
+			epoch: ++epochCounter,
+			title: surface?.title || rec.ext.label
+		};
+	}
+}
+function closeExtDialog(extId) {
+	const s = useUi.getState();
+	if (s.openDialog !== "extension" || !s.dialogTarget) return;
+	if (parseTarget(s.dialogTarget).extId !== extId) return;
+	s.closeDialog();
+}
+function releaseDialogTarget(target) {
+	const { extId } = parseTarget(target);
+	const rec = records.get(extId);
+	if (rec?.dialog && rec.dialog.target === target) {
+		disposeRuntime(extId, rec.dialog);
+		rec.dialog = void 0;
+		bump();
+	}
+}
+function liveRuntime(extId, key, kind) {
+	const rec = records.get(extId);
+	if (!rec) return void 0;
+	if (kind === "pane") return rec.panes.get(key);
+	if (kind === "embed") return rec.embeds.get(key);
+	return rec.dialog?.target === key ? rec.dialog : void 0;
+}
+function mountExtPane(key, host) {
+	const { extId } = parseTarget(key);
+	const rec = records.get(extId);
+	const runtime = rec?.panes.get(key);
+	if (!rec || !runtime) return () => {};
+	host.appendChild(runtime.el);
+	startRuntime(rec, key, runtime);
+	return () => {
+		runtime.el.remove();
+		records.get(extId)?.panes.get(key)?.el.remove();
+	};
+}
+function mountExtDialog(target, host) {
+	const { extId, surfaceId, ref } = parseTarget(target);
+	const ext = known.get(extId);
+	if (!ext) return () => {};
+	const rec = getRecord(ext);
+	ensureDialogRuntime(rec, target, surfaceId, ref);
+	const runtime = rec.dialog;
+	host.appendChild(runtime.el);
+	activateExtension(ext);
+	startRuntime(rec, target, runtime);
+	return () => {
+		runtime.el.remove();
+	};
+}
+var embedCounter = 0;
+function mountExtEmbed(extId, surfaceId, host, ctx, onClose) {
+	const ext = known.get(extId);
+	const none = {
+		key: "",
+		dispose() {}
+	};
+	if (!ext) return none;
+	if (!ext.extension.surfaces.some((s) => s.id === surfaceId)) {
+		extError(extId, "embed: no surface " + JSON.stringify(surfaceId));
+		return none;
+	}
+	const rec = getRecord(ext);
+	const key = buildTarget(extId, surfaceId, "embed#" + ++embedCounter);
+	const runtime = {
+		kind: "embed",
+		el: makeSurfaceEl(extId),
+		surfaceId,
+		ctx,
+		started: false,
+		epoch: ++epochCounter
+	};
+	if (onClose) embedClosers.set(key, onClose);
+	rec.embeds.set(key, runtime);
+	host.appendChild(runtime.el);
+	activateExtension(ext);
+	startRuntime(rec, key, runtime);
+	bump();
+	return {
+		key,
+		dispose() {
+			embedClosers.delete(key);
+			const live = records.get(extId);
+			const r = live?.embeds.get(key);
+			if (live && r) {
+				live.embeds.delete(key);
+				disposeRuntime(extId, r);
+			}
+			runtime.el.remove();
+			bump();
+		}
+	};
+}
+var embedClosers = /* @__PURE__ */ new Map();
+function retryExtSurface(key, kind) {
+	const { extId } = parseTarget(key);
+	const ext = known.get(extId);
+	const rec = records.get(extId);
+	if (!ext || !rec || rec.activating) return;
+	rec.ext = ext;
+	const runtime = liveRuntime(extId, key, kind);
+	if (!runtime) return;
+	if (runtime.started || runtime.error) {
+		const fresh = {
+			kind: runtime.kind,
+			el: makeSurfaceEl(extId),
+			surfaceId: runtime.surfaceId,
+			ref: runtime.ref,
+			ctx: runtime.ctx,
+			started: false,
+			epoch: ++epochCounter,
+			title: runtime.title
+		};
+		if (kind === "pane") rec.panes.set(key, fresh);
+		else if (kind === "embed") rec.embeds.set(key, fresh);
+		else rec.dialog = {
+			...fresh,
+			kind: "dialog",
+			target: key
+		};
+		runtime.el.replaceWith(fresh.el);
+		disposeRuntime(extId, runtime);
+	}
+	if (rec.status === "error") {
+		rec.status = "idle";
+		rec.error = void 0;
+		rec.activation = void 0;
+		rec.retries = (rec.retries || 0) + 1;
+	}
+	activateExtension(ext);
+	const waiting = [
+		...rec.panes.entries(),
+		...rec.embeds.entries(),
+		...rec.dialog ? [[rec.dialog.target, rec.dialog]] : []
+	];
+	for (const [k, r] of waiting) if (!r.started && !r.error && !r.disposed) startRuntime(rec, k, r);
+	bump();
+}
+async function startRuntime(rec, key, runtime) {
+	if (runtime.started || runtime.disposed) return;
+	const token = runtime.epoch;
+	await activateExtension(rec.ext);
+	const live = liveRuntime(rec.ext.id, key, runtime.kind);
+	if (!live || live.epoch !== token) {
+		disposeRuntime(rec.ext.id, runtime);
+		return;
+	}
+	const liveRec = records.get(rec.ext.id);
+	if (!liveRec || liveRec.status !== "active") {
+		bump();
+		return;
+	}
+	if (runtime.started) return;
+	const renderer = liveRec.surfaces.get(runtime.surfaceId);
+	if (!renderer) {
+		runtime.error = "surface " + JSON.stringify(runtime.surfaceId) + " was never registered";
+		extError(rec.ext.id, runtime.error);
+		bump();
+		return;
+	}
+	runtime.started = true;
+	try {
+		runtime.cleanup = renderer(makeSurfaceHost(liveRec, key, runtime));
+	} catch (err) {
+		runtime.error = errText$3(err);
+		extError(rec.ext.id, "surface " + runtime.surfaceId + " failed to render", err);
+	}
+	bump();
+}
+function makeSurfaceHost(rec, key, runtime) {
+	return {
+		el: runtime.el,
+		surfaceId: runtime.surfaceId,
+		ref: runtime.ref,
+		ctx: runtime.ctx,
+		setTitle(title) {
+			if (runtime.kind === "embed") return;
+			if (runtime.kind === "pane") useUi.getState().retitleExtPane(key, title);
+			else {
+				runtime.title = title;
+				bump();
+			}
+		},
+		close() {
+			if (runtime.kind === "embed") embedClosers.get(key)?.();
+			else if (runtime.kind === "pane") closeExtPaneByKey(key);
+			else closeExtDialog(rec.ext.id);
+		}
+	};
+}
+function disposeRuntime(extId, runtime) {
+	if (runtime.disposed) return;
+	runtime.disposed = true;
+	if (runtime.cleanup) try {
+		runtime.cleanup.dispose();
+	} catch (err) {
+		extError(extId, "surface " + runtime.surfaceId + " dispose failed", err);
+	}
+	runtime.cleanup = void 0;
+	runtime.el.remove();
+}
+var NOOP_DISPOSABLE = { dispose() {} };
+function registerCommand(extId, commandId, handler) {
+	const rec = records.get(extId);
+	if (!rec) return NOOP_DISPOSABLE;
+	if (!commandId.startsWith(extId + ".")) {
+		extError(extId, "commands.register: " + commandId + " must carry the " + extId + ". prefix");
+		return NOOP_DISPOSABLE;
+	}
+	rec.commands.set(commandId, handler);
+	const d = { dispose() {
+		if (rec.commands.get(commandId) === handler) rec.commands.delete(commandId);
+	} };
+	rec.disposables.push(d);
+	return d;
+}
+function registerSurface(extId, surfaceId, renderer) {
+	const rec = records.get(extId);
+	if (!rec) return NOOP_DISPOSABLE;
+	rec.surfaces.set(surfaceId, renderer);
+	const d = { dispose() {
+		if (rec.surfaces.get(surfaceId) === renderer) rec.surfaces.delete(surfaceId);
+	} };
+	rec.disposables.push(d);
+	for (const [key, runtime] of rec.panes) if (runtime.surfaceId === surfaceId && !runtime.started && runtime.el.isConnected) {
+		runtime.error = void 0;
+		startRuntime(rec, key, runtime);
+	}
+	if (rec.dialog && rec.dialog.surfaceId === surfaceId && !rec.dialog.started && rec.dialog.el.isConnected) {
+		rec.dialog.error = void 0;
+		startRuntime(rec, rec.dialog.target, rec.dialog);
+	}
+	bump();
+	return d;
+}
+function makeStorage(extId) {
+	const prefix = "mfx:" + extId + ":";
+	return {
+		get(key, fallback) {
+			try {
+				const raw = localStorage.getItem(prefix + key);
+				return raw === null ? fallback : JSON.parse(raw);
+			} catch {
+				return fallback;
+			}
+		},
+		set(key, value) {
+			try {
+				localStorage.setItem(prefix + key, JSON.stringify(value));
+			} catch {}
+		}
+	};
+}
+function deepFreeze(obj) {
+	if (obj && typeof obj === "object" && !Object.isFrozen(obj)) {
+		Object.freeze(obj);
+		for (const v of Object.values(obj)) deepFreeze(v);
+	}
+	return obj;
+}
+function focusSessionByTitle(title, deps = {
+	titles: () => instances$2().map((i) => i.title),
+	select: (t) => selectSession(t)
+}) {
+	if (typeof title !== "string" || !title) return false;
+	if (!deps.titles().includes(title)) return false;
+	deps.select(title);
+	return true;
+}
+function focusedSessionTitle() {
+	return useUi.getState().focused || null;
+}
+function makeApi(ext) {
+	const extId = ext.id;
+	const apiObj = {
+		id: extId,
+		apiVersion: HOST_API_VERSION,
+		manifest: deepFreeze(structuredClone(ext.extension)),
+		ui: {
+			registerSurface: (surfaceId, renderer) => registerSurface(extId, surfaceId, renderer),
+			openDialog: (surfaceId, ref, ctx) => openExtDialog(extId, surfaceId, ref, ctx),
+			closeDialog: () => closeExtDialog(extId),
+			openPane: (surfaceId, opts) => openExtPane(extId, surfaceId, opts),
+			closePane: (surfaceId, ref) => closeExtPane(extId, surfaceId, ref),
+			toast: (msg, opts) => toast(msg, { duration: opts?.duration }),
+			focusSession: (title) => focusSessionByTitle(title),
+			focusedSession: () => focusedSessionTitle()
+		},
+		commands: {
+			register: (commandId, handler) => registerCommand(extId, commandId, handler),
+			run: (commandId, ...args) => {
+				if (!commandId.startsWith(extId + ".")) {
+					extError(extId, "commands.run: " + commandId + " is not this extension's command");
+					return Promise.resolve();
+				}
+				return runCommand(extId, commandId, ...args);
+			}
+		},
+		request: (path, opts) => api(path, opts),
+		storage: makeStorage(extId),
+		log: { error: (msg, err) => extError(extId, msg, err) }
+	};
+	const mf = window.mindflock;
+	if (mf?.events) apiObj.events = mf.events;
+	if (typeof mf?.sessions === "function") apiObj.sessions = mf.sessions;
+	Object.freeze(apiObj.ui);
+	Object.freeze(apiObj.commands);
+	Object.freeze(apiObj.storage);
+	Object.freeze(apiObj.log);
+	Object.freeze(apiObj);
+	return apiObj;
+}
+function surfaceView(extId, runtime) {
+	const label = known.get(extId)?.label || extId;
+	const rec = records.get(extId);
+	if (!rec || !runtime || runtime.disposed) return {
+		status: "error",
+		error: "this window's extension is gone",
+		label
+	};
+	if (rec.status === "error") return {
+		status: "error",
+		error: rec.error,
+		label,
+		title: runtime.title
+	};
+	if (runtime.error) return {
+		status: "error",
+		error: runtime.error,
+		label,
+		title: runtime.title
+	};
+	if (!runtime.started) return {
+		status: "loading",
+		label,
+		title: runtime.title
+	};
+	return {
+		status: "ready",
+		label,
+		title: runtime.title
+	};
+}
+function extPaneView(key) {
+	const { extId } = parseTarget(key);
+	return surfaceView(extId, records.get(extId)?.panes.get(key));
+}
+function extDialogView(target) {
+	const { extId } = parseTarget(target);
+	const rec = records.get(extId);
+	return surfaceView(extId, rec?.dialog?.target === target ? rec.dialog : void 0);
+}
+function extEmbedView(key) {
+	const { extId } = parseTarget(key);
+	return surfaceView(extId, records.get(extId)?.embeds.get(key));
+}
+function extActivationError(extId) {
+	const rec = records.get(extId);
+	return rec?.status === "error" ? rec.error || "activation failed" : void 0;
+}
+//#endregion
+//#region src/lib/todoExt.ts
+var TODO_EXT_ID = "todo";
+var TODO_OPEN_COMMAND = "todo.open";
+var TODO_LABEL = "To-do";
+function openTodoList() {
+	return runAppExtCommand(TODO_EXT_ID, TODO_OPEN_COMMAND, TODO_LABEL);
+}
+//#endregion
+//#region src/lib/todoHub.ts
+var BLOCKING_KINDS = [
+	"asking",
+	"approval",
+	"wait_for_me",
+	"halted",
+	"plan"
+];
+function blockingRows(rows) {
+	return rows.filter((r) => BLOCKING_KINDS.includes(r.kind));
+}
+function num$7(v) {
+	return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : typeof v === "number" ? 0 : null;
+}
+function purpleCount(resp) {
+	if (!resp || typeof resp !== "object") return 0;
+	const r = resp;
+	return (num$7(r.needs_you) ?? num$7(r.count) ?? 0) + (num$7(r.ready) ?? 0);
+}
+function todoTitle(red, purple, keys = "") {
+	const lines = ["To-do — what waits on you: agents blocked on you, work to check, your own list" + keys];
+	if (red > 0) lines.push(red + (red === 1 ? " agent is blocked on you" : " agents are blocked on you"));
+	if (purple > 0) lines.push(purple + " to check or do");
+	return lines.join("\n");
+}
+function waitingLine(n) {
+	return n + " waiting on you → To-do";
+}
+var TODO_PANE_KEY = "todo:list";
+var TODO_PINNED_KEY = "mf_todo_pinned";
+function todoPinned(kv = safeStorage()) {
+	try {
+		return kv?.getItem(TODO_PINNED_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+function setTodoPinned(on, kv = safeStorage()) {
+	try {
+		if (on) kv?.setItem(TODO_PINNED_KEY, "1");
+		else kv?.removeItem(TODO_PINNED_KEY);
+	} catch {}
+}
+function safeStorage() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+function todoDoor(pinned, extOn) {
+	return pinned && extOn ? "pane" : "dialog";
+}
+function openTodo() {
+	if (todoDoor(todoPinned(), extensionEnabled("todo")) === "pane") openTodoList();
+	else useUi.getState().openDialogFor("todo");
+}
+function pinTodoAsPane() {
+	setTodoPinned(true);
+	if (useUi.getState().openDialog === "todo") useUi.getState().closeDialog();
+	openTodoList();
+}
+function openTodoAsDialog() {
+	setTodoPinned(false);
+	useUi.getState().openDialogFor("todo");
+}
+//#endregion
 //#region src/lib/viewMode.ts
 var VIEWS = ["grid", "sky"];
 var viewLabel = (v) => v === "sky" ? "Sky" : "Grid";
@@ -40786,6 +41551,18 @@ var KEYMAP = [
 		],
 		when: () => !isEditingTarget(document.activeElement),
 		run: () => useUi.getState().openDialogFor("schedule")
+	},
+	{
+		key: "t",
+		alt: true,
+		id: "todo",
+		help: [
+			"Navigation",
+			"Alt+T",
+			"To-do — agents blocked on you, work to check, your own list"
+		],
+		when: () => !isEditingTarget(document.activeElement),
+		run: () => openTodo()
 	},
 	{
 		key: "h",
@@ -42320,14 +43097,14 @@ function installPopoutWindow() {
 }
 //#endregion
 //#region src/lib/codemapSeen.ts
-var KEY$1 = "mf_codemap_seen";
+var KEY$2 = "mf_codemap_seen";
 var MAX_TITLES = 200;
 var cache = null;
-var listeners$9 = /* @__PURE__ */ new Set();
+var listeners$8 = /* @__PURE__ */ new Set();
 function load() {
 	if (cache) return cache;
 	try {
-		const raw = localStorage.getItem(KEY$1);
+		const raw = localStorage.getItem(KEY$2);
 		const v = raw ? JSON.parse(raw) : null;
 		cache = v && typeof v === "object" ? v : {};
 	} catch {
@@ -42356,9 +43133,9 @@ function markCodemapSeen(title, ts) {
 	}
 	cache = next;
 	try {
-		localStorage.setItem(KEY$1, JSON.stringify(next));
+		localStorage.setItem(KEY$2, JSON.stringify(next));
 	} catch {}
-	listeners$9.forEach((l) => l());
+	listeners$8.forEach((l) => l());
 }
 function renameCodemapSeen(from, to) {
 	const cur = load();
@@ -42368,13 +43145,13 @@ function renameCodemapSeen(from, to) {
 	delete next[from];
 	cache = next;
 	try {
-		localStorage.setItem(KEY$1, JSON.stringify(next));
+		localStorage.setItem(KEY$2, JSON.stringify(next));
 	} catch {}
-	listeners$9.forEach((l) => l());
+	listeners$8.forEach((l) => l());
 }
 function subscribeCodemapSeen(cb) {
-	listeners$9.add(cb);
-	return () => listeners$9.delete(cb);
+	listeners$8.add(cb);
+	return () => listeners$8.delete(cb);
 }
 function redZoneChip(rz, seenAt) {
 	if (!rz) return null;
@@ -42473,10 +43250,10 @@ function keepFocusAcrossRename(spot, to, budgetMs = 2e3) {
 }
 //#endregion
 //#region src/lib/skyNodePos.ts
-var KEY = "mf_sky_node_pos";
+var KEY$1 = "mf_sky_node_pos";
 function read() {
 	try {
-		const raw = localStorage.getItem(KEY);
+		const raw = localStorage.getItem(KEY$1);
 		const v = raw ? JSON.parse(raw) : {};
 		return v && typeof v === "object" ? v : {};
 	} catch {
@@ -42493,7 +43270,7 @@ function renameNodePos(from, to) {
 		if (!(from in all)) return;
 		if (!(to in all)) all[to] = all[from];
 		delete all[from];
-		localStorage.setItem(KEY, JSON.stringify(all));
+		localStorage.setItem(KEY$1, JSON.stringify(all));
 	} catch {}
 }
 function saveNodePos(chain, spots) {
@@ -42501,16 +43278,16 @@ function saveNodePos(chain, spots) {
 		const all = read();
 		if (Object.keys(spots).length) all[chain] = spots;
 		else delete all[chain];
-		localStorage.setItem(KEY, JSON.stringify(all));
+		localStorage.setItem(KEY$1, JSON.stringify(all));
 	} catch {}
 }
 //#endregion
 //#region src/lib/renameSession.ts
 var VERIFY = "\0verify:";
-var listeners$8 = /* @__PURE__ */ new Set();
+var listeners$7 = /* @__PURE__ */ new Set();
 function onSessionRenamed(fn) {
-	listeners$8.add(fn);
-	return () => listeners$8.delete(fn);
+	listeners$7.add(fn);
+	return () => listeners$7.delete(fn);
 }
 function renameMapKey(m, from, to, opts = {}) {
 	if (m.has(from)) {
@@ -42625,7 +43402,7 @@ function moveSessionTitle(from, to) {
 			parent: r.parent === from ? to : r.parent
 		} : r);
 	});
-	for (const fn of listeners$8) try {
+	for (const fn of listeners$7) try {
 		fn(from, to);
 	} catch {}
 }
@@ -42710,637 +43487,6 @@ function onSessionRenamedEvent(env, replay = false) {
 	}
 	if (replay) return;
 	pullAliases().catch(() => {});
-}
-//#endregion
-//#region src/extensions/host.ts
-var HOST_API_VERSION = 2;
-var records = /* @__PURE__ */ new Map();
-var known = /* @__PURE__ */ new Map();
-var epochCounter = 0;
-var version$1 = 0;
-var listeners$7 = /* @__PURE__ */ new Set();
-function subscribeHost(cb) {
-	listeners$7.add(cb);
-	return () => {
-		listeners$7.delete(cb);
-	};
-}
-function hostVersion() {
-	return version$1;
-}
-function bump() {
-	version$1++;
-	for (const cb of listeners$7) cb();
-}
-function buildTarget(extId, surfaceId, ref) {
-	return extId + ":" + surfaceId + (ref ? ":" + ref : "");
-}
-function parseTarget(target) {
-	const a = target.indexOf(":");
-	if (a < 0) return {
-		extId: target,
-		surfaceId: ""
-	};
-	const b = target.indexOf(":", a + 1);
-	if (b < 0) return {
-		extId: target.slice(0, a),
-		surfaceId: target.slice(a + 1)
-	};
-	return {
-		extId: target.slice(0, a),
-		surfaceId: target.slice(a + 1, b),
-		ref: target.slice(b + 1)
-	};
-}
-function extError(extId, msg, err) {
-	if (err !== void 0) console.error("[extension " + extId + "] " + msg, err);
-	else console.error("[extension " + extId + "] " + msg);
-}
-function errText$3(err) {
-	return String(err?.message || err);
-}
-function getRecord(ext) {
-	let rec = records.get(ext.id);
-	if (!rec) {
-		rec = {
-			ext,
-			status: "idle",
-			commands: /* @__PURE__ */ new Map(),
-			surfaces: /* @__PURE__ */ new Map(),
-			disposables: [],
-			panes: /* @__PURE__ */ new Map(),
-			refCounters: /* @__PURE__ */ new Map()
-		};
-		records.set(ext.id, rec);
-	}
-	return rec;
-}
-function syncExtensions(list) {
-	known = new Map(list.filter((e) => e.enabled).map((e) => [e.id, e]));
-	for (const id of [...records.keys()]) if (!known.has(id)) deactivateExtension(id);
-	for (const [id, rec] of records) {
-		const ext = known.get(id);
-		if (ext) rec.ext = ext;
-	}
-}
-function injectStylesheet(rec, spec) {
-	if (rec.style || typeof document === "undefined") return;
-	const dir = spec.module.slice(0, spec.module.lastIndexOf("/") + 1);
-	const el = document.createElement("style");
-	el.dataset.mfx = rec.ext.id;
-	el.textContent = "@import url(\"" + dir + "style.css\") layer(components);";
-	document.head.appendChild(el);
-	rec.style = el;
-}
-function activateExtension(ext) {
-	const rec = getRecord(ext);
-	if (rec.activation) return rec.activation;
-	if (rec.status === "error") return Promise.resolve();
-	rec.status = "loading";
-	bump();
-	rec.activation = (async () => {
-		try {
-			const spec = ext.extension;
-			if ((spec.api_version || 1) > HOST_API_VERSION) throw new Error("needs host API level " + spec.api_version + " (this app provides 2)");
-			if (spec.stylesheet) injectStylesheet(rec, spec);
-			const url = rec.retries ? spec.module + "?retry=" + rec.retries : spec.module;
-			const entry = (await __vitePreload(() => import(
-				/* @vite-ignore */
-				url
-), []))?.default ?? window.mindflockExtensions?.[ext.id];
-			if (!entry || typeof entry.activate !== "function") throw new Error("module exports no activate()");
-			const apiObj = rec.api ?? (rec.api = makeApi(ext));
-			rec.status = "active";
-			rec.activating = true;
-			try {
-				await entry.activate(apiObj);
-			} finally {
-				rec.activating = false;
-			}
-			bump();
-		} catch (err) {
-			rec.status = "error";
-			rec.error = errText$3(err);
-			extError(ext.id, "activation failed", err);
-			toast("Extension " + (ext.label || ext.id) + " failed: " + rec.error);
-			drainRegistrations(rec);
-			bump();
-		}
-	})();
-	return rec.activation;
-}
-function drainRegistrations(rec) {
-	for (const d of rec.disposables.splice(0)) try {
-		d.dispose();
-	} catch (err) {
-		extError(rec.ext.id, "dispose failed", err);
-	}
-	rec.commands.clear();
-	rec.surfaces.clear();
-}
-function deactivateExtension(extId) {
-	const rec = records.get(extId);
-	if (!rec) return;
-	records.delete(extId);
-	drainRegistrations(rec);
-	for (const [key, runtime] of rec.panes) {
-		disposeRuntime(extId, runtime);
-		useUi.getState().closeExtPane(key);
-	}
-	rec.panes.clear();
-	if (rec.dialog) {
-		const s = useUi.getState();
-		if (s.openDialog === "extension" && s.dialogTarget === rec.dialog.target) s.closeDialog();
-		disposeRuntime(extId, rec.dialog);
-		rec.dialog = void 0;
-	}
-	rec.style?.remove();
-	bump();
-}
-function routeCommand(commandId, view) {
-	if (view.registered) return { kind: "handler" };
-	const cmd = view.spec.commands.find((c) => c.id === commandId);
-	if (cmd?.surface) {
-		const surface = view.spec.surfaces.find((s) => s.id === cmd.surface);
-		if (surface) return surface.kind === "dialog" ? {
-			kind: "dialog",
-			surfaceId: surface.id,
-			ref: cmd.ref || void 0
-		} : {
-			kind: "pane",
-			surfaceId: surface.id,
-			ref: cmd.ref || void 0
-		};
-	}
-	if (view.status === "idle" || view.status === "loading") return { kind: "activate" };
-	return { kind: "unknown" };
-}
-async function runCommand(extId, commandId, ...args) {
-	const ext = known.get(extId);
-	if (!ext) {
-		extError(extId, "runCommand: unknown or disabled extension");
-		return;
-	}
-	const rec = getRecord(ext);
-	const invoke = () => {
-		const handler = rec.commands.get(commandId);
-		if (!handler) return false;
-		try {
-			handler(...args);
-		} catch (err) {
-			extError(extId, "command " + commandId + " failed", err);
-			toast("Extension " + (ext.label || extId) + ": " + commandId + " failed");
-		}
-		return true;
-	};
-	const route = routeCommand(commandId, {
-		registered: rec.commands.has(commandId),
-		status: rec.status,
-		spec: ext.extension
-	});
-	switch (route.kind) {
-		case "handler":
-			invoke();
-			return;
-		case "dialog":
-			openExtDialog(extId, route.surfaceId, route.ref);
-			return;
-		case "pane":
-			openExtPane(extId, route.surfaceId, { ref: route.ref });
-			return;
-		case "activate":
-			if (rec.activating) {
-				extError(extId, "command " + commandId + " ran during activate() before being registered");
-				return;
-			}
-			await activateExtension(ext);
-			if (!invoke() && rec.status === "active") {
-				extError(extId, "command " + commandId + " is not registered");
-				toast("Extension " + (ext.label || extId) + ": unknown command " + commandId);
-			}
-			return;
-		default:
-			extError(extId, "command " + commandId + " is not registered");
-			if (rec.status === "active") toast("Extension " + (ext.label || extId) + ": unknown command " + commandId);
-	}
-}
-function extensionEnabled(extId) {
-	return known.has(extId);
-}
-function extensionOffText(label) {
-	return "The " + label + " extension is turned off (Settings → Extensions)";
-}
-function runAppExtCommand(extId, commandId, label, say = (msg) => toast(msg)) {
-	if (!extensionEnabled(extId)) {
-		say(extensionOffText(label));
-		return false;
-	}
-	runCommand(extId, commandId);
-	return true;
-}
-function makeSurfaceEl(extId) {
-	const el = document.createElement("div");
-	el.className = "ext-surface mfx-" + extId;
-	return el;
-}
-function openExtPane(extId, surfaceId, opts) {
-	const ext = known.get(extId);
-	if (!ext) {
-		extError(extId, "openPane: unknown or disabled extension");
-		return "";
-	}
-	const rec = getRecord(ext);
-	const surface = ext.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "pane");
-	if (!surface) {
-		extError(extId, "openPane: no pane surface " + JSON.stringify(surfaceId));
-		return "";
-	}
-	let ref = opts?.ref;
-	if (surface.multi) {
-		if (!ref) {
-			const n = (rec.refCounters.get(surfaceId) || 0) + 1;
-			rec.refCounters.set(surfaceId, n);
-			ref = "#" + n;
-		}
-	} else if (ref) {
-		extError(extId, "openPane: surface " + surfaceId + " is single-instance — ref not allowed");
-		return "";
-	}
-	const key = buildTarget(extId, surfaceId, ref);
-	const title = opts?.title || surface.title || ext.label;
-	if (!rec.panes.has(key)) rec.panes.set(key, {
-		kind: "pane",
-		el: makeSurfaceEl(extId),
-		surfaceId,
-		ref,
-		ctx: opts?.ctx,
-		started: false,
-		epoch: ++epochCounter
-	});
-	useUi.getState().openExtPane(key, title);
-	const ui = useUi.getState();
-	if (ui.openDialog === "extension" && ui.dialogTarget && parseTarget(ui.dialogTarget).extId === extId) ui.closeDialog();
-	activateExtension(ext);
-	bump();
-	return key;
-}
-function closeExtPane(extId, surfaceId, ref) {
-	if (((known.get(extId) || records.get(extId)?.ext)?.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "pane"))?.multi && !ref) {
-		extError(extId, "closePane: surface " + surfaceId + " is multi-instance — a ref is required");
-		return;
-	}
-	closeExtPaneByKey(buildTarget(extId, surfaceId, ref));
-}
-function closeExtPaneByKey(key) {
-	const { extId } = parseTarget(key);
-	const rec = records.get(extId);
-	const runtime = rec?.panes.get(key);
-	if (rec && runtime) {
-		rec.panes.delete(key);
-		disposeRuntime(extId, runtime);
-	}
-	useUi.getState().closeExtPane(key);
-	bump();
-}
-function openExtDialog(extId, surfaceId, ref, ctx) {
-	const ext = known.get(extId);
-	if (!ext) {
-		extError(extId, "openDialog: unknown or disabled extension");
-		return;
-	}
-	const rec = getRecord(ext);
-	const surface = surfaceId ? ext.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "dialog") : ext.extension.surfaces.find((s) => s.kind === "dialog");
-	if (!surface) {
-		extError(extId, "openDialog: no dialog surface" + (surfaceId ? " " + JSON.stringify(surfaceId) : ""));
-		return;
-	}
-	const target = buildTarget(extId, surface.id, ref);
-	ensureDialogRuntime(rec, target, surface.id, ref, ctx);
-	useUi.getState().openDialogFor("extension", target);
-	activateExtension(ext);
-	bump();
-}
-function ensureDialogRuntime(rec, target, surfaceId, ref, ctx) {
-	if (rec.dialog && rec.dialog.target !== target) {
-		disposeRuntime(rec.ext.id, rec.dialog);
-		rec.dialog = void 0;
-	}
-	if (!rec.dialog) {
-		const surface = rec.ext.extension.surfaces.find((s) => s.id === surfaceId);
-		rec.dialog = {
-			kind: "dialog",
-			target,
-			el: makeSurfaceEl(rec.ext.id),
-			surfaceId,
-			ref,
-			ctx,
-			started: false,
-			epoch: ++epochCounter,
-			title: surface?.title || rec.ext.label
-		};
-	}
-}
-function closeExtDialog(extId) {
-	const s = useUi.getState();
-	if (s.openDialog !== "extension" || !s.dialogTarget) return;
-	if (parseTarget(s.dialogTarget).extId !== extId) return;
-	s.closeDialog();
-}
-function releaseDialogTarget(target) {
-	const { extId } = parseTarget(target);
-	const rec = records.get(extId);
-	if (rec?.dialog && rec.dialog.target === target) {
-		disposeRuntime(extId, rec.dialog);
-		rec.dialog = void 0;
-		bump();
-	}
-}
-function liveRuntime(extId, key, kind) {
-	const rec = records.get(extId);
-	if (!rec) return void 0;
-	if (kind === "pane") return rec.panes.get(key);
-	return rec.dialog?.target === key ? rec.dialog : void 0;
-}
-function mountExtPane(key, host) {
-	const { extId } = parseTarget(key);
-	const rec = records.get(extId);
-	const runtime = rec?.panes.get(key);
-	if (!rec || !runtime) return () => {};
-	host.appendChild(runtime.el);
-	startRuntime(rec, key, runtime);
-	return () => {
-		runtime.el.remove();
-		records.get(extId)?.panes.get(key)?.el.remove();
-	};
-}
-function mountExtDialog(target, host) {
-	const { extId, surfaceId, ref } = parseTarget(target);
-	const ext = known.get(extId);
-	if (!ext) return () => {};
-	const rec = getRecord(ext);
-	ensureDialogRuntime(rec, target, surfaceId, ref);
-	const runtime = rec.dialog;
-	host.appendChild(runtime.el);
-	activateExtension(ext);
-	startRuntime(rec, target, runtime);
-	return () => {
-		runtime.el.remove();
-	};
-}
-function retryExtSurface(key, kind) {
-	const { extId } = parseTarget(key);
-	const ext = known.get(extId);
-	const rec = records.get(extId);
-	if (!ext || !rec || rec.activating) return;
-	rec.ext = ext;
-	const runtime = liveRuntime(extId, key, kind);
-	if (!runtime) return;
-	if (runtime.started || runtime.error) {
-		const fresh = {
-			kind: runtime.kind,
-			el: makeSurfaceEl(extId),
-			surfaceId: runtime.surfaceId,
-			ref: runtime.ref,
-			ctx: runtime.ctx,
-			started: false,
-			epoch: ++epochCounter,
-			title: runtime.title
-		};
-		if (kind === "pane") rec.panes.set(key, fresh);
-		else rec.dialog = {
-			...fresh,
-			kind: "dialog",
-			target: key
-		};
-		runtime.el.replaceWith(fresh.el);
-		disposeRuntime(extId, runtime);
-	}
-	if (rec.status === "error") {
-		rec.status = "idle";
-		rec.error = void 0;
-		rec.activation = void 0;
-		rec.retries = (rec.retries || 0) + 1;
-	}
-	activateExtension(ext);
-	const waiting = [...rec.panes.entries(), ...rec.dialog ? [[rec.dialog.target, rec.dialog]] : []];
-	for (const [k, r] of waiting) if (!r.started && !r.error && !r.disposed) startRuntime(rec, k, r);
-	bump();
-}
-async function startRuntime(rec, key, runtime) {
-	if (runtime.started || runtime.disposed) return;
-	const token = runtime.epoch;
-	await activateExtension(rec.ext);
-	const live = liveRuntime(rec.ext.id, key, runtime.kind);
-	if (!live || live.epoch !== token) {
-		disposeRuntime(rec.ext.id, runtime);
-		return;
-	}
-	const liveRec = records.get(rec.ext.id);
-	if (!liveRec || liveRec.status !== "active") {
-		bump();
-		return;
-	}
-	if (runtime.started) return;
-	const renderer = liveRec.surfaces.get(runtime.surfaceId);
-	if (!renderer) {
-		runtime.error = "surface " + JSON.stringify(runtime.surfaceId) + " was never registered";
-		extError(rec.ext.id, runtime.error);
-		bump();
-		return;
-	}
-	runtime.started = true;
-	try {
-		runtime.cleanup = renderer(makeSurfaceHost(liveRec, key, runtime));
-	} catch (err) {
-		runtime.error = errText$3(err);
-		extError(rec.ext.id, "surface " + runtime.surfaceId + " failed to render", err);
-	}
-	bump();
-}
-function makeSurfaceHost(rec, key, runtime) {
-	return {
-		el: runtime.el,
-		surfaceId: runtime.surfaceId,
-		ref: runtime.ref,
-		ctx: runtime.ctx,
-		setTitle(title) {
-			if (runtime.kind === "pane") useUi.getState().retitleExtPane(key, title);
-			else {
-				runtime.title = title;
-				bump();
-			}
-		},
-		close() {
-			if (runtime.kind === "pane") closeExtPaneByKey(key);
-			else closeExtDialog(rec.ext.id);
-		}
-	};
-}
-function disposeRuntime(extId, runtime) {
-	if (runtime.disposed) return;
-	runtime.disposed = true;
-	if (runtime.cleanup) try {
-		runtime.cleanup.dispose();
-	} catch (err) {
-		extError(extId, "surface " + runtime.surfaceId + " dispose failed", err);
-	}
-	runtime.cleanup = void 0;
-	runtime.el.remove();
-}
-var NOOP_DISPOSABLE = { dispose() {} };
-function registerCommand(extId, commandId, handler) {
-	const rec = records.get(extId);
-	if (!rec) return NOOP_DISPOSABLE;
-	if (!commandId.startsWith(extId + ".")) {
-		extError(extId, "commands.register: " + commandId + " must carry the " + extId + ". prefix");
-		return NOOP_DISPOSABLE;
-	}
-	rec.commands.set(commandId, handler);
-	const d = { dispose() {
-		if (rec.commands.get(commandId) === handler) rec.commands.delete(commandId);
-	} };
-	rec.disposables.push(d);
-	return d;
-}
-function registerSurface(extId, surfaceId, renderer) {
-	const rec = records.get(extId);
-	if (!rec) return NOOP_DISPOSABLE;
-	rec.surfaces.set(surfaceId, renderer);
-	const d = { dispose() {
-		if (rec.surfaces.get(surfaceId) === renderer) rec.surfaces.delete(surfaceId);
-	} };
-	rec.disposables.push(d);
-	for (const [key, runtime] of rec.panes) if (runtime.surfaceId === surfaceId && !runtime.started && runtime.el.isConnected) {
-		runtime.error = void 0;
-		startRuntime(rec, key, runtime);
-	}
-	if (rec.dialog && rec.dialog.surfaceId === surfaceId && !rec.dialog.started && rec.dialog.el.isConnected) {
-		rec.dialog.error = void 0;
-		startRuntime(rec, rec.dialog.target, rec.dialog);
-	}
-	bump();
-	return d;
-}
-function makeStorage(extId) {
-	const prefix = "mfx:" + extId + ":";
-	return {
-		get(key, fallback) {
-			try {
-				const raw = localStorage.getItem(prefix + key);
-				return raw === null ? fallback : JSON.parse(raw);
-			} catch {
-				return fallback;
-			}
-		},
-		set(key, value) {
-			try {
-				localStorage.setItem(prefix + key, JSON.stringify(value));
-			} catch {}
-		}
-	};
-}
-function deepFreeze(obj) {
-	if (obj && typeof obj === "object" && !Object.isFrozen(obj)) {
-		Object.freeze(obj);
-		for (const v of Object.values(obj)) deepFreeze(v);
-	}
-	return obj;
-}
-function focusSessionByTitle(title, deps = {
-	titles: () => instances$2().map((i) => i.title),
-	select: (t) => selectSession(t)
-}) {
-	if (typeof title !== "string" || !title) return false;
-	if (!deps.titles().includes(title)) return false;
-	deps.select(title);
-	return true;
-}
-function focusedSessionTitle() {
-	return useUi.getState().focused || null;
-}
-function makeApi(ext) {
-	const extId = ext.id;
-	const apiObj = {
-		id: extId,
-		apiVersion: HOST_API_VERSION,
-		manifest: deepFreeze(structuredClone(ext.extension)),
-		ui: {
-			registerSurface: (surfaceId, renderer) => registerSurface(extId, surfaceId, renderer),
-			openDialog: (surfaceId, ref, ctx) => openExtDialog(extId, surfaceId, ref, ctx),
-			closeDialog: () => closeExtDialog(extId),
-			openPane: (surfaceId, opts) => openExtPane(extId, surfaceId, opts),
-			closePane: (surfaceId, ref) => closeExtPane(extId, surfaceId, ref),
-			toast: (msg, opts) => toast(msg, { duration: opts?.duration }),
-			focusSession: (title) => focusSessionByTitle(title),
-			focusedSession: () => focusedSessionTitle()
-		},
-		commands: {
-			register: (commandId, handler) => registerCommand(extId, commandId, handler),
-			run: (commandId, ...args) => {
-				if (!commandId.startsWith(extId + ".")) {
-					extError(extId, "commands.run: " + commandId + " is not this extension's command");
-					return Promise.resolve();
-				}
-				return runCommand(extId, commandId, ...args);
-			}
-		},
-		request: (path, opts) => api(path, opts),
-		storage: makeStorage(extId),
-		log: { error: (msg, err) => extError(extId, msg, err) }
-	};
-	const mf = window.mindflock;
-	if (mf?.events) apiObj.events = mf.events;
-	if (typeof mf?.sessions === "function") apiObj.sessions = mf.sessions;
-	Object.freeze(apiObj.ui);
-	Object.freeze(apiObj.commands);
-	Object.freeze(apiObj.storage);
-	Object.freeze(apiObj.log);
-	Object.freeze(apiObj);
-	return apiObj;
-}
-function surfaceView(extId, runtime) {
-	const label = known.get(extId)?.label || extId;
-	const rec = records.get(extId);
-	if (!rec || !runtime || runtime.disposed) return {
-		status: "error",
-		error: "this window's extension is gone",
-		label
-	};
-	if (rec.status === "error") return {
-		status: "error",
-		error: rec.error,
-		label,
-		title: runtime.title
-	};
-	if (runtime.error) return {
-		status: "error",
-		error: runtime.error,
-		label,
-		title: runtime.title
-	};
-	if (!runtime.started) return {
-		status: "loading",
-		label,
-		title: runtime.title
-	};
-	return {
-		status: "ready",
-		label,
-		title: runtime.title
-	};
-}
-function extPaneView(key) {
-	const { extId } = parseTarget(key);
-	return surfaceView(extId, records.get(extId)?.panes.get(key));
-}
-function extDialogView(target) {
-	const { extId } = parseTarget(target);
-	const rec = records.get(extId);
-	return surfaceView(extId, rec?.dialog?.target === target ? rec.dialog : void 0);
-}
-function extActivationError(extId) {
-	const rec = records.get(extId);
-	return rec?.status === "error" ? rec.error || "activation failed" : void 0;
 }
 //#endregion
 //#region src/components/Modal.tsx
@@ -43578,6 +43724,54 @@ function useShallow(selector) {
 		const next = selector(state);
 		return shallow(prev.current, next) ? prev.current : prev.current = next;
 	};
+}
+//#endregion
+//#region src/extensions/badge.ts
+var BADGE_POLL_MS = 6e4;
+function badgeView(resp) {
+	if (!resp || typeof resp !== "object") return null;
+	const r = resp;
+	const n = typeof r.count === "number" && Number.isFinite(r.count) ? Math.floor(r.count) : 0;
+	if (n <= 0) return null;
+	const title = typeof r.title === "string" && r.title.trim() ? r.title.trim() : String(n);
+	return {
+		count: n,
+		text: n > 99 ? "99+" : String(n),
+		title
+	};
+}
+function badgeRefreshOn(extId, eventName) {
+	return !!extId && typeof eventName === "string" && eventName.startsWith("addon." + extId + ".");
+}
+function badgePath(badge) {
+	return typeof badge === "string" && badge.startsWith("/") && !badge.startsWith("//") ? badge : null;
+}
+//#endregion
+//#region src/components/todo/useTodoBadge.ts
+var TODO_BADGE_PATH = "/api/todo/badge";
+var KEY = [
+	"ext-badge",
+	TODO_EXT_ID,
+	TODO_BADGE_PATH
+];
+function todoBadgeRefreshOn(eventName) {
+	return badgeRefreshOn(TODO_EXT_ID, eventName) || eventName === "todo.review";
+}
+function useTodoBadge() {
+	const q = useQuery({
+		queryKey: KEY,
+		queryFn: () => api(TODO_BADGE_PATH),
+		refetchInterval: BADGE_POLL_MS,
+		retry: false
+	});
+	(0, import_react.useEffect)(() => {
+		const ev = window.mindflock?.events;
+		if (!ev) return;
+		return ev.subscribe("*", (env) => {
+			if (todoBadgeRefreshOn(env?.event)) queryClient.invalidateQueries({ queryKey: KEY });
+		});
+	}, []);
+	return q.isError ? 0 : purpleCount(q.data);
 }
 //#endregion
 //#region src/components/flights/Bird.tsx
@@ -47184,6 +47378,222 @@ function FlightPausedRow({ w, row, shown }) {
 	});
 }
 //#endregion
+//#region src/components/todo/BlockingRow.tsx
+var VERIFY_NEEDS_YOU = "Verify needs you";
+var BLOCKING_KIND_LABEL = {
+	asking: "Asking you",
+	approval: "Waiting for your approval",
+	wait_for_me: "Waiting for you",
+	halted: "Halted — retry or skip",
+	plan: "Plan ready — review & Go"
+};
+function blockingReason(r) {
+	if (r.plan) return "Plan ready — review & Go";
+	if (r.waiting) return r.waiting.reason || r.waiting.text || "";
+	if (r.behaviors) return isFailing(r.behaviors) ? REASON_LABEL.verify_failed : VERIFY_NEEDS_YOU;
+	return r.attn?.reason || "";
+}
+function blockingName(r) {
+	if (r.title) return windowName(r.title);
+	if (r.flight) return r.flight.subject?.title || r.flight.plan_name || "Route";
+	if (r.behaviors) return r.behaviors.title || r.behaviors.id;
+	return r.waiting?.run?.name || r.waiting?.text || "Waiting";
+}
+function useFamilyOf() {
+	const { data: instances = [] } = useInstances();
+	return (0, import_react.useMemo)(() => {
+		const families = childrenByParent(instances);
+		const byTitle = new Map(instances.map((i) => [i.title, i]));
+		return (title) => {
+			const inst = byTitle.get(title);
+			if (!inst || inst.device) return null;
+			const parent = inst.parent && families.get(inst.parent)?.includes(inst) ? inst.parent : "";
+			return inFamily(inst, !!parent, families.get(title)?.length ?? 0) ? { parent } : null;
+		};
+	}, [instances]);
+}
+function rowKey$1(e) {
+	if (e.target !== e.currentTarget || e.key !== "Enter" && e.key !== " ") return;
+	e.preventDefault();
+	e.currentTarget.click();
+}
+function BlockingRow({ it, onSelect, leave, selected, flashing }) {
+	const { data: instances = [] } = useInstances();
+	const { data: runs } = useRuns();
+	const familyOf = useFamilyOf();
+	const byTitle = (0, import_react.useMemo)(() => new Map(instances.map((i) => [i.title, i])), [instances]);
+	useUi((s) => s.aliases);
+	const sel = (selected ? " is-selected" : "") + (flashing ? " flash" : "");
+	const jump = (title) => {
+		if (!byTitle.has(title)) return;
+		leave();
+		selectSession(title);
+	};
+	const pick = {
+		onClick: onSelect,
+		"data-needs": it.key,
+		"aria-current": selected ? "true" : void 0
+	};
+	if (it.waiting) {
+		const w = it.waiting;
+		const runId = w.run?.id || "";
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "attn-wait todo-row" + sel,
+			"data-attn": it.title || void 0,
+			"data-run": runId || void 0,
+			"data-kind": it.kind,
+			...pick,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WaitingRow$1, {
+				w,
+				row: it.title ? byTitle.get(it.title) : void 0,
+				shown: windowName,
+				group: runId ? w.run?.name || runs?.find((r) => r.id === runId)?.name || "" : "",
+				runInfo: runId ? runs?.find((r) => r.id === runId) : void 0
+			})
+		});
+	}
+	if (it.behaviors) {
+		const plan = it.behaviors;
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "attn-item p2 todo-row" + sel,
+			role: "button",
+			tabIndex: 0,
+			onKeyDown: rowKey$1,
+			"data-kind": it.kind,
+			...pick,
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "attn-title",
+					children: plan.title || plan.id
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "attn-reason",
+					children: blockingReason(it)
+				})
+			]
+		});
+	}
+	if (it.plan) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "attn-item p1 todo-row" + sel,
+		role: "button",
+		tabIndex: 0,
+		onKeyDown: rowKey$1,
+		"data-attn": it.title,
+		"data-kind": it.kind,
+		...pick,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "attn-title",
+				children: windowName(it.title)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "attn-reason",
+				children: "Plan ready"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "test-btn todo-row-act",
+				onClick: (e) => {
+					e.stopPropagation();
+					leave();
+					useUi.getState().openMap(it.title, { section: "plan" });
+				},
+				children: "Review & Go"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "attn-snippet",
+				children: [
+					it.plan,
+					" planned file",
+					it.plan === 1 ? "" : "s"
+				]
+			})
+		]
+	});
+	const a = it.attn;
+	const fam = a.p === 0 ? familyOf(it.title) : null;
+	const v = verifyOf(byTitle.get(it.title) || {});
+	const toSteps = (title) => {
+		leave();
+		openBehaviors({
+			planId: v?.plan || title,
+			title
+		});
+	};
+	if (v?.state === "needs_you") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "attn-item p" + a.p + " todo-row" + sel,
+		"data-attn": it.title,
+		"data-kind": it.kind,
+		...pick,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "attn-title linklike",
+				title: "See its Verify steps",
+				onClick: () => toSteps(it.title),
+				children: windowName(it.title)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "attn-reason",
+				children: VERIFY_NEEDS_YOU
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "attn-verify",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyConfirm, { verify: v })
+			})
+		]
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "attn-item p" + a.p + " todo-row" + sel,
+		"data-attn": it.title,
+		"data-kind": it.kind,
+		role: a.p === 0 ? void 0 : "button",
+		tabIndex: a.p === 0 ? void 0 : 0,
+		onKeyDown: a.p === 0 ? void 0 : rowKey$1,
+		...pick,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "attn-title",
+				children: windowName(it.title)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "attn-reason",
+				children: a.reason
+			}),
+			fam?.parent && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "attn-lineage",
+				children: workerOf(fam.parent, displayName)
+			}),
+			a.p === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnswerStrip, {
+				title: it.title,
+				activity: a.question !== void 0 ? "idle" : "clarify",
+				question: a.question,
+				variant: "bell",
+				onOpen: () => jump(it.title),
+				onReply: () => {
+					leave();
+					openAsk(it.title);
+				},
+				onRedirect: fam ? () => {
+					leave();
+					openThread(fam.parent || it.title, it.title);
+				} : void 0
+			}) : !!a.snippet && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "attn-snippet",
+				children: [
+					"“",
+					typeof a.snippet === "string" ? a.snippet : JSON.stringify(a.snippet),
+					"”"
+				]
+			})
+		]
+	});
+}
+//#endregion
 //#region src/lib/revealGroup.ts
 var FLASH = "rg-flash";
 var FLASH_MS$1 = 1600;
@@ -48981,7 +49391,6 @@ function installPeerRowMemory(qc) {
 var NOTIF_CAP = 100;
 var NOTIF_SEEN_KEY = "mf_notif_seen_ts";
 var NOTIF_CLEARED_KEY = "mf_notif_cleared_ts";
-var NEEDS_SHOWN = 6;
 function BellGlyph({ size = 15 }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
 		viewBox: "0 0 24 24",
@@ -49007,7 +49416,6 @@ function planOf(env, d) {
 		name: String(d.title || "")
 	};
 }
-var VERIFY_NEEDS_YOU = "Verify needs you";
 function verifyNotifTitle(row, name) {
 	return (row.verifyTitle || "Verify") + " — " + name;
 }
@@ -49249,10 +49657,14 @@ function notifFromEvent(env) {
 		default: return null;
 	}
 }
-function bellLabel(needs, unread) {
-	if (needs > 0) return "Notifications, " + needs + (needs === 1 ? " needs you" : " need you");
+function bellLabel(unread) {
 	if (unread > 0) return "Notifications, " + unread + " new";
 	return "Notifications";
+}
+function blockingRowFor(rows, title) {
+	if (!title) return null;
+	const runId = title.startsWith("run:") ? title.slice(4) : "";
+	return rows.find((r) => r.title === title || r.key === title) || (runId ? rows.find((r) => !r.title && r.waiting?.run?.id === runId) || rows.find((r) => r.waiting?.run?.id === runId) || null : null);
 }
 function rowKey(e) {
 	if (e.target !== e.currentTarget || e.key !== "Enter" && e.key !== " ") return;
@@ -49273,18 +49685,16 @@ function saveClearedTs(rows, prev) {
 	} catch {}
 	return mark;
 }
-var BELL_FIRST_ITEM = ".notif-attn [tabindex=\"0\"], .notif-attn button, .notif-list .notif-item, .notif-pop button";
+var BELL_FIRST_ITEM = ".notif-waiting, .notif-list .notif-item, .notif-pop button";
 function refocusBellOnEscape(active, pop, btn, body) {
 	if (!active || active === body || active === btn) return true;
 	return !!pop && pop.contains(active);
 }
 function NotificationsBell() {
 	const { data: instances = [] } = useInstances();
-	const { data: runs } = useRuns();
+	useRuns();
 	const [notifs, setNotifs] = (0, import_react.useState)([]);
 	const [open, setOpen] = (0, import_react.useState)(false);
-	const [showAll, setShowAll] = (0, import_react.useState)(false);
-	const [flash, setFlash] = (0, import_react.useState)(null);
 	const [seenTs, setSeenTs] = (0, import_react.useState)(() => {
 		try {
 			return parseFloat(localStorage.getItem(NOTIF_SEEN_KEY) || "0") || 0;
@@ -49342,15 +49752,9 @@ function NotificationsBell() {
 			document.removeEventListener("keydown", onKey);
 		};
 	}, [open]);
-	const families = (0, import_react.useMemo)(() => childrenByParent(instances), [instances]);
 	const byTitle = (0, import_react.useMemo)(() => new Map(instances.map((i) => [i.title, i])), [instances]);
-	const attn = useNeedsYou();
-	const familyOf = (title) => {
-		const inst = byTitle.get(title);
-		if (!inst || inst.device) return null;
-		const parent = inst.parent && families.get(inst.parent)?.includes(inst) ? inst.parent : "";
-		return inFamily(inst, !!parent, families.get(title)?.length ?? 0) ? { parent } : null;
-	};
+	const needs = useNeedsYou();
+	const attn = (0, import_react.useMemo)(() => blockingRows(needs), [needs]);
 	const unread = notifs.filter((n) => n.ts > seenTs).length;
 	useUi((s) => s.aliases);
 	const openPanel = () => {
@@ -49369,15 +49773,13 @@ function NotificationsBell() {
 	(0, import_react.useEffect)(() => {
 		const onOpen = (e) => {
 			const title = String(e.detail?.title || "");
+			const row = blockingRowFor(attnRef.current, title);
+			if (row) {
+				setOpen(false);
+				useUi.getState().openDialogFor("todo", row.key);
+				return;
+			}
 			openRef.current();
-			if (!title) return;
-			const runId = title.startsWith("run:") ? title.slice(4) : "";
-			const rows = attnRef.current;
-			const ofRun = (r) => !r.title && !!runId && r.waiting?.run?.id === runId;
-			let at = rows.findIndex((r) => r.title === title || r.key === title);
-			if (at < 0) at = rows.findIndex(ofRun);
-			if (at >= NEEDS_SHOWN) setShowAll(true);
-			setFlash(at >= 0 ? attnRef.current[at].key : title);
 		};
 		const onClose = () => setOpen(false);
 		document.addEventListener("mf-open-bell", onOpen);
@@ -49391,15 +49793,10 @@ function NotificationsBell() {
 		if (!open) return;
 		popRef.current?.querySelector(BELL_FIRST_ITEM)?.focus({ preventScroll: true });
 	}, [open]);
-	(0, import_react.useEffect)(() => {
-		if (!open || !flash) return;
-		(popRef.current?.querySelector("[data-needs=\"" + CSS.escape(flash) + "\"]"))?.scrollIntoView({ block: "nearest" });
-		const t = setTimeout(() => setFlash(null), 1600);
-		return () => clearTimeout(t);
-	}, [open, flash]);
-	(0, import_react.useEffect)(() => {
-		if (!open) setShowAll(false);
-	}, [open]);
+	const toTodo = (rowKey) => {
+		setOpen(false);
+		useUi.getState().openDialogFor("todo", rowKey || null);
+	};
 	const jump = (title) => {
 		if (byTitle.has(title)) {
 			selectSession(title);
@@ -49411,24 +49808,22 @@ function NotificationsBell() {
 		top: rect.bottom + 6 + "px",
 		left: Math.max(8, Math.min(rect.left, window.innerWidth - 408)) + "px"
 	} : void 0;
-	const shownAttn = showAll ? attn : attn.slice(0, NEEDS_SHOWN);
-	const runName = (id) => runs?.find((r) => r.id === id)?.name || "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		id: "notif-btn",
 		ref: btnRef,
-		className: "tb-item" + (attn.length > 0 ? " has-attn" : "") + (attn.length === 0 && unread > 0 ? " has-unread" : ""),
+		className: "tb-item" + (unread > 0 ? " has-unread" : ""),
 		type: "button",
-		title: "Notifications — what needs you, and what happened while you were away",
-		"aria-label": bellLabel(attn.length, unread),
+		title: "Notifications — what happened while you were away (what waits on you is To-do's)",
+		"aria-label": bellLabel(unread),
 		"aria-expanded": open,
 		onClick: (e) => {
 			e.stopPropagation();
 			open ? setOpen(false) : openPanel();
 		},
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BellGlyph, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "notif-badge attn" + (attn.length === 0 ? " hidden" : ""),
+			className: "notif-badge unread" + (unread === 0 ? " hidden" : ""),
 			id: "notif-badge",
-			children: attn.length > 99 ? "99+" : String(attn.length)
+			children: unread > 99 ? "99+" : String(unread)
 		})]
 	}), open && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "notif-pop",
@@ -49462,186 +49857,16 @@ function NotificationsBell() {
 					})
 				]
 			}),
-			shownAttn.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "notif-attn",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "notif-attn-head",
-						children: "Needs you"
-					}),
-					shownAttn.map((it) => {
-						const flashing = flash !== null && (flash === it.title || flash === it.key);
-						if (it.waiting) {
-							const w = it.waiting;
-							const runId = w.run?.id || "";
-							return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "attn-wait" + (flashing ? " flash" : ""),
-								"data-needs": it.key,
-								"data-attn": it.title || void 0,
-								"data-run": runId || void 0,
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WaitingRow$1, {
-									w,
-									row: it.title ? byTitle.get(it.title) : void 0,
-									shown: windowName,
-									group: runId ? w.run?.name || runName(runId) : "",
-									runInfo: runId ? runs?.find((r) => r.id === runId) : void 0
-								})
-							}, "w:" + it.key);
-						}
-						if (it.behaviors) {
-							const plan = it.behaviors;
-							const failing = isFailing(plan);
-							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "attn-item p2" + (flashing ? " flash" : ""),
-								"data-needs": it.key,
-								role: "button",
-								tabIndex: 0,
-								onKeyDown: rowKey,
-								onClick: () => {
-									setOpen(false);
-									openBehaviors({
-										planId: plan.id,
-										title: plan.id
-									});
-								},
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "attn-title",
-										children: plan.title || plan.id
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "attn-reason",
-										children: failing ? REASON_LABEL.verify_failed : VERIFY_NEEDS_YOU
-									})
-								]
-							}, it.key);
-						}
-						if (it.plan) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "attn-item p1" + (flashing ? " flash" : ""),
-							"data-attn": it.title,
-							"data-needs": it.key,
-							onClick: () => {
-								setOpen(false);
-								useUi.getState().openMap(it.title, { section: "plan" });
-							},
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "attn-title",
-									children: windowName(it.title)
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "attn-reason",
-									children: "Plan ready — review & Go"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "attn-snippet",
-									children: [
-										it.plan,
-										" planned file",
-										it.plan === 1 ? "" : "s"
-									]
-								})
-							]
-						}, "plan:" + it.key);
-						const a = it.attn;
-						const fam = a.p === 0 ? familyOf(it.title) : null;
-						const v = verifyOf(byTitle.get(it.title) || {});
-						const toSteps = (title) => {
-							setOpen(false);
-							openBehaviors({
-								planId: v?.plan || title,
-								title
-							});
-						};
-						if (v?.state === "needs_you") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "attn-item p" + a.p + (flashing ? " flash" : ""),
-							"data-attn": it.title,
-							"data-needs": it.key,
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									className: "attn-title linklike",
-									title: "See its Verify steps",
-									onClick: () => toSteps(it.title),
-									children: windowName(it.title)
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "attn-reason",
-									children: VERIFY_NEEDS_YOU
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "attn-verify",
-									style: {
-										flexBasis: "100%",
-										margin: "2px 0 2px 13px",
-										cursor: "default",
-										fontSize: 12
-									},
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyConfirm, { verify: v })
-								})
-							]
-						}, it.key + a.reason);
-						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "attn-item p" + a.p + (flashing ? " flash" : ""),
-							"data-attn": it.title,
-							"data-needs": it.key,
-							role: a.p === 0 ? void 0 : "button",
-							tabIndex: a.p === 0 ? void 0 : 0,
-							onKeyDown: a.p === 0 ? void 0 : rowKey,
-							onClick: () => v && (v.state === "failed" || v.state === "blocked") ? toSteps(it.title) : jump(it.title),
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "attn-title",
-									children: windowName(it.title)
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "attn-reason",
-									children: a.reason
-								}),
-								fam?.parent && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "attn-lineage",
-									children: workerOf(fam.parent, displayName)
-								}),
-								a.p === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnswerStrip, {
-									title: it.title,
-									activity: a.question !== void 0 ? "idle" : "clarify",
-									question: a.question,
-									variant: "bell",
-									onOpen: () => jump(it.title),
-									onReply: () => {
-										setOpen(false);
-										openAsk(it.title);
-									},
-									onRedirect: fam ? () => {
-										setOpen(false);
-										openThread(fam.parent || it.title, it.title);
-									} : void 0
-								}) : !!a.snippet && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "attn-snippet",
-									children: [
-										"“",
-										typeof a.snippet === "string" ? a.snippet : JSON.stringify(a.snippet),
-										"”"
-									]
-								})
-							]
-						}, it.key + a.reason);
-					}),
-					attn.length > shownAttn.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "attn-more linklike",
-						onClick: () => setShowAll(true),
-						children: [
-							"+",
-							attn.length - shownAttn.length,
-							" more"
-						]
-					})
-				]
+			attn.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "notif-waiting",
+				id: "notif-waiting",
+				title: "Open To-do — " + attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : ""),
+				onClick: () => toTodo(),
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "notif-waiting-dot",
+					"aria-hidden": "true"
+				}), waitingLine(attn.length)]
 			}),
 			notifs.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "notif-list",
@@ -49657,10 +49882,8 @@ function NotificationsBell() {
 							openThread(n.lead);
 						} else if (n.run && n.rule === "run_needs_you") {
 							const row = attn.find((r) => r.waiting?.run?.id === n.run && (!n.session || r.title === n.session)) || attn.find((r) => r.waiting?.run?.id === n.run);
-							if (row) {
-								if (attn.indexOf(row) >= NEEDS_SHOWN) setShowAll(true);
-								setFlash(row.key);
-							} else {
+							if (row) toTodo(row.key);
+							else {
 								setOpen(false);
 								showGroup(n.run);
 							}
@@ -49743,10 +49966,10 @@ function NotificationsBell() {
 						})
 					]
 				}, n.seq || n.ts + ":" + i))
-			}) : attn.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "notif-empty muted",
 				children: "No notifications yet."
-			}) : null
+			})
 		]
 	}), document.body)] });
 }
@@ -53788,12 +54011,12 @@ function pickDraft(drafts, want) {
 	}
 	return drafts[0] || null;
 }
-var bridged$2 = false;
+var bridged$3 = false;
 function bridgeFeedbackEvents() {
-	if (bridged$2) return;
+	if (bridged$3) return;
 	const ev = typeof window !== "undefined" ? window.mindflock?.events : void 0;
 	if (!ev) return;
-	bridged$2 = true;
+	bridged$3 = true;
 	ev.subscribe("feedback.draft", (env) => {
 		const d = env.data || {};
 		if (useFeedbackUi.getState().open) return;
@@ -53878,6 +54101,7 @@ var TOP = {
 	new: 0,
 	recent: 1,
 	intake: 2,
+	todo: 2.5,
 	verify: 3,
 	schedule: 4,
 	setup: 5,
@@ -53910,6 +54134,13 @@ function buildPaletteActions({ config, host, extensions }) {
 		top: TOP.intake,
 		keywords: "sources tickets pull requests issues waiting to fly",
 		run: () => ui.openDialogFor("intake")
+	});
+	acts.push({
+		label: "To-do…",
+		hint: "Alt+T",
+		top: TOP.todo,
+		keywords: "todo to do needs you blocked waiting approve answer check review ready follow-ups watching list",
+		run: () => openTodo()
 	});
 	acts.push({
 		label: "Intake: Tickets",
@@ -61659,19 +61890,12 @@ function openingScreen(target, keys) {
 	return DEFAULT_SETTINGS_SCREEN;
 }
 //#endregion
-//#region src/lib/todoExt.ts
-var TODO_EXT_ID = "todo";
-var TODO_OPEN_COMMAND = "todo.open";
-var TODO_LABEL = "To-do";
-function openTodoList() {
-	return runAppExtCommand(TODO_EXT_ID, TODO_OPEN_COMMAND, TODO_LABEL);
-}
-//#endregion
 //#region src/lib/assistantHost.ts
 var ASSISTANT_DIALOGS = {
 	"new-session": "New session",
 	settings: "Settings",
 	intake: "Intake",
+	todo: "To-do",
 	customize: "Customize",
 	verify: "Verify",
 	recent: "Recently closed",
@@ -61683,11 +61907,11 @@ var ASSISTANT_DIALOGS = {
 	"red-zones": "Zones",
 	schedule: "Schedule"
 };
-var ASSISTANT_EXT_TARGETS = { todo: {
-	ext: TODO_EXT_ID,
-	command: TODO_OPEN_COMMAND,
-	label: TODO_LABEL
-} };
+var ASSISTANT_EXT_TARGETS = {};
+function openNamedDialog(name, target = null) {
+	if (name === "todo") openTodo();
+	else useUi.getState().openDialogFor(name, target);
+}
 var ASSISTANT_SETTINGS_SCREENS = {
 	general: "General",
 	connections: "Connections",
@@ -61891,7 +62115,7 @@ function assistantSnapshot() {
 	};
 }
 var realEnv = {
-	openDialog: (name, target = null) => useUi.getState().openDialogFor(name, target),
+	openDialog: (name, target = null) => openNamedDialog(name, target),
 	openSettings: (screen) => openSettings(screen),
 	closeDialog: () => useUi.getState().closeDialog(),
 	openDialogName: () => useUi.getState().openDialog,
@@ -61948,7 +62172,7 @@ function chipJump(c) {
 	else if (c.open && ASSISTANT_EXT_TARGETS[c.open]) {
 		const t = ASSISTANT_EXT_TARGETS[c.open];
 		runAppExtCommand(t.ext, t.command, t.label);
-	} else if (c.open) useUi.getState().openDialogFor(c.open);
+	} else if (c.open) openNamedDialog(c.open);
 }
 function execUiAction(a, env = realEnv) {
 	try {
@@ -65996,7 +66220,10 @@ function TopBar() {
 	useTestPlans();
 	const sched = useScheduleStatus();
 	const schedFailing = failingSchedules(sched.templates, sched.status).length;
-	const perch = needsYouBadge(useNeedsYou());
+	const needs = useNeedsYou();
+	const perch = needsYouBadge(needs);
+	const todoRed = blockingRows(needs).length;
+	const todoPurple = useTodoBadge();
 	const quiet = topBarQuiet({
 		calm: useCalm(),
 		templates: sched.templates.length
@@ -66277,6 +66504,24 @@ function TopBar() {
 							title: "Intake — tickets, pull requests and issues; starts sessions when work arrives" + keys("intake"),
 							onClick: () => ui.openDialogFor("intake"),
 							children: "Intake"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							id: "todo-btn",
+							className: "tb-item",
+							type: "button",
+							title: todoTitle(todoRed, todoPurple, keys("todo")),
+							onClick: () => openTodo(),
+							children: [
+								"To-do",
+								todoRed > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "tb-count is-failing tb-count-blocking",
+									children: todoRed
+								}),
+								todoPurple > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "tb-count tb-count-todo",
+									children: todoPurple
+								})
+							]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							id: "schedule-btn",
@@ -70864,7 +71109,7 @@ function DriveButton({ inst, me }) {
 var focus = {};
 var following = null;
 var listeners$2 = /* @__PURE__ */ new Set();
-var bridged$1 = false;
+var bridged$2 = false;
 function notify$1() {
 	for (const l of listeners$2) l();
 }
@@ -70927,8 +71172,8 @@ function applyFocusEvent(env, opts = {}) {
 }
 function installGuestFocusEvents() {
 	const ev = window.mindflock?.events;
-	if (bridged$1 || !ev) return;
-	bridged$1 = true;
+	if (bridged$2 || !ev) return;
+	bridged$2 = true;
 	ev.subscribe("guest.focus_changed", (env) => {
 		if (typeof ev.isReplay === "function" && ev.isReplay(env)) {
 			if (isPeerFocus(String(env.data?.link || ""))) applyFocusEvent(env, { replay: true });
@@ -71083,7 +71328,7 @@ var state = EMPTY_CHAT;
 var msgs = {};
 var me = null;
 var isGuest = false;
-var bridged = false;
+var bridged$1 = false;
 var loading = /* @__PURE__ */ new Map();
 var listeners$1 = /* @__PURE__ */ new Set();
 function notify() {
@@ -71190,9 +71435,9 @@ function applyJoinEvent(env) {
 function installChatEvents(guest) {
 	isGuest = guest;
 	const ev = window.mindflock?.events;
-	if (bridged) return true;
+	if (bridged$1) return true;
 	if (!ev) return false;
-	bridged = true;
+	bridged$1 = true;
 	const live = (env) => !(typeof ev.isReplay === "function" && ev.isReplay(env));
 	ev.subscribe("session.chat", (env) => {
 		if (live(env)) applyChatEvent(env);
@@ -74038,28 +74283,11 @@ function PeerSharedRows() {
 	});
 }
 //#endregion
-//#region src/extensions/badge.ts
-var BADGE_POLL_MS = 6e4;
-function badgeView(resp) {
-	if (!resp || typeof resp !== "object") return null;
-	const r = resp;
-	const n = typeof r.count === "number" && Number.isFinite(r.count) ? Math.floor(r.count) : 0;
-	if (n <= 0) return null;
-	const title = typeof r.title === "string" && r.title.trim() ? r.title.trim() : String(n);
-	return {
-		count: n,
-		text: n > 99 ? "99+" : String(n),
-		title
-	};
-}
-function badgeRefreshOn(extId, eventName) {
-	return !!extId && typeof eventName === "string" && eventName.startsWith("addon." + extId + ".");
-}
-function badgePath(badge) {
-	return typeof badge === "string" && badge.startsWith("/") && !badge.startsWith("//") ? badge : null;
-}
-//#endregion
 //#region src/extensions/ExtensionBar.tsx
+function runBarButton(extId, command) {
+	if (extId === TODO_EXT_ID && command === TODO_OPEN_COMMAND) openTodo();
+	else runCommand(extId, command);
+}
 function useExtensionBarDefs() {
 	const { data: extensions } = useExtensions();
 	return (0, import_react.useMemo)(() => (extensions || []).filter((e) => e.enabled).map((e) => ({
@@ -74118,7 +74346,7 @@ function ExtensionBar({ extId }) {
 				type: "button",
 				className: "ext-btn",
 				title: b.title || void 0,
-				onClick: () => void runCommand(ext.id, b.command),
+				onClick: () => runBarButton(ext.id, b.command),
 				children: b.label
 			}, b.command))
 		})]
@@ -113243,9 +113471,18 @@ function ExtBody({ desc, headDrag }) {
 				className: "title",
 				children: desc.title
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "actions",
-				children: backCommand && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				children: [extKey === TODO_PANE_KEY && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					className: "act todo-pane-unpin",
+					title: "Open To-do as a dialog again (and stop opening it here)",
+					onClick: (e) => {
+						e.stopPropagation();
+						closeExtPaneByKey(extKey);
+						openTodoAsDialog();
+					},
+					children: "Open as dialog"
+				}), backCommand && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					className: "act ext-pane-back",
 					title: backTitle || "Back",
 					onClick: (e) => {
@@ -113266,7 +113503,7 @@ function ExtBody({ desc, headDrag }) {
 							strokeLinejoin: "round"
 						})
 					}), "Back"]
-				})
+				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CloseBtn, { desc })
 		]
@@ -149815,7 +150052,7 @@ function TodoReminder() {
 						className: "tr-open",
 						onClick: () => {
 							setHiddenUntil(Date.now() + CLOSE_HIDE_MS);
-							openTodoList();
+							openTodo();
 						},
 						children: "Open the To-do list"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -151427,6 +151664,7 @@ function FolderPickerWindow() {
 var BY_HASH = {
 	new: "new-session",
 	intake: "intake",
+	todo: "todo",
 	settings: "settings",
 	schedule: "schedule",
 	templates: "schedule"
@@ -165973,6 +166211,1038 @@ function AskHelp() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [typeof document === "undefined" ? box : (0, import_react_dom.createPortal)(box, document.body), coachLayer] });
 }
 //#endregion
+//#region src/components/todo/BlockingDetail.tsx
+function BlockingDetail({ it, leave }) {
+	const { data: instances = [] } = useInstances();
+	const kinds = useFlightKinds().data;
+	const inst = it.title ? instances.find((i) => i.title === it.title) : void 0;
+	const a = it.attn;
+	const question = a?.p === 0 ? typeof a.question === "string" ? a.question : "" : "";
+	const snippet = a?.snippet ? typeof a.snippet === "string" ? a.snippet : JSON.stringify(a.snippet) : "";
+	const showOnSky = (title) => {
+		leave();
+		useUi.getState().showSky(title);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-detail todo-blocking-detail",
+		"data-needs": it.key,
+		"data-kind": it.kind,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "todo-detail-kind",
+				children: BLOCKING_KIND_LABEL[it.kind] || it.kind
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+				className: "todo-detail-title",
+				children: blockingName(it)
+			}),
+			it.title && it.title !== blockingName(it) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "todo-detail-sub muted mono",
+				children: it.title
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "todo-detail-reason",
+				children: blockingReason(it)
+			}),
+			question && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("blockquote", {
+				className: "todo-detail-question",
+				children: question
+			}),
+			!question && snippet && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("blockquote", {
+				className: "todo-detail-question",
+				children: [
+					"“",
+					snippet,
+					"”"
+				]
+			}),
+			it.flight && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-detail-stop",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "todo-detail-label",
+					children: it.flight.plan_name
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PerchRow, {
+					flight: it.flight,
+					kinds,
+					onFocus: (t) => showOnSky(t),
+					onFocusFlight: () => {
+						leave();
+						useUi.getState().showSky();
+					}
+				})]
+			}),
+			it.plan ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "muted",
+				children: [
+					it.plan,
+					" planned file",
+					it.plan === 1 ? "" : "s",
+					" — review the plan on the session's Map and press Go."
+				]
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-detail-acts",
+				children: [
+					it.kind === "asking" && it.title && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn-primary",
+						onClick: () => {
+							leave();
+							openAsk(it.title);
+						},
+						children: "Answer…"
+					}),
+					it.plan ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn-primary",
+						onClick: () => {
+							leave();
+							useUi.getState().openMap(it.title, { section: "plan" });
+						},
+						children: "Review the plan"
+					}) : null,
+					inst && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "test-btn todo-open-session",
+						onClick: () => {
+							leave();
+							selectSession(it.title);
+						},
+						children: "Open session"
+					}),
+					inst && (it.kind === "wait_for_me" || it.kind === "halted") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "test-btn",
+						onClick: () => showOnSky(it.title),
+						children: "Show its route"
+					})
+				]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/todo/TodoListEmbed.tsx
+function embedCtx(tab) {
+	return tab === "history" ? {
+		embedded: true,
+		tab: "history"
+	} : { embedded: true };
+}
+function TodoExtOff() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "todo-ext-off muted",
+		id: "todo-ext-off",
+		children: [
+			"Your own to-dos and follow-ups come from the ",
+			TODO_LABEL,
+			" extension, which is turned off.",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: () => openSettings("extensions"),
+				children: "Turn it on in Settings → Extensions"
+			})
+		]
+	});
+}
+function TodoListEmbed({ tab, onClose }) {
+	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
+	const mountRef = (0, import_react.useRef)(null);
+	const [key, setKey] = (0, import_react.useState)("");
+	const on = extensionEnabled(TODO_EXT_ID);
+	const closeRef = (0, import_react.useRef)(onClose);
+	closeRef.current = onClose;
+	(0, import_react.useEffect)(() => {
+		const el = mountRef.current;
+		if (!el || !on) return;
+		const m = mountExtEmbed(TODO_EXT_ID, "list", el, embedCtx(tab), () => closeRef.current());
+		setKey(m.key);
+		return () => {
+			m.dispose();
+			setKey("");
+		};
+	}, [tab, on]);
+	if (!on) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoExtOff, {});
+	const view = key ? extEmbedView(key) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-ext-embed",
+		children: [
+			view?.status === "loading" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "ext-surface-status muted",
+				children: [
+					"Loading ",
+					view.label,
+					"…"
+				]
+			}),
+			view?.status === "error" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExtSurfaceError, {
+				label: view.label,
+				error: view.error,
+				onRetry: () => retryExtSurface(key, "embed")
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ext-surface-mount",
+				ref: mountRef
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/todo/review/model.ts
+var CHECK_LIVE = /* @__PURE__ */ new Set([
+	"working",
+	"checking",
+	"running",
+	"starting",
+	"queued",
+	"pending"
+]);
+function checkInFlight(card) {
+	return !!card.check && CHECK_LIVE.has(String(card.check.state || "").toLowerCase());
+}
+function isListed(card) {
+	const v = card.verdict?.state || "open";
+	if (v === "open") return true;
+	if (v === "sent_back") return (card.finished_at || 0) > (card.verdict.at || 0);
+	return false;
+}
+function listedCards(cards) {
+	return (cards || []).filter(isListed).sort((a, b) => (b.finished_at || 0) - (a.finished_at || 0));
+}
+var hasProof = (e) => !!e && (e.result === "pass" || e.result === "fail");
+function proofCount(claims) {
+	return {
+		proved: claims.filter((c) => hasProof(c.evidence)).length,
+		total: claims.length
+	};
+}
+function failCount(card) {
+	return card.claims.filter((c) => c.evidence?.result === "fail").length + card.steps.filter((s) => s.result === "doesnt").length;
+}
+function cardStatus(card) {
+	if (checkInFlight(card)) return {
+		kind: "checking",
+		label: "Agent checking…"
+	};
+	if (card.verdict?.state === "sent_back") return {
+		kind: "sent_back",
+		label: "sent back"
+	};
+	const fails = failCount(card);
+	if (fails) return {
+		kind: "failed",
+		label: fails + " failed"
+	};
+	const { proved, total } = proofCount(card.claims);
+	const stepped = card.steps.some((s) => s.result !== null);
+	if (!proved && !stepped) return {
+		kind: "no_proof",
+		label: "claims, no proof"
+	};
+	if (total && card.claims.every((c) => c.evidence?.result === "pass")) return {
+		kind: "all_checked",
+		label: "all checked"
+	};
+	return {
+		kind: "unchecked",
+		label: total - proved + " of " + total + " unchecked"
+	};
+}
+function byLabel(by) {
+	if (by === "independent") return "independent check";
+	if (by === "you") return "you";
+	if (by === "agent") return "agent";
+	return "";
+}
+function looksLikeCommand(how) {
+	const s = String(how || "").trim();
+	if (!s || s.includes("\n") || s.length > 200) return false;
+	if (s.startsWith("$ ") || s.startsWith("`")) return true;
+	return /^(npm|npx|pnpm|yarn|uv|python3?|pytest|node|go|cargo|make|curl|git|bash|sh|docker|mindflock|vitest|tsc|gh)\b/.test(s) || /\s--?[a-z]/.test(s);
+}
+function filesLabel(n) {
+	return n + (n === 1 ? " file" : " files");
+}
+function looksGoodNote(lane) {
+	return "Looks good " + {
+		leave: "marks it reviewed — Fast-track is off here, so nothing is committed or pushed",
+		commit: "commits it — as far as this session's Fast-track (Commit) goes",
+		push: "commits and pushes it — as far as this session's Fast-track (Push) goes",
+		pr: "commits, pushes and opens a PR — as far as this session's Fast-track (Open PR) goes",
+		merge: "commits, pushes, opens a PR and merges it once checks pass — this session's Fast-track is Merge"
+	}[normalizeLane(lane) || "leave"] + ".";
+}
+function verdictToast(verdict, card, reply) {
+	if (reply && typeof reply === "object") {
+		const r = reply;
+		for (const k of [
+			"message",
+			"summary",
+			"did"
+		]) if (typeof r[k] === "string" && r[k].trim()) return r[k];
+	}
+	const name = card.title || card.session;
+	if (verdict === "send_back") return "Sent back to " + card.session + " with your note";
+	if (verdict === "dismiss") return "Dismissed “" + name + "”";
+	return "Looks good — “" + name + "” is on its way";
+}
+function sendBackDefault(card) {
+	return [...card.claims.filter((c) => c.evidence?.result === "fail").map((c) => "Claim failed: " + c.text), ...card.steps.filter((s) => s.result === "doesnt").map((s) => "Doesn't work: " + s.text)].join("\n");
+}
+//#endregion
+//#region src/components/todo/review/data.ts
+var REVIEW_KEY = ["todo-review"];
+var REVIEW_POLL_MS = 6e4;
+var missing = (e) => !!e && typeof e === "object" && "status" in e && [404, 405].includes(e.status);
+async function fetchCards() {
+	try {
+		const r = await api("/api/todo/review");
+		return Array.isArray(r?.cards) ? r.cards : [];
+	} catch (e) {
+		if (missing(e)) return [];
+		throw e;
+	}
+}
+function refreshReviewCards() {
+	return queryClient.invalidateQueries({ queryKey: REVIEW_KEY });
+}
+var bridged = false;
+function bridgeReviewEvents() {
+	const ev = window.mindflock?.events;
+	if (bridged || !ev) return;
+	bridged = true;
+	ev.subscribe("todo.review", () => void refreshReviewCards());
+	ev.onStatus?.((s) => {
+		if (s === "connected") refreshReviewCards();
+	});
+}
+function useReviewQuery() {
+	(0, import_react.useEffect)(bridgeReviewEvents, []);
+	return useQuery({
+		queryKey: REVIEW_KEY,
+		queryFn: fetchCards,
+		refetchInterval: REVIEW_POLL_MS
+	});
+}
+function useReviewCards() {
+	const q = useReviewQuery();
+	return {
+		cards: listedCards(q.data),
+		loading: q.isLoading,
+		error: q.error ? q.error.message || "Couldn't load the cards" : ""
+	};
+}
+function patchCard(id, fn) {
+	const prev = queryClient.getQueryData(REVIEW_KEY);
+	if (prev) queryClient.setQueryData(REVIEW_KEY, prev.map((c) => c.id === id ? fn(c) : c));
+	return () => {
+		if (prev) queryClient.setQueryData(REVIEW_KEY, prev);
+	};
+}
+var cardPath = (id, what) => "/api/todo/review/" + encodeURIComponent(id) + "/" + what;
+async function postStep(id, index, result) {
+	const undo = patchCard(id, (c) => ({
+		...c,
+		steps: c.steps.map((s, i) => i === index ? {
+			...s,
+			result
+		} : s)
+	}));
+	try {
+		await api(cardPath(id, "step"), {
+			method: "POST",
+			json: {
+				index,
+				result
+			}
+		});
+	} catch (e) {
+		undo();
+		throw e;
+	} finally {
+		refreshReviewCards();
+	}
+}
+async function postVerdict(id, verdict, note) {
+	const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : "dismissed";
+	const at = Date.now() / 1e3;
+	const undo = patchCard(id, (c) => ({
+		...c,
+		verdict: {
+			state,
+			at,
+			note
+		}
+	}));
+	try {
+		const json = { verdict };
+		if (note) json.note = note;
+		return await api(cardPath(id, "verdict"), {
+			method: "POST",
+			json
+		});
+	} catch (e) {
+		undo();
+		throw e;
+	} finally {
+		refreshReviewCards();
+	}
+}
+async function postCheck(id) {
+	const undo = patchCard(id, (c) => ({
+		...c,
+		check: {
+			session: c.check?.session || "",
+			state: "starting"
+		}
+	}));
+	try {
+		return await api(cardPath(id, "check"), {
+			method: "POST",
+			json: {}
+		});
+	} catch (e) {
+		undo();
+		throw e;
+	} finally {
+		refreshReviewCards();
+	}
+}
+//#endregion
+//#region src/components/todo/review/ReadyToCheckGroup.tsx
+function ReadyToCheckGroup(p) {
+	const { cards } = useReviewCards();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckList, {
+		cards,
+		selectedId: p.selectedId,
+		onSelect: p.onSelect
+	});
+}
+function SessChip({ session }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "rv-sess",
+		title: "Session " + session,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rv-sess-dot",
+			"aria-hidden": "true"
+		}), session]
+	});
+}
+function StatusChip({ card }) {
+	const s = cardStatus(card);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "rv-status rv-status-" + s.kind,
+		children: s.label
+	});
+}
+function ReadyToCheckList({ cards, selectedId, onSelect }) {
+	if (!cards.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rv-group",
+		"aria-label": "Ready to check",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rv-group-head",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rv-group-title",
+					children: "Ready to check"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rv-count",
+					children: cards.length
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rv-group-sub",
+					children: "· the agent says it's finished"
+				})
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+			className: "rv-rows",
+			role: "listbox",
+			"aria-label": "Ready to check",
+			children: cards.map((c) => {
+				const sel = c.id === selectedId;
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+					role: "option",
+					"aria-selected": sel,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "rv-row" + (sel ? " selected" : ""),
+						onClick: () => onSelect(c.id),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "rv-row-top",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "rv-row-title",
+								children: c.title || c.session
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusChip, { card: c })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "rv-row-meta",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessChip, { session: c.session }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "rv-stat",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "rv-add",
+											children: ["+", c.diff?.added || 0]
+										}),
+										" ",
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "rv-del",
+											children: "−" + (c.diff?.removed || 0)
+										})
+									]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "rv-dim",
+									children: filesLabel(c.diff?.files || 0)
+								}),
+								c.pr ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "rv-dim",
+									children: ["PR #", c.pr.number]
+								}) : null
+							]
+						})]
+					})
+				}, c.id);
+			})
+		})]
+	});
+}
+//#endregion
+//#region src/components/todo/review/CheckCardDetail.tsx
+function CheckCardDetail(p) {
+	const q = useReviewQuery();
+	const sessions = useInstances();
+	const card = (q.data || []).find((c) => c.id === p.id) || null;
+	if (!card) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rv-detail rv-empty",
+		children: q.isLoading ? "Loading…" : "This card is gone — it was checked, or its session closed."
+	});
+	const inst = (sessions.data || []).find((s) => s.title === card.session) || null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardView, {
+		card,
+		lane: inst?.lane?.target ?? null,
+		sessionLive: sessions.data ? !!inst : true,
+		onClose: p.onClose,
+		onOpenDiff: () => {
+			useUi.getState().openDiff(card.session);
+			p.onOpened?.();
+		},
+		onOpenSession: () => {
+			selectSession(card.session);
+			p.onOpened?.();
+		}
+	});
+}
+var isPicture = (link) => /\.(png|jpe?g|gif|webp|svg)(\?|#|$)/i.test(link);
+function CheckCardView(p) {
+	const { card } = p;
+	const [busy, setBusy] = (0, import_react.useState)("");
+	const [err, setErr] = (0, import_react.useState)("");
+	const [sending, setSending] = (0, import_react.useState)(!!p.initialSendBack);
+	const [note, setNote] = (0, import_react.useState)("");
+	const checking = checkInFlight(card);
+	const { proved, total } = proofCount(card.claims);
+	const run = async (what, fn, after) => {
+		setBusy(what);
+		setErr("");
+		try {
+			const r = await fn();
+			after?.(r);
+		} catch (e) {
+			setErr(e?.message || "That didn't work.");
+		} finally {
+			setBusy("");
+		}
+	};
+	const verdict = (v, text) => run(v, () => postVerdict(card.id, v, text), (r) => {
+		toast(verdictToast(v, card, r));
+		setSending(false);
+		p.onClose?.();
+	});
+	const check = () => run("check", () => postCheck(card.id), () => toast("An agent is checking “" + (card.title || card.session) + "”"));
+	const step = (i, s, result) => run("step" + i, () => postStep(card.id, i, s.result === result ? null : result));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "rv-detail",
+		"aria-label": "Check card: " + (card.title || card.session),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+				className: "rv-head",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rv-head-top",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+								className: "rv-title",
+								children: card.title || card.session
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusChip, { card }),
+							p.onClose ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "rv-x",
+								"aria-label": "Close",
+								title: "Close",
+								onClick: p.onClose,
+								children: "×"
+							}) : null
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rv-meta",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessChip, { session: card.session }),
+							card.branch ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "rv-branch",
+								title: card.ahead + " commit" + (card.ahead === 1 ? "" : "s") + " not on " + (card.base || "its base"),
+								children: [card.branch, card.base ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "rv-dim",
+									children: [" → ", card.base]
+								}) : null]
+							}) : null,
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "rv-stat",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "rv-add",
+										children: ["+", card.diff?.added || 0]
+									}),
+									" ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "rv-del",
+										children: "−" + (card.diff?.removed || 0)
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "rv-dim",
+								children: filesLabel(card.diff?.files || 0)
+							}),
+							card.pr ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+								className: "rv-link",
+								href: card.pr.url,
+								target: "_blank",
+								rel: "noreferrer",
+								children: [
+									"PR #",
+									card.pr.number,
+									card.pr.state && card.pr.state !== "open" ? " · " + card.pr.state : ""
+								]
+							}) : null,
+							card.finished_at ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "rv-dim",
+								children: ["finished ", relTime(card.finished_at)]
+							}) : null
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rv-head-acts",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rv-btn",
+							disabled: !p.sessionLive,
+							title: p.sessionLive ? "What this session changed" : "The session is closed",
+							onClick: p.onOpenDiff,
+							children: "Open diff"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rv-btn",
+							disabled: !p.sessionLive,
+							title: p.sessionLive ? "Go to the session" : "The session is closed",
+							onClick: p.onOpenSession,
+							children: "Open session"
+						})]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rv-body",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+						className: "rv-sec",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: "What the agent says it did" }), card.claims.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+							className: "rv-says",
+							children: card.claims.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: c.text }, i))
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "rv-dim",
+							children: "The agent didn't say."
+						})]
+					}),
+					card.claims.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+						className: "rv-sec",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", { children: ["Checked ", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "rv-dim",
+							children: [
+								"· ",
+								proved,
+								" of ",
+								total,
+								" claim",
+								total === 1 ? " has" : "s have",
+								" proof"
+							]
+						})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+							className: "rv-claims",
+							children: card.claims.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClaimRow, {
+								claim: c,
+								checking,
+								busy: busy === "check",
+								onCheck: check
+							}, i))
+						})]
+					}) : null,
+					card.steps.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+						className: "rv-sec",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", { children: "Check it yourself" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+							className: "rv-steps",
+							children: card.steps.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+								className: "rv-step" + (s.result ? " rv-step-" + s.result : ""),
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "rv-step-text",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: s.text }), s.expect ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rv-expect",
+										children: ["Expect: ", s.expect]
+									}) : null]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "rv-step-acts",
+									role: "group",
+									"aria-label": "Step " + (i + 1),
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "rv-btn rv-works" + (s.result === "works" ? " on" : ""),
+										"aria-pressed": s.result === "works",
+										disabled: busy === "step" + i,
+										onClick: () => void step(i, s, "works"),
+										children: "Works"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "rv-btn rv-doesnt" + (s.result === "doesnt" ? " on" : ""),
+										"aria-pressed": s.result === "doesnt",
+										disabled: busy === "step" + i,
+										onClick: () => void step(i, s, "doesnt"),
+										children: "Doesn't"
+									})]
+								})]
+							}, i))
+						})]
+					}) : null
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", {
+				className: "rv-verdict",
+				children: [err ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rv-err",
+					role: "alert",
+					children: err
+				}) : null, sending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rv-sendback",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "rv-dim",
+							htmlFor: "rv-note-" + card.id,
+							children: [
+								"What should ",
+								card.session,
+								" fix? (failed claims and steps go along)"
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+							id: "rv-note-" + card.id,
+							rows: 3,
+							autoFocus: true,
+							value: note,
+							placeholder: sendBackDefault(card) || "e.g. the empty state still shows the old copy",
+							onChange: (e) => setNote(e.target.value),
+							onKeyDown: (e) => {
+								if (e.key === "Escape") {
+									e.stopPropagation();
+									setSending(false);
+								} else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) verdict("send_back", note.trim() || sendBackDefault(card));
+							}
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "rv-acts",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "rv-btn",
+								disabled: !!busy,
+								onClick: () => setSending(false),
+								children: "Cancel"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "rv-btn rv-btn-warn",
+								disabled: !!busy,
+								onClick: () => void verdict("send_back", note.trim() || sendBackDefault(card)),
+								children: busy === "send_back" ? "Sending…" : "Send back"
+							})]
+						})
+					]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "rv-note",
+					children: looksGoodNote(p.lane)
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rv-acts",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rv-btn",
+							disabled: checking || !!busy,
+							onClick: () => void check(),
+							children: checking ? "Agent checking…" : "Have an agent check all"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "rv-grow" }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rv-btn",
+							disabled: !!busy,
+							onClick: () => setSending(true),
+							children: "Send back…"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "rv-btn rv-btn-primary",
+							disabled: !!busy,
+							onClick: () => void verdict("looks_good"),
+							children: busy === "looks_good" ? "Working…" : "✓ Looks good"
+						})
+					]
+				})] })]
+			})
+		]
+	});
+}
+function ClaimRow({ claim, checking, busy, onCheck }) {
+	const e = claim.evidence || { result: "none" };
+	const mark = e.result === "pass" ? "✓" : e.result === "fail" ? "✗" : "?";
+	const who = byLabel(e.by);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "rv-claim rv-claim-" + e.result,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rv-mark",
+			"aria-label": e.result === "none" ? "no proof" : e.result,
+			children: mark
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rv-claim-body",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rv-claim-text",
+					children: claim.text
+				}),
+				e.result === "none" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rv-claim-proof",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rv-dim",
+						children: "no proof — claim only"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "rv-btn rv-btn-sm",
+						disabled: checking || busy,
+						onClick: onCheck,
+						children: checking ? "Agent checking…" : "Have an agent check"
+					})]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rv-claim-proof",
+					children: [
+						e.how ? looksLikeCommand(e.how) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+							className: "rv-how",
+							children: e.how
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: e.how }) : null,
+						who ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "rv-who",
+							children: who
+						}) : null,
+						e.at ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "rv-dim",
+							children: relTime(e.at)
+						}) : null,
+						e.link ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+							className: "rv-link",
+							href: e.link,
+							target: "_blank",
+							rel: "noreferrer",
+							children: isPicture(e.link) ? "picture" : "link"
+						}) : null
+					]
+				}),
+				e.output ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+					className: "rv-output",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "output" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { children: e.output })]
+				}) : null
+			]
+		})]
+	});
+}
+//#endregion
+//#region src/components/todo/TodoDialog.tsx
+function rowForTarget(rows, target) {
+	const t = String(target || "");
+	if (!t) return null;
+	const runId = t.startsWith("run:") ? t.slice(4) : "";
+	return rows.find((r) => r.key === t || !!r.title && r.title === t) || (runId ? rows.find((r) => r.waiting?.run?.id === runId) || null : null);
+}
+function settlePick(pick, rows, cards) {
+	const open = cards.filter((c) => !c.verdict || c.verdict.state === "open");
+	if (pick?.group === "blocking" && rows.some((r) => r.key === pick.key)) return pick;
+	if (pick?.group === "ready" && cards.some((c) => c.id === pick.id)) return pick;
+	if (rows.length) return {
+		group: "blocking",
+		key: rows[0].key
+	};
+	if (open.length) return {
+		group: "ready",
+		id: open[0].id
+	};
+	return null;
+}
+var TODO_INTRO = "What waits on you: agents blocked on you, work to check, and your own list.";
+function TodoDialog() {
+	const open = useUi((s) => s.openDialog === "todo");
+	const target = useUi((s) => s.openDialog === "todo" ? s.dialogTarget : null);
+	if (!open) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoDialogBody, { target });
+}
+function TodoDialogBody({ target }) {
+	const close = () => useUi.getState().closeDialog();
+	const needs = useNeedsYou();
+	const rows = (0, import_react.useMemo)(() => blockingRows(needs), [needs]);
+	const { cards } = useReviewCards();
+	const extOn = extensionEnabled(TODO_EXT_ID);
+	const [listTab, setListTab] = (0, import_react.useState)("todo");
+	const [flash, setFlash] = (0, import_react.useState)(null);
+	const [pick, setPick] = (0, import_react.useState)(() => {
+		const hit = rowForTarget(rows, target);
+		return hit ? {
+			group: "blocking",
+			key: hit.key
+		} : null;
+	});
+	const shown = (0, import_react.useMemo)(() => settlePick(pick, rows, cards), [
+		pick,
+		rows,
+		cards
+	]);
+	(0, import_react.useEffect)(() => {
+		const hit = rowForTarget(rows, target);
+		if (!hit) return;
+		setPick({
+			group: "blocking",
+			key: hit.key
+		});
+		setFlash(hit.key);
+		const t = setTimeout(() => setFlash(null), 1600);
+		return () => clearTimeout(t);
+	}, [target]);
+	const selRow = shown?.group === "blocking" ? rows.find((r) => r.key === shown.key) : void 0;
+	const empty = rows.length === 0 && !cards.some((c) => !c.verdict || c.verdict.state === "open");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+		id: "todo-dialog",
+		className: "top-dialog",
+		onClose: close,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			id: "todo-card",
+			role: "dialog",
+			"aria-labelledby": "todo-title",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ws-head todo-head",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						id: "todo-title",
+						children: "To-do"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-intro muted",
+						children: TODO_INTRO
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						id: "todo-history",
+						"aria-pressed": listTab === "history",
+						disabled: !extOn,
+						title: extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off",
+						onClick: () => setListTab((t) => t === "history" ? "todo" : "history"),
+						children: listTab === "history" ? "Back to the list" : "History"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						id: "todo-pin",
+						disabled: !extOn,
+						title: extOn ? "Open To-do as a pane in the grid from now on (the pane's “Open as dialog” brings this back)" : "The pane is the To-do extension's — it is turned off",
+						onClick: pinTodoAsPane,
+						children: "Pin as pane"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						id: "todo-close",
+						onClick: close,
+						children: "Close"
+					})
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-body",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "todo-list",
+					"aria-label": "To-do",
+					children: [
+						rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+							className: "todo-group todo-blocking",
+							id: "todo-group-blocking",
+							"aria-labelledby": "todo-group-blocking-h",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+								className: "todo-group-head",
+								id: "todo-group-blocking-h",
+								children: ["Blocking an agent", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "todo-count is-red",
+									children: rows.length
+								})]
+							}), rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingRow, {
+								it: r,
+								selected: shown?.group === "blocking" && shown.key === r.key,
+								flashing: flash === r.key,
+								onSelect: () => setPick({
+									group: "blocking",
+									key: r.key
+								}),
+								leave: close
+							}, r.key))]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckGroup, {
+							selectedId: shown?.group === "ready" ? shown.id : null,
+							onSelect: (id) => setPick({
+								group: "ready",
+								id
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+							className: "todo-group todo-yours",
+							id: "todo-group-yours",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoListEmbed, {
+								tab: listTab,
+								onClose: close
+							})
+						})
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "todo-detail-pane",
+					"aria-live": "polite",
+					children: selRow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingDetail, {
+						it: selRow,
+						leave: close
+					}) : shown?.group === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardDetail, {
+						id: shown.id,
+						onClose: () => setPick(null)
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "todo-detail-empty muted",
+						id: "todo-detail-empty",
+						children: empty ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."
+					})
+				})]
+			})]
+		})
+	});
+}
+//#endregion
 //#region src/App.tsx
 var GUEST_FOCUS_HEARTBEAT_MS = 3e4;
 function App() {
@@ -166127,6 +167397,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewSessionDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsDialog, { onOpenSysLogsPane: () => toggleSpecial("syslogs") }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IntakeDialog, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CustomizeDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptsDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CommitDialog, {}),

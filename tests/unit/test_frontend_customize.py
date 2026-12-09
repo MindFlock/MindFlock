@@ -1,4 +1,4 @@
-"""Customize (Sidebar · Pane header) and the bell as the one "needs you" list —
+"""Customize (Sidebar · Pane header) and the bell (a feed since the To-do hub) —
 source-level pins, so they hold before the bundle is rebuilt.
 
 The owner's ask: Prompts stops being a top-bar destination and becomes a tab
@@ -128,19 +128,24 @@ def test_schedule_is_on_the_top_bar_and_sized_like_its_neighbours():
     assert "#flights-btn" not in css
 
 
-def test_the_bell_hosts_the_waiting_rows_and_drops_its_toggle():
+def test_the_bell_is_a_feed_and_its_waiting_rows_live_in_todo():
+    """docs/vision/todo.md: what waits on you moved from the bell to the To-do
+    dialog's Blocking group (the same rows, components/todo/BlockingRow); the
+    bell is the feed of what happened, with one "N waiting on you → To-do"
+    line."""
     src = _code("components/NotificationsBell.tsx")
-    assert 'import { WaitingRow } from "./outbox/WaitingRow";' in src
-    # The bell reads THE one Needs-you list (lib/needsYou), flights parked on
-    # a you step and halted routes included (round 21).
-    assert "const attn = useNeedsYou();" in src
+    row = _code("components/todo/BlockingRow.tsx")
+    assert 'import { WaitingRow } from "../outbox/WaitingRow";' in row
+    # Every clarify row answers in place; only a family's can redirect.
+    assert 'variant="bell"' in row
+    # The bell still reads THE one Needs-you list (lib/needsYou), for its line.
+    assert "const needs = useNeedsYou();" in src
+    assert "blockingRows(needs)" in src
     assert "NotifToggle" not in src and "mf-notify-state" not in src
     assert '"mf-open-bell"' in src and '"mf-close-bell"' in src
-    # The badge counts the merged list; the heading keeps its name.
-    assert "attn.length > 99" in src and "attn.length === 0" in src
-    assert "Needs you" in src
-    # Every clarify row answers in place; only a family's can redirect.
-    assert 'variant="bell"' in src
+    # The badge counts unread feed rows; the waiting rows are one line.
+    assert "unread > 99" in src and "unread === 0" in src
+    assert "{waitingLine(attn.length)}" in src
     # A run toast that needs you opens the bell; a finished one shows its
     # group where it lives (its rail header, else its lead's Thread).
     toasts = _src("components/EventToasts.tsx")
@@ -151,17 +156,16 @@ def test_the_bell_hosts_the_waiting_rows_and_drops_its_toggle():
 
 
 def test_a_click_that_replaces_its_own_control_keeps_the_bell_open():
-    """The waiting rows brought controls that swap themselves out on click
-    ("+N more", the preview's "edit" → a textarea). React commits before the
-    document listener runs, so a `contains(target)` test saw a detached node
-    and closed the bell under the user — the path at dispatch time doesn't."""
+    """Controls that swap themselves out on click ("+N more", the preview's
+    "edit" → a textarea): React commits before the document listener runs, so
+    a `contains(target)` test saw a detached node and closed the bell under
+    the user — the path at dispatch time doesn't."""
     src = _code("components/NotificationsBell.tsx")
     assert "e.composedPath()" in src
     assert "popRef.current?.contains(t)" not in src
-    # A group-level escalation (no session) is sent as "run:<id>" and found by
-    # its run id: a group can hold several session-less rows, each with the
-    # server's own key.
-    assert "setFlash(at >= 0 ? attnRef.current[at].key : title)" in src
+    # mf-open-bell naming a waiting row opens To-do on that row. A group-level
+    # escalation (no session) is sent as "run:<id>" and found by its run id.
+    assert 'useUi.getState().openDialogFor("todo", row.key);' in src
     assert "r.waiting?.run?.id === runId" in src
     assert '"run:" + n.run' in _src("components/EventToasts.tsx")
 
