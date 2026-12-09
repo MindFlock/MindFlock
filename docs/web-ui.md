@@ -5148,8 +5148,19 @@ Turn on to index the conversations of your sessions on this device (it keeps a
 copy of their text in a local file)*. Choosing it turns search on (the palette
 stays open) and says *Session search is on. The first index takes a few
 minutes.*; results appear as the index fills. Without SQLite FTS5 no row is
-shown. Turning it off (`PUT /api/session-search/settings {enabled: false}`)
-deletes the file; there is no Settings switch for it yet.
+shown.
+
+The same switch is **Settings → General → Search past sessions** (basic mode
+too; the palette finds it as *search past sessions*, *history* or *session
+search*; `components/sessionSearch/SessionSearchSetting.tsx`). Under its
+explanation a status line reads *Off. Nothing is copied.*, *Indexing your
+sessions…*, or *N conversations indexed (5.4 MB)*, plus *indexing…*, *the
+index is full, so newer conversations aren't added* or the last pass's error
+when they apply; it refreshes every 10 s while on. The switch is disabled
+(with the reason as its status) when this computer's SQLite has no FTS5.
+Turning it off deletes the file at once and says *Session search is off. Its
+copy was deleted.* The setting is `general.session_search` in this device's
+`settings.json`; each device has its own and settings sync never copies it.
 
 Choosing a result opens the **Past session** dialog
 (`components/sessionSearch/PastSessionDialog.tsx`): the title, repo · branch ·

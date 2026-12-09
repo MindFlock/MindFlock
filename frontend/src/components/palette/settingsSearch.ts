@@ -50,6 +50,13 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "general",
+    label: "General → Search past sessions",
+    sub: "Find old conversations from the palette (keeps a local copy of their text)",
+    terms: ["session search", "search sessions", "search past", "past sessions", "history", "old conversations", "transcripts", "index"],
+    anchor: "#general-session-search",
+  },
+  {
+    key: "general",
     label: "General → Tours",
     sub: "Replay the welcome tour and the menu tours",
     terms: ["tour", "tours", "replay", "welcome", "walkthrough", "tutorial", "getting started", "help"],

@@ -892,8 +892,9 @@ it into `mindflock new … --prompt` or paste it into any agent. `--json` prints
 the server's reply as is.
 
 Search is **off by default**, because it keeps a copy of the conversations'
-text in `~/.mindflock/session-search/index.sqlite3`; the CLI can't turn it on.
-While it is off, `search` says how to turn it on in the app and exits 1. No
+text in `~/.mindflock/session-search/index.sqlite3`. Turn it on in the app
+(Settings → General → Search past sessions); the CLI can't. While it is off,
+`search` says so and exits 1. No
 query: exit 2. `--handoff` works only with search on (it names a search
 result); a live or closed session's hand-off is in the app.
 

@@ -13,11 +13,13 @@ import {
   openPastSession,
   pastSessionNow,
   searchRows,
+  searchStatusText,
   type HandoffSource,
   type SearchHit,
   type SearchResponse,
   type SearchStatus,
 } from "../lib/sessionSearch";
+import { SETTINGS_SEARCH } from "../components/palette/settingsSearch";
 
 const NOW = Date.parse("2026-12-09T12:00:00Z");
 
@@ -136,5 +138,39 @@ describe("ageText", () => {
     expect(ageText("2026-12-09T11:00:00Z", NOW)).toBe("1 h ago");
     expect(ageText("2026-12-08T12:00:00Z", NOW)).toBe("1 day ago");
     expect(ageText("2026-01-01T00:00:00Z", NOW)).toBe("2026-01-01");
+  });
+});
+
+describe("Settings → General → Search past sessions", () => {
+  const base: SearchStatus = {
+    available: true,
+    enabled: true,
+    indexing: false,
+    sessions: 0,
+    messages: 0,
+    bytes: 0,
+    last_pass: null,
+    full: false,
+    error: "",
+  };
+  it("says what the switch is doing", () => {
+    expect(searchStatusText(null)).toBe("");
+    expect(searchStatusText({ ...base, enabled: false })).toBe("Off. Nothing is copied.");
+    expect(searchStatusText({ ...base, available: false, error: "no FTS5" })).toBe("no FTS5");
+    expect(searchStatusText(base)).toBe("Indexing your sessions…");
+    expect(searchStatusText({ ...base, last_pass: "2026-12-09T12:00:00Z" })).toBe("On. No conversations to index yet.");
+    expect(searchStatusText({ ...base, sessions: 1, messages: 4, bytes: 204800, indexing: true })).toBe(
+      "1 conversation indexed (200 KB) · indexing…"
+    );
+    expect(searchStatusText({ ...base, sessions: 3, messages: 9, bytes: 2048, full: true, error: "disk I/O" })).toBe(
+      "3 conversations indexed (2.0 KB) · the index is full, so newer conversations aren't added · last pass failed: disk I/O"
+    );
+  });
+  it("is findable from the palette by its usual words", () => {
+    const e = SETTINGS_SEARCH.find((x) => x.anchor === "#general-session-search");
+    expect(e).toBeDefined();
+    expect(e!.key).toBe("general");
+    expect(e!.advanced).toBeFalsy(); // shown in basic mode, so no advanced flip
+    expect(e!.terms).toContain("history");
   });
 });

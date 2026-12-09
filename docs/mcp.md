@@ -681,7 +681,8 @@ whose config declares a resume-by-id flag). With `handoff`: the hand-off
 `{prompt, form, chars, source}` (see [web-api.md](web-api.md) "Session search
 and hand-off").
 
-The index is **opt-in**: until a person turns it on in the app, `enabled` is
+The index is **opt-in**: until a person turns it on in the app (Settings →
+General → Search past sessions), `enabled` is
 false, `results` is empty and `note` says so. No tool turns it on. Backed by
 `GET /api/session-search` and `GET /api/session-handoff`.
 

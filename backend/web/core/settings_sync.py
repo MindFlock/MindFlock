@@ -257,6 +257,9 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
         "shared_link",
         # Whether THIS device runs the private tunnel (core.devices_anywhere).
         "devices_anywhere",
+        # Whether THIS device indexes its own conversations (core.session_search):
+        # a copy of conversation text is each device's own decision.
+        "session_search",
         "ingestion_autostart",
         # LEGACY: what the former Pause intake turned off (no longer read).
         "intake_paused",

@@ -1263,6 +1263,14 @@ class GeneralSettings:
     the same way (:mod:`backend.web.core.devices_anywhere`,
     ``docs/devices-anywhere.md``). Off by default; per device, never synced.
 
+    ``session_search``: "Search past sessions" — Settings → General.
+    On: :mod:`backend.web.core.session_search` keeps a full-text index of
+    the user and assistant turns of this device's Claude Code / Codex
+    conversations in ``<config dir>/session-search/index.sqlite3`` (a second
+    copy of that text). Off (the default): nothing is read, and turning it
+    off deletes the index. Set through ``PUT /api/session-search/settings``;
+    per device, never synced (each device indexes its own sessions).
+
     ``onboarded``: DERIVED — ``True`` exactly when ``setup.repo.done``. Kept as
     a field so settings sync and every existing reader keep working; a store
     that still carries the old standalone ``onboarded: true`` is migrated on
@@ -1480,6 +1488,7 @@ class GeneralSettings:
     serve_mode: str = ""  # "" / "local" | "tailscale"
     shared_link: str = ""  # "" = off | a Tailscale Service name, e.g. "mindflock"
     devices_anywhere: bool = False  # Reach my devices from anywhere (see docstring)
+    session_search: bool = False  # Search past sessions (see docstring)
     ingestion_autostart: Optional[bool] = None
     intake_paused: Optional[List[str]] = None  # LEGACY, unread (see docstring)
     setup_devices: str = ""  # "" (not asked) | "first" | "join"
@@ -1538,6 +1547,8 @@ class GeneralSettings:
             d["shared_link"] = self.shared_link
         if self.devices_anywhere:
             d["devices_anywhere"] = True
+        if self.session_search:
+            d["session_search"] = True
         if self.ingestion_autostart is not None:
             d["ingestion_autostart"] = self.ingestion_autostart
         if self.intake_paused is not None:
@@ -1614,6 +1625,7 @@ class GeneralSettings:
             serve_mode=str(d.get("serve_mode", "") or "").strip().lower(),
             shared_link=str(d.get("shared_link", "") or "").strip().lower(),
             devices_anywhere=d.get("devices_anywhere") is True,
+            session_search=d.get("session_search") is True,
             ingestion_autostart=_opt_bool(d.get("ingestion_autostart")),
             intake_paused=_intake_kinds(d.get("intake_paused")),
             setup_devices=_setup_devices(d.get("setup_devices")),
