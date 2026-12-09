@@ -96,6 +96,17 @@ def _emit_answered(item: dict, answer) -> None:
         pass
 
 
+def _quiet_todos(items) -> None:
+    """``check.quiet: true`` on each item whose check runs in a quiet session
+    (:func:`backend.web.core.quiet_sessions.overlay_todos`). Never raises."""
+    try:
+        from backend.web.core import quiet_sessions as _quiet
+
+        _quiet.overlay_todos(items or [])
+    except Exception:  # noqa: BLE001 — a display flag never fails the list
+        pass
+
+
 def _error(status: int, message: str) -> JSONResponse:
     return JSONResponse({"error": message}, status_code=status)
 
@@ -198,7 +209,11 @@ class TodoAddon(Addon):
 
         @router.get("")
         async def get_todos() -> JSONResponse:
-            return JSONResponse(await asyncio.to_thread(store.snapshot))
+            snap = await asyncio.to_thread(store.snapshot)
+            # A check running in a quiet session (core.quiet_sessions: no
+            # pane, no rail row) says so: ``check.quiet: true``, read live.
+            await asyncio.to_thread(_quiet_todos, snap.get("todos"))
+            return JSONResponse(snap)
 
         @router.post("/items")
         async def add_items(request: Request) -> JSONResponse:

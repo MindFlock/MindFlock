@@ -318,6 +318,12 @@ export interface Instance {
    * `""` for the user's own work. Optional only because an older server
    * doesn't send it — see `isVerifySession` for the fallback that covers. */
   hidden_by?: string;
+  /** An agent check of a to-do or a follow-up running in a session of its
+   * own (backend/web/core/quiet_sessions.py): the grid, the Sky and the rail
+   * leave it out, the To-do window's chat shows it; "Open as session"
+   * (lib/quietSession.openQuietSession) un-quiets it. Optional: an older
+   * server doesn't send it. */
+  quiet?: boolean;
   /** A guest link's crossed-out row (backend.web.core.guests): the server
    * sent title and status only, and every call on it is a 403. Never set
    * for the owner. lib/guest.ts keeps these out of `useInstances()`. */

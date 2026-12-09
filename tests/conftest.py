@@ -153,6 +153,13 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_PORTS_FILE", str(tmp_path / "mindflock" / "ports.json")
     )
+    # Quiet sessions (core.quiet_sessions): the to-do / follow-up check
+    # creators mark what they start; a per-test file keeps one test's mark
+    # from reaching the next (or the real store).
+    monkeypatch.setenv(
+        "MINDFLOCK_QUIET_SESSIONS_FILE",
+        str(tmp_path / "mindflock" / "quiet_sessions.json"),
+    )
     # Peer links (``~/.mindflock/peer``): identity key, links, shared folders.
     # The engine and the shell pane consult the peer root on every launch.
     monkeypatch.setenv("MINDFLOCK_PEER_HOME", str(tmp_path / "mindflock" / "peer"))

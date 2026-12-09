@@ -16,7 +16,8 @@
 import { api } from "../api/client";
 import { toast } from "../lib/toast";
 import { useUi } from "../state/store";
-import { instances, selectSession } from "../lib/sessionActions";
+import { instances } from "../lib/sessionActions";
+import { openSession } from "../lib/quietSession";
 import type {
   ApiOptions,
   Disposable,
@@ -950,13 +951,15 @@ function deepFreeze<T>(obj: T): T {
 }
 
 /** api.ui.focusSession (level 2): select that session the way a sidebar click
- * does (lib/sessionActions.selectSession — unhide, MRU, focus, keyboard).
+ * does (lib/sessionActions.selectSession — unhide, MRU, focus, keyboard). A
+ * quiet session (an agent checking a to-do or a follow-up: lib/quietSession)
+ * is un-quieted first — "Open as session" — so it gets its pane and rail row.
  * False, with nothing changed, when no session has that title. */
 export function focusSessionByTitle(
   title: unknown,
   deps: { titles(): string[]; select(title: string): void } = {
     titles: () => instances().map((i) => i.title),
-    select: (t) => selectSession(t),
+    select: (t) => openSession(t),
   }
 ): boolean {
   if (typeof title !== "string" || !title) return false;

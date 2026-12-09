@@ -90,7 +90,9 @@ export function selectSession(title: string | null, opts?: { noKeyboard?: boolea
     ...ui.verifyPanes.map((t) => windowKey("verify", t)),
     ...ui.extPanes.map((p) => windowKey("ext", p.key)),
   ];
-  const visible = computeVisibleSlots(instances(), windowKeys, {
+  // A quiet session (lib/quietSession) has no pane, so it takes no slot — the
+  // grid leaves it out the same way (TerminalGrid's `workable`).
+  const visible = computeVisibleSlots(instances().filter((i) => !i.quiet), windowKeys, {
     hidden: ui.hidden,
     viewMode: effectiveViewMode(ui),
     mru: ui.mru,

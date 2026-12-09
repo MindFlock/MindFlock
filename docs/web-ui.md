@@ -4648,6 +4648,21 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     the recent repos, **Start** (`Enter`), `Esc` cancels. Several to-dos for one
     folder share one new session.
 
+    That new session is **quiet** (its row's `quiet: true`,
+    `backend/web/core/quiet_sessions.py`): it gets no pane in the grid (in any
+    layout, Auto included), no line on the Sky, no row in the sidebar's
+    session list and no window number — the to-do's chat is where you follow
+    it. It still shows in the To-do dialog's **Blocking an agent** group when
+    it asks something or waits for an approval, and that row's **Open** (and
+    the detail's **Open session**) opens it as an ordinary session first
+    (`POST /api/instances/{title}/unquiet`, `lib/quietSession.ts`
+    `openQuietSession`; an extension's `api.ui.focusSession(title)` does the
+    same). Opened that way it stays: a pane, a rail row, and no closing by
+    itself. Left quiet, it **closes itself** once its report landed and its
+    agent is idle — the ✕ close (worktree and branch kept, in Recently
+    closed), never a delete. A follow-up's agent check that needs a new
+    session runs quiet the same way and closes once its verdict is recorded.
+
   While the agent is on it the row shows **Agent checking** (a pulsing dot) and
   the opened row says who has it. The agent reports with
   `update_todo(answer=…)`: its report lands in the to-do's conversation (marked
