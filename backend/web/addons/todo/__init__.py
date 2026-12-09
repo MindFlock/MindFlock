@@ -2,13 +2,15 @@
 to do by hand.
 
 The owner runs many agent sessions at once; the small manual jobs they leave
-behind (a Verify step to check, a route parked on them, a thing an agent asks
-of them, a note to self) land in ONE list, each entry saying which session it
-came from. This package is the backend half: ``store.py`` is the one store
+behind (a thing an agent asks of them, a manual test, a note to self) land in
+ONE list, each entry saying which session it came from. What blocks an agent
+(a question, a Wait for me stop, a Verify step on you) is NOT copied in: the
+To-do dialog's Blocking group shows the real thing (docs/vision/todo.md). This
+package is the backend half: ``store.py`` is the one store
 (``~/.mindflock-assistant/todos.json`` + ``todos-history.json``, shared with
-the Assistant, which edits the list by hand), ``auto.py`` adds and resolves
-the items the server can see for itself, and this module is the manifest and
-the ``/api/todo`` routes. The frontend is the plain ES module tree under
+the Assistant, which edits the list by hand), ``auto.py`` keeps follow-up
+items in step and retires the old auto copies, ``review.py`` is Ready to check
+(check cards), and this module is the manifest and the ``/api/todo`` routes. The frontend is the plain ES module tree under
 ``backend/web/static/extensions/todo/``; the MCP tools (``add_todo`` …) speak
 these same routes.
 

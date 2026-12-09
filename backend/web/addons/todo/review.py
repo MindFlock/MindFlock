@@ -392,6 +392,18 @@ def _repo_of(inst) -> str:
     return str(root or "")
 
 
+def on_base(p: dict) -> bool:
+    """The session works directly on its base branch (an in-place session on
+    ``main``): there is no branch to check before it ships, and Looks good
+    would fast-track straight onto the base — so it gets no card."""
+    branch = str(p.get("branch") or "")
+    base = str(p.get("base") or "")
+    for prefix in ("refs/heads/", "refs/remotes/", "origin/"):
+        if base.startswith(prefix):
+            base = base[len(prefix) :]
+    return bool(branch) and branch == base
+
+
 def probe(title: str) -> Optional[dict]:
     """The session's work: ``{session, parent, branch, base, ahead, head,
     diff, pr, merged, title, say, repo, folder}`` — ``None`` when it is not
@@ -806,15 +818,24 @@ def report(body: dict) -> dict:
         raise ReviewError(
             409, "has_parent", "%s has a parent: report to it instead" % session
         )
-    if p["ahead"] <= 0 or p["merged"]:
+    if p["ahead"] <= 0 or p["merged"] or on_base(p):
         return {
             "kind": "none",
             "card": None,
             "detail": (
-                "Nothing unshipped on %s (no commits beyond %s), so there is "
-                "nothing to check and no card was filed. Tell your person in "
-                "chat, or add_todo for anything they must do."
-                % (p["branch"] or "your branch", p["base"] or "its base")
+                (
+                    "You work directly on %s, its base branch: there is no "
+                    "branch to check before it ships, so no card was filed. "
+                    "Tell your person in chat, or add_todo for anything they "
+                    "must do." % p["branch"]
+                )
+                if on_base(p)
+                else (
+                    "Nothing unshipped on %s (no commits beyond %s), so there "
+                    "is nothing to check and no card was filed. Tell your "
+                    "person in chat, or add_todo for anything they must do."
+                    % (p["branch"] or "your branch", p["base"] or "its base")
+                )
             ),
         }
     rep = {
@@ -1188,7 +1209,7 @@ def on_turn_end(title: str, at: Optional[float] = None, why: str = "turn") -> No
     except Exception:  # noqa: BLE001
         pass
     p = probe(title)
-    if p is None or p["parent"]:
+    if p is None or p["parent"] or on_base(p):
         return
     if p["merged"]:
         _close_session(title, "merged")

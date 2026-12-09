@@ -58,7 +58,12 @@ TEXT_FIELDS = ("details", "session", "key", "link")
 
 MAX_TEXT = 1000
 MAX_DETAILS = 20000
-MAX_SHORT = 500  # session / key / link
+MAX_SHORT = 500  # session / key / link / pr_url
+#: An agent's to-do can name the branch and PR it is about, and the steps
+#: that check it (add_todo steps / branch / pr_url; docs/vision/todo.md).
+MAX_BRANCH = 250
+MAX_STEPS = 30
+MAX_STEP_TEXT = 1000
 MAX_BATCH = 50
 HISTORY_CAP = 2000
 #: A done item older than this leaves todos.json for the history file.
@@ -648,6 +653,16 @@ def _clean_fields(body: dict, allowed: Tuple[str, ...]) -> dict:
         if raw not in ("",) and not due:
             raise ValueError("due must be a local time like 2026-11-10T09:00")
         out["due"] = due
+    if "branch" in allowed:
+        val = _check_str(body, "branch", MAX_BRANCH)
+        if val is not None:
+            out["branch"] = val
+    if "pr_url" in allowed:
+        val = _check_str(body, "pr_url", MAX_SHORT)
+        if val is not None:
+            out["pr_url"] = val
+    if "steps" in allowed and body.get("steps") is not None:
+        out["steps"] = clean_steps(body["steps"])
     if "done" in allowed and "done" in body:
         if not isinstance(body["done"], bool):
             raise ValueError("done must be true or false")
@@ -665,8 +680,50 @@ NEW_FIELDS = (
     "key",
     "link",
     "due",
+    "steps",
+    "branch",
+    "pr_url",
 )
-PATCH_FIELDS = ("text", "details", "priority", "done", "due", "kind", "session", "link")
+PATCH_FIELDS = (
+    "text",
+    "details",
+    "priority",
+    "done",
+    "due",
+    "kind",
+    "session",
+    "link",
+    "steps",
+    "branch",
+    "pr_url",
+)
+
+
+def clean_steps(raw) -> object:
+    """A to-do's check-it-yourself steps → ``[{text, expect}]`` (``""``
+    clears them). A step may be a bare string. Raises ``ValueError``."""
+    if raw in ("", []):
+        return ""
+    if not isinstance(raw, list):
+        raise ValueError("steps must be a list of {text, expect}")
+    if len(raw) > MAX_STEPS:
+        raise ValueError("at most %d steps" % MAX_STEPS)
+    out = []
+    for step in raw:
+        if isinstance(step, str):
+            step = {"text": step}
+        if not isinstance(step, dict):
+            raise ValueError("each step must be {text, expect} or a string")
+        text = step.get("text")
+        expect = step.get("expect", "")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("each step needs its text")
+        if not isinstance(expect, str):
+            raise ValueError("a step's expect must be a string")
+        if len(text) > MAX_STEP_TEXT or len(expect) > MAX_STEP_TEXT:
+            raise ValueError("a step is too long (max %d characters)" % MAX_STEP_TEXT)
+        out.append({"text": text.strip(), "expect": expect.strip()})
+    return out
 
 
 def clean_new(body) -> dict:

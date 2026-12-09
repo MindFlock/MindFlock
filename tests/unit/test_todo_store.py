@@ -110,6 +110,30 @@ def test_add_round_trip_with_every_field(files, changed):
     assert changed[-1]["open"] == 1 and changed[-1]["needs_you"] == 1
 
 
+def test_steps_branch_and_pr_url_round_trip_and_clear(files):
+    item = _add(
+        text="Try the reset email",
+        steps=[{"text": "Click Forgot password", "expect": "an email"}, "Open it"],
+        branch="feat/reset",
+        pr_url="https://github.com/o/r/pull/7",
+    )
+    got = S.list_items()[0]
+    assert got["steps"] == [
+        {"text": "Click Forgot password", "expect": "an email"},
+        {"text": "Open it", "expect": ""},
+    ]
+    assert got["branch"] == "feat/reset" and got["pr_url"].endswith("/7")
+    S.patch_item(item["id"], S.clean_patch({"steps": [], "branch": ""}))
+    got = S.list_items()[0]
+    assert "steps" not in got and "branch" not in got and "pr_url" in got
+    with pytest.raises(ValueError):
+        S.clean_new({"text": "x", "steps": "nope"})
+    with pytest.raises(ValueError):
+        S.clean_new({"text": "x", "steps": [{"expect": "no text"}]})
+    with pytest.raises(ValueError):
+        S.clean_new({"text": "x", "steps": ["s"] * (S.MAX_STEPS + 1)})
+
+
 def test_validation_errors():
     for bad in (
         {},

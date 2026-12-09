@@ -222,6 +222,19 @@ def test_report_with_nothing_unshipped_files_no_card(client, work):
     assert _cards(client) == []
 
 
+def test_a_session_on_its_base_branch_gets_no_card(client, work):
+    # An in-place session on main: nothing to check before it ships, and
+    # Looks good would fast-track straight onto main.
+    work[LIVE] = {"branch": "main", "base": "origin/main", "ahead": 3}
+    body = _report(client).json()
+    assert body["kind"] == "none" and body["card"] is None
+    assert "base branch" in body["detail"]
+    assert _cards(client) == []
+    assert R.on_base({"branch": "main", "base": "main"})
+    assert not R.on_base({"branch": "feat", "base": "origin/main"})
+    assert not R.on_base({"branch": "", "base": ""})
+
+
 def test_report_from_a_worker_or_a_stranger_is_refused(client, work, monkeypatch):
     monkeypatch.setitem(server.ENGINE.instances, CHILD, _Inst(CHILD))
     work[CHILD] = {"parent": LIVE}
