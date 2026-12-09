@@ -475,7 +475,7 @@ it.
 | `list_followups` | read | yes |
 | `update_followup` | write (your own follow-ups, your descendants', ones with no session; any with `person_asked`) | **no** |
 | `report_check` | report — a follow-up check's verdict, every scope, no parent needed | yes |
-| `watch_pr` | read (`status`: the PR's checks from GitHub); write (`once`, `standing`, `off`: notes queued to yourself or a session you manage) | **no** |
+| `watch_pr` | read (`status`: the PR's checks from GitHub); write (`once`, `standing`, `off`: notes queued to yourself or a session you manage) | yes |
 | `list_devices` | read | **no** |
 | `send_session` | write, pushes code (or carries it as a git bundle) and starts a session on another device (yourself or a session you manage) | **no** |
 | `send_files` | write, sends files from your worktree into another device's inbox (yourself or a session you manage) | **no** |
@@ -526,6 +526,11 @@ skip-permissions**:
   dialog would leave its check `stalled`. `update_followup` (reschedule,
   close, check now, remove, edit) asks (see
   [Follow-ups](#follow-ups-did-it-work)).
+- `watch_pr` IS pre-approved: `status` is a read, and arming a watch only
+  asks MindFlock to tell a session, between its turns, when its PR changes
+  (MindFlock's own one-line notes, check names quoted). Arming it on another
+  session needs that session to be one you manage. A gated worker that just
+  pushed would otherwise park on a dialog the moment it hands its PR to CI.
 - `send_session` pushes a branch and starts a session on another machine,
   and `send_files` sends files to one (both `openWorldHint` true);
   `list_devices` is a read that is not pre-approved yet (see [Devices](#devices-send-a-session-to-another-of-your-machines)).
@@ -1941,6 +1946,8 @@ them.
 `{mode?, title?, events?, minutes?, logs?}`. `title` defaults to the caller's
 own session; another session must be one it manages (a descendant, or scope
 `all`) for every mode but `status`.
+It is pre-approved (no permission prompt; see
+[Permission prompts](#permission-prompts)).
 
 | `mode` | What it does | Answer |
 |---|---|---|

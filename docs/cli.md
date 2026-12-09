@@ -450,7 +450,7 @@ mindflock mcp --print-config --scope all     # an external client allowed to man
 
 ### `mindflock agent [--list | TOOL [--help] [--json JSON] [--ARG VALUE ...]]`
 
-Runs **one MindFlock MCP tool** from a shell: the same 49 tools the MCP
+Runs **one MindFlock MCP tool** from a shell: the same 50 tools the MCP
 server serves (`spawn_session`, `send_message`, `wait_for_session`,
 `report_result`, `add_todo`, …), as the session the shell runs in. It is how
 an agent on a CLI without MCP (aider, opencode, cline, …) coordinates, and it

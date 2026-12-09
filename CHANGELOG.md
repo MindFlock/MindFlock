@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`pr_checks.next_step`). Uses the GitHub sign-in MindFlock already has;
   reading job logs needs `actions: read`. See docs/web-ui.md "The checks
   row", docs/web-api.md "PR checks and PR watch", docs/mcp.md `watch_pr`.
+  A route's CI checks stop that hands its failure to the agent now sends
+  that same Fix checks text (failed checks with their log ends), not only
+  the check names. `watch_pr` needs no permission prompt.
 
 - **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
   from any shell.** Every MCP tool (spawn_session, send_message,

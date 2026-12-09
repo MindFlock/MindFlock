@@ -892,6 +892,12 @@ def _server():
     return server
 
 
+def _number_from_url(url: str) -> Optional[int]:
+    """A PR's number from its ``/pull/<n>`` URL (None when absent)."""
+    m = re.search(r"/pull/(\d+)", url or "")
+    return int(m.group(1)) if m else None
+
+
 def _conflicted(wt: str) -> List[str]:
     """Files with unresolved merge conflicts in ``wt`` (local git only)."""
     import subprocess
