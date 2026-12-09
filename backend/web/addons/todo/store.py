@@ -278,9 +278,36 @@ def norm_item(raw: dict, index: int) -> dict:
     check = norm_check(raw.get("check"))
     if check:
         out["check"] = check
+    steps = norm_steps(raw.get("steps"))
+    if steps:
+        out["steps"] = steps
     for key, val in raw.items():
-        if key not in _KNOWN and key not in out:
+        if key not in _KNOWN and key not in out and key != "steps":
             out[key] = val
+    return out
+
+
+def norm_steps(raw) -> List[dict]:
+    """A stored ``steps`` list → ``[{text, expect, done}]``: a bare string is
+    a step, a step without ``done`` (written before steps could be checked
+    off) reads as not done, one with no text is dropped."""
+    if not isinstance(raw, list):
+        return []
+    out: List[dict] = []
+    for step in raw:
+        if isinstance(step, str):
+            step = {"text": step}
+        if not isinstance(step, dict):
+            continue
+        text = step.get("text")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        expect = step.get("expect")
+        row = dict(step)
+        row["text"] = text
+        row["expect"] = expect if isinstance(expect, str) else ""
+        row["done"] = step.get("done") is True
+        out.append(row)
     return out
 
 
@@ -663,6 +690,10 @@ def _clean_fields(body: dict, allowed: Tuple[str, ...]) -> dict:
             out["pr_url"] = val
     if "steps" in allowed and body.get("steps") is not None:
         out["steps"] = clean_steps(body["steps"])
+    if "step" in allowed and body.get("step") is not None:
+        if "steps" in out:
+            raise ValueError("send steps (the whole list) or step (one), not both")
+        out["step"] = clean_step_toggle(body["step"])
     if "done" in allowed and "done" in body:
         if not isinstance(body["done"], bool):
             raise ValueError("done must be true or false")
@@ -694,14 +725,41 @@ PATCH_FIELDS = (
     "session",
     "link",
     "steps",
+    "step",
     "branch",
     "pr_url",
 )
 
 
+class StepConflict(ValueError):
+    """A one-step toggle (``{"step": …}``) that no longer matches the
+    to-do's steps: the list changed under it (the route's 409)."""
+
+
+def clean_step_toggle(raw) -> dict:
+    """A PATCH's ``step``: ``{index, text, done}`` — check off (or clear)
+    ONE step without resending the list. ``text`` is the step's text as the
+    client saw it; the write is refused (:class:`StepConflict`) when the
+    step at ``index`` no longer has it. Raises ``ValueError``."""
+    if not isinstance(raw, dict):
+        raise ValueError("step must be {index, text, done}")
+    index = raw.get("index")
+    if isinstance(index, bool) or not isinstance(index, int) or index < 0:
+        raise ValueError("step.index must be a step's position (0, 1, …)")
+    if index >= MAX_STEPS:
+        raise ValueError("step.index is past the last step")
+    text = raw.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("step.text must be the step's text (to match it)")
+    if not isinstance(raw.get("done"), bool):
+        raise ValueError("step.done must be true or false")
+    return {"index": index, "text": text.strip(), "done": raw["done"]}
+
+
 def clean_steps(raw) -> object:
-    """A to-do's check-it-yourself steps → ``[{text, expect}]`` (``""``
-    clears them). A step may be a bare string. Raises ``ValueError``."""
+    """A to-do's check-it-yourself steps → ``[{text, expect, done}]``
+    (``""`` clears them; ``done`` false unless given true). A step may be a
+    bare string. Raises ``ValueError``."""
     if raw in ("", []):
         return ""
     if not isinstance(raw, list):
@@ -722,7 +780,10 @@ def clean_steps(raw) -> object:
             raise ValueError("a step's expect must be a string")
         if len(text) > MAX_STEP_TEXT or len(expect) > MAX_STEP_TEXT:
             raise ValueError("a step is too long (max %d characters)" % MAX_STEP_TEXT)
-        out.append({"text": text.strip(), "expect": expect.strip()})
+        done = step.get("done", False)
+        if not isinstance(done, bool):
+            raise ValueError("a step's done must be true or false")
+        out.append({"text": text.strip(), "expect": expect.strip(), "done": done})
     return out
 
 
@@ -935,12 +996,16 @@ def patch_item(
     ``done`` when the same write checked the to-do off, else ``needs_you``.
     The to-do checked off without an answer ends it as ``done`` too."""
 
+    toggle = changes.get("step")
+    changes = {k: v for k, v in changes.items() if k != "step"}
+
     def fn(tx: _Tx):
         item = tx.find(tid)
         if item is None:
             return None
         before = {k: item.get(k) for k in AMEND_FIELDS}
-        reason = _apply(tx, item, changes)
+        step_reason = _toggle_step(item, toggle) if toggle else ""
+        reason = _apply(tx, item, changes) or step_reason
         in_flight = bool(checking(item))
         if answer is not None:
             msg = {"role": "agent", "text": answer[0], "at": tx.now}
@@ -966,6 +1031,23 @@ def patch_item(
         return item
 
     return _transact(fn)
+
+
+def _toggle_step(item: dict, toggle: dict) -> str:
+    """Check off (or clear) the step :func:`clean_step_toggle` names →
+    ``"updated"``, or ``""`` when it already was. Raises
+    :class:`StepConflict` when that step is not there any more."""
+    steps = norm_steps(item.get("steps"))
+    i = toggle["index"]
+    if i >= len(steps) or steps[i]["text"].strip() != toggle["text"]:
+        raise StepConflict(
+            "the to-do's steps changed; reload it and check the step again"
+        )
+    if steps[i]["done"] == toggle["done"]:
+        return ""
+    steps[i] = dict(steps[i], done=toggle["done"])
+    item["steps"] = steps
+    return "updated"
 
 
 def _append(item: dict, msg: dict) -> None:

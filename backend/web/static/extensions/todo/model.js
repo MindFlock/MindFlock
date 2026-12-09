@@ -401,7 +401,90 @@ export function parseMarkdown(details) {
     if (b.type === "code") out.push(b);
     else out.push(...markdownBlocks(b.text));
   }
+  // Number the task boxes in reading order: toggleTaskBox(text, n) finds the
+  // same box by the same count.
+  let n = 0;
+  for (const b of out) if (b.type === "list") for (const i of b.items) if (i.task) i.taskIndex = n++;
   return out;
+}
+
+/** Details with its `n`-th task box (`- [ ]` / `- [x]`, counted in reading
+ * order outside fenced code, as parseMarkdown numbers them) set to `done`
+ * (a boolean; omitted = flipped). Returns the new text, or null when there
+ * is no such box. Line endings come back as \n; nothing else moves. */
+export function toggleTaskBox(details, n, done) {
+  const lines = String(details || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n");
+  let inCode = false;
+  let seen = 0;
+  for (let k = 0; k < lines.length; k++) {
+    const line = lines[k];
+    if (inCode) {
+      if (/^\s*```\s*$/.test(line)) inCode = false;
+      continue;
+    }
+    if (/^\s*```\s*([\w+#.-]*)\s*$/.test(line)) {
+      inCode = true;
+      continue;
+    }
+    if (RULE_RE.test(line) || HEADING_RE.test(line)) continue;
+    const m = ITEM_RE.exec(line);
+    if (!m || !TASK_RE.test(m[3])) continue;
+    if (seen++ !== n) continue;
+    const at = line.length - m[3].length; // where "[ ]" starts
+    const was = line[at + 1] !== " ";
+    const want = done === undefined ? !was : !!done;
+    lines[k] = line.slice(0, at + 1) + (want ? "x" : " ") + line.slice(at + 2);
+    return lines.join("\n");
+  }
+  return null;
+}
+
+// --- steps (the person's hands-on checklist) ---------------------------------
+
+/** A to-do's steps → [{text, expect, done}] (a bare string is a step; one
+ * written before steps could be checked off reads as not done; one with no
+ * text is skipped). */
+export function stepsOf(item) {
+  const raw = item && Array.isArray(item.steps) ? item.steps : [];
+  const out = [];
+  for (const s of raw) {
+    const step = typeof s === "string" ? { text: s } : s;
+    if (!step || typeof step !== "object" || typeof step.text !== "string" || !step.text.trim()) continue;
+    out.push({ text: step.text, expect: typeof step.expect === "string" ? step.expect : "", done: step.done === true });
+  }
+  return out;
+}
+
+/** {done, total} of a to-do's steps. */
+export function stepCounts(item) {
+  const steps = stepsOf(item);
+  return { done: steps.filter((s) => s.done).length, total: steps.length };
+}
+
+/** "2 of 4 done" (the checklist's head) · "" when there are no steps. */
+export function stepProgress(item) {
+  const c = stepCounts(item);
+  return c.total ? c.done + " of " + c.total + " done" : "";
+}
+
+/** The row chip: "2/4 steps" (one step: "0/1 step") · "" without steps. */
+export function stepChip(item) {
+  const c = stepCounts(item);
+  return c.total ? c.done + "/" + c.total + (c.total === 1 ? " step" : " steps") : "";
+}
+
+/** The to-do with step `index` set to `done` (a new object; the stored
+ * steps keep any other field) — the optimistic half of a step toggle. */
+export function withStep(item, index, done) {
+  const raw = item && Array.isArray(item.steps) ? item.steps : [];
+  const steps = raw.map((s, i) => {
+    if (i !== index) return s;
+    const step = typeof s === "string" ? { text: s, expect: "" } : s;
+    return Object.assign({}, step, { done: !!done });
+  });
+  return Object.assign({}, item, { steps });
 }
 
 // --- time -------------------------------------------------------------------

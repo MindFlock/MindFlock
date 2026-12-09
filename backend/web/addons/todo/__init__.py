@@ -26,10 +26,16 @@ session that added it when it is live, else a new session — which does or
 verifies it and reports with the same ``update_todo(answer=…)``; that report
 emits ``todo.checked`` (the "An agent checked a to-do" push) instead.
 
+A to-do's ``steps`` (``[{text, expect, done}]``: what the person does by
+hand, in order) are checked off one at a time with ``PATCH`` ``{"step":
+{"index", "text", "done"}}`` — ``text`` is the step as the client saw it, and
+a step that no longer matches (the list was replaced meanwhile) is a 409.
+
 Every change, whoever made it, emits ``addon.todo.changed`` (``data:
 {"reason", "id", "open", "needs_you"}``); clients refetch on it. Errors are
-``{"error": "…"}`` with 400 (bad input), 404 (no such item) or 500 (the file
-could not be read or written).
+``{"error": "…"}`` with 400 (bad input), 404 (no such item), 409 (a step
+toggle that no longer matches) or 500 (the file could not be read or
+written).
 """
 
 from __future__ import annotations
@@ -229,7 +235,10 @@ class TodoAddon(Addon):
                 answer = store.clean_answer(body)
             except ValueError as err:
                 return _error(400, str(err))
-            item, err = await _run(store.patch_item, todo_id, changes, answer)
+            try:
+                item, err = await _run(store.patch_item, todo_id, changes, answer)
+            except store.StepConflict as conflict:
+                return _error(409, str(conflict))
             if err is not None:
                 return err
             if item is None:

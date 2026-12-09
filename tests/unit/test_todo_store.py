@@ -119,8 +119,8 @@ def test_steps_branch_and_pr_url_round_trip_and_clear(files):
     )
     got = S.list_items()[0]
     assert got["steps"] == [
-        {"text": "Click Forgot password", "expect": "an email"},
-        {"text": "Open it", "expect": ""},
+        {"text": "Click Forgot password", "expect": "an email", "done": False},
+        {"text": "Open it", "expect": "", "done": False},
     ]
     assert got["branch"] == "feat/reset" and got["pr_url"].endswith("/7")
     S.patch_item(item["id"], S.clean_patch({"steps": [], "branch": ""}))

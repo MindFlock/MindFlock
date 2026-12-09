@@ -7,10 +7,14 @@
  *            rest, with a tier heading only when more than one tier is used.
  *   History  GET /api/todo/history, grouped by day; Restore / Forget.
  *
- * Rows: checkbox, text, quiet chips (kind, session — one click focuses it —,
- * source, due, details marker). A click on the row expands it: the details
- * read-friendly (links, fenced code with Copy), the to-do's chat, the editors
- * (details, priority, due, link) and Delete.
+ * Rows: checkbox, text, quiet chips (kind, "2/4 steps", session — one click
+ * focuses it —, source, due, details marker). A click on the row expands it:
+ * the details read-friendly (links, fenced code with Copy; a `- [ ]` task
+ * box in them is a toggle that ticks the box in the text and saves the
+ * details), "Your steps" (the to-do's `steps`: a checkbox per hands-on
+ * action with what to expect, "2 of 4 done", and "Check it off" once every
+ * one is ticked — each tick is PATCH {step: {index, text, done}}), the
+ * to-do's chat, the editors (details, priority, due, link) and Delete.
  *
  * Chat ("Ask about a to-do", chat.js): an item a session added has a chat
  * button on its line; it opens the row on a small thread — the person's
@@ -85,9 +89,15 @@ import {
   parseDue,
   SOURCE_LABELS,
   sortByTier,
+  stepChip,
+  stepCounts,
+  stepProgress,
+  stepsOf,
   tierOf,
   TIER_LABELS,
   toDueString,
+  toggleTaskBox,
+  withStep,
 } from "./model.js";
 import { autoGrow, call, el, errText, focusedSession, icon, isTextEntry, prioritySwitch, renderDetails, renderInlineText, sessionTag } from "./ui.js";
 import { amendedLine, askFailure, askTarget, canCheck, checkChip, checking, checkOf, checkOutcome, checkWords, hasChat, lastAt, pruneSeen, threadOf, unseenAnswers, waiting } from "./chat.js";
@@ -1112,6 +1122,19 @@ export function renderList(api, host) {
       );
     }
     if (t.kind && KIND_LABELS[t.kind]) out.push(el("span", { class: "mfx-todo-chip is-kind is-" + t.kind, text: KIND_LABELS[t.kind] }));
+    const steps = opts.noSteps ? "" : stepChip(t);
+    if (steps) {
+      const c = stepCounts(t);
+      const said = "Your steps: " + stepProgress(t);
+      out.push(
+        el(
+          "span",
+          { class: "mfx-todo-chip is-steps" + (c.done === c.total ? " is-all" : ""), title: said, "aria-label": said },
+          icon("check"),
+          el("span", { class: "mfx-todo-chip-text", text: steps })
+        )
+      );
+    }
     const tier = tierOf(t);
     if (opts.tierChip && tier !== "normal") out.push(el("span", { class: "mfx-todo-chip is-tier is-" + tier, text: TIER_LABELS[tier] }));
     if (t.session && !opts.group) out.push(sessionChip(t.session, opts.known, "row:" + t.id));
@@ -1606,12 +1629,13 @@ export function renderList(api, host) {
         el("h3", { class: "mfx-todo-pane-title", title: "Double-click the row on the left to rename" }, t.text ? renderInlineText(t.text) : "(no text)"),
         checkButton(t)
       ),
-      el("span", { class: "mfx-todo-chips" }, chips(t, { known, tierChip: true })),
+      el("span", { class: "mfx-todo-chips" }, chips(t, { known, tierChip: true, noSteps: true })),
       more(t, known)
     );
   }
 
-  /** The expanded part of a row: details, the chat, editors, delete. */
+  /** The expanded part of a row: details, the person's steps, the chat,
+   * editors, delete. */
   function more(t, known) {
     const fields = el("div", { class: "mfx-todo-fields" });
     const tier = tierOf(t);
@@ -1636,6 +1660,7 @@ export function renderList(api, host) {
       "div",
       { class: "mfx-todo-more", onClick: (e) => e.stopPropagation() },
       detailsArea(t),
+      stepsArea(t),
       checkArea(t, known),
       chatArea(t, known),
       fields,
@@ -1649,13 +1674,89 @@ export function renderList(api, host) {
     return el(
       "div",
       { class: "mfx-todo-details-wrap" + (has ? " has-details" : "") },
-      has ? renderDetails(t.details) : null,
+      has ? renderDetails(t.details, { onTask: (n, done) => setTaskBox(t.id, n, done), keyPrefix: "tbox:" + t.id }) : null,
       el(
         "button",
         { class: "mfx-todo-btn is-quiet", type: "button", "data-key": "editdet:" + t.id, onClick: () => startEditDetails(t.id) },
         icon("edit"),
         has ? "Edit details" : "Add details"
       )
+    );
+  }
+
+  /** "Your steps": the to-do's hands-on checklist (model.stepsOf) right
+   * under the details — a real checkbox per step (its label: the step and
+   * what to expect, so a click on the words ticks it too), checked = struck
+   * through. A tick is optimistic (setStep). Once every step is ticked an
+   * open to-do offers "Check it off". Nothing when it has no steps. */
+  function stepsArea(t) {
+    const steps = stepsOf(t);
+    if (!steps.length) return null;
+    const c = stepCounts(t);
+    const all = c.done === c.total;
+    return el(
+      "section",
+      { class: "mfx-todo-steps" + (all ? " is-all-done" : ""), "aria-label": "Your steps" },
+      el(
+        "div",
+        { class: "mfx-todo-steps-head" },
+        el("span", { class: "mfx-todo-steps-title", text: "Your steps" }),
+        el("span", { class: "mfx-todo-steps-count", role: "status", text: stepProgress(t) })
+      ),
+      el(
+        "ol",
+        { class: "mfx-todo-steps-list" },
+        steps.map((s, i) => {
+          const box = el("input", {
+            class: "mfx-todo-step-check",
+            type: "checkbox",
+            checked: s.done,
+            "data-key": "step:" + t.id + ":" + i,
+            onChange: (e) => {
+              e.stopPropagation();
+              setStep(t.id, i, box.checked);
+            },
+            onClick: (e) => e.stopPropagation(),
+          });
+          return el(
+            "li",
+            { class: "mfx-todo-step" + (s.done ? " is-done" : "") },
+            el(
+              "label",
+              { class: "mfx-todo-step-label" },
+              box,
+              el(
+                "span",
+                { class: "mfx-todo-step-body" },
+                el("span", { class: "mfx-todo-step-text" }, renderInlineText(s.text)),
+                s.expect ? el("span", { class: "mfx-todo-step-expect" }, el("span", { class: "mfx-todo-step-expect-label", text: "Expect " }), renderInlineText(s.expect)) : null
+              )
+            )
+          );
+        })
+      ),
+      all && !t.done
+        ? el(
+            "div",
+            { class: "mfx-todo-steps-finish" },
+            el("span", { class: "mfx-todo-steps-finish-line", text: "Every step done." }),
+            el(
+              "button",
+              {
+                class: "mfx-todo-btn is-primary",
+                type: "button",
+                "data-key": "stepsdone:" + t.id,
+                onClick: (e) => {
+                  e.stopPropagation();
+                  setDone(t.id, true);
+                  focusKey(paneHost ? "pchk:" + t.id : "chk:" + t.id);
+                },
+              },
+              icon("check"),
+              "Check it off"
+            )
+          )
+        : null
     );
   }
 
@@ -2075,6 +2176,38 @@ export function renderList(api, host) {
       () => call(api, "/api/todo/items/" + encodeURIComponent(id), { method: "PATCH", json: { done } })
     );
     hideUndo();
+  }
+
+  /** Tick (or untick) step `index` of a to-do: optimistic, then ONE step's
+   * PATCH — its text rides along, so a list replaced meanwhile is a 409
+   * (the error line) and the refetch shows the new steps. */
+  function setStep(id, index, done) {
+    const item = find(id);
+    const step = item ? stepsOf(item)[index] : null;
+    if (!step) return;
+    void mutate(
+      done ? "check the step off" : "untick the step",
+      () => {
+        item.steps = withStep(item, index, done).steps;
+      },
+      () => call(api, "/api/todo/items/" + encodeURIComponent(id), { method: "PATCH", json: { step: { index, text: step.text, done } } })
+    );
+  }
+
+  /** Tick (or untick) the `n`-th `- [ ]` box of a to-do's details: the box
+   * changes in the text (model.toggleTaskBox), saved as a details PATCH. */
+  function setTaskBox(id, n, done) {
+    const item = find(id);
+    if (!item) return;
+    const next = toggleTaskBox(item.details || "", n, done);
+    if (next === null || next === item.details) return;
+    void mutate(
+      "save the details",
+      () => {
+        item.details = next;
+      },
+      () => call(api, "/api/todo/items/" + encodeURIComponent(id), { method: "PATCH", json: { details: next } })
+    );
   }
 
   /** The person left the list (another tab, another window, the pane out of
