@@ -101,9 +101,11 @@ describe("provLabel", () => {
     expect(provLabel("antigravity")).toBe("Antigravity");
     expect(provLabel("cline")).toBe("Cline");
     expect(provLabel("goose")).toBe("Goose");
+    expect(provLabel("gemini")).toBe("Gemini CLI");
+    expect(provLabel("minimax-code")).toBe("MiniMax"); // the short label drops " Code"
   });
   it("capitalizes unknown provider names", () => {
-    expect(provLabel("gemini")).toBe("Gemini");
+    expect(provLabel("mycli")).toBe("Mycli");
     expect(provLabel("x")).toBe("X");
   });
   it("returns '' for empty/null/undefined", () => {

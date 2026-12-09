@@ -21,7 +21,12 @@ provider's aliases). Registration order:
    `AntigravityProvider`) for live usage/telemetry, and `copilot`
    (`CopilotProvider`, GitHub Copilot CLI, npm `@github/copilot`) for the
    MindFlock MCP auto-attach (`--additional-mcp-config` JSON) and `/clear`; the
-   rest are data-only configs.
+   rest are data-only configs. After those eight come the CLIs added from data
+   alone — `gemini`, `cursor`, `kiro`, `grok`, `devin`, `droid`, `qoder`,
+   `codebuddy`, `qwen`, `kimi`, `minimax-code` (see
+   [More agent CLIs](#more-agent-clis-bundled-as-data)). They register after
+   `copilot`, so the "first installed agent" fallback still prefers the
+   original eight.
 3. **User TOML providers** — one per file in the providers dir.
 4. **`generic` fallback** — matches anything; runs the program bare.
 
@@ -167,6 +172,10 @@ spellings. `BaseProvider.launcher_spec()` supplies them:
 | `resume_fallback` | retry-once-then-plain-launch on a failed resume (never after a SIGKILL — exit 137 passes through for the server's [auto-revive](session-engine.md#when-the-oom-killer-fires-anyway-agents-go-first-and-come-back)) | use the bare resume (aider) |
 | `natural_codes` | exit codes meaning a deliberate quit | — |
 | `command` | the real entry command when it isn't the bare binary | launch the program verbatim |
+| `env` | `NAME=value` prefix assignments every launch carries (`[launch] env` + `no_update_env`) | nothing prefixed |
+| `skip_perms_env` | the env form of `skip_perms_flag` (goose-style `GOOSE_MODE=auto`) | — |
+| `fixed_args` | argv right after the command on every launch (`no_update_args`) | — |
+| `ready_pattern` | `grep -E` regex: the CLI's input box is on screen (keystroke seeder only) | wait for a quiet pane |
 
 `Claude` states its historical values as data (so the generated script is
 byte-identical), `GenericProvider` reads them straight from its
@@ -177,20 +186,63 @@ CLI was started with flags that CLI rejects (`aider
 --dangerously-skip-permissions "<prompt>"`). This is what made ingestion
 Claude-only in practice; see [ingestion-pipeline.md](ingestion-pipeline.md).
 
+`env`, `skip_perms_env` and `fixed_args` are applied by
+`launch_script.launch_program`, so the provisioned launcher, the standalone
+ticket launcher and (through `GenericProvider.build_launch_command`) the plain
+command all carry them; empty, every generated command is byte-identical to
+before they existed. `provisioned.write_launcher` passes the workspace's
+skip-permissions choice to `launch_program`, so `skip_perms_env` applies there
+too.
+
 `command` covers the CLIs whose interactive entry point is a subcommand —
 `goose session`, `cline -i` — or whose binary differs from its name (`antigravity`
 → `agy`). It replaces the executable token and keeps any trailing args.
 
 ### Seeding a prompt into a CLI that takes no argument
 
-aider, opencode, cline and goose all take their first instruction
-interactively, so a seeded session on one of them would start idle and the
-ticket would sit unread. For those, `launch_script.seed_by_keys_function()`
-emits a shell function that waits for the pane to stop changing (capped at
-~60s), then pastes the prompt through a **named tmux buffer with bracketed
-paste** and sends `Enter`. The bracketed paste is the important part: a
-multi-line prompt sent as literal keys would have every newline read as
-"submit", firing the ticket at the agent one line at a time.
+aider, goose, kiro and kimi take their first instruction interactively, so
+a seeded session on one of them would start idle and the ticket would sit
+unread. For those, `launch_script.seed_by_keys_function()` emits a shell
+function that waits until the CLI looks ready (capped at ~60s), then pastes
+the prompt through a **named tmux buffer with bracketed paste** and sends
+`Enter`. The bracketed paste is the important part: a multi-line prompt sent
+as literal keys would have every newline read as "submit", firing the ticket
+at the agent one line at a time.
+
+"Looks ready" is the pane not changing for one second — unless the provider
+declares `[launch] ready_pattern`, an extended regex matched (`grep -E`, line
+by line) against the visible pane that only its input box satisfies. A quiet
+second is not proof: aider 0.86.2 sits still while it loads, the paste landed
+in the raw terminal before aider had switched bracketed paste on, and each
+line of the ticket reached the model as **its own turn** (3 of 3 runs against
+a mock model). aider declares `ready_pattern = "^[[:alnum:]_-]*> ?$"` (its
+`>` / `ask>` / `architect>` input line) and the same ticket went in as one
+message (3 of 3, and once more through the real `.mindflock_launch.sh`). An
+animated banner that never goes quiet is the other case the marker covers. A
+marker that never shows (a CLI version that redrew its input line) costs
+time, not the prompt: after 15 quiet seconds, or the 60-second cap, it is
+typed anyway. `tests/unit/test_first_prompt_delivery.py` runs the generated
+function against a fake `tmux` playing back screens.
+
+The same capture showed the two other ways a typed first prompt is lost, and
+why opencode and cline no longer type it:
+
+- **opencode** 1.17.15 opened an "Update Available … update now?" dialog on
+  start; the seeder's Enter **confirmed the update** and the ticket never
+  reached the model. It now launches with `OPENCODE_DISABLE_AUTOUPDATE=true`
+  (no dialog, same run) and takes the prompt as `--prompt="…"` — the `=`
+  form, because `--prompt <text>` read a ticket starting `- [ ]` as an option
+  and printed its usage.
+- **cline** 3.0.76 opens a "Try ClinePass" promo over its input on a first
+  run; the typed text closed it and the Enter opened a browser. It now
+  launches as `cline -i -- "…"` (TUI, prompt sent as one message, still
+  interactive after).
+
+goose 1.41 received the pasted ticket intact with the quiet-pane wait, so its
+launcher is unchanged. The plain-session path (no provisioned launcher) holds
+a typed CLI's first prompt in the prompt queue instead, typed once the agent
+reads idle; opencode and cline now skip that queue, since their prompt rides
+on the command.
 
 Passing the prompt as argv is still strongly preferred — no race, no readiness
 wait — and is what every `prompt_arg` provider does. The keystroke path is
@@ -402,6 +454,13 @@ effort_args = ["--brain", "{level}"]      # optional: reasoning-effort flag
 effort_levels = ["low", "high"]           # the level names it accepts, cheapest first
 effort_ultra_level = "galaxybrain"        # optional: flag value for the top rung
 effort_keyword = "megathink"              # ...or a prompt keyword, when it has no flag
+env = { MYCLI_TELEMETRY = "0" }           # every launch: MYCLI_TELEMETRY=0 mycli …
+skip_perms_env = { MYCLI_MODE = "auto" }  # env form of skip_perms_flag
+model_args = ["--model", "{model}"]       # when the session names a model
+prompt_separator = true                   # `--` before the prompt_arg expansion
+no_update_args = ["--no-update-check"]    # keep an updater screen off the first Enter
+no_update_env = { MYCLI_NO_UPDATE = "1" } # ...or its env form
+ready_pattern = "^> ?$"                   # ERE: its input box is drawn (typed prompts only)
 
 [exit]
 natural_codes = [0, 130]         # clean-quit codes (no auto-resume)
@@ -462,6 +521,66 @@ event to the state it records (`working`/`idle`/`clarify`). Declaring a
 (above). An empty/omitted
 `hooks_file` means pane-inspection only (unchanged behaviour); the `[classify]`
 pane patterns remain as a fallback for CLI builds without hooks.
+
+### Launch env, model flag, `--` separator, updater switches
+
+All optional; a TOML (or bundled config) without them launches exactly as
+before — the byte-exact goldens in `tests/unit/test_launch_parity.py` pin
+that for the original eight.
+
+- **`env`** — a table of variables set for every launch, start and resume.
+  They are written as shell prefix assignments on the command itself
+  (`NAME=value mycli …`, sorted by name, values quoted), so every command of a
+  resume chain (`resume || fresh`) carries them and nothing leaks into the
+  tmux session's env. Names must be POSIX variable names; values are strings
+  (numbers and booleans are written as text), no newlines, ≤ 512 chars.
+- **`skip_perms_env`** — the env form of `skip_perms_flag`, for a CLI whose
+  skip-all-prompts switch is a variable (goose's `GOOSE_MODE=auto`): added only
+  when the session skips permissions, after `env` (it wins on a clash). Both
+  forms may be declared. Every launch path applies it, the provisioned
+  workspace launcher included.
+- **`model_args`** — an argv template with `{model}`, applied when the session
+  names a model (`profile_model`: the New dialog's Model, an MCP
+  `spawn_session` `model`, a flight step's model). It joins the session's
+  launch args through `launch_script.profile_overlay`, the same path the
+  account routes take, and only when no account route already carried the
+  model (the routing tables in `auth_profiles.py` stay authoritative for the
+  CLIs they know). A model-downshift launch (`model_spent`) uses it too, and
+  with a `[usage] model_ladder` the New dialog offers the ladder as picks.
+  The template must contain `{model}`. An MCP `spawn_session` with a `model`
+  warns "no known model flag" only when neither an account route nor
+  `model_args` can carry it.
+- **`prompt_separator = true`** — `--` goes between the launch flags and the
+  `prompt_arg` expansion, so a ticket that starts with `- [ ]` or is the word
+  `help` is read as the prompt, not as CLI syntax. Skipped on the plain path
+  when the launch args already hold a bare `--` (after one, a second would
+  itself become the prompt).
+- **`no_update_args` / `no_update_env`** — what keeps the CLI's startup update
+  check off the first Enter (on some CLIs Enter on "Update now?" installs and
+  exits, killing an unattended session). The args follow the command on every
+  launch; the env merges into `env`. The bundled configs use them where the
+  prompt was seen live (2026-12-09, mock model, private tmux server):
+  - **codex** — `-c check_for_update_on_startup=false`. An npm/pnpm/bun
+    install of 0.164.0 opens "Update available" with "1. Update now (runs
+    `npm install -g @openai/codex`)" preselected and "enter continue"; with
+    the key it never shows (the standalone install only prints a banner).
+    Any `-c` makes codex 0.164 run without its shared background server
+    (a startup warning, "f2 to view"); the MindFlock MCP attach is itself a
+    `-c`, so attached sessions already ran that way.
+  - **aider** — `--no-check-update --no-show-release-notes`. On a version's
+    first run `--yes-always` (its skip flag) answers "Would you like to see
+    what's new in this version?" with yes and opens a browser at the release
+    notes; without `--yes-always` the question waits for input and takes the
+    typed first prompt. `--check-update` would answer "Run pip install?" the
+    same way and exit after upgrading (read in its source; not seen live,
+    0.86.2 was current).
+  - **opencode** — `OPENCODE_DISABLE_AUTOUPDATE=true` (see [Seeding a
+    prompt](#seeding-a-prompt-into-a-cli-that-takes-no-argument)).
+- **`ready_pattern`** — for a CLI with no `prompt_arg`: a `grep -E` regex
+  that matches its input box, so the first prompt is typed when the box is
+  drawn rather than at the first quiet second (see [Seeding a prompt into a
+  CLI that takes no argument](#seeding-a-prompt-into-a-cli-that-takes-no-argument)).
+  At most 200 characters, no `'`, no `!`, no control characters.
 
 ### Red-zone guard (`red_zone_guard`, `tool_hook_events`)
 
@@ -544,6 +663,7 @@ all. So MindFlock offers **one neutral ladder** and each provider translates:
 | claude | ✓ | ✓ | ✓ | ✓ | ✓ | `--effort ultracode` |
 | codex | ✓ | ✓ | ✓ | ✓ | → `xhigh` | → `xhigh` |
 | antigravity | ✓ | ✓ | ✓ | → `high` | → `high` | → `high` |
+| grok | ✓ | ✓ | ✓ | ✓ | ✓ | → `max` |
 | aider / goose / cline / opencode | — | — | — | — | — | — |
 
 Two rules make this safe. A rung **above** a CLI's ceiling *clamps* to its top
@@ -585,7 +705,8 @@ per-session flags — both threaded through to the same command builder.
 
 Malformed files are skipped silently, so a bad provider can never break startup.
 The bundled configs (`codex`, `antigravity`, `aider`, `opencode`, `cline`,
-`goose`) use the same mechanism; their flags are verified against pinned CLI
+`goose`, `copilot` and the [newer ones](#more-agent-clis-bundled-as-data)) use
+the same mechanism; their flags are verified against pinned CLI
 versions noted in `config.py` (upstream CLIs change flags), and a user TOML with
 the same name overrides the bundled config.
 
@@ -940,6 +1061,69 @@ recognized without any extra configuration. The prompt queue uses a looser
 test, since it types the user's own text: anything but a bare shell in the
 foreground.
 
+## More agent CLIs (bundled as data)
+
+Eleven more CLIs ship as `BUILTIN_CONFIGS` entries — no Python, the same
+`ProviderConfig` a user TOML builds. The candidates and their flags came from
+a read of Orca's agent catalog (stablyai/orca, MIT); every flag was then
+checked against the CLI itself where it is installed on the dev machine (its
+`--help` only — no session was started), or the vendor's official docs
+otherwise. The comment next to each config says which. A flag only Orca's
+source vouches for is marked so below.
+
+What none of them has yet: `[classify]` pane patterns (trust, idle, working,
+waiting, `dialog_layout`). Those must be captured from a live session, so for
+now activity comes from pane movement, a dialog shows no answer buttons, and no
+trust gate is answered by keystroke (`trust_patterns` is empty on purpose;
+where the CLI has a flag that skips its trust screen, its command carries it).
+Resume by id (`resume_id_flag`) is declared where documented but stays unused
+until something records a TOML provider's thread id; until then a relaunch
+uses the bulk resume flag with a fresh fallback. The start prompt of `kiro`
+and `kimi` is typed into the pane after start (the quiet-pane seeder: no
+`ready_pattern` yet — neither input box has been captured, kimi is not
+installed here and kiro needs a sign-in), the others take it on the command
+line.
+
+| Provider | Binary (also matches) | Start prompt | Skip permissions | Resume newest / by id | Model | Updater off | Verified how |
+|---|---|---|---|---|---|---|---|
+| `gemini` | `gemini --skip-trust` | `--prompt-interactive` | `--approval-mode yolo` | `--resume latest` / `--resume <id>` | `--model` | — | `--help` on this machine (0.62.0); `--resume <uuid>`, install, sign-in: official docs; `~/.gemini/oauth_creds.json` as sign-in evidence: from Orca's source only |
+| `cursor` | `cursor-agent` | positional | `--force` | `resume` / `--resume <id>` | `--model` | — (this build rejects `--disable-auto-update`) | `--help` on this machine (2026.01.09); install: official docs (now the Grok Build installer) |
+| `kiro` | `kiro-cli chat --tui` | typed in after start | `--trust-all-tools` | `--resume` / `--resume-id <id>` | `--model` | — | `--help` on this machine (2.4.2); install, login: official docs |
+| `grok` | `grok` | positional after `--` | `--always-approve` | `--continue` / `--resume <id>` | `--model` | `GROK_DISABLE_AUTOUPDATER=1` | official docs; the seeded positional start and its `--`: from Orca's source only |
+| `devin` | `devin` | positional after `--` | `--permission-mode bypass --respect-workspace-trust false` | `--continue` / `--resume <id>` | `--model` | — | official docs |
+| `droid` | `droid` | positional | `--auto high` | `--resume` / `--resume <id>` | `--model` | `FACTORY_DROID_AUTO_UPDATE_ENABLED=false` | official docs; `--auto high` in the interactive REPL: from Orca's source only (the docs describe autonomy for `droid exec`) |
+| `qoder` | `qoder` (`qodercli`) | `--prompt-interactive` | `--dangerously-skip-permissions` | `--continue` / `--resume <id>` | `-m` | — | official docs |
+| `codebuddy` | `codebuddy` | positional | `--dangerously-skip-permissions` | `--continue` / `--resume <id>` | `--model` | — | official docs (Tencent Cloud's CodeBuddy CLI reference) |
+| `qwen` | `qwen` | `--prompt-interactive` | `--approval-mode yolo` | `--continue` / `--resume <id>` | `--model` | — | official docs |
+| `kimi` | `kimi` (`kimi-code`) | typed in after start | `--auto` (not `--yolo`, which still asks) | `--continue` / `--session <id>` | — | `KIMI_CODE_NO_AUTO_UPDATE=1` | official docs (the reference spells continue `-c`, its cheat sheet `-C`; the long `--continue` is used) |
+| `minimax-code` | `mcode` (`minimax-code`) | positional after `--` | — (none documented) | `--continue` | — | — | official docs (README); the `--`: from Orca's source only |
+
+Left out on purpose: `qoder-cn`, `trae`, `command-code`, `openclaude`,
+`mimo-code`, `prime-agent` (no official doc confirming an interactive seeded
+start or a skip flag, or unclear ownership of the binary name), and the
+paste-only CLIs whose flags were not checked (`amp`, `hermes`, `crush`,
+`auggie`, `continue`, `mistral-vibe`, `rovo`, `zcode`, `jcode`, `dsh`, `pi`,
+`omp`). Any of them works today as a user TOML.
+
+Two vendor notes from the docs (2026-12): Cursor CLI is now Grok Build
+(cursor.com's CLI docs redirect to docs.grok.com; its installer creates
+`cursor-agent` and keeps `-f` and `resume` as aliases), and Gemini CLI's
+personal Google tiers moved to Antigravity CLI on 2026-06-18 — it now serves
+Code Assist Standard/Enterprise and paid API / Vertex keys.
+
+A user TOML named like one of these (a custom `gemini.toml` written before
+gemini was bundled) still overrides the bundled config. Settings → Custom
+agents lists it as the user's own (`source: "user"`, `overrides_builtin:
+true` on `GET /api/providers/manage`): it can be edited there, and deleting it
+brings the bundled config back. A bundled name with no user file stays
+read-only.
+
+Each one has a product name ("Gemini CLI", "Grok Build", "MiniMax Code"…) in
+the four maps that carry them — `connections.AGENT_NAMES`,
+`red_zone_monitor._CLI_LABELS`, `init_wizard._AGENT_NAMES` and the web UI's
+`lib/agentNames.ts`; `tests/unit/test_agent_product_names.py` fails when a
+bundled provider has none or the maps disagree.
+
 ## Connection: install detection and sign-in
 
 **GitHub Copilot's sign-in** is read from the account `copilot login`
@@ -996,6 +1180,16 @@ built-in uses its vendor's own installer, never `pip` or `sudo npm`:
 | goose | `curl -fsSL …/block/goose/releases/download/stable/download_cli.sh \| CONFIGURE=false bash` |
 | cline | `npm install -g --prefix ~/.local cline` — npm is Cline's only channel; the doctor adds Node.js to the install plan first when npm is missing (`check_node`; a Windows npm under `/mnt/` on WSL doesn't count) |
 | antigravity | none — `agy` ships with the Antigravity app |
+| gemini | `npm install -g --prefix ~/.local @google/gemini-cli` |
+| cursor, grok | `curl -fsSL https://x.ai/cli/unified/install.sh \| bash` (Cursor CLI is now Grok Build; its installer also creates `cursor-agent`) |
+| kiro | `curl -fsSL https://cli.kiro.dev/install \| bash` |
+| devin | `curl -fsSL https://cli.devin.ai/install.sh \| bash` |
+| droid | `curl -fsSL https://app.factory.ai/cli \| bash` (documented with `sh`; bash runs it the same) |
+| qoder | `curl -fsSL https://qoder.com/install \| bash` |
+| codebuddy | `npm install -g --prefix ~/.local @tencent-ai/codebuddy-code` |
+| qwen | `npm install -g --prefix ~/.local @qwen-code/qwen-code` (Node 22+) |
+| kimi | `curl -fsSL https://code.kimi.com/kimi-code/install.sh \| bash` |
+| minimax-code | `curl -fsSL https://filecdn.minimax.chat/public/install.sh \| bash` |
 
 A bash script is piped to `bash`, never `sh`: `/bin/sh` is dash on Debian,
 Ubuntu and WSL, and dies parsing one. `tests/unit/test_install_hints.py` lints

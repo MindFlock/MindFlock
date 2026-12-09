@@ -1514,7 +1514,10 @@ def write_launcher(
     # ``program`` with a user binary-path override (settings/env) swapped in.
     # With neither, this leaves ``program`` untouched, so the generated script is
     # byte-identical to the pre-override behaviour.
-    launch_program = _launch_program(program, spec)
+    # skip_permissions rides along so a CLI whose skip-all-prompts switch is
+    # an env var (LauncherSpec.skip_perms_env) gets it here too; without one
+    # the program is byte-identical.
+    launch_program = _launch_program(program, spec, skip_permissions=skip_permissions)
     all_args = tuple(local_args) + tuple(launch_args or ())
     if all_args:
         import shlex
@@ -1529,7 +1532,9 @@ def write_launcher(
     if seed_by_keys:
         # `seeder & cli` backgrounds the seeder and runs the CLI in the
         # foreground, so `$?` below is still the CLI's exit code.
-        seed_fn = launch_script.seed_by_keys_function(PROMPT_BASENAME)
+        seed_fn = launch_script.seed_by_keys_function(
+            PROMPT_BASENAME, ready_pattern=getattr(spec, "ready_pattern", "")
+        )
         first = f"{_SEED_FN} & {prog}"
     resume = _resume_chain(prog, spec)
     # Exit codes that mean "the human quit on purpose" -> drop to a shell rather

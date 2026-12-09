@@ -20,7 +20,7 @@ from .base import (
     seed_prompt_expr,
 )
 from .config import ProviderConfig
-from .launch_script import program_word, unless_killed
+from .launch_script import env_assignments, program_word, unless_killed
 
 
 class GenericProvider(BaseProvider):
@@ -45,6 +45,13 @@ class GenericProvider(BaseProvider):
         # falling back to ``command``/``name`` — so with no override this is
         # byte-identical to the pre-override behaviour.
         base = program_word(cfg.resolved_binary())
+        # Updater switches first, right after the command — the same spot the
+        # provisioned launcher puts them (launch_script.launch_program).
+        if cfg.no_update_args:
+            base = "%s %s" % (
+                base,
+                " ".join(shlex.quote(a) for a in cfg.no_update_args),
+            )
         launch_args = cfg.launch_args_shell()
         if launch_args:
             base = "%s %s" % (base, launch_args)
@@ -52,6 +59,12 @@ class GenericProvider(BaseProvider):
             base = "%s %s" % (base, " ".join(shlex.quote(a) for a in ctx.launch_args))
         if ctx.skip_permissions and cfg.skip_perms_flag:
             base = "%s %s" % (base, cfg.skip_perms_flag)
+        # Launch env (+ the env form of skip-permissions) as prefix
+        # assignments, so every command of a resume chain carries it. None
+        # declared -> nothing prefixed, the command is unchanged.
+        env_prefix = env_assignments(cfg.env_for(ctx.skip_permissions))
+        if env_prefix:
+            base = "%s %s" % (env_prefix, base)
         # Seed an initial prompt as a launch argument when the provider declares
         # how to pass one (``prompt_arg`` template). ``fresh`` is the base with
         # that seed appended, so a first launch — and a resume that has nothing
@@ -59,10 +72,13 @@ class GenericProvider(BaseProvider):
         # the prompt instead of idle. Without ``prompt_arg`` this is exactly the
         # base command, so providers that can't be seeded are unchanged.
         fresh = base
-        if cfg.prompt_arg:
+        template = cfg.prompt_template(
+            tuple(cfg.launch_args) + tuple(ctx.launch_args or ())
+        )
+        if template:
             expr = seed_prompt_expr(ctx.session_name, ctx.prompt)
             if expr:
-                fresh = "%s %s" % (base, cfg.prompt_arg.format(prompt=expr))
+                fresh = "%s %s" % (base, template.format(prompt=expr))
         if ctx.resume:
             # Resume THIS window's own conversation when one was recorded —
             # the bulk resume flag (`resume --last` / `--continue`) picks the
@@ -110,14 +126,30 @@ class GenericProvider(BaseProvider):
         cfg = self.cfg
         return LauncherSpec(
             skip_perms_flag=cfg.skip_perms_flag,
-            prompt_arg=cfg.prompt_arg,
+            # With prompt_separator, the template already carries its `-- `
+            # (the launcher has no view of the session's own args, so the
+            # "already ended options" check is the plain path's alone).
+            prompt_arg=cfg.prompt_template(tuple(cfg.launch_args)),
             resume_flag=cfg.resume_flag,
             resume_fallback=cfg.resume_fallback,
             natural_codes=tuple(cfg.natural_codes),
             # resolved_binary() already folds in the user's binary-path override,
             # so the launcher must not apply one a second time.
             command=cfg.resolved_binary(),
+            env=cfg.base_env(),
+            skip_perms_env=tuple(cfg.skip_perms_env),
+            fixed_args=tuple(cfg.no_update_args),
+            ready_pattern=cfg.ready_pattern,
         )
+
+    def session_model_args(self, model: str) -> tuple:
+        """``[launch] model_args`` filled with ``model`` (``()`` without)."""
+        return self.cfg.model_launch_args(model)
+
+    def model_launch_args(self, model: str) -> tuple:
+        """A model-downshift launch (:mod:`.model_spent`) uses the same
+        declared flag; a CLI without one keeps the base ``()``."""
+        return self.cfg.model_launch_args(model) or super().model_launch_args(model)
 
     def effort_spec(self) -> EffortSpec:
         """This CLI's reasoning-effort vocabulary, straight from its config —

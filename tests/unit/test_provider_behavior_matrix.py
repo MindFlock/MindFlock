@@ -58,9 +58,12 @@ def _write_provider(tmp_path, name, body):
 _LAUNCH = [
     (
         "codex",
-        "codex",
-        "codex resume --last || if [ $? -eq 137 ]; then (exit 137); else codex; fi",
-        "codex --dangerously-bypass-approvals-and-sandbox",
+        # The updater switch rides every launch (an npm codex's "Update now"
+        # picker takes a typed Enter as "install").
+        "codex -c check_for_update_on_startup=false",
+        "codex -c check_for_update_on_startup=false resume --last || if [ $? -eq 137 ]; then (exit 137); "
+        "else codex -c check_for_update_on_startup=false; fi",
+        "codex -c check_for_update_on_startup=false --dangerously-bypass-approvals-and-sandbox",
     ),
     (
         "agy",
@@ -69,12 +72,20 @@ _LAUNCH = [
         "agy --dangerously-skip-permissions",
     ),
     # aider restores chat history opt-in, with NO fresh fallback.
-    ("aider", "aider", "aider --restore-chat-history", "aider --yes-always"),
+    (
+        "aider",
+        "aider --no-check-update --no-show-release-notes",
+        "aider --no-check-update --no-show-release-notes --restore-chat-history",
+        "aider --no-check-update --no-show-release-notes --yes-always",
+    ),
     (
         "opencode",
-        "opencode",
-        "opencode --continue || if [ $? -eq 137 ]; then (exit 137); else opencode; fi",
-        "opencode --auto",
+        "OPENCODE_DISABLE_AUTOUPDATE=true opencode",
+        # The updater switch rides every launch (an "Update now?" dialog took
+        # the first typed Enter and installed an update).
+        "OPENCODE_DISABLE_AUTOUPDATE=true opencode --continue || if [ $? -eq 137 ]; then (exit 137); "
+        "else OPENCODE_DISABLE_AUTOUPDATE=true opencode; fi",
+        "OPENCODE_DISABLE_AUTOUPDATE=true opencode --auto",
     ),
     # cline resume needs a session id, so it relaunches fresh; no skip flag.
     ("cline", "cline -i", "cline -i", "cline -i"),
@@ -118,7 +129,8 @@ def test_claude_launch_is_distinct_from_generic():
     [
         (
             "codex",
-            "codex resume conv-7 || if [ $? -eq 137 ]; then (exit 137); else codex; fi",
+            "codex -c check_for_update_on_startup=false resume conv-7 || if [ $? -eq 137 ]; then (exit 137); "
+            "else codex -c check_for_update_on_startup=false; fi",
         ),
         (
             "agy",

@@ -227,6 +227,17 @@ _AGENT_NAMES = {
     "cline": "Cline",
     "goose": "Goose",
     "copilot": "GitHub Copilot",
+    "gemini": "Gemini CLI",
+    "cursor": "Cursor CLI",
+    "kiro": "Kiro CLI",
+    "grok": "Grok Build",
+    "devin": "Devin",
+    "droid": "Factory Droid",
+    "qoder": "Qoder",
+    "codebuddy": "CodeBuddy Code",
+    "qwen": "Qwen Code",
+    "kimi": "Kimi Code",
+    "minimax-code": "MiniMax Code",
 }
 
 #: A tool's name on the "Install the tools" row (check id → name).

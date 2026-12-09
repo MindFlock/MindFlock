@@ -16,6 +16,17 @@ export const AGENT_NAMES: Record<string, string> = {
   cline: "Cline",
   goose: "Goose",
   copilot: "GitHub Copilot",
+  gemini: "Gemini CLI",
+  cursor: "Cursor CLI",
+  kiro: "Kiro CLI",
+  grok: "Grok Build",
+  devin: "Devin",
+  droid: "Factory Droid",
+  qoder: "Qoder",
+  codebuddy: "CodeBuddy Code",
+  qwen: "Qwen Code",
+  kimi: "Kimi Code",
+  "minimax-code": "MiniMax Code",
 };
 
 export function agentName(provider: string): string {

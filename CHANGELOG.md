@@ -61,6 +61,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   focused, and a row you just answered keeps its place for 30 s. Alt+N and
   `Ctrl+K N` follow the order on screen. Manual stays the default; panes, the
   grid and the Sky never reorder.
+### Added
+
+- **Eleven more agent CLIs, bundled as data.** Gemini CLI, Cursor CLI
+  (`cursor-agent`), Kiro CLI, Grok Build, Devin CLI, Factory Droid, Qoder,
+  CodeBuddy Code, Qwen Code, Kimi Code and MiniMax Code now ship as provider
+  configs (no Python): install command, sign-in command, skip-permissions
+  flag, start prompt, resume and model flags. Each flag was checked against
+  the CLI's own `--help` (gemini, cursor-agent, kiro-cli) or its vendor's
+  docs; docs/providers.md lists how each one was verified and what is still
+  missing (no captured pane patterns yet, so activity comes from pane
+  movement).
+- **Provider TOML: launch env, model flag, `--` separator, updater
+  switches.** New optional `[launch]` keys: `env` (variables set for every
+  launch), `skip_perms_env` (the env form of the skip-permissions flag),
+  `model_args` (`["--model", "{model}"]`, applied when a session names a
+  model), `prompt_separator` (`--` before the prompt), and `no_update_args` /
+  `no_update_env` (keep a CLI's "Update now?" screen off the first Enter).
+  Absent, every launch command is byte-identical to before. The env form of
+  skip-permissions applies in provisioned workspaces too.
+- **A custom agent named like a bundled one stays yours.** A user TOML that
+  overrides a bundled provider (say a `gemini.toml` written before gemini
+  shipped) is listed as custom in Settings → Custom agents, can be edited,
+  and deleting it brings the bundled config back.
+
+### Fixed
+
+- **A ticket's first prompt reaches aider, opencode and cline whole.**
+  Checked against the real CLIs (aider 0.86.2, opencode 1.17.15, cline
+  3.0.76, a mock model): aider was typed into while still loading and sent
+  each line of the ticket as a separate turn; opencode's "Update now?"
+  dialog took the Enter as yes and the ticket was lost; cline's first-run
+  promo swallowed it. opencode now takes the prompt as `--prompt=` with its
+  updater dialog off (`OPENCODE_DISABLE_AUTOUPDATE=true`), cline as
+  `cline -i -- "…"`, and aider's is typed only once its `>` input line shows
+  — new optional `[launch] ready_pattern` key, a `grep -E` regex any typed-in
+  CLI can declare (a pattern that never shows still types the prompt after
+  15 quiet seconds).
+- **codex and aider start without their update prompts.** An npm-installed
+  codex opened "Update now" preselected, where a typed Enter installs; aider
+  under `--yes-always` opened a browser at its release notes on each new
+  version (and would self-upgrade on "Run pip install?"). They now launch
+  with `-c check_for_update_on_startup=false` and `--no-check-update
+  --no-show-release-notes`. opencode resumes a recorded session by id
+  (`--session <id>`).
+- `spawn_session` with a `model` no longer warns "no known model flag" for
+  an agent whose config declares one (`[launch] model_args`).
+- The new agents read by their product names (Gemini CLI, Grok Build, Kimi
+  Code…) in agent cards, the guard pill, the first-run wizard and the web UI.
 
 ## [0.15.6] - 2026-12-09
 

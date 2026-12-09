@@ -24194,7 +24194,18 @@ var AGENT_NAMES = {
 	opencode: "OpenCode",
 	cline: "Cline",
 	goose: "Goose",
-	copilot: "GitHub Copilot"
+	copilot: "GitHub Copilot",
+	gemini: "Gemini CLI",
+	cursor: "Cursor CLI",
+	kiro: "Kiro CLI",
+	grok: "Grok Build",
+	devin: "Devin",
+	droid: "Factory Droid",
+	qoder: "Qoder",
+	codebuddy: "CodeBuddy Code",
+	qwen: "Qwen Code",
+	kimi: "Kimi Code",
+	"minimax-code": "MiniMax Code"
 };
 function agentName(provider) {
 	return AGENT_NAMES[provider] || (provider ? provider.charAt(0).toUpperCase() + provider.slice(1) : "Agent");
