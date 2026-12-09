@@ -470,7 +470,8 @@ and scope rules are the MCP server's own; see
   (`{error, kind, …}`), exit 2 for bad arguments or an unknown tool, 1 for a
   refusal or tool error, 130 when interrupted.
 - Before the tool name: `--host` / `--port` (default: `$MINDFLOCK_HOST` /
-  `$MINDFLOCK_PORT`; inside a session, the server that runs it; else
+  `$MINDFLOCK_PORT`; inside a session, the server that launched it
+  (`$MINDFLOCK_AGENT_SERVER_PORT`, else the tmux server's environment); else
   `127.0.0.1:8765`) and `--scope readonly|children|all` (default:
   `$MINDFLOCK_MCP_SCOPE`, else the agent MCP scope in Settings, else
   `children`).

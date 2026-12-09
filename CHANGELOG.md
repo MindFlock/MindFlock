@@ -18,7 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server; JSON result on stdout, JSON errors on stderr. `mindflock guide
   worker|orchestrator` prints the playbook. Workers started on such CLIs by
   `spawn_session`, an agent's Intake start or a route's split now get the
-  report-back footer naming `mindflock agent report_result` instead of none.
+  report-back footer naming `mindflock agent report_result` instead of none,
+  and a session started on one from the New Session dialog gets one line in
+  its first prompt pointing at `mindflock guide`. Every session's environment
+  now carries `MINDFLOCK_AGENT_SERVER_PORT` (its MindFlock server's port), so
+  the command reaches the right server from inside a session.
 
 ## [0.15.6] - 2026-12-09
 

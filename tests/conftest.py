@@ -135,6 +135,10 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # default: two tests failed on :9000 and nowhere else. CI has neither set.
     monkeypatch.delenv("UVICORN_PORT", raising=False)
     monkeypatch.delenv("PORT", raising=False)
+    # The same for the server port every session's env carries for
+    # `mindflock agent` (backend.web.core.ports.env_for): a test must never
+    # reach the live server through it.
+    monkeypatch.delenv("MINDFLOCK_AGENT_SERVER_PORT", raising=False)
     monkeypatch.setenv("MINDFLOCK_ASSISTANT_DIR", str(tmp_path / "assistant"))
     # Point Claude pre-trust seeding (providers.claude.pre_trust_workdir, F2)
     # at a per-test file so no test can ever read or write the user's real

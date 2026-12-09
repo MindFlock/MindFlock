@@ -355,6 +355,93 @@ def test_explicit_address_wins_and_outside_a_session_nothing_is_probed():
     assert agent_cli._pick_port(outside, {}, None, None, _no_tmux) is None
 
 
+def _ports_answering(monkeypatch, answering, listing):
+    """Stub discovery: ``answering`` ports answer; ``listing`` ones list this
+    session. Returns the list of ports probed."""
+    from backend import client
+
+    probed = []
+
+    def discover(host, port, env):
+        port = port or client.DEFAULT_PORT
+        probed.append(port)
+        if port not in answering:
+            raise client.ServerNotFound("down")
+        return "http://127.0.0.1:%d" % port
+
+    monkeypatch.setattr(client, "discover", discover)
+    monkeypatch.setattr(
+        agent_cli,
+        "_lists_session",
+        lambda base, name: int(base.rsplit(":", 1)[1]) in listing,
+    )
+    return probed
+
+
+def _in_tmux(name="mindflock_w1", tmux_port=None):
+    from backend.mcp.identity import Identity
+
+    def run(argv, **kw):
+        if argv[1] == "display-message":
+            return subprocess.CompletedProcess(argv, 0, stdout=name + "\n")
+        if tmux_port and argv[-1] == "UVICORN_PORT":
+            return subprocess.CompletedProcess(
+                argv, 0, stdout="UVICORN_PORT=%d\n" % tmux_port
+            )
+        return subprocess.CompletedProcess(argv, 1, stdout="")
+
+    env = {"TMUX": "/tmp/tmux-x/default,1,0", "TMUX_PANE": "%1"}
+    return Identity(env, run=run), run
+
+
+def test_the_exported_server_port_wins_over_the_tmux_lookup(monkeypatch):
+    ident, _run = _in_tmux(tmux_port=9000)
+
+    def no_tmux_env(argv, **kw):
+        assert argv[1] != "show-environment", "the exported port made it moot"
+        return _run(argv, **kw)
+
+    env = {agent_cli.SERVER_PORT_ENV: "9300"}
+    probed = _ports_answering(monkeypatch, {9300, 9000, 8765}, {9300, 9000})
+    assert agent_cli._pick_port(ident, env, None, None, no_tmux_env) == 9300
+    assert probed == [9300]
+
+
+def test_a_stale_exported_port_falls_back_to_tmux_then_default(monkeypatch):
+    env = {agent_cli.SERVER_PORT_ENV: "9300"}
+    ident, run = _in_tmux(tmux_port=9000)
+    probed = _ports_answering(monkeypatch, {9000, 8765}, {9000})
+    assert agent_cli._pick_port(ident, env, None, None, run) == 9000
+    assert probed == [9300, 9000]
+    # Answering but not listing this session: the default that does.
+    ident, run = _in_tmux(tmux_port=9000)
+    probed = _ports_answering(monkeypatch, {9300, 9000, 8765}, {8765})
+    assert agent_cli._pick_port(ident, env, None, None, run) == 8765
+    assert probed == [9300, 9000, 8765]
+
+
+def test_the_exported_port_outside_tmux_is_used_when_it_answers(monkeypatch):
+    from backend.mcp.identity import Identity
+
+    env = {agent_cli.SERVER_PORT_ENV: "9300"}
+    _ports_answering(monkeypatch, {9300}, set())
+    assert (
+        agent_cli._pick_port(Identity(env, run=_no_tmux), env, None, None, _no_tmux)
+        == 9300
+    )
+    # MINDFLOCK_PORT still beats it (every mindflock command's override).
+    env2 = dict(env, MINDFLOCK_PORT="9400")
+    assert agent_cli._pick_port(Identity(env2), env2, None, None, _no_tmux) is None
+
+
+def test_the_exported_port_marks_a_session_caller_fail_closed():
+    """Only a session's processes carry it: one that cannot say which session
+    it is runs readonly, like an attached MCP."""
+    env = {agent_cli.SERVER_PORT_ENV: "9300"}
+    code, out, _ = run(["whoami"], api=FakeFlockApi(_tree()), env=env)
+    assert code == 0 and json.loads(out)["scope"] == "readonly"
+
+
 # --------------------------------------------------------------------------- #
 # mindflock guide
 # --------------------------------------------------------------------------- #

@@ -154,3 +154,50 @@ def test_title_from_place():
         len(session_create.title_from_place("/x/" + "a" * 80))
         == session_create.TITLE_FROM_PROMPT_MAX
     )
+
+
+@pytest.mark.parametrize(
+    "program,caps,noted",
+    [
+        ("aider", {"enabled": True, "providers": ["claude"]}, True),
+        ("claude", {"enabled": True, "providers": ["claude"]}, False),
+        ("aider", {"enabled": False, "providers": []}, False),
+        # Never into a bare shell (bash would run the note's backticks), nor
+        # an unknown program that may not be an agent at all.
+        ("bash", {"enabled": True, "providers": ["claude"]}, False),
+        ("/x/fakeagent.sh", {"enabled": True, "providers": ["claude"]}, False),
+    ],
+)
+def test_a_cli_without_the_mcp_is_pointed_at_mindflock_agent(
+    reg, monkeypatch, program, caps, noted
+):
+    """A session started from the UI on a CLI the MCP is not attached to is
+    told, once, how its agent reaches the MindFlock tools from its shell —
+    only while the agent tools are on."""
+    captured: list = []
+    _stub_create(monkeypatch, captured)
+    monkeypatch.setattr(server._thread, "note_seed", lambda *a, **k: None)
+    monkeypatch.setattr(server._prompt_queue, "enqueue", lambda *a, **k: None)
+    monkeypatch.setattr(server._prompt_queue, "set_flags", lambda *a, **k: None)
+    monkeypatch.setattr(server, "_agent_mcp_caps", lambda: caps)
+    status, _body = asyncio.run(
+        session_create.create_result(
+            {"title": "t", "program": program, "prompt": "Fix it", "repo_path": "/x"}
+        )
+    )
+    assert status == 202
+    prompt = captured[0].prompt
+    assert prompt.startswith("Fix it")
+    assert prompt.endswith(session_create.AGENT_CLI_NOTE) is noted
+    assert "`mindflock guide`" in session_create.AGENT_CLI_NOTE
+
+
+def test_the_pointer_is_never_doubled(monkeypatch):
+    monkeypatch.setattr(
+        server, "_agent_mcp_caps", lambda: {"enabled": True, "providers": []}
+    )
+    footer = "task\n\n---\nYou are MindFlock worker session … `mindflock agent report_result`"
+    assert session_create.agent_cli_note("aider", footer) == ""
+    assert (
+        session_create.agent_cli_note("aider", "task") == session_create.AGENT_CLI_NOTE
+    )

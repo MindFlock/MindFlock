@@ -35,11 +35,13 @@ attached server does; anywhere else it is an external client.
 
 Which server. ``--host``/``--port``, then ``MINDFLOCK_HOST``/``MINDFLOCK_PORT``
 (as every ``mindflock`` command). A session's shell has neither, and its
-``PORT`` is the session's own dev-port block, so inside a MindFlock tmux
-session the port the MindFlock server exported to the tmux server
-(``MINDFLOCK_SERVER_PORT``/``UVICORN_PORT`` in ``tmux show-environment -g``)
-is tried first and kept only if that server lists this session; else the
-default address.
+``PORT`` is the session's own dev-port block. So next comes the port the
+server that launched the session exported into it
+(``MINDFLOCK_AGENT_SERVER_PORT``, :data:`SERVER_PORT_ENV`), then — for a
+session launched before that existed — the port the MindFlock server left in
+the tmux server's environment (``MINDFLOCK_SERVER_PORT``/``UVICORN_PORT`` in
+``tmux show-environment -g``), then the default address; inside a MindFlock
+tmux session a candidate is kept only if that server lists this session.
 
 Scope: ``--scope``, then ``MINDFLOCK_MCP_SCOPE``, then the scope the user set
 for their agents' MCP (``general.agent_mcp_scope``), then ``children``.
@@ -99,6 +101,12 @@ _SESSION_PREFIX = "mindflock_"
 #: What the MindFlock server exports that names its own port (run.py sets
 #: UVICORN_PORT; the server hands MINDFLOCK_SERVER_PORT to its children).
 _SERVER_PORT_VARS = ("MINDFLOCK_SERVER_PORT", "UVICORN_PORT")
+#: The port of the MindFlock server that launched this session, exported into
+#: every session's environment (:func:`backend.web.core.ports.env_for`). Its
+#: own name, never ``MINDFLOCK_PORT``: that one steers every ``mindflock``
+#: command and every test's discovery, so a test run in a session's shell
+#: would find the live server.
+SERVER_PORT_ENV = "MINDFLOCK_AGENT_SERVER_PORT"
 _MEMORY_DIR = "agent_cli"
 _MEMORY_KEEP_S = 2 * 86400.0
 _MEMORY_MAX = 300
@@ -216,9 +224,14 @@ def _settings_scope() -> str:
 
 def _in_session(identity) -> bool:
     """Whether this process runs inside a MindFlock session (or claims one)."""
-    if identity.env_title:
+    if identity.env_title or _valid_port(identity.env.get(SERVER_PORT_ENV)):
         return True
     return identity.tmux_session_name().startswith(_SESSION_PREFIX)
+
+
+def _valid_port(raw: Any) -> Optional[int]:
+    raw = str(raw or "").strip()
+    return int(raw) if raw.isdigit() and 0 < int(raw) < 65536 else None
 
 
 def _tmux_server_port(run: Callable[..., Any]) -> Optional[int]:
@@ -238,9 +251,9 @@ def _tmux_server_port(run: Callable[..., Any]) -> Optional[int]:
             continue
         line = str(cp.stdout or "").strip()
         if line.startswith(var + "="):
-            raw = line.split("=", 1)[1].strip()
-            if raw.isdigit() and 0 < int(raw) < 65536:
-                return int(raw)
+            got = _valid_port(line.split("=", 1)[1])
+            if got is not None:
+                return got
     return None
 
 
@@ -260,29 +273,44 @@ def _lists_session(base: str, tmux_name: str) -> bool:
 def _pick_port(
     identity, env: Mapping[str, str], host: Optional[str], port: Optional[int], run
 ) -> Optional[int]:
-    """The port to use (None = the usual discovery). See the module docstring."""
+    """The port to use (None = the usual discovery). See the module docstring.
+
+    Candidates, first that answers AND lists this session's tmux name wins
+    (outside a MindFlock tmux session: first that answers): the port the
+    server exported into the session (:data:`SERVER_PORT_ENV`), then the one
+    in the tmux server's environment (looked up only if needed), then the
+    default. None of them answering leaves the usual discovery's error."""
     if host or port or env.get("MINDFLOCK_HOST") or env.get("MINDFLOCK_PORT"):
         return port
-    name = identity.tmux_session_name()
-    if not name.startswith(_SESSION_PREFIX):
-        return None
     from backend import client
 
-    candidates: List[Optional[int]] = []
-    tmux_port = _tmux_server_port(run)
-    if tmux_port is not None:
-        candidates.append(tmux_port)
-    if tmux_port != client.DEFAULT_PORT:
-        candidates.append(None)
-    answering: List[Optional[int]] = []
-    for cand in candidates:
+    name = identity.tmux_session_name()
+    in_tmux = name.startswith(_SESSION_PREFIX)
+    exported = _valid_port(env.get(SERVER_PORT_ENV))
+    if exported is None and not in_tmux:
+        return None
+
+    def candidates():
+        seen = set()
+        for get in (
+            lambda: exported,
+            lambda: _tmux_server_port(run) if in_tmux else None,
+            lambda: client.DEFAULT_PORT,
+        ):
+            cand = get()
+            if cand is not None and cand not in seen:
+                seen.add(cand)
+                yield cand
+
+    answering: List[int] = []
+    for cand in candidates():
         try:
             base = client.discover(None, cand, {})
         except client.ClientError:
             continue
-        answering.append(cand)
-        if _lists_session(base, name):
+        if not in_tmux or _lists_session(base, name):
             return cand
+        answering.append(cand)
     return answering[0] if answering else None
 
 

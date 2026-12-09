@@ -132,7 +132,14 @@ environment variable, and the attach is per-launch argv. Register the server wit
 `mcp_args` templates or by overriding `mcp_launch_args(spec)`. `GET /api/config` → `caps.agent_mcp.providers`
 lists the providers that do. An agent on any of them can still use every
 tool from its shell with `mindflock agent <tool>`
-([From a shell](#from-a-shell-mindflock-agent)).
+([From a shell](#from-a-shell-mindflock-agent)). While the agent tools are
+on, a session created through `POST /api/instances` (the New Session dialog,
+`mindflock new`) on such a CLI has one line appended to its first prompt:
+*MindFlock: your CLI has no MindFlock tools built in; run `mindflock guide`
+in your shell to message, spawn or report with `mindflock agent`.*
+(`session_create.agent_cli_note`). Never for a bare shell, an unknown
+program (`generic`), a prompt that already names `mindflock agent` (a
+worker's footer) or a session started without a prompt.
 
 ### What the server process is given
 
@@ -321,11 +328,16 @@ identity rules and scope policy:
   [external client](#external-clients).
 - **Server.** `--host`/`--port` (before the tool name), then
   `MINDFLOCK_HOST`/`MINDFLOCK_PORT`. A session's shell has neither, and its
-  `PORT` is the session's own dev-port block, so inside a MindFlock tmux
-  session the port the server exported to the tmux server
+  `PORT` is the session's own dev-port block. So next comes
+  `MINDFLOCK_AGENT_SERVER_PORT`, which every session's environment carries
+  (the port of the server that launched it, `ports.env_for`; its own name so
+  a test run in a session's shell never finds the live server through
+  `MINDFLOCK_PORT`). A session launched before that existed falls back to the
+  port the server left in the tmux server's environment
   (`MINDFLOCK_SERVER_PORT`, then `UVICORN_PORT`, from `tmux
-  show-environment -g`) is tried first and kept when that server lists this
-  session; otherwise the default `127.0.0.1:8765`.
+  show-environment -g`), then the default `127.0.0.1:8765`. Inside a
+  MindFlock tmux session a candidate is kept only when that server lists this
+  session.
 - **Scope.** `--scope`, then `MINDFLOCK_MCP_SCOPE`, then the scope set for
   agents in Settings (`general.agent_mcp_scope`), then `children`.
 - **Memory between calls.** An MCP server process remembers when it last
@@ -3296,10 +3308,12 @@ launches, and a stub Anthropic API that records the tool list of each request
   messages are typed in when the agent is idle.
 - **Waits are capped at 1500 s,** under Claude Code's 30-minute stdio idle
   abort. On timeout, call the tool again. `mindflock agent` keeps the cap.
-- **Non-MCP CLIs are not yet told about `mindflock agent` at launch.**
-  A spawned worker's footer (spawn_session, Intake starts, route fan-outs)
-  names it, but a session started from the UI on aider, opencode, cline, …
-  gets no pointer to `mindflock guide worker` yet.
+- **Not every start of a non-MCP CLI mentions `mindflock agent`.** Spawned
+  workers (their footer) and `POST /api/instances` sessions with a prompt
+  (one appended line) are told; a session the person starts from the Intake
+  panels (ticket, issue, epic, PR review), or with no prompt at all, is not.
+  The launch prompt of the provider itself (`backend/providers/`) is the
+  place that would cover them all.
 - **Long-poll tracking is per server process.** If several MindFlock servers
   share one `mailbox.json`, a long-poll on one doesn't hold another's lane.
   Exactly-once still holds; only the preference for the poll is lost.
