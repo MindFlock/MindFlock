@@ -48598,6 +48598,16 @@ function followOldServerRun() {
 //#region src/whatsNew/releases.ts
 var RELEASES = [
 	{
+		version: "0.15.5",
+		date: "2026-12-09",
+		big: false,
+		headline: "A to-do opens on the right.",
+		features: [{
+			title: "To-do detail pane",
+			body: "In the To-do dialog, click one of your to-dos and it opens in the right-hand pane: details, Have an agent check, the chat, priority, due date and link. With nothing blocked and nothing to check, your first to-do opens there."
+		}]
+	},
+	{
 		version: "0.15.4",
 		date: "2026-12-08",
 		big: true,
