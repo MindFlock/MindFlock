@@ -4530,7 +4530,12 @@ Schedule.
   is marked, it never opens in place — and its card fills the pane: the done
   box, its text and chips, details, **Have an agent check**, the chat with the
   session that added it, priority, due, link and Delete. Picking a Blocking
-  row or a card un-picks it.
+  row or a card un-picks it. Details (and the agent's answers in the chat)
+  read as a small markdown page — headings, numbered and bulleted lists,
+  `- [ ]` / `- [x]` task boxes, quotes, rules, **bold**, *italic*, `inline
+  code`, `[text](url)` and bare URLs as links (http, https and mailto only;
+  they open in a new window), fenced code with Copy; the to-do's own text
+  shows its inline code and links in the row and the pane title.
   The first Blocking row is selected on open (else the first card, else your
   first to-do — the pane is never left empty while there is something); a dialog
   target (a row key or session title — the bell's line, `mf-open-bell`)

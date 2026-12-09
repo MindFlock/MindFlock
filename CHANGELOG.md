@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **To-do: details read like a markdown page.** A to-do's details, and the
+  agent's answers in its chat, now render headings, numbered and bulleted
+  lists, task boxes, quotes, bold, italic, inline code and `[text](url)`
+  links (bare URLs link too) — clickable, opening in a new window. In the
+  To-do dialog's right pane they sit in a framed reading area at a larger
+  size with no inner scroll box. The to-do's own text shows its inline code
+  and links in the list and the pane title. snake_case names and `2*3*4`
+  stay as typed.
+
 ## [0.15.5] - 2026-12-09
 
 ## [0.15.5] - 2026-12-09

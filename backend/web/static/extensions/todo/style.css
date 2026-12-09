@@ -917,10 +917,113 @@
   user-select: text;
 }
 
-.mfx-todo .mfx-todo-prose a {
+.mfx-todo .mfx-todo-prose a,
+.mfx-todo .mfx-todo-md-link {
   color: var(--accent);
   text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
   text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.mfx-todo .mfx-todo-md-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* --- markdown in details and answers (ui.renderDetails) ------------------- */
+.mfx-todo .mfx-todo-md-code {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.88em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mfx-todo .mfx-todo-md-h {
+  margin: 4px 0 0;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.mfx-todo .mfx-todo-md-h.is-h1 {
+  font-size: 1.2em;
+}
+
+.mfx-todo .mfx-todo-md-h.is-h2 {
+  font-size: 1.08em;
+}
+
+.mfx-todo .mfx-todo-md-h.is-h3 {
+  font-size: 0.82em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-md-list {
+  margin: 0;
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  user-select: text;
+}
+
+.mfx-todo .mfx-todo-md-list.has-tasks {
+  list-style: none;
+  padding-left: 0.2em;
+}
+
+.mfx-todo .mfx-todo-md-item {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mfx-todo .mfx-todo-md-item::marker {
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-md-item.is-indent-1 {
+  margin-left: 1.2em;
+}
+
+.mfx-todo .mfx-todo-md-item.is-indent-2 {
+  margin-left: 2.4em;
+}
+
+.mfx-todo .mfx-todo-md-item.is-task {
+  display: flex;
+  gap: 6px;
+}
+
+.mfx-todo .mfx-todo-md-box {
+  flex: none;
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-md-item.is-done .mfx-todo-md-item-text {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.mfx-todo .mfx-todo-md-quote {
+  margin: 0;
+  padding: 4px 10px;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mfx-todo .mfx-todo-md-rule {
+  width: 100%;
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
 }
 
 .mfx-todo .mfx-todo-code {
@@ -1781,6 +1884,27 @@
 
 .mfx-todo.mfx-todo-pane-detail .mfx-todo-more {
   padding: 0;
+}
+
+/* The pane reads like a page: no inner scroll box (the pane scrolls), a
+   reading size and line height, room between blocks. */
+.mfx-todo.mfx-todo-pane-detail .mfx-todo-details {
+  max-height: none;
+  overflow: visible;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.mfx-todo.mfx-todo-pane-detail .mfx-todo-details-wrap.has-details {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg) 55%, var(--panel));
+}
+
+.mfx-todo.mfx-todo-pane-detail .mfx-todo-pane-title .mfx-todo-md-code {
+  font-size: 0.8em;
 }
 
 .mfx-todo .mfx-todo-pane-card {

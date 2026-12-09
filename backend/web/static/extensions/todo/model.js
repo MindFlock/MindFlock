@@ -245,6 +245,11 @@ export function linkify(text) {
  * marked `open: true` — still shown as code, so a half-pasted command stays
  * copyable. Blank-only prose between blocks is dropped. */
 export function parseDetails(details) {
+  return splitFences(details).map((b) => (b.type === "code" ? b : { type: "text", parts: linkify(b.text) }));
+}
+
+/** parseDetails' split: {type:"prose", text} between fences, code blocks. */
+function splitFences(details) {
   const lines = String(details || "")
     .replace(/\r\n?/g, "\n")
     .split("\n");
@@ -253,7 +258,7 @@ export function parseDetails(details) {
   let code = null;
   const flushProse = () => {
     const text = prose.join("\n").replace(/^\n+|\n+$/g, "");
-    if (text.trim()) blocks.push({ type: "text", parts: linkify(text) });
+    if (text.trim()) blocks.push({ type: "prose", text });
     prose = [];
   };
   for (const line of lines) {
@@ -271,6 +276,132 @@ export function parseDetails(details) {
   if (code) blocks.push({ type: "code", lang: code.lang, code: code.lines.join("\n"), open: true });
   else flushProse();
   return blocks;
+}
+
+// --- markdown (details, the agent's answers) ---------------------------------
+
+// `code` · [text](url) · **bold** / __bold__ · *em* / _em_. Underscores
+// count only at word edges, so snake_case_names stay as they are.
+const INLINE_RE =
+  /`([^`\n]+)`|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)|\*\*(?=\S)([^*\n]+?)\*\*|(?<![\w_])__(?=\S)([^_\n]+?)__(?![\w_])|(?<![\w*])\*([^\s*](?:[^*\n]*?[^\s*])?)\*(?![\w*])|(?<![\w_])_([^\s_](?:[^_\n]*?[^\s_])?)_(?![\w_])/g;
+
+/** One run of text → inline parts: {type:"text", text} · {type:"link",
+ * href, text} · {type:"code", text} · {type:"strong"|"em", parts}. Bare
+ * URLs link too (linkify); a link only ever points at http(s) or mailto. */
+export function parseInline(text, depth) {
+  const s = String(text || "");
+  const d = depth || 0;
+  const out = [];
+  const plain = (t) => {
+    for (const p of linkify(t)) {
+      const prev = out[out.length - 1];
+      if (p.type === "text" && prev && prev.type === "text") prev.text += p.text;
+      else out.push(p);
+    }
+  };
+  const re = new RegExp(INLINE_RE.source, "g");
+  let last = 0;
+  let m;
+  while ((m = re.exec(s))) {
+    const em = m[6] !== undefined ? m[6] : m[7];
+    if (m.index > last) plain(s.slice(last, m.index));
+    if (m[1] !== undefined) out.push({ type: "code", text: m[1] });
+    else if (m[2] !== undefined) out.push({ type: "link", href: m[3], text: m[2] });
+    else if (m[4] !== undefined || m[5] !== undefined) {
+      const inner = m[4] !== undefined ? m[4] : m[5];
+      out.push({ type: "strong", parts: d < 3 ? parseInline(inner, d + 1) : [{ type: "text", text: inner }] });
+    } else {
+      const inner = em;
+      out.push({ type: "em", parts: d < 3 ? parseInline(inner, d + 1) : [{ type: "text", text: inner }] });
+    }
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) plain(s.slice(last));
+  return out;
+}
+
+const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+const ITEM_RE = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/;
+const TASK_RE = /^\[([ xX])\]\s+(.*)$/;
+const QUOTE_RE = /^\s{0,3}>\s?(.*)$/;
+const RULE_RE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
+
+/** Prose (no fences) → markdown blocks: {type:"heading", level, parts} ·
+ * {type:"list", ordered, items:[{parts, task?: "open"|"done", indent}]} ·
+ * {type:"quote", parts} · {type:"rule"} · {type:"text", parts} (a
+ * paragraph; its single line breaks are kept). */
+function markdownBlocks(text) {
+  const blocks = [];
+  let para = [];
+  let list = null;
+  let quote = null;
+  const flushPara = () => {
+    const t = para.join("\n").replace(/^\n+|\n+$/g, "");
+    if (t.trim()) blocks.push({ type: "text", parts: parseInline(t) });
+    para = [];
+  };
+  const flushList = () => {
+    if (list) blocks.push(list);
+    list = null;
+  };
+  const flushQuote = () => {
+    if (quote) blocks.push({ type: "quote", parts: parseInline(quote.join("\n")) });
+    quote = null;
+  };
+  const flush = () => {
+    flushPara();
+    flushList();
+    flushQuote();
+  };
+  for (const line of String(text || "").split("\n")) {
+    if (!line.trim()) {
+      flush();
+      continue;
+    }
+    let m;
+    if (RULE_RE.test(line)) {
+      flush();
+      blocks.push({ type: "rule" });
+    } else if ((m = HEADING_RE.exec(line))) {
+      flush();
+      blocks.push({ type: "heading", level: m[1].length, parts: parseInline(m[2]) });
+    } else if ((m = ITEM_RE.exec(line))) {
+      flushPara();
+      flushQuote();
+      const ordered = /\d/.test(m[2]);
+      if (list && list.ordered !== ordered && m[1].length < 2) flushList();
+      if (!list) list = { type: "list", ordered, start: ordered ? parseInt(m[2], 10) || 1 : 1, items: [] };
+      const task = TASK_RE.exec(m[3]);
+      const item = { parts: parseInline(task ? task[2] : m[3]), indent: Math.min(2, Math.floor(m[1].replace(/\t/g, "  ").length / 2)) };
+      if (task) item.task = task[1] === " " ? "open" : "done";
+      list.items.push(item);
+    } else if ((m = QUOTE_RE.exec(line))) {
+      flushPara();
+      flushList();
+      (quote = quote || []).push(m[1]);
+    } else if (list && /^\s+\S/.test(line)) {
+      // An indented line under an item continues it.
+      const it = list.items[list.items.length - 1];
+      it.parts = it.parts.concat([{ type: "text", text: "\n" }], parseInline(line.trim()));
+    } else {
+      flushList();
+      flushQuote();
+      para.push(line);
+    }
+  }
+  flush();
+  return blocks;
+}
+
+/** Details (or an agent's answer) → blocks to draw as a small markdown page:
+ * parseDetails' fenced code blocks, and between them markdownBlocks. */
+export function parseMarkdown(details) {
+  const out = [];
+  for (const b of splitFences(details)) {
+    if (b.type === "code") out.push(b);
+    else out.push(...markdownBlocks(b.text));
+  }
+  return out;
 }
 
 // --- time -------------------------------------------------------------------
