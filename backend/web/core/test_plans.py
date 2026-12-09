@@ -6220,6 +6220,25 @@ _CUT = "\n… (description truncated)"
 _HEADING_RE = re.compile(r"(?m)^(#{1,3} .*)$")
 
 
+def _split_headings(text: str) -> List[str]:
+    """``_HEADING_RE.split(text)`` — ``[preamble, heading, body, …]`` — except
+    that a heading line inside a quoted block (``untrusted_text.fence``) is
+    the quoted text's, not the prompt's: a ticket whose description says
+    ``## Acceptance Criteria`` must not become the checklist's criteria."""
+    from backend import untrusted_text
+
+    spans = untrusted_text.fenced_spans(text)
+    parts: List[str] = []
+    last = 0
+    for m in _HEADING_RE.finditer(text):
+        if any(a <= m.start() < b for a, b in spans):
+            continue
+        parts += [text[last : m.start()], m.group(1)]
+        last = m.end()
+    parts.append(text[last:])
+    return parts
+
+
 def intent_from_prompt(seed: str) -> str:
     """The statement of intent inside a session's seed prompt.
 
@@ -6264,7 +6283,7 @@ def intent_from_prompt(seed: str) -> str:
     ]
     text = "\n".join(keep_lines)
 
-    parts = _HEADING_RE.split(text)
+    parts = _split_headings(text)
     if len(parts) < 3:  # no headings — a hand-written prompt
         return text.strip()[:TICKET_CTX_BUDGET]
 

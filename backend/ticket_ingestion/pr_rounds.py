@@ -24,6 +24,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import List, Optional, Tuple
 
+from backend import untrusted_text
 from backend.ticket_ingestion import pr_replies
 from backend.ticket_ingestion.models import PRComment, PullRequest
 
@@ -90,9 +91,10 @@ def pending_round(
 
 def build_round_prompt(pr: PullRequest, items: List[PRComment], policy: str) -> str:
     """The triage prompt for one round (see the module docstring)."""
-    authors = sorted({c.author for c in items if c.author})
+    authors = sorted({untrusted_text.inline(c.author) for c in items if c.author})
     lines = [
-        "# New review round on PR #%s: %s" % (pr.number, pr.title or ""),
+        "# New review round on PR #%s: %s"
+        % (pr.number, untrusted_text.inline(pr.title, 500)),
         str(getattr(pr, "url", "") or ""),
         "",
         "%d new request%s since your last pass, from %s."
@@ -113,10 +115,17 @@ def build_round_prompt(pr: PullRequest, items: List[PRComment], policy: str) -> 
             )
         )
         lines.append(
-            "%d. **%s** on %s — %s" % (i, c.author or "reviewer", where, c.url or "")
+            "%d. **%s** on %s — %s"
+            % (i, untrusted_text.inline(c.author) or "reviewer", where, c.url or "")
         )
-        body = (c.body or "").strip()
-        lines.append("   > " + body.replace("\n", "\n   > ")[:2000])
+        # Quoted as data, indented under its list item (untrusted_text).
+        quoted = untrusted_text.fence(
+            c.body,
+            "%s's review comment" % (untrusted_text.inline(c.author) or "a reviewer"),
+            max_chars=2000,
+        )
+        if quoted:
+            lines.append("   " + quoted.replace("\n", "\n   "))
         lines.append("   Reply: " + pr_replies.where_to_reply(c))
     if len(items) > MAX_ITEMS:
         lines.append("… and %d more on the PR." % (len(items) - MAX_ITEMS))

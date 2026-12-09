@@ -46,6 +46,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
+from backend import untrusted_text
 from backend.ticket_ingestion.config import RepoTarget
 
 _logger = logging.getLogger(__name__)
@@ -317,15 +318,17 @@ def build_llm_prompt(
     labels = [
         str(lb) for lb in (getattr(story, "labels", None) or []) if str(lb).strip()
     ]
-    desc = str(getattr(story, "description", "") or "").strip()
-    if len(desc) > DESCRIPTION_BUDGET:
-        desc = desc[:DESCRIPTION_BUDGET] + "…"
+    desc = untrusted_text.fence(
+        getattr(story, "description", ""),
+        "the ticket (description)",
+        max_chars=DESCRIPTION_BUDGET,
+    )
     lines += [
         "",
-        f"Ticket title: {getattr(story, 'name', '')}",
+        f"Ticket title: {untrusted_text.inline(getattr(story, 'name', ''), 500)}",
     ]
     if labels:
-        lines.append("Labels: " + ", ".join(labels))
+        lines.append("Labels: " + ", ".join(untrusted_text.inline(lb) for lb in labels))
     lines += [
         "Description:",
         desc or "(none)",

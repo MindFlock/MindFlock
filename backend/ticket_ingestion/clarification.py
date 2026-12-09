@@ -4,6 +4,8 @@ import logging
 import tempfile
 from pathlib import Path
 
+from backend import untrusted_text
+
 from backend.ticket_ingestion.claude_runner import ClaudeCodeRunner
 from backend.ticket_ingestion.config import PipelineConfig
 from backend.ticket_ingestion.models import (
@@ -53,11 +55,17 @@ class InteractiveClarificationHandler:
         story: Ticket,
         validation_result: ValidationResult,
     ) -> str:
-        description = story.description.strip() or "(No description provided)"
+        description = (
+            untrusted_text.fence(
+                story.description,
+                f"the {untrusted_text.inline(story.source_label)} ticket (description)",
+            )
+            or "(No description provided)"
+        )
         lines: list[str] = []
         lines.append(f"# Clarification Needed: SC-{story.id}")
         lines.append("")
-        lines.append(f"## Story: {story.name}")
+        lines.append(f"## Story: {untrusted_text.inline(story.name, 500)}")
         lines.append("")
         lines.append("### Description")
         lines.append("")

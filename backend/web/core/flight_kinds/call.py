@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 from typing import Dict, List, Optional, Tuple
 
+from backend import untrusted_text
 from backend.web.core import flights as _flights
 from backend.web.core.flight_kinds import Kind, StepFailed, register
 
@@ -247,7 +248,9 @@ def _judge(flight, step, ss, obs, now) -> dict:
         }
     return {
         "action": "fail",
-        "reason": "HTTP %d: %s" % (status, tail.strip()[-300:] or "no body"),
+        # The response body is the far server's: one clean line, no escapes.
+        "reason": "HTTP %d: %s"
+        % (status, untrusted_text.inline(tail.strip()[-300:]) or "no body"),
         "detail": detail,
     }
 
