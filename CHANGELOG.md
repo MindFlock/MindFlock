@@ -37,12 +37,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `~/.mindflock/scrollback/` when it changed (an idle pane costs nothing), and
   shown dimmed under a dated divider above the agent's new screen when the
   session comes back in a new pane. Deleted with the session.
-  `general.save_scrollback` (default on) / `MINDFLOCK_SCROLLBACK=0`.
+  Settings → General → "Keep each agent's earlier output after a restart"
+  (`general.save_scrollback`, default on, per device) / `MINDFLOCK_SCROLLBACK=0`.
 - **Keep the machine awake while agents work** (`general.keep_awake`: off |
   auto | on, default off). A sleep lock (systemd-inhibit on Linux, caffeinate
   on macOS) that is released when the server dies, even killed. WSL: the
   Windows host decides sleep, so it does nothing there — use the desktop app's
-  keep-awake. `GET /api/server/keep-awake` shows its state.
+  keep-awake. Settings → General → "Keep this computer awake while agents
+  work" shows whether the lock is held, or why it can't be here
+  (`GET /api/server/keep-awake`).
 - **Rolling backups of `state.json`.** Hourly copies, five kept, in
   `~/.mindflock/backups/`; a `state.json` that doesn't parse at boot is
   quarantined and the newest good backup restored, with a needs-you to-do.

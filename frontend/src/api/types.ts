@@ -2728,3 +2728,16 @@ export interface VoiceHelp {
   source: { doc: string; heading: string } | null;
   model: boolean;
 }
+
+/** GET /api/server/keep-awake (backend core/keep_awake.py). */
+export interface KeepAwakeStatus {
+  mode: "off" | "auto" | "on";
+  platform: "linux" | "macos" | "wsl" | "windows";
+  holding: boolean;
+  since: number | null;
+  last_working: number | null;
+  settle_s: number;
+  supported: boolean;
+  /** Why the server can't hold a lock here (WSL, Windows, refused), else "". */
+  note: string;
+}

@@ -1325,6 +1325,20 @@ class GeneralSettings:
     (never set) reads as ON — the whole point of the limit gate is that running
     out is temporary. ``False`` turns it off.
 
+    ``save_scrollback`` ("Keep each agent's earlier output after a restart"):
+    whether the server saves each agent pane's text to
+    ``~/.mindflock/scrollback/`` when it changed and prints it, dimmed under a
+    dated divider, into the pane the session next starts in
+    (:mod:`backend.web.core.scrollback_store`). ``None`` (never set) reads as
+    ON; ``False`` stops saving and replaying. ``MINDFLOCK_SCROLLBACK`` wins.
+    Per device.
+
+    ``keep_awake`` ("Keep this computer awake while agents work"): ``""`` /
+    ``"off"`` (never), ``"auto"`` (a sleep lock while any local session is
+    working, let go 90 s after the last) or ``"on"`` (while the server runs)
+    — :mod:`backend.web.core.keep_awake`. Linux and macOS only; inside WSL the
+    Windows host decides sleep. ``MINDFLOCK_KEEP_AWAKE`` wins. Per device.
+
     ``revive_on_start`` ("Bring agents back by themselves after a shutdown or
     crash"): whether the server relaunches, in the background after it boots,
     every session whose agent was running when it stopped
@@ -1471,6 +1485,8 @@ class GeneralSettings:
     setup_devices: str = ""  # "" (not asked) | "first" | "join"
     resume_on_usage_reset: Optional[bool] = None  # None = on (see docstring)
     revive_on_start: Optional[bool] = None  # None = OFF (see docstring)
+    save_scrollback: Optional[bool] = None  # None = on (see docstring)
+    keep_awake: str = ""  # "" / "off" | "auto" | "on" (see docstring)
     sleep_idle_minutes: Optional[int] = None  # None = 45; 0 = off (see docstring)
     memory_sleep_minutes: Optional[int] = None  # None = 5; 0 = off (see docstring)
     auto_close_children: Optional[bool] = None  # None = on (see docstring)
@@ -1532,6 +1548,10 @@ class GeneralSettings:
             d["resume_on_usage_reset"] = self.resume_on_usage_reset
         if self.revive_on_start is not None:
             d["revive_on_start"] = self.revive_on_start
+        if self.save_scrollback is not None:
+            d["save_scrollback"] = self.save_scrollback
+        if self.keep_awake:
+            d["keep_awake"] = self.keep_awake
         if self.sleep_idle_minutes is not None:
             d["sleep_idle_minutes"] = self.sleep_idle_minutes
         if self.auto_close_children is not None:
@@ -1599,6 +1619,8 @@ class GeneralSettings:
             setup_devices=_setup_devices(d.get("setup_devices")),
             resume_on_usage_reset=_opt_bool(d.get("resume_on_usage_reset")),
             revive_on_start=_opt_bool(d.get("revive_on_start")),
+            save_scrollback=_opt_bool(d.get("save_scrollback")),
+            keep_awake=_keep_awake_mode(d.get("keep_awake")),
             sleep_idle_minutes=_opt_nonneg_int(d.get("sleep_idle_minutes")),
             memory_sleep_minutes=_opt_nonneg_int(d.get("memory_sleep_minutes")),
             auto_close_children=_opt_bool(d.get("auto_close_children")),
@@ -2755,6 +2777,17 @@ def _intake_kinds(v: Any) -> Optional[List[str]]:
         return None
     wanted = {str(x).strip().lower() for x in v}
     return [k for k in INTAKE_KINDS if k in wanted]
+
+
+#: ``general.keep_awake``'s words (backend.web.core.keep_awake.MODES).
+KEEP_AWAKE_MODES = ("off", "auto", "on")
+
+
+def _keep_awake_mode(v: Any) -> str:
+    """``general.keep_awake`` → ``"off"`` | ``"auto"`` | ``"on"``, or ``""``
+    (never set = off) for anything else."""
+    s = str(v or "").strip().lower()
+    return s if s in KEEP_AWAKE_MODES else ""
 
 
 def _opt_bool(v: Any) -> Optional[bool]:
