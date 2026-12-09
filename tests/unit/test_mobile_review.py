@@ -65,8 +65,10 @@ def test_refreshes_with_home_and_on_the_event():
     # A note being typed holds Home's redraw.
     assert "window.MindFlockHomeReview.holding()" in home
     on_event = js[js.index("  voice.onEvent = function (f) {") :][:600]
-    assert 'f.event === "todo.review"' in on_event
-    assert "window.MindFlockHomeReview.refresh(true)" in on_event
+    assert "reviewOnEvent(f);" in on_event
+    handler = js[js.index("  function reviewOnEvent(f) {") :][:300]
+    assert 'f.event === "todo.review"' in handler
+    assert "window.MindFlockHomeReview.refresh(true)" in handler
 
 
 def test_no_blocking_dialogs_and_the_contract_routes():

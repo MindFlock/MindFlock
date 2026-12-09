@@ -11027,12 +11027,15 @@
     voice.eventsState = "off";
     if (s) { try { s.onclose = null; s.close(); } catch (e) {} }
   }
-  voice.onEvent = function (f) {
-    // A check card added or changed: Ready to check refetches now (the
-    // socket is open only with voice; otherwise Home's poll catches it).
+  // A check card added or changed: Ready to check refetches now (the socket
+  // is open only with voice; otherwise Home's poll catches it).
+  function reviewOnEvent(f) {
     if (f && f.event === "todo.review" && window.MindFlockHomeReview) window.MindFlockHomeReview.refresh(true);
+  }
+  voice.onEvent = function (f) {
     askOnEvent(f);   // every session's asks, whichever one voice is on
     voiceOnTurn(f);  // Everything: every session's finished turn
+    reviewOnEvent(f);
     if (voice.state === "off" || !f || f.session !== voice.session) return;
     var data = f.data || {};
     if (f.event === "session.activity_changed") {
