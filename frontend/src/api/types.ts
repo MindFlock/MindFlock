@@ -249,6 +249,14 @@ export interface OriginInfo {
   label: string;
 }
 
+/** One detected listening port of a session (Instance.listening). */
+export interface ListeningPort {
+  port: number;
+  loopback: boolean;
+  /** The listening process's name (its /proc comm, e.g. "node"). */
+  proc: string;
+}
+
 export interface Instance {
   title: string;
   branch: string;
@@ -428,6 +436,11 @@ export interface Instance {
   setup: SetupSummary | null;
   check: SetupSummary | null;
   ports: { base: number; count: number } | null;
+  /** TCP ports processes in this session's panes are listening on (backend
+   * core.session_ports): read only while a client shows the row (lib/
+   * sessionPorts), Linux only. Null/absent: none, not read, or unsupported.
+   * `loopback`: bound to 127.0.0.1/::1 only (reachable from this machine). */
+  listening?: ListeningPort[] | null;
   /** Present on rows proxied from another tailnet device (title is
    * "<device>::<title>"). */
   device?: string;

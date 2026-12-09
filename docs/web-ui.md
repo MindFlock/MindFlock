@@ -1294,6 +1294,21 @@ Without a GitHub token the line says so (*Checks: no GitHub token is set
 up*). This is not a PR page: no diff, no review composer — ↗ goes to GitHub
 for those.
 
+### Detected ports on the row
+
+A session whose processes listen on a TCP port (a dev server the agent
+started) shows it on its rail row as a small green chip, `:5173`, up to two,
+then `+N` (hover lists the rest). Click opens it in a new tab
+(`lib/sessionPorts.ts`, `sidebar/PortChips.tsx`): on the host name the page
+was loaded from, so a server listening on every interface opens from the
+phone too, except a port bound to 127.0.0.1 only, which opens on
+`localhost` and its hover says it answers only on the computer running
+MindFlock. Only the rows on screen are scanned (the UI names them to `POST
+/api/session-ports/visible`); another device's rows, MindFlock's own port
+and a socket two sessions share never show one. Linux only: on macOS and
+Windows there are no port chips. This is separate from the session's
+assigned port block (`PORT`, the row menu's **Open preview**).
+
 ### One session state
 
 Every surface that says how a session is doing reads **one** derived state

@@ -1051,6 +1051,7 @@ Override the directory with `MINDFLOCK_ASSISTANT_DIR`.
 | `MINDFLOCK_FOLLOWUPS_FILE` | `~/.mindflock/followups.json` | Path of the follow-ups store ([followups.md](followups.md)) |
 | `MINDFLOCK_PROMPT_QUEUE_FILE` | `~/.mindflock/prompt_queues.json` | Path of the per-session prompt-queue store (queued prompts, loop/enabled flags) |
 | `MINDFLOCK_PORTS_FILE` | `~/.mindflock/ports.json` | Path of the session port-block allocation store (the O4 `PORT`/`MINDFLOCK_PORT_BASE` blocks) |
+| `MINDFLOCK_DETECT_PORTS` | `1` | `0` turns off detected listening ports per session (the `:5173` chips; `core.session_ports`). Linux only either way: on macOS and Windows nothing is detected or shown |
 | `MINDFLOCK_USER_GUARDS_FILE` | `~/.mindflock/user_guards.json` | Path of the guard-hooks store (tests point it at a tmp file) |
 | `MINDFLOCK_WINDOW_REFRESH_FILE` | `~/.mindflock/window_refresh.json` | Path of the scheduled window-refresh keepalive's config + per-provider `last_fired` state |
 | `MINDFLOCK_RED_ZONES_FILE` | `~/.mindflock/red_zones.json` | Path of the zone store (per-repo and per-worktree red zones, per-worktree green zones + exemptions, waivers, the per-repo Plan-first flag and companion patterns) — see [web-api.md](web-api.md#code-map--red-zones) |

@@ -40,6 +40,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   delivered by the queue drain, revived agents and sessions the ticket
   pipeline starts itself (each needs one call added; see
   [extensions.md](docs/extensions.md#1b-guard-hooks-can-refuse-or-rewrite-a-prompt)).
+- **Detected ports on the session row.** A session whose processes listen on a
+  TCP port (a dev server the agent started) shows `:5173` on its rail row;
+  click opens it, on the host name you loaded MindFlock from (or `localhost`
+  for a server bound to 127.0.0.1 only). Only sessions on screen are scanned,
+  in the background, every few seconds; MindFlock's own port and ports of
+  other sessions are never listed. Linux only: macOS and Windows show nothing.
+  `MINDFLOCK_DETECT_PORTS=0` turns it off.
 - **A second account feels like the first.** A CLI account's config dir no
   longer starts empty. Each time a session starts on it, and before its
   sign-in, it is set up as a view of your own CLI home. Claude accounts link
