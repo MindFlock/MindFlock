@@ -2214,6 +2214,22 @@ default, and each row says what applies now, including when a
 `MINDFLOCK_MAX_*` env var on the server overrides it. An agent that hits a
 limit is told which one and where to raise it.
 
+**Guard hooks** (the same screen, last section) are your own scripts that
+run before a session is created, an agent is launched or a prompt is sent,
+and can refuse it or send the prompt rewritten
+([extensions.md](extensions.md#1b-guard-hooks-can-refuse-or-rewrite-a-prompt)).
+Each row: when it runs, a name, the command, its timeout, what happens if
+the script fails (*let through*, the default, or *refuse*), on/off, its last
+run (result, reason, duration, when), **Test** (runs it once on a sample
+event and shows what it answered: exit code, the rewritten prompt, stderr;
+nothing is created, launched or sent) and **Remove**. **Add a hook**, then
+**Save**; **Undo changes** drops unsaved edits. Under the list: the recent
+denials and failures. Only the owner sees the list; anyone else gets the
+server's refusal in its place. A denial reaches whoever asked: the New
+dialog or the send box shows "… refused by your guard hook “name”: reason".
+A prompt sent rewritten, or a hook that failed and let the action through,
+raises a toast with both texts or the warning.
+
 ### Fast-track (⏩)
 
 **Fast-track** is the one name for "how far MindFlock carries this session

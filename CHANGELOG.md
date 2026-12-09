@@ -23,6 +23,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
 ### Added
 
+- **Guard hooks: your own scripts can refuse a create, a launch or a prompt,
+  or rewrite the prompt.** Settings → Agent orchestration → Guard hooks lists
+  scripts that run before a session is created, before an agent is launched
+  and before a prompt is sent. A script reads one JSON document on stdin and
+  answers with its exit code (0 allow, 2 deny) or JSON (`{"decision":
+  "deny", "reason"}`, or `{"prompt": "…"}` to send a prompt rewritten). A
+  denial reaches whoever asked (the New dialog, the send box, the CLI, an MCP
+  `spawn_session`) with the hook's reason, and nothing is made or typed; a
+  rewrite is sent and shown beside the original. A script that crashes or
+  runs past its timeout (5 s by default) lets the action through with a
+  visible warning unless you set it to fail closed. Hooks live only in
+  `~/.mindflock/user_guards.json`, written by owner-only routes; never read
+  from a repository, never changed by an agent tool. Each has a Test button
+  and its last result. With no hooks nothing runs. Not yet checked: prompts
+  delivered by the queue drain, revived agents and sessions the ticket
+  pipeline starts itself (each needs one call added; see
+  [extensions.md](docs/extensions.md#1b-guard-hooks-can-refuse-or-rewrite-a-prompt)).
 - **A second account feels like the first.** A CLI account's config dir no
   longer starts empty. Each time a session starts on it, and before its
   sign-in, it is set up as a view of your own CLI home. Claude accounts link

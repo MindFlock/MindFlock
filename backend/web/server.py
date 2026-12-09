@@ -8744,6 +8744,15 @@ async def instance_send(
         # an item on another of your devices fetches it first (core.hub_remote).
         hub_why = await _hub_prefetch(request, inst, text)
         text, hub_unknown = await asyncio.to_thread(_hub_expand, request, inst, text)
+    # The person's guard hooks (core.user_guards) on a submitted prompt: a
+    # deny is 403 with the reason, nothing typed; a rewrite is typed and said.
+    guard, original = _user_guards.ALLOW, text
+    if submit and not enter and not dictating:
+        guard = await _user_guards.check_prompt_async(inst, title, text, "send")
+        if not guard.allowed:
+            return JSONResponse(guard.refusal("Prompt"), status_code=403)
+        if guard.rewritten:
+            text = guard.prompt or ""
     asleep = _sleep.is_sleeping(title)
     held = await asyncio.to_thread(_held_down, title)
     if enter:
@@ -8788,6 +8797,8 @@ async def instance_send(
         body = {"sent": False, "queued": True, "submitted": False}
         if asleep:
             body["woke"] = True  # it was asleep: it goes in once the agent is back
+        if guard.rewritten or guard.warnings:
+            body["guard"] = guard.sent_body(original, text)
         return JSONResponse(_hub_flag(body, hub_unknown, hub_why))
     if enter or (submit and not dictating):
         # A prompt went in: a ready chain waiting on the next prompt takes
@@ -8798,9 +8809,10 @@ async def instance_send(
         return JSONResponse({"sent": True, "submitted": True, "entered": True})
     if dictating:
         return JSONResponse({"sent": True, "submitted": False, "erased": erase})
-    return JSONResponse(
-        _hub_flag({"sent": True, "submitted": submit}, hub_unknown, hub_why)
-    )
+    body = {"sent": True, "submitted": submit}
+    if guard.rewritten or guard.warnings:
+        body["guard"] = guard.sent_body(original, text)
+    return JSONResponse(_hub_flag(body, hub_unknown, hub_why))
 
 
 def _hub_changed() -> None:
@@ -11973,6 +11985,12 @@ app.include_router(_feedback_routes.router)
 
 # --- Ask how something works (questions about MindFlock): routes/help.py -----
 app.include_router(_help_routes.router)
+
+# --- Guard hooks the person configures (owner-only): routes/user_guards.py ---
+from backend.web.core import user_guards as _user_guards  # noqa: E402
+from backend.web.routes import user_guards as _user_guards_routes  # noqa: E402
+
+app.include_router(_user_guards_routes.router)
 
 # --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
 # core/pr_watch.py (each module carries its own router) -----------------------

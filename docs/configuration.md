@@ -810,6 +810,36 @@ names the backup's time and the kept file. With no good backup it starts empty
 as before. A file from a newer MindFlock is not corruption: it is moved aside
 as `state.json.newer-<ts>` (the downgrade notice).
 
+### `user_guards.json`
+
+The person's guard hooks: scripts run before a session is created, an agent
+is launched or a prompt is sent, which can refuse it or rewrite the prompt
+(protocol and events: [extensions.md](extensions.md#1b-guard-hooks-can-refuse-or-rewrite-a-prompt)).
+Written by Settings → Agent orchestration → Guard hooks (`PUT
+/api/user-guards`, owner-only), mode 0600. Never read from a repository and
+never changed by an MCP tool. Absent = no hooks, and nothing runs.
+
+```json
+{"hooks": [
+  {"id": "g1a2b3c4", "name": "no keys in prompts", "event": "prompt.send",
+   "command": "~/bin/check-prompt", "timeout": 5, "fail": "open", "enabled": true}
+]}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `event` | — | `session.create`, `agent.launch` or `prompt.send` |
+| `command` | — | Run with `sh -c` in your home folder; ≤ 2000 characters |
+| `timeout` | `5` | Seconds (0.5–60); past it the run is a failure and its process group is killed |
+| `fail` | `open` | On a failure: `open` lets the action through with a visible warning, `closed` refuses it |
+| `enabled` | `true` | Off keeps the hook listed but never runs it |
+| `name` | `""` | Shown with a denial ("refused by your guard hook “name”") |
+| `id` | generated | Stable key for the hook's last-run line |
+
+A hand edit is picked up on the next action (the file is re-read when its
+modification time changes); an entry that does not validate is skipped and
+logged. At most 32 hooks.
+
 ### Other files
 
 - `worktrees/` — worktree-mode session directories,
@@ -1021,6 +1051,7 @@ Override the directory with `MINDFLOCK_ASSISTANT_DIR`.
 | `MINDFLOCK_FOLLOWUPS_FILE` | `~/.mindflock/followups.json` | Path of the follow-ups store ([followups.md](followups.md)) |
 | `MINDFLOCK_PROMPT_QUEUE_FILE` | `~/.mindflock/prompt_queues.json` | Path of the per-session prompt-queue store (queued prompts, loop/enabled flags) |
 | `MINDFLOCK_PORTS_FILE` | `~/.mindflock/ports.json` | Path of the session port-block allocation store (the O4 `PORT`/`MINDFLOCK_PORT_BASE` blocks) |
+| `MINDFLOCK_USER_GUARDS_FILE` | `~/.mindflock/user_guards.json` | Path of the guard-hooks store (tests point it at a tmp file) |
 | `MINDFLOCK_WINDOW_REFRESH_FILE` | `~/.mindflock/window_refresh.json` | Path of the scheduled window-refresh keepalive's config + per-provider `last_fired` state |
 | `MINDFLOCK_RED_ZONES_FILE` | `~/.mindflock/red_zones.json` | Path of the zone store (per-repo and per-worktree red zones, per-worktree green zones + exemptions, waivers, the per-repo Plan-first flag and companion patterns) — see [web-api.md](web-api.md#code-map--red-zones) |
 | `MINDFLOCK_RED_ZONE_DIR` | `~/.mindflock-assistant/.red-zones` | Per-worktree guard files the red-zone hook reads **at fire time** (resolved in the firing CLI's environment, like the marker dirs). Follows `MINDFLOCK_ASSISTANT_DIR` |
