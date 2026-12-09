@@ -24,6 +24,12 @@ TOML shape::
     effort_levels = ["low", "medium", "high"]  # levels it accepts, cheapest first
     effort_ultra_level = "ultracode"  # flag value for the top "ultra" rung
     effort_keyword = "ultracode"  # ...or a prompt keyword, when it has no flag
+    env = { MYCLI_TELEMETRY = "0" }       # set on every launch (NAME=value cmd …)
+    skip_perms_env = { MYCLI_MODE = "auto" }  # env form of skip_perms_flag
+    model_args = ["--model", "{model}"]   # when the session names a model
+    prompt_separator = true     # `-- ` before the prompt_arg expansion
+    no_update_args = ["--no-update-check"]     # keep the updater off the first Enter
+    no_update_env = { MYCLI_NO_UPDATE = "1" }  # ...or its env form
 
     [exit]
     natural_codes = [0, 130]    # exit codes that mean a clean quit
@@ -141,6 +147,43 @@ class ProviderConfig:
     #: :meth:`launch_args_shell`; invalid TOML/user config is rejected while
     #: loading so a bad persisted provider never reaches command construction.
     launch_args: Tuple[str, ...] = ()
+    # --- launch env, model flag, prompt separator, updater (all optional) -- #
+    #: ``((name, value), …)`` set for every launch of this CLI, start and
+    #: resume (``[launch] env = {NAME = "value"}``). Emitted as shell prefix
+    #: assignments (``NAME=value cmd …``, sorted, values quoted) on the launch
+    #: command itself, so it reaches every launch path — the plain command,
+    #: the provisioned launcher and the standalone ticket launcher. Empty =
+    #: nothing prefixed (the command is byte-identical to before).
+    launch_env: Tuple[Tuple[str, str], ...] = ()
+    #: The env form of :attr:`skip_perms_flag`, for a CLI whose
+    #: skip-all-prompts switch is an environment variable rather than a flag
+    #: (goose's ``GOOSE_MODE=auto``): set only when the session skips
+    #: permissions, after :attr:`launch_env` (it wins on a clash). Both forms
+    #: may be declared; each applies on its own.
+    skip_perms_env: Tuple[Tuple[str, str], ...] = ()
+    #: argv template that starts a launch on a specific model, with
+    #: ``{model}`` standing in for the model name (``["--model", "{model}"]``).
+    #: Applied when the session names a model (``profile_model``: the New
+    #: dialog's Model, an MCP ``spawn_session`` ``model``, a flight step's
+    #: model) and no account route already carries it — see
+    #: :func:`backend.providers.launch_script.profile_overlay`. Empty = this
+    #: CLI is never told a model at launch (the previous behaviour).
+    model_args: Tuple[str, ...] = ()
+    #: Put ``--`` between the launch flags and the :attr:`prompt_arg`
+    #: expansion, so a prompt that starts with ``-`` (``- [ ] fix …``) or
+    #: equals a subcommand name (``help``) is read as the prompt, not as CLI
+    #: syntax. Skipped when the launch args already hold a bare ``--`` (after
+    #: one, a second ``--`` would itself become the prompt). False = the
+    #: prompt follows the flags directly (the previous behaviour).
+    prompt_separator: bool = False
+    #: argv tokens that stop the CLI's startup update check / "Update now?"
+    #: screen (``[launch] no_update_args``) — on a CLI where Enter on that
+    #: screen installs and exits, an unattended session's first prompt would
+    #: otherwise kill it. Appended to every launch right after the command.
+    no_update_args: Tuple[str, ...] = ()
+    #: The same, as environment variables (``[launch] no_update_env``),
+    #: merged into :attr:`launch_env` for every launch.
+    no_update_env: Tuple[Tuple[str, str], ...] = ()
     # --- reasoning effort (per-launch "think harder about this one") -------- #
     #: argv template tokens that ask this CLI for a specific reasoning effort,
     #: with ``{level}`` standing in for the level name — codex
@@ -334,6 +377,39 @@ class ProviderConfig:
     def launch_args_shell(self) -> str:
         return " ".join(shlex.quote(a) for a in self.launch_args)
 
+    def base_env(self) -> Tuple[Tuple[str, str], ...]:
+        """:attr:`launch_env` with :attr:`no_update_env` merged in (the latter
+        wins on a clash), sorted by name — the env every launch carries."""
+        merged = dict(self.launch_env)
+        merged.update(dict(self.no_update_env))
+        return tuple(sorted(merged.items()))
+
+    def env_for(self, skip_permissions: bool = False) -> Dict[str, str]:
+        """The env one launch carries: :meth:`base_env`, plus
+        :attr:`skip_perms_env` when the session skips permissions."""
+        env = dict(self.base_env())
+        if skip_permissions:
+            env.update(dict(self.skip_perms_env))
+        return env
+
+    def prompt_template(self, args: Tuple[str, ...] = ()) -> str:
+        """:attr:`prompt_arg`, behind ``-- `` when :attr:`prompt_separator` is
+        on and ``args`` (the flags already on the command) hold no bare
+        ``--``. ``""`` when the CLI takes no prompt argument."""
+        if not self.prompt_arg:
+            return ""
+        if self.prompt_separator and "--" not in tuple(args or ()):
+            return "-- " + self.prompt_arg
+        return self.prompt_arg
+
+    def model_launch_args(self, model: str) -> Tuple[str, ...]:
+        """:attr:`model_args` with ``{model}`` filled in, or ``()`` when the
+        CLI declares none or ``model`` is blank."""
+        m = str(model or "").strip()
+        if not m or not self.model_args:
+            return ()
+        return tuple(a.replace("{model}", m) for a in self.model_args)
+
     def keystroke_bytes(self) -> bytes:
         return KEYSTROKES.get(self.trust_keystroke, b"\r")
 
@@ -448,6 +524,49 @@ def validate_launch_args(value) -> Tuple[str, ...]:
             raise ValueError(f"launch arg {i + 1} is too long")
         out.append(arg)
     return tuple(out)
+
+
+_ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def validate_env_table(value, what: str = "env") -> Tuple[Tuple[str, str], ...]:
+    """A TOML env table (``{NAME = "value"}``) → sorted ``((name, value), …)``,
+    or raise ``ValueError``.
+
+    The pairs become shell prefix assignments on the launch command, so the
+    shape is strict: a POSIX variable name, a string/number/bool value (a bool
+    is written ``true``/``false``), no NUL or newline, ≤ 512 chars."""
+    if value in (None, "", {}):
+        return ()
+    if not isinstance(value, dict):
+        raise ValueError(f'{what} must be a table of NAME = "value"')
+    out: List[Tuple[str, str]] = []
+    for name, raw in value.items():
+        key = str(name)
+        if not _ENV_NAME_RE.match(key):
+            raise ValueError(f"{what}: {key!r} is not a valid variable name")
+        if isinstance(raw, bool):
+            val = "true" if raw else "false"
+        elif isinstance(raw, (str, int, float)):
+            val = str(raw)
+        else:
+            raise ValueError(f"{what}: {key} must be a string")
+        if "\x00" in val or "\n" in val or "\r" in val:
+            raise ValueError(f"{what}: {key} contains an invalid character")
+        if len(val) > 512:
+            raise ValueError(f"{what}: {key} is too long")
+        out.append((key, val))
+    return tuple(sorted(out))
+
+
+def _validate_model_args(value) -> Tuple[str, ...]:
+    """``[launch] model_args``: launch-args rules, plus at least one token must
+    carry ``{model}`` (a template that never names the model would start every
+    session on the same fixed flag)."""
+    args = validate_launch_args(value)
+    if args and not any("{model}" in a for a in args):
+        raise ValueError("model_args must contain {model}")
+    return args
 
 
 # --------------------------------------------------------------------------- #
@@ -1058,6 +1177,307 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         login_command="copilot login",
         install_hint="npm install -g --prefix ~/.local @github/copilot",
     ),
+    # ----------------------------------------------------------------------- #
+    # Agent CLIs added from data alone (2026-12). Each flag below says where it
+    # was checked: `--help` of the binary on the dev machine (version given),
+    # the vendor's official docs, or — where neither was possible — Orca's
+    # agent catalog (stablyai/orca, MIT), which is named as the only source.
+    # None of these has [classify] pane patterns yet: those need captures from
+    # a live session, so activity falls back to pane movement and no trust
+    # gate is answered by keystroke (trust_patterns=() on purpose; where the
+    # CLI has a flag that skips its trust gate, the command carries it).
+    # ----------------------------------------------------------------------- #
+    ProviderConfig(
+        name="gemini",
+        program_aliases=("gemini",),
+        # `--skip-trust`: "Trust the current workspace for this session" (gemini
+        # 0.62.0 --help) — every MindFlock session starts in a fresh worktree,
+        # and an unanswered trust screen would swallow the seeded task. It is
+        # session-only (no global trust file is written).
+        command="gemini --skip-trust",
+        # All from `gemini --help`, 0.62.0: --approval-mode yolo "auto-approve
+        # all tools" (the docs mark -y/--yolo deprecated in its favour);
+        # -i/--prompt-interactive "Execute the provided prompt and continue in
+        # interactive mode"; -r/--resume "latest" or an index — and a session
+        # UUID (geminicli.com/docs/cli/session-management); -m/--model.
+        skip_perms_flag="--approval-mode yolo",
+        prompt_arg="--prompt-interactive {prompt}",
+        resume_flag="--resume latest",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        # One question, nothing touched: -p is headless, and --approval-mode
+        # plan is "read-only mode" (0.62.0 --help). Appended to the executable,
+        # so the trust skip is repeated here.
+        oneshot_args=("--skip-trust", "--approval-mode", "plan", "-p", "{prompt}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        # The docs (2026-12): personal Google tiers moved to Antigravity CLI on
+        # 2026-06-18; Gemini CLI serves Code Assist Standard/Enterprise and
+        # paid API / Vertex keys.
+        usage_window_note="Code Assist plan or a Gemini API / Vertex key; no MindFlock-managed window.",
+        # Sign-in is the CLI's first run ("Sign in with Google", or /auth).
+        login_command="gemini",
+        # oauth_creds.json is where a Google sign-in lands (not in the official
+        # docs — Orca's catalog and the CLI's own files); the key is documented.
+        auth_files=("~/.gemini/oauth_creds.json",),
+        auth_env=("GEMINI_API_KEY",),
+        # npm is the documented channel (README: npm install -g
+        # @google/gemini-cli), into a user prefix like cline/copilot.
+        install_hint="npm install -g --prefix ~/.local @google/gemini-cli",
+    ),
+    ProviderConfig(
+        name="cursor",
+        # Only the agent binary: a bare `cursor` on PATH is the Cursor EDITOR's
+        # launcher, which this provider must never claim.
+        program_aliases=("cursor-agent",),
+        command="cursor-agent",
+        # From `cursor-agent --help` (2026.01.09): -f/--force "Force allow
+        # commands unless explicitly denied"; a positional [prompt...] "Initial
+        # prompt for the agent"; --resume [chatId]; `resume` "Resume the latest
+        # chat session"; --model. Orca passes --yolo and --disable-auto-update,
+        # which this build rejects, so the older spellings are used. Cursor CLI
+        # became Grok Build (2026-12: cursor.com/docs/cli redirects to
+        # docs.grok.com); its 2.0 installer creates `cursor-agent` and keeps
+        # `-f` and `resume` as aliases (grok.com/product/build/changelog), so
+        # these flags carry over. The `grok` provider covers its own binary.
+        skip_perms_flag="--force",
+        prompt_arg="{prompt}",
+        resume_flag="resume",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        # No oneshot: -p "Has access to all tools, including write and bash".
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Cursor plan usage; no MindFlock-managed window.",
+        login_command="cursor-agent login",
+        # The CLI keeps its login in the system keychain; cli-config.json exists
+        # signed in or not, so it is no evidence. An API key in the env is.
+        auth_env=("CURSOR_API_KEY",),
+        # cursor.com/cli now shows the Grok Build installer (it creates the
+        # `cursor-agent` command when that name is free).
+        install_hint="curl -fsSL https://x.ai/cli/unified/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="kiro",
+        # `kiro-cli` only: a bare `kiro` may be the Kiro IDE's launcher.
+        program_aliases=("kiro-cli",),
+        # From `kiro-cli chat --help` (2.4.2): --tui "Use the new terminal UI";
+        # -a/--trust-all-tools; -r/--resume (newest in this directory);
+        # --resume-id <SESSION_ID>; --model. All are `chat` options, so they
+        # follow the subcommand — which they do, since it is part of `command`.
+        command="kiro-cli chat --tui",
+        skip_perms_flag="--trust-all-tools",
+        resume_flag="--resume",
+        resume_fallback=True,
+        resume_id_flag="--resume-id {id}",
+        model_args=("--model", "{model}"),
+        # `chat [INPUT]` takes "The first question to ask", but whether the
+        # --tui front end consumes it is unverified (Orca pastes it after
+        # start), so the task is typed in once the pane settles.
+        prompt_arg="",
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Kiro plan credits; no MindFlock-managed window.",
+        # `kiro-cli login` (listed by `kiro-cli --help-all`, 2.4.2).
+        login_command="kiro-cli login",
+        # kiro.dev/docs/getting-started/installation.
+        install_hint="curl -fsSL https://cli.kiro.dev/install | bash",
+    ),
+    ProviderConfig(
+        name="grok",
+        program_aliases=("grok",),
+        # docs.grok.com/build/cli/reference: --always-approve "Auto-approve all
+        # tool executions (alias --yolo)"; -c/--continue; -r/--resume [<ID>];
+        # -m/--model; --effort (levels none…max, the GitHub user guide).
+        skip_perms_flag="--always-approve",
+        # A positional prompt after `--` (so `help`/`--version` stay the
+        # prompt): from Orca's catalog only — the docs show `-p` (headless)
+        # and the bare TUI, not a seeded interactive start.
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        effort_args=("--effort", "{level}"),
+        effort_levels=("low", "medium", "high", "xhigh", "max"),
+        # docs.grok.com/build/settings/reference: "suppress auto-updater for
+        # this process".
+        no_update_env=(("GROK_DISABLE_AUTOUPDATER", "1"),),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Grok / X plan or an xAI API key; no MindFlock-managed window.",
+        # docs.grok.com/build/overview: `grok login` (browser; --device-auth on
+        # a remote machine), or XAI_API_KEY.
+        login_command="grok login",
+        auth_env=("XAI_API_KEY",),
+        install_hint="curl -fsSL https://x.ai/cli/unified/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="devin",
+        program_aliases=("devin",),
+        # All from docs.devin.ai/cli/reference/commands: a positional prompt
+        # starts the session with it (`devin -- your prompt`; -p is headless);
+        # --permission-mode bypass (= dangerous); --respect-workspace-trust
+        # false (skips the folder-trust check, default true); -c/--continue;
+        # -r/--resume <id>; --model.
+        skip_perms_flag="--permission-mode bypass --respect-workspace-trust false",
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Devin plan usage; no MindFlock-managed window.",
+        login_command="devin auth login",
+        install_hint="curl -fsSL https://cli.devin.ai/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="droid",
+        program_aliases=("droid",),
+        # docs.factory.com/reference/cli-reference: `droid "query"` "Start REPL
+        # with initial prompt"; --resume [sessionId] "defaults to last
+        # modified"; -m/--model. `--auto high` is in its general flag table
+        # (low|medium|high); its interactive use is what Orca passes.
+        skip_perms_flag="--auto high",
+        prompt_arg="{prompt}",
+        resume_flag="--resume",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        # The documented switch (Orca's DROID_DISABLE_AUTO_UPDATE is not in
+        # the docs).
+        no_update_env=(("FACTORY_DROID_AUTO_UPDATE_ENABLED", "false"),),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Factory plan usage; no MindFlock-managed window.",
+        # Sign-in is /login inside the CLI, or FACTORY_API_KEY.
+        login_command="droid",
+        auth_env=("FACTORY_API_KEY",),
+        # Documented as `| sh`; bash runs a POSIX script just the same, and
+        # only installers checked to be POSIX sh may go to sh.
+        install_hint="curl -fsSL https://app.factory.ai/cli | bash",
+    ),
+    ProviderConfig(
+        name="qoder",
+        # The documented binary is `qoder`; `qodercli` is the npm package's
+        # (and older installs') name.
+        program_aliases=("qoder", "qodercli"),
+        command="qoder",
+        # docs.qoder.com/cli/cli-reference: -i/--prompt-interactive "Execute the
+        # given prompt first, then enter interactive mode" (a bare positional
+        # prompt runs NON-interactively there); --dangerously-skip-permissions
+        # (= --permission-mode bypass_permissions); -c/--continue; -r/--resume
+        # <id>; -m (model).
+        skip_perms_flag="--dangerously-skip-permissions",
+        prompt_arg="--prompt-interactive {prompt}",
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("-m", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Qoder plan credits; no MindFlock-managed window.",
+        # docs.qoder.com/cli/authentication: /login, or a personal token.
+        login_command="qoder",
+        auth_env=("QODER_PERSONAL_ACCESS_TOKEN",),
+        install_hint="curl -fsSL https://qoder.com/install | bash",
+    ),
+    ProviderConfig(
+        name="codebuddy",
+        program_aliases=("codebuddy",),
+        # CodeBuddy Code's CLI reference (workbuddy.ai/docs/cli/cli-reference,
+        # Tencent Cloud): `codebuddy "query"` "Start REPL with initial prompt";
+        # --dangerously-skip-permissions "Skip most permission prompts" (the
+        # page says it is not a full pass); -c/--continue; --resume <id>;
+        # --model. No --effort flag is documented, so none is offered.
+        skip_perms_flag="--dangerously-skip-permissions",
+        prompt_arg="{prompt}",
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="CodeBuddy account usage; no MindFlock-managed window.",
+        # The first launch opens its login menu (Tencent Cloud docs).
+        login_command="codebuddy",
+        install_hint="npm install -g --prefix ~/.local @tencent-ai/codebuddy-code",
+    ),
+    ProviderConfig(
+        name="qwen",
+        program_aliases=("qwen",),
+        # Qwen Code docs (qwenlm.github.io/qwen-code-docs): -i/--prompt-
+        # interactive "Starts an interactive session with the provided prompt";
+        # --approval-mode yolo; --continue; --resume [sessionId]; -m/--model.
+        skip_perms_flag="--approval-mode yolo",
+        prompt_arg="--prompt-interactive {prompt}",
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Qwen OAuth plan or your own API key; no MindFlock-managed window.",
+        # Sign-in is the /auth menu inside the CLI.
+        login_command="qwen",
+        # README: npm install -g @qwen-code/qwen-code (Node 22+).
+        install_hint="npm install -g --prefix ~/.local @qwen-code/qwen-code",
+    ),
+    ProviderConfig(
+        name="kimi",
+        program_aliases=("kimi", "kimi-code"),
+        # Kimi Code CLI reference (kimi.com/code/docs/en/kimi-code-cli): no
+        # interactive-with-prompt start (-p/--prompt "does not open the TUI"),
+        # so the task is typed in once the pane settles. --auto is its "Never
+        # Ask" mode (--yolo still asks on risky actions); --continue; --session
+        # <id>.
+        skip_perms_flag="--auto",
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--session {id}",
+        # The documented switch off its update preflight (env-vars page); the
+        # legacy name is honoured too.
+        no_update_env=(("KIMI_CODE_NO_AUTO_UPDATE", "1"),),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Kimi Code plan usage; no MindFlock-managed window.",
+        login_command="kimi login",
+        install_hint="curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="minimax-code",
+        program_aliases=("mcode", "minimax-code"),
+        command="mcode",
+        # github.com/MiniMax-AI/minimax-code README: `mcode "…"` opens the TUI
+        # on the prompt; --continue. The `--` (a one-word prompt equal to a
+        # subcommand would dispatch) is Orca's. No skip-permissions flag is
+        # documented (modes switch with /permission).
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_flag="--continue",
+        resume_fallback=True,
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="MiniMax account usage; no MindFlock-managed window.",
+        login_command="mcode login",
+        install_hint="curl -fsSL https://filecdn.minimax.chat/public/install.sh | bash",
+    ),
 ]
 
 
@@ -1139,6 +1559,19 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
         # Validated like launch args (they end up in an argv list, not a shell),
         # so a user CLI can opt into model-written commit messages from TOML.
         oneshot_args=validate_launch_args(launch.get("oneshot_args", ())),
+        # Launch env (+ its skip-permissions form), the model flag, the `--`
+        # prompt separator and the updater switches — all optional; absent
+        # keys leave the launch command exactly as before.
+        launch_env=validate_env_table(launch.get("env"), "[launch] env"),
+        skip_perms_env=validate_env_table(
+            launch.get("skip_perms_env"), "[launch] skip_perms_env"
+        ),
+        model_args=_validate_model_args(launch.get("model_args", ())),
+        prompt_separator=bool(launch.get("prompt_separator", False)),
+        no_update_args=validate_launch_args(launch.get("no_update_args", ())),
+        no_update_env=validate_env_table(
+            launch.get("no_update_env"), "[launch] no_update_env"
+        ),
         # Reasoning effort, opt-in from TOML: the flag template, the level names
         # this CLI accepts, and — for the top rung — either a level name of its
         # own or a prompt keyword. Validated like the other arg lists, since they

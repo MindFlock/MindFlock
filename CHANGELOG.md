@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Eleven more agent CLIs, bundled as data.** Gemini CLI, Cursor CLI
+  (`cursor-agent`), Kiro CLI, Grok Build, Devin CLI, Factory Droid, Qoder,
+  CodeBuddy Code, Qwen Code, Kimi Code and MiniMax Code now ship as provider
+  configs (no Python): install command, sign-in command, skip-permissions
+  flag, start prompt, resume and model flags. Each flag was checked against
+  the CLI's own `--help` (gemini, cursor-agent, kiro-cli) or its vendor's
+  docs; docs/providers.md lists how each one was verified and what is still
+  missing (no captured pane patterns yet, so activity comes from pane
+  movement).
+- **Provider TOML: launch env, model flag, `--` separator, updater
+  switches.** New optional `[launch]` keys: `env` (variables set for every
+  launch), `skip_perms_env` (the env form of the skip-permissions flag),
+  `model_args` (`["--model", "{model}"]`, applied when a session names a
+  model), `prompt_separator` (`--` before the prompt), and `no_update_args` /
+  `no_update_env` (keep a CLI's "Update now?" screen off the first Enter).
+  Absent, every launch command is byte-identical to before.
+
 ## [0.15.6] - 2026-12-09
 
 ## [0.15.6] - 2026-12-09

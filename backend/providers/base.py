@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Mapping, Optional, Sequence
+from typing import Mapping, Optional, Sequence, Tuple
 
 
 @dataclass(frozen=True)
@@ -183,6 +183,16 @@ class LauncherSpec:
       session's program string, keeping any trailing args the caller added.
       ``""`` = launch the program string verbatim (Claude, and any custom
       program), which is what keeps the generated script byte-stable.
+    * ``env`` — ``((name, value), …)`` every launch carries (a provider's
+      ``[launch] env`` + ``no_update_env``), emitted as shell prefix
+      assignments in front of the command by
+      :func:`backend.providers.launch_script.launch_program`. ``()`` = none.
+    * ``skip_perms_env`` — the env form of ``skip_perms_flag`` (goose's
+      ``GOOSE_MODE=auto``), added when the launch skips permissions.
+    * ``fixed_args`` — argv tokens right after the command on every launch
+      (a provider's ``no_update_args``). ``()`` = none.
+    Empty ``env``/``skip_perms_env``/``fixed_args`` leave every generated
+    command byte-identical to before they existed.
     """
 
     skip_perms_flag: str = ""
@@ -191,6 +201,9 @@ class LauncherSpec:
     resume_fallback: bool = True
     natural_codes: Sequence[int] = _NATURAL_EXIT_CODES
     command: str = ""
+    env: Sequence[Tuple[str, str]] = ()
+    skip_perms_env: Sequence[Tuple[str, str]] = ()
+    fixed_args: Sequence[str] = ()
 
 
 @dataclass(frozen=True)
@@ -911,7 +924,15 @@ class BaseProvider:
             ladder = tuple(str(m) for m in self.model_ladder() if str(m).strip())
         except Exception:  # noqa: BLE001 — a broken provider just has no picker
             return ()
-        return ladder if ladder and model_route(self.name) else ()
+        if not ladder:
+            return ()
+        # Reachable through an account route, or through the CLI's own
+        # declared launch flag ([launch] model_args).
+        try:
+            own_flag = bool(self.session_model_args(ladder[0]))
+        except Exception:  # noqa: BLE001
+            own_flag = False
+        return ladder if (model_route(self.name) or own_flag) else ()
 
     def model_switch_command(self, model: str) -> Optional[str]:
         """What to type to switch the running CLI to ``model`` (Claude Code:
@@ -930,6 +951,15 @@ class BaseProvider:
         (``--model opus``), used while a model above it is used up
         (:mod:`backend.providers.model_spent`). ``()`` = this CLI can't be
         told at launch."""
+        return ()
+
+    def session_model_args(self, model: str) -> tuple:
+        """The flags that start a launch on a session's own model pick
+        (``profile_model``) when no account route carries it — a config
+        provider's ``[launch] model_args``. Unlike :meth:`model_launch_args`
+        it takes any model name, not only a :meth:`model_ladder` rung.
+        ``()`` = this CLI has no launch-time model flag declared (the
+        built-in CLIs route theirs through :mod:`.auth_profiles`)."""
         return ()
 
     def model_limit_patterns(self) -> Sequence[str]:

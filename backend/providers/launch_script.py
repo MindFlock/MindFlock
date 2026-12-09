@@ -45,6 +45,7 @@ __all__ = [
     "seed_by_keys_function",
     "launch_command",
     "env_exports",
+    "env_assignments",
     "local_overlay",
     "profile_overlay",
     "shell_path",
@@ -172,7 +173,24 @@ def apply_binary_override(program: str) -> str:
         return program
 
 
-def launch_program(program: str, spec: LauncherSpec) -> str:
+def env_assignments(env) -> str:
+    """``K=V K2=V2`` shell prefix assignments for ``env`` (a mapping or
+    ``((k, v), …)``; sorted by name, values shell-quoted), or ``""``.
+
+    Put in front of a command they apply to that command alone — how a
+    provider's ``[launch] env`` rides on every launch path without touching
+    the tmux session's env. Sorted, so a generated script is byte-stable."""
+    if not env:
+        return ""
+    items = env.items() if hasattr(env, "items") else env
+    return " ".join(
+        "%s=%s" % (k, shlex.quote(str(v))) for k, v in sorted(dict(items).items())
+    )
+
+
+def launch_program(
+    program: str, spec: LauncherSpec, skip_permissions: bool = False
+) -> str:
     """The executable (plus the caller's trailing args) a launch should run.
 
     Most CLIs are their own interactive entry point, so the program string is
@@ -181,11 +199,24 @@ def launch_program(program: str, spec: LauncherSpec) -> str:
     antigravity's binary is ``agy``. Those providers report the real command in
     :attr:`LauncherSpec.command`, which replaces the executable token here while
     keeping any args the caller appended to the program string.
+
+    A spec's ``fixed_args`` (the provider's updater switches) follow the
+    command, and its ``env`` — plus ``skip_perms_env`` when
+    ``skip_permissions`` — goes in front as prefix assignments. A spec without
+    them returns exactly the command, as before.
     """
     if not spec.command:
-        return program_word(apply_binary_override(program))
-    rest = program_args(program)
-    return program_word(" ".join([spec.command, *rest]))
+        word = program_word(apply_binary_override(program))
+    else:
+        rest = program_args(program)
+        word = program_word(" ".join([spec.command, *rest]))
+    if spec.fixed_args:
+        word = "%s %s" % (word, " ".join(shlex.quote(str(a)) for a in spec.fixed_args))
+    env = dict(spec.env or ())
+    if skip_permissions:
+        env.update(dict(spec.skip_perms_env or ()))
+    prefix = env_assignments(env)
+    return "%s %s" % (prefix, word) if prefix else word
 
 
 def seed_by_keys_function(prompt_path: str, fn_name: str = SEED_FN) -> str:
@@ -349,6 +380,17 @@ def _spent_model_args(program: str, profile_id: str, args) -> tuple:
         return ()
 
 
+def _session_model_args(program: str, model: str) -> tuple:
+    """The provider's ``session_model_args(model)`` for ``program``, or ``()``.
+    Never raises: a model flag is a hint, never a reason a launch fails."""
+    try:
+        from . import resolve as _resolve
+
+        return tuple(_resolve(program).session_model_args(model.strip()))
+    except Exception:  # noqa: BLE001
+        return ()
+
+
 def profile_overlay(
     program: str, profile_id: str = "", model: str = ""
 ) -> tuple[dict, tuple]:
@@ -367,6 +409,12 @@ def profile_overlay(
         env, args = auth_profiles.launch_overlay(program, profile_id, model)
     except Exception:  # noqa: BLE001
         return {}, ()
+    if not env and not args and (model or "").strip():
+        # No account route carried the session's model (a CLI the routing
+        # tables don't know): the provider's own declared launch flag
+        # (``[launch] model_args``) does. () for a CLI without one, so every
+        # existing launch is unchanged.
+        args = _session_model_args(program, model)
     args = tuple(args) + _spent_model_args(program, profile_id, args)
     if args:
         # Local models outrank an auth profile, on every launch path. The env
@@ -405,7 +453,7 @@ def launch_command(
     pass an absolute path when the caller's cwd is not the prompt's directory.
     """
     spec = spec if spec is not None else spec_for(program)
-    base = launch_program(program, spec)
+    base = launch_program(program, spec, skip_permissions=skip_permissions)
     # Local-model routing (Ollama / LM Studio / any OpenAI-compatible server):
     # its flags ride on the base command and its env is exported in the preamble,
     # so the CLI talks to localhost and nothing leaves the machine. Empty when
