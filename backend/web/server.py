@@ -15819,16 +15819,22 @@ async def session_search_settings() -> JSONResponse:
 
 
 @app.put("/api/session-search/settings")
-async def session_search_set(payload: dict) -> JSONResponse:
+async def session_search_set(payload: dict, request: Request) -> JSONResponse:
     """``{"enabled": true}`` starts indexing; ``false`` stops it and DELETES
-    the index file."""
+    the index file. A settings change: owner only (``auth.may_configure``)."""
+    from backend.config.settings import UNREADABLE_HINT, SettingsUnreadable
     from backend.web.core import session_search as _ss
 
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
     if not isinstance((payload or {}).get("enabled"), bool):
         return JSONResponse({"error": "enabled must be true or false"}, status_code=400)
     if payload["enabled"] and not _ss.fts5_available():
         return JSONResponse({"error": _ss.UNAVAILABLE}, status_code=409)
-    await asyncio.to_thread(_ss.set_enabled, payload["enabled"])
+    try:
+        await asyncio.to_thread(_ss.set_enabled, payload["enabled"])
+    except SettingsUnreadable:
+        return JSONResponse({"error": UNREADABLE_HINT}, status_code=409)
     return JSONResponse(await asyncio.to_thread(_ss.status))
 
 

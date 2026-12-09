@@ -344,3 +344,25 @@ def test_routes(store, monkeypatch):
     off = c.put("/api/session-search/settings", json={"enabled": False}).json()
     assert off["enabled"] is False and not os.path.exists(ss.db_path())
     assert c.get("/api/session-search", params={"q": "octopus"}).json()["results"] == []
+
+
+def test_only_the_owner_can_flip_the_switch(monkeypatch):
+    """The switch is a setting: someone who may not configure gets 403 and
+    nothing changes."""
+    import asyncio
+
+    from backend.web import server
+    from backend.web.core import session_search as ss
+
+    async def no(_scope):
+        return False
+
+    monkeypatch.setattr(server._auth, "may_configure", no)
+    called = []
+    monkeypatch.setattr(ss, "set_enabled", lambda v: called.append(v))
+
+    class Req:
+        scope = {}
+
+    resp = asyncio.run(server.session_search_set({"enabled": True}, Req()))
+    assert resp.status_code == 403 and called == []
