@@ -96,7 +96,9 @@ def test_codex_resumes_own_thread_and_falls_back_fresh():
         cx.build_launch_command(
             LaunchContext(program="codex", resume=True, session_name="mindflock_w1")
         )
-        == "codex resume aaaa-1111 || if [ $? -eq 137 ]; then (exit 137); else codex; fi"
+        == "codex -c check_for_update_on_startup=false resume aaaa-1111 || "
+        "if [ $? -eq 137 ]; then (exit 137); "
+        "else codex -c check_for_update_on_startup=false; fi"
     )
     # Without one: the pre-existing bulk-resume behaviour is unchanged.
     assert (

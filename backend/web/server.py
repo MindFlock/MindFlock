@@ -2135,6 +2135,11 @@ def _session_snapshot(i, queues: dict) -> dict:
     # Unsent text a person left in the agent's input box (core.draft):
     # ``{"at": <last human input>}`` or null — the UI's "Writing…".
     d["draft"] = _session_draft(i, d["activity"])
+    # Its last turn ended on an error the CLI reported itself (Claude's
+    # StopFailure hook, core.agent_state.turn_failure_row): ``{"kind": "auth" |
+    # "billing" | "limit" | "error", "error", "ts", "message"}`` or null — the
+    # UI's "Signed out" / "Account problem". A file read, fresh on both paths.
+    d["turn_failure"] = _agent_state.turn_failure_row(i, d["activity"])
     # Jobs the agent backgrounded and left running after its turn ended: why
     # an idle session is not finished yet (waiting), or what is wedged (stuck).
     d["background"] = _background_jobs(i, i.Title)

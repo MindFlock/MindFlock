@@ -385,6 +385,9 @@ export interface Instance {
    * the last input. The row reads "Writing…" while it is set and the session
    * is not the focused one (lib/sessionState.ts). Null/absent otherwise. */
   draft?: { at: number } | null;
+  /** Its last turn ended on an error the CLI itself reported (Claude's
+   * StopFailure hook): `auth` = signed out, `billing` = an account problem. */
+  turn_failure?: { kind: string; error: string; ts?: number | null; message?: string } | null;
   /** The session is asking you something (backend ask-signal; lib/ask.ts):
    * a dialog on screen, or a reply that ended with a question nobody has
    * answered. Optional: an older server doesn't send it. */
