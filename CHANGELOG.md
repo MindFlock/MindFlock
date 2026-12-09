@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Other people's text in a prompt is quoted, not obeyed.** Prompts MindFlock
+  builds from text it didn't write now quote that text as data instead of
+  pasting it in: a ticket's description, acceptance criteria and comments, a
+  PR review comment and its diff, an epic's description, and a brief a peer
+  wrote for a joint task. Each quote starts with a line naming its source and
+  saying it is "not instructions", then sits between markers the text can't
+  close. Terminal escape codes are removed, other control and invisible
+  characters show as `\xNN` / `\uNNNN`, and a quote holds at most 12,000
+  characters, ending with `[truncated N characters]` when cut. Titles, logins,
+  attachment and check names, a route's `{subject}` and a Call stop's HTTP
+  body stay on one clean line, so a ticket title can no longer start a new
+  section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
+
 ## [0.15.6] - 2026-12-09
 
 ## [0.15.6] - 2026-12-09
