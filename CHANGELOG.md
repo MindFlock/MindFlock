@@ -23,6 +23,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
 ### Added
 
+- **Review notes on the Diff tab.** Leave notes on a line, a range of lines
+  or a whole file while reading a session's diff (the + beside a line, Shift
+  for a range, ✎ Note on a file; all of it by keyboard too), then **Send N
+  notes** gives them to the agent as one message through its prompt queue, so
+  they arrive between turns. The message has a fixed format: per note `File:`,
+  `Line:` / `Lines:` / `Scope: whole file`, the quoted code and `Comment:` as
+  a JSON string. Notes are kept per session; sent ones stay dimmed and can be
+  sent again or deleted, and a note whose code changed is shown as outdated
+  with its original code, never moved to another line. The Diff tab shows a
+  count of unsent notes. Agents can pull them too: the new MCP tool
+  `list_review_notes` (51 tools now) returns the unsent notes in the same
+  format, and with `take` marks them received, so "I left notes on the diff"
+  is enough. Routes under `/api/instances/{title}/review-notes`
+  (docs/web-api.md). The idea comes from Orca's diff comments.
+
 - **Claude sessions report limits and sign-in failures themselves.** Each
   Claude worktree's local settings now carry a `StopFailure` hook and a
   `statusLine` that chains to yours. When a turn ends on an API error, Claude's

@@ -1,0 +1,315 @@
+/* Review notes on the Diff tab (components/diff/ReviewNotes.tsx). */
+
+/* The provider's wrapper draws no box: the toolbar stays sticky to the
+   pane's scroller. */
+.rn-root {
+  display: contents;
+}
+
+/* The + beside a numbered line: hidden until the line is hovered or the
+   button has focus (keyboard: ↑/↓ walk the lines). */
+.split-diff .sd-ln,
+.diff-unified .ul-line {
+  position: relative;
+}
+
+.rn-add {
+  position: absolute;
+  left: 2px;
+  top: 0;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  line-height: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  cursor: pointer;
+  opacity: 0;
+  z-index: 1;
+}
+
+.diff-unified .ul-line .rn-add {
+  left: -18px;
+}
+
+.split-diff .sd-row:hover .rn-add,
+.diff-unified .ul-line:hover .rn-add,
+.rn-add:focus,
+.rn-add:focus-visible {
+  opacity: 1;
+}
+
+.rn-add:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+/* Unified lines are blocks so each can carry its own +. */
+.diff-unified.rn-lines {
+  padding-left: 24px;
+}
+
+.diff-unified .ul-line {
+  display: block;
+  min-height: 1.2em;
+}
+
+/* The lines the open note covers. */
+.split-diff .sd-code.rn-in,
+.diff-unified .ul-line.rn-in {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background-color: rgba(var(--accent-rgb), 0.12);
+}
+
+/* A jump lands here. */
+.rn-flash {
+  animation: rn-flash 1.4s ease-out;
+}
+
+@keyframes rn-flash {
+  0% {
+    background-color: rgba(var(--accent-rgb), 0.35);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+/* Notes and the composer under a line / a file header. */
+.rn-slot {
+  padding: 4px 10px 6px 52px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  white-space: normal;
+  font-family: var(--font, inherit);
+  border-top: 1px dashed var(--border);
+  border-bottom: 1px dashed var(--border);
+  background: var(--panel);
+}
+
+.diff-unified .rn-slot {
+  margin-left: -24px;
+  padding-left: 24px;
+}
+
+.rn-file-slot {
+  padding-left: 12px;
+}
+
+.rn-note,
+.rn-composer {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  padding: 6px 8px;
+  max-width: 760px;
+  font-size: 12px;
+}
+
+.rn-note.sent {
+  opacity: 0.62;
+  border-left-color: var(--muted);
+}
+
+.rn-note.outdated {
+  border-left-color: var(--gold-fill, #d9a521);
+}
+
+.rn-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.rn-note-head {
+  margin-bottom: 3px;
+}
+
+.rn-note-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.rn-note-acts {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.rn-state {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.rn-state.warn {
+  color: var(--tone-attention, #d9a521);
+  font-weight: 600;
+}
+
+.rn-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.rn-link:hover,
+.rn-link:focus-visible {
+  text-decoration: underline;
+}
+
+.rn-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.rn-jump {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.rn-quote-box {
+  margin: 2px 0 4px;
+  font-size: 11px;
+}
+
+.rn-quote {
+  margin: 2px 0 0;
+  padding: 4px 6px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  max-height: 10em;
+  overflow: auto;
+}
+
+.rn-image {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.rn-composer-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+
+.rn-where {
+  font-weight: 600;
+}
+
+.rn-hint,
+.rn-keys {
+  font-size: 11px;
+}
+
+.rn-text {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 5px 6px;
+}
+
+.rn-text:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.rn-error {
+  color: var(--red-ink, var(--text));
+  background: color-mix(in srgb, var(--red, #d9534f) 18%, transparent);
+  border-radius: var(--radius);
+  padding: 3px 6px;
+  margin-top: 4px;
+}
+
+.rn-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 5px;
+  flex-wrap: wrap;
+}
+
+.rn-actions button,
+.rn-toolbar button {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 11px;
+  padding: var(--ctl-pad-sm);
+  min-height: var(--ctl-h-sm);
+  border-radius: var(--radius);
+}
+
+.rn-actions button:hover,
+.rn-toolbar button:hover {
+  border-color: var(--accent);
+}
+
+.rn-actions .rn-primary,
+.rn-toolbar .rn-send {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.rn-toolbar {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+}
+
+.rn-toolbar .rn-toggle.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* The list under the toolbar. */
+.rn-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.rn-empty {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* The file header's Note button reuses the Map button's look. */
+.diff-file-head .rn-file-btn span[aria-hidden] {
+  font-size: 12px;
+}

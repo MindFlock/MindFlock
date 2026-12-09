@@ -99,6 +99,7 @@ import {
   useWorkersMenu,
 } from "../../lib/workersRequest";
 import { WorkersMenu } from "./WorkersMenu";
+import { useUnsentNoteCount } from "../../state/reviewNotes";
 import { usePaneFamily } from "./paneFamily";
 
 /** "thread" is the Thread tab (the session's workers and what was said
@@ -210,6 +211,8 @@ function PaneImpl({
     threadOpened || lastTab === "thread"
   );
   const badge = threadBadge(family.children, threadSeen, effectiveActivity);
+  // The Diff tab's badge: review notes left on the diff and not yet sent.
+  const notesUnsent = useUnsentNoteCount(title);
   // The Chain tab (key "flight"): shown once the session has a live diagram
   // worth drawing (a chain, workers, a parent, an armed fast-track —
   // lib/flightDiagram); ⋯ → "Chain…" opens it on any session. Its badge: the
@@ -1005,6 +1008,7 @@ function PaneImpl({
   // when this does (the cost ticking up doesn't count here — a text change
   // re-measures on its own, headMeasureSig).
   const fitKeyNow = [
+    notesUnsent,
     items.tabs.join(","),
     items.buttons.join(","),
     mem ? 1 : 0,
@@ -1058,10 +1062,20 @@ function PaneImpl({
         aria-selected={tab === "diff"}
         className={tab === "diff" ? "active" : ""}
         title={"Diff — what this session changed" + chordTip("g")}
+        aria-label={notesUnsent ? `Diff, ${notesUnsent} unsent review note${notesUnsent === 1 ? "" : "s"}` : undefined}
         onClick={(e) => { e.stopPropagation(); showTab("diff"); }}
       >
         <TabIcon name="diff" />
         <span className="tab-label">Diff</span>
+        {notesUnsent > 0 && (
+          <span
+            className="queue-tab-badge diff-notes-badge"
+            aria-hidden="true"
+            title={`${notesUnsent} review note${notesUnsent === 1 ? "" : "s"} on the diff, not sent yet`}
+          >
+            {notesUnsent > 99 ? "99+" : String(notesUnsent)}
+          </span>
+        )}
       </button>
     ),
     map: (

@@ -772,6 +772,33 @@ still live.
 | GET | `/api/instances/{title}/diff?base=fork\|head` | `{added, removed, content, base, error}` — `base=fork` (default) diffs vs the session's fork point, `base=head` vs the current HEAD |
 | GET | `/api/instances/{title}/file-diff?path=<rel>&base=fork\|head` | Whole-file unified diff `{content, error}` |
 
+### Review notes
+
+The Diff tab's notes on lines, ranges and whole files of a session's diff
+(`backend/web/core/review_notes.py`, routes in
+`backend/web/routes/review_notes.py`; the UI is in
+[web-ui.md](web-ui.md#review-notes-on-the-diff), the agent's pull tool
+`list_review_notes` in [mcp.md](mcp.md#review-notes-the-persons-notes-on-your-diff)).
+Stored per session in `~/.mindflock/review_notes.json` (atomic writes).
+A note is `{id, file, side, start, end, quote, text, image, base, created,
+updated, sent, sent_via}`: `side` is `new` (the file as the session has it),
+`old` (a removed line, numbered as in the base) or `""` (the whole file, no
+lines); `quote` the code on those lines when the note was left; `base` the
+diff it was left on (`fork` = All changes, `head` = Uncommitted); `sent` an
+epoch or null, `sent_via` `send` or `pulled`.
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/review-notes/counts` | `{counts: {title: unsent}}` — every live session that has unsent notes (the Diff tab's badge) |
+| GET | `/api/instances/{title}/review-notes?unsent=0\|1&text=0\|1` | `{notes: [Note + status], unsent}`; `status` is `current` (the quoted code is still on those lines), `outdated` (it is not, or the file is gone; the note keeps its lines and quote, it is never moved) or `unknown` (no worktree, or the file is too big to check). The new side is read from the worktree, the old side with `git show <base>:<file>`. `text=1` adds `text` (the ONE prompt the unsent notes go out as), `ids` (the notes it carries) and `left` (the unsent notes that did not fit) |
+| POST | `/api/instances/{title}/review-notes` | Body `{file, side, start, end?, quote, text, image?, base?}` → `{note}`. 400 with the reason: no file or text, a comment over 4000 characters, a range over 200 lines, 200 notes on the session already |
+| PATCH | `/api/instances/{title}/review-notes/{id}` | Body `{text?, image?}` → `{note}`; a changed note reads as unsent again. 404 when it is gone |
+| DELETE | `/api/instances/{title}/review-notes/{id}` | `{ok: true}`; 404 when it is gone |
+| POST | `/api/instances/{title}/review-notes/send` | Body `{ids?}`: every unsent note, or exactly `ids` (a re-send of sent notes too), as ONE prompt typed to the agent the way the Code Map's notices are (`_deliver_to_agent` with `boot=False`): typed when the agent is idle, put on its prompt queue while it works or waits on a dialog (so it arrives between turns), woken and queued when it sleeps. Never relaunches a stopped agent. → `{told: "sent"\|"queued", sent, left}`, the notes carried stamped sent; **409** `{error}` when the agent can't take it (not running, paused, over budget), nothing stamped. One prompt carries at most 50 notes and about 24,000 characters; `left` stay unsent for the next press |
+| POST | `/api/instances/{title}/review-notes/take` | Body `{ids}` → `{taken: [ids]}`: the agent pulled them (MCP `list_review_notes` with `take`); stamped sent with `sent_via: "pulled"`. Only unsent notes are taken |
+
+The prompt's format is fixed: see [mcp.md](mcp.md#list_review_notes).
+
 ### Guided workflow (commit → push → PR → merge)
 
 Commit and push are pure git: they run in the session's own shell against the
