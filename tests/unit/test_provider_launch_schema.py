@@ -292,3 +292,21 @@ def test_new_fields_default_on_a_bare_config():
     cfg = ProviderConfig(name="x", program_aliases=("x",))
     assert cfg.prompt_template(()) == ""
     assert cfg.base_env() == ()
+
+
+def test_skip_perms_env_in_the_provisioned_launcher(tmp_path):
+    from backend.session import provisioned
+
+    spec = _provider(skip_perms_env={"M": "auto"}, env={"A": "1"}).launcher_spec()
+
+    def script(sub: str, skip: bool) -> str:
+        d = tmp_path / sub
+        d.mkdir()
+        path = provisioned.write_launcher(
+            d, "", program="mycli", skip_permissions=skip, spec=spec, cache_env={}
+        )
+        return open(path, encoding="utf-8").read()
+
+    assert "A=1 M=auto mycli" in script("on", True)
+    off = script("off", False)
+    assert "A=1 mycli" in off and "M=auto" not in off

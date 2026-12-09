@@ -2383,10 +2383,19 @@ class Toolbox(
             )
         if args.get("model") and not args.get("account"):
             try:
+                from backend import providers as _providers
                 from backend.providers import auth_profiles as _ap
 
                 prog = str(created.get("program") or args.get("program") or "")
-                if prog and not _ap.model_route(prog):
+                # Reached by an account route, or by the CLI's own declared
+                # launch flag ([launch] model_args — launch_script.profile_overlay).
+                if (
+                    prog
+                    and not _ap.model_route(prog)
+                    and not _providers.resolve(prog).session_model_args(
+                        str(args["model"])
+                    )
+                ):
                     warnings.append(
                         "model %r was recorded but %s has no known model flag; "
                         "pass it in launch_args instead" % (args["model"], prog)

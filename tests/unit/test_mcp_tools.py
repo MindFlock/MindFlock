@@ -1047,6 +1047,20 @@ class TestSpawn:
         assert payload["prompt"] == "p"
         assert out["report_back"] is False and "does not attach" in out["reason"]
 
+    def test_model_warning_respects_a_declared_model_flag(self):
+        # grok declares [launch] model_args, so its model reaches the launch;
+        # kimi declares none, so the spawn says the model was only recorded.
+        box, api, clock = make_box(_tree())
+        api.created_status = "running"
+        out = box.spawn_session(
+            {"prompt": "p", "program": "grok", "model": "grok-4"}, _ctx(clock)
+        )
+        assert not any("no known model flag" in w for w in out.get("warnings", []))
+        out = box.spawn_session(
+            {"prompt": "p", "program": "kimi", "model": "k2"}, _ctx(clock)
+        )
+        assert any("no known model flag" in w for w in out.get("warnings", []))
+
     def test_codex_footer_and_unsupported_provider(self):
         box, api, clock = make_box(_tree())
         api.created_status = "running"

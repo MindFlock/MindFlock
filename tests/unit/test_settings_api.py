@@ -212,6 +212,39 @@ class TestProviderCrudApi:
     def test_delete_rejects_builtin(self, client):
         assert client.delete("/api/providers/codex").status_code == 400
 
+    def test_user_toml_over_a_bundled_name_stays_editable(self, client, tmp_path):
+        """A custom ``gemini.toml`` written before MindFlock bundled gemini is
+        still the user's file: listed as theirs, editable, and deletable —
+        which brings the bundled config back."""
+        d = tmp_path / "providers"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "gemini.toml").write_text(
+            '[provider]\nname = "gemini"\nprogram = ["gemini"]\n'
+            '[launch]\nskip_perms_flag = "--yolo"\n',
+            encoding="utf-8",
+        )
+        providers.rebuild_registry()
+        view = next(
+            p
+            for p in client.get("/api/providers/manage").json()["providers"]
+            if p["name"] == "gemini"
+        )
+        assert view["source"] == "user" and view["editable"] is True
+        assert view["overrides_builtin"] is True
+        r = client.put("/api/providers/gemini", json={"binary_path": "/opt/gemini"})
+        assert r.status_code == 200, r.text
+        assert "--yolo" in (d / "gemini.toml").read_text(encoding="utf-8")
+        assert client.delete("/api/providers/gemini").json()["deleted"] is True
+        # The bundled config is back, and locked again.
+        assert providers.get("gemini").cfg.skip_perms_flag == "--approval-mode yolo"
+        assert client.delete("/api/providers/gemini").status_code == 400
+        view = next(
+            p
+            for p in client.get("/api/providers/manage").json()["providers"]
+            if p["name"] == "gemini"
+        )
+        assert view["source"] == "builtin" and view["overrides_builtin"] is False
+
     def test_update_round_trips_the_manage_view(self, client):
         """The Edit form reopens a provider from /manage and PUTs it back, so
         every field it shows has to survive the round trip — an edit that

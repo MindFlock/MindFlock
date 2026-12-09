@@ -189,11 +189,9 @@ Claude-only in practice; see [ingestion-pipeline.md](ingestion-pipeline.md).
 `launch_script.launch_program`, so the provisioned launcher, the standalone
 ticket launcher and (through `GenericProvider.build_launch_command`) the plain
 command all carry them; empty, every generated command is byte-identical to
-before they existed. One gap: `provisioned.write_launcher` calls
-`launch_program` without the session's skip-permissions choice, so a provider
-whose skip-all-prompts switch is env-only gets it on the plain and standalone
-paths but not yet in a provisioned workspace (no bundled provider relies on it:
-goose's launch line is unchanged).
+before they existed. `provisioned.write_launcher` passes the workspace's
+skip-permissions choice to `launch_program`, so `skip_perms_env` applies there
+too.
 
 `command` covers the CLIs whose interactive entry point is a subcommand —
 `goose session`, `cline -i` — or whose binary differs from its name (`antigravity`
@@ -502,8 +500,8 @@ that for the original eight.
 - **`skip_perms_env`** — the env form of `skip_perms_flag`, for a CLI whose
   skip-all-prompts switch is a variable (goose's `GOOSE_MODE=auto`): added only
   when the session skips permissions, after `env` (it wins on a clash). Both
-  forms may be declared. See the provisioned-launcher gap under
-  [The launcher vocabulary](#the-launcher-vocabulary-launcherspec-launch_scriptpy).
+  forms may be declared. Every launch path applies it, the provisioned
+  workspace launcher included.
 - **`model_args`** — an argv template with `{model}`, applied when the session
   names a model (`profile_model`: the New dialog's Model, an MCP
   `spawn_session` `model`, a flight step's model). It joins the session's
@@ -512,7 +510,9 @@ that for the original eight.
   model (the routing tables in `auth_profiles.py` stay authoritative for the
   CLIs they know). A model-downshift launch (`model_spent`) uses it too, and
   with a `[usage] model_ladder` the New dialog offers the ladder as picks.
-  The template must contain `{model}`.
+  The template must contain `{model}`. An MCP `spawn_session` with a `model`
+  warns "no known model flag" only when neither an account route nor
+  `model_args` can carry it.
 - **`prompt_separator = true`** — `--` goes between the launch flags and the
   `prompt_arg` expansion, so a ticket that starts with `- [ ]` or is the word
   `help` is read as the prompt, not as CLI syntax. Skipped on the plain path
@@ -1050,9 +1050,18 @@ Two vendor notes from the docs (2026-12): Cursor CLI is now Grok Build
 personal Google tiers moved to Antigravity CLI on 2026-06-18 — it now serves
 Code Assist Standard/Enterprise and paid API / Vertex keys.
 
-A user TOML named like one of these still overrides the bundled config, but
-Settings → Custom agents treats every bundled name as built-in (no edit or
-delete from that screen); such a file is edited by hand.
+A user TOML named like one of these (a custom `gemini.toml` written before
+gemini was bundled) still overrides the bundled config. Settings → Custom
+agents lists it as the user's own (`source: "user"`, `overrides_builtin:
+true` on `GET /api/providers/manage`): it can be edited there, and deleting it
+brings the bundled config back. A bundled name with no user file stays
+read-only.
+
+Each one has a product name ("Gemini CLI", "Grok Build", "MiniMax Code"…) in
+the four maps that carry them — `connections.AGENT_NAMES`,
+`red_zone_monitor._CLI_LABELS`, `init_wizard._AGENT_NAMES` and the web UI's
+`lib/agentNames.ts`; `tests/unit/test_agent_product_names.py` fails when a
+bundled provider has none or the maps disagree.
 
 ## Connection: install detection and sign-in
 

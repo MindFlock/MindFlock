@@ -24,7 +24,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `model_args` (`["--model", "{model}"]`, applied when a session names a
   model), `prompt_separator` (`--` before the prompt), and `no_update_args` /
   `no_update_env` (keep a CLI's "Update now?" screen off the first Enter).
-  Absent, every launch command is byte-identical to before.
+  Absent, every launch command is byte-identical to before. The env form of
+  skip-permissions applies in provisioned workspaces too.
+- **A custom agent named like a bundled one stays yours.** A user TOML that
+  overrides a bundled provider (say a `gemini.toml` written before gemini
+  shipped) is listed as custom in Settings → Custom agents, can be edited,
+  and deleting it brings the bundled config back.
+
+### Fixed
+
+- `spawn_session` with a `model` no longer warns "no known model flag" for
+  an agent whose config declares one (`[launch] model_args`).
+- The new agents read by their product names (Gemini CLI, Grok Build, Kimi
+  Code…) in agent cards, the guard pill, the first-run wizard and the web UI.
 
 ## [0.15.6] - 2026-12-09
 

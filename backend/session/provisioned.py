@@ -1514,7 +1514,10 @@ def write_launcher(
     # ``program`` with a user binary-path override (settings/env) swapped in.
     # With neither, this leaves ``program`` untouched, so the generated script is
     # byte-identical to the pre-override behaviour.
-    launch_program = _launch_program(program, spec)
+    # skip_permissions rides along so a CLI whose skip-all-prompts switch is
+    # an env var (LauncherSpec.skip_perms_env) gets it here too; without one
+    # the program is byte-identical.
+    launch_program = _launch_program(program, spec, skip_permissions=skip_permissions)
     all_args = tuple(local_args) + tuple(launch_args or ())
     if all_args:
         import shlex
