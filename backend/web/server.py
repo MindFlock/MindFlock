@@ -77,6 +77,10 @@ modules under
     plain_repo       base-folder selection/validation for plain sessions
     ports            per-session port-block reservations
     pr_review        automated PR-review pipeline glue
+    pr_checks        a session's PR check by check: rows, job-log tails, the
+                     Fix checks / Resolve comments prompts, next_step (+ router)
+    pr_watch         PR watch: a note between turns when the PR changes
+                     (+ router; its loop starts in the lifespan)
     proc             subprocess helpers: run_capped (a hard timeout that
                      never raises; re-exported here as _run_capped)
     queue_driver     the prompt-queue drain loop: per-session sends, the
@@ -908,6 +912,14 @@ async def lifespan(app: FastAPI):
     if _team_run_loop_enabled():
         _flight_driver.subscribe()
         _register_task(_flight_driver.run_loop())
+    # PR watch: a note to a session between its turns when its PR changes
+    # (core.pr_watch). Reads the published rows and the bus, polls nothing.
+    # Off under pytest like the team-run loop.
+    if _team_run_loop_enabled():
+        from backend.web.core import pr_watch as _pr_watch_loop
+
+        _pr_watch_loop.subscribe()
+        _register_task(_pr_watch_loop.run_loop())
     # Worker order: release an orchestrator's held workers when their turn
     # comes, land their fences first (core.worker_order). Off under pytest
     # like the team-run loop.
@@ -11896,6 +11908,14 @@ app.include_router(_feedback_routes.router)
 
 # --- Ask how something works (questions about MindFlock): routes/help.py -----
 app.include_router(_help_routes.router)
+
+# --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
+# core/pr_watch.py (each module carries its own router) -----------------------
+from backend.web.core import pr_checks as _pr_checks  # noqa: E402
+from backend.web.core import pr_watch as _pr_watch  # noqa: E402
+
+app.include_router(_pr_checks.router)
+app.include_router(_pr_watch.router)
 
 
 # --- Forced PR review (Intake → Pull requests) ----------------------------------
