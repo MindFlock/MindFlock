@@ -726,3 +726,20 @@ def test_probe_counts_commits_beyond_base(files, tmp_path, monkeypatch):
     }
     assert p["parent"] == "" and p["repo"] == str(repo)
     assert R.probe("zz-review-nobody") is None
+
+
+def test_a_rename_moves_the_card_its_id_and_its_check(client, work):
+    card = _report(client, claims=[{"text": "a", "evidence": "ok"}]).json()["card"]
+    with R._LOCK:
+        data = R._load()
+        data["cards"][card["id"]]["check"] = {"session": LIVE, "state": "working"}
+        data["checkers"][LIVE] = card["id"]
+        R._save(data)
+    R.rename_session(LIVE, "renamed-" + LIVE)
+    data = R._load()
+    nid = R.card_id("renamed-" + LIVE, card["branch"])
+    assert card["id"] not in data["cards"] and nid in data["cards"]
+    moved = data["cards"][nid]
+    assert moved["id"] == nid and moved["session"] == "renamed-" + LIVE
+    assert moved["check"]["session"] == "renamed-" + LIVE
+    assert data["checkers"] == {"renamed-" + LIVE: nid}

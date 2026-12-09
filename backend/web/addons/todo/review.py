@@ -246,6 +246,40 @@ def _one_line(value, limit: int = MAX_TEXT) -> str:
     return _clip(" ".join(str(value or "").split()), limit)
 
 
+def rename_session(old: str, new: str) -> None:
+    """A session renamed (core.rename_stores): its cards follow it — their
+    ``session``, their id (``rv_<session>-…``), a check in flight it runs,
+    and the checker map. Quiet: the dialog refetches on the rename itself."""
+    if not old or not new or old == new:
+        return
+    with _LOCK:
+        data = _load()
+        changed = False
+        cards = data["cards"]
+        for cid in list(cards):
+            card = cards[cid]
+            check = card.get("check") if isinstance(card.get("check"), dict) else None
+            if check and check.get("session") == old:
+                check["session"] = new
+                changed = True
+            if card.get("session") != old:
+                continue
+            card["session"] = new
+            nid = card_id(new, str(card.get("branch") or ""))
+            card["id"] = nid
+            del cards[cid]
+            cards[nid] = card
+            for t, c in list(data["checkers"].items()):
+                if c == cid:
+                    data["checkers"][t] = nid
+            changed = True
+        if old in data["checkers"]:
+            data["checkers"][new] = data["checkers"].pop(old)
+            changed = True
+        if changed:
+            _save(data)
+
+
 def card_id(session: str, branch: str) -> str:
     """``rv_<session>-<6 hex of the branch>``: stable per session + branch."""
     tag = hashlib.sha1(str(branch or "").encode("utf-8")).hexdigest()[:6]

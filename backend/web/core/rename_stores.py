@@ -296,6 +296,14 @@ def _followups(old: str, new: str) -> None:
     m._transact(run)
 
 
+def _review_cards(old: str, new: str) -> None:
+    """Ready to check: a session's check cards (and a check it runs) follow
+    its rename (addons/todo/review)."""
+    from backend.web.addons.todo import review as m
+
+    m.rename_session(old, new)
+
+
 def _worker_order(old: str, new: str) -> None:
     from backend.web.core import worker_order as m
 
@@ -579,6 +587,7 @@ def install() -> None:
     register("remote origin", _remote_origin, files=("remote_origin.json",))
     register("flights", _flights, files=("flights.json",))
     register("follow-ups", _followups, files=("followups.json",))
+    register("check cards", _review_cards, files=("review.json",))
     register("worker order", _worker_order, files=("worker_order.json",))
     register("guest links", _guests, files=("guest_links.json",))
     register("test plans", _test_plans, files=("test_plans.json",))
