@@ -18,6 +18,12 @@ the session that added it as a MindFlock note, and that agent replies with
 ``update_todo(id, answer=…)`` — shown under the to-do, optionally with
 ``text`` / ``details`` rewriting it in the same call (web/addons/todo/ask.py).
 
+The person can also hand a to-do to an agent ("Have an agent check",
+web/addons/todo/check.py): the session that added it, or a new session, is
+told to do or verify it and report with ``update_todo(id, answer=…)`` —
+``done=true`` too when it verified it. The checking session may update that
+to-do (``check.session``) even when another session added it.
+
 Peer mode (:mod:`backend.mcp.peer_tools`) never serves these: a peer's agent
 does not reach the owner's list.
 """
@@ -89,12 +95,18 @@ D_UPDATE = (
     "question about it (asked in the To-do window; it reaches you as a "
     "MindFlock note naming the id): plain words, the exact steps, commands "
     "or values; shown under the to-do, so never answer only in your terminal. "
+    "The person handed you a to-do to check (a MindFlock note or your task "
+    'says "Agent check of to-do <id>")? Report the same way: answer= what '
+    "you did and the evidence, plus done=true only when you verified it is "
+    "done; when they still have to act, leave done off and say exactly what "
+    "and why. "
     "If the answer changes what they must do, pass text and/or details in "
     "the same call. done=true checks it off (false reopens it), "
     'text, details, priority (high | normal | low), due ("YYYY-MM-DDTHH:MM", '
     '"" clears), link ("" clears); remove=true takes it off the list (it '
-    "stays in History). You may change your own items, your descendants' and "
-    "items with no session (any item with scope all). The person asked you "
+    "stays in History). You may change your own items, your descendants', "
+    "items with no session and items handed to you to check (any item with "
+    "scope all). The person asked you "
     'to change another session\'s item ("mark the staging login done")? '
     "list_todos(mine=false) for the id, then pass person_asked=true; never "
     "set it on your own initiative. Check off an item you added once it is "
@@ -251,16 +263,24 @@ def _row(item: dict, full: bool = False) -> Dict[str, Any]:
             out["has_more_details"] = True
     thread = item.get("thread") if isinstance(item.get("thread"), list) else []
     last = thread[-1] if thread and isinstance(thread[-1], dict) else {}
-    if last.get("role") == "you" and last.get("text"):
+    if last.get("role") == "you" and last.get("text") and last.get("kind") != "check":
         # Unanswered: the person is waiting on this (answer=… replies).
         out["question"] = str(last["text"])
+    check = item.get("check") if isinstance(item.get("check"), dict) else {}
+    if check.get("session") and check.get("state"):
+        # An agent check: who has it and where it stands.
+        out["check"] = {"session": check["session"], "state": check["state"]}
     if full:
         for key in ("source", "link", "created_at", "done_at"):
             if item.get(key):
                 out[key] = item[key]
         if thread:
             out["thread"] = [
-                {k: m[k] for k in ("role", "text", "at", "from", "amended") if k in m}
+                {
+                    k: m[k]
+                    for k in ("role", "text", "at", "from", "amended", "kind")
+                    if k in m
+                }
                 for m in thread
                 if isinstance(m, dict)
             ]
@@ -302,6 +322,9 @@ class TodoTools:
             return
         if me and (owner == me or flock.is_descendant(owner, me)):
             return
+        check = item.get("check") if isinstance(item.get("check"), dict) else {}
+        if me and check.get("session") == me:
+            return  # the person handed this to-do to the caller to check
         if not me and self.policy.is_managed(flock, owner):
             return
         raise ToolError(

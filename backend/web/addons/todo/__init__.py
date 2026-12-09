@@ -18,6 +18,12 @@ answers with ``PATCH`` ``{"answer", "from"}`` (the MCP ``update_todo(answer=…)
 which also emits ``todo.answered`` (the "An agent answered your to-do
 question" push).
 
+"Have an agent check" (``check.py``): ``POST /api/todo/items/<id>/check``
+(and ``POST /api/todo/check`` for several) hands the to-do to an agent — the
+session that added it when it is live, else a new session — which does or
+verifies it and reports with the same ``update_todo(answer=…)``; that report
+emits ``todo.checked`` (the "An agent checked a to-do" push) instead.
+
 Every change, whoever made it, emits ``addon.todo.changed`` (``data:
 {"reason", "id", "open", "needs_you"}``); clients refetch on it. Errors are
 ``{"error": "…"}`` with 400 (bad input), 404 (no such item) or 500 (the file
@@ -42,11 +48,15 @@ from ..base import (
 )
 from . import ask as _ask
 from . import auto, store
+from . import check as _check
 
 
 def _emit_answered(item: dict, answer) -> None:
     """``todo.answered``: an agent answered the person's question about a
-    to-do (the ``todo_answered`` push names who and quotes the start)."""
+    to-do (the ``todo_answered`` push names who and quotes the start). When
+    the answer was an agent check's report (its thread message is
+    ``kind: "check"``) it is ``todo.checked`` instead (the ``todo_checked``
+    push), with ``state``: ``done`` or ``needs_you``."""
     try:
         from backend.web.core import events as _events
 
@@ -55,17 +65,30 @@ def _emit_answered(item: dict, answer) -> None:
         preview = " ".join(text.split())
         if len(preview) > 160:
             preview = preview[:159].rstrip() + "…"
-        _events.BUS.emit(
-            "todo.answered",
-            session=sender,
-            data={
-                "id": item.get("id", ""),
-                "text": item.get("text", ""),
-                "session": sender,
-                "detail": "%s answered about “%s”: %s"
-                % (who, item.get("text", ""), preview),
-            },
+        thread = item.get("thread") or []
+        last = thread[-1] if thread and isinstance(thread[-1], dict) else {}
+        data = {
+            "id": item.get("id", ""),
+            "text": item.get("text", ""),
+            "session": sender,
+        }
+        if last.get("kind") == "check":
+            state = str((item.get("check") or {}).get("state") or "needs_you")
+            data["state"] = state
+            data["detail"] = "%s %s “%s”: %s" % (
+                who,
+                "checked off" if state == "done" else "needs you for",
+                item.get("text", ""),
+                preview,
+            )
+            _events.BUS.emit("todo.checked", session=sender, data=data)
+            return
+        data["detail"] = "%s answered about “%s”: %s" % (
+            who,
+            item.get("text", ""),
+            preview,
         )
+        _events.BUS.emit("todo.answered", session=sender, data=data)
     except Exception:  # noqa: BLE001 — the list still shows it on refetch
         pass
 
@@ -226,6 +249,37 @@ class TodoAddon(Addon):
                 return _error(500, str(err))
             except OSError as err:
                 return _error(500, "couldn't save the question: %s" % err)
+            return JSONResponse(out)
+
+        @router.post("/items/{todo_id}/check")
+        async def check_item(todo_id: str, request: Request) -> JSONResponse:
+            body = await _body(request)
+            folder = body.get("folder") if isinstance(body, dict) else None
+            try:
+                out = await _check.check_one(todo_id, folder)
+            except ValueError as err:
+                return _error(400, str(err))
+            except _ask.AskError as err:
+                return JSONResponse(err.body(), status_code=err.status)
+            except store.StoreError as err:
+                return _error(500, str(err))
+            except OSError as err:
+                return _error(500, "couldn't save the check: %s" % err)
+            return JSONResponse(out)
+
+        @router.post("/check")
+        async def check_items(request: Request) -> JSONResponse:
+            body = await _body(request)
+            if not isinstance(body, dict):
+                return _error(400, 'send {"ids": [...], "folder"?: "..."}')
+            try:
+                out = await _check.check(body.get("ids"), body.get("folder"))
+            except ValueError as err:
+                return _error(400, str(err))
+            except store.StoreError as err:
+                return _error(500, str(err))
+            except OSError as err:
+                return _error(500, "couldn't save the check: %s" % err)
             return JSONResponse(out)
 
         @router.delete("/items/{todo_id}")

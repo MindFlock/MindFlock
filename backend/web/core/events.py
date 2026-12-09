@@ -286,6 +286,12 @@ EVENT_NAMES = (
     # update_todo(answer=…); ``session`` is the answering session). data:
     # {id, text, session, detail}. The "An agent answers your question" push.
     "todo.answered",
+    # An agent check of a to-do reported (addons/todo/check.py: the person's
+    # "Have an agent check"; the agent's update_todo(answer=…) or its reply
+    # left in the terminal). ``session`` is the checking session. data: {id,
+    # text, session, state: "done"|"needs_you", detail}. The "An agent
+    # checked a to-do" push.
+    "todo.checked",
     # Follow-ups (addons/followup; docs/followups.md). A check started — an
     # agent asked (the origin session, or a new check-<slug> one) or a command
     # running (``session`` is the check's session or ""; data: {id, title,

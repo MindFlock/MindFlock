@@ -384,7 +384,7 @@ it.
 | `run_pr_review` | write, flies the PR review route (may push; a merge stop needs `confirm_merge`) | **no** |
 | `add_todo` | write (the person's To-do list), every scope | **no** |
 | `list_todos` | read | **no** |
-| `update_todo` | write (your own items, your descendants', items with no session; any item with `person_asked`), and `answer` the person's question about one | **no** |
+| `update_todo` | write (your own items, your descendants', items with no session, items handed to you to check; any item with `person_asked`), and `answer` the person's question about one or report an agent check | **no** |
 | `add_followup` | write (a check-later note for the person's scheduler), every scope | yes |
 | `list_followups` | read | yes |
 | `update_followup` | write (your own follow-ups, your descendants', ones with no session; any with `person_asked`) | **no** |
@@ -1691,6 +1691,16 @@ shown under the to-do, so an agent never answers only in its terminal; with
 `text` / `details` in the same call it also rewrites the to-do (one `PATCH`,
 the answer records what it rewrote). It follows the ownership rule below like
 any change, and can't go with `remove`.
+The same `answer` is how an agent reports an **agent check**: the person
+handed it the to-do from the To-do window ("Have an agent check"), as a
+MindFlock note to the session that added it (`Agent check of to-do <id>
+"<text>": … do it or verify it yourself now …`) or as the task of a new
+`check-<slug>` session. It reports what it did and the evidence, with
+`done: true` in the same call only when it verified the to-do is done; when
+the person still has to act it leaves `done` off and says what and why. The
+checking session may update that to-do (its `check.session`) even when
+another session added it, and `list_todos` rows carry `check: {session,
+state}` while one is on it or after it reported.
 `done: true` checks the item off, `false` reopens it; `priority: "normal"`
 clears a priority; `due: ""` and `link: ""` clear those; `remove: true` takes
 the item off the list (it stays in History; `DELETE /api/todo/items/{id}`).

@@ -605,6 +605,23 @@ NOTIFY_RULES: List[dict] = [
         "tags": ["speech_balloon"],
     },
     {
+        # An agent you handed a to-do to ("Have an agent check", addons/todo/
+        # check.py) reported: it checked it off, or it needs you. You asked
+        # and are waiting, so it rings by default. ``detail``: who, the
+        # verdict, the to-do, the report's start.
+        "id": "todo_checked",
+        "label": "An agent checks a to-do for you",
+        "description": "You had an agent check a to-do and it reported back.",
+        "event": "todo.checked",
+        "old": None,
+        "new": None,
+        "title": "To-do checked",
+        "body": "{detail}",
+        "default_enabled": True,
+        "priority": 4,
+        "tags": ["white_check_mark"],
+    },
+    {
         # A follow-up turned needs_you (addons/followup): a check came back
         # worked / didn't work / couldn't tell, stalled, or a "remind me"
         # check came due. You asked to be told, so it rings by default.

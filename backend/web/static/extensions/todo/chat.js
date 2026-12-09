@@ -12,10 +12,12 @@ export function threadOf(t) {
   return raw.filter((m) => m && (m.role === "you" || m.role === "agent") && typeof m.text === "string" && m.text.trim());
 }
 
-/** Is the person's last question still unanswered? */
+/** Is the person's last question still unanswered? (Handing the to-do to an
+ * agent — a "check" message — is not a question.) */
 export function waiting(t) {
   const th = threadOf(t);
-  return th.length > 0 && th[th.length - 1].role === "you";
+  const last = th[th.length - 1];
+  return !!last && last.role === "you" && last.kind !== "check";
 }
 
 /** "dev::title" — a session on another device (read-only from here). */
@@ -76,5 +78,68 @@ export function pruneSeen(seen, ids) {
   const keep = new Set(ids);
   const out = {};
   for (const [k, v] of Object.entries(seen || {})) if (keep.has(k)) out[k] = v;
+  return out;
+}
+
+/* --- "Have an agent check" ------------------------------------------------
+ * The person hands a to-do to an agent (POST /api/todo/items/<id>/check, or
+ * /api/todo/check for several): the session that added it when it is live,
+ * else a new session. The item carries `check: {session, state, at, how}`
+ * (state: working | done | needs_you | stopped); the agent's report is an
+ * agent message on the thread with kind "check". */
+
+const CHECK_STATES = ["working", "done", "needs_you", "stopped"];
+
+/** The item's agent check, or null. */
+export function checkOf(t) {
+  const c = t && t.check && typeof t.check === "object" ? t.check : null;
+  if (!c || typeof c.session !== "string" || !c.session || !CHECK_STATES.includes(c.state)) return null;
+  return c;
+}
+
+/** Is an agent on it right now? */
+export function checking(t) {
+  const c = checkOf(t);
+  return !!c && c.state === "working";
+}
+
+/** Can the person hand it to an agent? (open, and no agent on it) */
+export function canCheck(t) {
+  return !!t && !t.done && !String(t.id || "").startsWith("tmp-") && !checking(t);
+}
+
+/** The row's chip for its check: {label, state, title}, or null. */
+export function checkChip(t) {
+  const c = checkOf(t);
+  if (!c) return null;
+  const who = c.session;
+  if (c.state === "working") return { state: "working", label: "Agent checking", title: who + " is checking this. Its report shows up under the to-do." };
+  if (c.state === "done") return { state: "done", label: "Agent checked", title: who + " checked this off. Its report is under the to-do." };
+  if (c.state === "needs_you") return { state: "needs_you", label: "Agent: needs you", title: who + " checked and says you still have to act. Its report is under the to-do." };
+  return { state: "stopped", label: "Agent stopped", title: who + " went away before it reported." };
+}
+
+/** Words for the check button, by where the work would go. */
+export function checkWords(t, known) {
+  const target = askTarget(t, known);
+  const again = !!checkOf(t);
+  const button = again ? "Have an agent check again" : "Have an agent check";
+  const hint =
+    target.state === "live"
+      ? "Sends it to " + target.session + ", which added it, to do or verify it itself. Its report shows up here."
+      : "Starts a new session to do or verify it. Its report shows up here.";
+  return { button, hint };
+}
+
+/** A bulk check's results ({id, ok, code?, error?, session?}) → what to
+ * tell the person: {started: n, needFolder: [ids], errors: [lines]}. */
+export function checkOutcome(results) {
+  const out = { started: 0, needFolder: [], errors: [] };
+  for (const r of Array.isArray(results) ? results : []) {
+    if (!r || typeof r !== "object") continue;
+    if (r.ok) out.started++;
+    else if (r.code === "need_folder") out.needFolder.push(String(r.id));
+    else if (r.error) out.errors.push(String(r.error));
+  }
   return out;
 }

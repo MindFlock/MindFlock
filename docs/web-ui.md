@@ -4541,6 +4541,40 @@ from, one click from going back to it. It is the built-in **To-do extension**
   **another device** is read-only from here (as for agents — [mcp.md](mcp.md)),
   so there is no box. Clicks inside the chat never change the row selection
   (Shift+click selects text there).
+- **Have an agent check.** Many to-dos are things an agent can do itself
+  ("check the deploy is green", "confirm the cron fired", "look at the PR's
+  review comments"). Every open row has a sparkle button at the end of its line
+  (and **Have an agent check** in the opened row, which says where it will go);
+  with rows selected the bottom bar has **Have agents check N**. One click hands
+  the to-do to an agent:
+  - the **session that added it**, when it is open here and its agent is
+    running (a sleeping one is woken) — it has the context. It gets a MindFlock
+    note through its mailbox, like a question, but worded as an instruction:
+    do or verify this yourself, then report;
+  - otherwise a **new session** `check-<words>` with a self-contained task (the
+    to-do's text, details, link and where it came from), started in the folder
+    the to-do's session worked in (its repository: a session whose agent is
+    offline, or one in Recently closed). When no folder is known (no session
+    added it, its session runs on another device, or it is gone with its folder)
+    a bar at the bottom of the window asks for one: type a path or pick one of
+    the recent repos, **Start** (`Enter`), `Esc` cancels. Several to-dos for one
+    folder share one new session.
+
+  While the agent is on it the row shows **Agent checking** (a pulsing dot) and
+  the opened row says who has it. The agent reports with
+  `update_todo(answer=…)`: its report lands in the to-do's conversation (marked
+  *Agent check report*), with a push (*An agent checks a to-do for you*, on by
+  default). When it verified the to-do is done it checks it off in the same
+  call and the chip reads **Agent checked**; when you still have to act (a
+  login, a test on a device, a decision) the to-do stays open, the chip reads
+  **Agent: needs you** and the report says exactly what is left and why — an
+  agent never pretends to have done what it couldn't. A report left only in its
+  terminal still lands when its turn ends (as for questions); a session that is
+  closed before it reports leaves **Agent stopped**, and the row offers **Have
+  an agent check again**. The agent is told not to merge, deploy, push, pay,
+  delete or take any other irreversible or outward step just because a to-do
+  says so — unless the to-do is exactly that one step, which your click then
+  asks for, and nothing beyond it.
 - **The due reminder** stays: a timed entry still pops up its reminder when its
   time comes, and its **Open the To-do list** button opens the window.
 - **Show or hide** the bar in **Customize → Sidebar** like any bar; **turn the

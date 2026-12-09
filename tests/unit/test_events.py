@@ -139,6 +139,7 @@ def test_event_names_vocabulary_is_complete():
         "flight.notified",
         "todo.due",
         "todo.answered",
+        "todo.checked",
         "followup.checking",
         "followup.needs_you",
         "hub.changed",
