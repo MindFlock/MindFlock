@@ -92,20 +92,20 @@ def test_codex_resumes_own_thread_and_falls_back_fresh():
     cx = providers.resolve("codex")
     # With a recorded id: resume THAT session; a vanished id falls back FRESH
     # (never `resume --last`, which would steal a sibling's newest thread).
+    # The updater switch rides every codex launch, resume included.
     assert (
         cx.build_launch_command(
             LaunchContext(program="codex", resume=True, session_name="mindflock_w1")
         )
-        == "codex -c check_for_update_on_startup=false resume aaaa-1111 || "
-        "if [ $? -eq 137 ]; then (exit 137); "
+        == "codex -c check_for_update_on_startup=false resume aaaa-1111 || if [ $? -eq 137 ]; then (exit 137); "
         "else codex -c check_for_update_on_startup=false; fi"
     )
     # Without one: the pre-existing bulk-resume behaviour is unchanged.
-    assert cx.build_launch_command(
-        LaunchContext(program="codex", resume=True, session_name="mindflock_w2")
-    ) == (
-        "codex -c check_for_update_on_startup=false resume --last || "
-        "if [ $? -eq 137 ]; then (exit 137); "
+    assert (
+        cx.build_launch_command(
+            LaunchContext(program="codex", resume=True, session_name="mindflock_w2")
+        )
+        == "codex -c check_for_update_on_startup=false resume --last || if [ $? -eq 137 ]; then (exit 137); "
         "else codex -c check_for_update_on_startup=false; fi"
     )
 

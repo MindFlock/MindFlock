@@ -945,7 +945,9 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ),
     ProviderConfig(
         name="opencode",
-        program_aliases=("opencode",),
+        # opencode2 is the v2 build's second name for the same binary (npm
+        # @opencode/cli maps both; the v2 installer adds an opencode2 wrapper).
+        program_aliases=("opencode", "opencode2"),
         # Verified live against opencode 1.17.15: `--auto` auto-approves
         # permissions, `--continue` resumes the last session.
         skip_perms_flag="--auto",
@@ -1554,6 +1556,566 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         usage_window_note="MiniMax account usage; no MindFlock-managed window.",
         login_command="mcode login",
         install_hint="curl -fsSL https://filecdn.minimax.chat/public/install.sh | bash",
+    ),
+    # --- The rest of Orca's agent catalog (2026-12) ----------------------- #
+    # Registered after every agent above, so the "first installed agent"
+    # fallback never changes. Each comment names where its flags come from;
+    # "from Orca's source only" marks a flag no vendor doc confirmed. Where a
+    # flag could not be confirmed it is left out rather than guessed: a wrong
+    # flag makes a CLI exit at launch, a missing one only costs a prompt. The
+    # CLIs without an interactive start-prompt argument get the task typed in
+    # once the pane settles (the provisioned launcher's seeder).
+    ProviderConfig(
+        name="openclaude",
+        program_aliases=("openclaude",),
+        command="openclaude",
+        # github.com/Twigpine/openclaude (README, src/main.tsx): a positional
+        # prompt opens the interactive session (-p/--print is the one-shot);
+        # --dangerously-skip-permissions; -c/--continue; -r/--resume <id>;
+        # --model. A Claude Code fork, so the prompt goes after `--` as Claude
+        # Code's parser takes it (the `--` is not in openclaude's own docs).
+        skip_perms_flag="--dangerously-skip-permissions",
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        # Its source reads Claude Code's own updater switch.
+        no_update_env=(("DISABLE_AUTOUPDATER", "1"),),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Your own model provider's usage; no MindFlock-managed window.",
+        # /provider inside the TUI picks a model provider and its key.
+        login_command="openclaude",
+        # The package moved from @gitlawb to @twigpine (npm deprecation notice).
+        install_hint="npm install -g --prefix ~/.local @twigpine/openclaude",
+    ),
+    ProviderConfig(
+        name="autohand",
+        # Not its `ah` / `agent` aliases: names that generic claim other CLIs.
+        program_aliases=("autohand",),
+        command="autohand",
+        # docs.autohand.ai CLI reference: a positional prompt or -p runs its
+        # headless "command mode", so the task is typed in after start.
+        # --unrestricted; -c/--continue; -r/--resume <id>; --model;
+        # AUTOHAND_SKIP_UPDATE_CHECK=1.
+        skip_perms_flag="--unrestricted",
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        no_update_env=(("AUTOHAND_SKIP_UPDATE_CHECK", "1"),),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Autohand account usage; no MindFlock-managed window.",
+        login_command="autohand login",
+        install_hint="curl -fsSL https://autohand.ai/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="ante",
+        program_aliases=("ante",),
+        command="ante",
+        # docs.antigma.ai CLI reference: -p/--prompt runs one headless task and
+        # exits and there is no positional prompt, so the task is typed in
+        # after start. --yolo; -r/--resume <id> (a bare --resume opens a
+        # picker and there is no continue-latest flag, so no bulk resume);
+        # -m/--model.
+        skip_perms_flag="--yolo",
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Your own model provider's usage; no MindFlock-managed window.",
+        # /providers inside (or `ante auth login <provider>`).
+        login_command="ante",
+        install_hint="curl -fsSL https://ante.run/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="mimo-code",
+        program_aliases=("mimo", "mimo-code"),
+        command="mimo",
+        # mimo.xiaomi.com/mimocode cli-options (an OpenCode fork): the TUI's
+        # --prompt, joined like opencode's (its parser reads a value starting
+        # with "-" as a flag); -c/--continue; -s/--session <id>; -m/--model.
+        # Skip-permissions in its documented env form (the flag is documented
+        # for `run` only). Update checks are already off by default
+        # (MIMOCODE_DISABLE_AUTOUPDATE defaults to true).
+        prompt_arg="--prompt={prompt}",
+        skip_perms_env=(("MIMOCODE_DANGEROUSLY_SKIP_PERMISSIONS", "1"),),
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--session {id}",
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="MiMo account usage; no MindFlock-managed window.",
+        login_command="mimo auth login",
+        install_hint="curl -fsSL https://mimo.xiaomi.com/install | bash",
+    ),
+    ProviderConfig(
+        name="pi",
+        program_aliases=("pi",),
+        command="pi",
+        # docs.pi.dev CLI: `pi [options] [--] [@files...] [messages...]`, a
+        # message is the initial prompt and the TUI stays open (-p/--print is
+        # the one-shot). No approval prompts, so no skip flag; -c/--continue;
+        # --session <path|id>; --model; PI_SKIP_VERSION_CHECK.
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--session {id}",
+        model_args=("--model", "{model}"),
+        no_update_env=(("PI_SKIP_VERSION_CHECK", "1"),),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Your own model provider's usage; no MindFlock-managed window.",
+        login_command="pi",  # then /login
+        install_hint="npm install -g --prefix ~/.local @earendil-works/pi-coding-agent",
+    ),
+    ProviderConfig(
+        name="omp",
+        program_aliases=("omp",),
+        command="omp",
+        # github.com/can1357/oh-my-pi docs/cli-reference (a pi fork): `omp
+        # [command] [flags] [messages...]`, the first message is the initial
+        # prompt (-p is the one-shot). The `--` that keeps a prompt from being
+        # read as a command is pi's; omp's docs do not show it. --yolo;
+        # -c/--continue; --resume <id|path>; --model.
+        skip_perms_flag="--yolo",
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Your own model provider's usage; no MindFlock-managed window.",
+        login_command="omp login",
+        install_hint="curl -fsSL https://omp.sh/install | bash",
+    ),
+    ProviderConfig(
+        name="prime-agent",
+        program_aliases=("prime-agent",),
+        command="prime-agent",
+        # github.com/PrimeIntellect-ai/prime-agent README: run from the
+        # project; --resume <path|id>; /login on first launch. The prompt
+        # after `--` is from Orca's source only (the docs show a positional
+        # prompt only with --autonomous). No skip or model flag documented.
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_id_flag="--resume {id}",
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Prime Intellect account usage; no MindFlock-managed window.",
+        login_command="prime-agent",
+        install_hint="curl -fsSL https://app.primeintellect.ai/prime-agent/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="qoder-cn",
+        # The China build of Qoder CLI: its own binary, installer, account and
+        # token, so its own provider rather than an alias of `qoder`.
+        # `qodercn` is from Orca's source only.
+        program_aliases=("qoderclicn", "qodercn", "qoder-cn"),
+        command="qoderclicn",
+        # help.aliyun.com qodercli-cn docs: --dangerously-skip-permissions;
+        # -c (continue); -r <id>; /login; QODERCN_PERSONAL_ACCESS_TOKEN.
+        # -i/--prompt-interactive is in the global Qoder docs and in Orca's
+        # source for this build, not in the China docs.
+        skip_perms_flag="--dangerously-skip-permissions",
+        prompt_arg="--prompt-interactive {prompt}",
+        resume_flag="-c",
+        resume_fallback=True,
+        resume_id_flag="-r {id}",
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Qoder CN plan credits; no MindFlock-managed window.",
+        login_command="qoderclicn",
+        auth_env=("QODERCN_PERSONAL_ACCESS_TOKEN",),
+        install_hint="curl -fsSL https://qoder.com.cn/install | bash",
+    ),
+    ProviderConfig(
+        name="amp",
+        program_aliases=("amp",),
+        command="amp",
+        # ampcode.com/docs/cli: no interactive start-prompt argument
+        # (-x/--execute runs once and exits; piped stdin would cost the pane
+        # its terminal), so the task is typed in after start. No skip flag:
+        # the docs call --dangerously-allow-all a former flag whose behaviour
+        # is now the default. Threads resume with the `amp threads continue
+        # <id>` subcommand and there is no continue-latest flag, so no resume.
+        no_update_env=(("AMP_SKIP_UPDATE_CHECK", "1"),),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Amp credits; no MindFlock-managed window.",
+        login_command="amp login",
+        auth_env=("AMP_API_KEY",),
+        install_hint="curl -fsSL https://ampcode.com/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="auggie",
+        program_aliases=("auggie",),
+        command="auggie",
+        # docs.augmentcode.com/cli/reference: `auggie "<instruction>"` gives
+        # an initial instruction in interactive mode (--print is the
+        # one-shot); the `--` before it is the usual end-of-options mark, not
+        # in its docs. No skip-all flag (permissions are per tool);
+        # -c/--continue; --model; AUGMENT_DISABLE_AUTO_UPDATE.
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_flag="--continue",
+        resume_fallback=True,
+        model_args=("--model", "{model}"),
+        no_update_env=(("AUGMENT_DISABLE_AUTO_UPDATE", "1"),),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Augment plan credits; no MindFlock-managed window.",
+        login_command="auggie auth login",
+        install_hint="npm install -g --prefix ~/.local @augmentcode/auggie",
+    ),
+    ProviderConfig(
+        name="kilo",
+        program_aliases=("kilo",),
+        command="kilo",
+        # kilo.ai/docs CLI reference (an OpenCode fork): the TUI takes
+        # --prompt, joined like opencode's; --auto approves what is not
+        # explicitly denied; -c/--continue; -s/--session <id>; -m/--model.
+        skip_perms_flag="--auto",
+        prompt_arg="--prompt={prompt}",
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--session {id}",
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Kilo credits or your own key; no MindFlock-managed window.",
+        login_command="kilo auth login",
+        install_hint="curl -fsSL https://kilo.ai/cli/install | bash",
+    ),
+    ProviderConfig(
+        name="crush",
+        program_aliases=("crush",),
+        command="crush",
+        # github.com/charmbracelet/crush + crush.charm.land CLI reference: the
+        # TUI has no start-prompt argument (`crush run` is the one-shot; the
+        # root --prompt replaces a system prompt), so the task is typed in
+        # after start. -y/--yolo; -C/--continue; -s/--session <id>.
+        skip_perms_flag="--yolo",
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--session {id}",
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Your own model provider's usage; no MindFlock-managed window.",
+        # Its model picker (ctrl+l) takes the provider key.
+        login_command="crush",
+        install_hint="npm install -g --prefix ~/.local @charmland/crush",
+    ),
+    ProviderConfig(
+        name="freebuff",
+        # Codebuff shut down on 2026-12-01 (the codebuff 1.0.689 npm README):
+        # `codebuff` now only offers to start Freebuff, its free replacement,
+        # so a session asking for codebuff runs freebuff.
+        program_aliases=("freebuff", "codebuff"),
+        command="freebuff",
+        # github.com/CodebuffAI/freebuff (cli-args): the only positional is a
+        # command (login, doctor, /import), so the task is typed in after
+        # start. --continue [id] continues the last conversation or the one
+        # named. No skip-permissions or model flag (/model inside).
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--continue {id}",
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Freebuff is free (ad-supported); no MindFlock-managed window.",
+        login_command="freebuff login",
+        install_hint="npm install -g --prefix ~/.local freebuff",
+    ),
+    ProviderConfig(
+        name="continue",
+        program_aliases=("cn", "continue"),
+        command="cn",
+        # Continue CLI README (continuedev/continue extensions/cli) and
+        # docs.continue.dev/cli: `cn [prompt]`, "Optional prompt to start
+        # with" (-p is the headless one-shot); --auto allows all tools (Orca's
+        # `--allow "*"` wildcard is not documented); --resume continues the
+        # most recent session. --model adds a model to the config rather than
+        # picking one, so no model_args.
+        skip_perms_flag="--auto",
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_flag="--resume",
+        resume_fallback=True,
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Continue account or your own key; no MindFlock-managed window.",
+        login_command="cn login",
+        install_hint="npm install -g --prefix ~/.local @continuedev/cli",
+    ),
+    ProviderConfig(
+        name="mistral-vibe",
+        program_aliases=("vibe", "mistral-vibe"),
+        command="vibe",
+        # docs.mistral.ai/vibe and the mistralai/mistral-vibe README: `vibe
+        # "…"` opens the chat on that prompt (-p/--prompt is the one-shot);
+        # --auto-approve (Orca's `--agent auto-approve` is not documented);
+        # -c/--continue; --resume <id>; --model. The `--` is the usual
+        # end-of-options mark, not in its docs.
+        skip_perms_flag="--auto-approve",
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Mistral plan or API usage; no MindFlock-managed window.",
+        login_command="vibe --setup",
+        auth_env=("MISTRAL_API_KEY",),
+        install_hint="curl -LsSf https://mistral.ai/vibe/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="rovo",
+        # `acli` is Atlassian's whole CLI; Rovo Dev is its `rovodev` command.
+        program_aliases=("acli", "rovo"),
+        command="acli rovodev run",
+        # support.atlassian.com Rovo Dev CLI commands: `acli rovodev run` is
+        # interactive, an instruction after it runs once non-interactively,
+        # so the task is typed in after start. --yolo; --restore (newest in
+        # this workspace) / --restore <id>.
+        skip_perms_flag="--yolo",
+        resume_flag="--restore",
+        resume_fallback=True,
+        resume_id_flag="--restore {id}",
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Atlassian Rovo credits; no MindFlock-managed window.",
+        login_command="acli rovodev auth login",
+        # No install hint: acli ships through apt/yum repositories (sudo) or a
+        # bare binary download (developer.atlassian.com/cloud/acli).
+    ),
+    ProviderConfig(
+        name="hermes",
+        program_aliases=("hermes",),
+        command="hermes --tui",
+        # hermesagent.com CLI reference: bare `hermes` is the classic REPL,
+        # --tui the full-screen one; --yolo; -c/--continue; -r/--resume <id>;
+        # -m/--model. Orca starts it on a prompt as `hermes chat --query=<p>
+        # --tui` through a shell wrapper; the launch line cannot put `chat`
+        # ahead of the other flags yet, so the task is typed in after start.
+        skip_perms_flag="--yolo",
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Your own model provider's usage; no MindFlock-managed window.",
+        # From Orca's source only: a bare --version checks for updates online.
+        version_args=(),
+        # `hermes model` picks a provider and signs in to it.
+        login_command="hermes model",
+        install_hint="curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="openclaw",
+        program_aliases=("openclaw",),
+        command="openclaw tui",
+        # docs.openclaw.ai/cli/tui: a personal-assistant gateway whose `tui`
+        # connects to the running Gateway; --message "sends an initial message
+        # after connecting" and stays interactive (joined with `=` so a value
+        # starting with "-" stays the value). No skip flag (its approval
+        # gates always apply), no resume flag (`openclaw resume` is a picker
+        # subcommand), no model flag.
+        prompt_arg="--message={prompt}",
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Your own model provider's usage; no MindFlock-managed window.",
+        login_command="openclaw onboard --install-daemon",
+        install_hint="curl -fsSL https://openclaw.ai/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="muse",
+        program_aliases=("muse",),
+        command="muse --trust-workspace",
+        # dev.meta.ai/docs/muse-code (configuration, permissions, changelog):
+        # --trust-workspace skips the first-run trust question; the TUI has no
+        # start-prompt argument (`muse exec` is the one-shot), so the task is
+        # typed in after start. --yolo; --continue (changelog); --model.
+        skip_perms_flag="--yolo",
+        resume_flag="--continue",
+        resume_fallback=True,
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Meta AI account usage; no MindFlock-managed window.",
+        # Browser sign-in on first run (or /login inside).
+        login_command="muse",
+        auth_env=("META_API_KEY",),
+        install_hint="curl -fsSL https://dev.meta.ai/install.sh | bash",
+    ),
+    ProviderConfig(
+        name="dsh",
+        # DeepSeek Harness: `dsh` (@deepseek-ai/dsh) is the engine; its TUI
+        # `dsh-tui` / `dst` is a community package (ccch1mneyyy/dsh-TUI) that
+        # runs it, so a session runs the TUI and counts `dsh` as the agent.
+        program_aliases=("dsh-tui", "dst", "dsh"),
+        command="dsh-tui .",
+        # dsh-TUI docs/cli: `[path|url]` opens a workspace (with none, a
+        # first launch shows its session browser, from Orca's source); the
+        # arguments after `--` are a startup prompt, submitted once the
+        # session is ready; --continue / --resume <id>. Skip-permissions is
+        # the engine's DSH_PERMISSION_MODE (deepseek-harness CLI reference).
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        skip_perms_env=(("DSH_PERMISSION_MODE", "danger-full-access"),),
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="DeepSeek API usage; no MindFlock-managed window.",
+        # The Web UI's Settings → Models takes the key (or DEEPSEEK_API_KEY).
+        login_command="dsh web",
+        auth_env=("DEEPSEEK_API_KEY",),
+        install_hint="npm install -g --prefix ~/.local @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui",
+    ),
+    ProviderConfig(
+        name="zcode",
+        # It sets its process title to zcode-cli.
+        program_aliases=("zcode", "zcode-cli"),
+        command="zcode",
+        # github.com/zai-org/ZCode apps/zcode-cli/docs/usage: -p/--prompt is
+        # the headless one-shot and a bare positional is not a prompt, so the
+        # task is typed in after start. --mode yolo; -c/--continue; --resume
+        # <id>; no model flag (the docs say to use /model).
+        skip_perms_flag="--mode yolo",
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Z.ai plan usage; no MindFlock-managed window.",
+        login_command="zcode login",
+        # No install hint: Z.ai ships it with the desktop app (zcode.z.ai) or
+        # a release package, not a one-line installer.
+    ),
+    ProviderConfig(
+        name="jcode",
+        program_aliases=("jcode",),
+        command="jcode",
+        # jcode.sh/docs and github.com/1jehuang/jcode (src/cli/args.rs): no
+        # start-prompt argument (`jcode run` is the one-shot), so the task is
+        # typed in after start. No skip-permissions flag; --resume <id> (no
+        # continue-latest flag); -m/--model; --no-update skips its update check.
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        no_update_args=("--no-update",),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Your own model provider's usage; no MindFlock-managed window.",
+        login_command="jcode login",
+        install_hint="curl -fsSL https://jcode.sh/install | bash",
+    ),
+    ProviderConfig(
+        name="reasonix",
+        program_aliases=("reasonix",),
+        command="reasonix",
+        # github.com/esengine/DeepSeek-Reasonix docs/CLI (an independent
+        # DeepSeek client, unmaintained since 2026-11-12 at v2.61.0): bare
+        # opens the TUI, -p/--print and `run` are headless; the docs imply a
+        # quoted prompt opens the TUI on it but not that it is sent, so the
+        # task is typed in after start. --yolo; -c/--continue; -r/--resume
+        # <id>; --model.
+        skip_perms_flag="--yolo",
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="DeepSeek API usage; no MindFlock-managed window.",
+        login_command="reasonix setup",
+        auth_env=("DEEPSEEK_API_KEY",),
+        install_hint="npm install -g --prefix ~/.local reasonix",
+    ),
+    ProviderConfig(
+        name="command-code",
+        # Not its `cmd` alias, which is Windows' cmd.exe.
+        program_aliases=("command-code",),
+        command="command-code --trust",
+        # commandcode.ai/docs/reference/cli: `cmd "message"` starts an
+        # interactive session on it (-p is the one-shot); --trust skips the
+        # first trust question; --yolo; -c/--continue; -r/--resume <id>;
+        # -m/--model; COMMANDCODE_SKIP_UPDATES. The `--` is the usual
+        # end-of-options mark, not in its docs.
+        skip_perms_flag="--yolo",
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_flag="--continue",
+        resume_fallback=True,
+        resume_id_flag="--resume {id}",
+        model_args=("--model", "{model}"),
+        no_update_env=(("COMMANDCODE_SKIP_UPDATES", "1"),),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="Command Code plan usage; no MindFlock-managed window.",
+        login_command="command-code login",
+        auth_env=("COMMAND_CODE_API_KEY",),
+        install_hint="npm install -g --prefix ~/.local command-code",
+    ),
+    ProviderConfig(
+        name="trae",
+        # TRAE CN's CLI; ByteDance's unrelated open-source trae-agent installs
+        # `trae-cli`, which is not claimed.
+        program_aliases=("traecli", "trae"),
+        command="traecli",
+        # docs.trae.cn/cli_command-line-parameters: `traecli "<prompt>"` opens
+        # the TUI on that first task (`exec` is the one-shot); the `--` before
+        # it is from Orca's source. --yolo; --resume[=id] resumes the newest
+        # without an id (-c is --config, not continue); -m/--model.
+        skip_perms_flag="--yolo",
+        prompt_arg="{prompt}",
+        prompt_separator=True,
+        resume_flag="--resume",
+        resume_fallback=True,
+        resume_id_flag="--resume={id}",
+        model_args=("--model", "{model}"),
+        idle_pattern="",
+        trust_patterns=(),
+        trust_keystroke="enter",
+        usage_window_note="TRAE plan usage; no MindFlock-managed window.",
+        login_command="traecli login",
+        auth_env=("TRAECLI_PERSONAL_ACCESS_TOKEN",),
+        # The vendor runs it as `sh -c "$(curl …)"`; piped to bash here.
+        install_hint="curl -fsSL https://trae.cn/trae-cli/install_v2.sh | bash",
     ),
 ]
 
