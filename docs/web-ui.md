@@ -1272,6 +1272,28 @@ keep working through the browser. While the agent is doing anything but sitting
 idle, the chip shows the session's **state** instead (next section); the ship
 stage shows beside an idle agent.
 
+### The checks row
+
+While a session has an open PR, its pane shows one more row under the head
+(beside the verify row; `components/checks/PaneChecksStrip.tsx`): how CI
+stands in one line — *2 checks failing: test, lint · 4 of 6 passed*, *1
+check running*, *All 6 checks passed*, plus *· 2 review threads open* —
+tinted red while something fails. Then, only when they apply:
+
+| Button | What it does |
+|---|---|
+| **Fix checks** | Sends the agent the failed checks (the first 5) with the end of each GitHub Actions job's log, quoted as data, through its prompt queue: it arrives when the agent's turn ends. The accent button when fixing checks is the next step |
+| **Resolve comments** | The same with the PR's unresolved review threads (file:line, link, each comment) |
+| **Watch** / **Watching** | The PR watch: a one-line note to the agent between its turns when CI finishes, the PR conflicts with its base, merges, closes, or a reviewer approves or requests changes. Off by default; the agent can also arm it itself (MCP `watch_pr`) |
+| **Checks** / **Hide** | Opens the rows: each check's mark, name, state, duration and ↗ link; a failed Actions job's row has **Log**, the end of its log (the last 100 lines, ending just after its last error) |
+
+Any other next step for the branch rides on the row as a quiet label
+(*Next: Update branch*, *Next: Merge*), with its reason in the tooltip; the
+server computes it (`pr_checks.next_step`, [web-api.md](web-api.md#pr-checks-and-pr-watch)).
+Without a GitHub token the line says so (*Checks: no GitHub token is set
+up*). This is not a PR page: no diff, no review composer — ↗ goes to GitHub
+for those.
+
 ### One session state
 
 Every surface that says how a session is doing reads **one** derived state

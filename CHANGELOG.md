@@ -23,6 +23,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
 ### Added
 
+- **CI and reviews, inside the app.** A session with an open PR shows a
+  checks row in its pane: each check (state, duration, link) and, for a
+  failed GitHub Actions job, the end of its log. **Fix checks** sends the
+  agent the failed checks with their log ends, **Resolve comments** the
+  unresolved review threads, both through its prompt queue and both quoted
+  as data. **Watch** (and the new MCP tool `watch_pr`, also
+  `mindflock agent watch_pr`) tells the agent, between its turns, when CI
+  finishes, the PR conflicts, merges, closes or gets a review: off by
+  default per session, one note per event, from the PR lookups MindFlock
+  already makes. The row also names the one next step for the branch
+  (`pr_checks.next_step`). Uses the GitHub sign-in MindFlock already has;
+  reading job logs needs `actions: read`. See docs/web-ui.md "The checks
+  row", docs/web-api.md "PR checks and PR watch", docs/mcp.md `watch_pr`.
+
 - **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
   from any shell.** Every MCP tool (spawn_session, send_message,
   wait_for_session, report_result, add_todo, …) now runs as a shell command

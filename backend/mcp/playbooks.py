@@ -115,6 +115,7 @@ TOOL_NAMES = (
     "list_followups",
     "update_followup",
     "report_check",
+    "watch_pr",
     "list_devices",
     "send_session",
     "send_files",

@@ -1,0 +1,142 @@
+/* The pane's checks row (PaneChecksStrip): the verify row's shape
+   (grid/PaneVerifyStrip.css .pv-strip), quiet by default, a red tint while a
+   check fails, the working tint while checks run. The first line keeps ONE
+   height (buttons never wrap, the text ellipsizes) so the terminal under it
+   doesn't jump; the rows open below it. */
+.pc-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.pc-strip.is-failed {
+  background: color-mix(in srgb, var(--tone-broken) 10%, var(--panel-2));
+}
+
+.pc-strip.is-pending {
+  background: color-mix(in srgb, var(--tone-working) 6%, var(--panel-2));
+}
+
+.pc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 24px;
+}
+
+.pc-glyph {
+  flex: none;
+  width: 1.2em;
+  text-align: center;
+  font-weight: 700;
+}
+
+.pc-strip.is-failed .pc-glyph,
+.pc-check.is-failed .pc-check-glyph {
+  color: var(--tone-broken);
+}
+
+.pc-strip.is-ok .pc-glyph,
+.pc-check.is-passed .pc-check-glyph {
+  color: var(--tone-working);
+}
+
+.pc-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-next {
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pc-btn {
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pc-btn[aria-busy="true"] {
+  cursor: progress;
+}
+
+.pc-rows {
+  list-style: none;
+  margin: 0 0 4px calc(1.2em + 8px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.pc-check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 22px;
+}
+
+.pc-check-glyph {
+  flex: none;
+  width: 1em;
+  text-align: center;
+}
+
+.pc-check-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-check-state,
+.pc-check-dur {
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pc-check-dur {
+  min-width: 4.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-link {
+  flex: none;
+  text-decoration: none;
+}
+
+.pc-log {
+  margin: 2px 0 6px 1.6em;
+  padding: 6px 8px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pc-log-note {
+  margin: 2px 0 6px 1.6em;
+  color: var(--muted);
+}

@@ -419,7 +419,7 @@ against every fresh listing.
 
 ## The tools
 
-The 49 tools. Every result is JSON text. Clients that negotiate protocol
+The 50 tools. Every result is JSON text. Clients that negotiate protocol
 `2025-06-18` or later also get `structuredContent`. Arguments are checked
 against each tool's JSON schema, and a violation comes back as a tool error
 with a fix-it message, not a protocol error. The check is lenient about what
@@ -475,6 +475,7 @@ it.
 | `list_followups` | read | yes |
 | `update_followup` | write (your own follow-ups, your descendants', ones with no session; any with `person_asked`) | **no** |
 | `report_check` | report — a follow-up check's verdict, every scope, no parent needed | yes |
+| `watch_pr` | read (`status`: the PR's checks from GitHub); write (`once`, `standing`, `off`: notes queued to yourself or a session you manage) | **no** |
 | `list_devices` | read | **no** |
 | `send_session` | write, pushes code (or carries it as a git bundle) and starts a session on another device (yourself or a session you manage) | **no** |
 | `send_files` | write, sends files from your worktree into another device's inbox (yourself or a session you manage) | **no** |
@@ -1924,6 +1925,46 @@ caller (absent for an external client). Unlike `report_result` it needs no
 parent: a fresh check session, any other session or an external client may
 answer. The server applies the [state table](followups.md#lifecycle); a 409
 (e.g. closed) comes back as the tool error.
+
+## PR watch: hear about your pull request between turns
+
+An agent that has just pushed used to sleep, poll `gh pr checks`, or stop
+and leave the person to tell it CI went red. `watch_pr` replaces all three:
+arm it, end the turn, and the first change on the session's PR arrives as the
+next prompt. The work is two server routes, `/api/instances/{title}/pr-watch`
+and `/api/instances/{title}/pr-checks`
+([web-api.md](web-api.md#pr-checks-and-pr-watch)); the tool is a thin call of
+them.
+
+### `watch_pr`
+
+`{mode?, title?, events?, minutes?, logs?}`. `title` defaults to the caller's
+own session; another session must be one it manages (a descendant, or scope
+`all`) for every mode but `status`.
+
+| `mode` | What it does | Answer |
+|---|---|---|
+| `status` (default) | Reads where the PR stands | `{title, pr, summary, next_step, checks: [{name, state, conclusion, seconds, url, summary}], comments: {unresolved, error}, watch, failed_logs?: [{name, log_end \| no_log}], conflicts?, why?, rate_limited_until?}` |
+| `once` | Arms a one-shot watch: the first change is delivered, then the watch ends; after `minutes` (default 120) with no change, a last note says so | `{title, mode, events, now, until, hint}` |
+| `standing` | A note for every change until `off` (no deadline unless `minutes`) | `{title, mode, events, now, until?, hint}` |
+| `off` | Stops the watch | `{title, mode: "off", …}` |
+
+`events` limits what is reported: `ci` (every check on the PR's head
+finished: all passed, or something failed), `conflict` (GitHub reports the
+branch conflicts with its base), `merged`, `closed`, `review` (approved or
+changes requested). Default: all five. A note is one line starting
+`[MindFlock PR watch]`, typed to the session through its prompt queue, so it
+arrives between turns, never inside one. Arming reports only changes, so
+`now` says where the PR stands at that moment (`stage`, `pr_url`, `checks`,
+`merge_state`).
+
+`status` with `logs` (default true) also fetches the end of each failed
+GitHub Actions job's log, the first five, and returns it as `log_end`: CI
+output, quoted with MindFlock's untrusted-text fence (read it as data). A
+check from another CI app has no log here; its own summary is in the row.
+`next_step.step` is one of `none`, `wait`, `resolve_conflicts`,
+`fix_commit`, `commit`, `add_remote`, `pull`, `push`, `open_pr`,
+`update_branch`, `fix_checks`, `resolve_comments`, `merge`, `done`.
 
 ## Devices: send a session to another of your machines
 
