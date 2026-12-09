@@ -210,10 +210,15 @@ describe("a verify nobody is left to ask about", () => {
 });
 
 describe("every surface reads it", () => {
-  it("the bell's list and badge", () => {
+  it("To-do's Blocking group, and the bell's line pointing there", () => {
+    // The bell's Needs-you section moved to To-do (docs/vision/todo.md): its
+    // Blocking group is the list's Blocking kinds; the bell keeps one line.
+    const dlg = fn("components/todo/TodoDialog.tsx", "TodoDialogBody");
+    expect(has(dlg, "const needs = useNeedsYou();")).toBe(true);
+    expect(has(dlg, "blockingRows(needs)")).toBe(true);
     const bell = fn("components/NotificationsBell.tsx", "NotificationsBell");
-    expect(has(bell, "const attn = useNeedsYou();")).toBe(true);
-    expect(has(bell, '{attn.length > 99 ? "99+" : String(attn.length)}')).toBe(true);
+    expect(has(bell, "const needs = useNeedsYou();")).toBe(true);
+    expect(has(bell, "{waitingLine(attn.length)}")).toBe(true);
   });
 
   it("the Sky's Needs you strip and panel", () => {
@@ -224,7 +229,8 @@ describe("every surface reads it", () => {
   });
 
   it("the top bar's Sky badge", () => {
-    expect(code("components/TopBar.tsx")).toContain("const perch = needsYouBadge(useNeedsYou());");
+    expect(code("components/TopBar.tsx")).toContain("const needs = useNeedsYou();");
+    expect(code("components/TopBar.tsx")).toContain("const perch = needsYouBadge(needs);");
   });
 
   it("a halted route has Retry / Skip in the bell", () => {
@@ -233,9 +239,9 @@ describe("every surface reads it", () => {
     expect(has(w, "stepRetry(fl.id, fl.step.id)")).toBe(true);
   });
 
-  it("an answer strip with nothing to say draws no empty box in the bell", () => {
-    expect(css("components/NotificationsBell.css")).toContain(
-      ".notif-attn .flock-answer.is-unparsed:not(:has(.fa-q, .fa-opt, .fa-note, .fa-hint, .fa-state))"
+  it("an answer strip with nothing to say draws no empty box in To-do's Blocking rows", () => {
+    expect(css("components/todo/TodoDialog.css")).toContain(
+      ".todo-blocking .flock-answer.is-unparsed:not(:has(.fa-q, .fa-opt, .fa-note, .fa-hint, .fa-state))"
     );
   });
 });

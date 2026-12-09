@@ -1,13 +1,16 @@
 /** Top bar (port of the 030 partial + section 17's chrome wiring):
  * sidebar/theme cluster, notifications bell and mic, the main menu (New /
- * Grid · Sky / Intake / Schedule / Settings, then the command palette
+ * Grid · Sky / Intake / To-do / Schedule / Settings, then the command palette
  * as an icon), centered wordmark, and the Electron drag region.
  *
- * Only the daily loop is on the bar. Everything that waits on you is the
- * bell's (one badge); saved prompts are a tab of Customize (the sidebar
- * footer); Recently closed sits under the session list; Shared files is a
- * row of the sidebar's tool list; Feedback is in the sidebar foot's ? Help
- * menu. ⋯ appears only when a narrow window folds something.
+ * Only the daily loop is on the bar. Intake is work coming in; To-do, right
+ * after it, is work coming back to you — everything that waits on you
+ * (agents blocked on you, red; work to check and your own to-dos, purple:
+ * components/todo/TodoDialog). The bell is a feed of what happened; saved
+ * prompts are a tab of Customize (the sidebar footer); Recently closed sits
+ * under the session list; Shared files is a row of the sidebar's tool list;
+ * Feedback is in the sidebar foot's ? Help menu. ⋯ appears only when a
+ * narrow window folds something.
  *
  * On macOS the whole thing mirrors: the window shows the native traffic lights
  * top-left (electron/main.js `titleBarStyle: 'hidden'`), so the bar leaves room
@@ -21,6 +24,8 @@ import { useShallow } from "zustand/react/shallow";
 import { useUi } from "../state/store";
 import { useDoctor, useTestPlans } from "../state/queries";
 import { needsYouBadge, useNeedsYou } from "../lib/needsYou";
+import { blockingRows, openTodo, todoTitle } from "../lib/todoHub";
+import { useTodoBadge } from "./todo/useTodoBadge";
 import { Bird } from "./flights/Bird";
 import { GridGlyph } from "./ViewGlyphs";
 import { rethemeAll } from "../lib/terminals";
@@ -59,7 +64,7 @@ function engineVersion(raw: string | undefined): string {
 /** What a narrow bar gives up, in order: the wordmark first (it is a label,
  * not a control), then the foldable items from the RIGHT end (Settings, then
  * then Schedule — and last the Grid · Sky toggle) into one ⋯ that sits where they
- * were. New, Intake and the palette never fold. Every argument is a measured
+ * were. New, Intake, To-do and the palette never fold. Every argument is a measured
  * width in px, gaps included:
  * `room` the bar's content box, `fixed` everything that always shows,
  * `brand` the wordmark, `items` the foldable items left to right, `more` the ⋯.
@@ -125,7 +130,13 @@ export function TopBar() {
   // The Sky toggle's badge: everything that needs you — THE one list
   // (lib/needsYou), the bell's badge and the Sky's Needs you strip count the
   // same rows; red while a route is halted.
-  const perch = needsYouBadge(useNeedsYou());
+  const needs = useNeedsYou();
+  const perch = needsYouBadge(needs);
+  // To-do's two counts (lib/todoHub): red = agents blocked on you (the
+  // Blocking kinds of the same list), purple = work ready to check + your own
+  // to-dos that need you (GET /api/todo/badge).
+  const todoRed = blockingRows(needs).length;
+  const todoPurple = useTodoBadge();
   // The calm first hour (lib/calm.ts topBarQuiet): Schedule is always on the
   // bar; while empty it is only drawn quiet until its first scheduled template.
   const quiet = topBarQuiet({
@@ -456,6 +467,21 @@ export function TopBar() {
             onClick={() => ui.openDialogFor("intake")}
           >
             Intake
+          </button>
+          {/* To-do: work coming back to you — the other end of Intake's arc,
+              so it sits right after it, and like Intake it never folds (its
+              red count is the one an agent is blocked on). Nothing at zero,
+              the rule every count on this bar keeps. */}
+          <button
+            id="todo-btn"
+            className="tb-item"
+            type="button"
+            title={todoTitle(todoRed, todoPurple, keys("todo"))}
+            onClick={() => openTodo()}
+          >
+            To-do
+            {todoRed > 0 && <span className="tb-count is-failing tb-count-blocking">{todoRed}</span>}
+            {todoPurple > 0 && <span className="tb-count tb-count-todo">{todoPurple}</span>}
           </button>
           {/* Schedule: what starts by itself (templates, and saved chains with a
               schedule). Before it had a slot here, the only ways in were the

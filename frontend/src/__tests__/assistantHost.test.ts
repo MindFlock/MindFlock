@@ -75,21 +75,24 @@ describe("the executors", () => {
     expect(log).toEqual(["open:intake", "settings:voice"]);
   });
 
-  it("open todo: the To-do extension's window, by its command — not a dialog", () => {
+  it("open todo: the To-do dialog (what waits on you) — a dialog again, not the extension's window", () => {
     const { env, log } = fakeEnv();
-    expect(ASSISTANT_DIALOGS).not.toHaveProperty("todo");
-    expect(ASSISTANT_EXT_TARGETS.todo).toEqual({ ext: "todo", command: "todo.open", label: "To-do" });
+    expect(ASSISTANT_DIALOGS.todo).toBe("To-do");
+    expect(ASSISTANT_EXT_TARGETS).not.toHaveProperty("todo");
     expect(execUiAction({ do: "open", target: "todo" }, env)).toEqual({ ok: true, text: "Opened To-do", open: "todo" });
-    expect(log).toEqual(["ext:todo:todo.open"]);
+    expect(log).toEqual(["open:todo"]);
   });
 
-  it("open todo with the extension turned off: a failure chip that says where to turn it on", () => {
+  it("open todo with the extension turned off still opens To-do (Blocking and Ready to check work without it)", () => {
     const { env, log } = fakeEnv({ extCommand: (e, c) => (log.push("ext:" + e + ":" + c), false) });
-    expect(execUiAction({ do: "open", target: "todo" }, env)).toEqual({
-      ok: false,
-      text: "The To-do extension is turned off (Settings → Extensions)",
-    });
-    expect(log).toEqual(["ext:todo:todo.open"]);
+    expect(execUiAction({ do: "open", target: "todo" }, env)).toEqual({ ok: true, text: "Opened To-do", open: "todo" });
+    expect(log).toEqual(["open:todo"]);
+  });
+
+  it("the real env opens To-do through its door (the dialog, or the pane when pinned)", () => {
+    const host = src("lib/assistantHost.ts");
+    expect(host).toContain('if (name === "todo") openTodo();');
+    expect(host).toContain("openDialog: (name, target = null) => openNamedDialog(name, target),");
   });
 
   it("close: the open dialog, by its name; nothing open is fine", () => {

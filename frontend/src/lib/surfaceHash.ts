@@ -44,6 +44,7 @@ import type { SkyMode } from "./skyLayout";
 const BY_HASH: Record<string, DialogName> = {
   new: "new-session",
   intake: "intake",
+  todo: "todo",
   settings: "settings",
   schedule: "schedule",
   // Schedule's name before it moved to the top bar: an old link still lands.

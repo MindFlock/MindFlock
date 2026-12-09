@@ -71,19 +71,25 @@ URL `/api/hooks/flyway/`.
 ## Layout
 
 **Top bar** — on the left: the brand logo, the sidebar toggle (`Ctrl+B` / `⌘B`),
-the theme toggle 🌙, the notifications 🔔 bell, whose one amber badge counts
-everything that needs you (see [Notifications](#notifications-)), and the
+the theme toggle 🌙, the notifications 🔔 bell — a feed of what happened,
+whose badge counts unread rows (see [Notifications](#notifications-)) — and the
 mic right after it (below: talk to the focused session). Then the menu,
 which carries only the daily loop — **New**, the **Grid · Sky** toggle
 (`Ctrl+Y`; see [Two views](#two-views-the-grid-and-the-sky) — on the bar only
 on a phone-narrow window; its home is the sidebar, and a desktop with the
 sidebar hidden switches with `Ctrl+Y` or the palette), **Intake**
-(`Alt+I`; see [Intake](#intake)), **Schedule**
+(`Alt+I`; see [Intake](#intake)), **To-do** (`Alt+T`; see
+[To-do (dialog)](#to-do-dialog)), **Schedule**
 (`Alt+S`; see [Schedule](#schedule)) and **Settings** — and ends in a
 monochrome magnifier icon (`#palette-btn`, tooltip *Command palette — Ctrl+P /
 ⌘P*) that opens the command palette (below). **Intake** sits beside **New**
 because both are about starting sessions — one from scratch, one from what came
-in. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
+in; **To-do** sits right after **Intake** because it is the other end of the
+same arc — Intake is work coming in, To-do is work coming back to you. To-do
+carries two counts, nothing at zero: **red** = agents blocked on you (its
+Blocking group), **purple** = work ready to check + your own to-dos that need
+you (`ready + needs_you` from `GET /api/todo/badge`; an older server's `count`
+stands in). Like New and Intake it never folds into ⋯ on a narrow window. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
 
@@ -2776,13 +2782,22 @@ edit" notification rule is off by default, the other two are on.
 
 ## Notifications (🔔)
 
-**The bell is the one place for everything that needs you.** Its panel (*Notifications —
-what needs you, and what happened while you were away*, about 400px wide) has
-two lists: **Needs you** on top, then the history feed. Opening it puts focus
-on its first row; `Esc` closes only the panel (select mode, if on, stays on)
-and gives focus back to the bell.
+**The bell is a feed of what happened.** What waits on you is
+[To-do](#to-do-dialog)'s: the bell used to carry a **Needs you** section, and
+its rows that block an agent (a question, an approval or escalation, a route
+at a Wait for me stop, halted or paused at its halt point, a plan waiting for
+Go) are To-do's **Blocking an agent** group now; a broken session, failing
+checks, behaviors and *ready for PR* stay on the sessions (their chips, the
+Sky's Needs you strip). Its panel (*Notifications — what happened while you
+were away*, about 400px wide) starts with one line while that group isn't
+empty — **N waiting on you → To-do** (`#notif-waiting`, its tooltip naming
+the first few) — then the history feed. Opening it puts focus on its first
+row; `Esc` closes only the panel (select mode, if on, stays on) and gives
+focus back to the bell.
 
-**Needs you** merges two sources into one list, one row per session: the
+**What the Needs-you rows were** (they are To-do's Blocking rows now, the same
+rows with the same actions, described here because every surface still reads
+the one list — `lib/needsYou`). The list merges two sources, one row per session: the
 sessions whose [one state](#one-session-state) is "in the bell" — **Question**,
 **Pre-commit failed** (with the hook), **Setup failed**, **Offline**, **Checks
 failing**, **Confirm verified** / **Verify failed** / **Verify blocked** (a
@@ -2826,9 +2841,10 @@ of row offers:
   whose lead is gone offers **Cancel the team run**, and changes no piece owns
   (a `stray` item) offer **Open ↗**.
 
-**One badge.** `#notif-badge` counts that merged list, so nothing needs you
-that the badge does not count. The top bar has no second count, and the
-desktop-notification on/off toggle lives only in Settings → Notifications.
+**The badge.** `#notif-badge` counts the feed's unread rows only (an accent
+pill, *Notifications, 3 new*); what waits on you is To-do's red count on the
+top bar. The desktop-notification on/off toggle lives only in Settings →
+Notifications.
 
 **The switches govern every in-app channel.** The per-rule switches in
 Settings → Notifications (*needs input*, *pre-commit failed*, and the
@@ -2839,17 +2855,18 @@ quietens the interruptions. A rule the server does not list counts as on.
 
 **Opening it from elsewhere.** Anything can open the panel by dispatching a
 `mf-open-bell` DOM event (`document.dispatchEvent(new CustomEvent("mf-open-bell",
-{detail: {title}}))`); with a `title` it scrolls that session's row into view
-and flashes it. The rail's clickable **— open the bell** lines and a team run
+{detail: {title}}))`); with a `title` that names a row blocking an agent (a
+session's title, a row key, `run:<id>` for a group's own rows) **To-do** opens
+instead, on that row, flashing it. The rail's clickable **— open the bell** lines and a team run
 `run.needs_you` toast without a lead use it.
 
 **History** keeps a running feed of notable session events — finished,
 needs-input, stage changes, cost-over-budget, auto-sent queued prompts — fed by
 the events bus, **including the backlog replayed on connect** so it answers
 "what happened while I was away." Events since you last opened it are marked
-unread (keyed on timestamp so it survives server restarts); while nothing
-needs attention, unread history shows as a small neutral dot on the bell, never
-a number. Clicking an entry focuses that session. Verify adds three rows,
+unread (keyed on timestamp so it survives server restarts) and counted by the
+bell's badge. A team run's *needs you* row opens To-do on what it asks for
+while that still waits. Clicking an entry focuses that session. Verify adds three rows,
 named **Verify · <checklist>** and opening that checklist in Verify: *ready to
 check* (`session.test_plan_due`), *couldn't write the checklist*
 (`session.test_plan_failed`) and *checklist failed — N steps*
@@ -3663,6 +3680,7 @@ built-in alias.
 | `Ctrl+B` | Toggle sidebar |
 | `Ctrl+N` / `Alt+N` | New-session dialog — in the sky, a new-session card in the middle of the view |
 | `Alt+I` | Intake — tickets, PRs and issues waiting to become sessions |
+| `Alt+T` | To-do — agents blocked on you, work to check, your own list (the pinned pane instead, if To-do is pinned) |
 | `Ctrl+Y` | Switch views — the grid of panes ⇄ the sky of lines (see [Two views](#two-views-the-grid-and-the-sky)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+V` | Verify — pushed changes nobody has checked |
 | `Alt+S` | Schedule — templates (and scheduled flyways) that start sessions on their own |
@@ -4475,6 +4493,47 @@ are not stored. A browser's old per-browser list (`localStorage`
 (`mf_presets_migrated`): a prompt already there by name and text is skipped,
 a same-named different one is saved as *<name> (saved prompt)*.
 
+## To-do (dialog)
+
+**To-do is where work comes back to you** (docs/vision/todo.md) — the top
+bar's item right after Intake, `Alt+T`, the palette's **To-do…**, voice *open
+To-do*, the due reminder's **Open the To-do list** and the sidebar To-do bar's
+**Open** all open it (`components/todo/TodoDialog.tsx`, `openDialogFor("todo")`,
+the `#todo` address). A wide top-bar dialog, at the same top edge as Intake and
+Schedule.
+
+- **Head:** *To-do*, a one-line intro, **History** (the list's History tab, in
+  place — **Back to the list** returns), **Pin as pane**, **Close**.
+- **Left, a list in groups** (a group with nothing in it is not drawn):
+  1. **Blocking an agent** (red count) — the Needs-you rows of the kinds an
+     agent or a route is stopped on: *asking*, *approval*, *wait_for_me*,
+     *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`). Each is the row the
+     bell used to draw, with its action right in the row: the answer strip
+     (a question in plain words: **Reply**), **Done** / **Skip** at a Wait for
+     me stop, **Retry** / **Let the agent fix it** / **Skip** on a halted
+     route, **Carry on** at a halt point, an approval's **Commit** / **Open
+     the PR**, a plan's **Review & Go**. Pressing the row itself selects it.
+  2. **Ready to check** — check cards for work with commits that haven't
+     shipped (`components/todo/review`).
+  3. **Your list** and 4. **Watching** — the To-do extension's own list
+     (below), mounted in the dialog with `ctx.embedded = true`; the
+     follow-ups are part of it. With the extension off the dialog still opens
+     (Blocking and Ready to check work without it) and says where to turn it
+     on (Settings → Extensions); History and Pin as pane are off then.
+- **Right, the selected item's detail.** A Blocking row: what it is (*Asking
+  you*, *Waiting for you*, *Halted — retry or skip*…), the session, why, the
+  question; for a route its stop with the Sky's own buttons (a Wait for me
+  checklist with Done / Skip, Retry / Skip, Carry on); then **Answer…**,
+  **Review the plan**, **Open session**, **Show its route**. A check card: its
+  claims with their proof, the check-it-yourself steps and the verdict bar.
+  The first Blocking row is selected on open (else the first card); a dialog
+  target (a row key or session title — the bell's line, `mf-open-bell`)
+  selects and flashes that row.
+- **Pin as pane** closes the dialog, opens the To-do extension's grid window
+  and remembers it in this browser (`mf_todo_pinned`): from then on every door
+  opens the pane. The pane's head has **Open as dialog**, which un-pins and
+  brings the dialog back.
+
 ## To-do
 
 One list for everything **you** have to do by hand while the agents work —
@@ -4496,8 +4555,9 @@ from, one click from going back to it. It is the built-in **To-do extension**
   jumps to its filter, and **Details…** carries the quick-add text into the Add
   dialog without clearing it until the item is added. **Add** opens
   the quick-add dialog. Both are also in the command palette (*To-do: Open the
-  list*, *To-do: Add an item*), and the voice assistant's *open To-do* opens the
-  window.
+  list*, *To-do: Add an item*). The bar's **Open**, like the voice assistant's
+  *open To-do*, now opens the [To-do dialog](#to-do-dialog) (which shows this
+  list), or this window when To-do is pinned as a pane.
 - **Follow-ups are in the same window** (there is no Follow-ups bar or window
   of their own): their needs-you cards lead **Needs you**, the ones being
   checked or watched sit in a **Follow-ups** section under the to-dos, closed

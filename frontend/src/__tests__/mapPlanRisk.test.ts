@@ -75,9 +75,9 @@ describe("bell: Plan ready — review & Go", () => {
     expect(rows).toEqual([]);
   });
 
-  it("is wired into the bell, opening the Map's Plan section", () => {
-    const bell = src("components/NotificationsBell.tsx");
-    expect(bell).toContain("const attn = useNeedsYou();");
+  it("is wired into To-do's Blocking group (once the bell's), opening the Map's Plan section", () => {
+    const bell = src("components/todo/BlockingRow.tsx");
+    expect(src("components/todo/TodoDialog.tsx")).toContain("const needs = useNeedsYou();");
     expect(src("lib/needsYou.ts")).toContain(
       "withPlanReady(\n    needsAttention(attentionItems(instances as Instance[]), withFlightRows(src.waiting, instances, src.flights)),\n    instances\n  )"
     );

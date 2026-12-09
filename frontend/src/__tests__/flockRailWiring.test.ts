@@ -20,7 +20,9 @@ const ROW = normCode("components/sidebar/SidebarRow.tsx");
 const ROW_CSS = normCode("components/sidebar/SidebarRow.css");
 const STRIP = normCode("components/AnswerStrip.tsx");
 const STRIP_CSS = normCode("components/AnswerStrip.css");
-const BELL = normCode("components/NotificationsBell.tsx");
+// The bell's Needs-you rows (and their answer strip) are To-do's Blocking
+// rows now (components/todo/BlockingRow.tsx); the bell is a feed.
+const BELL = normCode("components/todo/BlockingRow.tsx");
 const MSGS = normCode("lib/agentMessages.ts");
 const ALL = allCode();
 

@@ -41,6 +41,7 @@ import { replayPeopleTour } from "../settings/screens/peer/replayPeopleTour";
 import { openWhatsNew } from "../whatsNew/WhatsNew";
 import { openFeedback } from "../../lib/feedback";
 import { openAskHelp } from "../../lib/helpAsk";
+import { openTodo } from "../../lib/todoHub";
 
 /** The focused session's entries, in palette order (the table holds what
  * each one says and when it applies). Pause and Resume never both apply;
@@ -95,6 +96,7 @@ const TOP = {
   new: 0,
   recent: 1, // + 0.1 per place in the MRU (the last three looked at)
   intake: 2,
+  todo: 2.5,
   verify: 3,
   schedule: 4,
   setup: 5,
@@ -141,6 +143,14 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     top: TOP.intake,
     keywords: "sources tickets pull requests issues waiting to fly",
     run: () => ui.openDialogFor("intake"),
+  });
+  // To-do: the other end of the same arc — work coming back to you.
+  acts.push({
+    label: "To-do…",
+    hint: "Alt+T",
+    top: TOP.todo,
+    keywords: "todo to do needs you blocked waiting approve answer check review ready follow-ups watching list",
+    run: () => openTodo(),
   });
   acts.push({ label: "Intake: Tickets", run: () => ui.openDialogFor("intake", "tickets") });
   acts.push({ label: "Intake: GitHub PRs", run: () => ui.openDialogFor("intake", "prs") });

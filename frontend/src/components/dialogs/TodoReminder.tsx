@@ -1,7 +1,8 @@
 /** The reminder dialog for timed todos (the To-do list, `due`):
  * pops up by itself when a todo's time has come — at it or any time after —
  * over whatever is open, until you check it off, snooze it or dismiss it.
- * "Open the To-do list" opens the To-do extension's window (lib/todoExt).
+ * "Open the To-do list" opens To-do (lib/todoHub openTodo: the dialog, or
+ * the To-do extension's pane when the person pinned it).
  *
  * The server owns the clock (backend/web/addons/assistant.py): `GET
  * /api/assistant/todos/due` lists what is due now, and its reminder loop
@@ -18,7 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { Modal } from "../Modal";
 import { formatDue, snoozeChoices } from "../../lib/todoTime";
-import { openTodoList } from "../../lib/todoExt";
+import { openTodo } from "../../lib/todoHub";
 import "./todoReminder.css";
 
 interface DueTodo {
@@ -169,7 +170,7 @@ export function TodoReminder() {
             className="tr-open"
             onClick={() => {
               setHiddenUntil(Date.now() + CLOSE_HIDE_MS);
-              openTodoList();
+              openTodo();
             }}
           >
             Open the To-do list
