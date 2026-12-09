@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from backend import untrusted_text
 from backend.providers import effort as _provider_effort
 from backend.web.core import pipeline_root
 from backend.web.core.ticket_start import LaunchError, launched_elsewhere
@@ -430,13 +431,13 @@ def _self_review_prompt(pr, workspace_dir) -> str:
     the diff itself instead of addressing feedback."""
     return "\n".join(
         [
-            f"# PR #{pr.number}: {pr.title}",
+            f"# PR #{pr.number}: {untrusted_text.inline(pr.title, 500)}",
             "",
             f"- PR URL: {pr.url}",
             f"- Branch (already checked out): `{pr.head_ref}` @ `{pr.head_sha}`",
             f"- Base branch: `{pr.base_ref}`",
             f"- Workspace: `{workspace_dir}`",
-            f"- Author: {pr.author}",
+            f"- Author: {untrusted_text.inline(pr.author)}",
             "",
             "## Your task",
             "",

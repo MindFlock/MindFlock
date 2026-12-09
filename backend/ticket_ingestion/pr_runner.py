@@ -21,7 +21,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from backend import compat, osenv, osflags
+from backend import compat, osenv, osflags, untrusted_text
 from backend.providers import launch_script
 from backend.ticket_ingestion.claude_runner import (
     _prompt_dir,
@@ -173,12 +173,12 @@ def build_consolidated_pr_prompt(
     if reply_all:
         return _reply_all_prompt(pr, comments, workspace_dir, each_round)
     lines: list[str] = []
-    lines.append(f"# PR #{pr.number}: {pr.title}")
+    lines.append(f"# PR #{pr.number}: {_inline(pr.title)}")
     lines.append("")
     lines.append(f"- PR URL: {pr.url}")
     lines.append(f"- Branch (already checked out): `{pr.head_ref}` @ `{pr.head_sha}`")
     lines.append(f"- Workspace: `{workspace_dir}`")
-    lines.append(f"- Author: {pr.author}")
+    lines.append(f"- Author: {_inline(pr.author)}")
     lines.append("")
     lines.append(f"## Review comments to address ({len(comments)})")
     lines.append("")
@@ -192,19 +192,12 @@ def build_consolidated_pr_prompt(
     )
     lines.append("")
     for i, comment in enumerate(comments, 1):
-        lines.append(f"### {i}. {comment.kind} comment by {comment.author}")
+        lines.append(f"### {i}. {comment.kind} comment by {_inline(comment.author)}")
         lines.append(f"- URL: {comment.url}")
         if comment.path:
             loc = comment.path + (f":{comment.line}" if comment.line else "")
             lines.append(f"- File: `{loc}`")
-        if comment.diff_hunk:
-            lines.append("")
-            lines.append("```diff")
-            lines.append(_strip_media(comment.diff_hunk))
-            lines.append("```")
-        lines.append("")
-        lines.append(_strip_media(comment.body) or "_(empty)_")
-        lines.append("")
+        lines += _quoted_comment(comment)
     extra = (each_round or "").strip()
     if extra:
         lines.append("## Also, every round")
@@ -243,12 +236,12 @@ def _reply_all_prompt(
     from backend.ticket_ingestion import pr_replies
 
     lines: list[str] = [
-        f"# PR #{pr.number}: {pr.title}",
+        f"# PR #{pr.number}: {_inline(pr.title)}",
         "",
         f"- PR URL: {pr.url}",
         f"- Branch (already checked out): `{pr.head_ref}` @ `{pr.head_sha}`",
         f"- Workspace: `{workspace_dir}`",
-        f"- Author: {pr.author}",
+        f"- Author: {_inline(pr.author)}",
         "",
         f"## Review requests to address ({len(comments)})",
         "",
@@ -258,20 +251,15 @@ def _reply_all_prompt(
         "",
     ]
     for i, comment in enumerate(comments, 1):
-        lines.append(f"### {i}. {pr_replies.label(comment)} by {comment.author}")
+        lines.append(
+            f"### {i}. {pr_replies.label(comment)} by {_inline(comment.author)}"
+        )
         lines.append(f"- URL: {comment.url}")
         if comment.path:
             loc = comment.path + (f":{comment.line}" if comment.line else "")
             lines.append(f"- File: `{loc}`")
         lines.append(f"- Reply: {pr_replies.where_to_reply(comment)}")
-        if comment.diff_hunk:
-            lines.append("")
-            lines.append("```diff")
-            lines.append(_strip_media(comment.diff_hunk))
-            lines.append("```")
-        lines.append("")
-        lines.append(_strip_media(comment.body) or "_(empty)_")
-        lines.append("")
+        lines += _quoted_comment(comment)
     lines += [
         "## Triage first — decide before you change anything",
         "For EACH request pick one:",
@@ -307,15 +295,15 @@ def _build_prompt(
     lock_path: Path,
 ) -> str:
     lines: list[str] = []
-    lines.append(f"# PR #{pr.number}: {pr.title}")
+    lines.append(f"# PR #{pr.number}: {_inline(pr.title)}")
     lines.append("")
     lines.append(f"- PR URL: {pr.url}")
     lines.append(f"- Branch (already checked out): `{pr.head_ref}` @ `{pr.head_sha}`")
     lines.append(f"- Workspace: `{workspace.directory}`")
-    lines.append(f"- Author: {pr.author}")
+    lines.append(f"- Author: {_inline(pr.author)}")
     lines.append("")
     lines.append(f"## Comment to address ({comment.kind})")
-    lines.append(f"- By: {comment.author}")
+    lines.append(f"- By: {_inline(comment.author)}")
     lines.append(f"- URL: {comment.url}")
     if comment.path:
         loc = comment.path + (f":{comment.line}" if comment.line else "")
@@ -323,12 +311,10 @@ def _build_prompt(
     lines.append("")
     if comment.diff_hunk:
         lines.append("### Diff context")
-        lines.append("```diff")
-        lines.append(_strip_media(comment.diff_hunk))
-        lines.append("```")
+        lines.append(_quoted_diff(comment))
         lines.append("")
     lines.append("### Body")
-    lines.append(_strip_media(comment.body) or "_(empty)_")
+    lines.append(_quoted_body(comment))
     lines.append("")
     lines.append("## Your task")
     lines.append(
@@ -354,6 +340,36 @@ def _build_prompt(
     lines.append("")
     lines.append("Be terse. Show your decision up front, then do the work.")
     return "\n".join(lines)
+
+
+def _inline(text) -> str:
+    """A PR title or a login on MindFlock's own line (see untrusted_text)."""
+    return untrusted_text.inline(text, 500)
+
+
+def _quoted_diff(comment: PRComment) -> str:
+    """The PR diff around ``comment``, quoted as data: it is the PR's code."""
+    return untrusted_text.fence(
+        _strip_media(comment.diff_hunk), "the PR's diff around this comment"
+    )
+
+
+def _quoted_body(comment: PRComment) -> str:
+    """``comment``'s text, quoted as data (its author is not the owner)."""
+    who = untrusted_text.inline(comment.author) or "a reviewer"
+    return (
+        untrusted_text.fence(_strip_media(comment.body), f"{who}'s review comment")
+        or "_(empty)_"
+    )
+
+
+def _quoted_comment(comment: PRComment) -> list[str]:
+    """The diff (when it has one) and the body of one request, as prompt lines."""
+    lines: list[str] = []
+    if comment.diff_hunk:
+        lines += ["", _quoted_diff(comment)]
+    lines += ["", _quoted_body(comment), ""]
+    return lines
 
 
 _MD_IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")

@@ -45,6 +45,7 @@ import time
 from contextlib import contextmanager
 from typing import Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
+from backend import untrusted_text
 from backend.config.config import GetConfigDir
 from backend.config.home_guard import guard
 from backend.fsutil import atomic_write_json, read_json
@@ -2634,7 +2635,11 @@ def fill_prompt(text: str, flight: dict) -> str:
             else ""
         ),
         "branch": flight.get("branch") or "",
-        "subject": subj.get("title") or ident or flight.get("plan_name") or "",
+        # A subject's title is a PR's, an issue's, a ticket's or a webhook
+        # caller's words: one clean line, never new lines of the prompt.
+        "subject": untrusted_text.inline(
+            subj.get("title") or ident or flight.get("plan_name") or "", 500
+        ),
         "preview": preview_url(flight),
     }
     return re.sub(
@@ -2668,7 +2673,7 @@ def route_so_far(flight: dict, step: dict) -> str:
         d = ss.get("detail") if isinstance(ss.get("detail"), dict) else {}
         word = "failed, moved on" if state == "failed" and d.get("moved_on") else state
         what = str(d.get("receipt") or "").strip() or short_reason(ss.get("note"))
-        what = re.sub(r"\s+", " ", what).strip()
+        what = re.sub(r"\s+", " ", untrusted_text.clean(what)).strip()
         line = "- %s: %s" % (
             re.sub(r"\s+", " ", str(s.get("title") or s["kind"])),
             word,
@@ -4996,7 +5001,8 @@ def _judge_checks(flight, step, ss, obs, now) -> dict:
             {"action": "done", "note": "no checks report on this commit"}, "no checks"
         )
     if verdict == "failed":
-        names = [str(n) for n in c.get("failing") or []]
+        # Check names are the CI config's words, one clean line each.
+        names = [untrusted_text.inline(n, 120) for n in c.get("failing") or []]
         return {
             "action": "fail",
             "reason": "failing checks: %s"

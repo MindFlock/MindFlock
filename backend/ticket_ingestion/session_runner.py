@@ -36,6 +36,7 @@ import sys
 import time
 from pathlib import Path
 
+from backend import untrusted_text as _untrusted
 from backend.ticket_ingestion.claude_runner import ClaudeCodeRunner
 from backend.ticket_ingestion.config import PipelineConfig
 from backend.ticket_ingestion.models import (
@@ -473,7 +474,9 @@ class SessionRunner:
         prompt = self._prompt_helper._build_prompt(story, supplemental_context, None)
         if story.attachments:
             names = ", ".join(
-                a.name for a in story.attachments if getattr(a, "name", None)
+                _untrusted.inline(a.name)
+                for a in story.attachments
+                if getattr(a, "name", None)
             )
             # The workspace is created by MindFlock during launch, so
             # attachments are downloaded just AFTER the session starts — do not
