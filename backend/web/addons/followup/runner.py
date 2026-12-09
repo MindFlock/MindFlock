@@ -9,8 +9,10 @@ off under pytest) does two things:
 
   - ``agent``: the origin session gets the check prompt as a MindFlock
     message when it is still here and awake (it has the context), else a new
-    read-only session ``check-<slug>`` starts in ``repo_path`` with it. The
-    agent answers with ``report_check`` (or the REST route).
+    read-only session ``check-<slug>`` starts in ``repo_path`` with it —
+    quiet (core.quiet_sessions: no pane, no rail row; it closes itself once
+    its verdict is recorded). The agent answers with ``report_check`` (or
+    the REST route).
   - ``command``: ``sh -c`` in a thread, 600 s; exit 0 = worked.
   - ``you``: the reminder comes due — verdict ``due``.
 
@@ -241,12 +243,25 @@ def _port() -> int:
         return 8765
 
 
+def _mark_quiet(title: str, fid: str) -> None:
+    """Note which follow-up the quiet check session ``title`` is for (the
+    create marked it quiet): it closes itself once that follow-up's check
+    has its result (core.quiet_sessions)."""
+    from backend.web.core import quiet_sessions as _quiet
+
+    try:
+        _quiet.mark(title, "followup_check", followup_id=fid)
+    except Exception:  # noqa: BLE001 — the check started; the note is extra
+        pass
+
+
 origin_state: Callable[[str], str] = _origin_state
 deliver: Callable[[str, str], Awaitable[Tuple[bool, str]]] = _deliver
 start_session: Callable[[dict], Awaitable[Tuple[int, dict]]] = _start_session
 title_taken: Callable[[str], bool] = _title_taken
 run_command: Callable[[str, str], Tuple[int, str]] = _run_command
 port: Callable[[], int] = _port
+mark_quiet: Callable[[str, str], None] = _mark_quiet
 
 
 # --------------------------------------------------------------------------- #
@@ -334,6 +349,9 @@ async def run_agent(row: dict) -> None:
         "prompt": prompt,
         "program": "claude",
         "in_place": True,
+        # Quiet (core.quiet_sessions): no pane, no rail row; it closes itself
+        # once its verdict is recorded and it is idle.
+        "quiet": "followup_check",
     }
     status, body = await start_session(dict(payload))
     if status >= 400:
@@ -346,6 +364,7 @@ async def run_agent(row: dict) -> None:
         await _fail(row, str(body.get("error") or "status %d" % status))
         return
     started = str(body.get("title") or title)
+    await asyncio.to_thread(mark_quiet, started, row["id"])
     await asyncio.to_thread(store.set_checking, row["id"], "new", started)
 
 

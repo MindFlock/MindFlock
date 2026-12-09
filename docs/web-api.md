@@ -32,6 +32,7 @@ List all sessions. Each item:
   "spawned": false,           // true when an agent (not a human) created it
   "playbook": "",             // the playbook it was created with ("split"), "" = none
   "hidden_by": "",            // feature that owns it and keeps it off the rail ("verify"), "" = the user's work
+  "quiet": false,             // an agent check of a to-do / follow-up: the UI leaves it out of the grid and the rail (below)
   "person": "<uuid>",         // the person it was created for (docs/people.md), "" = predates people / a peer-link session
   "shared_branch": false,     // works ON a pushed branch others push to too (created with continue_branch)
   "behind": 0,                // commits the remote branch has that HEAD lacks, from the last fetch (never fetched per poll)
@@ -348,6 +349,26 @@ listed like any other. Runs created before the field existed are flagged at
 server start when a checklist still names them as one of its runs; a client
 that receives a row with no `hidden_by` at all (an older server) falls back
 to the `verify-` prefix.
+`quiet: true` marks an **agent check's own session**: a `check-<words>`
+session the To-do window's **Have an agent check** or a follow-up's agent
+check started because the work could not go to an existing session. The web
+UI leaves it out of the grid (every layout, Auto included), the Sky, the
+sidebar's session list and the window numbers — the To-do window's chat shows
+the check — but keeps it in its instance store, so the To-do dialog's
+Blocking group still lists it when it asks a question or waits for an
+approval. **Open as session** (`POST /api/instances/{title}/unquiet`, below)
+clears it, and the session is an ordinary one from then on. A quiet session
+**closes itself** (✕ close: agent stopped, worktree and branch kept,
+Recently closed — never a delete) once its check is over and its agent is
+idle: a to-do check when every to-do it was started for has its report (the
+item's `check` names it and is no longer `working`), a follow-up check when
+the follow-up runner recorded the result; an un-quieted one never does. Web
+metadata (`backend/web/core/quiet_sessions.py`, persisted as
+`quiet_sessions.json` in the config dir: `{title: {since, why:
+"todo_check"|"followup_check", todo_ids?, followup_id?}}`), moved by a
+rename and dropped with the session. The cached fast path of this route
+re-reads it on every call. `false` on pending rows; absent from an older
+server (read it as `false`).
 Pending (not-yet-created intake) rows carry `parent: ""`, `spawned: false`,
 `playbook: ""`, `created_at: null`. The cached fast path of this route recomputes `parent`
 on every call, so a re-parent shows at once rather than on the next tick.
@@ -410,6 +431,7 @@ appears as `loading` until ready.
   "parent": "orch",             // optional: live session this one works for
   "spawned": true,              // optional: an agent created it (strict boolean)
   "hidden_by": "verify",        // optional: a feature's helper session, kept off the rail
+  "quiet": "todo_check",        // optional: an agent check's own session ("todo_check" | "followup_check")
   "base_ref": "3f2c9e1",        // optional: cut the worktree from this commit-ish
   "base_branch": "you/orch",    // optional, with base_ref: the recorded diff base
   "continue_branch": "feat",    // optional, with base_ref "origin/feat": work ON feat itself (shared)
@@ -498,6 +520,15 @@ session. The flag is recorded under the claimed title once the create
 succeeds and is never read from the title: `verify-…` is accepted as a name
 like any other, and without the flag such a session stays listed. Refused for
 a shared-folder session.
+
+`quiet` (optional) makes the session an agent check's own, kept out of the
+grid and the rail (the row's `quiet`, above): `"todo_check"` (what the To-do
+check passes) or `"followup_check"` (the follow-up runner's). Absent, `null`,
+`false` or `""` is an ordinary session; anything else answers **400** `quiet
+must be one of todo_check, followup_check (got …)`. Marked under the claimed
+title; the `session.created` event then carries `data.quiet: true`, so a
+client's optimistic row stays out of the grid and the rail too. Refused for a
+shared-folder session.
 
 `POST /api/test-plans/{id}/run` refusals carry a machine-readable `reason`
 (a route's Verify stop reads it): 409 `busy` (a run is in progress; `session`),
@@ -720,6 +751,7 @@ Errors carry one human sentence and leave the form untouched:
 | DELETE | `/api/instances/{title}` | Kill session, remove worktree + branch → `{ok, title, wiped: true, children}`. **409** `{error: "folder in use", sessions: [titles]}` — and nothing changes — while another live session (a copy from Duplicate session) works in the same folder (real paths compared). Recorded in Recently closed like `/close` (listed with its folder gone). `children`: its child sessions, which keep running under *its* parent (or as roots) |
 | GET | `/api/favorites` | The sidebar's **★ Favorites** (`core/favorites.py`): every starred session, first starred first → `[{title, at, state: open\|closed\|gone, entry_id, branch, folder, closed_at, wiped}]`. A closed one reopens with `POST /api/recently-closed/{entry_id}/reopen` |
 | POST | `/api/favorites` | Star or unstar a session: `{title, on: bool}` (default true) → `{title, favorite}`. Starring needs a session that is open or in Recently closed (**404** otherwise); unstarring takes any title. **400** without a title. Rows carry `favorite: bool` |
+| POST | `/api/instances/{title}/unquiet` | **Open as session** on a quiet session (an agent check of a to-do or a follow-up; the row's `quiet`, see [GET /api/instances](#get-apiinstances)): the mark goes, so the session gets its pane and rail row, and it no longer closes itself once its check is over. Emits `session.quiet_changed` (`data: {quiet: false}`) when it was quiet → `{ok: true, title, was_quiet}` (a session that was not quiet is fine: nothing changes). **404** unknown |
 | POST | `/api/instances/{title}/keep-open` | The ⋯ menu's **Keep open** ([mcp.md](mcp.md#finished-workers-close-themselves)): `{keep: bool}` (default true) — the auto-close sweep leaves this finished worker open → `{title, keep_open}`. **404** unknown |
 | POST | `/api/auto-close/undo` | The "Closed N finished workers" toast's Undo: `{ids: [...]}` (the `system.subsessions_closed` event's `entries[].id`, Recently closed entry ids) — reopens each and marks it Keep open → `{reopened: [titles], failed: {id: error}}`. **400** without ids |
 | POST | `/api/instances/{title}/close` | End tmux, **keep** worktree; recorded in recently-closed → `{ok, title, wiped: false, children}`. Never refused for a shared folder (keeping it endangers nobody) |
@@ -3897,8 +3929,12 @@ usage_restored|turn_ended|question|message|presence_changed|driver_changed|
 pr_state_changed|pr_review_changed|test_plan_ready|
 test_plan_failed|test_plan_due|test_plan_checked|test_plan_step_failed|
 test_plan_settled|test_plan_gave_up|
-red_zone_blocked|red_zone_breached|red_zone_tampered|renamed|moved|move_failed`,
-`guest.focus_changed` (plus addon-originated `addon.*`). `session.renamed`
+red_zone_blocked|red_zone_breached|red_zone_tampered|renamed|quiet_changed|moved|
+move_failed`, `guest.focus_changed` (plus addon-originated `addon.*`).
+`session.quiet_changed` is a quiet session (an agent check, the row's
+`quiet`) opened as an ordinary one (`POST /api/instances/{title}/unquiet`;
+`data: {quiet: false}`): pages re-read `/api/instances`, so its pane and rail
+row appear in every open window. `session.renamed`
 is a session renamed (`POST /api/instances/{title}/rename`): `session`/`old`
 = the old title, `new` = the new one, `data: {from, to, name, title}`; every
 open page moves its per-title state (order, grid, layouts, drafts, …) from

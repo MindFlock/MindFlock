@@ -57,6 +57,7 @@ Core vocabulary (emitted by the server):
 | `session.question` | The session's reply ended with a question in plain words — once per distinct reply, after the idle settle; a drawn dialog stays `session.activity_changed` → `clarify` | `data: {title, text, ts, kind: "question", say?}` |
 | `session.message` | Another session (or the CLI / an external client, `from: ""`) left a message for this one | `data: {id, from, kind, text, delivery: delivered·pending·held, status?}` (`status` only on a `kind: "result"` report: `done`·`blocked`·`failed`) |
 | `session.presence_changed` | Someone opened or closed a terminal on the session, started typing, took or released its keyboard, or it changed owner ([people.md](people.md#owner-driver-viewers)) | `data: {owner, driver, driver_name, viewers}` — the `/api/instances` row fields |
+| `session.quiet_changed` | A quiet session (an agent check of a to-do or a follow-up, kept out of the grid and the rail) was opened as an ordinary one (`POST /api/instances/{title}/unquiet`) | `data: {quiet: false}` — re-read `/api/instances` |
 | `session.driver_changed` | The session's keyboard changed hands | `old`/`new`: person ids (`""` = nobody); `data: {reason: take·attach·input·release·left·idle, name, previous_name}` |
 | `session.job_past_expected` | A background job the agent left running first passed its expected duration (a person's, the agent's `expect_background_job`, or the command's own `MINDFLOCK_EXPECT=` prefix) — at 1×, before it can turn stuck at 1.5×. Once per job, also across restarts. "Stuck" itself is not an event: the row chip is that signal | `data: {title, job_id, command_head, expect_s, elapsed_s, state, detail}` (`detail`: "Job on <title> is past its expected ~6h — still quiet") |
 | `session.push_failed` | The Push button's push failed for want of a credential or a git identity (read from the push's own output; once per push) | `data: {reason: https_auth·ssh_auth·identity·forbidden·not_found, message, fix, detail}` |
@@ -783,7 +784,11 @@ What each member does, and the rules the host enforces:
   the caller — no extension can swat someone else's modal.
 - **`ui.focusSession(title)`** (host level 2) selects and focuses that
   session in the app — the same as clicking its row — and returns `true`;
-  `false` when there is no session with that title. **`ui.focusedSession()`**
+  `false` when there is no session with that title. A **quiet** session (an
+  agent check of a to-do or a follow-up, the row's `quiet: true`: no pane, no
+  rail row) is opened as an ordinary one first (`POST /api/instances/{title}/
+  unquiet`), so `focusSession` is also the extension's "Open as session".
+  **`ui.focusedSession()`**
   (level 2) returns the title of the session the person is looking at now,
   or `null`. Both were added at level 2, so an extension that must also run
   on a level-1 host keeps `api_version=1` and calls them feature-detected:

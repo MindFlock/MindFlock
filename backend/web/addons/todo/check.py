@@ -13,7 +13,11 @@ row (or on several selected rows) and :func:`check` sends it off:
   the to-do itself, not as a question;
 * otherwise **a new session** ``check-<slug>``, started the way Run now
   starts a template (``session_create.create_result``) with a self-contained
-  task built from the to-do's text, details and link. It runs in the folder
+  task built from the to-do's text, details and link. It is **quiet**
+  (:mod:`backend.web.core.quiet_sessions`): no pane, no rail row — the To-do
+  window's chat shows the check, "Open as session" un-quiets it — and it
+  closes itself (✕ close, worktree kept) once its report landed and it is
+  idle. It runs in the folder
   the caller passed, else the folder the to-do's session worked in (its
   repository: a live one whose agent is offline, or its Recently closed
   entry), else the call is refused with ``need_folder`` and the window asks
@@ -254,6 +258,7 @@ async def _start(folder: str, entries: List[Tuple[dict, str]]) -> Tuple[str, str
     """A new session in ``folder`` checking ``entries`` → ``(title, "")``,
     or ``("", why it couldn't start)``."""
     from backend.web.addons.followup import runner as _fu
+    from backend.web.core import quiet_sessions as _quiet
     from backend.web.core import session_create
 
     srv = _server()
@@ -268,12 +273,27 @@ async def _start(folder: str, entries: List[Tuple[dict, str]]) -> Tuple[str, str
         "title": title,
         "repo_path": folder,
         "prompt": task_text(entries, provider),
+        # Quiet (core.quiet_sessions): the To-do window's chat shows the
+        # check; no pane, no rail row until "Open as session". It closes
+        # itself once its report landed and it is idle.
+        "quiet": "todo_check",
     }
     # A person's click: the create Run now uses (not queued behind memory).
     status, body = await session_create.create_result(payload)
     if status >= 400:
         return "", str(body.get("error") or "status %d" % status)
-    return str(body.get("title") or title), ""
+    started = str(body.get("title") or title)
+    try:
+        # Which to-dos it is for: it closes itself once each has its report.
+        await asyncio.to_thread(
+            _quiet.mark,
+            started,
+            "todo_check",
+            todo_ids=[str(e[0].get("id") or "") for e in entries],
+        )
+    except Exception:  # noqa: BLE001 — the check started; the note is extra
+        pass
+    return started, ""
 
 
 def _clean_folder(folder) -> str:
@@ -369,6 +389,13 @@ async def check(ids: List[str], folder=None) -> dict:
             results[tid] = _ok(tid, title, "new")
 
     after = {i["id"]: i for i in await asyncio.to_thread(store.list_items)}
+    try:
+        from backend.web.core import quiet_sessions as _quiet
+
+        # ``check.quiet: true`` while the checking session is quiet.
+        await asyncio.to_thread(_quiet.overlay_todos, list(after.values()))
+    except Exception:  # noqa: BLE001 — a display flag never fails the check
+        pass
     return {
         "results": [results[t] for t in ids],
         "todos": [after[t] for t in ids if t in after],

@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse
 
 from backend.web.core import git_merge as _git_merge
 from backend.web.core import hidden_sessions as _hidden_sessions
+from backend.web.core import quiet_sessions as _quiet_sessions
 from backend.web.core import launch_gate as _launch_gate
 from backend.web.core import lineage as _lineage
 from backend.web.core import pending as _pending
@@ -125,6 +126,11 @@ async def create(
       ``hidden_by``; core.hidden_sessions). ``"verify"`` is the only value —
       what ``run_test_plan`` passes for a checklist run; absent/``""`` is an
       ordinary session; anything else is 400. The title is never the signal.
+    * ``quiet`` — ``"todo_check"`` / ``"followup_check"``: an agent check the
+      To-do window's chat shows, kept out of the grid and the rail (the row's
+      ``quiet``; core.quiet_sessions) until "Open as session" un-quiets it.
+      It closes itself once its check is over. Absent/``""`` is an ordinary
+      session; anything else is 400.
     * ``after`` — titles this worker runs after (needs ``parent``): created
       now, its task held in its prompt queue until they are done
       (core.worker_order). ``fence`` — ``{"only", "keep_out", "reason"}``: a
@@ -253,6 +259,7 @@ async def _create(
     parent = req["parent"]
     spawned = req["spawned"]
     hidden_by = req["hidden_by"]
+    quiet = req["quiet"]
     from backend.web.core import peer_guard as _peer_guard
 
     # Worker order + fences (see core.worker_order): the fence was checked
@@ -645,6 +652,10 @@ async def _create(
     # A reused title starts unhidden: delete drops the entry, and setting ""
     # here is a no-op, so an ordinary session never inherits a dead run's flag.
     _hidden_sessions.set_hidden_by(title, hidden_by)
+    # Quiet (core.quiet_sessions): an agent check kept out of the grid and the
+    # rail. A reused title starts loud: the close/delete path drops the mark.
+    if quiet:
+        _quiet_sessions.mark(title, quiet)
     # Who it's for (core.person_sessions) — also resets a reused title.
     _person_sessions.set_person(title, "" if peer_share else _creator(person))
     # Working on someone's pushed branch (core.shared_branch) — also resets a
@@ -827,6 +838,9 @@ async def _create(
         created_data["spawned"] = True
     if branched_from:
         created_data["branched_from"] = branched_from
+    if quiet:
+        # A client's optimistic row must not flash in the grid / rail.
+        created_data["quiet"] = True
     srv._events.BUS.emit(
         "session.created",
         session=title,
@@ -965,6 +979,12 @@ async def _check_request(
     hidden_err = _hidden_sessions.validate(hidden_by)
     if hidden_err:
         return JSONResponse({"error": hidden_err}, status_code=400), {}
+    # ``quiet``: an agent check kept out of the grid and the rail
+    # (core.quiet_sessions). Validated here, marked once the title is claimed.
+    quiet = payload.get("quiet") or ""
+    quiet_err = _quiet_sessions.validate(quiet)
+    if quiet_err:
+        return JSONResponse({"error": quiet_err}, status_code=400), {}
     # Worker order + fences (see core.worker_order): checked before anything
     # is claimed, so a bad fence costs nothing.
     fence = None
@@ -994,6 +1014,7 @@ async def _check_request(
         "parent": parent,
         "spawned": spawned,
         "hidden_by": hidden_by,
+        "quiet": quiet,
         "fence": fence,
     }
 
@@ -1284,6 +1305,7 @@ def _peer_share_payload_error(payload: dict, peer_share: str, program: str) -> s
         "parent",
         "spawned",
         "hidden_by",
+        "quiet",
         "after",
         "fence",
         "playbook",

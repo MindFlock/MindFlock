@@ -914,8 +914,9 @@ export function groundedLanding(mode: SkyMode, noSessions: boolean): "shown" | "
  * have no session yet: where they are, instead of "Nothing in the Sky yet". */
 export const GROUNDED_HIDDEN_LINE = "Your routes with no session yet show under All.";
 
-/** Drawn in the sky at all: not a hidden helper (a verify run). */
-export const inSky = (r: Pick<Instance, "hidden_by">) => !r.hidden_by;
+/** Drawn in the sky at all: not a hidden helper (a verify run), nor a quiet
+ * session (an agent checking a to-do or a follow-up: lib/quietSession). */
+export const inSky = (r: Pick<Instance, "hidden_by" | "quiet">) => !r.hidden_by && !r.quiet;
 
 /** The line waits on you: its flight is perched on you or halted, or the
  * session itself needs you (a question, a failed hook). */
