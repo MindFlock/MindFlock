@@ -800,6 +800,16 @@ the original Go engine.
 here (there is no separate `instances.json`). Managed by the engine; the web
 server merges on save so multiple processes can share it.
 
+Saves are atomic (temp file + rename, under the `state.json.lock` flock). The
+server keeps a ring of earlier good copies in `backups/state.json.<YYYYmmdd-HHMMSS>`
+(`core/state_backup.py`: at most one an hour, five kept, never a copy that
+doesn't parse). When `state.json` doesn't parse at server boot it is moved to
+`state.json.corrupt-<ts>`, the newest good backup is put in its place, the log
+says so, and a **needs you** to-do ("Session list restored from a backup")
+names the backup's time and the kept file. With no good backup it starts empty
+as before. A file from a newer MindFlock is not corruption: it is moved aside
+as `state.json.newer-<ts>` (the downgrade notice).
+
 ### Other files
 
 - `worktrees/` — worktree-mode session directories,
@@ -964,6 +974,9 @@ Override the directory with `MINDFLOCK_ASSISTANT_DIR`.
 | `MINDFLOCK_AUTO_CLOSE` | on | `0` starts the server without the auto-close sweep ([mcp.md](mcp.md#finished-workers-close-themselves)) — no finished worker is closed by itself, whatever `general.auto_close_children` says (sandboxed or scratch servers) |
 | `MINDFLOCK_MODEL_DOWNSHIFT` | on | `0` starts the server without the model-downshift sweep ([session-engine.md](session-engine.md#one-model-runs-out)) — no session is switched to another model by itself, whatever `general.model_downshift` says (sandboxed or scratch servers) |
 | `MINDFLOCK_SLEEP` | on | `0` starts the server without the sleep sweep ([session-engine.md](session-engine.md#sleeping-agents)) — no idle agent is put to sleep, whatever `general.sleep_idle_minutes` says (sandboxed or scratch servers). Sleepers already recorded still wake normally |
+| `MINDFLOCK_SCROLLBACK` | on | `0` stops saving agent panes' scrollback to `~/.mindflock/scrollback/` and replaying it into a revived pane; `1` forces it on — whatever `general.save_scrollback` says |
+| `MINDFLOCK_KEEP_AWAKE` | off | `off` / `auto` / `on`: the server's sleep lock while agents work ([above](#web-exposed-settings) `general.keep_awake`), whatever the setting says |
+| `MINDFLOCK_SERVICE` | unset | Set to `1` by the login service (`mindflock serve service install`): the server prints the redacted phone banner (no token, no QR) to stdout, which is the journal there |
 | `CLAUDE_CONFIG_DIR` | — | Extra Claude config root — scanned for token usage, and probed for login evidence (`.claude.json` / `.credentials.json`) by the provider auth probe (legacy/backend-only; see [providers.md](providers.md)) |
 | `GH_TOKEN` / `GITHUB_TOKEN` | — | GitHub auth fallback for the PR flow |
 | `SHELL` | — | Shell used by each session's Terminal tab |
@@ -1348,6 +1361,31 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   memory recovers; nothing is held or slept at boot. Per device: never synced (it is
   about what THIS machine relaunches when its own server boots). Read at boot
   and per death.
+- **Saved scrollback** (`general.save_scrollback`; unset = **on**): each
+  agent pane's text is saved to `~/.mindflock/scrollback/` when it changed,
+  and shown, dimmed under a dated divider, above the agent's new screen when
+  the session comes back in a new pane — after a reboot, or a sleep
+  ([session-engine.md](session-engine.md#saved-scrollback)). `false` stops the
+  saving and the replay (files already saved stay until their session is
+  removed). On by default because it costs almost nothing: an idle pass is one
+  `tmux list-panes` (about 2 ms), a full 10,000-line pane captures in about
+  11 ms and saves in about 16 ms, off the event loop, at most every 30 s and
+  only when it changed; a file is capped at 512 KB. The setting is read with a
+  tolerant `getattr` until `GeneralSettings` declares it (see the CHANGELOG
+  note); `MINDFLOCK_SCROLLBACK` works today.
+- **Keep the machine awake** (`general.keep_awake`: `off` | `auto` | `on`;
+  unset = **off**): `auto` holds a sleep lock while any local session is
+  working, released 90 s after the last working turn; `on` holds it while the
+  server runs. Linux: `systemd-inhibit --what=sleep:idle --mode=block … cat`
+  on a pipe, so the lock goes when the server dies, even killed; closing the
+  lid still suspends (logind's `LidSwitchIgnoreInhibited` default). A session
+  logind won't grant a block lock to (SSH, headless: "Access denied") is
+  reported and retried every 10 minutes, not respawned. macOS: `caffeinate
+  -i -s -w <server pid>`. **WSL: nothing** — the Windows host decides when
+  the machine sleeps; use the desktop app's keep-awake (its tray menu).
+  `GET /api/server/keep-awake` shows the mode, the platform, whether the lock
+  is held, and why not. Read like `save_scrollback` until declared;
+  `MINDFLOCK_KEEP_AWAKE` works today.
 - **Sleeping agents** (`general.sleep_idle_minutes`; Settings → General →
   **Put idle agents to sleep after**): how many minutes an agent must have
   sat idle — its turn ended, nobody's terminal attached, nothing queued or

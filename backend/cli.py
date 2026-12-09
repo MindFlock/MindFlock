@@ -172,6 +172,7 @@ def _build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser(
         "serve",
         help="start MindFlock (the default command), then open the address it prints in your browser",
+        epilog="Run it as a login service: mindflock serve service install | status | uninstall",
     )
     serve.add_argument(
         "mode",
@@ -4687,6 +4688,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         from backend import slot
 
         return slot.main(argv[1:])
+    if argv[:2] == ["serve", "service"]:
+        # `serve service install|status|uninstall` (backend.service): before
+        # the big parser, whose `serve` takes an optional positional mode word
+        # that a nested subcommand can't share.
+        from backend import service
+
+        return service.main(argv[2:])
     if argv[:1] in (["agent"], ["guide"]):
         # Before the big parser too: `agent` builds each tool's flags from the
         # MCP tool's own schema (backend.mcp.agent_cli), and both print JSON /

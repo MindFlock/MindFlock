@@ -233,6 +233,57 @@ waits until it answers again — use it after installing a new engine underneath
 server (install.sh does this for you). `mindflock serve` on a port where an
 older build is still running says so and points here.
 
+### `mindflock serve service install | status | uninstall`
+
+Runs the server as a login service (`backend/service.py`), so it comes back
+after a reboot or a crash without the desktop app or a terminal.
+
+- **Linux:** a systemd user unit, `~/.config/systemd/user/mindflock.service`
+  (`$XDG_CONFIG_HOME` honoured) — the name the desktop app's launcher already
+  steps aside for. `KillMode=process`, so a `systemctl --user restart
+  mindflock` restarts the server only; the agents' tmux sessions keep
+  running. A crash-loop brake: `Restart=on-failure`, `RestartSec=10`, at most
+  `StartLimitBurst=5` starts in `StartLimitIntervalSec=900`; after that systemd
+  gives up and `status` says so (`systemctl --user reset-failed mindflock`
+  clears it). `MINDFLOCK_SERVICE=1` in the unit makes the server print the
+  redacted phone banner to stdout, so no access token or QR lands in the
+  journal; the unit itself holds no token or pairing link.
+- **macOS:** a launchd agent, `~/Library/LaunchAgents/ai.mindflock.server.plist`
+  (`RunAtLoad`, `KeepAlive` on a non-zero exit, `ThrottleInterval` 10 s,
+  `AbandonProcessGroup` — launchd's `KillMode=process`; output to
+  `~/.mindflock/logs/service.log`). launchd has no give-up brake.
+- **Windows:** not built. The desktop app starts the server when it opens;
+  the right mechanism for a login service would be a Task Scheduler task at
+  logon, not a Windows (SCM) service, which runs outside your session.
+
+`install [local|tailscale] [--port N] [--here] [--force]` writes the unit,
+prints it, runs `systemctl --user daemon-reload` and `enable`, and starts it
+only when nothing answers on the port. While another server holds the port it
+says who that is and leaves it running: the service takes over at the next
+login (or boot, with lingering) — `install` never starts a second server.
+Running it again with the same options changes nothing ("already up to
+date"); a unit MindFlock didn't write is left alone without `--force`. No
+mode = the saved Settings → Your phone mode; `--here` runs this checkout
+(`python -m backend.cli serve` with the checkout as working directory)
+instead of the installed `mindflock`. It ends with the lingering report: on
+or off, and the exact `sudo loginctl enable-linger <you>` to run yourself (it
+never runs it). On WSL the systemd user manager exists only with
+`systemd=true` under `[boot]` in `/etc/wsl.conf`; `install` says so.
+
+`status [--port N]` says whether the unit is installed, enabled and active,
+and who really owns the server on the port, read from `/proc` (the listening
+socket's process, its cgroup, its stdout and terminal): **the service**,
+**another systemd unit** (e.g. a hand-made `mindflock-dev.service`), **the
+desktop app's launcher** (its stdout is `~/.mindflock/desktop-server.log`),
+**a terminal**, or something it can't read — never a guess. When the service
+is installed but someone else holds the port, it says that `systemctl --user
+restart mindflock` would not restart that server (the unit's start exits: the
+port is taken) and names `mindflock restart --port N`, which re-execs the
+running one in place. Exit 0 when the service owns the server, 3 otherwise.
+
+`uninstall [--stop]` disables and removes the unit (or plist). The server it
+started keeps running unless `--stop`; sessions survive either way.
+
 ### `mindflock clean [--collect | --remove ITEM [--yes] [--even-unchecked] | --inspect ITEM] [--mode auto|ask|off] [--after-days N] [--all] [--json] [--no-fetch] [--no-size] [--local]`
 
 The worktree garbage collector (docs/web-api.md, *Disk cleanup*). With no

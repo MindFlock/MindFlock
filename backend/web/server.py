@@ -436,6 +436,9 @@ from backend.web.core.engine import (
 )
 from backend.web.core import mobile_announce
 from backend.web.core import restart as _restart
+from backend.web.core import keep_awake as _keep_awake
+from backend.web.core import scrollback_store as _scrollback
+from backend.web.core import state_backup as _state_backup
 from backend.web.core import held as _held
 from backend.web.core import revive as _revive
 from backend.web.core import launch_gate as _launch_gate
@@ -1011,7 +1014,11 @@ async def lifespan(app: FastAPI):
         # redacted copy — mindflock.log is served back out via GET /api/logs, so
         # the access token (or a QR encoding it) must never land there.
         try:
-            banner = await asyncio.to_thread(_mobile_banner)
+            # Run as the login service (backend.service), stdout is the
+            # journal: the redacted copy there too — no token or QR in logs.
+            banner = await asyncio.to_thread(
+                _mobile_banner, for_log=_under_login_service()
+            )
             if _banner_for_stdout(banner):
                 print(banner, flush=True)
             if log.ErrorLog is not None:
@@ -1071,6 +1078,20 @@ async def lifespan(app: FastAPI):
 
         _register_task(_model_downshift.run_loop())
     _register_task(_memory_watch_loop())
+    # Server-as-a-service round (off under pytest: the config dir, the tmux
+    # server and the machine's sleep are the developer's real ones there):
+    # the hourly state.json backup ring and a restored-from-backup to-do
+    # (core.state_backup); saving each changed agent pane's scrollback to
+    # disk (core.scrollback_store); holding a sleep lock while agents work
+    # (core.keep_awake, general.keep_awake, off by default).
+    if not _restart._under_pytest():
+        _register_task(_state_backup.run_loop())
+        try:
+            await asyncio.to_thread(_state_backup.announce)
+        except Exception:  # noqa: BLE001 — a notice never blocks startup
+            pass
+        _register_task(_scrollback.run_loop(sys.modules[__name__]))
+        _register_task(_keep_awake.run_loop())
     # Per-session memory sampler + logs/memory.jsonl (core.memory_watch), on
     # the ticks' own pool. Off under pytest (ENGINE is the real state there).
     if _memory_watch.enabled():
@@ -1158,6 +1179,14 @@ async def lifespan(app: FastAPI):
         # pytest like the boot pass — the config dir is the developer's.
         if _hold_on_start_enabled():
             _revive.note_clean_stop()
+        # The last scrollback save of every pane that changed, and the sleep
+        # lock let go (it would go with the process anyway).
+        if not _restart._under_pytest():
+            try:
+                await asyncio.to_thread(_scrollback.flush)
+            except Exception:  # noqa: BLE001
+                pass
+            _keep_awake.KEEPER.release()
         try:
             await _guest_tunnel.stop()
         except Exception:  # noqa: BLE001
@@ -1380,6 +1409,14 @@ def auth_login(payload: dict) -> JSONResponse:
     return _auth.set_auth_cookies(JSONResponse({"ok": True}))
 
 
+# A state.json that no longer parses comes back from its newest backup
+# BEFORE the engine reads it, and the ring of hourly backups gets this boot's
+# copy (core.state_backup). Off under pytest: the config dir is the
+# developer's real one there.
+if not _restart._under_pytest():
+    _state_backup.recover()
+    _state_backup.snapshot()
+
 # The process-wide Engine singleton (core.engine).
 ENGINE = get_engine()
 
@@ -1557,6 +1594,8 @@ def _session_branch_name(title: str) -> str:
 # tombstone convergence); those removals get the same teardown
 # (core.session_removal; registered here, where ENGINE exists).
 ENGINE.add_removal_listener(_on_session_removed)
+# A removed session's saved scrollback goes with it (core.scrollback_store).
+_SESSION_REMOVED_HOOKS.append(_scrollback.drop_title)
 
 
 def _forget_probes(title: str) -> None:
@@ -3129,6 +3168,21 @@ def recheck_shared_link(request: Request) -> JSONResponse:
     except Exception:  # noqa: BLE001 — best-effort, like the module itself
         pass
     return get_mobile(request)
+
+
+def _under_login_service() -> bool:
+    """Whether this server runs as ``mindflock serve service`` (backend.service)."""
+    from backend import service as _service
+
+    return _service.under_service()
+
+
+@app.get("/api/server/keep-awake")
+def get_server_keep_awake() -> JSONResponse:
+    """Keep-awake (core.keep_awake): the mode, the platform, whether the sleep
+    lock is held now, and — on WSL / Windows — why the server can't hold one
+    (the desktop app's keep-awake is the one that works there)."""
+    return JSONResponse(_keep_awake.status())
 
 
 @app.post("/api/server/restart")
