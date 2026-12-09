@@ -562,10 +562,18 @@ def test_codex_override_survives_the_plain_launch_shell_quoting():
         )
         first = cmd.split(" || ")[0]
         argv = shlex.split(first)
-        assert argv[:3] == ["codex", "-c", args[1]]
+        # The updater switch (codex's no_update_args) leads every launch, then
+        # the override, still ONE argv element.
+        assert argv[:5] == [
+            "codex",
+            "-c",
+            "check_for_update_on_startup=false",
+            "-c",
+            args[1],
+        ]
         if resume:
             # -c is global, so it may precede the resume subcommand.
-            assert argv[3:5] == ["resume", "--last"]
+            assert argv[5:7] == ["resume", "--last"]
 
 
 def _fake_cli(tmp_path, name="codex"):
@@ -604,7 +612,7 @@ def test_codex_override_survives_the_provisioned_launcher(tmp_path, monkeypatch)
         timeout=60,
     )
     argv = json.loads(out.read_text())
-    assert argv[:2] == list(args)
+    assert argv[:4] == ["-c", "check_for_update_on_startup=false", *args]
 
 
 def test_claude_args_survive_the_provisioned_launcher(tmp_path, monkeypatch):

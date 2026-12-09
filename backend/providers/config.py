@@ -626,6 +626,14 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_fallback=True,
         # Verified: `codex resume <SESSION_ID>` resumes one specific session.
         resume_id_flag="resume {id}",
+        # An npm/pnpm/bun-installed codex (0.164.0) opens "Update available"
+        # with "1. Update now (runs `npm install -g @openai/codex`)"
+        # preselected and "enter continue" — a typed Enter installs. This
+        # config key turns the startup check off (verified live: the picker
+        # shows without it, never with it). Any `-c` runs codex without its
+        # shared background server; the MindFlock MCP attach is already a
+        # `-c`, so attached sessions were already in that mode.
+        no_update_args=("-c", "check_for_update_on_startup=false"),
         # Codex takes the initial prompt as a bare positional argument
         # (`codex "explain this repo"`), so a session created with a prompt
         # seeds it at launch instead of starting idle.
@@ -863,6 +871,13 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # history (just starts fresh), so no `|| fresh` fallback is needed.
         resume_flag="--restore-chat-history",
         resume_fallback=False,
+        # Verified live against 0.86.2 and its source: on a version's first
+        # run, --yes-always (the skip flag) answers "what's new?" with yes and
+        # opens a BROWSER at the release notes; without it the question waits
+        # for input, where the typed first prompt lands. --check-update would
+        # answer "Run pip install?" the same way, upgrade aider and exit (not
+        # provoked here: 0.86.2 was current). Both off on every launch.
+        no_update_args=("--no-check-update", "--no-show-release-notes"),
         # aider has no interactive prompt flag (--message / --message-file
         # answer once and exit), so its first prompt is typed in. Typed at the
         # first quiet second, aider 0.86.2 was still loading: the text landed
@@ -936,6 +951,10 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         skip_perms_flag="--auto",
         resume_flag="--continue",
         resume_fallback=True,
+        # `-s, --session  session id to continue` (`opencode --help`,
+        # 1.17.15). Used once a session id is recorded for the window; until
+        # then the bulk --continue above.
+        resume_id_flag="--session {id}",
         # The first prompt as an argument, not typed in (verified live against
         # 1.17.15 and a mock model: the TUI opens and sends it, multi-line, as
         # one message). `--prompt=` and not `--prompt <text>`: its argument

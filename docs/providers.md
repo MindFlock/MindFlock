@@ -558,7 +558,24 @@ that for the original eight.
 - **`no_update_args` / `no_update_env`** — what keeps the CLI's startup update
   check off the first Enter (on some CLIs Enter on "Update now?" installs and
   exits, killing an unattended session). The args follow the command on every
-  launch; the env merges into `env`.
+  launch; the env merges into `env`. The bundled configs use them where the
+  prompt was seen live (2026-12-09, mock model, private tmux server):
+  - **codex** — `-c check_for_update_on_startup=false`. An npm/pnpm/bun
+    install of 0.164.0 opens "Update available" with "1. Update now (runs
+    `npm install -g @openai/codex`)" preselected and "enter continue"; with
+    the key it never shows (the standalone install only prints a banner).
+    Any `-c` makes codex 0.164 run without its shared background server
+    (a startup warning, "f2 to view"); the MindFlock MCP attach is itself a
+    `-c`, so attached sessions already ran that way.
+  - **aider** — `--no-check-update --no-show-release-notes`. On a version's
+    first run `--yes-always` (its skip flag) answers "Would you like to see
+    what's new in this version?" with yes and opens a browser at the release
+    notes; without `--yes-always` the question waits for input and takes the
+    typed first prompt. `--check-update` would answer "Run pip install?" the
+    same way and exit after upgrading (read in its source; not seen live,
+    0.86.2 was current).
+  - **opencode** — `OPENCODE_DISABLE_AUTOUPDATE=true` (see [Seeding a
+    prompt](#seeding-a-prompt-into-a-cli-that-takes-no-argument)).
 - **`ready_pattern`** — for a CLI with no `prompt_arg`: a `grep -E` regex
   that matches its input box, so the first prompt is typed when the box is
   drawn rather than at the first quiet second (see [Seeding a prompt into a

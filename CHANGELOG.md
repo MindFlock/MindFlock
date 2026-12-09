@@ -44,6 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   — new optional `[launch] ready_pattern` key, a `grep -E` regex any typed-in
   CLI can declare (a pattern that never shows still types the prompt after
   15 quiet seconds).
+- **codex and aider start without their update prompts.** An npm-installed
+  codex opened "Update now" preselected, where a typed Enter installs; aider
+  under `--yes-always` opened a browser at its release notes on each new
+  version (and would self-upgrade on "Run pip install?"). They now launch
+  with `-c check_for_update_on_startup=false` and `--no-check-update
+  --no-show-release-notes`. opencode resumes a recorded session by id
+  (`--session <id>`).
 - `spawn_session` with a `model` no longer warns "no known model flag" for
   an agent whose config declares one (`[launch] model_args`).
 - The new agents read by their product names (Gemini CLI, Grok Build, Kimi
