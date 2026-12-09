@@ -1,0 +1,43 @@
+/* The session pane's "waiting for your approval" card (SetupApproval.tsx). */
+.setup-approval {
+  border-bottom: 1px solid var(--border, #444);
+  background: var(--warn-bg, rgba(214, 160, 40, 0.12));
+  padding: 8px 10px;
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 45%;
+  overflow: auto;
+}
+.setup-approval-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.setup-approval-text {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 12em;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  background: var(--bg-2, rgba(0, 0, 0, 0.25));
+  border-radius: var(--radius-sm);
+}
+.setup-approval-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.setup-approval-hash {
+  margin-left: auto;
+  opacity: 0.6;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+.setup-approval-secrets code {
+  font-family: var(--mono, ui-monospace, monospace);
+}

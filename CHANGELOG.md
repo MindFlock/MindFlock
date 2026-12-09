@@ -21,7 +21,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attachment and check names, a route's `{subject}` and a Call stop's HTTP
   body stay on one clean line, so a ticket title can no longer start a new
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
+- **A repository's commands run only once you approved their text.** The
+  `setup_commands` and `check_command` in a repo's `.mindflock.toml`, and a
+  provisioned workspace's `auto_fix_precommit_hook.py`, now run only when the
+  SHA-256 of their exact text is one you approved for that repository. A
+  pull, a fork's PR or an agent's edit that changes them makes the session
+  wait: the worktree is made, nothing of the repository's runs, its queued
+  prompts are held (a check keeps the push gate shut), and the session pane
+  shows the text with **Approve and run** / **Don't run**, plus a To-do item.
+  Earlier approvals are remembered, so switching branches never re-asks.
+  Only the person at the device can approve (no MCP tool, no relayed
+  request). Your own Settings commands need no approval. **On upgrade**,
+  text your sessions were already running is approved automatically, with a
+  log line per approval, so no running fleet stops; a repo that never ran
+  its commands, or changes them later, asks. See docs/configuration.md
+  "Trust". (Idea from Orca.)
+
 ### Added
+
+- **Disk cleanup explains itself.** Each worktree in Settings → Disk cleanup
+  now says which gitignored files exist only in it (a hand-written `.env`,
+  local config), `.env` first, and every removal (automatic, Remove safe, a
+  row's Remove, the ticket re-run reclaim) copies them to the kept-work
+  folder first; a worktree whose files can't be saved is kept, with the
+  reason. Reasons also come as closed codes (`blockers`, `reasons`).
+  **Ignore** hides a row and keeps it from being collected until it actually
+  changes (keyed by a fingerprint of its state), then it comes back. The
+  merged-ness test and your cleanup mode are unchanged.
+- **`.mindflock.toml` `secrets = [...]`**: the environment variable names a
+  project needs (never values). A name set nowhere the session sees it is
+  reported at session start.
+- **Setup scripts written for other tools run unchanged**: `setup_commands`
+  and `check_command` now also get `CONDUCTOR_ROOT_PATH`,
+  `CONDUCTOR_WORKSPACE_PATH`, `CONDUCTOR_WORKSPACE_NAME` and
+  `GHOSTX_ROOT_PATH`, beside MindFlock's own `MINDFLOCK_ROOT_PATH`,
+  `MINDFLOCK_WORKTREE_PATH` and `MINDFLOCK_WORKSPACE_NAME`.
+- A worktree folder name is never reused, even if the clock steps back
+  (agent CLIs key their history by folder).
 
 - **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
   from any shell.** Every MCP tool (spawn_session, send_message,

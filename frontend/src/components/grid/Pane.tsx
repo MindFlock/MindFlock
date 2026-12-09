@@ -42,6 +42,7 @@ import { HistoryOverlay } from "./HistoryOverlay";
 import { PaneFindBar, type FindMode } from "./PaneFindBar";
 import { PausedBody } from "./PausedBody";
 import { HeldBody } from "./HeldBody";
+import { SetupApproval } from "../setup/SetupApproval";
 import { isHeldOffline } from "../../lib/heldOffline";
 import { QueueTab } from "./QueueTab";
 import { ThreadTab } from "./ThreadTab";
@@ -1495,6 +1496,9 @@ function PaneImpl({
           {strip.text}
         </div>
       )}
+      {/* The repository's setup/check commands waiting for your approval
+          (core.setup_trust): the session says so here, with the text. */}
+      {!missing && <SetupApproval inst={inst} />}
       <div className="pane-body" ref={bodyRef}>
         {paused ? (
           <PausedBody key="paused" title={title} hidden={tab !== "agent"} />

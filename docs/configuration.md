@@ -54,6 +54,13 @@ dependencies = "auto"
 # current HEAD. Output: .mindflock_check.log.
 check_command = "npm test"
 
+# The environment variable NAMES this project needs, never their values
+# (`^[A-Z_][A-Z0-9_]{0,127}$`, at most 100). A name set nowhere a session
+# sees it (not in the server's environment, not in the worktree's .env) is
+# reported at session start: the session card, `secrets_missing` in the
+# setup status, a line in .mindflock_setup.log. Nothing else changes.
+secrets = ["STRIPE_KEY", "DATABASE_URL"]
+
 # Verify: opt this repo in to automatic behaviors. The first push of each
 # branch in this repo gets its behaviors written from its diff (one set per
 # branch, even when several windows share it), which turn up to be checked once
@@ -85,11 +92,50 @@ Its commands run after the repo's own, its files are carried too, and its
 `dependencies` wins. Saved with `POST /api/settings` (`{"repository":
 {"worktree_setup": {…}}}`).
 
-**Trust.** Setup commands — the repo's and yours — and the package managers
-(whose install scripts are the repo's code too) run for a repo you started a
-session in, with your permissions: the same trust as the agent the session
-launches, which runs that repo's code anyway. They never run for a shared
-(peer-link) folder: its `.mindflock.toml` came from another machine.
+**Trust: the repository's commands run only once you approved their text.**
+A pull, a fork's PR checked out for review, or an agent's edit in its own
+worktree can change `.mindflock.toml`. So `setup_commands` and
+`check_command` from the file (and a provisioned workspace's
+`auto_fix_precommit_hook.py`) run only when the SHA-256 of their exact text
+is one you approved for that repository (`backend/web/core/setup_trust.py`,
+an idea taken from Orca). Every earlier approval is remembered, so going back
+to a branch with an approved version never asks again. Until you approve:
+
+- the worktree is made and the automatic preparation runs, but nothing of the
+  repository's runs: the setup status reads `state: "approval"` with the text
+  (`approval`) and queued prompts wait; a check reads `state: "approval"` and
+  the push gate stays shut; the provisioning script is skipped;
+- the session pane shows the exact text with **Approve and run** / **Don't
+  run**, and a To-do item ("needs you") names the repository. A ticket
+  session from unattended intake waits the same way; a repository you have
+  approved runs as before.
+
+Approving runs what waited, in every session that waited for it. Declining
+runs nothing: setup reads `declined` and stops holding prompts, a check reads
+`failed`, and the same text asks again next time.
+
+Only you can approve: `POST /api/setup-trust/approve` (`{id, hash}`, the hash
+you were shown), `/decline` and `/forget` answer 403 unless
+`auth.may_configure` says the request is the person at this device (never one
+relayed by another MindFlock, never a guest link), and no MCP tool reaches
+them. `GET /api/setup-trust` lists what waits and what is approved. The store
+is `~/.mindflock/setup_trust.json` (`MINDFLOCK_SETUP_TRUST_FILE` overrides).
+
+Needs no approval: the commands in **your own** `repository.worktree_setup`
+block (and `config.toml`'s `[workspace]`), and the automatic preparation (pin
+files, a lockfile's install — MindFlock's own fixed recipe; the package
+managers still run the repo's install scripts with your permissions, as the
+agent runs the repo's code anyway).
+
+**Upgrading.** On the first start of a server with this, every live or
+Recently closed session whose status files show the repository's commands
+were already running gets that exact text approved (`how: "migrated"`, one
+log line per approval naming the session), as does the precommit script of a
+provisioned workspace that has one. Nobody's fleet stops; a repository that
+never ran its commands here, or changes them later, asks.
+
+Nothing of `.mindflock.toml` ever runs for a shared (peer-link) folder: it
+came from another machine.
 
 Verify's other per-repo settings are *not* here: they are keyed by GitHub slug
 in `repository.verify_repo_settings["owner/name"]` and edited in Verify →
@@ -146,7 +192,12 @@ Each session also gets a **port block** (O4): 10 consecutive ports starting
 at a deterministic base (persisted in `~/.mindflock/ports.json`), exported
 as `PORT` / `MINDFLOCK_PORT_BASE` / `MINDFLOCK_PORT_COUNT` into both the
 agent's tmux session and the environment `setup_commands` / `check_command`
-run in. The same environment carries `MINDFLOCK_AGENT_SERVER_PORT`, the
+run in. `setup_commands` / `check_command` also see `MINDFLOCK_ROOT_PATH` (the
+main checkout), `MINDFLOCK_WORKTREE_PATH` and `MINDFLOCK_WORKSPACE_NAME` (the
+worktree's folder name), and the same values under the names other worktree
+tools set — `CONDUCTOR_ROOT_PATH`, `CONDUCTOR_WORKSPACE_PATH`,
+`CONDUCTOR_WORKSPACE_NAME`, `GHOSTX_ROOT_PATH` — so a repository's setup
+scripts written for those run unchanged. The same environment carries `MINDFLOCK_AGENT_SERVER_PORT`, the
 MindFlock server's own port, which `mindflock agent` in the session's shell
 uses ([mcp.md](mcp.md#from-a-shell-mindflock-agent)). Point your dev server at `$PORT` and the sidebar's "Open preview ↗"
 action opens it.

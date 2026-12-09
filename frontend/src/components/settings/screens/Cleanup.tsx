@@ -11,7 +11,14 @@
  * at once when nothing in it could be lost, else after two in-page confirm
  * steps that name its size and how many files look like work, deleted for
  * good (`even_unchecked`). The mode (Automatic · Ask me · Off) and the age
- * line save through POST /api/cleanup/settings. */
+ * line save through POST /api/cleanup/settings.
+ *
+ * Each row also says which gitignored files exist only in it (a `.env`, local
+ * config — `at_risk`; they are copied to the kept-work folder before it goes,
+ * and keep it when they can't be), carries its reasons as closed codes
+ * (`blockers`, `reasons`), and has "Ignore": the row stops being offered or
+ * collected until it changes (POST /api/cleanup/dismiss, keyed by a
+ * fingerprint of its state), listed under "Ignored by you". */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../../api/client";
@@ -46,6 +53,40 @@ import {
 } from "../../../lib/cleanup";
 import { HubCleanup } from "../../hub/HubCleanup";
 import "./cleanup.css";
+
+/** The fields of an item this screen reads beyond lib/cleanup's
+ * CleanupItem (backend core/worktree_gc.py). */
+export type CleanupRow = CleanupItem & {
+  /** Gitignored files that exist only here (first 20; `count` is all). */
+  at_risk?: { files: string[]; count: number; bytes?: number; complete: boolean };
+  /** Why it is kept, as closed codes (index for index with `kept`). */
+  blockers?: string[];
+  /** What speaks for removing it, as closed codes. */
+  reasons?: string[];
+  /** The person said "ignore this one" and it hasn't changed since. */
+  dismissed?: boolean;
+};
+
+/** "2 gitignored files exist only here: .env, config/local.json" — or "". */
+export function atRiskLine(it: CleanupRow): string {
+  const r = it.at_risk;
+  if (!r || !r.count) return "";
+  const shown = r.files.slice(0, 5).join(", ") + (r.count > 5 ? ", …" : "");
+  return (
+    (r.count === 1 ? "1 gitignored file exists" : r.count + " gitignored files exist") +
+    " only here: " +
+    shown +
+    ". " +
+    (it.blockers?.includes("ignored_files")
+      ? "Too large to save first, so it is kept."
+      : "Removing it copies them to the kept-work folder first.")
+  );
+}
+
+/** The rows to group as usual, and the ones the person said to ignore. */
+export function splitDismissed(items: CleanupRow[]): { shown: CleanupRow[]; ignored: CleanupRow[] } {
+  return { shown: items.filter((i) => !i.dismissed), ignored: items.filter((i) => i.dismissed) };
+}
 
 export function Cleanup({ active }: ScreenProps) {
   const [rep, setRep] = useState<CleanupReport | null>(null);
@@ -123,6 +164,19 @@ export function Cleanup({ active }: ScreenProps) {
     }
   };
 
+  const dismiss = async (it: CleanupItem, undo: boolean) => {
+    setBusy(it.id);
+    try {
+      await api("/api/cleanup/dismiss", { json: { id: it.id, undo } });
+      toast(undo ? it.name + " is offered again." : it.name + " is ignored until it changes.");
+    } catch (err) {
+      toast(failSentence("Couldn't " + (undo ? "show " : "ignore ") + it.name, err));
+    } finally {
+      setBusy("");
+      void load();
+    }
+  };
+
   const inspect = async (it: CleanupItem) => {
     if (looks[it.id] && looks[it.id] !== "loading") {
       setLooks(({ [it.id]: _gone, ...rest }) => rest);
@@ -177,6 +231,7 @@ export function Cleanup({ active }: ScreenProps) {
       onRefresh={() => void load(true)}
       onCollect={() => void collect()}
       onRemove={(it, ok) => void remove(it, ok)}
+      onDismiss={(it, undo) => void dismiss(it, undo)}
       onCancel={() => setAsking(null)}
     />
     {/* Shared files' own line (components/hub/HubCleanup). */}
@@ -204,12 +259,16 @@ export function CleanupView(p: {
   onRefresh(): void;
   onCollect(): void;
   onRemove(it: CleanupItem, confirmed: boolean): void;
+  /** "Ignore" (undo=false) / "Show again" (undo=true). */
+  onDismiss?(it: CleanupItem, undo: boolean): void;
   onCancel(): void;
 }) {
   const { rep } = p;
   const mode = cleanupModeOf(rep?.settings?.mode);
   const s = rep?.summary;
-  const items = rep?.items || [];
+  const { shown: items, ignored } = splitDismissed((rep?.items || []) as CleanupRow[]);
+  const groups: { key: string; title: string; items: CleanupRow[] }[] = groupItems(items);
+  if (ignored.length) groups.push({ key: "ignored", title: "Ignored by you (until they change)", items: ignored });
   return (
     <>
       <h3 className="set-section-title">Disk cleanup</h3>
@@ -283,7 +342,7 @@ export function CleanupView(p: {
       </div>
       {rep?.error && <p className="set-hint cleanup-error">{rep.error}</p>}
 
-      {groupItems(items).map((g) => (
+      {groups.map((g) => (
         <details
           className="cleanup-group"
           key={g.key}
@@ -295,7 +354,12 @@ export function CleanupView(p: {
           </summary>
           <ul className="cleanup-list">
             {g.items.map((it) => (
-              <li key={it.id} className={"cleanup-item cleanup-" + it.state}>
+              <li
+                key={it.id}
+                className={"cleanup-item cleanup-" + it.state + (it.dismissed ? " cleanup-dismissed" : "")}
+                data-blockers={(it.blockers || []).join(" ")}
+                data-reasons={(it.reasons || []).join(" ")}
+              >
                 <div className="cleanup-line">
                   <span className="cleanup-name" title={it.path}>
                     {it.name}
@@ -321,6 +385,21 @@ export function CleanupView(p: {
                             : "Look inside"}
                     </button>
                   )}
+                  {!it.in_use && p.onDismiss && (
+                    <button
+                      type="button"
+                      className="test-btn cleanup-dismiss"
+                      disabled={!!p.busy}
+                      title={
+                        it.dismissed
+                          ? "Offer it again"
+                          : "Stop offering or collecting it until something in it changes"
+                      }
+                      onClick={() => p.onDismiss?.(it, !!it.dismissed)}
+                    >
+                      {it.dismissed ? "Show again" : "Ignore"}
+                    </button>
+                  )}
                   {canRemove(it) && (
                     <button
                       type="button"
@@ -335,6 +414,7 @@ export function CleanupView(p: {
                 <div className="cleanup-why">
                   {it.branch ? <code>{it.branch}</code> : null} {whyLine(it)}
                 </div>
+                {atRiskLine(it) && <div className="cleanup-why cleanup-at-risk">{atRiskLine(it)}</div>}
                 {isUnchecked(it) && p.looks?.[it.id] && p.looks[it.id] !== "loading" && (
                   <UncheckedLook
                     it={it}
@@ -349,7 +429,7 @@ export function CleanupView(p: {
                   <InlineConfirm
                     id="cleanup-confirm"
                     title={"Remove " + it.name + "?"}
-                    body={confirmText(it, p.rep?.kept_dir)}
+                    body={confirmText(it, p.rep?.kept_dir) + (atRiskLine(it) ? " " + atRiskLine(it) : "")}
                     confirmLabel="Remove anyway"
                     onConfirm={() => p.onRemove(it, true)}
                     onCancel={p.onCancel}

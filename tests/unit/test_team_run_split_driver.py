@@ -40,6 +40,10 @@ from backend.web.core import outbox as outbox_mod
 from backend.web.core import team_run_driver as drv
 from backend.web.core import team_runs as tr
 
+# What runs AFTER a person approved the repository's commands
+# (core.setup_trust); the gate itself: test_setup_trust.py.
+pytestmark = pytest.mark.usefixtures("trust_all")
+
 
 def _git(path, *args, check=True):
     return subprocess.run(
