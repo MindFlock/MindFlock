@@ -316,7 +316,9 @@ _D_SEND = (
     "person's agent; the returned id is what their reply names. A "
     '"<device>::<title>" on another of the user\'s devices is reached only '
     "if YOU started it there (send_session, send_files, spawn_session "
-    "device=; delivery auto). This is not Claude Code's built-in SendMessage."
+    "device=; delivery auto). type: status (never typed, needs no reply; "
+    "refused while they wait on your answer: reply instead), question, "
+    "handoff. This is not Claude Code's built-in SendMessage."
 )
 _D_INBOX = (
     "Your MindFlock messages, oldest first: unread ones by default (sent with "
@@ -615,6 +617,19 @@ _S_SEND = _obj(
             "enum": ["auto", "inbox", "now"],
             "default": "auto",
         },
+        "type": {
+            "type": "string",
+            "enum": ["status", "question", "handoff"],
+            "description": "status: news, never typed, no reply; question: "
+            "you wait on an answer; handoff: the work is theirs now",
+        },
+        "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "your id for this request: a retry with the same id "
+            "returns the first answer (replayed: true) instead of doing it twice",
+        },
     },
     ("to", "text"),
 )
@@ -691,6 +706,13 @@ _S_REPORT = _obj(
 _S_SPAWN = _obj(
     {
         "prompt": {"type": "string", "minLength": 1, "maxLength": 50000},
+        "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "your id for this request: a retry with the same id "
+            "returns the first answer (replayed: true) instead of doing it twice",
+        },
         "title": {
             "type": "string",
             "minLength": 1,
@@ -1727,6 +1749,12 @@ class Toolbox(
         }
         if args.get("reply_to"):
             payload["reply_to"] = args["reply_to"]
+        if args.get("type"):
+            payload["type"] = args["type"]
+        if args.get("request_id"):
+            # Per recipient on the server (scope send:<to>): a retry of this
+            # call replays each recipient's first answer.
+            payload["request_id"] = args["request_id"]
         sent: List[dict] = []
         failed: List[dict] = []
         for t in targets:
@@ -1775,6 +1803,8 @@ class Toolbox(
             }
             if resp.get("detail"):
                 entry["detail"] = resp["detail"]
+            if resp.get("replayed"):
+                entry["replayed"] = True
             sent.append(entry)
             if delivery != "inbox":
                 self._note_dispatch(t)
@@ -2163,6 +2193,8 @@ class Toolbox(
             return self._spawn_on_device(args, flock)
         my_row = flock.local.get(me) if me else None
         payload: Dict[str, Any] = {"spawned": True}
+        if args.get("request_id"):
+            payload["request_id"] = args["request_id"]
         if me:
             payload["parent"] = me
         warnings: List[str] = []
@@ -2386,6 +2418,8 @@ class Toolbox(
             # failed. The server creates it once the gate lets it.
             queued: Dict[str, Any] = {"title": title}
             queued.update(_waiting.queued_fields(created))
+            if created.get("replayed"):
+                queued["replayed"] = True
             queued.update(
                 {
                     "ready": False,
@@ -2455,6 +2489,9 @@ class Toolbox(
         }
         if via_cli:
             out["report_via"] = "shell"
+        if created.get("replayed"):
+            # A retry of a spawn that already happened: this is that worker.
+            out["replayed"] = True
         if not footer:
             out["reason"] = reason
         out.update(separate_out)

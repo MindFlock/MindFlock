@@ -24,7 +24,21 @@ Message shape (what the routes return)::
      "to": "<title>", "text": str, "data": {..}|None, "ts": float,
      "reply_to": "m..."|None, "hop": int, "delivery": "auto"|"inbox"|"now",
      "state": "pending"|"delivered"|"read"|"held",
-     "delivered_ts": float|None, "read_ts": float|None, "detail": str}
+     "delivered_ts": float|None, "read_ts": float|None, "detail": str,
+     "type": ""|"status"|"question"|"handoff"}
+
+``type`` (typed mail, :data:`MAIL_TYPES`) says what a message is FOR, and the
+rules follow from it instead of from an instruction to the agent:
+
+* ``status`` — news that needs no answer: never typed (stored in the inbox,
+  read with ``check_inbox``), so it never starts a turn. A bare status to a
+  session that is waiting on YOUR answer is refused (:class:`AnswerOwed`):
+  reply to its question instead.
+* ``question`` — the sender waits on an answer: typed like any message, with
+  the reply hint at every depth, and OPEN until the recipient replies to it
+  (``reply_to`` = its id; :func:`open_questions`).
+* ``handoff`` — the work is the recipient's now: typed, framed as such.
+* ``""`` — a plain message, as before.
 
 ``state``:
 
@@ -110,6 +124,9 @@ __all__ = [
     "render_delivery",
     "is_cross_user",
     "long_notice_detail",
+    "open_questions",
+    "AnswerOwed",
+    "MAIL_TYPES",
     "KINDS",
     "NOTE_KIND",
     "DELIVERIES",
@@ -129,6 +146,8 @@ DELIVERIES = ("auto", "inbox", "now")
 PUSH_DELIVERIES = ("auto", "now")
 STATES = ("pending", "delivered", "read", "held")
 UNREAD_STATES = ("pending", "held")
+#: Typed mail (see the module docstring); "" is a plain message.
+MAIL_TYPES = ("status", "question", "handoff")
 
 # --- caps ------------------------------------------------------------------ #
 MAX_MESSAGES = 500  # per recipient
@@ -156,6 +175,7 @@ _HOLD_RATE_SENDER = (
     "rate limit: more than %d pushed messages from this sender in %d min "
     "— stored in the inbox"
 )
+_HOLD_STATUS = "status: stored in the inbox, never typed — a status needs no answer"
 _HOLD_LONG = (
     "long message: a one-line notice was typed — the full text waits in the inbox"
 )
@@ -242,6 +262,7 @@ def _normalize_msg(m) -> Optional[dict]:
         "delivered_ts": _f(m.get("delivered_ts")),
         "read_ts": _f(m.get("read_ts")),
         "detail": str(m.get("detail") or ""),
+        "type": m.get("type") if m.get("type") in MAIL_TYPES else "",
     }
 
 
@@ -494,6 +515,48 @@ def _find(data: dict, mid: str) -> Optional[dict]:
     return None
 
 
+class AnswerOwed(ValueError):
+    """A bare ``status`` to a session that is waiting on the sender's answer:
+    refused — the sender replies to the question (``reply_to``) instead."""
+
+    def __init__(self, question_id: str, asker: str):
+        self.question_id = question_id
+        self.asker = asker
+        super().__init__(
+            '"%s" is waiting on your answer to its question %s: reply to it '
+            '(reply_to="%s") instead of sending a status'
+            % (asker, question_id, question_id)
+        )
+
+
+def _open_questions(store: dict, asker: str, to: str) -> List[dict]:
+    """``asker``'s questions to ``to`` that ``to`` has not replied to yet
+    (a reply = a message from ``to`` to ``asker`` whose ``reply_to`` is the
+    question's id), oldest first."""
+    box = _box(store, to)
+    asked = [
+        m
+        for m in (box["messages"] if box else [])
+        if m.get("type") == "question" and m["from"] == asker
+    ]
+    if not asked:
+        return []
+    back = _box(store, asker)
+    replied = {
+        m["reply_to"]
+        for m in (back["messages"] if back else [])
+        if m["from"] == to and m.get("reply_to")
+    }
+    return [m for m in asked if m["id"] not in replied]
+
+
+def open_questions(asker: str, to: str) -> List[dict]:
+    """Copies of ``asker``'s questions to ``to`` still waiting on an answer."""
+    with _LOCK:
+        data, _ = _load()
+        return copy.deepcopy(_open_questions(data, asker, to))
+
+
 # --------------------------------------------------------------------------- #
 # Public API
 # --------------------------------------------------------------------------- #
@@ -509,8 +572,14 @@ def post(
     detail: str = "",
     now: Optional[float] = None,
     min_hop: int = 0,
+    mail_type: str = "",
 ) -> dict:
     """Store a message for ``to`` and return (a copy of) it.
+
+    ``mail_type`` (:data:`MAIL_TYPES`, "" = plain): a ``status`` is stored
+    ``held`` and never typed; a bare status (no ``reply_to``) from ``sender``
+    to a session with an open question to ``sender`` raises
+    :class:`AnswerOwed`.
 
     Applies the safety rules atomically with the write, from STORED history
     (so they hold across restarts and across co-running servers):
@@ -535,6 +604,9 @@ def post(
         raise ValueError("bad kind: %r" % (kind,))
     if delivery not in DELIVERIES:
         raise ValueError("bad delivery: %r" % (delivery,))
+    mail_type = str(mail_type or "")
+    if mail_type and mail_type not in MAIL_TYPES:
+        raise ValueError("bad type: %r (status, question or handoff)" % (mail_type,))
     text = str(text or "")
     if not text.strip():
         raise ValueError("empty message")
@@ -546,8 +618,15 @@ def post(
             if parent is not None:
                 hop = parent["hop"] + 1
         hop = max(hop, int(min_hop or 0))
+        if mail_type == "status" and sender and not reply_to:
+            owed = _open_questions(store, to, sender)
+            if owed:
+                raise AnswerOwed(owed[0]["id"], to)
         applied, why = delivery, detail
-        if delivery in PUSH_DELIVERIES:
+        if mail_type == "status" and delivery in PUSH_DELIVERIES:
+            # News, not a request: it never starts a turn.
+            applied, why = "inbox", _HOLD_STATUS
+        if applied in PUSH_DELIVERIES:
             limit = max_hops()
             if hop > limit:
                 applied, why = "inbox", _HOLD_HOPS % (hop, limit)
@@ -601,6 +680,7 @@ def post(
             "delivered_ts": None,
             "read_ts": None,
             "detail": why,
+            "type": mail_type,
         }
         box = _box(store, to, create=True)
         box["messages"].append(msg)
@@ -1025,12 +1105,36 @@ def sanitize(text: str) -> str:
     return _SPACES_RE.sub(" ", s).strip()
 
 
+def _has_mcp(provider: str) -> bool:
+    """Whether ``provider``'s CLI gets the MindFlock MCP attached. True when
+    it can't be told (no provider named, or the probe fails): that is the
+    wording every delivery used before agents without the MCP could reach
+    the same tools from their shell."""
+    name = (provider or "").strip().lower()
+    if not name:
+        return True
+    try:
+        from backend.providers import mcp_attach as _mcp_attach
+
+        if not _mcp_attach.enabled():
+            # Agent tools are off (Settings): neither the MCP nor the shell
+            # form is there — keep the wording every delivery always had.
+            return True
+        return name in {str(p).lower() for p in _mcp_attach.supported_providers()}
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def _tool(provider: str, tool: str) -> str:
-    """How to name a mindflock MCP tool to this recipient's CLI. Claude shows
+    """How to name a mindflock tool to this recipient's CLI. Claude shows
     MCP tools as ``mcp__<server>__<tool>`` (and has an unrelated built-in
-    SendMessage, so the full name matters); others get a description."""
+    SendMessage, so the full name matters); other MCP CLIs get a
+    description; a CLI WITHOUT the MindFlock MCP gets the shell command that
+    runs the same tool (``mindflock agent <tool>``, backend.mcp.agent_cli)."""
     if (provider or "").strip().lower() == "claude":
         return "mcp__mindflock__%s" % tool
+    if not _has_mcp(provider):
+        return "the shell command `mindflock agent %s`" % tool
     return 'the %s tool of the "mindflock" MCP server' % tool
 
 
@@ -1183,9 +1287,18 @@ def render_delivery(msg: dict, provider: str = "") -> Tuple[str, bool]:
             framing,
         )
     else:
-        head = "[MindFlock message %s %s]" % (mid, origin)
+        mtype = msg.get("type") if msg.get("type") in MAIL_TYPES else ""
+        # The type rides INSIDE the "[MindFlock message <id> …]" frame, so
+        # everything that recognises the frame (task headlines, the agent's
+        # own instructions) still does.
+        head = "[MindFlock message %s%s %s]" % (
+            mid,
+            " (%s)" % _TYPE_TAG[mtype] if mtype else "",
+            origin,
+        )
     body = sanitize(msg.get("text") or "")
     if len(body) > LONG_BODY_CHARS:
+        # A pointer, not the payload: the full text is read from the inbox.
         preview = body[:NOTICE_PREVIEW_CHARS].rstrip()
         return (
             "%s %s… (full text: call %s)"
@@ -1197,13 +1310,35 @@ def render_delivery(msg: dict, provider: str = "") -> Tuple[str, bool]:
         hop = int(msg.get("hop") or 0)
     except (TypeError, ValueError):
         hop = 0
-    if sender and hop < NO_HINT_HOP:
+    mtype = msg.get("type") if msg.get("kind") != "result" else ""
+    if sender and mtype == "question":
+        # A question is answered at any depth (the hop limit still caps it).
+        line += (
+            ' (They are waiting on your answer: reply via %s to="%s" reply_to="%s".)'
+            % (
+                _tool(provider, "send_message"),
+                sender,
+                mid,
+            )
+        )
+    elif sender and mtype == "handoff":
+        line += " (This work is yours now: the sender has stopped working on it.)"
+    elif sender and mtype == "status":
+        line += " (A status: no reply needed.)"
+    elif sender and hop < NO_HINT_HOP:
         line += (
             " (Reply only if asked or if they are waiting on you — never just "
             'acknowledge — via %s to="%s" reply_to="%s".)'
             % (_tool(provider, "send_message"), sender, mid)
         )
     return line, True
+
+
+_TYPE_TAG = {
+    "status": "status",
+    "question": "question",
+    "handoff": "handoff",
+}
 
 
 def long_notice_detail() -> str:

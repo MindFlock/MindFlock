@@ -1360,11 +1360,15 @@ def enqueue(
     args: Optional[dict] = None,
     since: Optional[float] = None,
     intent: str = "",
+    paced: bool = False,
 ) -> dict:
     """Queue ``title``'s launch (FIFO) → its public record (``position`` 1 =
     next). ``intent`` (core.spawn_intent) says who asked; a PERSON's intent is
     never queued — the launch starts at once in its own thread and the
-    record comes back with ``position`` 0 and ``started: true``. A title
+    record comes back with ``position`` 0 and ``started: true`` — unless
+    ``paced``: one of a person's many starts at once (Start all), which waits
+    its turn for memory like any start but is NEVER refused (no
+    :class:`QueueFull`; the person was already asked before it began). A title
     already queued keeps its place; the newer ``launch`` replaces the older (with its ``kind``, ``source``, ``creates``,
     ``args``), so two relaunch paths don't double-launch.
     ``why``: what holds it (:data:`WHYS`); left out, ``"queue"`` when others
@@ -1375,7 +1379,7 @@ def enqueue(
     kind's factory (:func:`register_kind`), one without is not.
     Raises :class:`QueueFull` past :func:`queue_max` (the refusal is
     recorded first: :func:`refused`)."""
-    if spawn_intent.is_person(intent):
+    if spawn_intent.is_person(intent) and not paced:
         return _start_for_person(title, launch, kind=kind, source=source, intent=intent)
     with _LOCK:
         pub, added = _put(
@@ -1389,7 +1393,7 @@ def enqueue(
             creates=creates,
             args=args,
             since=since,
-            force=False,
+            force=bool(paced and spawn_intent.is_person(intent)),
             intent=intent,
         )
     _after_put(pub, added, kind)

@@ -838,7 +838,11 @@ it something.
   marker past its 6 h freshness) and stores `mid_turn: true` in the sleep
   record. Its wake (`sleep.woke`, whoever caused it) puts revive's
   `CONTINUE_PROMPT` at the front of the prompt queue; an idle one gets
-  nothing. Flights read such a sleeper as offline, not as a finished turn.
+  nothing. `CONTINUE_PROMPT` is `send_outcome.CONTINUE_AFTER_RESTART`:
+  attributed (`[MindFlock note: sent automatically by MindFlock, not typed by
+  the person]`) and safe to send twice — it asks the agent to check whether
+  its most recent action completed and not to repeat it. A queue that still
+  holds the older wording counts it as the continue already waiting. Flights read such a sleeper as offline, not as a finished turn.
 
 ### The background revive sweep (opt-in)
 
@@ -1286,9 +1290,11 @@ caller can say a person asked.
   *"its automatic restore was refused (too many starts waiting for
   memory)"*) with its **resume command** (`held_resume`, e.g. `cd
   '<worktree>' && claude --continue`, from the provider's `resume_flag`), so
-  it shows on the session as held, never silently dropped. A person's **Start
-  all** is still paced through this queue as kind `revive` (source `on
-  demand`), so a refusal of it is listed but not held under that reason.
+  it shows on the session as held, never silently dropped. The revive sweep
+  says who asked: an automatic sweep queues with `intent="restore"`, a
+  person's **Start all** with `intent="person", paced=True` — it waits its
+  turn for memory like any start (the person was asked first) but is never
+  refused (`QueueFull` cannot happen to it).
 
 Queued records and the persisted queue carry `intent`; `_public` adds
 `intent` and `intent_label`. The memory gauge and levels are unchanged.

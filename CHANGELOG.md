@@ -394,6 +394,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you** (you pressed Esc / Ctrl+C while it worked; neutral) and **◌ Can't
   confirm it finished** (idle, but not from the CLI's own turn-end report, or
   the session couldn't be read). See docs/web-ui.md "Honest end states".
+- **Typed mail and safe retries for agents.** `send_message` takes a `type`:
+  `status` is stored and never typed (it never starts a turn), `question`
+  stays open until answered and always carries a reply hint, `handoff` says
+  the work is theirs now; a bare status to a session waiting on your answer
+  is refused ("reply to it instead"). `send_message`, `spawn_session` and
+  `ship_session` take a `request_id`: a retry with the same id returns the
+  first answer (`replayed: true`) instead of sending, spawning or shipping
+  twice. A long message's pointer now names `mindflock agent check_inbox`
+  for agents whose CLI has no MindFlock MCP. See docs/mcp.md.
 - **Spawn intent.** Every queued start records who asked: a person, or a
   system start (automatic restore, schedule, route, pipeline, worker, queue).
   A person's start is never queued or refused by the memory gate (it may
@@ -483,6 +492,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   docs/peer-link.md) are fixed. `docs/coming-from.md` now lists the
   `CONDUCTOR_*` variables setup commands get, and says a repository's own
   commands wait for your approval the first time.
+- **Continuation prompts are attributed and safe to send twice.** The
+  usage-limit resume (was `continue`), the restart resume after a crash and
+  the model-downshift resume now
+  start `[MindFlock note: sent automatically by MindFlock, not typed by the
+  person]` and ask the agent to check whether its most recent action
+  completed, not repeat it, then carry on.
 
 ## [0.15.6] - 2026-12-09
 

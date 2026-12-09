@@ -91,6 +91,8 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from backend import log, memory_pressure, providers, session
 from backend.web.core import launch_gate
+from backend.web.core import send_outcome as _send_outcome
+from backend.web.core import spawn_intent
 
 #: Launches in flight at once — each one starts an agent CLI, which is the
 #: expensive part (node boot, MCP attach, auth refresh).
@@ -103,12 +105,17 @@ MEMORY_WAIT_SECONDS = 120.0
 MEMORY_POLL_SECONDS = 5.0
 
 #: What an agent that died mid-turn is told once it is back: the relaunch
-#: brought its conversation back, not the turn it was in.
-CONTINUE_PROMPT = (
+#: brought its conversation back, not the turn it was in. Attributed to
+#: MindFlock and safe to send twice — it asks the agent to check whether its
+#: last action finished and not to repeat it (core.send_outcome).
+CONTINUE_PROMPT = _send_outcome.CONTINUE_AFTER_RESTART
+#: The wording before 2026-12: a queue saved then may still hold it, and it
+#: counts as the continue already waiting (no second copy is queued).
+_LEGACY_CONTINUE_PROMPTS = (
     "Your previous run was cut off mid-task: the agent process died "
     "(MindFlock restarted it and resumed this conversation). Continue where "
     "you left off — re-check anything that was in flight (a command, a test "
-    "run, a half-written file) before carrying on."
+    "run, a half-written file) before carrying on.",
 )
 
 # Skip reasons (stable strings: the summary and the route report them).
@@ -455,7 +462,8 @@ def queue_continue(srv, title: str) -> bool:
         st = prompt_queue.get_state(title)
         if st["items"] and not st["enabled"]:
             return False
-        if any(it.get("text") == CONTINUE_PROMPT for it in st["items"]):
+        known = (CONTINUE_PROMPT,) + _LEGACY_CONTINUE_PROMPTS
+        if any(it.get("text") in known for it in st["items"]):
             return False
         prompt_queue.enqueue(title, CONTINUE_PROMPT, index=0)
     except Exception:  # noqa: BLE001
@@ -619,6 +627,11 @@ async def sweep(
                 return None if ok else (why or "failed")
 
             try:
+                # Who asked (core.spawn_intent): a person's Start all
+                # (release_held) waits for memory like any start but is never
+                # the one refused; every other sweep is an automatic restore,
+                # which the gate may refuse — and then holds offline with its
+                # resume command, never dropping it silently.
                 launch_gate.enqueue(
                     title,
                     _later,
@@ -626,6 +639,10 @@ async def sweep(
                     source=trigger,
                     reason=memory_pressure.describe() or "waiting for memory",
                     args={"include_quit": include_quit, "release_held": release_held},
+                    intent=(
+                        spawn_intent.PERSON if release_held else spawn_intent.RESTORE
+                    ),
+                    paced=release_held,
                 )
                 waiting.append(title)
             except launch_gate.QueueFull as full:
