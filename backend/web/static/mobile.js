@@ -11028,6 +11028,9 @@
     if (s) { try { s.onclose = null; s.close(); } catch (e) {} }
   }
   voice.onEvent = function (f) {
+    // A check card added or changed: Ready to check refetches now (the
+    // socket is open only with voice; otherwise Home's poll catches it).
+    if (f && f.event === "todo.review" && window.MindFlockHomeReview) window.MindFlockHomeReview.refresh(true);
     askOnEvent(f);   // every session's asks, whichever one voice is on
     voiceOnTurn(f);  // Everything: every session's finished turn
     if (voice.state === "off" || !f || f.session !== voice.session) return;
@@ -15482,10 +15485,13 @@
     flockEls.lastNames = names;
     if (flock.state.screen !== "home" && !force) { flockBadge(); return; }
     if (flockEls.holdUntil && Date.now() < flockEls.holdUntil) return;
+    // A Send back note being typed in Ready to check: a redraw would drop the keyboard.
+    if (window.MindFlockHomeReview && window.MindFlockHomeReview.holding()) return;
     var rows = flockRows();
     var h = FL.home(rows);
     var seen = flockSeenMap();
     if (window.MindFlockHomeTodo) window.MindFlockHomeTodo.refresh();
+    if (window.MindFlockHomeReview) window.MindFlockHomeReview.refresh();
     var sig = rows.map(function (r) {
       return [r.title, r.needs, r.ss.label, flockLine(r), flockMeta(r.inst, r.needs), rowName(r.inst),
               flockAgo(Number(r.inst.activity_since) || 0),
@@ -15577,10 +15583,13 @@
         sec.appendChild(more);
       }
       list.appendChild(sec);
+      if (g === "needs" && flockEls.review) list.appendChild(flockEls.review);
       if (g === "needs" && flockEls.todo) list.appendChild(flockEls.todo);
     });
-    // The To-do group (mobile-todo.js) sits after Needs you, or first.
+    // Ready to check (mobile-review.js), then To-do (mobile-todo.js), sit
+    // after Needs you, or first.
     if (flockEls.todo && !flockEls.todo.parentNode) list.insertBefore(flockEls.todo, list.firstChild);
+    if (flockEls.review && !flockEls.review.parentNode) list.insertBefore(flockEls.review, list.firstChild);
   }
   // Answered from the phone: the card checks off and leaves, the count ticks
   // down, and the session reads as working until the server says otherwise.
@@ -15793,6 +15802,16 @@
     flockEls.ship.addEventListener("click", function () { flockShipRun(flockEls.ship.getAttribute("data-act"), current); });
     flockEdgeSwipe();
     sheetBackWatch();
+    // The Ready to check group (mobile-review.js): a seam — no script, no group.
+    if (window.MindFlockHomeReview) {
+      flockEls.review = document.createElement("section");
+      flockEls.review.className = "fl-group fl-g-review hidden";
+      window.MindFlockHomeReview.mount(flockEls.review, {
+        has: function (t) { return !!instByTitle(t); },
+        name: function (t) { return nameOf(t); },
+        open: function (t) { select(t); },
+      });
+    }
     // The To-do group (mobile-todo.js): a seam — no script, no group.
     if (window.MindFlockHomeTodo) {
       flockEls.todo = document.createElement("section");
