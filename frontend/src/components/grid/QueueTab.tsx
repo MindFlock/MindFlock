@@ -7,6 +7,8 @@ import { instApi } from "../../api/client";
 import { fmtDurationShort } from "../../lib/format";
 import { displayName } from "../../state/store";
 import { toast } from "../../lib/toast";
+import { CHECK_SESSION_LABEL, checkSession, toastUnconfirmed, unconfirmedLine } from "../../lib/sendOutcome";
+import type { UnconfirmedSend } from "../../api/types";
 import { heldQueuedText, heldWasQueued, isHeldRefusal } from "../../lib/heldOffline";
 import { dropIndex, hoverSlot, reorderItems } from "./queueDnd";
 import { promptsFromFile } from "./queueImport";
@@ -25,6 +27,8 @@ interface QueueStatePayload {
   last_sent?: number;
   wait_for_limit?: boolean;
   limited_until?: number;
+  /** The newest send that couldn't be confirmed (lib/sendOutcome). */
+  unconfirmed?: UnconfirmedSend | null;
 }
 
 const queueCache = new Map<string, QueueStatePayload>();
@@ -179,10 +183,15 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
     const text = draft.trim();
     if (!text) return;
     try {
-      const r = (await qApi(title, "/send", { json: { text } })) as { hub_note?: string } | null;
+      const r = (await qApi(title, "/send", { json: { text } })) as {
+        hub_note?: string;
+        unconfirmed?: boolean;
+      } | null;
       setDraft("");
+      // Typed but never seen in the agent's box: say so, with the one action.
+      if (r?.unconfirmed) toastUnconfirmed(title);
       // A code to nothing went as typed: say so (lib/hub).
-      toast(r?.hub_note ? "Sent to " + displayName(title) + " — " + r.hub_note : "Sent to " + displayName(title));
+      else toast(r?.hub_note ? "Sent to " + displayName(title) + " — " + r.hub_note : "Sent to " + displayName(title));
       reload();
     } catch (err) {
       // Held offline after a crash: the server queued it, sent after Start.
@@ -418,6 +427,15 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
       </div>
       <div className="queue-list">
         <div className={statusCls}>{statusText}</div>
+        {state.unconfirmed ? (
+          <div className="queue-status queue-unconfirmed" role="status">
+            <span aria-hidden="true">◌ </span>
+            {unconfirmedLine(state.unconfirmed)}{" "}
+            <button type="button" className="btn btn-sm" onClick={() => checkSession(title)}>
+              {CHECK_SESSION_LABEL}
+            </button>
+          </div>
+        ) : null}
         {items.map((it, i) => (
           <Fragment key={it.id}>
             {inserting?.index === i && (
@@ -506,7 +524,10 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
                         const st = await qApi(title, "/queue/send_now", { json: { id: it.id } });
                         queueCache.set(title, st);
                         setState(st);
-                        toast("Sent to " + displayName(title));
+                        const sentAt = Date.now() / 1000 - 30;
+                        const unc = (st as QueueStatePayload | null)?.unconfirmed;
+                        if (unc && unc.at >= sentAt) toastUnconfirmed(title);
+                        else toast("Sent to " + displayName(title));
                       } catch (err) {
                         toast("Send failed: " + ((err as Error).message || ""));
                       }

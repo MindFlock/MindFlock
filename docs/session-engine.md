@@ -777,6 +777,11 @@ tmux, no agent) until someone presses Start.
   The boot pass itself is off under pytest (`_HOLD_ON_START_ENABLED`) and,
   launching nothing, stays on under `MINDFLOCK_REVIVE_ON_START=0`.
 
+A held record may also carry `resume` (the session's resume command) and
+`intent` (core.spawn_intent) — set when the launch gate refused its
+automatic restore (`held.hold_refused_restore`, reason
+`REASON_RESTORE_REFUSED`); the row then has `held_resume`.
+
 ### Asleep after a shutdown
 
 The laptop was turned off with agents running; the next morning every session
@@ -1258,6 +1263,35 @@ agent start asks first. It answers **go / wait / refuse** from:
   the `MINDFLOCK_MAX_LIVE_AGENTS` env var wins; default one per 1.2 GB of
   RAM, 16 on 20 GB; `0` = no cap). The cap applies to automatic starts only.
   Both settings are per device and never synced.
+
+#### Spawn intent: who asked
+
+Every queued launch also records **who it is for**
+(`backend/web/core/spawn_intent.py`): `person` / `command` (a person's click
+or command) or a system start — `restore` (the revive sweep after a restart),
+`schedule`, `route`, `pipeline`, `agent` (an orchestrator's worker),
+`queue` (a queued prompt or message waking a session). Callers may pass
+`intent=`; otherwise it is read from the gate's `kind` and `source`. Only a
+caller can say a person asked.
+
+- A person's start is **never queued or refused** by the memory gate:
+  `gate_auto(..., intent="person")` answers go, and `enqueue(...,
+  intent="person")` starts it at once (`started: true`). The confirm/refuse
+  flow for a person (`person_refusal`, *start anyway*) is unchanged — it
+  warns.
+- A system start the queue refuses (`QueueFull`) is **recorded**:
+  `launch_gate.refused()` and `GET /api/launch-gate`'s `refused` (last hour)
+  list `{title, kind, source, intent, intent_label, at, error}`.
+- A refused **automatic restore** also holds its session offline (reason
+  *"its automatic restore was refused (too many starts waiting for
+  memory)"*) with its **resume command** (`held_resume`, e.g. `cd
+  '<worktree>' && claude --continue`, from the provider's `resume_flag`), so
+  it shows on the session as held, never silently dropped. A person's **Start
+  all** is still paced through this queue as kind `revive` (source `on
+  demand`), so a refusal of it is listed but not held under that reason.
+
+Queued records and the persisted queue carry `intent`; `_public` adds
+`intent` and `intent_label`. The memory gauge and levels are unchanged.
 
 #### Memory: admission by measured cost
 

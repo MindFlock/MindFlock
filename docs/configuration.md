@@ -1644,6 +1644,13 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   with a systemd user manager only — elsewhere launches are unchanged.
   `MINDFLOCK_AGENT_SCOPE=0` / `MINDFLOCK_GITNEXUS_GATE=0` turn the two
   halves off. No Settings screen shows it yet.
+- **Phone delivery switches** (`quiet_while_viewing`,
+  `push_only_when_away`; Settings → Notifications → Phone alerts) — saved in
+  the same `notifications.muted_rules` list as default-on rules: on unless
+  their id is there. With both on (the default), the phone push stays quiet
+  about a session you are looking at and while you are active at the desktop
+  (a question still reaches the phone once the desktop is idle). See
+  [web-ui.md](web-ui.md) "Quiet while you're looking".
 - **Notification rules** (`notifications.muted_rules` / `enabled_rules`,
   Settings → Notifications) — which session events notify you. Default-on rules
   are opt-*out* (their id lands in `muted_rules`), noisier ones are opt-*in*

@@ -217,7 +217,8 @@ def test_an_idle_session_out_of_fable_switches_to_opus_and_carries_on(monkeypatc
     assert _tick(monkeypatch, srv, [_row()], emitted) == ["w"]
     assert srv.sent[0] == ("mindflock_w", "/model opus")
     name, text = srv.sent[1]
-    assert "Fable" in text and "Opus" in text and "Carry on" in text
+    assert "Fable" in text and "Opus" in text and "carry on" in text
+    assert text.startswith("[MindFlock note:")  # attributed to MindFlock
     ((kind, kw),) = emitted
     assert kind == md.EVENT and kw["session"] == "w"
     assert kw["data"]["from"] == "fable" and kw["data"]["to"] == "opus"
@@ -310,7 +311,11 @@ def test_the_setting_round_trips():
 def test_texts_say_when_the_model_is_back():
     assert md._when(None) == ""
     t = md.resume_text("fable", "opus", None)
-    assert t.startswith("MindFlock note: Fable's limit is used up, so")
+    assert t.startswith("[MindFlock note: sent automatically by MindFlock")
+    assert "Fable's limit is used up, so this session switched to Opus" in t
+    assert "do not repeat it" in t
+    # Fixed for one switch: the reset time is not in it (safe to send twice).
+    assert md.resume_text("fable", "opus", NOW + 3600) == t
     assert md.notice_text("api", "fable", "opus", None) == (
         "Switched “api” from Fable to Opus: Fable is used up"
     )

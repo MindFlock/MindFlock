@@ -35,6 +35,14 @@
  *                                              and you are in another session
  *   limit      waiting    nobody     no        Waiting on limit[, resumes HH:MM]
  *   offline    broken     you        yes       Offline (the chip's Restart action)
+ *   idle       neutral    nobody     no        Stopped by you ■ — you pressed Esc /
+ *   (stopped)                                  Ctrl+C while it worked and the turn
+ *                                              ended (`stopped_by_you`): neutral,
+ *                                              not an error, not "done"
+ *   idle       muted      nobody     no        Can't confirm it finished ◌ — idle,
+ *   (unconfirmed)                              but not from the agent's own turn-end
+ *                                              report (`end_unconfirmed`): never
+ *                                              shown as done
  *   offline    broken     you        no        Offline — HELD after a crash
  *   (held)                                     (lib/heldOffline): the chip says
  *                                              "Offline · Start"; one rail
@@ -179,6 +187,12 @@ export interface SessionState {
   /** An automatic start that waited and then failed (`start_failed`): the
    * row says "Couldn't start" with the error. */
   startFailed?: boolean;
+  /** How an idle turn ended, when "finished" would overclaim: "stopped" (a
+   * person's Esc / Ctrl+C) or "unconfirmed" (no turn-end evidence). */
+  end?: "stopped" | "unconfirmed";
+  /** The state's own glyph SHAPE (■ stopped, ◌ unconfirmed): drawn in front
+   * of the chip's words, so it reads without colour. */
+  glyph?: string;
   /** Idle a while on changes nobody committed (`idleUncommittedOf`): a calm
    * fact the row and the Sky say with Commit… and Carry on — never a request,
    * so out of the bell and never the Sky's amber frame. */
@@ -455,6 +469,44 @@ function startFailedState(f: NonNullable<Instance["start_failed"]>): SessionStat
     restartable: false,
     startFailed: true,
     hint: startFailedHint(f),
+  };
+}
+
+/** The two honest end states: a person's stop, and an idle with no turn-end evidence. */
+export const STOPPED_BY_YOU_LABEL = "Stopped by you";
+export const CANT_CONFIRM_LABEL = "Can't confirm it finished";
+/** Their glyph shapes: a stop square, a dotted ring. */
+export const STOPPED_GLYPH = "\u25A0";
+export const CANT_CONFIRM_GLYPH = "\u25CC";
+
+function stoppedState(at: number): SessionState {
+  return {
+    state: "idle",
+    label: STOPPED_BY_YOU_LABEL,
+    tone: "neutral",
+    inBell: false,
+    restartable: false,
+    end: "stopped",
+    glyph: STOPPED_GLYPH,
+    hint:
+      "You stopped it" + (at > 0 ? " at " + fmtClock(at) : "") +
+      " (Esc / Ctrl+C) while it was working. Its turn did not finish — nothing went wrong; send it a prompt to carry on.",
+  };
+}
+
+function cantConfirmState(why: string): SessionState {
+  return {
+    state: "idle",
+    label: CANT_CONFIRM_LABEL,
+    tone: "muted",
+    inBell: false,
+    restartable: false,
+    end: "unconfirmed",
+    glyph: CANT_CONFIRM_GLYPH,
+    hint:
+      why === "probe"
+        ? "MindFlock couldn't read this session just now, so this is its last known reading — it may still be working. Open it to look."
+        : "Its turn ended, but the agent didn't report finishing (its turn-end signal is missing or old) — open it to check before relying on the result.",
   };
 }
 
@@ -787,6 +839,12 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   }
   if (inst.check && inst.check.state === "failed" && !(inst.check as { stale?: boolean }).stale)
     return needsYou("checks_failing", "Checks failed — push is gated until they pass (or push anyway)");
+  // How the turn ended, when "Idle" would read as done: a person's stop (not
+  // an error), or no turn-end evidence (never shown as finished). Ahead of
+  // Writing…: Claude puts a stopped prompt back in its box, and "Stopped by
+  // you" is what happened.
+  if (act === "idle" && Number(inst.stopped_by_you) > 0) return stoppedState(Number(inst.stopped_by_you));
+  if (act === "idle" && inst.end_unconfirmed) return cantConfirmState(String(inst.end_unconfirmed));
   // A prompt you started typing and left unsent: ahead of every calm idle
   // reading, behind everything that works or waits on you. Only while idle —
   // the activity above already returned for working, limit and offline.

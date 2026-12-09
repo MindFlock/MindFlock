@@ -18,6 +18,20 @@ export interface QueueSummary {
   loop: boolean;
   wait_for_limit: boolean;
   limited_until: number;
+  /** The newest send MindFlock typed but never saw in the agent's input box
+   * (backend core/send_outcome.py): Enter was pressed anyway and it is never
+   * resent. Gone once the agent is seen working after it. */
+  unconfirmed?: UnconfirmedSend | null;
+}
+
+/** A send the server could not confirm landed (`queue.unconfirmed`). */
+export interface UnconfirmedSend {
+  outcome: "unconfirmed";
+  /** "queue" | "message" | "you" | "usage resume" — who typed it. */
+  via: string;
+  /** Epoch seconds. */
+  at: number;
+  text: string;
 }
 
 export interface BudgetStatus {
@@ -406,6 +420,14 @@ export interface Instance {
   budget: BudgetStatus | null;
   activity: Activity | string;
   activity_since: number;
+  /** The person's Escape / Ctrl+C that ended the current idle turn (epoch
+   * seconds), or null (backend core/agent_io.py "Honest end states").
+   * Optional: an older server doesn't send it. */
+  stopped_by_you?: number | null;
+  /** Why the current idle can't confirm the turn finished: "no_report" (a
+   * CLI that reports its turns left no fresh report) or "probe" (the session
+   * couldn't be read; the reading is carried over), or null. Optional. */
+  end_unconfirmed?: "no_report" | "probe" | string | null;
   /** Text a person typed into the agent's input box and did not send, left
    * alone for 5 s or more (backend core/draft.py): `at` = epoch seconds of
    * the last input. The row reads "Writing…" while it is set and the session
