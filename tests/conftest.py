@@ -140,6 +140,22 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # reach the live server through it.
     monkeypatch.delenv("MINDFLOCK_AGENT_SERVER_PORT", raising=False)
     monkeypatch.setenv("MINDFLOCK_ASSISTANT_DIR", str(tmp_path / "assistant"))
+    # ...but the Assistant module reads that once, at import, and the To-do
+    # store resolves todos.json through its ASSIST_TODOS: without this, any
+    # test that raises a To-do (a setup approval, an add_todo) wrote it into
+    # the person's REAL ~/.mindflock-assistant/todos.json. Same folder.
+    try:
+        from backend.web.addons import assistant as _assistant
+
+        _adir = tmp_path / "assistant"
+        monkeypatch.setattr(_assistant, "ASSIST_DIR", _adir)
+        monkeypatch.setattr(_assistant, "ASSIST_TODOS", _adir / "todos.json")
+        monkeypatch.setattr(_assistant, "ASSIST_CLAUDE_MD", _adir / "CLAUDE.md")
+        monkeypatch.setattr(
+            _assistant, "ASSIST_USER_MD", _adir / "user_instructions.md"
+        )
+    except Exception:  # noqa: BLE001 — import is best-effort here
+        pass
     # Point Claude pre-trust seeding (providers.claude.pre_trust_workdir, F2)
     # at a per-test file so no test can ever read or write the user's real
     # ``~/.claude.json``.
