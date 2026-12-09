@@ -1683,6 +1683,10 @@ back. `tests/e2e/test_join_trial.py` replays the whole walk
 
 ## Connecting across networks
 
+Your OWN computers don't need any of this: a computer you can `ssh` into
+is added and reached through your ssh, no Tailscale or relay — see
+[devices.md → Add a device over SSH](devices.md#add-a-device-over-ssh).
+
 The base design assumes the joiner can open a TCP connection to the inviter
 (same LAN, or one tailnet). Two people on different networks are usually
 both behind NAT with no public IP and no shared tailnet. This section picks
