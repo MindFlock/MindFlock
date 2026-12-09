@@ -4698,28 +4698,14 @@ detail}`; the `todo_checked` rule).
 The reminder loop stamping `notified_at` is bookkeeping and emits only
 `todo.due`.
 
-**Auto sources** (server-side, from the bus, never left to an agent):
-`session.test_plan_checked` with outcome `needs_you` adds one `manual_test`
-item per step the person is asked to check (`source: "verify"`, `key:
-"verify:<plan>:<step>"`, details = what to expect, what to paste, and to press
-Confirm verified) — or one "Confirm verified: <title>" item
-(`verify:<plan>:confirm`) when every step has an answer; `flight.needs_you`
-adds a `needs_you` item (`source: "flight"`, `key:
-"flight:<id>:<step>:<since>"`) unless the flight is parked on a Verify stop
-whose checklist the verify item already covers; `run.needs_you` adds a
-`needs_you` item (`source: "run"`, `key: "run:<run>:<task>:<reason>"`). Each
-closes itself (marked done) when the thing moved on — the verify confirmed,
-answered or re-run, the flight off that stop, the run task no longer waiting —
-on the plan's / flight's / run's own events and on a slow pass about every
-60 s. The pass only closes auto items, and only on a state it read: a store
-that reads empty closes nothing. The same pass also ADDS the item for every
-open ask that has none — a flight parked on you (a "you" stop with
-`notify: false` emits no event), a verify waiting on you, an open run
-escalation — so a missed event or a restart never loses one. It never brings
-back an item a person ticked off or deleted during the same ask (a close the
-server made itself is marked `auto_closed: true` and does not count; a later
-round of the ask — a re-run, a re-parked stop — does come back). Ticking an
-auto item off by hand does not confirm the verify or move the flight.
+**No auto copies** (docs/vision/todo.md "Dedupe"): the server no longer adds
+To-do items for a Verify step waiting on you, a route at a Wait for me stop or
+a team-run escalation — the To-do dialog's **Blocking an agent** group shows
+the real thing, with its own actions. Old copies (`source` `verify` / `flight`
+/ `run`) still open are closed once by the slow pass (about every 60 s),
+marked `auto_closed: true`; History keeps them. A follow-up in needs_you keeps
+its `followup:<id>` item, which counts nowhere (badge, events, the phone) —
+the follow-up card in the To-do window is where it is decided.
 
 #### Ready to check (check cards)
 
