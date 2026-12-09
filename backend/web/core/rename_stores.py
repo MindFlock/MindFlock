@@ -142,6 +142,15 @@ def _prompt_queue(old: str, new: str) -> None:
             m._save(data)
 
 
+def _pr_watch(old: str, new: str) -> None:
+    from backend.web.core import pr_watch as m
+
+    with m._LOCK:
+        data = m._load()
+        if move_key(data, old, new):
+            m._save(data)
+
+
 def _autopilot(old: str, new: str) -> None:
     from backend.web.core import autopilot as m
 
@@ -573,6 +582,7 @@ def install() -> None:
     )
     register("ownership", _ownership, files=("session_owner.json",))
     register("sleep", _sleep, files=("sleeping.json",))
+    register("pr_watch", _pr_watch, files=("pr_watch.json",))
     register("held", _held, files=("held.json",))
     register("prompt queue", _prompt_queue, files=("prompt_queues.json",))
     register("autopilot", _autopilot, files=("autopilot.json",))
