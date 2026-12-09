@@ -25,6 +25,7 @@ import { orderedInstances } from "../sidebar/ordering";
 import { windowName } from "../../lib/windowName";
 import { deriveSessionState } from "../../lib/sessionState";
 import { needsYouNow } from "../../lib/needsYou";
+import { inRailOrder } from "../../lib/railSort";
 import { openDevicesFor, routePastedCode } from "../../lib/deviceActions";
 import { fuzzyScore, isKeyHint, paletteCode, rankActions, type PaletteAction } from "./paletteRank";
 
@@ -327,7 +328,14 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   // table says the reason IS worth saying (`why`, e.g. Branch outside git):
   // listed with the reason as its hint, never the Enter default, and
   // running it raises that reason as an error card.
-  const { rows } = orderedInstances(instances(), ui.order);
+  const { rows: manualRows } = orderedInstances(instances(), ui.order);
+  // Under the rail's "Needs you first" the Focus rows follow the rail as it is
+  // on screen (railOrder), not the drag order behind it.
+  const byTitle = new Map(manualRows.map((r) => [r.title, r]));
+  const rows =
+    ui.railSort === "needs_you"
+      ? inRailOrder([...byTitle.keys()], ui.railOrder).map((t) => byTitle.get(t)!)
+      : manualRows;
   const t = ui.focused;
   if (t) {
     // Every session is named the way its rail row reads (the rename, else

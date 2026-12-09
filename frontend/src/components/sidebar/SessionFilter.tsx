@@ -4,6 +4,37 @@
  * for one search: it goes away again when it loses focus empty. */
 
 import { useUi } from "../../state/store";
+import { RAIL_SORT_LABEL, type RailSortMode } from "../../lib/railSort";
+
+/** The order control beside the box: Manual (the default) or Needs you first
+ * (lib/railSort). One press flips it; Customize → Session list has the same
+ * choice for when the box is hidden. */
+export function RailSortToggle() {
+  const mode = useUi((s) => s.railSort);
+  const setMode = useUi((s) => s.setRailSort);
+  const next: RailSortMode = mode === "manual" ? "needs_you" : "manual";
+  const on = mode === "needs_you";
+  return (
+    <button
+      id="rail-sort-toggle"
+      type="button"
+      className={"rail-sort-toggle" + (on ? " on" : "")}
+      aria-pressed={on}
+      aria-label={"Order: " + RAIL_SORT_LABEL[mode] + " — switch to " + RAIL_SORT_LABEL[next]}
+      title={
+        "Order: " +
+        RAIL_SORT_LABEL[mode] +
+        (on
+          ? " — sessions that need you rise to the top by themselves (calmly: never while the pointer is over the list). Click for Manual."
+          : " — your drag order. Click for Needs you first: sessions that need you rise to the top, your order kept inside each group.")
+      }
+      onClick={() => setMode(next)}
+    >
+      <span aria-hidden="true">⇅</span>
+      {on && <span className="rail-sort-word">Needs you</span>}
+    </button>
+  );
+}
 
 export function SessionFilter() {
   const filter = useUi((s) => s.filter);
@@ -47,6 +78,7 @@ export function SessionFilter() {
       >
         ✕
       </button>
+      <RailSortToggle />
     </div>
   );
 }

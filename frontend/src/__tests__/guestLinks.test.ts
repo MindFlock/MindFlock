@@ -114,7 +114,7 @@ describe("the wiring", () => {
     expect(SIDEBAR).not.toContain("LockedRows");
     expect(SIDEBAR).not.toContain("useLockedRows");
     // The guest note sits above the list.
-    expect(SIDEBAR).toMatch(/id="guest-note"[\s\S]{0,300}<ul id="instance-list">/);
+    expect(SIDEBAR).toMatch(/id="guest-note"[\s\S]{0,300}<ul\s+id="instance-list"/);
   });
 
   it("renames reach every page live, and a guest's read-only", () => {

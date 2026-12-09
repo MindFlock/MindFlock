@@ -58,10 +58,14 @@ describe("nesting is paint over one family-contiguous rail order", () => {
   });
 
   it("keeps every family contiguous in the one rail order everything reads", () => {
-    // railKeys feeds the rendered rows, the published railOrder and the drop
-    // merge alike, so a worker is never drawn, numbered or dropped apart.
-    expect(has(SIDEBAR, "return keepFamiliesTogether(")).toBe(true);
-    expect(has(SIDEBAR, "live: railKeys,")).toBe(true);
+    // manualKeys (families together) feeds the drop merge, and railKeys — the
+    // same rows, re-sequenced family-by-family under "Needs you first"
+    // (lib/railSort keeps a family one block) — feeds the rendered rows and
+    // the published railOrder, so a worker is never drawn, numbered or
+    // dropped apart.
+    expect(has(SIDEBAR, "keepFamiliesTogether(")).toBe(true);
+    expect(has(SIDEBAR, "live: manualKeys,")).toBe(true);
+    expect(has(SIDEBAR, "keys: manualKeys,")).toBe(true);
   });
 
   it("indents the dot onwards, never the number, with a 1px accent connector", () => {
