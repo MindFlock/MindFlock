@@ -4478,18 +4478,26 @@ a same-named different one is saved as *<name> (saved prompt)*.
 ## To-do
 
 One list for everything **you** have to do by hand while the agents work —
-a manual test step Verify is waiting on, a route parked on you, something an
-agent asked of you, a note to self — each entry saying which session it came
-from, one click from going back to it. It is the built-in **To-do extension**
+something an agent asked of you (a manual test, a decision), a note to self —
+each entry saying which session it came from, one click from going back to it.
+What an agent is **blocked** on right now (a Verify step waiting on you, a
+route at a Wait-for-me stop, a team-run escalation) is not copied into the
+list any more: the To-do dialog's *Blocking an agent* group shows the real
+thing, live, with its own buttons (one item per thing). Old copies of those
+are closed by the server (marked `auto_closed`) and stay in **History**; the
+to-dos agents and people added are never touched. It is the built-in **To-do extension**
 (id `todo`), not a dialog of the Assistant's any more: the Assistant bar's old
 **Todo** button and its modal are gone.
 
 - **The bar.** *To-do*, with a **count badge** right after the label when
-  anything is open (its tooltip says how many need you, e.g. *2 need you · 7
-  open*; nothing at zero), then **Open** and **Add**. The count comes from
-  `GET /api/todo/badge`, refetched about every minute and whenever the list
-  changes (`addon.todo.*` on the event bus), so an item an agent adds shows up
-  at once.
+  anything is open (its tooltip says how many need you, how many are open and
+  how many pieces of work are ready to check, e.g. *2 need you · 5 open · 3
+  ready to check*; nothing at zero), then **Open** and **Add**. The count comes
+  from `GET /api/todo/badge` (`count`, `title`, plus `needs_you`, `open` and
+  `ready`), refetched about every minute and whenever the list changes
+  (`addon.todo.*` on the event bus), so an item an agent adds shows up at once.
+  A follow-up's needs-you item never counts: the follow-up's own card is the
+  thing (it still shows in the window, under the follow-ups).
 - **Open** opens the **To-do window** — a grid window like a session's
   (it sits in the rail's window list, drags and closes like any other) with the
   list, priorities, reorder, details per entry and the history. `Ctrl+F` in it
@@ -4503,6 +4511,15 @@ from, one click from going back to it. It is the built-in **To-do extension**
   checked or watched sit in a **Follow-ups** section under the to-dos, closed
   ones under **History**, and **Follow up…** (beside **Details…**) adds one.
   What they are and how they are checked: [followups.md](followups.md).
+- **Inside the To-do dialog** the same list is mounted as the dialog's own
+  groups (the extension's `list` surface with `ctx.embedded = true`): no title
+  of its own (the dialog's header is the title), the **To do / History** tabs,
+  filter and quick-add as in the window, then **Your list** — its *Needs you*
+  part holds only what an agent or a person added — and **Watching**, the
+  follow-ups, the ones that need you first. The dialog's **History** button
+  switches the embedded list to its History tab (as *To-do: History* does
+  while the dialog is open — no window opens over it); **Pin as pane** opens
+  the window above, which keeps its own layout.
 - **Select several, delete them at once.** In either tab, **Ctrl+click** (Cmd
   on a Mac) adds or removes a row, **Shift+click** selects every row from the
   last one clicked to this one (to-dos, follow-ups and history entries alike),

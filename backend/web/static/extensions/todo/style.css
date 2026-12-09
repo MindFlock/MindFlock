@@ -1733,3 +1733,40 @@
 .mfx-todo .mfx-todo-sel-text {
   font-weight: 600;
 }
+
+/* --- embedded in the To-do dialog (ctx.embedded) ---------------------------
+   The dialog draws the frame and the header; the list sits flush in its
+   column as the "Your list" and "Watching" groups. */
+.mfx-todo.mfx-todo-root.is-embedded {
+  background: transparent;
+}
+
+.mfx-todo .mfx-todo-section.is-yours,
+.mfx-todo .mfx-todo-section.is-watching {
+  margin-bottom: 10px;
+}
+
+.mfx-todo .mfx-todo-section.is-yours > .mfx-todo-section-head,
+.mfx-todo .mfx-todo-section.is-watching > .mfx-todo-section-head {
+  color: var(--text);
+}
+
+.mfx-todo .mfx-todo-sub.is-needs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 4px 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gold) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 24%, var(--border));
+}
+
+.mfx-todo .mfx-todo-sub.is-needs > .mfx-todo-sub-head {
+  color: var(--text);
+}
+
+.mfx-todo .mfx-todo-sub-empty {
+  margin: 2px 4px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
