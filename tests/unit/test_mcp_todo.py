@@ -143,6 +143,37 @@ class TestAdd:
         assert out["session"] == "w1"
         assert out["counts"]["needs_you"] == 1
 
+    def test_steps_branch_and_pr_url(self):
+        box, api, ctx = _box()
+        box.add_todo(
+            {
+                "text": "Check the export",
+                "steps": [
+                    {"text": " Click  Export ", "expect": "a CSV downloads"},
+                    "Open the file",
+                ],
+                "branch": "mindflock/w1",
+                "pr_url": "https://github.com/o/r/pull/5",
+            },
+            ctx,
+        )
+        (body,) = _posts(api)
+        assert body["steps"] == [
+            {"text": "Click Export", "expect": "a CSV downloads"},
+            {"text": "Open the file"},
+        ]
+        assert body["branch"] == "mindflock/w1"
+        assert body["pr_url"] == "https://github.com/o/r/pull/5"
+        # No link of its own: the PR is where it opens.
+        assert body["link"] == "https://github.com/o/r/pull/5"
+        by = {t.name: t for t in build_tools(box)}
+        validate(
+            by["add_todo"].input_schema,
+            {"text": "x", "steps": [{"text": "a", "expect": "b"}], "branch": "b"},
+        )
+        with pytest.raises(ToolError, match="steps"):
+            box.add_todo({"text": "x", "steps": [{"expect": "no text"}]}, ctx)
+
     def test_defaults_are_sent_as_absent(self):
         box, api, ctx = _box()
         box.add_todo(

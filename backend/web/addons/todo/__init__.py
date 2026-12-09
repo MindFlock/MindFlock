@@ -49,6 +49,7 @@ from ..base import (
 from . import ask as _ask
 from . import auto, store
 from . import check as _check
+from . import review as _review
 
 
 def _emit_answered(item: dict, answer) -> None:
@@ -121,6 +122,7 @@ class TodoAddon(Addon):
     def __init__(self, ctx: Optional[AppContext] = None) -> None:
         super().__init__(ctx)
         self.auto = auto.AutoSources()
+        self.review = _review.ReviewSources()
         self._router = self._build_router()
 
     # --- manifest --------------------------------------------------------- #
@@ -178,9 +180,11 @@ class TodoAddon(Addon):
         except Exception:  # noqa: BLE001 — a broken file must not stop the server
             pass
         self.auto.start(ctx.subscribe)
+        self.review.start(ctx.subscribe)
 
     async def on_shutdown(self, ctx: AppContext) -> None:
         self.auto.stop()
+        self.review.stop()
 
     # --- routes ----------------------------------------------------------- #
     @property
@@ -335,4 +339,7 @@ class TodoAddon(Addon):
         async def badge() -> JSONResponse:
             return JSONResponse(await asyncio.to_thread(store.badge))
 
+        # Ready to check: GET /review, POST /review/report, /review/{id}/
+        # step | verdict | check (review.py).
+        _review.register(router)
         return router

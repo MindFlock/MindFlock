@@ -55,6 +55,8 @@ PRIORITIES = ("high", "normal", "low")
 MAX_ADD = 20
 MAX_TEXT = 500
 MAX_DETAILS = 20000
+#: How-to-check steps one to-do may carry.
+MAX_STEPS = 30
 #: One answer to the person's question about a to-do (the store's limit).
 MAX_ANSWER = 4000
 #: How much of an item's details a list_todos row shows.
@@ -76,7 +78,7 @@ D_ADD = (
     'kind: "manual_test" for a test step, "needs_you" for anything else that '
     'blocks on them, "task" (default) otherwise. priority: high | normal '
     '(default) | low. due: "YYYY-MM-DDTHH:MM" local time (a reminder). link: '
-    "a URL to open. Several at once: items=[{text, details, kind, ...}] (max "
+    "a URL to open. steps: [{text, expect}] how to check it; branch / pr_url: the work it is about. Several at once: items=[{text, details, kind, ...}] (max "
     "20). Each item is stamped with your session, so one click takes the "
     "person back here. Works in every scope. Returns the ids: "
     "update_todo(id, done=true) once it is done or moot; list_todos first to "
@@ -143,6 +145,24 @@ _ITEM_PROPS = {
         "description": "YYYY-MM-DDTHH:MM, local time",
     },
     "link": {"type": "string", "maxLength": 2000},
+    "steps": {
+        "type": "array",
+        "maxItems": MAX_STEPS,
+        "items": _obj(
+            {
+                "text": {"type": "string", "minLength": 1, "maxLength": MAX_TEXT},
+                "expect": {"type": "string", "maxLength": MAX_TEXT},
+            },
+            ("text",),
+        ),
+        "description": "how to check it: [{text, expect}], in order",
+    },
+    "branch": {
+        "type": "string",
+        "maxLength": 250,
+        "description": "the branch the to-do is about",
+    },
+    "pr_url": {"type": "string", "maxLength": 2000},
 }
 S_ADD = _obj(
     dict(
@@ -228,11 +248,48 @@ def _item_payload(raw: Any, where: str, session: Optional[str]) -> dict:
             )
         out["due"] = due
     link = str(raw.get("link") or "").strip()
+    pr_url = str(raw.get("pr_url") or "").strip()
+    if pr_url:
+        out["pr_url"] = pr_url
+        link = link or pr_url  # opens where the item's link does
     if link:
         out["link"] = link
+    branch = str(raw.get("branch") or "").strip()
+    if branch:
+        out["branch"] = branch
+    steps = _steps(raw.get("steps"), where)
+    if steps:
+        out["steps"] = steps
     if session:
         out["session"] = session
     out["source"] = "agent"
+    return out
+
+
+def _steps(raw: Any, where: str) -> List[Dict[str, str]]:
+    """``steps=[{text, expect}]`` → the POST field (one line each)."""
+    if raw in (None, []):
+        return []
+    if not isinstance(raw, list):
+        raise ToolError("%s steps must be a list of {text, expect}" % where)
+    if len(raw) > MAX_STEPS:
+        raise ToolError(
+            "%s has %d steps; the limit is %d" % (where, len(raw), MAX_STEPS)
+        )
+    out: List[Dict[str, str]] = []
+    for i, step in enumerate(raw):
+        if isinstance(step, str):
+            step = {"text": step}
+        if not isinstance(step, dict):
+            raise ToolError("%s steps[%d] must be {text, expect}" % (where, i))
+        text = " ".join(str(step.get("text") or "").split())
+        if not text:
+            raise ToolError("%s steps[%d] needs text" % (where, i))
+        row = {"text": text[:MAX_TEXT]}
+        expect = " ".join(str(step.get("expect") or "").split())
+        if expect:
+            row["expect"] = expect[:MAX_TEXT]
+        out.append(row)
     return out
 
 
@@ -343,7 +400,17 @@ class TodoTools:
         raws: List[Any] = []
         top = {
             k: args[k]
-            for k in ("text", "details", "kind", "priority", "due", "link")
+            for k in (
+                "text",
+                "details",
+                "kind",
+                "priority",
+                "due",
+                "link",
+                "steps",
+                "branch",
+                "pr_url",
+            )
             if args.get(k) not in (None, "")
         }
         if top:

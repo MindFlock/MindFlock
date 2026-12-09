@@ -613,15 +613,31 @@ cancelled wait never eats a message nobody sees.
 | `status` | `done`, `blocked` or `failed` |
 | `summary` | ≤ 4000 chars: what changed, the tests run with their results, open issues |
 | `details` | optional, ≤ 12000 chars, appended under "Details:" |
+| `claims` | optional, ≤ 30: `[{text, evidence?, how?, link?, result?}]` — what you did, each backed by `evidence` (the output, numbers, a URL) and `how` (the command you ran); `result` `pass`/`fail`/`none` defaults to `pass` with evidence or `how`, else `none` (shown as "claim only") |
+| `how_to_check` | optional, ≤ 30: `[{text, expect}]` — steps only a person can verify |
 
-Sends a `kind: "result"` message to your parent, with
-`data: {status, branch, head_sha, diff_stat}` filled in automatically (the
-server re-measures `diff_stat` from your worktree as the report is posted,
-since the listing's value can lag your last edit). →
-`{sent_to, id, delivery, status, detail?}`. It fails if you have no parent;
-use `send_message` instead. Workers call it **once**, when finished. For
-`blocked`, put the question in `summary` and end the turn; the answer is
-typed into your terminal.
+A **worker** (it has a parent) sends a `kind: "result"` message to its
+parent, with `data: {status, branch, head_sha, diff_stat, claims?,
+how_to_check?}` filled in automatically (the server re-measures `diff_stat`
+from your worktree as the report is posted, since the listing's value can lag
+your last edit). → `{sent_to, id, delivery, status, detail?}`.
+
+A **top-level** session (no parent) files its unshipped branch as a card in
+the person's To-do → **Ready to check** (`POST /api/todo/review/report`,
+[web-api.md](web-api.md) "Ready to check") instead, or refreshes it →
+`{sent_to: "todo", kind: "card", card: <id>, status, detail}`. With no
+commits beyond its base there is nothing to check: `{sent_to: "", kind:
+"none", detail}`, no card. A session started by **Have an agent check** on a
+card reports the same way; the server knows it by title and its `claims`
+become that card's evidence (`by: "independent"`, `kind: "check"`) — so the
+independent check needs no tool of its own. A session an agent on another
+device started still reports to that session (`/report-origin`). Against an
+older server without the cards it fails as before ("no parent").
+
+Call it **once**, when finished. For `blocked`, put the question in `summary`
+and end the turn; the answer is typed into your terminal. The worker footer
+and the WORKER instructions ask for evidence per claim and `how_to_check` for
+person-only checks.
 
 ### `spawn_session`
 
@@ -1641,7 +1657,7 @@ not reach your list.
 
 ### `add_todo`
 
-`{text, details?, kind?, priority?, due?, link?, items?}` → `{added: [{id,
+`{text, details?, kind?, priority?, due?, link?, steps?, branch?, pr_url?, items?}` → `{added: [{id,
 text}], updated: [{id, text}], session?, counts?}`. One item's fields at the
 top level, or `items: [{text, ...}, ...]` (at most 20) for several in one
 call; both together add the top-level one first.
@@ -1653,7 +1669,10 @@ call; both together add the top-level one first.
 | `kind` | `task` | `manual_test` (a test step), `needs_you` (anything else that blocks on the person) or `task` |
 | `priority` | `normal` | `high`, `normal` or `low` |
 | `due` | — | `YYYY-MM-DDTHH:MM` (or a date), local time: a reminder |
-| `link` | — | a URL to open |
+| `link` | — | a URL to open (`pr_url` when it has none) |
+| `steps` | — | how to check it: `[{text, expect?}]`, ≤ 30, one line each |
+| `branch` | — | the branch the to-do is about |
+| `pr_url` | — | the pull request it is about |
 
 Sends `POST /api/todo/items` (one item's fields, or `{"items": [...]}` for
 several). Each item is stamped `session` = the caller's own session title
