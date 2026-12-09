@@ -48188,6 +48188,16 @@ function followOldServerRun() {
 //#region src/whatsNew/releases.ts
 var RELEASES = [
 	{
+		version: "0.15.3",
+		date: "2026-12-08",
+		big: false,
+		headline: "Hand a to-do to an agent.",
+		features: [{
+			title: "Have an agent check",
+			body: "Many to-dos are things an agent can do itself. Click the sparkle on a to-do and the session that added it (or a new one) checks it and reports back under the to-do, ticking it off only when it verified it."
+		}]
+	},
+	{
 		version: "0.15.2",
 		date: "2026-12-08",
 		big: false,
