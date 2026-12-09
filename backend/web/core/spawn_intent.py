@@ -124,3 +124,101 @@ def of(kind: str = "", source: str = "", intent: Optional[str] = None) -> str:
 def label(intent: Optional[str]) -> str:
     """ "automatic restore", "you", … ("" for an unknown intent)."""
     return LABELS.get(str(intent or ""), "")
+
+
+# --------------------------------------------------------------------------- #
+# Request receipts: a retried spawn / send / ship never acts twice
+# --------------------------------------------------------------------------- #
+# A caller that may retry (an agent whose tool reply was lost, a CLI run that
+# timed out) sends a ``request_id`` of its own choosing with the request. The
+# first request with that id runs and its answer is kept as a RECEIPT; a later
+# request with the same id (same scope) gets the receipt back, marked
+# ``replayed``, and changes nothing. While the first is still running, a
+# repeat is told so (``in_progress``) instead of starting a second copy.
+#
+# In memory, for :data:`RECEIPT_TTL_S`: a server restart forgets them (a
+# retry after a restart acts again — the same as before receipts existed).
+import threading as _threading
+import time as _time
+
+RECEIPT_TTL_S = 24 * 3600.0
+RECEIPTS_MAX = 2000
+#: How long a request may stay "in progress" before a repeat may run it again
+#: (the first one died without an answer).
+RECEIPT_STALE_S = 600.0
+_REQUEST_ID_MAX = 128
+
+_RECEIPTS_LOCK = _threading.Lock()
+#: (scope, request_id) -> {"at", "state": "running"|"done", "status", "body"}
+_RECEIPTS: dict = {}
+
+
+def valid_request_id(request_id) -> bool:
+    return (
+        isinstance(request_id, str)
+        and 0 < len(request_id) <= _REQUEST_ID_MAX
+        and request_id.strip() == request_id
+        and all(ch.isprintable() for ch in request_id)
+    )
+
+
+def _prune_receipts(now: float) -> None:
+    for k in [k for k, v in _RECEIPTS.items() if now - v["at"] > RECEIPT_TTL_S]:
+        del _RECEIPTS[k]
+    while len(_RECEIPTS) > RECEIPTS_MAX:
+        del _RECEIPTS[min(_RECEIPTS, key=lambda k: _RECEIPTS[k]["at"])]
+
+
+def receipt_begin(scope: str, request_id: str, now: Optional[float] = None):
+    """Claim ``request_id`` in ``scope`` (e.g. ``"spawn"``, ``"send:<to>"``)
+    → ``None`` (yours: run it, then :func:`receipt_finish` or
+    :func:`receipt_drop`), ``("done", status, body)`` (already ran: answer
+    with that), or ``("running", 0, None)`` (a copy is running now)."""
+    now = _time.time() if now is None else float(now)
+    key = (str(scope), str(request_id))
+    with _RECEIPTS_LOCK:
+        _prune_receipts(now)
+        rec = _RECEIPTS.get(key)
+        if rec is not None:
+            if rec["state"] == "done":
+                return ("done", rec["status"], rec["body"])
+            if now - rec["at"] < RECEIPT_STALE_S:
+                return ("running", 0, None)
+        _RECEIPTS[key] = {"at": now, "state": "running", "status": 0, "body": None}
+        return None
+
+
+def receipt_finish(
+    scope: str, request_id: str, status: int, body, now: Optional[float] = None
+) -> None:
+    """Keep the answer of a claimed request. A failure (status >= 400) is
+    dropped instead: it changed nothing, so a retry runs it again."""
+    now = _time.time() if now is None else float(now)
+    key = (str(scope), str(request_id))
+    with _RECEIPTS_LOCK:
+        if int(status) >= 400:
+            _RECEIPTS.pop(key, None)
+            return
+        _RECEIPTS[key] = {
+            "at": now,
+            "state": "done",
+            "status": int(status),
+            "body": body,
+        }
+
+
+def receipt_drop(scope: str, request_id: str) -> None:
+    with _RECEIPTS_LOCK:
+        _RECEIPTS.pop((str(scope), str(request_id)), None)
+
+
+def receipt_get(scope: str, request_id: str) -> Optional[dict]:
+    """``{"state", "status", "body", "at"}`` of a request, or None."""
+    with _RECEIPTS_LOCK:
+        rec = _RECEIPTS.get((str(scope), str(request_id)))
+        return dict(rec) if rec else None
+
+
+def _reset_receipts_for_tests() -> None:
+    with _RECEIPTS_LOCK:
+        _RECEIPTS.clear()

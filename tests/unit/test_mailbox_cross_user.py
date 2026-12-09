@@ -94,8 +94,10 @@ def test_min_hop_is_a_floor_and_ordinary_messages_are_unchanged():
     assert m["hop"] == 1
     m = mailbox.post("docs", "y", sender="api", reply_to=parent["id"], min_hop=4)
     assert m["hop"] == 4
-    # The stored shape of an ordinary message carries no new key.
+    # The stored shape of an ordinary message carries no peer key (``type``
+    # is typed mail's, "" for a plain message — core.mailbox MAIL_TYPES).
     plain = mailbox.post("api", "z", sender="docs")
+    assert plain["type"] == ""
     assert sorted(json.loads(json.dumps(plain))) == sorted(
         [
             "id",
@@ -112,6 +114,7 @@ def test_min_hop_is_a_floor_and_ordinary_messages_are_unchanged():
             "delivered_ts",
             "read_ts",
             "detail",
+            "type",
         ]
     )
 

@@ -395,7 +395,10 @@ connection dropped mid-response) is retried only when it is a `GET`. A `POST`
 such as `send_message`, `report_result` or `spawn_session` is never replayed,
 since the server may already have acted on it; the tool says so instead:
 `… did not answer POST …; it may still have done it — check before
-retrying`.
+retrying`. `send_message`, `spawn_session` and `ship_session` take a
+`request_id`: retrying with the same id is safe — the server keeps the first
+successful answer for 24 h (in memory) and hands it back with `replayed: true`
+instead of acting twice (a failure is not kept, so a retry runs again).
 
 ### Identity
 
@@ -655,8 +658,13 @@ external diff tool), so your gitconfig can't break the per-file split. The
 | `text` | required | ≤ 20000 chars |
 | `reply_to` | — | the id of the message you are answering |
 | `delivery` | `auto` | `auto`, `inbox` or `now` (see [Messages](#messages)) |
+| `type` | — | typed mail: `status` (news: stored, never typed, needs no reply), `question` (you wait on an answer: typed with a reply hint at any depth, open until they reply with `reply_to`), `handoff` (the work is theirs now) |
+| `request_id` | — | your id for this send: a retry with the same id returns the first answer (`replayed: true`) per recipient instead of sending twice |
 
-→ `{sent: [{to, id, delivery, detail?}], failed?}`. Every recipient is
+→ `{sent: [{to, id, delivery, detail?, replayed?}], failed?}`. A bare `status`
+to a session that is waiting on YOUR answer (its open `question` to you) is
+refused — reply to the question instead. The type shows inside the frame the
+recipient sees: `[MindFlock message <id> (question) from session …]`. Every recipient is
 validated before any message is sent. `"children"` and `"siblings"` mean your
 live children, and the other live children of your parent (an epic's story
 workers use it to reach each other); each errors when there are none, and

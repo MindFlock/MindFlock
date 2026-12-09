@@ -258,6 +258,7 @@ from backend.web.core import stage_reset as _stage_reset
 from backend.web.core import pending as _pending
 from backend.web.core import prompt_queue as _prompt_queue
 from backend.web.core import send_outcome as _send_outcome
+from backend.web.core import spawn_intent as _spawn_intent
 from backend.web.core import red_zone_monitor as _red_zone_monitor
 from backend.web.core import ntfy as _ntfy
 from backend.web.core import find_query as _find_query
@@ -5308,6 +5309,95 @@ def _provider_plans(prov) -> bool:
         return False
 
 
+async def _once_per_request(scope: str, payload: Optional[dict], run) -> JSONResponse:
+    """Run ``run()`` (→ a JSONResponse) at most once per ``request_id``.
+
+    A body with ``request_id`` (any printable string ≤ 128 chars, chosen by
+    the caller) claims it in ``scope`` (core.spawn_intent receipts): the
+    first request runs and a success is kept for 24 h; a repeat gets the
+    same status and body back with ``"replayed": true`` and changes nothing;
+    a repeat while the first still runs is 409 ``{"in_progress": true}``. A
+    failure is not kept, so fixing and retrying runs again. Without
+    ``request_id``: exactly as before."""
+    rid = (payload or {}).pop("request_id", None) if isinstance(payload, dict) else None
+    if rid is None:
+        return await run()
+    if not _spawn_intent.valid_request_id(rid):
+        return JSONResponse(
+            {
+                "error": "request_id must be a printable string of at most 128 characters"
+            },
+            status_code=400,
+        )
+    got = _spawn_intent.receipt_begin(scope, rid)
+    if got is not None and got[0] == "done":
+        body = dict(got[2]) if isinstance(got[2], dict) else {"result": got[2]}
+        body["replayed"] = True
+        body["request_id"] = rid
+        return JSONResponse(body, status_code=got[1])
+    if got is not None:
+        return JSONResponse(
+            {
+                "error": "request %s is still being handled — ask again in a moment"
+                % rid,
+                "in_progress": True,
+                "request_id": rid,
+            },
+            status_code=409,
+        )
+    try:
+        resp = await run()
+    except BaseException:
+        _spawn_intent.receipt_drop(scope, rid)
+        raise
+    try:
+        body = json.loads(bytes(resp.body).decode("utf-8"))
+    except Exception:  # noqa: BLE001 — an answer we can't keep: don't
+        _spawn_intent.receipt_drop(scope, rid)
+        return resp
+    _spawn_intent.receipt_finish(scope, rid, resp.status_code, body)
+    return resp
+
+
+@app.post("/api/receipts/claim")
+async def claim_receipt(payload: dict) -> JSONResponse:
+    """A multi-step tool (the MCP's ``ship_session``) claims its
+    ``request_id`` before it starts: ``{"scope": "ship:<title>",
+    "request_id"}`` → ``{"state": "new"}`` (run it, then ``/finish``),
+    ``{"state": "done", "body"}`` (it already ran: that was the answer) or
+    ``{"state": "running"}``. Only ``ship:`` scopes: spawn and send keep
+    their own receipts on their routes."""
+    scope = str((payload or {}).get("scope") or "")
+    rid = (payload or {}).get("request_id")
+    if not scope.startswith("ship:") or not _spawn_intent.valid_request_id(rid):
+        return JSONResponse(
+            {"error": "scope ship:<title> and a request_id"}, status_code=400
+        )
+    got = _spawn_intent.receipt_begin(scope, rid)
+    if got is None:
+        return JSONResponse({"state": "new"})
+    if got[0] == "done":
+        return JSONResponse({"state": "done", "body": got[2]})
+    return JSONResponse({"state": "running"})
+
+
+@app.post("/api/receipts/finish")
+async def finish_receipt(payload: dict) -> JSONResponse:
+    """Keep (``{"scope", "request_id", "body"}``) or drop (``"failed":
+    true``) a claimed ``ship:`` request's answer."""
+    scope = str((payload or {}).get("scope") or "")
+    rid = (payload or {}).get("request_id")
+    if not scope.startswith("ship:") or not _spawn_intent.valid_request_id(rid):
+        return JSONResponse(
+            {"error": "scope ship:<title> and a request_id"}, status_code=400
+        )
+    if (payload or {}).get("failed"):
+        _spawn_intent.receipt_drop(scope, rid)
+    else:
+        _spawn_intent.receipt_finish(scope, rid, 200, (payload or {}).get("body"))
+    return JSONResponse({"ok": True})
+
+
 @app.post("/api/instances")
 async def create_instance(payload: dict, request: Request) -> JSONResponse:
     """Create a session and Start it in the background (returns 202 immediately).
@@ -5325,13 +5415,21 @@ async def create_instance(payload: dict, request: Request) -> JSONResponse:
     **409** ``{"memory_confirm": true, ...}`` until it is resent with
     ``start_anyway: true``. A team run's members (``run_member``) are paced by
     the run's own planner.
+
+    ``request_id`` (optional): a retried create with the same id answers the
+    first create's response (``replayed: true``) instead of making a second
+    session (:func:`_once_per_request`).
     """
-    return await _session_create.create_requested(
+    return await _once_per_request(
+        "spawn",
         payload,
-        person=_auth.request_person(request),
-        # Over the device link: who asked (core.remote_origin) — None for
-        # this device's own browser/CLI/agents.
-        link=_remote_origin.link_of(request),
+        lambda: _session_create.create_requested(
+            payload,
+            person=_auth.request_person(request),
+            # Over the device link: who asked (core.remote_origin) — None for
+            # this device's own browser/CLI/agents.
+            link=_remote_origin.link_of(request),
+        ),
     )
 
 
@@ -9286,10 +9384,27 @@ def _query_bool(raw, default: bool) -> bool:
 async def post_message(
     title: str, payload: dict, request: Request = None  # type: ignore[assignment]
 ) -> JSONResponse:
+    """Leave a message for ``title``'s agent (:func:`_post_message`), at most
+    once per ``request_id`` (:func:`_once_per_request`)."""
+    payload = dict(payload or {})
+    return await _once_per_request(
+        "send:%s" % title,
+        payload,
+        lambda: _post_message(title, payload, request),
+    )
+
+
+async def _post_message(
+    title: str, payload: dict, request: Request = None  # type: ignore[assignment]
+) -> JSONResponse:
     """Leave a message for ``title``'s agent.
 
     Body ``{"text", "from"?, "reply_to"?, "delivery"?: auto|inbox|now,
-    "kind"?: message|result, "data"?: object}``. ``from`` is a live session's
+    "kind"?: message|result, "data"?: object, "type"?: status|question|handoff,
+    "request_id"?}``. ``type`` is typed mail (core.mailbox): a status is
+    stored, never typed; a question stays open until answered; a bare status
+    to a session waiting on the sender's answer is 409 ``{"answer_owed":
+    "<question id>"}``. ``from`` is a live session's
     title, or "" (default) for the CLI / an external client. ``auto`` types it
     in when the recipient is next stably idle; ``inbox`` only stores it;
     ``now`` (only into your own descendants, or from "") types it immediately
@@ -9341,6 +9456,11 @@ async def post_message(
     kind = payload.get("kind") or "message"
     if kind not in _mailbox.KINDS:
         return bad("bad kind: %r (message or result)" % (kind,))
+    mail_type = payload.get("type") or ""
+    if mail_type and mail_type not in _mailbox.MAIL_TYPES:
+        return bad("bad type: %r (status, question or handoff)" % (mail_type,))
+    if mail_type and kind == "result":
+        return bad("a result has no type")
     data = payload.get("data")
     if data is not None:
         if not isinstance(data, dict):
@@ -9386,7 +9506,12 @@ async def post_message(
                 reply_to=reply_to,
                 delivery=delivery,
                 detail=detail,
+                mail_type=mail_type,
             )
+        )
+    except _mailbox.AnswerOwed as owed:
+        return JSONResponse(
+            {"error": str(owed), "answer_owed": owed.question_id}, status_code=409
         )
     except ValueError as err:
         return bad(str(err))
@@ -9412,6 +9537,8 @@ async def post_message(
         "text": _mailbox.sanitize(text)[:200],
         "delivery": result,
     }
+    if mail_type:
+        event_data["type"] = mail_type
     if kind == "result":
         # A worker's report: the UI says done / blocked / failed without
         # fetching the message.
