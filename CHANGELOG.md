@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop: MindFlock in the tray, keeping the computer awake.** The app
+  now sits in the tray (menu bar on macOS). A gold dot on its icon means a
+  session needs you. The tooltip says how many, and the menu lists them
+  with the bell's own reason (Question, Offline, Checks failing, Confirm
+  verified, …): pick one and the window opens on it. The same count shows on
+  the dock icon (macOS) or as a gold overlay on the taskbar button
+  (Windows). While an agent on this computer is working, the app keeps the
+  computer from sleeping (the screen can still turn off), and lets go about
+  a minute after the last turn ends. By default this happens only while
+  plugged in, on Windows and macOS; Linux can't tell, so there it starts
+  off. Change it from the tray menu: While plugged in, Always, or Never.
+
 ## [0.15.6] - 2026-12-09
 
 ## [0.15.6] - 2026-12-09
