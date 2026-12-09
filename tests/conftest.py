@@ -235,6 +235,9 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # The Diff tab's review notes and the PR watch are per-session stores that
     # a session delete / rename reaches: never the owner's real ones.
     monkeypatch.setenv(
+        "MINDFLOCK_PHONES_FILE", str(tmp_path / "mindflock" / "phones.json")
+    )
+    monkeypatch.setenv(
         "MINDFLOCK_REVIEW_NOTES_FILE", str(tmp_path / "mindflock" / "review_notes.json")
     )
     monkeypatch.setenv(

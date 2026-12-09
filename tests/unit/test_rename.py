@@ -532,6 +532,7 @@ NOT_SESSION_KEYED = {
     "rename_migration.json": "core.rename's own once-marker",
     "test_plans.json": "registered",
     "pr_watch.json": "registered",
+    "phones.json": "paired phones (core.mobile_access), keyed by phone id",
     "user_guards.json": "the person's guard hooks (core.user_guards): commands, not sessions",
     "review_notes.json": "registered",
     "setup_trust.json": "registered (the sessions waiting on an approval)",
