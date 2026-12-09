@@ -273,7 +273,9 @@ def test_failed_automatic_prepare_reports_why_and_still_does_not_hold(
     assert st["steps"][1]["state"] == "ok"
 
 
-def test_declared_commands_hold_prompts(source, deps_on, monkeypatch):
+def test_declared_commands_hold_prompts(source, deps_on, monkeypatch, trust_all):
+    # trust_all: a hand-built config's commands count as the repository's,
+    # which now wait for approval (test_setup_trust.py covers that).
     src, wt = source
     monkeypatch.setenv(prep.DEPS_ENV, "0")
     cfg = ws.WorkspaceConfig(setup_commands=["exit 4"])

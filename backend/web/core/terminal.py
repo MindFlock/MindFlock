@@ -292,12 +292,31 @@ def _wrap_launch_cmd(cmd: str, session_name: str) -> str:
     if mux.IS_WINDOWS:
         cmd = _shell_launcher(cmd)
     q = shlex.quote(launch_script.shell_path(marker))
-    return "rm -f %s; %s%s; echo $? > %s" % (
+    return "rm -f %s; %s%s%s; echo $? > %s" % (
         q,
+        _scrollback_replay(session_name),
         launch_script.oom_score_prefix(),
         agent_limits.wrap_launch(cmd, session_name),
         q,
     )
+
+
+def _scrollback_replay(session_name: str) -> str:
+    """``cat <replay>; rm -f <replay>; `` when the session's previous pane left
+    saved scrollback (:mod:`backend.web.core.scrollback_store`), else "". A
+    launch always makes a new pane, so the old one's tmux history is gone by
+    now: the saved text is printed into the new pane, dimmed under a divider,
+    before the agent starts — the pane's output, never the agent's input."""
+    try:
+        from backend.providers import launch_script
+        from backend.web.core import scrollback_store
+
+        return scrollback_store.replay_prefix(
+            session_name,
+            quote=lambda p: shlex.quote(launch_script.shell_path(p)),
+        )
+    except Exception:  # noqa: BLE001 — decoration never blocks a launch
+        return ""
 
 
 def _shell_launcher(cmd: str) -> str:

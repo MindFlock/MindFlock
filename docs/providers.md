@@ -23,7 +23,8 @@ provider's aliases). Registration order:
    MindFlock MCP auto-attach (`--additional-mcp-config` JSON) and `/clear`; the
    rest are data-only configs. After those eight come the CLIs added from data
    alone — `gemini`, `cursor`, `kiro`, `grok`, `devin`, `droid`, `qoder`,
-   `codebuddy`, `qwen`, `kimi`, `minimax-code` (see
+   `codebuddy`, `qwen`, `kimi`, `minimax-code`, then the 25 that complete
+   Orca's catalog (`openclaude` … `trae`; see
    [More agent CLIs](#more-agent-clis-bundled-as-data)). They register after
    `copilot`, so the "first installed agent" fallback still prefers the
    original eight.
@@ -200,7 +201,9 @@ too.
 
 ### Seeding a prompt into a CLI that takes no argument
 
-aider, goose, kiro and kimi take their first instruction interactively, so
+aider, goose, kiro, kimi and eleven of the CLIs that complete Orca's
+catalog (amp, ante, autohand, crush, freebuff, hermes, jcode, muse,
+reasonix, rovo, zcode) take their first instruction interactively, so
 a seeded session on one of them would start idle and the ticket would sit
 unread. For those, `launch_script.seed_by_keys_function()` emits a shell
 function that waits until the CLI looks ready (capped at ~60s), then pastes
@@ -1098,12 +1101,138 @@ line.
 | `kimi` | `kimi` (`kimi-code`) | typed in after start | `--auto` (not `--yolo`, which still asks) | `--continue` / `--session <id>` | — | `KIMI_CODE_NO_AUTO_UPDATE=1` | official docs (the reference spells continue `-c`, its cheat sheet `-C`; the long `--continue` is used) |
 | `minimax-code` | `mcode` (`minimax-code`) | positional after `--` | — (none documented) | `--continue` | — | — | official docs (README); the `--`: from Orca's source only |
 
-Left out on purpose: `qoder-cn`, `trae`, `command-code`, `openclaude`,
-`mimo-code`, `prime-agent` (no official doc confirming an interactive seeded
-start or a skip flag, or unclear ownership of the binary name), and the
-paste-only CLIs whose flags were not checked (`amp`, `hermes`, `crush`,
-`auggie`, `continue`, `mistral-vibe`, `rovo`, `zcode`, `jcode`, `dsh`, `pi`,
-`omp`). Any of them works today as a user TOML.
+### The rest of Orca's catalog
+
+Orca's agent catalog (`src/shared/agent-launch/catalog/tui-agent-config.ts`)
+has 47 entries. Every agent CLI in it is now bundled: the eight original
+providers, the eleven above, and 25 more registered after `minimax-code`, so
+the "first installed agent" fallback is unchanged. Two of Orca's names are
+aliases rather than providers. Its `claude-agent-teams` is Orca's own wrapper
+around `claude` (`orca claude-teams`, a fake tmux for Claude's teammate panes),
+not an agent CLI. MindFlock already runs Claude in a real tmux.
+
+None of the 25 is installed on the dev machine, so nothing here was checked
+with `--help` or a live session. "Docs" means the vendor's own documentation,
+official repository or npm page, read in 2026-12. "From Orca's source only"
+marks a value no vendor source confirmed. "Not in its docs" marks the `--`
+put before a positional prompt where the vendor documents the positional but
+not the separator. Every common parser (commander, yargs, clap, cobra,
+argparse) reads `--` as end-of-options, and it keeps a task that starts with
+`-` or with a subcommand's name from being read as a flag. Where a flag could
+not be confirmed it was left out rather than guessed: a wrong flag makes a CLI
+exit at launch, a missing one costs at most a prompt.
+
+| Orca agent | Binary | In MindFlock | Verified how |
+|---|---|---|---|
+| `claude` | `claude` | yes (`claude`) | original provider |
+| `claude-agent-teams` | `orca` (+ `claude`) | no: Orca's wrapper around `claude`, not an agent CLI | Orca's source |
+| `codebuddy` | `codebuddy` | yes | see the table above |
+| `openclaude` | `openclaude` | yes | docs (Twigpine/openclaude README and source); the `--`: not in its docs; `DISABLE_AUTOUPDATER`: its source |
+| `codex` | `codex` | yes | original provider |
+| `autohand` | `autohand` | yes | docs (docs.autohand.ai CLI reference) |
+| `ante` | `ante` | yes | docs (docs.antigma.ai CLI reference) |
+| `trae` | `traecli` | yes (`trae`) | docs (docs.trae.cn CLI parameters); the `--`: from Orca's source only |
+| `opencode` | `opencode` | yes | original provider |
+| `opencode2` | `opencode2` | alias of `opencode` | docs (opencode.ai v2 docs; npm `@opencode/cli` maps both names to one binary) |
+| `mimo-code` | `mimo` | yes | docs (mimo.xiaomi.com CLI options, env vars) |
+| `minimax-code` | `mcode` | yes | see the table above |
+| `pi` | `pi` | yes | docs (docs.pi.dev CLI; the `--` is in its usage line) |
+| `omp` | `omp` | yes | docs (can1357/oh-my-pi CLI reference); the `--`: not in its docs (pi's) |
+| `prime-agent` | `prime-agent` | yes | docs (PrimeIntellect-ai/prime-agent README); the prompt after `--`: from Orca's source only |
+| `qoder` | `qoder` (`qodercli`) | yes | see the table above |
+| `qoder-cn` | `qoderclicn` | yes (own provider) | docs (help.aliyun.com Qoder CLI CN); `--prompt-interactive`: global Qoder docs and Orca's source, not the CN docs; alias `qodercn`: from Orca's source only |
+| `gemini` | `gemini` | yes | see the table above |
+| `antigravity` | `agy` | yes | original provider |
+| `aider` | `aider` | yes | original provider |
+| `goose` | `goose` | yes | original provider |
+| `amp` | `amp` | yes | docs (ampcode.com/docs/cli) |
+| `kilo` | `kilo` | yes | docs (kilo.ai CLI reference) |
+| `kiro` | `kiro-cli` | yes | see the table above |
+| `crush` | `crush` | yes | docs (charmbracelet/crush README, crush.charm.land CLI reference) |
+| `aug` | `auggie` | yes (`auggie`) | docs (docs.augmentcode.com CLI reference); the `--`: not in its docs |
+| `cline` | `cline` | yes | original provider |
+| `freebuff` | `freebuff` | yes | docs (CodebuffAI/freebuff CLI source, npm README) |
+| `codebuff` | `codebuff` | alias of `freebuff` | docs (npm README: Codebuff shut down on 2026-12-01; `codebuff` now offers Freebuff) |
+| `command-code` | `command-code` | yes | docs (commandcode.ai CLI reference); the `--`: not in its docs |
+| `continue` | `cn` | yes | docs (Continue CLI README, docs.continue.dev); the `--`: not in its docs |
+| `cursor` | `cursor-agent` | yes | see the table above |
+| `droid` | `droid` | yes | see the table above |
+| `kimi` | `kimi` | yes | see the table above |
+| `mistral-vibe` | `vibe` | yes | docs (docs.mistral.ai Vibe, mistralai/mistral-vibe README); the `--`: not in its docs |
+| `qwen-code` | `qwen` | yes (`qwen`) | see the table above |
+| `rovo` | `acli` | yes | docs (support.atlassian.com Rovo Dev CLI commands) |
+| `hermes` | `hermes` | yes | docs (hermesagent.com CLI reference); no `--version` probe: from Orca's source only |
+| `openclaw` | `openclaw` | yes | docs (docs.openclaw.ai `tui`) |
+| `copilot` | `copilot` | yes | original provider |
+| `grok` | `grok` | yes | see the table above |
+| `muse` | `muse` | yes | docs (dev.meta.ai Muse Code configuration, permissions, changelog) |
+| `dsh` | `dsh-tui` (+ `dsh`) | yes | docs (deepseek-ai/deepseek-harness CLI reference; the community ccch1mneyyy/dsh-TUI CLI docs); bare launch shows a session browser: from Orca's source only |
+| `zcode` | `zcode` | yes | docs (zai-org/ZCode CLI usage docs) |
+| `devin` | `devin` | yes | see the table above |
+| `jcode` | `jcode` | yes | docs (jcode.sh, 1jehuang/jcode CLI args) |
+| `reasonix` | `reasonix` | yes | docs (esengine/DeepSeek-Reasonix CLI docs; unmaintained since 2026-11-12) |
+
+What each of the 25 sends:
+
+| Provider | Launch | Start prompt | Skip permissions | Resume newest / by id | Model | Updater off |
+|---|---|---|---|---|---|---|
+| `openclaude` | `openclaude` | positional after `--` | `--dangerously-skip-permissions` | `--continue` / `--resume <id>` | `--model` | `DISABLE_AUTOUPDATER=1` |
+| `autohand` | `autohand` | typed in after start | `--unrestricted` | `--continue` / `--resume <id>` | `--model` | `AUTOHAND_SKIP_UPDATE_CHECK=1` |
+| `ante` | `ante` | typed in after start | `--yolo` | — / `--resume <id>` | `--model` | — |
+| `mimo-code` | `mimo` | `--prompt=` | env `MIMOCODE_DANGEROUSLY_SKIP_PERMISSIONS=1` | `--continue` / `--session <id>` | `--model` | off by default |
+| `pi` | `pi` | positional after `--` | — (no approval prompts) | `--continue` / `--session <id>` | `--model` | `PI_SKIP_VERSION_CHECK=1` |
+| `omp` | `omp` | positional after `--` | `--yolo` | `--continue` / `--resume <id>` | `--model` | — |
+| `prime-agent` | `prime-agent` | positional after `--` | — | — / `--resume <id>` | — | — |
+| `qoder-cn` | `qoderclicn` | `--prompt-interactive` | `--dangerously-skip-permissions` | `-c` / `-r <id>` | — | — |
+| `amp` | `amp` | typed in after start | — (its old flag is now the default) | — | — | `AMP_SKIP_UPDATE_CHECK=1` |
+| `auggie` | `auggie` | positional after `--` | — (per-tool rules only) | `--continue` / — | `--model` | `AUGMENT_DISABLE_AUTO_UPDATE=1` |
+| `kilo` | `kilo` | `--prompt=` | `--auto` | `--continue` / `--session <id>` | `--model` | — |
+| `crush` | `crush` | typed in after start | `--yolo` | `--continue` / `--session <id>` | — | — |
+| `freebuff` (also `codebuff`) | `freebuff` | typed in after start | — | `--continue` / `--continue <id>` | — | — |
+| `continue` | `cn` | positional after `--` | `--auto` | `--resume` / — | — | — |
+| `mistral-vibe` | `vibe` | positional after `--` | `--auto-approve` | `--continue` / `--resume <id>` | `--model` | — |
+| `rovo` | `acli rovodev run` | typed in after start | `--yolo` | `--restore` / `--restore <id>` | — | — |
+| `hermes` | `hermes --tui` | typed in after start | `--yolo` | `--continue` / `--resume <id>` | `--model` | — |
+| `openclaw` | `openclaw tui` | `--message=` | — | — | — | — |
+| `muse` | `muse --trust-workspace` | typed in after start | `--yolo` | `--continue` / — | `--model` | — |
+| `dsh` | `dsh-tui .` | positional after `--` | env `DSH_PERMISSION_MODE=danger-full-access` | `--continue` / `--resume <id>` | — | — |
+| `zcode` | `zcode` | typed in after start | `--mode yolo` | `--continue` / `--resume <id>` | — | — |
+| `jcode` | `jcode --no-update` | typed in after start | — | — / `--resume <id>` | `--model` | `--no-update` |
+| `reasonix` | `reasonix` | typed in after start | `--yolo` | `--continue` / `--resume <id>` | `--model` | — |
+| `command-code` | `command-code --trust` | positional after `--` | `--yolo` | `--continue` / `--resume <id>` | `--model` | `COMMANDCODE_SKIP_UPDATES=1` |
+| `trae` | `traecli` | positional after `--` | `--yolo` | `--resume` / `--resume=<id>` | `--model` | — |
+
+Several flags differ from Orca's catalog because the vendor docs say otherwise.
+`mistral-vibe` uses `--auto-approve`, not `--agent auto-approve`. `continue`
+uses `--auto`, not `--allow "*"`. `amp` gets no skip flag because the docs call
+`--dangerously-allow-all` a former flag. `auggie`, `kilo`, `mistral-vibe` and
+`dsh-tui` take the first prompt at start where Orca types it in. The `qoder-cn`
+continue flag is `-c`. For `trae`, `-c` is `--config`, so `--resume` is used.
+
+What the data schema cannot say yet, per agent:
+
+- `hermes`: Orca starts it on a prompt with `hermes chat --query=<p> --tui`
+  through a shell wrapper. The launch line puts the command's flags before the
+  prompt argument and cannot put `chat` first, so the task is typed in.
+- `pi`, `omp`, `prime-agent`: resume by id or transcript path needs the id
+  recorded, which nothing does for a data provider (true of every
+  `resume_id_flag` here).
+- `dsh`: Orca detects it by two binaries (`dsh-tui` and the `dsh` engine). The
+  doctor checks `dsh-tui` only, and the install hint installs both packages.
+- `jcode`: Orca gives every pane its own `JCODE_RUNTIME_DIR` (one daemon per
+  dir). `[launch] env` values are fixed strings, so sessions share one daemon.
+- `zcode`, `dsh`: their banners keep animating. The typed-in seeder waits for a
+  quiet pane, so zcode's task goes in at the 60 s cap until a `ready_pattern`
+  is captured from a live session. dsh-tui takes its prompt as an argument, so
+  this does not apply to it.
+- `openclaw`: its `tui` needs the OpenClaw Gateway running
+  (`openclaw onboard --install-daemon`). MindFlock does not start it.
+- `rovo`, `zcode`: no install hint. acli installs through apt/yum (sudo) or a
+  binary download; ZCode installs with its desktop app or a release package.
+- `muse`: a resume-by-id form is documented only as the `muse resume <id>`
+  subcommand, so no `resume_id_flag`.
+- All 25: no `[classify]` patterns (trust, idle, working, waiting, dialog
+  layout) and no `ready_pattern`. These need captures from live sessions.
 
 Two vendor notes from the docs (2026-12): Cursor CLI is now Grok Build
 (cursor.com's CLI docs redirect to docs.grok.com; its installer creates
@@ -1378,6 +1507,90 @@ else `~/.mindflock/run`), written atomically and read first by every process:
 
 The first good reading per process logs the payload's keys and which windows
 are null at debug level (`backend.providers.claude_usage_api`).
+
+### Claude's own reports: `StopFailure` and the statusline feed
+
+`providers/claude_signals.py` reads two things Claude Code says about itself,
+installed on the same re-pin as the activity hooks, into the same worktree
+`.claude/settings.local.json` (never `~/.claude/settings.json`). Both are
+optional and fall back to the screen banner and the OAuth endpoint above.
+Checked against the Claude Code hooks, statusline and settings docs and the
+installed 2.1.341 binary (2026-12-09).
+
+- **`StopFailure` hook.** Claude fires it *instead of* `Stop` when a turn ends
+  on an API error, with `error` = `rate_limit`, `authentication_failed`,
+  `oauth_org_not_allowed`, `account_on_hold`, `billing_error`,
+  `invalid_request`, `model_not_found`, `server_error`, `max_output_tokens`,
+  `cloud_credential_error` or `unknown`. Before this hook such a turn left the
+  activity marker on `working` until it aged out. The hook (tag
+  `# mindflock-activity signal`, so uninstall strips it) writes
+  `<marker dir>/<session>.stopfail.json` = `{ts, error, details, message,
+  session_id, profile}` and an `idle` marker. `turn_failure(session)` maps it
+  to `limit` (`rate_limit`), `auth` (signed out: `authentication_failed`,
+  `oauth_org_not_allowed`, `cloud_credential_error`), `billing` (`billing_error`,
+  `account_on_hold`) or `error`, and only while it is still the newest event
+  (any later hook writes a newer marker). `ClaudeProvider.usage_limit_state(text,
+  now, session_name=…)` answers a current `rate_limit` first (`source:
+  "stopfailure"`; reset from the error text, else the session's statusline
+  window at 100 %, else the caller's bounded fallback) and the banner match
+  otherwise. `BaseProvider` has the same `session_name` argument (ignored)
+  and a `turn_failure()` that returns None.
+
+  Who reads it: the activity probe (`agent_state._idle_or_limit`) calls
+  `provider.turn_failure(name, since=<tmux session_created>)` before it
+  captures the pane. A current `limit` reads `limit` with no capture, and
+  any other answer falls through to the banner check. The queue drain
+  (`queue_driver._refresh_limit_state`) passes `session_name`. So the hold
+  starts even when the banner has already left the pane, and the next prompt
+  the queue sends clears it. `agent_state.turn_failure_row(inst, activity)`
+  is the row's `turn_failure` = `{kind, error, ts, message}` behind an idle or
+  limit reading. The row does not carry it yet: that needs one line in
+  `server.py`'s row builder. Once it does, an `auth` failure is the existing
+  signed-out block (`lib/sessionState.ts` `agentBlocked`: **Not signed in**,
+  the Sign in chip, in the bell). It holds without the Setup login probe and
+  for a session on an account profile too. Its `reported` field names the
+  error, and the hint says to run `/login`. `billing` and `error` change no
+  state.
+
+  `mindflock uninstall` strips the statusLine before the hooks
+  (`claude_signals.remove_signals`), so a settings file that held only
+  MindFlock's entries is still deleted. It also deletes the signal files
+  (`*.stopfail.json`, `*.limits.json`; `claude_signals.signal_files`), as it
+  does the MCP run files, even without `--purge`.
+- **Statusline feed.** Claude passes its own `rate_limits` (`five_hour` /
+  `seven_day`: `used_percentage`, `resets_at` in epoch seconds; Pro/Max/Ultra
+  only, after the first reply) to a `statusLine` command. A local `statusLine`
+  **replaces** the user's (settings precedence local > project > user, and
+  `statusLine` is a plain key), so MindFlock's command **chains**: it runs the
+  statusLine it hides (the project's `.claude/settings.json`, else
+  `$CLAUDE_CONFIG_DIR`/`~/.claude` `settings.json`) with the same stdin and
+  passes its output through, copying `padding`/`refreshInterval` at install.
+  A `statusLine` the user put in the local file is left alone (no feed there).
+  For a MindFlock session the command writes `<marker dir>/<session>.limits.json`
+  = `{ts, rate_limits, profile, config_dir, session_id}`, at most every 15 s
+  (sooner when a window reaches 100 %). `account_usage(profile)` returns the
+  newest reading for one account in `usage_live()`'s shape, no HTTP.
+  `claude_usage_api.live_usage()` folds the newest drop from a session on the
+  server's own login (no profile, same config dir) into the machine reading
+  (`SharedReading.push`, newer-wins, a passed `resets_at` reads as a fresh
+  window). It then carries `source: "statusline"` and `http_fetched_at`; the
+  5-hour/7-day windows come from Claude, `extra` and per-model meters from
+  the last fetch. While a drop is under 3 min old the OAuth fetch runs once
+  per 15 min instead of once a minute.
+
+Both scripts drain stdin and exit 0 unless `$MINDFLOCK_SESSION_NAME` is set or
+the pane's tmux session is a `mindflock_` one; the statusLine still chains the
+user's command outside MindFlock. They read no credential and never run
+`claude`. Off switches (the server's environment, applied on the next re-pin):
+`MINDFLOCK_CLAUDE_SIGNALS=0` removes both, `MINDFLOCK_CLAUDE_STATUSLINE=0` only
+the statusLine.
+
+**Not built.** Hook events are not spooled: MindFlock's hooks write files and
+never call the server, so a server restart loses nothing (the tool feed is
+already an append-only JSONL). Answering a permission prompt through a held
+`PermissionRequest` reply is not built: the docs do not say whether Claude
+shows its own dialog while that hook runs, and a hook held for minutes would
+block a person answering at the terminal.
 
 ### Credential sources for `usage_live()`
 

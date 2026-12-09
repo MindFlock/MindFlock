@@ -96,6 +96,103 @@ relaunch. Swapping back reopens the conversation you left; a first swap to an
 identity has nothing to restore and starts fresh. The chip's toast says which
 of the two happened. Copies of a session inherit its profile.
 
+With **Share conversation history** on for an account (see below), its
+conversations live in your own login's history, so `claude --resume` under
+either identity lists both and a resumed conversation continues on the plan
+of whichever account resumed it. The hot-swap still restores each identity's
+own last thread; carrying the open conversation across a swap is not built.
+
+## A second account feels like the first
+
+A CLI account's config dir used to start empty: no skills, agents, commands,
+plugins, settings, `CLAUDE.md` or MCP servers. Now every account dir is set up
+as a view of your own CLI home (`~/.claude`, `~/.codex`, or the server's
+`$CLAUDE_CONFIG_DIR` / `$CODEX_HOME`). This happens each time a session starts
+on the account and before its sign-in. An account made before this existed is
+set up the first time it is used. When nothing has changed the check costs a
+few file stats.
+
+What happens to each entry is data, one table per CLI in
+`backend/providers/profile_home.py`:
+
+| | Claude Code | Codex |
+|---|---|---|
+| **Linked** (a symlink from the account to your home; a skill added under either shows in both; copied once where the platform refuses symlinks) | `skills/`, `agents/`, `commands/`, `rules/`, `output-styles/`, `plugins/`, `hooks/` | `skills/`, `plugins/`, `prompts/`, `rules/` |
+| **Copied, kept in step** until the account edits its copy | `keybindings.json` | `config.toml`, `AGENTS.md`, `AGENTS.override.md`, `hooks.json` |
+| **Merged per key** (your home's file is the base; a key the account set, changed or removed stays the account's) | `settings.json` | — |
+| **Imported** (a one-line `@/path/to/your/.claude/CLAUDE.md` import, so edits to yours reach every account) | `CLAUDE.md` | — |
+| **Entries added when missing** | `.claude.json` → `mcpServers` only | — |
+| **History**, linked only when you turn sharing on | `projects/`, `todos/`, `tasks/`, `plans/`, `file-history/`, `shell-snapshots/`, `history.jsonl` | `sessions/`, `archived_sessions/`, `history.jsonl` |
+| **Never touched** (the login and per-login state) | `.credentials.json`, the rest of `.claude.json` (its `oauthAccount`), `sessions/`, `session-env/`, `statsig/`, `ide/`, caches … | `auth.json`, the SQLite state files, `log/`, caches … |
+
+Rules it keeps:
+
+- **A login is never copied.** Claude's refresh token rotates: a copied login
+  that refreshes logs the other install out. Provisioning never links,
+  copies or writes a login file. Each account signs in on its own.
+- **Your own home is never written.** Links point from the account to your
+  home. An account whose folder is your CLI home (or sits inside it, or holds
+  it) is left alone. Under pytest the real CLI homes are never read.
+- **What the account owns stays.** A folder with content in it, a file the
+  account edited, or a file that will not parse is never replaced. Only an
+  empty folder the CLI made before provisioning makes way for a link.
+- **Identity settings are not inherited.** `apiKeyHelper`,
+  `forceLoginMethod`, `forceLoginOrgUUID`, `awsAuthRefresh` and
+  `awsCredentialExport` are never inherited from your `settings.json`, and
+  neither is any `env` entry that names a key, token or auth value. Entries
+  such as `MAX_THINKING_TOKENS` are inherited.
+- MindFlock's own per-worktree hooks (`.claude/settings.local.json`) are
+  untouched; they apply to every account as before.
+
+Settings → Accounts shows, under each CLI account, what it shares
+(*Shares with ~/.claude: skills, settings, CLAUDE.md, MCP servers*), what will
+be set up at its next start, and what it keeps as its own.
+`GET /api/connections/accounts` serves the same thing. `$MINDFLOCK_PROFILE_HOME=0`
+turns the provisioning off.
+
+**Share conversation history** (per account, default **off**: it mixes the
+accounts' transcripts) links the history entries above into your own home.
+Your existing transcripts are never moved or merged. An account that already
+has history of its own keeps it, and that folder is not shared. Turning the
+option off removes only MindFlock's links. Transcripts written while it was on
+stay in your own home, so the "By account" usage split counts them under your
+own login.
+
+### A copied login
+
+If two config dirs hold the same refresh token (a `.credentials.json` or
+`auth.json` copied by hand), the next refresh by one logs the other out.
+The Accounts screen warns: *This profile shares a login with your own login
+(~/.claude); signing in again fixes it.* Detection compares SHA-256 hashes of
+each dir's refresh token in memory. It makes no network call, and stores and
+logs neither the token nor its hash. A Claude login kept in the macOS Keychain
+is not a file, so it is not checked.
+
+### Signing a Codex account in again
+
+`codex login` (browser and device-code) revokes and deletes the current
+`auth.json` before the new login starts (codex-rs `cli/src/login.rs`,
+`clear_existing_auth_before_login`). A cancelled sign-in used to leave the
+account signed out. So when a Codex account that already has a login is
+signed in again, **Sign in** runs the login with `CODEX_HOME` set to an empty
+staging folder inside the account. The account's `config.toml` is copied in
+first, so the same options apply. The new `auth.json` replaces the old one
+only when it appears. Otherwise the terminal says the old login is untouched.
+This is POSIX only. Claude's sign-in is not staged: that its login removes the
+current one first could not be verified.
+
+### Moving a limited session to another account (not wired yet)
+
+`profile_home.limit_swap_target(program, profile_id)` picks an account a
+session stopped by its usage limit could move to. It looks at the same CLI's
+other CLI accounts and your own login. It skips the current one, any that
+shares its login (same quota), any not signed in, and any whose fresh
+statusline reading (under 30 min old) says it is spent. A known reading with
+room wins over no reading. The setting (`off` default, `ask`, `auto`) is
+stored with the history option in `~/.mindflock/profile_home.json`.
+The usage-limit hold in `backend/web/core` does not call it yet. Until it
+does, the screen hides the option (`limit_swap_wired: false`).
+
 ## Where the credentials go
 
 A key lives in three places, all mode 0600: `~/.mindflock/settings.json` (the
@@ -158,8 +255,10 @@ login.
 
 ## Limits worth knowing
 
-- Claude Code keeps some state global (`~/.claude.json`: per-project trust,
-  MCP servers), so those are shared across accounts.
+- With `CLAUDE_CONFIG_DIR` set, Claude Code keeps `.claude.json` (per-project
+  trust, user MCP servers, the login's `oauthAccount`) inside the account's
+  own dir. Your MCP servers are added to it (see above). Per-project trust
+  is not, so an account asks once per folder.
 - **Per-account rolling totals are claude-only.** Both CLIs' scanners read every
   account dir, so a codex session under an account profile reports its tokens,
   context and thread normally — but only claude's ledger attributes a transcript
@@ -180,4 +279,19 @@ login.
 - Usage limits are read from the meter of whichever login the *server* sees. A
   session on an auth profile is metered on a different subscription, so its
   queue holds on the pane's own limit banner alone rather than on a reading that
-  is about somebody else's quota.
+  is about somebody else's quota. Claude sessions on a profile now report their
+  own account's windows through the statusline feed
+  (`ClaudeProvider.account_usage(profile_id)`, see [providers.md](providers.md)
+  "Claude's own reports"). A turn that their limit cuts off records a
+  `StopFailure` `rate_limit`, which the session's activity and its queue
+  hold read first. So a session on a profile now reads `limit`, and its queue
+  holds, even after the banner has left the pane. A failed login on such a
+  session reads as **Not signed in**, the same as the Setup probe's reading,
+  once the session row carries `turn_failure`.
+- **Per-account plan usage is available, not shown yet.**
+  `ClaudeProvider.account_usage(profile_id)` returns the newest
+  `{percent_used, end, session, weekly, window_kind, fetched_at, source:
+  "statusline"}` that any Claude session on that profile reported, or None.
+  `""` is the ambient login. The reading comes with no HTTP call and no
+  token. The plan-usage pill and the queue's meter check still read the
+  server's own login; reading this one per account is left for later.

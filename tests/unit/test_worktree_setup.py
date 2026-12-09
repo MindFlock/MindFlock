@@ -17,6 +17,10 @@ import pytest
 from backend.web.core import events as _events
 from backend.web.core import worktree_setup as ws
 
+# What runs AFTER a person approved the repository's commands
+# (core.setup_trust); the gate itself: test_setup_trust.py.
+pytestmark = pytest.mark.usefixtures("trust_all")
+
 
 def _wait(pred, timeout=5.0):
     deadline = time.time() + timeout

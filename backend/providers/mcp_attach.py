@@ -160,6 +160,13 @@ AUTO_APPROVED_TOOLS = (
     "add_followup",
     "list_followups",
     "report_check",
+    # PR watch: mode "status" is a read (the PR's checks and log ends), and
+    # arming it on your own session only asks MindFlock to tell you, between
+    # turns, when your PR changes; the notes are MindFlock's own words (check
+    # names quoted). Arming it on another session needs that session to be
+    # one you manage. An ask each time would park a gated worker that just
+    # pushed on a dialog, the moment it hands its PR to CI.
+    "watch_pr",
     # A report about MindFlock itself: the tool only stores a draft that the
     # person reads and sends from the app, so asking first would be a second
     # confirmation of the same thing.

@@ -90,13 +90,14 @@ class TestRegistry:
             "list_followups",
             "update_followup",
             "report_check",
+            "watch_pr",
             "list_devices",
             "send_session",
             "send_files",
             "hub",
             "report_issue",
         ]
-        assert len(tools) == 50
+        assert len(tools) == 51
         by = {t.name: t for t in tools}
         for name in (
             "whoami",

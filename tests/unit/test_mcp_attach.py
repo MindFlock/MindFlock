@@ -63,6 +63,8 @@ _TOOLS = (
     "add_followup",
     "list_followups",
     "report_check",
+    # PR watch: a read, or notes between turns to yourself / a managed one.
+    "watch_pr",
     # A draft for the person to send: never asks.
     "report_issue",
 )
@@ -815,6 +817,15 @@ def test_a_split_leads_reports_never_park_on_a_permission_dialog():
         assert ("mcp__mindflock__" + tool) in mcp_attach.claude_tool_names()
 
 
+def test_watch_pr_never_parks_a_pushed_worker_on_a_dialog():
+    """watch_pr reads a PR or arms notes between turns (own session, or one
+    it manages): pre-approved for Claude and Codex alike."""
+    assert "watch_pr" in mcp_attach.AUTO_APPROVED_TOOLS
+    assert "mcp__mindflock__watch_pr" in mcp_attach.claude_tool_names()
+    table = _parse(mcp_attach.codex_server_table(_spec(title="t")))
+    assert "watch_pr" in table["tools"]
+
+
 def test_send_message_is_not_auto_approved():
     """Pre-approved send_message let an approval-gated session type into a
     skip-permissions session with no human in the loop."""
@@ -850,7 +861,8 @@ def test_every_auto_approved_tool_is_a_read_or_the_report():
     propose_run_plan / report_integrated — the user approves the plan, the
     server re-verifies the merge), add_todo (it only adds a line to the
     person's own To-do list), add_followup / report_check (a check-later note
-    for the person, and a check's answer) must be read-only."""
+    for the person, and a check's answer), watch_pr (a read, or notes between
+    turns to yourself or a session you manage) must be read-only."""
     from backend.mcp.tools import build_tools
     from tests.unit._mcp_fakes import make_box
 
@@ -866,6 +878,7 @@ def test_every_auto_approved_tool_is_a_read_or_the_report():
             "add_followup",
             "report_check",
             "report_issue",
+            "watch_pr",
         ):
             assert by[name].annotations["readOnlyHint"] is True, name
     assert "list_tickets" in mcp_attach.AUTO_APPROVED_TOOLS

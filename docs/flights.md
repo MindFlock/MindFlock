@@ -566,6 +566,16 @@ editor's palette and forms are driven by the server):
 | `ticket` | robot | `state` (target state name or id, optional), `comment` (text, optional) | the tracker call returned; a flight without a ticket subject skips it |
 | `notify` | robot | `text` | the notification went out (never blocks): the stop's receipt says where — "sent to your phone", "shown in the bell — phone notifications are off" or "not sent: <why>" — and the bell lists its text (`flight.notified`) |
 
+When a **CI checks** stop fails with `on_fail: agent`, the note to the agent carries more than the failing checks' names: each
+failed check (the first five) with its link and the end of its GitHub
+Actions job log, quoted as data. It is the same text as the session's Fix
+checks button (`backend/web/core/pr_checks.py`,
+[web-api.md](web-api.md#pr-checks-and-pr-watch)). It is read once, when the
+failure is handed over, and only after the stop itself saw CI fail; if
+GitHub can't be read then, the note carries the names alone, as before.
+Outside a route, an agent that pushed hears about CI, conflicts, merges and
+reviews through the PR watch (MCP `watch_pr`) instead of a stop.
+
 A plan's **first** `agent` step of a ticket / PR / issue / schedule flight is
 special: its prompt is the session's *initial* prompt. For ticket, PR and
 issue flights the server-built intake prompt is used and the step's own

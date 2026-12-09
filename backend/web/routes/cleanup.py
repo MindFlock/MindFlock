@@ -13,6 +13,8 @@
   checked needs ``even_unchecked`` (deleted for good) unless its look
   inside found nothing that could be lost.
 * ``POST /api/cleanup/settings`` — ``cleanup.mode`` / ``cleanup.after_days``.
+* ``POST /api/cleanup/dismiss`` — "ignore this one" (``{id, undo?}``): the
+  item is neither offered nor collected until its state changes.
 
 Everything that removes, configures or looks inside a folder is owner-only,
 like the update routes.
@@ -123,3 +125,23 @@ async def post_cleanup_settings(
     except SettingsUnreadable:
         return JSONResponse({"error": UNREADABLE_HINT}, status_code=409)
     return JSONResponse(out)
+
+
+@router.post("/api/cleanup/dismiss")
+async def post_cleanup_dismiss(
+    request: Request, payload: Optional[dict] = None
+) -> JSONResponse:
+    """Disk cleanup's "ignore this one": ``{id, undo?}`` — the item stops
+    being offered or collected until it changes (keyed by a fingerprint of
+    its state, core.worktree_gc_driver.dismiss). 404 when the id isn't in
+    the last report."""
+    if not await _owner(request):
+        return _refused()
+    body = payload if isinstance(payload, dict) else {}
+    item_id = str(body.get("id") or "")
+    if not item_id:
+        return JSONResponse({"error": "id is required"}, status_code=400)
+    res = await asyncio.to_thread(_driver.dismiss, item_id, undo=bool(body.get("undo")))
+    if res.get("missing"):
+        return JSONResponse(res, status_code=404)
+    return JSONResponse(res)

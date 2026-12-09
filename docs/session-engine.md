@@ -202,7 +202,12 @@ every stored tmux session as a side effect of changing one field.
 ## Git worktrees (`session/git/`)
 
 - `GitWorktree` composes ops/git/diff/branch mixins. Worktree dirs live at
-  `~/.mindflock/worktrees/<sanitized-branch>_<hex-nanotime>`.
+  `~/.mindflock/worktrees/<sanitized-branch>_<hex-nanotime>`. A folder name
+  is never reused (the suffix steps past any path that already exists):
+  agent CLIs key their conversation history by the working directory, so a
+  new session in a deleted one's folder would open on its old conversation.
+  (A provisioned **clone**-strategy workspace is `<workspace_dir>/<branch>`
+  on purpose: a re-run of the same ticket resumes in it.)
 - New branch names are sanitized (lowercase, spaces→dash, `[a-z0-9-_/.]`
   only). A provisioned worktree session whose branch already exists in the base
   clone under exactly that spelling uses it as spelled — a PR's `Feature/X`
@@ -274,10 +279,20 @@ carry) and **before** the agent launches; the web server sets it to
    `skipped`, seconds, note) lands in the status file.
 3. **Runs the declared setup commands** (the repo's `.mindflock.toml`, then
    the user's `repository.worktree_setup` block — see
-   [configuration.md](configuration.md)), 900 s each.
+   [configuration.md](configuration.md)), 900 s each, with the workspace
+   variables (`MINDFLOCK_ROOT_PATH` / `_WORKTREE_PATH` / `_WORKSPACE_NAME`
+   and the `CONDUCTOR_*` / `GHOSTX_ROOT_PATH` spellings). The repo's own
+   commands run only once a person approved their exact text
+   (`web/core/setup_trust.py`); until then none of the declared commands
+   run, the status ends `state: "approval"` with `approval` (the request:
+   repository, kind, SHA-256, text) and prompts stay held. Approving re-runs
+   just this step (`start_setup(resume=True)`); declining ends it
+   `declined`, which holds nothing. `[workspace] secrets` names that are set
+   nowhere the session sees are written to the log and to
+   `secrets_missing`.
 
 Everything is logged to `.mindflock_setup.log`; `.mindflock_setup.json`
-holds `state` (running → ok | failed), `hold`, `error` (one line: "npm ci in
+holds `state` (running → ok | failed | approval | declined), `hold`, `error` (one line: "npm ci in
 frontend exited 1") and `steps`. **Only declared setup commands hold queued
 prompts** (`hold: true`, the O2 contract); the automatic part runs beside the
 agent, whose first prompt gets a one-line note naming the steps and the
@@ -872,6 +887,29 @@ sweep** (`web/core/revive.py`):
   `… — died mid-turn, queued a continue`, or `not started (<reason>)`), one
   summary per sweep (`revive sweep (startup): revived 3, skipped 2: 1 paused,
   1 usage limit; 4 already running; told 1 to continue`).
+
+### Saved scrollback
+
+tmux keeps a pane's history only while the tmux server runs, and a relaunch —
+after a reboot, or waking a sleeping agent — always creates a new pane. So the
+server saves each agent pane's text to disk (`core/scrollback_store.py`):
+every 30 s one `tmux list-panes -a` reads a fingerprint per `mindflock_*`
+session (created, last output, history size, cursor), and only a pane whose
+fingerprint moved is captured (`capture-pane -p -J -S -`, plain text), at most
+six per pass, off the event loop, into `~/.mindflock/scrollback/<tmux
+name>.txt` (mode 0600, the newest 512 KB). A clean shutdown saves every
+changed pane once more. An empty capture never replaces a saved one.
+
+Every launch goes through `core.terminal._wrap_launch_cmd`; when the session
+has saved text, the wrapper first `cat`s a one-shot `<name>.replay` into the
+new pane — the saved text dimmed, then a reverse-video divider "earlier
+output, saved <date time> · it is not part of this run" — and then starts the
+agent. It is the pane's output, never the agent's input; it stays in the new
+pane's tmux history (web, phone, `tmux attach`), and the next save carries it
+forward. The file is deleted with the session (a session-removed hook; close
+and delete alike), and files no session has used for 14 days are pruned (a
+rename leaves one behind). Off: `general.save_scrollback: false` or
+`MINDFLOCK_SCROLLBACK=0`.
 
 ### Sleeping agents
 

@@ -66,7 +66,7 @@ def test_list_names_every_mcp_tool_with_its_arguments():
     code, out, err = run(["--list"])
     assert code == 0 and err is None
     tools, _ = agent_cli.build_toolset({}, resolve=False)
-    assert len(tools) == 50
+    assert len(tools) == 51
     for name in tools:
         assert "\n" + name + " " in "\n" + out, name
     assert "--titles" in out and "--timeout-s" in out
@@ -78,7 +78,7 @@ def test_list_names_every_mcp_tool_with_its_arguments():
 def test_list_json_is_the_mcp_definitions():
     code, out, _ = run(["--list", "--format", "json"])
     defs = json.loads(out)
-    assert code == 0 and len(defs) == 50
+    assert code == 0 and len(defs) == 51
     spawn = next(d for d in defs if d["name"] == "spawn_session")
     assert "prompt" in spawn["inputSchema"]["properties"]
     assert "x-wrap-scalar" not in json.dumps(defs)  # public schemas only

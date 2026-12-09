@@ -21,7 +21,110 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attachment and check names, a route's `{subject}` and a Call stop's HTTP
   body stay on one clean line, so a ticket title can no longer start a new
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
+
+### Documentation
+
+- **A short README, and the long one kept in docs/reference/.** The README is
+  now the pitch, the download buttons, a get-started block and one tile per
+  capability (ticket queue → PR queue first), each with a link (231 lines,
+  from 1,042). Every other section moved word for word to
+  `docs/reference/` (overview, install, usage, privacy, results, comparison);
+  `docs/reference/index.md` says where each went.
+- **New pages:** `docs/first-session.md` (a ten-minute first session with the
+  exact commands and what you should see), `docs/coming-from.md` (Conductor,
+  Claude Squad and Orca: how the concepts map, and opening an existing
+  worktree in place with **This folder directly**), and `docs/ui-rules.md`
+  (rules and a review rubric for UI changes).
+- **JSON Schemas** for a provider TOML and an extension manifest in
+  `docs/schemas/`, generated from the parsers by `scripts/gen_schemas.py`; a
+  test fails when a committed schema no longer matches the code.
+- **A local docs site and `docs/llms.txt`.** `scripts/build_docs_site.py`
+  (standard library only) builds the docs as plain HTML under
+  `build/docs-site/` (not committed; light and dark follow the system, no
+  scripts) with each page's raw Markdown beside it, and writes
+  `docs/llms.txt`, an index of every page for coding agents, which a test
+  keeps in step.
+
 ### Added
+
+- **A second account feels like the first.** A CLI account's config dir no
+  longer starts empty. Each time a session starts on it, and before its
+  sign-in, it is set up as a view of your own CLI home. Claude accounts link
+  your skills, agents, commands, rules, output styles, plugins and hooks;
+  merge `settings.json` per key, with the account's own keys winning; import
+  your `CLAUDE.md` in one line; copy your keybindings; and add your MCP
+  servers. Codex accounts link skills, plugins, prompts and rules and copy
+  `config.toml`, `AGENTS.md` and the hooks file. The login itself is never
+  copied, and nothing is written into your own home. Settings → Accounts
+  shows what each account shares. It now warns when an account's login is a
+  copy of another's ("signing in again fixes it"), found by comparing hashes
+  of the refresh tokens with no network call. A new per-account option,
+  **Share conversation history** (off by default), lets `--resume` see both
+  accounts' conversations. Signing a Codex account in again now runs in a
+  staging folder, because `codex login` deletes the current login before the
+  new one works. The old login stays until the new one exists. See
+  docs/accounts.md "A second account feels like the first".
+- **Claude sessions report limits and sign-in failures themselves.** Each
+  Claude worktree's local settings now carry a `StopFailure` hook and a
+  `statusLine` that chains to yours. When a turn ends on an API error, Claude's
+  own `error` field (`rate_limit`, `authentication_failed`, …) is recorded and
+  the session reads idle at once. Before, the marker stayed "working" until it
+  aged out. A `rate_limit` makes the session read "limit" and holds its queue
+  even when no banner is left on screen. A login failure is meant to read
+  as the existing **Not signed in** state; the row field that carries it is
+  not wired yet. `mindflock uninstall` removes the status line and the
+  signal files too. Claude's `rate_limits` from the statusline (written at most every
+  15 s) give the plan-usage reading for the server's login, so the OAuth usage
+  endpoint is called once every 15 min instead of every minute while a
+  session reports. Each account also gets its own reading, at
+  `ClaudeProvider.account_usage`. Your own status line still shows, and a
+  `statusLine` you set in the worktree's local settings file is left alone.
+  To turn it off, set `MINDFLOCK_CLAUDE_SIGNALS=0` (both parts) or
+  `MINDFLOCK_CLAUDE_STATUSLINE=0` (status line only). See docs/providers.md
+  "Claude's own reports".
+
+- **`mindflock serve service install | status | uninstall`.** Runs the server
+  as a login service: a systemd user unit on Linux (`KillMode=process`, so a
+  service restart never takes the tmux sessions down; a crash-loop brake of 5
+  starts per 15 minutes; a lingering report with the exact `loginctl
+  enable-linger` command, never run for you), a launchd agent on macOS.
+  `install` is idempotent, prints what it wrote, and never starts a second
+  server on a taken port. `status` says who really owns the running server —
+  the service, another unit, the desktop app's launcher or a terminal — and
+  how to restart that one. No token or pairing link in the unit or the
+  journal. Not built on Windows (the desktop app starts the server there).
+- **Scrollback that survives a reboot.** Each agent pane's text is saved to
+  `~/.mindflock/scrollback/` when it changed (an idle pane costs nothing), and
+  shown dimmed under a dated divider above the agent's new screen when the
+  session comes back in a new pane. Deleted with the session.
+  Settings → General → "Keep each agent's earlier output after a restart"
+  (`general.save_scrollback`, default on, per device) / `MINDFLOCK_SCROLLBACK=0`.
+- **Keep the machine awake while agents work** (`general.keep_awake`: off |
+  auto | on, default off). A sleep lock (systemd-inhibit on Linux, caffeinate
+  on macOS) that is released when the server dies, even killed. WSL: the
+  Windows host decides sleep, so it does nothing there — use the desktop app's
+  keep-awake. Settings → General → "Keep this computer awake while agents
+  work" shows whether the lock is held, or why it can't be here
+  (`GET /api/server/keep-awake`).
+- **Rolling backups of `state.json`.** Hourly copies, five kept, in
+  `~/.mindflock/backups/`; a `state.json` that doesn't parse at boot is
+  quarantined and the newest good backup restored, with a needs-you to-do.
+- **CI and reviews, inside the app.** A session with an open PR shows a
+  checks row in its pane: each check (state, duration, link) and, for a
+  failed GitHub Actions job, the end of its log. **Fix checks** sends the
+  agent the failed checks with their log ends, **Resolve comments** the
+  unresolved review threads, both through its prompt queue and both quoted
+  as data. **Watch** (and the new MCP tool `watch_pr`, also
+  `mindflock agent watch_pr`) tells the agent, between its turns, when CI
+  finishes, the PR conflicts, merges, closes or gets a review: off by
+  default per session, one note per event, from the PR lookups MindFlock
+  already makes. The row also names the one next step for the branch
+  (`pr_checks.next_step`). Uses the GitHub sign-in MindFlock already has;
+  reading job logs needs `actions: read`. See docs/web-ui.md "The checks
+  row", docs/web-api.md "PR checks and PR watch", docs/mcp.md `watch_pr`.
+  A route's CI checks stop that hands its failure to the agent now sends
+  that same Fix checks text (failed checks with their log ends), not only
+  the check names. `watch_pr` needs no permission prompt.
 
 - **Search past sessions, and hand one off to a new session.** Opt-in and
   off by default: once turned on (**Settings → General → Search past
@@ -46,6 +149,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   images, each with its byte offset so a reader can poll for only what is
   new (Claude Code and Codex). The existing text transcript is unchanged.
   Shape in docs/web-api.md "Structured transcript".
+- **A repository's commands run only once you approved their text.** The
+  `setup_commands` and `check_command` in a repo's `.mindflock.toml`, and a
+  provisioned workspace's `auto_fix_precommit_hook.py`, now run only when the
+  SHA-256 of their exact text is one you approved for that repository. A
+  pull, a fork's PR or an agent's edit that changes them makes the session
+  wait: the worktree is made, nothing of the repository's runs, its queued
+  prompts are held (a check keeps the push gate shut), and the session pane
+  shows the text with **Approve and run** / **Don't run**, plus a To-do item.
+  Earlier approvals are remembered, so switching branches never re-asks.
+  Only the person at the device can approve (no MCP tool, no relayed
+  request). Your own Settings commands need no approval. **On upgrade**,
+  text your sessions were already running is approved automatically, with a
+  log line per approval, so no running fleet stops; a repo that never ran
+  its commands, or changes them later, asks. See docs/configuration.md
+  "Trust". (Idea from Orca.) Ticket intake's provisioning applies the same
+  gate to `auto_fix_precommit_hook.py`. The session chip reads "needs your
+  approval" / "checks need approval", autopilot notes what it waits for, and
+  a declined check stops the chain instead of asking the agent to fix it. The
+  upgrade also approves the script in every provisioned checkout already on
+  disk, and runs in whichever process gates first, so an active ticket
+  pipeline starts with nothing waiting.
+
+### Added
+
+- **Disk cleanup explains itself.** Each worktree in Settings → Disk cleanup
+  now says which gitignored files exist only in it (a hand-written `.env`,
+  local config), `.env` first, and every removal (automatic, Remove safe, a
+  row's Remove, the ticket re-run reclaim) copies them to the kept-work
+  folder first; a worktree whose files can't be saved is kept, with the
+  reason. Reasons also come as closed codes (`blockers`, `reasons`).
+  **Ignore** hides a row and keeps it from being collected until it actually
+  changes (keyed by a fingerprint of its state), then it comes back. The
+  merged-ness test and your cleanup mode are unchanged.
+- **`.mindflock.toml` `secrets = [...]`**: the environment variable names a
+  project needs (never values). A name set nowhere the session sees it is
+  reported at session start.
+- **Setup scripts written for other tools run unchanged**: `setup_commands`
+  and `check_command` now also get `CONDUCTOR_ROOT_PATH`,
+  `CONDUCTOR_WORKSPACE_PATH`, `CONDUCTOR_WORKSPACE_NAME` and
+  `GHOSTX_ROOT_PATH`, beside MindFlock's own `MINDFLOCK_ROOT_PATH`,
+  `MINDFLOCK_WORKTREE_PATH` and `MINDFLOCK_WORKSPACE_NAME`.
+- A worktree folder name is never reused, even if the clock steps back
+  (agent CLIs key their history by folder).
+
 - **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
   from any shell.** Every MCP tool (spawn_session, send_message,
   wait_for_session, report_result, add_todo, …) now runs as a shell command
@@ -95,6 +242,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   docs; docs/providers.md lists how each one was verified and what is still
   missing (no captured pane patterns yet, so activity comes from pane
   movement).
+- **Every agent CLI in Orca's catalog, bundled.** 25 more providers bring
+  the bundled count to 44: OpenClaude, Autohand Code, Ante, MiMo Code, Pi,
+  Oh My Pi, Prime Agent, Qoder CN, Amp, Auggie, Kilo Code, Crush, Freebuff,
+  Continue CLI (`cn`), Mistral Vibe, Rovo Dev (`acli rovodev run`), Hermes
+  Agent, OpenClaw, Muse Code, DeepSeek Harness (`dsh-tui`), ZCode, jcode,
+  Reasonix, Command Code and TRAE CLI. Two of Orca's names are aliases:
+  `codebuff` runs Freebuff (Codebuff shut down on 2026-12-01) and `opencode2`
+  is the opencode v2 binary's second name. None of the 25 is installed on the
+  dev machine; flags come from each vendor's docs, and where only Orca's
+  source vouches for one, docs/providers.md says so in a 47-row table of
+  Orca's catalog. Unconfirmed skip-permissions, prompt and resume flags were
+  left out rather than guessed. They register after every earlier agent, so
+  the default-agent fallback is unchanged.
 - **Provider TOML: launch env, model flag, `--` separator, updater
   switches.** New optional `[launch]` keys: `env` (variables set for every
   launch), `skip_perms_env` (the env form of the skip-permissions flag),

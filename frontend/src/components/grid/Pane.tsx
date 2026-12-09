@@ -42,6 +42,7 @@ import { HistoryOverlay } from "./HistoryOverlay";
 import { PaneFindBar, type FindMode } from "./PaneFindBar";
 import { PausedBody } from "./PausedBody";
 import { HeldBody } from "./HeldBody";
+import { SetupApproval } from "../setup/SetupApproval";
 import { isHeldOffline } from "../../lib/heldOffline";
 import { QueueTab } from "./QueueTab";
 import { ThreadTab } from "./ThreadTab";
@@ -56,6 +57,7 @@ import { SessionMenu } from "../sidebar/SessionMenu";
 import { withVerifyItem } from "../sidebar/verifyMenu";
 import { withPrReviewItem } from "../sidebar/prReviewMenu";
 import { PaneVerifyStrip } from "./PaneVerifyStrip";
+import { PaneChecksStrip } from "../checks/PaneChecksStrip";
 import { MidName } from "../sidebar/MidName";
 import { hasUncommitted, sessionMenu } from "../../lib/sessionMenu";
 import { actionCtx, sessionAction } from "../../lib/sessionActionTable";
@@ -1487,6 +1489,9 @@ function PaneImpl({
           never-verified session too (it returns null until "Verify" opens
           its start form). */}
       <PaneVerifyStrip inst={inst} />
+      {/* The PR's checks, one line (only while a PR is open): Fix checks,
+          Resolve comments, Watch, and the rows with each failed job's log end. */}
+      <PaneChecksStrip inst={inst} />
       {strip && (
         <div
           className={"peer-strip" + (strip.offline ? " off" : "") + (theirs ? " theirs" : " here")}
@@ -1495,6 +1500,9 @@ function PaneImpl({
           {strip.text}
         </div>
       )}
+      {/* The repository's setup/check commands waiting for your approval
+          (core.setup_trust): the session says so here, with the text. */}
+      {!missing && <SetupApproval inst={inst} />}
       <div className="pane-body" ref={bodyRef}>
         {paused ? (
           <PausedBody key="paused" title={title} hidden={tab !== "agent"} />

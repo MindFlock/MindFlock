@@ -241,6 +241,10 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
     "ui": ("cursor_autoadopt", "surface"),
     "platform": ("wsl_distro", "wt_command", "ide_command"),
     "general": (
+        # THIS machine's saved terminal output (core.scrollback_store).
+        "save_scrollback",
+        # Whether THIS machine is held awake (core.keep_awake).
+        "keep_awake",
         "auth_token",
         "auth_mode",
         "onboarded",

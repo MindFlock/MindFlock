@@ -82,6 +82,7 @@ List all sessions. Each item:
   "voice": false,              // voice mode is on for this session (a phone is talking to it)
   "asking": null,              // or {"kind": "dialog"|"question", "text", "ts", "dialog_id", "parsed", "source"}: it is asking you something
   "draft": null,               // or {"at": <epoch of the last human input>}: the idle agent's input box holds text a person typed and did not send, untouched ≥ 5 s (core/draft.py; Claude Code only) — the UI's "Writing…"
+  "turn_failure": null,        // or {"kind": "auth"|"billing"|"limit"|"error", "error", "ts", "message"}: the agent's last turn ended on an error the CLI reported itself (Claude Code's StopFailure hook; core/agent_state.turn_failure_row) — the UI's "Signed out" / "Account problem"
   "task_headline": "Fix pin bar drawing below terminal",  // newest MEANINGFUL prompt as a verb phrase, or null
   "task_headline_prompt": "can you please fix the bug where…",  // the prompt task_headline was read from, or null
   "mcp_attached": true,        // this launch got the MindFlock MCP tools (null = unknown)
@@ -796,6 +797,44 @@ no response whose only content is "gh is not installed".
 | POST | `/api/instances/{title}/lane` | **Set the Fast-track target**: body `{lane: "leave"\|"commit"\|"push"\|"pr"\|"merge", ask_first?: bool, message?, base?}` → `{ok: true, lane, autopilot}`. The target is carried out by Fast-track — this is `/fast-track` with the lane vocabulary (`/fast-track` stays as its compatible alias; both go through `core/lanes.py`). `leave` disarms and answers `lane: null`. `ask_first` holds the run one rung short of its first outward step — a Commit target stops when the agent is done, a Push / Open PR / Merge target once it has committed — and the session then waits in the bell for your go (`ship-now`). 400 unknown lane or a non-boolean `ask_first`, 404 unknown title, **409 workspace not ready** while the session is still loading (retry). **409** `{error, shared_with}` on an in-place session whose folder another live session shares; **409** `{error, driver}` on a **copy window** whose branch another window drives (a record or a group; `leave` is always allowed — it only disarms), and on a group's **lead** (it ships once, through the release) or a **one-for-all member** (its work is the group's one PR). A member of an each-their-own group: the lane and `ask_first` are recorded on its task (every re-arm keeps them); while the group is **paused** nothing is armed — `{ok: true, held: true, lane, autopilot}`, armed on resume. Rows carry `lane: {target, ask_first, owner, by}` (`by`: `user` or `agent:<title>`) |
 | POST | `/api/instances/{title}/ship-now` | **Ship what is there now** — the bell's Commit / Open PR on an ask-first fast-track, and "take what's there now": arms the target (`{lane}` — the UI sends the target the row showed — else the session's own record) without "ask first" and **without the 30 s idle dwell**, under this server's lease so the driver acts on its next pass. **Never the Settings fast-track rung**: a session with no fast-track of its own is refused (409 `this session has no fast-track of its own`). `{commit_message}` (the approval card's edited message) is committed as written. → `{ok: true, lane, autopilot}`. **409** `{error, activity}` while the agent is working (`the agent is mid-turn — stop it first`), on a dialog, or at its usage limit; **409** on a copy session (`{driver}`), a team run's lead, a one-for-all member, or a paused team run's member; 400 when the target ships nothing (`leave`); 404 unknown title |
 | POST | `/api/instances/{title}/reset-stage` | ↺ **back to idle** — pins this session's guided ladder back to its start on a clean branch, so the header stops insisting on Push / Open PR / Merge while you keep working on the same branch. **Nothing git-facing happens**: no reset, no revert, no PR close, and the published `stage` is untouched — the pin (`backend/web/core/stage_reset.py`) rides the row as `stage_reset` and only the UI ladder reads it. It releases itself when the worktree moves (dirty tree or new commit), never on the stage label. Also takes down the finished cycle's leftovers: a **halted** fast-track record (a live chain is left strictly alone) and a **stale** verification result (a current failure is never touched — the push gate reads it). → `{ok: true, pinned, dirty, cleared[], row}`, where `row` is the recomputed session row so the presser's window flips now rather than on the next tick, and `pinned` is `false` on an already-dirty tree (that ladder is at its start already). 404 unknown title, 409 workspace not ready |
+
+### PR checks and PR watch
+
+A session's open pull request check by check, the two prompts built from it,
+and the PR watch (`backend/web/core/pr_checks.py`, `pr_watch.py`). GitHub is
+reached with the one token chain the PR buttons use (Settings →
+`$GH_TOKEN`/`$GITHUB_TOKEN` → `gh auth token` → config.toml); with none, the
+document says why instead of failing. Reading a job log needs the token's
+`actions: read`. A `<device>::<title>` row is 409, an unknown title 404.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/instances/{title}/pr-checks` | `?force=1` skips the cache (still at most once per 5 s). → `{title, branch, pr: {number, url, state, head, base, author} \| null, head_sha, checks: [row], summary: {verdict, total, failed, pending, passed, skipped}, comments: {unresolved, error} \| null, conflicts: [path], next_step: {step, label, why}, watch, why, rate_limited_until, fetched_at}`. A row is `{id, kind: "check"\|"status", name, state: "failed"\|"pending"\|"passed"\|"skipped", conclusion, seconds, url, app, job_id, summary}`, failed first; both the Checks API and the commit Status API are read, so `verdict` is the one `merge_state.checks` carries. `comments` (open PRs only) counts the unresolved, not-outdated review threads without the PR author's own comments (GraphQL, the PR monitor's read); `unresolved: null` with `error` when they couldn't be read. `next_step.step` is one of `none`, `wait`, `resolve_conflicts`, `fix_commit`, `commit`, `add_remote`, `pull`, `push`, `open_pr`, `update_branch`, `fix_checks`, `resolve_comments`, `merge`, `done` (`pr_checks.next_step`, a pure function of the row plus these facts). `why` is set when the checks could not be read at all (no remote, no token, GitHub's own error); `rate_limited_until` (epoch) while GitHub's rate limit holds — the last good answer is served meanwhile. Rows are cached 15 s while a check runs, 2 min once all finished; review threads 2 min |
+| GET | `/api/instances/{title}/pr-checks/log` | `?id=<row id>` → `{id, tail, error}`: the end of that check's GitHub Actions job log — the last 100 lines, timestamps stripped, the window ending 3 lines after the last `##[error]` marker, at most 6,000 characters, from a download of the log's last 256 KiB only. Only an id among the PR's current rows is read (404 otherwise); a check from another CI app answers `error` and no tail. Finished jobs' tails are cached |
+| POST | `/api/instances/{title}/pr-checks/fix` | **Fix checks**: builds a prompt from the first 5 failed checks — each name, conclusion, duration, link and log tail (or the check's own summary when it has no log), the log quoted as data (`backend/untrusted_text.fence`) — and puts it on the session's prompt queue, delivered when the agent is idle → `{queued, id, pending, held, checks, chars}`. `held: true` when the session's queue is paused or held (the prompt waits there). 400 when the session has no open PR or nothing is failing |
+| POST | `/api/instances/{title}/pr-comments/resolve` | **Resolve comments**: the same from the unresolved review threads (file:line, link, each comment quoted as data; at most 20 threads, 3,000 characters a comment) → `{queued, id, pending, held, threads, chars}`. 400 with no open PR, no unresolved thread, or when they couldn't be read |
+| GET | `/api/instances/{title}/pr-watch` | → `{mode: "off"\|"once"\|"standing", events, since, until, by, notes: [{at, key, text}], parked, now: {stage, pr_url, checks, merge_state}}`. `notes` are the last 10 delivered, `parked` counts notes waiting for a paused queue |
+| POST | `/api/instances/{title}/pr-watch` | Body `{mode, events?, minutes?, by?}` → the same document. `once`: the first change is delivered, then the watch ends; with no change by `minutes` (default 120) a last note says so. `standing`: every change until `off` (no deadline unless `minutes`). `events` ⊆ `ci`, `conflict`, `merged`, `closed`, `review` (default all). 400 on a bad mode, event or `minutes` (1–10080) |
+
+**What the watch reports, and how.** Off by default for every session. It
+polls nothing itself: `merged` / `closed` and `review` come from the
+`session.pr_state_changed` / `session.pr_review_changed` events the stage
+probe already emits; `ci` (every check on the head finished: passed, or
+something failed — a running check is not a result) and `conflict` (GitHub's
+`mergeable_state` is `dirty`) come from the `merge_state` the instances tick
+already publishes on rows at the `pr` stage, looked at every 10 s. A head
+must have been seen for 25 s before its CI result counts, because
+`merge_state` is cached for 20 s and can still carry the previous head's
+verdict right after a push. Each note is one line starting `[MindFlock PR
+watch]`, put FIRST on the session's prompt queue so it is delivered at the
+next idle, never inside a turn; a queue its owner paused with prompts in it,
+or one a worker order holds, is never switched on by a note — the note waits
+(`parked`) until the queue runs. Every event has a key (`ci:<sha>:<verdict>`,
+`conflict:<sha>`, `pr:<n>:<state>`, `review:<n>:<verdict>`) delivered once
+(the last two again only after 10 min). Arming records the current CI and
+conflict state without a note, so only changes are reported; `now` says
+where things stand. A CI failure note names the failing checks (one cached
+read). Stored in `~/.mindflock/pr_watch.json` (`$MINDFLOCK_PR_WATCH_FILE`).
 
 ### Assigned tickets, PR auto-review + issue handling
 
@@ -3058,6 +3097,75 @@ and uncommitted files only), this keeps work that exists only in local commits.
 | GET | `/api/cleanup/inspect?id=` | A look inside one item of the last report whose files can't be checked (`kind: orphan`, `state: unchecked`), re-classified first; reads only, on request (a scan never walks a folder's files) → `{ok, item: {id, path, name, kind, state, kept, unchecked_why}, facts}`. `facts`: `{path, name, files, dirs, bytes (apparent), size_bytes (the listing's), newest, newest_file, newest_work, work_files, work_bytes, dependency_files, dependency_bytes, git_files, symlinks, mounts, complete, top: [{name, dir, kind: work·dependency·git, files, bytes}] (20 biggest), top_more, work_sample: [{path, bytes, mtime}] (15 newest), git: {dot: file·dir·link·none, gitdir, gitdir_exists, repo, repo_exists, branch, branch_ref, tried, compare, notes}, verdict, safe, summary: [sentences], inspected_at}` — one walk (60 s at most; `complete: false` past it), never following a symlink nor entering another filesystem (`mounts`). Files under `node_modules`, `.venv`, `venv`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.cache`, `.next`, `.vite`, `.turbo`, `dist`, `build`, `target`, `coverage`, `*.egg-info` (and the like) and `*.pyc` are dependencies/caches, not work. When the repository still has the branch it was on (the creation record's or session record's branch, else the folder name without its `_<hex>`, also as the start of ONE longer local branch; local first, then `<remote>/<branch>`), `compare` is `{ref, changed_count, missing_count, extra_count, extra_dependency, changed, missing, extra}` (10 paths each): `git read-tree` of that branch into a throwaway index with `GIT_DIR` = the repository and `GIT_WORK_TREE` = the folder, `update-index --refresh`, `diff-files` and `ls-files --others --exclude-standard`, with no global or system config (no filter driver runs, no personal ignore hides a file) and fsmonitor, untracked cache, split index and hooks off — nothing is written to the repository. `verdict`: `matches` (exactly), `within` (nothing that isn't on the branch; it lacks some of its files), `no_work` (no file that looks like work), `differs`, `own_repo` (a `.git` folder) or `unknown`; `safe` = matches·within·no_work with a finished walk and no mount inside. **404** when the id isn't in the last report or the folder is gone, **422** for an item whose files can be checked, **400** without an id. **Owner only** |
 | POST | `/api/cleanup/remove` | Body `{id, confirm, even_unchecked?}` — one item of the last report, re-classified first. A safe item goes as above. Anything else needs `confirm: true` (**409** `{needs_confirm: true, error}` without it) and its work is saved FIRST in a new folder under `~/.mindflock/kept-work/`: `changes.patch` (tracked + untracked, binary-safe — `git apply --index` it on the branch), `commits.bundle` for a clone's unpushed commits and stash, a `mindflock-kept/<name>-<time>` branch for a detached HEAD's unmerged commits, and `info.json`; an unmerged branch is never deleted; if saving fails nothing is removed. A folder whose files can't be checked (`kind: orphan`, `state: unchecked`) can't be saved: it is looked inside first (as `/api/cleanup/inspect`) and goes at once when nothing in it could be lost (`safe`), else only with `even_unchecked: true` (exactly `true`) — **409** `{needs_confirm: true, unchecked: true, facts, error}` without it, whatever `confirm` says. It is deleted **permanently** (MindFlock has no trash or holding folder) → `{ok, permanent: true, verdict, deleted: {files, work_files, bytes}}`, and only when it lies strictly inside the worktrees root or a session-clone root (symlinks resolved) and MindFlock made it; never a symlink, a mount point or a folder on another filesystem than its parent, one git still knows as a worktree, one holding other worktree folders (`<name>_<hex>`) or another checkout, or one with a filesystem mounted inside; the deletion is fd-relative, removes a symlink as a link without following it, and never enters another filesystem (`-xdev`; what it can't delete is left and said). Collection — the button, `--collect`, the background pass — never removes one. Never removed, even confirmed: anything in use, a locked worktree, a folder with another git checkout inside it (git would delete an ignored one with it) → `{ok, saved: {dir, patch, bundle, kept_branch}, branch_deleted, item}`. **404** when the id isn't in the last report, **422** `{error}` when git refused, **400** without an id. **Owner only** |
 | POST | `/api/cleanup/settings` | Body `{mode?: "auto"\|"ask"\|"off", after_days?: 1..3650}` → `{mode, after_days}` (`cleanup.*` in settings.json). **Owner only**; **400** for any other value; **409** when settings.json can't be read |
+| POST | `/api/cleanup/dismiss` | Body `{id, undo?}` — "ignore this one": the item of the last report is marked `dismissed`, gets the `dismissed` blocker, and is neither offered nor collected until its **fingerprint** changes (HEAD, branch, uncommitted/untracked/unpushed/stash counts, merged-ness, locked, at-risk files, kept reasons — not age or size); `undo: true` shows it again → `{ok, dismissed}`. **Owner only**; **400** without `id`, **404** for an id not in the last report |
+
+Every item also carries `blockers` (closed codes, index for index with
+`kept`: `not_ours`, `in_use`, `locked`, `nested`, `missing`, `unchecked`,
+`status_unreadable`, `uncommitted`, `untracked`, `unpushed_commits`, `stash`,
+`unknown`, `recent`, `ignored_files`, `dismissed`), `reasons` (what speaks for
+removing it: `merged`, `squash_merged`, `rebase_merged`, `content_in_base`,
+`pr_merged`, `pushed`, `clean`, `idle`) and, when its worktree holds
+gitignored files that exist nowhere else, `at_risk: {files (first 20, .env*
+first), count, bytes, complete}` — dependencies, caches, build output, logs,
+MindFlock's `.mindflock_*` files and files byte-identical in the main checkout
+don't count. Every removal (collect, remove, the automatic sweep, the ticket
+re-run reclaim) copies them to `~/.mindflock/kept-work/<stamp>_<name>/ignored/`
+with `ignored-files.txt` first (`saved_ignored` on a collected entry,
+`saved.ignored` on a removed one); over 50 MB, or a check that didn't finish,
+keeps the item (`ignored_files`).
+
+## Setup trust (`/api/setup-trust`)
+
+The commands a repository's `.mindflock.toml` asks MindFlock to run
+(`setup_commands`, `check_command`) and a provisioned workspace's
+`auto_fix_precommit_hook.py` (both provisioning paths: a session's and ticket
+intake's) run only once a person approved the SHA-256 of their exact text for
+that repository (`web/core/setup_trust.py`; [configuration.md](configuration.md)
+"Trust"). A waiting request: `{id, repo, kind: "setup"|"check"|"script", hash,
+text, first_seen, sessions, summary}`; the same object is the setup/check
+status's `approval` while its `state` is `"approval"`. Event:
+`session.setup_approval` (`session` = the waiting session, `new`:
+`waiting` | `approved` | `declined`, `data` = the request).
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/setup-trust` | `{pending: [request…], approvals: {repo: {kind: [{hash, text, at, how: "approved"\|"migrated", by}]}}}` |
+| POST | `/api/setup-trust/approve` | Body `{id, hash}` — approve the text you were shown (the hash must match), remember it, close its To-do, and run what waited in every session that waited → `{ok, request, resumed}`. **Person only** (`auth.may_configure`: never a relayed or guest caller; no MCP tool reaches it) → **403**; **400** without both fields, **404** for an unknown id or a hash that no longer matches |
+| POST | `/api/setup-trust/decline` | Body `{id}` — run nothing: setup ends `declined` (prompts no longer held), a check reads `failed` with `declined: true`; the same text asks again next time. **Person only** |
+| POST | `/api/setup-trust/forget` | Body `{repo, kind?, hash?}` — drop remembered approvals (all of a repo, a kind, or one text) → `{ok, forgotten}`. **Person only** |
+
+**What the phone (`/m`, `static/mobile*.js`) needs to show the approval card**
+— everything below already exists server-side; the desktop card is
+`frontend/src/components/setup/SetupApproval.tsx`:
+
+1. *Which sessions wait.* Each instance in `GET /api/instances` carries
+   `setup` and `check`. A session waits when `setup.state === "approval"` or
+   `check.state === "approval"`; the request is `setup.approval` /
+   `check.approval` = `{id, repo, kind, hash, text, first_seen, sessions,
+   summary}`. A script request from ticket intake has no session (its
+   `sessions` entry is `"path:<workspace>"`): list it from `GET
+   /api/setup-trust` → `pending[]` (same objects), e.g. on the To-do screen.
+2. *What to show.* `summary` as the lead line, `text` verbatim in a
+   monospace block (never trimmed: what the person reads is what the hash
+   covers), `repo`, and `hash.slice(0, 12)`. Kind wording: `setup` — "its
+   queued prompts wait"; `check` — "push stays gated"; `script` — "the
+   workspace was provisioned without it". `setup.secrets_missing` (names
+   only) can go under it.
+3. *The two buttons.* **Approve and run** → `POST /api/setup-trust/approve`
+   `{id, hash}` with the hash shown (200 `{ok, request, resumed}`; 404 means
+   the text changed or someone already answered: refetch). **Don't run** →
+   `POST /api/setup-trust/decline` `{id}`. Both are person-only: a guest
+   link or a relayed device gets 403 — hide the buttons there and say
+   "approve on the device that runs it". Never `window.confirm`.
+4. *Staying fresh.* `WS /api/events` frames with `event ===
+   "session.setup_approval"` (`new`: `waiting` | `approved` | `declined`,
+   `data` = the request): refetch `/api/setup-trust` and the instance list.
+   The To-do item (`kind: "needs_you"`, `key: "setup-approval:<id>"`) is
+   closed by the server on approve/decline; the phone's To-do list shows it
+   with no extra work.
+5. *Chip words* (match `frontend/src/lib/stage.ts`): "needs your approval",
+   "setup not run" (`setup.state === "declined"`), "checks need approval",
+   "checks declined" (`check.state === "failed" && check.declined`).
 
 ## Feedback (`/api/feedback`)
 
@@ -3965,7 +4073,7 @@ check_finished|budget_exceeded|budget_raised|prompt_sent|queue_changed|
 usage_restored|turn_ended|question|message|presence_changed|driver_changed|
 pr_state_changed|pr_review_changed|test_plan_ready|
 test_plan_failed|test_plan_due|test_plan_checked|test_plan_step_failed|
-test_plan_settled|test_plan_gave_up|
+test_plan_settled|test_plan_gave_up|setup_approval|
 red_zone_blocked|red_zone_breached|red_zone_tampered|renamed|moved|move_failed`,
 `guest.focus_changed` (plus addon-originated `addon.*`). `session.renamed`
 is a session renamed (`POST /api/instances/{title}/rename`): `session`/`old`
@@ -5122,6 +5230,7 @@ the drain asks again each pass.
 | POST | `/api/launch-gate/{title}/start` | **Start anyway**: launch a waiting session now, past the gate (the row's chip). A person's start like **Restart**: while memory is low or critical it is **409** `{memory_confirm: true, level, message, error, …}` (as `POST /api/instances/{title}/revive`), nothing launched and the session still waiting, until resent with body `{start_anyway: true}`. → `{title, started, error}` (`started: false` with the launch's `error` when it was tried and failed; the session has then left the queue). **404** when nothing by that name waits. Owner only (**403**) |
 | POST | `/api/launch-gate/{title}/cancel` | Stop waiting: a queued create is never made, a queued relaunch or wake stays Offline / asleep. → `{title, cancelled: true}`. **404** when nothing by that name waits. Owner only (**403**) |
 | POST | `/api/server/sleep-idle` | **Put idle agents to sleep** now (the memory confirm's second choice; `core.sleep.sleep_idle_now`): every agent whose turn has ended and that nobody watches, longest-idle first, at most `limit` (body, default 8, ≤ 32). → `{slept: [title], freed_mb}`. Owner only (**403**) |
+| GET | `/api/server/keep-awake` | Keep-awake (`core/keep_awake.py`, `general.keep_awake`) → `{mode: "off"\|"auto"\|"on", platform: "linux"\|"macos"\|"wsl"\|"windows", holding, since, last_working, settle_s, supported, note}`. `holding` = the sleep lock is held right now (`systemd-inhibit … cat` / `caffeinate -w`); `supported` false on WSL and Windows, where `note` says the Windows host decides sleep and the desktop app's keep-awake is the one that works; `note` also carries a refusal ("systemd-inhibit refused: Failed to inhibit: Access denied", retried every 10 min). Read-only |
 | GET | `/api/system/slots` | Heavy-job slots (`mindflock slot`, `backend/slot.py`) → `{slots, source: "env"\|"setting"\|"default", pools: [{name, holders: [{slot, pid, cmd, cwd, since, max, session}], waiters: [{…, position}]}], running, waiting}`. Read from the lock dir (`~/.mindflock/run/slots/`), so jobs started with no server show too; `session` is the MindFlock session the job runs in (by tmux pane, then working folder), `""` when none; `pid` is null for an instant after a slot is taken. See [cli.md](cli.md#mindflock-slot---pool-name---max-n---timeout-secs---no-wait-memory----cmd-args) |
 
 ### Engine updates

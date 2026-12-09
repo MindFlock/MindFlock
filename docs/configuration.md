@@ -54,6 +54,13 @@ dependencies = "auto"
 # current HEAD. Output: .mindflock_check.log.
 check_command = "npm test"
 
+# The environment variable NAMES this project needs, never their values
+# (`^[A-Z_][A-Z0-9_]{0,127}$`, at most 100). A name set nowhere a session
+# sees it (not in the server's environment, not in the worktree's .env) is
+# reported at session start: the session card, `secrets_missing` in the
+# setup status, a line in .mindflock_setup.log. Nothing else changes.
+secrets = ["STRIPE_KEY", "DATABASE_URL"]
+
 # Verify: opt this repo in to automatic behaviors. The first push of each
 # branch in this repo gets its behaviors written from its diff (one set per
 # branch, even when several windows share it), which turn up to be checked once
@@ -85,11 +92,75 @@ Its commands run after the repo's own, its files are carried too, and its
 `dependencies` wins. Saved with `POST /api/settings` (`{"repository":
 {"worktree_setup": {…}}}`).
 
-**Trust.** Setup commands — the repo's and yours — and the package managers
-(whose install scripts are the repo's code too) run for a repo you started a
-session in, with your permissions: the same trust as the agent the session
-launches, which runs that repo's code anyway. They never run for a shared
-(peer-link) folder: its `.mindflock.toml` came from another machine.
+**Trust: the repository's commands run only once you approved their text.**
+A pull, a fork's PR checked out for review, or an agent's edit in its own
+worktree can change `.mindflock.toml`. So `setup_commands` and
+`check_command` from the file (and a provisioned workspace's
+`auto_fix_precommit_hook.py`, in both provisioning paths — a session's and
+unattended ticket intake's) run only when the SHA-256 of their exact text
+is one you approved for that repository (`backend/web/core/setup_trust.py`,
+an idea taken from Orca). Every earlier approval is remembered, so going back
+to a branch with an approved version never asks again. Until you approve:
+
+- the worktree is made and the automatic preparation runs, but nothing of the
+  repository's runs: the setup status reads `state: "approval"` with the text
+  (`approval`) and queued prompts wait; a check reads `state: "approval"` and
+  the push gate stays shut; the provisioning script is skipped;
+- the session pane shows the exact text with **Approve and run** / **Don't
+  run**, and a To-do item ("needs you") names the repository. A ticket
+  session from unattended intake waits the same way; a repository you have
+  approved runs as before.
+
+Approving runs what waited, in every session that waited for it. Declining
+runs nothing: setup reads `declined` and stops holding prompts, a check reads
+`failed`, and the same text asks again next time.
+
+Only you can approve: `POST /api/setup-trust/approve` (`{id, hash}`, the hash
+you were shown), `/decline` and `/forget` answer 403 unless
+`auth.may_configure` says the request is the person at this device (never one
+relayed by another MindFlock, never a guest link), and no MCP tool reaches
+them. `GET /api/setup-trust` lists what waits and what is approved. The store
+is `~/.mindflock/setup_trust.json` (`MINDFLOCK_SETUP_TRUST_FILE` overrides).
+
+Needs no approval: the commands in **your own** `repository.worktree_setup`
+block (and `config.toml`'s `[workspace]`), and the automatic preparation (pin
+files, a lockfile's install — MindFlock's own fixed recipe; the package
+managers still run the repo's install scripts with your permissions, as the
+agent runs the repo's code anyway).
+
+**Upgrading.** Once per home, two things are approved as they stand, each
+with `how: "migrated"` and one WARNING log line naming the session or
+workspace it came from:
+
+- every live or Recently closed session's repository commands its status
+  files show were already running (setup ok/failed/running, a recorded
+  check), and a provisioned session's precommit script;
+- the precommit script of every provisioned checkout still on disk under the
+  provisioning folders (a session's `repository.workspace_dir`, default
+  `~/.mindflock/workspaces`, and ticket intake's `workspace_dir`, default
+  `./workspaces` under the server's folder) — provisioning ran it unasked
+  before. This covers a repository intake provisions whose sessions are all
+  closed.
+
+The server does this at boot, but whichever process gates first does it
+before deciding — the ticket pipeline runs in its own process, and a check
+can start seconds after boot — and the checkout being gated never counts as
+evidence. So an upgraded server with an active pipeline starts with nothing
+waiting; a repository that never ran its commands here, or changes them
+later, asks, and its ticket still gets its workspace (the step waits; the
+ticket is not failed). A repository with no forge remote is keyed by the
+checkout its clones came from, so each fresh clone shares one approval.
+
+**Known limit.** The approvals live in `~/.mindflock/setup_trust.json`, a
+file your user can write, and the approve route accepts the local device's
+own token. A local agent running as you with shell access could therefore
+edit the file or call the route itself — the same as for every person-only
+route. The red-zone guard does not protect this file. The gate stops a
+repository's text from running unseen; it is not a sandbox against an agent
+you already run.
+
+Nothing of `.mindflock.toml` ever runs for a shared (peer-link) folder: it
+came from another machine.
 
 Verify's other per-repo settings are *not* here: they are keyed by GitHub slug
 in `repository.verify_repo_settings["owner/name"]` and edited in Verify →
@@ -146,7 +217,12 @@ Each session also gets a **port block** (O4): 10 consecutive ports starting
 at a deterministic base (persisted in `~/.mindflock/ports.json`), exported
 as `PORT` / `MINDFLOCK_PORT_BASE` / `MINDFLOCK_PORT_COUNT` into both the
 agent's tmux session and the environment `setup_commands` / `check_command`
-run in. The same environment carries `MINDFLOCK_AGENT_SERVER_PORT`, the
+run in. `setup_commands` / `check_command` also see `MINDFLOCK_ROOT_PATH` (the
+main checkout), `MINDFLOCK_WORKTREE_PATH` and `MINDFLOCK_WORKSPACE_NAME` (the
+worktree's folder name), and the same values under the names other worktree
+tools set — `CONDUCTOR_ROOT_PATH`, `CONDUCTOR_WORKSPACE_PATH`,
+`CONDUCTOR_WORKSPACE_NAME`, `GHOSTX_ROOT_PATH` — so a repository's setup
+scripts written for those run unchanged. The same environment carries `MINDFLOCK_AGENT_SERVER_PORT`, the
 MindFlock server's own port, which `mindflock agent` in the session's shell
 uses ([mcp.md](mcp.md#from-a-shell-mindflock-agent)). Point your dev server at `$PORT` and the sidebar's "Open preview ↗"
 action opens it.
@@ -800,6 +876,16 @@ the original Go engine.
 here (there is no separate `instances.json`). Managed by the engine; the web
 server merges on save so multiple processes can share it.
 
+Saves are atomic (temp file + rename, under the `state.json.lock` flock). The
+server keeps a ring of earlier good copies in `backups/state.json.<YYYYmmdd-HHMMSS>`
+(`core/state_backup.py`: at most one an hour, five kept, never a copy that
+doesn't parse). When `state.json` doesn't parse at server boot it is moved to
+`state.json.corrupt-<ts>`, the newest good backup is put in its place, the log
+says so, and a **needs you** to-do ("Session list restored from a backup")
+names the backup's time and the kept file. With no good backup it starts empty
+as before. A file from a newer MindFlock is not corruption: it is moved aside
+as `state.json.newer-<ts>` (the downgrade notice).
+
 ### Other files
 
 - `worktrees/` — worktree-mode session directories,
@@ -964,6 +1050,9 @@ Override the directory with `MINDFLOCK_ASSISTANT_DIR`.
 | `MINDFLOCK_AUTO_CLOSE` | on | `0` starts the server without the auto-close sweep ([mcp.md](mcp.md#finished-workers-close-themselves)) — no finished worker is closed by itself, whatever `general.auto_close_children` says (sandboxed or scratch servers) |
 | `MINDFLOCK_MODEL_DOWNSHIFT` | on | `0` starts the server without the model-downshift sweep ([session-engine.md](session-engine.md#one-model-runs-out)) — no session is switched to another model by itself, whatever `general.model_downshift` says (sandboxed or scratch servers) |
 | `MINDFLOCK_SLEEP` | on | `0` starts the server without the sleep sweep ([session-engine.md](session-engine.md#sleeping-agents)) — no idle agent is put to sleep, whatever `general.sleep_idle_minutes` says (sandboxed or scratch servers). Sleepers already recorded still wake normally |
+| `MINDFLOCK_SCROLLBACK` | on | `0` stops saving agent panes' scrollback to `~/.mindflock/scrollback/` and replaying it into a revived pane; `1` forces it on — whatever `general.save_scrollback` says |
+| `MINDFLOCK_KEEP_AWAKE` | off | `off` / `auto` / `on`: the server's sleep lock while agents work ([above](#web-exposed-settings) `general.keep_awake`), whatever the setting says |
+| `MINDFLOCK_SERVICE` | unset | Set to `1` by the login service (`mindflock serve service install`): the server prints the redacted phone banner (no token, no QR) to stdout, which is the journal there |
 | `CLAUDE_CONFIG_DIR` | — | Extra Claude config root — scanned for token usage, and probed for login evidence (`.claude.json` / `.credentials.json`) by the provider auth probe (legacy/backend-only; see [providers.md](providers.md)) |
 | `GH_TOKEN` / `GITHUB_TOKEN` | — | GitHub auth fallback for the PR flow |
 | `SHELL` | — | Shell used by each session's Terminal tab |
@@ -1356,6 +1445,33 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   memory recovers; nothing is held or slept at boot. Per device: never synced (it is
   about what THIS machine relaunches when its own server boots). Read at boot
   and per death.
+- **Saved scrollback** (`general.save_scrollback`; unset = **on**): each
+  agent pane's text is saved to `~/.mindflock/scrollback/` when it changed,
+  and shown, dimmed under a dated divider, above the agent's new screen when
+  the session comes back in a new pane — after a reboot, or a sleep
+  ([session-engine.md](session-engine.md#saved-scrollback)). `false` stops the
+  saving and the replay (files already saved stay until their session is
+  removed). On by default because it costs almost nothing: an idle pass is one
+  `tmux list-panes` (about 2 ms), a full 10,000-line pane captures in about
+  11 ms and saves in about 16 ms, off the event loop, at most every 30 s and
+  only when it changed; a file is capped at 512 KB. Settings → General →
+  Budgets, resume and sleep → **Keep each agent's earlier output after a
+  restart**. Per device (never synced). `MINDFLOCK_SCROLLBACK` wins.
+- **Keep the machine awake** (`general.keep_awake`: `off` | `auto` | `on`;
+  unset = **off**): `auto` holds a sleep lock while any local session is
+  working, released 90 s after the last working turn; `on` holds it while the
+  server runs. Linux: `systemd-inhibit --what=sleep:idle --mode=block … cat`
+  on a pipe, so the lock goes when the server dies, even killed; closing the
+  lid still suspends (logind's `LidSwitchIgnoreInhibited` default). A session
+  logind won't grant a block lock to (SSH, headless: "Access denied") is
+  reported and retried every 10 minutes, not respawned. macOS: `caffeinate
+  -i -s -w <server pid>`. **WSL: nothing** — the Windows host decides when
+  the machine sleeps; use the desktop app's keep-awake (its tray menu).
+  `GET /api/server/keep-awake` shows the mode, the platform, whether the lock
+  is held, and why not. Settings → General → Budgets, resume and sleep →
+  **Keep this computer awake while agents work** (Off / While agents are
+  working / Always), with that answer under it. Per device (never synced).
+  `MINDFLOCK_KEEP_AWAKE` wins.
 - **Sleeping agents** (`general.sleep_idle_minutes`; Settings → General →
   **Put idle agents to sleep after**): how many minutes an agent must have
   sat idle — its turn ended, nobody's terminal attached, nothing queued or

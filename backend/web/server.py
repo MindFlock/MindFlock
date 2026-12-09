@@ -77,6 +77,10 @@ modules under
     plain_repo       base-folder selection/validation for plain sessions
     ports            per-session port-block reservations
     pr_review        automated PR-review pipeline glue
+    pr_checks        a session's PR check by check: rows, job-log tails, the
+                     Fix checks / Resolve comments prompts, next_step (+ router)
+    pr_watch         PR watch: a note between turns when the PR changes
+                     (+ router; its loop starts in the lifespan)
     proc             subprocess helpers: run_capped (a hard timeout that
                      never raises; re-exported here as _run_capped)
     queue_driver     the prompt-queue drain loop: per-session sends, the
@@ -442,6 +446,9 @@ from backend.web.core.engine import (
 )
 from backend.web.core import mobile_announce
 from backend.web.core import restart as _restart
+from backend.web.core import keep_awake as _keep_awake
+from backend.web.core import scrollback_store as _scrollback
+from backend.web.core import state_backup as _state_backup
 from backend.web.core import held as _held
 from backend.web.core import revive as _revive
 from backend.web.core import launch_gate as _launch_gate
@@ -914,6 +921,14 @@ async def lifespan(app: FastAPI):
     if _team_run_loop_enabled():
         _flight_driver.subscribe()
         _register_task(_flight_driver.run_loop())
+    # PR watch: a note to a session between its turns when its PR changes
+    # (core.pr_watch). Reads the published rows and the bus, polls nothing.
+    # Off under pytest like the team-run loop.
+    if _team_run_loop_enabled():
+        from backend.web.core import pr_watch as _pr_watch_loop
+
+        _pr_watch_loop.subscribe()
+        _register_task(_pr_watch_loop.run_loop())
     # Worker order: release an orchestrator's held workers when their turn
     # comes, land their fences first (core.worker_order). Off under pytest
     # like the team-run loop.
@@ -1017,7 +1032,11 @@ async def lifespan(app: FastAPI):
         # redacted copy — mindflock.log is served back out via GET /api/logs, so
         # the access token (or a QR encoding it) must never land there.
         try:
-            banner = await asyncio.to_thread(_mobile_banner)
+            # Run as the login service (backend.service), stdout is the
+            # journal: the redacted copy there too — no token or QR in logs.
+            banner = await asyncio.to_thread(
+                _mobile_banner, for_log=_under_login_service()
+            )
             if _banner_for_stdout(banner):
                 print(banner, flush=True)
             if log.ErrorLog is not None:
@@ -1077,6 +1096,20 @@ async def lifespan(app: FastAPI):
 
         _register_task(_model_downshift.run_loop())
     _register_task(_memory_watch_loop())
+    # Server-as-a-service round (off under pytest: the config dir, the tmux
+    # server and the machine's sleep are the developer's real ones there):
+    # the hourly state.json backup ring and a restored-from-backup to-do
+    # (core.state_backup); saving each changed agent pane's scrollback to
+    # disk (core.scrollback_store); holding a sleep lock while agents work
+    # (core.keep_awake, general.keep_awake, off by default).
+    if not _restart._under_pytest():
+        _register_task(_state_backup.run_loop())
+        try:
+            await asyncio.to_thread(_state_backup.announce)
+        except Exception:  # noqa: BLE001 — a notice never blocks startup
+            pass
+        _register_task(_scrollback.run_loop(sys.modules[__name__]))
+        _register_task(_keep_awake.run_loop())
     # Per-session memory sampler + logs/memory.jsonl (core.memory_watch), on
     # the ticks' own pool. Off under pytest (ENGINE is the real state there).
     if _memory_watch.enabled():
@@ -1095,6 +1128,27 @@ async def lifespan(app: FastAPI):
 
     if _worktree_gc.enabled():
         _register_task(_worktree_gc.run_loop(sys.modules[__name__]))
+    # Setup trust (core.setup_trust): once per home, approve the repository
+    # commands sessions — and provisioned checkouts on disk — were already
+    # running before approvals existed, so nobody's fleet stops on the
+    # upgrade (the first gate also runs it, whichever process gets there
+    # first). Off under pytest (real ENGINE).
+    if not _restart._under_pytest():
+        from backend.web.core import setup_trust as _setup_trust
+
+        async def _setup_trust_migrate() -> None:
+            try:
+                await asyncio.to_thread(_setup_trust.migrate_workspaces)
+                await asyncio.to_thread(
+                    lambda: _setup_trust.migrate(
+                        _setup_trust.known_worktrees(sys.modules[__name__])
+                    )
+                )
+            except Exception as err:  # noqa: BLE001 — unmigrated = asks
+                if log.WarningLog is not None:
+                    log.WarningLog.Printf("setup trust migration: %s", err)
+
+        _register_task(_setup_trust_migrate())
     # Windows' own memory (backend.host_memory): inside WSL, one PowerShell
     # loop feeds memory_pressure so the gate and the shield see a short host,
     # not just the VM. A no-op elsewhere; off under pytest.
@@ -1164,6 +1218,14 @@ async def lifespan(app: FastAPI):
         # pytest like the boot pass — the config dir is the developer's.
         if _hold_on_start_enabled():
             _revive.note_clean_stop()
+        # The last scrollback save of every pane that changed, and the sleep
+        # lock let go (it would go with the process anyway).
+        if not _restart._under_pytest():
+            try:
+                await asyncio.to_thread(_scrollback.flush)
+            except Exception:  # noqa: BLE001
+                pass
+            _keep_awake.KEEPER.release()
         try:
             await _guest_tunnel.stop()
         except Exception:  # noqa: BLE001
@@ -1386,6 +1448,14 @@ def auth_login(payload: dict) -> JSONResponse:
     return _auth.set_auth_cookies(JSONResponse({"ok": True}))
 
 
+# A state.json that no longer parses comes back from its newest backup
+# BEFORE the engine reads it, and the ring of hourly backups gets this boot's
+# copy (core.state_backup). Off under pytest: the config dir is the
+# developer's real one there.
+if not _restart._under_pytest():
+    _state_backup.recover()
+    _state_backup.snapshot()
+
 # The process-wide Engine singleton (core.engine).
 ENGINE = get_engine()
 
@@ -1563,6 +1633,8 @@ def _session_branch_name(title: str) -> str:
 # tombstone convergence); those removals get the same teardown
 # (core.session_removal; registered here, where ENGINE exists).
 ENGINE.add_removal_listener(_on_session_removed)
+# A removed session's saved scrollback goes with it (core.scrollback_store).
+_SESSION_REMOVED_HOOKS.append(_scrollback.drop_title)
 
 
 def _forget_probes(title: str) -> None:
@@ -2141,6 +2213,11 @@ def _session_snapshot(i, queues: dict) -> dict:
     # Unsent text a person left in the agent's input box (core.draft):
     # ``{"at": <last human input>}`` or null — the UI's "Writing…".
     d["draft"] = _session_draft(i, d["activity"])
+    # Its last turn ended on an error the CLI reported itself (Claude's
+    # StopFailure hook, core.agent_state.turn_failure_row): ``{"kind": "auth" |
+    # "billing" | "limit" | "error", "error", "ts", "message"}`` or null — the
+    # UI's "Signed out" / "Account problem". A file read, fresh on both paths.
+    d["turn_failure"] = _agent_state.turn_failure_row(i, d["activity"])
     # Jobs the agent backgrounded and left running after its turn ended: why
     # an idle session is not finished yet (waiting), or what is wedged (stuck).
     d["background"] = _background_jobs(i, i.Title)
@@ -3130,6 +3207,21 @@ def recheck_shared_link(request: Request) -> JSONResponse:
     except Exception:  # noqa: BLE001 — best-effort, like the module itself
         pass
     return get_mobile(request)
+
+
+def _under_login_service() -> bool:
+    """Whether this server runs as ``mindflock serve service`` (backend.service)."""
+    from backend import service as _service
+
+    return _service.under_service()
+
+
+@app.get("/api/server/keep-awake")
+def get_server_keep_awake() -> JSONResponse:
+    """Keep-awake (core.keep_awake): the mode, the platform, whether the sleep
+    lock is held now, and — on WSL / Windows — why the server can't hold one
+    (the desktop app's keep-awake is the one that works there)."""
+    return JSONResponse(_keep_awake.status())
 
 
 @app.post("/api/server/restart")
@@ -6877,6 +6969,91 @@ async def instance_check_run(title: str) -> JSONResponse:
     return JSONResponse(
         {"ok": True, "status": _wt_setup.check_summary(wt)}, status_code=202
     )
+
+
+# --------------------------------------------------------------------------- #
+# Setup trust (core.setup_trust): the repository commands waiting for a
+# person's approval, and the person's answer. Approve/decline/forget are the
+# device owner's only (auth.may_configure; no MCP tool reaches them).
+@app.get("/api/setup-trust")
+async def setup_trust_list() -> JSONResponse:
+    """``{pending: [request], approvals: {repo: {kind: [approval]}}}``."""
+    from backend.web.core import setup_trust as _st
+
+    pend, appr = await asyncio.to_thread(lambda: (_st.pending_list(), _st.approvals()))
+    return JSONResponse({"pending": [_st.public(p) for p in pend], "approvals": appr})
+
+
+@app.post("/api/setup-trust/approve")
+async def setup_trust_approve(request: Request, payload: dict = None) -> JSONResponse:
+    """Approve one waiting request: ``{id, hash}`` (the hash the person was
+    shown). Runs what waited on it. 403 unless the person at this device;
+    404 unknown (or the text changed: ``hash`` no longer matches)."""
+    from backend.web.core import setup_trust as _st
+
+    if not await _auth.may_configure(request.scope):
+        return JSONResponse(
+            {"error": "only you can approve commands a repository asks to run"},
+            status_code=403,
+        )
+    body = payload if isinstance(payload, dict) else {}
+    pid, digest = str(body.get("id") or ""), str(body.get("hash") or "")
+    if not pid or not digest:
+        return JSONResponse({"error": "id and hash are required"}, status_code=400)
+    req = await asyncio.to_thread(_st.approve, pid, by="person", digest=digest)
+    if req is None:
+        return JSONResponse(
+            {
+                "error": "no such request waiting (approved already, or its text changed)"
+            },
+            status_code=404,
+        )
+    resumed = await asyncio.to_thread(_st.resume, sys.modules[__name__], req)
+    for who in resumed:
+        if who in ENGINE.instances:
+            await asyncio.to_thread(_republish_session, who)
+    return JSONResponse({"ok": True, "request": _st.public(req), "resumed": resumed})
+
+
+@app.post("/api/setup-trust/decline")
+async def setup_trust_decline(request: Request, payload: dict = None) -> JSONResponse:
+    """Decline one waiting request (``{id}``): nothing of it runs; the
+    sessions that waited stop waiting (setup ``declined``; a check reads as
+    failed). The same text asks again next time. 403 unless the person."""
+    from backend.web.core import setup_trust as _st
+
+    if not await _auth.may_configure(request.scope):
+        return JSONResponse(
+            {"error": "only you can decline commands a repository asks to run"},
+            status_code=403,
+        )
+    pid = str((payload or {}).get("id") or "") if isinstance(payload, dict) else ""
+    req = await asyncio.to_thread(_st.decline, pid) if pid else None
+    if req is None:
+        return JSONResponse({"error": "no such request waiting"}, status_code=404)
+    stopped = await asyncio.to_thread(_st.decline_waiting, req)
+    for who in stopped:
+        if who in ENGINE.instances:
+            await asyncio.to_thread(_republish_session, who)
+    return JSONResponse({"ok": True, "declined": stopped})
+
+
+@app.post("/api/setup-trust/forget")
+async def setup_trust_forget(request: Request, payload: dict = None) -> JSONResponse:
+    """Withdraw approvals: ``{repo, kind?, hash?}`` (``repo`` = the key in
+    ``approvals``). 403 unless the person."""
+    from backend.web.core import setup_trust as _st
+
+    if not await _auth.may_configure(request.scope):
+        return JSONResponse({"error": "only you can change approvals"}, status_code=403)
+    body = payload if isinstance(payload, dict) else {}
+    key = str(body.get("repo") or "")
+    if not key:
+        return JSONResponse({"error": "repo is required"}, status_code=400)
+    n = await asyncio.to_thread(
+        _st.forget, key, str(body.get("kind") or ""), str(body.get("hash") or "")
+    )
+    return JSONResponse({"ok": True, "forgotten": n})
 
 
 # --------------------------------------------------------------------------- #
@@ -11902,6 +12079,14 @@ app.include_router(_feedback_routes.router)
 
 # --- Ask how something works (questions about MindFlock): routes/help.py -----
 app.include_router(_help_routes.router)
+
+# --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
+# core/pr_watch.py (each module carries its own router) -----------------------
+from backend.web.core import pr_checks as _pr_checks  # noqa: E402
+from backend.web.core import pr_watch as _pr_watch  # noqa: E402
+
+app.include_router(_pr_checks.router)
+app.include_router(_pr_watch.router)
 
 
 # --- Forced PR review (Intake → Pull requests) ----------------------------------

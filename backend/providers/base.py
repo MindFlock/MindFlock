@@ -890,12 +890,16 @@ class BaseProvider:
 
         return CREDITS_OPEN_PATTERNS
 
-    def usage_limit_state(self, pane_text: str, now: Optional[float] = None) -> dict:
+    def usage_limit_state(
+        self, pane_text: str, now: Optional[float] = None, session_name: str = ""
+    ) -> dict:
         """``{"limited": bool, "reset_at": float|None, "credits": bool}`` from
         the agent pane — whether the CLI is currently usage-limited and when
         it resets, so the queue can wait out the limit and resume when it
         reopens. ``credits``: the newest notice says it runs on paid credits
-        (not limited, whatever the plan meter reads)."""
+        (not limited, whatever the plan meter reads). ``session_name`` (the
+        tmux session) lets a CLI that reports its own failures answer first
+        (Claude: :meth:`turn_failure`); the default reads the pane alone."""
         from .usage_limits import detect_limit
 
         return detect_limit(
@@ -904,6 +908,17 @@ class BaseProvider:
             now,
             credits_patterns=self.usage_credits_patterns(),
         )
+
+    def turn_failure(
+        self, session_name: str, since: Optional[float] = None
+    ) -> Optional[dict]:
+        """How the session's last turn ended on an error, in the CLI's own
+        words, while that is still the newest thing it did: ``{"kind":
+        "limit" | "auth" | "billing" | "error", "error", "ts", "message",
+        "details", "profile"}``. ``since``: the tmux incarnation's start.
+        Default None: the CLI reports no such thing (Claude does, through its
+        ``StopFailure`` hook — :mod:`claude_signals`)."""
+        return None
 
     # --- one model spent: step down (core.model_downshift) --------------- #
     def model_ladder(self) -> Sequence[str]:

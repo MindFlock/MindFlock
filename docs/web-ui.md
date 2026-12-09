@@ -1272,6 +1272,28 @@ keep working through the browser. While the agent is doing anything but sitting
 idle, the chip shows the session's **state** instead (next section); the ship
 stage shows beside an idle agent.
 
+### The checks row
+
+While a session has an open PR, its pane shows one more row under the head
+(beside the verify row; `components/checks/PaneChecksStrip.tsx`): how CI
+stands in one line — *2 checks failing: test, lint · 4 of 6 passed*, *1
+check running*, *All 6 checks passed*, plus *· 2 review threads open* —
+tinted red while something fails. Then, only when they apply:
+
+| Button | What it does |
+|---|---|
+| **Fix checks** | Sends the agent the failed checks (the first 5) with the end of each GitHub Actions job's log, quoted as data, through its prompt queue: it arrives when the agent's turn ends. The accent button when fixing checks is the next step |
+| **Resolve comments** | The same with the PR's unresolved review threads (file:line, link, each comment) |
+| **Watch** / **Watching** | The PR watch: a one-line note to the agent between its turns when CI finishes, the PR conflicts with its base, merges, closes, or a reviewer approves or requests changes. Off by default; the agent can also arm it itself (MCP `watch_pr`) |
+| **Checks** / **Hide** | Opens the rows: each check's mark, name, state, duration and ↗ link; a failed Actions job's row has **Log**, the end of its log (the last 100 lines, ending just after its last error) |
+
+Any other next step for the branch rides on the row as a quiet label
+(*Next: Update branch*, *Next: Merge*), with its reason in the tooltip; the
+server computes it (`pr_checks.next_step`, [web-api.md](web-api.md#pr-checks-and-pr-watch)).
+Without a GitHub token the line says so (*Checks: no GitHub token is set
+up*). This is not a PR page: no diff, no review composer — ↗ goes to GitHub
+for those.
+
 ### One session state
 
 Every surface that says how a session is doing reads **one** derived state
@@ -7717,6 +7739,56 @@ A few screens got quieter:
   **Off**; **Unused for *N* days** is `cleanup.after_days` (14). The palette
   finds it under "disk space", "cleanup", "old worktrees", "reclaim". The
   older **Recently closed → Remove unused worktrees** sweep is unchanged.
+  **Explains itself** (`worktree_gc.py`): each row carries its reasons as
+  closed codes too — `blockers` (index for index with the plain `kept`:
+  `in_use`, `uncommitted`, `untracked`, `unpushed_commits`, `stash`,
+  `recent`, `not_ours`, `locked`, `nested`, `missing`, `unchecked`,
+  `status_unreadable`, `unknown`, `ignored_files`, `dismissed`) and
+  `reasons` for what speaks for removing it (`merged`, `squash_merged`,
+  `rebase_merged`, `content_in_base`, `pr_merged`, `pushed`, `clean`,
+  `idle`), on the `<li>` as `data-blockers` / `data-reasons`. A row whose
+  worktree holds **gitignored files that exist nowhere else** (a hand-written
+  `.env`, local config — not dependencies, caches, build output, code
+  indexes, MindFlock's own `.mindflock_*` files, nor a file the main
+  checkout has byte for byte) says so under its reason, `.env*` first:
+  "2 gitignored files exist only here: .env, local/config.json. Removing it
+  copies them to the kept-work folder first." Every removal — automatic,
+  **Remove *M* safe**, a row's **Remove**, and the ticket re-run reclaim —
+  copies them to `~/.mindflock/kept-work/<stamp>_<name>/ignored/` (with
+  `ignored-files.txt`) before the folder goes; when they can't be saved
+  (over 50 MB, or the check didn't finish) the row is kept
+  (`ignored_files`) and says why. Merged-ness and the mode are unchanged.
+  **Ignore** on a row (`POST /api/cleanup/dismiss {id}`, owner only) stops offering and
+  collecting it until it **changes**: the dismissal is keyed by a
+  fingerprint of its HEAD, branch, uncommitted/unpushed/stash counts,
+  merged-ness, at-risk files and kept reasons (not its age or size), so it
+  comes back by itself when one of those moves. Ignored rows sit in their
+  own fold, **Ignored by you (until they change)**, with **Show again**
+  (`{id, undo: true}`).
+- **Waiting for your approval** (`components/setup/SetupApproval.tsx`, on
+  every session pane above its body): the commands a repository's
+  `.mindflock.toml` asks MindFlock to run (`setup_commands`,
+  `check_command`) and a provisioned workspace's
+  `auto_fix_precommit_hook.py` run only once you approved their exact text
+  (`core/setup_trust.py`, [configuration.md](configuration.md)). Until then
+  the card says what waits ("acme/app asks MindFlock to run new or changed
+  setup commands. Nothing of it has run; this session's queued prompts wait
+  for your answer."), shows the exact text and the start of its SHA-256,
+  with **Approve and run** and **Don't run** (`POST
+  /api/setup-trust/approve` / `decline`, person-only). One shared query
+  (`GET /api/setup-trust`, every 30 s and on `session.setup_approval`), so
+  ten panes make one request; a toast names the repository when something
+  new waits, and a To-do item does the same for whoever isn't looking. The
+  same card lists `[workspace] secrets` names that aren't set anywhere the
+  session sees them.
+  The session's step chip (`lib/stage.ts`) says it too: **needs your
+  approval** (setup waits; blocked tone) and **setup not run** after **Don't
+  run**; **checks need approval** / **checks declined**, with the smaller
+  check chip reading **Checks: approve?** / **Checks declined** (an ordinary
+  failure still reads **Checks ✗**). An armed autopilot chain notes "waiting
+  for your approval of the repository's setup commands" (or "…check
+  command") instead of looking stuck, and a declined check stops the chain
+  with that reason rather than sending the agent to "fix" it.
 - **Site traffic** (key `traffic`, `--mindflock-dev` shell only;
   `screens/Traffic.tsx`, pure rules in `lib/traffic.ts`; reads
   `GET /api/traffic`, see [web-api.md](web-api.md)). The maintainer's reach
