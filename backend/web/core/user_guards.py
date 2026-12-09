@@ -202,6 +202,7 @@ def save(hooks: List[dict]) -> List[dict]:
     atomic_write_json(store_path(), {"hooks": hooks}, indent=1, mode=0o600)
     with _LOCK:
         _CACHE["key"] = None
+        _LAUNCH_DENIED.clear()
         live = {h["id"] for h in hooks}
         for hid in [k for k in _STATUS if k not in live]:
             _STATUS.pop(hid, None)
@@ -329,6 +330,7 @@ class Verdict:
     rewritten: bool = False
     warnings: List[str] = field(default_factory=list)
     ran: int = 0
+    event: str = ""  # the event that decided (set by check_start/check)
 
     def body(self) -> dict:
         """The ``guard`` object a response carries."""
@@ -350,7 +352,7 @@ class Verdict:
             out["original"], out["sent_text"] = original, sent
         return out
 
-    def refusal(self, what: str) -> dict:
+    def refusal(self, what: str = "") -> dict:
         """The 403 body of a denial."""
         return {
             "error": self.message(what),
@@ -358,8 +360,10 @@ class Verdict:
             "guard": self.body(),
         }
 
-    def message(self, what: str) -> str:
-        """The refusal line the asker reads."""
+    def message(self, what: str = "") -> str:
+        """The refusal line the asker reads. ``what`` defaults from the
+        deciding event ("Session", "Agent launch", "Prompt")."""
+        what = what or _WHAT.get(self.event, "Action")
         who = ("guard hook “%s”" % self.hook) if self.hook else "a guard hook"
         return "%s refused by your %s: %s" % (
             what,
@@ -369,6 +373,13 @@ class Verdict:
 
 
 ALLOW = Verdict()
+
+#: How a refusal names what was refused, per event.
+_WHAT = {
+    "session.create": "Session",
+    "agent.launch": "Agent launch",
+    "prompt.send": "Prompt",
+}
 
 
 def _label(hook: dict) -> str:
@@ -411,7 +422,7 @@ def check(event: str, doc: dict) -> Verdict:
     if not hooks:
         return Verdict()
     doc = dict(doc, event=event)
-    verdict = Verdict()
+    verdict = Verdict(event=event)
     original = doc.get("prompt")
     for hook in hooks:
         run = run_hook(hook, doc)
@@ -504,7 +515,7 @@ def _repo_of(inst) -> str:
 # --------------------------------------------------------------------------- #
 # call-site helpers (one small additive call at each site)
 # --------------------------------------------------------------------------- #
-async def refuse_create(
+def check_start(
     *,
     title: str,
     repo: str,
@@ -512,19 +523,15 @@ async def refuse_create(
     prompt: str = "",
     launch_args: Optional[list] = None,
     source: str = "",
-):
-    """``session_create._create``: run ``session.create`` then
-    ``agent.launch`` before anything is made. Returns ``(refusal, warnings)``:
-    ``refusal`` is the 403 JSONResponse to return (None to go ahead)."""
+) -> Verdict:
+    """A new session about to be made: ``session.create`` then
+    ``agent.launch`` (blocking). The verdict of the first deny, with
+    ``event`` naming which one, or an allow carrying both events' fail-open
+    warnings. Returns :data:`ALLOW` at once when neither event has hooks."""
     if not hooks_for("session.create") and not hooks_for("agent.launch"):
-        return None, []
-    from fastapi.responses import JSONResponse
-
+        return ALLOW
     warnings: List[str] = []
-    for event, what in (
-        ("session.create", "Session"),
-        ("agent.launch", "Agent launch"),
-    ):
+    for event in ("session.create", "agent.launch"):
         doc = document(
             event,
             title=title,
@@ -536,43 +543,88 @@ async def refuse_create(
                 list(launch_args) if event == "agent.launch" and launch_args else None
             ),
         )
-        verdict = await acheck(event, doc)
+        verdict = check(event, doc)
         warnings.extend(verdict.warnings)
         if not verdict.allowed:
-            body = verdict.body()
-            body["event"] = event
-            if warnings:
-                body["warnings"] = warnings
-            return (
-                JSONResponse(
-                    {
-                        "error": verdict.message(what),
-                        "reason": "guard_denied",
-                        "guard": body,
-                    },
-                    status_code=403,
-                ),
-                warnings,
-            )
-    return None, warnings
+            verdict.event, verdict.warnings = event, warnings
+            return verdict
+    return Verdict(warnings=warnings)
+
+
+async def refuse_create(
+    *,
+    title: str,
+    repo: str,
+    agent: str,
+    prompt: str = "",
+    launch_args: Optional[list] = None,
+    source: str = "",
+):
+    """``session_create._create``: :func:`check_start` before anything is
+    made, off the event loop. Returns ``(refusal, warnings)``: ``refusal`` is
+    the 403 JSONResponse to return (None to go ahead)."""
+    if not hooks_for("session.create") and not hooks_for("agent.launch"):
+        return None, []
+    from fastapi.responses import JSONResponse
+
+    verdict = await asyncio.to_thread(
+        check_start,
+        title=title,
+        repo=repo,
+        agent=agent,
+        prompt=prompt,
+        launch_args=launch_args,
+        source=source,
+    )
+    if verdict.allowed:
+        return None, list(verdict.warnings)
+    body = verdict.refusal()
+    body["guard"]["event"] = verdict.event
+    if verdict.warnings:
+        body["guard"]["warnings"] = list(verdict.warnings)
+    return JSONResponse(body, status_code=403), list(verdict.warnings)
+
+
+#: A denied relaunch is remembered this long per session, so an automatic
+#: retry (the queue drain rebooting a dead agent every pass) does not rerun
+#: the script every few seconds. Any change to the hooks file forgets it.
+DENY_MEMO_SECONDS = 30.0
+#: title -> (hooks file key, agent, until, verdict)
+_LAUNCH_DENIED: Dict[str, tuple] = {}
 
 
 def check_launch(inst, source: str = "") -> Verdict:
-    """``agent.launch`` for a launch outside create (revive, restart, the
-    ticket pipeline's own Start). Blocking; returns :data:`ALLOW` at once
-    when no hook is configured."""
+    """``agent.launch`` for a launch outside create: every relaunch through
+    ``agent_sessions._ensure_agent_session`` (revive, Start, wake, a queued
+    prompt's reboot) and the ticket pipeline's own Start. Blocking; returns
+    :data:`ALLOW` at once when no hook is configured. A deny is remembered
+    for :data:`DENY_MEMO_SECONDS` (same session, same agent, same hooks)."""
     if not hooks_for("agent.launch"):
         return ALLOW
-    return check(
+    title = getattr(inst, "Title", "") or ""
+    agent = getattr(inst, "Program", "") or ""
+    with _LOCK:
+        key = _CACHE["key"]
+        memo = _LAUNCH_DENIED.get(title)
+    now = time.monotonic()
+    if memo and memo[0] == key and memo[1] == agent and now < memo[2]:
+        return memo[3]
+    verdict = check(
         "agent.launch",
         document(
             "agent.launch",
-            title=getattr(inst, "Title", "") or "",
+            title=title,
             repo=_repo_of(inst),
-            agent=getattr(inst, "Program", "") or "",
+            agent=agent,
             source=source,
         ),
     )
+    with _LOCK:
+        if verdict.allowed:
+            _LAUNCH_DENIED.pop(title, None)
+        elif title:
+            _LAUNCH_DENIED[title] = (key, agent, now + DENY_MEMO_SECONDS, verdict)
+    return verdict
 
 
 async def check_prompt_async(inst, title: str, text: str, source: str = "") -> Verdict:
@@ -692,6 +744,7 @@ def try_hook(hook: dict) -> dict:
 
 def _reset_for_tests() -> None:
     with _LOCK:
+        _LAUNCH_DENIED.clear()
         _CACHE["key"], _CACHE["hooks"] = None, []
         _STATUS.clear()
         del _RECENT[:]

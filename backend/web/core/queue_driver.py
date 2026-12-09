@@ -44,6 +44,7 @@ from backend.web.core import events as _events
 from backend.web.core import held as _held
 from backend.web.core import launch_gate as _launch_gate
 from backend.web.core import mailbox as _mailbox
+from backend.web.core import user_guards as _user_guards
 from backend.web.core import ports as _ports
 from backend.web.core import prompt_queue as _prompt_queue
 from backend.web.core import send_outcome as _send_outcome
@@ -381,6 +382,14 @@ def _send_queued_item(title: str, name: str, nxt: dict, rec: dict, now: float) -
         # file:<id> codes (and the first hub:<id> ones) expand as the prompt
         # goes in (core.hub).
         text = srv._hub_expand(None, inst, text)[0]
+    # The person's prompt.send guard hooks (core.user_guards): a deny has
+    # already paused this queue (the item stays at its head, the reason is in
+    # Settings → Guard hooks); a rewrite is typed, the item keeps the original.
+    guarded = _user_guards.queued_prompt(title, inst, nxt, text)
+    if guarded is None:
+        rec["idle_since"] = None
+        return False
+    text = guarded
     typed = srv._voice_say(inst, title, text) if say else text
     _send_outcome.reset()
     first = inst is not None and float(rec.get("sent_at") or 0.0) < _launched_at(

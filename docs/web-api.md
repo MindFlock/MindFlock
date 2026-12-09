@@ -3138,6 +3138,14 @@ is **403** `{"error": "Session refused by your guard hook “<name>”:
 "hook", "reason"}}` (`"Agent launch refused …"` for `agent.launch`). A hook
 that failed open adds `"guard": {"allowed": true, "warnings": [...]}` to the
 202 body. `/send`: see [Send a message](#send-a-message--prompt-queue).
+The same 403 shape answers `POST /api/instances/{title}/copy` (both events),
+`POST /api/instances/{title}/resume` (`agent.launch`; nothing resumed),
+`POST /api/intake/reopen` for a left-over folder (both events) and `POST
+/api/instances/{title}/queue/send_now` (`prompt.send`; the item stays
+queued; a rewrite adds `guard` to the answer as `/send` does). A relaunch
+refused by `agent.launch` fails with "Agent launch refused by your guard hook
+…" as its error wherever that relaunch reports one (Start, revive, wake,
+the terminal); the queue drain's own refusal switches that queue off.
 
 ## Detected ports
 
