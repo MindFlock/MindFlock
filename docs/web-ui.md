@@ -7676,7 +7676,7 @@ A few screens got quieter:
   `ignored-files.txt`) before the folder goes; when they can't be saved
   (over 50 MB, or the check didn't finish) the row is kept
   (`ignored_files`) and says why. Merged-ness and the mode are unchanged.
-  **Ignore** on a row (`POST /api/cleanup/dismiss {id}`) stops offering and
+  **Ignore** on a row (`POST /api/cleanup/dismiss {id}`, owner only) stops offering and
   collecting it until it **changes**: the dismissal is keyed by a
   fingerprint of its HEAD, branch, uncommitted/unpushed/stash counts,
   merged-ness, at-risk files and kept reasons (not its age or size), so it
@@ -7699,6 +7699,14 @@ A few screens got quieter:
   new waits, and a To-do item does the same for whoever isn't looking. The
   same card lists `[workspace] secrets` names that aren't set anywhere the
   session sees them.
+  The session's step chip (`lib/stage.ts`) says it too: **needs your
+  approval** (setup waits; blocked tone) and **setup not run** after **Don't
+  run**; **checks need approval** / **checks declined**, with the smaller
+  check chip reading **Checks: approve?** / **Checks declined** (an ordinary
+  failure still reads **Checks ✗**). An armed autopilot chain notes "waiting
+  for your approval of the repository's setup commands" (or "…check
+  command") instead of looking stuck, and a declined check stops the chain
+  with that reason rather than sending the agent to "fix" it.
 - **Site traffic** (key `traffic`, `--mindflock-dev` shell only;
   `screens/Traffic.tsx`, pure rules in `lib/traffic.ts`; reads
   `GET /api/traffic`, see [web-api.md](web-api.md)). The maintainer's reach

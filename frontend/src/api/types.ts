@@ -52,6 +52,8 @@ export interface SetupSummary {
   state: string;
   /** state "approval": what waits. */
   approval?: SetupApprovalRequest;
+  /** A check you declined to run (state "failed"; nothing ran). */
+  declined?: boolean;
   /** `[workspace] secrets` names set nowhere the session would see them. */
   secrets_missing?: string[];
   steps?: Array<{ name: string; state: string; detail?: string; how?: string; note?: string; seconds?: number }>;

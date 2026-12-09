@@ -184,18 +184,39 @@ def test_dismiss_unknown_id_is_missing(env):
     assert drv.dismiss("nope")["missing"]
 
 
-def test_dismiss_route(env):
+def _local():
     from fastapi.testclient import TestClient
 
     from backend.web import server
 
+    return TestClient(
+        server.app, client=("127.0.0.1", 50000), headers={"host": "127.0.0.1"}
+    )
+
+
+def test_dismiss_route(env):
     add_wt(env, "viaroute")
     it = items(env)["viaroute"]
     _report_with(it)
-    c = TestClient(server.app)
+    c = _local()
     assert (
         c.post("/api/cleanup/dismiss", json={"id": it["id"]}).json()["dismissed"]
         is True
     )
     assert c.post("/api/cleanup/dismiss", json={"id": "zzz"}).status_code == 404
     assert c.post("/api/cleanup/dismiss", json={}).status_code == 400
+
+
+def test_only_the_owner_can_dismiss(env):
+    """A remote caller (not this device's owner) is refused, like every
+    other cleanup route."""
+    from fastapi.testclient import TestClient
+
+    from backend.web import server
+
+    add_wt(env, "notmine")
+    it = items(env)["notmine"]
+    _report_with(it)
+    r = TestClient(server.app).post("/api/cleanup/dismiss", json={"id": it["id"]})
+    assert r.status_code == 403
+    assert not drv.dismissals()

@@ -311,6 +311,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_FOLLOWUPS_FILE", str(tmp_path / "mindflock" / "followups.json")
     )
+    # Setup trust (core.setup_trust): approvals of the commands a repository
+    # asks MindFlock to run start empty in every test, never the real home.
+    monkeypatch.setenv(
+        "MINDFLOCK_SETUP_TRUST_FILE", str(tmp_path / "mindflock" / "setup_trust.json")
+    )
     monkeypatch.setenv("MINDFLOCK_TOOL_FEED_DIR", str(tmp_path / "tool-feed"))
     # User event hooks (``~/.mindflock/hooks/<event>/*`` + ``hooks/all/*``): the
     # events bus runs them on EVERY emit, so without this a developer's real
@@ -394,6 +399,15 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
         _settings.invalidate()  # drop any cached parse from a prior test
     except Exception:  # noqa: BLE001 — settings module import is best-effort here
         pass
+
+
+@pytest.fixture
+def trust_all(monkeypatch):
+    """Every repository command counts as approved — for tests about what
+    happens AFTER approval (the gate itself: tests/unit/test_setup_trust.py)."""
+    from backend.web.core import setup_trust
+
+    monkeypatch.setattr(setup_trust, "gate", lambda *a, **k: None)
 
 
 @pytest.fixture(autouse=True)

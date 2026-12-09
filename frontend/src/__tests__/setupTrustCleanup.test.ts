@@ -13,9 +13,10 @@ vi.mock("../api/client", () => ({ api: vi.fn() }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const { approvalLead, requestsFor } = await import("../components/setup/SetupApproval");
-const { CleanupView, atRiskLine, splitDismissed } = await import("../components/settings/screens/Cleanup");
+const { CleanupView } = await import("../components/settings/screens/Cleanup");
+const { atRiskLine, splitDismissed, removedText } = await import("../lib/cleanup");
 type Req = import("../api/types").SetupApprovalRequest;
-type Row = import("../components/settings/screens/Cleanup").CleanupRow;
+type Row = import("../lib/cleanup").CleanupItem;
 
 const req = (o: Partial<Req> = {}): Req => ({
   id: "r1",
@@ -123,5 +124,33 @@ describe("cleanup that explains itself", () => {
     expect(html).toContain("Show again");
     expect(html).toContain(">Ignore<");
     expect(html).toContain('data-blockers="dismissed"');
+  });
+});
+
+describe("the words for what waits on you", () => {
+  it("names a removed worktree's saved ignored files", () => {
+    const t = removedText(row(), {
+      ok: true,
+      saved: { dir: "/k/x", patch: "", bundle: "", kept_branch: "", ignored: "/k/x" },
+      branch_deleted: "",
+    });
+    expect(t).toBe("Removed u/x_1. Gitignored files only it had saved to /k/x/ignored.");
+  });
+
+  it("says setup and checks wait for approval, and that a declined one didn't run", async () => {
+    const { liveStep, checkChip } = await import("../lib/stage");
+    const waiting = liveStep({ setup: { state: "approval", hold: true, approval: req() } } as never);
+    expect(waiting?.label).toBe("needs your approval");
+    expect(waiting?.tone).toBe("blocked");
+    expect(waiting?.title).toContain("acme/app asks MindFlock to run new or changed setup commands");
+    expect(liveStep({ setup: { state: "declined", hold: false } } as never)?.label).toBe("setup not run");
+    const chk = { stage: "committed", check: { state: "approval", command: "npm test" } };
+    expect(liveStep(chk as never)?.label).toBe("checks need approval");
+    expect(checkChip(chk as never)?.label).toBe("Checks: approve?");
+    const declined = { stage: "committed", check: { state: "failed", declined: true, command: "npm test" } };
+    expect(liveStep(declined as never)?.label).toBe("checks declined");
+    expect(checkChip(declined as never)?.label).toBe("Checks declined");
+    // An ordinary failure still reads as a failure.
+    expect(checkChip({ check: { state: "failed", rc: 1 } } as never)?.label).toBe("Checks ✗");
   });
 });

@@ -27,6 +27,7 @@ import { InlineConfirm } from "../../InlineConfirm";
 import type { ScreenProps } from "../SettingsDialog";
 import {
   CLEANUP_MODES,
+  atRiskLine,
   canRemove,
   failSentence,
   groupFreesText,
@@ -40,6 +41,7 @@ import {
   needsConfirm,
   uncheckedConfirm,
   removedText,
+  splitDismissed,
   STATE_LABEL,
   summaryLine,
   usedAgo,
@@ -53,40 +55,6 @@ import {
 } from "../../../lib/cleanup";
 import { HubCleanup } from "../../hub/HubCleanup";
 import "./cleanup.css";
-
-/** The fields of an item this screen reads beyond lib/cleanup's
- * CleanupItem (backend core/worktree_gc.py). */
-export type CleanupRow = CleanupItem & {
-  /** Gitignored files that exist only here (first 20; `count` is all). */
-  at_risk?: { files: string[]; count: number; bytes?: number; complete: boolean };
-  /** Why it is kept, as closed codes (index for index with `kept`). */
-  blockers?: string[];
-  /** What speaks for removing it, as closed codes. */
-  reasons?: string[];
-  /** The person said "ignore this one" and it hasn't changed since. */
-  dismissed?: boolean;
-};
-
-/** "2 gitignored files exist only here: .env, config/local.json" — or "". */
-export function atRiskLine(it: CleanupRow): string {
-  const r = it.at_risk;
-  if (!r || !r.count) return "";
-  const shown = r.files.slice(0, 5).join(", ") + (r.count > 5 ? ", …" : "");
-  return (
-    (r.count === 1 ? "1 gitignored file exists" : r.count + " gitignored files exist") +
-    " only here: " +
-    shown +
-    ". " +
-    (it.blockers?.includes("ignored_files")
-      ? "Too large to save first, so it is kept."
-      : "Removing it copies them to the kept-work folder first.")
-  );
-}
-
-/** The rows to group as usual, and the ones the person said to ignore. */
-export function splitDismissed(items: CleanupRow[]): { shown: CleanupRow[]; ignored: CleanupRow[] } {
-  return { shown: items.filter((i) => !i.dismissed), ignored: items.filter((i) => i.dismissed) };
-}
 
 export function Cleanup({ active }: ScreenProps) {
   const [rep, setRep] = useState<CleanupReport | null>(null);
@@ -266,8 +234,8 @@ export function CleanupView(p: {
   const { rep } = p;
   const mode = cleanupModeOf(rep?.settings?.mode);
   const s = rep?.summary;
-  const { shown: items, ignored } = splitDismissed((rep?.items || []) as CleanupRow[]);
-  const groups: { key: string; title: string; items: CleanupRow[] }[] = groupItems(items);
+  const { shown: items, ignored } = splitDismissed(rep?.items || []);
+  const groups: { key: string; title: string; items: CleanupItem[] }[] = groupItems(items);
   if (ignored.length) groups.push({ key: "ignored", title: "Ignored by you (until they change)", items: ignored });
   return (
     <>

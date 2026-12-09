@@ -247,6 +247,38 @@ def test_the_repository_precommit_script_needs_approval(repo, monkeypatch):
     assert ran == [repo]  # a changed file asks again
 
 
+def test_ticket_intake_runs_the_script_only_once_approved(repo, monkeypatch):
+    """The ingestion provisioner's copy of the step (ticket_ingestion/
+    provisioner.py) waits the same way, keyed by the workspace path, and
+    approving runs it there."""
+    import asyncio
+
+    from backend.session import provisioned
+    from backend.ticket_ingestion import provisioner as ing
+    from tests._factories import make_ticket
+
+    calls = []
+
+    async def fake_run(self, *argv, **kw):
+        calls.append(argv)
+        return 0, b"", b""
+
+    monkeypatch.setattr(ing.EnvironmentProvisioner, "_run", fake_run)
+    ran = []
+    monkeypatch.setattr(provisioned, "run_precommit_script", lambda d: ran.append(d))
+    (repo / st.PRECOMMIT_SCRIPT).write_text("print('x')\n")
+    prov = ing.EnvironmentProvisioner.__new__(ing.EnvironmentProvisioner)
+    story = make_ticket()
+    asyncio.run(prov._install_precommit_log_wrapper(story, repo))
+    assert calls == []  # not run
+    (req,) = st.pending_list()
+    assert req["kind"] == "script" and list(req["sessions"]) == ["path:" + str(repo)]
+    assert st.resume(None, st.approve(req["id"])) == ["path:" + str(repo)]
+    assert _wait(lambda: ran == [repo])
+    asyncio.run(prov._install_precommit_log_wrapper(story, repo))
+    assert calls and calls[0][-1] == st.PRECOMMIT_SCRIPT  # approved text runs
+
+
 # ----------------------------------------------------------------- migration
 
 

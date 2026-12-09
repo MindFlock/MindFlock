@@ -59,6 +59,44 @@ def _open_ide_on_ticket() -> bool:
     return open_ide_on_ticket(default=True)
 
 
+def _script_waits_for_approval(script: Path, story: Ticket) -> bool:
+    """True when the repository's ``auto_fix_precommit_hook.py`` must not run
+    yet: its exact text isn't one a person approved for this repository
+    (:mod:`backend.web.core.setup_trust`, kind ``script`` — the same gate as
+    ``session/provisioned.py``'s copy of this step). The request then waits
+    in the person's To-do, keyed by the workspace path, and approving runs
+    the script there. Unsure (the check itself failed) also means don't run.
+    Blocking: call it off the event loop."""
+    try:
+        from backend.web.core import setup_trust as _trust
+
+        text = _trust.script_text(str(script.parent))
+        waiting = bool(
+            text
+            and _trust.gate(
+                _trust.KIND_SCRIPT,
+                text,
+                str(script.parent),
+                wt_path=str(script.parent),
+            )
+        )
+    except Exception as err:  # noqa: BLE001 — unsure = don't run it
+        _logger.warning(
+            "Couldn't check %s's approval for story %s (%s); not run",
+            script,
+            story.id,
+            err,
+        )
+        return True
+    if waiting:
+        _logger.warning(
+            "%s is new or changed and waits for your approval (story %s); not run",
+            script,
+            story.id,
+        )
+    return waiting
+
+
 class ProvisioningError(Exception):
     """Raised when provisioning a workspace fails."""
 
@@ -196,6 +234,8 @@ class EnvironmentProvisioner:
                 script,
                 story.id,
             )
+            return
+        if await asyncio.to_thread(_script_waits_for_approval, script, story):
             return
         _logger.info("Installing pre-commit log wrapper for story %s", story.id)
         rc, _, stderr = await self._run(

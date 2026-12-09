@@ -96,7 +96,8 @@ Its commands run after the repo's own, its files are carried too, and its
 A pull, a fork's PR checked out for review, or an agent's edit in its own
 worktree can change `.mindflock.toml`. So `setup_commands` and
 `check_command` from the file (and a provisioned workspace's
-`auto_fix_precommit_hook.py`) run only when the SHA-256 of their exact text
+`auto_fix_precommit_hook.py`, in both provisioning paths — a session's and
+unattended ticket intake's) run only when the SHA-256 of their exact text
 is one you approved for that repository (`backend/web/core/setup_trust.py`,
 an idea taken from Orca). Every earlier approval is remembered, so going back
 to a branch with an approved version never asks again. Until you approve:

@@ -6976,26 +6976,6 @@ async def setup_trust_forget(request: Request, payload: dict = None) -> JSONResp
     return JSONResponse({"ok": True, "forgotten": n})
 
 
-@app.post("/api/cleanup/dismiss")
-async def cleanup_dismiss(payload: dict = None) -> JSONResponse:
-    """Disk cleanup's "ignore this one": ``{id, undo?}`` — the item stops
-    being offered or collected until it changes (keyed by a fingerprint of
-    its state, core.worktree_gc_driver.dismiss). 404 when the id isn't in
-    the last report."""
-    from backend.web.core import worktree_gc_driver as _gc_driver
-
-    body = payload if isinstance(payload, dict) else {}
-    item_id = str(body.get("id") or "")
-    if not item_id:
-        return JSONResponse({"error": "id is required"}, status_code=400)
-    res = await asyncio.to_thread(
-        _gc_driver.dismiss, item_id, undo=bool(body.get("undo"))
-    )
-    if res.get("missing"):
-        return JSONResponse(res, status_code=404)
-    return JSONResponse(res)
-
-
 # --------------------------------------------------------------------------- #
 # Code Map + red zones. The analysis lives in core.code_map, the store and the
 # guard file in config.red_zones, the reconcile loop + events in

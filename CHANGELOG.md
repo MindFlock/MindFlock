@@ -35,7 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text your sessions were already running is approved automatically, with a
   log line per approval, so no running fleet stops; a repo that never ran
   its commands, or changes them later, asks. See docs/configuration.md
-  "Trust". (Idea from Orca.)
+  "Trust". (Idea from Orca.) Ticket intake's provisioning applies the same
+  gate to `auto_fix_precommit_hook.py`. The session chip reads "needs your
+  approval" / "checks need approval", autopilot notes what it waits for, and
+  a declined check stops the chain instead of asking the agent to fix it.
 
 ### Added
 
