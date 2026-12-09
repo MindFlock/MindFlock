@@ -1252,8 +1252,9 @@ join only when they all are done. agents can spin up and down."*
   `mindflock/<title>` branch as `spawn_session`'s `_provisioned_branch_probe`
   sees them, a title whose create failed in the background in the last ten
   minutes, a title the create already refused as existing this spawn),
-  and the report footer when `report_back` and the MCP is attached to the
-  workers' CLI. The workers go through `session_create.create_result`, so the
+  and the report footer when `report_back` and the agent tools are on
+  (`_footer_ok`: `"mcp"`, or `"shell"` for a CLI the MCP is not attached to,
+  whose footer names `mindflock agent report_result`). The workers go through `session_create.create_result`, so the
   spawn limits and the memory guard are the create path's own; the children
   cap is also checked for the whole split before the first create. A refusal
   fails the step with its sentence ("… (after 1 of 3 workers)"), keeping the

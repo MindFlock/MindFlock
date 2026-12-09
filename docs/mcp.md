@@ -877,8 +877,9 @@ branch (no merge, push or PR unless asked), then call `report_result` once
 with `done`, `failed` or `blocked`. A worker whose CLI the MCP is not attached
 to (not in `caps.agent_mcp.providers`: aider, opencode, cline, …) gets the
 same footer naming `` `mindflock agent report_result` from your shell `` with
-its flags, and the result says `report_via: "shell"`. Intake starts and route
-fan-outs build their footer on the server and still skip it for those CLIs.
+its flags, and the result says `report_via: "shell"`. Intake starts
+(`spawn_ticket_session`) and route fan-outs (`split`, review workers) build
+their footer on the server by the same rule.
 
 ### `wait_for_session`
 
@@ -1128,8 +1129,9 @@ How it works:
   start state, and the processed-stories ledger updated.
 - The request carries `parent` = you, `spawned: true`, `report_back` and your
   `note`. The server appends the same report-back footer `spawn_session` does,
-  when there is a parent and the ticket's CLI gets the MindFlock tools, and
-  says in `reason` when it didn't.
+  when there is a parent and the agent tools are on (a ticket CLI without the
+  MCP gets the `mindflock agent report_result` form), and says in `reason`
+  when it didn't.
 - **The source's default Goes as far as rung is not applied.** `autopilot`
   defaults to `off`: the worker reports back and you decide what ships. Pass
   `autopilot` to arm one rung at creation (the per-start override the panel's
@@ -3295,9 +3297,9 @@ launches, and a stub Anthropic API that records the tool list of each request
 - **Waits are capped at 1500 s,** under Claude Code's 30-minute stdio idle
   abort. On timeout, call the tool again. `mindflock agent` keeps the cap.
 - **Non-MCP CLIs are not yet told about `mindflock agent` at launch.**
-  `spawn_session`'s footer names it, but a session started from the UI, an
-  Intake start or a route fan-out on aider, opencode, cline, … gets no
-  pointer to `mindflock guide worker` yet.
+  A spawned worker's footer (spawn_session, Intake starts, route fan-outs)
+  names it, but a session started from the UI on aider, opencode, cline, …
+  gets no pointer to `mindflock guide worker` yet.
 - **Long-poll tracking is per server process.** If several MindFlock servers
   share one `mailbox.json`, a long-poll on one doesn't hold another's lane.
   Exactly-once still holds; only the preference for the poll is lost.

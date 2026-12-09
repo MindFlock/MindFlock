@@ -641,6 +641,28 @@ def test_split_without_report_back_or_attach_has_no_footer(srv, created):
     assert created[0]["prompt"] == "go" and "fence" not in created[0]
 
 
+def test_split_workers_on_a_cli_without_the_mcp_report_from_their_shell(srv, created):
+    """A CLI the MCP is not attached to still gets the footer, naming
+    `mindflock agent report_result` (backend.mcp.agent_cli)."""
+    srv._agent_mcp_caps = lambda: {"enabled": True, "providers": ["codex"]}
+    drive(driver_fly(step("split", prompts="go")))
+    assert created[0]["prompt"] == "go" + mcp_tools.report_footer(
+        "s-w1", "s", "claude", cli=True
+    )
+    assert "`mindflock agent report_result` from your shell" in created[0]["prompt"]
+
+
+def test_footer_rule():
+    caps = {"enabled": True, "providers": ["claude"]}
+    srv = SimpleNamespace(_agent_mcp_caps=lambda: caps)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(D, "_server", lambda: srv)
+        assert D._footer_ok("claude") == "mcp"
+        assert D._footer_ok("aider") == "shell"
+        caps["enabled"] = False
+        assert D._footer_ok("claude") == ""
+
+
 def test_a_refused_worker_fails_the_split_keeping_the_ones_made(srv, created):
     created.refuse[2] = (409, {"error": "memory is low — try again later"})
     f = driver_fly(step("split", prompts="a\nb\nc"))

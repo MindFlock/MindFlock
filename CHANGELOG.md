@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
+  from any shell.** Every MCP tool (spawn_session, send_message,
+  wait_for_session, report_result, add_todo, …) now runs as a shell command
+  with flags generated from its schema, so agents on CLIs without the
+  MindFlock MCP (aider, opencode, cline, copilot, antigravity, …) can spawn,
+  message, wait and report. Same tools, identity and scope rules as the MCP
+  server; JSON result on stdout, JSON errors on stderr. `mindflock guide
+  worker|orchestrator` prints the playbook. Workers started on such CLIs by
+  `spawn_session`, an agent's Intake start or a route's split now get the
+  report-back footer naming `mindflock agent report_result` instead of none.
+
 ## [0.15.6] - 2026-12-09
 
 ## [0.15.6] - 2026-12-09
