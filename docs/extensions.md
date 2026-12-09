@@ -201,6 +201,116 @@ curl -s -X POST -H 'Content-Type: application/json' \
 
 Remember: `chmod +x` both files.
 
+## 1b. Guard hooks (can refuse, or rewrite a prompt)
+
+Shell hooks above run *after* something happened and cannot change it. A
+**guard hook** runs *before*: your own script, run before a session is
+created, before an agent is launched and before a prompt is sent, that
+answers **allow**, **deny** (with a reason the asker sees) or, for a prompt,
+**the prompt to send instead**. For teams: refuse sessions on a repository
+that is off limits, keep a token out of prompts, block an agent CLI that is
+not approved. (`backend/web/core/user_guards.py`.)
+
+**Where they are configured.** Only in MindFlock's own config on this
+computer: Settings → Agent orchestration → Guard hooks, stored in
+`~/.mindflock/user_guards.json` (mode 0600; see
+[configuration.md](configuration.md#user_guardsjson)). They are never read from
+a repository (that would be repository text running code on your machine),
+no MCP tool reads or writes them, and the routes that change them are
+owner-only (`auth.may_configure`, as red zones and Settings are). Each hook
+is `{event, command, timeout, fail, name, enabled}`.
+
+| `event` | Runs | May rewrite |
+|---|---|---|
+| `session.create` | in `POST /api/instances` (every create path that goes through it: the New dialog, the CLI, MCP `spawn_session`, flights, team runs, schedules, follow-ups, a queued create), after the name checks and before any folder, worktree or tmux session is made | no |
+| `agent.launch` | right after `session.create` at a create, with the agent and its launch flags | no |
+| `prompt.send` | on a **submitted** prompt through `POST /api/instances/{title}/send` (the send box, Send now, every client) | yes |
+
+Not hooked: a person typing in the terminal, unsubmitted typing and live
+dictation (`submit: false`), MindFlock's own nudges. See *Not wired yet*
+below for the queue drain, revive and the ticket pipeline's own start.
+
+**The protocol.** The `command` runs through the shell (`sh -c`), in your
+home folder, in its own process group, with `MINDFLOCK_GUARD_EVENT` and
+`MINDFLOCK_GUARD_HOOK` set. **stdin** is one JSON document:
+
+```json
+{"event": "prompt.send", "title": "fix-login", "repo": "/home/me/app",
+ "agent": "claude", "source": "send", "prompt": "deploy with key=abc123"}
+```
+
+`source` says who asked (`person`, `agent` for an agent-spawned create,
+`flight`, `spawn`, … for a create; `send` or `queue` for a prompt; `test`
+for the Test button). `prompt` is present for `prompt.send`, and for
+`session.create` when the create carries a first task. `agent.launch` adds
+`launch_args` when the create set any.
+
+| The script | Means |
+|---|---|
+| exits 0, prints nothing or `{"decision": "allow"}` | allow |
+| exits 0 and prints `{"prompt": "…"}` (`prompt.send` only) | allow, send this text instead |
+| exits 2, or prints `{"decision": "deny", "reason": "…"}` (any exit code) | deny; the reason is the JSON `reason`, else the last line on stderr |
+| anything else: another exit code, stdout that is not a JSON object, an unknown decision, not finishing within `timeout` (default 5 s, 0.5–60), a command that cannot start | a **failure** |
+
+Hooks for one event run in list order; the first deny wins and later hooks
+do not run; each `prompt.send` hook sees the prompt as the previous one left
+it.
+
+**Failures** follow the hook's `fail` setting. `open` (the default) lets the
+action through and says so: the answer carries a `guard.warnings` entry (the
+web UI toasts it), the hook's row in Settings shows "failed — let through",
+and the server log has a line. So a broken script cannot silently stop your
+unattended ticket pipeline. `closed` refuses the action instead, with the
+failure as the reason. A timed-out script's whole process group is killed.
+
+**What the asker sees.**
+
+- A denied create or launch: **403** `{"error": "Session refused by your
+  guard hook “<name>”: <reason>", "reason": "guard_denied", "guard":
+  {"allowed": false, "event", "hook", "reason"}}`. Nothing was made. The New
+  dialog shows the error; `mindflock` and MCP `spawn_session` return it.
+- A denied prompt: **403** with the same shape (`"Prompt refused by …"`);
+  nothing is typed.
+- A rewritten prompt: sent as rewritten, and the answer's `guard` says so:
+  `{"rewritten": true, "original": "<what was asked>", "sent_text": "<what
+  was typed>"}`. The web UI toasts both texts.
+
+**With no hooks configured** nothing runs: each call site checks one cached
+list (an `os.stat` of a file that does not exist) and goes on exactly as
+before.
+
+**Settings → Agent orchestration → Guard hooks** lists the hooks with each
+one's last run (result, reason, duration, when), a **Test** button that runs
+the hook once on a sample event (nothing is created, launched or sent; the
+result shows the exit code, the rewritten prompt and stderr), and the recent
+denials and failures. Routes: [web-api.md](web-api.md#guard-hooks).
+
+**Not wired yet.** These launch and send paths live outside this change; each
+needs one call into `user_guards`:
+
+- the prompt queue drain (`core/queue_driver.py` `_send_queued_item`):
+  `user_guards.queued_prompt(title, inst, nxt, text)` returns the text to
+  type, or None when denied, in which case it has already paused the
+  session's queue (the item stays at its head, the denial is in Settings);
+- revive, restart and resume of an agent, and the ticket pipeline's own
+  start (`core/ticket_start.py`, `ticket_ingestion/session_runner.py`):
+  `user_guards.check_launch(inst, source)` before `inst.Start` / the resume.
+
+Until then a queued prompt, a revived agent and a pipeline-started session
+are not checked.
+
+### Example: keep secrets out of prompts
+
+```sh
+#!/bin/sh
+# prompt.send: refuse a prompt that carries something shaped like a key.
+if python3 -c 'import json,re,sys; sys.exit(0 if re.search(r"(sk|ghp)_[A-Za-z0-9]{20,}", json.load(sys.stdin).get("prompt","")) else 1)'; then
+  echo "the prompt contains what looks like an API key" >&2
+  exit 2
+fi
+exit 0
+```
+
 ## 2. `/api/events` WebSocket (external tools)
 
 `WS /api/events` streams every envelope as a JSON text frame. On connect the

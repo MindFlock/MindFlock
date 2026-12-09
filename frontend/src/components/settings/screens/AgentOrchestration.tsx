@@ -10,7 +10,9 @@
  *   so a change applies to the next spawn — no relaunch. An env var
  *   (MINDFLOCK_MAX_*) set on the server still wins; the row says so;
  * - shared MCP servers: which of the user's own MCP servers run once per
- *   machine instead of once per window (SharedMcpServers). */
+ *   machine instead of once per window (SharedMcpServers);
+ * - guard hooks: the person's own scripts that may refuse a create, a launch
+ *   or a prompt, or rewrite a prompt (GuardHooks). */
 
 import { useEffect, useState } from "react";
 import {
@@ -23,6 +25,7 @@ import { useConfig } from "../../../state/queries";
 import type { OrchestrationCap } from "../../../api/types";
 import { SettingField, useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
+import { GuardHooks } from "./GuardHooks";
 import { SharedMcpServers } from "./SharedMcpServers";
 
 export function AgentOrchestration(_: ScreenProps) {
@@ -66,6 +69,7 @@ export function AgentOrchestration(_: ScreenProps) {
         hint="How deep spawns may nest: 1 = only your sessions start workers, 2 = their workers may start workers too, and so on."
       />
       <SharedMcpServers />
+      <GuardHooks />
     </>
   );
 }

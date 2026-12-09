@@ -1294,6 +1294,21 @@ Without a GitHub token the line says so (*Checks: no GitHub token is set
 up*). This is not a PR page: no diff, no review composer — ↗ goes to GitHub
 for those.
 
+### Detected ports on the row
+
+A session whose processes listen on a TCP port (a dev server the agent
+started) shows it on its rail row as a small green chip, `:5173`, up to two,
+then `+N` (hover lists the rest). Click opens it in a new tab
+(`lib/sessionPorts.ts`, `sidebar/PortChips.tsx`): on the host name the page
+was loaded from, so a server listening on every interface opens from the
+phone too, except a port bound to 127.0.0.1 only, which opens on
+`localhost` and its hover says it answers only on the computer running
+MindFlock. Only the rows on screen are scanned (the UI names them to `POST
+/api/session-ports/visible`); another device's rows, MindFlock's own port
+and a socket two sessions share never show one. Linux only: on macOS and
+Windows there are no port chips. This is separate from the session's
+assigned port block (`PORT`, the row menu's **Open preview**).
+
 ### One session state
 
 Every surface that says how a session is doing reads **one** derived state
@@ -2244,6 +2259,22 @@ A limit applies to the next spawn, no relaunch; an empty box means the
 default, and each row says what applies now, including when a
 `MINDFLOCK_MAX_*` env var on the server overrides it. An agent that hits a
 limit is told which one and where to raise it.
+
+**Guard hooks** (the same screen, last section) are your own scripts that
+run before a session is created, an agent is launched or a prompt is sent,
+and can refuse it or send the prompt rewritten
+([extensions.md](extensions.md#1b-guard-hooks-can-refuse-or-rewrite-a-prompt)).
+Each row: when it runs, a name, the command, its timeout, what happens if
+the script fails (*let through*, the default, or *refuse*), on/off, its last
+run (result, reason, duration, when), **Test** (runs it once on a sample
+event and shows what it answered: exit code, the rewritten prompt, stderr;
+nothing is created, launched or sent) and **Remove**. **Add a hook**, then
+**Save**; **Undo changes** drops unsaved edits. Under the list: the recent
+denials and failures. Only the owner sees the list; anyone else gets the
+server's refusal in its place. A denial reaches whoever asked: the New
+dialog or the send box shows "… refused by your guard hook “name”: reason".
+A prompt sent rewritten, or a hook that failed and let the action through,
+raises a toast with both texts or the warning.
 
 ### Fast-track (⏩)
 

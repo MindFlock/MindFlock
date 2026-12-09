@@ -39,6 +39,7 @@ List all sessions. Each item:
   "driver": "<uuid>",         // who holds its keyboard, "" = nobody (docs/people.md#owner-driver-viewers)
   "driver_name": "Ada",       // the driver in a sentence (name, else their device, else "Someone"), "" = nobody
   "viewers": {"<uuid>": {"name": "Ada", "device": "laptop", "devices": ["laptop"], "since": 1759600000.0, "typing": false}},
+  "listening": [{"port": 5173, "loopback": true, "proc": "node"}],  // detected listening TCP ports in its panes (see "Detected ports"), or null
   "lane": {"target": "pr", "ask_first": false, "owner": "sc-19815"},  // ship lane, or null
   "run": {"id": "r_8f3k2m", "name": "Q4 payments", "task": "t3", "role": "task", "grouping": "each"},  // or null
   "created_at": 1759600000.0, // epoch the session record was created, or null
@@ -1435,6 +1436,16 @@ row, unless it is waived here). The per-session zones read also answers
 | POST | `/api/instances/{title}/queue/edit` | Body `{id, text}` — rewrite a queued prompt in place |
 | DELETE | `/api/instances/{title}/queue?item=<id>` | Remove one item; omit `item` to clear the whole queue |
 | POST | `/api/instances/{title}/queue/send_now` | Body `{id}` — send one queued item now, skipping the drain's waits. On a **sleeping** agent: wakes it and moves the item to the front (the drain sends it once the CLI is ready) → the queue state plus `woke: true`; **409** `{error, waking: true}` when the queue is paused; **409** `{error, paused: true}` when the session is paused, `{error, held: true}` when it is held offline after a crash (the item stays queued either way) |
+
+**Guard hooks.** A submitted `/send` (not `submit: false`, `enter` or
+dictation) runs the person's `prompt.send` [guard hooks](#guard-hooks) first,
+after `file:` codes are expanded. A deny is **403** `{"error": "Prompt
+refused by your guard hook “<name>”: <reason>", "reason": "guard_denied",
+"guard": {"allowed": false, "hook", "reason"}}` with nothing typed or
+queued; a rewrite is typed (or queued) in place of the text, and the answer
+adds `"guard": {"allowed": true, "rewritten": true, "original", "sent_text"}`;
+a hook that failed open adds `"guard": {"warnings": [...]}`. No hooks: the
+answer is unchanged.
 
 **One keyboard per session.** `/send`, the queue's add (`POST /queue`) and
 Send now (`POST /queue/send_now`) — like `/answer` below and the terminal
@@ -3093,6 +3104,46 @@ Detaching a socket never kills the tmux session.
 | GET | `/api/recently-closed` | `[{id, title, branch, folder, in_place, provisioned, closed_at, exists, wiped, reason, branch_exists}]` — `reason` is `""` for an ordinary close and `"workspace missing"` for a session the engine dropped at load because its folder and tmux were both gone (then `wiped: true`, and `branch_exists` says whether its branch is still in the repo; `/api/recent`'s closed rows carry the same three fields) — the undo store itself (Ctrl+Z / Ctrl+Shift+T and the Verify dialog's closed-session targets read this; the page reads `/api/recent`) |
 | POST | `/api/recently-closed/{id}/reopen` | Recreate a session on the preserved worktree (410 if the dir is gone) |
 | POST | `/api/recently-closed/{id}/forget` | Body `{wipe}` — drop the entry, optionally delete the worktree. **409** when a still-running session shares that directory (a copy and its origin keep one worktree); an in-place session's folder is the user's own repo and is never deleted |
+
+## Guard hooks
+
+The person's own scripts run before a session is created, an agent is
+launched or a prompt is sent (`core.user_guards`; protocol in
+[extensions.md](extensions.md#1b-guard-hooks-can-refuse-or-rewrite-a-prompt)).
+All three routes are owner-only (`auth.may_configure`, **403**
+`{error}` otherwise); no MCP tool calls them.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/user-guards` | `{hooks: [{id, name, event, command, timeout, fail, enabled, last}], events, recent, defaults: {timeout, fail}}`. `last` is the hook's last run since the server started, `{at, event, title, result: allow\|deny\|failed, effect: allowed\|denied\|rewritten\|failed-open\|failed-closed, reason, ms, code, test}`, or null; `recent` the last 50 denials and failures (not test runs), newest first, each with its `hook` name |
+| PUT | `/api/user-guards` | `{hooks: [...]}` replaces the list (≤ 32; `event` and `command` required, `timeout` 0.5–60 default 5, `fail` `open`\|`closed` default `open`, `enabled` default true, `id` kept when valid). **400** `{error: "hook N: …"}` on the first invalid one, nothing saved. → the `GET` body |
+| POST | `/api/user-guards/test` | `{id}` (a saved hook) or `{hook: {...}}` (one not saved yet): run it once on a sample event (`title: "guard-test"`, `source: "test"`, `test: true`, a sample prompt for `prompt.send` / `session.create`). Nothing is created, launched or sent. → `{result, effect, reason, code, ms, stdout, stderr, sent, prompt?}`; **404** unknown id, **400** invalid hook |
+
+`POST /api/instances` runs `session.create` then `agent.launch` after the
+name checks and before any folder, worktree or tmux session exists; a deny
+is **403** `{"error": "Session refused by your guard hook “<name>”:
+<reason>", "reason": "guard_denied", "guard": {"allowed": false, "event",
+"hook", "reason"}}` (`"Agent launch refused …"` for `agent.launch`). A hook
+that failed open adds `"guard": {"allowed": true, "warnings": [...]}` to the
+202 body. `/send`: see [Send a message](#send-a-message--prompt-queue).
+
+## Detected ports
+
+Which TCP ports the processes in a session's tmux panes are listening on (a
+dev server the agent started), `core.session_ports`. Linux only (`/proc`):
+on macOS and Windows nothing is detected and rows carry `listening: null`.
+`MINDFLOCK_DETECT_PORTS=0` turns it off.
+
+| Method | Path | Behavior |
+|---|---|---|
+| POST | `/api/session-ports/visible` | `{titles: [...]}` — the sessions this client shows right now (the web UI sends its rail rows when they change and every 10 s). Only those are scanned, in one background thread, at most every 5 s, until no client has named them for 30 s; titles that are not this server's own sessions are ignored. → `{supported, watching}` |
+
+The ports ride `GET /api/instances` as each row's `listening`: `[{port,
+loopback, proc}]`, lowest first, at most 12, or null (nobody showing the
+session, not read yet, or nothing listening). `loopback` is true for a
+socket bound to 127.0.0.1 / ::1 only. Never listed: a socket this server
+process holds, the server's own port, and a socket held by processes of
+more than one session.
 
 ## Disk cleanup (the worktree garbage collector)
 

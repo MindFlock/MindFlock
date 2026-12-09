@@ -363,6 +363,20 @@ async def _create(
     # the gated create whose admission reserved this title for it).
     if not auto_title and not drained and title in _waiting_names(claiming=False):
         return JSONResponse(_name_taken(title), status_code=409)
+    # The person's guard hooks (core.user_guards): session.create, then
+    # agent.launch, before anything is made. No hooks = nothing runs.
+    from backend.web.core import user_guards as _user_guards
+
+    guard_refusal, guard_warnings = await _user_guards.refuse_create(
+        title=title,
+        repo=repo_path,
+        agent=program,
+        prompt=prompt,
+        launch_args=launch_args,
+        source=kind or ("agent" if spawned else "person"),
+    )
+    if guard_refusal is not None:
+        return guard_refusal
 
     # --- Sessions based off a user-chosen local repo --------------------------
     # Without this, plain sessions would default to the server's own cwd (the
@@ -838,6 +852,8 @@ async def _create(
     body["prompt_delivery"] = prompt_delivery
     if order:
         body["order"] = order
+    if guard_warnings:
+        body["guard"] = {"allowed": True, "warnings": guard_warnings}
     # An account with no route for this agent runs the session on the CLI's own
     # login. The New dialog says so at selection time; API and CLI callers had
     # no way to hear it at all, and a session quietly launching as the wrong

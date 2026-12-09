@@ -252,6 +252,7 @@ from backend.web.core import code_outline as _code_outline
 from backend.web.core import commit_message as _commit_message
 from backend.web.core import events as _events
 from backend.web.core import ports as _ports
+from backend.web.core import session_ports as _session_ports
 from backend.web.core import issue_start as _issue_start
 from backend.web.core import github_pr as _github_pr
 from backend.web.core import live_stage as _live_stage
@@ -2269,6 +2270,7 @@ def _session_snapshot(i, queues: dict) -> dict:
     d["check"] = _wt_setup.check_summary(wt) if wt else None
     pb = _ports.get(i.Title)
     d["ports"] = {"base": pb, "count": _ports.BLOCK_SIZE} if pb else None
+    d["listening"] = _session_ports.row(i.Title)  # detected ports (cached)
     return d
 
 
@@ -2369,6 +2371,7 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["check"] = None
     pb = _ports.get(i.Title)
     d["ports"] = {"base": pb, "count": _ports.BLOCK_SIZE} if pb else None
+    d["listening"] = _session_ports.row(i.Title)  # detected ports (cached)
     if prev:
         for k in _SNAPSHOT_PROBE_KEYS:
             if k in prev:
@@ -8873,6 +8876,15 @@ async def instance_send(
         # an item on another of your devices fetches it first (core.hub_remote).
         hub_why = await _hub_prefetch(request, inst, text)
         text, hub_unknown = await asyncio.to_thread(_hub_expand, request, inst, text)
+    # The person's guard hooks (core.user_guards) on a submitted prompt: a
+    # deny is 403 with the reason, nothing typed; a rewrite is typed and said.
+    guard, original = _user_guards.ALLOW, text
+    if submit and not enter and not dictating:
+        guard = await _user_guards.check_prompt_async(inst, title, text, "send")
+        if not guard.allowed:
+            return JSONResponse(guard.refusal("Prompt"), status_code=403)
+        if guard.rewritten:
+            text = guard.prompt or ""
     asleep = _sleep.is_sleeping(title)
     held = await asyncio.to_thread(_held_down, title)
     sent_how = _send_outcome.SENT
@@ -8936,6 +8948,8 @@ async def instance_send(
         body = {"sent": False, "queued": True, "submitted": False}
         if asleep:
             body["woke"] = True  # it was asleep: it goes in once the agent is back
+        if guard.rewritten or guard.warnings:
+            body["guard"] = guard.sent_body(original, text)
         return JSONResponse(_hub_flag(body, hub_unknown, hub_why))
     if enter or (submit and not dictating):
         # A prompt went in: a ready chain waiting on the next prompt takes
@@ -8946,9 +8960,10 @@ async def instance_send(
         return JSONResponse({"sent": True, "submitted": True, "entered": True})
     if dictating:
         return JSONResponse({"sent": True, "submitted": False, "erased": erase})
-    return JSONResponse(
-        _hub_flag({"sent": True, "submitted": submit}, hub_unknown, hub_why)
-    )
+    body = {"sent": True, "submitted": submit}
+    if guard.rewritten or guard.warnings:
+        body["guard"] = guard.sent_body(original, text)
+    return JSONResponse(_hub_flag(body, hub_unknown, hub_why))
 
 
 def _hub_changed() -> None:
@@ -12131,6 +12146,16 @@ app.include_router(_help_routes.router)
 # --- Review notes on the Diff tab (sent to the agent as one batch):
 # routes/review_notes.py ---------------------------------------------------
 app.include_router(_review_notes_routes.router)
+# --- Guard hooks the person configures (owner-only): routes/user_guards.py ---
+from backend.web.core import user_guards as _user_guards  # noqa: E402
+from backend.web.routes import user_guards as _user_guards_routes  # noqa: E402
+
+app.include_router(_user_guards_routes.router)
+
+# --- Detected listening ports per session (on-screen rows only): routes/session_ports.py
+from backend.web.routes import session_ports as _session_ports_routes  # noqa: E402
+
+app.include_router(_session_ports_routes.router)
 
 # --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
 # core/pr_watch.py (each module carries its own router) -----------------------

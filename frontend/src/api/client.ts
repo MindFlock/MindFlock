@@ -2,6 +2,9 @@
  * server's error message when it sent one. A 401 means the access-token gate
  * turned on mid-session: reload so the auth screen takes over. */
 
+import { toast } from "../lib/toast";
+import { guardNoticeText, mayCarryGuard } from "./guardNotice";
+
 export class ApiError extends Error {
   status: number;
   body: unknown;
@@ -52,6 +55,12 @@ async function request(path: string, opts?: RequestInit & { json?: unknown }): P
       else if (typeof b.error === "string" && b.error) msg = b.error;
     }
     throw new ApiError(r.status, msg, body);
+  }
+  // A guard hook rewrote the prompt, or failed open: said once, here, for
+  // every caller (api/guardNotice).
+  if (mayCarryGuard(text)) {
+    const note = guardNoticeText(parse(text));
+    if (note && typeof document !== "undefined") toast(note, { duration: 6000 });
   }
   return text;
 }
