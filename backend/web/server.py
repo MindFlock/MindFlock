@@ -1128,6 +1128,27 @@ async def lifespan(app: FastAPI):
 
     if _worktree_gc.enabled():
         _register_task(_worktree_gc.run_loop(sys.modules[__name__]))
+    # Setup trust (core.setup_trust): once per home, approve the repository
+    # commands sessions — and provisioned checkouts on disk — were already
+    # running before approvals existed, so nobody's fleet stops on the
+    # upgrade (the first gate also runs it, whichever process gets there
+    # first). Off under pytest (real ENGINE).
+    if not _restart._under_pytest():
+        from backend.web.core import setup_trust as _setup_trust
+
+        async def _setup_trust_migrate() -> None:
+            try:
+                await asyncio.to_thread(_setup_trust.migrate_workspaces)
+                await asyncio.to_thread(
+                    lambda: _setup_trust.migrate(
+                        _setup_trust.known_worktrees(sys.modules[__name__])
+                    )
+                )
+            except Exception as err:  # noqa: BLE001 — unmigrated = asks
+                if log.WarningLog is not None:
+                    log.WarningLog.Printf("setup trust migration: %s", err)
+
+        _register_task(_setup_trust_migrate())
     # Windows' own memory (backend.host_memory): inside WSL, one PowerShell
     # loop feeds memory_pressure so the gate and the shield see a short host,
     # not just the VM. A no-op elsewhere; off under pytest.
@@ -6948,6 +6969,91 @@ async def instance_check_run(title: str) -> JSONResponse:
     return JSONResponse(
         {"ok": True, "status": _wt_setup.check_summary(wt)}, status_code=202
     )
+
+
+# --------------------------------------------------------------------------- #
+# Setup trust (core.setup_trust): the repository commands waiting for a
+# person's approval, and the person's answer. Approve/decline/forget are the
+# device owner's only (auth.may_configure; no MCP tool reaches them).
+@app.get("/api/setup-trust")
+async def setup_trust_list() -> JSONResponse:
+    """``{pending: [request], approvals: {repo: {kind: [approval]}}}``."""
+    from backend.web.core import setup_trust as _st
+
+    pend, appr = await asyncio.to_thread(lambda: (_st.pending_list(), _st.approvals()))
+    return JSONResponse({"pending": [_st.public(p) for p in pend], "approvals": appr})
+
+
+@app.post("/api/setup-trust/approve")
+async def setup_trust_approve(request: Request, payload: dict = None) -> JSONResponse:
+    """Approve one waiting request: ``{id, hash}`` (the hash the person was
+    shown). Runs what waited on it. 403 unless the person at this device;
+    404 unknown (or the text changed: ``hash`` no longer matches)."""
+    from backend.web.core import setup_trust as _st
+
+    if not await _auth.may_configure(request.scope):
+        return JSONResponse(
+            {"error": "only you can approve commands a repository asks to run"},
+            status_code=403,
+        )
+    body = payload if isinstance(payload, dict) else {}
+    pid, digest = str(body.get("id") or ""), str(body.get("hash") or "")
+    if not pid or not digest:
+        return JSONResponse({"error": "id and hash are required"}, status_code=400)
+    req = await asyncio.to_thread(_st.approve, pid, by="person", digest=digest)
+    if req is None:
+        return JSONResponse(
+            {
+                "error": "no such request waiting (approved already, or its text changed)"
+            },
+            status_code=404,
+        )
+    resumed = await asyncio.to_thread(_st.resume, sys.modules[__name__], req)
+    for who in resumed:
+        if who in ENGINE.instances:
+            await asyncio.to_thread(_republish_session, who)
+    return JSONResponse({"ok": True, "request": _st.public(req), "resumed": resumed})
+
+
+@app.post("/api/setup-trust/decline")
+async def setup_trust_decline(request: Request, payload: dict = None) -> JSONResponse:
+    """Decline one waiting request (``{id}``): nothing of it runs; the
+    sessions that waited stop waiting (setup ``declined``; a check reads as
+    failed). The same text asks again next time. 403 unless the person."""
+    from backend.web.core import setup_trust as _st
+
+    if not await _auth.may_configure(request.scope):
+        return JSONResponse(
+            {"error": "only you can decline commands a repository asks to run"},
+            status_code=403,
+        )
+    pid = str((payload or {}).get("id") or "") if isinstance(payload, dict) else ""
+    req = await asyncio.to_thread(_st.decline, pid) if pid else None
+    if req is None:
+        return JSONResponse({"error": "no such request waiting"}, status_code=404)
+    stopped = await asyncio.to_thread(_st.decline_waiting, req)
+    for who in stopped:
+        if who in ENGINE.instances:
+            await asyncio.to_thread(_republish_session, who)
+    return JSONResponse({"ok": True, "declined": stopped})
+
+
+@app.post("/api/setup-trust/forget")
+async def setup_trust_forget(request: Request, payload: dict = None) -> JSONResponse:
+    """Withdraw approvals: ``{repo, kind?, hash?}`` (``repo`` = the key in
+    ``approvals``). 403 unless the person."""
+    from backend.web.core import setup_trust as _st
+
+    if not await _auth.may_configure(request.scope):
+        return JSONResponse({"error": "only you can change approvals"}, status_code=403)
+    body = payload if isinstance(payload, dict) else {}
+    key = str(body.get("repo") or "")
+    if not key:
+        return JSONResponse({"error": "repo is required"}, status_code=400)
+    n = await asyncio.to_thread(
+        _st.forget, key, str(body.get("kind") or ""), str(body.get("hash") or "")
+    )
+    return JSONResponse({"ok": True, "forgotten": n})
 
 
 # --------------------------------------------------------------------------- #

@@ -155,9 +155,17 @@ def resolve_worktree_paths(repo_path: str, branch_name: str) -> Tuple[str, str]:
 
     worktree_dir = get_worktree_directory()
 
-    worktree_path = os.path.join(worktree_dir, sanitize_branch_name(branch_name))
-    # Suffix = "_" + lowercase hex of time.Now().UnixNano().
-    worktree_path = worktree_path + "_" + format(time.time_ns(), "x")
+    stem = os.path.join(worktree_dir, sanitize_branch_name(branch_name))
+    # Suffix = "_" + lowercase hex of time.Now().UnixNano(). A folder name is
+    # never reused: agent CLIs key their conversation history by the working
+    # directory, so a new session in a deleted one's folder would open on that
+    # session's old conversation. The clock makes a repeat all but impossible;
+    # a clock stepped back (or a folder left by anything else) can't make one.
+    stamp = time.time_ns()
+    worktree_path = stem + "_" + format(stamp, "x")
+    while os.path.lexists(worktree_path):
+        stamp += 1
+        worktree_path = stem + "_" + format(stamp, "x")
 
     return resolved_repo, worktree_path
 

@@ -3097,6 +3097,75 @@ and uncommitted files only), this keeps work that exists only in local commits.
 | GET | `/api/cleanup/inspect?id=` | A look inside one item of the last report whose files can't be checked (`kind: orphan`, `state: unchecked`), re-classified first; reads only, on request (a scan never walks a folder's files) → `{ok, item: {id, path, name, kind, state, kept, unchecked_why}, facts}`. `facts`: `{path, name, files, dirs, bytes (apparent), size_bytes (the listing's), newest, newest_file, newest_work, work_files, work_bytes, dependency_files, dependency_bytes, git_files, symlinks, mounts, complete, top: [{name, dir, kind: work·dependency·git, files, bytes}] (20 biggest), top_more, work_sample: [{path, bytes, mtime}] (15 newest), git: {dot: file·dir·link·none, gitdir, gitdir_exists, repo, repo_exists, branch, branch_ref, tried, compare, notes}, verdict, safe, summary: [sentences], inspected_at}` — one walk (60 s at most; `complete: false` past it), never following a symlink nor entering another filesystem (`mounts`). Files under `node_modules`, `.venv`, `venv`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.cache`, `.next`, `.vite`, `.turbo`, `dist`, `build`, `target`, `coverage`, `*.egg-info` (and the like) and `*.pyc` are dependencies/caches, not work. When the repository still has the branch it was on (the creation record's or session record's branch, else the folder name without its `_<hex>`, also as the start of ONE longer local branch; local first, then `<remote>/<branch>`), `compare` is `{ref, changed_count, missing_count, extra_count, extra_dependency, changed, missing, extra}` (10 paths each): `git read-tree` of that branch into a throwaway index with `GIT_DIR` = the repository and `GIT_WORK_TREE` = the folder, `update-index --refresh`, `diff-files` and `ls-files --others --exclude-standard`, with no global or system config (no filter driver runs, no personal ignore hides a file) and fsmonitor, untracked cache, split index and hooks off — nothing is written to the repository. `verdict`: `matches` (exactly), `within` (nothing that isn't on the branch; it lacks some of its files), `no_work` (no file that looks like work), `differs`, `own_repo` (a `.git` folder) or `unknown`; `safe` = matches·within·no_work with a finished walk and no mount inside. **404** when the id isn't in the last report or the folder is gone, **422** for an item whose files can be checked, **400** without an id. **Owner only** |
 | POST | `/api/cleanup/remove` | Body `{id, confirm, even_unchecked?}` — one item of the last report, re-classified first. A safe item goes as above. Anything else needs `confirm: true` (**409** `{needs_confirm: true, error}` without it) and its work is saved FIRST in a new folder under `~/.mindflock/kept-work/`: `changes.patch` (tracked + untracked, binary-safe — `git apply --index` it on the branch), `commits.bundle` for a clone's unpushed commits and stash, a `mindflock-kept/<name>-<time>` branch for a detached HEAD's unmerged commits, and `info.json`; an unmerged branch is never deleted; if saving fails nothing is removed. A folder whose files can't be checked (`kind: orphan`, `state: unchecked`) can't be saved: it is looked inside first (as `/api/cleanup/inspect`) and goes at once when nothing in it could be lost (`safe`), else only with `even_unchecked: true` (exactly `true`) — **409** `{needs_confirm: true, unchecked: true, facts, error}` without it, whatever `confirm` says. It is deleted **permanently** (MindFlock has no trash or holding folder) → `{ok, permanent: true, verdict, deleted: {files, work_files, bytes}}`, and only when it lies strictly inside the worktrees root or a session-clone root (symlinks resolved) and MindFlock made it; never a symlink, a mount point or a folder on another filesystem than its parent, one git still knows as a worktree, one holding other worktree folders (`<name>_<hex>`) or another checkout, or one with a filesystem mounted inside; the deletion is fd-relative, removes a symlink as a link without following it, and never enters another filesystem (`-xdev`; what it can't delete is left and said). Collection — the button, `--collect`, the background pass — never removes one. Never removed, even confirmed: anything in use, a locked worktree, a folder with another git checkout inside it (git would delete an ignored one with it) → `{ok, saved: {dir, patch, bundle, kept_branch}, branch_deleted, item}`. **404** when the id isn't in the last report, **422** `{error}` when git refused, **400** without an id. **Owner only** |
 | POST | `/api/cleanup/settings` | Body `{mode?: "auto"\|"ask"\|"off", after_days?: 1..3650}` → `{mode, after_days}` (`cleanup.*` in settings.json). **Owner only**; **400** for any other value; **409** when settings.json can't be read |
+| POST | `/api/cleanup/dismiss` | Body `{id, undo?}` — "ignore this one": the item of the last report is marked `dismissed`, gets the `dismissed` blocker, and is neither offered nor collected until its **fingerprint** changes (HEAD, branch, uncommitted/untracked/unpushed/stash counts, merged-ness, locked, at-risk files, kept reasons — not age or size); `undo: true` shows it again → `{ok, dismissed}`. **Owner only**; **400** without `id`, **404** for an id not in the last report |
+
+Every item also carries `blockers` (closed codes, index for index with
+`kept`: `not_ours`, `in_use`, `locked`, `nested`, `missing`, `unchecked`,
+`status_unreadable`, `uncommitted`, `untracked`, `unpushed_commits`, `stash`,
+`unknown`, `recent`, `ignored_files`, `dismissed`), `reasons` (what speaks for
+removing it: `merged`, `squash_merged`, `rebase_merged`, `content_in_base`,
+`pr_merged`, `pushed`, `clean`, `idle`) and, when its worktree holds
+gitignored files that exist nowhere else, `at_risk: {files (first 20, .env*
+first), count, bytes, complete}` — dependencies, caches, build output, logs,
+MindFlock's `.mindflock_*` files and files byte-identical in the main checkout
+don't count. Every removal (collect, remove, the automatic sweep, the ticket
+re-run reclaim) copies them to `~/.mindflock/kept-work/<stamp>_<name>/ignored/`
+with `ignored-files.txt` first (`saved_ignored` on a collected entry,
+`saved.ignored` on a removed one); over 50 MB, or a check that didn't finish,
+keeps the item (`ignored_files`).
+
+## Setup trust (`/api/setup-trust`)
+
+The commands a repository's `.mindflock.toml` asks MindFlock to run
+(`setup_commands`, `check_command`) and a provisioned workspace's
+`auto_fix_precommit_hook.py` (both provisioning paths: a session's and ticket
+intake's) run only once a person approved the SHA-256 of their exact text for
+that repository (`web/core/setup_trust.py`; [configuration.md](configuration.md)
+"Trust"). A waiting request: `{id, repo, kind: "setup"|"check"|"script", hash,
+text, first_seen, sessions, summary}`; the same object is the setup/check
+status's `approval` while its `state` is `"approval"`. Event:
+`session.setup_approval` (`session` = the waiting session, `new`:
+`waiting` | `approved` | `declined`, `data` = the request).
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/setup-trust` | `{pending: [request…], approvals: {repo: {kind: [{hash, text, at, how: "approved"\|"migrated", by}]}}}` |
+| POST | `/api/setup-trust/approve` | Body `{id, hash}` — approve the text you were shown (the hash must match), remember it, close its To-do, and run what waited in every session that waited → `{ok, request, resumed}`. **Person only** (`auth.may_configure`: never a relayed or guest caller; no MCP tool reaches it) → **403**; **400** without both fields, **404** for an unknown id or a hash that no longer matches |
+| POST | `/api/setup-trust/decline` | Body `{id}` — run nothing: setup ends `declined` (prompts no longer held), a check reads `failed` with `declined: true`; the same text asks again next time. **Person only** |
+| POST | `/api/setup-trust/forget` | Body `{repo, kind?, hash?}` — drop remembered approvals (all of a repo, a kind, or one text) → `{ok, forgotten}`. **Person only** |
+
+**What the phone (`/m`, `static/mobile*.js`) needs to show the approval card**
+— everything below already exists server-side; the desktop card is
+`frontend/src/components/setup/SetupApproval.tsx`:
+
+1. *Which sessions wait.* Each instance in `GET /api/instances` carries
+   `setup` and `check`. A session waits when `setup.state === "approval"` or
+   `check.state === "approval"`; the request is `setup.approval` /
+   `check.approval` = `{id, repo, kind, hash, text, first_seen, sessions,
+   summary}`. A script request from ticket intake has no session (its
+   `sessions` entry is `"path:<workspace>"`): list it from `GET
+   /api/setup-trust` → `pending[]` (same objects), e.g. on the To-do screen.
+2. *What to show.* `summary` as the lead line, `text` verbatim in a
+   monospace block (never trimmed: what the person reads is what the hash
+   covers), `repo`, and `hash.slice(0, 12)`. Kind wording: `setup` — "its
+   queued prompts wait"; `check` — "push stays gated"; `script` — "the
+   workspace was provisioned without it". `setup.secrets_missing` (names
+   only) can go under it.
+3. *The two buttons.* **Approve and run** → `POST /api/setup-trust/approve`
+   `{id, hash}` with the hash shown (200 `{ok, request, resumed}`; 404 means
+   the text changed or someone already answered: refetch). **Don't run** →
+   `POST /api/setup-trust/decline` `{id}`. Both are person-only: a guest
+   link or a relayed device gets 403 — hide the buttons there and say
+   "approve on the device that runs it". Never `window.confirm`.
+4. *Staying fresh.* `WS /api/events` frames with `event ===
+   "session.setup_approval"` (`new`: `waiting` | `approved` | `declined`,
+   `data` = the request): refetch `/api/setup-trust` and the instance list.
+   The To-do item (`kind: "needs_you"`, `key: "setup-approval:<id>"`) is
+   closed by the server on approve/decline; the phone's To-do list shows it
+   with no extra work.
+5. *Chip words* (match `frontend/src/lib/stage.ts`): "needs your approval",
+   "setup not run" (`setup.state === "declined"`), "checks need approval",
+   "checks declined" (`check.state === "failed" && check.declined`).
 
 ## Feedback (`/api/feedback`)
 
@@ -4004,7 +4073,7 @@ check_finished|budget_exceeded|budget_raised|prompt_sent|queue_changed|
 usage_restored|turn_ended|question|message|presence_changed|driver_changed|
 pr_state_changed|pr_review_changed|test_plan_ready|
 test_plan_failed|test_plan_due|test_plan_checked|test_plan_step_failed|
-test_plan_settled|test_plan_gave_up|
+test_plan_settled|test_plan_gave_up|setup_approval|
 red_zone_blocked|red_zone_breached|red_zone_tampered|renamed|moved|move_failed`,
 `guest.focus_changed` (plus addon-originated `addon.*`). `session.renamed`
 is a session renamed (`POST /api/instances/{title}/rename`): `session`/`old`

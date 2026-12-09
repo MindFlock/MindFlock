@@ -122,6 +122,13 @@ def reclaim_for_branch(
             )
         return ""
 
+    # Gitignored files that exist only here (a hand-written .env) go with the
+    # folder: copy them into the kept-work folder first, and leave the
+    # worktree alone when that can't be done (core.worktree_gc).
+    kept = _save_ignored(base_repo, held_at)
+    if kept is None:
+        return ""
+
     rc, _ = _git(base_repo, "worktree", "remove", held_at)
     if rc != 0:
         # --force only escalates past git's own dirty/locked checks, which
@@ -134,11 +141,36 @@ def reclaim_for_branch(
     if log.InfoLog is not None:
         log.InfoLog.Printf(
             "reclaimed orphaned worktree %s (branch %s, no live session, no local "
-            "work) so the run can proceed",
+            "work) so the run can proceed%s",
             held_at,
             branch_name,
+            (
+                "; its gitignored files that existed only there are in %s" % kept
+                if kept
+                else ""
+            ),
         )
     return held_at
+
+
+def _save_ignored(base_repo: str, path: str):
+    """Copy ``path``'s gitignored files that exist nowhere else into a new
+    kept-work folder → that folder, "" when there were none, None when they
+    could not be saved (then nothing may be removed). Never raises."""
+    try:
+        from backend.web.core import worktree_gc as _gc
+
+        return _gc.save_ignored(
+            {"path": _gc.norm(path), "repo": base_repo, "kind": _gc.KIND_WORKTREE}
+        )
+    except Exception as err:  # noqa: BLE001 — unsure = keep it
+        if log.InfoLog is not None:
+            log.InfoLog.Printf(
+                "leftover worktree %s kept: its gitignored files couldn't be saved (%s)",
+                path,
+                err,
+            )
+        return None
 
 
 def base_repo_for(repo_url: str) -> str:

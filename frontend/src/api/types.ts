@@ -28,8 +28,34 @@ export interface BudgetStatus {
   locked: boolean;
 }
 
+/** A repository's commands waiting for a person's approval
+ * (GET /api/setup-trust; backend/web/core/setup_trust.py `public`). */
+export interface SetupApprovalRequest {
+  id: string;
+  /** The repository (`owner/name`, or its folder). */
+  repo: string;
+  kind: "setup" | "check" | "script";
+  /** SHA-256 of the exact text (sent back with the approval). */
+  hash: string;
+  /** The exact text that would run. */
+  text: string;
+  first_seen?: number;
+  /** The sessions waiting on it. */
+  sessions: string[];
+  /** One plain sentence ("owner/name asks MindFlock to run …"). */
+  summary: string;
+}
+
 export interface SetupSummary {
+  /** running | ok | failed | approval (the repository's commands wait for
+   * your approval; nothing of them ran) | declined. */
   state: string;
+  /** state "approval": what waits. */
+  approval?: SetupApprovalRequest;
+  /** A check you declined to run (state "failed"; nothing ran). */
+  declined?: boolean;
+  /** `[workspace] secrets` names set nowhere the session would see them. */
+  secrets_missing?: string[];
   steps?: Array<{ name: string; state: string; detail?: string; how?: string; note?: string; seconds?: number }>;
   failed_step?: string | null;
   /** Whether queued prompts wait for it (only declared setup commands make

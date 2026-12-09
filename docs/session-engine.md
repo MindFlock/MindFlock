@@ -202,7 +202,12 @@ every stored tmux session as a side effect of changing one field.
 ## Git worktrees (`session/git/`)
 
 - `GitWorktree` composes ops/git/diff/branch mixins. Worktree dirs live at
-  `~/.mindflock/worktrees/<sanitized-branch>_<hex-nanotime>`.
+  `~/.mindflock/worktrees/<sanitized-branch>_<hex-nanotime>`. A folder name
+  is never reused (the suffix steps past any path that already exists):
+  agent CLIs key their conversation history by the working directory, so a
+  new session in a deleted one's folder would open on its old conversation.
+  (A provisioned **clone**-strategy workspace is `<workspace_dir>/<branch>`
+  on purpose: a re-run of the same ticket resumes in it.)
 - New branch names are sanitized (lowercase, spaces→dash, `[a-z0-9-_/.]`
   only). A provisioned worktree session whose branch already exists in the base
   clone under exactly that spelling uses it as spelled — a PR's `Feature/X`
@@ -274,10 +279,20 @@ carry) and **before** the agent launches; the web server sets it to
    `skipped`, seconds, note) lands in the status file.
 3. **Runs the declared setup commands** (the repo's `.mindflock.toml`, then
    the user's `repository.worktree_setup` block — see
-   [configuration.md](configuration.md)), 900 s each.
+   [configuration.md](configuration.md)), 900 s each, with the workspace
+   variables (`MINDFLOCK_ROOT_PATH` / `_WORKTREE_PATH` / `_WORKSPACE_NAME`
+   and the `CONDUCTOR_*` / `GHOSTX_ROOT_PATH` spellings). The repo's own
+   commands run only once a person approved their exact text
+   (`web/core/setup_trust.py`); until then none of the declared commands
+   run, the status ends `state: "approval"` with `approval` (the request:
+   repository, kind, SHA-256, text) and prompts stay held. Approving re-runs
+   just this step (`start_setup(resume=True)`); declining ends it
+   `declined`, which holds nothing. `[workspace] secrets` names that are set
+   nowhere the session sees are written to the log and to
+   `secrets_missing`.
 
 Everything is logged to `.mindflock_setup.log`; `.mindflock_setup.json`
-holds `state` (running → ok | failed), `hold`, `error` (one line: "npm ci in
+holds `state` (running → ok | failed | approval | declined), `hold`, `error` (one line: "npm ci in
 frontend exited 1") and `steps`. **Only declared setup commands hold queued
 prompts** (`hold: true`, the O2 contract); the automatic part runs beside the
 agent, whose first prompt gets a one-line note naming the steps and the
