@@ -139,6 +139,7 @@ class GenericProvider(BaseProvider):
             env=cfg.base_env(),
             skip_perms_env=tuple(cfg.skip_perms_env),
             fixed_args=tuple(cfg.no_update_args),
+            ready_pattern=cfg.ready_pattern,
         )
 
     def session_model_args(self, model: str) -> tuple:

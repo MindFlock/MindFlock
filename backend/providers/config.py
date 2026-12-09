@@ -30,6 +30,7 @@ TOML shape::
     prompt_separator = true     # `-- ` before the prompt_arg expansion
     no_update_args = ["--no-update-check"]     # keep the updater off the first Enter
     no_update_env = { MYCLI_NO_UPDATE = "1" }  # ...or its env form
+    ready_pattern = "^> ?$"     # ERE: its input box is on screen (typed prompts)
 
     [exit]
     natural_codes = [0, 130]    # exit codes that mean a clean quit
@@ -184,6 +185,15 @@ class ProviderConfig:
     #: The same, as environment variables (``[launch] no_update_env``),
     #: merged into :attr:`launch_env` for every launch.
     no_update_env: Tuple[Tuple[str, str], ...] = ()
+    #: For a CLI with no ``prompt_arg``, whose first prompt is TYPED into the
+    #: pane: an extended regex (``grep -E``, one screen line at a time) that
+    #: matches only once its input box is drawn and taking keys
+    #: (``[launch] ready_pattern``). The seeder waits for it instead of the
+    #: first quiet second — a CLI that pauses while loading had the prompt
+    #: typed into the raw terminal, where every newline became its own turn.
+    #: A pattern that never shows still types it after 15 quiet seconds (or
+    #: the 60 s cap). ``""`` = the quiet-pane wait alone.
+    ready_pattern: str = ""
     # --- reasoning effort (per-launch "think harder about this one") -------- #
     #: argv template tokens that ask this CLI for a specific reasoning effort,
     #: with ``{level}`` standing in for the level name — codex
@@ -569,6 +579,31 @@ def _validate_model_args(value) -> Tuple[str, ...]:
     return args
 
 
+def validate_ready_pattern(value) -> str:
+    """``[launch] ready_pattern``: a string regex the generated shell seeder
+    hands to ``grep -E`` inside double quotes, in a launcher that may itself
+    sit in a single-quoted ``bash -c '…'``. So: at most 200 characters, no
+    control characters, no single quote and no ``!`` (history expansion in an
+    interactive shell); ``\\ " $ ` `` are escaped by the seeder. Must compile
+    as a Python regex too (a cheap syntax check — POSIX classes like
+    ``[[:space:]]`` pass). ``""`` / absent = none."""
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("ready_pattern must be a string")
+    if len(value) > 200:
+        raise ValueError("ready_pattern is longer than 200 characters")
+    if any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValueError("ready_pattern must not contain control characters")
+    if "'" in value or "!" in value:
+        raise ValueError("ready_pattern must not contain ' or !")
+    try:
+        re.compile(value)
+    except re.error as err:
+        raise ValueError("ready_pattern is not a valid regex: %s" % err)
+    return value
+
+
 # --------------------------------------------------------------------------- #
 # Bundled providers. Flags are conservative defaults; some are marked TODO
 # because the upstream CLIs change them — they are pure data and a user can
@@ -828,6 +863,14 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # history (just starts fresh), so no `|| fresh` fallback is needed.
         resume_flag="--restore-chat-history",
         resume_fallback=False,
+        # aider has no interactive prompt flag (--message / --message-file
+        # answer once and exit), so its first prompt is typed in. Typed at the
+        # first quiet second, aider 0.86.2 was still loading: the text landed
+        # in the raw terminal and each line of a ticket went in as its own
+        # turn (3 of 3 runs against a mock model). Waiting for its input line
+        # — ">" alone, or "<mode>> " (ask>, architect>, multi>) — sent it as
+        # one message (3 of 3).
+        ready_pattern="^[[:alnum:]_-]*> ?$",
         idle_pattern="(Y)es/(N)o/(D)on't ask again",
         trust_patterns=("Open documentation url for more info",),
         trust_keystroke="d_enter",
@@ -893,6 +936,15 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         skip_perms_flag="--auto",
         resume_flag="--continue",
         resume_fallback=True,
+        # The first prompt as an argument, not typed in (verified live against
+        # 1.17.15 and a mock model: the TUI opens and sends it, multi-line, as
+        # one message). `--prompt=` and not `--prompt <text>`: its argument
+        # parser read a ticket starting "- [ ]" as an option and exited.
+        prompt_arg="--prompt={prompt}",
+        # Typed in, the first Enter landed on its "Update Available … update
+        # now?" dialog — it CONFIRMED the update and the prompt was lost. This
+        # env keeps that dialog away (verified: absent with it, same run).
+        no_update_env=(("OPENCODE_DISABLE_AUTOUPDATE", "true"),),
         idle_pattern="",
         trust_patterns=(),  # opens straight into the TUI
         trust_keystroke="enter",
@@ -975,6 +1027,12 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # there is no extra skip-permissions flag to add.
         command="cline -i",
         skip_perms_flag="",
+        # `cline -i -- <prompt>` opens the TUI and sends the prompt as one
+        # message (verified live against 3.0.76 and a mock model), so the first
+        # prompt is never typed into the ClinePass promo below. The `--` keeps
+        # a ticket starting with "-" from being read as an option.
+        prompt_arg="{prompt}",
+        prompt_separator=True,
         resume_flag="",  # resume needs --id <session-id>; relaunch fresh
         resume_fallback=False,
         idle_pattern="",
@@ -1572,6 +1630,7 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
         no_update_env=validate_env_table(
             launch.get("no_update_env"), "[launch] no_update_env"
         ),
+        ready_pattern=validate_ready_pattern(launch.get("ready_pattern", "")),
         # Reasoning effort, opt-in from TOML: the flag template, the level names
         # this CLI accepts, and — for the top rung — either a level name of its
         # own or a prompt keyword. Validated like the other arg lists, since they

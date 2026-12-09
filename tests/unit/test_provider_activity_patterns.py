@@ -192,13 +192,14 @@ def test_new_provider_launch_commands():
     oc = providers.resolve("opencode")
     assert (
         oc.build_launch_command(LaunchContext(program="opencode", resume=True))
-        == "opencode --continue || if [ $? -eq 137 ]; then (exit 137); else opencode; fi"
+        == "OPENCODE_DISABLE_AUTOUPDATE=true opencode --continue || if [ $? -eq 137 ]; then (exit 137); "
+        "else OPENCODE_DISABLE_AUTOUPDATE=true opencode; fi"
     )
     assert (
         oc.build_launch_command(
             LaunchContext(program="opencode", skip_permissions=True)
         )
-        == "opencode --auto"
+        == "OPENCODE_DISABLE_AUTOUPDATE=true opencode --auto"
     )
     # cline: interactive TUI, no resume-last flag -> relaunch fresh.
     cl = providers.resolve("cline")

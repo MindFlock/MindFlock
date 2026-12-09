@@ -33,6 +33,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A ticket's first prompt reaches aider, opencode and cline whole.**
+  Checked against the real CLIs (aider 0.86.2, opencode 1.17.15, cline
+  3.0.76, a mock model): aider was typed into while still loading and sent
+  each line of the ticket as a separate turn; opencode's "Update now?"
+  dialog took the Enter as yes and the ticket was lost; cline's first-run
+  promo swallowed it. opencode now takes the prompt as `--prompt=` with its
+  updater dialog off (`OPENCODE_DISABLE_AUTOUPDATE=true`), cline as
+  `cline -i -- "…"`, and aider's is typed only once its `>` input line shows
+  — new optional `[launch] ready_pattern` key, a `grep -E` regex any typed-in
+  CLI can declare (a pattern that never shows still types the prompt after
+  15 quiet seconds).
 - `spawn_session` with a `model` no longer warns "no known model flag" for
   an agent whose config declares one (`[launch] model_args`).
 - The new agents read by their product names (Gemini CLI, Grok Build, Kimi

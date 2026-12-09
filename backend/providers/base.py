@@ -191,8 +191,11 @@ class LauncherSpec:
       ``GOOSE_MODE=auto``), added when the launch skips permissions.
     * ``fixed_args`` — argv tokens right after the command on every launch
       (a provider's ``no_update_args``). ``()`` = none.
-    Empty ``env``/``skip_perms_env``/``fixed_args`` leave every generated
-    command byte-identical to before they existed.
+    * ``ready_pattern`` — for a CLI with no ``prompt_arg``: the ``grep -E``
+      regex that says its input box is drawn, so the keystroke seeder types
+      the first prompt then (``""`` = wait for a quiet pane, as before).
+    Empty ``env``/``skip_perms_env``/``fixed_args``/``ready_pattern`` leave
+    every generated script byte-identical to before they existed.
     """
 
     skip_perms_flag: str = ""
@@ -204,6 +207,7 @@ class LauncherSpec:
     env: Sequence[Tuple[str, str]] = ()
     skip_perms_env: Sequence[Tuple[str, str]] = ()
     fixed_args: Sequence[str] = ()
+    ready_pattern: str = ""
 
 
 @dataclass(frozen=True)

@@ -175,6 +175,7 @@ spellings. `BaseProvider.launcher_spec()` supplies them:
 | `env` | `NAME=value` prefix assignments every launch carries (`[launch] env` + `no_update_env`) | nothing prefixed |
 | `skip_perms_env` | the env form of `skip_perms_flag` (goose-style `GOOSE_MODE=auto`) | — |
 | `fixed_args` | argv right after the command on every launch (`no_update_args`) | — |
+| `ready_pattern` | `grep -E` regex: the CLI's input box is on screen (keystroke seeder only) | wait for a quiet pane |
 
 `Claude` states its historical values as data (so the generated script is
 byte-identical), `GenericProvider` reads them straight from its
@@ -199,14 +200,49 @@ too.
 
 ### Seeding a prompt into a CLI that takes no argument
 
-aider, opencode, cline and goose all take their first instruction
-interactively, so a seeded session on one of them would start idle and the
-ticket would sit unread. For those, `launch_script.seed_by_keys_function()`
-emits a shell function that waits for the pane to stop changing (capped at
-~60s), then pastes the prompt through a **named tmux buffer with bracketed
-paste** and sends `Enter`. The bracketed paste is the important part: a
-multi-line prompt sent as literal keys would have every newline read as
-"submit", firing the ticket at the agent one line at a time.
+aider, goose, kiro and kimi take their first instruction interactively, so
+a seeded session on one of them would start idle and the ticket would sit
+unread. For those, `launch_script.seed_by_keys_function()` emits a shell
+function that waits until the CLI looks ready (capped at ~60s), then pastes
+the prompt through a **named tmux buffer with bracketed paste** and sends
+`Enter`. The bracketed paste is the important part: a multi-line prompt sent
+as literal keys would have every newline read as "submit", firing the ticket
+at the agent one line at a time.
+
+"Looks ready" is the pane not changing for one second — unless the provider
+declares `[launch] ready_pattern`, an extended regex matched (`grep -E`, line
+by line) against the visible pane that only its input box satisfies. A quiet
+second is not proof: aider 0.86.2 sits still while it loads, the paste landed
+in the raw terminal before aider had switched bracketed paste on, and each
+line of the ticket reached the model as **its own turn** (3 of 3 runs against
+a mock model). aider declares `ready_pattern = "^[[:alnum:]_-]*> ?$"` (its
+`>` / `ask>` / `architect>` input line) and the same ticket went in as one
+message (3 of 3, and once more through the real `.mindflock_launch.sh`). An
+animated banner that never goes quiet is the other case the marker covers. A
+marker that never shows (a CLI version that redrew its input line) costs
+time, not the prompt: after 15 quiet seconds, or the 60-second cap, it is
+typed anyway. `tests/unit/test_first_prompt_delivery.py` runs the generated
+function against a fake `tmux` playing back screens.
+
+The same capture showed the two other ways a typed first prompt is lost, and
+why opencode and cline no longer type it:
+
+- **opencode** 1.17.15 opened an "Update Available … update now?" dialog on
+  start; the seeder's Enter **confirmed the update** and the ticket never
+  reached the model. It now launches with `OPENCODE_DISABLE_AUTOUPDATE=true`
+  (no dialog, same run) and takes the prompt as `--prompt="…"` — the `=`
+  form, because `--prompt <text>` read a ticket starting `- [ ]` as an option
+  and printed its usage.
+- **cline** 3.0.76 opens a "Try ClinePass" promo over its input on a first
+  run; the typed text closed it and the Enter opened a browser. It now
+  launches as `cline -i -- "…"` (TUI, prompt sent as one message, still
+  interactive after).
+
+goose 1.41 received the pasted ticket intact with the quiet-pane wait, so its
+launcher is unchanged. The plain-session path (no provisioned launcher) holds
+a typed CLI's first prompt in the prompt queue instead, typed once the agent
+reads idle; opencode and cline now skip that queue, since their prompt rides
+on the command.
 
 Passing the prompt as argv is still strongly preferred — no race, no readiness
 wait — and is what every `prompt_arg` provider does. The keystroke path is
@@ -424,6 +460,7 @@ model_args = ["--model", "{model}"]       # when the session names a model
 prompt_separator = true                   # `--` before the prompt_arg expansion
 no_update_args = ["--no-update-check"]    # keep an updater screen off the first Enter
 no_update_env = { MYCLI_NO_UPDATE = "1" } # ...or its env form
+ready_pattern = "^> ?$"                   # ERE: its input box is drawn (typed prompts only)
 
 [exit]
 natural_codes = [0, 130]         # clean-quit codes (no auto-resume)
@@ -522,6 +559,11 @@ that for the original eight.
   check off the first Enter (on some CLIs Enter on "Update now?" installs and
   exits, killing an unattended session). The args follow the command on every
   launch; the env merges into `env`.
+- **`ready_pattern`** — for a CLI with no `prompt_arg`: a `grep -E` regex
+  that matches its input box, so the first prompt is typed when the box is
+  drawn rather than at the first quiet second (see [Seeding a prompt into a
+  CLI that takes no argument](#seeding-a-prompt-into-a-cli-that-takes-no-argument)).
+  At most 200 characters, no `'`, no `!`, no control characters.
 
 ### Red-zone guard (`red_zone_guard`, `tool_hook_events`)
 
@@ -1020,8 +1062,10 @@ where the CLI has a flag that skips its trust screen, its command carries it).
 Resume by id (`resume_id_flag`) is declared where documented but stays unused
 until something records a TOML provider's thread id; until then a relaunch
 uses the bulk resume flag with a fresh fallback. The start prompt of `kiro`
-and `kimi` is typed into the pane after start (the quiet-pane seeder), the
-others take it on the command line.
+and `kimi` is typed into the pane after start (the quiet-pane seeder: no
+`ready_pattern` yet — neither input box has been captured, kimi is not
+installed here and kiro needs a sign-in), the others take it on the command
+line.
 
 | Provider | Binary (also matches) | Start prompt | Skip permissions | Resume newest / by id | Model | Updater off | Verified how |
 |---|---|---|---|---|---|---|---|

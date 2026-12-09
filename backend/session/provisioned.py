@@ -1532,7 +1532,9 @@ def write_launcher(
     if seed_by_keys:
         # `seeder & cli` backgrounds the seeder and runs the CLI in the
         # foreground, so `$?` below is still the CLI's exit code.
-        seed_fn = launch_script.seed_by_keys_function(PROMPT_BASENAME)
+        seed_fn = launch_script.seed_by_keys_function(
+            PROMPT_BASENAME, ready_pattern=getattr(spec, "ready_pattern", "")
+        )
         first = f"{_SEED_FN} & {prog}"
     resume = _resume_chain(prog, spec)
     # Exit codes that mean "the human quit on purpose" -> drop to a shell rather
