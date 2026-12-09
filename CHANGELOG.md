@@ -85,6 +85,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that same Fix checks text (failed checks with their log ends), not only
   the check names. `watch_pr` needs no permission prompt.
 
+- **Search past sessions, and hand one off to a new session.** Opt-in and
+  off by default: once turned on (Ctrl+P, type a search, then **Search past
+  sessions**), MindFlock indexes the user and assistant turns of this
+  device's Claude Code and Codex sessions, live and closed, into
+  `~/.mindflock/session-search/index.sqlite3` (SQLite FTS5, a second copy of
+  that text; turning search off deletes it). A background thread reads only
+  what was appended since the last pass, at most 32 MiB a pass. Results
+  appear as **Past session** rows in the palette, from
+  `GET /api/session-search`, the `search_sessions` MCP tool and
+  `mindflock search QUERY`. A result, or a Recently closed row's
+  **Hand off…**, opens a dialog that reopens the session or builds a
+  hand-off prompt (Short ≤ 8,000 / Full ≤ 60,000 characters: the task, what
+  was done, what is open, the files it changed, with the old conversation
+  quoted as history, not instructions) and starts a new session with it
+  (`GET /api/session-handoff`). See docs/web-ui.md "Searching past sessions
+  and handing off".
+- **`GET /api/instances/{title}/conversation`: the transcript as typed
+  blocks.** User and assistant text, tool calls with a one-line summary and
+  their results, edits with diff hunks, the agent's checklist and attached
+  images, each with its byte offset so a reader can poll for only what is
+  new (Claude Code and Codex). The existing text transcript is unchanged.
+  Shape in docs/web-api.md "Structured transcript".
 - **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
   from any shell.** Every MCP tool (spawn_session, send_message,
   wait_for_session, report_result, add_todo, …) now runs as a shell command

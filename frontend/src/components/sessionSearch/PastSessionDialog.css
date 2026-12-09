@@ -1,0 +1,115 @@
+/* "Past session" (PastSessionDialog.tsx): a search result or a Recently
+   closed row, its way back, and its hand-off prompt. A panel like
+   #recent-panel, drawn in a portal over whatever opened it. */
+.past-session {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  width: 760px;
+  max-width: 92vw;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+
+.past-session .past-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.past-session .past-meta,
+.past-session .past-help,
+.past-session .past-count {
+  margin: 0;
+  font-size: 12px;
+}
+
+.past-session .past-snippet {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--border);
+  background: var(--bg);
+  border-radius: var(--radius);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.past-session .past-snippet mark {
+  background: rgba(var(--accent-rgb), 0.3);
+  color: inherit;
+  border-radius: var(--radius-sm);
+}
+
+.past-session .past-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.past-session .past-handoff {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.past-session .past-handoff-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.past-session .past-forms {
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.past-session .past-forms button {
+  border: none;
+  border-radius: 0;
+  padding: 3px 12px;
+  background: transparent;
+}
+
+.past-session .past-forms button.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.past-session .past-prompt {
+  width: 100%;
+  min-height: 260px;
+  resize: vertical;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
+
+.past-session .past-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.past-session .past-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.past-session .past-memory {
+  margin: 0;
+  font-size: 12px;
+}

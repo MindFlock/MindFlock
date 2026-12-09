@@ -77,6 +77,7 @@ TOOL_NAMES = (
     "get_session",
     "read_output",
     "get_diff",
+    "search_sessions",
     "send_message",
     "check_inbox",
     "wait_for_message",

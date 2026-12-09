@@ -50,6 +50,7 @@ class TestRegistry:
             "get_session",
             "read_output",
             "get_diff",
+            "search_sessions",
             "send_message",
             "check_inbox",
             "wait_for_message",
@@ -96,7 +97,7 @@ class TestRegistry:
             "hub",
             "report_issue",
         ]
-        assert len(tools) == 50
+        assert len(tools) == 51
         by = {t.name: t for t in tools}
         for name in (
             "whoami",
@@ -104,6 +105,7 @@ class TestRegistry:
             "get_session",
             "read_output",
             "get_diff",
+            "search_sessions",
             "check_inbox",
             "wait_for_message",
             "wait_for_session",

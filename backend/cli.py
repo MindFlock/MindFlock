@@ -503,6 +503,31 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     reopen_.add_argument("title", metavar="TITLE")
 
+    search_ = sub.add_parser(
+        "search",
+        parents=[server_opts],
+        help="search past sessions' conversations (opt-in index)",
+        description="Search the conversations of live and closed sessions "
+        '(`GET /api/session-search`): words, a "quoted phrase", and '
+        "repo:/title:/branch:/agent: filters. With --handoff KEY, print the "
+        "prompt that continues result KEY in a new session instead. The index "
+        "is off until a person turns it on in the app.",
+    )
+    search_.add_argument("query", nargs="*", metavar="QUERY")
+    search_.add_argument("--limit", type=int, default=10, help="results (max 100)")
+    search_.add_argument(
+        "--newest", action="store_true", help="newest first instead of best match"
+    )
+    search_.add_argument(
+        "--handoff", type=int, metavar="KEY", help="print result KEY's hand-off prompt"
+    )
+    search_.add_argument(
+        "--full", action="store_true", help="with --handoff: the full form"
+    )
+    search_.add_argument(
+        "--json", action="store_true", dest="as_json", help="raw JSON for scripting"
+    )
+
     open_ = sub.add_parser(
         "open",
         parents=[server_opts],
@@ -1218,6 +1243,7 @@ _HELP_GROUPS = (
             "send-files",
             "close",
             "reopen",
+            "search",
             "delete",
             "rm",
             "open",
@@ -2163,6 +2189,90 @@ def _cmd_reopen(args: argparse.Namespace) -> int:
         )
         return 1
     print("reopened %s" % (res.get("title") or args.title))
+    return 0
+
+
+def _cmd_search(args: argparse.Namespace) -> int:
+    """``search QUERY…``: ``GET /api/session-search``; ``--handoff KEY``:
+    ``GET /api/session-handoff?key=KEY``."""
+    base = client.discover(args.host, args.port)
+    if args.handoff:
+        q = urllib.parse.urlencode(
+            {"key": args.handoff, "form": "full" if args.full else "focused"}
+        )
+        try:
+            res = client.get(base, "/api/session-handoff?" + q, timeout=60.0) or {}
+        except client.ApiError as err:
+            print("error: %s" % err.message, file=sys.stderr)
+            return 1
+        if args.as_json:
+            print(json.dumps(res, indent=2))
+        else:
+            print(res.get("prompt") or "")
+        return 0
+    query = " ".join(args.query).strip()
+    if not query:
+        print("error: give a QUERY (or --handoff KEY)", file=sys.stderr)
+        return 2
+    q = urllib.parse.urlencode(
+        {
+            "q": query,
+            "limit": max(1, min(args.limit, 100)),
+            "sort": "newest" if args.newest else "relevance",
+        }
+    )
+    res = client.get(base, "/api/session-search?" + q, timeout=60.0) or {}
+    if args.as_json:
+        print(json.dumps(res, indent=2))
+        return 0
+    st = res.get("status") or {}
+    if not st.get("available", True):
+        print(
+            "error: %s" % (st.get("error") or "session search is unavailable"),
+            file=sys.stderr,
+        )
+        return 1
+    if not st.get("enabled"):
+        print(
+            "Session search is off. Turn it on in the app: Ctrl+P, type a "
+            "search, then pick Search past sessions (it copies conversation "
+            "text into a local index).",
+            file=sys.stderr,
+        )
+        return 1
+    results = res.get("results") or []
+    if not results:
+        note = " (still indexing)" if st.get("indexing") else ""
+        print("no matches for %r%s" % (query, note))
+        return 0
+    for r in results:
+        when = str(r.get("updated_at") or "")[:10]
+        head = "[%s] %s" % (r.get("key"), r.get("title") or "?")
+        meta = " · ".join(
+            x
+            for x in (
+                r.get("repo"),
+                r.get("branch"),
+                r.get("provider"),
+                when,
+                r.get("state"),
+            )
+            if x
+        )
+        print("%s  %s" % (head, meta))
+        snippet = " ".join(str(r.get("snippet") or "").split())
+        if snippet:
+            print("    %s" % snippet)
+        how = r.get("open") or {}
+        if how.get("kind") == "select":
+            print("    open: mindflock attach %s" % how.get("title"))
+        elif how.get("kind") == "reopen":
+            print("    open: mindflock reopen %s" % how.get("title"))
+        elif how.get("command"):
+            print(
+                "    resume: cd %s && %s" % (how.get("folder") or ".", how["command"])
+            )
+    print("hand-off prompt: mindflock search --handoff KEY [--full]")
     return 0
 
 
@@ -4621,6 +4731,7 @@ _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "send-files": _cmd_send_files,
     "hub": lambda args: _cli_hub_mod().cmd_hub(args),
     "reopen": _cmd_reopen,
+    "search": _cmd_search,
     "open": _cmd_open,
     "events": _cmd_events,
     "msg": _cmd_msg,

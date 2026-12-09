@@ -107,6 +107,10 @@ modules under
     session_removal  the teardown every removal runs (_on_session_removed +
                      hooks), failed-Start records, per-title state forgetting
     session_stats    token/cost telemetry + transcript history rendering
+    session_search   opt-in FTS5 index of past sessions' conversations
+                     (GET /api/session-search, the indexer thread)
+    session_handoff  the hand-off prompt that continues a past conversation
+                     in a new session (GET /api/session-handoff)
     sleep            sleeping agents: stop an idle agent's CLI to free memory
                      (the sweep, the rules), wake it on demand (ensure_awake)
     snapshot         per-session JSON descriptors (labels, diff stat)
@@ -129,6 +133,8 @@ modules under
     terminal         PTY/tmux attach plumbing shared by the websockets
     terminal_ws      the terminal websockets' PTY client off the event loop:
                      attach (timeout + concurrency cap), writes, detach
+    transcript_blocks a transcript as typed blocks (text, tool calls, edits,
+                     checklists) for /api/instances/{title}/conversation
     uploads          pasted/dropped file storage + retention
     usage_api        per-provider usage descriptors for /api/usage
     window_refresh   window-refresh keepalive config + scheduling
@@ -15661,6 +15667,153 @@ def pane_history(title: str, pane: str = "agent") -> PlainTextResponse:
             out.stderr.strip() or "capture failed", status_code=500
         )
     return PlainTextResponse(out.stdout.rstrip("\n") + "\n")
+
+
+# --- Session search, hand-off and the structured transcript ----------------- #
+# core.session_search (opt-in FTS5 index of past conversations),
+# core.session_handoff (a prompt that continues an old session elsewhere) and
+# core.transcript_blocks (the transcript as typed blocks). Reads run in a
+# thread: they touch SQLite and transcript files.
+
+
+@app.get("/api/session-search")
+async def session_search_route(
+    request: Request, q: str = "", limit: int = 20, sort: str = "relevance"
+) -> JSONResponse:
+    """Search past sessions' conversations (``{query, results, status}``).
+    Empty results with ``status.enabled: false`` until a person turns it on.
+    A request over the device link gets no paths or resume commands."""
+    from backend.web.core import session_search as _ss
+
+    _ss.ensure_running()
+    return JSONResponse(
+        await asyncio.to_thread(
+            _ss.search,
+            q,
+            limit,
+            "newest" if sort == "newest" else "relevance",
+            _remote_origin.link_of(request) is None,
+        )
+    )
+
+
+@app.get("/api/session-search/settings")
+async def session_search_settings() -> JSONResponse:
+    """The index's switch and state (``session_search.status``)."""
+    from backend.web.core import session_search as _ss
+
+    _ss.ensure_running()
+    return JSONResponse(await asyncio.to_thread(_ss.status))
+
+
+@app.put("/api/session-search/settings")
+async def session_search_set(payload: dict) -> JSONResponse:
+    """``{"enabled": true}`` starts indexing; ``false`` stops it and DELETES
+    the index file."""
+    from backend.web.core import session_search as _ss
+
+    if not isinstance((payload or {}).get("enabled"), bool):
+        return JSONResponse({"error": "enabled must be true or false"}, status_code=400)
+    if payload["enabled"] and not _ss.fts5_available():
+        return JSONResponse({"error": _ss.UNAVAILABLE}, status_code=409)
+    await asyncio.to_thread(_ss.set_enabled, payload["enabled"])
+    return JSONResponse(await asyncio.to_thread(_ss.status))
+
+
+@app.get("/api/session-handoff")
+async def session_handoff_route(
+    title: str = "",
+    closed_id: str = "",
+    key: int = 0,
+    form: str = "focused",
+    max_chars: int = 0,
+) -> JSONResponse:
+    """A prompt that continues a past conversation in a new session:
+    ``{prompt, form, chars, source}``. Name the conversation by a live
+    session ``title``, a Recently closed ``closed_id``, or a search result
+    ``key``; ``form`` is ``focused`` (default) or ``full``."""
+    from backend.web.core import session_handoff as _sh
+    from backend.web.core import session_search as _ss
+
+    if form not in _sh.FORMS:
+        return JSONResponse({"error": "form must be focused or full"}, status_code=400)
+    try:
+        if key:
+            row = await asyncio.to_thread(_ss.conversation, key)
+            if row is None:
+                return JSONResponse({"error": "no such search result"}, status_code=404)
+            res = await asyncio.to_thread(_sh.for_indexed, row, form, max_chars or None)
+        elif closed_id:
+            entry = next(
+                (e for e in _load_recently_closed() if e.get("id") == closed_id), None
+            )
+            if entry is None:
+                return JSONResponse(
+                    {"error": "no such closed session"}, status_code=404
+                )
+            res = await asyncio.to_thread(
+                _sh.for_closed, entry, form, max_chars or None
+            )
+        elif title:
+            inst = ENGINE.instances.get(title)
+            if inst is None:
+                return JSONResponse({"error": "instance not found"}, status_code=404)
+            res = await asyncio.to_thread(
+                _sh.for_session, inst, form, max_chars or None
+            )
+        else:
+            return JSONResponse(
+                {"error": "give title, closed_id or key"}, status_code=400
+            )
+    except _sh.HandoffError as err:
+        return JSONResponse({"error": str(err)}, status_code=404)
+    return JSONResponse(res)
+
+
+@app.get("/api/instances/{title}/conversation")
+async def pane_conversation(
+    title: str, after: int = 0, conversation: str = "", max_bytes: int = 0
+) -> JSONResponse:
+    """THIS window's transcript as typed blocks from byte ``after`` on
+    (``core.transcript_blocks``): ``{provider, conversation_id, blocks,
+    offset, size, more, reset}``. Pass ``offset`` back as ``after`` (and
+    ``conversation_id`` as ``conversation``) to fetch only what is new; a
+    changed conversation restarts at 0 with ``reset: true``."""
+    from backend.web.core import transcript_blocks as _tb
+
+    inst = ENGINE.instances.get(title)
+    if inst is None:
+        return JSONResponse({"error": "instance not found"}, status_code=404)
+    program = getattr(inst, "Program", "") or ""
+    kind = _tb.provider_kind(program)
+    wt = inst.GetWorktreePath() or ""
+    path = _tb.session_transcript(program, wt, tmux.to_mindflock_tmux_name(title))
+    if not kind or not path:
+        return JSONResponse(
+            {
+                "provider": kind,
+                "conversation_id": "",
+                "blocks": [],
+                "offset": 0,
+                "size": 0,
+                "more": False,
+                "reset": bool(after),
+            }
+        )
+    base = os.path.basename(path)
+    cid = base[: -len(".jsonl")] if base.endswith(".jsonl") else base
+    if kind == "codex":
+        cid = "-".join(cid.split("-")[-5:])
+    reset = bool(conversation) and conversation != cid
+    budget = max_bytes if 0 < max_bytes <= 8 * 1024 * 1024 else _tb.DEFAULT_MAX_BYTES
+    try:
+        got = await asyncio.to_thread(
+            _tb.read_blocks, path, kind, 0 if reset else after, budget
+        )
+    except OSError as err:
+        return JSONResponse({"error": str(err)}, status_code=500)
+    got["reset"] = bool(got.get("reset")) or reset
+    return JSONResponse({"provider": kind, "conversation_id": cid, **got})
 
 
 def _agent_output(inst, title: str, view: str):
