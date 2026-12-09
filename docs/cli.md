@@ -821,6 +821,31 @@ closed (`POST /api/recently-closed/{id}/reopen`): its kept worktree and
 branch, its agent resumed. Exact title only. Prints `reopened TITLE`; a
 title that is not in Recently closed is an error (exit 1).
 
+### `mindflock search QUERY… [--limit N] [--newest] [--json]` · `mindflock search --handoff KEY [--full]`
+
+Searches the conversations of this device's sessions, live and closed
+(`GET /api/session-search`; Claude Code and Codex, user and assistant turns).
+The query takes words (prefix-matched), a `"quoted phrase"` and the filters
+`repo:`, `title:`, `branch:` and `agent:claude|codex`. Each result prints
+
+```
+[KEY] TITLE  repo · branch · agent · YYYY-MM-DD · live|closed|gone
+    …the matching words in context…
+    open: mindflock reopen TITLE        (or attach, or "resume: cd FOLDER && codex resume ID")
+```
+
+best match first (`--newest`: most recent first; `--limit` 1–100, default
+20). `--handoff KEY` prints a prompt that lets a new session continue result
+`KEY`'s work (`GET /api/session-handoff`; `--full` for the long form) — pipe
+it into `mindflock new … --prompt` or paste it into any agent. `--json` prints
+the server's reply as is.
+
+Search is **off by default**, because it keeps a copy of the conversations'
+text in `~/.mindflock/session-search/index.sqlite3`; the CLI can't turn it on.
+While it is off, `search` says how to turn it on in the app and exits 1. No
+query: exit 2. `--handoff` works only with search on (it names a search
+result); a live or closed session's hand-off is in the app.
+
 ### `mindflock open TITLE`
 
 Open (or focus) the session's workspace in the configured IDE

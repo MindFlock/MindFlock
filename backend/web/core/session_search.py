@@ -4,7 +4,7 @@
 conversations of MindFlock's sessions, live and closed, and answers word
 queries with the session's title, repo, date, a snippet around the match and
 what it takes to open or resume it. People reach it from the command palette
-(Ctrl+K), agents through the ``search_sessions`` MCP tool, scripts through
+(Ctrl+P), agents through the ``search_sessions`` MCP tool, scripts through
 ``mindflock search``; all three call ``GET /api/session-search``.
 
 **Opt-in, off by default.** Indexing copies conversation text into a second

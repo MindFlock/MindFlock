@@ -1524,8 +1524,8 @@ class Toolbox(
         elif not st.get("enabled"):
             out["note"] = (
                 "Session search is off. A person can turn it on in MindFlock "
-                "(Ctrl+K, type a search, then Turn on); it copies conversation "
-                "text into a local index."
+                "(Ctrl+P, type a search, then pick Search past sessions); it "
+                "copies conversation text into a local index."
             )
         for r in resp.get("results") or []:
             if not isinstance(r, dict):

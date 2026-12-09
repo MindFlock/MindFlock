@@ -2233,8 +2233,9 @@ def _cmd_search(args: argparse.Namespace) -> int:
         return 1
     if not st.get("enabled"):
         print(
-            "Session search is off. Turn it on in the app: Ctrl+K, type a search, "
-            "then Turn on (it copies conversation text into a local index).",
+            "Session search is off. Turn it on in the app: Ctrl+P, type a "
+            "search, then pick Search past sessions (it copies conversation "
+            "text into a local index).",
             file=sys.stderr,
         )
         return 1

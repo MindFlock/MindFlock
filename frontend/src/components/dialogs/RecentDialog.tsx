@@ -32,6 +32,7 @@ import { sortRows } from "../../lib/rowSort";
 import { toast } from "../../lib/toast";
 import { openSettings } from "../../lib/openSettings";
 import { isPeerShareRow, PEER_SCREEN } from "../../lib/peer";
+import { openPastSession } from "../../lib/sessionSearch";
 import { DialogFilter } from "./DialogFilter";
 import { Modal } from "../Modal";
 import { BulkRowBar, RowCheck, SelectAllCheck, useRowSelection } from "./rowSelect";
@@ -706,6 +707,20 @@ export function RecentDialog() {
                         }}
                       >
                         Reopen
+                      </button>
+                    )}
+                    {/* Continue it in a NEW session (same or another CLI)
+                        from a hand-off prompt built off its conversation —
+                        for when Reopen is not what you want: its CLI is out
+                        of usage, or the work should move to another agent. */}
+                    {e.source === "closed" && !isPeerShareRow(e) && (
+                      <button
+                        className="recent-handoff"
+                        disabled={busy}
+                        title="Build a prompt that lets a new session continue this one"
+                        onClick={() => openPastSession({ target: { closed_id: e.id }, title: label(e) })}
+                      >
+                        Hand off…
                       </button>
                     )}
                     {deletable(e) && (

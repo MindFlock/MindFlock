@@ -5067,6 +5067,53 @@ A favorite is yours on purpose, so the auto-close sweep never closes it
 ([mcp.md](mcp.md#finished-workers-close-themselves)), and a rename keeps its
 star. Stored per machine in `~/.mindflock/favorites.json` (`core/favorites.py`).
 
+## Searching past sessions and handing off
+
+**Search** lives in the command palette (`Ctrl+P`), not on a page of its own.
+Type three or more characters and, after the palette's own rows, it adds up to
+eight **Past session: <title>** rows: conversations of sessions on this device,
+live or closed, whose user or assistant turns match (Claude Code and Codex
+transcripts). Each row shows the matching words in context and, on the right,
+the repo, how long ago and *open* / *closed* / *gone*. Typing a session's name
+still lands on its **Focus:** row first; the search rows come last
+(`lib/sessionSearch.ts`, `GET /api/session-search`).
+
+Search is **off until someone turns it on**, because it keeps a copy of the
+conversations' text in a second file on this device
+(`~/.mindflock/session-search/index.sqlite3`). While it is off, the palette
+shows one row instead of results: **Search past sessions for "<text>"** — *Off.
+Turn on to index the conversations of your sessions on this device (it keeps a
+copy of their text in a local file)*. Choosing it turns search on (the palette
+stays open) and says *Session search is on. The first index takes a few
+minutes.*; results appear as the index fills. Without SQLite FTS5 no row is
+shown. Turning it off (`PUT /api/session-search/settings {enabled: false}`)
+deletes the file; there is no Settings switch for it yet.
+
+Choosing a result opens the **Past session** dialog
+(`components/sessionSearch/PastSessionDialog.tsx`): the title, repo · branch ·
+agent · age, the matching snippet with the words highlighted, and the way back:
+
+* **Open session** — it is still running: closes the dialog and focuses it.
+* **Reopen** — it is in Recently closed and its folder is still there (says
+  *Its folder is gone; hand it off instead.* when it isn't).
+* **Copy resume command** — neither, but its CLI can resume a conversation by
+  id (Codex): copies `cd "<folder>" && codex resume <id>`.
+
+Under that, **Hand off to a new session** builds a prompt that lets a new
+session pick the work up (`GET /api/session-handoff`): **Short** (the task, the
+latest requests, the agent's last reply, the open checklist, the files it
+changed, where the folder and the full transcript are; ≤ 8,000 characters) or
+**Full** (the same, then the conversation itself, oldest turns left out first;
+≤ 60,000). Everything taken from the old conversation is quoted as history, not
+orders. The prompt is an editable text box with its character count. **Copy**
+copies it; **Start new session** in *<agent>* (the installed agents; the old
+session's own by default) starts a session with it as the first prompt — in the
+old folder, in place, while that folder exists, else as a new worktree of its
+repo — and says *Started <title> from the hand-off*. When memory is tight the
+dialog shows the server's warning and a **Start anyway** button. The same
+dialog opens from a Recently closed row's **Hand off…**, without the snippet.
+`Esc` closes it and leaves whatever is under it open.
+
 ## Recently closed
 
 One page for closed sessions **and** what they left on disk. "Workspaces on
@@ -5109,7 +5156,9 @@ branch is still in the repo.* or *Its branch is gone too.* (`branch_exists`).
 Per row: **Reopen** (a closed session whose directory is still there; a
 closed shared-folder session — `peer-<name>-<id>` — shows **Reopen from
 People** instead, which opens its card there, since the generic reopen is
-refused for it), **Delete**
+refused for it), **Hand off…** (a closed session, not a shared-folder one:
+opens the [Past session](#searching-past-sessions-and-handing-off) dialog on
+the conversation it had when it closed), **Delete**
 (the directory — absent for an in-place session, whose folder is your own repo,
 and for a directory a running session shares) and **Forget** (drop the closed
 session from the list; the directory stays, and comes back as an on-disk row).
