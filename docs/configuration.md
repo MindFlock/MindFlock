@@ -128,12 +128,36 @@ files, a lockfile's install — MindFlock's own fixed recipe; the package
 managers still run the repo's install scripts with your permissions, as the
 agent runs the repo's code anyway).
 
-**Upgrading.** On the first start of a server with this, every live or
-Recently closed session whose status files show the repository's commands
-were already running gets that exact text approved (`how: "migrated"`, one
-log line per approval naming the session), as does the precommit script of a
-provisioned workspace that has one. Nobody's fleet stops; a repository that
-never ran its commands here, or changes them later, asks.
+**Upgrading.** Once per home, two things are approved as they stand, each
+with `how: "migrated"` and one WARNING log line naming the session or
+workspace it came from:
+
+- every live or Recently closed session's repository commands its status
+  files show were already running (setup ok/failed/running, a recorded
+  check), and a provisioned session's precommit script;
+- the precommit script of every provisioned checkout still on disk under the
+  provisioning folders (a session's `repository.workspace_dir`, default
+  `~/.mindflock/workspaces`, and ticket intake's `workspace_dir`, default
+  `./workspaces` under the server's folder) — provisioning ran it unasked
+  before. This covers a repository intake provisions whose sessions are all
+  closed.
+
+The server does this at boot, but whichever process gates first does it
+before deciding — the ticket pipeline runs in its own process, and a check
+can start seconds after boot — and the checkout being gated never counts as
+evidence. So an upgraded server with an active pipeline starts with nothing
+waiting; a repository that never ran its commands here, or changes them
+later, asks, and its ticket still gets its workspace (the step waits; the
+ticket is not failed). A repository with no forge remote is keyed by the
+checkout its clones came from, so each fresh clone shares one approval.
+
+**Known limit.** The approvals live in `~/.mindflock/setup_trust.json`, a
+file your user can write, and the approve route accepts the local device's
+own token. A local agent running as you with shell access could therefore
+edit the file or call the route itself — the same as for every person-only
+route. The red-zone guard does not protect this file. The gate stops a
+repository's text from running unseen; it is not a sandbox against an agent
+you already run.
 
 Nothing of `.mindflock.toml` ever runs for a shared (peer-link) folder: it
 came from another machine.

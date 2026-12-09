@@ -316,6 +316,12 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_SETUP_TRUST_FILE", str(tmp_path / "mindflock" / "setup_trust.json")
     )
+    # ...and its upgrade step never scans the real provisioning dirs nor the
+    # live engine from inside a gate; its tests switch it back on.
+    monkeypatch.setenv("MINDFLOCK_SETUP_TRUST_AUTO_MIGRATE", "0")
+    monkeypatch.setenv(
+        "MINDFLOCK_PROVISIONING_ROOTS", str(tmp_path / "no-provisioning")
+    )
     monkeypatch.setenv("MINDFLOCK_TOOL_FEED_DIR", str(tmp_path / "tool-feed"))
     # User event hooks (``~/.mindflock/hooks/<event>/*`` + ``hooks/all/*``): the
     # events bus runs them on EVERY emit, so without this a developer's real

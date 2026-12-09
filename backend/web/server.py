@@ -1090,13 +1090,16 @@ async def lifespan(app: FastAPI):
     if _worktree_gc.enabled():
         _register_task(_worktree_gc.run_loop(sys.modules[__name__]))
     # Setup trust (core.setup_trust): once per home, approve the repository
-    # commands sessions were already running before approvals existed, so
-    # nobody's fleet stops on the upgrade. Off under pytest (real ENGINE).
+    # commands sessions — and provisioned checkouts on disk — were already
+    # running before approvals existed, so nobody's fleet stops on the
+    # upgrade (the first gate also runs it, whichever process gets there
+    # first). Off under pytest (real ENGINE).
     if not _restart._under_pytest():
         from backend.web.core import setup_trust as _setup_trust
 
         async def _setup_trust_migrate() -> None:
             try:
+                await asyncio.to_thread(_setup_trust.migrate_workspaces)
                 await asyncio.to_thread(
                     lambda: _setup_trust.migrate(
                         _setup_trust.known_worktrees(sys.modules[__name__])

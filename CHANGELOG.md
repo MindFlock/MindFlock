@@ -38,7 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "Trust". (Idea from Orca.) Ticket intake's provisioning applies the same
   gate to `auto_fix_precommit_hook.py`. The session chip reads "needs your
   approval" / "checks need approval", autopilot notes what it waits for, and
-  a declined check stops the chain instead of asking the agent to fix it.
+  a declined check stops the chain instead of asking the agent to fix it. The
+  upgrade also approves the script in every provisioned checkout already on
+  disk, and runs in whichever process gates first, so an active ticket
+  pipeline starts with nothing waiting.
 
 ### Added
 

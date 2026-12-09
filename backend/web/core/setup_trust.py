@@ -55,6 +55,7 @@ import hashlib
 import json
 import logging
 import os
+import sys
 import subprocess
 import threading
 import time
@@ -117,7 +118,8 @@ def _load() -> dict:
     if not isinstance(d, dict):
         return _empty()
     out = _empty()
-    out["migrated_at"] = d.get("migrated_at")
+    for marker in ("migrated_at", "workspaces_migrated_at"):
+        out[marker] = d.get(marker)
     if isinstance(d.get("repos"), dict):
         out["repos"] = d["repos"]
     if isinstance(d.get("pending"), dict):
@@ -192,12 +194,35 @@ def repo_key(path: str) -> Tuple[str, str]:
         slug = ""
     if slug:
         return "origin:" + slug.lower(), slug
+    real = _local_root(path)
+    return "path:" + real, real
+
+
+def _main_checkout_of(path: str) -> str:
     common = _git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
     main = ""
     if common:
         main = os.path.dirname(common) if os.path.basename(common) == ".git" else common
-    real = os.path.realpath(main or path)
-    return "path:" + real, real
+    return os.path.realpath(main or path)
+
+
+def _local_root(path: str) -> str:
+    """A repository with no forge remote: its main checkout — followed
+    through a clone's local ``origin`` (up to two hops), so every fresh
+    clone the provisioning paths make of one local repository shares its
+    approvals instead of asking again per clone."""
+    root = _main_checkout_of(path)
+    for _ in range(2):
+        origin = _git(root, "config", "--get", "remote.origin.url")
+        if origin.startswith("file://"):
+            origin = origin[len("file://") :]
+        if not origin:
+            break
+        origin = os.path.join(root, os.path.expanduser(origin))  # relative or not
+        if not os.path.isdir(origin):
+            break
+        root = _main_checkout_of(origin)
+    return root
 
 
 # ------------------------------------------------------------------ queries
@@ -250,6 +275,7 @@ def gate(
     unrecorded, so the commands wait)."""
     if kind not in KINDS or not (text or "").strip():
         return None
+    ensure_migrated(wt_path or repo_path)
     key, label = repo_key(repo_path or wt_path)
     digest = text_hash(kind, text)
     pid = pending_id(key, kind, digest)
@@ -407,8 +433,12 @@ def drop_session(title: str) -> None:
 # ----------------------------------------------------------------- migration
 
 
+MIGRATED_SESSIONS = "migrated_at"
+MIGRATED_WORKSPACES = "workspaces_migrated_at"
+
+
 def migrated() -> bool:
-    return bool(_read().get("migrated_at"))
+    return bool(_read().get(MIGRATED_SESSIONS))
 
 
 def migrate(worktrees: Iterable[tuple]) -> List[dict]:
@@ -421,16 +451,69 @@ def migrate(worktrees: Iterable[tuple]) -> List[dict]:
     "migrated"``; so is a provisioned workspace's
     :data:`PRECOMMIT_SCRIPT` (provisioning ran it unasked every time).
     Returns the approvals made; a second call is a no-op."""
+    return _migrate(worktrees, MIGRATED_SESSIONS)
+
+
+def migrate_workspaces(
+    roots: Optional[List[str]] = None, exclude: Iterable[str] = ()
+) -> List[dict]:
+    """Once per home: approve the provisioning script of every provisioned
+    checkout still on disk (:func:`provisioned_workspaces` under
+    :func:`provisioning_roots`) — provisioning ran it unasked before this
+    gate existed. Covers a repository unattended ticket intake provisions
+    whose sessions are all gone, so its next ticket doesn't stall on the
+    upgrade. Needs no server, so the pipeline's own process can run it.
+    ``exclude``: checkouts NOT to count (the one being gated right now)."""
+    rows = [
+        ("", wt, wt, True)
+        for wt in provisioned_workspaces(
+            provisioning_roots() if roots is None else roots
+        )
+    ]
+    return _migrate(rows, MIGRATED_WORKSPACES, exclude, kinds=(KIND_SCRIPT,))
+
+
+def ensure_migrated(wt_path: str = "") -> None:
+    """Run what's left of the upgrade before the first gate decides, in
+    whichever process gates first: the ticket pipeline runs apart from the
+    server, and a check can be started seconds after boot — before the
+    server's own migration task got there, an already-trusted repository
+    would otherwise wait. ``wt_path`` (the checkout being gated) never counts
+    as evidence. The session half needs the server's engine, so only the
+    server process runs it. ``MINDFLOCK_SETUP_TRUST_AUTO_MIGRATE=0`` turns
+    this off (the test suite does)."""
+    if os.environ.get("MINDFLOCK_SETUP_TRUST_AUTO_MIGRATE", "1") == "0":
+        return
+    try:
+        d = _read()
+        skip = [wt_path] if wt_path else []
+        if not d.get(MIGRATED_WORKSPACES):
+            migrate_workspaces(exclude=skip)
+        if not d.get(MIGRATED_SESSIONS):
+            srv = sys.modules.get("backend.web.server")
+            if srv is not None and getattr(srv, "ENGINE", None) is not None:
+                _migrate(known_worktrees(srv), MIGRATED_SESSIONS, skip)
+    except Exception as err:  # noqa: BLE001 — unmigrated = it asks
+        _logger.warning("setup trust: upgrade check failed (%s)", err)
+
+
+def _migrate(
+    worktrees: Iterable[tuple],
+    marker: str,
+    exclude: Iterable[str] = (),
+    kinds: Optional[Tuple[str, ...]] = None,
+) -> List[dict]:
     from backend.web.core import worktree_setup as _wts
 
-    if migrated():
+    if _read().get(marker):
         return []
+    skip = {os.path.realpath(e) for e in exclude if e}
     made: List[dict] = []
     seen = set()
     for row in worktrees:
         title, repo_path, wt = row[0], row[1], row[2]
         provisioned = bool(row[3]) if len(row) > 3 else False
-        if not wt or not os.path.isdir(wt):
+        if not wt or not os.path.isdir(wt) or os.path.realpath(wt) in skip:
             continue
         try:
             found = _ran_before(_wts, wt)
@@ -441,6 +524,8 @@ def migrate(worktrees: Iterable[tuple]) -> List[dict]:
         except Exception:  # noqa: BLE001
             continue
         for kind, text in found:
+            if kinds is not None and kind not in kinds:
+                continue
             key, label = repo_key(repo_path or wt)
             digest = text_hash(kind, text)
             if not key or (key, kind, digest) in seen:
@@ -457,10 +542,11 @@ def migrate(worktrees: Iterable[tuple]) -> List[dict]:
                     "how": "migrated",
                     "by": "upgrade",
                     "session": title,
+                    "where": wt,
                 }
             )
     with _edit() as d:
-        if d.get("migrated_at"):
+        if d.get(marker):
             return []
         for entry in made:
             _remember(
@@ -474,14 +560,18 @@ def migrate(worktrees: Iterable[tuple]) -> List[dict]:
                     if k not in ("repo", "repo_label", "kind")
                 },
             )
-        d["migrated_at"] = time.time()
+        d[marker] = time.time()
     for entry in made:
         _logger.warning(
-            "setup trust: approved %s's %s commands on upgrade because session "
-            "%r was already running them (%s): %s",
+            "setup trust: approved %s's %s commands on upgrade because %s was "
+            "already running them (%s): %s",
             entry["repo_label"],
             entry["kind"],
-            entry["session"],
+            (
+                "session %r" % entry["session"]
+                if entry["session"]
+                else "the provisioned workspace %s" % entry["where"]
+            ),
             entry["hash"][:12],
             entry["text"].replace("\n", " ; "),
         )
@@ -625,6 +715,82 @@ def public(req: dict) -> dict:
 
 
 # ------------------------------------------------- server glue (srv = server)
+
+
+_SCAN_DEPTH = 3
+_SCAN_MAX_DIRS = 2000
+
+
+def provisioning_roots() -> List[str]:
+    """Where MindFlock's two provisioning paths put their checkouts: a
+    session's (``session/provisioned.default_workspace_dir``) and unattended
+    ticket intake's (the pipeline config's ``workspace_dir``, which falls back
+    to ``./workspaces`` under the server's directory). Each one only if it
+    resolves; duplicates dropped. ``MINDFLOCK_PROVISIONING_ROOTS``
+    (``os.pathsep``-separated) replaces both (the test suite sets it)."""
+    out: List[str] = []
+    env = os.environ.get("MINDFLOCK_PROVISIONING_ROOTS")
+    if env is not None:
+        out = [r for r in env.split(os.pathsep) if r]
+    else:
+        out = _configured_roots()
+    seen, roots = set(), []
+    for r in out:
+        real = os.path.realpath(os.path.abspath(r))
+        if real not in seen and os.path.isdir(real):
+            seen.add(real)
+            roots.append(real)
+    return roots
+
+
+def _configured_roots() -> List[str]:
+    out: List[str] = []
+    try:
+        from backend.session import provisioned as _prov
+
+        out.append(str(_prov.default_workspace_dir()))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.ticket_ingestion import config as _icfg
+
+        out.append(str(_icfg.load_config().workspace_dir))
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def provisioned_workspaces(roots: List[str]) -> List[str]:
+    """Every checkout under ``roots`` that holds the provisioning script —
+    each one was provisioned before this gate existed, which ran the script
+    unasked, so it is evidence the script already ran. A clone's folder can
+    be nested (``<dir>/<branch>`` with a ``/`` in the branch): looked for up
+    to three levels down, never inside a checkout, at most 2000 folders."""
+    found: List[str] = []
+    budget = [_SCAN_MAX_DIRS]
+
+    def walk(d: str, depth: int) -> None:
+        if budget[0] <= 0:
+            return
+        budget[0] -= 1
+        if os.path.exists(os.path.join(d, ".git")):
+            if os.path.isfile(os.path.join(d, PRECOMMIT_SCRIPT)):
+                found.append(d)
+            return
+        if depth >= _SCAN_DEPTH:
+            return
+        try:
+            names = sorted(os.listdir(d))
+        except OSError:
+            return
+        for n in names:
+            sub = os.path.join(d, n)
+            if not n.startswith(".") and os.path.isdir(sub) and not os.path.islink(sub):
+                walk(sub, depth + 1)
+
+    for r in roots:
+        walk(r, 0)
+    return found
 
 
 def known_worktrees(srv) -> List[tuple]:

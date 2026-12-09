@@ -3026,6 +3026,39 @@ status's `approval` while its `state` is `"approval"`. Event:
 | POST | `/api/setup-trust/decline` | Body `{id}` — run nothing: setup ends `declined` (prompts no longer held), a check reads `failed` with `declined: true`; the same text asks again next time. **Person only** |
 | POST | `/api/setup-trust/forget` | Body `{repo, kind?, hash?}` — drop remembered approvals (all of a repo, a kind, or one text) → `{ok, forgotten}`. **Person only** |
 
+**What the phone (`/m`, `static/mobile*.js`) needs to show the approval card**
+— everything below already exists server-side; the desktop card is
+`frontend/src/components/setup/SetupApproval.tsx`:
+
+1. *Which sessions wait.* Each instance in `GET /api/instances` carries
+   `setup` and `check`. A session waits when `setup.state === "approval"` or
+   `check.state === "approval"`; the request is `setup.approval` /
+   `check.approval` = `{id, repo, kind, hash, text, first_seen, sessions,
+   summary}`. A script request from ticket intake has no session (its
+   `sessions` entry is `"path:<workspace>"`): list it from `GET
+   /api/setup-trust` → `pending[]` (same objects), e.g. on the To-do screen.
+2. *What to show.* `summary` as the lead line, `text` verbatim in a
+   monospace block (never trimmed: what the person reads is what the hash
+   covers), `repo`, and `hash.slice(0, 12)`. Kind wording: `setup` — "its
+   queued prompts wait"; `check` — "push stays gated"; `script` — "the
+   workspace was provisioned without it". `setup.secrets_missing` (names
+   only) can go under it.
+3. *The two buttons.* **Approve and run** → `POST /api/setup-trust/approve`
+   `{id, hash}` with the hash shown (200 `{ok, request, resumed}`; 404 means
+   the text changed or someone already answered: refetch). **Don't run** →
+   `POST /api/setup-trust/decline` `{id}`. Both are person-only: a guest
+   link or a relayed device gets 403 — hide the buttons there and say
+   "approve on the device that runs it". Never `window.confirm`.
+4. *Staying fresh.* `WS /api/events` frames with `event ===
+   "session.setup_approval"` (`new`: `waiting` | `approved` | `declined`,
+   `data` = the request): refetch `/api/setup-trust` and the instance list.
+   The To-do item (`kind: "needs_you"`, `key: "setup-approval:<id>"`) is
+   closed by the server on approve/decline; the phone's To-do list shows it
+   with no extra work.
+5. *Chip words* (match `frontend/src/lib/stage.ts`): "needs your approval",
+   "setup not run" (`setup.state === "declined"`), "checks need approval",
+   "checks declined" (`check.state === "failed" && check.declined`).
+
 ## Feedback (`/api/feedback`)
 
 Report a problem or an idea about MindFlock itself
@@ -3932,7 +3965,7 @@ check_finished|budget_exceeded|budget_raised|prompt_sent|queue_changed|
 usage_restored|turn_ended|question|message|presence_changed|driver_changed|
 pr_state_changed|pr_review_changed|test_plan_ready|
 test_plan_failed|test_plan_due|test_plan_checked|test_plan_step_failed|
-test_plan_settled|test_plan_gave_up|
+test_plan_settled|test_plan_gave_up|setup_approval|
 red_zone_blocked|red_zone_breached|red_zone_tampered|renamed|moved|move_failed`,
 `guest.focus_changed` (plus addon-originated `addon.*`). `session.renamed`
 is a session renamed (`POST /api/instances/{title}/rename`): `session`/`old`
