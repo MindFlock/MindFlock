@@ -62,7 +62,9 @@ describe("the top bar is flat again", () => {
   });
 
   it("the Sky half of the toggle counts what needs you — the bell's one list", () => {
-    expect(TOPBAR).toContain("const perch = needsYouBadge(useNeedsYou());");
+    // One read of the list, shared with To-do's red count (its Blocking kinds).
+    expect(TOPBAR).toContain("const needs = useNeedsYou();");
+    expect(TOPBAR).toContain("const perch = needsYouBadge(needs);");
     expect(TOPBAR).toMatch(/v === "sky" && perch\.count > 0 && \(\s*<span className=\{"tb-count" \+ \(perch\.failing \? " is-failing" : ""\)\}>\{perch\.count\}<\/span>/);
   });
 });

@@ -49,30 +49,31 @@ describe("O1: needs-attention, surfaced via the notification bell", () => {
     expect(has(fn("components/sidebar/ordering.ts", "attentionItems"), 'reason: "pushed — ready for PR"')).toBe(true);
   });
 
-  it("attention is in the bell, not the sidebar", () => {
-    // Attention rides the notification bell popover + badge — it touches
-    // neither the session list nor the pane tabs (no sidebar bar/overlay).
+  it("attention is in To-do (the bell points there), not the sidebar", () => {
+    // Attention used to ride the bell's popover + badge; since To-do
+    // (docs/vision/todo.md) the rows that block an agent are To-do's
+    // Blocking group and the bell is a feed — it touches neither the session
+    // list nor the pane tabs (no sidebar bar/overlay).
     const bell = fn(BELL, "NotificationsBell");
-    // Live section pinned in the bell popover + badge/refresh wiring.
-    expect(bell).toContain('<div className="notif-attn-head">Needs you</div>');
-    expect(has(bell, 'className={"notif-badge attn" + (attn.length === 0 ? " hidden" : "")} id="notif-badge"')).toBe(true);
-    expect(has(bell, 'className={"attn-item p" + a.p')).toBe(true);
-    // The bell reads THE one Needs-you list, which starts from the rail's
-    // attention items.
-    expect(has(bell, "const attn = useNeedsYou();")).toBe(true);
+    const rows = normCode("components/todo/BlockingRow.tsx");
+    expect(has(rows, 'className={"attn-item p" + a.p')).toBe(true);
+    // The bell reads THE one Needs-you list (its Blocking kinds), which
+    // starts from the rail's attention items, for its one line to To-do.
+    expect(has(bell, "const needs = useNeedsYou();")).toBe(true);
+    expect(has(bell, "blockingRows(needs)")).toBe(true);
+    expect(has(bell, "{waitingLine(attn.length)}")).toBe(true);
     expect(has(normCode("lib/needsYou.ts"), "attentionItems(instances as Instance[])")).toBe(true);
-    // Badge NUMBER is attention-only (auto-clears on resolve); unread history
-    // is demoted to a dot shown only when nothing is actionable.
-    expect(has(bell, '{attn.length > 99 ? "99+" : String(attn.length)}')).toBe(true);
-    expect(has(bell, '(attn.length === 0 && unread > 0 ? " has-unread" : "")')).toBe(true);
+    // The badge NUMBER is the unread feed rows only.
+    expect(has(bell, '{unread > 99 ? "99+" : String(unread)}')).toBe(true);
+    expect(has(bell, 'className={"notif-badge unread" + (unread === 0 ? " hidden" : "")} id="notif-badge"')).toBe(true);
     // The retired sidebar bar/overlay is fully gone.
     expect(INDEX_HTML).not.toContain("attn-bar");
     expect(INDEX_HTML).not.toContain("attn-panel");
     const all = allCode();
     expect(all).not.toContain("attn-box");
     expect(all).not.toContain("updateAttention");
-    // Clicking a pinned row focuses the session and closes the popover.
-    expect(has(bell, "jump(it.title)")).toBe(true);
+    // A question row's ↗ focuses the session (and closes To-do).
+    expect(has(rows, "jump(it.title)")).toBe(true);
   });
 
   it("the clarify notification carries the snippet", () => {
@@ -87,19 +88,14 @@ describe("O1: needs-attention, surfaced via the notification bell", () => {
   });
 
   it("the attention styles", () => {
-    // Attention lives in the bell popover now: amber badge + pinned section;
-    // unread history is a neutral dot.
+    // The row look stays in the bell's sheet (To-do's Blocking rows wear it);
+    // the bell's badge counts unread feed rows and its one line points at To-do.
     const bellCss = normCode("components/NotificationsBell.css");
-    for (const sel of [
-      ".notif-badge.attn {",
-      "#notif-btn.has-unread::after {",
-      ".notif-attn {",
-      ".notif-attn-head {",
-      ".attn-item {",
-      ".attn-snippet {",
-    ]) {
+    for (const sel of [".notif-badge.unread {", ".notif-waiting {", ".attn-item {", ".attn-snippet {"]) {
       expect(bellCss, sel).toContain(sel);
     }
+    for (const gone of [".notif-attn {", ".notif-attn-head {", ".notif-badge.attn {"]) expect(bellCss, gone).not.toContain(gone);
+    expect(normCode("components/todo/TodoDialog.css")).toContain(".todo-blocking .ob-item {");
     expect(normCode("components/capsGate.css")).toContain(".stagechip.checkchip {");
     // The retired sidebar bar/overlay CSS is gone.
     for (const [file, css] of Object.entries(CSS)) {

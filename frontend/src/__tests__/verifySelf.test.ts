@@ -299,8 +299,8 @@ describe("the bell and the ⋯ menu", () => {
     expect(attentionItems([row({ verify: verify() }) as Instance])).toEqual([]);
   });
 
-  it("the bell's row carries the steps with Confirm verified / Not verified…, its name opening its Verify steps", () => {
-    const bell = code("components/NotificationsBell.tsx");
+  it("the Needs-you row (To-do's Blocking row, once the bell's) carries the steps with Confirm verified / Not verified…, its name opening its Verify steps", () => {
+    const bell = code("components/todo/BlockingRow.tsx");
     expect(bell).toContain('if (v?.state === "needs_you")');
     expect(bell).toContain("<VerifyConfirm verify={v} />");
     // Not a role="button" row (its buttons would also jump): the name does —

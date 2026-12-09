@@ -29,6 +29,7 @@ import { notePrefWrite } from "./prefs";
 import { useUi } from "../state/store";
 import { openBehaviors } from "./behaviorsFocus";
 import { jumpToNeedsYou } from "./needsYou";
+import { openTodo } from "./todoHub";
 import { newSession, toggleView } from "./viewMode";
 import { useHubUi } from "./hub";
 import { closeThisPopout, focusMainWindow, isPopoutWindow } from "./popout";
@@ -664,6 +665,18 @@ export const KEYMAP: KeymapEntry[] = [
     help: ["Navigation", "Alt+S", "Schedule — templates that start sessions on their own"],
     when: () => !isEditingTarget(document.activeElement),
     run: () => useUi.getState().openDialogFor("schedule"),
+  },
+  {
+    // To-do — what waits on you (components/todo/TodoDialog, or the grid
+    // pane when the person pinned it: lib/todoHub openTodo). The top bar's
+    // word after Intake, on the same terms as Alt+I / Alt+S: guarded, since
+    // Option+T types † on macOS (Ctrl+T is talk).
+    key: "t",
+    alt: true,
+    id: "todo",
+    help: ["Navigation", "Alt+T", "To-do — agents blocked on you, work to check, your own list"],
+    when: () => !isEditingTarget(document.activeElement),
+    run: () => openTodo(),
   },
   {
     // Shared files (components/hub): open or close the drawer. Guarded like

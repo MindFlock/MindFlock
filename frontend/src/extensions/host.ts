@@ -54,7 +54,10 @@ export type ExtStatus = "idle" | "loading" | "active" | "error";
  * resumes after a slow module load can tell the instance was closed (Escape
  * mid-load) and dispose itself instead of rendering into limbo. */
 interface SurfaceRuntime {
-  kind: "pane" | "dialog";
+  /** "embed": a surface mounted inside the app's own chrome (the To-do
+   * dialog's list) — neither a grid pane nor the extension dialog; it lives
+   * exactly as long as the React host that mounted it. */
+  kind: "pane" | "dialog" | "embed";
   /** The keep-alive root the extension renders into. */
   el: HTMLElement;
   surfaceId: string;
@@ -91,6 +94,8 @@ interface ExtRecord {
   surfaces: Map<string, SurfaceRenderer>;
   disposables: Disposable[];
   panes: Map<string, SurfaceRuntime>;
+  /** Embedded surfaces (mountExtEmbed), by their host-minted key. */
+  embeds: Map<string, SurfaceRuntime>;
   dialog?: DialogRuntime;
   style?: HTMLStyleElement;
   /** Monotonic per-surface counters for host-minted multi refs. */
@@ -190,6 +195,7 @@ function getRecord(ext: ExtensionInfo): ExtRecord {
       surfaces: new Map(),
       disposables: [],
       panes: new Map(),
+      embeds: new Map(),
       refCounters: new Map(),
     };
     records.set(ext.id, rec);
@@ -309,6 +315,8 @@ export function deactivateExtension(extId: string) {
     useUi.getState().closeExtPane(key);
   }
   rec.panes.clear();
+  for (const runtime of rec.embeds.values()) disposeRuntime(extId, runtime);
+  rec.embeds.clear();
   if (rec.dialog) {
     const s = useUi.getState();
     if (s.openDialog === "extension" && s.dialogTarget === rec.dialog.target) s.closeDialog();
@@ -622,10 +630,11 @@ export function releaseDialogTarget(target: string) {
 // Mount / start / dispose (the keep-alive contract)
 // ---------------------------------------------------------------------------
 
-function liveRuntime(extId: string, key: string, kind: "pane" | "dialog"): SurfaceRuntime | undefined {
+function liveRuntime(extId: string, key: string, kind: SurfaceRuntime["kind"]): SurfaceRuntime | undefined {
   const rec = records.get(extId);
   if (!rec) return undefined;
   if (kind === "pane") return rec.panes.get(key);
+  if (kind === "embed") return rec.embeds.get(key);
   return rec.dialog?.target === key ? rec.dialog : undefined;
 }
 
@@ -664,6 +673,65 @@ export function mountExtDialog(target: string, host: HTMLElement): () => void {
   };
 }
 
+/** Embedded surfaces: the key of the last one minted (per page). */
+let embedCounter = 0;
+
+/** Mount an extension's surface INSIDE the app's own chrome — the To-do
+ * dialog's "Your list" — with `ctx` handed to the renderer (`host.ctx`,
+ * e.g. `{embedded: true}`). Unlike a pane it is not kept alive: the returned
+ * cleanup disposes it, so the next mount renders afresh (a new ctx, a
+ * History tab). `onClose` answers the surface's own `host.close()`. Returns a
+ * no-op when the extension is off or has no such surface (the caller says
+ * where to turn it on), and the key `extEmbedView` reads otherwise. */
+export function mountExtEmbed(
+  extId: string,
+  surfaceId: string,
+  host: HTMLElement,
+  ctx?: unknown,
+  onClose?: () => void
+): { key: string; dispose(): void } {
+  const ext = known.get(extId);
+  const none = { key: "", dispose() {} };
+  if (!ext) return none;
+  if (!ext.extension.surfaces.some((s) => s.id === surfaceId)) {
+    extError(extId, "embed: no surface " + JSON.stringify(surfaceId));
+    return none;
+  }
+  const rec = getRecord(ext);
+  const key = buildTarget(extId, surfaceId, "embed#" + ++embedCounter);
+  const runtime: SurfaceRuntime = {
+    kind: "embed",
+    el: makeSurfaceEl(extId),
+    surfaceId,
+    ctx,
+    started: false,
+    epoch: ++epochCounter,
+  };
+  if (onClose) embedClosers.set(key, onClose);
+  rec.embeds.set(key, runtime);
+  host.appendChild(runtime.el);
+  void activateExtension(ext);
+  void startRuntime(rec, key, runtime);
+  bump();
+  return {
+    key,
+    dispose() {
+      embedClosers.delete(key);
+      const live = records.get(extId);
+      const r = live?.embeds.get(key);
+      if (live && r) {
+        live.embeds.delete(key);
+        disposeRuntime(extId, r);
+      }
+      runtime.el.remove();
+      bump();
+    },
+  };
+}
+
+/** What an embedded surface's own `host.close()` does, by key. */
+const embedClosers = new Map<string, () => void>();
+
 /** "Try again" on a failed extension window (pane `key` or dialog target).
  *
  * A failed LOAD (the module didn't import, or activate() threw — e.g. during
@@ -671,7 +739,7 @@ export function mountExtDialog(target: string, host: HTMLElement): () => void {
  * whose own renderer failed gets a fresh body in the same place. Either way
  * the window keeps its grid slot: it is not closed and reopened, so neither
  * it nor the extension's other windows move or lose what they hold. */
-export function retryExtSurface(key: string, kind: "pane" | "dialog"): void {
+export function retryExtSurface(key: string, kind: SurfaceRuntime["kind"]): void {
   const { extId } = parseTarget(key);
   const ext = known.get(extId);
   const rec = records.get(extId);
@@ -693,6 +761,7 @@ export function retryExtSurface(key: string, kind: "pane" | "dialog"): void {
       title: runtime.title,
     };
     if (kind === "pane") rec.panes.set(key, fresh);
+    else if (kind === "embed") rec.embeds.set(key, fresh);
     else rec.dialog = { ...fresh, kind: "dialog", target: key };
     runtime.el.replaceWith(fresh.el);
     disposeRuntime(extId, runtime);
@@ -707,7 +776,7 @@ export function retryExtSurface(key: string, kind: "pane" | "dialog"): void {
   void activateExtension(ext);
   // Every window of the extension still waiting on the load starts with it —
   // a failed load failed all of them, and one Try again answers for each.
-  const waiting = [...rec.panes.entries(), ...(rec.dialog ? [[rec.dialog.target, rec.dialog] as const] : [])];
+  const waiting = [...rec.panes.entries(), ...rec.embeds.entries(), ...(rec.dialog ? [[rec.dialog.target, rec.dialog] as const] : [])];
   for (const [k, r] of waiting) {
     if (!r.started && !r.error && !r.disposed) void startRuntime(rec, k, r);
   }
@@ -758,6 +827,8 @@ function makeSurfaceHost(rec: ExtRecord, key: string, runtime: SurfaceRuntime): 
     ref: runtime.ref,
     ctx: runtime.ctx,
     setTitle(title: string) {
+      // An embedded surface's title is its host's (the dialog's group heading).
+      if (runtime.kind === "embed") return;
       if (runtime.kind === "pane") {
         useUi.getState().retitleExtPane(key, title);
       } else {
@@ -766,7 +837,8 @@ function makeSurfaceHost(rec: ExtRecord, key: string, runtime: SurfaceRuntime): 
       }
     },
     close() {
-      if (runtime.kind === "pane") closeExtPaneByKey(key);
+      if (runtime.kind === "embed") embedClosers.get(key)?.();
+      else if (runtime.kind === "pane") closeExtPaneByKey(key);
       else closeExtDialog(rec.ext.id);
     },
   };
@@ -987,6 +1059,11 @@ export function extDialogView(target: string): SurfaceView {
   const { extId } = parseTarget(target);
   const rec = records.get(extId);
   return surfaceView(extId, rec?.dialog?.target === target ? rec.dialog : undefined);
+}
+
+export function extEmbedView(key: string): SurfaceView {
+  const { extId } = parseTarget(key);
+  return surfaceView(extId, records.get(extId)?.embeds.get(key));
 }
 
 /** The Settings row's error line: why activation failed, if it did. */

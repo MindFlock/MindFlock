@@ -150,6 +150,9 @@ export type DialogName =
   | "settings"
   // Intake (IntakeDialog): Alt+I; dialogTarget = its tab / source.
   | "intake"
+  // To-do (components/todo/TodoDialog): Alt+T, the top bar's To-do — what
+  // waits on you. dialogTarget = a Blocking row's key or session to select.
+  | "todo"
   // Customize (CustomizeDialog): "customize" opens its Sidebar tab, and
   // "prompts" below opens it on that tab.
   | "customize"

@@ -159,9 +159,9 @@ describe("the doors into the To-do extension", () => {
     expect([TODO_EXT_ID, TODO_OPEN_COMMAND]).toEqual(["todo", "todo.open"]);
     expect(code("lib/todoExt.ts")).toContain("runAppExtCommand(TODO_EXT_ID, TODO_OPEN_COMMAND, TODO_LABEL)");
   });
-  it("include the due-reminder's open button", () => {
+  it("include the due-reminder's open button — To-do's door (the dialog, or the pinned pane)", () => {
     const rem = code("components/dialogs/TodoReminder.tsx");
-    expect(rem).toContain("openTodoList();");
+    expect(rem).toContain("openTodo();");
     expect(rem).not.toContain('openDialogFor("todo"');
   });
 });
@@ -174,10 +174,12 @@ describe("the to-do list left the Assistant", () => {
     expect(bars).not.toContain("assistant-todo-btn");
     expect(bars).not.toMatch(/todo list/i);
   });
-  it("TodoDialog and its plumbing are gone everywhere", () => {
-    expect(Object.keys(SOURCES).some((p) => /TodoDialog/.test(p))).toBe(false);
-    for (const gone of ["TodoDialog", "onOpenTodo", "todo-dialog", "todo-add-input", '"todo-panel"'])
-      expect(ALL_CODE, gone).not.toContain(gone);
+  it("the Assistant's TodoDialog and its plumbing are gone everywhere", () => {
+    // The name came back as To-do's own dialog (components/todo/TodoDialog —
+    // what waits on you), which is not the Assistant's to-do list.
+    expect(Object.keys(SOURCES).filter((p) => /TodoDialog/.test(p)).every((p) => p.startsWith("components/todo/"))).toBe(true);
+    expect(ALL_CODE).not.toMatch(/dialogs\/TodoDialog|assistant\/TodoDialog/);
+    for (const gone of ["onOpenTodo", "todo-add-input", '"todo-panel"']) expect(ALL_CODE, gone).not.toContain(gone);
     expect(css("components/dialogs/todoPrompts.css")).not.toContain(".todo-row");
     // The prompts panel that shared the file stays.
     expect(css("components/dialogs/todoPrompts.css")).toContain("#prompts-panel");

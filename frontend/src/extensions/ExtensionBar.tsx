@@ -11,6 +11,16 @@ import { queryClient, useExtensions } from "../state/queries";
 import { EXT_BAR_PREFIX, type BarDef } from "../components/sidebar/barDefs";
 import { BADGE_POLL_MS, badgePath, badgeRefreshOn, badgeView } from "./badge";
 import { runCommand } from "./host";
+import { TODO_EXT_ID, TODO_OPEN_COMMAND } from "../lib/todoExt";
+import { openTodo } from "../lib/todoHub";
+
+/** A bar button's press: the extension's command — except the To-do bar's
+ * Open, which is To-do's door like every other (the dialog, or the pane when
+ * the person pinned it: lib/todoHub openTodo). */
+export function runBarButton(extId: string, command: string): void {
+  if (extId === TODO_EXT_ID && command === TODO_OPEN_COMMAND) openTodo();
+  else void runCommand(extId, command);
+}
 
 /** The extension bars to thread through orderedSections/orderedBars — enabled
  * extensions only, shared by Sidebar and FooterCustomize so the sidebar and
@@ -76,7 +86,7 @@ export function ExtensionBar({ extId }: { extId: string }) {
             type="button"
             className="ext-btn"
             title={b.title || undefined}
-            onClick={() => void runCommand(ext.id, b.command)}
+            onClick={() => runBarButton(ext.id, b.command)}
           >
             {b.label}
           </button>
