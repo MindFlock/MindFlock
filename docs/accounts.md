@@ -186,5 +186,13 @@ login.
   "Claude's own reports"). A turn that their limit cuts off records a
   `StopFailure` `rate_limit`, which the session's activity and its queue
   hold read first. So a session on a profile now reads `limit`, and its queue
-  holds, even after the banner has left the pane. The plan-usage pill does
-  not read the per-account readings yet.
+  holds, even after the banner has left the pane. A failed login on such a
+  session reads as **Not signed in**, the same as the Setup probe's reading,
+  once the session row carries `turn_failure`.
+- **Per-account plan usage is available, not shown yet.**
+  `ClaudeProvider.account_usage(profile_id)` returns the newest
+  `{percent_used, end, session, weekly, window_kind, fetched_at, source:
+  "statusline"}` that any Claude session on that profile reported, or None.
+  `""` is the ambient login. The reading comes with no HTTP call and no
+  token. The plan-usage pill and the queue's meter check still read the
+  server's own login; reading this one per account is left for later.

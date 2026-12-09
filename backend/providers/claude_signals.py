@@ -424,6 +424,25 @@ def remove_signals(settings_path) -> bool:
     return _atomic_write_json(p, data)
 
 
+def signal_files() -> list:
+    """Every signal file in the activity-marker dir (``*.stopfail.json``,
+    ``*.limits.json`` and a torn ``*.tmp`` of either), as paths — what
+    ``mindflock uninstall`` deletes. Never raises."""
+    try:
+        d = _marker_dir()
+        out = []
+        for pat in (
+            "*" + FAILURE_SUFFIX,
+            "*" + LIMITS_SUFFIX,
+            "*" + FAILURE_SUFFIX + ".*.tmp",
+            "*" + LIMITS_SUFFIX + ".*.tmp",
+        ):
+            out.extend(str(p) for p in d.glob(pat) if p.is_file())
+        return sorted(set(out))
+    except Exception:  # noqa: BLE001
+        return []
+
+
 # --------------------------------------------------------------------------- #
 # Readers (server side)
 # --------------------------------------------------------------------------- #

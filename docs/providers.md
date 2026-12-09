@@ -1411,18 +1411,23 @@ installed 2.1.341 binary (2026-12-09).
   `provider.turn_failure(name, since=<tmux session_created>)` before it
   captures the pane. A current `limit` reads `limit` with no capture, and
   any other answer falls through to the banner check. The queue drain
-  (`queue_driver._refresh_limit_state`) passes `session_name`, and a provider
-  written without that argument is asked again without it. So the hold
+  (`queue_driver._refresh_limit_state`) passes `session_name`. So the hold
   starts even when the banner has already left the pane, and the next prompt
   the queue sends clears it. `agent_state.turn_failure_row(inst, activity)`
   is the row's `turn_failure` = `{kind, error, ts, message}` behind an idle or
   limit reading. The row does not carry it yet: that needs one line in
-  `server.py`'s row builder. Once it does, the web UI (`lib/sessionState.ts`)
-  shows `auth` as
-  **Signed out** and `billing` as **Account problem**: red, in the bell,
-  under the "needs input" notify switch. `mindflock uninstall` strips the
-  statusLine before the hooks (`claude_signals.remove_signals`), so a
-  settings file that held only MindFlock's entries is still deleted.
+  `server.py`'s row builder. Once it does, an `auth` failure is the existing
+  signed-out block (`lib/sessionState.ts` `agentBlocked`: **Not signed in**,
+  the Sign in chip, in the bell). It holds without the Setup login probe and
+  for a session on an account profile too. Its `reported` field names the
+  error, and the hint says to run `/login`. `billing` and `error` change no
+  state.
+
+  `mindflock uninstall` strips the statusLine before the hooks
+  (`claude_signals.remove_signals`), so a settings file that held only
+  MindFlock's entries is still deleted. It also deletes the signal files
+  (`*.stopfail.json`, `*.limits.json`; `claude_signals.signal_files`), as it
+  does the MCP run files, even without `--purge`.
 - **Statusline feed.** Claude passes its own `rate_limits` (`five_hour` /
   `seven_day`: `used_percentage`, `resets_at` in epoch seconds; Pro/Max/Ultra
   only, after the first reply) to a `statusLine` command. A local `statusLine`
