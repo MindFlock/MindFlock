@@ -1770,3 +1770,49 @@
   color: var(--muted);
   font-size: 12px;
 }
+
+/* --- the To-do dialog's right pane (ctx.detailHost) -------------------------
+   A picked row draws its card there instead of opening in place: the row on
+   the left is marked, the pane holds the whole expanded part. */
+.mfx-todo .mfx-todo-row.is-picked {
+  background: var(--panel-2);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.mfx-todo.mfx-todo-pane-detail .mfx-todo-more {
+  padding: 0;
+}
+
+.mfx-todo .mfx-todo-pane-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mfx-todo .mfx-todo-pane-kind {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+
+.mfx-todo .mfx-todo-pane-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mfx-todo .mfx-todo-pane-head .mfx-todo-check {
+  margin-top: 4px;
+}
+
+.mfx-todo .mfx-todo-pane-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}

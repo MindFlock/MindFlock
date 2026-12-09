@@ -42,6 +42,14 @@ describe("embedded mode", () => {
     expect(view.ownItems(null)).toEqual([]);
   });
 
+  it("draws picked rows in the dialog's pane only when embedded with one", () => {
+    const host = { appendChild() {} };
+    expect(view.detailHostOf({ embedded: true, detailHost: host })).toBe(host);
+    expect(view.detailHostOf({ embedded: true })).toBeNull();
+    expect(view.detailHostOf({ embedded: true, detailHost: {} })).toBeNull();
+    expect(view.detailHostOf({ detailHost: host })).toBeNull();
+  });
+
   it("requestTab reports no embedded window when none is on screen", () => {
     // The todo.history command then opens the pane as before.
     expect(view.requestTab("history")).toBe(false);
