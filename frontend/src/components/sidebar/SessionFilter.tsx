@@ -8,7 +8,8 @@ import { RAIL_SORT_LABEL, type RailSortMode } from "../../lib/railSort";
 
 /** The order control beside the box: Manual (the default) or Needs you first
  * (lib/railSort). One press flips it; Customize → Session list has the same
- * choice for when the box is hidden. */
+ * choice for when the box is hidden. The same ⇅ either way — lit (accent
+ * fill) for Needs you first — so the filter row never shifts. */
 export function RailSortToggle() {
   const mode = useUi((s) => s.railSort);
   const setMode = useUi((s) => s.setRailSort);
@@ -31,7 +32,6 @@ export function RailSortToggle() {
       onClick={() => setMode(next)}
     >
       <span aria-hidden="true">⇅</span>
-      {on && <span className="rail-sort-word">Needs you</span>}
     </button>
   );
 }

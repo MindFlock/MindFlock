@@ -320,7 +320,7 @@ describe("RailSortToggle — the filter row's order control", () => {
     expect(html).toContain('id="rail-sort-toggle"');
     expect(html).toContain('aria-pressed="false"');
     expect(html).toContain("Order: Manual");
-    expect(html).not.toContain("rail-sort-word");
+    expect(html).toContain("⇅");
   });
 });
 

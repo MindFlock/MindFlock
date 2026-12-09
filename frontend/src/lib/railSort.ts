@@ -15,8 +15,9 @@
  *                      a blocker, so it does not crowd the questions)
  *   2  Working       — working, starting, or waiting out a usage limit
  *   3  Idle          — and every window row (logs, Assistant, panes)
- *   4  Resting       — offline with nothing for you to do (held, coming back
- *                      by itself, folder missing), sleeping, paused
+ *   4  Resting       — offline but out of the bell (held after a crash —
+ *                      the rail's offline notice offers Start all —, coming
+ *                      back by itself, folder missing), sleeping, paused
  *
  * Inside a class the person's manual order decides, so the sort is stable and
  * predictable: dragging still sets the manual order, which is the order
