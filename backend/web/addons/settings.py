@@ -289,6 +289,11 @@ def _apply_post(payload: dict) -> list:
             # from the person AT this device (never another MindFlock
             # relaying, never a request through the tunnel itself).
             fields = {k: v for k, v in fields.items() if k != "devices_anywhere"}
+        if group == "general" and "phone_pairing" in fields:
+            # Each phone signing in on its own changes the sign-in gate: only
+            # PUT /api/mobile/pairing sets it, from the person at a browser
+            # (never a bearer caller: an agent or the CLI).
+            fields = {k: v for k, v in fields.items() if k != "phone_pairing"}
         if group == "auth_profiles":
             # The profiles LIST is managed via its dedicated CRUD endpoint;
             # the group's scalars (default_profile) stay settable here.

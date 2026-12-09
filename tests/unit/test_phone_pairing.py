@@ -480,3 +480,16 @@ def test_a_paired_phone_opens_its_websockets_with_its_cookie(hooked):
         with TestClient(app).websocket_connect("/api/events?token=" + cred):
             pass
     assert ei.value.code == 4401
+
+
+def test_generic_settings_save_cannot_flip_the_switch():
+    """POST /api/settings is open to bearer callers (an agent, the CLI): it
+    must not reach the sign-in gate's switch. Only PUT /api/mobile/pairing does."""
+    from backend.config.settings import load_settings
+    from backend.web.addons import settings as settings_addon
+
+    wrote = settings_addon._apply_post(
+        {"general": {"phone_pairing": True, "last_repo_path": "/tmp/x"}}
+    )
+    assert "general.phone_pairing" not in wrote
+    assert load_settings().general.phone_pairing is False
