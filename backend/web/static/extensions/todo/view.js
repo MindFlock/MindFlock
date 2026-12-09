@@ -89,7 +89,7 @@ import {
   TIER_LABELS,
   toDueString,
 } from "./model.js";
-import { autoGrow, call, el, errText, focusedSession, icon, isTextEntry, prioritySwitch, renderDetails, sessionTag } from "./ui.js";
+import { autoGrow, call, el, errText, focusedSession, icon, isTextEntry, prioritySwitch, renderDetails, renderInlineText, sessionTag } from "./ui.js";
 import { amendedLine, askFailure, askTarget, canCheck, checkChip, checking, checkOf, checkOutcome, checkWords, hasChat, lastAt, pruneSeen, threadOf, unseenAnswers, waiting } from "./chat.js";
 import { deleteWords, selectionController, splitKey } from "./select.js";
 import { renderList as renderFollowups } from "../followup/view.js";
@@ -1164,14 +1164,17 @@ export function renderList(api, host) {
     grip.addEventListener("pointerdown", (e) => startDrag(e, t.id, scope, node));
     const text = editing
       ? textEditor(t)
-      : el("span", {
-          class: "mfx-todo-text",
-          text: t.text || "(no text)",
-          onDblclick: (e) => {
-            e.preventDefault();
-            startEditText(t.id);
+      : el(
+          "span",
+          {
+            class: "mfx-todo-text",
+            onDblclick: (e) => {
+              e.preventDefault();
+              startEditText(t.id);
+            },
           },
-        });
+          t.text ? renderInlineText(t.text) : "(no text)"
+        );
     const expandBtn = el(
       "button",
       {
@@ -1600,7 +1603,7 @@ export function renderList(api, host) {
         "div",
         { class: "mfx-todo-pane-head" },
         check,
-        el("h3", { class: "mfx-todo-pane-title", text: t.text || "(no text)", title: "Double-click the row on the left to rename" }),
+        el("h3", { class: "mfx-todo-pane-title", title: "Double-click the row on the left to rename" }, t.text ? renderInlineText(t.text) : "(no text)"),
         checkButton(t)
       ),
       el("span", { class: "mfx-todo-chips" }, chips(t, { known, tierChip: true })),
@@ -1645,7 +1648,7 @@ export function renderList(api, host) {
     const has = t.details && String(t.details).trim();
     return el(
       "div",
-      { class: "mfx-todo-details-wrap" },
+      { class: "mfx-todo-details-wrap" + (has ? " has-details" : "") },
       has ? renderDetails(t.details) : null,
       el(
         "button",

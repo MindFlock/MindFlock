@@ -1,13 +1,14 @@
 /** todo/ui.js — DOM helpers shared by the window (view.js) and the quick-add
  * dialog (add.js): the element builder, the monochrome icon set, the details
- * renderer (prose with links, fenced code with a Copy button), the
+ * renderer (a small markdown page: headings, lists, quotes, inline code,
+ * bold / italic, links, fenced code with a Copy button), the
  * "for <session>" tag chip, the priority switch and the request wrapper that
  * turns the server's {"error": …} body into a thrown Error.
  *
  * Plain DOM, no template strings with user data: every string a person or an
  * agent wrote goes in through textContent or an attribute. */
 
-import { parseDetails, TIERS, TIER_LABELS } from "./model.js";
+import { parseInline, parseMarkdown, TIERS, TIER_LABELS } from "./model.js";
 
 /** el("div", {class, text, onClick, dataset, …}, child, "text", [more]). */
 export function el(tag, attrs, ...children) {
@@ -124,8 +125,27 @@ export function autoGrow(ta) {
 
 /** Details → read-friendly DOM: prose (newlines kept, URLs as links) and
  * fenced code blocks, each with its own Copy button. */
+/** Inline parts (model.parseInline) → nodes. Links open in a new window and
+ * never bubble (a click on a row's link must not pick or expand the row). */
+export function renderInline(parts) {
+  return (parts || []).map((p) => {
+    if (p.type === "link") {
+      return el("a", { class: "mfx-todo-md-link", href: p.href, target: "_blank", rel: "noopener noreferrer", title: p.href, text: p.text, onClick: (e) => e.stopPropagation() });
+    }
+    if (p.type === "code") return el("code", { class: "mfx-todo-md-code", text: p.text });
+    if (p.type === "strong") return el("strong", null, renderInline(p.parts));
+    if (p.type === "em") return el("em", null, renderInline(p.parts));
+    return p.text;
+  });
+}
+
+/** A one-line text (a to-do's own text) with its inline markdown. */
+export function renderInlineText(text) {
+  return renderInline(parseInline(text));
+}
+
 export function renderDetails(details) {
-  const blocks = parseDetails(details);
+  const blocks = parseMarkdown(details);
   return el(
     "div",
     { class: "mfx-todo-details" },
@@ -155,15 +175,24 @@ export function renderDetails(details) {
           btn
         );
       }
-      return el(
-        "p",
-        { class: "mfx-todo-prose" },
-        b.parts.map((p) =>
-          p.type === "link"
-            ? el("a", { href: p.href, target: "_blank", rel: "noopener noreferrer", text: p.text, onClick: (e) => e.stopPropagation() })
-            : p.text
-        )
-      );
+      if (b.type === "heading") return el("div", { class: "mfx-todo-md-h is-h" + Math.min(b.level, 3), role: "heading", "aria-level": String(b.level) }, renderInline(b.parts));
+      if (b.type === "rule") return el("hr", { class: "mfx-todo-md-rule" });
+      if (b.type === "quote") return el("blockquote", { class: "mfx-todo-md-quote" }, renderInline(b.parts));
+      if (b.type === "list") {
+        return el(
+          b.ordered ? "ol" : "ul",
+          { class: "mfx-todo-md-list" + (b.items.some((i) => i.task) ? " has-tasks" : ""), start: b.ordered && b.start !== 1 ? b.start : null },
+          b.items.map((i) =>
+            el(
+              "li",
+              { class: "mfx-todo-md-item" + (i.indent ? " is-indent-" + i.indent : "") + (i.task ? " is-task is-" + i.task : "") },
+              i.task ? el("span", { class: "mfx-todo-md-box", "aria-label": i.task === "done" ? "done" : "not done", text: i.task === "done" ? "☑" : "☐" }) : null,
+              el("span", { class: "mfx-todo-md-item-text" }, renderInline(i.parts))
+            )
+          )
+        );
+      }
+      return el("p", { class: "mfx-todo-prose" }, renderInline(b.parts));
     })
   );
 }

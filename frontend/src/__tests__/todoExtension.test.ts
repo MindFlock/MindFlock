@@ -247,6 +247,53 @@ describe("parseDetails", () => {
   });
 });
 
+describe("markdown in details", () => {
+  // @ts-ignore -- untyped
+  const parseInline = model.parseInline as (t: string) => unknown[];
+  // @ts-ignore -- untyped
+  type MdItem = { parts: unknown[]; task?: string; indent: number };
+  type MdBlock = { type: string; ordered?: boolean; items?: MdItem[]; [k: string]: unknown };
+  const parseMarkdown = model.parseMarkdown as (t: string) => MdBlock[];
+
+  it("inline: code, [text](url), bold, italic and bare URLs", () => {
+    expect(parseInline("run `make test`, see [the PR](https://github.com/a/b/pull/1), **now**, *really*, https://x.io/y.")).toEqual([
+      { type: "text", text: "run " },
+      { type: "code", text: "make test" },
+      { type: "text", text: ", see " },
+      { type: "link", href: "https://github.com/a/b/pull/1", text: "the PR" },
+      { type: "text", text: ", " },
+      { type: "strong", parts: [{ type: "text", text: "now" }] },
+      { type: "text", text: ", " },
+      { type: "em", parts: [{ type: "text", text: "really" }] },
+      { type: "text", text: ", " },
+      { type: "link", href: "https://x.io/y", text: "https://x.io/y" },
+      { type: "text", text: "." },
+    ]);
+  });
+
+  it("leaves snake_case, arithmetic and stray stars alone; links only to http(s)/mailto", () => {
+    for (const t of ["weebly_probe_concurrency = 150", "2*3*4", "a * b * c", "** x"]) expect(parseInline(t)).toEqual([{ type: "text", text: t }]);
+    expect(parseInline("[x](javascript:alert(1))")).toEqual([{ type: "text", text: "[x](javascript:alert(1))" }]);
+    expect(parseInline("[mail](mailto:a@b.co)")).toEqual([{ type: "link", href: "mailto:a@b.co", text: "mail" }]);
+  });
+
+  it("blocks: headings, lists (task boxes, continuations), quotes, rules, paragraphs and code", () => {
+    const b = parseMarkdown("## Steps\n1. Run it\n2. Check\n   more\n\n- [ ] open\n- [x] done\n\n> quoted\n\n---\nplain\nline two\n```sh\nmake\n```");
+    expect(b.map((x) => x.type)).toEqual(["heading", "list", "list", "quote", "rule", "text", "code"]);
+    expect(b[0]).toEqual({ type: "heading", level: 2, parts: [{ type: "text", text: "Steps" }] });
+    expect(b[1].ordered).toBe(true);
+    expect(b[1].items?.[1].parts).toEqual([
+      { type: "text", text: "Check" },
+      { type: "text", text: "\n" },
+      { type: "text", text: "more" },
+    ]);
+    expect(b[2].items?.map((i) => i.task)).toEqual(["open", "done"]);
+    expect(b[5]).toEqual({ type: "text", parts: [{ type: "text", text: "plain\nline two" }] });
+    expect(b[6]).toEqual({ type: "code", lang: "sh", code: "make" });
+    expect(parseMarkdown("")).toEqual([]);
+  });
+});
+
 describe("history day grouping", () => {
   const now = new Date(2026, 10, 18, 15, 0);
 
