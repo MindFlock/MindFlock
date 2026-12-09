@@ -506,4 +506,15 @@ def SaveState(state: State) -> None:
     state_path = os.path.join(config_dir, StateFileName)
     data = state.marshal_indent()
     with state_file_lock():
+        # Keep the previous good copy before it is overwritten (an hourly
+        # ring: web/core/state_backup). A lazy, guarded import: the engine
+        # must save even where the web layer is absent or the backup fails.
+        try:
+            from pathlib import Path
+
+            from backend.web.core import state_backup
+
+            state_backup.before_save(Path(state_path))
+        except Exception:  # noqa: BLE001
+            pass
         _write_file(state_path, data, 0o644)
