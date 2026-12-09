@@ -1126,6 +1126,14 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   Settings → Your devices → One link for all devices shows a setup
   checklist with each step's live status and its fix. See
   [web-ui.md](web-ui.md) (Settings → Your devices).
+- **Search past sessions** (`general.session_search`, bool, default
+  `false`; Settings → General, `PUT /api/session-search/settings`): keep a
+  full-text index of the user and assistant turns of this device's Claude
+  Code and Codex conversations in `~/.mindflock/session-search/index.sqlite3`
+  (0600), a second copy of that text, for the palette's past-session search,
+  `mindflock search` and the `search_sessions` MCP tool. Turning it off
+  deletes the index. Per device, never synced. See
+  [web-api.md](web-api.md) "Session search and hand-off".
 - **Reach my devices from anywhere** (`general.devices_anywhere`, bool,
   default `false`; Settings → Your devices, `POST /api/devices/anywhere`):
   this device keeps a Cloudflare quick tunnel up and leaves its address,

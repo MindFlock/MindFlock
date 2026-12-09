@@ -141,10 +141,6 @@ def db_path() -> str:
     return os.path.join(store_dir(), "index.sqlite3")
 
 
-def _prefs_path() -> str:
-    return os.path.join(store_dir(), "prefs.json")
-
-
 _FTS5: Optional[bool] = None
 
 
@@ -171,23 +167,23 @@ UNAVAILABLE = (
 
 
 def enabled() -> bool:
-    """The person's switch (default off). Never raises."""
+    """The person's switch: ``general.session_search`` in settings.json
+    (default off; per device, never synced). Never raises."""
     try:
-        with open(_prefs_path(), encoding="utf-8") as f:
-            doc = json.load(f)
-        return isinstance(doc, dict) and doc.get("enabled") is True
-    except (OSError, ValueError):
+        from backend.config.settings import load_settings
+
+        return load_settings().general.session_search is True
+    except Exception:  # noqa: BLE001 — an unreadable store reads as off
         return False
 
 
 def set_enabled(on: bool) -> None:
-    """Turn indexing on (and start it) or off (and delete the index)."""
-    d = store_dir()
-    os.makedirs(d, mode=0o700, exist_ok=True)
-    tmp = _prefs_path() + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"enabled": bool(on)}, f)
-    os.replace(tmp, _prefs_path())
+    """Turn indexing on (and start it) or off (and delete the index).
+    Raises ``settings.SettingsUnreadable`` (and changes nothing) when
+    settings.json exists but can't be read."""
+    from backend.config import settings as settings_store
+
+    settings_store.update_settings(general={"session_search": bool(on)})
     if on:
         kick()
     else:
@@ -541,6 +537,10 @@ def refresh(
     read_total = 0
     files = 0
     with _WRITE_LOCK:
+        if not enabled():
+            # Turned off while this pass waited for the lock: don't rebuild
+            # what set_enabled(False) just deleted.
+            return {"files": 0, "bytes": 0, "full": False}
         _STATUS["indexing"] = True
         con = _connect()
         try:
@@ -581,18 +581,30 @@ _THREAD: Optional[threading.Thread] = None
 _THREAD_LOCK = threading.Lock()
 
 
+def _step() -> float:
+    """One turn of the background thread: index (switch on) or delete a
+    leftover index (switch off). Returns how long to wait before the next."""
+    if not enabled():
+        # Turned off some other way than set_enabled (a plain settings save,
+        # settings.json edited by hand): the copy goes all the same.
+        if os.path.exists(db_path()):
+            with _WRITE_LOCK:
+                drop_index()
+        return INTERVAL_S
+    if not fts5_available():
+        return INTERVAL_S
+    try:
+        refresh()
+        _STATUS["last_error"] = ""
+    except Exception as err:  # noqa: BLE001 — keep the loop alive
+        _STATUS["last_error"] = str(err)
+    # A pass that hit its byte budget continues soon, not in 2 min.
+    return 5.0 if _STATUS.get("more") else INTERVAL_S
+
+
 def _loop() -> None:
     while True:
-        if enabled() and fts5_available():
-            try:
-                refresh()
-                _STATUS["last_error"] = ""
-            except Exception as err:  # noqa: BLE001 — keep the loop alive
-                _STATUS["last_error"] = str(err)
-            # A pass that hit its byte budget continues soon, not in 2 min.
-            wait = 5.0 if _STATUS.get("more") else INTERVAL_S
-        else:
-            wait = INTERVAL_S
+        wait = _step()
         _WAKE.wait(wait)
         _WAKE.clear()
 
@@ -608,8 +620,13 @@ def kick() -> None:
 
 
 def ensure_running() -> None:
-    """Start the background indexer when enabled (idempotent, cheap)."""
-    if enabled() and (_THREAD is None or not _THREAD.is_alive()):
+    """Start the background indexer when enabled (idempotent, cheap). Off
+    with an index still on disk, it wakes the thread to delete it (never on
+    the caller's thread: a pass may hold the write lock)."""
+    if enabled():
+        if _THREAD is None or not _THREAD.is_alive():
+            kick()
+    elif os.path.exists(db_path()):
         kick()
 
 

@@ -24,8 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Search past sessions, and hand one off to a new session.** Opt-in and
-  off by default: once turned on (Ctrl+P, type a search, then **Search past
-  sessions**), MindFlock indexes the user and assistant turns of this
+  off by default: once turned on (**Settings → General → Search past
+  sessions**, `general.session_search`, per device and never synced; or
+  Ctrl+P, type a search, then **Search past sessions**), MindFlock indexes the user and assistant turns of this
   device's Claude Code and Codex sessions, live and closed, into
   `~/.mindflock/session-search/index.sqlite3` (SQLite FTS5, a second copy of
   that text; turning search off deletes it). A background thread reads only
