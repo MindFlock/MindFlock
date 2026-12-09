@@ -21366,11 +21366,12 @@ body #mf-winctl {
   cursor: pointer;
 }
 
-/* The five worded actions read at the wordmark's size; 11px (the icon-button
+/* The worded actions read at the wordmark's size; 11px (the icon-button
    default above) made them look like fine print. By id so the palette icon,
    which shares .tb-item, keeps its box. */
 #topbar #new-btn.tb-new,
 #topbar #intake-btn,
+#topbar #todo-btn,
 #topbar #verify-btn,
 #topbar #schedule-btn,
 #topbar #settings-btn {
