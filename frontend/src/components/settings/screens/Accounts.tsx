@@ -11,7 +11,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { takeAccountsIntent } from "../../setup/accountsIntent";
 import { api } from "../../../api/client";
-import type { AuthProfile, AuthProfilesResponse } from "../../../api/types";
+import type {
+  AccountHomesResponse,
+  AuthProfile,
+  AuthProfilesResponse,
+} from "../../../api/types";
+import { AccountHome } from "../../accounts/AccountHome";
+import { LIMIT_SWAP_LABELS } from "../../accounts/accountHome";
 import { toast } from "../../../lib/toast";
 import { flashSaved } from "../savedCue";
 import { agentName } from "../../../lib/agentNames";
@@ -94,6 +100,28 @@ export function Accounts(_: ScreenProps) {
     nextDefault?: string;
     msg: string;
   } | null>(null);
+
+  // What each CLI account shares with the real CLI home, its copied-login
+  // warning, and the history / limit-swap options (GET /api/connections/accounts).
+  const [homes, setHomes] = useState<AccountHomesResponse | null>(null);
+  const loadHomes = () =>
+    api<AccountHomesResponse>("/api/connections/accounts")
+      .then(setHomes)
+      .catch(() => setHomes(null));
+  useEffect(() => {
+    void loadHomes();
+  }, [data]);
+  const saveHomes = async (body: Record<string, unknown>, from?: Element | null) => {
+    setError("");
+    try {
+      const r = await api<AccountHomesResponse>("/api/connections/accounts", { json: body });
+      setHomes(r);
+      if (r.warning) setError(r.warning);
+      else if (!(from && flashSaved(from))) toast("Saved");
+    } catch (err) {
+      setError((err as Error).message || "could not save");
+    }
+  };
 
   useEffect(() => {
     setProfiles(data?.profiles || []);
@@ -225,6 +253,28 @@ export function Accounts(_: ScreenProps) {
         </span>
       </label>
 
+      {homes?.limit_swap_wired && (
+        <label className="set-row">
+          <span className="set-label">When a session hits its limit</span>
+          <select
+            id="acct-limit-swap"
+            value={homes.limit_swap}
+            onChange={(e) => void saveHomes({ limit_swap: e.target.value }, e.target)}
+          >
+            {(homes.limit_swap_modes || ["off"]).map((m) => (
+              <option key={m} value={m}>
+                {LIMIT_SWAP_LABELS[m] || m}
+              </option>
+            ))}
+          </select>
+          <span className="set-hint">
+            Another account of the same agent, signed in and not known to be
+            spent. The move is the account chip's swap: the agent restarts on
+            that account.
+          </span>
+        </label>
+      )}
+
       <div className="prov-conn-list" id="acct-list">
         {profiles.map((p) => {
           const probe = probes[p.id];
@@ -245,6 +295,13 @@ export function Accounts(_: ScreenProps) {
                   <p className="set-hint">
                     Lives in <code>{p.resolved_config_dir || p.config_dir || "…"}</code>.
                   </p>
+                  <AccountHome
+                    id={p.id}
+                    home={homes?.profiles?.[p.id]}
+                    onShareHistory={(on, from) =>
+                      void saveHomes({ profile_id: p.id, share_history: on }, from)
+                    }
+                  />
                   {/* The CLI's own sign-in, scoped to this account's config dir
                       (`?profile=`), in an in-app terminal — the command stays
                       as the copyable fallback for a terminal of your own. */}
@@ -253,7 +310,10 @@ export function Accounts(_: ScreenProps) {
                       provider={p.provider || "claude"}
                       profile={p.id}
                       label="Sign in"
-                      onDone={() => void refreshAuthProfiles()}
+                      onDone={() => {
+                        void refreshAuthProfiles();
+                        void loadHomes();
+                      }}
                     />
                     {p.login_command && (
                       <button

@@ -90,19 +90,32 @@ def ensure_login_session(name: str, profile_id: str = "") -> Tuple[str, Optional
                     "account '%s' has nothing to log into — only 'account'-kind "
                     "profiles carry their own CLI login" % profile_id
                 )
+            staged = ""
             if profile.kind == "account":
                 os.makedirs(
                     auth_profiles.account_dir(profile), mode=0o700, exist_ok=True
                 )
-            import shlex
+                from backend.providers import profile_home
 
-            exports = "; ".join(
-                "export %s=%s" % (k, shlex.quote(v)) for k, v in sorted(env.items())
-            )
-            # Exported (not a K=V prefix) so the shell the pane drops into after
-            # login keeps the profile env — running the CLI right there to
-            # verify the login talks to the same account that just logged in.
-            cmd = "%s; %s" % (exports, cmd)
+                # The account's surroundings (skills, settings, …) are in place
+                # before its first run; the login itself stays the CLI's.
+                profile_home.ensure(profile)
+                # A CLI whose login wipes the current one first (codex) signs in
+                # in a staging dir and is swapped in only on success.
+                staged = profile_home.staged_login_command(profile, cmd)
+            if staged:
+                cmd = staged
+            else:
+                import shlex
+
+                exports = "; ".join(
+                    "export %s=%s" % (k, shlex.quote(v)) for k, v in sorted(env.items())
+                )
+                # Exported (not a K=V prefix) so the shell the pane drops into
+                # after login keeps the profile env — running the CLI right
+                # there to verify the login talks to the same account that just
+                # logged in.
+                cmd = "%s; %s" % (exports, cmd)
         except Exception as err:  # noqa: BLE001 — a profile quirk must not 500
             return session, str(err)
     return session, ensure_command_session(session, cmd)

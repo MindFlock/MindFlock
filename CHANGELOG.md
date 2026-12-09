@@ -23,6 +23,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
 ### Added
 
+- **A second account feels like the first.** A CLI account's config dir no
+  longer starts empty. Each time a session starts on it, and before its
+  sign-in, it is set up as a view of your own CLI home. Claude accounts link
+  your skills, agents, commands, rules, output styles, plugins and hooks;
+  merge `settings.json` per key, with the account's own keys winning; import
+  your `CLAUDE.md` in one line; copy your keybindings; and add your MCP
+  servers. Codex accounts link skills, plugins, prompts and rules and copy
+  `config.toml`, `AGENTS.md` and the hooks file. The login itself is never
+  copied, and nothing is written into your own home. Settings → Accounts
+  shows what each account shares. It now warns when an account's login is a
+  copy of another's ("signing in again fixes it"), found by comparing hashes
+  of the refresh tokens with no network call. A new per-account option,
+  **Share conversation history** (off by default), lets `--resume` see both
+  accounts' conversations. Signing a Codex account in again now runs in a
+  staging folder, because `codex login` deletes the current login before the
+  new one works. The old login stays until the new one exists. See
+  docs/accounts.md "A second account feels like the first".
 - **Claude sessions report limits and sign-in failures themselves.** Each
   Claude worktree's local settings now carry a `StopFailure` hook and a
   `statusLine` that chains to yours. When a turn ends on an API error, Claude's
