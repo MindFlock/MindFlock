@@ -96,6 +96,76 @@ crashes on start**: the person gets the server's log, **Try again**, and the
 manual line on the offline page. A failed *install* never gets that far — the
 old engine stays.
 
+## The tray, keeping awake, and the badge
+
+The app has a presence outside its window as well. Everything below comes from
+`GET /api/instances`, the same list the web UI polls. The server answers it
+from its tick snapshot, so one more reader costs nothing. The shell reads it
+every 5 s while the server answers and every 15 s while it doesn't. The
+first read comes 3 s after the window opens, so startup never waits on it. A
+server that is down or restarting only turns the icon plain. Code:
+`electron/tray.js` (the Electron half) and `electron/presence.js` (the pure
+rules, tested in `electron/test/presence.test.js`).
+
+- **Tray / menu-bar icon.** The app tile (on macOS, the flock as a template
+  image the menu bar recolours) when nothing needs you; a gold dot in its
+  corner when a session does. The tooltip reads "MindFlock — 2 sessions need
+  you". "Needs you" is the web UI's bell (`deriveSessionState`'s
+  `inBell` states, in the same words: Question, Offline, Pre-commit failed,
+  Checks failing, Confirm verified, a route waiting on you, …). It includes
+  sessions on your other devices, as the bell does. A session counts once
+  two reads in a row agree, so a single read never blinks the dot. It goes
+  away on the first read after you answer.
+  The menu lists those sessions (up to eight); picking one brings its
+  pop-out forward, or the main window opened on that session, the same
+  path a notification click takes (`notify:click`, `session:<title>`).
+  Below them are the keep-awake choice, **Open MindFlock** and **Quit
+  MindFlock**. On Windows a left click on the icon opens the window. Closing
+  the window still quits the app, as before.
+- **Keep awake while agents work.** While at least one session on *this*
+  machine is `working`, the app holds Electron's `powerSaveBlocker` in
+  `prevent-app-suspension` mode. The computer doesn't sleep, but the
+  display still can. It lets go 45 s after the last working turn, so the
+  gap between two turns doesn't drop it. The choice, in the tray menu:
+  **While plugged in** (the default on Windows and macOS, which report AC vs
+  battery; the hold drops as soon as you unplug), **Always, on battery
+  too**, or **Never**. Linux can't tell the power source, so there the
+  default is **Never** and the choice is **Always** or **Never**. It is
+  saved in `keep-awake.json` in the app's user-data folder (the dev shell
+  has its own). A Settings switch in the page can use
+  `window.mfawake.get()` / `.set(mode)` (preload.js).
+- **Badge.** The same count on the dock icon (macOS, `app.setBadgeCount`;
+  macOS shows it only when MindFlock may send notifications), on the launcher
+  icon (Linux desktops that support the LauncherEntry API), or as an overlay
+  on the taskbar button (Windows: a gold disc with 1–9, or 9+).
+
+The icons are drawn from `electron/build/icon.png` by
+`node electron/tray/make-icons.js`, which writes the PNGs in
+`electron/tray/`. Run it again when the logo changes. A test fails while a
+committed icon differs from what the script draws.
+
+**Checking it by hand** (Windows; the same steps work on macOS):
+
+1. Open the app and find the MindFlock tile in the notification area (it may
+   be under the ^ overflow). Its tooltip reads "MindFlock" ("MindFlock
+   (dev)" for the dev window). Right-click it:
+   "Nothing needs you", the keep-awake submenu with **While plugged in**
+   ticked, Open, Quit.
+2. Plugged in, start a session on a long task. Within 10 s, run
+   `powercfg /requests` in an admin PowerShell: `MindFlock.exe`
+   (`electron.exe` for the dev window) is listed under SYSTEM. The tray
+   menu says "Keeping this computer awake — 1 session working". About a minute after the turn ends, `powercfg /requests` no
+   longer lists it.
+3. Unplug: the hold goes within a second and the menu says "On battery —
+   sleep is allowed". Pick **Always, on battery too**: it holds again. Pick
+   **Never**: it lets go. The choice survives a restart of the app.
+4. Make a session ask something (a permission dialog). Within about 10 s the
+   tile shows the gold dot, the tooltip says "1 session needs you", and the
+   taskbar button wears a gold "1". Pick the session in the tray menu: the
+   window comes forward on that session. Answer it: the dot and the overlay
+   go on the next read.
+5. Quit from the tray: the app closes and the tray icon goes with it.
+
 ## Testing
 
 - `node --test` in `electron/` — the pure rules (`update.test.js`,
@@ -110,6 +180,10 @@ old engine stays.
   sandbox `$HOME` against a local git repo and a local package index: an
   update lands; a cut-off download, an unresolvable release, an unknown tag
   and a failed final install all leave the old engine working.
+- `electron/test/presence.test.js` — the tray, keep-awake and badge rules,
+  and `tray.js` driven with fake Electron objects and a fake clock. A real
+  tray, a real sleep hold and a real badge are checked by hand ("Checking
+  it by hand" above).
 - Not covered by any automated test: the Windows NSIS swap and the macOS
   Squirrel swap themselves. [desktop-update-test.md](desktop-update-test.md)
   is the manual check.

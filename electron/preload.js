@@ -177,6 +177,15 @@ contextBridge.exposeInMainWorld('mfnotify', {
   },
 })
 
+// Keep the computer awake while agents work (electron/tray.js; the tray menu
+// has the same choice). For a Settings switch in the page: get() -> { mode:
+// 'plugged' | 'always' | 'off', holding, why, working, ok, needs } or null
+// before the tray started; set(mode) saves the choice and answers the same.
+contextBridge.exposeInMainWorld('mfawake', {
+  get: () => ipcRenderer.invoke('awake:get'),
+  set: (mode) => ipcRenderer.invoke('awake:set', String(mode == null ? '' : mode)),
+})
+
 // Native clipboard bridge. Electron blocks navigator.clipboard.readText() in
 // the renderer by default, so terminal right-click paste reads/writes through
 // this instead (the web build falls back to navigator.clipboard).

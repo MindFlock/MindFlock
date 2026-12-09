@@ -376,6 +376,7 @@ frontend/                  # the web UI source: React + TypeScript, built by Vit
 └── vitest.config.ts      #   `npm test`
 
 electron/                  # the desktop app: main.js, preload.js, offline.html, logger.js
+├── tray/                 #   tray / overlay icons + make-icons.js (tray.js, presence.js: tray, keep awake, badge)
 └── build/                #   installer.nsh (Windows: engine teardown on uninstall), entitlements
 
 tests/{unit,property,integration}/
