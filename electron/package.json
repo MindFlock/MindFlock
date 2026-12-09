@@ -41,6 +41,9 @@
       "launch.js",
       "popouts.js",
       "loaderror.js",
+      "presence.js",
+      "tray.js",
+      "tray/*.png",
       "offline.html",
       "icon.ico"
     ],
