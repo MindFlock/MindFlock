@@ -18,6 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   docs; docs/providers.md lists how each one was verified and what is still
   missing (no captured pane patterns yet, so activity comes from pane
   movement).
+- **Every agent CLI in Orca's catalog, bundled.** 25 more providers bring
+  the bundled count to 44: OpenClaude, Autohand Code, Ante, MiMo Code, Pi,
+  Oh My Pi, Prime Agent, Qoder CN, Amp, Auggie, Kilo Code, Crush, Freebuff,
+  Continue CLI (`cn`), Mistral Vibe, Rovo Dev (`acli rovodev run`), Hermes
+  Agent, OpenClaw, Muse Code, DeepSeek Harness (`dsh-tui`), ZCode, jcode,
+  Reasonix, Command Code and TRAE CLI. Two of Orca's names are aliases:
+  `codebuff` runs Freebuff (Codebuff shut down on 2026-12-01) and `opencode2`
+  is the opencode v2 binary's second name. None of the 25 is installed on the
+  dev machine; flags come from each vendor's docs, and where only Orca's
+  source vouches for one, docs/providers.md says so in a 47-row table of
+  Orca's catalog. Unconfirmed skip-permissions, prompt and resume flags were
+  left out rather than guessed. They register after every earlier agent, so
+  the default-agent fallback is unchanged.
 - **Provider TOML: launch env, model flag, `--` separator, updater
   switches.** New optional `[launch]` keys: `env` (variables set for every
   launch), `skip_perms_env` (the env form of the skip-permissions flag),

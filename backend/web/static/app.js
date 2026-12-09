@@ -24205,7 +24205,32 @@ var AGENT_NAMES = {
 	codebuddy: "CodeBuddy Code",
 	qwen: "Qwen Code",
 	kimi: "Kimi Code",
-	"minimax-code": "MiniMax Code"
+	"minimax-code": "MiniMax Code",
+	openclaude: "OpenClaude",
+	autohand: "Autohand Code",
+	ante: "Ante",
+	"mimo-code": "MiMo Code",
+	pi: "Pi",
+	omp: "Oh My Pi",
+	"prime-agent": "Prime Agent",
+	"qoder-cn": "Qoder CN",
+	amp: "Amp",
+	auggie: "Auggie",
+	kilo: "Kilo Code",
+	crush: "Crush",
+	freebuff: "Freebuff",
+	continue: "Continue CLI",
+	"mistral-vibe": "Mistral Vibe",
+	rovo: "Rovo Dev",
+	hermes: "Hermes Agent",
+	openclaw: "OpenClaw",
+	muse: "Muse Code",
+	dsh: "DeepSeek Harness",
+	zcode: "ZCode",
+	jcode: "jcode",
+	reasonix: "Reasonix",
+	"command-code": "Command Code",
+	trae: "TRAE CLI"
 };
 function agentName(provider) {
 	return AGENT_NAMES[provider] || (provider ? provider.charAt(0).toUpperCase() + provider.slice(1) : "Agent");

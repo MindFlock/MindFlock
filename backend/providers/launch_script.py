@@ -237,8 +237,8 @@ def seed_by_keys_function(
     """A shell function that TYPES the seed prompt into the agent's tmux pane.
 
     The fallback for a CLI that declares no ``prompt_arg`` — aider, goose,
-    kiro and kimi take their first instruction interactively, so a session
-    on one of them would otherwise start idle and the ingested ticket would just
+    kiro, kimi, hermes, zcode… take their first instruction interactively, so
+    a session on one of them would otherwise start idle and the ingested ticket would just
     sit there unread. Passing the prompt as argv is still strongly preferred (no
     race, no readiness wait) and is what every ``prompt_arg`` provider does; this
     exists so the CLIs that can't are seeded at all rather than not at all.
