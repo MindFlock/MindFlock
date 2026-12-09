@@ -64,6 +64,10 @@ import { RouteStartMenu } from "./components/flights/RouteStartMenu";
 import { HubPanel } from "./components/hub/HubPanel";
 import { FeedbackDialog } from "./components/feedback/FeedbackDialog";
 import { AskHelp } from "./components/helpAsk/AskHelp";
+// Last: its rows reuse the Sky's and the bell's parts, and a module first
+// reached through it would move their sheets in the bundle (CSS order follows
+// the import graph).
+import { TodoDialog } from "./components/todo/TodoDialog";
 
 /** At or under this window width the main screen goes single-column. */
 const NARROW_PX = 760;
@@ -344,6 +348,8 @@ export default function App() {
       <NewSessionDialog />
       <SettingsDialog onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
       <IntakeDialog />
+      {/* To-do: what waits on you (the top bar's item after Intake). */}
+      <TodoDialog />
       <CustomizeDialog />
       <PromptsDialog />
       <CommitDialog />

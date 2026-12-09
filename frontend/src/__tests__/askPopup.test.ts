@@ -482,7 +482,8 @@ describe("a question in words reads Question, like a dialog", () => {
     expect(html).toContain(">Reply<");
     expect(html).toContain('data-asking="question"');
     expect(html).not.toContain('class="k"');
-    const bell = code("components/NotificationsBell.tsx");
+    // The bell's Needs-you rows moved to To-do's Blocking group (BlockingRow).
+    const bell = code("components/todo/BlockingRow.tsx");
     expect(bell).toMatch(/question=\{a\.question\}/);
     expect(bell).toMatch(/openAsk\(it\.title\)/);
     expect(code("components/sidebar/SidebarRow.tsx")).toMatch(/askedWords = !answering && !onScreen/);

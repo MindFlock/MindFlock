@@ -12,6 +12,7 @@ import { useExtensions, useTestPlans } from "../../state/queries";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { ExtPaneBody } from "../../extensions/ExtPaneBody";
 import { closeExtPaneByKey, parseTarget, runCommand } from "../../extensions/host";
+import { TODO_PANE_KEY, openTodoAsDialog } from "../../lib/todoHub";
 import { selectWindow } from "../../lib/sessionActions";
 import { dropSideFor } from "./layout";
 import { sentinel, type DragCtx, type SpecialPaneDesc } from "./TerminalGrid";
@@ -252,6 +253,21 @@ function ExtBody({ desc, headDrag }: { desc: SpecialPaneDesc; headDrag: HeadDrag
         <span className="grip" title="Drag to move this window">⠿</span>
         <span className="title">{desc.title}</span>
         <div className="actions">
+          {extKey === TODO_PANE_KEY && (
+            // The pinned To-do pane's way back to the dialog (lib/todoHub):
+            // un-pins, closes this pane and opens the To-do dialog.
+            <button
+              className="act todo-pane-unpin"
+              title="Open To-do as a dialog again (and stop opening it here)"
+              onClick={(e) => {
+                e.stopPropagation();
+                closeExtPaneByKey(extKey);
+                openTodoAsDialog();
+              }}
+            >
+              Open as dialog
+            </button>
+          )}
           {backCommand && (
             <button
               className="act ext-pane-back"

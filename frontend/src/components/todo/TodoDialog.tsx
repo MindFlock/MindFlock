@@ -1,0 +1,185 @@
+/** The To-do dialog — work coming back to you (docs/vision/todo.md).
+ *
+ * Intake is work coming in; To-do is work coming back: the top bar's item
+ * right after Intake, Alt+T, the palette's "To-do…", voice "open To-do", the
+ * due reminder's "Open the To-do list" and the sidebar To-do bar's Open all
+ * land here (lib/todoHub `openTodo`) — unless the person pinned the old grid
+ * pane instead.
+ *
+ * Left, a list in groups (a group with nothing in it is not drawn):
+ *  1. Blocking an agent — the Needs-you rows an agent or route is stopped on
+ *     (lib/todoHub BLOCKING_KINDS), each with its own action in the row (the
+ *     rows the bell's Needs-you section used to draw: BlockingRow).
+ *  2. Ready to check — check cards (components/todo/review).
+ *  3. Your list + 4. Watching — the To-do extension's own `list` surface,
+ *     mounted here with `ctx.embedded = true` (TodoListEmbed).
+ * Right, the selected item's detail: a Blocking row's stop and doors, or a
+ * check card with its verdict bar.
+ *
+ * Head: the title, a one-line intro, History (the list's history tab), Pin
+ * as pane (the old grid pane from now on, remembered), Close. The dialog
+ * target, when there is one, is a Blocking row's key or session title to
+ * select (the bell's "N waiting on you" line, a rail chip, a run toast). */
+
+import { useEffect, useMemo, useState } from "react";
+import { useUi } from "../../state/store";
+import { Modal } from "../Modal";
+import { useNeedsYou, type NeedsYouRow } from "../../lib/needsYou";
+import { blockingRows, pinTodoAsPane } from "../../lib/todoHub";
+import { extensionEnabled } from "../../extensions/host";
+import { TODO_EXT_ID } from "../../lib/todoExt";
+import { BlockingRow } from "./BlockingRow";
+import { BlockingDetail } from "./BlockingDetail";
+import { TodoListEmbed } from "./TodoListEmbed";
+import { CheckCardDetail, ReadyToCheckGroup, useReviewCards, type ReviewCard } from "./review";
+
+/** What is selected on the left. */
+export type TodoPick = { group: "blocking"; key: string } | { group: "ready"; id: string } | null;
+
+/** The Blocking row a dialog target names: its key, its session's title, or
+ * a group's rows ("run:<id>"). */
+export function rowForTarget(rows: readonly NeedsYouRow[], target: string | null | undefined): NeedsYouRow | null {
+  const t = String(target || "");
+  if (!t) return null;
+  const runId = t.startsWith("run:") ? t.slice(4) : "";
+  return (
+    rows.find((r) => r.key === t || (!!r.title && r.title === t)) ||
+    (runId ? rows.find((r) => r.waiting?.run?.id === runId) || null : null)
+  );
+}
+
+/** What stays selected as the lists change: the pick while it is still
+ * there, else the first Blocking row, else the first open card, else none. */
+export function settlePick(
+  pick: TodoPick,
+  rows: readonly Pick<NeedsYouRow, "key">[],
+  cards: readonly Pick<ReviewCard, "id" | "verdict">[]
+): TodoPick {
+  const open = cards.filter((c) => !c.verdict || c.verdict.state === "open");
+  if (pick?.group === "blocking" && rows.some((r) => r.key === pick.key)) return pick;
+  if (pick?.group === "ready" && cards.some((c) => c.id === pick.id)) return pick;
+  if (rows.length) return { group: "blocking", key: rows[0].key };
+  if (open.length) return { group: "ready", id: open[0].id };
+  return null;
+}
+
+export const TODO_INTRO = "What waits on you: agents blocked on you, work to check, and your own list.";
+
+export function TodoDialog() {
+  const open = useUi((s) => s.openDialog === "todo");
+  const target = useUi((s) => (s.openDialog === "todo" ? s.dialogTarget : null));
+  if (!open) return null;
+  return <TodoDialogBody target={target} />;
+}
+
+/** The open dialog (split out so a test renders it: zustand under a static
+ * render reads only the store's initial state). */
+export function TodoDialogBody({ target }: { target: string | null }) {
+  const close = () => useUi.getState().closeDialog();
+  const needs = useNeedsYou();
+  const rows = useMemo(() => blockingRows(needs), [needs]);
+  const { cards } = useReviewCards();
+  const extOn = extensionEnabled(TODO_EXT_ID);
+  const [listTab, setListTab] = useState<"todo" | "history">("todo");
+  const [flash, setFlash] = useState<string | null>(null);
+  const [pick, setPick] = useState<TodoPick>(() => {
+    const hit = rowForTarget(rows, target);
+    return hit ? { group: "blocking", key: hit.key } : null;
+  });
+  const shown = useMemo(() => settlePick(pick, rows, cards), [pick, rows, cards]);
+
+  // A target arriving while open (the bell's line, a rail chip): select and
+  // flash that row.
+  useEffect(() => {
+    const hit = rowForTarget(rows, target);
+    if (!hit) return;
+    setPick({ group: "blocking", key: hit.key });
+    setFlash(hit.key);
+    const t = setTimeout(() => setFlash(null), 1600);
+    return () => clearTimeout(t);
+    // Only when the target changes — not on every list refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
+
+  const selRow = shown?.group === "blocking" ? rows.find((r) => r.key === shown.key) : undefined;
+  const empty = rows.length === 0 && !cards.some((c) => !c.verdict || c.verdict.state === "open");
+
+  return (
+    <Modal id="todo-dialog" className="top-dialog" onClose={close}>
+      <div id="todo-card" role="dialog" aria-labelledby="todo-title">
+        <div className="ws-head todo-head">
+          <h2 id="todo-title">To-do</h2>
+          <span className="todo-intro muted">{TODO_INTRO}</span>
+          <button
+            type="button"
+            id="todo-history"
+            aria-pressed={listTab === "history"}
+            disabled={!extOn}
+            title={extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off"}
+            onClick={() => setListTab((t) => (t === "history" ? "todo" : "history"))}
+          >
+            {listTab === "history" ? "Back to the list" : "History"}
+          </button>
+          <button
+            type="button"
+            id="todo-pin"
+            disabled={!extOn}
+            title={
+              extOn
+                ? "Open To-do as a pane in the grid from now on (the pane's “Open as dialog” brings this back)"
+                : "The pane is the To-do extension's — it is turned off"
+            }
+            onClick={pinTodoAsPane}
+          >
+            Pin as pane
+          </button>
+          <button type="button" id="todo-close" onClick={close}>
+            Close
+          </button>
+        </div>
+        <div className="todo-body">
+          <div className="todo-list" aria-label="To-do">
+            {rows.length > 0 && (
+              <section className="todo-group todo-blocking" id="todo-group-blocking" aria-labelledby="todo-group-blocking-h">
+                <h3 className="todo-group-head" id="todo-group-blocking-h">
+                  Blocking an agent
+                  <span className="todo-count is-red">{rows.length}</span>
+                </h3>
+                {rows.map((r) => (
+                  <BlockingRow
+                    key={r.key}
+                    it={r}
+                    selected={shown?.group === "blocking" && shown.key === r.key}
+                    flashing={flash === r.key}
+                    onSelect={() => setPick({ group: "blocking", key: r.key })}
+                    leave={close}
+                  />
+                ))}
+              </section>
+            )}
+            <ReadyToCheckGroup
+              selectedId={shown?.group === "ready" ? shown.id : null}
+              onSelect={(id) => setPick({ group: "ready", id })}
+            />
+            <section className="todo-group todo-yours" id="todo-group-yours">
+              <TodoListEmbed tab={listTab} onClose={close} />
+            </section>
+          </div>
+          <div className="todo-detail-pane" aria-live="polite">
+            {selRow ? (
+              <BlockingDetail it={selRow} leave={close} />
+            ) : shown?.group === "ready" ? (
+              <CheckCardDetail id={shown.id} onClose={() => setPick(null)} />
+            ) : (
+              <div className="todo-detail-empty muted" id="todo-detail-empty">
+                {empty
+                  ? "Nothing is blocked on you and nothing is waiting to be checked."
+                  : "Pick something on the left to see it here."}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}

@@ -42,8 +42,15 @@ PRIORITIES = ("high", "low")
 KINDS = ("manual_test", "needs_you")
 #: Who added it. Absent = ``"you"``.
 SOURCES = ("you", "agent", "assistant", "verify", "flight", "run")
-#: The sources the server adds and resolves on its own (``auto.py``).
+#: The sources the server USED to add on its own (copies of a Verify step, a
+#: route's Wait-for-me stop, a team-run escalation). Nothing adds them any
+#: more — the To-do dialog's Blocking group shows those asks live — and
+#: ``auto.py``'s pass closes any still open (docs/vision/todo.md "Dedupe").
 AUTO_SOURCES = ("verify", "flight", "run")
+#: The key prefix of a follow-up's needs-you item (``followup/store.py``
+#: ``todo_key``). The follow-up's own card shows it in the To-do window, so
+#: the mirror never counts (badge, counts): one thing, counted once.
+FOLLOWUP_KEY_PREFIX = "followup:"
 #: Reminder fields the server owns (see :func:`remind_at`).
 REMINDER_FIELDS = ("snoozed_until", "dismissed_at", "notified_at")
 #: Fields a writer may set from outside (POST / PATCH / the MCP tools).
@@ -51,7 +58,12 @@ TEXT_FIELDS = ("details", "session", "key", "link")
 
 MAX_TEXT = 1000
 MAX_DETAILS = 20000
-MAX_SHORT = 500  # session / key / link
+MAX_SHORT = 500  # session / key / link / pr_url
+#: An agent's to-do can name the branch and PR it is about, and the steps
+#: that check it (add_todo steps / branch / pr_url; docs/vision/todo.md).
+MAX_BRANCH = 250
+MAX_STEPS = 30
+MAX_STEP_TEXT = 1000
 MAX_BATCH = 50
 HISTORY_CAP = 2000
 #: A done item older than this leaves todos.json for the history file.
@@ -103,8 +115,9 @@ _KNOWN = frozenset(
     + REMINDER_FIELDS
 )
 #: Stamped (``true``) on an item the SERVER closed because the thing it waited
-#: on moved on; dropped when the item is reopened. Everything else that closes
-#: an item — a tick, a delete — is a person's (see :func:`person_closed`).
+#: on moved on (a follow-up left needs_you, an old auto copy was retired);
+#: dropped when the item is reopened. Everything else that closes an item — a
+#: tick, a delete — is a person's.
 AUTO_CLOSED = "auto_closed"
 
 #: Only on history entries; stripped when one is restored to the list.
@@ -388,9 +401,15 @@ def tier_sorted(items: List[dict]) -> List[dict]:
     return out
 
 
+def is_followup_mirror(item: dict) -> bool:
+    """A follow-up's needs-you item (see :data:`FOLLOWUP_KEY_PREFIX`)."""
+    return str(item.get("key") or "").startswith(FOLLOWUP_KEY_PREFIX)
+
+
 def counts(items: List[dict]) -> Dict[str, int]:
-    """``{"open", "needs_you", "high"}`` over the OPEN items."""
-    open_items = [i for i in items if not i.get("done")]
+    """``{"open", "needs_you", "high"}`` over the OPEN items, a follow-up's
+    mirror left out (its follow-up is the thing; see :func:`badge`)."""
+    open_items = [i for i in items if not i.get("done") and not is_followup_mirror(i)]
     return {
         "open": len(open_items),
         "needs_you": sum(1 for i in open_items if i.get("kind") in KINDS),
@@ -634,6 +653,16 @@ def _clean_fields(body: dict, allowed: Tuple[str, ...]) -> dict:
         if raw not in ("",) and not due:
             raise ValueError("due must be a local time like 2026-11-10T09:00")
         out["due"] = due
+    if "branch" in allowed:
+        val = _check_str(body, "branch", MAX_BRANCH)
+        if val is not None:
+            out["branch"] = val
+    if "pr_url" in allowed:
+        val = _check_str(body, "pr_url", MAX_SHORT)
+        if val is not None:
+            out["pr_url"] = val
+    if "steps" in allowed and body.get("steps") is not None:
+        out["steps"] = clean_steps(body["steps"])
     if "done" in allowed and "done" in body:
         if not isinstance(body["done"], bool):
             raise ValueError("done must be true or false")
@@ -651,8 +680,50 @@ NEW_FIELDS = (
     "key",
     "link",
     "due",
+    "steps",
+    "branch",
+    "pr_url",
 )
-PATCH_FIELDS = ("text", "details", "priority", "done", "due", "kind", "session", "link")
+PATCH_FIELDS = (
+    "text",
+    "details",
+    "priority",
+    "done",
+    "due",
+    "kind",
+    "session",
+    "link",
+    "steps",
+    "branch",
+    "pr_url",
+)
+
+
+def clean_steps(raw) -> object:
+    """A to-do's check-it-yourself steps → ``[{text, expect}]`` (``""``
+    clears them). A step may be a bare string. Raises ``ValueError``."""
+    if raw in ("", []):
+        return ""
+    if not isinstance(raw, list):
+        raise ValueError("steps must be a list of {text, expect}")
+    if len(raw) > MAX_STEPS:
+        raise ValueError("at most %d steps" % MAX_STEPS)
+    out = []
+    for step in raw:
+        if isinstance(step, str):
+            step = {"text": step}
+        if not isinstance(step, dict):
+            raise ValueError("each step must be {text, expect} or a string")
+        text = step.get("text")
+        expect = step.get("expect", "")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("each step needs its text")
+        if not isinstance(expect, str):
+            raise ValueError("a step's expect must be a string")
+        if len(text) > MAX_STEP_TEXT or len(expect) > MAX_STEP_TEXT:
+            raise ValueError("a step is too long (max %d characters)" % MAX_STEP_TEXT)
+        out.append({"text": text.strip(), "expect": expect.strip()})
+    return out
 
 
 def clean_new(body) -> dict:
@@ -769,41 +840,44 @@ def history(limit: int = 200, q: str = "") -> List[dict]:
     return rows[: max(1, min(int(limit), HISTORY_CAP))]
 
 
-def person_closed() -> Dict[str, float]:
-    """``{key: when}``: the keys of items a PERSON closed — ticked off in the
-    list, or deleted / done in history — and the latest time each was. The
-    auto sources' reconcile pass reads it so it never brings back an item
-    somebody already dealt with."""
-    with _LOCK:
-        items = _read_items()
-        hist = _read_history()
-    out: Dict[str, float] = {}
+def _ready_count() -> int:
+    """Open check cards ("Ready to check", ``review.py``); 0 when that module
+    is missing or cannot read its cards — the badge never fails on it."""
+    try:
+        from backend.web.addons.todo import review  # noqa: PLC0415 — optional
 
-    def note(row: dict, at: float) -> None:
-        key = row.get("key")
-        if key and not row.get(AUTO_CLOSED):
-            out[key] = max(out.get(key, 0.0), at)
-
-    for item in items:
-        if item.get("done"):
-            note(item, num(item.get("done_at")) or num(item.get("created_at")))
-    for row in hist:
-        note(row, num(row.get("closed_at")))
-    return out
+        return max(0, int(review.open_count()))
+    except Exception:  # noqa: BLE001
+        return 0
 
 
 def badge() -> dict:
-    """What the sidebar bar shows: ``{"count", "title"}`` (0 = no badge)."""
+    """What the sidebar bar and the top bar show.
+
+    ``count`` / ``title`` as always (``count`` = the open to-dos; 0 = no
+    badge), plus ``needs_you`` (open to-dos of kind needs_you / manual_test),
+    ``open`` (= ``count``) and ``ready`` (open check cards). A follow-up's
+    mirror item counts nowhere (:func:`counts`)."""
     c = counts(list_items())
-    if not c["open"]:
-        return {"count": 0, "title": "Nothing to do"}
+    ready = _ready_count()
+    out = {
+        "count": c["open"],
+        "needs_you": c["needs_you"],
+        "open": c["open"],
+        "ready": ready,
+    }
+    if not c["open"] and not ready:
+        return dict(out, title="Nothing to do")
     parts = []
     if c["needs_you"]:
         parts.append(
             "%d %s you" % (c["needs_you"], "needs" if c["needs_you"] == 1 else "need")
         )
-    parts.append("%d open" % c["open"])
-    return {"count": c["open"], "title": " · ".join(parts)}
+    if c["open"]:
+        parts.append("%d open" % c["open"])
+    if ready:
+        parts.append("%d ready to check" % ready)
+    return dict(out, title=" · ".join(parts))
 
 
 # --------------------------------------------------------------------------- #
@@ -1126,9 +1200,9 @@ def replace_all(rows: List[Tuple[str, dict]]) -> List[dict]:
 
 def close_items(keys: List[str]) -> List[dict]:
     """Mark the OPEN items carrying one of ``keys`` done → the closed items.
-    The auto sources' resolution: one change, one event. Each is stamped
-    :data:`AUTO_CLOSED`, so it never reads as a person's close
-    (:func:`person_closed`)."""
+    A follow-up leaving needs_you closes its mirror this way: one change, one
+    event. Each is stamped :data:`AUTO_CLOSED` (the server's close, not the
+    person's)."""
     wanted = set(k for k in keys if k)
 
     def fn(tx: _Tx):
@@ -1145,6 +1219,34 @@ def close_items(keys: List[str]) -> List[dict]:
 
     if not wanted:
         return []
+    return _transact(fn)
+
+
+def close_sources(sources) -> List[dict]:
+    """Mark every OPEN item whose ``source`` is one of ``sources`` done →
+    the closed items, stamped :data:`AUTO_CLOSED` (``auto.py`` retiring the
+    old auto copies). One change, one event; none open = no write."""
+    wanted = set(sources or ())
+
+    def fn(tx: _Tx):
+        closed = []
+        for item in tx.items:
+            if not item.get("done") and item.get("source") in wanted:
+                item["done"] = True
+                item["done_at"] = tx.now
+                item[AUTO_CLOSED] = True
+                closed.append(item)
+        if closed:
+            tx.changed("done", closed[0]["id"])
+        return closed
+
+    if not wanted:
+        return []
+    with _LOCK:
+        if not any(
+            not i.get("done") and i.get("source") in wanted for i in _read_items()
+        ):
+            return []
     return _transact(fn)
 
 

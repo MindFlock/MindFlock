@@ -110,6 +110,30 @@ def test_add_round_trip_with_every_field(files, changed):
     assert changed[-1]["open"] == 1 and changed[-1]["needs_you"] == 1
 
 
+def test_steps_branch_and_pr_url_round_trip_and_clear(files):
+    item = _add(
+        text="Try the reset email",
+        steps=[{"text": "Click Forgot password", "expect": "an email"}, "Open it"],
+        branch="feat/reset",
+        pr_url="https://github.com/o/r/pull/7",
+    )
+    got = S.list_items()[0]
+    assert got["steps"] == [
+        {"text": "Click Forgot password", "expect": "an email"},
+        {"text": "Open it", "expect": ""},
+    ]
+    assert got["branch"] == "feat/reset" and got["pr_url"].endswith("/7")
+    S.patch_item(item["id"], S.clean_patch({"steps": [], "branch": ""}))
+    got = S.list_items()[0]
+    assert "steps" not in got and "branch" not in got and "pr_url" in got
+    with pytest.raises(ValueError):
+        S.clean_new({"text": "x", "steps": "nope"})
+    with pytest.raises(ValueError):
+        S.clean_new({"text": "x", "steps": [{"expect": "no text"}]})
+    with pytest.raises(ValueError):
+        S.clean_new({"text": "x", "steps": ["s"] * (S.MAX_STEPS + 1)})
+
+
 def test_validation_errors():
     for bad in (
         {},
@@ -307,13 +331,68 @@ def test_history_search_limit_and_cap(files):
     assert len(files.read_history()) == S.HISTORY_CAP
 
 
-def test_badge(files):
-    assert S.badge() == {"count": 0, "title": "Nothing to do"}
+@pytest.fixture()
+def no_review(monkeypatch):
+    """The check cards' module as absent (another piece of the To-do
+    redesign; the badge must not depend on it existing)."""
+    import sys
+
+    import backend.web.addons.todo as pkg
+
+    monkeypatch.setitem(sys.modules, "backend.web.addons.todo.review", None)
+    monkeypatch.delattr(pkg, "review", raising=False)
+
+
+def _badge(count, title, needs_you=0, ready=0):
+    return {
+        "count": count,
+        "title": title,
+        "needs_you": needs_you,
+        "open": count,
+        "ready": ready,
+    }
+
+
+def test_badge(files, no_review):
+    assert S.badge() == _badge(0, "Nothing to do")
     _add(text="a")
     _add(text="b", kind="needs_you")
     _add(text="c", kind="manual_test")
-    assert S.badge() == {"count": 3, "title": "2 need you · 3 open"}
+    assert S.badge() == _badge(3, "2 need you · 3 open", needs_you=2)
     assert S.snapshot()["counts"] == {"open": 3, "needs_you": 2, "high": 0}
+
+
+def test_a_follow_up_mirror_counts_nowhere(files, no_review):
+    """The follow-up's own card is the thing (docs/vision/todo.md "Dedupe")."""
+    _add(text="Follow-up: deploy — failed", kind="needs_you", key="followup:ab12cd34")
+    assert S.badge() == _badge(0, "Nothing to do")
+    assert S.snapshot()["counts"] == {"open": 0, "needs_you": 0, "high": 0}
+    _add(text="Decide", kind="needs_you")
+    assert S.badge() == _badge(1, "1 needs you · 1 open", needs_you=1)
+
+
+def test_badge_ready_comes_from_the_check_cards(files, monkeypatch):
+    import sys
+    import types
+
+    fake = types.SimpleNamespace(open_count=lambda: 3)
+    monkeypatch.setitem(sys.modules, "backend.web.addons.todo.review", fake)
+    import backend.web.addons.todo as pkg
+
+    monkeypatch.setattr(pkg, "review", fake, raising=False)
+    assert S.badge() == _badge(0, "3 ready to check", ready=3)
+    _add(text="b", kind="needs_you")
+    for _ in range(4):
+        _add(text="x")
+    assert S.badge() == _badge(
+        5, "1 needs you · 5 open · 3 ready to check", needs_you=1, ready=3
+    )
+
+    def broken():
+        raise OSError("cards unreadable")
+
+    fake.open_count = broken
+    assert S.badge()["ready"] == 0
 
 
 def test_a_malformed_file_reads_empty_but_is_never_overwritten(files):

@@ -2736,3 +2736,106 @@ min-height: var(--ctl-h-lg); }
 /* Needs-you after the first: two lines with the pill, like the rows below. */
 #app.flock .fl-card.fl-needs.fl-compact { padding-top: 10px; padding-bottom: 10px; }
 #fl-session-toast { width: max-content; max-width: min(calc(100vw - 32px), 560px); }
+
+/* --- Home: Ready to check (mobile-review.js) ------------------------------ */
+.fl-g-review.hidden { display: none; }
+.fl-g-review .fl-head { color: var(--accent); }
+.fl-g-review .fl-count { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fl-rv {
+  margin: 0 0 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.fl-rv-open { border-color: rgba(var(--accent-rgb), 0.55); }
+.fl-rv-top { cursor: pointer; }
+#app .fl-rv-title {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+.fl-rv-meta { font-size: 12px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+#app .fl-rv-meta .fl-rv-session { min-height: 32px; padding: 0; }
+.fl-rv-proof { color: var(--tone-working); font-weight: 600; }
+.fl-rv-noproof { color: var(--muted); font-style: italic; font-weight: 400; }
+.fl-rv-bad { color: var(--tone-broken); font-weight: 600; }
+.fl-rv-checking { color: var(--accent); }
+.fl-rv-detail { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+.fl-rv-sub {
+  margin: 8px 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.fl-rv-claims, .fl-rv-steps { list-style: none; margin: 0; padding: 0; }
+.fl-rv-claim { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+.fl-rv-mark {
+  flex: 0 0 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1.5px solid var(--muted);
+  color: var(--muted);
+}
+.fl-rv-pass .fl-rv-mark { border-color: var(--tone-working); background: var(--tone-working); color: #0f1117; }
+.fl-rv-fail .fl-rv-mark { border-color: var(--tone-broken); background: var(--tone-broken); color: #0f1117; }
+.fl-rv-claim-body, .fl-rv-step-body { flex: 1 1 auto; min-width: 0; }
+.fl-rv-claim-text, .fl-rv-step-text { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.fl-rv-how { margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.fl-rv-none .fl-rv-how { font-style: italic; }
+.fl-rv-link { display: inline-block; min-height: 32px; line-height: 32px; color: var(--accent); font-size: 13px; font-weight: 600; }
+.fl-rv-step { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.fl-rv-step:last-child { border-bottom: 0; }
+.fl-rv-step-btns { display: flex; gap: 8px; margin-top: 6px; }
+.fl-rv-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#app .fl-rv-pill {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+#app .fl-rv-pill:disabled { opacity: 0.5; }
+#app .fl-rv-pill.fl-rv-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+#app .fl-rv-pill.fl-rv-primary:active { background: rgba(var(--accent-rgb), 0.75); }
+#app .fl-rv-step-btns .fl-rv-pill { flex: 1 1 0; }
+#app .fl-rv-works[aria-pressed="true"] { background: var(--tone-working); border-color: var(--tone-working); color: #0f1117; }
+#app .fl-rv-doesnt[aria-pressed="true"] { background: var(--tone-broken); border-color: var(--tone-broken); color: #0f1117; }
+.fl-rv-note { margin-top: 10px; }
+.fl-rv-note-box {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;   /* 16 px: iOS does not zoom into the box */
+  resize: vertical;
+}
+.fl-rv-err { margin-top: 6px; }
+.fl-rv-note-box:focus { outline: none; border-color: var(--accent); }
+.fl-rv-top:focus-within .fl-rv-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }

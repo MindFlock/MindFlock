@@ -1,0 +1,299 @@
+/* --- To-do (components/todo/TodoDialog.tsx) ------------------------------ */
+/* A wide top-bar dialog: a list on the left in groups (Blocking an agent,
+   Ready to check, then the To-do extension's own list), the selected item's
+   detail on the right. Its top edge and ceiling are the top-bar dialogs'
+   shared ones (.modal.top-dialog, Modal.css) — never set here. The Blocking
+   rows reuse the bell's .attn-* row look (NotificationsBell.css). */
+
+#todo-card {
+  width: min(1120px, 96vw);
+  min-height: min(520px, var(--dlg-max-h));
+  padding: 16px 18px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.todo-head .todo-intro {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.todo-head button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.todo-head button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.todo-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.todo-list {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+
+.todo-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+
+.todo-count {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: var(--radius);
+  font-size: 9.5px;
+  line-height: 15px;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0;
+  background: rgba(var(--accent-rgb), 0.85);
+  color: #fff;
+}
+
+.todo-count.is-red {
+  background: var(--red);
+  color: var(--red-ink);
+}
+
+/* --- Blocking rows (BlockingRow.tsx) -------------------------------------- */
+.todo-blocking .todo-row {
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+}
+
+.todo-blocking .todo-row + .todo-row {
+  margin-top: 4px;
+}
+
+.todo-blocking .attn-item {
+  padding: 6px 6px;
+}
+
+.todo-blocking .todo-row.is-selected {
+  border-color: rgba(var(--accent-rgb), 0.7);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+.todo-blocking .attn-title {
+  max-width: 55%;
+}
+
+.todo-blocking .todo-row-act {
+  margin-left: auto;
+  padding: var(--ctl-pad-xs);
+  min-height: var(--ctl-h-xs);
+  font-size: 11px;
+}
+
+.todo-blocking .attn-verify {
+  flex-basis: 100%;
+  margin: 2px 0 2px 13px;
+  cursor: default;
+  font-size: 12px;
+}
+
+/* A row asked for by name (the bell's line, a rail chip): one accent pulse. */
+.todo-blocking .todo-row.flash {
+  animation: notif-flash 1.4s ease-out;
+}
+
+/* The waiting rows (outbox/WaitingRow.tsx) are the Intake kit's two-column
+   card; in the list's ~400px they stack — the session and its chips, then
+   the buttons, then the preview. (These were the bell's, when the bell had
+   a Needs-you section.) */
+.todo-blocking .attn-wait {
+  padding: 2px 0;
+}
+
+.todo-blocking .ob-item {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 7px 9px;
+  font-size: 12px;
+}
+
+.todo-blocking .ob-item .pr-open-ref {
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.todo-blocking .ob-item .ik-item-start {
+  grid-column: 1;
+  grid-row: 3;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  max-width: none;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.todo-blocking .ob-item .ik-item-start .ob-acts {
+  justify-content: flex-start;
+}
+
+.todo-blocking .ob-item .ik-item-start .pr-review-btn,
+.todo-blocking .ob-item .ik-item-start .ob-ship {
+  min-width: 0;
+  padding: var(--ctl-pad-sm);
+  min-height: var(--ctl-h-sm);
+  font-size: 12px;
+}
+
+.todo-blocking .ob-item .ik-item-drawer {
+  grid-row: 4;
+}
+
+.todo-blocking .ob-item .ob-card {
+  margin-top: 6px;
+  padding: 7px 9px;
+}
+
+.todo-blocking .ob-item .ob-kv {
+  grid-template-columns: 62px minmax(0, 1fr);
+  font-size: 11.5px;
+}
+
+/* An answer strip with nothing to say — a dialog the provider couldn't read,
+   no question, no command, no buttons, no note — is an empty box with a lone
+   ↗: draw nothing (the detail's Open session is there). */
+.todo-blocking .flock-answer.is-unparsed:not(:has(.fa-q, .fa-opt, .fa-note, .fa-hint, .fa-state)) {
+  display: none;
+}
+
+/* --- The right side ----------------------------------------------------- */
+.todo-detail-pane {
+  min-height: 0;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  padding: 2px 4px 2px 16px;
+}
+
+.todo-detail-empty {
+  padding: 40px 12px;
+  text-align: center;
+  font-size: 12.5px;
+}
+
+.todo-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.todo-detail-kind {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+
+.todo-blocking-detail[data-kind="halted"] .todo-detail-kind {
+  color: var(--red);
+}
+
+.todo-detail-title {
+  margin: 0;
+  font-size: 16px;
+}
+
+.todo-detail-sub {
+  font-size: 11px;
+}
+
+.todo-detail-reason {
+  margin: 0;
+  font-size: 13px;
+}
+
+.todo-detail-question {
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--panel-2);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  white-space: pre-wrap;
+  font-size: 12.5px;
+}
+
+.todo-detail-stop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.todo-detail-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.todo-detail-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* --- Your list (the To-do extension, embedded) ---------------------------- */
+.todo-ext-off {
+  margin: 0;
+  font-size: 12px;
+}
+
+.todo-ext-embed .ext-surface-status {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* A narrow window: one column, the detail under the list. */
+@media (max-width: 760px) {
+  .todo-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .todo-detail-pane {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    padding: 12px 0 0;
+  }
+
+  .todo-head .todo-intro {
+    display: none;
+  }
+}

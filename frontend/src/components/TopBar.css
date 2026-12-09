@@ -236,6 +236,18 @@ body #mf-winctl {
   color: var(--red-ink);
 }
 
+/* To-do's second count (work to check + your own to-dos): purple, a fixed
+   violet rather than --accent, which some themes swap to near-black. Two
+   pills side by side keep a hairline between them. */
+#topbar .tb-count.tb-count-todo {
+  background: #7d56f4;
+  color: #fff;
+}
+
+#topbar .tb-count.tb-count-blocking + .tb-count.tb-count-todo {
+  margin-left: 3px;
+}
+
 /* Flock mark before the sidebar toggle. The PNG is used as a pure-alpha mask
    painted with the theme's text color, so it flips automatically between
    light/dark mode and recolors with every surface theme. */
@@ -311,11 +323,12 @@ body #mf-winctl {
   cursor: pointer;
 }
 
-/* The five worded actions read at the wordmark's size; 11px (the icon-button
+/* The worded actions read at the wordmark's size; 11px (the icon-button
    default above) made them look like fine print. By id so the palette icon,
    which shares .tb-item, keeps its box. */
 #topbar #new-btn.tb-new,
 #topbar #intake-btn,
+#topbar #todo-btn,
 #topbar #verify-btn,
 #topbar #schedule-btn,
 #topbar #settings-btn {

@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **To-do in the top bar.** A **To-do** item sits right after Intake —
+  Intake is work coming in, To-do is work coming back to you. Its red count is
+  agents blocked on you, its purple count is work ready to check plus to-dos
+  that need you. It opens a dialog (Alt+T, palette "To-do…") with four groups:
+  **Blocking an agent** (questions, approvals, Wait for me stops, halted routes
+  and plans — each answered right in the row), **Ready to check**, **Your
+  list** and **Watching** (follow-ups). **Pin as pane** keeps the old grid
+  pane instead. docs/vision/todo.md, docs/web-ui.md "To-do".
+- **Ready to check: check cards.** Finished agent work with commits that
+  haven't shipped gets a card: branch, diff, PR, what the agent says it did,
+  and the proof behind each claim — or "no proof — claim only". The agent's
+  **Check it yourself** steps have Works / Doesn't; the verdict bar has **Looks
+  good** (carries the work as far as the session's Fast-track says, else marks
+  it reviewed), **Send back…** (your note and the failed checks go to the
+  agent) and **Have an agent check all** (a second agent re-checks every claim
+  on a clean checkout). A session working directly on its base branch gets no
+  card. The phone page has the same group. API `GET /api/todo/review` and its
+  step / verdict / check actions, event `todo.review`, push rule *Work ready to
+  check* (off by default).
+- **Agents back their claims.** `report_result` takes `claims` (each with its
+  evidence) and `how_to_check`; from a top-level session it files that
+  session's check card instead of failing with "no parent". `add_todo` takes
+  `steps`, `branch` and `pr_url`. The MindFlock MCP instructions ask agents to
+  back every claim with evidence and to write how to check what only a person
+  can.
+
+### Changed
+
+- **The bell is a feed.** What waits on you moved to To-do's Blocking group;
+  the bell keeps the history of what happened, its badge counts unread rows,
+  and one line says how many things wait on you, opening To-do.
+- **No duplicate to-dos.** The server no longer copies Verify steps, Wait for
+  me stops and team-run escalations into the To-do list (the Blocking group
+  shows the real thing); old copies close by themselves and stay in History.
+  Follow-up mirrors no longer count on the badge or the phone.
+  `/api/todo/badge` adds `needs_you`, `open` and `ready`.
+
 ## [0.15.3] - 2026-12-08
 
 ### Added

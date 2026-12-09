@@ -3,8 +3,8 @@
 The unit suites pin the route model and the driver piece by piece; nothing
 flew one end to end. These do: a real server and its driver loop, a real
 session (stub agent), the committed bundle in headless Chrome. They assert on
-what a person sees — the bell's count, the row under "Needs you", the Done
-button — and on the route's state the API reports.
+what a person sees — To-do's red count, the row under "Blocking an agent",
+the Done button — and on the route's state the API reports.
 
 The second journey is the one the 2026-11-12 stability sweep was asked for:
 "there are often things that say need you, with no open sessions."
@@ -97,7 +97,16 @@ def _start_wait_for_me(srv, title: str, stops: int = 1) -> str:
 
 
 def _badge(page):
-    return page.locator("#notif-badge")
+    """To-do's red count: agents blocked on you (absent at zero)."""
+    return page.locator("#todo-btn .tb-count-blocking")
+
+
+def _open_blocking(page):
+    """Open To-do; its Blocking an agent group holds the waiting rows."""
+    page.locator("#todo-btn").click()
+    group = page.locator("#todo-group-blocking")
+    expect(group).to_be_visible(timeout=10_000)
+    return group
 
 
 def _is_retry(entry: dict) -> bool:
@@ -113,8 +122,8 @@ def _retries(flight: dict) -> int:
 # a route waits for me, I press Done, it lands
 # --------------------------------------------------------------------------- #
 def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
-    """A Wait for me stop holds the route and shows under Needs you on the
-    bell, with the session's name; Done carries it on to the next stop, and
+    """A Wait for me stop holds the route and shows under Blocking an agent
+    in To-do, with the session's name; Done carries it on to the next stop, and
     after the last one the route has landed and nothing needs you."""
     title = "journey-route"
     _create_session(mf_server, title)
@@ -123,11 +132,8 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
 
     badge = _badge(page)
     expect(badge).to_have_text("1", timeout=SESSION_UP_TIMEOUT_MS)
-    expect(badge).not_to_have_class("notif-badge attn hidden")
-    badge.locator("xpath=..").click()
-    needs = page.locator("#notif-pop .notif-attn")
-    expect(needs).to_be_visible(timeout=10_000)
-    expect(needs).to_contain_text("Needs you")
+    needs = _open_blocking(page)
+    expect(needs).to_contain_text("Blocking an agent")
     row = needs.locator("[data-outbox-row='%s']" % title)
     expect(row).to_be_visible(timeout=10_000)
     expect(row).to_contain_text("Look it over")
@@ -148,7 +154,7 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
     row.get_by_role("button", name="Done").click()
     landed = _wait_state(mf_server, fid, "done")
     assert not landed.get("reason"), landed.get("reason")
-    expect(badge).to_have_class("notif-badge attn hidden", timeout=15_000)
+    expect(badge).to_have_count(0, timeout=15_000)
     # The session is still there: a route landing never closes it.
     assert title in _titles(mf_server)
 
@@ -158,7 +164,7 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
 # --------------------------------------------------------------------------- #
 def test_closing_the_session_clears_its_route_from_needs_you(mf_server, page, open_app):
     """A route waiting on me, and I close its session instead. Nothing is
-    left open, so nothing may say it needs me: the bell's count goes, and the
+    left open, so nothing may say it needs me: To-do's red count goes, and the
     route is no longer waiting on a person who has nothing to press."""
     title = "journey-route-close"
     _create_session(mf_server, title)
@@ -175,7 +181,7 @@ def test_closing_the_session_clears_its_route_from_needs_you(mf_server, page, op
     expect(row).to_have_count(0, timeout=SESSION_UP_TIMEOUT_MS)
     assert title not in _titles(mf_server)
 
-    expect(badge).to_have_class("notif-badge attn hidden", timeout=30_000)
+    expect(badge).to_have_count(0, timeout=30_000)
     f = _flight(mf_server, fid)
     assert f.get("state") not in (
         "waiting_you",
@@ -189,8 +195,8 @@ def test_closing_the_session_clears_its_route_from_needs_you(mf_server, page, op
 # a stop that fails halts the route; Retry runs it again, Skip carries on
 # --------------------------------------------------------------------------- #
 def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open_app):
-    """A command that exits non-zero halts the route at that stop: the bell
-    lists it with Retry and Skip. Retry runs it again (and it halts again);
+    """A command that exits non-zero halts the route at that stop: To-do's
+    Blocking group lists it with Retry and Skip. Retry runs it again (and it halts again);
     Skip moves on to the next stop, and the route still lands."""
     title = "journey-route-halt"
     _create_session(mf_server, title)
@@ -215,8 +221,7 @@ def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open
 
     badge = _badge(page)
     expect(badge).to_have_text("1", timeout=SESSION_UP_TIMEOUT_MS)
-    badge.locator("xpath=..").click()
-    row = page.locator("#notif-pop .notif-attn [data-outbox-row='%s']" % title)
+    row = _open_blocking(page).locator("[data-outbox-row='%s']" % title)
     expect(row).to_be_visible(timeout=10_000)
     expect(row.get_by_role("button", name="Retry")).to_be_visible()
     expect(row.get_by_role("button", name="Skip")).to_be_visible()
@@ -263,7 +268,7 @@ def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open
     expect(row).to_contain_text("Look it over", timeout=15_000)
     row.get_by_role("button", name="Done").click()
     _wait_state(mf_server, fid, "done")
-    expect(badge).to_have_class("notif-badge attn hidden", timeout=15_000)
+    expect(badge).to_have_count(0, timeout=15_000)
 
 
 # --------------------------------------------------------------------------- #

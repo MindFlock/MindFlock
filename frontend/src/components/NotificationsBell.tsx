@@ -1,20 +1,21 @@
-/** Notification center bell (port of section 7): the ONE place anything
- * waits on you, plus what happened while you were away.
+/** Notification center bell (port of section 7): a FEED of what happened
+ * while you were away (docs/vision/todo.md: "the bell = what happened").
  *
- * "Needs you" merges the sidebar's attention items (an agent asking, a
- * broken session, failing checks, ready for a PR) with the server's waiting
- * rows (`GET /api/outbox`: an ask-first approval with its commit-message preview, a stuck group
- * line, a spent budget, a lead's plan or PR) — `needsAttention`, one row per
- * session — and the amber badge counts exactly that list. Below it, the
- * history feed. The desktop-notification switch lives in Settings →
- * Notifications (the ⚙ here goes there).
+ * What waits on you is To-do's (components/todo/TodoDialog): the bell used
+ * to carry a "Needs you" section, and those rows — an agent asking, an
+ * approval, a route waiting for you or halted, a plan waiting for Go — are
+ * To-do's "Blocking an agent" group now. The bell keeps one line pointing
+ * there, "N waiting on you → To-do", while that group isn't empty; its badge
+ * counts unread feed rows only. The desktop-notification switch lives in
+ * Settings → Notifications (the ⚙ here goes there).
  *
- * Other surfaces open it with a DOM event, `mf-open-bell` (detail.title
- * optional: scroll that session's row into view and flash it) — the rail's
- * "— open the bell" lines and run toasts. A waiting row that navigates closes
- * it with `mf-close-bell`. A group's history row shows the group where it
- * lives (lib/showGroup.ts): its header on the rail, else — a split or
- * one-for-all group has none — its lead's Thread tab. */
+ * Other surfaces open it with a DOM event, `mf-open-bell`. With a
+ * detail.title naming a row that blocks an agent (a session's title, a row
+ * key, "run:<id>") — the rail's "— open the bell" lines, run toasts — To-do
+ * opens on that row instead. A waiting row that navigates closes it with
+ * `mf-close-bell`. A group's history row shows the group where it lives
+ * (lib/showGroup.ts): its header on the rail, else — a split or one-for-all
+ * group has none — its lead's Thread tab. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -24,16 +25,17 @@ import { displayName, useUi } from "../state/store";
 import { relTime } from "../lib/format";
 import { selectSession } from "../lib/sessionActions";
 import { slotNumber, windowName } from "../lib/windowName";
-import { childrenByParent, inFamily, messageNotif, workerOf, type MessageEventData } from "../lib/agentMessages";
+import { messageNotif, type MessageEventData } from "../lib/agentMessages";
 import { openThread } from "../lib/flockActions";
-import { openAsk } from "../lib/ask";
-import { AnswerStrip } from "./AnswerStrip";
+// Where the AnswerStrip / VerifyConfirm / WaitingRow imports stood when the
+// Needs-you rows were the bell's: the bundle's CSS order follows the import
+// graph, so they are reached here first still.
+import { VERIFY_NEEDS_YOU, blockingName } from "./todo/BlockingRow";
 import { runNote } from "../lib/runs";
 import { ruleOn, runLookups, useNotifyConfig, useRuns } from "../state/runs";
-import { REASON_LABEL, STATE_LABEL, verifyOf } from "../lib/sessionState";
-import { VerifyConfirm } from "./behaviors/VerifyConfirm";
-import { WaitingRow } from "./outbox/WaitingRow";
-import { useNeedsYou } from "../lib/needsYou";
+import { REASON_LABEL, STATE_LABEL } from "../lib/sessionState";
+import { useNeedsYou, type NeedsYouRow } from "../lib/needsYou";
+import { blockingRows, waitingLine } from "../lib/todoHub";
 import { showGroup } from "../lib/showGroup";
 import { approvableRequest, deviceEventNote, updateNote } from "../lib/fleet";
 import { canOfferUpdate, updateEventNote, whatsNewCovers } from "../lib/updates";
@@ -47,13 +49,10 @@ import { peerRowKey, peerSessionName, peerSessionNote, type PeerSessionEventData
 import { openSettings, type SettingsScreen } from "../lib/openSettings";
 import { jobPastExpectedRow } from "../lib/jobExpectation";
 import { openBehaviors } from "../lib/behaviorsFocus";
-import { isFailing } from "./dialogs/verify";
 
 const NOTIF_CAP = 100;
 const NOTIF_SEEN_KEY = "mf_notif_seen_ts";
 export const NOTIF_CLEARED_KEY = "mf_notif_cleared_ts";
-/** Rows of "Needs you" shown before "+N more". */
-const NEEDS_SHOWN = 6;
 
 /** Monochrome bell (fill=currentColor), never the 🔔 emoji. The emoji paints
  * its own colour from the OS emoji font — Apple Color Emoji renders a bright
@@ -151,8 +150,9 @@ function planOf(env: EventEnvelope, d: Record<string, unknown>): { verify: strin
   return { verify, name: String(d.title || "") };
 }
 
-/** "Verify needs you" — Verify's words for a person's turn, in the bell. */
-export const VERIFY_NEEDS_YOU = "Verify needs you";
+/** "Verify needs you" — Verify's words for a person's turn, in the bell
+ * (and on To-do's Blocking rows, where it is defined). */
+export { VERIFY_NEEDS_YOU };
 
 /** A Verify row's title: "Verify failed — <session>" (its body says what). */
 export function verifyNotifTitle(row: Pick<NotifRow, "verifyTitle">, name: string): string {
@@ -392,12 +392,22 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
   }
 }
 
-/** The bell button's spoken name: the count the amber badge shows, said —
- * "Notifications, 3 need you" — else how many rows are new. */
-export function bellLabel(needs: number, unread: number): string {
-  if (needs > 0) return "Notifications, " + needs + (needs === 1 ? " needs you" : " need you");
+/** The bell button's spoken name: the count its badge shows, said —
+ * "Notifications, 3 new". (What waits on you is To-do's count.) */
+export function bellLabel(unread: number): string {
   if (unread > 0) return "Notifications, " + unread + " new";
   return "Notifications";
+}
+
+/** The Blocking row an `mf-open-bell` title names — a session's title, a
+ * row key, or "run:<id>" for a group's own rows — or null (the bell opens). */
+export function blockingRowFor(rows: readonly NeedsYouRow[], title: string): NeedsYouRow | null {
+  if (!title) return null;
+  const runId = title.startsWith("run:") ? title.slice(4) : "";
+  return (
+    rows.find((r) => r.title === title || r.key === title) ||
+    (runId ? rows.find((r) => !r.title && r.waiting?.run?.id === runId) || rows.find((r) => r.waiting?.run?.id === runId) || null : null)
+  );
 }
 
 /** Enter / Space on a row that is a click target (role="button") clicks it —
@@ -431,11 +441,10 @@ export function saveClearedTs(rows: ReadonlyArray<{ ts: number }>, prev: number)
   return mark;
 }
 
-/** What the panel focuses when it opens: its first row (a Needs-you item, else
- * a notification), else its first button. Keyboard users land inside it, so
- * Tab walks its rows and Escape closes it from there. */
-export const BELL_FIRST_ITEM =
-  '.notif-attn [tabindex="0"], .notif-attn button, .notif-list .notif-item, .notif-pop button';
+/** What the panel focuses when it opens: the "waiting on you → To-do" line,
+ * else its first notification, else its first button. Keyboard users land
+ * inside it, so Tab walks its rows and Escape closes it from there. */
+export const BELL_FIRST_ITEM = ".notif-waiting, .notif-list .notif-item, .notif-pop button";
 
 /** After Escape closes the panel, does focus go back to the bell? Yes when it
  * was inside the panel, on the bell, or nowhere (the body); no when it was
@@ -452,11 +461,11 @@ export function refocusBellOnEscape(
 
 export function NotificationsBell() {
   const { data: instances = [] } = useInstances();
-  const { data: runs } = useRuns();
+  // The groups' names for the feed's run rows (runLookups) — and the bridge
+  // that keeps them fresh from run events.
+  useRuns();
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [open, setOpen] = useState(false);
-  const [showAll, setShowAll] = useState(false);
-  const [flash, setFlash] = useState<string | null>(null);
   const [seenTs, setSeenTs] = useState(() => {
     try {
       return parseFloat(localStorage.getItem(NOTIF_SEEN_KEY) || "0") || 0;
@@ -526,23 +535,11 @@ export function NotificationsBell() {
     };
   }, [open]);
 
-  const families = useMemo(() => childrenByParent(instances), [instances]);
   const byTitle = useMemo(() => new Map(instances.map((i) => [i.title, i])), [instances]);
-  // THE one Needs-you list (lib/needsYou `useNeedsYou`): the sessions' own
-  // attention items (asking first), the server's waiting rows, routes at a
-  // Wait for me stop or halted, a plan waiting for Go, behaviors that need
-  // you — the same rows, in the same order, as the Sky's Needs you panel and
-  // every badge, so their counts can never disagree.
-  const attn = useNeedsYou();
-  // MindFlock MCP families: a worker's (or an orchestrator's) "needs your
-  // answer" item names whose worker it is, and its strip can redirect the
-  // question to the lead's Thread — answerable from any screen, two clicks.
-  const familyOf = (title: string) => {
-    const inst = byTitle.get(title);
-    if (!inst || inst.device) return null;
-    const parent = inst.parent && families.get(inst.parent)?.includes(inst) ? inst.parent : "";
-    return inFamily(inst, !!parent, families.get(title)?.length ?? 0) ? { parent } : null;
-  };
+  // What blocks an agent (lib/todoHub `blockingRows` of THE one Needs-you
+  // list): To-do's first group. The bell only points there.
+  const needs = useNeedsYou();
+  const attn = useMemo(() => blockingRows(needs), [needs]);
   const unread = notifs.filter((n) => n.ts > seenTs).length;
   // Rows are named by windowName, which reads the renames from the store: keep
   // a subscription so a rename repaints the open panel.
@@ -566,23 +563,19 @@ export function NotificationsBell() {
   const attnRef = useRef(attn);
   attnRef.current = attn;
 
-  // `mf-open-bell` (detail.title optional) opens the panel from anywhere;
+  // `mf-open-bell` (detail.title optional) opens the panel from anywhere —
+  // or, when the title names a row that blocks an agent, To-do on that row;
   // `mf-close-bell` closes it after a waiting row navigated away.
   useEffect(() => {
     const onOpen = (e: Event) => {
       const title = String((e as CustomEvent<{ title?: string } | null>).detail?.title || "");
+      const row = blockingRowFor(attnRef.current, title);
+      if (row) {
+        setOpen(false);
+        useUi.getState().openDialogFor("todo", row.key);
+        return;
+      }
       openRef.current();
-      if (!title) return;
-      // A session's title, or "run:<id>" for a group's own rows (a group can
-      // hold several with no session — its budget, unresolved ticket lines —
-      // so match on the run id, not on one row's key).
-      const runId = title.startsWith("run:") ? title.slice(4) : "";
-      const rows = attnRef.current;
-      const ofRun = (r: (typeof rows)[number]) => !r.title && !!runId && r.waiting?.run?.id === runId;
-      let at = rows.findIndex((r) => r.title === title || r.key === title);
-      if (at < 0) at = rows.findIndex(ofRun);
-      if (at >= NEEDS_SHOWN) setShowAll(true);
-      setFlash(at >= 0 ? attnRef.current[at].key : title);
     };
     const onClose = () => setOpen(false);
     document.addEventListener("mf-open-bell", onOpen);
@@ -594,24 +587,17 @@ export function NotificationsBell() {
   }, []);
 
   // Opening moves focus into the panel (its first row), so the keyboard
-  // works there at once. Before the flash below, which scrolls to its row.
+  // works there at once.
   useEffect(() => {
     if (!open) return;
     popRef.current?.querySelector<HTMLElement>(BELL_FIRST_ITEM)?.focus({ preventScroll: true });
   }, [open]);
 
-  // Scroll a requested row into view and flash it, once it has rendered.
-  useEffect(() => {
-    if (!open || !flash) return;
-    const row = popRef.current?.querySelector<HTMLElement>('[data-needs="' + CSS.escape(flash) + '"]');
-    row?.scrollIntoView({ block: "nearest" });
-    const t = setTimeout(() => setFlash(null), 1600);
-    return () => clearTimeout(t);
-  }, [open, flash]);
-
-  useEffect(() => {
-    if (!open) setShowAll(false);
-  }, [open]);
+  /** Close the bell and open To-do (on a row, when one is named). */
+  const toTodo = (rowKey?: string) => {
+    setOpen(false);
+    useUi.getState().openDialogFor("todo", rowKey || null);
+  };
 
   const jump = (title: string) => {
     if (byTitle.has(title)) {
@@ -625,20 +611,16 @@ export function NotificationsBell() {
     ? { top: rect.bottom + 6 + "px", left: Math.max(8, Math.min(rect.left, window.innerWidth - 408)) + "px" }
     : undefined;
 
-  const shownAttn = showAll ? attn : attn.slice(0, NEEDS_SHOWN);
-  const runName = (id: string) => runs?.find((r) => r.id === id)?.name || "";
 
   return (
     <>
       <button
         id="notif-btn"
         ref={btnRef}
-        className={
-          "tb-item" + (attn.length > 0 ? " has-attn" : "") + (attn.length === 0 && unread > 0 ? " has-unread" : "")
-        }
+        className={"tb-item" + (unread > 0 ? " has-unread" : "")}
         type="button"
-        title="Notifications — what needs you, and what happened while you were away"
-        aria-label={bellLabel(attn.length, unread)}
+        title="Notifications — what happened while you were away (what waits on you is To-do's)"
+        aria-label={bellLabel(unread)}
         aria-expanded={open}
         onClick={(e) => {
           e.stopPropagation();
@@ -648,8 +630,8 @@ export function NotificationsBell() {
         {/* Monochrome bell (see BellGlyph): never the 🔔 emoji, which paints its
             own colour and vanishes on a yellow/amber top bar. */}
         <BellGlyph />
-        <span className={"notif-badge attn" + (attn.length === 0 ? " hidden" : "")} id="notif-badge">
-          {attn.length > 99 ? "99+" : String(attn.length)}
+        <span className={"notif-badge unread" + (unread === 0 ? " hidden" : "")} id="notif-badge">
+          {unread > 99 ? "99+" : String(unread)}
         </span>
       </button>
       {open &&
@@ -680,165 +662,18 @@ export function NotificationsBell() {
                 Clear
               </button>
             </div>
-            {shownAttn.length > 0 && (
-              <div className="notif-attn">
-                <div className="notif-attn-head">Needs you</div>
-                {shownAttn.map((it) => {
-                  const flashing = flash !== null && (flash === it.title || flash === it.key);
-                  if (it.waiting) {
-                    // An approval or an escalation: the waiting row itself, with
-                    // its preview and buttons — the click lives on those.
-                    const w = it.waiting;
-                    const runId = w.run?.id || "";
-                    return (
-                      <div
-                        key={"w:" + it.key}
-                        className={"attn-wait" + (flashing ? " flash" : "")}
-                        data-needs={it.key}
-                        data-attn={it.title || undefined}
-                        data-run={runId || undefined}
-                      >
-                        <WaitingRow
-                          w={w}
-                          row={it.title ? byTitle.get(it.title) : undefined}
-                          shown={windowName}
-                          group={runId ? w.run?.name || runName(runId) : ""}
-                          runInfo={runId ? runs?.find((r) => r.id === runId) : undefined}
-                        />
-                      </div>
-                    );
-                  }
-                  if (it.behaviors) {
-                    // A Verify that failed or waits on you: to its steps, on the route in the Sky.
-                    const plan = it.behaviors;
-                    const failing = isFailing(plan);
-                    return (
-                      <div
-                        key={it.key}
-                        className={"attn-item p2" + (flashing ? " flash" : "")}
-                        data-needs={it.key}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={rowKey}
-                        onClick={() => {
-                          setOpen(false);
-                          openBehaviors({ planId: plan.id, title: plan.id });
-                        }}
-                      >
-                        <span className="attn-dot" />
-                        <span className="attn-title">{plan.title || plan.id}</span>
-                        <span className="attn-reason">{failing ? REASON_LABEL.verify_failed : VERIFY_NEEDS_YOU}</span>
-                      </div>
-                    );
-                  }
-                  if (it.plan) {
-                    // A plan waiting for Go: straight to the Map's Plan section.
-                    return (
-                      <div
-                        key={"plan:" + it.key}
-                        className={"attn-item p1" + (flashing ? " flash" : "")}
-                        data-attn={it.title}
-                        data-needs={it.key}
-                        onClick={() => {
-                          setOpen(false);
-                          useUi.getState().openMap(it.title, { section: "plan" });
-                        }}
-                      >
-                        <span className="attn-dot" />
-                        <span className="attn-title">{windowName(it.title)}</span>
-                        <span className="attn-reason">Plan ready — review &amp; Go</span>
-                        <div className="attn-snippet">
-                          {it.plan} planned file{it.plan === 1 ? "" : "s"}
-                        </div>
-                      </div>
-                    );
-                  }
-                  const a = it.attn!;
-                  // A prompt (p0) is answerable: every one carries the answer
-                  // strip, which stands in for the snippet with the dialog's own
-                  // question. Only a family's can redirect to a Thread.
-                  const fam = a.p === 0 ? familyOf(it.title) : null;
-                  // A verify waiting on a person: its steps and Confirm
-                  // verified / Not verified… right on the row (VerifyConfirm).
-                  // A row holding buttons is not itself a button; its name
-                  // opens the session's Verify steps (where the chip goes).
-                  const v = verifyOf(byTitle.get(it.title) || {});
-                  const toSteps = (title: string) => {
-                    setOpen(false);
-                    openBehaviors({ planId: v?.plan || title, title });
-                  };
-                  if (v?.state === "needs_you")
-                    return (
-                      <div key={it.key + a.reason} className={"attn-item p" + a.p + (flashing ? " flash" : "")} data-attn={it.title} data-needs={it.key}>
-                        <span className="attn-dot" />
-                        <button type="button" className="attn-title linklike" title="See its Verify steps" onClick={() => toSteps(it.title)}>
-                          {windowName(it.title)}
-                        </button>
-                        <span className="attn-reason">{VERIFY_NEEDS_YOU}</span>
-                        <div className="attn-verify" style={{ flexBasis: "100%", margin: "2px 0 2px 13px", cursor: "default", fontSize: 12 }}>
-                          <VerifyConfirm verify={v} />
-                        </div>
-                      </div>
-                    );
-                  return (
-                    <div
-                      key={it.key + a.reason}
-                      className={"attn-item p" + a.p + (flashing ? " flash" : "")}
-                      data-attn={it.title}
-                      data-needs={it.key}
-                      // A keyboard stop that opens the session — except a
-                      // question's row, which holds the answer strip's own
-                      // buttons (its ↗ opens it).
-                      role={a.p === 0 ? undefined : "button"}
-                      tabIndex={a.p === 0 ? undefined : 0}
-                      onKeyDown={a.p === 0 ? undefined : rowKey}
-                      // A failed or blocked verify: to its steps, like the chip.
-                      onClick={() => (v && (v.state === "failed" || v.state === "blocked") ? toSteps(it.title) : jump(it.title))}
-                    >
-                      <span className="attn-dot" />
-                      <span className="attn-title">{windowName(it.title)}</span>
-                      <span className="attn-reason">{a.reason}</span>
-                      {fam?.parent && (
-                        <span className="attn-lineage">{workerOf(fam.parent, displayName)}</span>
-                      )}
-                      {a.p === 0 ? (
-                        <AnswerStrip
-                          title={it.title}
-                          // A question asked in plain words: the question and
-                          // Reply (the ask pop-up) — no buttons to press.
-                          activity={a.question !== undefined ? "idle" : "clarify"}
-                          question={a.question}
-                          variant="bell"
-                          onOpen={() => jump(it.title)}
-                          onReply={() => {
-                            setOpen(false);
-                            openAsk(it.title);
-                          }}
-                          onRedirect={
-                            fam
-                              ? () => {
-                                  setOpen(false);
-                                  openThread(fam.parent || it.title, it.title);
-                                }
-                              : undefined
-                          }
-                        />
-                      ) : (
-                        !!a.snippet && (
-                          <div className="attn-snippet">
-                            “{typeof a.snippet === "string" ? a.snippet : JSON.stringify(a.snippet)}”
-                          </div>
-                        )
-                      )}
-                    </div>
-                  );
-                })}
-                {attn.length > shownAttn.length && (
-                  <button type="button" className="attn-more linklike" onClick={() => setShowAll(true)}>
-                    +{attn.length - shownAttn.length} more
-                  </button>
-                )}
-              </div>
+            {attn.length > 0 && (
+              // What blocks an agent lives in To-do now: one line pointing there.
+              <button
+                type="button"
+                className="notif-waiting"
+                id="notif-waiting"
+                title={"Open To-do — " + attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : "")}
+                onClick={() => toTodo()}
+              >
+                <span className="notif-waiting-dot" aria-hidden="true" />
+                {waitingLine(attn.length)}
+              </button>
             )}
             {notifs.length ? (
               <div className="notif-list">
@@ -857,14 +692,12 @@ export function NotificationsBell() {
                         setOpen(false);
                         openThread(n.lead);
                       } else if (n.run && n.rule === "run_needs_you") {
-                        // What it asks for is a row above, if it still waits:
-                        // point at it rather than leaving the bell.
+                        // What it asks for is a To-do row, if it still waits:
+                        // open To-do on it rather than leaving it unsaid.
                         const row = attn.find((r) => r.waiting?.run?.id === n.run && (!n.session || r.title === n.session))
                           || attn.find((r) => r.waiting?.run?.id === n.run);
-                        if (row) {
-                          if (attn.indexOf(row) >= NEEDS_SHOWN) setShowAll(true);
-                          setFlash(row.key);
-                        } else {
+                        if (row) toTodo(row.key);
+                        else {
                           // Answered already: show the group where it lives.
                           setOpen(false);
                           showGroup(n.run);
@@ -963,9 +796,9 @@ export function NotificationsBell() {
                   </div>
                 ))}
               </div>
-            ) : attn.length === 0 ? (
+            ) : (
               <div className="notif-empty muted">No notifications yet.</div>
-            ) : null}
+            )}
           </div>,
           document.body
         )}

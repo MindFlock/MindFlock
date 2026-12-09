@@ -4698,28 +4698,80 @@ detail}`; the `todo_checked` rule).
 The reminder loop stamping `notified_at` is bookkeeping and emits only
 `todo.due`.
 
-**Auto sources** (server-side, from the bus, never left to an agent):
-`session.test_plan_checked` with outcome `needs_you` adds one `manual_test`
-item per step the person is asked to check (`source: "verify"`, `key:
-"verify:<plan>:<step>"`, details = what to expect, what to paste, and to press
-Confirm verified) — or one "Confirm verified: <title>" item
-(`verify:<plan>:confirm`) when every step has an answer; `flight.needs_you`
-adds a `needs_you` item (`source: "flight"`, `key:
-"flight:<id>:<step>:<since>"`) unless the flight is parked on a Verify stop
-whose checklist the verify item already covers; `run.needs_you` adds a
-`needs_you` item (`source: "run"`, `key: "run:<run>:<task>:<reason>"`). Each
-closes itself (marked done) when the thing moved on — the verify confirmed,
-answered or re-run, the flight off that stop, the run task no longer waiting —
-on the plan's / flight's / run's own events and on a slow pass about every
-60 s. The pass only closes auto items, and only on a state it read: a store
-that reads empty closes nothing. The same pass also ADDS the item for every
-open ask that has none — a flight parked on you (a "you" stop with
-`notify: false` emits no event), a verify waiting on you, an open run
-escalation — so a missed event or a restart never loses one. It never brings
-back an item a person ticked off or deleted during the same ask (a close the
-server made itself is marked `auto_closed: true` and does not count; a later
-round of the ask — a re-run, a re-parked stop — does come back). Ticking an
-auto item off by hand does not confirm the verify or move the flight.
+**No auto copies** (docs/vision/todo.md "Dedupe"): the server no longer adds
+To-do items for a Verify step waiting on you, a route at a Wait for me stop or
+a team-run escalation — the To-do dialog's **Blocking an agent** group shows
+the real thing, with its own actions. Old copies (`source` `verify` / `flight`
+/ `run`) still open are closed once by the slow pass (about every 60 s),
+marked `auto_closed: true`; History keeps them. A follow-up in needs_you keeps
+its `followup:<id>` item, which counts nowhere (badge, events, the phone) —
+the follow-up card in the To-do window is where it is decided.
+
+#### Ready to check (check cards)
+
+The To-do dialog's **Ready to check** group (design:
+[vision/todo.md](vision/todo.md) "Check cards"; code:
+`backend/web/addons/todo/review.py`). One card per **top-level** session (no
+live parent) and branch whose branch has commits not on its base branch and
+no merged PR: filed or refreshed when its turn ends (`session.turn_ended`;
+one git probe off the event thread, never per request), when it calls
+`report_result` (the MCP posts `/api/todo/review/report`), and by a slow
+scan every ~2 min for idle sessions whose branch or diff stat moved since
+they were last probed (a restart). Workers, Verify run sessions and the
+sessions checking a card never get one. Store: `review.json` next to
+`todos.json`.
+
+Claims and steps come from, in order: the session's `report_result`
+(`claims`, `how_to_check`; the last report keeps speaking for the branch
+until a new one), its Verify plan for that branch (agent steps → claims, the
+current run's results as their evidence; person steps → steps, a person's
+pass/fail as `works`/`doesnt`), else one claim = the last turn's summary with
+`evidence.result: "none"`.
+
+```
+Card = {
+  id: "rv_<session>-<6 hex of the branch>",  // stable per session + branch
+  session, title,                // title = the task headline
+  branch, base, ahead,           // commits not on base
+  diff: {files, added, removed}, // the committed range
+  pr: {number, url, state} | null,
+  finished_at,                   // epoch s: the turn / report that made it ready
+  claims: [{text, evidence: {result: "pass"|"fail"|"none", how, by:
+            "agent"|"independent"|"you", at, link?, output?},
+            agent_evidence?}],   // agent_evidence: what the agent said, once a checker's evidence replaced it
+  steps: [{text, expect, result: "works"|"doesnt"|null}],
+  verdict: {state: "open"|"looks_good"|"sent_back"|"dismissed", at, note},
+  check: {session, state: "working"|"done"|"stopped", at, status?, summary?} | null,
+  source: "report"|"verify"|"turn",
+  closed: null|"shipped"|"merged"|"session_closed",
+  status, summary,               // the last report's, or null
+  live                           // its session is still here
+}
+```
+
+A card is **open** while its verdict is `open` and `closed` is null. It
+closes on a verdict, its PR merging (`session.pr_state_changed` MERGED), its
+branch running out of unshipped commits, or its session closing with nothing
+unshipped (a session closed WITH unshipped commits keeps its card, `live:
+false`). New work reopens it: a `sent_back` card on the agent's next turn or
+report; a `dismissed` one on new commits; a `looks_good` one only on a new
+`report_result` with new commits (a Fast-track's own commit doesn't); a
+closed one on new unshipped commits. A refresh on the same head keeps the
+person's step answers and a checker's evidence.
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/api/todo/review` (`?all=1`) | | `{cards: [Card…]}` — open cards, newest work first; `all=1` adds the closed and decided ones |
+| POST | `/api/todo/review/report` | `{session, status, summary, details?, claims?: [{text, evidence?: string \| {result?, output?, how?, link?}, how?, link?, result?: "pass"\|"fail"\|"none"}], how_to_check?: [{text, expect?}]}` (≤ 30 each) | `{kind: "card"\|"check"\|"none", card: Card\|null, detail}` — what `report_result` from a session with no parent posts. `card`: its card was filed/refreshed (a claim's `result` defaults to `pass` with evidence or `how`, else `none` = claim only); `check`: the session is checking a card, its claims became that card's evidence (`by: "independent"`: matched by position when the counts agree, else by text; new ones are added); `none`: no unshipped commits, no card. 404 `not_found` (not a local session with a workspace), 409 `has_parent`, 400 bad claims |
+| POST | `/api/todo/review/{id}/step` | `{index (0-based), result: "works"\|"doesnt"\|null}` | `{card}`; 400 `bad_step`, 404 `not_found` |
+| POST | `/api/todo/review/{id}/verdict` | `{verdict: "looks_good"\|"send_back"\|"dismiss", note?}` | `{card, shipping: depth\|null, detail}`. **looks_good**: when the session is live and its Fast-track (autopilot) has a rung (`commit`/`push`/`pr`/`merge`), arms that same rung through `POST /api/instances/{title}/fast-track` (arm-and-wait; the driver ships) — it merges only when that rung is `merge`; else only marks it reviewed. 409 `ship_failed` (the arm's error; nothing recorded). **send_back**: a MindFlock note (mailbox kind `note`, delivery `auto`) with the note, the steps marked `doesnt` and the claims whose evidence failed, asking for a fix and a new `report_result` with evidence; 409 `gone` when the session is closed. **dismiss**: hides it |
+| POST | `/api/todo/review/{id}/check` | | **Have an agent check**: `{card, session, detail}`. A new session `check-review-<slug>` (the Run now create, default agent) in the session's repository, cut from the card's head commit (`base_ref`, `base_branch` = the card's base): a clean checkout. Its task lists every claim (with the agent's evidence) and the person's steps, says to verify each from scratch without committing or pushing, and to report with `report_result(claims=[{text, result, how, evidence}], …)` in the same order. The card gets `check: {session, state: "working"}`; the report makes it `done`, the session closing first `stopped`. 409 `busy` / `need_folder`, 502 `start_failed`, 404 |
+
+`review.open_count()` is the badge's `ready`. **Event** `todo.review` after
+every card change: `new: "ready"` when a card opened or reopened, else
+`"changed"`; `data: {reason, id, session, open, detail?}`. The
+`todo_review_ready` notify rule ("Work ready to check", **off** by default)
+pushes the `ready` ones.
 
 ### Follow-ups
 

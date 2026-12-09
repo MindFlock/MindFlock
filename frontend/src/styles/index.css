@@ -100,6 +100,9 @@
 @import "../components/FolderPickerWindow.css" layer(components); /* 330 — after
    NewSessionDialog.css, whose #repo-browser the window stretches to its height */
 @import "../components/PathField.css" layer(components); /* 340 */
+@import "../components/todo/TodoDialog.css" layer(components); /* 350 — after
+   NotificationsBell.css (.attn-* rows) and Outbox.css (.ob-item), which its
+   Blocking rows reuse and, in the narrow list, restack */
 
 @import "./regions.css" layer(theme);
 @import "./theme-light.css" layer(theme); /* 190 */

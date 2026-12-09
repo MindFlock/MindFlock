@@ -53,6 +53,7 @@ DIALOGS = (
     "new-session",
     "settings",
     "intake",
+    "todo",
     "customize",
     "verify",
     "commit",
@@ -75,10 +76,11 @@ DIALOGS = (
     "ask",
 )
 #: Open targets that are not dialogs: an extension's window, opened by its
-#: command (frontend ``ASSISTANT_EXT_TARGETS`` in lib/assistantHost.ts). The
-#: to-do list was a dialog until it became the To-do extension; "open to-do"
-#: keeps working.
-EXTENSION_TARGETS = ("todo",)
+#: command (frontend ``ASSISTANT_EXT_TARGETS`` in lib/assistantHost.ts).
+#: None today: "todo" is a dialog again — the To-do dialog (what waits on
+#: you), which opens the To-do extension's grid pane instead when the person
+#: pinned it there.
+EXTENSION_TARGETS: tuple = ()
 #: The dialogs ``{"do": "open"}`` may name: those that open without a
 #: target. The per-session ones (commit, make-pr, rename, move) are
 #: ``session_action``s; "templates" / "flights" are legacy names of

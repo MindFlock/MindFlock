@@ -16,8 +16,12 @@ var MindFlockHomeTodo = (function () {
   var UNDO_MS = 5000;          // a tick waits this long, with Undo, before it is saved
   var state = { items: [], at: 0, busy: false, host: null, hooks: null, err: "", more: false, pending: {} };
 
+  // A follow-up's needs_you mirror (key "followup:<id>") is not a to-do of
+  // its own: the follow-up is where it's decided, so it isn't listed here.
   function open(items) {
-    return (items || []).filter(function (t) { return t && !t.done; });
+    return (items || []).filter(function (t) {
+      return t && !t.done && String(t.key || "").indexOf("followup:") !== 0;
+    });
   }
   // Needs-you first, then high priority, then oldest first.
   function rank(t) {

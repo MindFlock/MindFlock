@@ -2,13 +2,15 @@
 to do by hand.
 
 The owner runs many agent sessions at once; the small manual jobs they leave
-behind (a Verify step to check, a route parked on them, a thing an agent asks
-of them, a note to self) land in ONE list, each entry saying which session it
-came from. This package is the backend half: ``store.py`` is the one store
+behind (a thing an agent asks of them, a manual test, a note to self) land in
+ONE list, each entry saying which session it came from. What blocks an agent
+(a question, a Wait for me stop, a Verify step on you) is NOT copied in: the
+To-do dialog's Blocking group shows the real thing (docs/vision/todo.md). This
+package is the backend half: ``store.py`` is the one store
 (``~/.mindflock-assistant/todos.json`` + ``todos-history.json``, shared with
-the Assistant, which edits the list by hand), ``auto.py`` adds and resolves
-the items the server can see for itself, and this module is the manifest and
-the ``/api/todo`` routes. The frontend is the plain ES module tree under
+the Assistant, which edits the list by hand), ``auto.py`` keeps follow-up
+items in step and retires the old auto copies, ``review.py`` is Ready to check
+(check cards), and this module is the manifest and the ``/api/todo`` routes. The frontend is the plain ES module tree under
 ``backend/web/static/extensions/todo/``; the MCP tools (``add_todo`` …) speak
 these same routes.
 
@@ -49,6 +51,7 @@ from ..base import (
 from . import ask as _ask
 from . import auto, store
 from . import check as _check
+from . import review as _review
 
 
 def _emit_answered(item: dict, answer) -> None:
@@ -121,6 +124,7 @@ class TodoAddon(Addon):
     def __init__(self, ctx: Optional[AppContext] = None) -> None:
         super().__init__(ctx)
         self.auto = auto.AutoSources()
+        self.review = _review.ReviewSources()
         self._router = self._build_router()
 
     # --- manifest --------------------------------------------------------- #
@@ -178,9 +182,11 @@ class TodoAddon(Addon):
         except Exception:  # noqa: BLE001 — a broken file must not stop the server
             pass
         self.auto.start(ctx.subscribe)
+        self.review.start(ctx.subscribe)
 
     async def on_shutdown(self, ctx: AppContext) -> None:
         self.auto.stop()
+        self.review.stop()
 
     # --- routes ----------------------------------------------------------- #
     @property
@@ -335,4 +341,7 @@ class TodoAddon(Addon):
         async def badge() -> JSONResponse:
             return JSONResponse(await asyncio.to_thread(store.badge))
 
+        # Ready to check: GET /review, POST /review/report, /review/{id}/
+        # step | verdict | check (review.py).
+        _review.register(router)
         return router

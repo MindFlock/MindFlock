@@ -622,6 +622,22 @@ NOTIFY_RULES: List[dict] = [
         "tags": ["white_check_mark"],
     },
     {
+        # A top-level session's unshipped work is ready for you to check
+        # (addons/todo/review.py: a check card opened or reopened). Off by
+        # default: the To-do badge already counts it; turn it on to be told.
+        "id": "todo_review_ready",
+        "label": "Work ready to check",
+        "description": "A session finished work that hasn't shipped and it waits in To-do → Ready to check.",
+        "event": "todo.review",
+        "old": None,
+        "new": "ready",
+        "title": "Ready to check",
+        "body": "{detail}",
+        "default_enabled": False,
+        "priority": 3,
+        "tags": ["mag"],
+    },
+    {
         # A follow-up turned needs_you (addons/followup): a check came back
         # worked / didn't work / couldn't tell, stalled, or a "remind me"
         # check came due. You asked to be told, so it rings by default.

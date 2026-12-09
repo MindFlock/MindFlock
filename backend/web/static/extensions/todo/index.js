@@ -7,7 +7,9 @@
  *   todo.open              → the To-do window (surface "list", a pane;
  *                            declarative). It holds the follow-ups too.
  *   todo.add               → the quick-add dialog (surface "add"; declarative)
- *   todo.history           → the To-do window on its History tab
+ *   todo.history           → the To-do window on its History tab (the
+ *                            To-do dialog's embedded list, when that is on
+ *                            screen — no pane then)
  *   todo.followup-add      → the Add-a-follow-up dialog (surface
  *                            "followup-add"; declarative)
  *   todo.followups         → the To-do window, scrolled to its follow-ups
@@ -47,12 +49,13 @@ const extension = {
     });
     api.commands.register("todo.history", () => {
       // An open window only gets revealed (no re-render): tell it directly;
-      // a new one reads the request (and the ctx) when it mounts.
-      requestTab("history");
+      // a new one reads the request (and the ctx) when it mounts. The To-do
+      // dialog's own list (embedded) on screen takes it: no pane over it.
+      if (requestTab("history")) return;
       api.ui.openPane("list", { ctx: { tab: "history" } });
     });
     api.commands.register("todo.followups", () => {
-      requestTab("followups");
+      if (requestTab("followups")) return;
       api.ui.openPane("list", { ctx: { tab: "followups" } });
     });
     api.commands.register("todo.followup-session", () => {
