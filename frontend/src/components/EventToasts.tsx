@@ -61,6 +61,7 @@ import { pushFailedNote } from "../lib/onboarding";
 import { isPopoutWindow } from "../lib/popout";
 import { reviveSession } from "../lib/revive";
 import { lostKeyboardNote } from "../lib/presence";
+import { refreshSetupTrust } from "./setup/SetupApproval";
 import { installPresenceReporter } from "../lib/lookingPresence";
 import { clearAttention, updateTitleBadge, useTitleBadge } from "../lib/titleBadge";
 
@@ -292,6 +293,17 @@ function MainWindowToasts() {
             ? " — setup didn't finish" + (d.error ? ": " + d.error : "") + " · see log (session menu → Setup log)"
             : " — prompts held";
         notifyOnce(env.session, "setupfail", attentionToast(namedSlot(env.session), ss) + tail, {
+          onClick: () => selectSession(env.session),
+        });
+      })
+    );
+    unsubs.push(
+      ev.subscribe("session.setup_approval", (env) => {
+        refreshSetupTrust();
+        refreshInstances();
+        if (isReplay(env) || env.new !== "waiting" || !env.session) return;
+        const d = (env.data || {}) as { summary?: string };
+        notifyOnce(env.session, "setupapproval", (d.summary || "A repository asks to run commands") + " — approve it on the session", {
           onClick: () => selectSession(env.session),
         });
       })

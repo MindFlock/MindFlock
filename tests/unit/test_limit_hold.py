@@ -27,7 +27,7 @@ def h(monkeypatch):
     )
 
     class _Prov:
-        def usage_limit_state(self, text, now=None):
+        def usage_limit_state(self, text, now=None, session_name=""):
             return state["v"]
 
         def usage_live(self):

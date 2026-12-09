@@ -241,6 +241,10 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
     "ui": ("cursor_autoadopt", "surface"),
     "platform": ("wsl_distro", "wt_command", "ide_command"),
     "general": (
+        # THIS machine's saved terminal output (core.scrollback_store).
+        "save_scrollback",
+        # Whether THIS machine is held awake (core.keep_awake).
+        "keep_awake",
         "auth_token",
         "auth_mode",
         "onboarded",
@@ -253,6 +257,12 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
         "shared_link",
         # Whether THIS device runs the private tunnel (core.devices_anywhere).
         "devices_anywhere",
+        # Whether THIS device indexes its own conversations (core.session_search):
+        # a copy of conversation text is each device's own decision.
+        "session_search",
+        # Whether THIS device's gate takes paired phones' own sign-ins
+        # (core.mobile_access): its access gate is its own.
+        "phone_pairing",
         "ingestion_autostart",
         # LEGACY: what the former Pause intake turned off (no longer read).
         "intake_paused",

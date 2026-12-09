@@ -193,8 +193,48 @@ def env_assignments(env) -> str:
     )
 
 
+#: What a launcher script (run inside the session's tmux pane, from the
+#: session's folder) puts for an env value's ``{session}`` / ``{worktree}``:
+#: the pane's own tmux session (``-t "$TMUX_PANE"``, never a bare ``tmux``,
+#: which answers for whichever session was used last) and the folder.
+_RUNTIME_SESSION = '$(tmux display-message -p -t "$TMUX_PANE" "#S" 2>/dev/null)'
+_RUNTIME_WORKTREE = "$PWD"
+
+
+def runtime_env_assignments(env) -> str:
+    """:func:`env_assignments`, with a value's ``{session}`` / ``{worktree}``
+    expanded by the shell at launch (:data:`_RUNTIME_SESSION`,
+    :data:`_RUNTIME_WORKTREE`). Such a value is double-quoted with its
+    literal parts escaped; every other value is exactly as
+    :func:`env_assignments` writes it, so a launcher without placeholders is
+    byte-identical."""
+    from .config import ENV_SESSION, ENV_WORKTREE
+
+    if not env:
+        return ""
+    items = env.items() if hasattr(env, "items") else env
+    out = []
+    for k, v in sorted(dict(items).items()):
+        v = str(v)
+        if ENV_SESSION not in v and ENV_WORKTREE not in v:
+            out.append("%s=%s" % (k, shlex.quote(v)))
+            continue
+        parts = []
+        for i, chunk in enumerate(v.split(ENV_SESSION)):
+            if i:
+                parts.append(_RUNTIME_SESSION)
+            parts.append(
+                _RUNTIME_WORKTREE.join(_dq_escape(c) for c in chunk.split(ENV_WORKTREE))
+            )
+        out.append('%s="%s"' % (k, "".join(parts)))
+    return " ".join(out)
+
+
 def launch_program(
-    program: str, spec: LauncherSpec, skip_permissions: bool = False
+    program: str,
+    spec: LauncherSpec,
+    skip_permissions: bool = False,
+    with_prompt: bool = False,
 ) -> str:
     """The executable (plus the caller's trailing args) a launch should run.
 
@@ -207,20 +247,27 @@ def launch_program(
 
     A spec's ``fixed_args`` (the provider's updater switches) follow the
     command, and its ``env`` — plus ``skip_perms_env`` when
-    ``skip_permissions`` — goes in front as prefix assignments. A spec without
-    them returns exactly the command, as before.
+    ``skip_permissions`` — goes in front as prefix assignments (an env
+    value's ``{session}`` / ``{worktree}`` expanded at launch:
+    :func:`runtime_env_assignments`). ``with_prompt``: this launch carries
+    the prompt as an argument, so the spec's ``prompt_subcommand`` goes right
+    after the executable. A spec without them returns exactly the command, as
+    before.
     """
+    from .config import insert_subcommand
+
+    sub = tuple(getattr(spec, "prompt_subcommand", ()) or ()) if with_prompt else ()
     if not spec.command:
-        word = program_word(apply_binary_override(program))
+        word = program_word(insert_subcommand(apply_binary_override(program), sub))
     else:
         rest = program_args(program)
-        word = program_word(" ".join([spec.command, *rest]))
+        word = program_word(insert_subcommand(" ".join([spec.command, *rest]), sub))
     if spec.fixed_args:
         word = "%s %s" % (word, " ".join(shlex.quote(str(a)) for a in spec.fixed_args))
     env = dict(spec.env or ())
     if skip_permissions:
         env.update(dict(spec.skip_perms_env or ()))
-    prefix = env_assignments(env)
+    prefix = runtime_env_assignments(env)
     return "%s %s" % (prefix, word) if prefix else word
 
 
@@ -237,8 +284,8 @@ def seed_by_keys_function(
     """A shell function that TYPES the seed prompt into the agent's tmux pane.
 
     The fallback for a CLI that declares no ``prompt_arg`` — aider, goose,
-    kiro and kimi take their first instruction interactively, so a session
-    on one of them would otherwise start idle and the ingested ticket would just
+    kiro, kimi, zcode… take their first instruction interactively, so
+    a session on one of them would otherwise start idle and the ingested ticket would just
     sit there unread. Passing the prompt as argv is still strongly preferred (no
     race, no readiness wait) and is what every ``prompt_arg`` provider does; this
     exists so the CLIs that can't are seeded at all rather than not at all.
@@ -492,7 +539,10 @@ def launch_command(
     pass an absolute path when the caller's cwd is not the prompt's directory.
     """
     spec = spec if spec is not None else spec_for(program)
-    base = launch_program(program, spec, skip_permissions=skip_permissions)
+    with_prompt = bool(prompt_path and spec.prompt_arg)
+    base = launch_program(
+        program, spec, skip_permissions=skip_permissions, with_prompt=with_prompt
+    )
     # Local-model routing (Ollama / LM Studio / any OpenAI-compatible server):
     # its flags ride on the base command and its env is exported in the preamble,
     # so the CLI talks to localhost and nothing leaves the machine. Empty when

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{title}}</title>
+<!-- Built by scripts/build_docs_site.py from Markdown in the repository. No scripts, no trackers, no web fonts. -->
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1d232b; --muted: #59636e; --line: #d9dee4;
+    --link: #0b5cad; --code-bg: #f3f5f7; --side-bg: #f8f9fa; --mark: #e8f0fb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171b; --fg: #e3e7eb; --muted: #9aa4ae; --line: #2c333b;
+      --link: #7cb7f5; --code-bg: #1d2228; --side-bg: #181c21; --mark: #1f2c3b;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    display: grid; grid-template-columns: 17rem minmax(0, 1fr); min-height: 100vh;
+  }
+  nav { background: var(--side-bg); border-right: 1px solid var(--line); padding: 1.25rem 1rem; font-size: 0.92rem; }
+  nav .home { font-weight: 700; font-size: 1.05rem; color: var(--fg); text-decoration: none; }
+  nav h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 1.4rem 0 0.4rem; }
+  nav ul { list-style: none; margin: 0; padding: 0; }
+  nav li { margin: 0.15rem 0; }
+  nav a { color: var(--fg); text-decoration: none; display: block; padding: 0.1rem 0.4rem; border-radius: 4px; }
+  nav a:hover { color: var(--link); }
+  nav a[aria-current="page"] { background: var(--mark); color: var(--link); }
+  main { padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; max-width: 60rem; }
+  .meta { color: var(--muted); font-size: 0.85rem; margin-bottom: 1.5rem; }
+  a { color: var(--link); }
+  h1, h2, h3, h4 { line-height: 1.25; margin: 2rem 0 0.75rem; }
+  h1 { font-size: 2rem; margin-top: 0; }
+  h2 { font-size: 1.45rem; border-bottom: 1px solid var(--line); padding-bottom: 0.3rem; }
+  code { font: 0.88em/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--code-bg); padding: 0.1em 0.3em; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 0.9rem 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  blockquote { margin: 1rem 0; padding: 0.2rem 1rem; border-left: 4px solid var(--line); color: var(--muted); }
+  table { border-collapse: collapse; display: block; overflow-x: auto; margin: 1rem 0; }
+  th, td { border: 1px solid var(--line); padding: 0.4rem 0.6rem; vertical-align: top; text-align: left; }
+  th { background: var(--side-bg); }
+  img { max-width: 100%; height: auto; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
+  details { margin: 1rem 0; }
+  summary { cursor: pointer; }
+  @media (max-width: 52rem) {
+    body { display: block; }
+    nav { border-right: 0; border-bottom: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<nav aria-label="Docs">
+<a class="home" href="{{root}}index.html">MindFlock docs</a>
+{{nav}}
+</nav>
+<main>
+<p class="meta"><a href="{{raw}}">Raw Markdown</a> · <a href="{{source}}">Source on GitHub</a> · <a href="{{root}}llms.txt">llms.txt</a></p>
+{{content}}
+</main>
+</body>
+</html>

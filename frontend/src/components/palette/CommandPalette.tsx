@@ -27,13 +27,13 @@ import { deriveSessionState } from "../../lib/sessionState";
 import { needsYouNow } from "../../lib/needsYou";
 import { inRailOrder } from "../../lib/railSort";
 import { openDevicesFor, routePastedCode } from "../../lib/deviceActions";
-import { fuzzyScore, isKeyHint, paletteCode, rankActions, type PaletteAction } from "./paletteRank";
+import { fuzzyScore, isKeyHint, newSessionRow, paletteCode, rankActions, type PaletteAction } from "./paletteRank";
 
 export { fuzzyScore };
 import { openSettings } from "../../lib/openSettings";
 import { TEMPLATES_CHANGED, ensureTemplates, runProblem, templatesNow } from "../../lib/templates";
 import { runTemplateNow } from "../../lib/templateRun";
-import { settingsActions } from "./settingsSearch";
+import { settingsActions, settingsMatchStrong } from "./settingsSearch";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { TOURS, TOUR_IDS } from "../../lib/tours";
 import { replayTour } from "../onboarding/replayTour";
@@ -43,6 +43,15 @@ import { openWhatsNew } from "../whatsNew/WhatsNew";
 import { openFeedback } from "../../lib/feedback";
 import { openAskHelp } from "../../lib/helpAsk";
 import { openTodo } from "../../lib/todoHub";
+import {
+  MIN_QUERY,
+  openPastSession,
+  searchRows,
+  searchSessions,
+  setSearchEnabled,
+  type SearchResponse,
+} from "../../lib/sessionSearch";
+import { PastSessionDialog } from "../sessionSearch/PastSessionDialog";
 
 /** The focused session's entries, in palette order (the table holds what
  * each one says and when it applies). Pause and Resume never both apply;
@@ -432,6 +441,33 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
   // rows follow it (the first paint uses the cached/mirrored list).
   const [tplVersion, setTplVersion] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  // Past sessions matching the query (lib/sessionSearch.ts): fetched after a
+  // pause in typing, only for MIN_QUERY+ characters; `searchFor` is the query
+  // the answer belongs to, so a late reply for an older query is dropped.
+  const [searched, setSearched] = useState<{ q: string; res: SearchResponse } | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchTick, setSearchTick] = useState(0);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!open || q.length < MIN_QUERY) {
+      setSearched(null);
+      setSearching(false);
+      return;
+    }
+    let live = true;
+    setSearching(true);
+    const t = setTimeout(() => {
+      searchSessions(q)
+        .then((res) => live && setSearched({ q, res }))
+        .catch(() => live && setSearched(null))
+        .finally(() => live && setSearching(false));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [open, query, searchTick]);
 
   useEffect(() => {
     if (open) {
@@ -467,6 +503,9 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
         run: () => setShowAll(true),
       }),
     });
+    // What the commands and sessions themselves matched (before the Settings
+    // rows and the code row join): "New session: <text>" leads when it is 0.
+    const commandHits = out.length;
     // Settings rows ("Settings → GitHub") go right after the commands whose
     // own names contain what was typed, before looser matches.
     if (query.trim()) {
@@ -492,8 +531,40 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
         hint: code.kind === "peer" ? "another person · People" : "your devices",
         run: () => void routePastedCode(query),
       });
+    // "New session: <text>" after everything that matched — first when no
+    // command or session did and Settings only found a term inside the
+    // sentence ("retry logic" holds "log"), so Enter on a task nothing knows
+    // opens New with it — and before the past sessions, so their late answer
+    // never moves it. (A code gets no create row: newSessionRow.)
+    const create = newSessionRow(query, (text) => useUi.getState().openNewWith(text, { batch: false }));
+    if (create) {
+      if (!commandHits && !settingsMatchStrong(query)) out.unshift(create);
+      else out.push(create);
+    }
+    // Past sessions go last: commands and live sessions answer first, and a
+    // search that is still on its way never moves the highlighted row.
+    const res = searched && searched.q === query.trim() ? searched.res : null;
+    for (const row of searchRows(query, res, searching)) {
+      out.push({
+        label: row.label,
+        sub: row.sub,
+        hint: row.hint,
+        keepOpen: row.keepOpen,
+        run: () => {
+          if (row.kind === "enable")
+            void setSearchEnabled(true)
+              .then(() => {
+                toast("Session search is on. The first index takes a few minutes.");
+                setSearchTick((n) => n + 1);
+              })
+              .catch((err) => toast("Couldn't turn on session search: " + (err as Error).message));
+          else if (row.kind === "hit" && row.hit) openPastSession({ target: { key: row.hit.key }, hit: row.hit });
+          else setSearchTick((n) => n + 1);
+        },
+      });
+    }
     return out;
-  }, [actions, query, showAll]);
+  }, [actions, query, showAll, searched, searching]);
 
   useEffect(() => {
     if (sel >= filtered.length) setSel(Math.max(0, filtered.length - 1));
@@ -505,7 +576,16 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
     listRef.current?.querySelector<HTMLElement>("#palette-opt-" + sel)?.scrollIntoView?.({ block: "nearest" });
   }, [sel]);
 
-  if (!open) return null;
+  // The Past session dialog lives here because the palette is always
+  // mounted; it draws in a portal, so it outlives the palette closing.
+  // Same position (a fragment's first child) open or closed, so React keeps
+  // the dialog's state when the palette closes under it.
+  if (!open)
+    return (
+      <>
+        <PastSessionDialog />
+      </>
+    );
 
   const run = (a: PaletteAction | undefined) => {
     if (!a) return;
@@ -519,69 +599,72 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
   };
 
   return (
-    <Modal id="palette" onClose={closeDialog}>
-      <div id="palette-panel">
-        <input
-          id="palette-input"
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          aria-label="Command or session"
-          aria-expanded="true"
-          aria-controls="palette-list"
-          aria-autocomplete="list"
-          aria-activedescendant={filtered.length ? "palette-opt-" + sel : undefined}
-          placeholder="Type a command or session name…"
-          autoComplete="off"
-          spellCheck={false}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setSel(0);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              setSel((s) => Math.min(filtered.length - 1, s + 1));
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setSel((s) => Math.max(0, s - 1));
-            } else if (e.key === "Enter") {
-              e.preventDefault();
-              run(filtered[sel]);
-            }
-          }}
-        />
-        <ul id="palette-list" role="listbox" aria-label="Commands" ref={listRef}>
-          {filtered.map((a, i) => (
-            <li
-              key={a.label + i}
-              id={"palette-opt-" + i}
-              role="option"
-              aria-selected={i === sel}
-              className={"palette-item" + (i === sel ? " selected" : "")}
-              onMouseMove={() => setSel(i)}
-              onClick={() => run(a)}
-            >
-              {a.sub ? (
-                <span className="palette-text">
+    <>
+      <PastSessionDialog />
+      <Modal id="palette" onClose={closeDialog}>
+        <div id="palette-panel">
+          <input
+            id="palette-input"
+            ref={inputRef}
+            type="text"
+            role="combobox"
+            aria-label="Command or session"
+            aria-expanded="true"
+            aria-controls="palette-list"
+            aria-autocomplete="list"
+            aria-activedescendant={filtered.length ? "palette-opt-" + sel : undefined}
+            placeholder="Type a command or session name…"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSel(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setSel((s) => Math.min(filtered.length - 1, s + 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setSel((s) => Math.max(0, s - 1));
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                run(filtered[sel]);
+              }
+            }}
+          />
+          <ul id="palette-list" role="listbox" aria-label="Commands" ref={listRef}>
+            {filtered.map((a, i) => (
+              <li
+                key={a.label + i}
+                id={"palette-opt-" + i}
+                role="option"
+                aria-selected={i === sel}
+                className={"palette-item" + (i === sel ? " selected" : "")}
+                onMouseMove={() => setSel(i)}
+                onClick={() => run(a)}
+              >
+                {a.sub ? (
+                  <span className="palette-text">
+                    <span className="palette-label">{a.label}</span>
+                    <span className="palette-sub">{a.sub}</span>
+                  </span>
+                ) : (
                   <span className="palette-label">{a.label}</span>
-                  <span className="palette-sub">{a.sub}</span>
-                </span>
-              ) : (
-                <span className="palette-label">{a.label}</span>
-              )}
-              {a.state && <span className={"palette-state tone-" + a.state.tone}>{a.state.label}</span>}
-              {a.hint && <span className={"palette-hint" + (isKeyHint(a.hint) ? "" : " is-desc")}>{a.hint}</span>}
-            </li>
-          ))}
-          {!filtered.length && (
-            <li className="palette-empty muted" role="option" aria-disabled="true" aria-selected={false}>
-              No matching commands
-            </li>
-          )}
-        </ul>
-      </div>
-    </Modal>
+                )}
+                {a.state && <span className={"palette-state tone-" + a.state.tone}>{a.state.label}</span>}
+                {a.hint && <span className={"palette-hint" + (isKeyHint(a.hint) ? "" : " is-desc")}>{a.hint}</span>}
+              </li>
+            ))}
+            {!filtered.length && (
+              <li className="palette-empty muted" role="option" aria-disabled="true" aria-selected={false}>
+                No matching commands
+              </li>
+            )}
+          </ul>
+        </div>
+      </Modal>
+    </>
   );
 }

@@ -394,6 +394,61 @@ def any_token_valid(candidates: Iterable[Optional[str]]) -> bool:
     return False
 
 
+def phone_pairing_on() -> bool:
+    """Whether this device's gate takes paired phones' own sign-ins: the
+    person's switch ``general.phone_pairing`` (Settings → Your phone, "Each
+    phone signs in on its own"; default off, per device). Off, a paired
+    phone's credential is not a credential at all — the gate is exactly what
+    it was before phones could pair. Never raises (an unreadable store reads
+    as off)."""
+    try:
+        from backend.config.settings import load_settings
+
+        return load_settings().general.phone_pairing is True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def phone_credential_presented(candidates: Iterable[Optional[str]]) -> bool:
+    """Whether one of ``candidates`` (cookie values) is a paired phone's own
+    sign-in (:func:`backend.web.core.mobile_access.phone_credential_valid`)
+    while :func:`phone_pairing_on`. Deliberately NOT part of
+    :func:`token_valid`: everything that hands out or forwards the access
+    token (the ``?token=`` redirect, :func:`may_see_own_token`, the fleet
+    routes) must keep refusing a phone's credential, which signs in that
+    one phone and nothing else."""
+    cands = [c for c in candidates if c][:_MAX_CANDIDATES]
+    if not cands or not phone_pairing_on():
+        return False
+    try:
+        from backend.web.core import mobile_access as _mobile_access
+
+        return any(_mobile_access.phone_credential_valid(c) for c in cands)
+    except Exception:  # noqa: BLE001 — a broken store signs nobody in
+        return False
+
+
+def _public_ticket_route(scope) -> bool:
+    """``GET /m?ticket=…`` while phone pairing is on: the phone has no
+    sign-in yet — the route trades the one-time ticket for one (or answers
+    410 for a spent one). Nothing else is public about ``/m``."""
+    if scope.get("type") != "http" or scope.get("path") != "/m":
+        return False
+    if scope.get("method", "GET") not in ("GET", "HEAD"):
+        return False
+    qs = scope.get("query_string") or b""
+    if b"ticket=" not in qs:
+        return False
+    try:
+        from urllib.parse import parse_qs
+
+        if not parse_qs(qs.decode("latin-1")).get("ticket"):
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    return phone_pairing_on()
+
+
 def cookie_name_for(token: str) -> str:
     """The per-token cookie name (``mf_auth_<12 hex>``) — stable for a token,
     distinct across devices, and reveals nothing about the token itself."""
@@ -432,7 +487,12 @@ def presented_token(scope) -> bool:
     sync's export) asks: with the gate off any tailnet caller gets through the
     middleware, but only a credential holder may read credentials."""
     headers = scope.get("headers") or []
-    return any_token_valid(_cookies_from(headers)) or token_valid(_bearer_from(headers))
+    cookies = _cookies_from(headers)
+    return (
+        any_token_valid(cookies)
+        or token_valid(_bearer_from(headers))
+        or phone_credential_presented(cookies)
+    )
 
 
 def tunneled(scope) -> bool:
@@ -1171,6 +1231,7 @@ class AuthMiddleware:
             or _public_voice_act_route(scope)
             or _public_flight_hook_route(scope)
             or _public_flyway_hook_route(scope)
+            or _public_ticket_route(scope)
         )
         member_route = _member_fleet_route(scope)
 
@@ -1231,6 +1292,13 @@ class AuthMiddleware:
         bearer = _bearer_from(headers)
 
         if any_token_valid(cookies) or token_valid(bearer):
+            await self.app(scope, receive, send)
+            return
+
+        # A paired phone's own sign-in (Settings → Your phone, "Each phone
+        # signs in on its own"): a cookie only, never a bearer or ?token=,
+        # and only while the switch is on (phone_pairing_on).
+        if phone_credential_presented(cookies):
             await self.app(scope, receive, send)
             return
 

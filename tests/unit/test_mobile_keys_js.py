@@ -1,0 +1,196 @@
+"""The phone's key bar and agent keys (backend/web/static/mobile-keys.js), run under node.
+
+The pure half only: the layout a browser stores (default = the bar as it
+always was), reorder / hide / custom keys, key combos and the lockable
+Ctrl / Alt, and what the agent-keys row shows for a GET /keys answer.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+KEYS = ROOT / "backend" / "web" / "static" / "mobile-keys.js"
+HTML = ROOT / "backend" / "web" / "static" / "mobile.html"
+
+pytestmark = pytest.mark.skipif(
+    shutil.which("node") is None, reason="node not installed"
+)
+
+
+def run(expr: str):
+    code = f"const K = require({json.dumps(str(KEYS))});\nprocess.stdout.write(JSON.stringify(({expr})));"
+    out = subprocess.run(
+        ["node", "-e", code], capture_output=True, text=True, timeout=30
+    )
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def test_the_page_loads_the_keys_before_mobile_js_and_keeps_the_static_bar():
+    html = HTML.read_text()
+    assert html.index("/mobile-keys.js") < html.index('<script src="/mobile.js">')
+    bar = html.split('<div id="keys">')[1].split("</div>")[0]
+    # The static default (what shows without the module) is today's bar.
+    assert [k.split('"')[0] for k in bar.split('data-key="')[1:]] == [
+        "esc",
+        "tab",
+        "up",
+        "down",
+        "left",
+        "right",
+        "enter",
+    ]
+    assert 'id="ctrl"' in bar
+
+
+def test_the_default_is_the_bar_as_it_always_was():
+    assert run("K.shown(K.defaults())") == [
+        "esc",
+        "ctrl",
+        "tab",
+        "up",
+        "down",
+        "left",
+        "right",
+        "enter",
+    ]
+    # An empty, broken or foreign store reads as the default.
+    for raw in ("null", "42", '"x"', "{}", '{"order": "nope"}'):
+        assert run(f"K.shown(K.normalize({raw}))") == run("K.shown(K.defaults())")
+
+
+def test_reorder_hide_and_a_store_round_trip():
+    L = run('K.setHidden(K.move(K.defaults(), "enter", -1), "tab", true)')
+    assert run(f"K.shown({json.dumps(L)})") == [
+        "esc",
+        "ctrl",
+        "up",
+        "down",
+        "left",
+        "enter",
+        "right",
+    ]
+    # Moving the first key earlier changes nothing.
+    assert run('K.shown(K.move(K.defaults(), "esc", -1))')[0] == "esc"
+    # What the browser stored reads back the same.
+    assert run(
+        f"K.shown(K.normalize(JSON.parse(JSON.stringify({json.dumps(L)}))))"
+    ) == run(f"K.shown({json.dumps(L)})")
+    # A key the store doesn't know (an old store) is dropped; a built-in it
+    # doesn't name joins hidden.
+    got = run('K.normalize({order: ["enter", "bogus", "esc"], hidden: {}})')
+    assert got["order"][:2] == ["enter", "esc"] and "bogus" not in got["order"]
+    assert got["hidden"]["ctrl"] is True
+
+
+def test_custom_combo_and_text_keys():
+    L = run(
+        'K.addCustom(K.addCustom(K.defaults(), {kind: "combo", combo: "Ctrl+C"}, 1), '
+        '{kind: "text", text: "/compact", enter: true, label: "compact"}, 2)'
+    )
+    ids = run(f"K.shown({json.dumps(L)})")
+    customs = [i for i in ids if i.startswith("k_")]
+    assert len(customs) == 2
+    # Added keys land before ⏎.
+    assert ids[-1] == "enter" and ids.index(customs[0]) < ids.index("enter")
+    sent = run(
+        f"[K.seqFor({json.dumps(L)}, {json.dumps(customs[0])}, K.modsStart()),"
+        f" K.seqFor({json.dumps(L)}, {json.dumps(customs[1])}, K.modsStart())]"
+    )
+    assert sent == ["\x03", "/compact\r"]
+    assert run('K.addCustom(K.defaults(), {kind: "combo", combo: "hyper+q"})') is None
+    assert run('K.addCustom(K.defaults(), {kind: "text", text: ""})') is None
+    removed = run(f"K.shown(K.removeCustom({json.dumps(L)}, {json.dumps(customs[0])}))")
+    assert customs[0] not in removed
+
+
+@pytest.mark.parametrize(
+    "combo,seq",
+    [
+        ("ctrl+c", "\x03"),
+        ("alt+b", "\x1bb"),
+        ("shift+tab", "\x1b[Z"),
+        ("ctrl+up", "\x1b[1;5A"),
+        ("alt+left", "\x1b[1;3D"),
+        ("f1", "\x1bOP"),
+        ("f12", "\x1b[24~"),
+        ("esc", "\x1b"),
+        ("ctrl-alt-x", "\x1b\x18"),
+        ("/", "/"),
+    ],
+)
+def test_combos(combo, seq):
+    assert run(f"K.comboSeq({json.dumps(combo)})") == seq
+
+
+def test_ctrl_taps_once_for_the_next_key_twice_to_lock():
+    st = run('K.tapMod(K.modsStart(), "ctrl", 0)')
+    assert st["ctrl"] == "armed"
+    assert run(f'K.seqFor(K.defaults(), "up", {json.dumps(st)})') == "\x1b[1;5A"
+    assert run(f"K.typed('c', {json.dumps(st)})") == "\x03"
+    assert run(f"K.release({json.dumps(st)}).ctrl") == "off"
+    locked = run(f'K.tapMod({json.dumps(st)}, "ctrl", {run("K.LOCK_MS")})')
+    assert locked["ctrl"] == "locked"
+    assert run(f"K.release({json.dumps(locked)}).ctrl") == "locked"  # stays down
+    assert run(f'K.tapMod({json.dumps(locked)}, "ctrl", 99999).ctrl') == "off"
+    # Armed, tapped again too late: off, not locked.
+    assert run(f'K.tapMod({json.dumps(st)}, "ctrl", 5000).ctrl') == "off"
+    # Alt puts an ESC in front; a paste goes through untouched.
+    alt = run('K.tapMod(K.modsStart(), "alt", 0)')
+    assert run(f"K.typed('f', {json.dumps(alt)})") == "\x1bf"
+    assert run(f"K.typed('hello', {json.dumps(alt)})") == "hello"
+
+
+STOP_MAP = {
+    "provider": "claude",
+    "dialog": None,
+    "keys": [
+        {"id": "stop", "meaning": "Stop", "hint": "Esc", "send": "pty", "bytes": "\x1b"}
+    ],
+}
+DIALOG_MAP = {
+    "provider": "claude",
+    "dialog": {"id": "d1", "kind": "dialog", "question": "Proceed?"},
+    "keys": [
+        {"id": "opt:1", "meaning": "Yes", "hint": "1", "send": "answer", "keys": ["1"]},
+        {
+            "id": "opt:3",
+            "meaning": "No",
+            "hint": "Esc",
+            "send": "answer",
+            "keys": ["Escape"],
+        },
+    ],
+}
+
+
+def test_the_agent_row_shows_stop_while_working_and_answers_while_asking():
+    assert [
+        k["meaning"]
+        for k in run(f"K.smartView({json.dumps(STOP_MAP)}, {{activity: 'working'}})")
+    ] == ["Stop"]
+    assert run(f"K.smartView({json.dumps(STOP_MAP)}, {{activity: 'idle'}})") == []
+    assert [
+        k["meaning"]
+        for k in run(f"K.smartView({json.dumps(DIALOG_MAP)}, {{activity: 'clarify'}})")
+    ] == ["Yes", "No"]
+    assert run("K.smartView(null, {activity: 'working'})") == []
+    assert run(f"K.smartName({json.dumps(STOP_MAP['keys'][0])})") == "Stop, sends Esc"
+
+
+def test_the_agent_row_re_reads_only_when_the_row_moved():
+    a = run("K.smartSig('s', {activity: 'working'})")
+    assert a == run("K.smartSig('s', {activity: 'working', name: 'x'})")
+    assert a != run("K.smartSig('s', {activity: 'clarify'})")
+    assert run(
+        "K.smartSig('s', {activity: 'idle', asking: {kind: 'dialog', dialog_id: 'a'}})"
+    ) != run(
+        "K.smartSig('s', {activity: 'idle', asking: {kind: 'dialog', dialog_id: 'b'}})"
+    )
+    assert run("K.rowAsks({asking: {kind: 'question'}})") is False

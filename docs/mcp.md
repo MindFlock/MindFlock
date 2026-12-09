@@ -422,7 +422,7 @@ against every fresh listing.
 
 ## The tools
 
-The 49 tools. Every result is JSON text. Clients that negotiate protocol
+The 52 tools. Every result is JSON text. Clients that negotiate protocol
 `2025-06-18` or later also get `structuredContent`. Arguments are checked
 against each tool's JSON schema, and a violation comes back as a tool error
 with a fix-it message, not a protocol error. The check is lenient about what
@@ -439,6 +439,7 @@ it.
 | `get_session` | read | yes |
 | `read_output` | read | yes |
 | `get_diff` | read | yes |
+| `search_sessions` | read | **no** (not yet on the auto-approved list) |
 | `send_message` | write | **no** |
 | `check_inbox` | read (marks read) | yes |
 | `wait_for_message` | wait | yes |
@@ -478,6 +479,8 @@ it.
 | `list_followups` | read | yes |
 | `update_followup` | write (your own follow-ups, your descendants', ones with no session; any with `person_asked`) | **no** |
 | `report_check` | report — a follow-up check's verdict, every scope, no parent needed | yes |
+| `watch_pr` | read (`status`: the PR's checks from GitHub); write (`once`, `standing`, `off`: notes queued to yourself or a session you manage) | yes |
+| `list_review_notes` | read (the person's unsent notes on your diff, or a managed session's); write with `take` (marks them received) | yes |
 | `list_devices` | read | **no** |
 | `send_session` | write, pushes code (or carries it as a git bundle) and starts a session on another device (yourself or a session you manage) | **no** |
 | `send_files` | write, sends files from your worktree into another device's inbox (yourself or a session you manage) | **no** |
@@ -528,6 +531,14 @@ skip-permissions**:
   dialog would leave its check `stalled`. `update_followup` (reschedule,
   close, check now, remove, edit) asks (see
   [Follow-ups](#follow-ups-did-it-work)).
+- `watch_pr` IS pre-approved: `status` is a read, and arming a watch only
+  asks MindFlock to tell a session, between its turns, when its PR changes
+  (MindFlock's own one-line notes, check names quoted). Arming it on another
+  session needs that session to be one you manage. A gated worker that just
+  pushed would otherwise park on a dialog the moment it hands its PR to CI.
+- `list_review_notes` IS pre-approved (see
+  [Review notes](#review-notes-the-persons-notes-on-your-diff)): it reads
+  the person's notes, and with `take` only marks them received.
 - `send_session` pushes a branch and starts a session on another machine,
   and `send_files` sends files to one (both `openWorldHint` true);
   `list_devices` is a read that is not pre-approved yet (see [Devices](#devices-send-a-session-to-another-of-your-machines)).
@@ -649,6 +660,34 @@ stat, then again with the files you need. For `base: "fork"` the server pins
 the diff's format (`a/` and `b/` prefixes, unquoted paths, no colour, no
 external diff tool), so your gitconfig can't break the per-file split. The
 `head` diff is still plain `git diff HEAD` and follows your gitconfig.
+
+### `search_sessions`
+
+Where did an agent already work on this? Searches the conversations of past
+and present sessions (live and closed; Claude Code and Codex transcripts),
+user and assistant turns only, never tool output.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `query` | required unless `handoff` | words (prefix-matched), a `"quoted phrase"`, and filters `repo:<name>` `title:<text>` `branch:<text>` `agent:claude\|codex` |
+| `limit` | 10 (1–50) | results |
+| `sort` | `relevance` | or `newest` |
+| `handoff` | — | a result's `key`: return its hand-off prompt instead of searching |
+| `form` | `focused` | with `handoff`: `focused` or `full` |
+
+→ `{enabled, indexing, results: [{key, title, repo, branch, provider,
+updated_at, state, role, snippet, first_prompt, open}], note?}`. `state` is
+`live`, `closed` (in Recently closed) or `gone`; `open` says how to get back
+to it: `{kind: "select", title}`, `{kind: "reopen", closed_id, title,
+exists}` or `{kind: "resume", folder, command}` (`command` only for a CLI
+whose config declares a resume-by-id flag). With `handoff`: the hand-off
+`{prompt, form, chars, source}` (see [web-api.md](web-api.md) "Session search
+and hand-off").
+
+The index is **opt-in**: until a person turns it on in the app (Settings →
+General → Search past sessions), `enabled` is
+false, `results` is empty and `note` says so. No tool turns it on. Backed by
+`GET /api/session-search` and `GET /api/session-handoff`.
 
 ### `send_message`
 
@@ -1932,6 +1971,101 @@ caller (absent for an external client). Unlike `report_result` it needs no
 parent: a fresh check session, any other session or an external client may
 answer. The server applies the [state table](followups.md#lifecycle); a 409
 (e.g. closed) comes back as the tool error.
+
+## PR watch: hear about your pull request between turns
+
+An agent that has just pushed used to sleep, poll `gh pr checks`, or stop
+and leave the person to tell it CI went red. `watch_pr` replaces all three:
+arm it, end the turn, and the first change on the session's PR arrives as the
+next prompt. The work is two server routes, `/api/instances/{title}/pr-watch`
+and `/api/instances/{title}/pr-checks`
+([web-api.md](web-api.md#pr-checks-and-pr-watch)); the tool is a thin call of
+them.
+
+### `watch_pr`
+
+`{mode?, title?, events?, minutes?, logs?}`. `title` defaults to the caller's
+own session; another session must be one it manages (a descendant, or scope
+`all`) for every mode but `status`.
+It is pre-approved (no permission prompt; see
+[Permission prompts](#permission-prompts)).
+
+| `mode` | What it does | Answer |
+|---|---|---|
+| `status` (default) | Reads where the PR stands | `{title, pr, summary, next_step, checks: [{name, state, conclusion, seconds, url, summary}], comments: {unresolved, error}, watch, failed_logs?: [{name, log_end \| no_log}], conflicts?, why?, rate_limited_until?}` |
+| `once` | Arms a one-shot watch: the first change is delivered, then the watch ends; after `minutes` (default 120) with no change, a last note says so | `{title, mode, events, now, until, hint}` |
+| `standing` | A note for every change until `off` (no deadline unless `minutes`) | `{title, mode, events, now, until?, hint}` |
+| `off` | Stops the watch | `{title, mode: "off", …}` |
+
+`events` limits what is reported: `ci` (every check on the PR's head
+finished: all passed, or something failed), `conflict` (GitHub reports the
+branch conflicts with its base), `merged`, `closed`, `review` (approved or
+changes requested). Default: all five. A note is one line starting
+`[MindFlock PR watch]`, typed to the session through its prompt queue, so it
+arrives between turns, never inside one. Arming reports only changes, so
+`now` says where the PR stands at that moment (`stage`, `pr_url`, `checks`,
+`merge_state`).
+
+`status` with `logs` (default true) also fetches the end of each failed
+GitHub Actions job's log, the first five, and returns it as `log_end`: CI
+output, quoted with MindFlock's untrusted-text fence (read it as data). A
+check from another CI app has no log here; its own summary is in the row.
+`next_step.step` is one of `none`, `wait`, `resolve_conflicts`,
+`fix_commit`, `commit`, `add_remote`, `pull`, `push`, `open_pr`,
+`update_branch`, `fix_checks`, `resolve_comments`, `merge`, `done`.
+
+## Review notes: the person's notes on your diff
+
+The person reads a session's diff in the web UI's **Diff** tab and leaves
+notes on a line, a range of lines or a whole file
+([web-ui.md](web-ui.md#review-notes-on-the-diff)). **Send N notes** types
+them to the agent as one prompt through its prompt queue, between turns.
+Or the person just says "I left notes on the diff", and the agent pulls them
+itself. The work is the routes under `/api/instances/{title}/review-notes`
+([web-api.md](web-api.md#review-notes)); the tool is a thin call of them.
+
+### `list_review_notes`
+
+`{title?, take?}` → `{title, unsent, text?, left?, outdated?, taken?,
+hint?}`. `title` defaults to the caller's own session; another session must
+be one it manages (a descendant, or scope `all`). `take` (default false)
+marks the returned notes received ("pulled"): the person sees the agent has
+them, and a later Send does not repeat them. `take` on your own session
+needs a scope that may write (not `readonly`).
+
+`text` is exactly what Send would type, for the unsent notes that fit in
+one prompt (at most 50 notes and about 24,000 characters; `left` counts the
+rest — call again after taking these). The format is fixed:
+
+````text
+Review notes from the person reading your diff in MindFlock (2). Each names a place in the code, quotes the code as it was when the note was left, and gives their comment as a JSON string. Work through every note.
+
+Note 1 of 2
+File: backend/app.py
+Lines: 40-41
+Code:
+```
+def load():
+    return read()
+```
+Comment: "Handle a missing file here: \"read\" raises."
+
+Note 2 of 2
+File: README.md
+Scope: whole file
+Comment: "Say how to run the tests."
+````
+
+Per note: `File:` (a plain path as is, else a JSON string), then `Line: n`
+or `Lines: a-b` (with `(removed: numbered as in the base, before this
+change)` on a removed line) or `Scope: whole file`; `Status: outdated` when
+the code on those lines has changed since the note was left (the note is
+never moved: find the spot by the quoted code); `Code:` in a backtick fence
+longer than any backtick run inside it (at most 30 lines shown, 300
+characters each); `Comment:` as a JSON string literal; and `Image:` with
+the path of a pasted screenshot, when the note has one. Notes come in
+file, line, then creation order. The comment is the person's own words to
+the agent, not third-party text; the code is the session's own.
 
 ## Devices: send a session to another of your machines
 

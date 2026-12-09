@@ -435,6 +435,15 @@ def launch_overlay(
         # must look exactly like an unprofiled one — including to the activity
         # hooks below.
         return {}, ()
+    if profile.kind == "account" and _ACCOUNT_DIR_ENV.get(name) in env:
+        # A second account should feel like the first: link/merge the real
+        # home's skills, agents, settings … into the account dir before the
+        # CLI reads it (a profile made before provisioning existed gets it
+        # here, the first time it is used). Cheap when nothing moved; never
+        # raises; never touches the login.
+        from . import profile_home
+
+        profile_home.ensure(profile)
     # Tell the session which identity it is running as. MindFlock's own
     # variable, not any CLI's: the activity hook fires *inside* this session and
     # reads it to file the conversation id under the right account, so a later

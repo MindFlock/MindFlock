@@ -1,0 +1,281 @@
+/** Feature tips: one short sentence about something a person plausibly hasn't
+ * found yet, anchored beside the control, gone for good once they use it.
+ * Pure (the registry and every rule), so vitest covers it; the card that
+ * draws one is components/tips/FeatureTips.tsx.
+ *
+ * Calm by construction:
+ *  - At most ONE tip on screen, and at most one appearance every TIP_GAP_MS.
+ *  - Never in the first QUIET_AFTER_LOAD_MS after the page loads, and never
+ *    before the person has a session (the first run is the welcome card's and
+ *    the Get set up checklist's — onboarding/WelcomeTour, setup/).
+ *  - Never over a dialog, a popover or a coach tour; never while a terminal
+ *    or a text box has had keys in the last TYPING_QUIET_MS.
+ *  - A tip whose feature was USED is never shown again (`used`, read from the
+ *    store as the person works — whether tips are on or not). Dismissing one
+ *    retires it too; one left alone fades after TIP_VISIBLE_MS and is retired
+ *    after MAX_SHOWS appearances.
+ *  - Off with one switch (Settings → General → Help → Show feature tips).
+ *
+ * Every tip names something that exists in this build; the anchors are the
+ * controls' own ids (TopBar, sidebar/SessionFilter, grid/Pane). An anchor that
+ * isn't on screen (a folded top-bar item, a hidden filter row, no pane open)
+ * skips its tip for now.
+ *
+ * Per browser, never sent anywhere (docs/web-ui.md "Feature tips"):
+ *  - `mf_feature_tips`    — { used, dismissed, shown, last } (TipsProgress)
+ *  - `mf_feature_tips_on` — the switch; unset = the Show hints switch's value
+ *    (`mf_hints`), so someone who turned hints off isn't handed tips instead. */
+
+/** What a tip's `used` rule reads: a slice of the UI store, plus the
+ * Settings screen last open (lib/settingsLastScreen). */
+export interface TipWatch {
+  openDialog: string | null;
+  dialogTarget: string | null;
+  view: string;
+  railSort: string;
+  /** Per-session last pane tab (agent | shell | diff | queue | …). */
+  lastTab: Record<string, string>;
+  settingsScreen: string | null;
+}
+
+export interface FeatureTip {
+  id: string;
+  /** The feature's name, as the UI says it. */
+  feature: string;
+  /** One sentence, in the UI's voice. */
+  text: string;
+  /** CSS selector of the control the card sits beside. */
+  anchor: string;
+  /** A keymap action id (lib/keymap) whose live shortcut the card appends. */
+  keys?: string;
+  /** The label of the card's one button, which does the thing. */
+  tryLabel: string;
+  /** The person has used the feature: the tip never shows again. */
+  used(w: TipWatch): boolean;
+}
+
+export const FEATURE_TIPS: readonly FeatureTip[] = [
+  {
+    id: "palette",
+    feature: "Command palette",
+    text: "The command palette finds any action, setting or session by name.",
+    anchor: "#palette-btn",
+    keys: "palette",
+    tryLabel: "Open it",
+    used: (w) => w.openDialog === "palette",
+  },
+  {
+    id: "todo",
+    feature: "To-do",
+    text: "To-do gathers what waits on you: questions, approvals and work ready to check.",
+    anchor: "#todo-btn",
+    keys: "todo",
+    tryLabel: "Open To-do",
+    used: (w) => w.openDialog === "todo",
+  },
+  {
+    id: "rail-needs-you",
+    feature: "Needs you first",
+    text: "This switches the session list to Needs you first: sessions waiting on you rise to the top.",
+    anchor: "#rail-sort-toggle",
+    tryLabel: "Switch order",
+    used: (w) => w.railSort === "needs_you",
+  },
+  {
+    id: "queue",
+    feature: "Prompt queue",
+    text: "The Queue tab holds prompts that run one after another, and waits out a usage limit for you.",
+    anchor: '#grid [data-tab="queue"]',
+    tryLabel: "Show the queue",
+    used: (w) => Object.values(w.lastTab).includes("queue"),
+  },
+  {
+    id: "sky",
+    feature: "The Sky",
+    text: "The Sky shows every session's route at once, and which ones wait on you.",
+    anchor: "#view-sky-btn",
+    keys: "view",
+    tryLabel: "Show the Sky",
+    used: (w) => w.view === "sky",
+  },
+  {
+    id: "intake",
+    feature: "Intake",
+    text: "Intake lists your tickets, pull requests and issues, and starts a session from any of them.",
+    anchor: "#intake-btn",
+    keys: "intake",
+    tryLabel: "Open Intake",
+    used: (w) => w.openDialog === "intake",
+  },
+  {
+    id: "schedule",
+    feature: "Schedule",
+    text: "Schedule starts a session from a saved template on a timer: daily, on weekdays or once.",
+    anchor: "#schedule-btn",
+    keys: "schedule",
+    tryLabel: "Open Schedule",
+    used: (w) => w.openDialog === "schedule",
+  },
+  {
+    id: "phone",
+    feature: "Your phone",
+    text: "Settings → Your phone has a QR code that opens your sessions on your phone, to answer and steer them.",
+    anchor: "#settings-btn",
+    tryLabel: "Show the code",
+    used: (w) => w.settingsScreen === "mobile" || (w.openDialog === "settings" && w.dialogTarget === "mobile"),
+  },
+  {
+    id: "shortcuts",
+    feature: "Keyboard shortcuts",
+    text: "Help → Keyboard shortcuts lists every key, and lets you change them.",
+    anchor: "#help-btn",
+    keys: "sheet",
+    tryLabel: "Show shortcuts",
+    used: (w) => w.openDialog === "shortcuts",
+  },
+];
+
+export function tipById(id: string): FeatureTip | undefined {
+  return FEATURE_TIPS.find((t) => t.id === id);
+}
+
+// --- Pacing -----------------------------------------------------------------
+
+/** No tip in the first minute after a load. */
+export const QUIET_AFTER_LOAD_MS = 60_000;
+/** At most one tip appearance per this long (across loads). */
+export const TIP_GAP_MS = 4 * 3600_000;
+/** A tip left alone fades after this long (not a dismissal). */
+export const TIP_VISIBLE_MS = 40_000;
+/** ...and after this many appearances it is retired. */
+export const MAX_SHOWS = 3;
+/** Keys in a terminal or a text box this recently = typing: no tip. */
+export const TYPING_QUIET_MS = 8_000;
+
+// --- Progress (per browser) ---------------------------------------------------
+
+export const TIPS_PROGRESS_KEY = "mf_feature_tips";
+export const TIPS_ON_KEY = "mf_feature_tips_on";
+
+export interface TipsProgress {
+  /** Tips whose feature was used. */
+  used: string[];
+  /** Tips the person dismissed (re-armed when the switch is turned back on). */
+  dismissed: string[];
+  /** Appearances so far, by tip id. */
+  shown: Record<string, number>;
+  /** Epoch ms of the last appearance (0 = never). */
+  last: number;
+}
+
+export const EMPTY_PROGRESS: TipsProgress = { used: [], dismissed: [], shown: {}, last: 0 };
+
+/** A stored value read leniently: anything malformed reads as empty. */
+export function parseProgress(raw: unknown): TipsProgress {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Partial<TipsProgress>;
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const shown: Record<string, number> = {};
+  if (o.shown && typeof o.shown === "object")
+    for (const [k, v] of Object.entries(o.shown)) if (typeof v === "number" && isFinite(v)) shown[k] = v;
+  return { used: strs(o.used), dismissed: strs(o.dismissed), shown, last: Number(o.last) || 0 };
+}
+
+/** This browser's progress (localStorage; empty when unreadable). */
+export function loadTipsProgress(): TipsProgress {
+  try {
+    const raw = localStorage.getItem(TIPS_PROGRESS_KEY);
+    return parseProgress(raw ? JSON.parse(raw) : null);
+  } catch {
+    return { ...EMPTY_PROGRESS };
+  }
+}
+
+export function saveTipsProgress(p: TipsProgress): void {
+  try {
+    localStorage.setItem(TIPS_PROGRESS_KEY, JSON.stringify(p));
+  } catch {
+    /* private mode / quota: tips simply start over next load */
+  }
+}
+
+/** Record every tip whose feature `w` shows in use. Returns the same object
+ * when nothing changed (so a caller can skip the write). */
+export function markUsed(p: TipsProgress, w: TipWatch): TipsProgress {
+  const add = FEATURE_TIPS.filter((t) => !p.used.includes(t.id) && t.used(w)).map((t) => t.id);
+  return add.length ? { ...p, used: [...p.used, ...add] } : p;
+}
+
+export function markDismissed(p: TipsProgress, id: string): TipsProgress {
+  return p.dismissed.includes(id) ? p : { ...p, dismissed: [...p.dismissed, id] };
+}
+
+export function markShown(p: TipsProgress, id: string, now: number): TipsProgress {
+  return { ...p, shown: { ...p.shown, [id]: (p.shown[id] || 0) + 1 }, last: now };
+}
+
+/** The switch turned back on: dismissed tips may show again (used ones never). */
+export function rearm(p: TipsProgress): TipsProgress {
+  return { ...p, dismissed: [], shown: {} };
+}
+
+/** The tip is retired for good on this browser. */
+export function retired(p: TipsProgress, id: string): boolean {
+  return p.used.includes(id) || p.dismissed.includes(id) || (p.shown[id] || 0) >= MAX_SHOWS;
+}
+
+// --- When one may show ------------------------------------------------------
+
+export interface TipContext {
+  now: number;
+  /** When this page loaded (epoch ms). */
+  loadedAt: number;
+  /** The Show feature tips switch. */
+  enabled: boolean;
+  /** The person's own sessions (0 = still the first run's). */
+  sessions: number;
+  /** A guest link: never. */
+  guest?: boolean;
+  /** A dialog, popover or coach tour is open. */
+  overlay: boolean;
+  /** Epoch ms of the last key in a terminal or text box (0 = none). */
+  lastTypedAt: number;
+  /** The page is hidden (another tab, minimized). */
+  hidden?: boolean;
+  /** The anchor is on screen. */
+  anchorShown(selector: string): boolean;
+}
+
+/** Why no tip may show right now ("" = one may). */
+export function tipBlocker(p: TipsProgress, c: TipContext): string {
+  if (!c.enabled) return "off";
+  if (c.guest) return "guest";
+  if (c.hidden) return "hidden";
+  if (c.sessions < 1) return "first run";
+  if (c.now - c.loadedAt < QUIET_AFTER_LOAD_MS) return "just loaded";
+  if (p.last && c.now - p.last < TIP_GAP_MS) return "too soon";
+  if (c.overlay) return "dialog";
+  if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
+  return "";
+}
+
+/** The tip to show now, or null: the first in registry order that isn't
+ * retired and whose anchor is on screen. */
+export function nextTip(p: TipsProgress, c: TipContext): FeatureTip | null {
+  if (tipBlocker(p, c)) return null;
+  return FEATURE_TIPS.find((t) => !retired(p, t.id) && c.anchorShown(t.anchor)) || null;
+}
+
+/** A tip already on screen goes away (not a dismissal) when a dialog opens
+ * over it, the person types, its anchor leaves, or it has been up long
+ * enough. */
+export function tipShouldHide(
+  tip: FeatureTip,
+  shownAt: number,
+  c: Pick<TipContext, "now" | "overlay" | "lastTypedAt" | "enabled" | "anchorShown" | "hidden">,
+  hovered = false
+): boolean {
+  if (!c.enabled || c.overlay || c.hidden) return true;
+  if (c.lastTypedAt > shownAt) return true;
+  if (!c.anchorShown(tip.anchor)) return true;
+  return !hovered && c.now - shownAt >= TIP_VISIBLE_MS;
+}

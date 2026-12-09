@@ -26,10 +26,24 @@ and the agent is told (a note on its first prompt, ``setup`` in MCP
 queued prompts wait for them. The gate (``check_command``) stays opt-in.
 (Provisioned workspaces keep their config.toml auto-detection.)
 
-Trust: commands run for a repo the user started a session in — the same
-trust as the agent itself, which runs that repo's code with the user's
-permissions anyway — and never for a shared (peer-link) folder, whose
-``.mindflock.toml`` came from another machine.
+Trust: the commands a repository declares (``setup_commands``,
+``check_command``) run only once a person approved their exact text
+(:mod:`backend.web.core.setup_trust`, keyed by repository + SHA-256 of the
+text, earlier approvals remembered). Until then the worktree is made, the
+automatic preparation runs, and the status says ``state: "approval"`` with
+the text (``approval``); queued prompts wait. Commands from the user's own
+Settings block need no approval, and nothing ever runs for a shared
+(peer-link) folder, whose ``.mindflock.toml`` came from another machine.
+
+Every command sees MindFlock's workspace variables (``MINDFLOCK_ROOT_PATH``,
+``MINDFLOCK_WORKTREE_PATH``, ``MINDFLOCK_WORKSPACE_NAME``) and the same values
+under the names other worktree tools set (``CONDUCTOR_ROOT_PATH``,
+``CONDUCTOR_WORKSPACE_PATH``, ``CONDUCTOR_WORKSPACE_NAME``,
+``GHOSTX_ROOT_PATH``), so a repository's scripts written for those run
+unchanged. ``[workspace] secrets = ["NAME", …]`` lists the environment
+variable NAMES a project needs (never values); a name set nowhere (not in
+the server's environment, not in the worktree's ``.env``) is reported at
+session start (``secrets_missing`` in the status, a line in the log).
 
 Both runners execute in a background thread, appending to a log file in the
 worktree and maintaining a small status JSON next to it (state
@@ -54,6 +68,7 @@ import os
 import subprocess
 import threading
 import time
+import re
 from typing import List, Optional
 
 from backend import compat
@@ -74,6 +89,10 @@ SETUP_STATUS = ".mindflock_setup.json"
 CHECK_LOG = ".mindflock_check.log"
 CHECK_STATUS = ".mindflock_check.json"
 
+#: A ``secrets`` entry: an environment variable NAME (Orca's limits).
+SECRET_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")
+MAX_SECRETS = 100
+
 # One live runner per (worktree, kind) so a rerun can't race a running one.
 _running_lock = threading.Lock()
 _running: set = set()  # {(wt_path, "setup"|"check")}
@@ -89,8 +108,20 @@ class WorkspaceConfig:
         check_command: str = "",
         verify_on_push: bool = False,
         dependencies: str = "auto",
+        repo_setup_commands: Optional[List[str]] = None,
+        secrets: Optional[List[str]] = None,
     ) -> None:
         self.setup_commands = setup_commands  # None = not configured
+        # The part of ``setup_commands`` the REPOSITORY declared (what needs a
+        # person's approval, :mod:`setup_trust`); the user's Settings block is
+        # the rest. Unknown (a hand-built config) = all of it: fail closed.
+        self.repo_setup_commands = (
+            list(repo_setup_commands)
+            if repo_setup_commands is not None
+            else list(setup_commands or [])
+        )
+        # Env var NAMES the project needs (``[workspace] secrets``).
+        self.secrets = list(secrets or [])
         self.copy_untracked = copy_untracked or []
         # The automatic dependency step: auto | install | off
         # (backend.worktree_prepare.DEPENDENCY_MODES).
@@ -111,8 +142,10 @@ class WorkspaceConfig:
 
     @property
     def has_setup(self) -> bool:
-        """Whether anything is DECLARED (commands or files to carry)."""
-        return bool(self.setup_commands) or bool(self.copy_untracked)
+        """Whether anything is DECLARED (commands, files to carry, secret names)."""
+        return (
+            bool(self.setup_commands) or bool(self.copy_untracked) or bool(self.secrets)
+        )
 
     @property
     def holds_prompts(self) -> bool:
@@ -169,6 +202,14 @@ def load_config(repo_path: str) -> WorkspaceConfig:
         check = ""
     deps = ws.get("dependencies", "auto")
     deps = deps.strip().lower() if isinstance(deps, str) else "auto"
+    secrets = ws.get("secrets") or []
+    if not isinstance(secrets, list):
+        secrets = []
+    secrets = [
+        n.strip()
+        for n in secrets
+        if isinstance(n, str) and SECRET_NAME_RE.match(n.strip())
+    ][:MAX_SECRETS]
     # Strict ``is True``: only the boolean turns this on. A repo that wrote
     # ``verify_on_push = "no"`` or ``= 0`` meant no, and Python's truthiness
     # would read the string as yes — spending a model call per push on the
@@ -180,6 +221,8 @@ def load_config(repo_path: str) -> WorkspaceConfig:
         check_command=check.strip(),
         verify_on_push=ws.get("verify_on_push") is True,
         dependencies=deps,
+        repo_setup_commands=list(commands or []),
+        secrets=secrets,
     )
 
 
@@ -347,16 +390,73 @@ def _head_sha(wt_path: str) -> str:
         return ""
 
 
+# --- env ---------------------------------------------------------------------
+def workspace_env(root: str, wt_path: str) -> dict:
+    """The workspace variables every setup/check command sees: MindFlock's
+    own names, plus the same values under the names other worktree tools
+    set (Conductor's ``CONDUCTOR_*``, which Orca also passes; GhostX's root),
+    so a repository's scripts written for those run unchanged."""
+    root = root or wt_path
+    name = os.path.basename(os.path.normpath(wt_path)) if wt_path else ""
+    return {
+        "MINDFLOCK_ROOT_PATH": root,
+        "MINDFLOCK_WORKTREE_PATH": wt_path,
+        "MINDFLOCK_WORKSPACE_NAME": name,
+        "CONDUCTOR_ROOT_PATH": root,
+        "CONDUCTOR_WORKSPACE_PATH": wt_path,
+        "CONDUCTOR_WORKSPACE_NAME": name,
+        "GHOSTX_ROOT_PATH": root,
+    }
+
+
+def _dotenv_names(wt_path: str) -> set:
+    """Variable names a worktree's ``.env`` defines (names only; values are
+    never read past the ``=``)."""
+    names = set()
+    try:
+        with open(
+            os.path.join(wt_path, ".env"), encoding="utf-8", errors="replace"
+        ) as f:
+            for line in f.read(256 * 1024).splitlines():
+                line = line.strip()
+                if line.startswith("export "):
+                    line = line[len("export ") :].lstrip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                names.add(line.split("=", 1)[0].strip())
+    except OSError:
+        pass
+    return names
+
+
+def missing_secrets(
+    cfg: "WorkspaceConfig", wt_path: str, extra: Optional[dict] = None
+) -> List[str]:
+    """The ``secrets`` names set nowhere a session would see them: not in
+    this server's environment (which the agent inherits), not in ``extra``
+    (the session's own env), not in the worktree's ``.env``."""
+    if not cfg.secrets:
+        return []
+    have = set(os.environ) | set(extra or {}) | _dotenv_names(wt_path)
+    return [n for n in cfg.secrets if n not in have]
+
+
 # --- runners -----------------------------------------------------------------
 def _run_logged(
-    commands: List[str], wt_path: str, log_name: str, title: str = ""
+    commands: List[str],
+    wt_path: str,
+    log_name: str,
+    title: str = "",
+    root: str = "",
 ) -> int:
     """Run shell commands in order, appending output to the log. Returns rc.
 
     Commands see the session's O4 port block (``PORT`` etc.) so a setup step
-    (seed a DB, prebuild) and the agent's dev server agree on ports.
+    (seed a DB, prebuild) and the agent's dev server agree on ports, and the
+    workspace variables (:func:`workspace_env`).
     """
     env = dict(os.environ)
+    env.update(workspace_env(root, wt_path))
     if title:
         try:
             env.update(_ports.env_for(title))
@@ -422,7 +522,12 @@ def is_running(wt_path: str, kind: str) -> bool:
 
 
 def start_setup(
-    title: str, repo_path: str, wt_path: str, cfg: Optional[WorkspaceConfig] = None
+    title: str,
+    repo_path: str,
+    wt_path: str,
+    cfg: Optional[WorkspaceConfig] = None,
+    *,
+    resume: bool = False,
 ) -> bool:
     """Kick off the "prepare a new worktree" pass (background thread).
 
@@ -435,6 +540,13 @@ def start_setup(
     (only declared commands make them) — and, on a failure, ``error``: the
     one-line why. Returns False when there is nothing to do or a run is
     already live for this worktree.
+
+    The repository's own commands run only when a person approved their
+    text (:func:`setup_trust.gate`); otherwise nothing declared runs, the
+    status ends ``state: "approval"`` with ``approval`` (the request), and
+    prompts stay held. ``resume`` = the person just approved: run the
+    declared commands only (the carry and the dependency steps already ran),
+    keeping the earlier status's record of them.
     """
     if _in_peer_folder(wt_path) or _in_peer_folder(repo_path):
         return False
@@ -443,11 +555,25 @@ def start_setup(
         return False
     if is_running(wt_path, "setup"):
         return False
-    copied = _prep.carry_files(repo_path, wt_path, cfg.copy_untracked)
-    steps = dependency_plan(wt_path, cfg, source=repo_path)
+    before = (setup_status(wt_path) or {}) if resume else {}
+    copied = [] if resume else _prep.carry_files(repo_path, wt_path, cfg.copy_untracked)
+    steps = [] if resume else dependency_plan(wt_path, cfg, source=repo_path)
     commands = list(cfg.setup_commands or [])
+    repo_commands = [c for c in cfg.repo_setup_commands if c]
+    missing = missing_secrets(cfg, wt_path, _session_env(title))
     if not (copied or steps or commands or cfg.has_setup):
         return False
+    approval = None
+    if repo_commands:
+        from backend.web.core import setup_trust as _trust
+
+        approval = _trust.gate(
+            _trust.KIND_SETUP,
+            _trust.setup_text(repo_commands),
+            repo_path or wt_path,
+            title=title,
+            wt_path=wt_path,
+        )
     # The status and log are MindFlock's, never the branch's (see start_check).
     try:
         from backend import workspace_setup as _ws
@@ -458,21 +584,34 @@ def start_setup(
     status = {
         "state": "running",
         "rc": None,
-        "started": time.time(),
+        "started": before.get("started") or time.time(),
         "finished": None,
         "commands": commands,
-        "copied": copied,
-        "deps": [s.to_dict() for s in steps],
-        "steps": [],
+        "repo_commands": repo_commands,
+        "copied": list(before.get("copied") or []) + copied,
+        "deps": list(before.get("deps") or []) + [s.to_dict() for s in steps],
+        "steps": list(before.get("steps") or []),
         "hold": cfg.holds_prompts,
         "error": "",
         "log": SETUP_LOG,
     }
+    if missing:
+        status["secrets_missing"] = missing
+    if approval is not None:
+        from backend.web.core import setup_trust as _trust
+
+        status["approval"] = _trust.public(approval)
     _write_status(wt_path, SETUP_STATUS, status)
     _events.BUS.emit(
         "session.setup_started",
         session=title,
-        data={"commands": commands, "copied": copied, "hold": status["hold"]},
+        data={
+            "commands": commands,
+            "copied": copied,
+            "hold": status["hold"],
+            "approval": bool(approval),
+            "secrets_missing": missing,
+        },
     )
 
     def run() -> None:
@@ -483,13 +622,19 @@ def start_setup(
         error = ""
         try:
             rc = 0
-            if copied:
-                with open(
-                    os.path.join(wt_path, SETUP_LOG), "a", encoding="utf-8"
-                ) as logf:
+            with open(os.path.join(wt_path, SETUP_LOG), "a", encoding="utf-8") as logf:
+                if copied:
                     logf.write(
                         "# carried from the source checkout: %s\n" % ", ".join(copied)
                     )
+                if missing:
+                    logf.write(
+                        "# secrets this project names in .mindflock.toml are not "
+                        "set (not in the environment, not in .env): %s\n"
+                        % ", ".join(missing)
+                    )
+                if resume:
+                    logf.write("# approved: running the declared setup commands\n")
             for step in steps:
                 with open(
                     os.path.join(wt_path, SETUP_LOG), "a", encoding="utf-8"
@@ -501,8 +646,17 @@ def start_setup(
                 _write_status(wt_path, SETUP_STATUS, status)
                 if res["state"] == "failed" and not error:
                     rc, error = 1, res.get("note") or ("%s failed" % step.name)
-            if commands:
-                crc = _run_logged(commands, wt_path, SETUP_LOG, title)
+            if approval is not None:
+                with open(
+                    os.path.join(wt_path, SETUP_LOG), "a", encoding="utf-8"
+                ) as logf:
+                    logf.write(
+                        "# not run — the repository's setup commands wait for "
+                        "your approval (they are new or changed):\n%s\n"
+                        % "\n".join("#   " + c for c in repo_commands)
+                    )
+            elif commands:
+                crc = _run_logged(commands, wt_path, SETUP_LOG, title, repo_path)
                 if crc != 0:
                     rc = crc
                     error = error or (
@@ -513,12 +667,11 @@ def start_setup(
         except Exception as err:  # noqa: BLE001
             rc, error = 1, "setup crashed: %s" % err
             _note_crash(wt_path, SETUP_LOG, err)
-        status.update(
-            state="ok" if rc == 0 else "failed",
-            rc=rc,
-            finished=time.time(),
-            error=error,
-        )
+        if approval is not None:
+            state = "approval"
+        else:
+            state = "ok" if rc == 0 else "failed"
+        status.update(state=state, rc=rc, finished=time.time(), error=error)
         _write_status(wt_path, SETUP_STATUS, status)
         _events.BUS.emit(
             "session.setup_finished",
@@ -536,23 +689,86 @@ def start_setup(
     return True
 
 
+def _session_env(title: str) -> dict:
+    """The session's own env (its port block) — what a secret may also come
+    from. {} when unknown."""
+    if not title:
+        return {}
+    try:
+        return dict(_ports.env_for(title))
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def decline_setup(wt_path: str) -> bool:
+    """The person declined the repository's setup commands: the status says
+    ``declined`` (nothing of it ran) and stops holding prompts."""
+    st = setup_status(wt_path)
+    if not st or st.get("state") != "approval":
+        return False
+    st = dict(st, state="declined", hold=False, finished=time.time())
+    _write_status(wt_path, SETUP_STATUS, st)
+    try:
+        with open(os.path.join(wt_path, SETUP_LOG), "a", encoding="utf-8") as logf:
+            logf.write("# declined: the repository's setup commands were not run\n")
+    except OSError:
+        pass
+    return True
+
+
 def holds_prompts(status: Optional[dict]) -> bool:
-    """Whether a setup status holds queued prompts: running or failed, and
-    not the automatic-only kind (``hold: false``). A status written before
-    ``hold`` existed holds, as it always did."""
-    if not status or status.get("state") not in ("running", "failed"):
+    """Whether a setup status holds queued prompts: running, failed or
+    waiting for a person's approval, and not the automatic-only kind
+    (``hold: false``). A status written before ``hold`` existed holds, as it
+    always did."""
+    if not status or status.get("state") not in ("running", "failed", "approval"):
         return False
     return status.get("hold", True) is not False
 
 
 def start_check(title: str, wt_path: str, command: str) -> bool:
-    """Kick off a check (verification) run in the worktree. See module doc."""
+    """Kick off a check (verification) run in the worktree. See module doc.
+
+    The command is the repository's (``check_command``), so it runs only
+    when a person approved its text (:mod:`setup_trust`). Until then the
+    check status reads ``state: "approval"`` with the command and the
+    request, nothing runs, and this returns True all the same: the check is
+    as good as started — it runs the moment the person approves — so the
+    callers that wait for a result (autopilot, team runs) wait for it
+    instead of retrying, and the push gate stays shut (its state is not
+    ``ok``)."""
     if not command or not wt_path or not os.path.isdir(wt_path):
         return False
     if _in_peer_folder(wt_path):
         return False
     if is_running(wt_path, "check"):
         return False
+    from backend.web.core import setup_trust as _trust
+
+    approval = _trust.gate(
+        _trust.KIND_CHECK, command, wt_path, title=title, wt_path=wt_path
+    )
+    if approval is not None:
+        try:
+            from backend import workspace_setup as _ws
+
+            _ws.exclude_artifacts(wt_path)
+        except Exception:  # noqa: BLE001 — best-effort
+            pass
+        _write_status(
+            wt_path,
+            CHECK_STATUS,
+            {
+                "state": "approval",
+                "rc": None,
+                "sha": "",
+                "command": command,
+                "started": time.time(),
+                "finished": None,
+                "approval": _trust.public(approval),
+            },
+        )
+        return True
     # The status and log files are MindFlock's, never the branch's: exclude
     # them BEFORE writing them (a plain worktree may not have the exclude
     # yet, and the diff probe's `git add -N .` would otherwise mark them).
@@ -577,7 +793,9 @@ def start_check(title: str, wt_path: str, command: str) -> bool:
         # Always reach a terminal state even if the body raises (see start_setup).
         rc = 1
         try:
-            rc = _run_logged([command], wt_path, CHECK_LOG, title)
+            rc = _run_logged(
+                [command], wt_path, CHECK_LOG, title, _main_checkout(wt_path)
+            )
         except Exception as err:  # noqa: BLE001
             _note_crash(wt_path, CHECK_LOG, err)
         try:
@@ -604,6 +822,50 @@ def start_check(title: str, wt_path: str, command: str) -> bool:
         name="mindflock-check-%s" % title,
         daemon=True,
     ).start()
+    return True
+
+
+def _main_checkout(wt_path: str) -> str:
+    """The main checkout a worktree belongs to (its ``ROOT_PATH``), or the
+    worktree itself when that can't be told."""
+    try:
+        r = subprocess.run(
+            [
+                "git",
+                "-C",
+                wt_path,
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-common-dir",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        common = r.stdout.strip() if r.returncode == 0 else ""
+    except Exception:  # noqa: BLE001
+        common = ""
+    if common and os.path.basename(common) == ".git":
+        return os.path.dirname(common)
+    return wt_path
+
+
+def decline_check(wt_path: str) -> bool:
+    """The person declined the repository's check command: it did not run,
+    and the gate reads that as a failed check (the push stays held; a
+    changed command asks again)."""
+    st = check_status(wt_path)
+    if not st or st.get("state") != "approval":
+        return False
+    st = dict(
+        st,
+        state="failed",
+        rc=None,
+        finished=time.time(),
+        declined=True,
+        error="you declined to run this check command",
+    )
+    _write_status(wt_path, CHECK_STATUS, st)
     return True
 
 

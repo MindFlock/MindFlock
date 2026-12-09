@@ -1263,6 +1263,24 @@ class GeneralSettings:
     the same way (:mod:`backend.web.core.devices_anywhere`,
     ``docs/devices-anywhere.md``). Off by default; per device, never synced.
 
+    ``session_search``: "Search past sessions" — Settings → General.
+    On: :mod:`backend.web.core.session_search` keeps a full-text index of
+    the user and assistant turns of this device's Claude Code / Codex
+    conversations in ``<config dir>/session-search/index.sqlite3`` (a second
+    copy of that text). Off (the default): nothing is read, and turning it
+    off deletes the index. Set through ``PUT /api/session-search/settings``;
+    per device, never synced (each device indexes its own sessions).
+
+    ``phone_pairing``: "Each phone signs in on its own" — Settings → Your
+    phone. On (and the sign-in gate on): the phone link carries a one-time
+    ticket instead of the access token, each phone trades it for a sign-in
+    of its own, and the gate accepts those sign-ins
+    (:mod:`backend.web.core.mobile_access`, ``auth.phone_pairing_on``). Off
+    (the default): links carry the token as before and paired phones' own
+    sign-ins are not accepted (their list is kept). Set through
+    ``PUT /api/mobile/pairing``; per device, never synced (each device's gate
+    is its own).
+
     ``onboarded``: DERIVED — ``True`` exactly when ``setup.repo.done``. Kept as
     a field so settings sync and every existing reader keep working; a store
     that still carries the old standalone ``onboarded: true`` is migrated on
@@ -1324,6 +1342,20 @@ class GeneralSettings:
     otherwise sit on the limit screen until a human comes back. ``None``
     (never set) reads as ON — the whole point of the limit gate is that running
     out is temporary. ``False`` turns it off.
+
+    ``save_scrollback`` ("Keep each agent's earlier output after a restart"):
+    whether the server saves each agent pane's text to
+    ``~/.mindflock/scrollback/`` when it changed and prints it, dimmed under a
+    dated divider, into the pane the session next starts in
+    (:mod:`backend.web.core.scrollback_store`). ``None`` (never set) reads as
+    ON; ``False`` stops saving and replaying. ``MINDFLOCK_SCROLLBACK`` wins.
+    Per device.
+
+    ``keep_awake`` ("Keep this computer awake while agents work"): ``""`` /
+    ``"off"`` (never), ``"auto"`` (a sleep lock while any local session is
+    working, let go 90 s after the last) or ``"on"`` (while the server runs)
+    — :mod:`backend.web.core.keep_awake`. Linux and macOS only; inside WSL the
+    Windows host decides sleep. ``MINDFLOCK_KEEP_AWAKE`` wins. Per device.
 
     ``revive_on_start`` ("Bring agents back by themselves after a shutdown or
     crash"): whether the server relaunches, in the background after it boots,
@@ -1466,11 +1498,15 @@ class GeneralSettings:
     serve_mode: str = ""  # "" / "local" | "tailscale"
     shared_link: str = ""  # "" = off | a Tailscale Service name, e.g. "mindflock"
     devices_anywhere: bool = False  # Reach my devices from anywhere (see docstring)
+    session_search: bool = False  # Search past sessions (see docstring)
+    phone_pairing: bool = False  # Each phone signs in on its own (see docstring)
     ingestion_autostart: Optional[bool] = None
     intake_paused: Optional[List[str]] = None  # LEGACY, unread (see docstring)
     setup_devices: str = ""  # "" (not asked) | "first" | "join"
     resume_on_usage_reset: Optional[bool] = None  # None = on (see docstring)
     revive_on_start: Optional[bool] = None  # None = OFF (see docstring)
+    save_scrollback: Optional[bool] = None  # None = on (see docstring)
+    keep_awake: str = ""  # "" / "off" | "auto" | "on" (see docstring)
     sleep_idle_minutes: Optional[int] = None  # None = 45; 0 = off (see docstring)
     memory_sleep_minutes: Optional[int] = None  # None = 5; 0 = off (see docstring)
     auto_close_children: Optional[bool] = None  # None = on (see docstring)
@@ -1522,6 +1558,10 @@ class GeneralSettings:
             d["shared_link"] = self.shared_link
         if self.devices_anywhere:
             d["devices_anywhere"] = True
+        if self.session_search:
+            d["session_search"] = True
+        if self.phone_pairing:
+            d["phone_pairing"] = True
         if self.ingestion_autostart is not None:
             d["ingestion_autostart"] = self.ingestion_autostart
         if self.intake_paused is not None:
@@ -1532,6 +1572,10 @@ class GeneralSettings:
             d["resume_on_usage_reset"] = self.resume_on_usage_reset
         if self.revive_on_start is not None:
             d["revive_on_start"] = self.revive_on_start
+        if self.save_scrollback is not None:
+            d["save_scrollback"] = self.save_scrollback
+        if self.keep_awake:
+            d["keep_awake"] = self.keep_awake
         if self.sleep_idle_minutes is not None:
             d["sleep_idle_minutes"] = self.sleep_idle_minutes
         if self.auto_close_children is not None:
@@ -1594,11 +1638,15 @@ class GeneralSettings:
             serve_mode=str(d.get("serve_mode", "") or "").strip().lower(),
             shared_link=str(d.get("shared_link", "") or "").strip().lower(),
             devices_anywhere=d.get("devices_anywhere") is True,
+            session_search=d.get("session_search") is True,
+            phone_pairing=d.get("phone_pairing") is True,
             ingestion_autostart=_opt_bool(d.get("ingestion_autostart")),
             intake_paused=_intake_kinds(d.get("intake_paused")),
             setup_devices=_setup_devices(d.get("setup_devices")),
             resume_on_usage_reset=_opt_bool(d.get("resume_on_usage_reset")),
             revive_on_start=_opt_bool(d.get("revive_on_start")),
+            save_scrollback=_opt_bool(d.get("save_scrollback")),
+            keep_awake=_keep_awake_mode(d.get("keep_awake")),
             sleep_idle_minutes=_opt_nonneg_int(d.get("sleep_idle_minutes")),
             memory_sleep_minutes=_opt_nonneg_int(d.get("memory_sleep_minutes")),
             auto_close_children=_opt_bool(d.get("auto_close_children")),
@@ -2755,6 +2803,17 @@ def _intake_kinds(v: Any) -> Optional[List[str]]:
         return None
     wanted = {str(x).strip().lower() for x in v}
     return [k for k in INTAKE_KINDS if k in wanted]
+
+
+#: ``general.keep_awake``'s words (backend.web.core.keep_awake.MODES).
+KEEP_AWAKE_MODES = ("off", "auto", "on")
+
+
+def _keep_awake_mode(v: Any) -> str:
+    """``general.keep_awake`` → ``"off"`` | ``"auto"`` | ``"on"``, or ``""``
+    (never set = off) for anything else."""
+    s = str(v or "").strip().lower()
+    return s if s in KEEP_AWAKE_MODES else ""
 
 
 def _opt_bool(v: Any) -> Optional[bool]:

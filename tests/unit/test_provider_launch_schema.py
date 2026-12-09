@@ -276,9 +276,14 @@ def test_no_update_args_follow_the_command_on_every_launch():
         p.build_launch_command(LaunchContext(program="mycli", resume=True))
         == "mycli --disable-auto-update --flag --continue"
     )
+    # The provisioned launcher gets the provider's own [launch] args too, in
+    # the plain line's order (they used to stop at the plain launch).
     spec = p.launcher_spec()
-    assert tuple(spec.fixed_args) == ("--disable-auto-update",)
-    assert launch_script.launch_program("mycli", spec) == "mycli --disable-auto-update"
+    assert tuple(spec.fixed_args) == ("--disable-auto-update", "--flag")
+    assert (
+        launch_script.launch_program("mycli", spec)
+        == "mycli --disable-auto-update --flag"
+    )
 
 
 def test_no_update_env_merges_into_the_launch_env():

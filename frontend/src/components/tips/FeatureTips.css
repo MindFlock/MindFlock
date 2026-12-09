@@ -1,0 +1,132 @@
+/* Feature tips (tips/FeatureTips.tsx) and "moved" lines (tips/MovedHint.tsx).
+   The tip is a quiet card: the panel colour with a hairline, never the accent
+   fill a tour's card wears, so it reads as an aside and not a step to follow.
+   Fixed and portalled to <body>; the top bar is 60, the coach tour 2500 and
+   toasts 3000+ — a tip never shows while a dialog or tour is up, so it only
+   needs to sit over the page. Tokens only (themes: styles/tokens.css). */
+
+.ftip {
+  position: fixed;
+  z-index: 70;
+  width: min(300px, calc(100vw - 16px));
+  box-sizing: border-box;
+  padding: 10px 12px 8px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+  animation: ftip-in 180ms ease-out;
+}
+
+@keyframes ftip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ftip-text {
+  margin: 0 0 8px;
+}
+
+.ftip-key {
+  display: inline-block;
+  padding: var(--ctl-pad-xs);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.ftip-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ftip-try,
+.ftip-dismiss,
+.ftip-off {
+  min-height: var(--ctl-h-sm);
+  padding: var(--ctl-pad-sm);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ftip-try {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.ftip-try:hover {
+  border-color: var(--accent);
+}
+
+/* The back-out path stays quiet: no fill, no colour. */
+.ftip-dismiss,
+.ftip-off {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--muted);
+}
+
+.ftip-off {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.ftip-dismiss:hover,
+.ftip-off:hover {
+  color: var(--text);
+}
+
+.ftip-try:focus-visible,
+.ftip-dismiss:focus-visible,
+.ftip-off:focus-visible,
+.moved-hint-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* "Moved" hint: one muted line where something used to be. */
+.moved-hint {
+  margin: 6px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.moved-hint-link {
+  padding: 0;
+  margin-left: 4px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ftip {
+    animation: none;
+  }
+}

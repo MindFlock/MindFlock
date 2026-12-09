@@ -1,7 +1,8 @@
 /** Settings → General (partial 101 + the scroll-speed wiring from
- * section 20): the terminal scroll speed; in the Advanced fold, the cost budget, what happens when usage
- * runs out or MindFlock restarts, idle sleep, the plan estimate and terminal
- * scroll speed; then, last, Help — the tours (replay any of them) and the
+ * section 20): the terminal scroll speed and the "Search past sessions"
+ * switch (sessionSearch/SessionSearchSetting.tsx); in the Advanced fold, the
+ * cost budget, what happens when usage runs out or MindFlock restarts, idle
+ * sleep, the plan estimate and terminal scroll speed; then, last, Help — the tours (replay any of them) and the
  * hints switch. One plain line per control; the long why sits in a "Learn
  * more" fold. The comfort switches (Reduce motion, Take a break, Idle flock)
  * live on Appearance — they are about how the app looks and feels. The
@@ -10,6 +11,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../../../api/client";
+import type { KeepAwakeStatus } from "../../../api/types";
 import { setWheelDamping } from "../../../lib/terminals";
 import { toast } from "../../../lib/toast";
 import { useUi } from "../../../state/store";
@@ -23,6 +25,7 @@ import { replayTour } from "../../onboarding/replayTour";
 import { replayPeopleTour } from "./peer/replayPeopleTour";
 import { openWhatsNew } from "../../whatsNew/WhatsNew";
 import { HOW_IT_WORKS_TITLE, HowItWorks, openHowItWorks } from "../../onboarding/HowItWorks";
+import { SessionSearchSetting } from "../../sessionSearch/SessionSearchSetting";
 import "./General.css";
 
 export function General(_: ScreenProps) {
@@ -36,6 +39,8 @@ export function General(_: ScreenProps) {
       {/* The one everyday knob leads: the terminal's wheel speed (basic mode
           shows it too). */}
       <ScrollSpeedRow />
+      {/* Opt-in, and a privacy choice: shown in basic mode too. */}
+      <SessionSearchSetting />
       <AdvancedFold id="general-advanced" summary="Budgets, resume and sleep" defaultOpen={false}>
         <label className="set-row">
           <span className="set-label">Per-session budget (USD, 0 = off)</span>
@@ -45,6 +50,8 @@ export function General(_: ScreenProps) {
         <ResumeOnUsageResetRow />
         <ReviveOnStartRow />
         <SleepIdleRow />
+        <SaveScrollbackRow />
+        <KeepAwakeRow />
         <label className="set-row">
           <span className="set-label">Plan window budget (≈USD per window, 0 = off)</span>
           <SettingField group="general" field="window_budget_usd" type="number" placeholder="0" />
@@ -169,6 +176,97 @@ function SleepIdleRow() {
   );
 }
 
+/** Saved scrollback (backend/web/core/scrollback_store.py): each agent pane's
+ * text is saved when it changed and printed, dimmed under a dated divider,
+ * into the pane the session next starts in (after a reboot or a sleep).
+ * Unset reads as ON (see settings.GeneralSettings). */
+export const SCROLLBACK_LABEL = "Keep each agent's earlier output after a restart";
+export const SCROLLBACK_NOTE =
+  "After a reboot or a sleep, the agent's new screen starts with what it showed before, dimmed and marked as earlier output.";
+
+function SaveScrollbackRow() {
+  const s = useSettings();
+  const stored = s.get("general", "save_scrollback");
+  const on = stored !== false && stored !== "false" && stored !== "0";
+  return (
+    <div className="set-row set-switch-row" id="general-save-scrollback">
+      <span className="notif-rule-text">
+        <span className="set-label">{SCROLLBACK_LABEL}</span>
+        <span className="set-hint notif-rule-desc">
+          {SCROLLBACK_NOTE}
+          <InfoTip>
+            The text of each agent's terminal is saved on this computer (in
+            ~/.mindflock/scrollback, readable only by you) when it changes, and deleted with
+            the session. It is shown, never sent to the agent. Off stops saving and showing it.
+          </InfoTip>
+        </span>
+      </span>
+      <label className="ca-switch">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => {
+            s.saveField("general", "save_scrollback", e.target.checked);
+          }}
+        />
+        <span className="ca-slider" />
+      </label>
+    </div>
+  );
+}
+
+/** Keep-awake (backend/web/core/keep_awake.py): off | auto | on, unset = off.
+ * The line under it is the server's own answer (GET /api/server/keep-awake):
+ * whether the lock is held now, or why this computer can't hold one (inside
+ * WSL the Windows host decides sleep — the desktop app's keep-awake works). */
+export const KEEP_AWAKE_LABEL = "Keep this computer awake while agents work";
+export const KEEP_AWAKE_OPTIONS = [
+  { value: "", label: "Off" },
+  { value: "auto", label: "While agents are working" },
+  { value: "on", label: "Always, while MindFlock runs" },
+];
+
+/** The status line for a keep-awake reading (exported for tests). */
+export function keepAwakeLine(st: KeepAwakeStatus | null): string {
+  if (!st) return "";
+  if (!st.supported) return st.note;
+  if (st.note) return st.note;
+  if (st.holding) return "Holding the computer awake now.";
+  if (st.mode === "auto") return "Not holding: no agent is working.";
+  return "";
+}
+
+function KeepAwakeRow() {
+  const s = useSettings();
+  const mode = String(s.get("general", "keep_awake") ?? "");
+  const [st, setSt] = useState<KeepAwakeStatus | null>(null);
+  useEffect(() => {
+    let live = true;
+    // The server applies a change within its 5 s tick: read again after it.
+    const t = window.setTimeout(() => {
+      api<KeepAwakeStatus>("/api/server/keep-awake")
+        .then((r) => live && setSt(r))
+        .catch(() => live && setSt(null));
+    }, mode ? 6000 : 0);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [mode]);
+  const line = keepAwakeLine(st);
+  return (
+    <label className="set-row" id="general-keep-awake">
+      <span className="set-label">{KEEP_AWAKE_LABEL}</span>
+      <SettingField group="general" field="keep_awake" options={KEEP_AWAKE_OPTIONS} />
+      <span className="set-hint">
+        Stops this computer from going to sleep in the middle of a run; it lets go a minute
+        and a half after the last agent finishes, and at once if MindFlock stops. Closing the
+        lid still sleeps.{line ? " " + line : ""}
+      </span>
+    </label>
+  );
+}
+
 /** Help: one Replay per tour (lib/tours) — each opens its surface and walks
  * it — and the hints switch. Turning hints back on re-arms every hint the
  * user had dismissed; with hints off, no tour opens by itself either
@@ -178,6 +276,8 @@ function SleepIdleRow() {
 function Tours() {
   const enabled = useUi((s) => s.hintsEnabled);
   const setHintsEnabled = useUi((s) => s.setHintsEnabled);
+  const tipsOn = useUi((s) => s.tipsEnabled);
+  const setTipsEnabled = useUi((s) => s.setTipsEnabled);
   return (
     <div className="onboarding-block general-help" id="general-tours" data-tour="settings-tours">
       <h3 className="set-section-title">Help</h3>
@@ -229,6 +329,28 @@ function Tours() {
             onChange={(e) => {
               setHintsEnabled(e.target.checked);
               if (!flashSaved(e.currentTarget)) toast(e.target.checked ? "Hints re-enabled" : "Hints turned off");
+            }}
+          />
+          <span className="ca-slider" />
+        </label>
+      </div>
+      {/* Feature tips (lib/featureTips): their own switch, per browser. */}
+      <div
+        className="set-row set-switch-row"
+        id="general-feature-tips"
+        title="One short tip at a time beside a control you haven't used yet. A tip goes for good once you use its feature or dismiss it. Kept in this browser only."
+      >
+        <span className="notif-rule-text">
+          <span className="set-label">Show feature tips</span>
+          <span className="set-hint notif-rule-desc">Now and then, one line about something you haven't tried yet.</span>
+        </span>
+        <label className="ca-switch">
+          <input
+            type="checkbox"
+            checked={tipsOn}
+            onChange={(e) => {
+              setTipsEnabled(e.target.checked);
+              if (!flashSaved(e.currentTarget)) toast(e.target.checked ? "Feature tips on" : "Feature tips off");
             }}
           />
           <span className="ca-slider" />

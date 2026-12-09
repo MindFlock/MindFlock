@@ -23,6 +23,7 @@ import type { SkyMode } from "../lib/skyLayout";
 import { legacyFlightsRoute } from "../lib/flights";
 import { noteFocusedSession } from "../lib/sessionState";
 import { normRailSort, type RailSortMode } from "../lib/railSort";
+import { loadTipsProgress, rearm as rearmTipsProgress, saveTipsProgress } from "../lib/featureTips";
 // A cycle (behaviorsFocus reads this store), safe because each side only
 // calls the other inside an action, never at module load.
 import { openBehaviors } from "../lib/behaviorsFocus";
@@ -350,6 +351,10 @@ interface UiState {
   hintsEnabled: boolean;
   /** Hint keys the user has dismissed (hidden even while hints are enabled). */
   dismissedHints: Set<string>;
+  /** Feature tips (lib/featureTips, components/tips/FeatureTips): Settings →
+   * General → Help → Show feature tips. Per browser (`mf_feature_tips_on`);
+   * never set, it follows the Show hints switch. */
+  tipsEnabled: boolean;
   /** The walkthrough overlay is currently open (transient, not persisted).
    * The palette's "Tour", the ? sheet and Settings → General's Replay open
    * it; it opens by itself once, on a first launch (onboarding/WelcomeTour's
@@ -411,6 +416,9 @@ interface UiState {
   /** Text the New dialog's describe box opens with, once — Intake's "Start
    * together…" hands its ticked tickets over this way. Transient. */
   newPrefill: string;
+  /** That prefill opens New as a batch (Intake's list); false = one
+   * sentence (the palette's "New session: <text>"). Transient. */
+  newPrefillBatch: boolean;
 
   setFocused(title: string | null): void;
   /** Pulse `key`'s rail row ({@link railPulse}). */
@@ -485,6 +493,8 @@ interface UiState {
   setHintsEnabled(on: boolean): void;
   /** Dismiss a single hint by key (persisted). */
   dismissHint(key: string): void;
+  /** Feature tips on or off; back on re-arms dismissed tips (lib/featureTips). */
+  setTipsEnabled(on: boolean): void;
   /** Open the welcome walkthrough (a manual replay — never automatic). */
   openTour(): void;
   /** Close the walkthrough. */
@@ -506,9 +516,10 @@ interface UiState {
   setThreadLastSeen(title: string, ts?: number): void;
   /** Open the ⏩ fast-track picker on a session's pane, or close it (null). */
   setFastTrackMenu(menu: FastTrackMenuState | null): void;
-  /** Open New with `text` already in its describe box (list mode when it is
-   * a list or ticket IDs). */
-  openNewWith(text: string): void;
+  /** Open New with `text` already in its describe box: as a batch (list
+   * mode — Intake's ticked tickets) unless `batch: false`, which opens it as
+   * one sentence, as if typed (the palette's "New session: <text>"). */
+  openNewWith(text: string, opts?: { batch?: boolean }): void;
   /** The prefill for this opening of New, cleared as it is read. */
   takeNewPrefill(): string;
 }
@@ -603,6 +614,7 @@ export const useUi = create<UiState>((set, get) => ({
   idleFlockAfterMin: clampIdleMinutes(load<number>("mf_idle_after", IDLE_DEFAULT_MINUTES)),
   hintsEnabled: load<boolean>("mf_hints", true),
   dismissedHints: new Set(load<string[]>("mf_hints_seen", [])),
+  tipsEnabled: load<boolean>("mf_feature_tips_on", load<boolean>("mf_hints", true)) !== false,
   tourOpen: false,
   mapTourSeen: load<boolean>("mf_map_tour", false) === true,
   welcomeTourSeen: load<boolean>("mf_welcome_tour", false) === true,
@@ -621,6 +633,7 @@ export const useUi = create<UiState>((set, get) => ({
   threadLastSeen: load<Record<string, number>>("mf_thread_seen", {}),
   fastTrackMenu: null,
   newPrefill: "",
+  newPrefillBatch: false,
 
   setFocused: (title) => {
     // Before the set: the rows it re-renders read it (a draft's "Writing…").
@@ -910,6 +923,11 @@ export const useUi = create<UiState>((set, get) => ({
       set({ hintsEnabled: false });
     }
   },
+  setTipsEnabled: (on) => {
+    save("mf_feature_tips_on", on);
+    if (on) saveTipsProgress(rearmTipsProgress(loadTipsProgress()));
+    set({ tipsEnabled: on });
+  },
   dismissHint: (key) => {
     const next = new Set(get().dismissedHints);
     next.add(key);
@@ -1018,10 +1036,11 @@ export const useUi = create<UiState>((set, get) => ({
     set({ threadLastSeen });
   },
   setFastTrackMenu: (menu) => set({ fastTrackMenu: menu }),
-  openNewWith: (text) => set({ newPrefill: text, openDialog: "new-session", dialogTarget: null }),
+  openNewWith: (text, opts) =>
+    set({ newPrefill: text, newPrefillBatch: opts?.batch !== false, openDialog: "new-session", dialogTarget: null }),
   takeNewPrefill: () => {
     const t = get().newPrefill;
-    if (t) set({ newPrefill: "" });
+    if (t) set({ newPrefill: "", newPrefillBatch: false });
     return t;
   },
 }));

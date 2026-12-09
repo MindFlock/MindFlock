@@ -194,8 +194,14 @@ class LauncherSpec:
     * ``ready_pattern`` — for a CLI with no ``prompt_arg``: the ``grep -E``
       regex that says its input box is drawn, so the keystroke seeder types
       the first prompt then (``""`` = wait for a quiet pane, as before).
-    Empty ``env``/``skip_perms_env``/``fixed_args``/``ready_pattern`` leave
-    every generated script byte-identical to before they existed.
+    * ``prompt_subcommand`` — argv words put right after the executable on a
+      launch that carries the prompt as an argument (hermes: ``chat``, so its
+      first launch is ``hermes chat --tui … --query=<p>``). ``()`` = none.
+    * ``env`` values may hold ``{session}`` / ``{worktree}``: the launcher
+      fills them at run time (the pane's tmux session, the launch folder).
+    Empty ``env``/``skip_perms_env``/``fixed_args``/``ready_pattern``/
+    ``prompt_subcommand`` leave every generated script byte-identical to
+    before they existed.
     """
 
     skip_perms_flag: str = ""
@@ -208,6 +214,7 @@ class LauncherSpec:
     skip_perms_env: Sequence[Tuple[str, str]] = ()
     fixed_args: Sequence[str] = ()
     ready_pattern: str = ""
+    prompt_subcommand: Sequence[str] = ()
 
 
 @dataclass(frozen=True)
@@ -890,12 +897,16 @@ class BaseProvider:
 
         return CREDITS_OPEN_PATTERNS
 
-    def usage_limit_state(self, pane_text: str, now: Optional[float] = None) -> dict:
+    def usage_limit_state(
+        self, pane_text: str, now: Optional[float] = None, session_name: str = ""
+    ) -> dict:
         """``{"limited": bool, "reset_at": float|None, "credits": bool}`` from
         the agent pane — whether the CLI is currently usage-limited and when
         it resets, so the queue can wait out the limit and resume when it
         reopens. ``credits``: the newest notice says it runs on paid credits
-        (not limited, whatever the plan meter reads)."""
+        (not limited, whatever the plan meter reads). ``session_name`` (the
+        tmux session) lets a CLI that reports its own failures answer first
+        (Claude: :meth:`turn_failure`); the default reads the pane alone."""
         from .usage_limits import detect_limit
 
         return detect_limit(
@@ -904,6 +915,17 @@ class BaseProvider:
             now,
             credits_patterns=self.usage_credits_patterns(),
         )
+
+    def turn_failure(
+        self, session_name: str, since: Optional[float] = None
+    ) -> Optional[dict]:
+        """How the session's last turn ended on an error, in the CLI's own
+        words, while that is still the newest thing it did: ``{"kind":
+        "limit" | "auth" | "billing" | "error", "error", "ts", "message",
+        "details", "profile"}``. ``since``: the tmux incarnation's start.
+        Default None: the CLI reports no such thing (Claude does, through its
+        ``StopFailure`` hook — :mod:`claude_signals`)."""
+        return None
 
     # --- one model spent: step down (core.model_downshift) --------------- #
     def model_ladder(self) -> Sequence[str]:
