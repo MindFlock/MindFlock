@@ -222,13 +222,20 @@ is `{event, command, timeout, fail, name, enabled}`.
 
 | `event` | Runs | May rewrite |
 |---|---|---|
-| `session.create` | in `POST /api/instances` (every create path that goes through it: the New dialog, the CLI, MCP `spawn_session`, flights, team runs, schedules, follow-ups, a queued create), after the name checks and before any folder, worktree or tmux session is made | no |
-| `agent.launch` | right after `session.create` at a create, with the agent and its launch flags | no |
-| `prompt.send` | on a **submitted** prompt through `POST /api/instances/{title}/send` (the send box, Send now, every client) | yes |
+| `session.create` | before any new session is made: `POST /api/instances` (the New dialog, the CLI, MCP `spawn_session`, flights, team runs, schedules, follow-ups, a queued create), after the name checks and before any folder, worktree or tmux session exists; the server's ticket start (Intake → Start, `core/ticket_start.py`); the ticket pipeline's ticket and PR-review sessions (`ticket_ingestion/session_runner.py`, its own process, the same hooks file); a session's **Copy**, Intake's **Reopen** of a left-over folder, Cursor auto-adopt | no |
+| `agent.launch` | right after `session.create` at each of those, with the agent and its launch flags; and on **every relaunch** of an existing session's agent (`agent_sessions._ensure_agent_session`: revive, Start, waking a sleeper, opening a dead session's terminal, a queued prompt rebooting its agent, a profile switch, a Recently closed reopen) and **Resume** of a paused session. Attaching to an agent that is still running runs nothing | no |
+| `prompt.send` | on a **submitted** prompt through `POST /api/instances/{title}/send` (the send box, every client), the queue's **Send now**, and every prompt the **queue drain** types | yes |
 
 Not hooked: a person typing in the terminal, unsubmitted typing and live
-dictation (`submit: false`), MindFlock's own nudges. See *Not wired yet*
-below for the queue drain, revive and the ticket pipeline's own start.
+dictation (`submit: false`), MindFlock's own nudges (a usage-limit "carry
+on", a dialog answer).
+
+**Not checked yet** (each needs the same one call, in code outside this
+change): Intake's **issue** start (`core/issue_start.py`), the server's own
+PR-review start (`core/pr_review.py`), an epic's lead start
+(`core/epic_start.py`) and a route opening a left-over folder in place
+(`core/flight_driver.py` `_open_in_place`). Their first launch is not
+checked; any later relaunch of those sessions is (`agent.launch`).
 
 **The protocol.** The `command` runs through the shell (`sh -c`), in your
 home folder, in its own process group, with `MINDFLOCK_GUARD_EVENT` and
@@ -239,9 +246,11 @@ home folder, in its own process group, with `MINDFLOCK_GUARD_EVENT` and
  "agent": "claude", "source": "send", "prompt": "deploy with key=abc123"}
 ```
 
-`source` says who asked (`person`, `agent` for an agent-spawned create,
-`flight`, `spawn`, … for a create; `send` or `queue` for a prompt; `test`
-for the Test button). `prompt` is present for `prompt.send`, and for
+`source` says who asked: for a create `person`, `agent` (agent-spawned),
+`flight`, `spawn`, …, `copy`, `reopen`, `cursor` (auto-adopt), `ticket` (an
+Intake start or the pipeline), `pr_review` (the pipeline); for a launch
+also `relaunch` and `resume`; for a prompt `send`, `send_now` or `queue`;
+`test` for the Test button. `prompt` is present for `prompt.send`, and for
 `session.create` when the create carries a first task. `agent.launch` adds
 `launch_args` when the create set any.
 
@@ -285,19 +294,28 @@ the hook once on a sample event (nothing is created, launched or sent; the
 result shows the exit code, the rewritten prompt and stderr), and the recent
 denials and failures. Routes: [web-api.md](web-api.md#guard-hooks).
 
-**Not wired yet.** These launch and send paths live outside this change; each
-needs one call into `user_guards`:
+**Where a deny lands.**
 
-- the prompt queue drain (`core/queue_driver.py` `_send_queued_item`):
-  `user_guards.queued_prompt(title, inst, nxt, text)` returns the text to
-  type, or None when denied, in which case it has already paused the
-  session's queue (the item stays at its head, the denial is in Settings);
-- revive, restart and resume of an agent, and the ticket pipeline's own
-  start (`core/ticket_start.py`, `ticket_ingestion/session_runner.py`):
-  `user_guards.check_launch(inst, source)` before `inst.Start` / the resume.
-
-Until then a queued prompt, a revived agent and a pipeline-started session
-are not checked.
+- A queued prompt (the drain): not typed; the session's queue is switched
+  **off** so the item stays at its head and is not retried in a loop, and the
+  denial is in Settings → Guard hooks → recent. Turn the queue back on to try
+  again. A rewrite is typed; the queued item keeps its original text.
+- Send now: **403** with the reason; the item stays queued.
+- A relaunch: the relaunch fails with "Agent launch refused by your guard
+  hook …", which Start, revive, wake and the terminal show. A denied
+  relaunch is remembered for 30 s per session (same agent, same hooks), so
+  an automatic retry (the queue drain rebooting a dead agent every pass)
+  does not rerun your script every few seconds; saving or editing the hooks
+  forgets it.
+- An Intake ticket start: the start fails like any other (the
+  `session.create_failed` event, `GET /api/create_failures`, its flight
+  cancelled with the reason, the ticket's ledger entry).
+- The ticket pipeline: the launch fails with the reason (its flight is
+  cancelled, the pipeline log says why) and counts as a failed attempt; after
+  the pipeline's attempt cap the ticket is recorded as failed. The pipeline
+  is a separate process, so its denials appear in its log, not in
+  Settings → Guard hooks → recent. A PR review's clone is made before its
+  session, so a denied PR review leaves the clone (no session, no agent).
 
 ### Example: keep secrets out of prompts
 

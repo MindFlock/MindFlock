@@ -352,6 +352,14 @@ def _ensure_agent_session(inst, title: str):
     wt = inst.GetWorktreePath()
     if not wt or not os.path.isdir(wt):
         return name, "workspace no longer exists"
+    # The person's agent.launch guard hooks (core.user_guards), on every
+    # relaunch: revive, Start, wake, a queued prompt's reboot. A deny is the
+    # error (callers stop retrying and show it); no hooks = nothing runs.
+    from backend.web.core import user_guards as _user_guards
+
+    guard = _user_guards.check_launch(inst, source="relaunch")
+    if not guard.allowed:
+        return name, guard.message()
     provider = providers.resolve(inst.Program)
     # How did it die? Natural (clean quit) -> restart fresh; unnatural (kill /
     # crash / no marker) -> resume the conversation. The provider owns the

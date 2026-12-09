@@ -5764,6 +5764,10 @@ async def instance_resume(title: str, request: Request) -> JSONResponse:
     # would resume a profiled session on the CLI's ambient login and a
     # local-model session against its hosted API.
     inst.ExtraEnv = {**_session_overlay_env(inst), **_ports.env_for(title)}
+    # The person's agent.launch guard hooks: a deny is 403, nothing resumed.
+    guard = await asyncio.to_thread(_user_guards.check_launch, inst, "resume")
+    if not guard.allowed:
+        return JSONResponse(guard.refusal(), status_code=403)
     try:
         await asyncio.to_thread(inst.Resume)
     except Exception as err:  # noqa: BLE001
@@ -9123,6 +9127,13 @@ async def post_queue_send_now(
     typed = it["text"]
     if not it.get("nohub"):
         typed = (await asyncio.to_thread(_hub_expand, None, inst, typed))[0]
+    # The person's prompt.send guard hooks: a deny is 403 and the item stays
+    # queued; a rewrite is typed and the answer says so (core.user_guards).
+    guard = await _user_guards.check_prompt_async(inst, title, typed, "send_now")
+    if not guard.allowed:
+        return JSONResponse(guard.refusal(), status_code=403)
+    original = typed
+    typed = guard.prompt if guard.rewritten else typed
     if say:
         typed = await asyncio.to_thread(_voice_say, inst, title, typed)
     ok = await asyncio.to_thread(_send_to_agent, name, typed, True)
@@ -9153,7 +9164,10 @@ async def post_queue_send_now(
         },
     )
     _emit_queue_changed(title)
-    return JSONResponse(_queue_state_json(title))
+    body = _queue_state_json(title)
+    if guard.rewritten or guard.warnings:
+        body["guard"] = guard.sent_body(original, guard.prompt or original)
+    return JSONResponse(body)
 
 
 @app.delete("/api/instances/{title}/queue")
@@ -10172,6 +10186,12 @@ async def copy_instance(title: str, request: Request) -> JSONResponse:
 
     new_title = _copy_title(shown, _Taken())
     program = src.Program or ENGINE.default_program()
+    # The person's guard hooks: session.create + agent.launch (403 on deny).
+    guard_refusal, _ = await _user_guards.refuse_create(
+        title=new_title, repo=wt, agent=program, source="copy"
+    )
+    if guard_refusal is not None:
+        return guard_refusal
     inst = session.NewInstance(
         session.InstanceOptions(
             title=new_title,
@@ -12888,6 +12908,12 @@ async def intake_reopen(payload: dict) -> JSONResponse:
     folder = str(found.get("path") or "")
     open_title = _unique_title(title or os.path.basename(folder) or "session")
     program = ENGINE.default_program()
+    # The person's guard hooks: session.create + agent.launch (403 on deny).
+    guard_refusal, _ = await _user_guards.refuse_create(
+        title=open_title, repo=folder, agent=program, source="reopen"
+    )
+    if guard_refusal is not None:
+        return guard_refusal
     inst = session.NewInstance(
         session.InstanceOptions(
             title=open_title,
@@ -15180,11 +15206,12 @@ def _create_inplace_session(abs_path: str):
     background. Caller must have validated it's a git repo with commits that is
     not already a session. Returns the (loading) instance."""
     title = _unique_title(os.path.basename(os.path.normpath(abs_path)) or "session")
+    program = ENGINE.default_program()
     inst = session.NewInstance(
         session.InstanceOptions(
             title=title,
             path=abs_path,
-            program=ENGINE.default_program(),
+            program=program,
             in_place=True,
         )
     )
@@ -15193,6 +15220,22 @@ def _create_inplace_session(abs_path: str):
         ENGINE.instances[title] = inst
 
     async def _bg_start() -> None:
+        # The person's guard hooks (off the loop: the adopt loop calls this
+        # on it). A deny drops the row and leaves the folder marked seen, so
+        # it is not re-adopted (and the script re-run) every tick.
+        guard = await asyncio.to_thread(
+            lambda: _user_guards.check_start(
+                title=title, repo=abs_path, agent=program, source="cursor"
+            )
+        )
+        if not guard.allowed:
+            if log.ErrorLog is not None:
+                log.ErrorLog.Printf("in-place %s: %s", title, guard.message())
+            _drop_failed_start(title, inst)
+            _events.BUS.emit(
+                "session.create_failed", session=title, data={"error": guard.message()}
+            )
+            return
         try:
             await asyncio.to_thread(inst.Start, True)
             ENGINE.save()
