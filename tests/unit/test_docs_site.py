@@ -131,8 +131,10 @@ def _ids(html: str) -> set:
 
 
 def test_internal_links_and_anchors_resolve(built):
-    """Every link between site pages lands on a page that exists, and on a
-    heading that exists when it names one."""
+    """Every link between site pages, on every page (README and all of
+    docs/), lands on a page that exists, and on a heading that exists when it
+    names one. The site's heading ids follow GitHub's, so a link that breaks
+    here is broken on GitHub too."""
     cache = {}
     broken = []
     for page in sorted(built.rglob("*.html")):
@@ -153,16 +155,7 @@ def test_internal_links_and_anchors_resolve(built):
                     broken.append(
                         "%s -> %s (no such heading)" % (page.relative_to(built), href)
                     )
-    # Only the pages this change wrote are held to it; older pages may carry
-    # anchors GitHub resolves differently (emoji headings and the like).
-    mine = (
-        "index.html",
-        "first-session.html",
-        "coming-from.html",
-        "ui-rules.html",
-        "reference/",
-    )
-    assert [b for b in broken if b.startswith(mine)] == []
+    assert broken == []
 
 
 def test_images_are_copied(built):

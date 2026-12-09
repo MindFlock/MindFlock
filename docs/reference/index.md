@@ -57,7 +57,7 @@ The table the README used to carry, plus the pages it did not list.
 | [session-engine.md](../session-engine.md) | Session lifecycle, git worktrees, tmux/PTY, provisioned mode |
 | [cli.md](../cli.md) | `mindflock` CLI: serve (`--setup`), init, doctor, update, uninstall, token, mcp, accounts, devices, peer, and terminal session control (new/ls/attach/rm/open/events/msg/inbox) |
 | [team-runs.md](../team-runs.md) | Team runs and fast-track: several tickets / task lines at once, each fast-tracked (commit, push, PR, merge) by the server; what waits in the bell and what the team run header holds; restart semantics |
-| [mcp.md](../mcp.md) | The MindFlock MCP: agent-to-agent messaging and orchestration — auto-attach, the 49 tools (plus 10 peer-only tools), message delivery, lineage and spawn limits, scopes, a worked orchestrator example |
+| [mcp.md](../mcp.md) | The MindFlock MCP: agent-to-agent messaging and orchestration — auto-attach, the 52 tools (plus 10 peer-only tools), message delivery, lineage and spawn limits, scopes, a worked orchestrator example |
 | [web-api.md](../web-api.md) | Complete HTTP + WebSocket API reference |
 | [web-ui.md](../web-ui.md) | Frontend guide: grid, tabs, stages, shortcuts, mobile, addons |
 | [providers.md](../providers.md) | Provider framework, adding a CLI via TOML, pricing & usage tracking |

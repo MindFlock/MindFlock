@@ -357,7 +357,7 @@ raw Ed25519 public key:
 - when reconnecting, against the pinned `peer_pub`.
 
 Both checks are constant-time. On a mismatch the client closes and reports
-"peer identity changed: possible MITM". Frames: [see below](#frames).
+"peer identity changed: possible MITM". Frames: [see below](#frames--contract-wirepy).
 
 ```
 S→C  {"t":"hello","v":1,"nonce":<b64 32B>,"name":<display name>}

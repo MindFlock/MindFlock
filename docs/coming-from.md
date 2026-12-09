@@ -98,27 +98,32 @@ own settings instead (`repository.worktree_setup`, keyed by `owner/name` or
 the checkout's path). Setup runs in the new worktree, in the background; a
 failed setup holds the agent's queued prompts instead of losing them.
 
-**Variables.** On this version, `setup_commands` and `check_command` see:
+**The first time, you approve the commands.** `setup_commands` and
+`check_command` from a repository's `.mindflock.toml` run only once you have
+approved their exact text for that repository. Until then the worktree is
+made, nothing of the repository's runs, the agent's queued prompts wait, and
+the session pane shows the text with **Approve and run** / **Don't run**
+(plus a To-do item). An approval is remembered, so switching branches never
+asks again; a pull or an edit that changes the text asks again. Commands in
+your own settings need no approval
+([configuration.md](configuration.md#mindflocktoml--per-repo-workspace-config), "Trust").
+
+**Variables.** `setup_commands` and `check_command` run in the new worktree
+and see:
 
 | Variable | Means | Conductor's name |
 |---|---|---|
-| `PORT` | the first of this session's 10 ports | `CONDUCTOR_PORT` (also 10 ports) |
+| `MINDFLOCK_ROOT_PATH` | your main checkout | `CONDUCTOR_ROOT_PATH` (also set) |
+| `MINDFLOCK_WORKTREE_PATH` | the new worktree (also the current directory) | `CONDUCTOR_WORKSPACE_PATH` (also set) |
+| `MINDFLOCK_WORKSPACE_NAME` | the worktree's folder name | `CONDUCTOR_WORKSPACE_NAME` (also set) |
+| `PORT` | the first of this session's 10 ports | `CONDUCTOR_PORT` (**not** set: use `$PORT`) |
 | `MINDFLOCK_PORT_BASE`, `MINDFLOCK_PORT_COUNT` | the port block's first port and size | — |
 | `MINDFLOCK_AGENT_SERVER_PORT` | the MindFlock server's own port | — |
-| the current directory | the new worktree | `CONDUCTOR_WORKSPACE_PATH` |
 
-**Planned, not in this version yet:** setup commands also receiving
-`MINDFLOCK_ROOT_PATH` (the main checkout), `MINDFLOCK_WORKTREE_PATH` and
-`MINDFLOCK_WORKSPACE_NAME`, and the same values under the names other tools
-set — `CONDUCTOR_ROOT_PATH`, `CONDUCTOR_WORKSPACE_PATH`,
-`CONDUCTOR_WORKSPACE_NAME`, `GHOSTX_ROOT_PATH` — so a setup script written
-for Conductor runs unchanged.
-[configuration.md](configuration.md) will list them once they ship. Until
-then, a script can find the main checkout with:
-
-```bash
-dirname "$(git rev-parse --path-format=absolute --git-common-dir)"
-```
+The `CONDUCTOR_*` names (and GhostX's `GHOSTX_ROOT_PATH`) carry the same
+values as MindFlock's own, so a setup script written for Conductor or Orca
+runs unchanged, except one that reads `CONDUCTOR_PORT`
+([configuration.md](configuration.md)).
 
 ## Picking up a conversation
 
@@ -128,6 +133,13 @@ from sleep resumes its own conversation. To continue a conversation
 another tool started, open the folder in place (above) and resume it with
 your agent's own command (for Claude Code, `/resume`) in the session's
 terminal.
+
+Once your work runs in MindFlock sessions, session search (off by default:
+`Ctrl+P`, type a search, **Search past sessions**) finds their Claude Code
+and Codex conversations, live or recently closed, and **Hand off to a new
+session** starts a fresh session with a prompt summarising one of them
+([web-ui.md](web-ui.md#searching-past-sessions-and-handing-off)). It does not
+search conversations another tool started.
 
 ## Next
 

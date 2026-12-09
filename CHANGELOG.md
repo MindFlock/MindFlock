@@ -22,108 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   body stay on one clean line, so a ticket title can no longer start a new
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
 
-### Documentation
-
-- **A short README, and the long one kept in docs/reference/.** The README is
-  now the pitch, the download buttons, a get-started block and one tile per
-  capability (ticket queue → PR queue first), each with a link (231 lines,
-  from 1,042). Every other section moved word for word to
-  `docs/reference/` (overview, install, usage, privacy, results, comparison);
-  `docs/reference/index.md` says where each went.
-- **New pages:** `docs/first-session.md` (a ten-minute first session with the
-  exact commands and what you should see), `docs/coming-from.md` (Conductor,
-  Claude Squad and Orca: how the concepts map, and opening an existing
-  worktree in place with **This folder directly**), and `docs/ui-rules.md`
-  (rules and a review rubric for UI changes).
-- **JSON Schemas** for a provider TOML and an extension manifest in
-  `docs/schemas/`, generated from the parsers by `scripts/gen_schemas.py`; a
-  test fails when a committed schema no longer matches the code.
-- **A local docs site and `docs/llms.txt`.** `scripts/build_docs_site.py`
-  (standard library only) builds the docs as plain HTML under
-  `build/docs-site/` (not committed; light and dark follow the system, no
-  scripts) with each page's raw Markdown beside it, and writes
-  `docs/llms.txt`, an index of every page for coding agents, which a test
-  keeps in step.
-
 ### Added
 
-- **A second account feels like the first.** A CLI account's config dir no
-  longer starts empty. Each time a session starts on it, and before its
-  sign-in, it is set up as a view of your own CLI home. Claude accounts link
-  your skills, agents, commands, rules, output styles, plugins and hooks;
-  merge `settings.json` per key, with the account's own keys winning; import
-  your `CLAUDE.md` in one line; copy your keybindings; and add your MCP
-  servers. Codex accounts link skills, plugins, prompts and rules and copy
-  `config.toml`, `AGENTS.md` and the hooks file. The login itself is never
-  copied, and nothing is written into your own home. Settings → Accounts
-  shows what each account shares. It now warns when an account's login is a
-  copy of another's ("signing in again fixes it"), found by comparing hashes
-  of the refresh tokens with no network call. A new per-account option,
-  **Share conversation history** (off by default), lets `--resume` see both
-  accounts' conversations. Signing a Codex account in again now runs in a
-  staging folder, because `codex login` deletes the current login before the
-  new one works. The old login stays until the new one exists. See
-  docs/accounts.md "A second account feels like the first".
-- **Review notes on the Diff tab.** Leave notes on a line, a range of lines
-  or a whole file while reading a session's diff (the + beside a line, Shift
-  for a range, ✎ Note on a file; all of it by keyboard too), then **Send N
-  notes** gives them to the agent as one message through its prompt queue, so
-  they arrive between turns. The message has a fixed format: per note `File:`,
-  `Line:` / `Lines:` / `Scope: whole file`, the quoted code and `Comment:` as
-  a JSON string. Notes are kept per session; sent ones stay dimmed and can be
-  sent again or deleted, and a note whose code changed is shown as outdated
-  with its original code, never moved to another line. The Diff tab shows a
-  count of unsent notes. Agents can pull them too: the new MCP tool
-  `list_review_notes` (51 tools now) returns the unsent notes in the same
-  format, and with `take` marks them received, so "I left notes on the diff"
-  is enough. Routes under `/api/instances/{title}/review-notes`
-  (docs/web-api.md). The idea comes from Orca's diff comments.
-
-- **Claude sessions report limits and sign-in failures themselves.** Each
-  Claude worktree's local settings now carry a `StopFailure` hook and a
-  `statusLine` that chains to yours. When a turn ends on an API error, Claude's
-  own `error` field (`rate_limit`, `authentication_failed`, …) is recorded and
-  the session reads idle at once. Before, the marker stayed "working" until it
-  aged out. A `rate_limit` makes the session read "limit" and holds its queue
-  even when no banner is left on screen. A login failure is meant to read
-  as the existing **Not signed in** state; the row field that carries it is
-  not wired yet. `mindflock uninstall` removes the status line and the
-  signal files too. Claude's `rate_limits` from the statusline (written at most every
-  15 s) give the plan-usage reading for the server's login, so the OAuth usage
-  endpoint is called once every 15 min instead of every minute while a
-  session reports. Each account also gets its own reading, at
-  `ClaudeProvider.account_usage`. Your own status line still shows, and a
-  `statusLine` you set in the worktree's local settings file is left alone.
-  To turn it off, set `MINDFLOCK_CLAUDE_SIGNALS=0` (both parts) or
-  `MINDFLOCK_CLAUDE_STATUSLINE=0` (status line only). See docs/providers.md
-  "Claude's own reports".
-
-- **`mindflock serve service install | status | uninstall`.** Runs the server
-  as a login service: a systemd user unit on Linux (`KillMode=process`, so a
-  service restart never takes the tmux sessions down; a crash-loop brake of 5
-  starts per 15 minutes; a lingering report with the exact `loginctl
-  enable-linger` command, never run for you), a launchd agent on macOS.
-  `install` is idempotent, prints what it wrote, and never starts a second
-  server on a taken port. `status` says who really owns the running server —
-  the service, another unit, the desktop app's launcher or a terminal — and
-  how to restart that one. No token or pairing link in the unit or the
-  journal. Not built on Windows (the desktop app starts the server there).
-- **Scrollback that survives a reboot.** Each agent pane's text is saved to
-  `~/.mindflock/scrollback/` when it changed (an idle pane costs nothing), and
-  shown dimmed under a dated divider above the agent's new screen when the
-  session comes back in a new pane. Deleted with the session.
-  Settings → General → "Keep each agent's earlier output after a restart"
-  (`general.save_scrollback`, default on, per device) / `MINDFLOCK_SCROLLBACK=0`.
-- **Keep the machine awake while agents work** (`general.keep_awake`: off |
-  auto | on, default off). A sleep lock (systemd-inhibit on Linux, caffeinate
-  on macOS) that is released when the server dies, even killed. WSL: the
-  Windows host decides sleep, so it does nothing there — use the desktop app's
-  keep-awake. Settings → General → "Keep this computer awake while agents
-  work" shows whether the lock is held, or why it can't be here
-  (`GET /api/server/keep-awake`).
-- **Rolling backups of `state.json`.** Hourly copies, five kept, in
-  `~/.mindflock/backups/`; a `state.json` that doesn't parse at boot is
-  quarantined and the newest good backup restored, with a needs-you to-do.
 - **CI and reviews, inside the app.** A session with an open PR shows a
   checks row in its pane: each check (state, duration, link) and, for a
   failed GitHub Actions job, the end of its log. **Fix checks** sends the
@@ -140,30 +40,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A route's CI checks stop that hands its failure to the agent now sends
   that same Fix checks text (failed checks with their log ends), not only
   the check names. `watch_pr` needs no permission prompt.
-
-- **Search past sessions, and hand one off to a new session.** Opt-in and
-  off by default: once turned on (**Settings → General → Search past
-  sessions**, `general.session_search`, per device and never synced; or
-  Ctrl+P, type a search, then **Search past sessions**), MindFlock indexes the user and assistant turns of this
-  device's Claude Code and Codex sessions, live and closed, into
-  `~/.mindflock/session-search/index.sqlite3` (SQLite FTS5, a second copy of
-  that text; turning search off deletes it). A background thread reads only
-  what was appended since the last pass, at most 32 MiB a pass. Results
-  appear as **Past session** rows in the palette, from
-  `GET /api/session-search`, the `search_sessions` MCP tool and
-  `mindflock search QUERY`. A result, or a Recently closed row's
-  **Hand off…**, opens a dialog that reopens the session or builds a
-  hand-off prompt (Short ≤ 8,000 / Full ≤ 60,000 characters: the task, what
-  was done, what is open, the files it changed, with the old conversation
-  quoted as history, not instructions) and starts a new session with it
-  (`GET /api/session-handoff`). See docs/web-ui.md "Searching past sessions
-  and handing off".
-- **`GET /api/instances/{title}/conversation`: the transcript as typed
-  blocks.** User and assistant text, tool calls with a one-line summary and
-  their results, edits with diff hunks, the agent's checklist and attached
-  images, each with its byte offset so a reader can poll for only what is
-  new (Claude Code and Codex). The existing text transcript is unchanged.
-  Shape in docs/web-api.md "Structured transcript".
 - **A repository's commands run only once you approved their text.** The
   `setup_commands` and `check_command` in a repo's `.mindflock.toml`, and a
   provisioned workspace's `auto_fix_precommit_hook.py`, now run only when the
@@ -185,9 +61,130 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   upgrade also approves the script in every provisioned checkout already on
   disk, and runs in whichever process gates first, so an active ticket
   pipeline starts with nothing waiting.
-
-### Added
-
+- **Every agent CLI in Orca's catalog, bundled.** 25 more providers bring
+  the bundled count to 44: OpenClaude, Autohand Code, Ante, MiMo Code, Pi,
+  Oh My Pi, Prime Agent, Qoder CN, Amp, Auggie, Kilo Code, Crush, Freebuff,
+  Continue CLI (`cn`), Mistral Vibe, Rovo Dev (`acli rovodev run`), Hermes
+  Agent, OpenClaw, Muse Code, DeepSeek Harness (`dsh-tui`), ZCode, jcode,
+  Reasonix, Command Code and TRAE CLI. Two of Orca's names are aliases:
+  `codebuff` runs Freebuff (Codebuff shut down on 2026-12-01) and `opencode2`
+  is the opencode v2 binary's second name. None of the 25 is installed on the
+  dev machine; flags come from each vendor's docs, and where only Orca's
+  source vouches for one, docs/providers.md says so in a 47-row table of
+  Orca's catalog. Unconfirmed skip-permissions, prompt and resume flags were
+  left out rather than guessed. They register after every earlier agent, so
+  the default-agent fallback is unchanged.
+- **Eleven more agent CLIs, bundled as data.** Gemini CLI, Cursor CLI
+  (`cursor-agent`), Kiro CLI, Grok Build, Devin CLI, Factory Droid, Qoder,
+  CodeBuddy Code, Qwen Code, Kimi Code and MiniMax Code now ship as provider
+  configs (no Python): install command, sign-in command, skip-permissions
+  flag, start prompt, resume and model flags. Each flag was checked against
+  the CLI's own `--help` (gemini, cursor-agent, kiro-cli) or its vendor's
+  docs; docs/providers.md lists how each one was verified and what is still
+  missing (no captured pane patterns yet, so activity comes from pane
+  movement).
+- **Search past sessions, and hand one off to a new session.** Opt-in and
+  off by default: once turned on (**Settings → General → Search past
+  sessions**, `general.session_search`, per device and never synced; or
+  Ctrl+P, type a search, then **Search past sessions**), MindFlock indexes the user and assistant turns of this
+  device's Claude Code and Codex sessions, live and closed, into
+  `~/.mindflock/session-search/index.sqlite3` (SQLite FTS5, a second copy of
+  that text; turning search off deletes it). A background thread reads only
+  what was appended since the last pass, at most 32 MiB a pass. Results
+  appear as **Past session** rows in the palette, from
+  `GET /api/session-search`, the `search_sessions` MCP tool and
+  `mindflock search QUERY`. A result, or a Recently closed row's
+  **Hand off…**, opens a dialog that reopens the session or builds a
+  hand-off prompt (Short ≤ 8,000 / Full ≤ 60,000 characters: the task, what
+  was done, what is open, the files it changed, with the old conversation
+  quoted as history, not instructions) and starts a new session with it
+  (`GET /api/session-handoff`). See docs/web-ui.md "Searching past sessions
+  and handing off".
+- **A second account feels like the first.** A CLI account's config dir no
+  longer starts empty. Each time a session starts on it, and before its
+  sign-in, it is set up as a view of your own CLI home. Claude accounts link
+  your skills, agents, commands, rules, output styles, plugins and hooks;
+  merge `settings.json` per key, with the account's own keys winning; import
+  your `CLAUDE.md` in one line; copy your keybindings; and add your MCP
+  servers. Codex accounts link skills, plugins, prompts and rules and copy
+  `config.toml`, `AGENTS.md` and the hooks file. The login itself is never
+  copied, and nothing is written into your own home. Settings → Accounts
+  shows what each account shares. It now warns when an account's login is a
+  copy of another's ("signing in again fixes it"), found by comparing hashes
+  of the refresh tokens with no network call. A new per-account option,
+  **Share conversation history** (off by default), lets `--resume` see both
+  accounts' conversations. Signing a Codex account in again now runs in a
+  staging folder, because `codex login` deletes the current login before the
+  new one works. The old login stays until the new one exists. See
+  docs/accounts.md "A second account feels like the first".
+- **`mindflock serve service install | status | uninstall`.** Runs the server
+  as a login service: a systemd user unit on Linux (`KillMode=process`, so a
+  service restart never takes the tmux sessions down; a crash-loop brake of 5
+  starts per 15 minutes; a lingering report with the exact `loginctl
+  enable-linger` command, never run for you), a launchd agent on macOS.
+  `install` is idempotent, prints what it wrote, and never starts a second
+  server on a taken port. `status` says who really owns the running server —
+  the service, another unit, the desktop app's launcher or a terminal — and
+  how to restart that one. No token or pairing link in the unit or the
+  journal. Not built on Windows (the desktop app starts the server there).
+- **Scrollback that survives a reboot.** Each agent pane's text is saved to
+  `~/.mindflock/scrollback/` when it changed (an idle pane costs nothing), and
+  shown dimmed under a dated divider above the agent's new screen when the
+  session comes back in a new pane. Deleted with the session.
+  Settings → General → "Keep each agent's earlier output after a restart"
+  (`general.save_scrollback`, default on, per device) / `MINDFLOCK_SCROLLBACK=0`.
+- **Desktop: MindFlock in the tray, keeping the computer awake.** The app
+  now sits in the tray (menu bar on macOS). A gold dot on its icon means a
+  session needs you. The tooltip says how many, and the menu lists them
+  with the bell's own reason (Question, Offline, Checks failing, Confirm
+  verified, …): pick one and the window opens on it. The same count shows on
+  the dock icon (macOS) or as a gold overlay on the taskbar button
+  (Windows). While an agent on this computer is working, the app keeps the
+  computer from sleeping (the screen can still turn off), and lets go about
+  a minute after the last turn ends. By default this happens only while
+  plugged in, on Windows and macOS; Linux can't tell, so there it starts
+  off. Change it from the tray menu: While plugged in, Always, or Never.
+- **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
+  from any shell.** Every MCP tool (spawn_session, send_message,
+  wait_for_session, report_result, add_todo, …) now runs as a shell command
+  with flags generated from its schema, so agents on CLIs without the
+  MindFlock MCP (aider, opencode, cline, copilot, antigravity, …) can spawn,
+  message, wait and report. Same tools, identity and scope rules as the MCP
+  server; JSON result on stdout, JSON errors on stderr. `mindflock guide
+  worker|orchestrator` prints the playbook. Workers started on such CLIs by
+  `spawn_session`, an agent's Intake start or a route's split now get the
+  report-back footer naming `mindflock agent report_result` instead of none,
+  and a session started on one from the New Session dialog gets one line in
+  its first prompt pointing at `mindflock guide`. Every session's environment
+  now carries `MINDFLOCK_AGENT_SERVER_PORT` (its MindFlock server's port), so
+  the command reaches the right server from inside a session.
+- **Claude sessions report limits and sign-in failures themselves.** Each
+  Claude worktree's local settings now carry a `StopFailure` hook and a
+  `statusLine` that chains to yours. When a turn ends on an API error, Claude's
+  own `error` field (`rate_limit`, `authentication_failed`, …) is recorded and
+  the session reads idle at once. Before, the marker stayed "working" until it
+  aged out. A `rate_limit` makes the session read "limit" and holds its queue
+  even when no banner is left on screen. A login failure is meant to read
+  as the existing **Not signed in** state; the row field that carries it is
+  not wired yet. `mindflock uninstall` removes the status line and the
+  signal files too. Claude's `rate_limits` from the statusline (written at most every
+  15 s) give the plan-usage reading for the server's login, so the OAuth usage
+  endpoint is called once every 15 min instead of every minute while a
+  session reports. Each account also gets its own reading, at
+  `ClaudeProvider.account_usage`. Your own status line still shows, and a
+  `statusLine` you set in the worktree's local settings file is left alone.
+  To turn it off, set `MINDFLOCK_CLAUDE_SIGNALS=0` (both parts) or
+  `MINDFLOCK_CLAUDE_STATUSLINE=0` (status line only). See docs/providers.md
+  "Claude's own reports".
+- **Rail: a "Needs you first" order.** ⇅ beside the filter box (or Customize
+  → Session list) sorts the session list by itself: sessions that need you on
+  top, then finished and being checked, working, idle, and offline or
+  sleeping — your drag order inside each group, an orchestrator and its
+  workers kept together. It stays calm: at most one move every 3 s, nothing
+  moves while the pointer is over the list, a row is dragged or keyboard
+  focused, and a row you just answered keeps its place for 30 s. Alt+N and
+  `Ctrl+K N` follow the order on screen. Manual stays the default; panes, the
+  grid and the Sky never reorder.
 - **Disk cleanup explains itself.** Each worktree in Settings → Disk cleanup
   now says which gitignored files exist only in it (a hand-written `.env`,
   local config), `.env` first, and every removal (automatic, Remove safe, a
@@ -197,16 +194,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Ignore** hides a row and keeps it from being collected until it actually
   changes (keyed by a fingerprint of its state), then it comes back. The
   merged-ness test and your cleanup mode are unchanged.
-- **`.mindflock.toml` `secrets = [...]`**: the environment variable names a
-  project needs (never values). A name set nowhere the session sees it is
-  reported at session start.
+- **Keep the machine awake while agents work** (`general.keep_awake`: off |
+  auto | on, default off). A sleep lock (systemd-inhibit on Linux, caffeinate
+  on macOS) that is released when the server dies, even killed. WSL: the
+  Windows host decides sleep, so it does nothing there — use the desktop app's
+  keep-awake. Settings → General → "Keep this computer awake while agents
+  work" shows whether the lock is held, or why it can't be here
+  (`GET /api/server/keep-awake`).
 - **Setup scripts written for other tools run unchanged**: `setup_commands`
   and `check_command` now also get `CONDUCTOR_ROOT_PATH`,
   `CONDUCTOR_WORKSPACE_PATH`, `CONDUCTOR_WORKSPACE_NAME` and
   `GHOSTX_ROOT_PATH`, beside MindFlock's own `MINDFLOCK_ROOT_PATH`,
   `MINDFLOCK_WORKTREE_PATH` and `MINDFLOCK_WORKSPACE_NAME`.
+- **Rolling backups of `state.json`.** Hourly copies, five kept, in
+  `~/.mindflock/backups/`; a `state.json` that doesn't parse at boot is
+  quarantined and the newest good backup restored, with a needs-you to-do.
+- **`.mindflock.toml` `secrets = [...]`**: the environment variable names a
+  project needs (never values). A name set nowhere the session sees it is
+  reported at session start.
+- **Provider TOML: launch env, model flag, `--` separator, updater
+  switches.** New optional `[launch]` keys: `env` (variables set for every
+  launch), `skip_perms_env` (the env form of the skip-permissions flag),
+  `model_args` (`["--model", "{model}"]`, applied when a session names a
+  model), `prompt_separator` (`--` before the prompt), and `no_update_args` /
+  `no_update_env` (keep a CLI's "Update now?" screen off the first Enter).
+  Absent, every launch command is byte-identical to before. The env form of
+  skip-permissions applies in provisioned workspaces too.
+- **A custom agent named like a bundled one stays yours.** A user TOML that
+  overrides a bundled provider (say a `gemini.toml` written before gemini
+  shipped) is listed as custom in Settings → Custom agents, can be edited,
+  and deleting it brings the bundled config back.
+- **`GET /api/instances/{title}/conversation`: the transcript as typed
+  blocks.** User and assistant text, tool calls with a one-line summary and
+  their results, edits with diff hunks, the agent's checklist and attached
+  images, each with its byte offset so a reader can poll for only what is
+  new (Claude Code and Codex). The existing text transcript is unchanged.
+  Shape in docs/web-api.md "Structured transcript".
 - A worktree folder name is never reused, even if the clock steps back
   (agent CLIs key their history by folder).
+- **Review notes on the Diff tab.** Leave notes on a line, a range of lines
+  or a whole file while reading a session's diff (the + beside a line, Shift
+  for a range, ✎ Note on a file; all of it by keyboard too), then **Send N
+  notes** gives them to the agent as one message through its prompt queue, so
+  they arrive between turns. The message has a fixed format: per note `File:`,
+  `Line:` / `Lines:` / `Scope: whole file`, the quoted code and `Comment:` as
+  a JSON string. Notes are kept per session; sent ones stay dimmed and can be
+  sent again or deleted, and a note whose code changed is shown as outdated
+  with its original code, never moved to another line. The Diff tab shows a
+  count of unsent notes. Agents can pull them too: the new MCP tool
+  `list_review_notes` (51 tools now) returns the unsent notes in the same
+  format, and with `take` marks them received, so "I left notes on the diff"
+  is enough. Routes under `/api/instances/{title}/review-notes`
+  (docs/web-api.md). The idea comes from Orca's diff comments.
 - **MindFlock no longer claims what it can't prove.** A send now checks that
   its text showed in the agent's input box before pressing Enter (100 ms
   polls, 5 s at most). When it never shows, Enter is still pressed but the
@@ -234,80 +273,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it is answered anywhere. Two switches, both on by default, under Settings →
   Notifications → Phone alerts. When MindFlock can't tell, it notifies.
 
-- **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
-  from any shell.** Every MCP tool (spawn_session, send_message,
-  wait_for_session, report_result, add_todo, …) now runs as a shell command
-  with flags generated from its schema, so agents on CLIs without the
-  MindFlock MCP (aider, opencode, cline, copilot, antigravity, …) can spawn,
-  message, wait and report. Same tools, identity and scope rules as the MCP
-  server; JSON result on stdout, JSON errors on stderr. `mindflock guide
-  worker|orchestrator` prints the playbook. Workers started on such CLIs by
-  `spawn_session`, an agent's Intake start or a route's split now get the
-  report-back footer naming `mindflock agent report_result` instead of none,
-  and a session started on one from the New Session dialog gets one line in
-  its first prompt pointing at `mindflock guide`. Every session's environment
-  now carries `MINDFLOCK_AGENT_SERVER_PORT` (its MindFlock server's port), so
-  the command reaches the right server from inside a session.
-### Added
+### Changed
 
-- **Desktop: MindFlock in the tray, keeping the computer awake.** The app
-  now sits in the tray (menu bar on macOS). A gold dot on its icon means a
-  session needs you. The tooltip says how many, and the menu lists them
-  with the bell's own reason (Question, Offline, Checks failing, Confirm
-  verified, …): pick one and the window opens on it. The same count shows on
-  the dock icon (macOS) or as a gold overlay on the taskbar button
-  (Windows). While an agent on this computer is working, the app keeps the
-  computer from sleeping (the screen can still turn off), and lets go about
-  a minute after the last turn ends. By default this happens only while
-  plugged in, on Windows and macOS; Linux can't tell, so there it starts
-  off. Change it from the tray menu: While plugged in, Always, or Never.
-### Added
-
-- **Rail: a "Needs you first" order.** ⇅ beside the filter box (or Customize
-  → Session list) sorts the session list by itself: sessions that need you on
-  top, then finished and being checked, working, idle, and offline or
-  sleeping — your drag order inside each group, an orchestrator and its
-  workers kept together. It stays calm: at most one move every 3 s, nothing
-  moves while the pointer is over the list, a row is dragged or keyboard
-  focused, and a row you just answered keeps its place for 30 s. Alt+N and
-  `Ctrl+K N` follow the order on screen. Manual stays the default; panes, the
-  grid and the Sky never reorder.
-### Added
-
-- **Eleven more agent CLIs, bundled as data.** Gemini CLI, Cursor CLI
-  (`cursor-agent`), Kiro CLI, Grok Build, Devin CLI, Factory Droid, Qoder,
-  CodeBuddy Code, Qwen Code, Kimi Code and MiniMax Code now ship as provider
-  configs (no Python): install command, sign-in command, skip-permissions
-  flag, start prompt, resume and model flags. Each flag was checked against
-  the CLI's own `--help` (gemini, cursor-agent, kiro-cli) or its vendor's
-  docs; docs/providers.md lists how each one was verified and what is still
-  missing (no captured pane patterns yet, so activity comes from pane
-  movement).
-- **Every agent CLI in Orca's catalog, bundled.** 25 more providers bring
-  the bundled count to 44: OpenClaude, Autohand Code, Ante, MiMo Code, Pi,
-  Oh My Pi, Prime Agent, Qoder CN, Amp, Auggie, Kilo Code, Crush, Freebuff,
-  Continue CLI (`cn`), Mistral Vibe, Rovo Dev (`acli rovodev run`), Hermes
-  Agent, OpenClaw, Muse Code, DeepSeek Harness (`dsh-tui`), ZCode, jcode,
-  Reasonix, Command Code and TRAE CLI. Two of Orca's names are aliases:
-  `codebuff` runs Freebuff (Codebuff shut down on 2026-12-01) and `opencode2`
-  is the opencode v2 binary's second name. None of the 25 is installed on the
-  dev machine; flags come from each vendor's docs, and where only Orca's
-  source vouches for one, docs/providers.md says so in a 47-row table of
-  Orca's catalog. Unconfirmed skip-permissions, prompt and resume flags were
-  left out rather than guessed. They register after every earlier agent, so
-  the default-agent fallback is unchanged.
-- **Provider TOML: launch env, model flag, `--` separator, updater
-  switches.** New optional `[launch]` keys: `env` (variables set for every
-  launch), `skip_perms_env` (the env form of the skip-permissions flag),
-  `model_args` (`["--model", "{model}"]`, applied when a session names a
-  model), `prompt_separator` (`--` before the prompt), and `no_update_args` /
-  `no_update_env` (keep a CLI's "Update now?" screen off the first Enter).
-  Absent, every launch command is byte-identical to before. The env form of
-  skip-permissions applies in provisioned workspaces too.
-- **A custom agent named like a bundled one stays yours.** A user TOML that
-  overrides a bundled provider (say a `gemini.toml` written before gemini
-  shipped) is listed as custom in Settings → Custom agents, can be edited,
-  and deleting it brings the bundled config back.
+- **Continuation prompts are attributed and safe to send twice.** The
+  usage-limit resume (was `continue`) and the model-downshift resume now
+  start `[MindFlock note: sent automatically by MindFlock, not typed by the
+  person]` and ask the agent to check whether its most recent action
+  completed, not repeat it, then carry on.
 
 ### Fixed
 
@@ -334,13 +306,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The new agents read by their product names (Gemini CLI, Grok Build, Kimi
   Code…) in agent cards, the guard pill, the first-run wizard and the web UI.
 
-### Changed
+### Documentation
 
-- **Continuation prompts are attributed and safe to send twice.** The
-  usage-limit resume (was `continue`) and the model-downshift resume now
-  start `[MindFlock note: sent automatically by MindFlock, not typed by the
-  person]` and ask the agent to check whether its most recent action
-  completed, not repeat it, then carry on.
+- **A short README, and the long one kept in docs/reference/.** The README is
+  now the pitch, the download buttons, a get-started block and one tile per
+  capability (ticket queue → PR queue first), each with a link (231 lines,
+  from 1,042). Every other section moved word for word to
+  `docs/reference/` (overview, install, usage, privacy, results, comparison);
+  `docs/reference/index.md` says where each went.
+- **New pages:** `docs/first-session.md` (a ten-minute first session with the
+  exact commands and what you should see), `docs/coming-from.md` (Conductor,
+  Claude Squad and Orca: how the concepts map, and opening an existing
+  worktree in place with **This folder directly**), and `docs/ui-rules.md`
+  (rules and a review rubric for UI changes).
+- **JSON Schemas** for a provider TOML and an extension manifest in
+  `docs/schemas/`, generated from the parsers by `scripts/gen_schemas.py`; a
+  test fails when a committed schema no longer matches the code.
+- **A local docs site and `docs/llms.txt`.** `scripts/build_docs_site.py`
+  (standard library only) builds the docs as plain HTML under
+  `build/docs-site/` (not committed; light and dark follow the system, no
+  scripts) with each page's raw Markdown beside it, and writes
+  `docs/llms.txt`, an index of every page for coding agents, which a test
+  keeps in step.
+- **The counts the docs state are computed.** 44 bundled agent CLIs (8 with
+  their screens read; none of the other 36 run in a live session yet) and 51
+  MCP tools, in the README, AGENTS.md and docs; `tests/unit/test_docs_counts.py`
+  computes each from the code and fails when a page says another number. The
+  docs-site test now fails on any broken internal link or heading anchor on
+  any page; the six that were broken (in docs/web-api.md and
+  docs/peer-link.md) are fixed. `docs/coming-from.md` now lists the
+  `CONDUCTOR_*` variables setup commands get, and says a repository's own
+  commands wait for your approval the first time.
 
 ## [0.15.6] - 2026-12-09
 

@@ -95,7 +95,7 @@ itself, from *Agent only* to *Merge when green*.
 
 ### 🤝 Agents that work together
 
-The MindFlock MCP gives agents 49 tools to read each other's output and diffs,
+The MindFlock MCP gives agents 52 tools to read each other's output and diffs,
 message each other, and split a task across worker sessions; it is attached by
 itself to Claude Code, Codex, Goose and GitHub Copilot sessions, and any other
 agent can call the same tools from its shell with `mindflock agent <tool>`.
@@ -103,12 +103,13 @@ agent can call the same tools from its shell with `mindflock agent <tool>`.
 
 ### 🔌 Any agent CLI, as data
 
-Nineteen agent CLIs ship as configuration, not code: Claude Code, Codex,
-Antigravity, aider, OpenCode, Cline, Goose and GitHub Copilot have their
-screens read for activity and questions, and Gemini, Cursor, Kiro, Grok, Devin, Droid, Qoder, CodeBuddy,
-Qwen, Kimi and MiniMax Code launch with their documented flags but don't have
-their screens read yet (activity comes from pane movement, dialogs show no
-answer buttons) — and any other CLI is one TOML file.
+44 agent CLIs come bundled, and any other is one TOML file. Claude Code,
+Codex, Antigravity, aider, OpenCode, Cline, Goose and GitHub Copilot have their
+screens read for activity and questions. The other 36 (Gemini, Cursor, Kiro,
+Grok, Devin, Amp, Crush, Kilo Code and more) launch with flags taken from
+their `--help` or their vendors' docs, but none of them has been run in a live
+session yet, and their screens are not read (activity comes from pane movement,
+dialogs show no answer buttons).
 → [Providers](docs/providers.md#more-agent-clis-bundled-as-data) · [adding a CLI](docs/providers.md#adding-a-cli-with-a-toml-file--no-python) · [JSON Schema](docs/schemas/provider.schema.json)
 
 ### 🔒 No telemetry, no company cloud
@@ -123,10 +124,24 @@ agent CLI still talks to its own vendor, unless you point it at a local model.
 - **Verify** — the session's own agent checks its work with evidence, on
   demand or as a stop on its route, and hands you the steps only a person
   can do. [→](docs/web-ui.md#verify)
+- **CI inside the app** — a session with an open PR shows its checks and the
+  end of a failed GitHub Actions job's log; **Fix checks** and **Resolve comments** hand
+  them to the agent, and **Watch** (off by default) tells it when CI
+  finishes or a review lands. [→](docs/web-ui.md#the-checks-row)
+- **Repository commands wait for you** — a repo's own setup and check
+  commands run only once you approved their exact text, and again after it
+  changes. [→](docs/configuration.md#mindflocktoml--per-repo-workspace-config)
+- **Session search and hand-off** (off by default) — find a past Claude Code
+  or Codex session by what was said in it, and start a new session from a
+  summary of it. [→](docs/web-ui.md#searching-past-sessions-and-handing-off)
+- **Runs as a service, keeps its scrollback** — `mindflock serve service
+  install` keeps the server up as a login service (Linux, macOS), and each
+  agent's earlier output comes back after a restart. [→](docs/cli.md#mindflock-serve-service-install--status--uninstall)
 - **Code Map with zones** — mark a folder *Keep out* or *Only here*; Claude
   Code is stopped before it edits outside. [→](docs/web-ui.md#code-map-map-tab-the-code-tree-zones-and-the-plan-loop)
 - **Usage limits ride themselves out** — a session that hit its limit picks
-  the work back up when usage returns. [→](docs/reference/overview.md#features)
+  the work back up when usage returns, and Claude Code reports its own limit
+  or sign-in failure the moment a turn ends on one. [→](docs/providers.md#claudes-own-reports-stopfailure-and-the-statusline-feed)
 - **Notifications and phone push** — desktop popups and optional
   [ntfy](https://ntfy.sh) pushes deep-linked to the session. [→](docs/reference/usage.md#notifications--phone-push-ntfy)
 - **Your devices** — join your own computers with a 6-digit code; settings
@@ -140,7 +155,9 @@ agent CLI still talks to its own vendor, unless you point it at a local model.
 - **Shared files** — one place per computer for files and text every session
   can use. [→](docs/web-ui.md#shared-files)
 - **Follow-ups** — a change plus the question to check about it later. [→](docs/followups.md)
-- **Several logins per CLI** — pick which account a session runs under. [→](docs/accounts.md)
+- **Several logins per CLI** — pick which account a session runs under; a
+  second account shares your own skills, settings and MCP servers, never
+  your login. [→](docs/accounts.md#a-second-account-feels-like-the-first)
 - **The `mindflock` CLI** — `new`, `ls`, `attach`, `msg`, `close`, … drive
   the same sessions as the app. [→](docs/cli.md)
 - **Extensions** — shell hooks, an event WebSocket, Python addons, and
