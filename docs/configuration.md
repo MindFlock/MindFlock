@@ -1370,9 +1370,9 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   removed). On by default because it costs almost nothing: an idle pass is one
   `tmux list-panes` (about 2 ms), a full 10,000-line pane captures in about
   11 ms and saves in about 16 ms, off the event loop, at most every 30 s and
-  only when it changed; a file is capped at 512 KB. The setting is read with a
-  tolerant `getattr` until `GeneralSettings` declares it (see the CHANGELOG
-  note); `MINDFLOCK_SCROLLBACK` works today.
+  only when it changed; a file is capped at 512 KB. Settings → General →
+  Budgets, resume and sleep → **Keep each agent's earlier output after a
+  restart**. Per device (never synced). `MINDFLOCK_SCROLLBACK` wins.
 - **Keep the machine awake** (`general.keep_awake`: `off` | `auto` | `on`;
   unset = **off**): `auto` holds a sleep lock while any local session is
   working, released 90 s after the last working turn; `on` holds it while the
@@ -1384,8 +1384,10 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   -i -s -w <server pid>`. **WSL: nothing** — the Windows host decides when
   the machine sleeps; use the desktop app's keep-awake (its tray menu).
   `GET /api/server/keep-awake` shows the mode, the platform, whether the lock
-  is held, and why not. Read like `save_scrollback` until declared;
-  `MINDFLOCK_KEEP_AWAKE` works today.
+  is held, and why not. Settings → General → Budgets, resume and sleep →
+  **Keep this computer awake while agents work** (Off / While agents are
+  working / Always), with that answer under it. Per device (never synced).
+  `MINDFLOCK_KEEP_AWAKE` wins.
 - **Sleeping agents** (`general.sleep_idle_minutes`; Settings → General →
   **Put idle agents to sleep after**): how many minutes an agent must have
   sat idle — its turn ended, nobody's terminal attached, nothing queued or

@@ -177,3 +177,31 @@ def test_a_refused_inhibitor_backs_off_instead_of_respawning(monkeypatch):
     assert len(spawned) == 1  # no retry within RETRY_AFTER_S
     k.update("on", False, now=100 + ka.RETRY_AFTER_S + 1)
     assert len(spawned) == 2
+
+
+def test_settings_keys_round_trip_through_the_api(monkeypatch):
+    """general.keep_awake / general.save_scrollback are real settings: saved
+    by POST /api/settings, read back by GET, and honoured by the modules."""
+    from fastapi.testclient import TestClient
+
+    from backend.config.settings import GeneralSettings, load_settings
+    from backend.web import server
+    from backend.web.core import scrollback_store
+
+    monkeypatch.delenv(ka.ENV, raising=False)
+    monkeypatch.delenv(scrollback_store.ENV, raising=False)
+    c = TestClient(server.app)
+    r = c.post(
+        "/api/settings",
+        json={"general": {"keep_awake": "AUTO", "save_scrollback": False}},
+    )
+    assert r.status_code == 200, r.text
+    got = c.get("/api/settings").json()["settings"]["general"]
+    assert got["keep_awake"] == "auto" and got["save_scrollback"] is False
+    assert load_settings().general.keep_awake == "auto"
+    assert ka.mode() == "auto"
+    assert scrollback_store.enabled() is False
+    # Unknown words read as off; unset is omitted (emit on deviation).
+    assert GeneralSettings.from_dict({"keep_awake": "maybe"}).keep_awake == ""
+    assert "keep_awake" not in GeneralSettings().to_dict()
+    assert "save_scrollback" not in GeneralSettings().to_dict()
