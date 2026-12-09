@@ -3,9 +3,9 @@
 * agent_state: an idle marker whose turn Claude says ended on ``rate_limit``
   reads ``limit`` with no capture, the failure scoped to the tmux incarnation;
   the row's ``turn_failure`` names a signed-out / billing stop;
-* queue_driver: the drain names the session, so the provider answers first,
-  and a provider without the argument still reads the pane;
-* uninstall: the chaining statusLine goes with the hooks.
+* queue_driver: the drain names the session, so the provider answers first;
+* uninstall: the chaining statusLine goes with the hooks, and the signal
+  files with the run files.
 """
 
 from __future__ import annotations
@@ -155,16 +155,23 @@ def test_drain_names_the_session(drain, monkeypatch):
     assert seen == ["sess"]
 
 
-def test_drain_with_a_provider_that_predates_the_argument(drain, monkeypatch):
-    class _Old:
-        def usage_limit_state(self, text, now=None):
-            return {"limited": True, "reset_at": now + 300}
+def test_base_provider_takes_the_session_and_reads_the_pane():
+    """The base method accepts ``session_name`` and still reads the pane alone;
+    the base ``turn_failure`` reports nothing."""
+    from backend.providers.base import BaseProvider
 
-        def usage_live(self):
-            return None
-
-    monkeypatch.setattr(server.providers, "resolve", lambda prog: _Old())
-    assert server._refresh_limit_state(drain, "t", "sess") == pytest.approx(1300.0)
+    p = ClaudeProvider()
+    st = BaseProvider.usage_limit_state(
+        p, "Weekly limit reached", 1000.0, session_name="x"
+    )
+    assert st["limited"] is True
+    assert (
+        BaseProvider.usage_limit_state(p, "all clear", 1000.0, session_name="x")[
+            "limited"
+        ]
+        is False
+    )
+    assert BaseProvider.turn_failure(p, "x") is None
 
 
 def test_drain_holds_on_claudes_own_limit_with_no_banner(drain, markers, monkeypatch):
@@ -224,3 +231,28 @@ def test_uninstall_keeps_the_users_own_statusline(markers, tmp_path):
     assert not any(
         am.is_mindflock_hook_entry(e) for v in data.get("hooks", {}).values() for e in v
     )
+
+
+def test_uninstall_deletes_the_signal_files_only(markers):
+    from backend import uninstall
+
+    markers.mkdir(parents=True, exist_ok=True)
+    keep = [markers / "mindflock_a.json", markers / "mindflock_a.reply.json"]
+    gone = [
+        markers / ("mindflock_a" + cs.FAILURE_SUFFIX),
+        markers / ("mindflock_b" + cs.LIMITS_SUFFIX),
+        markers / ("mindflock_b" + cs.LIMITS_SUFFIX + ".123.tmp"),
+    ]
+    for p in keep + gone:
+        p.write_text("{}")
+    plan = uninstall.build_plan()
+    assert sorted(plan.signal_files) == sorted(str(p) for p in gone)
+
+    dry = uninstall.execute(plan, dry_run=True, keep_worktrees=True)
+    assert sum("would delete Claude signal file" in a for a in dry.actions) == 3
+    assert all(p.exists() for p in gone)
+
+    report = uninstall.execute(plan, keep_worktrees=True)
+    assert not any(p.exists() for p in gone)
+    assert all(p.exists() for p in keep)
+    assert not report.errors

@@ -141,9 +141,7 @@ export type SessionReason =
   | "setup_failed"
   | "verify_confirm"
   | "verify_failed"
-  | "verify_blocked"
-  | "signed_out"
-  | "account_blocked";
+  | "verify_blocked";
 export type SessionTone =
   | "muted"
   | "working"
@@ -259,11 +257,6 @@ export const REASON_LABEL: Record<SessionReason, string> = {
   verify_confirm: "Confirm verified",
   verify_failed: "Verify failed",
   verify_blocked: "Verify blocked",
-  // The CLI's own report that its last turn failed on its login
-  // (`turn_failure`, Claude's StopFailure hook): nothing moves until a person
-  // signs in again, or sorts out the account's billing.
-  signed_out: "Signed out",
-  account_blocked: "Account problem",
 };
 
 /** The calm words of a verify that is under way, and one that passed. */
@@ -286,9 +279,6 @@ export const NOTIFY_RULE: Record<SessionReason | "offline", string> = {
   verify_confirm: "verify_needs_you",
   verify_failed: "verify_failed",
   verify_blocked: "verify_failed",
-  // A person has to act, like a question: the same switch.
-  signed_out: "needs_input",
-  account_blocked: "needs_input",
   offline: "session_offline",
 };
 
@@ -627,8 +617,9 @@ function verifyNeedsYou(v: SessionVerify): SessionState | null {
 
 /** The row's `turn_failure` (backend core/agent_state.turn_failure_row): how
  * the session's last turn ended on an error the CLI reported itself, while
- * that is still the newest thing it did. `kind` "limit" is the limit state
- * (the activity says it); "error" is a turn that just ended. */
+ * that is still the newest thing it did. `kind` "auth" reads as the signed-out
+ * block (`agentBlocked`); "limit" is the limit state (the activity says it);
+ * "billing" and "error" change no state. */
 export interface TurnFailure {
   kind: "limit" | "auth" | "billing" | "error" | string;
   error: string;
@@ -640,31 +631,6 @@ export interface TurnFailure {
 export function turnFailureOf(inst: Partial<Instance>): TurnFailure | null {
   const v = (inst as Partial<Instance> & { turn_failure?: unknown }).turn_failure as TurnFailure | null | undefined;
   return v && typeof v === "object" && typeof v.kind === "string" ? v : null;
-}
-
-/** Signed out / account blocked, as a needs-you state; null for any other
- * failure (or none). */
-function turnFailureNeedsYou(inst: Partial<Instance>): SessionState | null {
-  const f = turnFailureOf(inst);
-  if (!f) return null;
-  const said = f.message ? " (“" + f.message.trim() + "”)" : "";
-  if (f.kind === "auth")
-    return {
-      ...needsYou(
-        "signed_out",
-        "The agent's login failed (" + f.error + ")" + said + " — sign in again in its terminal (/login) or switch its account"
-      ),
-      tone: "broken",
-    };
-  if (f.kind === "billing")
-    return {
-      ...needsYou(
-        "account_blocked",
-        "The agent's account refused the turn (" + f.error + ")" + said + " — check the account's billing, or switch its account"
-      ),
-      tone: "broken",
-    };
-  return null;
 }
 
 /** The one session state. Pure: reads the row and the debounced activity. */
@@ -808,12 +774,6 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   // Verify waits on a person (Confirm verified), or failed: once the agent's
   // turn is over — ahead of the Question its reply may end with, since the
   // reply IS the human steps and the confirm is what answers it.
-  // The agent's last turn ended because its login failed, in the CLI's own
-  // words (the row's `turn_failure`): signed out, or an account on hold /
-  // out of billing. Ahead of Verify and plain idle — nothing else can move
-  // until a person signs in — and red, like the other failures.
-  const failed = act === "idle" ? turnFailureNeedsYou(inst) : null;
-  if (failed) return failed;
   const verifyYou = verify && verifyNeedsYou(verify);
   if (verifyYou) return verifyYou;
   // The agent's reply ended with a question in plain words and nobody has
@@ -962,6 +922,10 @@ export interface AgentBlock {
   name: string;
   why: "missing" | "signed_out";
   exited: boolean;
+  /** Signed out because the CLI itself said its login failed mid-session
+   * (the row's `turn_failure`, kind "auth"): the error it reported, e.g.
+   * "authentication_failed". Absent for the Setup login probe's reading. */
+  reported?: string;
 }
 
 /** `agentMissing`, plus the signed-out case: the CLI is installed, its login
@@ -977,6 +941,14 @@ export function agentBlocked(
 ): AgentBlock | null {
   const missing = agentMissing(inst, logins, activity);
   if (missing) return { name: missing, why: "missing", exited: activity === "offline" };
+  // The CLI's own word: its last turn failed on its login (Claude's
+  // StopFailure `authentication_failed` …). It needs no Setup probe and holds
+  // for a session on an account profile too — the session's own login failed.
+  const failed = turnFailureOf(inst);
+  if (failed && failed.kind === "auth" && activity === "idle" && !inst.device && !inst.pending) {
+    const who = String(inst.provider || inst.program || "").trim();
+    if (who) return { name: who, why: "signed_out", exited: false, reported: failed.error || "auth" };
+  }
   if (!logins || !logins.length || inst.device || inst.pending) return null;
   if (activity === "working" || activity === "limit") return null;
   if (inst.profile_effective) return null;
@@ -999,7 +971,9 @@ export function agentBlockedState(b: AgentBlock): SessionState {
     restartable: false,
     hint: b.exited
       ? who + " isn't signed in, so its agent stopped — sign in, then it restarts"
-      : who + " isn't signed in, so this session can't start on its task — finish signing in in its terminal",
+      : b.reported
+        ? who + " says its login failed (" + b.reported + ") — sign in again in its terminal (/login), or switch the session's account"
+        : who + " isn't signed in, so this session can't start on its task — finish signing in in its terminal",
   };
 }
 
