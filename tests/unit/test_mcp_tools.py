@@ -16,7 +16,7 @@ import pytest
 from backend import client
 from backend import client as api_client
 from backend.mcp import tools as mcp_tools
-from backend.mcp.protocol import Cancelled, SchemaError, ToolError
+from backend.mcp.protocol import Cancelled, SchemaError, ToolError, validate
 from backend.mcp.tools import INSTRUCTIONS, build_tools, report_footer, split_diff
 from tests.unit._mcp_fakes import FakeClock, FakeCtx, make_box, row
 
@@ -648,10 +648,85 @@ class TestReportResult:
             repo, "rev-parse", "HEAD"
         )
 
-    def test_no_parent(self):
+    def test_no_parent_on_a_server_without_cards(self):
+        # The fake answers FastAPI's bare 404 for /api/todo/review/report.
         box, _, clock = make_box(_tree(), me="other")
         with pytest.raises(ToolError, match="no parent"):
             box.report_result({"status": "done", "summary": "x"}, _ctx(clock))
+
+    def test_worker_report_carries_claims_and_how_to_check(self):
+        box, api, clock = make_box(_tree(), me="w1")
+        claims = [{"text": "tests pass", "evidence": "3 passed", "how": "pytest"}]
+        steps = [{"text": "Click Export", "expect": "a CSV"}]
+        box.report_result(
+            {"status": "done", "summary": "s", "claims": claims, "how_to_check": steps},
+            _ctx(clock),
+        )
+        data = api.mail["orch"][0]["data"]
+        assert data["claims"] == claims and data["how_to_check"] == steps
+
+    def test_top_level_report_files_a_card(self):
+        box, api, clock = make_box(_tree(), me="other")
+        api.top_routes[("POST", "/api/todo/review/report")] = lambda body, q: {
+            "kind": "card",
+            "card": {"id": "rv_other-abc123"},
+            "detail": "Filed for your person under To-do → Ready to check.",
+        }
+        claims = [{"text": "it works", "evidence": "curl → 200"}]
+        out = box.report_result(
+            {"status": "done", "summary": "did it", "details": "d", "claims": claims},
+            _ctx(clock),
+        )
+        assert out == {
+            "sent_to": "todo",
+            "kind": "card",
+            "status": "done",
+            "detail": "Filed for your person under To-do → Ready to check.",
+            "card": "rv_other-abc123",
+        }
+        (call,) = [c for c in api.calls if c[1] == "/api/todo/review/report"]
+        assert call[2] == {
+            "session": "other",
+            "status": "done",
+            "summary": "did it",
+            "details": "d",
+            "claims": claims,
+        }
+        assert "other" not in api.mail  # nothing went to a session
+
+    def test_top_level_report_with_nothing_to_check(self):
+        box, api, clock = make_box(_tree(), me="other")
+        api.top_routes[("POST", "/api/todo/review/report")] = lambda body, q: {
+            "kind": "none",
+            "card": None,
+            "detail": "Nothing unshipped on b",
+        }
+        out = box.report_result({"status": "done", "summary": "x"}, _ctx(clock))
+        assert out["sent_to"] == "" and out["kind"] == "none"
+        assert "card" not in out and out["detail"].startswith("Nothing unshipped")
+
+    def test_top_level_report_refusal_is_named(self):
+        box, api, clock = make_box(_tree(), me="other")
+        api.errors[("POST", "/api/todo/review/report")] = client.ApiError(
+            404, "other is not a local MindFlock session", {"code": "not_found"}
+        )
+        with pytest.raises(ToolError, match="report_result failed: other is not"):
+            box.report_result({"status": "done", "summary": "x"}, _ctx(clock))
+
+    def test_report_schema_takes_claims(self):
+        box, _, _ = make_box(_tree())
+        by = {t.name: t for t in build_tools(box)}
+        validate(
+            by["report_result"].input_schema,
+            {
+                "status": "done",
+                "summary": "s",
+                "claims": [
+                    {"text": "a", "evidence": "b", "how": "c", "result": "fail"}
+                ],
+                "how_to_check": [{"text": "x", "expect": "y"}],
+            },
+        )
 
 
 # --------------------------------------------------------------------------- #

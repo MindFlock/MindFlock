@@ -292,6 +292,12 @@ EVENT_NAMES = (
     # text, session, state: "done"|"needs_you", detail}. The "An agent
     # checked a to-do" push.
     "todo.checked",
+    # A "Ready to check" card (addons/todo/review.py; docs/vision/todo.md)
+    # was filed, refreshed, answered or closed. ``new``: "ready" when a card
+    # (re)opened (the "Work ready to check" push keys on it), else
+    # "changed". data: {reason, id, session, open}. The To-do dialog and
+    # badge refetch on it.
+    "todo.review",
     # Follow-ups (addons/followup; docs/followups.md). A check started — an
     # agent asked (the origin session, or a new check-<slug> one) or a command
     # running (``session`` is the check's session or ""; data: {id, title,
