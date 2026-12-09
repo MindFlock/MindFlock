@@ -23,6 +23,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
 ### Added
 
+- **MindFlock no longer claims what it can't prove.** A send now checks that
+  its text showed in the agent's input box before pressing Enter (100 ms
+  polls, 5 s at most). When it never shows, Enter is still pressed but the
+  send is marked **unconfirmed** and never retried by itself: the Queue tab
+  says so with one button, **Check the session**, and Send / Send now toast
+  it. The plain-session queue also waits for a provider's `ready_pattern`
+  (aider, …) before sending, up to 60 s. Two idle readings got honest names
+  with their own glyph shape in the rail and grid header: **■ Stopped by
+  you** (you pressed Esc / Ctrl+C while it worked; neutral) and **◌ Can't
+  confirm it finished** (idle, but not from the CLI's own turn-end report, or
+  the session couldn't be read). See docs/web-ui.md "Honest end states".
+- **Spawn intent.** Every queued start records who asked: a person, or a
+  system start (automatic restore, schedule, route, pipeline, worker, queue).
+  A person's start is never queued or refused by the memory gate (it may
+  warn). A start the queue refuses is listed (`GET /api/launch-gate`
+  `refused`), and a refused automatic restore holds the session offline with
+  its resume command (`held_resume`) instead of only a log line. See
+  docs/session-engine.md "Spawn intent: who asked".
+- **Phone pushes stay quiet while you're looking.** Each app window reports
+  whether it is visible, focused and on which session; the ntfy push skips a
+  session someone is viewing, and while you are active at the desktop it
+  holds a question until the desktop goes idle (other pushes are left to the
+  desktop). Pushes about one session in a 10-minute burst replace each other
+  (ntfy `sequence_id`), and a question's push is cleared from the phone once
+  it is answered anywhere. Two switches, both on by default, under Settings →
+  Notifications → Phone alerts. When MindFlock can't tell, it notifies.
+
 - **`mindflock agent <tool>` / `mindflock guide`: MindFlock's agent tools
   from any shell.** Every MCP tool (spawn_session, send_message,
   wait_for_session, report_result, add_todo, …) now runs as a shell command
@@ -109,6 +136,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an agent whose config declares one (`[launch] model_args`).
 - The new agents read by their product names (Gemini CLI, Grok Build, Kimi
   Code…) in agent cards, the guard pill, the first-run wizard and the web UI.
+
+### Changed
+
+- **Continuation prompts are attributed and safe to send twice.** The
+  usage-limit resume (was `continue`) and the model-downshift resume now
+  start `[MindFlock note: sent automatically by MindFlock, not typed by the
+  person]` and ask the agent to check whether its most recent action
+  completed, not repeat it, then carry on.
 
 ## [0.15.6] - 2026-12-09
 

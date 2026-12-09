@@ -43,6 +43,7 @@ from typing import Dict, List, Optional, Tuple
 
 from backend import log, providers, session
 from backend.fsutil import atomic_write_json, read_json
+from backend.web.core import send_outcome as _send_outcome
 from backend.session import mux, tmux
 from backend.session.tmux.tmux import exact_pane_target
 
@@ -134,12 +135,18 @@ def _cap(model: str) -> str:
 
 def resume_text(old: str, new: str, reset_at: Optional[float]) -> str:
     """The line typed after the switch: why the model changed, and to carry
-    on with the request the limit bounced."""
-    back = _when(reset_at)
+    on with the request the limit bounced — the fixed continuation of
+    :mod:`backend.web.core.send_outcome`: attributed to MindFlock in its
+    bracketed lead, and safe to send twice (check whether the most recent
+    action completed; do not repeat it). The same text for the same switch
+    on every attempt: ``reset_at`` is kept for callers but no longer said
+    (the toast, :func:`notice_text`, says when the model is back)."""
+    del reset_at
     return (
-        "MindFlock note: %s's limit is used up%s, so this session switched to "
-        "%s. Carry on with the last request."
-        % (_cap(old), (" until " + back) if back else "", _cap(new))
+        "%s %s's limit is used up, so this session switched to %s. Check "
+        "whether your most recent action completed; if it did, do not repeat "
+        "it. Then carry on with the last request."
+        % (_send_outcome.CONTINUE_LEAD, _cap(old), _cap(new))
     )
 
 

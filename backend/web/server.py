@@ -257,6 +257,7 @@ from backend.web.core import remote as _remote
 from backend.web.core import stage_reset as _stage_reset
 from backend.web.core import pending as _pending
 from backend.web.core import prompt_queue as _prompt_queue
+from backend.web.core import send_outcome as _send_outcome
 from backend.web.core import red_zone_monitor as _red_zone_monitor
 from backend.web.core import ntfy as _ntfy
 from backend.web.core import find_query as _find_query
@@ -2066,6 +2067,8 @@ def _queue_summary(title: str, queues: dict) -> dict:
     waiting = _queue_gate_full_reason(title)
     if waiting:
         out["waiting"] = waiting
+    # The newest send MindFlock could not confirm (core.send_outcome).
+    out.update(_send_outcome.row_fields(title))
     return out
 
 
@@ -2127,6 +2130,15 @@ def _session_snapshot(i, queues: dict) -> dict:
     # feeds never rendered once; ``agent_state.state_since`` is the real thing,
     # and every layer now writes it (see agent_state._verdict).
     d["activity_since"] = _agent_state.state_since(i.Title)
+    # How the current idle ended, when "finished" would overclaim
+    # (core.agent_io "Honest end states"): ``stopped_by_you`` (epoch of the
+    # person's Escape / Ctrl+C) and ``end_unconfirmed`` ("probe" /
+    # "no_report"). Dict reads.
+    d.update(
+        _agent_io.end_state_fields(
+            i.Title, getattr(i, "Program", "") or "", d["activity"], d["activity_since"]
+        )
+    )
     # "It is asking you something" (core.asking): ``{kind: "dialog" |
     # "question", text, ts, dialog_id, parsed, source}`` or null — a dialog
     # while the activity reads clarify, a question the newest reply ended
@@ -2198,6 +2210,8 @@ _SNAPSHOT_PROBE_KEYS = (
     "budget",
     "activity",
     "activity_since",
+    "stopped_by_you",
+    "end_unconfirmed",
     "asking",
     "draft",
     "background",
@@ -2250,6 +2264,7 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["budget"] = _budget_status_for(i.Title, 0.0)
     d["activity"] = "idle"
     d["activity_since"] = _agent_state.state_since(i.Title)
+    d["stopped_by_you"] = d["end_unconfirmed"] = None
     d["asking"] = None
     d["draft"] = None
     d["background"] = None
@@ -8245,6 +8260,12 @@ def _deliver_to_agent(
         if say:
             _voice_say_cancel(title)
         return False, _SEND_FAILED
+    # Sent, or UNCONFIRMED (never seen in the input box before the Enter —
+    # core.send_outcome): recorded for the Queue tab, and left in this
+    # thread's slot for /send, which says so; ``told`` stays "sent".
+    _outcome = _send_outcome.take()
+    _send_outcome.record(title, _outcome, "you", text)
+    _send_outcome.note(_outcome)
     return "sent", None
 
 
@@ -8669,6 +8690,7 @@ async def instance_send(
         text, hub_unknown = await asyncio.to_thread(_hub_expand, request, inst, text)
     asleep = _sleep.is_sleeping(title)
     held = await asyncio.to_thread(_held_down, title)
+    sent_how = _send_outcome.SENT
     if enter:
         told, reason = await asyncio.to_thread(
             lambda: _enter_on_agent(inst, title, say=say, extra=extra)
@@ -8678,15 +8700,33 @@ async def instance_send(
             lambda: _dictate_on_agent(inst, title, text, erase)
         )
     else:
-        told, reason = await asyncio.to_thread(
-            lambda: _deliver_to_agent(
-                inst,
-                title,
-                text,
-                boot=True,
-                submit=submit,
-                dialog_safe=dialog_safe,
-                say=say,
+        told, reason, sent_how = await asyncio.to_thread(
+            lambda: (
+                *_deliver_to_agent(
+                    inst,
+                    title,
+                    text,
+                    boot=True,
+                    submit=submit,
+                    dialog_safe=dialog_safe,
+                    say=say,
+                ),
+                _send_outcome.take(),
+            )
+        )
+    if (
+        not enter
+        and not dictating
+        and told == "sent"
+        and sent_how == _send_outcome.UNCONFIRMED
+    ):
+        # Typed and Enter pressed, but the text never showed in the agent's
+        # input box: say so — never resend it (core.send_outcome).
+        return JSONResponse(
+            _hub_flag(
+                {"sent": True, "submitted": submit, "unconfirmed": True},
+                hub_unknown,
+                hub_why,
             )
         )
     if told is False:
@@ -8816,6 +8856,9 @@ def _queue_state_json(title: str) -> dict:
         # Why the queue can't relaunch its agent ("" = nothing holds it): the
         # launch gate's own queue is full (core.queue_driver).
         "waiting": _queue_gate_full_reason(title),
+        # {"via", "at", "text"} of the newest send that was never seen in the
+        # input box (core.send_outcome), or null.
+        "unconfirmed": _send_outcome.row_fields(title).get("unconfirmed"),
     }
 
 
@@ -9033,13 +9076,16 @@ async def post_queue_send_now(
         typed = (await asyncio.to_thread(_hub_expand, None, inst, typed))[0]
     if say:
         typed = await asyncio.to_thread(_voice_say, inst, title, typed)
-    ok = await asyncio.to_thread(_send_to_agent, name, typed, True)
+    ok, sent_how = await asyncio.to_thread(
+        lambda: (_send_to_agent(name, typed, True), _send_outcome.take())
+    )
     if not ok:
         if say:
             _voice_say_cancel(title)
         return JSONResponse(
             {"error": "failed to send to agent session"}, status_code=502
         )
+    _send_outcome.record(title, sent_how, "you", it["text"])
     entry = _prompt_queue.record_sent(title, item_id)
     # Sync the drain's in-memory pacing so the next pass doesn't double-send
     # on top of this one (armed flips back once the agent is seen working).
@@ -15811,6 +15857,10 @@ def _note_pane_input(inst, title: str, data) -> None:
     try:
         if is_terminal_reply(data) or not _agent_io.settling_input(data):
             return
+        if _agent_io.is_stop_input(data):
+            # Escape / Ctrl+C on a working agent: its turn, if it ends now,
+            # was stopped by the person (core.agent_io "Honest end states").
+            _agent_io.note_stop_key(title, data, _agent_activity_cached(inst, title))
         if _pane_input_answers(inst, title):
             _voice_actions.note_answered(title)
     except Exception:  # noqa: BLE001 — a stamp must never cost a keystroke

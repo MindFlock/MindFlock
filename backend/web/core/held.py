@@ -61,12 +61,20 @@ REASON_NOT_RUNNING = "it was not running when the server started"
 #: history the previous run wrote ends in distress (low/critical, OOM kills):
 #: the machine most likely went down for want of memory.
 REASON_MEMORY_STOP = "memory was running out when it stopped"
+#: An AUTOMATIC restore of it (the revive sweep after a restart — spawn
+#: intent ``restore``, core.spawn_intent) was refused by the launch gate: the
+#: queue of starts waiting for memory was full. Never dropped silently: it is
+#: held with its resume command, and only a person's Start brings it back.
+REASON_RESTORE_REFUSED = (
+    "its automatic restore was refused (too many starts waiting for memory)"
+)
 REASONS = (
     REASON_RESTART,
     REASON_KILLED,
     REASON_CRASH,
     REASON_NOT_RUNNING,
     REASON_MEMORY_STOP,
+    REASON_RESTORE_REFUSED,
 )
 
 _LOCK = threading.Lock()
@@ -89,10 +97,17 @@ def _clean(d: dict) -> Dict[str, dict]:
         except (TypeError, ValueError):
             continue
         reason = str(v.get("reason") or "")
-        out[str(k)] = {
+        rec = {
             "since": since,
             "reason": reason if reason in REASONS else REASON_CRASH,
         }
+        # Optional (a refused automatic restore): the session's own resume
+        # command and who the refused start was for.
+        for extra in ("resume", "intent"):
+            val = v.get(extra)
+            if isinstance(val, str) and val:
+                rec[extra] = val[:500]
+        out[str(k)] = rec
     return out
 
 
@@ -125,17 +140,24 @@ def _sleep_yields(title: str) -> None:
         pass
 
 
-def hold(title: str, reason: str) -> bool:
+def hold(title: str, reason: str, *, resume: str = "", intent: str = "") -> bool:
     """Hold ``title`` offline. A session already held keeps its first record
     (when and why it went down); a sleep record it had is dropped (a hold
-    outranks a sleep). True when this call made the hold. Never raises."""
+    outranks a sleep). ``resume`` (the session's resume command) and
+    ``intent`` (core.spawn_intent: who the refused start was for) ride along
+    when given. True when this call made the hold. Never raises."""
     if reason not in REASONS:
         reason = REASON_CRASH
     try:
         with _LOCK, _STORE.transaction() as recs:
             made = str(title) not in recs
             if made:
-                recs[str(title)] = {"since": time.time(), "reason": reason}
+                rec = {"since": time.time(), "reason": reason}
+                if resume:
+                    rec["resume"] = str(resume)[:500]
+                if intent:
+                    rec["intent"] = str(intent)
+                recs[str(title)] = rec
     except Exception:  # noqa: BLE001
         return False
     _sleep_yields(str(title))
@@ -212,11 +234,15 @@ def row_fields(title: str) -> dict:
     rec = info(title)
     if rec is None:
         return {}
-    return {
+    out = {
         "held_offline": True,
         "held_since": rec["since"],
         "held_reason": rec["reason"],
     }
+    if rec.get("resume"):
+        # A refused automatic restore: how to bring it back by hand.
+        out["held_resume"] = rec["resume"]
+    return out
 
 
 def drop(title: str) -> None:
@@ -251,3 +277,42 @@ def notice_text(n: int) -> str:
         n,
         "session stayed" if n == 1 else "sessions stayed",
     )
+
+
+def resume_command(inst) -> str:
+    """The command that resumes ``inst``'s agent conversation by hand, in its
+    own folder: ``cd <worktree> && <program> <resume flag>`` from its
+    provider's launch vocabulary (``LauncherSpec.resume_flag``; Claude's
+    ``--continue``). "" when it can't be told. Never raises."""
+    try:
+        import shlex
+
+        from backend import providers
+
+        wt = inst.GetWorktreePath() or ""
+        program = (getattr(inst, "Program", "") or "").strip()
+        if not wt or not program:
+            return ""
+        spec = providers.resolve(program).launcher_spec()
+        cmd = (getattr(spec, "command", "") or "").strip() or program
+        flag = (getattr(spec, "resume_flag", "") or "").strip()
+        return "cd %s && %s%s" % (shlex.quote(wt), cmd, (" " + flag) if flag else "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def hold_refused_restore(title: str, intent: str = "restore") -> bool:
+    """Hold ``title`` offline because its automatic restore was refused
+    (:data:`REASON_RESTORE_REFUSED`), with its resume command, so it is
+    never silently dropped. True when this call made the hold. Never
+    raises."""
+    resume = ""
+    try:
+        from backend.web.core.engine import get_engine
+
+        inst = get_engine().instances.get(title)
+        if inst is not None:
+            resume = resume_command(inst)
+    except Exception:  # noqa: BLE001
+        pass
+    return hold(title, REASON_RESTORE_REFUSED, resume=resume, intent=intent)

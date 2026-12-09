@@ -1492,6 +1492,22 @@ and **Delete** on a session whose folder is gone asks the same way. These used
 to be browser `confirm()`s, which the desktop app does not implement, so the
 buttons did nothing there.
 
+### Honest end states
+
+Two idle readings no longer say plain *Idle*, because "done" would overclaim:
+
+| State | Glyph | Tone | Means |
+|---|---|---|---|
+| **Stopped by you** | ■ (square dot) | neutral | You pressed Esc / Ctrl+C in its terminal while it worked, and the turn ended within 30 s. Not an error, not done. |
+| **Can't confirm it finished** | ◌ (dashed ring) | muted | It worked and now reads idle, but not from the CLI's own turn-end report (`end_unconfirmed: "no_report"`), or the session couldn't be read and the reading is carried over (`"probe"`). |
+
+The shape leads the chip's words in the rail and the grid header
+(`chipState` in `lib/stage.ts`) and the rail dot takes the same shape, so it
+reads without colour. Neither is in the bell (bell rules unchanged); a
+question, failed pre-commit or failing checks still outrank both. The fields
+come from the instance row (`stopped_by_you`, `end_unconfirmed`); an older
+server sends neither and the row reads *Idle* as before.
+
 ### The pane header
 
 Left to right: the ⠿ grip, the session's name, the tabs, then the buttons,
@@ -2051,6 +2067,21 @@ session. Message… opens the session's Thread tab with its composer
 addressed to that session (`Ctrl+K S` does the same). Queue prompt… opens the
 Queue tab with the caret in its box. Neither asks through a browser prompt:
 the desktop app has none, so those entries used to do nothing there.
+
+### Sends MindFlock can't confirm
+
+Before pressing Enter, MindFlock checks that the text it typed shows in the
+agent's input box (polling every 100 ms for up to 5 s; the provider's own
+input-box reader, a fresh piece of the text, or a new collapsed-paste
+placeholder counts). When it never shows, Enter is pressed anyway and the
+send is **unconfirmed** — never retried by itself, since a second copy could
+run twice. The Queue tab then shows *"Sent by …, but MindFlock couldn't see it
+arrive — it won't be resent"* with one button, **Check the session** (opens
+its Agent tab), and Send now / Send toasts say the same. The line goes away
+once the agent is seen working after the send, after a later confirmed send,
+or after 6 hours. For a provider with a `ready_pattern` (aider, …), the queue
+also waits until that pattern shows before it sends (at most 60 s, then it
+sends anyway).
 
 ## Agent teams (MindFlock MCP)
 
@@ -3098,6 +3129,32 @@ session it was reporting on.** The event that triggered it has already been
 emitted, the websocket clients and shell hooks have already seen it, and the
 browser channel fires independently. A wrong token or an unreachable ntfy server
 costs you the phone alert and nothing else.
+
+### Quiet while you're looking (phone pushes)
+
+Every app window reports, every 20 s and a moment after each change, whether
+it is visible and focused, which session it is on and how long since your
+last input (`frontend/src/lib/lookingPresence.ts` → `POST
+/api/notify/presence`). The phone push (ntfy) reads it at the emitter:
+
+- **Quiet while you're looking** — no push about a session someone has open,
+  focused and in use (input in the last 3 minutes) on any device.
+- **Phone only when you're away from the desktop** — while a desktop window is
+  in use, the desktop tells you itself. A question is held, not dropped: it
+  reaches the phone once the desktop goes idle (or the window loses focus),
+  unless it was answered meanwhile.
+- **One slot per session per burst** — pushes about one session within 10
+  minutes share one ntfy `sequence_id`, so the newest replaces the older one
+  in the phone's drawer.
+- **Retracted when answered** — a question's push is cleared from the phone
+  (ntfy `PUT /<topic>/<id>/clear`) once the session leaves `clarify` or works
+  again, wherever it was answered.
+
+The first two are switches under Settings → Notifications → Phone alerts →
+*When the phone stays quiet*, both on by default. A report older than 45 s
+counts for nothing, and a restart forgets them all: when MindFlock can't
+tell, it notifies. The desktop app's own OS notifications and the browser
+addon already stayed quiet while their window had focus; that is unchanged.
 
 ### When a session asks you something
 

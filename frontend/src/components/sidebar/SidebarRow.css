@@ -154,6 +154,19 @@
   background: var(--tone-attention);
 }
 
+/* The two honest end states keep their own SHAPE, not only a colour
+   (lib/sessionState.ts): a square for "Stopped by you", a dashed ring for
+   "Can't confirm it finished". */
+.inst .dot.end-stopped {
+  border-radius: 1px;
+}
+
+.inst .dot.end-unconfirmed {
+  background: transparent;
+  border: 1.5px dashed var(--tone-muted);
+  box-sizing: border-box;
+}
+
 /* Starting: a grey pulse — nobody acts yet. */
 .inst .dot.st-starting {
   animation: cs-pulse 1.4s ease-in-out infinite;

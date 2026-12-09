@@ -1410,6 +1410,22 @@ per-session
 `queue: {pending, enabled, loop}` summary for the UI badge. Each auto-send emits
 `session.prompt_sent`; queue edits emit `session.queue_changed`.
 
+**Three-outcome send.** A submitted send checks that its text showed in the
+agent's input box before Enter (100 ms polls, 5 s cap). `/send` answers
+`{sent: true, submitted, unconfirmed: true}` when it never showed (Enter was
+pressed anyway; nothing resends it). `GET …/queue` and the rows' `queue`
+summary carry `unconfirmed: {outcome, via, at, text}` (`via`: `queue`,
+`message`, `you`, `usage resume`) while such a send is the newest and the
+agent hasn't been seen working since; `session.prompt_sent` events carry
+`outcome`. The plain-session queue also waits for the provider's
+`ready_pattern` (when it has one) before sending, up to 60 s.
+
+**Continuation prompts** are attributed and safe to send twice: the
+usage-limit resume (`_LIMIT_RESUME_PROMPT`) and the model-downshift resume
+begin `[MindFlock note: sent automatically by MindFlock, not typed by the
+person]` and ask the agent to check whether its most recent action
+completed, not repeat it, then carry on (`core/send_outcome.py`).
+
 ### Another agent's view: output + answer
 
 What the MindFlock MCP's `read_output` and `answer_prompt` call, so one agent
@@ -4492,8 +4508,11 @@ the generic extension path (see [docs/extensions.md](extensions.md)):
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/notify/config` | `{rules: [{id, label, event, old, new, title, body, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel |
+| GET | `/api/notify/config` | `{rules: [{id, label, event, old, new, title, body, enabled}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel |
 | POST | `/api/notify/rules/{rule_id}` | Enable/disable one rule (for **both** channels) |
+| POST | `/api/notify/presence` | One app window's presence: `{client, kind: "desktop"\|"browser"\|"phone", visible, focused, session, idle_s}`, or `{client, gone: true}`. In memory; a report counts for 45 s. `{ok: true}`; 400 without `client` |
+| GET | `/api/notify/presence` | What the push checks see: `{desktop_active, viewing: [titles]}` |
+| POST | `/api/notify/policies/{policy_id}` | `{enabled}` for a phone delivery switch (`quiet_while_viewing`, `push_only_when_away`; both default on, off = id in `notifications.muted_rules`). Owner only. `{policies: [...]}` |
 | GET | `/api/notify/ntfy` | The ntfy channel's state: `{enabled, server, server_default, topic, has_token, click_url, agent_words, ask_popup, prose_questions, configured, active, public_server, subscribe_url, qr_svg, suggested_topic, last}`. Never the token — only `has_token`; `agent_words` is `notifications.ntfy_agent_words` (pocket mode, below); `ask_popup` is `notifications.ask_popup` (pop a session's question up mid-screen — desktop and phone follow it); `suggested_topic` is a fresh random name, `last` is `{ts, ok, error}` of the most recent push |
 | POST | `/api/notify/ntfy` | Save `{enabled?, server?, topic?, token?, click_url?, clear_token?, agent_words?, ask_popup?, prose_questions?}` (only the keys present are touched); returns the `GET` view, plus a `note` when something was rewritten. `clear_token: true` removes the saved token — the escape hatch from "empty = keep", and it wins over a `token` in the same payload. `agent_words` is the pocket-mode toggle, saved as `notifications.ntfy_agent_words` (synced like the rest of the channel); `ask_popup` is saved as `notifications.ask_popup`. `400 {error}` on an invalid topic/server URL |
 | POST | `/api/notify/ntfy/test` | Send one test push — `{ok, error}`. Takes its config from the body when supplied, so a topic can be verified before it is saved; exempt from the rate cap |
@@ -4508,6 +4527,19 @@ env → `settings.json` → defaults (`MINDFLOCK_NTFY_ENABLED` / `_SERVER` /
 `_TOPIC` / `_TOKEN` / `_CLICK_URL`, where an env-supplied topic is an implicit
 opt-in for headless boxes), and is capped at 60 pushes/hour per process.
 
+
+**Quiet when you are looking** (`addons/notify.py`): a session's phone push
+is skipped while someone is viewing that session (a fresh presence report of
+a visible, focused window on it with input in the last 180 s), and — when
+the *push_only_when_away* switch is on — held back while any desktop window
+is in use (a `needs_input` push waits up to an hour and goes once the desktop
+is idle, unless answered meanwhile; other pushes are left to the desktop).
+Pushes about one session within 10 minutes share one ntfy `sequence_id`
+(`mf-<hash>-<epoch>`), so the newest replaces the older; when the session's
+ask is answered (activity leaves `clarify` for anything but offline, or goes
+`working`) its question push is cleared with `PUT
+<server>/<topic>/<sequence_id>/clear`. No presence, a stale report (>45 s)
+or a restart all mean "not looking": it notifies.
 **Pocket mode: the agent's words in the push.** While the phone is locked
 nothing on the web can speak, so for the two pushes that say "it finished"
 or "it is asking" the push body itself is what a phone that reads

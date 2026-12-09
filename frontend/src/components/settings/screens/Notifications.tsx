@@ -62,6 +62,11 @@ export function Notifications({ gotoScreen }: ScreenProps) {
   const config = useNotifyConfig();
   const rules = config.data ? config.data.rules || [] : null;
   const rulesError = config.isError && !config.data;
+  // The phone push's delivery switches (backend addons/notify.py
+  // DELIVERY_POLICIES): quiet while you're looking, phone only when away.
+  const policies = ((config.data as { policies?: DeliveryPolicy[] } | undefined)?.policies || []).filter(
+    (p) => p && typeof p.id === "string"
+  );
   // Phone push on/off for the "Where alerts go" block; the Ntfy form below
   // reports every save it makes, so the two never disagree.
   const [phoneOn, setPhoneOn] = useState<boolean | null>(null);
@@ -216,6 +221,14 @@ export function Notifications({ gotoScreen }: ScreenProps) {
           from "Phone alerts → Set up" above. */}
       <AdvancedFold id="notif-advanced" summary="Phone alerts (ntfy)" basic>
         <Ntfy onChange={(v) => setPhoneOn(!!v.enabled)} setup={setupTick} />
+        {policies.length ? (
+          <section className="notif-group" data-group="quiet">
+            <h4 className="notif-group-title">When the phone stays quiet</h4>
+            {policies.map((p) => (
+              <PolicyRow key={p.id} policy={p} />
+            ))}
+          </section>
+        ) : null}
       </AdvancedFold>
     </>
   );
@@ -665,6 +678,48 @@ function AskPopupRow() {
               toast("Save failed: the question pop-up");
             } finally {
               setBusy(false);
+            }
+          }}
+        />
+        <span className="ca-slider" />
+      </label>
+    </div>
+  );
+}
+
+/** One phone-push delivery switch (GET /api/notify/config `policies`). */
+export interface DeliveryPolicy {
+  id: string;
+  label: string;
+  description: string;
+  enabled: boolean;
+}
+
+function PolicyRow({ policy }: { policy: DeliveryPolicy }) {
+  const [on, setOn] = useState(policy.enabled !== false);
+  const labelId = "notif-policy-" + policy.id;
+  return (
+    <div className="set-row set-switch-row notif-rule" data-policy={policy.id}>
+      <span className="notif-rule-text">
+        <span className="set-label" id={labelId}>{policy.label}</span>
+        {policy.description && <span className="set-hint notif-rule-desc">{policy.description}</span>}
+      </span>
+      <label className="ca-switch">
+        <input
+          type="checkbox"
+          aria-labelledby={labelId}
+          checked={on}
+          onChange={async (e) => {
+            const want = e.target.checked;
+            const row = e.currentTarget;
+            setOn(want);
+            try {
+              await api(`/api/notify/policies/${encodeURIComponent(policy.id)}`, { json: { enabled: want } });
+              void queryClient.invalidateQueries({ queryKey: ["notify-config"] });
+              if (!flashSaved(row)) toast((want ? "On: " : "Off: ") + policy.label);
+            } catch {
+              setOn(!want);
+              toast("Save failed: " + policy.label);
             }
           }}
         />

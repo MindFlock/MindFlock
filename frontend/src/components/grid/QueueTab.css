@@ -442,3 +442,11 @@
   border-color: var(--red);
 }
 
+
+/* A send MindFlock couldn't confirm (lib/sendOutcome): said plainly, with
+   the one action — look at the session. */
+.queue-status.queue-unconfirmed {
+  color: var(--text);
+  border-left: 2px dashed var(--tone-muted);
+  padding-left: 8px;
+}

@@ -61,6 +61,7 @@ import { pushFailedNote } from "../lib/onboarding";
 import { isPopoutWindow } from "../lib/popout";
 import { reviveSession } from "../lib/revive";
 import { lostKeyboardNote } from "../lib/presence";
+import { installPresenceReporter } from "../lib/lookingPresence";
 import { clearAttention, updateTitleBadge, useTitleBadge } from "../lib/titleBadge";
 
 // The theme toggle (TopBar) redraws the favicon through here.
@@ -537,6 +538,9 @@ function MainWindowToasts() {
     // you while it's minimized (lib/desktopNotify): a join request, someone
     // arriving on a peer link, an update (below, with the update toast).
     unsubs.push(installDesktopNotifyClicks());
+    // Whether this window is being looked at, and at which session: the
+    // phone push stays quiet while you are here (lib/lookingPresence).
+    unsubs.push(installPresenceReporter());
     for (const name of ["device.join_requested", "device.joined", "device.pair_unfinished", "settings.sync_paused"]) {
       unsubs.push(
         ev.subscribe(name, (env) => {

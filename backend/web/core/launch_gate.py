@@ -105,6 +105,17 @@ Two kinds of caller:
   its own dialog (Start anyway / Put idle agents to sleep first), and its
   Start anyway resends the request with ``start_anyway: true``.
 
+**Spawn intent** (:mod:`backend.web.core.spawn_intent`): every queued
+record also says WHO the start was for (``intent``: ``restore``,
+``schedule``, ``route``, ``pipeline``, ``agent``, ``queue``; read from its
+kind and source when the caller does not say). A caller that passes a
+person's intent (``person`` / ``command``) is never queued: :func:`gate_auto`
+answers go and :func:`enqueue` starts it at once. A start the queue REFUSES
+(:class:`QueueFull`) is recorded (:func:`refused`, on ``status()``), and a
+refused automatic restore holds its session offline with its resume command
+(:func:`backend.web.core.held.hold_refused_restore`) — never dropped
+silently.
+
 Unknown memory (non-Linux, ``MINDFLOCK_MEMORY_GUARD=0``) never holds anything
 back on memory grounds. The live cap still applies where tmux can be read.
 
@@ -124,6 +135,7 @@ from typing import Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from backend import memory_pressure
 from backend.session import mux
+from backend.web.core import spawn_intent
 
 __all__ = [
     "WAITING_FOR_MEMORY",
@@ -159,6 +171,7 @@ __all__ = [
     "session_sizes",
     "set_agent_sizes_source",
     "agent_sizes",
+    "refused",
 ]
 
 #: The ``error`` a relaunch path answers when its launch was queued here
@@ -1200,11 +1213,16 @@ START_NOW_WAIT_SECONDS = 660.0
 
 
 def _public(it: dict, position: int) -> dict:
+    intent = it.get("intent") or spawn_intent.of(
+        it.get("kind", ""), it.get("source", "")
+    )
     return {
         "id": it["id"],
         "title": it["title"],
         "kind": it["kind"],
         "source": it.get("source", ""),
+        "intent": intent,
+        "intent_label": spawn_intent.label(intent),
         "parent": it.get("parent", ""),
         "since": it["since"],
         "reason": it.get("reason", ""),
@@ -1267,6 +1285,7 @@ def _put(
     args: Optional[dict],
     since: Optional[float],
     force: bool,
+    intent: str = "",
 ) -> Tuple[dict, bool]:
     """Queue ``title`` or update its queued record (the caller holds
     ``_LOCK``) → ``(public record, whether it is new)``. An update keeps the
@@ -1274,10 +1293,16 @@ def _put(
     ``source``, ``creates``, ``args``), so the saved record always rebuilds
     the launch that is really queued. ``force``: past :func:`queue_max`
     (a restore never drops what was saved)."""
+    intent = spawn_intent.of(kind, source, intent)
     for i, it in enumerate(_QUEUE):
         if it["title"] == title:
             it.update(
-                launch=launch, kind=kind, source=source, creates=creates, args=args
+                launch=launch,
+                kind=kind,
+                source=source,
+                creates=creates,
+                args=args,
+                intent=intent,
             )
             if reason:
                 it["reason"] = reason
@@ -1288,10 +1313,12 @@ def _put(
             return _public(it, i + 1), False
     cap = queue_max()
     if not force and cap and len(_QUEUE) >= cap:
-        raise QueueFull(
+        full = QueueFull(
             "%d launches are already waiting for memory (the most is %d)"
             % (len(_QUEUE), cap)
         )
+        _note_refused(title, kind, source, intent, str(full))
+        raise full
     if why not in WHYS:
         why = "queue" if _QUEUE else "memory"
     it = {
@@ -1306,6 +1333,7 @@ def _put(
         "launch": launch,
         "creates": creates,
         "args": args,
+        "intent": intent,
     }
     _QUEUE.append(it)
     return _public(it, len(_QUEUE)), True
@@ -1331,10 +1359,13 @@ def enqueue(
     creates: bool = False,
     args: Optional[dict] = None,
     since: Optional[float] = None,
+    intent: str = "",
 ) -> dict:
     """Queue ``title``'s launch (FIFO) → its public record (``position`` 1 =
-    next). A title already queued keeps its place; the newer ``launch``
-    replaces the older (with its ``kind``, ``source``, ``creates``,
+    next). ``intent`` (core.spawn_intent) says who asked; a PERSON's intent is
+    never queued — the launch starts at once in its own thread and the
+    record comes back with ``position`` 0 and ``started: true``. A title
+    already queued keeps its place; the newer ``launch`` replaces the older (with its ``kind``, ``source``, ``creates``,
     ``args``), so two relaunch paths don't double-launch.
     ``why``: what holds it (:data:`WHYS`); left out, ``"queue"`` when others
     wait ahead of it, else ``"memory"``.
@@ -1342,7 +1373,10 @@ def enqueue(
     ``args``: what a restart needs to rebuild the launch (JSON); an item with
     ``args`` is saved to disk and comes back on the next boot through its
     kind's factory (:func:`register_kind`), one without is not.
-    Raises :class:`QueueFull` past :func:`queue_max`."""
+    Raises :class:`QueueFull` past :func:`queue_max` (the refusal is
+    recorded first: :func:`refused`)."""
+    if spawn_intent.is_person(intent):
+        return _start_for_person(title, launch, kind=kind, source=source, intent=intent)
     with _LOCK:
         pub, added = _put(
             title,
@@ -1356,8 +1390,38 @@ def enqueue(
             args=args,
             since=since,
             force=False,
+            intent=intent,
         )
     _after_put(pub, added, kind)
+    return pub
+
+
+def _start_for_person(
+    title: str, launch: "Launch", *, kind: str, source: str, intent: str
+) -> dict:
+    """A person's start handed to :func:`enqueue`: never queued. It flies at
+    once (noted as a person's start — no stagger after it) in its own daemon
+    thread, like an admitted launch."""
+    it = {
+        "id": "lq%d" % next(_IDS),
+        "title": title,
+        "kind": kind,
+        "source": source,
+        "parent": "",
+        "since": time.time(),
+        "reason": "",
+        "why": "",
+        "launch": launch,
+        "creates": False,
+        "args": None,
+        "intent": intent,
+    }
+    with _LOCK:
+        _fly(it, auto=False)
+    threading.Thread(target=_finish, args=(it,), daemon=True).start()
+    _log("%s starts now: %s asked (never queued)", title, spawn_intent.label(intent))
+    pub = _public(it, 0)
+    pub["started"] = True
     return pub
 
 
@@ -1405,12 +1469,17 @@ def gate_auto(
     parent: str = "",
     creates: bool = False,
     args: Optional[dict] = None,
+    intent: str = "",
 ) -> Optional[dict]:
     """An automatic start's one call: None means go (the start is noted and
     the caller launches inline now; on failure it calls
     :func:`unnote_start`), else the queued record. Someone already waiting
     goes first (FIFO): a launch never jumps the queue, and one already
-    queued keeps its place."""
+    queued keeps its place. A PERSON's ``intent`` (core.spawn_intent) always
+    goes: it is noted and never queued."""
+    if spawn_intent.is_person(intent):
+        note_start(title)
+        return None
     _warm()
     with _LOCK:
         queued = next((it for it in _QUEUE if it["title"] == title), None)
@@ -1432,9 +1501,61 @@ def gate_auto(
             args=args,
             since=None,
             force=False,
+            intent=intent,
         )
     _after_put(pub, added, kind)
     return pub
+
+
+#: Starts the queue refused (QueueFull), newest last — so nothing an
+#: automatic start was for is lost without a trace.
+_REFUSED: List[dict] = []
+_REFUSED_MAX = 64
+
+
+def _note_refused(title: str, kind: str, source: str, intent: str, error: str) -> None:
+    """Record a refused start (the caller may hold ``_LOCK``: no tmux, no
+    disk under it — the hold is written by :func:`_hold_refused` in a thread).
+    A refused automatic RESTORE also holds its session offline with its
+    resume command (core.held), the one place a person already looks for
+    sessions that did not come back."""
+    rec = {
+        "title": title,
+        "kind": kind,
+        "source": source,
+        "intent": intent,
+        "intent_label": spawn_intent.label(intent),
+        "at": time.time(),
+        "error": error,
+    }
+    _REFUSED.append(rec)
+    del _REFUSED[:-_REFUSED_MAX]
+    _log("%s refused (%s, %s): %s", title, kind, spawn_intent.label(intent), error)
+    # A person's Start all (POST /api/server/revive-all) is paced through
+    # here as kind "revive" with source "on demand": it is not an AUTOMATIC
+    # restore, so it is listed above but not held under that reason.
+    if intent == spawn_intent.RESTORE and "on demand" not in str(source or ""):
+        threading.Thread(
+            target=_hold_refused, args=(title, intent), daemon=True
+        ).start()
+
+
+def _hold_refused(title: str, intent: str) -> None:
+    try:
+        from backend.web.core import held as _held
+
+        if _held.hold_refused_restore(title, intent):
+            _log("%s held offline: its automatic restore was refused", title)
+        _changed()
+    except Exception:  # noqa: BLE001 — the record above still stands
+        pass
+
+
+def refused(since: float = 0.0) -> List[dict]:
+    """The starts the queue refused since ``since`` (epoch), oldest first:
+    ``{"title", "kind", "source", "intent", "intent_label", "at", "error"}``."""
+    with _LOCK:
+        return [dict(r) for r in _REFUSED if r["at"] >= since]
 
 
 def waiting(title: str) -> Optional[dict]:
@@ -1743,6 +1864,7 @@ def _saved(it: dict) -> dict:
             "why",
             "creates",
             "args",
+            "intent",
         )
     }
     out["inflight"] = bool(it.get("inflight"))
@@ -2080,6 +2202,7 @@ def _adopt(claimed: List[dict], *, boot: bool) -> int:
                 args=rec["args"],
                 since=float(rec.get("since") or time.time()),
                 force=True,
+                intent=str(rec.get("intent") or ""),
             )
         if not boot:
             _log("%s: taken over from a server that stopped", title)
@@ -2231,6 +2354,9 @@ def status() -> dict:
         "warming": a["warming"],
         "projected_available": a["projected_available"],
         "projected_level": a["projected_level"],
+        # Starts the queue refused in the last hour (core.spawn_intent):
+        # nothing an automatic start was for is dropped without a trace.
+        "refused": refused(time.time() - 3600.0),
     }
 
 
@@ -2246,6 +2372,7 @@ def _reset_for_tests() -> None:
         _UNDO.clear()
         _HANDLED.clear()
         _CLAIMED.clear()
+        _REFUSED.clear()
         _LAST_AUTO["at"] = 0.0
     # A new boot: what this process saved before now reads as an earlier
     # server's (the same pid after an execv restart).

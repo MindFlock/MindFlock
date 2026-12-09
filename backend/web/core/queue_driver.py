@@ -44,6 +44,8 @@ from backend.web.core import launch_gate as _launch_gate
 from backend.web.core import mailbox as _mailbox
 from backend.web.core import ports as _ports
 from backend.web.core import prompt_queue as _prompt_queue
+from backend.web.core import send_outcome as _send_outcome
+from backend.web.core import spawn_intent as _spawn_intent
 from backend.web.core import sleep as _sleep
 from backend.web.core import worktree_setup as _wt_setup
 
@@ -364,10 +366,16 @@ def _send_queued_item(title: str, name: str, nxt: dict, rec: dict, now: float) -
         # goes in (core.hub).
         text = srv._hub_expand(None, inst, text)[0]
     typed = srv._voice_say(inst, title, text) if say else text
+    _send_outcome.reset()
     if not srv._send_to_agent(name, typed, submit=True):
         if say:
             srv._voice_say_cancel(title)
         return False
+    # Sent or UNCONFIRMED (the text never showed in the input box before the
+    # Enter): either way it is popped and never typed again by itself — a
+    # resend could run it twice. Unconfirmed is shown on the Queue tab.
+    outcome = _send_outcome.take()
+    _send_outcome.record(title, outcome, "queue", nxt["text"])
     entry = _prompt_queue.record_sent(title, nxt["id"])
     rec["armed"] = False
     rec["sent_at"] = now
@@ -380,6 +388,7 @@ def _send_queued_item(title: str, name: str, nxt: dict, rec: dict, now: float) -
             "text": nxt["text"][:200],
             "remaining": len(entry["items"]),
             "loop": entry["loop"],
+            "outcome": outcome,
         },
     )
     if log.ErrorLog is not None:
@@ -945,6 +954,7 @@ def _drain_one_queue(title: str) -> None:
                     kind="queued prompt",
                     source="prompt queue",
                     args={},
+                    intent=_spawn_intent.QUEUE,
                 )
             except _launch_gate.QueueFull as err:
                 # The prompt stays queued; the row says why (queue.waiting).
@@ -1020,6 +1030,12 @@ def _drain_one_queue(title: str) -> None:
     if not _pane_holds_agent(name):
         rec["idle_since"] = None
         return
+    # A provider that declares its input box (``[launch] ready_pattern``,
+    # what the provisioned seeder waits for) is typed into only once that box
+    # is on screen — bounded, so a CLI that redrew its box never stalls the
+    # queue for good (_ready_for_prompt).
+    if not _ready_for_prompt(inst, name, rec, now):
+        return
     # Usage-limit gate: if the pane shows a limit that hasn't reset yet, either
     # hold (wait_for_limit on — the UI shows the countdown and a later pass sends
     # once the window reopens) or stop the queue (wait_for_limit off — flip
@@ -1030,6 +1046,38 @@ def _drain_one_queue(title: str) -> None:
             srv._emit_queue_changed(title)
         return
     _send_queued_item(title, name, nxt, rec, now)
+
+
+#: How long the drain holds a send for a provider's ready pattern that does
+#: not show, before it types anyway (the seeder's quiet-ticks fallback): late,
+#: never dropped.
+_QUEUE_READY_MAX = 60.0
+
+
+def _ready_for_prompt(inst, name: str, rec: dict, now: float) -> bool:
+    """Whether the agent's input box is up, by its provider's ``ready_pattern``
+    on a fresh capture. True when the provider declares none, the screen
+    can't be read (no evidence holds nothing), the pattern shows, or it has
+    not shown for :data:`_QUEUE_READY_MAX` seconds of otherwise-ready passes.
+    Never raises."""
+    try:
+        pattern = _send_outcome.ready_pattern_of(
+            providers.resolve(getattr(inst, "Program", "") or "")
+        )
+    except Exception:  # noqa: BLE001
+        pattern = ""
+    if not pattern:
+        return True
+    try:
+        screen, err = _agent_io.capture_screen(name)
+    except Exception:  # noqa: BLE001
+        screen, err = None, "capture failed"
+    ready = None if err is not None else _send_outcome.ready_on_screen(pattern, screen)
+    if ready is not False:
+        rec.pop("unready_since", None)
+        return True
+    since = rec.setdefault("unready_since", now)
+    return now - since >= _QUEUE_READY_MAX
 
 
 def _queue_relaunch(title: str, rec: dict, inst=None) -> Optional[str]:
@@ -1093,7 +1141,11 @@ _launch_gate.register_kind("queued prompt", _restore_relaunch)
 # window reopened. This watcher covers exactly that gap, and pays for itself:
 # the candidate list comes from the snapshot the /api/events tick already keeps
 # (a dict read), so a flock with nothing limited does no work at all.
-_LIMIT_RESUME_PROMPT = "continue"
+#: What it types: a FIXED continuation (core.send_outcome), safe to send twice
+#: — the agent checks whether its last action completed and does not repeat
+#: it — and attributed in its text to MindFlock, not the person. It was a bare
+#: "continue", which read in the transcript as the person's own word.
+_LIMIT_RESUME_PROMPT = _send_outcome.CONTINUE_AFTER_LIMIT
 
 #: "Usage is back" is one fact about the account, not one per session — several
 #: sessions typically unblock in the same pass. Announce it once per window.
@@ -1175,7 +1227,11 @@ def _watch_one_limited(title: str) -> None:
         time.sleep(0.15)  # let the CLI redraw its prompt before we type
         if _dialog_on_screen(inst, name):
             return  # the menu (or another prompt) is still up: next pass
+        _send_outcome.reset()
         if srv._send_to_agent(name, _LIMIT_RESUME_PROMPT, submit=True):
+            _send_outcome.record(
+                title, _send_outcome.take(), "usage resume", _LIMIT_RESUME_PROMPT
+            )
             rec["armed"] = False
             rec["sent_at"] = now
             rec["sent_text"] = _LIMIT_RESUME_PROMPT
@@ -1270,9 +1326,13 @@ def _mail_type(inst, title: str, name: str, msg: dict, now: float):
     )
     if claimed is None:
         return None
+    _send_outcome.reset()
     if not _server()._send_to_agent(name, line, submit=True):
         _mailbox.release(title, msg["id"])
         return None
+    # Typed but maybe unseen: the message stays delivered (never typed twice),
+    # and an unconfirmed delivery is shown like a queued one.
+    _send_outcome.record(title, _send_outcome.take(), "message", line)
     rec = _MAIL_STATE.setdefault(title, {"idle_since": None, "sent_at": 0.0})
     rec["sent_at"] = now
     rec["idle_since"] = None

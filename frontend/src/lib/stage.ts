@@ -195,7 +195,12 @@ export function stateChip(ss: SessionState): ChipState {
   // A flight's chip carries the step's title, which can be long: it gets a
   // width cap and an ellipsis (SidebarRow.css), the full words in its title.
   if (ss.reason === "flight_you" || ss.reason === "flight_paused" || isPausedRouteChip(ss)) cls += " chip-flight";
-  return { label: ss.label, cls: cls + " tone-" + ss.tone, title: ss.hint || ss.label };
+  // An end state's own shape leads its words (■ Stopped by you, ◌ Can't
+  // confirm it finished): it reads without colour, on the rail and the
+  // grid header alike. `ss.label` stays the plain word for the bell/voice.
+  if (ss.end) cls += " chip-end-" + ss.end;
+  const label = ss.glyph ? ss.glyph + " " + ss.label : ss.label;
+  return { label, cls: cls + " tone-" + ss.tone, title: ss.hint || ss.label };
 }
 
 /** The pill for a live agent state, on its own — no session, no stage.
