@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 import types
 from pathlib import Path
 
@@ -199,3 +200,70 @@ def test_the_upgrade_scan_runs_once(world, monkeypatch):
     )
     assert st.migrate_workspaces() == []
     assert st.gate(st.KIND_SCRIPT, st.script_text(str(late)), str(late)) is not None
+
+
+def test_a_new_repos_ticket_continues_once_approved(world, monkeypatch):
+    """(b) end to end: the new repo's ticket waits with its To-do, a person
+    approves, the script runs in THAT workspace, the To-do closes, and the
+    repo's next ticket runs with nothing waiting."""
+    from backend.session import provisioned
+    from backend.web.addons.todo import store as todos
+
+    env, ran = _provision(world, monkeypatch, "new", 7)
+    assert not ran
+    (req,) = st.pending_list()
+    resumed_in = []
+    monkeypatch.setattr(
+        provisioned, "run_precommit_script", lambda d: resumed_in.append(d)
+    )
+    approved = st.approve(req["id"], by="person", digest=req["hash"])
+    assert st.resume(None, approved) == ["path:" + str(env.directory)]
+    deadline = time.time() + 5
+    while not resumed_in and time.time() < deadline:
+        time.sleep(0.05)
+    assert resumed_in == [env.directory]
+    todo = [i for i in todos.list_items() if i.get("key") == st.TODO_KEY + req["id"]]
+    assert todo[0]["done"]
+    _, ran = _provision(world, monkeypatch, "new", 8)
+    assert ran and st.pending_list() == []
+
+
+def test_setup_and_check_that_already_ran_in_a_provisioned_workspace_dont_ask(
+    world, monkeypatch
+):
+    """(a) the other repo commands: a provisioned ticket session whose
+    status files show its setup commands and check already ran — the
+    evidence the boot migration reads — asks for nothing afterwards."""
+    from backend.web.core import worktree_setup as ws
+
+    wt = world.workspaces / "ticket-known"
+    subprocess.run(
+        ["git", "clone", "-q", str(world.origins["known"]), str(wt)], check=True
+    )
+    (wt / ".mindflock.toml").write_text(
+        '[workspace]\nsetup_commands = ["make deps"]\ncheck_command = "make test"\n'
+    )
+    ws._write_status(
+        str(wt),
+        ws.SETUP_STATUS,
+        {"state": "ok", "commands": ["make deps"], "repo_commands": ["make deps"]},
+    )
+    ws._write_status(
+        str(wt), ws.CHECK_STATUS, {"state": "failed", "command": "make test"}
+    )
+    inst = types.SimpleNamespace(
+        GetWorktreePath=lambda: str(wt), Path=str(wt), Provisioned=True
+    )
+    srv = types.SimpleNamespace(
+        ENGINE=types.SimpleNamespace(instances={"sc-9": inst}),
+        _load_recently_closed=lambda: [],
+    )
+    st.migrate_workspaces()
+    st.migrate(st.known_worktrees(srv))
+    assert (
+        st.gate(st.KIND_SETUP, st.setup_text(["make deps"]), str(wt), title="sc-9")
+        is None
+    )
+    assert st.gate(st.KIND_CHECK, "make test", str(wt), title="sc-9") is None
+    assert st.gate(st.KIND_SCRIPT, st.script_text(str(wt)), str(wt)) is None
+    assert st.pending_list() == []
