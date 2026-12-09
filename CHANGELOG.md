@@ -198,7 +198,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reader shows each turn as your message, one collapsed row for its tool
   calls and edits (opening to the steps, and an edit to a compact diff), the
   agent's checklist with ticks, and its answer. It reads only what is new on
-  a refresh. Without that endpoint it shows the flattened text as before.
+  a refresh. Without that endpoint, or before the CLI has written a
+  transcript, it shows the flattened text as before.
 - **Phone: a card for a repository's commands waiting for approval.** A
   session whose setup or check command waits for your approval shows the
   exact text with *Approve and run* / *Don't run*.

@@ -205,3 +205,52 @@ def test_the_reader_uses_the_rows_and_falls_back_to_the_flat_text():
     assert "readerConvOk = false" in js and "reader.flat = true" in js
     # Incremental: the offset and the conversation id go back to the server.
     assert '"/conversation?after="' in js
+
+
+def test_the_real_transcript_paged_by_offset_draws_the_same_rows(tmp_path):
+    """The rows from what core/transcript_blocks.py really serves: a Claude
+    transcript read in small pages and merged as the phone does gives the
+    same rows as one read, and a picture pasted with a message sits on that
+    message, not in the agent's work."""
+    from tests.unit import test_transcript_blocks as tbt
+
+    from backend.web.core import transcript_blocks as tb
+
+    path = tmp_path / "abc-123.jsonl"
+    path.write_text("".join(tbt._line(r) for r in tbt.claude_records()))
+    pages, after = [], 0
+    while True:
+        got = tb.read_blocks(str(path), "claude", after, 400)
+        pages.append(dict(got, provider="claude", conversation_id="abc-123"))
+        if not got.get("more") or got["offset"] <= after:
+            break
+        after = got["offset"]
+    whole = dict(
+        tb.read_blocks(str(path), "claude", 0, 10**7),
+        provider="claude",
+        conversation_id="abc-123",
+    )
+    assert len(pages) > 1
+    got = run(
+        f"(() => {{ let st = null; for (const p of {json.dumps(pages)}) st = R.merge(st, p);"
+        f" return [R.rows(st.blocks, false), R.rows(R.merge(null, {json.dumps(whole)}).blocks, false)]; }})()"
+    )
+    paged, one = got
+    assert paged == one
+    assert [r["type"] for r in one] == [
+        "you",
+        "work",
+        "checklist",
+        "answer",
+        "you",
+        "you",
+    ]
+    assert one[1]["summary"] == "2 steps · 1 file edited"
+    assert one[4]["pictures"] == 1
+
+
+def test_a_session_without_a_transcript_reads_flat():
+    # The route answers provider "claude" with no conversation id and no
+    # blocks before the CLI has written a transcript: that is the flat text.
+    js = JS.read_text()
+    assert "!j.conversation_id && !j.blocks.length" in js

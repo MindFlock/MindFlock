@@ -14926,7 +14926,10 @@
       return r.json().catch(function () { return null; }).then(function (j) {
         if (r.status === 404 && !(j && j.error)) { readerConvOk = false; throw new Error("no endpoint"); }
         if (!r.ok || !j || !Array.isArray(j.blocks)) throw new Error((j && j.error) || ("HTTP " + r.status));
+        // No decoder for this CLI (provider ""), or no transcript file yet
+        // (no conversation id, nothing read, nothing held): the flat text.
         if (!j.provider) throw new Error("no decoder");
+        if (!j.conversation_id && !j.blocks.length && !(conv && conv.blocks.length)) throw new Error("no transcript");
         var next = RD.merge(conv, j);
         if (j.more && pages > 1 && next.offset > (conv ? conv.offset : -1)) return readerFetchBlocks(title, next, pages - 1);
         return next;

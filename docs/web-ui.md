@@ -9953,7 +9953,8 @@ the Keys editor turns the row off for this browser.
 structured transcript (`GET /api/instances/<t>/conversation`), the reader
 shows the agent's conversation as rows instead of flattened text:
 
-- *You*: what you sent (a queued message says so).
+- *You*: what you sent (a queued message says so, and so does a picture you
+  pasted with it).
 - A **work row**: every tool call, edit and note between your message and the
   answer, as one collapsed row ("6 steps · 2 files edited · 1 failed", and the
   tools it used). Tap to open the steps. An edit opens to a compact diff (40
@@ -9964,7 +9965,8 @@ shows the agent's conversation as rows instead of flattened text:
 While the agent is still on the newest turn, each run of work and each thing
 it says shows as it comes. Refreshes ask only for what is past the last
 offset read. **Fallback:** on a server without that endpoint (it answers a
-plain 404), for a CLI the server has no transcript decoder for, on another
+plain 404), for a CLI the server has no transcript decoder for, before the
+CLI has written a transcript (no conversation id yet), on another
 device's session, or when the fetch fails before anything was shown, the
 reader shows the flattened text exactly as before. The compose box under the
 reader is unchanged.
