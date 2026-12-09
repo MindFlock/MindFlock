@@ -113,7 +113,7 @@ export function checkChip(t) {
   const c = checkOf(t);
   if (!c) return null;
   const who = c.session;
-  if (c.state === "working") return { state: "working", label: "Agent checking", title: who + " is checking this. Its report shows up under the to-do." };
+  if (c.state === "working") return { state: "working", label: "Agent checking", title: (c.quiet ? "An agent is checking this in the background." : who + " is checking this.") + " Its report shows up under the to-do." };
   if (c.state === "done") return { state: "done", label: "Agent checked", title: who + " checked this off. Its report is under the to-do." };
   if (c.state === "needs_you") return { state: "needs_you", label: "Agent: needs you", title: who + " checked and says you still have to act. Its report is under the to-do." };
   return { state: "stopped", label: "Agent stopped", title: who + " went away before it reported." };

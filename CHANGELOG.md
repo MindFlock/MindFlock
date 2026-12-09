@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **To-do: agent checks run quietly.** **Have an agent check** on a to-do
+  (and a follow-up's check) that needs a new session no longer opens a pane:
+  the `check-…` session stays out of the grid, the sidebar and the Sky, and
+  the To-do window's chat shows what it is doing. When its report is in and
+  its agent is idle it closes itself (worktree kept, listed in Recently
+  closed). **Open as session** on the to-do, or **Open** on a quiet session
+  that is asking you something, turns it into an ordinary session that stays
+  until you close it. API: `quiet` on `/api/instances` rows and the create
+  payload, `POST /api/instances/{title}/unquiet`, `check.quiet` on to-dos,
+  event `session.quiet_changed`. The phone page and voice still list quiet
+  sessions.
+- **To-do: a checklist for your steps.** A to-do's steps are a "Your steps"
+  checklist, a checkbox per hands-on action with what to expect, "2 of 4
+  done", and **Check it off** once every step is ticked; rows show a
+  "2/4 steps" chip. Task boxes in a to-do's own details are toggles. MCP:
+  `update_todo` takes `steps`, `list_todos` rows carry `steps_done`.
+
 ## [0.15.6] - 2026-12-09
 
 ## [0.15.6] - 2026-12-09

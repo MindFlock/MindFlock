@@ -1328,6 +1328,32 @@ export function renderList(api, host) {
     );
   }
 
+  /** "Open as session" for a quiet check (it has no pane and no sidebar row
+   * until then): the host un-quiets it and goes to it. Null when the host
+   * cannot focus a session. */
+  function openAsSession(session) {
+    if (typeof (api.ui && api.ui.focusSession) !== "function") return null;
+    return el(
+      "button",
+      {
+        class: "mfx-todo-ask-btn mfx-todo-open-session",
+        type: "button",
+        title: "Show " + session + " as a session in the grid and sidebar. It then stays open until you close it.",
+        "data-key": "chkopen:" + session,
+        onClick: (e) => {
+          e.stopPropagation();
+          try {
+            api.ui.focusSession(session);
+          } catch (err) {
+            api.log.error("focusSession", err);
+          }
+        },
+      },
+      icon("session"),
+      el("span", { text: "Open as session" })
+    );
+  }
+
   /** The check part of an open row: the button and where it goes, or who is
    * on it. Inside `data-nosel`. */
   function checkArea(t, known) {
@@ -1339,7 +1365,8 @@ export function renderList(api, host) {
         "div",
         { class: "mfx-todo-checkarea is-working", "data-nosel": "", role: "status" },
         el("span", { class: "mfx-todo-chat-dot", "aria-hidden": "true" }),
-        el("span", { text: st.detail || c.session + " is checking this. Its report shows up in the conversation below." })
+        el("span", { text: st.detail || (c.quiet ? "An agent is checking this in the background. Its report shows up in the conversation below." : c.session + " is checking this. Its report shows up in the conversation below.") }),
+        c.quiet ? openAsSession(c.session) : null
       );
     }
     const w = checkWords(t, known);
