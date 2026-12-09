@@ -5305,19 +5305,37 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   nothing of yours out except links nobody uses. The shared link (one URL for
   every device) keeps `?token=` (one per device), unchanged.
 
-**Dormant until the gate takes phone sign-ins.** `auth.py` must accept a
-phone credential. Until it does, `pairing` is `false` everywhere: links keep
-`?token=`, `/api/mobile/ticket` is 409 and the phone list is empty. The hook
-(`backend/web/core/auth.py`):
+**Off by default: the switch.** Pairing is in force only while the person
+turned on **Each phone signs in on its own** (Settings → Your phone;
+`general.phone_pairing`, this device only, never synced: settings sync's
+`LOCAL`) AND the sign-in gate is on. Otherwise `pairing` is `false`
+everywhere: links keep `?token=`, `/api/mobile/ticket` is 409 and no phone
+credential is accepted. The gate's half (`backend/web/core/auth.py`):
 
-1. `PHONE_PAIRING = True`.
-2. In `AuthMiddleware`, a request is let in when, besides today's checks,
-   `mobile_access.phone_credential_valid(c)` holds for one of its cookies
-   (imported lazily). Not inside `token_valid` itself: the `?token=`
-   redirect would then hand the owner token to a phone credential.
-3. `presented_token(scope)` also answers true for such a cookie.
-4. `GET /m` with a `ticket` query parameter is a public path (the phone has
-   no credential yet).
+1. `phone_pairing_on()` reads the switch (an unreadable store reads as off).
+2. `AuthMiddleware` lets a request in when, besides the token and the fleet
+   key, one of its **cookies** is a paired phone's own sign-in
+   (`phone_credential_presented` → `mobile_access.phone_credential_valid`)
+   while the switch is on. A cookie only: never a bearer header or
+   `?token=`. Not inside `token_valid`: the `?token=` redirect,
+   `may_see_own_token` and the fleet routes keep refusing it, so a phone's
+   sign-in never turns into the access token.
+3. `presented_token(scope)` also answers true for it (a paired phone may do
+   what a phone signed in with the token could, except see the token).
+4. `GET /m` with a `ticket` query parameter is a public path while the
+   switch is on (the phone has no sign-in yet). Off, it is not: a refused
+   request spends no ticket.
+
+Turning the switch off stops every paired phone's sign-in at once (a
+WebSocket it already holds stays until it reconnects) and keeps
+`phones.json`; turning it on again signs them back in. A phone moved from an
+old link had its token cookie cleared, so while the switch is off it needs
+that old link again.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/api/mobile/pairing` | `{enabled, live, auth_enabled, phones, ttl_s}`: `enabled` the switch, `live` whether it is in force (switch and gate on), `phones` how many are paired |
+| PUT | `/api/mobile/pairing` | `{enabled: true\|false}` → the state as GET. Only the person at a browser who may change settings: **403** for a bearer call (agents, MCP tools, the CLI), a relayed call or a request without a browser's `Sec-Fetch-Site`, and for a caller `auth.may_configure` refuses; **400** a non-boolean; **409** while settings.json can't be read |
 
 ## Server lifecycle
 

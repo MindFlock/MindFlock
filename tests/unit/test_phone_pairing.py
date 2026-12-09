@@ -2,10 +2,10 @@
 
 backend/web/core/mobile_access.py (the store) and the routes beside ``/m``
 in server.py. The auth gate's half (accepting a phone credential, letting
-``GET /m?ticket=`` through) lives in core/auth.py behind
-``auth.PHONE_PAIRING``; :func:`hooked` below plays that hook the way
-docs/web-api.md "Paired phones" describes it, so the whole round trip —
-scan, sign in, use, revoke — runs here end to end.
+``GET /m?ticket=`` through) lives in core/auth.py behind the person's
+switch ``general.phone_pairing`` (``auth.phone_pairing_on``); :func:`hooked`
+below turns it on through the settings store, so the whole round trip —
+scan, sign in, use, revoke — runs through the real gate end to end.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from backend.web.core import auth
 from backend.web.core import mobile_access as ma
 from backend.web.server import app
 
+REAL_PAIRING_LIVE = ma.pairing_live
 BROWSER = {"sec-fetch-site": "same-origin", "sec-fetch-mode": "cors"}
 IPHONE = (
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 "
@@ -158,11 +159,13 @@ def test_the_settings_qr_carries_the_ticket_not_the_token(monkeypatch):
     assert plain["qr_target"].endswith("?token=OWNER-TOKEN") and plain["ticket"] is None
 
 
-def test_pairing_is_dormant_until_the_gate_takes_phone_sign_ins(monkeypatch):
-    monkeypatch.delattr(auth, "PHONE_PAIRING", raising=False)
+def test_pairing_is_dormant_until_the_person_turns_it_on(monkeypatch):
+    from backend.config import settings as settings_store
+
     monkeypatch.setattr(auth, "auth_enabled", lambda: True)
+    assert auth.phone_pairing_on() is False  # the default
     assert ma.pairing_live() is False
-    monkeypatch.setattr(auth, "PHONE_PAIRING", True, raising=False)
+    settings_store.update_settings(general={"phone_pairing": True})
     assert ma.pairing_live() is True
     monkeypatch.setattr(auth, "auth_enabled", lambda: False)
     assert ma.pairing_live() is False  # gate off: a link carries no secret
@@ -301,50 +304,31 @@ def test_adopt_is_409_when_this_browser_has_no_old_link(live):
 # --- end to end, with the gate's hook played -------------------------------- #
 @pytest.fixture
 def hooked(monkeypatch, live):
-    """The auth gate as docs/web-api.md "Paired phones" asks core/auth.py to
-    be: a phone credential cookie is accepted like the token, counts as a
-    presented credential, and ``GET /m?ticket=`` gets through to its route."""
-    monkeypatch.setattr(ma, "pairing_live", lambda: True)
-    monkeypatch.setattr(auth, "PHONE_PAIRING", True, raising=False)
+    """The real gate (core/auth.py) with the sign-in gate on and the person's
+    switch on: ``general.phone_pairing`` in the test's own settings.json,
+    written the way Settings writes it."""
+    from backend.config import settings as settings_store
+
+    monkeypatch.setattr(ma, "pairing_live", REAL_PAIRING_LIVE)  # live() faked it
     monkeypatch.setattr(auth, "auth_enabled", lambda: True)
-    monkeypatch.setattr(auth, "get_token", lambda: "OWNER-TOKEN-0123456789")
-    monkeypatch.setattr(auth, "_configured_token", lambda: "OWNER-TOKEN-0123456789")
+    monkeypatch.setattr(auth, "get_token", lambda: OWNER)
+    monkeypatch.setattr(auth, "_configured_token", lambda: OWNER)
     from backend.web.core import tailnet_trust
 
     async def untrusted(scope):
         return False
 
     monkeypatch.setattr(tailnet_trust, "request_trusted", untrusted)
-    any_valid, presented = auth.any_token_valid, auth.presented_token
+    settings_store.update_settings(general={"phone_pairing": True})
+    assert auth.phone_pairing_on() is True
 
-    def any_token_valid(cands):
-        cands = list(cands)
-        return any_valid(cands) or any(ma.phone_credential_valid(c) for c in cands[:16])
 
-    def presented_token(scope):
-        return presented(scope) or bool(
-            ma.phones_from_cookies(scope.get("headers") or [])
-        )
-
-    flyway = auth._public_flyway_hook_route
-
-    def public(scope):
-        if (
-            scope.get("method") == "GET"
-            and scope.get("path") == "/m"
-            and b"ticket=" in (scope.get("query_string") or b"")
-        ):
-            return True
-        return flyway(scope)
-
-    monkeypatch.setattr(auth, "any_token_valid", any_token_valid)
-    monkeypatch.setattr(auth, "presented_token", presented_token)
-    monkeypatch.setattr(auth, "_public_flyway_hook_route", public)
+OWNER = "OWNER-TOKEN-0123456789"
 
 
 def test_scan_sign_in_use_and_revoke_one_phone(hooked):
     owner = TestClient(app)
-    owner.cookies.set("mf_auth", "OWNER-TOKEN-0123456789")
+    owner.cookies.set("mf_auth", OWNER)
     link = owner.post("/api/mobile/ticket", headers=BROWSER)
     assert link.status_code == 200, link.text
     ticket = link.json()["url"].split("ticket=", 1)[1]
@@ -380,7 +364,7 @@ def test_scan_sign_in_use_and_revoke_one_phone(hooked):
 
 def test_a_paired_phone_cannot_mint_a_ticket_for_another(hooked):
     owner = TestClient(app)
-    owner.cookies.set("mf_auth", "OWNER-TOKEN-0123456789")
+    owner.cookies.set("mf_auth", OWNER)
     ticket = (
         owner.post("/api/mobile/ticket", headers=BROWSER)
         .json()["url"]
@@ -389,3 +373,110 @@ def test_a_paired_phone_cannot_mint_a_ticket_for_another(hooked):
     phone = TestClient(app)
     phone.get("/m", params={"ticket": ticket}, follow_redirects=False)
     assert phone.post("/api/mobile/ticket", headers=BROWSER).status_code == 403
+
+
+# --- the switch (Settings → Your phone) ----------------------------------- #
+def _pair(owner):
+    ticket = (
+        owner.post("/api/mobile/ticket", headers=BROWSER)
+        .json()["url"]
+        .split("ticket=")[1]
+    )
+    phone = TestClient(app)
+    assert (
+        phone.get("/m", params={"ticket": ticket}, follow_redirects=False).status_code
+        == 302
+    )
+    return phone
+
+
+def test_switching_off_stops_phone_sign_ins_and_on_brings_them_back(hooked):
+    owner = TestClient(app)
+    owner.cookies.set("mf_auth", OWNER)
+    phone = _pair(owner)
+    assert phone.get("/api/mobile/phones").status_code == 200
+    off = owner.put("/api/mobile/pairing", json={"enabled": False}, headers=BROWSER)
+    assert off.status_code == 200 and off.json()["enabled"] is False
+    assert off.json()["phones"] == 1  # the list is kept
+    assert phone.get("/api/mobile/phones").status_code == 401
+    # Off: a ticket link is no public path any more (and mints nothing).
+    assert owner.post("/api/mobile/ticket", headers=BROWSER).status_code == 409
+    on = owner.put("/api/mobile/pairing", json={"enabled": True}, headers=BROWSER)
+    assert on.json()["enabled"] is True and on.json()["live"] is True
+    assert phone.get("/api/mobile/phones").status_code == 200
+
+
+def test_only_the_person_at_a_browser_flips_the_switch(hooked):
+    c = TestClient(app)
+    c.cookies.set("mf_auth", OWNER)
+    url = "/api/mobile/pairing"
+    bearer = dict(BROWSER, authorization="Bearer " + OWNER)
+    assert c.put(url, json={"enabled": False}, headers=bearer).status_code == 403
+    assert c.put(url, json={"enabled": False}).status_code == 403  # no browser fetch
+    relayed = dict(BROWSER, **{"x-mindflock-remote": "1"})
+    assert c.put(url, json={"enabled": False}, headers=relayed).status_code == 403
+    assert c.put(url, json={"enabled": "yes"}, headers=BROWSER).status_code == 400
+    assert auth.phone_pairing_on() is True
+    assert c.get(url).json()["enabled"] is True
+
+
+def test_a_phone_sign_in_is_never_the_access_token(hooked):
+    owner = TestClient(app)
+    owner.cookies.set("mf_auth", OWNER)
+    phone = _pair(owner)
+    cred = [v for k, v in phone.cookies.items() if k.startswith("mf_auth_")][0]
+    # Not the token: no ?token= redirect, no bearer, no token reveal.
+    assert auth.token_valid(cred) is False
+    r = TestClient(app).get("/m", params={"token": cred}, follow_redirects=False)
+    assert r.status_code != 302
+    assert (
+        TestClient(app)
+        .get("/api/mobile/phones", headers={"authorization": "Bearer " + cred})
+        .status_code
+        == 401
+    )
+    shown = phone.get("/api/settings/auth-token").json()
+    assert shown.get("token") in (None, "")
+    # ...but it is a credential the request presents (for routes that ask).
+    scope = {"type": "http", "headers": [(b"cookie", ("mf_auth_x=" + cred).encode())]}
+    assert auth.presented_token(scope) is True
+    assert auth.may_see_own_token(scope) is False
+
+
+def test_a_ticket_link_is_not_public_while_the_switch_is_off(live, monkeypatch):
+    monkeypatch.setattr(auth, "auth_enabled", lambda: True)
+    monkeypatch.setattr(auth, "get_token", lambda: OWNER)
+    monkeypatch.setattr(auth, "_configured_token", lambda: OWNER)
+    t = ma.mint_ticket()
+    r = TestClient(app).get(
+        "/m",
+        params={"ticket": t["ticket"]},
+        headers={"accept": "application/json"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 401
+    # Not spent by a refused request.
+    assert any(v["ticket"] == t["ticket"] for v in ma._TICKETS.values())
+
+
+def test_the_switch_is_this_devices_own_never_synced():
+    from backend.web.core import settings_sync
+
+    assert "phone_pairing" in settings_sync.LOCAL["general"]
+    assert "phone_pairing" not in settings_sync.SYNCED.get("general", ())
+
+
+def test_a_paired_phone_opens_its_websockets_with_its_cookie(hooked):
+    from starlette.websockets import WebSocketDisconnect
+
+    owner = TestClient(app)
+    owner.cookies.set("mf_auth", OWNER)
+    phone = _pair(owner)
+    with phone.websocket_connect("/api/events") as ws:
+        assert ws.receive_json()["event"] == "hello"
+    # ...but not with it as ?token= (that is the access token's door).
+    cred = [v for k, v in phone.cookies.items() if k.startswith("mf_auth_")][0]
+    with pytest.raises(WebSocketDisconnect) as ei:
+        with TestClient(app).websocket_connect("/api/events?token=" + cred):
+            pass
+    assert ei.value.code == 4401

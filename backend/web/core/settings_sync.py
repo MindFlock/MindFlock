@@ -260,6 +260,9 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
         # Whether THIS device indexes its own conversations (core.session_search):
         # a copy of conversation text is each device's own decision.
         "session_search",
+        # Whether THIS device's gate takes paired phones' own sign-ins
+        # (core.mobile_access): its access gate is its own.
+        "phone_pairing",
         "ingestion_autostart",
         # LEGACY: what the former Pause intake turned off (no longer read).
         "intake_paused",

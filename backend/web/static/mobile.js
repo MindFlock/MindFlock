@@ -5000,7 +5000,7 @@
     phonesList.textContent = "";
     phonesNote.textContent = j.pairing
       ? "A phone link from MindFlock's Settings, then Your phone, signs in one phone, once, within 10 minutes. Signing one out leaves the others signed in."
-      : "This computer's phone links still carry its access token, so phones share one sign-in. Settings, then Security, then Rotate signs them all out.";
+      : "This computer's phone links carry its access token, so phones share one sign-in. To give each phone its own, turn on Settings, then Your phone, then Each phone signs in on its own.";
     if (j.old_link) phonesNote.textContent += " This phone signs in with the shared access token.";
     if (!j.phones.length) {
       var none = document.createElement("div");
