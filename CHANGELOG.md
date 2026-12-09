@@ -23,6 +23,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
 ### Added
 
+- **Phone: a key bar you arrange, and the agent's own keys.** ⋯ → Keys on
+  `/m` reorders and hides the soft keys and adds your own: a key combo
+  (`ctrl+c`, `alt+b`, `shift+tab`, `ctrl+up`, `f5`) or a text snippet, with
+  or without Enter. It is stored per browser; the default is the old bar.
+  Ctrl and Alt lock when tapped twice. Above the bar, while you watch the
+  agent, a row shows **Stop** with the key it sends ("Stop, sends Esc"), and
+  while the agent asks, that dialog's own answers (Yes / Always / No, or the
+  question's choices). The keys come from the session's provider
+  (`GET /api/instances/<t>/keys`), never from a per-CLI list in the page.
+  See docs/web-ui.md "Keys, the agent's keys, the reader's rows and paired
+  phones".
+- **Phone reader: rows instead of flat text.** Where the server has the
+  structured transcript (`GET /api/instances/<t>/conversation`), the Aa
+  reader shows each turn as your message, one collapsed row for its tool
+  calls and edits (opening to the steps, and an edit to a compact diff), the
+  agent's checklist with ticks, and its answer. It reads only what is new on
+  a refresh. Without that endpoint it shows the flattened text as before.
+- **Phone: a card for a repository's commands waiting for approval.** A
+  session whose setup or check command waits for your approval shows the
+  exact text with *Approve and run* / *Don't run*.
+- **Paired phones (dormant until the auth gate takes phone sign-ins).** The
+  phone link can carry a one-time ticket instead of the access token: it
+  signs in one phone, once, within 10 minutes, and the phone keeps a
+  sign-in of its own. Each phone is listed with its name and when it was
+  last seen, and can be signed out alone (⋯ → Paired phones). Old
+  `?token=` links keep working until the token is rotated, and each phone
+  that visits with one is moved onto its own sign-in. Only a person's
+  browser can make a ticket: bearer calls (MCP tools, the CLI) and relayed
+  calls are refused. Turned on by a small change to `auth.py`, described in
+  docs/web-api.md "Paired phones".
+
 - **Claude sessions report limits and sign-in failures themselves.** Each
   Claude worktree's local settings now carry a `StopFailure` hook and a
   `statusLine` that chains to yours. When a turn ends on an API error, Claude's
