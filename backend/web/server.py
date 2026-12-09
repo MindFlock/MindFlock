@@ -12179,6 +12179,12 @@ from backend.web.routes import session_ports as _session_ports_routes  # noqa: E
 
 app.include_router(_session_ports_routes.router)
 
+# --- Add a device over SSH (owner-only; its router's lifespan adopts/stops the
+# supervised ssh forwards): routes/ssh_device.py, core/ssh_device.py ----------
+from backend.web.routes import ssh_device as _ssh_device_routes  # noqa: E402
+
+app.include_router(_ssh_device_routes.router)
+
 # --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
 # core/pr_watch.py (each module carries its own router) -----------------------
 from backend.web.core import pr_checks as _pr_checks  # noqa: E402

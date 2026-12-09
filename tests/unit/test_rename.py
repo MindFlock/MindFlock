@@ -503,6 +503,7 @@ NOT_SESSION_KEYED = {
     "ntfy_recent.json": "recent phone pushes, keyed by a hash of their words",
     "remote_devices.json": "devices",
     "fleet.json": "devices",
+    "ssh_devices.json": "devices added over SSH (core.ssh_device), keyed by ssh target, no session titles",
     "fleet_pairing.json": "devices (pending pairings + their alarms)",
     "fleet_update.json": "devices",
     "settings_sync.json": "settings sync",

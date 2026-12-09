@@ -530,3 +530,15 @@
 #devices-pair-alerts > .test-btn {
   margin-top: 8px;
 }
+
+/* Add over SSH (DevicesSsh.tsx) */
+.devices-ssh-form .set-row { flex-wrap: wrap; gap: 6px; }
+.devices-ssh-port { width: 7em; }
+.devices-ssh-row { margin: 8px 0; padding: 6px 0; border-top: 1px solid var(--border); }
+.devices-ssh-steps { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.devices-ssh-dot { font-size: 0.8em; padding: 1px 6px; border-radius: var(--radius-pill); opacity: 0.55; border: 1px solid currentColor; }
+.devices-ssh-dot.ok { opacity: 1; }
+.devices-ssh-dot.running { opacity: 1; font-style: italic; }
+.devices-ssh-dot.failed { opacity: 1; color: var(--red); }
+.devices-ssh-script { max-height: 16em; overflow: auto; white-space: pre-wrap; font-size: 0.8em; padding: 6px; border-radius: var(--radius-sm); background: rgba(127, 127, 127, 0.1); }
+.devices-ssh-confirm { padding: 6px; border: 1px solid rgba(127, 127, 127, 0.4); border-radius: var(--radius); }

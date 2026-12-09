@@ -24,6 +24,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Add a device over SSH.** Settings → Your devices → **Add over SSH** and
+  `mindflock device add-ssh user@host` add a computer you can already `ssh`
+  into, without Tailscale or a pair code: a read-only check over ssh, then
+  (each only after a button that shows the command) the documented
+  `install.sh` pinned to this computer's version and `mindflock serve service
+  install local` there, a supervised `ssh -N -L` forward from a spare local
+  port (restarted with backoff, stopped with the server, adopted or cleaned
+  up at the next start), and pairing through the existing pasted-token path
+  with that computer's own token read over ssh — never in argv or logs.
+  Only the system `ssh` with `BatchMode=yes`; host-key checking is never
+  weakened (an unknown key fails with the command to run by hand); targets
+  are validated and passed as argv after `--`. Honest states for an
+  unreachable host, an unaccepted host key, a login that needs a prompt,
+  no supported Python, a failed install (with the remote output), remote
+  control off there, and a forward that is down and retrying. `--dry-run`
+  prints every command. Remove stops the forward and unpairs; stopping the
+  server there is opt-in, and nothing is ever uninstalled there. Linux and
+  macOS computers only. Owner-only routes (`/api/devices/ssh`), no MCP tool.
+  (`backend/web/core/ssh_device.py`, docs/devices.md)
+
 - **CI and reviews, inside the app.** A session with an open PR shows a
   checks row in its pane: each check (state, duration, link) and, for a
   failed GitHub Actions job, the end of its log. **Fix checks** sends the
