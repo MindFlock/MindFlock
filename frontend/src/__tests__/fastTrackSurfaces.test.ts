@@ -603,8 +603,9 @@ describe("New dialog: auto-split is an optional split run", () => {
     reset = reset.slice(0, reset.indexOf('folderDo({ t: "reopen" });'));
     expect(reset).toContain("setSplit(false);");
     expect(reset).toContain("setMaxPieces(SPLIT_DEFAULT);");
-    // Only Intake's prefill opens New as a batch; typed lines are one prompt.
-    expect(reset).toContain("setBatch(!!prefill);");
+    // Only Intake's prefill opens New as a batch; typed lines are one prompt,
+    // and so is the palette's "New session: <text>" (prefillBatch false).
+    expect(reset).toContain("setBatch(!!prefill && prefillBatch.current);");
     // Gated by the agent, never by the box's line breaks; a batch has no box.
     expect(has(dlg, "splitGate(config?.caps, canonAgent(program))")).toBe(true);
     expect(dlg).toContain("const splitOn = page === 2 && split && mcpOk.ok;");

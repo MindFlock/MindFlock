@@ -37,6 +37,7 @@ import { REASON_LABEL, STATE_LABEL } from "../lib/sessionState";
 import { useNeedsYou, type NeedsYouRow } from "../lib/needsYou";
 import { blockingRows, waitingLine } from "../lib/todoHub";
 import { showGroup } from "../lib/showGroup";
+import { MovedHint } from "./tips/MovedHint";
 import { approvableRequest, deviceEventNote, updateNote } from "../lib/fleet";
 import { canOfferUpdate, updateEventNote, whatsNewCovers } from "../lib/updates";
 import { startUpdateHere } from "../lib/updateRestart";
@@ -674,6 +675,10 @@ export function NotificationsBell() {
                 <span className="notif-waiting-dot" aria-hidden="true" />
                 {waitingLine(attn.length)}
               </button>
+            )}
+            {attn.length === 0 && (
+              // Nothing waits: say once (until its date) where Needs you went.
+              <MovedHint id="bell-needs-you" className="notif-moved" onOpen={() => toTodo()} />
             )}
             {notifs.length ? (
               <div className="notif-list">

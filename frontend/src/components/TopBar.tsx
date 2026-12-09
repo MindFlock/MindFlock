@@ -45,6 +45,7 @@ import { useCalm } from "../lib/useCalm";
 import { topBarQuiet } from "../lib/calm";
 import { VIEWS, VIEW_BLURB, newSession, setView, toggleView, viewLabel } from "../lib/viewMode";
 import { openWhatsNew } from "./whatsNew/WhatsNew";
+import { FeatureTips } from "./tips/FeatureTips";
 
 /* The wordmark carries the RUNNING ENGINE's version (GET /api/doctor), not the
  * desktop shell's: this frontend ships inside the engine wheel, so that string
@@ -615,6 +616,8 @@ export function TopBar() {
           {logo}
         </div>
       )}
+      {/* Feature tips (lib/featureTips): one card at a time, portalled. */}
+      <FeatureTips />
     </div>
   );
 }

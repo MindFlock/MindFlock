@@ -1061,6 +1061,18 @@ session's name highlights **Focus: <name>**. **Join with code …** is offered
 only for a real code shape (a dashed `XXXX-XXXX` device code or an
 `mfp1:`/`mfp2:` invite) — an eight-letter word like *worktree* is not a code.
 
+**New session: <text>** — any typed query except a code also gets this row
+(`newSessionRow` in `palette/paletteRank.ts`; the label is cut at 60
+characters with …, the full text is kept). It does not start anything by
+itself: it opens the [New dialog](#new-session-dialog-describe-it-in-a-sentence)
+with the text in its describe box, one task (never split into a batch), the
+same create path as **New**. **Start** there begins at once when the sentence
+names one known project; otherwise the agent picks the folder and you check it
+first. The row is the `Enter` default when no command matched and no Settings
+entry matched better than by just containing one of its words
+(`settingsMatchStrong`); otherwise it comes after the matches, before the
+past-session search rows.
+
 **Shortcut sheet** (`?`, or **? Help → Keyboard shortcuts**) — in a browser tab, each row
 leads with the combo that works there (Alt+N before Ctrl+N, Delete before
 Ctrl+W), keys the browser keeps for itself (Ctrl+N/W/T, Ctrl+Tab, Ctrl+PgUp/Dn,
@@ -2899,7 +2911,9 @@ checks, behaviors and *ready for PR* stay on the sessions (their chips, the
 Sky's Needs you strip). Its panel (*Notifications — what happened while you
 were away*, about 400px wide) starts with one line while that group isn't
 empty — **N waiting on you → To-do** (`#notif-waiting`, its tooltip naming
-the first few) — then the history feed. Opening it puts focus on its first
+the first few) — then the history feed. While nothing waits there, that line
+is replaced by **Needs you moved to To-do. Open To-do** until 2027-03-08 or
+until you click it (a [moved hint](#moved-hints)). Opening it puts focus on its first
 row; `Esc` closes only the panel (select mode, if on, stays on) and gives
 focus back to the bell.
 
@@ -5125,6 +5139,56 @@ the version is not read as an upgrader), never before onboarding is done or over
 dialog, and never lists an entry above the running version. Reopen it from the
 palette (**What's new**), the sidebar's **? Help → What's new**, **Settings →
 General → Help**, or a click on the version beside the wordmark. Details: `docs/vision/whats-new.md`.
+
+### Feature tips
+
+Now and then a small card beside a control names one feature you haven't used
+yet, in one sentence (`lib/featureTips.ts` holds the list and every rule;
+`components/tips/FeatureTips.tsx` draws it). The card has a button that does
+the thing (**Open To-do**, **Show the Sky**, **Open it** …), **Got it**, and **No more
+tips**, plus the feature's shortcut where it has one. `Esc` dismisses it; hover
+or focus keeps it up. It is a note (`role="note"`), not a dialog, and it never
+takes focus.
+
+The tips: the command palette, To-do, the rail's Needs-you sort, the pane's
+Queue tab, the Sky, Intake, Schedule, the phone page (Settings → Phone) and the
+shortcut sheet. Each one retires for good once you use its feature (opening
+the dialog, switching the view, picking the tab), whether tips are on or not.
+
+The rules:
+
+- At most one tip on screen, and at most one appearance every 4 hours.
+- Nothing in the first minute after the page loads, and nothing before you
+  have a session (the first run belongs to the welcome tour and Get set up).
+- Never over a dialog, a popover or a tour, never while a terminal or a text
+  box had keys in the last 8 seconds, and never in a hidden tab, a pop-out
+  window, a guest view or a narrow window. A tip whose control isn't on screen
+  waits.
+- Got it, No more tips, `Esc` or the button retire it. One left alone fades
+  after 40 seconds and is retired after its third appearance.
+- **Settings → General → Help → Show feature tips** turns them all off.
+  Turning it back on shows the tips you dismissed again; ones you used stay
+  retired.
+
+Everything stays in this browser's localStorage and nothing is sent to the
+server: `mf_feature_tips` (`{used, dismissed, shown, last}`) and
+`mf_feature_tips_on` (the switch; while unset it follows **Show hints**, so
+turning hints off before this release also means no tips).
+
+### Moved hints
+
+When a release moves something, its old place can carry one quiet line that
+says where it went, with a link there (`lib/movedHints.ts`,
+`components/tips/MovedHint.tsx`). Clicking the link hides the line in this
+browser (`mf_moved_seen`). Every hint has a `removeAfter` date at most 120 days
+after its release, and a test fails CI once that date has passed, so a stale
+hint gets deleted, not forgotten. Each hint names the release whose CHANGELOG
+records the move, and the test checks that release exists.
+
+Today there is one: the bell's empty Needs-you place says **Needs you moved to
+To-do.** (0.15.4, until 2027-03-08). Moves that already have a lasting pointer
+keep it instead: the **Set in Intake ›** rows in Settings and the phone page's
+*Voice settings moved to Settings → Voice*.
 
 ### Connect GitHub
 
@@ -8211,7 +8275,8 @@ labels above the inputs.
   still `#general-tours`) — under *Tours*, one **Replay** per tour
   (Welcome · New · Intake · Verify · Schedule · Settings) and the master
   **Show hints** switch, which also stops tours opening by themselves (see
-  [Tours](#tours)). The per-session budget, **Resume sessions when usage comes
+  [Tours](#tours)), and **Show feature tips** (`#general-feature-tips`, see
+  [Feature tips](#feature-tips)). The per-session budget, **Resume sessions when usage comes
   back**, **Revive sessions after a restart** and **Put idle agents to sleep
   after** sit in General's Advanced fold (advanced mode) with the plan window
   budget and scroll speed; their keys are unchanged.

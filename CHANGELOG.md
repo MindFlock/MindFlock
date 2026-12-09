@@ -124,6 +124,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the background, every few seconds; MindFlock's own port and ports of
   other sessions are never listed. Linux only: macOS and Windows show nothing.
   `MINDFLOCK_DETECT_PORTS=0` turns it off.
+- **Feature tips.** Now and then a small card beside a control names one
+  feature you haven't used yet: the palette, To-do, the Needs-you sort, the
+  Queue tab, the Sky, Intake, Schedule, the phone page or the shortcut sheet.
+  There is at most one card, at most every 4 hours. It never shows in the
+  first minute, before your first session, over a dialog or while you type. A
+  tip retires once you use its feature. **Settings → General → Help → Show
+  feature tips** turns them off, and it starts off if you had turned Show hints
+  off. Kept in this browser only (`mf_feature_tips`, `mf_feature_tips_on`).
+  See docs/web-ui.md "Feature tips".
+- **New session from the palette.** Typing a sentence into the command
+  palette offers **New session: <text>**, which opens New with the sentence as
+  the task. It is the `Enter` default when nothing else matched.
+- **Moved hints.** The bell's old Needs-you place says *Needs you moved to
+  To-do* with a link, until 2027-03-08. Each such hint has a removal date that
+  a test enforces. See docs/web-ui.md "Moved hints".
 - **A second account feels like the first.** A CLI account's config dir no
   longer starts empty. Each time a session starts on it, and before its
   sign-in, it is set up as a view of your own CLI home. Claude accounts link
