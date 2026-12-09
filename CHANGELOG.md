@@ -21,6 +21,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attachment and check names, a route's `{subject}` and a Call stop's HTTP
   body stay on one clean line, so a ticket title can no longer start a new
   section of the prompt. See docs/ingestion-pipeline.md "Quoted, not obeyed".
+
+### Documentation
+
+- **A short README, and the long one kept in docs/reference/.** The README is
+  now the pitch, the download buttons, a get-started block and one tile per
+  capability (ticket queue → PR queue first), each with a link (231 lines,
+  from 1,042). Every other section moved word for word to
+  `docs/reference/` (overview, install, usage, privacy, results, comparison);
+  `docs/reference/index.md` says where each went.
+- **New pages:** `docs/first-session.md` (a ten-minute first session with the
+  exact commands and what you should see), `docs/coming-from.md` (Conductor,
+  Claude Squad and Orca: how the concepts map, and opening an existing
+  worktree in place with **This folder directly**), and `docs/ui-rules.md`
+  (rules and a review rubric for UI changes).
+- **JSON Schemas** for a provider TOML and an extension manifest in
+  `docs/schemas/`, generated from the parsers by `scripts/gen_schemas.py`; a
+  test fails when a committed schema no longer matches the code.
+- **A local docs site and `docs/llms.txt`.** `scripts/build_docs_site.py`
+  (standard library only) builds the docs as plain HTML under
+  `build/docs-site/` (not committed; light and dark follow the system, no
+  scripts) with each page's raw Markdown beside it, and writes
+  `docs/llms.txt`, an index of every page for coding agents, which a test
+  keeps in step.
+
 ### Added
 
 - **Claude sessions report limits and sign-in failures themselves.** Each
