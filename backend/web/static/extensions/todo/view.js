@@ -41,7 +41,27 @@
  * edits the file directly). A redraw keeps the scroll position, the expanded
  * rows and the focus, and is DEFERRED while a text field inside the list has
  * focus, so nothing being typed is ever lost. Every change is optimistic; a
- * failure shows an error line and refetches. */
+ * failure shows an error line and refetches.
+ *
+ * Embedded (host.ctx.embedded === true): the React To-do dialog mounts this
+ * surface as its "Your list" + "Watching" groups (docs/vision/todo.md). The
+ * dialog has its own header, so the pane title is never set; the tabs, filter
+ * and quick-add stay. The To do tab is drawn as two sections, **Your list**
+ * (its "Needs you" part holds only the to-dos an agent or a person added —
+ * never an old auto copy of a Verify / route / team-run ask, never a
+ * follow-up's mirror) and **Watching** (the follow-ups, their needs-you cards
+ * first). The contract the dialog passes, all optional but `embedded`:
+ *
+ *   ctx.embedded    true
+ *   ctx.tab         "todo" | "history" | "followups" — the tab to open on
+ *   ctx.onControls  (c) => void — called once at mount with
+ *                   {showTab(tab), tab()}: the dialog's History button calls
+ *                   c.showTab("history") (requestTab("history") and the
+ *                   todo.history command reach an embedded window too)
+ *   ctx.onTab       (tab) => void — called whenever the tab changes, so the
+ *                   dialog can mark its History button
+ *
+ * The standalone pane (Pin as pane) keeps the layout above. */
 
 import {
   applyOrder,
@@ -81,10 +101,39 @@ const EMPTY_LINE = "Things you need to do by hand. Agents add manual test steps 
 const live = new Set();
 let wantTab = null;
 
-/** Ask every open To-do window (and the next one to mount) for a tab. */
+/** Ask every open To-do window (and the next one to mount) for a tab.
+ * True when an embedded window on screen (the To-do dialog's list) took it —
+ * the todo.history command then opens no pane over the dialog. */
 export function requestTab(tab) {
   wantTab = live.size ? null : tab;
-  for (const v of live) v.showTab(tab);
+  let shown = false;
+  for (const v of live) {
+    v.showTab(tab);
+    if (v.embedded && v.onScreen()) shown = true;
+  }
+  return shown;
+}
+
+/** The sources the server used to copy live asks from (a Verify step, a
+ * route's Wait-for-me stop, a team-run escalation). The To-do dialog's
+ * Blocking group shows those asks live, so an old copy is never drawn
+ * embedded (the server closes them too: addons/todo/auto.py). */
+export const AUTO_SOURCES = ["verify", "flight", "run"];
+
+/** An item one of AUTO_SOURCES added. */
+export function isAutoCopy(t) {
+  return !!t && AUTO_SOURCES.indexOf(t.source) >= 0;
+}
+
+/** Is this surface mounted inside the To-do dialog? */
+export function isEmbedded(ctx) {
+  return !!ctx && typeof ctx === "object" && ctx.embedded === true;
+}
+
+/** The items the embedded list draws: what an agent or a person added —
+ * no old auto copy, no follow-up mirror (its card is under Watching). */
+export function ownItems(todos) {
+  return (todos || []).filter((t) => t && !isAutoCopy(t) && !isFollowupMirror(t));
 }
 
 /** A follow-up's needs-you To-do item ("followup:<id>"): the window shows the
@@ -105,7 +154,10 @@ export function followupApi(api) {
 
 export function renderList(api, host) {
   const root = host.el;
+  const ctx = host.ctx && typeof host.ctx === "object" ? host.ctx : {};
+  const embedded = isEmbedded(ctx);
   root.classList.add("mfx-todo-root");
+  root.classList.toggle("is-embedded", embedded);
 
   // --- state -----------------------------------------------------------------
   let todos = [];
@@ -113,8 +165,8 @@ export function renderList(api, host) {
   const lingering = new Set();
   let loaded = false;
   let loadFailed = "";
-  let tab = (host.ctx && host.ctx.tab) === "history" || wantTab === "history" ? "history" : "todo";
-  let scrollToFollowups = (host.ctx && host.ctx.tab) === "followups" || wantTab === "followups";
+  let tab = ctx.tab === "history" || wantTab === "history" ? "history" : "todo";
+  let scrollToFollowups = ctx.tab === "followups" || wantTab === "followups";
   wantTab = null;
   let q = "";
   let history = null;
@@ -598,10 +650,13 @@ export function renderList(api, host) {
   }
 
   function setTitle() {
-    const open = openItems(todos);
+    // A follow-up's mirror is counted by its card (as the server's badge
+    // does); embedded, an old auto copy is not drawn so not counted either.
+    const open = openItems(embedded ? ownItems(todos) : todos.filter((t) => !isFollowupMirror(t)));
     const needs = open.filter((t) => t.kind === "manual_test" || t.kind === "needs_you").length;
     const next = paneTitle(needs);
-    if (next !== title) {
+    // Embedded, the dialog's own header is the title: never set a second one.
+    if (!embedded && next !== title) {
       title = next;
       try {
         host.setTitle(next);
@@ -719,6 +774,13 @@ export function renderList(api, host) {
     if (changed) {
       scroll.scrollTop = 0;
       draw(true);
+      if (typeof ctx.onTab === "function") {
+        try {
+          ctx.onTab(tab);
+        } catch (err) {
+          api.log.error("ctx.onTab", err);
+        }
+      }
     }
   }
 
@@ -800,6 +862,7 @@ export function renderList(api, host) {
       }
       return [el("p", { class: "mfx-todo-loading", text: "Loading…" })];
     }
+    if (embedded) return drawEmbedded();
     const fuOn = !!(fu && fuState && fuState.loaded);
     const s = buildSections(fuOn ? todos.filter((t) => !isFollowupMirror(t)) : todos, q, lingering);
     const fuNeedsN = fuOn ? fuState.needs : 0;
@@ -869,6 +932,105 @@ export function renderList(api, host) {
       );
     }
     return parts;
+  }
+
+  /** The embedded To do tab: "Your list" (its own Needs you part first, then
+   * the rest by tier) and "Watching" (the follow-ups), matching the To-do
+   * dialog's groups. */
+  function drawEmbedded() {
+    const s = buildSections(ownItems(todos), q, lingering);
+    const known = knownSessions();
+    const nNeeds = s.needsYou.reduce((acc, g) => acc + g.items.length, 0);
+    const yours = [];
+    if (nNeeds) {
+      yours.push(
+        el(
+          "div",
+          { class: "mfx-todo-sub is-needs", "aria-label": "Needs you" },
+          el("h4", { class: "mfx-todo-tier-head mfx-todo-sub-head" }, el("span", { text: "Needs you" }), el("span", { class: "mfx-todo-count is-needs", text: String(nNeeds) })),
+          s.needsYou.map((g) =>
+            el(
+              "div",
+              { class: "mfx-todo-group" },
+              el("div", { class: "mfx-todo-group-head" }, g.session ? sessionChip(g.session, known, "group") : el("span", { class: "mfx-todo-muted", text: "No session" })),
+              el(
+                "div",
+                { class: "mfx-todo-rows", role: "list" },
+                g.items.map((t) => row(t, "ny:" + g.session, { group: true, known, tierChip: true }))
+              )
+            )
+          )
+        )
+      );
+    }
+    for (const g of s.rest) {
+      yours.push(
+        el(
+          "div",
+          { class: "mfx-todo-tier is-" + g.tier },
+          s.showTiers || nNeeds ? el("h4", { class: "mfx-todo-tier-head" }, el("span", { text: TIER_LABELS[g.tier] }), el("span", { class: "mfx-todo-tier-n", text: String(g.items.length) })) : null,
+          el(
+            "div",
+            { class: "mfx-todo-rows", role: "list" },
+            g.items.map((t) => row(t, "rest", { known, tierChip: !(s.showTiers || nNeeds) }))
+          )
+        )
+      );
+    }
+    if (!s.open) yours.push(el("p", { class: "mfx-todo-sub-empty", text: EMPTY_LINE }));
+    else if (!s.shown) yours.push(el("p", { class: "mfx-todo-sub-empty", text: "No open item mentions “" + q.trim() + "”." }));
+    const parts = [
+      el(
+        "section",
+        { class: "mfx-todo-section is-yours", "aria-label": "Your list" },
+        el("h3", { class: "mfx-todo-section-head" }, el("span", { text: "Your list" }), s.open ? el("span", { class: "mfx-todo-count", text: String(s.open) }) : null),
+        yours
+      ),
+    ];
+    if (fu) {
+      const w = watchingSection();
+      if (w) parts.push(w);
+    }
+    const done = todos.filter((t) => t.done && !lingering.has(t.id)).length;
+    if (done) {
+      parts.push(
+        el(
+          "div",
+          { class: "mfx-todo-foot" },
+          el("button", { class: "mfx-todo-link-btn", type: "button", "data-key": "foot:history", text: done + " done recently · History", onClick: () => showTab("history") })
+        )
+      );
+    }
+    return parts;
+  }
+
+  /** Embedded "Watching": every open follow-up, the ones that need you
+   * first (their decision cards), then those being checked or watched. */
+  function watchingSection() {
+    const st = fuState || { loaded: false, needs: 0, checking: 0, watching: 0, line: "" };
+    const open = st.needs + st.checking + st.watching;
+    if (q.trim() && st.loaded && !open) return null;
+    const rest = st.checking + st.watching;
+    const head = el(
+      "h3",
+      { class: "mfx-todo-section-head mfx-todo-fu-head" },
+      el("span", { text: "Watching" }),
+      st.loaded && open ? el("span", { class: "mfx-todo-fu-line", text: st.line }) : null,
+      el("span", { class: "mfx-todo-spacer" }),
+      el("button", { class: "mfx-todo-link-btn", type: "button", "data-key": "fu:add", text: "Follow up…", title: "Add a follow-up", onClick: () => openFollowupAdd() })
+    );
+    const empty =
+      st.loaded && !open
+        ? el("p", { class: "mfx-todo-fu-empty", text: "Started something whose result only shows later? Follow up on it: MindFlock checks and tells you." })
+        : null;
+    return el(
+      "section",
+      { class: "mfx-todo-section mfx-todo-fu is-watching", "aria-label": "Watching", "data-key": "fu:section" },
+      head,
+      st.needs ? fuNeeds : null,
+      rest || !st.loaded ? fuRest : null,
+      empty
+    );
   }
 
   /** The session chip: a button that focuses the session (host level 2), or
@@ -2156,8 +2318,19 @@ export function renderList(api, host) {
       if (n) n.scrollIntoView({ block: "start" });
     }, 0);
   }
-  const view = { showTab: (t) => (t === "followups" ? showFollowups() : showTab(t)) };
+  const view = {
+    embedded,
+    onScreen: () => !disposed && root.isConnected,
+    showTab: (t) => (t === "followups" ? showFollowups() : showTab(t)),
+  };
   live.add(view);
+  if (typeof ctx.onControls === "function") {
+    try {
+      ctx.onControls({ showTab: view.showTab, tab: () => tab });
+    } catch (err) {
+      api.log.error("ctx.onControls", err);
+    }
+  }
   showTab(tab);
   draw(true);
   void load();
