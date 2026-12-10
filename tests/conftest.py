@@ -251,6 +251,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_PR_WATCH_FILE", str(tmp_path / "mindflock" / "pr_watch.json")
     )
+    # The person's guard hooks (and, beside it, their last runs): a test's
+    # hooks must never land in, or run from, the owner's real config.
+    monkeypatch.setenv(
+        "MINDFLOCK_USER_GUARDS_FILE", str(tmp_path / "mindflock" / "user_guards.json")
+    )
     # The memory history (``~/.mindflock/logs/memory.jsonl``) and the
     # clean-stop marker: the boot pass (core.revive.stop_evidence) reads both
     # to tell a crash from a shutdown, and the owner's real history would

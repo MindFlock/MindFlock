@@ -84,12 +84,18 @@ MAX_REASON = 500
 RECENT_MAX = 50
 
 _FileName = "user_guards.json"
+#: The last run of each hook and the recent denials/failures, beside the
+#: hooks file: it survives a restart, and the ticket pipeline (its own
+#: process) writes its runs there too, so Settings shows them.
+_RunsName = "user_guards_runs.json"
 
 _LOCK = threading.Lock()
 _CACHE: Dict[str, Any] = {"key": None, "hooks": []}
 #: hook id -> last run
 _STATUS: Dict[str, dict] = {}
 _RECENT: List[dict] = []
+#: The runs file as last read or written (path, mtime_ns, size).
+_RUNS_KEY: Dict[str, Any] = {"key": None}
 
 
 # --------------------------------------------------------------------------- #
@@ -100,6 +106,53 @@ def store_path() -> str:
     if env:
         return guard(env, "user guards")
     return guard(os.path.join(GetConfigDir(), _FileName), "user guards")
+
+
+def runs_path() -> str:
+    return os.path.join(os.path.dirname(store_path()), _RunsName)
+
+
+def _runs_key(path: str):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (path, st.st_mtime_ns, st.st_size)
+
+
+def _sync_runs_locked() -> None:
+    """Reload the runs file when another process (or a restart) changed it.
+    Caller holds :data:`_LOCK`."""
+    path = runs_path()
+    key = _runs_key(path)
+    if key is None or key == _RUNS_KEY["key"]:
+        return
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict):
+        return
+    status = data.get("status") if isinstance(data.get("status"), dict) else {}
+    _STATUS.clear()
+    _STATUS.update({str(k): v for k, v in status.items() if isinstance(v, dict)})
+    recent = data.get("recent") if isinstance(data.get("recent"), list) else []
+    _RECENT[:] = [e for e in recent if isinstance(e, dict)][-RECENT_MAX:]
+    _RUNS_KEY["key"] = key
+
+
+def _write_runs_locked() -> None:
+    from backend.fsutil import atomic_write_json
+
+    path = runs_path()
+    try:
+        atomic_write_json(
+            path, {"status": _STATUS, "recent": _RECENT}, indent=1, mode=0o600
+        )
+        _RUNS_KEY["key"] = _runs_key(path)
+    except Exception as err:  # noqa: BLE001 — memory still has it
+        _log("guard hooks: could not save the last runs: %s", err)
 
 
 def _clean_hook(raw: Any) -> Tuple[Optional[dict], str]:
@@ -203,9 +256,13 @@ def save(hooks: List[dict]) -> List[dict]:
     with _LOCK:
         _CACHE["key"] = None
         _LAUNCH_DENIED.clear()
+        _sync_runs_locked()
         live = {h["id"] for h in hooks}
-        for hid in [k for k in _STATUS if k not in live]:
+        gone = [k for k in _STATUS if k not in live]
+        for hid in gone:
             _STATUS.pop(hid, None)
+        if gone:
+            _write_runs_locked()
     return load()
 
 
@@ -408,10 +465,12 @@ def _record(hook: dict, doc: dict, run: Run, effect: str) -> None:
         "test": bool(doc.get("test")),
     }
     with _LOCK:
+        _sync_runs_locked()
         _STATUS[hook["id"]] = entry
         if effect not in ("allowed", "rewritten") and not doc.get("test"):
             _RECENT.append(dict(entry, hook=_label(hook)))
             del _RECENT[:-RECENT_MAX]
+        _write_runs_locked()
 
 
 def check(event: str, doc: dict) -> Verdict:
@@ -651,9 +710,49 @@ def check_prompt(inst, title: str, text: str, source: str = "") -> Verdict:
     )
 
 
+#: How every note MindFlock writes itself opens (``[MindFlock note: …]``,
+#: ``[MindFlock PR watch]``, ``[MindFlock route]``, ``[MindFlock message …]``).
+MINDFLOCK_LEAD = "[MindFlock "
+
+
+def mindflock_note(text: str) -> str:
+    """Why ``text`` is MindFlock's own (not checked), or ``""``: it opens
+    with MindFlock's ``[MindFlock …]`` envelope (the restart continue, a PR
+    watch result, a route's stop notes, mail), or it is one of the fixed
+    texts MindFlock queues (a team-run nudge or commit-hook fix, a Verify
+    stop's nudge, the old continue wording)."""
+    t = str(text or "").lstrip()
+    if t.startswith(MINDFLOCK_LEAD):
+        return "a MindFlock note"
+    fixed = []
+    try:
+        from backend.web.core import team_runs as _runs
+
+        fixed.append(_runs.NUDGE_TEXT)
+        if t.startswith(_runs.FIX_HOOK_TEXT.split("{", 1)[0]):
+            return "a team run's commit-hook fix"
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import flights as _flights
+
+        fixed.append(_flights.VERIFY_NUDGE)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import revive as _revive
+
+        fixed.extend(_revive._LEGACY_CONTINUE_PROMPTS)
+    except Exception:  # noqa: BLE001
+        pass
+    return "a fixed MindFlock prompt" if t.strip() in fixed else ""
+
+
 def queued_prompt(title: str, inst, item: dict, text: str) -> Optional[str]:
     """The queue driver's one call, just before it types a queued item:
     the text to type (rewritten or not), or None when a hook denied it.
+    MindFlock's own queued notes are not checked (:func:`mindflock_note`):
+    a deny there would switch off the queue on MindFlock's own "carry on".
 
     A denial never drops the item: the session's queue is switched off
     (``prompt_queue.set_flags(enabled=False)``) so the item stays at the
@@ -661,6 +760,8 @@ def queued_prompt(title: str, inst, item: dict, text: str) -> Optional[str]:
     with its reason (Settings → Guard hooks) and the server log. A rewrite
     leaves the queued item's text (the original) as it was."""
     if not hooks_for("prompt.send"):
+        return text
+    if mindflock_note(text):
         return text
     verdict = check_prompt(inst, title, text, source="queue")
     if verdict.allowed:
@@ -685,12 +786,15 @@ def queued_prompt(title: str, inst, item: dict, text: str) -> Optional[str]:
 # --------------------------------------------------------------------------- #
 def status() -> Dict[str, dict]:
     with _LOCK:
+        _sync_runs_locked()
         return {k: dict(v) for k, v in _STATUS.items()}
 
 
 def recent() -> List[dict]:
-    """Denials and failures, newest first."""
+    """Denials and failures, newest first (this process's and the ticket
+    pipeline's, from the runs file)."""
     with _LOCK:
+        _sync_runs_locked()
         return [dict(e) for e in reversed(_RECENT)]
 
 
@@ -748,3 +852,4 @@ def _reset_for_tests() -> None:
         _CACHE["key"], _CACHE["hooks"] = None, []
         _STATUS.clear()
         del _RECENT[:]
+        _RUNS_KEY["key"] = None

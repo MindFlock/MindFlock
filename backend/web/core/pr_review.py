@@ -609,6 +609,23 @@ async def launch(
                     None,
                 )
             )
+            # The person's guard hooks (core.user_guards): session.create then
+            # agent.launch, before the session exists. A deny fails this start
+            # like any other (create_failed, the flight cancelled).
+            from backend.web.core import user_guards as _user_guards
+
+            guard = await asyncio.to_thread(
+                lambda p=prompt: _user_guards.check_start(
+                    title=title,
+                    repo=prepared.repo_url or repo,
+                    agent=program,
+                    prompt=p,
+                    launch_args=srv._start_launch_args(program, effort_override),
+                    source="pr_review",
+                )
+            )
+            if not guard.allowed:
+                raise RuntimeError(guard.message())
             inst = srv.session.NewInstance(
                 srv.session.InstanceOptions(
                     title=title,
