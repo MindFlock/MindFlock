@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.7] - 2026-12-10
+
 ### Added
 
 - **Phone: your sessions by device, first.** When sessions run on more than
@@ -8053,7 +8055,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.15.6...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.15.7...HEAD
+[0.15.7]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.7
 [0.15.6]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.6
 [0.15.6]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.6
 [0.15.5]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.5
