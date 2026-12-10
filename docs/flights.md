@@ -232,6 +232,60 @@ saved routes themselves sync). The Schedule dialog lists templates and these
 saved routes — with that record (next run, last result, history), **Run now**,
 **Schedule…** (an unscheduled one) and **Edit** (opens it in the Sky).
 
+#### Check first, and spread
+
+A schedule (a template's or a saved route's) takes two optional switches,
+under its time in the editor (`core/schedules.py`):
+
+- **Check first** — `precheck: {command, timeout_s?}` (default 60 s, at most
+  600): a one-line shell command run before each SCHEDULED run, in the
+  template's folder (a route's session folder, else the repository its
+  trigger watches; the home folder when neither is set). Exit 0 starts the
+  run; anything else — a non-zero exit, a timeout (everything it started is
+  killed), a folder that is gone — skips that run: the history entry reads
+  `skipped: "its precheck said no (precheck exited 1: <its last output
+  line>)"` with `reason: "skipped_precheck"`, the card shows it as the last
+  skip, and `template.run_skipped` / `flight.changed` tell the bell. The slot
+  is spent either way. **Run now never runs it.** Use it for "is there
+  anything to do?" (`test -n "$(git log HEAD..@{u})"`, a queue count) so a
+  quiet night costs no agent.
+- **Spread** — `spread: true`: the run starts up to 5 minutes after its
+  slot, by a stable offset from a hash of the template's name (the route's
+  id), so ten schedules at 09:00 don't launch in the same second. The slot
+  is not spent until then; meanwhile the status row carries `starting_at`
+  and the line reads *starting now*; `next_at` is the real start. Never on a
+  one-off.
+
+Both are **the person's**: only the app's editor sets them. The MCP's
+`save_flight_plan` refuses an agent's precheck and keeps the person's when an
+agent edits the route (docs/mcp.md); templates and routes live in the
+person's own MindFlock store (synced between their own devices), never read
+from a repository. Over HTTP (`POST /api/templates`, `POST
+/api/flights/plans`) a save that sets or changes a precheck is **403**
+`{error, reason: "precheck_person_only"}` unless it is the person's own
+browser, and any other caller's save that leaves the precheck out keeps the
+stored one. Two tests, both must pass (`core.schedules.precheck_caller`):
+
+1. **A browser's own request** (`person_at_browser`, the test minting a
+   phone ticket uses): no `Authorization` bearer (what the CLI, the MCP
+   tools and anything an agent runs sign in with), not relayed by another
+   MindFlock, and `Sec-Fetch-Site` `same-origin` or `none`. Browsers send
+   that header only to a secure origin (https, or localhost), so the app
+   opened over plain http on another machine cannot set a precheck: open it
+   over https or on the computer itself.
+2. **Not a session's agent** (`calling_session`, Linux `/proc`): the process
+   holding the client end of the loopback socket does not run under one of
+   this server's session panes and carries no session environment
+   (`MINDFLOCK_SESSION_TITLE` / `MINDFLOCK_SESSION_NAME`), so an agent that
+   forges a browser's headers is still refused there.
+
+The lookup runs only when a precheck is at stake. Known limit: on macOS and
+Windows the second test cannot run, so a local process that forges a
+browser's headers (and, with sign-in on, has the access token) is taken for
+the person, as with MindFlock's other person-only switches. A precheck
+travels with the template or route to the person's other devices and runs
+there too.
+
 ### Verify stops
 
 A Verify stop is **self-verify** (2026-11-10): it sends the session's own

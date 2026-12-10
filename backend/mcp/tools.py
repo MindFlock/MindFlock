@@ -1201,6 +1201,41 @@ def _path_selected(path: str, wanted: List[str]) -> Optional[str]:
 # --------------------------------------------------------------------------- #
 # The toolbox
 # --------------------------------------------------------------------------- #
+#: Server refusals an agent can act on, and what to do instead: a refusal
+#: that names the next step (``_api_error`` appends it to the server's words).
+_NEXT_STEPS = (
+    (
+        re.compile(r"already has \d+ (live )?children"),
+        "close finished workers with kill_session (list_sessions: the ones that "
+        "reported), or wait_for_session for one to finish, then spawn again",
+    ),
+    (
+        re.compile(r"would be at depth \d+"),
+        'do this piece yourself, or ask your parent (send_message to="parent") '
+        "to spawn it",
+    ),
+    (
+        re.compile(r"agent-spawned sessions (are )?already live"),
+        "close finished spawned sessions with kill_session, or wait_for_session "
+        "for one to finish",
+    ),
+    (
+        re.compile(r"(unknown|no such) session|session .*not found", re.I),
+        "list_sessions shows the live titles",
+    ),
+)
+
+
+def next_step(message: str, status: int = 0) -> str:
+    """What to do instead of the refused call, for a server refusal whose
+    text doesn't already say ("" when nothing applies)."""
+    text = str(message or "")
+    for pattern, step in _NEXT_STEPS:
+        if pattern.search(text) and step not in text:
+            return step
+    return ""
+
+
 class Toolbox(
     _ship.ShipTools,
     _runs.RunTools,
@@ -1249,7 +1284,9 @@ class Toolbox(
         return Flock(rows, self.identity.resolve(rows))
 
     def _api_error(self, err: client.ApiError, what: str) -> ToolError:
-        return ToolError("%s failed: %s" % (what, err.message))
+        msg = "%s failed: %s" % (what, err.message)
+        step = next_step(err.message, err.status)
+        return ToolError(msg + (" — " + step if step else ""))
 
     def _require_self(self, flock: Flock, action: str) -> str:
         if flock.self_title:
@@ -1683,12 +1720,18 @@ class Toolbox(
             me = self._require_self(flock, 'to="parent"')
             parent = flock.parent_of(me)
             if not parent:
-                raise ToolError("you have no parent session")
+                raise ToolError(
+                    "you have no parent session: the person started you — put it in "
+                    "your reply (or report_result) instead"
+                )
             titles = [parent]
         elif to == "children":
             titles = self._children(flock)
             if not titles:
-                raise ToolError("you have no live children")
+                raise ToolError(
+                    "you have no live children: spawn_session first (list_sessions "
+                    "shows who is live)"
+                )
         elif to == "siblings":
             # The other live children of your parent (an epic's story workers
             # coordinating a shared interface without relaying via the lead).
@@ -1700,7 +1743,9 @@ class Toolbox(
                 )
             titles = flock.siblings_of(me)
             if not titles:
-                raise ToolError("you have no live siblings")
+                raise ToolError(
+                    'you have no live siblings: message your parent instead (to="parent")'
+                )
         else:
             titles = [str(to)]
         seen: List[str] = []
@@ -1708,7 +1753,9 @@ class Toolbox(
             if t not in seen:
                 seen.append(t)
         if len(seen) > MAX_TARGETS:
-            raise ToolError("at most %d recipients per message" % MAX_TARGETS)
+            raise ToolError(
+                "at most %d recipients per message: send it in batches" % MAX_TARGETS
+            )
         return seen
 
     def send_message(self, args: dict, ctx: ToolContext) -> dict:
@@ -2391,7 +2438,10 @@ class Toolbox(
                     continue  # lost a race for the default title: next number
                 raise self._api_error(err, "spawn_session") from None
         if created is None:
-            raise ToolError("spawn_session failed: could not find a free title")
+            raise ToolError(
+                "spawn_session failed: could not find a free title — pass title= "
+                "with a new name"
+            )
         if "base_ref" not in payload:
             base_sha = None  # the fallback dropped it: not forked from our HEAD
             separate_base = None
@@ -2459,7 +2509,10 @@ class Toolbox(
                     self.policy.spawned_by_me.discard(title)
                     why = self._create_failure(title)
                     if why:
-                        raise ToolError("session %r failed to start: %s" % (title, why))
+                        raise ToolError(
+                            "session %r failed to start: %s; %s"
+                            % (title, why, _FAILED_TO_START_HINT)
+                        )
                     raise ToolError(
                         "session %r failed to start (it disappeared while loading); "
                         "check the MindFlock UI or server log for the reason" % title
@@ -2703,7 +2756,10 @@ class Toolbox(
         if not titles:
             raise ToolError("pass titles=[...] (or title) — the sessions to wait for")
         if len(titles) > MAX_TARGETS:
-            raise ToolError("wait for at most %d sessions at once" % MAX_TARGETS)
+            raise ToolError(
+                "wait for at most %d sessions at once: split the titles over "
+                "several wait_for_session calls" % MAX_TARGETS
+            )
         mode = args.get("mode") or "all"
         timeout = int(args.get("timeout_s") or DEFAULT_WAIT_S)
         on_message = args.get("return_on_message", True)

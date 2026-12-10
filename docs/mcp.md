@@ -400,6 +400,15 @@ retrying`. `send_message`, `spawn_session` and `ship_session` take a
 successful answer for 24 h (in memory) and hands it back with `replayed: true`
 instead of acting twice (a failure is not kept, so a retry runs again).
 
+**Refusals say what to do instead.** A server refusal an agent can act on
+gets the next step appended (`tools.next_step`): the live-children cap →
+*close finished workers with kill_session … or wait_for_session for one to
+finish*; the depth cap → *do this piece yourself, or ask your parent*; the
+spawned-sessions cap; an unknown session → *list_sessions shows the live
+titles*. The MCP's own refusals do the same (no children → `spawn_session`
+first, no siblings → message your parent, a tool aimed at yourself →
+`report_result` and end your turn, a worker still starting → `wait_for_session`).
+
 ### Identity
 
 The MCP works out which session it runs in, first match wins:
@@ -1715,7 +1724,11 @@ Sends `POST /api/flights/plans` (a saved route, which the store calls a plan),
 so a described route stays on the user's shelf. `trigger` is
 `{kind: manual|ticket|pr|issue|schedule, schedule?, paused?}`: a `schedule`
 trigger (`{at: "HH:MM", days}`, `{cron}` or `{once}`) runs the plan by
-itself. `start_flight(plan_id=…)` runs it now.
+itself. `start_flight(plan_id=…)` runs it now. A schedule's `precheck` (a
+command run before each scheduled run — docs/flights.md "Check first, and
+spread") is the person's: a `precheck` other than the stored one is refused
+("…the person's to set…"), and one already on the route is kept when you
+replace the trigger. `spread: true` is yours to set.
 
 ### `run_pr_review`
 
@@ -2370,8 +2383,15 @@ typed into it a minute later.
   that session in the last 45 s. In those cases the message stays `pending` for
   the lane, and `detail` says why.
 
-The `POST` response's `delivery` is what happened: `delivered`, `pending` or
-`held`, with a `detail` sentence when it isn't the obvious outcome.
+The `POST` response's `delivery` is what happened: `delivered`, `pending`,
+`held` or `unconfirmed`, with a `detail` sentence when it isn't the obvious
+outcome. `unconfirmed` is a prompt send's third outcome applied to mail: tmux
+took the keys and Enter was pressed, but the text was never seen in the
+recipient's input box. The message is consumed and never typed again (a second
+copy could start the turn twice); check the session (`read_output`) before
+resending. The stored message carries `unconfirmed: true` — the lane sets it
+too, for an `auto` message it typed — and the recipient's row shows it like an
+unconfirmed prompt (`via: "message"`).
 
 ### The delivery lane
 

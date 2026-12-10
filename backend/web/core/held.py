@@ -173,9 +173,12 @@ def release(title: str) -> bool:
             if t not in _load():
                 return False
             with _STORE.transaction() as recs:
-                return recs.pop(t, None) is not None
+                rec = recs.pop(t, None)
     except Exception:  # noqa: BLE001
         return False
+    if rec is not None and rec.get("reason") == REASON_RESTORE_REFUSED:
+        _close_restore_todo(t)
+    return rec is not None
 
 
 def rename(old: str, new: str) -> None:
@@ -315,4 +318,59 @@ def hold_refused_restore(title: str, intent: str = "restore") -> bool:
             resume = resume_command(inst)
     except Exception:  # noqa: BLE001
         pass
-    return hold(title, REASON_RESTORE_REFUSED, resume=resume, intent=intent)
+    made = hold(title, REASON_RESTORE_REFUSED, resume=resume, intent=intent)
+    _raise_restore_todo(title, resume)
+    return made
+
+
+#: The To-do key of a refused automatic restore (one open item per session:
+#: a second refusal updates it, core To-do dedupe by ``key``).
+RESTORE_TODO_KEY = "restore-refused:"
+
+
+def _raise_restore_todo(title: str, resume: str) -> None:
+    """ONE To-do per session whose automatic restore was refused, naming it
+    and how to bring it back. Never raises (the hold above still stands)."""
+    try:
+        from backend.web.addons.todo import store as _todos
+
+        how = (
+            "Press Start on its card (or Start all), or resume it by hand:"
+            "\n\n```\n%s\n```" % resume
+            if resume
+            else "Press Start on its card (or Start all)."
+        )
+        _todos.add_items(
+            [
+                {
+                    "text": "Start %s: its automatic restore was refused" % title,
+                    "details": (
+                        "After the restart too many starts were waiting for "
+                        "memory, so MindFlock left %s offline rather than drop "
+                        "it. Nothing restarts it by itself. %s" % (title, how)
+                    ),
+                    "kind": "needs_you",
+                    "session": str(title),
+                    "source": "restore",
+                    "key": RESTORE_TODO_KEY + str(title),
+                }
+            ]
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _close_restore_todo(title: str) -> None:
+    """Check off the session's refused-restore To-do (it came back, or went)."""
+    try:
+        from backend.web.addons.todo import store as _todos
+
+        for item in _todos.list_items():
+            if (
+                isinstance(item, dict)
+                and not item.get("done")
+                and item.get("key") == RESTORE_TODO_KEY + str(title)
+            ):
+                _todos.patch_item(item["id"], {"done": True})
+    except Exception:  # noqa: BLE001
+        pass

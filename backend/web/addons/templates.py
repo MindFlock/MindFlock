@@ -33,12 +33,13 @@ import os
 import threading
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from backend.fsutil import atomic_write_json, read_json
 from backend.config.config import GetConfigDir
 from backend.web.core import auth as _web_auth
+from backend.web.core import schedules as _checks
 from backend.web.core import template_schedule as _schedule
 
 from .base import Addon, AppContext, FrontendDescriptor
@@ -226,6 +227,16 @@ def save_refusal(body: dict) -> Optional[dict]:
     return None
 
 
+def stored_schedule(name: str) -> Optional[dict]:
+    """The schedule the template ``name`` already has (None: no such template,
+    or no schedule)."""
+    key = _schedule._key(name)
+    prev = next(
+        (t for t in list_templates() if _schedule._key(t.get("name")) == key), None
+    )
+    return _schedule.schedule_or_none((prev or {}).get("schedule"))
+
+
 def once_behind(name: str, sched: dict, now: Optional[float] = None) -> bool:
     """Whether saving ``sched`` on ``name`` would set a NEW one-off that is
     already behind the clock — it would never fire, armed after its minute.
@@ -403,7 +414,9 @@ class TemplatesAddon(Addon):
         # owner's (auth.may_configure).
         @router.post("")
         def post_template(
-            body: dict, allowed: bool = Depends(_web_auth.configure_allowed)
+            body: dict,
+            request: Request,
+            allowed: bool = Depends(_web_auth.configure_allowed),
         ) -> JSONResponse:
             if not allowed:
                 return _web_auth.configure_refused()
@@ -438,6 +451,21 @@ class TemplatesAddon(Addon):
                 sched = _schedule.normalize_schedule(body.get("schedule"))
             except ValueError as err:
                 return JSONResponse({"error": str(err)}, status_code=400)
+            # A precheck runs a command on this computer: the person's only.
+            # An agent's save may not set or change one, and keeps the saved
+            # one it leaves out (core.schedules.guard_precheck).
+            old = stored_schedule(name)
+            if sched and _checks.precheck_at_stake(sched, old):
+                try:
+                    sched = _checks.guard_precheck(
+                        sched, old, _checks.precheck_caller(request.scope)
+                    )
+                except _checks.PrecheckRefused as err:
+                    return JSONResponse(
+                        {"error": str(err), "reason": "precheck_person_only"},
+                        status_code=403,
+                    )
+                body = dict(body, schedule=sched)
             try:
                 _schedule.normalize_autopilot(body.get("autopilot"))
             except ValueError as err:

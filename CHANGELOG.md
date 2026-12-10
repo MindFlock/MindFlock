@@ -399,6 +399,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you** (you pressed Esc / Ctrl+C while it worked; neutral) and **◌ Can't
   confirm it finished** (idle, but not from the CLI's own turn-end report, or
   the session couldn't be read). See docs/web-ui.md "Honest end states".
+- **Schedules: Check first, and spread.** A template's or saved route's
+  schedule can run a one-line command before each scheduled run, in its
+  folder: exit 0 starts it, anything else skips that run, visibly (the
+  history and the card say "its precheck said no" with the command's last
+  line; the bell is told). Run now never checks. **Spread** starts a run up
+  to 5 minutes after its time, the same offset every run, so schedules set
+  for the same minute don't launch together; the card says *starting now*
+  meanwhile. Both sit under the time in the schedule editor and are the
+  person's: `save_flight_plan` refuses an agent's precheck and keeps yours,
+  and on Linux the HTTP saves refuse one from an agent's process too (403
+  `precheck_person_only`). See docs/flights.md.
+- **A refused automatic restore raises one To-do.** When the restore after a
+  restart is refused (too many starts waiting for memory), the held session
+  also gets one To-do naming it and its resume command — a second refusal
+  updates the same item — and starting it checks the item off.
+- **A message send has three outcomes, like a prompt.** A message typed into
+  an agent whose text was never seen landing in its input box is now
+  `unconfirmed` (`delivery: "unconfirmed"` for `delivery: "now"`, and
+  `unconfirmed: true` on the stored message) rather than plainly delivered.
+  It is never typed again; check the session before resending.
+- **Agent refusals name the next step.** The MCP tools' refusals now say
+  what to do instead — the live-children cap says to close finished workers
+  with `kill_session`, an empty `to="children"` says to spawn first, a tool
+  aimed at yourself says to `report_result`, and so on.
 - **Typed mail and safe retries for agents.** `send_message` takes a `type`:
   `status` is stored and never typed (it never starts a turn), `question`
   stays open until answered and always carries a reply hint, `handoff` says
@@ -427,7 +451,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Continuation prompts are attributed and safe to send twice.** The
-  usage-limit resume (was `continue`) and the model-downshift resume now
+  usage-limit resume (was `continue`), the restart resume after a crash and
+  the model-downshift resume now
   start `[MindFlock note: sent automatically by MindFlock, not typed by the
   person]` and ask the agent to check whether its most recent action
   completed, not repeat it, then carry on.

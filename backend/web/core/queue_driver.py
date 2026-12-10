@@ -1463,7 +1463,14 @@ def _mail_type(inst, title: str, name: str, msg: dict, now: float):
         return None
     # Typed but maybe unseen: the message stays delivered (never typed twice),
     # and an unconfirmed delivery is shown like a queued one.
-    _send_outcome.record(title, _send_outcome.take(), "message", line)
+    outcome = _send_outcome.take()
+    _send_outcome.record(title, outcome, "message", line)
+    if outcome == _send_outcome.UNCONFIRMED:
+        # The message's own third outcome, for the sender and the inbox.
+        try:
+            _mailbox.mark_unconfirmed(title, msg["id"])
+        except Exception:  # noqa: BLE001 — the row still shows it
+            pass
     rec = _MAIL_STATE.setdefault(title, {"idle_since": None, "sent_at": 0.0})
     rec["sent_at"] = now
     rec["idle_since"] = None

@@ -49,6 +49,9 @@ export interface TemplateSchedule {
   once?: string;
   paused?: boolean;
   skip_until?: number;
+  /** The person's precheck and spread (lib/flights ScheduleExtras). */
+  precheck?: { command: string; timeout_s?: number };
+  spread?: boolean;
 }
 
 export type TemplateAutopilot = "commit" | "push" | "pr";
@@ -111,6 +114,9 @@ export interface TemplateRunInfo {
   /** "Skip next" is set: the slot that will pass without a session
    * (`next_at` is then the one after it). */
   skipping_at?: number;
+  /** A `spread` schedule whose slot has passed but whose offset hasn't: it
+   * starts at this epoch ("starting now", never "overdue"). */
+  starting_at?: number;
   /** A one-off whose single slot is behind it on this device, and how it
    * went (`schedule_label` then reads "Ran once on …"; no `next_at`). */
   once_done?: "ran" | "skipped" | "failed";
@@ -545,6 +551,7 @@ export function templateScheduleLine(
   const info = infoOf(t, status);
   const bits = [cadenceText(t, info, status)];
   if (t.schedule?.paused || info.paused) bits.push("paused");
+  else if (info.starting_at) bits.push("starting now");
   else if (info.next_at) {
     const skip = info.skipping_at ? " (" + dayWord(info.skipping_at, now) + " skipped)" : "";
     bits.push("next " + whenLabel(info.next_at, now) + skip);

@@ -815,6 +815,34 @@ def _first_stop_text(title: str, sid: str) -> str:
 # --------------------------------------------------------------------------- #
 # Handlers
 # --------------------------------------------------------------------------- #
+PRECHECK_PERSON_ONLY = (
+    "save_flight_plan: a schedule's precheck is the person's to set — it runs "
+    "a shell command on their machine before each scheduled run. Leave "
+    "trigger.schedule.precheck out (a precheck already on this route is kept); "
+    "ask the person to set it in the app (Routes, the route's schedule)."
+)
+
+
+def _keep_person_precheck(trig: dict, old: Optional[dict]) -> dict:
+    """``trig`` with the stored route's ``schedule.precheck`` carried over and
+    none of the agent's own: a precheck runs a command on the person's
+    machine, so only the person sets it (in the app). An agent that sends one
+    other than the stored one is refused (:data:`PRECHECK_PERSON_ONLY`)."""
+    sched = trig.get("schedule") if isinstance(trig.get("schedule"), dict) else None
+    old_trig = (old or {}).get("trigger") if isinstance(old, dict) else None
+    old_sched = (old_trig or {}).get("schedule") if isinstance(old_trig, dict) else None
+    kept = (old_sched or {}).get("precheck") if isinstance(old_sched, dict) else None
+    if sched is None:
+        return trig
+    given = sched.get("precheck")
+    if given not in (None, "", {}) and given != kept:
+        raise ToolError(PRECHECK_PERSON_ONLY)
+    sched = {k: v for k, v in sched.items() if k != "precheck"}
+    if kept:
+        sched["precheck"] = kept
+    return dict(trig, schedule=sched)
+
+
 class FlightTools:
     """The seven flight handlers; mixed into ``Toolbox``."""
 
@@ -1703,7 +1731,7 @@ class FlightTools:
                 for k, v in old["trigger"].items()
                 if k in ("kind", "schedule", "paused")
             }
-        trig = trig or {}
+        trig = _keep_person_precheck(trig or {}, old)
         dto = self._kinds()
         view = read_back(steps, dto, on_session=False, has_pr=trig.get("kind") == "pr")
         if args.get("dry_run"):

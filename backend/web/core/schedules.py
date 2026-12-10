@@ -14,25 +14,27 @@ beside its ``at`` / ``cron`` / ``once``:
   Run now wants the run, and can test the schedule that way. A precheck is
   the cheap gate: "is there anything new on the queue?", "did main move?"
 
-* the **spread** — a schedule that fires on the hour (``at: "HH:00"``, or a
-  cron whose minute field is ``0``) is started up to :data:`SPREAD_MAX_S`
-  later, by a stable offset from a hash of its key (template name or plan
-  id). Ten schedules at 09:00 then start across five minutes instead of in
-  the same second (one memory spike, one burst of launches through the
-  gate). The offset never changes for a schedule, so its cadence is still
-  exact; a run inside its spread window reads "starting now", never
-  "overdue" (:func:`within_spread`). Off-the-hour times ("09:17") are left
-  alone: someone picked that minute.
+* ``spread: true`` — the run starts up to :data:`SPREAD_MAX_S` after its
+  slot, by a stable offset from a hash of its key (template name or plan
+  id). Ten schedules at 09:00 with it on start across five minutes instead
+  of in the same second (one memory spike, one burst of launches through
+  the gate). The offset never changes for a schedule, so its cadence is
+  still exact; a run inside its window reads "starting now", never
+  "overdue" (:func:`within_spread`). Off unless set; a one-off (``once``)
+  is never spread — someone picked that moment.
+
+Both are the person's: the schedule editor in the app writes them, the MCP
+tools refuse to (``backend/mcp/flights.py``), and they live only in the
+person's own template / route store — never read from a repository.
 """
 
 from __future__ import annotations
 
 import hashlib
 import os
-import re
 import signal
 import subprocess
-from typing import Optional
+from typing import Dict, List, Optional
 
 #: The most a run on the hour is moved later.
 SPREAD_MAX_S = 300
@@ -43,8 +45,6 @@ PRECHECK_COMMAND_MAX = 2000
 #: The history's word for a run the precheck skipped.
 SKIPPED_PRECHECK = "skipped_precheck"
 _OUTPUT_TAIL = 300
-
-_CRON_MIN0 = re.compile(r"^\s*0+\s")
 
 
 # --------------------------------------------------------------------------- #
@@ -97,11 +97,19 @@ def run_precheck(precheck: Optional[dict], cwd: str = "") -> dict:
     The command runs through ``sh -c`` (``cmd /c`` on Windows) in its own
     process group, so a
     timeout kills everything it started; stdin is closed; output is kept only
-    as its last line, for the history."""
+    as its last line, for the history. ``cwd`` empty: the home folder; a
+    ``cwd`` that is gone fails the check (it never runs somewhere else)."""
     if not precheck or not precheck.get("command"):
         return {"ok": True, "code": 0, "detail": "", "timed_out": False}
     timeout = int(precheck.get("timeout_s") or PRECHECK_TIMEOUT_S)
-    workdir = cwd if cwd and os.path.isdir(cwd) else None
+    if cwd and not os.path.isdir(cwd):
+        return {
+            "ok": False,
+            "code": None,
+            "detail": "precheck folder is missing: %s" % cwd,
+            "timed_out": False,
+        }
+    workdir = cwd or os.path.expanduser("~")
     try:
         argv = (
             ["cmd", "/c", precheck["command"]]
@@ -155,24 +163,21 @@ def run_precheck(precheck: Optional[dict], cwd: str = "") -> dict:
 # --------------------------------------------------------------------------- #
 # Spread
 # --------------------------------------------------------------------------- #
-def on_the_hour(sched: Optional[dict]) -> bool:
-    """Whether ``sched`` fires at minute 0 (``at: "HH:00"`` or a cron whose
-    minute field is ``0``). A one-off (``once``) is never spread: someone
-    picked that moment."""
-    if not isinstance(sched, dict) or sched.get("once"):
-        return False
-    at = str(sched.get("at") or "")
-    if at:
-        return at.endswith(":00")
-    cron = str(sched.get("cron") or "")
-    return bool(cron) and _CRON_MIN0.match(cron + " ") is not None
+def normalize_spread(raw) -> bool:
+    """Whether a schedule asks to be spread (only a literal ``True`` does)."""
+    return raw is True
 
 
 def spread_offset(key: str, sched: Optional[dict], window: int = SPREAD_MAX_S) -> int:
     """Seconds after its slot that ``sched`` (named ``key``) really starts:
-    a stable value in ``[0, window)`` from a hash of ``key`` for a schedule
-    on the hour, else 0."""
-    if window <= 0 or not on_the_hour(sched):
+    a stable value in ``[0, window)`` from a hash of ``key`` when the
+    schedule says ``spread: true`` (never for a one-off), else 0."""
+    if (
+        window <= 0
+        or not isinstance(sched, dict)
+        or sched.get("spread") is not True
+        or sched.get("once")
+    ):
         return 0
     digest = hashlib.sha256(("mindflock-spread:" + str(key)).encode("utf-8")).digest()
     return int.from_bytes(digest[:4], "big") % int(window)
@@ -192,3 +197,192 @@ def within_spread(
     "starting now", not "overdue")."""
     off = spread_offset(key, sched)
     return off > 0 and slot_epoch <= now < slot_epoch + off
+
+
+# --------------------------------------------------------------------------- #
+# Who may write a precheck
+# --------------------------------------------------------------------------- #
+#: The refusal an agent's precheck gets over HTTP (the MCP has its own words).
+PRECHECK_PERSON_ONLY = (
+    "a schedule's precheck runs a command on this computer before each "
+    "scheduled run, so only the person sets it, in the app (the schedule's "
+    "Check first). Leave precheck out: the one already saved is kept."
+)
+
+#: Environment a MindFlock session's agent (and everything it runs) carries.
+_SESSION_ENV = (b"MINDFLOCK_SESSION_TITLE=", b"MINDFLOCK_SESSION_NAME=")
+#: TCP state ESTABLISHED in ``/proc/net/tcp*``.
+_ESTABLISHED = "01"
+
+
+class PrecheckRefused(PermissionError):
+    """An agent's request set or changed a precheck."""
+
+
+def _client_inode(client_port: int, server_port: int, root: str) -> int:
+    """The socket inode of the CLIENT end of a loopback connection from
+    ``client_port`` to ``server_port`` (0 when it isn't in the tables)."""
+    from backend.web.core import session_ports as _sp
+
+    for name in ("tcp", "tcp6"):
+        try:
+            with open(os.path.join(root, "net", name), encoding="ascii") as fh:
+                lines = fh.read().splitlines()[1:]
+        except (OSError, UnicodeDecodeError):
+            continue
+        for line in lines:
+            parts = line.split()
+            if len(parts) < 10 or parts[3] != _ESTABLISHED:
+                continue
+            laddr, _, lport = parts[1].rpartition(":")
+            _raddr, _, rport = parts[2].rpartition(":")
+            try:
+                if int(lport, 16) != client_port or int(rport, 16) != server_port:
+                    continue
+                inode = int(parts[9])
+            except ValueError:
+                continue
+            if inode and _sp._hex_addr_is_loopback(laddr):
+                return inode
+    return 0
+
+
+def _has_session_env(pid: int, root: str) -> bool:
+    try:
+        with open(os.path.join(root, str(pid), "environ"), "rb") as fh:
+            env = fh.read()
+    except OSError:
+        return False
+    return any(
+        part.startswith(_SESSION_ENV) and len(part) > len(_SESSION_ENV[0])
+        for part in env.split(b"\0")
+    )
+
+
+def calling_session(scope, panes=None, root: Optional[str] = None) -> str:
+    """The MindFlock session whose agent made this HTTP request, or "" when
+    it is not one MindFlock can see — then the request is the person's (the
+    app, a browser, the desktop window, another of their devices).
+
+    Linux only (``/proc``): the CLIENT end of the loopback connection is
+    found in ``/proc/net/tcp*`` and the process holding it in ``/proc/*/fd``;
+    it is a session's when it runs under one of this server's session panes
+    (``panes``: ``{title: [pane pid]}``; default the live ones) or carries a
+    session's environment (``MINDFLOCK_SESSION_TITLE`` / ``_NAME``) — a
+    process an agent detached from its pane still has that. Blocking (a
+    ``/proc`` walk): call it from a thread, and only when a precheck is at
+    stake. Never raises."""
+    try:
+        from backend.web.core import memory_watch as _mw
+        from backend.web.core import session_ports as _sp
+
+        root = root or _sp.PROC_ROOT
+        client = scope.get("client") or ()
+        server = scope.get("server") or ()
+        if len(client) < 2 or len(server) < 2 or not os.path.isdir(root):
+            return ""
+        inode = _client_inode(int(client[1]), int(server[1]), root)
+        if not inode:
+            return ""
+        table = _mw._scan_proc(root) or {}
+        if panes is None:
+            panes = _live_panes()
+        owner = 0
+        # The sessions' own processes first (the usual caller), then the rest.
+        kids = _mw._children_map(table)
+        under: Dict[int, str] = {}
+        for title, pids in (panes or {}).items():
+            for pid, _comm in _sp._tree(pids, kids, table):
+                under.setdefault(pid, title)
+        for pid in list(under) + [p for p in table if p not in under]:
+            if inode in _sp.socket_inodes(pid, root):
+                owner = pid
+                break
+        if not owner:
+            return ""
+        if owner in under:
+            return under[owner]
+        pid, hops = owner, 0
+        while pid and pid in table and hops < 64:
+            if _has_session_env(pid, root):
+                return "an agent session"
+            parent = table[pid].ppid
+            pid = 0 if parent == pid else parent
+            hops += 1
+        return ""
+    except Exception:  # noqa: BLE001 — unknown is the person's
+        return ""
+
+
+def _live_panes() -> Dict[str, List[int]]:
+    """``{title: [pane pid]}`` of this server's sessions."""
+    from backend.session import tmux
+    from backend.web import server as _srv
+    from backend.web.core import memory_watch as _mw
+
+    by_name = _mw.pane_pids()
+    titles = [
+        str(getattr(i, "Title", "") or "") for i in _srv.ENGINE.instances.values()
+    ]
+    return {t: by_name.get(tmux.to_mindflock_tmux_name(t), []) for t in titles if t}
+
+
+#: What :func:`precheck_caller` answers for a request that is not a person's
+#: browser (and not a session it can name).
+NOT_A_BROWSER = "a caller that is not your browser"
+
+
+def person_at_browser(scope) -> bool:
+    """Whether a request is a person's browser: not relayed by another
+    MindFlock, no bearer token (what the MCP tools, the CLI and anything an
+    agent runs authenticate with; a browser signs in with a cookie), and a
+    browser's own same-origin fetch. The same test minting a phone ticket
+    uses (server._phone_link_person). Browsers send ``Sec-Fetch-Site`` only
+    to a secure origin (https, or localhost), so a page opened over plain
+    http on another machine cannot set a precheck: it fails closed."""
+    headers = {k.lower(): v for k, v in (scope.get("headers") or [])}
+    if b"authorization" in headers or b"x-mindflock-remote" in headers:
+        return False
+    site = headers.get(b"sec-fetch-site", b"").decode("latin-1").lower()
+    return site in ("same-origin", "none")
+
+
+def precheck_caller(scope) -> str:
+    """Who is saving a schedule, for :func:`guard_precheck`: ``""`` only for
+    the person at a browser. Anything else may not set or change a precheck:
+    a caller that is not a browser (:data:`NOT_A_BROWSER`: the CLI, an MCP
+    tool, another device relaying, a script), or a session's agent that
+    :func:`calling_session` can name (Linux), even when it forges a
+    browser's headers. Blocking; call it from a thread."""
+    if not person_at_browser(scope):
+        return NOT_A_BROWSER
+    return calling_session(scope)
+
+
+def guard_precheck(
+    new_sched: Optional[dict], old_sched: Optional[dict], by_agent: str
+) -> Optional[dict]:
+    """``new_sched`` as it may be saved. The person's request saves what it
+    sends (a precheck left out is removed). An agent's (``by_agent``: its
+    session) may not set or change one — :class:`PrecheckRefused` — and one
+    it leaves out is KEPT from ``old_sched``, so an agent's edit never drops
+    the person's check."""
+    if not isinstance(new_sched, dict) or not by_agent:
+        return new_sched
+    kept = (old_sched or {}).get("precheck") if isinstance(old_sched, dict) else None
+    given = normalize_precheck(new_sched.get("precheck"))
+    if given and given != kept:
+        raise PrecheckRefused(PRECHECK_PERSON_ONLY)
+    out = {k: v for k, v in new_sched.items() if k != "precheck"}
+    if kept:
+        out["precheck"] = kept
+    return out
+
+
+def precheck_at_stake(new_sched, old_sched) -> bool:
+    """Whether a save touches a precheck at all (only then is the caller
+    looked up)."""
+    return bool(
+        (isinstance(new_sched, dict) and new_sched.get("precheck"))
+        or (isinstance(old_sched, dict) and old_sched.get("precheck"))
+    )

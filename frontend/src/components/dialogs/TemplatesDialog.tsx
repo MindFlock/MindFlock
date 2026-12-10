@@ -404,7 +404,12 @@ export function planWithWhen(f: FlightPlan, when: WhenFields): FlightPlan | null
   const next = scheduleOfWhen({ ...when, seeded: when.seeded || "" } as WhenForm);
   if (!next) return null;
   const old = f.trigger.schedule as (FlightSchedule & { skip_until?: number }) | null;
-  const same = !!old && JSON.stringify(scheduleOfWhen(whenFormOf(old))) === JSON.stringify(next);
+  // Same CADENCE (the check / spread don't move a slot): the skip still holds.
+  const cadence = (x: FlightSchedule | null) => {
+    const { precheck: _p, spread: _s, ...rest } = (x || {}) as FlightSchedule;
+    return JSON.stringify(rest);
+  };
+  const same = !!old && cadence(scheduleOfWhen(whenFormOf(old))) === cadence(next);
   const sched = { ...next } as Record<string, unknown>;
   if (same && old?.skip_until) sched.skip_until = old.skip_until;
   return { ...f, trigger: { ...f.trigger, schedule: sched as unknown as FlightSchedule } };

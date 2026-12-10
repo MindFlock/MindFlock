@@ -328,7 +328,10 @@ class ShipTools:
             "depth=...) to ship it when its turn ends" % (title, title)
         )
         if status == "loading":
-            raise ToolError("%r is still starting; nothing to ship yet" % title)
+            raise ToolError(
+                "%r is still starting; nothing to ship yet — wait_for_session "
+                "until it reports, then ship it" % title
+            )
         if status == "paused":
             raise ToolError("%r is paused (agent stopped); resume it first" % title)
         if activity == "working":

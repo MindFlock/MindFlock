@@ -9526,10 +9526,20 @@ def _is_descendant(title: str, ancestor: str) -> bool:
     return False
 
 
+#: A "now" message typed (Enter pressed) whose text was never seen in the
+#: recipient's input box (core.send_outcome UNCONFIRMED).
+_MSG_UNCONFIRMED = (
+    "typed and Enter pressed, but its text was never seen in the recipient's "
+    "box — not typed again (it could start the turn twice); check the session "
+    "(read_output) before resending"
+)
+
+
 def _mail_deliver_now(inst, title: str, msg: dict, activities=_MSG_NOW_ACTIVITIES):
     """``delivery: "now"`` — type ``msg`` immediately when it is safe to →
-    ``(result, detail)`` with result ``"delivered"`` or ``"pending"`` (left for
-    the lane). Unlike the lane there is no idle settle (the sender asked for
+    ``(result, detail)`` with result ``"delivered"``, ``"unconfirmed"`` (typed
+    and Enter pressed, but the text never seen in the box: not retyped) or
+    ``"pending"`` (left for the lane). Unlike the lane there is no idle settle (the sender asked for
     now, and a working agent just queues the text), but every safety gate
     still holds: no boot (nor typing inside the queue's boot grace), no
     clarify/limit, no typing over a long-poll, into a pane whose agent has
@@ -9583,6 +9593,10 @@ def _mail_deliver_now(inst, title: str, msg: dict, activities=_MSG_NOW_ACTIVITIE
     state = _mail_type(inst, title, name, msg, time.time())
     if state == _MAIL_ON_PROMPT:
         return "pending", "%s — typed in once it is idle" % _MSG_WHY_WAITING["clarify"]
+    if state in ("delivered", "held") and (
+        (_mailbox.get(title, msg["id"]) or {}).get("unconfirmed") is True
+    ):
+        return "unconfirmed", _MSG_UNCONFIRMED
     if state == "delivered":
         return "delivered", ""
     if state == "held":
@@ -9650,7 +9664,8 @@ async def _post_message(
     A ``kind: "result"`` from a session gets ``data.diff_stat`` re-measured
     from the sender's worktree at post time (the listing's value lags).
 
-    201 ``{"message", "delivery": delivered|pending|held, "detail"?}`` and a
+    201 ``{"message", "delivery": delivered|unconfirmed|pending|held,
+    "detail"?}`` and a
     ``session.message`` event on the recipient."""
     inst, err = _inst_or_404(title)
     if err is not None:

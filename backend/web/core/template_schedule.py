@@ -75,6 +75,7 @@ from typing import Callable, Dict, Iterator, List, Optional, Tuple
 from backend.config.config import GetConfigDir
 from backend.fsutil import atomic_write_json, read_json
 from backend.web.core import cronspec
+from backend.web.core import schedules as _sched
 
 _FileName = "template_runs.json"
 _FLIGHT_RUNS_FILE = "schedule_runs.json"
@@ -160,9 +161,16 @@ def _once_text(raw) -> str:
 
 def _flags(raw: dict) -> dict:
     """A schedule's optional switches, stored only when set (a schedule
-    without them keeps the exact shape older devices wrote): ``paused`` and
-    ``skip_until`` (epoch seconds; slots at or before it are skipped)."""
+    without them keeps the exact shape older devices wrote): ``paused``,
+    ``skip_until`` (epoch seconds; slots at or before it are skipped), and
+    the person's ``precheck`` and ``spread`` (:mod:`core.schedules`). A bad
+    precheck raises ``ValueError`` like any other schedule problem."""
     out: dict = {}
+    pre = _sched.normalize_precheck(raw.get("precheck"))
+    if pre:
+        out["precheck"] = pre
+    if _sched.normalize_spread(raw.get("spread")) and "once" not in raw:
+        out["spread"] = True
     if raw.get("paused") is True:
         out["paused"] = True
     try:
@@ -504,6 +512,8 @@ def plan_tick(
             continue
         if str(rec.get("last_slot") or "") >= slot:
             continue
+        if not _sched.due_after_spread(at, key, sched, now):
+            continue  # spread: this slot starts a little later (not spent yet)
         # Spent whatever happens next: a paused or skipped slot is never
         # replayed once the schedule resumes.
         rec["last_slot"] = slot
@@ -824,6 +834,27 @@ def automation_elsewhere() -> str:
         return ""
 
 
+async def precheck_skip(sched: Optional[dict], cwd: str) -> str:
+    """Run a schedule's ``precheck`` (the person's command, :mod:`core.schedules`)
+    in ``cwd`` before a SCHEDULED run → "" to go ahead, else why this run is
+    skipped (the history's ``skipped``; the entry's ``reason`` is
+    ``skipped_precheck``). Run now never comes here."""
+    pre = (sched or {}).get("precheck")
+    if not pre:
+        return ""
+    res = await asyncio.to_thread(_sched.run_precheck, pre, cwd)
+    if res.get("ok"):
+        return ""
+    return "its precheck said no (%s)" % (res.get("detail") or "it failed")
+
+
+def _skip_entry(now: float, busy: str, why: str, prev: str) -> dict:
+    entry = {"at": now, "trigger": "schedule", "skipped": busy, "session": prev}
+    if why:
+        entry["reason"] = why
+    return entry
+
+
 async def tick(now: Optional[float] = None, here: Optional[bool] = None) -> List[str]:
     """One loop pass: persist the plan, then fire what's due. Returns the
     names fired (tests)."""
@@ -842,16 +873,18 @@ async def tick(now: Optional[float] = None, here: Optional[bool] = None) -> List
             key = _key(tpl.get("name"))
             prev = str((new_runs.get(key) or {}).get("last_session") or "")
             busy = await asyncio.to_thread(busy_reason, prev)
+            why = ""
+            if not busy:
+                busy = await precheck_skip(
+                    schedule_or_none(tpl.get("schedule")),
+                    str(tpl.get("repo_path") or ""),
+                )
+                why = _sched.SKIPPED_PRECHECK if busy else ""
             if busy:
                 await asyncio.to_thread(
                     record_run,
                     key,
-                    {
-                        "at": now,
-                        "trigger": "schedule",
-                        "skipped": busy,
-                        "session": prev,
-                    },
+                    _skip_entry(now, busy, why, prev),
                     last_skip_at=now,
                     last_skip=busy,
                 )
@@ -927,6 +960,14 @@ def flight_plan_rows(plans: List[dict]) -> List[dict]:
             {"name": str(plan.get("id") or ""), "schedule": sched, "plan": plan}
         )
     return rows
+
+
+def _plan_folder(plan: dict) -> str:
+    """Where a scheduled route's precheck runs: its session's folder, else
+    the repository its trigger watches ("" = the home folder)."""
+    sess = plan.get("session") if isinstance(plan.get("session"), dict) else {}
+    trig = plan.get("trigger") if isinstance(plan.get("trigger"), dict) else {}
+    return str(sess.get("repo_path") or trig.get("repo") or "")
 
 
 def flight_busy_reason(rec: Optional[dict]) -> str:
@@ -1117,17 +1158,18 @@ async def tick_flights(
             key = _key(row["name"])
             rec = new_runs.get(key) or {}
             busy = await asyncio.to_thread(flight_busy_reason, rec)
+            why = ""
+            if not busy:
+                busy = await precheck_skip(
+                    row.get("schedule"), _plan_folder(row["plan"])
+                )
+                why = _sched.SKIPPED_PRECHECK if busy else ""
             if busy:
                 prev = str(rec.get("last_session") or "")
                 await asyncio.to_thread(
                     record_run,
                     key,
-                    {
-                        "at": now,
-                        "trigger": "schedule",
-                        "skipped": busy,
-                        "session": prev,
-                    },
+                    _skip_entry(now, busy, why, prev),
                     path=path,
                     last_skip_at=now,
                     last_skip=busy,
@@ -1184,8 +1226,10 @@ def status_for(
     runs: Optional[Dict[str, dict]] = None,
 ) -> dict:
     """``{runs: {<name lower>: {next_at, last_at, last_session, last_trigger,
-    last_error, paused?, skipping_at?}}, runs_here, runs_on}`` for ``GET
-    /api/templates``. A paused schedule has no ``next_at``; one told to skip
+    last_error, paused?, skipping_at?, starting_at?}}, runs_here, runs_on}``
+    for ``GET /api/templates``. A ``spread`` schedule's ``next_at`` is when it
+    really starts (slot + offset); ``starting_at`` is set while a passed slot
+    waits out its offset (the card says "starting now"). A paused schedule has no ``next_at``; one told to skip
     its next run names that slot (``skipping_at``) and ``next_at`` is the one
     after it. A spent one-off has none either, and says how its one slot
     went (``once_done``: ran / skipped / failed) — its label reads "Ran once
@@ -1209,6 +1253,22 @@ def status_for(
         if nxt and until and nxt <= until:
             skipping = nxt
             nxt = next_due(until, sched)
+        # Spread: the run starts its offset after the slot; one whose slot has
+        # passed but whose offset hasn't is "starting now", not overdue.
+        off = _sched.spread_offset(key, sched) if sched and not paused else 0
+        starting = None
+        if off:
+            if nxt:
+                nxt += off
+            due = latest_due(now, sched)
+            if (
+                due
+                and _sched.within_spread(due[1], key, sched, now)
+                and str(rec.get("last_slot") or "") < due[0]
+                and due[1] >= float(rec.get("armed_at") or 0)
+                and due[1] > until
+            ):
+                starting = due[1] + off
         hist = rec.get("history") if isinstance(rec.get("history"), list) else []
         done = _once_outcome(rec, here) if once_spent(sched, rec) else ""
         row = {
@@ -1233,6 +1293,8 @@ def status_for(
             row["paused"] = True
         if skipping:
             row["skipping_at"] = skipping
+        if starting:
+            row["starting_at"] = starting
         if any(v for v in row.values()):
             # The schedule's "at" is THIS device's local time: name the zone
             # on the row the card reads (EDT, CET…), as of the next run.
