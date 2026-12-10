@@ -46343,9 +46343,9 @@ function InlineConfirm(props) {
 }
 //#endregion
 //#region src/lib/flightsApi.ts
-var enc$2 = encodeURIComponent;
-var flightPath = (id, rest = "") => "/api/flights/" + enc$2(id) + rest;
-var stepPath = (id, step, verb) => flightPath(id, "/steps/" + enc$2(step) + "/" + verb);
+var enc$1 = encodeURIComponent;
+var flightPath = (id, rest = "") => "/api/flights/" + enc$1(id) + rest;
+var stepPath = (id, step, verb) => flightPath(id, "/steps/" + enc$1(step) + "/" + verb);
 async function fetchFlights(all = false) {
 	return (await api("/api/flights" + (all ? "?all=1" : "")))?.flights || [];
 }
@@ -46400,7 +46400,7 @@ async function stepDone(flightId, stepId, note = "") {
 	}
 }
 function stepFix(flightId, stepId) {
-	return flightAction("Let the agent fix it", flightPath(flightId, "/steps/" + enc$2(stepId) + "/op/fix"), {}, "Handed to the agent — the stop runs again after its fix");
+	return flightAction("Let the agent fix it", flightPath(flightId, "/steps/" + enc$1(stepId) + "/op/fix"), {}, "Handed to the agent — the stop runs again after its fix");
 }
 function stepSkip(flightId, stepId) {
 	return flightAction("Skip", stepPath(flightId, stepId, "skip"));
@@ -46435,7 +46435,7 @@ async function setStartOn(flightId, startOn) {
 }
 async function setHalt(flightId, stepId, halt) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
 			method: "PATCH",
 			json: { halt }
 		});
@@ -46603,11 +46603,11 @@ async function savePlan(plan) {
 	return d.plan;
 }
 async function deletePlan(id) {
-	await api("/api/flights/plans/" + enc$2(id), { method: "DELETE" });
+	await api("/api/flights/plans/" + enc$1(id), { method: "DELETE" });
 	refreshFlights();
 }
 async function resetPlan(id) {
-	const d = await api("/api/flights/plans/" + enc$2(id) + "/reset", { method: "POST" });
+	const d = await api("/api/flights/plans/" + enc$1(id) + "/reset", { method: "POST" });
 	refreshFlights();
 	return d.plan;
 }
@@ -46658,7 +46658,7 @@ function tackOnParallel(flightId, step, withSid, at) {
 }
 async function patchParallel(flightId, stepId, body) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
 			method: "PATCH",
 			json: body
 		});
@@ -46697,7 +46697,7 @@ function isSaveResult(v) {
 }
 async function saveStop(flightId, stepId, patch) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
 			method: "PATCH",
 			json: patch
 		});
@@ -46710,7 +46710,7 @@ async function saveStop(flightId, stepId, patch) {
 }
 async function patchStop(flightId, stepId, patch) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
 			method: "PATCH",
 			json: patch
 		});
@@ -46724,7 +46724,7 @@ async function patchStop(flightId, stepId, patch) {
 }
 async function dropStop(flightId, stepId) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), { method: "DELETE" });
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), { method: "DELETE" });
 		return true;
 	} catch (err) {
 		errorPop("Removing the stop failed", errMsg(err));
@@ -46735,7 +46735,7 @@ async function dropStop(flightId, stepId) {
 	}
 }
 function moveStop(flightId, stepId, at) {
-	return flightAction("Moving the stop", flightPath(flightId, "/steps/" + enc$2(stepId) + "/move"), { at });
+	return flightAction("Moving the stop", flightPath(flightId, "/steps/" + enc$1(stepId) + "/move"), { at });
 }
 function tackOnPlan(flightId, planId, at) {
 	return flightAction("Adding the stop", flightPath(flightId, "/steps"), {
@@ -46763,11 +46763,11 @@ function ungroupStops(flightId, groupId) {
 	return flightAction("Ungrouping", flightPath(flightId, "/ungroup"), { group: groupId });
 }
 function patchStopGroup(flightId, stepId, group) {
-	return flightAction("Saving the stop", flightPath(flightId, "/steps/" + enc$2(stepId)), { group });
+	return flightAction("Saving the stop", flightPath(flightId, "/steps/" + enc$1(stepId)), { group });
 }
 async function dropGroup(flightId, stepId) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId) + "?group=1"), { method: "DELETE" });
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId) + "?group=1"), { method: "DELETE" });
 		return true;
 	} catch (err) {
 		errorPop("Removing the stop failed", errMsg(err));
@@ -46843,7 +46843,7 @@ async function saveStopPositions(flightId, positions) {
 }
 async function splitOffChain(flightId, stepId, pos) {
 	try {
-		return (await api(flightPath(flightId, "/steps/" + enc$2(stepId) + "/split_off"), { json: pos ? { pos } : {} }))?.chain || null;
+		return (await api(flightPath(flightId, "/steps/" + enc$1(stepId) + "/split_off"), { json: pos ? { pos } : {} }))?.chain || null;
 	} catch (err) {
 		errorPop("Splitting the route failed", errMsg(err));
 		return null;
@@ -66343,7 +66343,7 @@ var arr = (v) => Array.isArray(v) ? v : [];
 var num$4 = (v, d = 0) => typeof v === "number" && isFinite(v) ? v : d;
 var str$2 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
 var obj$2 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var enc$1 = encodeURIComponent;
+var enc = encodeURIComponent;
 function normSym(v) {
 	const o = obj$2(v);
 	return {
@@ -66399,10 +66399,10 @@ function normFileView(v) {
 	};
 }
 async function fetchFileView(title, path) {
-	return normFileView(await instApi(title, "/code-map/file?path=" + enc$1(path)));
+	return normFileView(await instApi(title, "/code-map/file?path=" + enc(path)));
 }
 async function searchCode(title, q) {
-	return arr(obj$2(await instApi(title, "/code-map/search?q=" + enc$1(q))).items).map((v) => {
+	return arr(obj$2(await instApi(title, "/code-map/search?q=" + enc(q))).items).map((v) => {
 		const o = obj$2(v);
 		return {
 			path: str$2(o.path),
@@ -66414,7 +66414,7 @@ async function searchCode(title, q) {
 	});
 }
 function fetchSnapshot(title, fp) {
-	return instApi(title, "/code-map" + (fp ? "?fp=" + enc$1(fp) : ""));
+	return instApi(title, "/code-map" + (fp ? "?fp=" + enc(fp) : ""));
 }
 function fetchLive(title, since) {
 	return instApi(title, "/code-map/live?since=" + since);
@@ -66438,10 +66438,10 @@ function previewZone(title, pattern, kind) {
 	} });
 }
 function removeZone(title, id) {
-	return instApi(title, "/red-zones/" + enc$1(id), { method: "DELETE" });
+	return instApi(title, "/red-zones/" + enc(id), { method: "DELETE" });
 }
 function waiveZone(title, id, waived) {
-	return instApi(title, "/red-zones/" + enc$1(id) + "/waive", { json: { waived } });
+	return instApi(title, "/red-zones/" + enc(id) + "/waive", { json: { waived } });
 }
 function allowPath(title, path) {
 	return instApi(title, "/red-zones/allow", { json: { path } });
@@ -66460,7 +66460,7 @@ function normCompanions(v) {
 	};
 }
 async function fetchCompanions(repoId) {
-	return normCompanions(await api("/api/red-zones/companions?repo_id=" + enc$1(repoId)));
+	return normCompanions(await api("/api/red-zones/companions?repo_id=" + enc(repoId)));
 }
 async function saveCompanions(repoId, companions, label = "") {
 	return normCompanions(await api("/api/red-zones/companions", {
@@ -144905,7 +144905,7 @@ function targetProblem(raw) {
 //#endregion
 //#region src/components/settings/screens/DevicesSsh.tsx
 var PATH = "/api/devices/ssh";
-var enc = (id) => encodeURIComponent(id);
+var encId = (id) => encodeURIComponent(id);
 function DevicesSsh({ active }) {
 	const [st, setSt] = (0, import_react.useState)(null);
 	const [open, setOpen] = (0, import_react.useState)(false);
@@ -145078,7 +145078,7 @@ function SshRow({ d, busy, run }) {
 	const [stopThere, setStopThere] = (0, import_react.useState)(false);
 	const [showOut, setShowOut] = (0, import_react.useState)(false);
 	const act = sshAction(d);
-	const base = `${PATH}/${enc(d.id)}`;
+	const base = `${PATH}/${encId(d.id)}`;
 	const mine = (k) => busy === `${k}:${d.id}`;
 	const press = () => {
 		if (!act) return;

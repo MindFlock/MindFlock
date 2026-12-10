@@ -28,7 +28,7 @@ import { toast } from "../../../lib/toast";
 
 const PATH = "/api/devices/ssh";
 
-const enc = (id: string) => encodeURIComponent(id);
+const encId = (id: string) => encodeURIComponent(id);
 
 export function DevicesSsh({ active }: { active: boolean }) {
   const [st, setSt] = useState<SshStatus | null>(null);
@@ -204,7 +204,7 @@ function SshRow({
   const [stopThere, setStopThere] = useState(false);
   const [showOut, setShowOut] = useState(false);
   const act = sshAction(d);
-  const base = `${PATH}/${enc(d.id)}`;
+  const base = `${PATH}/${encId(d.id)}`;
   const mine = (k: string) => busy === `${k}:${d.id}`;
 
   const press = () => {
