@@ -15218,7 +15218,8 @@
       // poll said, until the next polls catch up (10 s at most).
       var at = flock.cleared[inst.title];
       if (at && now - at < FLOCK_CLEARED_MS && needs === "asking") { needs = ""; state = "working"; }
-      return { title: inst.title, needs: needs, state: state, inst: inst, ss: ss };
+      return { title: inst.title, needs: needs, state: state, inst: inst, ss: ss,
+               device: inst.device || "", deviceLabel: inst.device ? peerWho(inst) : "" };
     });
   }
   // A route stop that waits on you, in Home's words: "Look over the new
@@ -15491,7 +15492,14 @@
     // A Send back note being typed in Ready to check: a redraw would drop the keyboard.
     if (window.MindFlockHomeReview && window.MindFlockHomeReview.holding()) return;
     var rows = flockRows();
-    var h = FL.home(rows);
+    // The header and the tab's badge count every device; the list shows the
+    // one picked in the strip (flockDevices), or all of them.
+    var all = FL.home(rows);
+    var devs = FL.devices(rows);
+    // A picked device that has no session right now (still loading, or it is
+    // away) shows every device, and is the pick again when it is back.
+    var pick = devs.some(function (d) { return d.key === flock.device; }) ? flock.device : null;
+    var h = pick == null ? all : FL.home(FL.onDevice(rows, pick));
     var seen = flockSeenMap();
     if (window.MindFlockHomeTodo) window.MindFlockHomeTodo.refresh();
     if (window.MindFlockHomeReview) window.MindFlockHomeReview.refresh();
@@ -15500,8 +15508,9 @@
               flockAgo(Number(r.inst.activity_since) || 0),
               FL.fresh(r, Number(r.inst.activity_since) || 0, seen[r.title]),
               flockDialogs[r.title] && flockDialogs[r.title].d ? "d" : ""].join("\u0001");
-    }).join("\u0002") + "|" + listLoaded;
-    flockBadge(h);
+    }).join("\u0002") + "|" + listLoaded + "|" + String(pick) + "|" +
+      devs.map(function (d) { return d.key + ":" + d.label + ":" + d.total + ":" + d.needs; }).join(",");
+    flockBadge(all);
     if (sig === flockEls.sig && !force) return;
     flockEls.sig = sig;
     var list = flockEls.list;
@@ -15509,13 +15518,13 @@
     var intro = listLoaded && h.total && !flock.introDone;
     if (intro) flock.introDone = true;
     list.classList.toggle("fl-intro", !!intro);
-    if (flockEls.lastCount != null && h.count < flockEls.lastCount) flockPop(flockEls.sub);
-    flockEls.lastCount = listLoaded ? h.count : null;
+    if (flockEls.lastCount != null && all.count < flockEls.lastCount) flockPop(flockEls.sub);
+    flockEls.lastCount = listLoaded ? all.count : null;
     flockEls.sub.textContent = !listLoaded ? "Loading sessions…"
-      : !h.total ? "No sessions yet"
-      : [h.count ? h.count + " need" + (h.count === 1 ? "s" : "") + " you" : "",
-         h.working.length ? h.working.length + " working" : "",
-         h.quiet.length ? h.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && h.count ? 1 : 3).join(" · ");
+      : !all.total ? "No sessions yet"
+      : [all.count ? all.count + " need" + (all.count === 1 ? "s" : "") + " you" : "",
+         all.working.length ? all.working.length + " working" : "",
+         all.quiet.length ? all.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && all.count ? 1 : 3).join(" · ");
     // The first count must be the true one: until every session of yours has
     // a known activity (the server's first scan), keep the skeleton (6 s max).
     if (!flockEls.bootAt) flockEls.bootAt = Date.now();
@@ -15593,6 +15602,59 @@
     // after Needs you, or first.
     if (flockEls.todo && !flockEls.todo.parentNode) list.insertBefore(flockEls.todo, list.firstChild);
     if (flockEls.review && !flockEls.review.parentNode) list.insertBefore(flockEls.review, list.firstChild);
+    // First of all: where the sessions are.
+    if (devs.length) list.insertBefore(flockDevices(devs, all.total, pick), list.firstChild);
+  }
+  // The split by device, at the top of Home: "All 9 · This device 6 · mac-mini
+  // 3", each with a dot when something on it needs you. A tap shows that
+  // device's sessions only; All (or the same one again) shows every device.
+  // Only there when sessions are on more than one device. The pick is kept
+  // for the next visit.
+  var FLOCK_DEVICE_KEY = "mindflock.mobile.homeDevice";
+  try {
+    var savedDev = window.localStorage.getItem(FLOCK_DEVICE_KEY);
+    if (savedDev != null) flock.device = savedDev;
+  } catch (e) { /* private mode: not kept */ }
+  function flockDevices(devs, total, pick) {
+    var bar = document.createElement("div");
+    bar.className = "fl-devs";
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "Sessions by device");
+    function chip(key, label, count, needs) {
+      var on = pick === key;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "fl-dev" + (on ? " on" : "");
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      var name = document.createElement("span");
+      name.className = "fl-dev-name";
+      name.textContent = label;
+      b.appendChild(name);
+      var c = document.createElement("span");
+      c.className = "fl-dev-n";
+      c.textContent = String(count);
+      b.appendChild(c);
+      if (needs) {
+        var dot = document.createElement("span");
+        dot.className = "fl-dev-dot";
+        dot.setAttribute("aria-hidden", "true");
+        b.appendChild(dot);
+      }
+      b.setAttribute("aria-label", label + ": " + count + (count === 1 ? " session" : " sessions") +
+        (needs ? ", " + needs + (needs === 1 ? " needs you" : " need you") : ""));
+      b.addEventListener("click", function () {
+        flock.device = key == null || on ? null : key;
+        try {
+          if (flock.device == null) window.localStorage.removeItem(FLOCK_DEVICE_KEY);
+          else window.localStorage.setItem(FLOCK_DEVICE_KEY, flock.device);
+        } catch (e) { /* not kept */ }
+        flockHome(true);
+      });
+      return b;
+    }
+    bar.appendChild(chip(null, "All", total, 0));
+    devs.forEach(function (d) { bar.appendChild(chip(d.key, d.label, d.total, d.needs)); });
+    return bar;
   }
   // Answered from the phone: the card checks off and leaves, the count ticks
   // down, and the session reads as working until the server says otherwise.

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Phone: your sessions by device, first.** When sessions run on more than
+  one device, the phone's Home starts with a strip: All, This device, then
+  each other device by name, with its session count and a dot when something
+  on it needs you. Tap a device to see only its sessions; All shows every
+  device again. The pick is remembered on that phone.
+
 ## [0.15.6] - 2026-12-09
 
 ## [0.15.6] - 2026-12-09
