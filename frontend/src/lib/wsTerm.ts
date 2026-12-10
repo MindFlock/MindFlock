@@ -120,6 +120,38 @@ export function showTermNotice(host: HTMLElement, text: string): void {
   );
 }
 
+/** The agent terminal's `{"type": "stalled", "stalled", "message"}` frame
+ * (backend core.agent_cgroups.StallWatch): after a keystroke, the agent spent
+ * most of the next seconds waiting on memory, so the screen will not change
+ * for a while although the keys arrived. → the line to show, "" to take it
+ * down, or null for any other frame. */
+export function stallNotice(frame: unknown): string | null {
+  if (!frame || typeof frame !== "object") return null;
+  const j = frame as { type?: unknown; stalled?: unknown; message?: unknown };
+  if (j.type !== "stalled") return null;
+  if (j.stalled !== true) return "";
+  return typeof j.message === "string" && j.message ? j.message : "This agent is stalled on memory";
+}
+
+/** Draw (or with "" remove) the stalled line over a terminal. Unlike
+ * showTermNotice it stays until told otherwise: the stall is a state, not an
+ * event. An overlay for the same reason — the screen belongs to the TUI. */
+export function setTermStall(host: HTMLElement, text: string): void {
+  let el = host.querySelector<HTMLElement>(":scope > .term-stall");
+  if (!text) {
+    el?.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "term-stall";
+    el.setAttribute("role", "status");
+    if (getComputedStyle(host).position === "static") host.style.position = "relative";
+    host.appendChild(el);
+  }
+  el.textContent = text;
+}
+
 /** A session terminal's own control frames (backend core.ownership), or null
  * for anything else: `{"type": "readonly", "message"}` — a keystroke was
  * dropped because another person drives (show `message`); `{"type":

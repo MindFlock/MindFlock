@@ -30416,6 +30416,27 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   opacity: 0;
 }
 
+/* The agent is stalled on memory (lib/wsTerm setTermStall): keys arrived, the
+   screen lags. Stays until the server says it cleared. Above .term-notice. */
+.term-stall {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  z-index: 5;
+  max-width: calc(100% - 24px);
+  padding: 4px 12px;
+  border-radius: var(--radius);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--warn, var(--accent));
+  pointer-events: none;
+}
+
 /* A terminal whose socket dropped (Pane.tsx TermCover): one line over the
    old screen, so a stale screen never reads as live. Above the bottom
    .term-notice line, below the pinned prompt. */

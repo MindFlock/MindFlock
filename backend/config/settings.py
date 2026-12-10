@@ -1463,7 +1463,9 @@ class GeneralSettings:
     ``enabled``, per-agent ``high`` / ``max`` / ``swap``, all-agents
     ``fleet_high`` / ``fleet_max`` / ``fleet_swap`` (``"30%"`` of RAM,
     ``"6G"``, ``"off"``), ``gitnexus_heap_mb`` (0 = no gate),
-    ``gitnexus_at_once`` and ``shed_idle`` (default true: when memory stays
+    ``agent_low`` (the agent CLI's protected memory, in its own group
+    apart from its jobs; ``"off"`` = no split), ``gitnexus_at_once`` and
+    ``shed_idle`` (default true: when memory stays
     critical, :mod:`backend.web.core.memory_shield` puts idle agents to
     sleep; false turns that off). ``fleet_high`` (default ``"65%"``) is the
     share of RAM all agents together may use before the kernel throttles

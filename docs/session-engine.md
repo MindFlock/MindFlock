@@ -1582,8 +1582,35 @@ runs inside `systemd-run --user --scope` (`backend.providers.agent_limits`):
   that tree above it), `MemoryMax` 40% (above it the OOM killer acts *inside
   that agent's cgroup* — its biggest process, the test worker or the indexer —
   long before the machine is out), `MemorySwapMax` 15%.
+- **The agent apart from its jobs** (cgroup v2; `agent_limits.split_prelude`,
+  `web/core/agent_cgroups.py`): the scope is delegated (`Delegate=yes`) and
+  the launch makes two groups in it. `agent/` holds the launch shell and the
+  CLI with `memory.low` 1 GB (`general.agent_memory.agent_low`; the scope
+  carries the same `MemoryLow`, without which the group's would not count):
+  while an unprotected group has memory to give, the kernel takes it there
+  first, so the process that draws the terminal keeps its memory. `jobs/`
+  holds what the CLI runs. A process is born in its parent's group, so the
+  server moves jobs over every 2 s: a process in `agent/` with no
+  controlling terminal is a job (agent CLIs start commands in a new
+  session). With the split, the 30% `MemoryHigh` is on each of the two
+  groups, not on the scope. Scopes launched before the split, or where it
+  failed, stay one group. What it cannot do: `memory.low` only counts
+  against reclaim that starts at or below a cgroup that has it on every
+  level down, and `user.slice` above the user manager needs root — so when
+  the whole machine is short (not just the agents' slice over its cap),
+  agents are reclaimed like anything else.
+- **Slowing the jobs, not the agents** (`agent_cgroups.govern`): every 2 s
+  the server reads the slice's `memory.current`; near or over `fleet_high`
+  it writes a lower `memory.high` on each `jobs/` group (an unsplit scope
+  is narrowed whole), in proportion to what each holds and never below
+  256 MB, and puts the per-agent cap back once the total is under 90% of
+  the budget. On shutdown every cap goes back. After a keystroke the
+  terminal websocket reads the agent group's `memory.pressure` over 2 s
+  windows and sends `{"type": "stalled"}` frames, which the pane shows as
+  "This agent is stalled on memory" until a window reads clear.
 - **All agents together**: every scope sits in `app-mindflock.slice`, which
-  gets `MemoryHigh` 65% / `MemoryMax` 75% / `MemorySwapMax` 40%
+  gets `MemoryHigh` 65% (70%, halfway to the ceiling, when the server
+  governs the jobs as above) / `MemoryMax` 75% / `MemorySwapMax` 40%
   (`general.agent_memory.fleet_high` / `fleet_max` / `fleet_swap`), so the
   kernel throttles and reclaims the agents *collectively* before the whole
   machine thrashes: ten agents each under their own cap would still swap the

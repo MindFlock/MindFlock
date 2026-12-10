@@ -24,6 +24,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Terminals stay usable when jobs fill memory.** On Linux with cgroup v2,
+  each new agent's memory scope is split in two: the agent CLI in a
+  protected group (`memory.low`, default 1 GB, `general.agent_memory.agent_low`)
+  and what it runs — tests, builds, experiments — in a jobs group. The server
+  moves an agent's commands into the jobs group every 2 seconds. When all
+  agents together pass `fleet_high`, the server now slows the jobs groups
+  instead of the kernel slowing every agent with them, and the slice's own
+  `MemoryHigh` moves halfway to `fleet_max` as a backstop. Before, 44 job
+  processes filled a 26 GB machine and a keystroke took minutes to show in
+  any terminal. Sessions already running keep the old single group until
+  they are restarted, and are governed whole. The protection covers memory
+  taken back because of MindFlock's own limits; when the whole machine is
+  short for other reasons, agents can still be slowed.
+  `MINDFLOCK_AGENT_SPLIT=0` turns the split off and `MINDFLOCK_AGENT_GOVERNOR=0`
+  the server's part. See docs/session-engine.md.
+- **"This agent is stalled on memory".** When you type into an agent that
+  memory pressure keeps from running, the pane shows that line over the
+  terminal, with "your keys were received and will show when it catches up",
+  until the agent runs freely again — instead of a prompt that looks dead.
+  Linux only (it reads the agent's cgroup `memory.pressure`).
+
 - **Add a device over SSH.** Settings → Your devices → **Add over SSH** and
   `mindflock device add-ssh user@host` add a computer you can already `ssh`
   into, without Tailscale or a pair code: a read-only check over ssh, then

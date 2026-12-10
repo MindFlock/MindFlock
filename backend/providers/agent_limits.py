@@ -42,8 +42,35 @@ optional, ``""`` = the default)::
      "fleet_high": "65%", "fleet_max": "75%", "fleet_swap": "40%",  # all agents
      "gitnexus_heap_mb": 4096,              # 0 = no gitnexus shim
      "gitnexus_at_once": 1,
-     "shed_idle": true}                     # core.memory_shield: sleep idle
+     "shed_idle": true,                     # core.memory_shield: sleep idle
                                             # agents when memory stays critical
+     "agent_low": "1G"}                     # the agent CLI's protected memory;
+                                            # "off" = no agent/jobs split
+
+**The agent and its jobs are separate groups** (2026-12-10: 44 experiment
+processes took a 26 GB box into full swap, and every terminal froze for
+minutes — the idle agent CLIs, the coldest memory there, were swapped out
+first, and the slice's ``MemoryHigh`` throttled them with the jobs). On a
+cgroup-v2 machine each scope is delegated (``Delegate=yes``) and split in
+two by the launch itself (:func:`split_prelude`):
+
+* ``agent/`` — the launch shell and the CLI, with ``memory.low`` =
+  ``agent_low`` (the scope carries the same ``MemoryLow``, which is what
+  makes it count when the slice reclaims): the kernel takes memory from
+  unprotected groups first, so a terminal still repaints.
+* ``jobs/`` — whatever the CLI runs. A child starts in its parent's group,
+  so the server moves it there (:mod:`backend.web.core.agent_cgroups`,
+  every 2 s: a process of ``agent/`` with no controlling terminal is a job).
+
+The per-agent ``high`` goes on both groups rather than on the scope, and the
+all-agents ``fleet_high`` is kept by the server narrowing the ``jobs/``
+groups' ``memory.high`` (the same module) — so what slows down is the jobs.
+The slice's own ``MemoryHigh`` moves up to halfway between ``fleet_high``
+and ``fleet_max``: a backstop for when no server is governing. The
+protection holds against reclaim caused by these limits; pressure from
+outside the slice (the whole machine short) still reaches every process,
+because ``memory.low`` would have to be set on ``user.slice`` too, which
+needs root. ``MINDFLOCK_AGENT_SPLIT=0`` turns the split off.
 
 ``fleet_high`` is the share of RAM all agents together may use before the
 kernel throttles and reclaims them collectively (``MemoryHigh`` on
@@ -90,6 +117,9 @@ __all__ = [
     "resolved_limits",
     "scope_available",
     "scope_command",
+    "split_enabled",
+    "split_prelude",
+    "fleet_backstop",
     "wrap_launch",
     "bash_path",
     "windows_scope_command",
@@ -120,9 +150,22 @@ DEFAULTS: Dict[str, object] = {
     "gitnexus_at_once": 1,
     # core.memory_shield: when memory stays critical, put idle agents to sleep.
     "shed_idle": True,
+    # The agent CLI's own group: this much of it is never reclaimed while an
+    # unprotected group (the jobs) has memory to give. A Claude Code CLI with
+    # a long conversation is 0.3-0.7 GB; the protection is min(usage, this),
+    # so a small CLI reserves only what it holds.
+    "agent_low": "1G",
 }
 
-_SIZE_KEYS = ("high", "max", "swap", "fleet_high", "fleet_max", "fleet_swap")
+_SIZE_KEYS = (
+    "high",
+    "max",
+    "swap",
+    "fleet_high",
+    "fleet_max",
+    "fleet_swap",
+    "agent_low",
+)
 _INT_KEYS = ("gitnexus_heap_mb", "gitnexus_at_once")
 
 #: First line after the shebang of a shim this module wrote: never resolved as
@@ -270,18 +313,87 @@ def _systemd_run() -> Optional[str]:
     return shutil.which("systemd-run")
 
 
-def _memory_props(prefix: str, limits: Dict[str, int]) -> List[str]:
-    """``MemoryHigh=…`` style assignments for the non-zero limits."""
+def _memory_props(
+    prefix: str, limits: Dict[str, int], *, high: bool = True
+) -> List[str]:
+    """``MemoryHigh=…`` style assignments for the non-zero limits
+    (``high=False`` leaves ``MemoryHigh`` out: a split scope carries it on
+    its two groups instead)."""
     props = []
     for key, prop in (
         ("high", "MemoryHigh"),
         ("max", "MemoryMax"),
         ("swap", "MemorySwapMax"),
     ):
+        if key == "high" and not high:
+            continue
         value = limits.get(prefix + key, 0)
         if value > 0:
             props.append("%s=%d" % (prop, value))
     return props
+
+
+#: Where cgroup v2 is mounted; ``cgroup.controllers`` there means unified.
+CGROUP_ROOT = "/sys/fs/cgroup"
+
+#: The two groups a split scope has (see the module docstring).
+AGENT_GROUP = "agent"
+JOBS_GROUP = "jobs"
+
+
+def split_enabled(limits: Optional[Dict[str, int]] = None) -> bool:
+    """Whether a launch splits its scope into agent and jobs groups: cgroup
+    v2, ``agent_low`` not off, ``MINDFLOCK_AGENT_SPLIT`` not 0."""
+    if _env_off("MINDFLOCK_AGENT_SPLIT"):
+        return False
+    limits = resolved_limits() if limits is None else limits
+    if limits.get("agent_low", 0) <= 0:
+        return False
+    return os.path.exists(os.path.join(CGROUP_ROOT, "cgroup.controllers"))
+
+
+def fleet_backstop(limits: Dict[str, int]) -> int:
+    """The slice's own ``MemoryHigh``, bytes (0 = none). With the split on,
+    ``fleet_high`` is kept by the server narrowing the jobs groups
+    (core.agent_cgroups), and the slice — whose throttle reaches the agents
+    too — only steps in halfway to ``fleet_max``."""
+    high, top = limits.get("fleet_high", 0), limits.get("fleet_max", 0)
+    if high > 0 and top > high and split_enabled(limits):
+        return (high + top) // 2
+    return high
+
+
+def split_prelude(limits: Optional[Dict[str, int]] = None) -> str:
+    """One shell statement, run first inside a delegated scope, that splits
+    it: make ``agent/`` and ``jobs/``, move this shell into ``agent/`` (a
+    cgroup with child controllers may hold no process itself), turn the
+    memory controller on for both, and set the protection and the caps.
+    Best-effort and silent: wherever a step fails the launch goes on in
+    whatever group it reached, and the server caps the scope as a whole."""
+    limits = resolved_limits() if limits is None else limits
+    low = int(limits.get("agent_low", 0))
+    high = int(limits.get("high", 0))
+    cap = str(high) if high > 0 else "max"
+    return (
+        "{ mf_cg=%s$(sed -n 's/^0:://p' /proc/self/cgroup)"
+        ' && mkdir "$mf_cg/%s" "$mf_cg/%s"'
+        ' && echo $$ >"$mf_cg/%s/cgroup.procs"'
+        ' && echo +memory >"$mf_cg/cgroup.subtree_control"'
+        ' && echo %d >"$mf_cg/%s/memory.low"'
+        ' && echo %s >"$mf_cg/%s/memory.high"'
+        ' && echo %s >"$mf_cg/%s/memory.high"; } 2>/dev/null || :; '
+    ) % (
+        CGROUP_ROOT,
+        AGENT_GROUP,
+        JOBS_GROUP,
+        AGENT_GROUP,
+        low,
+        AGENT_GROUP,
+        cap,
+        AGENT_GROUP,
+        cap,
+        JOBS_GROUP,
+    )
 
 
 def _apply_fleet_limits(limits: Dict[str, int]) -> bool:
@@ -289,7 +401,10 @@ def _apply_fleet_limits(limits: Dict[str, int]) -> bool:
     reboot, re-applied at the next server start or scope probe). Idempotent
     (``set-property`` of the same values is a no-op). → whether systemctl
     took them. Best-effort."""
-    props = _memory_props("fleet_", limits)
+    props = _memory_props("fleet_", limits, high=False)
+    backstop = fleet_backstop(limits)
+    if backstop > 0:
+        props.insert(0, "MemoryHigh=%d" % backstop)
     systemctl = shutil.which("systemctl")
     if not props or not systemctl:
         return False
@@ -392,8 +507,14 @@ def scope_command(
     scope (a pytest worker or a build the agent ran hitting ``MemoryMax``),
     only that process dies. The default (``DefaultOOMPolicy=stop``) stops the
     whole unit, so the agent itself went down with exit 143 — a session gone
-    offline "for no reason" over one child's allocation."""
+    offline "for no reason" over one child's allocation.
+
+    With the split on (:func:`split_enabled`) the scope is delegated, so the
+    launch may make its own groups in it (:func:`split_prelude`), carries
+    ``MemoryLow`` (the agent group's protection only counts if its parent
+    has it too) and leaves ``MemoryHigh`` to the two groups."""
     limits = resolved_limits() if limits is None else limits
+    split = split_enabled(limits)
     argv = [
         exe,
         "--user",
@@ -405,7 +526,9 @@ def scope_command(
         "-p",
         "OOMPolicy=continue",
     ]
-    for prop in _memory_props("", limits):
+    if split:
+        argv += ["-p", "Delegate=yes", "-p", "MemoryLow=%d" % limits["agent_low"]]
+    for prop in _memory_props("", limits, high=not split):
         argv += ["-p", prop]
     argv.append("--")
     return argv
@@ -656,8 +779,12 @@ def wrap_launch(cmd: str, session_name: str) -> str:
         out = cmd
         if scope_available():
             exe = _systemd_run() or "systemd-run"
-            argv = scope_command(session_name, resolved_limits(cfg), exe)
-            out = " ".join(shlex.quote(a) for a in argv) + " sh -c " + shlex.quote(cmd)
+            limits = resolved_limits(cfg)
+            argv = scope_command(session_name, limits, exe)
+            inner = (split_prelude(limits) + cmd) if split_enabled(limits) else cmd
+            out = (
+                " ".join(shlex.quote(a) for a in argv) + " sh -c " + shlex.quote(inner)
+            )
         shims = gitnexus_shim_dir(cfg)
         if shims:
             out = 'PATH=%s:"$PATH"; export PATH; %s' % (shlex.quote(shims), out)

@@ -1676,18 +1676,25 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   Keys, all optional: `enabled` (`false` = neither), per agent `high` /
   `max` / `swap` (default `"30%"` / `"40%"` / `"15%"` of RAM), all agents
   together `fleet_high` / `fleet_max` / `fleet_swap` (`"65%"` / `"75%"` /
-  `"40%"`), `gitnexus_heap_mb` (4096; `0` = no gate), `gitnexus_at_once`
+  `"40%"`), `agent_low` (`"1G"`: the agent CLI's protected memory, in its
+  own group apart from the jobs it runs; `"off"` = one group for both, as
+  before), `gitnexus_heap_mb` (4096; `0` = no gate), `gitnexus_at_once`
   (1) and `shed_idle` (`true`; `false` = the memory shield never puts idle
   agents to sleep when memory stays critical, see
   [session-engine.md](session-engine.md#memory-shedding-before-it-bricks)).
   `fleet_high` is the agents' shared ceiling: the share of RAM all agents
-  together may use before the kernel throttles them as one (`MemoryHigh` on
-  `app-mindflock.slice`, set at server start). Sizes are a share of RAM, bytes with a K/M/G/T suffix, or `"off"`;
+  together may use before something is slowed. With the agent/jobs split
+  (cgroup v2) the server keeps it by narrowing the jobs groups, and
+  `app-mindflock.slice` carries `MemoryHigh` halfway between `fleet_high`
+  and `fleet_max`; without the split the slice's `MemoryHigh` is
+  `fleet_high` itself and the kernel throttles the agents as one. Sizes are a share of RAM, bytes with a K/M/G/T suffix, or `"off"`;
   anything unreadable reads as the default and is dropped on save. Per
   device, so settings sync never carries it. Read at each launch. Linux
   with a systemd user manager only — elsewhere launches are unchanged.
   `MINDFLOCK_AGENT_SCOPE=0` / `MINDFLOCK_GITNEXUS_GATE=0` turn the two
-  halves off. No Settings screen shows it yet.
+  halves off; `MINDFLOCK_AGENT_SPLIT=0` keeps the scope but not the split,
+  `MINDFLOCK_AGENT_GOVERNOR=0` stops the server moving jobs and narrowing
+  them. No Settings screen shows it yet.
 - **Phone delivery switches** (`quiet_while_viewing`,
   `push_only_when_away`; Settings → Notifications → Phone alerts) — saved in
   the same `notifications.muted_rules` list as default-on rules: on unless

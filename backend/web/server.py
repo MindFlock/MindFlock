@@ -467,6 +467,7 @@ from backend.web.core import launch_gate_push as _launch_gate_push
 from backend.web.core import sleep as _sleep
 from backend.web.core import auto_close as _auto_close
 from backend.web.core import memory_watch as _memory_watch
+from backend.web.core import agent_cgroups as _agent_cgroups
 from backend.web.core import loop_watchdog as _loop_watchdog
 from backend.web.core import self_update as _self_update
 from backend.web.core import spoken as _spoken
@@ -1127,6 +1128,11 @@ async def lifespan(app: FastAPI):
     # the ticks' own pool. Off under pytest (ENGINE is the real state there).
     if _memory_watch.enabled():
         _register_task(_memory_watch.run_loop(sys.modules[__name__]))
+    # The agents' cgroups (core.agent_cgroups): jobs moved out of each
+    # agent's protected group, and the all-agents memory cap kept by slowing
+    # the jobs rather than every agent. Linux only; off under pytest.
+    if _agent_cgroups.enabled():
+        _register_task(_agent_cgroups.run_loop())
     # Activity markers of sessions long gone (core.marker_sweep): the reply
     # watch rescans that directory on every hook write. Rare, bounded, on the
     # ticks' pool. Off under pytest (ENGINE is the real state there).
@@ -17136,10 +17142,15 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
 
     conn = _ownership.attach(title, person, device, notify=_tell)
     out_q.put_nowait(json.dumps(_ownership.mode(title, person)))
+    # Typed into an agent that memory pressure keeps from running: say so
+    # over the pane instead of leaving a prompt that looks dead
+    # (core.agent_cgroups.StallWatch).
+    stall = _agent_cgroups.StallWatch(name, _tell)
 
     def note_presence(data=b"") -> None:
         if is_terminal_reply(data):
             return
+        stall.note_input()
         if time.time() - attached_at > _ATTACH_PROBE_GRACE_S:
             _note_human_input(title, person, device)
 
@@ -17206,6 +17217,7 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     except WebSocketDisconnect:
         pass
     finally:
+        stall.close()
         _ownership.detach(conn)
         if typist is not None:
             typist.close()
