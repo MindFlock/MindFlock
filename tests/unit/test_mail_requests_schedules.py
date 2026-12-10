@@ -17,7 +17,7 @@ Pinned:
 * core.revive — the restart prompt is attributed and safe to send twice;
   a queue holding the old wording gets no second copy; a person's Start all
   is paced but never refused.
-* core.schedules — precheck and spread.
+* core.schedules — precheck and spread (wiring: test_schedule_precheck_spread).
 """
 
 from __future__ import annotations
@@ -337,20 +337,16 @@ def test_precheck_runs_and_reports(tmp_path):
     assert schedules.run_precheck(None)["ok"] is True
 
 
-def test_spread_only_on_the_hour_and_stable():
-    on = {"at": "09:00", "days": "daily"}
-    off = {"at": "09:17", "days": "daily"}
+def test_spread_is_opt_in_and_stable():
+    on = {"at": "09:00", "days": "daily", "spread": True}
     a = schedules.spread_offset("nightly", on)
-    assert 0 <= a < schedules.SPREAD_MAX_S and a == schedules.spread_offset(
-        "nightly", on
+    assert 0 <= a < schedules.SPREAD_MAX_S
+    assert a == schedules.spread_offset("nightly", on)
+    assert schedules.spread_offset("nightly", {"at": "09:00", "days": "daily"}) == 0
+    assert (
+        schedules.spread_offset("x", {"once": "2026-12-10T09:00", "spread": True}) == 0
     )
-    assert schedules.spread_offset("nightly", off) == 0
-    assert schedules.spread_offset("x", {"once": "2026-12-10T09:00"}) == 0
-    assert schedules.on_the_hour({"cron": "0 9 * * 1-5"})
-    assert not schedules.on_the_hour({"cron": "15 9 * * *"})
-    assert not schedules.on_the_hour({"cron": "*/30 * * * *"})
-    offs = {schedules.spread_offset("t%d" % i, on) for i in range(20)}
-    assert len(offs) > 10  # ten schedules at 09:00 don't start together
+    assert schedules.normalize_spread(True) and not schedules.normalize_spread("yes")
     slot = 1000.0
     assert not schedules.due_after_spread(slot, "nightly", on, slot + a - 1) or a == 0
     assert schedules.due_after_spread(slot, "nightly", on, slot + a)

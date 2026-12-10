@@ -1905,6 +1905,37 @@
   font-size: 12px;
 }
 
+/* A schedule's optional check command and spread, under its "when". */
+.tpl-sched-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+}
+
+.tpl-sched-extras .tpl-precheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 25px;
+  font-size: 12px;
+}
+
+.tpl-sched-extras #tpl-precheck {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.tpl-sched-extras .tpl-spread {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 25px;
+  font-size: 12px;
+}
+
 /* Footer: a refusal on the left (as in New's actions row), Cancel / Save on
    the right, one height. */
 .tpl-row-actions {

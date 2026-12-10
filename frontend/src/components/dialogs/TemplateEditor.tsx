@@ -30,6 +30,7 @@ import {
   type SetStateAction,
 } from "react";
 import { deviceApi } from "../../lib/devices";
+import { extrasFormOf, extrasOf } from "../../lib/flights";
 import {
   AUTOPILOT_CHOICES,
   atOfCron,
@@ -98,6 +99,11 @@ export interface TemplateForm {
   /** The cadence the form was seeded with: a skip is for a slot of THAT
    * cadence, so changing it drops the skip. */
   seeded: string;
+  /** The person's precheck command ("" = none), its stored timeout (0 =
+   * the default) and the spread switch (lib/flights ScheduleExtras). */
+  precheck: string;
+  precheckTimeout: number;
+  spread: boolean;
 }
 
 /** A schedule's cadence as one comparable string ("" = none). */
@@ -155,6 +161,7 @@ export function formFromTemplate(t: Template | null): TemplateForm {
     paused: !!t?.schedule?.paused,
     skip_until: Number(t?.schedule?.skip_until) || 0,
     seeded: t && hasSchedule(t) ? cadenceKey(t.schedule) : "",
+    ...extrasFormOf(t?.schedule),
   };
 }
 
@@ -221,7 +228,7 @@ function scheduleOf(f: TemplateForm, at: string, cron: string): NonNullable<Temp
       : f.days === "once"
         ? { once: onceOf(f.date, at) }
         : { at, days: f.days === "weekdays" ? "weekdays" : "daily" };
-  const out = { ...cadence };
+  const out = { ...cadence, ...extrasOf(f) };
   if (f.paused) out.paused = true;
   const sameCadence = (f.seeded || "") === cadenceKey(cadence);
   if (f.skip_until && sameCadence && f.skip_until > Date.now() / 1000) out.skip_until = f.skip_until;
@@ -331,7 +338,7 @@ export interface TemplateEditorProps {
  * editor (ScheduleWhen / ScheduleEditor) serves both, so Schedule's cards and
  * a saved stop's Takes off dialog say Every day / Weekdays / Once / Custom
  * (cron) the same way. */
-export type WhenFields = Pick<TemplateForm, "days" | "at" | "date" | "cron" | "seeded">;
+export type WhenFields = Pick<TemplateForm, "days" | "at" | "date" | "cron" | "seeded" | "precheck" | "precheckTimeout" | "spread">;
 
 /** Days ▾ + a 24-hour time (or a cron expression), and the line under them
  * that says what that means — "Every day at 07:30 EDT — next tomorrow 07:30,
@@ -428,9 +435,49 @@ export function ScheduleWhen({
       </p>
       <p className="tpl-cron-preview tpl-sched-note muted">
         {elsewhere ? "Starts on " + status.runs_on + " — the computer that runs schedules. " : ""}
-        Skipped while the last run is still working or needs you.
+        Skipped while the last run is still working or needs you{form.precheck.trim() ? ", or when the check says no" : ""}.
       </p>
+      <ScheduleExtrasFields form={form} onForm={onForm} />
     </>
+  );
+}
+
+/** A schedule's two optional switches, under its "when": a check command run
+ * before each scheduled run, and the spread. Only here — agents can't set a
+ * check (the MCP tools refuse it). */
+export function ScheduleExtrasFields({
+  form,
+  onForm,
+}: {
+  form: Pick<WhenFields, "days" | "precheck" | "spread">;
+  onForm: (patch: Partial<WhenFields>) => void;
+}) {
+  return (
+    <div className="tpl-sched-extras">
+      <label className="tpl-precheck" htmlFor="tpl-precheck">
+        <span>Check first</span>
+        <input
+          id="tpl-precheck"
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={2000}
+          placeholder="optional — a command, e.g. ./has-work.sh"
+          value={form.precheck}
+          onChange={(e) => onForm({ precheck: e.target.value.replace(/[\r\n]+/g, " ") })}
+        />
+      </label>
+      <p className="tpl-cron-preview muted" id="tpl-precheck-note">
+        Runs in the folder before each scheduled run: exit 0 starts it, anything else skips that run (its history says why). Run
+        now doesn&rsquo;t check.
+      </p>
+      {form.days !== "once" && (
+        <label className="tpl-spread">
+          <input type="checkbox" checked={form.spread} onChange={(e) => onForm({ spread: e.target.checked })} />
+          <span>Spread the start — up to 5 minutes after the time, the same each run</span>
+        </label>
+      )}
+    </div>
   );
 }
 

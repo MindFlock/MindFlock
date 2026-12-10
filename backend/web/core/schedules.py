@@ -14,22 +14,24 @@ beside its ``at`` / ``cron`` / ``once``:
   Run now wants the run, and can test the schedule that way. A precheck is
   the cheap gate: "is there anything new on the queue?", "did main move?"
 
-* the **spread** — a schedule that fires on the hour (``at: "HH:00"``, or a
-  cron whose minute field is ``0``) is started up to :data:`SPREAD_MAX_S`
-  later, by a stable offset from a hash of its key (template name or plan
-  id). Ten schedules at 09:00 then start across five minutes instead of in
-  the same second (one memory spike, one burst of launches through the
-  gate). The offset never changes for a schedule, so its cadence is still
-  exact; a run inside its spread window reads "starting now", never
-  "overdue" (:func:`within_spread`). Off-the-hour times ("09:17") are left
-  alone: someone picked that minute.
+* ``spread: true`` — the run starts up to :data:`SPREAD_MAX_S` after its
+  slot, by a stable offset from a hash of its key (template name or plan
+  id). Ten schedules at 09:00 with it on start across five minutes instead
+  of in the same second (one memory spike, one burst of launches through
+  the gate). The offset never changes for a schedule, so its cadence is
+  still exact; a run inside its window reads "starting now", never
+  "overdue" (:func:`within_spread`). Off unless set; a one-off (``once``)
+  is never spread — someone picked that moment.
+
+Both are the person's: the schedule editor in the app writes them, the MCP
+tools refuse to (``backend/mcp/flights.py``), and they live only in the
+person's own template / route store — never read from a repository.
 """
 
 from __future__ import annotations
 
 import hashlib
 import os
-import re
 import signal
 import subprocess
 from typing import Optional
@@ -43,8 +45,6 @@ PRECHECK_COMMAND_MAX = 2000
 #: The history's word for a run the precheck skipped.
 SKIPPED_PRECHECK = "skipped_precheck"
 _OUTPUT_TAIL = 300
-
-_CRON_MIN0 = re.compile(r"^\s*0+\s")
 
 
 # --------------------------------------------------------------------------- #
@@ -97,11 +97,19 @@ def run_precheck(precheck: Optional[dict], cwd: str = "") -> dict:
     The command runs through ``sh -c`` (``cmd /c`` on Windows) in its own
     process group, so a
     timeout kills everything it started; stdin is closed; output is kept only
-    as its last line, for the history."""
+    as its last line, for the history. ``cwd`` empty: the home folder; a
+    ``cwd`` that is gone fails the check (it never runs somewhere else)."""
     if not precheck or not precheck.get("command"):
         return {"ok": True, "code": 0, "detail": "", "timed_out": False}
     timeout = int(precheck.get("timeout_s") or PRECHECK_TIMEOUT_S)
-    workdir = cwd if cwd and os.path.isdir(cwd) else None
+    if cwd and not os.path.isdir(cwd):
+        return {
+            "ok": False,
+            "code": None,
+            "detail": "precheck folder is missing: %s" % cwd,
+            "timed_out": False,
+        }
+    workdir = cwd or os.path.expanduser("~")
     try:
         argv = (
             ["cmd", "/c", precheck["command"]]
@@ -155,24 +163,21 @@ def run_precheck(precheck: Optional[dict], cwd: str = "") -> dict:
 # --------------------------------------------------------------------------- #
 # Spread
 # --------------------------------------------------------------------------- #
-def on_the_hour(sched: Optional[dict]) -> bool:
-    """Whether ``sched`` fires at minute 0 (``at: "HH:00"`` or a cron whose
-    minute field is ``0``). A one-off (``once``) is never spread: someone
-    picked that moment."""
-    if not isinstance(sched, dict) or sched.get("once"):
-        return False
-    at = str(sched.get("at") or "")
-    if at:
-        return at.endswith(":00")
-    cron = str(sched.get("cron") or "")
-    return bool(cron) and _CRON_MIN0.match(cron + " ") is not None
+def normalize_spread(raw) -> bool:
+    """Whether a schedule asks to be spread (only a literal ``True`` does)."""
+    return raw is True
 
 
 def spread_offset(key: str, sched: Optional[dict], window: int = SPREAD_MAX_S) -> int:
     """Seconds after its slot that ``sched`` (named ``key``) really starts:
-    a stable value in ``[0, window)`` from a hash of ``key`` for a schedule
-    on the hour, else 0."""
-    if window <= 0 or not on_the_hour(sched):
+    a stable value in ``[0, window)`` from a hash of ``key`` when the
+    schedule says ``spread: true`` (never for a one-off), else 0."""
+    if (
+        window <= 0
+        or not isinstance(sched, dict)
+        or sched.get("spread") is not True
+        or sched.get("once")
+    ):
         return 0
     digest = hashlib.sha256(("mindflock-spread:" + str(key)).encode("utf-8")).digest()
     return int.from_bytes(digest[:4], "big") % int(window)

@@ -394,6 +394,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you** (you pressed Esc / Ctrl+C while it worked; neutral) and **◌ Can't
   confirm it finished** (idle, but not from the CLI's own turn-end report, or
   the session couldn't be read). See docs/web-ui.md "Honest end states".
+- **Schedules: Check first, and spread.** A template's or saved route's
+  schedule can run a one-line command before each scheduled run, in its
+  folder: exit 0 starts it, anything else skips that run, visibly (the
+  history and the card say "its precheck said no" with the command's last
+  line; the bell is told). Run now never checks. **Spread** starts a run up
+  to 5 minutes after its time, the same offset every run, so schedules set
+  for the same minute don't launch together; the card says *starting now*
+  meanwhile. Both sit under the time in the schedule editor and are the
+  person's: `save_flight_plan` refuses an agent's precheck and keeps yours.
+  See docs/flights.md.
+- **Agent refusals name the next step.** The MCP tools' refusals now say
+  what to do instead — the live-children cap says to close finished workers
+  with `kill_session`, an empty `to="children"` says to spawn first, a tool
+  aimed at yourself says to `report_result`, and so on.
 - **Typed mail and safe retries for agents.** `send_message` takes a `type`:
   `status` is stored and never typed (it never starts a turn), `question`
   stays open until answered and always carries a reply hint, `handoff` says
