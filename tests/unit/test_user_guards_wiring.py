@@ -425,3 +425,59 @@ def test_intake_reopen_and_cursor_adopt_ask_before_starting():
     # a denied folder stays marked seen: not re-adopted every tick
     denied = src[guard : src.index("inst.Start, True")]
     assert "_CURSOR_SEEN" not in denied and "return" in denied
+
+
+# --------------------------------------------------------------------------- #
+# MindFlock's own queued notes pass; the last runs persist and are shared
+# --------------------------------------------------------------------------- #
+def test_the_drain_types_mindflock_notes_past_a_deny_hook(tmp_path, drain):
+    from backend.web.core import send_outcome, team_runs
+
+    _deny(tmp_path, "prompt.send", count=tmp_path / "runs")
+    notes = [
+        send_outcome.CONTINUE_AFTER_RESTART,
+        "[MindFlock PR watch] #7: every check passed.",
+        team_runs.NUDGE_TEXT,
+    ]
+    for text in notes:
+        prompt_queue.clear("alpha")
+        prompt_queue.enqueue("alpha", text)
+        item = prompt_queue.peek_next("alpha")
+        assert queue_driver._send_queued_item("alpha", "mf_alpha", item, {}, 1.0)
+    assert drain.sent == notes
+    assert not (tmp_path / "runs").exists()  # the hook never ran
+    assert prompt_queue.get_state("alpha")["enabled"] is True
+
+
+def _forget_memory():
+    with ug._LOCK:
+        ug._STATUS.clear()
+        del ug._RECENT[:]
+        ug._RUNS_KEY["key"] = None
+
+
+def test_the_last_runs_survive_a_restart(tmp_path):
+    import os
+
+    _deny(tmp_path, "agent.launch", "not today")
+    ug.check("agent.launch", {"title": "t"})
+    hid = ug.load()[0]["id"]
+    _forget_memory()  # a restart: only the file is left
+    assert ug.status()[hid]["effect"] == "denied"
+    assert ug.recent()[0]["reason"] == "not today"
+    assert os.stat(ug.runs_path()).st_mode & 0o777 == 0o600
+
+
+def test_a_denial_in_another_process_shows_in_recent(tmp_path):
+    import os
+    import subprocess
+
+    _deny(tmp_path, "session.create", "pipeline says no")
+    ug.recent()  # this process has read the file once
+    code = (
+        "from backend.web.core import user_guards as u;"
+        "assert not u.check('session.create', {'title': 'sc-9'}).allowed"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True, env=dict(os.environ))
+    latest = ug.recent()[0]
+    assert latest["title"] == "sc-9" and latest["reason"] == "pipeline says no"

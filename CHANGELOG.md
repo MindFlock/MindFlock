@@ -133,12 +133,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   visible warning unless you set it to fail closed. Hooks live only in
   `~/.mindflock/user_guards.json`, written by owner-only routes; never read
   from a repository, never changed by an agent tool. Each has a Test button
-  and its last result. With no hooks nothing runs. Covers every prompt the
-  send box, Send now and the queue drain type, every relaunch (revive, Start,
-  wake), Intake ticket starts and the ticket pipeline's own sessions; a
-  denied queued prompt switches that queue off and keeps the item. Not yet
-  checked: the first launch of an Intake issue start, a server-side PR
-  review, an epic lead and a route's in-place reopen
+  and its last result (kept across a restart, the ticket pipeline's runs
+  included). With no hooks nothing runs. Covers every session MindFlock
+  makes (New, Copy, Reopen, every Intake start, the ticket pipeline, a
+  route's in-place open, Cursor auto-adopt), every agent launch and relaunch,
+  and every prompt the send box, Send now and the queue drain type; a denied
+  queued prompt switches that queue off and keeps the item. MindFlock's own
+  notes (a "carry on", a PR-watch result, a route's stop notes) are not
+  checked
   ([extensions.md](docs/extensions.md#1b-guard-hooks-can-refuse-or-rewrite-a-prompt)).
 - **Detected ports on the session row.** A session whose processes listen on a
   TCP port (a dev server the agent started) shows `:5173` on its rail row;

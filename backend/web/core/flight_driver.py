@@ -4112,10 +4112,23 @@ async def _open_in_place(title: str, folder: str) -> str:
     """A session on a folder no session or closed entry accounts for (the
     run whose session a restart lost): in place, so ending it leaves the
     work exactly where it is — what Intake's Reopen does for such a folder.
-    → its title, "" when it could not start."""
+    → its title, "" when it could not start; :class:`CarryOnRefused` when
+    the person's guard hooks refuse it."""
     srv = _server()
     name = title if title not in srv.ENGINE.instances else srv._unique_title(title)
     program = srv.ENGINE.default_program()
+    # The person's guard hooks (core.user_guards), before the session exists.
+    from backend.web.core import user_guards as _user_guards
+
+    guard = await asyncio.to_thread(
+        lambda: _user_guards.check_start(
+            title=name, repo=folder, agent=program, source="route_reopen"
+        )
+    )
+    if not guard.allowed:
+        # Refused with the hook's reason (not the caller's generic "no
+        # session here could take it over").
+        raise CarryOnRefused(guard.message())
     try:
         inst = srv.session.NewInstance(
             srv.session.InstanceOptions(

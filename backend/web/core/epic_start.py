@@ -483,6 +483,23 @@ async def launch(source: str, epic_id: str, *, auto: bool = False) -> dict:
 
     async def _bg() -> None:
         try:
+            # The person's guard hooks (core.user_guards): session.create then
+            # agent.launch, before the lead exists. A deny fails this start
+            # like any other (the claim released, create_failed).
+            from backend.web.core import user_guards as _user_guards
+
+            guard = await asyncio.to_thread(
+                lambda: _user_guards.check_start(
+                    title=title,
+                    repo=repo_url,
+                    agent=program,
+                    prompt=prompt,
+                    launch_args=srv._start_launch_args(program, ""),
+                    source="epic",
+                )
+            )
+            if not guard.allowed:
+                raise RuntimeError(guard.message())
             inst = srv.session.NewInstance(
                 srv.session.InstanceOptions(
                     title=title,

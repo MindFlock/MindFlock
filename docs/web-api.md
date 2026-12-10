@@ -3127,7 +3127,7 @@ All three routes are owner-only (`auth.may_configure`, **403**
 
 | Method | Path | Behavior |
 |---|---|---|
-| GET | `/api/user-guards` | `{hooks: [{id, name, event, command, timeout, fail, enabled, last}], events, recent, defaults: {timeout, fail}}`. `last` is the hook's last run since the server started, `{at, event, title, result: allow\|deny\|failed, effect: allowed\|denied\|rewritten\|failed-open\|failed-closed, reason, ms, code, test}`, or null; `recent` the last 50 denials and failures (not test runs), newest first, each with its `hook` name |
+| GET | `/api/user-guards` | `{hooks: [{id, name, event, command, timeout, fail, enabled, last}], events, recent, defaults: {timeout, fail}}`. `last` is the hook's last run (kept across a restart in `user_guards_runs.json`; the ticket pipeline's runs included), `{at, event, title, result: allow\|deny\|failed, effect: allowed\|denied\|rewritten\|failed-open\|failed-closed, reason, ms, code, test}`, or null; `recent` the last 50 denials and failures (not test runs; the server's and the pipeline's), newest first, each with its `hook` name |
 | PUT | `/api/user-guards` | `{hooks: [...]}` replaces the list (≤ 32; `event` and `command` required, `timeout` 0.5–60 default 5, `fail` `open`\|`closed` default `open`, `enabled` default true, `id` kept when valid). **400** `{error: "hook N: …"}` on the first invalid one, nothing saved. → the `GET` body |
 | POST | `/api/user-guards/test` | `{id}` (a saved hook) or `{hook: {...}}` (one not saved yet): run it once on a sample event (`title: "guard-test"`, `source: "test"`, `test: true`, a sample prompt for `prompt.send` / `session.create`). Nothing is created, launched or sent. → `{result, effect, reason, code, ms, stdout, stderr, sent, prompt?}`; **404** unknown id, **400** invalid hook |
 
@@ -3146,6 +3146,10 @@ queued; a rewrite adds `guard` to the answer as `/send` does). A relaunch
 refused by `agent.launch` fails with "Agent launch refused by your guard hook
 …" as its error wherever that relaunch reports one (Start, revive, wake,
 the terminal); the queue drain's own refusal switches that queue off.
+The Intake starts that answer 202 before the session is made (`POST
+/api/tickets/start`, `/api/github/issues/start`, `/api/github/prs/review`,
+`/api/epics/start`) report a refusal as their launch failure: `session.create_failed`
+with the reason, the start's flight cancelled with it.
 
 ## Detected ports
 

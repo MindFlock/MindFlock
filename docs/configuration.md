@@ -895,6 +895,10 @@ Written by Settings → Agent orchestration → Guard hooks (`PUT
 /api/user-guards`, owner-only), mode 0600. Never read from a repository and
 never changed by an MCP tool. Absent = no hooks, and nothing runs.
 
+Beside it, `user_guards_runs.json` (mode 0600, written by MindFlock): each
+hook's last result and the last 50 denials and failures, from the server and
+the ticket pipeline alike. Safe to delete.
+
 ```json
 {"hooks": [
   {"id": "g1a2b3c4", "name": "no keys in prompts", "event": "prompt.send",
