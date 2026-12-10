@@ -9260,6 +9260,16 @@ every state of a small model of them (`verify/ledger.tsv`), and
   marked **New** (**New since you looked** on a full card). When you last had
   each session on screen is stored per phone in localStorage `mf_m_seen`.
 
+**By device, first.** When your sessions are on more than one device, Home
+starts with a strip of chips: **All 10**, **This device 6**, then one per other
+device by its name (**mac-mini 3**), each with a dot when something on it
+needs you. Tap a device to see its sessions only; tap it again, or **All**, for
+every device. The header's counts and the badge always count every device. The
+pick is kept per phone (localStorage `mindflock.mobile.homeDevice`); a picked
+device with no session right now shows everything and is the pick again when
+its sessions are back. With every session on one device there is no strip. The
+split is `devices()` / `onDevice()` in `mobile-flock.js`.
+
 The first Needs-you card is a full card: the question, the command it would
 run and **Yes** / **No…** for a permission. The other Needs-you sessions,
 and Working and Quiet, are compact rows: the name and state word on one line,

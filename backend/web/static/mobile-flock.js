@@ -5,6 +5,7 @@
  * verify/check_flock_nav.mjs) on exactly the code the page runs:
  *
  *   group(row)        which Home group a session sits in: needs / working / quiet
+ *   devices(rows)     the split of sessions by device (Home's strip); onDevice filters
  *   home(rows)        the whole Home list: three groups, ordered, counted
  *   shipStep(inst, a) the one "next step" button: Commit N files / Push / Open PR / Merge
  *   nav(state, act)   the screen: Home or one session, which tab, and where
@@ -42,6 +43,37 @@ var MindFlockFlock = (function () {
     });
     out.count = out.needs.length;
     return out;
+  }
+
+  // The split of sessions by device, for the strip at the top of Home:
+  // [{ key, label, total, needs }], this device ("" key) first, then each
+  // other device in the order its first session came. [] when every session
+  // is on one device: there is nothing to split.
+  // row: { title, needs, device: "" | key, deviceLabel }
+  function devices(rows) {
+    var by = {}, order = [], seen = {};
+    (rows || []).forEach(function (r) {
+      if (!r || !r.title || seen[r.title]) return;
+      seen[r.title] = true;
+      var key = r.device ? String(r.device) : "";
+      if (!by[key]) {
+        by[key] = { key: key, label: key ? String(r.deviceLabel || key) : "This device", total: 0, needs: 0 };
+        order.push(key);
+      }
+      by[key].total += 1;
+      if (r.needs) by[key].needs += 1;
+    });
+    if (order.length < 2) return [];
+    order.sort(function (a, b) { return (a === "" ? 0 : 1) - (b === "" ? 0 : 1); });
+    return order.map(function (k) { return by[k]; });
+  }
+  // The rows of one device (key; "" = this one). null = every device, and a
+  // device no row is on any more (it went away) is every device too.
+  function onDevice(rows, key) {
+    rows = rows || [];
+    if (key == null) return rows;
+    var some = rows.filter(function (r) { return r && (r.device ? String(r.device) : "") === key; });
+    return some.length ? some : rows;
   }
 
   function n(v) { var x = Number(v); return isFinite(x) && x > 0 ? Math.floor(x) : 0; }
@@ -298,7 +330,7 @@ var MindFlockFlock = (function () {
 
   return {
     GROUPS: GROUPS, VIEWS: VIEWS,
-    group: group, home: home, shipStep: shipStep, fresh: fresh,
+    group: group, home: home, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,
     start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
     chatLines: chatLines,
   };

@@ -439,3 +439,75 @@ def test_back_closes_every_sheet_by_its_own_close_button():
         'window.addEventListener("popstate", function () {\n    if (!flock.on) return;'
     )[1][:120]
     assert "sheetBackPopstate()" in pop
+
+
+DEVICE_ROWS = [
+    {"title": "a", "needs": "asking", "state": "needs_you"},
+    {
+        "title": "mac::b",
+        "needs": "",
+        "state": "working",
+        "device": "mac",
+        "deviceLabel": "mac-mini",
+    },
+    {"title": "c", "needs": "", "state": "idle"},
+    {
+        "title": "mac::d",
+        "needs": "halted",
+        "state": "needs_you",
+        "device": "mac",
+        "deviceLabel": "mac-mini",
+    },
+    {"title": "rig::e", "needs": "", "state": "idle", "device": "rig"},
+]
+
+
+def test_home_splits_sessions_by_device_this_one_first():
+    rows = json.dumps(DEVICE_ROWS[1:] + DEVICE_ROWS[:1])  # a remote row comes first
+    assert run(f"F.devices({rows})") == [
+        {"key": "", "label": "This device", "total": 2, "needs": 1},
+        {"key": "mac", "label": "mac-mini", "total": 2, "needs": 1},
+        {"key": "rig", "label": "rig", "total": 1, "needs": 0},
+    ]
+
+
+def test_one_device_has_no_split():
+    here = json.dumps([r for r in DEVICE_ROWS if not r.get("device")])
+    away = json.dumps([r for r in DEVICE_ROWS if r.get("device") == "mac"])
+    assert run(
+        f"[F.devices({here}), F.devices({away}), F.devices([]), F.devices(null)]"
+    ) == [
+        [],
+        [],
+        [],
+        [],
+    ]
+
+
+def test_a_picked_device_shows_its_sessions_only():
+    rows = json.dumps(DEVICE_ROWS)
+    titles = "(k) => F.onDevice(%s, k).map((r) => r.title)" % rows
+    assert run(
+        f"[({titles})('mac'), ({titles})(''), ({titles})(null), ({titles})('gone')]"
+    ) == [
+        ["mac::b", "mac::d"],
+        ["a", "c"],
+        ["a", "mac::b", "c", "mac::d", "rig::e"],
+        ["a", "mac::b", "c", "mac::d", "rig::e"],  # a device that went away: everything
+    ]
+    # The picked device's Home has its own groups.
+    assert run(f"F.home(F.onDevice({rows}, 'mac')).count") == 1
+
+
+def test_the_home_screen_draws_the_device_strip_first():
+    js = (ROOT / "backend" / "web" / "static" / "mobile.js").read_text()
+    home = js[
+        js.index("function flockHome(force)") : js.index("function flockDevices(")
+    ]
+    assert "FL.devices(rows)" in home
+    # The header and the badge count every device, whatever is picked.
+    assert "flockBadge(all);" in home
+    # Inserted after Ready to check and To-do took the top, so it is first.
+    assert home.rindex(
+        "flockDevices(devs, all.total, pick), list.firstChild"
+    ) > home.rindex("flockEls.review, list.firstChild")
