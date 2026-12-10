@@ -496,6 +496,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CONDUCTOR_*` variables setup commands get, and says a repository's own
   commands wait for your approval the first time.
 
+## [0.15.7] - 2026-12-10
+
+### Added
+
+- **Phone: your sessions by device, first.** When sessions run on more than
+  one device, the phone's Home starts with a strip: All, This device, then
+  each other device by name, with its session count and a dot when something
+  on it needs you. Tap a device to see only its sessions; All shows every
+  device again. The pick is remembered on that phone.
+
 ## [0.15.6] - 2026-12-09
 
 ## [0.15.6] - 2026-12-09
@@ -8534,7 +8544,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.15.6...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.15.7...HEAD
+[0.15.7]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.7
 [0.15.6]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.6
 [0.15.6]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.6
 [0.15.5]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.5

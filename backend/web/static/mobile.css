@@ -1965,6 +1965,38 @@ min-height: var(--ctl-h-lg); }
   padding: 0 max(12px, env(safe-area-inset-right)) 16px max(12px, env(safe-area-inset-left));
 }
 .fl-group { margin: 6px 0 14px; }
+/* Home's first row: the split of sessions by device (mobile.js flockDevices).
+   One line that scrolls sideways; a chip is a 40px target. */
+.fl-devs {
+  display: flex;
+  gap: 8px;
+  margin: 2px 0 10px;
+  padding: 2px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.fl-devs::-webkit-scrollbar { display: none; }
+.fl-dev {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  max-width: 62vw;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.fl-dev-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-dev-n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.fl-dev-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone-attention); }
+.fl-dev.on { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.18); }
+.fl-dev.on .fl-dev-n { color: var(--text); }
 .fl-head {
   display: flex;
   align-items: center;
