@@ -262,3 +262,155 @@ def test_save_flight_plan_keeps_the_persons_precheck_and_refuses_an_agents():
         _keep_person_precheck(
             {"kind": "schedule", "schedule": {"at": "09:00", "precheck": "x"}}, None
         )
+
+
+# --------------------------------------------------------------------------- #
+# HTTP: an agent's request can't set a precheck (core.schedules.calling_session)
+# --------------------------------------------------------------------------- #
+_CONNECT = r"""
+import socket, sys, time
+s = socket.create_connection(("127.0.0.1", int(sys.argv[1])))
+print("up", flush=True)
+time.sleep(30)
+"""
+
+
+def _connected_child(env=None):
+    """A ``sh`` whose python child connects to a fresh loopback listener →
+    (shell Popen, scope of that connection as the server sees it)."""
+    import socket as _socket
+    import subprocess
+    import sys
+
+    srv = _socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen()
+    port = srv.getsockname()[1]
+    proc = subprocess.Popen(
+        ["sh", "-c", '"$0" -c "$1" "$2"; :', sys.executable, _CONNECT, str(port)],
+        stdout=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+    conn, peer = srv.accept()
+    assert proc.stdout.readline().strip() == "up"
+    scope = {"client": ("127.0.0.1", peer[1]), "server": ("127.0.0.1", port)}
+    return proc, scope, (srv, conn)
+
+
+def _stop(proc, socks):
+    import subprocess
+
+    subprocess.run(["pkill", "-P", str(proc.pid)], check=False)
+    proc.kill()
+    proc.wait(timeout=5)
+    for s in socks:
+        s.close()
+
+
+needs_proc = pytest.mark.skipif(
+    not __import__("os").path.exists("/proc/net/tcp"), reason="needs Linux /proc"
+)
+
+
+@needs_proc
+def test_a_request_from_under_a_session_pane_is_that_sessions():
+    proc, scope, socks = _connected_child()
+    try:
+        assert schedules.calling_session(scope, panes={"w1": [proc.pid]}) == "w1"
+    finally:
+        _stop(proc, socks)
+
+
+@needs_proc
+def test_a_request_carrying_a_sessions_environment_is_an_agents(monkeypatch):
+    import os
+
+    env = dict(os.environ, MINDFLOCK_SESSION_TITLE="w9")
+    proc, scope, socks = _connected_child(env)
+    try:
+        assert schedules.calling_session(scope, panes={}) == "an agent session"
+        # Nothing marks it (another marker name): the person's.
+        monkeypatch.setattr(schedules, "_SESSION_ENV", (b"MF_TEST_NO_SUCH_VAR=",))
+        assert schedules.calling_session(scope, panes={}) == ""
+    finally:
+        _stop(proc, socks)
+
+
+def test_an_unknown_connection_is_the_persons():
+    assert (
+        schedules.calling_session(
+            {"client": ("127.0.0.1", 1), "server": ("127.0.0.1", 2)}
+        )
+        == ""
+    )
+    assert schedules.calling_session({}) == ""
+
+
+def test_guard_precheck_rules():
+    old = {"at": "09:00", "days": "daily", "precheck": {"command": "a"}}
+    # The person: as sent (leaving it out removes it).
+    assert schedules.guard_precheck({"at": "09:00"}, old, "") == {"at": "09:00"}
+    # An agent: kept when left out; the same one is fine; another is refused.
+    assert schedules.guard_precheck({"at": "10:00"}, old, "w1") == {
+        "at": "10:00",
+        "precheck": {"command": "a"},
+    }
+    assert schedules.guard_precheck({"at": "09:00", "precheck": "a"}, old, "w1")[
+        "precheck"
+    ] == {"command": "a"}
+    with pytest.raises(schedules.PrecheckRefused):
+        schedules.guard_precheck({"at": "09:00", "precheck": "b"}, old, "w1")
+    with pytest.raises(schedules.PrecheckRefused):
+        schedules.guard_precheck({"at": "09:00", "precheck": "b"}, None, "w1")
+
+
+def test_the_templates_route_refuses_an_agents_precheck(_isolated, monkeypatch):
+    from backend.web.addons import templates
+
+    who = {"v": "w1"}
+    monkeypatch.setattr(schedules, "calling_session", lambda scope, **kw: who["v"])
+    body = _tpl(_isolated["tmp"], precheck="./has-work.sh")
+    r = client.post("/api/templates", json=body)
+    assert r.status_code == 403 and r.json()["reason"] == "precheck_person_only"
+    assert templates.list_templates() == []
+    # The person sets it.
+    who["v"] = ""
+    assert client.post("/api/templates", json=body).status_code == 200
+    # An agent's edit that leaves it out keeps it.
+    who["v"] = "w1"
+    r = client.post("/api/templates", json=_tpl(_isolated["tmp"], spread=True))
+    assert r.status_code == 200, r.text
+    (saved,) = templates.list_templates()
+    assert saved["schedule"]["precheck"] == {"command": "./has-work.sh"}
+    assert saved["schedule"]["spread"] is True
+
+
+def test_the_plans_route_refuses_an_agents_precheck(_isolated, monkeypatch):
+    who = {"v": "w1"}
+    monkeypatch.setattr(schedules, "calling_session", lambda scope, **kw: who["v"])
+    plan = {
+        "name": "Nightly",
+        "trigger": {
+            "kind": "schedule",
+            "schedule": {"at": "09:00", "days": "daily", "precheck": "x"},
+        },
+        "session": {"repo_path": str(_isolated["tmp"])},
+        "steps": [{"kind": "agent", "config": {"prompt": "Tidy"}}],
+    }
+    r = client.post("/api/flights/plans", json=plan)
+    assert r.status_code == 403 and r.json()["reason"] == "precheck_person_only"
+    who["v"] = ""
+    saved = client.post("/api/flights/plans", json=plan).json()["plan"]
+    who["v"] = "w1"
+    edit = dict(
+        plan,
+        id=saved["id"],
+        trigger={"kind": "schedule", "schedule": {"at": "10:00", "days": "daily"}},
+    )
+    again = client.post("/api/flights/plans", json=edit).json()["plan"]
+    assert again["trigger"]["schedule"] == {
+        "at": "10:00",
+        "days": "daily",
+        "precheck": {"command": "x"},
+    }

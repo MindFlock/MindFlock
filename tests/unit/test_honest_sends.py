@@ -382,3 +382,108 @@ def test_resume_command_from_the_provider():
         )
         == ""
     )
+
+
+def test_a_refused_restore_raises_one_todo_and_starting_it_checks_it_off(
+    g, monkeypatch
+):
+    from backend.web.addons.todo import store as todos
+
+    def mine():
+        return [
+            i
+            for i in todos.list_items()
+            if i.get("key") == held.RESTORE_TODO_KEY + "lost"
+        ]
+
+    monkeypatch.setattr(held, "resume_command", lambda inst: "cd /w && claude -c")
+    from backend.web.core import engine as _engine
+
+    monkeypatch.setattr(
+        _engine,
+        "get_engine",
+        lambda: SimpleNamespace(instances={"lost": SimpleNamespace()}),
+    )
+    assert held.hold_refused_restore("lost", "restore") is True
+    # A second refusal (the next boot) updates the same item, never a second.
+    held.hold_refused_restore("lost", "restore")
+    (item,) = mine()
+    assert not item.get("done")
+    assert item["session"] == "lost" and item["kind"] == "needs_you"
+    assert "lost" in item["text"] and "cd /w && claude -c" in item["details"]
+    # The person's Start releases the hold and checks the To-do off.
+    assert held.release("lost") is True
+    (item,) = mine()
+    assert item["done"] is True
+    # Any other hold's release leaves the To-do list alone.
+    held.hold("other", held.REASON_CRASH)
+    n = len(todos.list_items())
+    held.release("other")
+    assert len(todos.list_items()) == n
+
+
+# --------------------------------------------------------------------------- #
+# A message send has the prompt send's three outcomes
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def typing(monkeypatch):
+    """The real ``_mail_type`` / ``_mail_deliver_now`` over a stub typer whose
+    outcome the test picks (``state["outcome"]``; ``None`` = tmux refused)."""
+    from backend.web import server
+    from backend.web.core import mailbox
+
+    state = {"outcome": send_outcome.SENT, "typed": []}
+
+    def send(name, line, submit=True):
+        state["typed"].append(line)
+        if state["outcome"] is None:
+            return False
+        send_outcome.note(state["outcome"])
+        return True
+
+    monkeypatch.setattr(server, "_send_to_agent", send)
+    monkeypatch.setattr(queue_driver, "_dialog_on_screen", lambda inst, name: False)
+    monkeypatch.setattr(server, "_typing_held", lambda inst, title: False)
+    monkeypatch.setattr(server._sleep, "is_sleeping", lambda title: False)
+    monkeypatch.setattr(server, "_human_at_keys", lambda t, probe_tmux=True: False)
+    monkeypatch.setattr(server, "_live_session_name", lambda name: name)
+    monkeypatch.setattr(server, "_pane_holds_agent", lambda name, program=None: True)
+    monkeypatch.setattr(server, "_agent_activity", lambda inst, t: "idle")
+    monkeypatch.setattr(server, "_tmux_client_input_recent", lambda t, s: False)
+    return server, mailbox, state
+
+
+def test_a_message_typed_but_not_seen_is_unconfirmed_never_retyped(typing):
+    server, mailbox, state = typing
+    inst = SimpleNamespace(Program="claude")
+    # Sent: delivered, no flag.
+    a = mailbox.post("rx", "first", sender="tx", delivery="now")
+    assert server._mail_deliver_now(inst, "rx", a)[0] == "delivered"
+    assert "unconfirmed" not in mailbox.get("rx", a["id"])
+    # Unconfirmed: the third outcome, with what to do; consumed, never retyped.
+    state["outcome"] = send_outcome.UNCONFIRMED
+    b = mailbox.post("rx", "second", sender="tx", delivery="now")
+    result, detail = server._mail_deliver_now(inst, "rx", b)
+    assert result == "unconfirmed" and "check the session" in detail
+    got = mailbox.get("rx", b["id"])
+    assert got["state"] == "delivered" and got["unconfirmed"] is True
+    assert mailbox.next_pending("rx") is None
+    assert send_outcome.row_fields("rx")["unconfirmed"]["via"] == "message"
+    # Not sent (tmux refused): back to pending for the lane, no flag.
+    state["outcome"] = None
+    c = mailbox.post("rx", "third", sender="tx", delivery="now")
+    assert server._mail_deliver_now(inst, "rx", c)[0] == "pending"
+    got = mailbox.get("rx", c["id"])
+    assert got["state"] == "pending" and "unconfirmed" not in got
+
+
+def test_the_lane_flags_an_unconfirmed_message_too(typing):
+    server, mailbox, state = typing
+    state["outcome"] = send_outcome.UNCONFIRMED
+    m = mailbox.post("rx", "hello", sender="tx")
+    got = queue_driver._mail_type(SimpleNamespace(Program="claude"), "rx", "rx", m, 1.0)
+    assert got == "delivered"
+    assert mailbox.get("rx", m["id"])["unconfirmed"] is True
+    # The flag survives a reload of the store's shape.
+    assert mailbox._normalize_msg(dict(mailbox.get("rx", m["id"])))["unconfirmed"]
+    assert "unconfirmed" not in mailbox._normalize_msg({"id": "m1_1"})

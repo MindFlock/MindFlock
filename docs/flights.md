@@ -260,8 +260,18 @@ Both are **the person's**: only the app's editor sets them. The MCP's
 `save_flight_plan` refuses an agent's precheck and keeps the person's when an
 agent edits the route (docs/mcp.md); templates and routes live in the
 person's own MindFlock store (synced between their own devices), never read
-from a repository. The HTTP routes can't tell an agent's request from the
-app's, so the guarantee is the MCP's.
+from a repository. Over HTTP (`POST /api/templates`, `POST
+/api/flights/plans`) a save that sets or changes a precheck is **403**
+`{error, reason: "precheck_person_only"}` when it comes from an agent, and
+an agent's save that leaves the precheck out keeps the stored one. "From an
+agent" is read off the connection (`core.schedules.calling_session`, Linux
+`/proc`): the process holding the client end of the loopback socket runs
+under one of this server's session panes, or carries a session's
+environment (`MINDFLOCK_SESSION_TITLE` / `MINDFLOCK_SESSION_NAME`). The
+lookup runs only when a precheck is at stake. Where it can't be read
+(macOS, Windows, a remote caller) the request counts as the person's: the
+MCP refusal still holds there, but an agent that calls the HTTP API by hand
+on those systems is not stopped.
 
 ### Verify stops
 

@@ -25,7 +25,14 @@ Message shape (what the routes return)::
      "reply_to": "m..."|None, "hop": int, "delivery": "auto"|"inbox"|"now",
      "state": "pending"|"delivered"|"read"|"held",
      "delivered_ts": float|None, "read_ts": float|None, "detail": str,
-     "type": ""|"status"|"question"|"handoff"}
+     "type": ""|"status"|"question"|"handoff", "unconfirmed"?: true}
+
+``unconfirmed`` (only when true): the message was typed — tmux took the keys
+and Enter was pressed — but its text was never SEEN in the recipient's input
+box (core.send_outcome). It stays ``delivered`` and is never typed again (a
+resend could start the turn twice); the flag is the third outcome a prompt
+send already has, so the sender and the inbox can say "check the session"
+rather than a plain "delivered". :func:`mark_unconfirmed` sets it.
 
 ``type`` (typed mail, :data:`MAIL_TYPES`) says what a message is FOR, and the
 rules follow from it instead of from an instruction to the agent:
@@ -263,6 +270,7 @@ def _normalize_msg(m) -> Optional[dict]:
         "read_ts": _f(m.get("read_ts")),
         "detail": str(m.get("detail") or ""),
         "type": m.get("type") if m.get("type") in MAIL_TYPES else "",
+        **({"unconfirmed": True} if m.get("unconfirmed") is True else {}),
     }
 
 
@@ -868,6 +876,24 @@ def claim(
         _bump(data, title)
         out.append(copy.deepcopy(m))
     return out[0] if out else None
+
+
+def mark_unconfirmed(title: str, msg_id: str) -> bool:
+    """Flag a claimed (typed) message ``unconfirmed``: typed, Enter pressed,
+    but its text never seen in the box. It stays consumed — never retyped.
+    True when this call set it."""
+    done = []
+    with _mutate() as data:
+        box = _box(data, title)
+        m = next(
+            (x for x in (box["messages"] if box else ()) if x["id"] == msg_id), None
+        )
+        if m is None or m["delivered_ts"] is None or m.get("unconfirmed") is True:
+            raise _NoChange
+        m["unconfirmed"] = True
+        _bump(data, title)
+        done.append(True)
+    return bool(done)
 
 
 def release(title: str, msg_id: str) -> bool:

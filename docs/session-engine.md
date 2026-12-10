@@ -1290,7 +1290,10 @@ caller can say a person asked.
   *"its automatic restore was refused (too many starts waiting for
   memory)"*) with its **resume command** (`held_resume`, e.g. `cd
   '<worktree>' && claude --continue`, from the provider's `resume_flag`), so
-  it shows on the session as held, never silently dropped. The revive sweep
+  it shows on the session as held, never silently dropped, and raises ONE
+  To-do (`key: "restore-refused:<title>"`, `needs_you`) naming the session
+  and that command; a second refusal updates the same item, and releasing
+  the hold (the person's Start) checks it off. The revive sweep
   says who asked: an automatic sweep queues with `intent="restore"`, a
   person's **Start all** with `intent="person", paced=True` — it waits its
   turn for memory like any start (the person was asked first) but is never

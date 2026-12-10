@@ -2383,8 +2383,15 @@ typed into it a minute later.
   that session in the last 45 s. In those cases the message stays `pending` for
   the lane, and `detail` says why.
 
-The `POST` response's `delivery` is what happened: `delivered`, `pending` or
-`held`, with a `detail` sentence when it isn't the obvious outcome.
+The `POST` response's `delivery` is what happened: `delivered`, `pending`,
+`held` or `unconfirmed`, with a `detail` sentence when it isn't the obvious
+outcome. `unconfirmed` is a prompt send's third outcome applied to mail: tmux
+took the keys and Enter was pressed, but the text was never seen in the
+recipient's input box. The message is consumed and never typed again (a second
+copy could start the turn twice); check the session (`read_output`) before
+resending. The stored message carries `unconfirmed: true` — the lane sets it
+too, for an `auto` message it typed — and the recipient's row shows it like an
+unconfirmed prompt (`via: "message"`).
 
 ### The delivery lane
 
