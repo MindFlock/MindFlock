@@ -1551,6 +1551,138 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
   white-space: pre;
 }
 
+/* Feature tips (tips/FeatureTips.tsx) and "moved" lines (tips/MovedHint.tsx).
+   The tip is a quiet card: the panel colour with a hairline, never the accent
+   fill a tour's card wears, so it reads as an aside and not a step to follow.
+   Fixed and portalled to <body>; the top bar is 60, the coach tour 2500 and
+   toasts 3000+ — a tip never shows while a dialog or tour is up, so it only
+   needs to sit over the page. Tokens only (themes: styles/tokens.css). */
+
+.ftip {
+  position: fixed;
+  z-index: 70;
+  width: min(300px, calc(100vw - 16px));
+  box-sizing: border-box;
+  padding: 10px 12px 8px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+  animation: ftip-in 180ms ease-out;
+}
+
+@keyframes ftip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.ftip-text {
+  margin: 0 0 8px;
+}
+
+.ftip-key {
+  display: inline-block;
+  padding: var(--ctl-pad-xs);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.ftip-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ftip-try,
+.ftip-dismiss,
+.ftip-off {
+  min-height: var(--ctl-h-sm);
+  padding: var(--ctl-pad-sm);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ftip-try {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.ftip-try:hover {
+  border-color: var(--accent);
+}
+
+/* The back-out path stays quiet: no fill, no colour. */
+.ftip-dismiss,
+.ftip-off {
+  background: none;
+  border: 1px solid transparent;
+  color: var(--muted);
+}
+
+.ftip-off {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.ftip-dismiss:hover,
+.ftip-off:hover {
+  color: var(--text);
+}
+
+.ftip-try:focus-visible,
+.ftip-dismiss:focus-visible,
+.ftip-off:focus-visible,
+.moved-hint-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* "Moved" hint: one muted line where something used to be. */
+.moved-hint {
+  margin: 6px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.moved-hint-link {
+  padding: 0;
+  margin-left: 4px;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ftip {
+    animation: none;
+  }
+}
 /* The voice cheat sheet (VoiceCommands.tsx): under the top bar's mic, the
    same surface as the mic's options (.mic-pop in TopBarMic.css). */
 .voice-cmds {
@@ -2558,6 +2690,351 @@ button.assist-chip:hover {
   .wn-feature {
     flex-direction: column;
     gap: 6px;
+  }
+}
+/* "Past session" (PastSessionDialog.tsx): a search result or a Recently
+   closed row, its way back, and its hand-off prompt. A panel like
+   #recent-panel, drawn in a portal over whatever opened it. */
+.past-session {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  width: 760px;
+  max-width: 92vw;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+
+.past-session .past-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.past-session .past-meta,
+.past-session .past-help,
+.past-session .past-count {
+  margin: 0;
+  font-size: 12px;
+}
+
+.past-session .past-snippet {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--border);
+  background: var(--bg);
+  border-radius: var(--radius);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.past-session .past-snippet mark {
+  background: rgba(var(--accent-rgb), 0.3);
+  color: inherit;
+  border-radius: var(--radius-sm);
+}
+
+.past-session .past-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.past-session .past-handoff {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.past-session .past-handoff-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.past-session .past-forms {
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.past-session .past-forms button {
+  border: none;
+  border-radius: 0;
+  padding: 3px 12px;
+  background: transparent;
+}
+
+.past-session .past-forms button.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.past-session .past-prompt {
+  width: 100%;
+  min-height: 260px;
+  resize: vertical;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
+
+.past-session .past-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.past-session .past-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.past-session .past-memory {
+  margin: 0;
+  font-size: 12px;
+}
+/* The session pane's "waiting for your approval" card (SetupApproval.tsx). */
+.setup-approval {
+  border-bottom: 1px solid var(--border, #444);
+  background: var(--warn-bg, rgba(214, 160, 40, 0.12));
+  padding: 8px 10px;
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 45%;
+  overflow: auto;
+}
+.setup-approval-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.setup-approval-text {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 12em;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  background: var(--bg-2, rgba(0, 0, 0, 0.25));
+  border-radius: var(--radius-sm);
+}
+.setup-approval-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.setup-approval-hash {
+  margin-left: auto;
+  opacity: 0.6;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+.setup-approval-secrets code {
+  font-family: var(--mono, ui-monospace, monospace);
+}
+/* The page-level coach tour (onboarding/CoachTour.tsx): a ring on a live
+   control and a card beside it. Fixed to the viewport and portalled to <body>:
+   above every open .modal (they carry no z-index; the top bar is 60, the old
+   welcome card 200) and below the bell's dropdown, the shortcuts sheet, toasts
+   and the connection banner (3000+). The layer and ring never take a click —
+   what the ring points at stays usable; only the card does. The Map's
+   contained tour keeps its own .mt-* rules (grid/CodeMapTab.css). */
+
+.coach-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  pointer-events: none;
+}
+
+.coach-ring {
+  position: fixed;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent) 24%, transparent),
+    0 0 0 9999px rgba(0, 0, 0, 0.22);
+  transition:
+    left 200ms ease,
+    top 200ms ease,
+    width 200ms ease,
+    height 200ms ease;
+}
+
+.coach-card {
+  position: fixed;
+  width: min(320px, calc(100vw - 16px));
+  box-sizing: border-box;
+  pointer-events: auto;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px 10px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  outline: none;
+  animation: coach-in 160ms ease-out;
+}
+
+.coach-card:focus-visible {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent),
+    0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+@keyframes coach-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.coach-step {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.coach-skip {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.coach-skip:hover {
+  color: var(--text);
+}
+
+.coach-card h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.coach-body {
+  margin: 0 0 10px;
+  color: color-mix(in srgb, var(--text) 88%, var(--muted));
+}
+
+.coach-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.coach-dots {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: auto;
+}
+
+.coach-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.coach-dots i.on {
+  background: var(--accent);
+}
+
+.coach-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: var(--ctl-pad-sm);
+  min-height: var(--ctl-h-sm);
+  border-radius: var(--radius);
+  line-height: 1.4;
+}
+
+.coach-btn:hover:enabled {
+  border-color: var(--accent);
+}
+
+.coach-btn.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.coach-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* The "?" in a dialog header (onboarding/TourButton.tsx): replays that
+   dialog's tour. Quiet until hovered, sized to sit beside Close. */
+.tour-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font: 600 12px/1 inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tour-btn:hover,
+.tour-btn:focus-visible {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coach-card {
+    animation: none;
+  }
+
+  .coach-ring {
+    transition: none;
   }
 }
 /* Connect GitHub (ConnectGitHub.tsx) and the login terminals it shares a look
@@ -3608,192 +4085,320 @@ button.assist-chip:hover {
 .hint.hint-footer {
   margin: 0 0 8px;
 }
-/* The page-level coach tour (onboarding/CoachTour.tsx): a ring on a live
-   control and a card beside it. Fixed to the viewport and portalled to <body>:
-   above every open .modal (they carry no z-index; the top bar is 60, the old
-   welcome card 200) and below the bell's dropdown, the shortcuts sheet, toasts
-   and the connection banner (3000+). The layer and ring never take a click —
-   what the ring points at stays usable; only the card does. The Map's
-   contained tour keeps its own .mt-* rules (grid/CodeMapTab.css). */
+/* Review notes on the Diff tab (components/diff/ReviewNotes.tsx). */
 
-.coach-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 2500;
-  pointer-events: none;
+/* The provider's wrapper draws no box: the toolbar stays sticky to the
+   pane's scroller. */
+.rn-root {
+  display: contents;
 }
 
-.coach-ring {
-  position: fixed;
-  border: 2px solid var(--accent);
-  border-radius: var(--radius-lg);
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--accent) 24%, transparent),
-    0 0 0 9999px rgba(0, 0, 0, 0.22);
-  transition:
-    left 200ms ease,
-    top 200ms ease,
-    width 200ms ease,
-    height 200ms ease;
+/* The + beside a numbered line: hidden until the line is hovered or the
+   button has focus (keyboard: ↑/↓ walk the lines). */
+.split-diff .sd-ln,
+.diff-unified .ul-line {
+  position: relative;
 }
 
-.coach-card {
-  position: fixed;
-  width: min(320px, calc(100vw - 16px));
-  box-sizing: border-box;
-  pointer-events: auto;
-  background: var(--panel);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-lg);
-  padding: 12px 14px 10px;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
-  color: var(--text);
+.rn-add {
+  position: absolute;
+  left: 2px;
+  top: 0;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  line-height: 14px;
   font-size: 13px;
-  line-height: 1.5;
-  text-align: left;
-  outline: none;
-  animation: coach-in 160ms ease-out;
+  font-weight: 700;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  cursor: pointer;
+  opacity: 0;
+  z-index: 1;
 }
 
-.coach-card:focus-visible {
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent),
-    0 14px 40px rgba(0, 0, 0, 0.45);
+.diff-unified .ul-line .rn-add {
+  left: -18px;
 }
 
-@keyframes coach-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
+.split-diff .sd-row:hover .rn-add,
+.diff-unified .ul-line:hover .rn-add,
+.rn-add:focus,
+.rn-add:focus-visible {
+  opacity: 1;
+}
+
+.rn-add:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+/* Unified lines are blocks so each can carry its own +. */
+.diff-unified.rn-lines {
+  padding-left: 24px;
+}
+
+.diff-unified .ul-line {
+  display: block;
+  min-height: 1.2em;
+}
+
+/* The lines the open note covers. */
+.split-diff .sd-code.rn-in,
+.diff-unified .ul-line.rn-in {
+  box-shadow: inset 3px 0 0 var(--accent);
+  background-color: rgba(var(--accent-rgb), 0.12);
+}
+
+/* A jump lands here. */
+.rn-flash {
+  animation: rn-flash 1.4s ease-out;
+}
+
+@keyframes rn-flash {
+  0% {
+    background-color: rgba(var(--accent-rgb), 0.35);
   }
-  to {
-    opacity: 1;
-    transform: none;
+  100% {
+    background-color: transparent;
   }
 }
 
-.coach-head {
+/* Notes and the composer under a line / a file header. */
+.rn-slot {
+  padding: 4px 10px 6px 52px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  white-space: normal;
+  font-family: var(--font, inherit);
+  border-top: 1px dashed var(--border);
+  border-bottom: 1px dashed var(--border);
+  background: var(--panel);
+}
+
+.diff-unified .rn-slot {
+  margin-left: -24px;
+  padding-left: 24px;
+}
+
+.rn-file-slot {
+  padding-left: 12px;
+}
+
+.rn-note,
+.rn-composer {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  padding: 6px 8px;
+  max-width: 760px;
+  font-size: 12px;
+}
+
+.rn-note.sent {
+  opacity: 0.62;
+  border-left-color: var(--muted);
+}
+
+.rn-note.outdated {
+  border-left-color: var(--gold-fill, #d9a521);
+}
+
+.rn-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.rn-note-head {
+  margin-bottom: 3px;
+}
+
+.rn-note-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 4px;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
 }
 
-.coach-step {
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
+.rn-note-acts {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
 }
 
-.coach-skip {
-  background: none;
-  border: none;
+.rn-state {
   color: var(--muted);
-  font: inherit;
   font-size: 11px;
-  cursor: pointer;
-  padding: 0;
 }
 
-.coach-skip:hover {
-  color: var(--text);
-}
-
-.coach-card h3 {
-  margin: 0 0 4px;
-  font-size: 14px;
+.rn-state.warn {
+  color: var(--tone-attention, #d9a521);
   font-weight: 600;
 }
 
-.coach-body {
-  margin: 0 0 10px;
-  color: color-mix(in srgb, var(--text) 88%, var(--muted));
-}
-
-.coach-foot {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.coach-dots {
-  display: inline-flex;
-  gap: 4px;
-  margin-right: auto;
-}
-
-.coach-dots i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--border);
-}
-
-.coach-dots i.on {
-  background: var(--accent);
-}
-
-.coach-btn {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
+.rn-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
   cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  line-height: 1.4;
+  font-size: 11px;
 }
 
-.coach-btn:hover:enabled {
-  border-color: var(--accent);
+.rn-link:hover,
+.rn-link:focus-visible {
+  text-decoration: underline;
 }
 
-.coach-btn.on {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.coach-btn:disabled {
-  opacity: 0.45;
+.rn-link:disabled {
+  opacity: 0.5;
   cursor: default;
 }
 
-/* The "?" in a dialog header (onboarding/TourButton.tsx): replays that
-   dialog's tour. Quiet until hovered, sized to sit beside Close. */
-.tour-btn {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--muted);
-  font: 600 12px/1 inherit;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.rn-jump {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
-.tour-btn:hover,
-.tour-btn:focus-visible {
+.rn-quote-box {
+  margin: 2px 0 4px;
+  font-size: 11px;
+}
+
+.rn-quote {
+  margin: 2px 0 0;
+  padding: 4px 6px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  max-height: 10em;
+  overflow: auto;
+}
+
+.rn-image {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.rn-composer-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+
+.rn-where {
+  font-weight: 600;
+}
+
+.rn-hint,
+.rn-keys {
+  font-size: 11px;
+}
+
+.rn-text {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+  font-size: 12px;
   color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 5px 6px;
+}
+
+.rn-text:focus {
+  outline: none;
   border-color: var(--accent);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .coach-card {
-    animation: none;
-  }
+.rn-error {
+  color: var(--red-ink, var(--text));
+  background: color-mix(in srgb, var(--red, #d9534f) 18%, transparent);
+  border-radius: var(--radius);
+  padding: 3px 6px;
+  margin-top: 4px;
+}
 
-  .coach-ring {
-    transition: none;
-  }
+.rn-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 5px;
+  flex-wrap: wrap;
+}
+
+.rn-actions button,
+.rn-toolbar button {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 11px;
+  padding: var(--ctl-pad-sm);
+  min-height: var(--ctl-h-sm);
+  border-radius: var(--radius);
+}
+
+.rn-actions button:hover,
+.rn-toolbar button:hover {
+  border-color: var(--accent);
+}
+
+.rn-actions .rn-primary,
+.rn-toolbar .rn-send {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.rn-toolbar {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+}
+
+.rn-toolbar .rn-toggle.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* The list under the toolbar. */
+.rn-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.rn-empty {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* The file header's Note button reuses the Map button's look. */
+.diff-file-head .rn-file-btn span[aria-hidden] {
+  font-size: 12px;
 }
 /* The Map's guidance (CodeMapTab.tsx, BirdIndex.tsx): the next-step line,
    the breach pill, the data notes, the stale-map note and the section flash
@@ -4076,6 +4681,148 @@ button.assist-chip:hover {
 
 .vc-step.is-fail .vc-step-text {
   color: var(--tone-broken);
+}
+/* The pane's checks row (PaneChecksStrip): the verify row's shape
+   (grid/PaneVerifyStrip.css .pv-strip), quiet by default, a red tint while a
+   check fails, the working tint while checks run. The first line keeps ONE
+   height (buttons never wrap, the text ellipsizes) so the terminal under it
+   doesn't jump; the rows open below it. */
+.pc-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.pc-strip.is-failed {
+  background: color-mix(in srgb, var(--tone-broken) 10%, var(--panel-2));
+}
+
+.pc-strip.is-pending {
+  background: color-mix(in srgb, var(--tone-working) 6%, var(--panel-2));
+}
+
+.pc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 24px;
+}
+
+.pc-glyph {
+  flex: none;
+  width: 1.2em;
+  text-align: center;
+  font-weight: 700;
+}
+
+.pc-strip.is-failed .pc-glyph,
+.pc-check.is-failed .pc-check-glyph {
+  color: var(--tone-broken);
+}
+
+.pc-strip.is-ok .pc-glyph,
+.pc-check.is-passed .pc-check-glyph {
+  color: var(--tone-working);
+}
+
+.pc-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-next {
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pc-btn {
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pc-btn[aria-busy="true"] {
+  cursor: progress;
+}
+
+.pc-rows {
+  list-style: none;
+  margin: 0 0 4px calc(1.2em + 8px);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.pc-check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 22px;
+}
+
+.pc-check-glyph {
+  flex: none;
+  width: 1em;
+  text-align: center;
+}
+
+.pc-check-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-check-state,
+.pc-check-dur {
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pc-check-dur {
+  min-width: 4.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-link {
+  flex: none;
+  text-decoration: none;
+}
+
+.pc-log {
+  margin: 2px 0 6px 1.6em;
+  padding: 6px 8px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pc-log-note {
+  margin: 2px 0 6px 1.6em;
+  color: var(--muted);
 }
 /* A box's right-click menu on the flyway canvas (StopMenu.tsx). It lives in
  * the line's stage, so the Sky's zoom scales it: `--sky-z` (set on `.skl`)
@@ -11527,6 +12274,14 @@ details.fl-group-waiting > summary {
 .cleanup-entry-git {
   color: var(--muted);
 }
+
+/* Gitignored files that exist only in this worktree (worktree_gc at_risk). */
+.cleanup-at-risk {
+  color: var(--warn, #d6a028);
+}
+.cleanup-dismissed {
+  opacity: 0.7;
+}
 /* Settings → Your devices ("Your devices"). Rows are a dot + name/status stack +
    buttons pinned right, the same shape as the sidebar's device rows, so a
    computer reads the same wherever it is listed. */
@@ -12059,6 +12814,18 @@ details.fl-group-waiting > summary {
 #devices-pair-alerts > .test-btn {
   margin-top: 8px;
 }
+
+/* Add over SSH (DevicesSsh.tsx) */
+.devices-ssh-form .set-row { flex-wrap: wrap; gap: 6px; }
+.devices-ssh-port { width: 7em; }
+.devices-ssh-row { margin: 8px 0; padding: 6px 0; border-top: 1px solid var(--border); }
+.devices-ssh-steps { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.devices-ssh-dot { font-size: 0.8em; padding: 1px 6px; border-radius: var(--radius-pill); opacity: 0.55; border: 1px solid currentColor; }
+.devices-ssh-dot.ok { opacity: 1; }
+.devices-ssh-dot.running { opacity: 1; font-style: italic; }
+.devices-ssh-dot.failed { opacity: 1; color: var(--red); }
+.devices-ssh-script { max-height: 16em; overflow: auto; white-space: pre-wrap; font-size: 0.8em; padding: 6px; border-radius: var(--radius-sm); background: rgba(127, 127, 127, 0.1); }
+.devices-ssh-confirm { padding: 6px; border: 1px solid rgba(127, 127, 127, 0.4); border-radius: var(--radius); }
 /* The ask pop-up (AskDialog.tsx): a small card in the middle of the screen
    — the plain centred `.modal`, never `.top-dialog` — gold-edged like every
    "needs your answer" surface (the answer strip, the bell's Needs you). */
@@ -23704,6 +24471,42 @@ p.set-hint {
 .peer-guest-links .set-confirm {
   margin-top: 6px;
 }
+
+/* Settings → Agent orchestration → Guard hooks (GuardHooks.tsx): one row
+   per hook, its fields on one wrapping line, its last run under them. */
+.guard-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.guard-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.guard-fields .guard-name {
+  width: 11em;
+}
+.guard-fields .guard-command {
+  flex: 1 1 16em;
+  min-width: 12em;
+  font-family: var(--mono, monospace);
+}
+.guard-fields .guard-timeout input {
+  width: 4.5em;
+}
+.guard-stderr {
+  font-family: var(--mono, monospace);
+  white-space: pre-wrap;
+}
+.guard-actions {
+  gap: 6px;
+}
+.guard-recent ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
 }
 
 /* 050 */
@@ -24654,6 +25457,19 @@ p.set-hint {
   background: var(--tone-attention);
 }
 
+/* The two honest end states keep their own SHAPE, not only a colour
+   (lib/sessionState.ts): a square for "Stopped by you", a dashed ring for
+   "Can't confirm it finished". */
+.inst .dot.end-stopped {
+  border-radius: 1px;
+}
+
+.inst .dot.end-unconfirmed {
+  background: transparent;
+  border: 1.5px dashed var(--tone-muted);
+  box-sizing: border-box;
+}
+
 /* Starting: a grey pulse — nobody acts yet. */
 .inst .dot.st-starting {
   animation: cs-pulse 1.4s ease-in-out infinite;
@@ -25424,6 +26240,38 @@ p.set-hint {
   filter: brightness(1.15);
 }
 .stagechip.peerchip:focus-visible {
+  outline: 1px solid var(--accent);
+}
+
+/* :5173 — a port a process in the session listens on (PortChips,
+   lib/sessionPorts); a link that opens it. */
+.portchips {
+  display: inline-flex;
+  gap: 3px;
+  flex: none;
+  margin-left: 3px;
+}
+.stagechip.portchip {
+  font-size: 10px;
+  padding: var(--ctl-pad-xs);
+  min-height: var(--ctl-h-xs);
+  display: inline-flex;
+  align-items: center;
+  flex: none !important;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--green) 16%, transparent);
+  color: var(--text);
+}
+.stagechip.portchip.port-more {
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  color: var(--muted);
+}
+.stagechip.portchip:hover {
+  filter: brightness(1.15);
+}
+.stagechip.portchip:focus-visible {
   outline: 1px solid var(--accent);
 }
 
@@ -26637,6 +27485,15 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .queue-clear:hover {
   color: var(--red);
   border-color: var(--red);
+}
+
+
+/* A send MindFlock couldn't confirm (lib/sendOutcome): said plainly, with
+   the one action — look at the session. */
+.queue-status.queue-unconfirmed {
+  color: var(--text);
+  border-left: 2px dashed var(--tone-muted);
+  padding-left: 8px;
 }
 }
 
@@ -37563,6 +38420,37 @@ button.ct-chip:hover {
 }
 
 .tpl-autopilot-hint {
+  font-size: 12px;
+}
+
+/* A schedule's optional check command and spread, under its "when". */
+.tpl-sched-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+}
+
+.tpl-sched-extras .tpl-precheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 25px;
+  font-size: 12px;
+}
+
+.tpl-sched-extras #tpl-precheck {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.tpl-sched-extras .tpl-spread {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 25px;
   font-size: 12px;
 }
 

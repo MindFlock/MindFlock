@@ -43,7 +43,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server there is opt-in, and nothing is ever uninstalled there. Linux and
   macOS computers only. Owner-only routes (`/api/devices/ssh`), no MCP tool.
   (`backend/web/core/ssh_device.py`, docs/devices.md)
-
 - **CI and reviews, inside the app.** A session with an open PR shows a
   checks row in its pane: each check (state, duration, link) and, for a
   failed GitHub Actions job, the end of its log. **Fix checks** sends the
@@ -258,7 +257,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `?token=` link, or to reveal the token. Off: today's behaviour, and paired
   phones are signed out until it is turned back on. The switch is per
   computer and never synced.
-
 - **Claude sessions report limits and sign-in failures themselves.** Each
   Claude worktree's local settings now carry a `StopFailure` hook and a
   `statusLine` that chains to yours. When a turn ends on an API error, Claude's
@@ -313,30 +311,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`.mindflock.toml` `secrets = [...]`**: the environment variable names a
   project needs (never values). A name set nowhere the session sees it is
   reported at session start.
-### Added
-
-- **Eleven more agent CLIs, bundled as data.** Gemini CLI, Cursor CLI
-  (`cursor-agent`), Kiro CLI, Grok Build, Devin CLI, Factory Droid, Qoder,
-  CodeBuddy Code, Qwen Code, Kimi Code and MiniMax Code now ship as provider
-  configs (no Python): install command, sign-in command, skip-permissions
-  flag, start prompt, resume and model flags. Each flag was checked against
-  the CLI's own `--help` (gemini, cursor-agent, kiro-cli) or its vendor's
-  docs; docs/providers.md lists how each one was verified and what is still
-  missing (no captured pane patterns yet, so activity comes from pane
-  movement).
-- **Every agent CLI in Orca's catalog, bundled.** 25 more providers bring
-  the bundled count to 44: OpenClaude, Autohand Code, Ante, MiMo Code, Pi,
-  Oh My Pi, Prime Agent, Qoder CN, Amp, Auggie, Kilo Code, Crush, Freebuff,
-  Continue CLI (`cn`), Mistral Vibe, Rovo Dev (`acli rovodev run`), Hermes
-  Agent, OpenClaw, Muse Code, DeepSeek Harness (`dsh-tui`), ZCode, jcode,
-  Reasonix, Command Code and TRAE CLI. Two of Orca's names are aliases:
-  `codebuff` runs Freebuff (Codebuff shut down on 2026-12-01) and `opencode2`
-  is the opencode v2 binary's second name. None of the 25 is installed on the
-  dev machine; flags come from each vendor's docs, and where only Orca's
-  source vouches for one, docs/providers.md says so in a 47-row table of
-  Orca's catalog. Unconfirmed skip-permissions, prompt and resume flags were
-  left out rather than guessed. They register after every earlier agent, so
-  the default-agent fallback is unchanged.
 - **Provider TOML: more launch-line shapes.** `[launch] prompt_subcommand`
   puts words right after the executable on the launch that carries the
   prompt (Hermes starts on a task as `hermes chat … --query=<task>`).
@@ -467,7 +441,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   types the first prompt only once the CLI's `ready_pattern` shows (at most
   60 s after launch). If the task is still sitting in the input box 2 s
   after its Enter and the screen has not moved, Enter is pressed once more.
-
 - **A ticket's first prompt reaches aider, opencode and cline whole.**
   Checked against the real CLIs (aider 0.86.2, opencode 1.17.15, cline
   3.0.76, a mock model): aider was typed into while still loading and sent
@@ -522,12 +495,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   docs/peer-link.md) are fixed. `docs/coming-from.md` now lists the
   `CONDUCTOR_*` variables setup commands get, and says a repository's own
   commands wait for your approval the first time.
-- **Continuation prompts are attributed and safe to send twice.** The
-  usage-limit resume (was `continue`), the restart resume after a crash and
-  the model-downshift resume now
-  start `[MindFlock note: sent automatically by MindFlock, not typed by the
-  person]` and ask the agent to check whether its most recent action
-  completed, not repeat it, then carry on.
 
 ## [0.15.6] - 2026-12-09
 
