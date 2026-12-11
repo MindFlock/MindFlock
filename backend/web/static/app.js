@@ -49230,6 +49230,26 @@ function followOldServerRun() {
 //#region src/whatsNew/releases.ts
 var RELEASES = [
 	{
+		version: "0.17.0",
+		date: "2026-12-11",
+		big: true,
+		headline: "See how much agent work you send back, and retry what agents couldn't do",
+		features: [
+			{
+				title: "Sent back, in the Workflow report",
+				body: "Workflow now shows how often you send an agent's finished work back against how often you take it, week by week, with the repos sent back most and the notes you wrote. When the share climbs, tighten your checks before handing agents bigger jobs."
+			},
+			{
+				title: "A Couldn't do list",
+				body: "Put a session on it from its menu with the reason it failed, or let a worker that reports failure land there by itself. It lives in the To-do window, and Try again starts the task over on a newer model when one is offered."
+			},
+			{
+				title: "Four saved prompts for asking for more",
+				body: "New's saved prompts gain four: divide the estimate by 30 and sort what would stop it, what a new team would build, say what done means first, and what the agent is missing to check its own work."
+			}
+		]
+	},
+	{
 		version: "0.16.0",
 		date: "2026-12-10",
 		big: true,

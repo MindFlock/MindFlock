@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-11
+
 ### Added
 
 - **Four saved prompts for asking agents for more.** The built-in saved
@@ -8618,7 +8620,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.0
 [0.16.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.16.0
 [0.15.7]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.7
 [0.15.6]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.6
