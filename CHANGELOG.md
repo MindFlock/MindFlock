@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Terminals stay usable when an agent's jobs fill memory.** Each new
+  agent's memory group is split into the agent CLI (protected, default 1G
+  via `general.agent_memory.agent_low`) and the commands it starts. Under
+  pressure the biggest job groups are held back first instead of every
+  agent, and a pane says "This agent is stalled on memory" while its agent
+  is. Sessions already running keep one group until restarted.
 - **To-do: agent checks run quietly.** **Have an agent check** on a to-do
   (and a follow-up's check) that needs a new session no longer opens a pane:
   the `check-…` session stays out of the grid, the sidebar and the Sky, and
