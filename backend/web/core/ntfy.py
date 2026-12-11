@@ -331,6 +331,7 @@ async def publish(
     click: Optional[str] = None,
     actions: Optional[List[dict]] = None,
     budgeted: bool = True,
+    sequence_id: Optional[str] = None,
 ) -> Tuple[bool, str]:
     """POST one notification. Returns ``(ok, error)`` and never raises.
 
@@ -343,6 +344,13 @@ async def publish(
 
     ``budgeted=False`` skips the rate cap — for the user-initiated "Send a test"
     button, which cannot run away and whose whole job is to report a verdict.
+
+    ``sequence_id`` (:func:`valid_sequence_id`): ntfy's id for UPDATING a
+    notification — a later publish with the same id replaces the earlier one
+    in the phone's drawer instead of stacking beside it, and
+    :func:`clear` dismisses it (the JSON publish format's ``sequence_id``
+    field; docs.ntfy.sh/publish "Updating notifications"). A server too old
+    to know the field ignores it, and each push stays its own.
     """
     if not cfg.topic:
         return False, "No ntfy topic configured"
@@ -360,6 +368,8 @@ async def publish(
         body["click"] = target
     if actions:
         body["actions"] = [dict(a) for a in actions if isinstance(a, dict)][:3]
+    if sequence_id and valid_sequence_id(sequence_id):
+        body["sequence_id"] = sequence_id
     headers = {"Content-Type": "application/json"}
     if cfg.token:
         headers["Authorization"] = "Bearer " + cfg.token
@@ -419,6 +429,7 @@ def publish_soon(
     tags: Optional[List[str]] = None,
     click: Optional[str] = None,
     actions: Optional[List[dict]] = None,
+    sequence_id: Optional[str] = None,
 ) -> None:
     """Fire-and-forget :func:`publish` from any thread.
 
@@ -441,8 +452,61 @@ def publish_soon(
             tags=tags,
             click=click,
             actions=actions,
+            sequence_id=sequence_id,
         )
     )
+
+
+#: ntfy's sequence ids: what its message ids and topics allow.
+_SEQUENCE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def valid_sequence_id(seq: str) -> bool:
+    return bool(seq) and _SEQUENCE_RE.match(str(seq)) is not None
+
+
+def clear_url(cfg: NtfyConfig, sequence_id: str) -> str:
+    """``<server>/<topic>/<sequence_id>/clear`` (docs.ntfy.sh/publish,
+    "Clearing notifications": a PUT marks it read and dismisses it)."""
+    return "%s/%s/%s/clear" % (cfg.server.rstrip("/"), cfg.topic, sequence_id)
+
+
+async def clear(cfg: NtfyConfig, sequence_id: str) -> Tuple[bool, str]:
+    """Dismiss the notification published with ``sequence_id`` from every
+    subscribed phone's drawer — the ask it was about was answered elsewhere.
+    Unbudgeted (it removes a push, never adds one). ``(ok, error)``, never
+    raises; a server without the endpoint answers 404 and nothing changes."""
+    if not cfg.topic or not valid_sequence_id(sequence_id):
+        return False, "nothing to clear"
+    headers = {}
+    if cfg.token:
+        headers["Authorization"] = "Bearer " + cfg.token
+    try:
+        import aiohttp
+
+        timeout = aiohttp.ClientTimeout(total=_TIMEOUT)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.put(
+                clear_url(cfg, sequence_id), headers=headers
+            ) as resp:
+                if resp.status >= 400:
+                    err = "ntfy server returned %d on clear" % resp.status
+                    log_error("ntfy clear on %s failed: %s", cfg.host, err)
+                    return False, err
+        return True, ""
+    except asyncio.CancelledError:
+        raise
+    except Exception as err:  # noqa: BLE001
+        msg = "%s: %s" % (type(err).__name__, err) if str(err) else type(err).__name__
+        log_error("ntfy clear on %s failed: %s", cfg.host, msg)
+        return False, msg
+
+
+def clear_soon(cfg: NtfyConfig, sequence_id: str) -> None:
+    """Fire-and-forget :func:`clear` from any thread."""
+    if not valid_sequence_id(sequence_id):
+        return
+    dispatch(clear(cfg, sequence_id))
 
 
 #: Two servers on one config dir (the service and a dev server) read the same

@@ -50,6 +50,7 @@ class TestRegistry:
             "get_session",
             "read_output",
             "get_diff",
+            "search_sessions",
             "send_message",
             "check_inbox",
             "wait_for_message",
@@ -89,13 +90,15 @@ class TestRegistry:
             "list_followups",
             "update_followup",
             "report_check",
+            "watch_pr",
+            "list_review_notes",
             "list_devices",
             "send_session",
             "send_files",
             "hub",
             "report_issue",
         ]
-        assert len(tools) == 49
+        assert len(tools) == 52
         by = {t.name: t for t in tools}
         for name in (
             "whoami",
@@ -103,6 +106,7 @@ class TestRegistry:
             "get_session",
             "read_output",
             "get_diff",
+            "search_sessions",
             "check_inbox",
             "wait_for_message",
             "wait_for_session",
@@ -1047,14 +1051,37 @@ class TestSpawn:
         assert payload["prompt"] == "p"
         assert out["report_back"] is False and "does not attach" in out["reason"]
 
+    def test_model_warning_respects_a_declared_model_flag(self):
+        # grok declares [launch] model_args, so its model reaches the launch;
+        # kimi declares none, so the spawn says the model was only recorded.
+        box, api, clock = make_box(_tree())
+        api.created_status = "running"
+        out = box.spawn_session(
+            {"prompt": "p", "program": "grok", "model": "grok-4"}, _ctx(clock)
+        )
+        assert not any("no known model flag" in w for w in out.get("warnings", []))
+        out = box.spawn_session(
+            {"prompt": "p", "program": "kimi", "model": "k2"}, _ctx(clock)
+        )
+        assert any("no known model flag" in w for w in out.get("warnings", []))
+
     def test_codex_footer_and_unsupported_provider(self):
         box, api, clock = make_box(_tree())
         api.created_status = "running"
-        box.spawn_session({"prompt": "p", "program": "codex"}, _ctx(clock))
+        codex = box.spawn_session({"prompt": "p", "program": "codex"}, _ctx(clock))
         payload = [c[2] for c in api.calls if c[:2] == ("POST", "/api/instances")][-1]
         assert 'report_result tool of the "mindflock" MCP server' in payload["prompt"]
+        assert codex["report_back"] is True and "report_via" not in codex
+        # A CLI the MCP is not attached to still reports: from its shell,
+        # with `mindflock agent report_result` (backend.mcp.agent_cli).
         out = box.spawn_session({"prompt": "p", "program": "aider"}, _ctx(clock))
-        assert out["report_back"] is False and "aider" in out["reason"]
+        payload = [c[2] for c in api.calls if c[:2] == ("POST", "/api/instances")][-1]
+        assert out["report_back"] is True and out["report_via"] == "shell"
+        assert "reason" not in out
+        assert "`mindflock agent report_result` from your shell" in payload["prompt"]
+        assert payload["prompt"].endswith(
+            report_footer(out["title"], "orch", "aider", cli=True)
+        )
 
     def test_report_back_false(self):
         box, api, clock = make_box(_tree())

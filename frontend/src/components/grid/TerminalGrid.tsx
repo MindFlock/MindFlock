@@ -27,6 +27,7 @@ import { SetupChecklist } from "../setup/SetupChecklist";
 import { showSetupCard } from "../setup/setupModel";
 import { useSetup } from "../setup/useSetup";
 import { isVerifySession } from "../dialogs/verifySession";
+import { isQuiet } from "../../lib/quietSession";
 import { GridEmpty } from "../onboarding/GridEmpty";
 
 export interface SpecialPaneDesc {
@@ -87,8 +88,11 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
   // it gets the read-only SpecialPane below instead, opened and closed from the
   // Verify dialog. Without this filter it would appear twice — once as a
   // terminal you could type into, which is exactly what it must not be.
+  // Nor does a quiet session (an agent checking a to-do or a follow-up:
+  // lib/quietSession) — in any layout, Auto included — until "Open as
+  // session" un-quiets it.
   const workable = useMemo(
-    () => (instances || []).filter((i) => !isVerifySession(i)),
+    () => (instances || []).filter((i) => !isVerifySession(i) && !isQuiet(i)),
     [instances]
   );
   const specialByKey = useMemo(

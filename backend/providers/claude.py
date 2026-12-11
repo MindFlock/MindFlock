@@ -276,6 +276,46 @@ class ClaudeProvider(BaseProvider):
         # Claude is one of the default CLIs the cost panel always shows.
         return True
 
+    # --- Claude's own reports (claude_signals) ----------------------------- #
+    def usage_limit_state(
+        self, pane_text: str, now: Optional[float] = None, session_name: str = ""
+    ) -> dict:
+        """The base screen reading, with Claude's own word first: given the
+        session, a current ``StopFailure`` with ``error: rate_limit`` is the
+        limit (``source: "stopfailure"``), reset from the error text or the
+        session's statusline windows. No such failure (or no session named):
+        the banner match, exactly as before."""
+        if session_name:
+            from . import claude_signals
+
+            sig = claude_signals.limit_state(session_name, now)
+            if sig is not None:
+                return sig
+        return super().usage_limit_state(pane_text, now)
+
+    def turn_failure(
+        self, session_name: str, since: Optional[float] = None
+    ) -> Optional[dict]:
+        """How the session's last turn ended on an API error, while that is
+        still the latest thing it did: ``{"kind": "limit" | "auth" |
+        "billing" | "error", "error", "ts", "message", "details",
+        "profile"}``, else None. ``auth`` is the signed-out state (Claude's
+        ``authentication_failed`` / ``oauth_org_not_allowed`` /
+        ``cloud_credential_error``). ``since``: the tmux incarnation's start;
+        an older failure belongs to a previous run."""
+        from . import claude_signals
+
+        return claude_signals.turn_failure(session_name, since=since)
+
+    def account_usage(self, profile_id: str = "") -> Optional[dict]:
+        """The newest plan-usage reading Claude itself reported through a
+        session's statusline, for one account (``""`` = the ambient login),
+        in :meth:`usage_live`'s shape plus ``fetched_at`` and ``source:
+        "statusline"``; None when no session on it has reported."""
+        from . import claude_signals
+
+        return claude_signals.account_usage(profile_id)
+
     #: Claude's model families, best first, as its per-model limit notices
     #: name them ("your Fable limit resets …").
     MODEL_LADDER = ("fable", "opus", "sonnet", "haiku")
@@ -1096,6 +1136,16 @@ def install_activity_hooks(workdir: str, session_name: str) -> None:
             resist_disable_all=True,
         )
         _ensure_git_excluded(workdir, ".claude/settings.local.json")
+        # Claude's own state reports (claude_signals): the StopFailure hook
+        # and the chaining statusLine feed, same file, same re-pin. After the
+        # activity merge, which never touches either (StopFailure is not in
+        # _HOOK_EVENT_STATES), so a steady-state re-pin writes nothing.
+        try:
+            from . import claude_signals
+
+            claude_signals.merge_signals(settings_path, workdir)
+        except Exception:  # noqa: BLE001 — a signal feed never breaks a launch
+            pass
     except Exception:  # noqa: BLE001 — never break a launch over hook install
         pass
     # Best-effort: write this worktree's guard file so a zone already set on the

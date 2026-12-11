@@ -95,6 +95,7 @@ import { DevicesAdvanced } from "./DevicesAdvanced";
 import { DevicesAnywhere } from "./DevicesAnywhere";
 import { DevicesFarInvite } from "./DevicesFarInvite";
 import { DevicesPairAlerts } from "./DevicesPairAlerts";
+import { DevicesSsh } from "./DevicesSsh";
 import {
   FAR_CONFIRM_TITLE,
   FAR_REACHABLE_HINT,
@@ -1081,6 +1082,8 @@ export function Devices(p: ScreenProps) {
         </div>
       )}
       <DevicesFarInvite active={!!p.active} disabled={!!busy} />
+      {/* 4b. A computer you can ssh into (docs/devices.md "Add a device over SSH"). */}
+      <DevicesSsh active={!!p.active} />
 
       {/* 5. Join another computer (or pull one in). */}
       <div className="devices-subhead">

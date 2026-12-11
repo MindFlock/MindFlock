@@ -202,7 +202,12 @@ every stored tmux session as a side effect of changing one field.
 ## Git worktrees (`session/git/`)
 
 - `GitWorktree` composes ops/git/diff/branch mixins. Worktree dirs live at
-  `~/.mindflock/worktrees/<sanitized-branch>_<hex-nanotime>`.
+  `~/.mindflock/worktrees/<sanitized-branch>_<hex-nanotime>`. A folder name
+  is never reused (the suffix steps past any path that already exists):
+  agent CLIs key their conversation history by the working directory, so a
+  new session in a deleted one's folder would open on its old conversation.
+  (A provisioned **clone**-strategy workspace is `<workspace_dir>/<branch>`
+  on purpose: a re-run of the same ticket resumes in it.)
 - New branch names are sanitized (lowercase, spaces→dash, `[a-z0-9-_/.]`
   only). A provisioned worktree session whose branch already exists in the base
   clone under exactly that spelling uses it as spelled — a PR's `Feature/X`
@@ -274,10 +279,20 @@ carry) and **before** the agent launches; the web server sets it to
    `skipped`, seconds, note) lands in the status file.
 3. **Runs the declared setup commands** (the repo's `.mindflock.toml`, then
    the user's `repository.worktree_setup` block — see
-   [configuration.md](configuration.md)), 900 s each.
+   [configuration.md](configuration.md)), 900 s each, with the workspace
+   variables (`MINDFLOCK_ROOT_PATH` / `_WORKTREE_PATH` / `_WORKSPACE_NAME`
+   and the `CONDUCTOR_*` / `GHOSTX_ROOT_PATH` spellings). The repo's own
+   commands run only once a person approved their exact text
+   (`web/core/setup_trust.py`); until then none of the declared commands
+   run, the status ends `state: "approval"` with `approval` (the request:
+   repository, kind, SHA-256, text) and prompts stay held. Approving re-runs
+   just this step (`start_setup(resume=True)`); declining ends it
+   `declined`, which holds nothing. `[workspace] secrets` names that are set
+   nowhere the session sees are written to the log and to
+   `secrets_missing`.
 
 Everything is logged to `.mindflock_setup.log`; `.mindflock_setup.json`
-holds `state` (running → ok | failed), `hold`, `error` (one line: "npm ci in
+holds `state` (running → ok | failed | approval | declined), `hold`, `error` (one line: "npm ci in
 frontend exited 1") and `steps`. **Only declared setup commands hold queued
 prompts** (`hold: true`, the O2 contract); the automatic part runs beside the
 agent, whose first prompt gets a one-line note naming the steps and the
@@ -762,6 +777,11 @@ tmux, no agent) until someone presses Start.
   The boot pass itself is off under pytest (`_HOLD_ON_START_ENABLED`) and,
   launching nothing, stays on under `MINDFLOCK_REVIVE_ON_START=0`.
 
+A held record may also carry `resume` (the session's resume command) and
+`intent` (core.spawn_intent) — set when the launch gate refused its
+automatic restore (`held.hold_refused_restore`, reason
+`REASON_RESTORE_REFUSED`); the row then has `held_resume`.
+
 ### Asleep after a shutdown
 
 The laptop was turned off with agents running; the next morning every session
@@ -818,7 +838,11 @@ it something.
   marker past its 6 h freshness) and stores `mid_turn: true` in the sleep
   record. Its wake (`sleep.woke`, whoever caused it) puts revive's
   `CONTINUE_PROMPT` at the front of the prompt queue; an idle one gets
-  nothing. Flights read such a sleeper as offline, not as a finished turn.
+  nothing. `CONTINUE_PROMPT` is `send_outcome.CONTINUE_AFTER_RESTART`:
+  attributed (`[MindFlock note: sent automatically by MindFlock, not typed by
+  the person]`) and safe to send twice — it asks the agent to check whether
+  its most recent action completed and not to repeat it. A queue that still
+  holds the older wording counts it as the continue already waiting. Flights read such a sleeper as offline, not as a finished turn.
 
 ### The background revive sweep (opt-in)
 
@@ -872,6 +896,29 @@ sweep** (`web/core/revive.py`):
   `… — died mid-turn, queued a continue`, or `not started (<reason>)`), one
   summary per sweep (`revive sweep (startup): revived 3, skipped 2: 1 paused,
   1 usage limit; 4 already running; told 1 to continue`).
+
+### Saved scrollback
+
+tmux keeps a pane's history only while the tmux server runs, and a relaunch —
+after a reboot, or waking a sleeping agent — always creates a new pane. So the
+server saves each agent pane's text to disk (`core/scrollback_store.py`):
+every 30 s one `tmux list-panes -a` reads a fingerprint per `mindflock_*`
+session (created, last output, history size, cursor), and only a pane whose
+fingerprint moved is captured (`capture-pane -p -J -S -`, plain text), at most
+six per pass, off the event loop, into `~/.mindflock/scrollback/<tmux
+name>.txt` (mode 0600, the newest 512 KB). A clean shutdown saves every
+changed pane once more. An empty capture never replaces a saved one.
+
+Every launch goes through `core.terminal._wrap_launch_cmd`; when the session
+has saved text, the wrapper first `cat`s a one-shot `<name>.replay` into the
+new pane — the saved text dimmed, then a reverse-video divider "earlier
+output, saved <date time> · it is not part of this run" — and then starts the
+agent. It is the pane's output, never the agent's input; it stays in the new
+pane's tmux history (web, phone, `tmux attach`), and the next save carries it
+forward. The file is deleted with the session (a session-removed hook; close
+and delete alike), and files no session has used for 14 days are pruned (a
+rename leaves one behind). Off: `general.save_scrollback: false` or
+`MINDFLOCK_SCROLLBACK=0`.
 
 ### Sleeping agents
 
@@ -1221,6 +1268,40 @@ agent start asks first. It answers **go / wait / refuse** from:
   RAM, 16 on 20 GB; `0` = no cap). The cap applies to automatic starts only.
   Both settings are per device and never synced.
 
+#### Spawn intent: who asked
+
+Every queued launch also records **who it is for**
+(`backend/web/core/spawn_intent.py`): `person` / `command` (a person's click
+or command) or a system start — `restore` (the revive sweep after a restart),
+`schedule`, `route`, `pipeline`, `agent` (an orchestrator's worker),
+`queue` (a queued prompt or message waking a session). Callers may pass
+`intent=`; otherwise it is read from the gate's `kind` and `source`. Only a
+caller can say a person asked.
+
+- A person's start is **never queued or refused** by the memory gate:
+  `gate_auto(..., intent="person")` answers go, and `enqueue(...,
+  intent="person")` starts it at once (`started: true`). The confirm/refuse
+  flow for a person (`person_refusal`, *start anyway*) is unchanged — it
+  warns.
+- A system start the queue refuses (`QueueFull`) is **recorded**:
+  `launch_gate.refused()` and `GET /api/launch-gate`'s `refused` (last hour)
+  list `{title, kind, source, intent, intent_label, at, error}`.
+- A refused **automatic restore** also holds its session offline (reason
+  *"its automatic restore was refused (too many starts waiting for
+  memory)"*) with its **resume command** (`held_resume`, e.g. `cd
+  '<worktree>' && claude --continue`, from the provider's `resume_flag`), so
+  it shows on the session as held, never silently dropped, and raises ONE
+  To-do (`key: "restore-refused:<title>"`, `needs_you`) naming the session
+  and that command; a second refusal updates the same item, and releasing
+  the hold (the person's Start) checks it off. The revive sweep
+  says who asked: an automatic sweep queues with `intent="restore"`, a
+  person's **Start all** with `intent="person", paced=True` — it waits its
+  turn for memory like any start (the person was asked first) but is never
+  refused (`QueueFull` cannot happen to it).
+
+Queued records and the persisted queue carry `intent`; `_public` adds
+`intent` and `intent_label`. The memory gauge and levels are unchanged.
+
 #### Memory: admission by measured cost
 
 The budget (`launch_gate.budget`, `GET /api/memory/capacity`) replaces a guess
@@ -1501,8 +1582,35 @@ runs inside `systemd-run --user --scope` (`backend.providers.agent_limits`):
   that tree above it), `MemoryMax` 40% (above it the OOM killer acts *inside
   that agent's cgroup* — its biggest process, the test worker or the indexer —
   long before the machine is out), `MemorySwapMax` 15%.
+- **The agent apart from its jobs** (cgroup v2; `agent_limits.split_prelude`,
+  `web/core/agent_cgroups.py`): the scope is delegated (`Delegate=yes`) and
+  the launch makes two groups in it. `agent/` holds the launch shell and the
+  CLI with `memory.low` 1 GB (`general.agent_memory.agent_low`; the scope
+  carries the same `MemoryLow`, without which the group's would not count):
+  while an unprotected group has memory to give, the kernel takes it there
+  first, so the process that draws the terminal keeps its memory. `jobs/`
+  holds what the CLI runs. A process is born in its parent's group, so the
+  server moves jobs over every 2 s: a process in `agent/` with no
+  controlling terminal is a job (agent CLIs start commands in a new
+  session). With the split, the 30% `MemoryHigh` is on each of the two
+  groups, not on the scope. Scopes launched before the split, or where it
+  failed, stay one group. What it cannot do: `memory.low` only counts
+  against reclaim that starts at or below a cgroup that has it on every
+  level down, and `user.slice` above the user manager needs root — so when
+  the whole machine is short (not just the agents' slice over its cap),
+  agents are reclaimed like anything else.
+- **Slowing the jobs, not the agents** (`agent_cgroups.govern`): every 2 s
+  the server reads the slice's `memory.current`; near or over `fleet_high`
+  it writes a lower `memory.high` on each `jobs/` group (an unsplit scope
+  is narrowed whole), in proportion to what each holds and never below
+  256 MB, and puts the per-agent cap back once the total is under 90% of
+  the budget. On shutdown every cap goes back. After a keystroke the
+  terminal websocket reads the agent group's `memory.pressure` over 2 s
+  windows and sends `{"type": "stalled"}` frames, which the pane shows as
+  "This agent is stalled on memory" until a window reads clear.
 - **All agents together**: every scope sits in `app-mindflock.slice`, which
-  gets `MemoryHigh` 65% / `MemoryMax` 75% / `MemorySwapMax` 40%
+  gets `MemoryHigh` 65% (70%, halfway to the ceiling, when the server
+  governs the jobs as above) / `MemoryMax` 75% / `MemorySwapMax` 40%
   (`general.agent_memory.fleet_high` / `fleet_max` / `fleet_swap`), so the
   kernel throttles and reclaims the agents *collectively* before the whole
   machine thrashes: ten agents each under their own cap would still swap the

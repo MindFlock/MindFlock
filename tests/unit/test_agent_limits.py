@@ -18,6 +18,7 @@ No real systemd scope is started: subprocess.run is faked throughout.
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 import sys
 
@@ -34,6 +35,9 @@ def _fresh(monkeypatch, tmp_path):
     monkeypatch.setenv("MINDFLOCK_RUN_DIR", str(tmp_path / "run"))
     monkeypatch.delenv("MINDFLOCK_AGENT_SCOPE", raising=False)
     monkeypatch.delenv("MINDFLOCK_GITNEXUS_GATE", raising=False)
+    # The agent/jobs split depends on the machine (cgroup v2): off here, on
+    # in the tests that are about it (_split_on).
+    monkeypatch.setenv("MINDFLOCK_AGENT_SPLIT", "0")
     monkeypatch.setattr(al, "_PROBE", None)
     monkeypatch.setattr(al, "_settings_blob", lambda: {})
 
@@ -505,3 +509,123 @@ def test_shed_idle_is_an_agent_memory_key():
     assert al.DEFAULTS["shed_idle"] is True
     assert al.clean_config({"shed_idle": False, "junk": 1}) == {"shed_idle": False}
     assert al.config({"shed_idle": False})["shed_idle"] is False
+
+
+# --- the agent/jobs split -----------------------------------------------------
+
+
+def _split_on(monkeypatch, tmp_path):
+    """A machine with cgroup v2 at a scratch root."""
+    root = tmp_path / "cgroup"
+    root.mkdir(exist_ok=True)
+    (root / "cgroup.controllers").write_text("memory pids\n")
+    monkeypatch.setattr(al, "CGROUP_ROOT", str(root))
+    monkeypatch.delenv("MINDFLOCK_AGENT_SPLIT", raising=False)
+    return root
+
+
+def test_split_needs_cgroup_v2_and_a_protection(monkeypatch, tmp_path):
+    limits = {"agent_low": GB}
+    monkeypatch.setattr(al, "CGROUP_ROOT", str(tmp_path / "nope"))
+    monkeypatch.delenv("MINDFLOCK_AGENT_SPLIT", raising=False)
+    assert al.split_enabled(limits) is False  # no unified hierarchy
+    _split_on(monkeypatch, tmp_path)
+    assert al.split_enabled(limits) is True
+    assert al.split_enabled({"agent_low": 0}) is False  # "off"
+    monkeypatch.setenv("MINDFLOCK_AGENT_SPLIT", "0")
+    assert al.split_enabled(limits) is False
+
+
+def test_agent_low_is_a_setting():
+    assert al.resolved_limits(al.config({}), 20 * GB)["agent_low"] == GB
+    assert al.clean_config({"agent_low": "off"}) == {"agent_low": "off"}
+    assert (
+        al.resolved_limits(al.config({"agent_low": "off"}), 20 * GB)["agent_low"] == 0
+    )
+
+
+def test_split_scope_is_delegated_and_protected(monkeypatch, tmp_path):
+    """The scope carries the agent's protection and hands its subtree to the
+    launch; MemoryHigh moves to the two groups, MemoryMax stays."""
+    _split_on(monkeypatch, tmp_path)
+    monkeypatch.setattr(al.time, "time_ns", lambda: 1_700_000_000_000_000_000)
+    argv = al.scope_command(
+        "s", {"high": 2 * GB, "max": 3 * GB, "swap": 0, "agent_low": GB}, "sr"
+    )
+    assert argv[argv.index("OOMPolicy=continue") + 1 :] == [
+        "-p",
+        "Delegate=yes",
+        "-p",
+        "MemoryLow=%d" % GB,
+        "-p",
+        "MemoryMax=%d" % (3 * GB),
+        "--",
+    ]
+
+
+def test_split_prelude_builds_the_two_groups(monkeypatch, tmp_path):
+    """Run for real against a scratch tree: this shell lands in agent/, the
+    protection and both caps are written, and the command after it runs."""
+    root = _split_on(monkeypatch, tmp_path)
+    scope = root / "x.scope"
+    scope.mkdir()
+    fake_proc = tmp_path / "self_cgroup"
+    fake_proc.write_text("0::/x.scope\n")
+    prelude = al.split_prelude({"agent_low": GB, "high": 2 * GB}).replace(
+        "/proc/self/cgroup", str(fake_proc)
+    )
+    r = subprocess.run(
+        ["sh", "-c", prelude + "echo ran; exit 3"], capture_output=True, text=True
+    )
+    assert (r.returncode, r.stdout, r.stderr) == (3, "ran\n", "")
+    assert (scope / "agent" / "cgroup.procs").read_text().strip().isdigit()
+    assert (scope / "cgroup.subtree_control").read_text() == "+memory\n"
+    assert (scope / "agent" / "memory.low").read_text() == "%d\n" % GB
+    assert (scope / "agent" / "memory.high").read_text() == "%d\n" % (2 * GB)
+    assert (scope / "jobs" / "memory.high").read_text() == "%d\n" % (2 * GB)
+
+
+def test_split_prelude_failure_never_stops_the_launch(monkeypatch, tmp_path):
+    _split_on(monkeypatch, tmp_path)  # no scope dir there: mkdir fails
+    prelude = al.split_prelude({"agent_low": GB, "high": 0})
+    assert "echo max >" in prelude  # no per-agent cap = "max"
+    r = subprocess.run(
+        ["sh", "-c", prelude + "echo ran"], capture_output=True, text=True
+    )
+    assert (r.returncode, r.stdout, r.stderr) == (0, "ran\n", "")
+
+
+def test_wrap_launch_splits_inside_the_scope(monkeypatch, tmp_path):
+    _split_on(monkeypatch, tmp_path)
+    monkeypatch.setattr(al, "scope_available", lambda: True)
+    monkeypatch.setattr(al, "_systemd_run", lambda: "/usr/bin/systemd-run")
+    monkeypatch.setattr(al, "_total_memory", lambda: 20 * GB)
+    monkeypatch.setattr(al, "gitnexus_shim_dir", lambda cfg=None: None)
+    out = al.wrap_launch("claude --x", "s1")
+    assert "-p Delegate=yes -p MemoryLow=%d " % GB in out
+    assert "MemoryHigh=" not in out
+    limits = al.resolved_limits(al.config({}), 20 * GB)
+    assert out.endswith(
+        " sh -c " + shlex.quote(al.split_prelude(limits) + "claude --x")
+    )
+
+
+def test_fleet_backstop_sits_between_high_and_max(monkeypatch, tmp_path):
+    """With the split on the server keeps fleet_high by slowing the jobs, so
+    the slice's own throttle (which reaches agents too) moves halfway to
+    the ceiling; without it, it stays at fleet_high."""
+    limits = {"fleet_high": 10 * GB, "fleet_max": 14 * GB, "agent_low": GB}
+    assert al.fleet_backstop(limits) == 10 * GB
+    _split_on(monkeypatch, tmp_path)
+    assert al.fleet_backstop(limits) == 12 * GB
+    assert (
+        al.fleet_backstop({"fleet_high": 0, "fleet_max": 14 * GB, "agent_low": GB}) == 0
+    )
+    runs = _Runs(0)
+    monkeypatch.setattr(al.subprocess, "run", runs)
+    monkeypatch.setattr(al.shutil, "which", lambda name: "/usr/bin/" + name)
+    assert al._apply_fleet_limits(limits) is True
+    assert runs.calls[-1][5:] == [
+        "MemoryHigh=%d" % (12 * GB),
+        "MemoryMax=%d" % (14 * GB),
+    ]

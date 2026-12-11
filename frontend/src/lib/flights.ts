@@ -32,10 +32,22 @@ export const MAIN_TRIGGERS: readonly TriggerKind[] = ["main_push", "main_red"];
 export type SubjectKind = "ticket" | "pr" | "issue" | "schedule" | "manual";
 
 /** `template_schedule.normalize_schedule`'s shape. */
-export type FlightSchedule =
+/** The person's own switches on any schedule (core/schedules.py): a
+ * `precheck` command run before each SCHEDULED run (exit 0 runs it, anything
+ * else skips it, in the history; Run now never runs it), and `spread` — start
+ * up to 5 minutes after the slot, by a stable offset. Agents can't set a
+ * precheck (the MCP refuses); only this editor writes one. */
+export interface ScheduleExtras {
+  precheck?: { command: string; timeout_s?: number };
+  spread?: boolean;
+}
+
+export type FlightSchedule = (
   | { at: string; days: "daily" | "weekdays" }
   | { cron: string }
-  | { once: string };
+  | { once: string }
+) &
+  ScheduleExtras;
 
 export interface FlightStep {
   id: string;
@@ -816,10 +828,32 @@ export interface WhenForm {
   date: string;
   cron: string;
   seeded: string;
+  /** The precheck command ("" = none) and its stored timeout (0 = default). */
+  precheck: string;
+  precheckTimeout: number;
+  spread: boolean;
+}
+
+/** A form's precheck / spread fields, seeded from a stored schedule. */
+export function extrasFormOf(s: ScheduleExtras | null | undefined): Pick<WhenForm, "precheck" | "precheckTimeout" | "spread"> {
+  return {
+    precheck: s?.precheck?.command || "",
+    precheckTimeout: Number(s?.precheck?.timeout_s) || 0,
+    spread: s?.spread === true,
+  };
+}
+
+/** The extras a form saves (only what is set: an unset one stays absent). */
+export function extrasOf(f: Pick<WhenForm, "days" | "precheck" | "precheckTimeout" | "spread">): ScheduleExtras {
+  const out: ScheduleExtras = {};
+  const command = f.precheck.trim();
+  if (command) out.precheck = f.precheckTimeout ? { command, timeout_s: f.precheckTimeout } : { command };
+  if (f.spread && f.days !== "once") out.spread = true;
+  return out;
 }
 
 export function whenFormOf(s: FlightSchedule | null | undefined): WhenForm {
-  const base: WhenForm = { days: "daily", at: "21:00", date: "", cron: "0 21 * * 1-5", seeded: "" };
+  const base: WhenForm = { days: "daily", at: "21:00", date: "", cron: "0 21 * * 1-5", seeded: "", ...extrasFormOf(s) };
   if (!s) return base;
   if ("once" in s && s.once) return { ...base, days: "once", at: s.once.slice(11, 16), date: s.once.slice(0, 10) };
   if ("cron" in s && s.cron) return { ...base, days: "cron", cron: s.cron };
@@ -829,9 +863,10 @@ export function whenFormOf(s: FlightSchedule | null | undefined): WhenForm {
 
 /** The schedule a form means (null when it doesn't name one yet). */
 export function scheduleOfWhen(f: WhenForm): FlightSchedule | null {
-  if (f.days === "cron") return f.cron.trim() ? { cron: f.cron.trim() } : null;
-  if (f.days === "once") return f.date && f.at ? { once: f.date + "T" + f.at } : null;
-  return f.at ? { at: f.at, days: f.days } : null;
+  const extra = extrasOf(f);
+  if (f.days === "cron") return f.cron.trim() ? { cron: f.cron.trim(), ...extra } : null;
+  if (f.days === "once") return f.date && f.at ? { once: f.date + "T" + f.at, ...extra } : null;
+  return f.at ? { at: f.at, days: f.days, ...extra } : null;
 }
 
 // --- A source's flyway chips ---------------------------------------------------

@@ -382,6 +382,14 @@ def _autopilot_observe(title: str):
     if setup_st and setup_st.get("state") == "running":
         _autopilot_note(title, rec, "workspace setup is running")
         return
+    if setup_st and setup_st.get("state") == "approval":
+        # The repository's setup commands are new or changed and nobody has
+        # approved them (core/setup_trust.py): a wait, not a halt — approving
+        # runs them and the chain goes on; declining ends the hold.
+        _autopilot_note(
+            title, rec, "waiting for your approval of the repository's setup commands"
+        )
+        return
     if setup_st and setup_st.get("state") == "failed":
         _autopilot_halt(title, "workspace setup failed — fix it and re-arm")
         return
@@ -468,6 +476,7 @@ async def _autopilot_step(title: str) -> None:
         return
     now = snap["now"]
     action, detail = _autopilot.next_action(rec, snap)
+    action, detail = _check_trust_says(action, detail, snap)
     if detail.get("fixed"):
         # The agent's fix turn is over: the ladder is back in charge, and a
         # failure from here on is a new stop (a new hand-off, while any are left).
@@ -525,6 +534,26 @@ async def _autopilot_step(title: str) -> None:
     if now - float(rec.get("acted_at") or 0.0) < _AUTOPILOT_ACTION_COOLDOWN:
         return
     await _autopilot_act(title, wt, rec, snap, action, detail)
+
+
+def _check_trust_says(action: str, detail: dict, snap: dict):
+    """The ladder's answer, said right when the repository's check command
+    waits on a person (core/setup_trust.py). Waiting for approval is not
+    "waiting for checks to finish" (nothing is running), and a check the
+    person DECLINED is not a failure the agent should be sent to fix: the
+    chain stops and says why."""
+    check = snap.get("check") or {}
+    if action == "wait" and check.get("state") == "approval":
+        return action, {
+            **detail,
+            "reason": "waiting for your approval of the repository's check command",
+        }
+    if action == "stop" and check.get("declined"):
+        return action, {
+            "reason": "you declined the repository's check command — approve it "
+            "(or remove check_command) and re-arm"
+        }
+    return action, detail
 
 
 def _autopilot_note(title: str, rec: dict, note: str) -> None:

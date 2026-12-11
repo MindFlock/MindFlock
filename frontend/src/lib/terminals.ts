@@ -23,7 +23,7 @@ import { agentCopyText, runsClaudeCode } from "./agentCopy";
 import { quoteBarCol } from "./claudeCopy";
 import { findQuoteBlock, quoteBlockText, quoteFromTranscript } from "./quoteBlock";
 import { apiText } from "../api/client";
-import { controlNotice, HELD_CLOSE, PAUSED_CLOSE, showTermNotice } from "./wsTerm";
+import { controlNotice, HELD_CLOSE, PAUSED_CLOSE, setTermStall, showTermNotice, stallNotice } from "./wsTerm";
 import { ansiPalette, SELECTION_DARK, SELECTION_LIGHT } from "./termPalette";
 
 export type TermKind = "agent" | "shell";
@@ -757,7 +757,7 @@ function makeTerm(
         if (typeof ev.data === "string") {
           try {
             const t = JSON.parse(ev.data)?.type;
-            control = t === "driver" || t === "readonly";
+            control = t === "driver" || t === "readonly" || t === "stalled";
           } catch {
             control = false;
           }
@@ -777,6 +777,13 @@ function makeTerm(
               memoryHere = j.waiting_for_memory === true;
               return;
             }
+            // The agent is waiting on memory (core.agent_cgroups): the keys
+            // arrived, the screen will lag — say so until it clears.
+            const stall = stallNotice(j);
+            if (stall !== null) {
+              setTermStall(container, stall);
+              return;
+            }
             // Another person drives (core.ownership): say so over the pane.
             const ctl = controlNotice(j);
             if (ctl) {
@@ -793,6 +800,7 @@ function makeTerm(
         }
       };
       sock.onclose = (ev) => {
+        setTermStall(container, ""); // the next socket says so again if it holds
         if (!downSince) downSince = Date.now();
         const code = closed ? undefined : ev?.code;
         // A waiting worker stays "waiting" across its slow re-checks (no

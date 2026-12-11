@@ -217,6 +217,41 @@ def _valid(tid: str) -> bool:
     return bool(tid) and re.fullmatch(r"[A-Za-z0-9._:-]{4,128}", tid) is not None
 
 
+def record_shell(session_name: str, tid: str) -> str:
+    """Shell that records ``tid`` as ``session_name``'s current thread (and
+    appends it to the history) WHEN IT RUNS, or ``""`` for an unusable name
+    or id.
+
+    For a CLI MindFlock hands its session id at launch (``[launch]
+    session_id_flag``): the id is written by the launch command itself,
+    right before the CLI starts. Written at build time instead, it would be
+    wrong twice: a relaunch clears the marker AFTER building the command, and
+    a resume chain's ``|| fresh`` fallback mints an id that only exists if
+    that fallback actually runs. Silent and never failing (``2>/dev/null``,
+    a ``;`` after it), double quotes only, so it can sit inside a
+    single-quoted ``sh -c '…'``."""
+    import shlex
+
+    if not session_name or not _valid(tid):
+        return ""
+    from .launch_script import shell_path
+
+    def q(p) -> str:
+        return shlex.quote(shell_path(str(p)))
+
+    return (
+        '{ mkdir -p %s && printf "%%s" %s > %s && printf "%%s\\n" %s >> %s; }'
+        " 2>/dev/null"
+        % (
+            q(marker_dir()),
+            shlex.quote(tid),
+            q(_path(session_name)),
+            shlex.quote(tid),
+            q(_history_path(session_name)),
+        )
+    )
+
+
 def read(session_name: str) -> str:
     """The CURRENT thread id for ``session_name``, or ``""``. Never raises."""
     try:

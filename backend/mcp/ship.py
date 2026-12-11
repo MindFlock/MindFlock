@@ -196,6 +196,13 @@ S_SHIP = _obj(
             "description": "PR base branch (default: the configured one)",
         },
         "confirm_merge": {"type": "boolean", "default": False},
+        "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "your id for this request: a retry with the same id "
+            "returns the first answer (replayed: true) instead of shipping twice",
+        },
         "wait": {"type": "boolean", "default": True},
         "timeout_s": {
             "type": "integer",
@@ -321,7 +328,10 @@ class ShipTools:
             "depth=...) to ship it when its turn ends" % (title, title)
         )
         if status == "loading":
-            raise ToolError("%r is still starting; nothing to ship yet" % title)
+            raise ToolError(
+                "%r is still starting; nothing to ship yet — wait_for_session "
+                "until it reports, then ship it" % title
+            )
         if status == "paused":
             raise ToolError("%r is paused (agent stopped); resume it first" % title)
         if activity == "working":
@@ -433,6 +443,49 @@ class ShipTools:
 
     # -- ship_session ----------------------------------------------------------- #
     def ship_session(self, args: dict, ctx: ToolContext) -> dict:
+        """:meth:`_ship_session`, at most once per ``request_id``: the server
+        keeps the first finished answer (``POST /api/receipts/claim`` /
+        ``finish``, scope ``ship:<title>``), and a retry gets it back with
+        ``replayed: true``. A failure is not kept, so a retry ships again."""
+        rid = args.get("request_id")
+        if not rid:
+            return self._ship_session(args, ctx)
+        scope = "ship:%s" % (args.get("title") or self.flock().self_title or "")
+        try:
+            got = self.api.post(
+                "/api/receipts/claim", {"scope": scope, "request_id": rid}
+            )
+        except client.ApiError as err:
+            raise self._api_error(err, "ship_session") from None
+        got = got if isinstance(got, dict) else {}
+        if got.get("state") == "done" and isinstance(got.get("body"), dict):
+            return dict(got["body"], replayed=True)
+        if got.get("state") == "running":
+            raise ToolError(
+                "request %s is still being shipped — wait for it, or ask again "
+                "in a moment" % rid
+            )
+        try:
+            out = self._ship_session(args, ctx)
+        except BaseException:
+            try:
+                self.api.post(
+                    "/api/receipts/finish",
+                    {"scope": scope, "request_id": rid, "failed": True},
+                )
+            except Exception:  # noqa: BLE001 — the claim goes stale by itself
+                pass
+            raise
+        try:
+            self.api.post(
+                "/api/receipts/finish",
+                {"scope": scope, "request_id": rid, "body": out},
+            )
+        except Exception:  # noqa: BLE001 — a retry would ship again: harmless
+            pass
+        return out
+
+    def _ship_session(self, args: dict, ctx: ToolContext) -> dict:
         flock = self.flock()
         title = self._target(flock, args, "ship_session")
         depth = args["depth"]

@@ -172,6 +172,7 @@ def _build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser(
         "serve",
         help="start MindFlock (the default command), then open the address it prints in your browser",
+        epilog="Run it as a login service: mindflock serve service install | status | uninstall",
     )
     serve.add_argument(
         "mode",
@@ -501,6 +502,31 @@ def _build_parser() -> argparse.ArgumentParser:
         "resumed (`POST /api/recently-closed/{id}/reopen`).",
     )
     reopen_.add_argument("title", metavar="TITLE")
+
+    search_ = sub.add_parser(
+        "search",
+        parents=[server_opts],
+        help="search past sessions' conversations (opt-in index)",
+        description="Search the conversations of live and closed sessions "
+        '(`GET /api/session-search`): words, a "quoted phrase", and '
+        "repo:/title:/branch:/agent: filters. With --handoff KEY, print the "
+        "prompt that continues result KEY in a new session instead. The index "
+        "is off until a person turns it on in the app.",
+    )
+    search_.add_argument("query", nargs="*", metavar="QUERY")
+    search_.add_argument("--limit", type=int, default=10, help="results (max 100)")
+    search_.add_argument(
+        "--newest", action="store_true", help="newest first instead of best match"
+    )
+    search_.add_argument(
+        "--handoff", type=int, metavar="KEY", help="print result KEY's hand-off prompt"
+    )
+    search_.add_argument(
+        "--full", action="store_true", help="with --handoff: the full form"
+    )
+    search_.add_argument(
+        "--json", action="store_true", dest="as_json", help="raw JSON for scripting"
+    )
 
     open_ = sub.add_parser(
         "open",
@@ -1010,6 +1036,44 @@ def _build_parser() -> argparse.ArgumentParser:
         help="a published release at or above what each device runs (default: the newest)",
     )
     d_upd.add_argument("--yes", "-y", action="store_true", help="don't ask first")
+    d_ssh = dev_sub.add_parser(
+        "add-ssh",
+        parents=[server_opts_nested],
+        help=(
+            "add a computer you can ssh into: check it, install/start MindFlock "
+            "there (asks first), forward a port to it and pair"
+        ),
+    )
+    d_ssh.add_argument(
+        "target",
+        metavar="USER@HOST",
+        help="what you'd type after `ssh` (an ~/.ssh/config alias works)",
+    )
+    d_ssh.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print every command each step would run there, run nothing",
+    )
+    d_ssh.add_argument(
+        "--ssh-port",
+        type=int,
+        default=None,
+        metavar="N",
+        help="ssh port (default: your ssh config)",
+    )
+    d_ssh.add_argument(
+        "--remote-port",
+        type=int,
+        default=None,
+        metavar="N",
+        help="MindFlock's port there (default 8765)",
+    )
+    d_ssh.add_argument(
+        "--yes",
+        "-y",
+        action="store_true",
+        help="don't ask before installing or starting MindFlock there",
+    )
 
     from backend import cli_clean
 
@@ -1089,6 +1153,21 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         dest="print_config",
         help="print the Claude Code / Codex registration snippets and exit",
+    )
+
+    # `agent` and `guide` are dispatched in main() before this parser runs;
+    # they are registered here only so the command table lists them.
+    sub.add_parser(
+        "agent",
+        add_help=False,
+        help="run one agent tool (spawn_session, send_message, report_result, "
+        "...) from a shell: mindflock agent --list",
+    )
+    sub.add_parser(
+        "guide",
+        add_help=False,
+        help="print the agent playbook (worker, orchestrator) for agents that "
+        "use `mindflock agent`",
     )
 
     slot_p = sub.add_parser(
@@ -1202,6 +1281,7 @@ _HELP_GROUPS = (
             "send-files",
             "close",
             "reopen",
+            "search",
             "delete",
             "rm",
             "open",
@@ -1211,7 +1291,7 @@ _HELP_GROUPS = (
         "This computer",
         ("update", "restart", "clean", "devices", "join", "token", "uninstall"),
     ),
-    ("Advanced", ("accounts", "peer", "events", "mcp", "slot")),
+    ("Advanced", ("accounts", "peer", "events", "mcp", "agent", "guide", "slot")),
 )
 
 
@@ -2147,6 +2227,90 @@ def _cmd_reopen(args: argparse.Namespace) -> int:
         )
         return 1
     print("reopened %s" % (res.get("title") or args.title))
+    return 0
+
+
+def _cmd_search(args: argparse.Namespace) -> int:
+    """``search QUERY…``: ``GET /api/session-search``; ``--handoff KEY``:
+    ``GET /api/session-handoff?key=KEY``."""
+    base = client.discover(args.host, args.port)
+    if args.handoff:
+        q = urllib.parse.urlencode(
+            {"key": args.handoff, "form": "full" if args.full else "focused"}
+        )
+        try:
+            res = client.get(base, "/api/session-handoff?" + q, timeout=60.0) or {}
+        except client.ApiError as err:
+            print("error: %s" % err.message, file=sys.stderr)
+            return 1
+        if args.as_json:
+            print(json.dumps(res, indent=2))
+        else:
+            print(res.get("prompt") or "")
+        return 0
+    query = " ".join(args.query).strip()
+    if not query:
+        print("error: give a QUERY (or --handoff KEY)", file=sys.stderr)
+        return 2
+    q = urllib.parse.urlencode(
+        {
+            "q": query,
+            "limit": max(1, min(args.limit, 100)),
+            "sort": "newest" if args.newest else "relevance",
+        }
+    )
+    res = client.get(base, "/api/session-search?" + q, timeout=60.0) or {}
+    if args.as_json:
+        print(json.dumps(res, indent=2))
+        return 0
+    st = res.get("status") or {}
+    if not st.get("available", True):
+        print(
+            "error: %s" % (st.get("error") or "session search is unavailable"),
+            file=sys.stderr,
+        )
+        return 1
+    if not st.get("enabled"):
+        print(
+            "Session search is off. Turn it on in the app: Settings > General > "
+            "Search past sessions (it copies conversation text into a local "
+            "index).",
+            file=sys.stderr,
+        )
+        return 1
+    results = res.get("results") or []
+    if not results:
+        note = " (still indexing)" if st.get("indexing") else ""
+        print("no matches for %r%s" % (query, note))
+        return 0
+    for r in results:
+        when = str(r.get("updated_at") or "")[:10]
+        head = "[%s] %s" % (r.get("key"), r.get("title") or "?")
+        meta = " · ".join(
+            x
+            for x in (
+                r.get("repo"),
+                r.get("branch"),
+                r.get("provider"),
+                when,
+                r.get("state"),
+            )
+            if x
+        )
+        print("%s  %s" % (head, meta))
+        snippet = " ".join(str(r.get("snippet") or "").split())
+        if snippet:
+            print("    %s" % snippet)
+        how = r.get("open") or {}
+        if how.get("kind") == "select":
+            print("    open: mindflock attach %s" % how.get("title"))
+        elif how.get("kind") == "reopen":
+            print("    open: mindflock reopen %s" % how.get("title"))
+        elif how.get("command"):
+            print(
+                "    resume: cd %s && %s" % (how.get("folder") or ".", how["command"])
+            )
+    print("hand-off prompt: mindflock search --handoff KEY [--full]")
     return 0
 
 
@@ -4326,6 +4490,151 @@ def _cmd_join(args: argparse.Namespace) -> int:
     )
 
 
+#: How long ``devices add-ssh`` waits for one step (an install downloads uv,
+#: Python and the app there).
+_SSH_STEP_WAIT_S = 960.0
+
+
+def _print_ssh_plan(plan: dict, only: Optional[str] = None) -> None:
+    """The dry run: each step, the ssh command and the script it feeds."""
+    for i, st in enumerate(plan.get("steps") or [], 1):
+        if only and st.get("name") != only:
+            continue
+        mark = (
+            "changes that computer" if st.get("changes_remote") else "read-only there"
+        )
+        print("%d. %s — %s (%s)" % (i, st.get("name"), st.get("what"), mark))
+        print("   $ %s" % st.get("command"))
+        script = str(st.get("script") or "").rstrip("\n")
+        if script:
+            print("   stdin:")
+            for line in script.splitlines():
+                print("     " + line)
+
+
+def _ssh_wait(base: str, dev_id: str) -> dict:
+    """Poll the device until no step runs (or the budget is spent)."""
+    deadline = time.monotonic() + _SSH_STEP_WAIT_S
+    rec: dict = {}
+    while time.monotonic() < deadline:
+        rec = (
+            client.get(
+                base, "/api/devices/ssh/%s" % urllib.parse.quote(dev_id, safe="")
+            )
+            or {}
+        )
+        if not rec.get("running"):
+            return rec
+        time.sleep(1.0)
+    raise client.ClientError(
+        "still running after %d s — see Settings → Your devices" % int(_SSH_STEP_WAIT_S)
+    )
+
+
+def _cmd_devices_add_ssh(args: argparse.Namespace, base: str) -> int:
+    """``mindflock devices add-ssh USER@HOST`` (also ``device add-ssh``): the
+    Settings → Your devices → Add over SSH flow from a terminal. Everything
+    runs in the server (core.ssh_device); this prints each step's outcome
+    and asks before anything is installed or started there."""
+    body = {
+        "target": args.target,
+        "ssh_port": args.ssh_port,
+        "remote_port": args.remote_port,
+    }
+    plan = client.post(base, "/api/devices/ssh/plan", body) or {}
+    if args.dry_run:
+        print("Adding %s over SSH would run (nothing was run):" % plan.get("target"))
+        _print_ssh_plan(plan)
+        return 0
+    rec = client.post(base, "/api/devices/ssh", body) or {}
+    dev_id = str(rec.get("id") or "")
+    print("checking %s over ssh…" % rec.get("target"))
+    tried: set = set()
+    posted: Dict[str, int] = {}
+    while True:
+        rec = _ssh_wait(base, dev_id)
+        for name in ("probe", "install", "start", "forward", "pair"):
+            st = (rec.get("steps") or {}).get(name) or {}
+            if (
+                st.get("state") in ("ok", "failed")
+                and (name, st.get("at")) not in tried
+            ):
+                tried.add((name, st.get("at")))
+                print(
+                    "%s %s: %s"
+                    % (
+                        "✓" if st["state"] == "ok" else "✗",
+                        name,
+                        st.get("text") or st["state"],
+                    )
+                )
+                if (
+                    st["state"] == "failed"
+                    and name in ("install", "start")
+                    and st.get("output")
+                ):
+                    print("  output there (last lines):")
+                    for line in str(st["output"]).splitlines()[-25:]:
+                        print("    " + line)
+        state, nxt = str(rec.get("state") or ""), str(rec.get("next") or "")
+        if state == "paired":
+            dev = rec.get("device")
+            print(
+                "connected: %s — its sessions show here as %s::<title> (forward %s)"
+                % (dev, dev, (rec.get("forward") or {}).get("local") or "")
+            )
+            return 0
+        last = (rec.get("steps") or {}).get(nxt) or {}
+        posted[nxt] = posted.get(nxt, 0) + 1
+        if not nxt or last.get("state") == "failed" or posted[nxt] > 2:
+            print("! %s" % (rec.get("text") or state), file=sys.stderr)
+            if rec.get("fix"):
+                print(
+                    "  run this once yourself, then try again:\n    %s" % rec["fix"],
+                    file=sys.stderr,
+                )
+            return 1
+        if nxt in ("install", "start"):
+            how = (rec.get("assess") or {}).get("start_how") or "service"
+            if nxt == "start" and how == "background":
+                plan = (
+                    client.post(
+                        base,
+                        "/api/devices/ssh/plan",
+                        dict(body, start_how="background"),
+                    )
+                    or plan
+                )
+            print("\n%s\nNext, on %s:" % (rec.get("text") or "", rec.get("target")))
+            _print_ssh_plan(plan, only=nxt)
+            if not args.yes and not _confirm("Run this on %s?" % rec.get("target")):
+                print(
+                    "stopped before %s — run the same command again to continue" % nxt
+                )
+                return 1
+            client.post(
+                base,
+                "/api/devices/ssh/%s/step" % urllib.parse.quote(dev_id, safe=""),
+                {"step": nxt, "confirm": True},
+            )
+            print(
+                "%s…"
+                % ("installing (a few minutes)" if nxt == "install" else "starting")
+            )
+            continue
+        client.post(
+            base,
+            "/api/devices/ssh/%s/step" % urllib.parse.quote(dev_id, safe=""),
+            {"step": nxt},
+        )
+        print(
+            "%s…"
+            % {"pair": "connecting", "forward": "forwarding", "probe": "checking"}.get(
+                nxt, nxt
+            )
+        )
+
+
 def _cmd_devices(args: argparse.Namespace) -> int:
     """``mindflock devices …`` — thin client over ``/api/fleet`` (Settings →
     Devices in the UI). The server does the device-to-device talking; the CLI
@@ -4335,6 +4644,8 @@ def _cmd_devices(args: argparse.Namespace) -> int:
         # The new computer: there may be no server yet — start one.
         return _bootstrap_join(_ensure_server(args), args.join, args)
     base = client.discover(args.host, args.port)
+    if cmd == "add-ssh":
+        return _cmd_devices_add_ssh(args, base)
     if cmd == "bootstrap":
         _print_bootstrap(client.post(base, "/api/fleet/bootstrap") or {})
         return 0
@@ -4605,6 +4916,7 @@ _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "send-files": _cmd_send_files,
     "hub": lambda args: _cli_hub_mod().cmd_hub(args),
     "reopen": _cmd_reopen,
+    "search": _cmd_search,
     "open": _cmd_open,
     "events": _cmd_events,
     "msg": _cmd_msg,
@@ -4653,7 +4965,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     """Parse ``argv`` and dispatch to the matching subcommand; return the exit code.
 
     ``slot`` is dispatched before the parser is even built (it wraps commit
-    hooks: startup cost matters, and its command's flags must pass through).
+    hooks: startup cost matters, and its command's flags must pass through),
+    and so are ``agent`` and ``guide`` (:mod:`backend.mcp.agent_cli`: flags
+    generated per tool, JSON errors).
     ``doctor``, ``mcp`` and the J1 session commands
     (new/ls/attach/close/delete/rm/pause/resume/sleep/wake/open/events/msg/inbox/run/
     templates/flights/flight) run in-process; any other invocation — including no subcommand at all — falls
@@ -4670,6 +4984,25 @@ def main(argv: Optional[List[str]] = None) -> int:
         from backend import slot
 
         return slot.main(argv[1:])
+    if argv[:2] == ["device", "add-ssh"]:
+        # `mindflock device add-ssh` reads naturally in the singular too.
+        argv = ["devices"] + argv[1:]
+    if argv[:2] == ["serve", "service"]:
+        # `serve service install|status|uninstall` (backend.service): before
+        # the big parser, whose `serve` takes an optional positional mode word
+        # that a nested subcommand can't share.
+        from backend import service
+
+        return service.main(argv[2:])
+    if argv[:1] in (["agent"], ["guide"]):
+        # Before the big parser too: `agent` builds each tool's flags from the
+        # MCP tool's own schema (backend.mcp.agent_cli), and both print JSON /
+        # plain text an agent parses — never argparse's usage or a traceback.
+        from backend.mcp import agent_cli
+
+        if argv[0] == "agent":
+            return agent_cli.agent_main(argv[1:])
+        return agent_cli.guide_main(argv[1:])
     args = _build_parser().parse_args(argv)
     if args.command == "doctor":
         return _cmd_doctor(fix=args.fix, show_all=args.show_all)

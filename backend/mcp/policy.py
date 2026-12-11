@@ -46,6 +46,12 @@ from typing import Dict, Iterable, List, Optional, Set
 from backend.mcp.identity import is_local_row
 from backend.mcp.protocol import ToolError
 
+#: A steering tool aimed at the caller itself.
+_NOT_ON_SELF = (
+    "%s is never allowed on your own session: to finish, call report_result "
+    "and end your turn (MindFlock closes a finished worker)"
+)
+
 __all__ = [
     "SCOPES",
     "DEFAULT_SCOPE",
@@ -211,7 +217,10 @@ class Policy:
                 "here" % title
             )
         if row.get("pending"):
-            raise ToolError("%r has not been created yet (still pending)" % title)
+            raise ToolError(
+                "%r has not been created yet (still pending): wait_for_session "
+                "until it is live" % title
+            )
         return row
 
     def require_message(self, flock: Flock, title: str) -> dict:
@@ -233,14 +242,14 @@ class Policy:
         self.require_write(flock, action)
         row = self.require_local(flock, title)
         if flock.self_title and title == flock.self_title:
-            raise ToolError("%s is never allowed on your own session" % action)
+            raise ToolError(_NOT_ON_SELF % action)
         return row
 
     def require_managed(self, flock: Flock, title: str, action: str) -> dict:
         self.require_write(flock, action)
         row = self.require_local(flock, title)
         if flock.self_title and title == flock.self_title:
-            raise ToolError("%s is never allowed on your own session" % action)
+            raise ToolError(_NOT_ON_SELF % action)
         if not self.is_managed(flock, title):
             raise ToolError(self._unmanaged_message(flock, title, action))
         return row
@@ -353,7 +362,7 @@ class Policy:
         row = self.require_local(flock, target)
         me = flock.self_title
         if me and target == me:
-            raise ToolError("set_parent is never allowed on your own session")
+            raise ToolError(_NOT_ON_SELF % "set_parent")
         if new_parent:
             self.require_local(flock, new_parent)
             if new_parent == target or flock.is_descendant(new_parent, target):

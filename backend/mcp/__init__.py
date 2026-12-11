@@ -20,7 +20,9 @@ Layout:
 * :mod:`backend.mcp.policy` — scopes and the "managed" set (a guard-rail,
   not a security boundary);
 * :mod:`backend.mcp.api` — retrying wrapper over :mod:`backend.client`;
-* :mod:`backend.mcp.gitlocal` — read-only local git probes.
+* :mod:`backend.mcp.gitlocal` — read-only local git probes;
+* :mod:`backend.mcp.agent_cli` — the same tools from a shell
+  (``mindflock agent <tool>``, ``mindflock guide``).
 
 Run it as ``python -P -m backend.mcp`` (``-P``: the agent's cwd may contain a
 different ``backend/`` package, e.g. a MindFlock worktree) or ``mindflock mcp``.

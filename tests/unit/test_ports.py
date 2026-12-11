@@ -63,6 +63,21 @@ def test_env_for_exposes_block(pfile):
     assert env["MINDFLOCK_PORT_COUNT"] == str(ports.BLOCK_SIZE)
 
 
+def test_env_for_names_this_servers_port_for_mindflock_agent(pfile, monkeypatch):
+    """A session's shell has PORT = its dev block, so `mindflock agent` finds
+    its server through a variable of its own — never MINDFLOCK_PORT, which
+    every test's discovery reads."""
+    from backend.mcp import agent_cli
+
+    assert ports._AGENT_SERVER_PORT_ENV == agent_cli.SERVER_PORT_ENV
+    monkeypatch.setenv("UVICORN_PORT", "9123")
+    env = ports.env_for("webapp")
+    assert env[agent_cli.SERVER_PORT_ENV] == "9123"
+    assert "MINDFLOCK_PORT" not in env
+    monkeypatch.delenv("UVICORN_PORT")
+    assert ports.env_for("webapp")[agent_cli.SERVER_PORT_ENV] == "8765"
+
+
 def test_corrupt_store_recovers(pfile):
     pfile.write_text("{not json")
     assert ports.allocate("t") == ports.base_for("t")

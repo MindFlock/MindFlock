@@ -72,6 +72,8 @@ export function SidebarBarsPicker() {
   const openDialogFor = useUi((s) => s.openDialogFor);
   const showFilter = useUi((s) => s.showFilter);
   const setShowFilter = useUi((s) => s.setShowFilter);
+  const railSort = useUi((s) => s.railSort);
+  const setRailSort = useUi((s) => s.setRailSort);
   // Extension bars appear here too — same defs the sidebar renders, so the
   // list order mirrors the live order, extensions included.
   const extBars = useExtensionBarDefs();
@@ -162,6 +164,27 @@ export function SidebarBarsPicker() {
             </label>
             <span className="cz-note">
               Filter sessions by name or branch · hidden, <kbd>/</kbd> still opens it
+            </span>
+          </span>
+        </li>
+        <li className="cz-row cz-row-plain" data-item="rail-sort">
+          <label className="cz-switch" htmlFor="cz-rail-sort">
+            <input
+              id="cz-rail-sort"
+              type="checkbox"
+              role="switch"
+              checked={railSort === "needs_you"}
+              onChange={() => setRailSort(railSort === "needs_you" ? "manual" : "needs_you")}
+            />
+            <span className="cz-track" aria-hidden="true" />
+          </label>
+          <span className="cz-text">
+            <label className="cz-name" htmlFor="cz-rail-sort">
+              Needs you first
+            </label>
+            <span className="cz-note">
+              Sessions that need you rise to the top, then finished, working, idle, offline · your drag order
+              inside each · off: Manual
             </span>
           </span>
         </li>

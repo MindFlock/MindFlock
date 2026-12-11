@@ -99,26 +99,30 @@ def test_named_providers_resolve():
 
 def test_generic_launch_command():
     aider = providers.resolve("aider")
-    # Plain launch (no skip-permissions on the plain path) runs the program bare.
-    assert aider.build_launch_command(LaunchContext(program="aider")) == "aider"
+    # Plain launch (no skip-permissions on the plain path): the program with
+    # only its updater switches (no_update_args; on every launch).
+    assert aider.build_launch_command(LaunchContext(program="aider")) == (
+        "aider --no-check-update --no-show-release-notes"
+    )
     # aider resumes by replaying its per-repo chat history (opt-in flag, verified
     # against aider 0.86.2); no fresh fallback (harmless when there's no history).
     assert (
         aider.build_launch_command(LaunchContext(program="aider", resume=True))
-        == "aider --restore-chat-history"
+        == "aider --no-check-update --no-show-release-notes --restore-chat-history"
     )
     codex = providers.resolve("codex")
     # codex resumes via its resume subcommand with a fresh fallback.
     assert (
         codex.build_launch_command(LaunchContext(program="codex", resume=True))
-        == "codex resume --last || if [ $? -eq 137 ]; then (exit 137); else codex; fi"
+        == "codex -c check_for_update_on_startup=false resume --last || if [ $? -eq 137 ]; then (exit 137); "
+        "else codex -c check_for_update_on_startup=false; fi"
     )
     # skip_permissions applies the configured flag.
     assert (
         codex.build_launch_command(
             LaunchContext(program="codex", skip_permissions=True)
         )
-        == "codex --dangerously-bypass-approvals-and-sandbox"
+        == "codex -c check_for_update_on_startup=false --dangerously-bypass-approvals-and-sandbox"
     )
 
 

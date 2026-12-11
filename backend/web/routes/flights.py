@@ -26,6 +26,7 @@ from backend.web.core import flight_kinds as _kinds
 from backend.web.core import flight_triggers as _triggers
 from backend.web.core import flight_when as _when
 from backend.web.core import flights as _flights
+from backend.web.core import schedules as _checks
 
 router = APIRouter()
 _log = logging.getLogger(__name__)
@@ -110,11 +111,20 @@ def flights_plans() -> JSONResponse:
 
 
 @router.post("/api/flights/plans")
-def flights_plan_save(payload: Optional[dict] = None) -> JSONResponse:
+def flights_plan_save(request: Request, payload: Optional[dict] = None) -> JSONResponse:
     """Create (no ``id``) or replace (``id``) a plan → ``{"plan"}``; 400
-    ``{"error", "field"}`` on a bad step."""
+    ``{"error", "field"}`` on a bad step; 403 ``{"error", "reason":
+    "precheck_person_only"}`` when an agent's request sets or changes the
+    schedule's precheck (one it leaves out is kept)."""
+    payload = payload or {}
     try:
-        plan = _flights.save_plan(payload or {})
+        payload = _guard_plan_precheck(payload, request.scope)
+    except _checks.PrecheckRefused as err:
+        return JSONResponse(
+            {"error": str(err), "reason": "precheck_person_only"}, status_code=403
+        )
+    try:
+        plan = _flights.save_plan(payload)
     except _flights.PlanError as err:
         # ``error`` stays the sentence (the shelf reads it); ``detail`` is
         # the same sentence in the shape every other flights refusal has.
@@ -125,6 +135,29 @@ def flights_plan_save(payload: Optional[dict] = None) -> JSONResponse:
     except _flights.FlightError as err:
         return _err(err)
     return JSONResponse({"plan": plan})
+
+
+def _guard_plan_precheck(payload: dict, scope) -> dict:
+    """``payload`` with its schedule's precheck as the caller may save it
+    (core.schedules.guard_precheck): the person's request as sent; an agent's
+    may not set or change one and keeps the stored one."""
+    trig = payload.get("trigger") if isinstance(payload.get("trigger"), dict) else None
+    sched = (trig or {}).get("schedule")
+    pid = str(payload.get("id") or "")
+    old = None
+    if pid:
+        try:
+            stored = _flights.get_plan(pid)
+        except Exception:  # noqa: BLE001 — an unknown id is save_plan's 404
+            stored = None
+        old = ((stored or {}).get("trigger") or {}).get("schedule")
+    if not isinstance(sched, dict) or not _checks.precheck_at_stake(sched, old):
+        return payload
+    try:
+        new = _checks.guard_precheck(sched, old, _checks.precheck_caller(scope))
+    except ValueError:
+        return payload  # a malformed precheck: save_plan's own 400
+    return dict(payload, trigger=dict(trig, schedule=new))
 
 
 @router.delete("/api/flights/plans/{plan_id}")

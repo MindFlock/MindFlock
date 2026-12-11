@@ -424,15 +424,17 @@ describe("Schedule lists the scheduled chains", () => {
 
   it("Skip next / Pause write the plan's own trigger; a changed cadence drops a skip", () => {
     const p0 = plan({});
+    // The schedule's optional check / spread, unset (lib/flights extrasFormOf).
+    const NO_EXTRAS = { precheck: "", precheckTimeout: 0, spread: false };
     const future = Date.now() / 1000 + 3600;
     expect((planWithSkip(p0, future).trigger.schedule as { skip_until?: number }).skip_until).toBe(future);
     expect("skip_until" in (planWithSkip(planWithSkip(p0, future), 0).trigger.schedule as object)).toBe(false);
     const skipped = planWithSkip(p0, future);
-    const same = planWithWhen(skipped, { days: "daily", at: "21:00", date: "", cron: "", seeded: "" })!;
+    const same = planWithWhen(skipped, { days: "daily", at: "21:00", date: "", cron: "", seeded: "", ...NO_EXTRAS })!;
     expect((same.trigger.schedule as { skip_until?: number }).skip_until).toBe(future);
-    const moved = planWithWhen(skipped, { days: "weekdays", at: "21:00", date: "", cron: "", seeded: "" })!;
+    const moved = planWithWhen(skipped, { days: "weekdays", at: "21:00", date: "", cron: "", seeded: "", ...NO_EXTRAS })!;
     expect(moved.trigger.schedule).toEqual({ at: "21:00", days: "weekdays" });
-    expect(planWithWhen(p0, { days: "cron", at: "", date: "", cron: "  ", seeded: "" })).toBeNull();
+    expect(planWithWhen(p0, { days: "cron", at: "", date: "", cron: "  ", seeded: "", ...NO_EXTRAS })).toBeNull();
     expect("runs" in barePlan({ ...p0, runs: {} } as never)).toBe(false);
   });
 

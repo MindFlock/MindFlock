@@ -57,6 +57,7 @@ Core vocabulary (emitted by the server):
 | `session.question` | The session's reply ended with a question in plain words — once per distinct reply, after the idle settle; a drawn dialog stays `session.activity_changed` → `clarify` | `data: {title, text, ts, kind: "question", say?}` |
 | `session.message` | Another session (or the CLI / an external client, `from: ""`) left a message for this one | `data: {id, from, kind, text, delivery: delivered·pending·held, status?}` (`status` only on a `kind: "result"` report: `done`·`blocked`·`failed`) |
 | `session.presence_changed` | Someone opened or closed a terminal on the session, started typing, took or released its keyboard, or it changed owner ([people.md](people.md#owner-driver-viewers)) | `data: {owner, driver, driver_name, viewers}` — the `/api/instances` row fields |
+| `session.quiet_changed` | A quiet session (an agent check of a to-do or a follow-up, kept out of the grid and the rail) was opened as an ordinary one (`POST /api/instances/{title}/unquiet`) | `data: {quiet: false}` — re-read `/api/instances` |
 | `session.driver_changed` | The session's keyboard changed hands | `old`/`new`: person ids (`""` = nobody); `data: {reason: take·attach·input·release·left·idle, name, previous_name}` |
 | `session.job_past_expected` | A background job the agent left running first passed its expected duration (a person's, the agent's `expect_background_job`, or the command's own `MINDFLOCK_EXPECT=` prefix) — at 1×, before it can turn stuck at 1.5×. Once per job, also across restarts. "Stuck" itself is not an event: the row chip is that signal | `data: {title, job_id, command_head, expect_s, elapsed_s, state, detail}` (`detail`: "Job on <title> is past its expected ~6h — still quiet") |
 | `session.push_failed` | The Push button's push failed for want of a credential or a git identity (read from the push's own output; once per push) | `data: {reason: https_auth·ssh_auth·identity·forbidden·not_found, message, fix, detail}` |
@@ -200,6 +201,158 @@ curl -s -X POST -H 'Content-Type: application/json' \
 (For merged-or-closed instead, test `[ "$MINDFLOCK_OLD" = "pr" ]`.)
 
 Remember: `chmod +x` both files.
+
+## 1b. Guard hooks (can refuse, or rewrite a prompt)
+
+Shell hooks above run *after* something happened and cannot change it. A
+**guard hook** runs *before*: your own script, run before a session is
+created, before an agent is launched and before a prompt is sent, that
+answers **allow**, **deny** (with a reason the asker sees) or, for a prompt,
+**the prompt to send instead**. For teams: refuse sessions on a repository
+that is off limits, keep a token out of prompts, block an agent CLI that is
+not approved. (`backend/web/core/user_guards.py`.)
+
+**Where they are configured.** Only in MindFlock's own config on this
+computer: Settings → Agent orchestration → Guard hooks, stored in
+`~/.mindflock/user_guards.json` (mode 0600; see
+[configuration.md](configuration.md#user_guardsjson)). They are never read from
+a repository (that would be repository text running code on your machine),
+no MCP tool reads or writes them, and the routes that change them are
+owner-only (`auth.may_configure`, as red zones and Settings are). Each hook
+is `{event, command, timeout, fail, name, enabled}`.
+
+| `event` | Runs | May rewrite |
+|---|---|---|
+| `session.create` | before any new session is made: `POST /api/instances` (the New dialog, the CLI, MCP `spawn_session`, flights, team runs, schedules, follow-ups, a queued create), after the name checks and before any folder, worktree or tmux session exists; Intake's starts: a ticket (`core/ticket_start.py`), a GitHub issue (`core/issue_start.py`), a PR review (`core/pr_review.py`) and an epic's lead (`core/epic_start.py`); the ticket pipeline's ticket and PR-review sessions (`ticket_ingestion/session_runner.py`, its own process, the same hooks file); a session's **Copy**, Intake's **Reopen** of a left-over folder, a route opening a left-over folder in place (`flight_driver._open_in_place`), Cursor auto-adopt | no |
+| `agent.launch` | right after `session.create` at each of those, with the agent and its launch flags; and on **every relaunch** of an existing session's agent (`agent_sessions._ensure_agent_session`: revive, Start, waking a sleeper, opening a dead session's terminal, a queued prompt rebooting its agent, a profile switch, a Recently closed reopen) and **Resume** of a paused session. Attaching to an agent that is still running runs nothing | no |
+| `prompt.send` | on a **submitted** prompt through `POST /api/instances/{title}/send` (the send box, every client), the queue's **Send now**, and every prompt the **queue drain** types | yes |
+
+Every way MindFlock makes a session, launches an agent or types a prompt it
+was given is covered. Not hooked: a person typing in the terminal,
+unsubmitted typing and live dictation (`submit: false`), and the text
+MindFlock writes itself:
+
+- a usage-limit or restart "carry on" (`send_outcome.CONTINUATIONS`), a
+  PR-watch result, a route's stop notes, agent mail: everything that opens
+  with MindFlock's `[MindFlock …]` envelope;
+- a team run's nudge and commit-hook fix, a Verify stop's nudge (fixed
+  MindFlock texts, `user_guards.mindflock_note`);
+- a dialog answer, and MindFlock's other own prompts (the code-map and
+  red-zone notices, a walkthrough's prompt, a held worker's release) when
+  they are typed straight in. One of those that has to WAIT in the queue (the
+  agent was busy) is checked at the drain like any queued item: the queue
+  keeps no record of who wrote an item, and only the texts above are known
+  by their words.
+
+Why: these are MindFlock's own instructions, not something a person or an
+agent asked to send, and a deny there would switch off the queue on
+MindFlock's own "carry on". A queued prompt that a person or an agent writes
+to start with `[MindFlock ` is passed the same way — the queue keeps no
+record of who wrote an item. A route's prompt steps (the plan's own text) and
+its PR-review rounds are checked.
+
+**The protocol.** The `command` runs through the shell (`sh -c`), in your
+home folder, in its own process group, with `MINDFLOCK_GUARD_EVENT` and
+`MINDFLOCK_GUARD_HOOK` set. **stdin** is one JSON document:
+
+```json
+{"event": "prompt.send", "title": "fix-login", "repo": "/home/me/app",
+ "agent": "claude", "source": "send", "prompt": "deploy with key=abc123"}
+```
+
+`source` says who asked: for a create `person`, `agent` (agent-spawned),
+`flight`, `spawn`, …, `copy`, `reopen`, `cursor` (auto-adopt), `ticket` (an
+Intake start or the pipeline), `issue`, `epic`, `pr_review` (Intake or the
+pipeline), `route_reopen` (a route's in-place open); for a launch
+also `relaunch` and `resume`; for a prompt `send`, `send_now` or `queue`;
+`test` for the Test button. `prompt` is present for `prompt.send`, and for
+`session.create` when the create carries a first task. `agent.launch` adds
+`launch_args` when the create set any.
+
+| The script | Means |
+|---|---|
+| exits 0, prints nothing or `{"decision": "allow"}` | allow |
+| exits 0 and prints `{"prompt": "…"}` (`prompt.send` only) | allow, send this text instead |
+| exits 2, or prints `{"decision": "deny", "reason": "…"}` (any exit code) | deny; the reason is the JSON `reason`, else the last line on stderr |
+| anything else: another exit code, stdout that is not a JSON object, an unknown decision, not finishing within `timeout` (default 5 s, 0.5–60), a command that cannot start | a **failure** |
+
+Hooks for one event run in list order; the first deny wins and later hooks
+do not run; each `prompt.send` hook sees the prompt as the previous one left
+it.
+
+**Failures** follow the hook's `fail` setting. `open` (the default) lets the
+action through and says so: the answer carries a `guard.warnings` entry (the
+web UI toasts it), the hook's row in Settings shows "failed — let through",
+and the server log has a line. So a broken script cannot silently stop your
+unattended ticket pipeline. `closed` refuses the action instead, with the
+failure as the reason. A timed-out script's whole process group is killed.
+
+**What the asker sees.**
+
+- A denied create or launch: **403** `{"error": "Session refused by your
+  guard hook “<name>”: <reason>", "reason": "guard_denied", "guard":
+  {"allowed": false, "event", "hook", "reason"}}`. Nothing was made. The New
+  dialog shows the error; `mindflock` and MCP `spawn_session` return it.
+- A denied prompt: **403** with the same shape (`"Prompt refused by …"`);
+  nothing is typed.
+- A rewritten prompt: sent as rewritten, and the answer's `guard` says so:
+  `{"rewritten": true, "original": "<what was asked>", "sent_text": "<what
+  was typed>"}`. The web UI toasts both texts.
+
+**With no hooks configured** nothing runs: each call site checks one cached
+list (an `os.stat` of a file that does not exist) and goes on exactly as
+before.
+
+**Settings → Agent orchestration → Guard hooks** lists the hooks with each
+one's last run (result, reason, duration, when), a **Test** button that runs
+the hook once on a sample event (nothing is created, launched or sent; the
+result shows the exit code, the rewritten prompt and stderr), and the recent
+denials and failures. Routes: [web-api.md](web-api.md#guard-hooks).
+
+**Where a deny lands.**
+
+- A queued prompt (the drain): not typed; the session's queue is switched
+  **off** so the item stays at its head and is not retried in a loop, and the
+  denial is in Settings → Guard hooks → recent. Turn the queue back on to try
+  again. A rewrite is typed; the queued item keeps its original text.
+- Send now: **403** with the reason; the item stays queued.
+- A relaunch: the relaunch fails with "Agent launch refused by your guard
+  hook …", which Start, revive, wake and the terminal show. A denied
+  relaunch is remembered for 30 s per session (same agent, same hooks), so
+  an automatic retry (the queue drain rebooting a dead agent every pass)
+  does not rerun your script every few seconds; saving or editing the hooks
+  forgets it.
+- An Intake start (ticket, issue, PR review, epic lead): the start fails
+  like any other (the `session.create_failed` event, `GET
+  /api/create_failures`, its flight cancelled with the reason, a ticket's
+  ledger entry; an epic's claim is released). A PR review whose head could
+  not be fetched into the base clone gets a clone of its own first; a deny
+  leaves that clone (no session, no agent).
+- A route opening a left-over folder in place: the route's carry-on is
+  refused with the hook's reason.
+- The ticket pipeline: the launch fails with the reason (its flight is
+  cancelled, the pipeline log says why) and counts as a failed attempt; after
+  the pipeline's attempt cap the ticket is recorded as failed. Its denials are
+  in Settings → Guard hooks → recent too. A pipeline PR review's clone is
+  made before its session, so a denied one leaves the clone (no session, no
+  agent).
+
+The last result of each hook and the recent denials and failures are kept
+beside the hooks in `user_guards_runs.json` (mode 0600): they survive a
+restart, and the ticket pipeline (its own process) writes its runs there, so
+Settings shows them.
+
+### Example: keep secrets out of prompts
+
+```sh
+#!/bin/sh
+# prompt.send: refuse a prompt that carries something shaped like a key.
+if python3 -c 'import json,re,sys; sys.exit(0 if re.search(r"(sk|ghp)_[A-Za-z0-9]{20,}", json.load(sys.stdin).get("prompt","")) else 1)'; then
+  echo "the prompt contains what looks like an API key" >&2
+  exit 2
+fi
+exit 0
+```
 
 ## 2. `/api/events` WebSocket (external tools)
 
@@ -783,7 +936,11 @@ What each member does, and the rules the host enforces:
   the caller — no extension can swat someone else's modal.
 - **`ui.focusSession(title)`** (host level 2) selects and focuses that
   session in the app — the same as clicking its row — and returns `true`;
-  `false` when there is no session with that title. **`ui.focusedSession()`**
+  `false` when there is no session with that title. A **quiet** session (an
+  agent check of a to-do or a follow-up, the row's `quiet: true`: no pane, no
+  rail row) is opened as an ordinary one first (`POST /api/instances/{title}/
+  unquiet`), so `focusSession` is also the extension's "Open as session".
+  **`ui.focusedSession()`**
   (level 2) returns the title of the session the person is looking at now,
   or `null`. Both were added at level 2, so an extension that must also run
   on a level-1 host keeps `api_version=1` and calls them feature-detected:

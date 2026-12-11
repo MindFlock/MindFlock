@@ -28,6 +28,7 @@ from backend.session.git.diff import scratch_index_env
 from backend.web.core import hidden_sessions as _hidden_sessions
 from backend.web.core import ownership as _ownership
 from backend.web.core import person_sessions as _person_sessions
+from backend.web.core import quiet_sessions as _quiet_sessions
 from backend.web.core import shared_branch as _shared_branch
 from backend.web.core import held as _held
 from backend.web.core import sleep as _sleep
@@ -491,6 +492,11 @@ def _instance_json(inst: session.Instance, cheap: bool = False) -> dict:
         # ("verify" for a checklist run), "" for the user's own work. Web
         # metadata (core.hidden_sessions), never the engine's Instance JSON.
         "hidden_by": _hidden_sessions.hidden_by(inst.Title),
+        # An agent check (a to-do's or a follow-up's) the To-do window's chat
+        # shows: the grid and the rail leave it out until "Open as session"
+        # (POST /api/instances/{title}/unquiet). Web metadata
+        # (core.quiet_sessions); the listing re-overlays it on every poll.
+        "quiet": _quiet_sessions.is_quiet(inst.Title),
         # The person the session was created for (core.person_sessions; web
         # metadata like hidden_by), "" for one that predates people.
         "person": _person_sessions.person(inst.Title),

@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Mapping, Optional, Sequence
+from typing import Mapping, Optional, Sequence, Tuple
 
 
 @dataclass(frozen=True)
@@ -183,6 +183,25 @@ class LauncherSpec:
       session's program string, keeping any trailing args the caller added.
       ``""`` = launch the program string verbatim (Claude, and any custom
       program), which is what keeps the generated script byte-stable.
+    * ``env`` — ``((name, value), …)`` every launch carries (a provider's
+      ``[launch] env`` + ``no_update_env``), emitted as shell prefix
+      assignments in front of the command by
+      :func:`backend.providers.launch_script.launch_program`. ``()`` = none.
+    * ``skip_perms_env`` — the env form of ``skip_perms_flag`` (goose's
+      ``GOOSE_MODE=auto``), added when the launch skips permissions.
+    * ``fixed_args`` — argv tokens right after the command on every launch
+      (a provider's ``no_update_args``). ``()`` = none.
+    * ``ready_pattern`` — for a CLI with no ``prompt_arg``: the ``grep -E``
+      regex that says its input box is drawn, so the keystroke seeder types
+      the first prompt then (``""`` = wait for a quiet pane, as before).
+    * ``prompt_subcommand`` — argv words put right after the executable on a
+      launch that carries the prompt as an argument (hermes: ``chat``, so its
+      first launch is ``hermes chat --tui … --query=<p>``). ``()`` = none.
+    * ``env`` values may hold ``{session}`` / ``{worktree}``: the launcher
+      fills them at run time (the pane's tmux session, the launch folder).
+    Empty ``env``/``skip_perms_env``/``fixed_args``/``ready_pattern``/
+    ``prompt_subcommand`` leave every generated script byte-identical to
+    before they existed.
     """
 
     skip_perms_flag: str = ""
@@ -191,6 +210,11 @@ class LauncherSpec:
     resume_fallback: bool = True
     natural_codes: Sequence[int] = _NATURAL_EXIT_CODES
     command: str = ""
+    env: Sequence[Tuple[str, str]] = ()
+    skip_perms_env: Sequence[Tuple[str, str]] = ()
+    fixed_args: Sequence[str] = ()
+    ready_pattern: str = ""
+    prompt_subcommand: Sequence[str] = ()
 
 
 @dataclass(frozen=True)
@@ -873,12 +897,16 @@ class BaseProvider:
 
         return CREDITS_OPEN_PATTERNS
 
-    def usage_limit_state(self, pane_text: str, now: Optional[float] = None) -> dict:
+    def usage_limit_state(
+        self, pane_text: str, now: Optional[float] = None, session_name: str = ""
+    ) -> dict:
         """``{"limited": bool, "reset_at": float|None, "credits": bool}`` from
         the agent pane — whether the CLI is currently usage-limited and when
         it resets, so the queue can wait out the limit and resume when it
         reopens. ``credits``: the newest notice says it runs on paid credits
-        (not limited, whatever the plan meter reads)."""
+        (not limited, whatever the plan meter reads). ``session_name`` (the
+        tmux session) lets a CLI that reports its own failures answer first
+        (Claude: :meth:`turn_failure`); the default reads the pane alone."""
         from .usage_limits import detect_limit
 
         return detect_limit(
@@ -887,6 +915,17 @@ class BaseProvider:
             now,
             credits_patterns=self.usage_credits_patterns(),
         )
+
+    def turn_failure(
+        self, session_name: str, since: Optional[float] = None
+    ) -> Optional[dict]:
+        """How the session's last turn ended on an error, in the CLI's own
+        words, while that is still the newest thing it did: ``{"kind":
+        "limit" | "auth" | "billing" | "error", "error", "ts", "message",
+        "details", "profile"}``. ``since``: the tmux incarnation's start.
+        Default None: the CLI reports no such thing (Claude does, through its
+        ``StopFailure`` hook — :mod:`claude_signals`)."""
+        return None
 
     # --- one model spent: step down (core.model_downshift) --------------- #
     def model_ladder(self) -> Sequence[str]:
@@ -911,7 +950,15 @@ class BaseProvider:
             ladder = tuple(str(m) for m in self.model_ladder() if str(m).strip())
         except Exception:  # noqa: BLE001 — a broken provider just has no picker
             return ()
-        return ladder if ladder and model_route(self.name) else ()
+        if not ladder:
+            return ()
+        # Reachable through an account route, or through the CLI's own
+        # declared launch flag ([launch] model_args).
+        try:
+            own_flag = bool(self.session_model_args(ladder[0]))
+        except Exception:  # noqa: BLE001
+            own_flag = False
+        return ladder if (model_route(self.name) or own_flag) else ()
 
     def model_switch_command(self, model: str) -> Optional[str]:
         """What to type to switch the running CLI to ``model`` (Claude Code:
@@ -930,6 +977,15 @@ class BaseProvider:
         (``--model opus``), used while a model above it is used up
         (:mod:`backend.providers.model_spent`). ``()`` = this CLI can't be
         told at launch."""
+        return ()
+
+    def session_model_args(self, model: str) -> tuple:
+        """The flags that start a launch on a session's own model pick
+        (``profile_model``) when no account route carries it — a config
+        provider's ``[launch] model_args``. Unlike :meth:`model_launch_args`
+        it takes any model name, not only a :meth:`model_ladder` rung.
+        ``()`` = this CLI has no launch-time model flag declared (the
+        built-in CLIs route theirs through :mod:`.auth_profiles`)."""
         return ()
 
     def model_limit_patterns(self) -> Sequence[str]:

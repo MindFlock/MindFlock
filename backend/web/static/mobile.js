@@ -53,6 +53,8 @@
   var emptyEl = document.getElementById("empty");
   var statusEl = document.getElementById("status");
   var ctrlBtn = document.getElementById("ctrl");
+  // The key bar's layout and the agent's keys (mobile-keys.js); null without it.
+  var KEYS = window.MindFlockKeys || null;
   var actionsEl = document.getElementById("actions");
   var commitSheet = document.getElementById("commit-sheet");
   var commitText = document.getElementById("commit-text");
@@ -118,6 +120,8 @@
     // Keystrokes -> ws. When the sticky Ctrl is armed, fold the next printable
     // char into its control code (e.g. "c" -> 0x03) the way a real Ctrl would.
     term.onData(function (data) {
+      // The key bar's held Ctrl / Alt (mobile-keys.js) fold into what is typed.
+      if (KEYS) { send(KEYS.onTyped(data)); return; }
       if (ctrlActive && data.length === 1) {
         var c = data.toUpperCase().charCodeAt(0);
         if (c >= 64 && c <= 95) data = String.fromCharCode(c & 0x1f);
@@ -268,9 +272,11 @@
     updatePlanCard();
     updateFlightCard();
     updateVerifyCard();
+    updateSetupCard();
     voiceOnSelect(title);
     if (view === "diff") loadDiff();
     flockSelected(title);
+    smartKeysSync();
   }
 
   function switchTab(next) {
@@ -289,6 +295,7 @@
     termWrap.classList.toggle("hidden", isDiff);
     document.getElementById("composer").classList.toggle("hidden", isDiff);
     document.getElementById("keys").classList.toggle("hidden", isDiff);
+    smartKeysSync();
     if (isDiff) { loadDiff(); return; }
     // Coming back from Diff to the PTY the terminal is already attached to:
     // nothing to rebuild, just re-fit into the space it got back.
@@ -319,7 +326,8 @@
 
   function setCtrl(on) {
     ctrlActive = on;
-    ctrlBtn.classList.toggle("on", on);
+    if (KEYS) { if (on) KEYS.setCtrl(true); else KEYS.resetMods(); return; }
+    if (ctrlBtn) ctrlBtn.classList.toggle("on", on);
   }
 
   // --- session list polling ------------------------------------------------
@@ -1787,9 +1795,11 @@
         updatePlanCard();
         updateFlightCard();
         updateVerifyCard();
+        updateSetupCard();
         voiceOnPoll();
         askOnPoll();
         flockHome();
+        smartKeysSync();
       })
       .catch(function () { /* transient; next tick retries */ });
   }
@@ -2058,6 +2068,112 @@
     flightEl.classList.remove("hidden");
     fitSoon();
   }
+  // --- a repository's commands waiting for your approval ----------------------
+  // A repository's .mindflock.toml names commands MindFlock runs by itself
+  // (setup_commands in each new worktree, check_command before a push); they
+  // run only once a person approved their exact text (core/setup_trust.py).
+  // Until then the row's setup (or check) reads state "approval" with
+  // {id, repo, kind, hash, text, summary}: this card says what waits, shows
+  // the exact text, and answers it (POST /api/setup-trust/approve | decline
+  // {id, hash}), as the desktop pane's card does. A server without setup
+  // approvals never sends that state, and the card never shows.
+  var setupEl = document.createElement("div");
+  setupEl.id = "setup-card";
+  setupEl.className = "hidden";
+  setupEl.setAttribute("aria-live", "polite");
+  if (flightEl.parentNode) flightEl.parentNode.insertBefore(setupEl, flightEl.nextSibling);
+  var setupKey = "";
+  var setupBusy = false;
+  var SETUP_WHAT = { setup: "setup commands", check: "check command", script: "script" };
+  function setupWaiting(inst) {
+    if (!inst) return null;
+    var s = inst.setup, c = inst.check;
+    if (s && s.state === "approval" && s.approval && s.approval.id) return s.approval;
+    if (c && c.state === "approval" && c.approval && c.approval.id) return c.approval;
+    return null;
+  }
+  function setupLead(r) {
+    var when = r.kind === "setup" ? "Nothing of it has run; this session's queued prompts wait for your answer."
+      : r.kind === "check" ? "It has not run; pushing waits until it runs and passes."
+      : "It has not run.";
+    return (r.repo || "This repository") + " asks MindFlock to run new or changed " + (SETUP_WHAT[r.kind] || "commands") + ". " + when;
+  }
+  function updateSetupCard() {
+    var inst = currentInst();
+    var r = setupWaiting(inst);
+    if (!r) {
+      setupKey = "";
+      if (!setupEl.classList.contains("hidden")) {
+        setupEl.classList.add("hidden");
+        setupEl.innerHTML = "";
+        fitSoon();
+      }
+      return;
+    }
+    var key = inst.title + "|" + r.id + "|" + r.hash;
+    if (key === setupKey) return;
+    setupKey = key;
+    setupEl.innerHTML = "";
+    var card = document.createElement("div");
+    card.className = "approve-card setup-card";
+    var head = document.createElement("div");
+    head.className = "setup-head";
+    var strong = document.createElement("strong");
+    strong.textContent = "Waiting for your approval. ";
+    head.appendChild(strong);
+    head.appendChild(document.createTextNode(setupLead(r)));
+    card.appendChild(head);
+    var pre = document.createElement("pre");
+    pre.className = "setup-text";
+    pre.setAttribute("aria-label", "The exact text that would run");
+    pre.textContent = String(r.text || "");
+    card.appendChild(pre);
+    var err = document.createElement("div");
+    err.className = "new-error hidden";
+    var btns = document.createElement("div");
+    btns.className = "approve-btns";
+    [["approve", "Approve and run"], ["decline", "Don't run"]].forEach(function (b) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "act setup-act" + (b[0] === "approve" ? " is-next" : "");
+      btn.textContent = b[1];
+      btn.addEventListener("click", function () { setupAnswer(r, b[0], err); });
+      btns.appendChild(btn);
+    });
+    card.appendChild(btns);
+    var hash = document.createElement("div");
+    hash.className = "approve-note";
+    hash.textContent = "SHA-256 " + String(r.hash || "").slice(0, 12);
+    card.appendChild(hash);
+    card.appendChild(err);
+    setupEl.appendChild(card);
+    setupEl.classList.remove("hidden");
+    fitSoon();
+  }
+  function setupAnswer(r, how, errEl) {
+    if (setupBusy) return;
+    setupBusy = true;
+    setupEl.querySelectorAll(".setup-act").forEach(function (b) { b.disabled = true; });
+    fetch("/api/setup-trust/" + how, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: r.id, hash: r.hash }),
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (j) {
+        if (!res.ok) throw new Error((j && j.error) || ("HTTP " + res.status));
+        flashStatus(how === "approve" ? "Approved: running it now." : "Not run. The same text will ask again next time.");
+        setupKey = "";
+        setTimeout(poll, 600);
+      });
+    }).catch(function (e) {
+      errEl.textContent = (how === "approve" ? "Couldn't approve: " : "Couldn't decline: ") + errText(e, "error");
+      errEl.classList.remove("hidden");
+    }).then(function () {
+      setupBusy = false;
+      setupEl.querySelectorAll(".setup-act").forEach(function (b) { b.disabled = false; });
+    });
+  }
+
   function flightStep(id, step, verb) {
     if (flightBusy) return;
     flightBusy = true;
@@ -4170,6 +4286,10 @@
     }
     actListEl.appendChild(actRow("Recently closed", "reopen a session you closed",
       function () { closeActSheet(); openRecentSheet(); }));
+    if (typeof KEYS !== "undefined" && KEYS) actListEl.appendChild(actRow("Keys", "the key bar on this phone: order, hide, add your own",
+      function () { closeActSheet(); KEYS.openEditor(); }));
+    actListEl.appendChild(actRow("Paired phones", "each phone's sign-in: rename it, or sign one out",
+      function () { closeActSheet(); openPhonesSheet(); }));
     actSpeedRow = actListEl.appendChild(actRow("Scroll speed", touchSpeedHint(touchSpeed.speed, touchSpeed.def),
       function () { actSpeedOpen = !actSpeedOpen; renderActSheet(); }, "act-speed-row"));
     if (actSpeedOpen) actListEl.appendChild(touchSpeedPicker());
@@ -4753,34 +4873,233 @@
 
   // Soft-key bar. Use pointerdown + preventDefault so tapping a key never blurs
   // the terminal's hidden textarea — otherwise the phone keyboard would dismiss
-  // on every Esc/arrow tap.
+  // on every Esc/arrow tap. The keys themselves are this browser's layout
+  // (mobile-keys.js, ⋯ → Keys), drawn into #keys, so one listener on the bar
+  // serves every key, the ones added later included.
   var KEY_SEQ = {
     esc: "\x1b", tab: "\t", enter: "\r",
     up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", left: "\x1b[D",
   };
-  document.querySelectorAll("#keys .key").forEach(function (btn) {
-    btn.addEventListener("pointerdown", function (ev) {
-      ev.preventDefault();
-      // Compose-aware: preventDefault SHOULD keep focus where it was, but
-      // some mobile engines blur the field anyway, dismissing the keyboard —
-      // so explicitly restore focus to the compose box after handling.
-      var composing = document.activeElement === composeEl;
-      if (btn.id === "ctrl") {
-        setCtrl(!ctrlActive);
-        if (composing) composeEl.focus();
-        return;
-      }
-      var key = btn.dataset.key;
-      if (composing && key === "enter") {
-        // ⏎ under an open draft means "send it" — same as the Send button.
-        sendCompose();
-        return;
-      }
-      var seq = KEY_SEQ[key];
-      if (seq) send(seq);
+  var keysBar = document.getElementById("keys");
+  if (KEYS) KEYS.mount(keysBar, { openSheet: function (el) { openSheet(el); }, closeSheet: function (el) { closeSheet(el); } });
+  keysBar.addEventListener("pointerdown", function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest(".key") : null;
+    if (!btn || !keysBar.contains(btn)) return;
+    ev.preventDefault();
+    // Compose-aware: preventDefault SHOULD keep focus where it was, but
+    // some mobile engines blur the field anyway, dismissing the keyboard —
+    // so explicitly restore focus to the compose box after handling.
+    var composing = document.activeElement === composeEl;
+    var key = btn.dataset.key || (btn.id === "ctrl" ? "ctrl" : "");
+    if (composing && key === "enter") {
+      // ⏎ under an open draft means "send it" — same as the Send button.
+      sendCompose();
+      return;
+    }
+    if (KEYS) {
+      var out = KEYS.press(key);
+      if (out) send(out);
       if (composing) composeEl.focus();
-    });
+      return;
+    }
+    if (btn.id === "ctrl") {
+      setCtrl(!ctrlActive);
+      if (composing) composeEl.focus();
+      return;
+    }
+    var seq0 = KEY_SEQ[key];
+    if (seq0) send(seq0);
+    if (composing) composeEl.focus();
   });
+  // The agent's keys above the bar (mobile-keys.js smartMount): "Stop · Esc"
+  // while its turn runs, the dialog's own options while it asks. Only on the
+  // agent's terminal (not Chat, Terminal or Diff, not Home, not a peer's).
+  var smartKeysEl = document.getElementById("smart-keys");
+  function smartOnTerminal() {
+    if (!current || view !== "agent" || tab !== "agent") return false;
+    if (typeof reader !== "undefined" && reader.open) return false;
+    if (typeof flock !== "undefined" && flock.on && flock.state.screen !== "session") return false;
+    if (appEl.classList.contains("fl-dead")) return false;
+    return !isPeerRow(instByTitle(current));
+  }
+  function smartKeysSync(force) {
+    if (KEYS && smartKeysEl) KEYS.smartSync(force === true);
+  }
+  if (KEYS && smartKeysEl) KEYS.smartMount(smartKeysEl, {
+    title: function () { return current; },
+    row: function (t) { return instByTitle(t) || {}; },
+    onTerminal: smartOnTerminal,
+    send: function (bytes) { send(bytes); },
+    layout: function () { fitSoon(); },
+    note: function (msg) { flashStatus(msg); },
+    // POST /answer pinned to the dialog the keys were read from, by the person.
+    answer: function (title, dialogId, keys) {
+      return fetch("/api/instances/" + encodeURIComponent(title) + "/answer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keys: keys, dialog_id: dialogId, by: "user" }),
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (r.ok) return { ok: true };
+          if (r.status === 409 && j && j.dialog_answered) return { ok: true };
+          return { ok: false, error: j && j.dialog_changed ? "The prompt changed: these are its answers now." : (j && j.error) || ("HTTP " + r.status) };
+        });
+      }, function () { return { ok: false, error: "Couldn't reach MindFlock." }; });
+    },
+  });
+
+  // --- Paired phones (⋯ → Paired phones) --------------------------------------
+  // Each phone signed in by a one-time link has a sign-in of its own
+  // (core/mobile_access.py): listed with its name and when it was last seen,
+  // renamed or signed out one at a time (GET /api/mobile/phones, POST
+  // …/rename, …/revoke). Rename and Sign out ask on the row itself, never a
+  // native dialog. A phone that came in on an old link (the shared token in
+  // the URL) is moved onto its own sign-in once, on load (phonesAdopt).
+  var phonesSheet = document.getElementById("phones-sheet");
+  var phonesList = document.getElementById("phones-list");
+  var phonesNote = document.getElementById("phones-note");
+  var phonesErr = document.getElementById("phones-error");
+  var phones = { data: null, editing: "", confirming: "", busy: false };
+  function phonesError(msg) {
+    phonesErr.textContent = msg || "";
+    phonesErr.classList.toggle("hidden", !msg);
+  }
+  function phonesLoad() {
+    return fetch("/api/mobile/phones", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)); })
+      .then(function (j) { phones.data = j; phonesRender(); }, function (err) {
+        phonesError(failLine("Couldn't load the phones", errText(err, String(err))));
+      });
+  }
+  function phonesPost(path, body) {
+    phones.busy = true;
+    phonesError("");
+    return fetch(path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {}),
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        phones.busy = false;
+        if (!r.ok) { phonesError((j && j.error) || ("HTTP " + r.status)); return false; }
+        return true;
+      });
+    }, function () { phones.busy = false; phonesError("Couldn't reach MindFlock."); return false; });
+  }
+  function phonesBtn(text, cls, run) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "ph-btn" + (cls ? " " + cls : "");
+    b.textContent = text;
+    b.addEventListener("click", function () { if (!phones.busy) run(); });
+    return b;
+  }
+  function phonesRender() {
+    var j = phones.data || { phones: [] };
+    phonesList.textContent = "";
+    phonesNote.textContent = j.pairing
+      ? "A phone link from MindFlock's Settings, then Your phone, signs in one phone, once, within 10 minutes. Signing one out leaves the others signed in."
+      : "This computer's phone links carry its access token, so phones share one sign-in. To give each phone its own, turn on Settings, then Your phone, then Each phone signs in on its own.";
+    if (j.old_link) phonesNote.textContent += " This phone signs in with the shared access token.";
+    if (!j.phones.length) {
+      var none = document.createElement("div");
+      none.className = "act-hint ph-none";
+      none.textContent = "No phone has paired with a one-time link yet.";
+      phonesList.appendChild(none);
+      return;
+    }
+    j.phones.forEach(function (p) {
+      var row = document.createElement("div");
+      row.className = "ph-row" + (p.this ? " ph-this" : "");
+      var head = document.createElement("div");
+      head.className = "ph-head";
+      if (phones.editing === p.id) {
+        var input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = 40;
+        input.value = p.name;
+        input.className = "ph-name-input";
+        input.setAttribute("aria-label", "Phone name");
+        head.appendChild(input);
+        var save = function () {
+          var name = input.value.trim();
+          if (!name) { phonesError("Give it a name."); return; }
+          phonesPost("/api/mobile/phones/" + encodeURIComponent(p.id) + "/rename", { name: name }).then(function (ok) {
+            if (ok) { phones.editing = ""; phonesLoad(); }
+          });
+        };
+        input.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); save(); } });
+        row.appendChild(head);
+        var acts = document.createElement("div");
+        acts.className = "ph-acts";
+        acts.appendChild(phonesBtn("Save", "primary", save));
+        acts.appendChild(phonesBtn("Cancel", "", function () { phones.editing = ""; phonesRender(); }));
+        row.appendChild(acts);
+        phonesList.appendChild(row);
+        setTimeout(function () { input.focus(); }, 0);
+        return;
+      }
+      var name = document.createElement("span");
+      name.className = "act-label";
+      name.textContent = p.name + (p.this ? " (this phone)" : "");
+      head.appendChild(name);
+      var meta = document.createElement("span");
+      meta.className = "act-hint";
+      var seen = p.last_seen ? agoWord(p.last_seen * 1000) : "";
+      meta.textContent = (p.this ? "in use now" : seen ? "last seen " + seen : "not seen yet") +
+        (p.via === "old-link" ? " · moved from an old link" : "");
+      head.appendChild(meta);
+      row.appendChild(head);
+      var acts2 = document.createElement("div");
+      acts2.className = "ph-acts";
+      if (phones.confirming === p.id) {
+        var q = document.createElement("span");
+        q.className = "act-hint ph-ask";
+        q.textContent = p.this ? "Sign this phone out? You'll need a new link to come back." : "Sign " + p.name + " out?";
+        acts2.appendChild(q);
+        acts2.appendChild(phonesBtn("Sign out", "danger", function () {
+          phonesPost("/api/mobile/phones/" + encodeURIComponent(p.id) + "/revoke").then(function (ok) {
+            phones.confirming = "";
+            if (ok && p.this) { location.reload(); return; }
+            if (ok) phonesLoad();
+          });
+        }));
+        acts2.appendChild(phonesBtn("Keep", "", function () { phones.confirming = ""; phonesRender(); }));
+      } else {
+        acts2.appendChild(phonesBtn("Rename", "", function () { phones.editing = p.id; phones.confirming = ""; phonesRender(); }));
+        acts2.appendChild(phonesBtn("Sign out", "", function () { phones.confirming = p.id; phones.editing = ""; phonesRender(); }));
+      }
+      row.appendChild(acts2);
+      phonesList.appendChild(row);
+    });
+  }
+  function openPhonesSheet() {
+    phones.editing = phones.confirming = "";
+    phonesError("");
+    if (!phones.data) phonesNote.textContent = "Loading…";
+    openSheet(phonesSheet);
+    phonesLoad();
+  }
+  document.getElementById("phones-done").addEventListener("click", function () { closeSheet(phonesSheet); });
+  phonesSheet.addEventListener("click", function (ev) { if (ev.target === phonesSheet) closeSheet(phonesSheet); });
+  // A phone still signed in with the shared access token (it came in on an
+  // old /m?token= link, or a bookmark of one) gets a sign-in of its own the
+  // first time it loads a server that takes phone sign-ins; the server
+  // refuses (409) when there is nothing to move, which is every other load.
+  function phonesAdopt() {
+    fetch("/api/mobile/phones", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || !j.pairing || !j.old_link) return;
+        return fetch("/api/mobile/phones/adopt", { method: "POST", credentials: "same-origin" })
+          .then(function (r) {
+            if (r.ok) flashStatus("This phone now has its own sign-in. ⋯ → Paired phones lists it.");
+          });
+      })
+      .catch(function () {});
+  }
+  phonesAdopt();
 
   // Keep the layout pinned to the *visual* viewport so the key bar floats just
   // above the soft keyboard (which shrinks visualViewport but not innerHeight).
@@ -14581,6 +14900,103 @@
     readerBody.appendChild(el);
   }
 
+  // ---- The structured reader (mobile-reader.js) ----
+  // The agent's conversation as rows — what you sent, one collapsed row per
+  // run of tool calls (edits open to a compact diff), the checklist, what it
+  // said — from GET /conversation (core/transcript_blocks.py), read by byte
+  // offset so a refresh fetches only what is new. The flattened text above
+  // stays the fallback: an older server without the endpoint (remembered
+  // for the page: readerConvOk), a CLI with no decoder (provider ""), a
+  // peer's row, or any failure (reader.flat, for this open).
+  var RD = window.MindFlockReader || null;
+  var readerConvOk = true;
+  var READER_ROWS = 80;          // rows drawn on open; "Show earlier" adds more
+  var READER_MORE_PAGES = 20;    // /conversation pages read in one refresh at most
+  function readerStructured() {
+    return !!RD && readerConvOk && reader.pane === "agent" && !reader.flat;
+  }
+  function readerLive() {
+    var ci = instByTitle(reader.title) || {};
+    return ci.activity === "working" || ci.activity === "clarify";
+  }
+  function readerFetchBlocks(title, conv, pages) {
+    var url = "/api/instances/" + encodeURIComponent(title) + "/conversation?after=" +
+      encodeURIComponent(conv ? conv.offset : 0) + "&conversation=" + encodeURIComponent(conv ? conv.cid : "");
+    return fetch(url, { credentials: "same-origin" }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (r.status === 404 && !(j && j.error)) { readerConvOk = false; throw new Error("no endpoint"); }
+        if (!r.ok || !j || !Array.isArray(j.blocks)) throw new Error((j && j.error) || ("HTTP " + r.status));
+        // No decoder for this CLI (provider ""), or no transcript file yet
+        // (no conversation id, nothing read, nothing held): the flat text.
+        if (!j.provider) throw new Error("no decoder");
+        if (!j.conversation_id && !j.blocks.length && !(conv && conv.blocks.length)) throw new Error("no transcript");
+        var next = RD.merge(conv, j);
+        if (j.more && pages > 1 && next.offset > (conv ? conv.offset : -1)) return readerFetchBlocks(title, next, pages - 1);
+        return next;
+      });
+    });
+  }
+  function readerLoadBlocks(first) {
+    var seq = ++reader.seq, title = reader.title;
+    reader.busy = true;
+    readerFetchBlocks(title, reader.conv, READER_MORE_PAGES).then(function (conv) {
+      reader.busy = false;
+      if (seq !== reader.seq || !reader.open) return;
+      var live = readerLive();
+      var sig = conv.cid + ":" + conv.blocks.length + ":" + live;
+      reader.conv = conv;
+      if (!first && sig === reader.convSig) return;
+      reader.convSig = sig;
+      var stick = first || readerAtBottom(), top = readerBody.scrollTop;
+      readerRenderBlocks();
+      readerBody.scrollTop = stick ? readerBody.scrollHeight : top;
+      readerLatestSync();
+    }, function () {
+      reader.busy = false;
+      if (seq !== reader.seq || !reader.open) return;
+      // Rows already on screen: a failed refresh keeps them (the next tick
+      // tries again). Nothing yet: the flattened text, for this open.
+      if (reader.conv && readerConvOk) return;
+      reader.flat = true;
+      readerLoad(first);
+    });
+  }
+  function readerRenderBlocks() {
+    var conv = reader.conv;
+    var rows = RD.rows(conv.blocks, readerLive());
+    if (reader.from < 0 || reader.from > rows.length) reader.from = Math.max(0, rows.length - READER_ROWS);
+    var frag = document.createDocumentFragment();
+    if (reader.from > 0) {
+      var more = document.createElement("button");
+      more.type = "button";
+      more.className = "rd-more";
+      var n = Math.min(READER_ROWS, reader.from);
+      more.textContent = "Show " + n + " earlier";
+      more.addEventListener("click", function () {
+        var h0 = readerBody.scrollHeight, t0 = readerBody.scrollTop;
+        reader.from = Math.max(0, reader.from - READER_ROWS);
+        readerRenderBlocks();
+        readerBody.scrollTop = t0 + (readerBody.scrollHeight - h0);   // stay on the same line
+      });
+      frag.appendChild(more);
+    }
+    var prov = conv.provider || "";
+    RD.render(frag, rows.slice(reader.from), {
+      markdown: readerMarkdown,
+      open: reader.openWork,
+      agent: prov ? prov.charAt(0).toUpperCase() + prov.slice(1) : "Agent",
+    });
+    if (!rows.length) {
+      var none = document.createElement("div");
+      none.className = "rd-note";
+      none.textContent = "Nothing said yet.";
+      frag.appendChild(none);
+    }
+    if (reader.embedded && typeof flock !== "undefined" && flock.on) flockChatFrame(frag);
+    readerBody.textContent = "";
+    readerBody.appendChild(frag);
+  }
+
   function readerLoad(first) {
     if (!reader.open || reader.busy) return;
     if (!first) {
@@ -14588,6 +15004,7 @@
       var sel = window.getSelection && window.getSelection();
       if (sel && !sel.isCollapsed && readerBody.contains(sel.anchorNode)) return;
     }
+    if (readerStructured()) { readerLoadBlocks(first); return; }
     var seq = ++reader.seq, title = reader.title, pane = reader.pane;
     reader.busy = true;
     fetch("/api/instances/" + encodeURIComponent(title) + "/history?pane=" + pane, { credentials: "same-origin" })
@@ -14628,6 +15045,10 @@
     reader.from = -1;
     reader.back = 0;
     reader.busy = false;
+    reader.conv = null;        // the structured reader's blocks (readerLoadBlocks)
+    reader.convSig = "";
+    reader.flat = false;
+    reader.openWork = {};      // the work rows opened, kept across refreshes
     readerTitleEl.textContent = nameOf(current) + (reader.pane === "shell" ? " · Terminal" : "");
     readerApplySize();
     readerNote("Loading…");
@@ -14635,6 +15056,7 @@
     reader.stick = true;
     readerEl.classList.remove("hidden");
     appEl.classList.add("reading");
+    smartKeysSync();
     composeEl.blur();
     // The Chat tab of a session with no terminal: its history went with it.
     reader.dead = reader.embedded && typeof flock !== "undefined" ? flockDeadNote(currentInst()) : "";
@@ -14660,6 +15082,7 @@
     appEl.classList.remove("reading");
     readerBody.textContent = "";
     reader.text = null;
+    smartKeysSync();
     fitSoon();   // the terminal is back: fit it to the room it has now
     if (reader.history && !fromBack) {
       reader.history = false;
@@ -14900,6 +15323,7 @@
       b.setAttribute("aria-selected", on ? "true" : "false");
     });
     appEl.setAttribute("data-view", v);
+    smartKeysSync();
   }
 
   function flockPaint() {
@@ -15726,6 +16150,8 @@
     row("Shared files", "files and pictures every session can use", openHubSheet);
     row("Recently closed", "reopen a session you closed", openRecentSheet);
     row("Voice", "talk to your sessions, and its settings", voiceSheetOpen);
+    if (typeof KEYS !== "undefined" && KEYS) row("Keys", "the key bar on this phone: order, hide, add your own", function () { KEYS.openEditor(); });
+    row("Paired phones", "each phone's sign-in: rename it, or sign one out", openPhonesSheet);
     row("Open a session's terminal first", flockPref() === "agent" ? "on: sessions open on Agent" : "off: sessions open on Chat", function () {
       try { localStorage.setItem(FLOCK_VIEW_STORE, flockPref() === "agent" ? "chat" : "agent"); } catch (e) {}
     });
@@ -15789,7 +16215,7 @@
     "act-sheet": "act-done", "home-sheet": "home-sheet-done", "commit-sheet": "commit-cancel",
     "sessions-sheet": "sessions-done", "recent-sheet": "recent-done", "hub-sheet": "hub-done",
     "new-sheet": "new-cancel", "ask-sheet": "ask-cancel", "voice-sheet": "voice-done",
-    "voice-tut": "voice-tut-ok",
+    "voice-tut": "voice-tut-ok", "keys-sheet": "keys-done", "phones-sheet": "phones-done",
   };
   var sheetBack = { held: [], popping: 0 };
   function sheetBackPush(id) {

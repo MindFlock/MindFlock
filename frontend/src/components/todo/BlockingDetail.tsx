@@ -5,7 +5,7 @@
 import type { Instance } from "../../api/types";
 import { useFlightKinds, useInstances } from "../../state/queries";
 import { useUi } from "../../state/store";
-import { selectSession } from "../../lib/sessionActions";
+import { openSession } from "../../lib/quietSession";
 import { openAsk } from "../../lib/ask";
 import { PerchRow } from "../flights/SkyDrawer";
 import { BLOCKING_KIND_LABEL, blockingName, blockingReason } from "./BlockingRow";
@@ -86,7 +86,8 @@ export function BlockingDetail({ it, leave }: { it: NeedsYouRow; leave(): void }
             className="test-btn todo-open-session"
             onClick={() => {
               leave();
-              selectSession(it.title);
+              // A quiet session (an agent check) is un-quieted first.
+              openSession(it.title);
             }}
           >
             Open session

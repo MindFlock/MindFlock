@@ -233,6 +233,57 @@ waits until it answers again — use it after installing a new engine underneath
 server (install.sh does this for you). `mindflock serve` on a port where an
 older build is still running says so and points here.
 
+### `mindflock serve service install | status | uninstall`
+
+Runs the server as a login service (`backend/service.py`), so it comes back
+after a reboot or a crash without the desktop app or a terminal.
+
+- **Linux:** a systemd user unit, `~/.config/systemd/user/mindflock.service`
+  (`$XDG_CONFIG_HOME` honoured) — the name the desktop app's launcher already
+  steps aside for. `KillMode=process`, so a `systemctl --user restart
+  mindflock` restarts the server only; the agents' tmux sessions keep
+  running. A crash-loop brake: `Restart=on-failure`, `RestartSec=10`, at most
+  `StartLimitBurst=5` starts in `StartLimitIntervalSec=900`; after that systemd
+  gives up and `status` says so (`systemctl --user reset-failed mindflock`
+  clears it). `MINDFLOCK_SERVICE=1` in the unit makes the server print the
+  redacted phone banner to stdout, so no access token or QR lands in the
+  journal; the unit itself holds no token or pairing link.
+- **macOS:** a launchd agent, `~/Library/LaunchAgents/ai.mindflock.server.plist`
+  (`RunAtLoad`, `KeepAlive` on a non-zero exit, `ThrottleInterval` 10 s,
+  `AbandonProcessGroup` — launchd's `KillMode=process`; output to
+  `~/.mindflock/logs/service.log`). launchd has no give-up brake.
+- **Windows:** not built. The desktop app starts the server when it opens;
+  the right mechanism for a login service would be a Task Scheduler task at
+  logon, not a Windows (SCM) service, which runs outside your session.
+
+`install [local|tailscale] [--port N] [--here] [--force]` writes the unit,
+prints it, runs `systemctl --user daemon-reload` and `enable`, and starts it
+only when nothing answers on the port. While another server holds the port it
+says who that is and leaves it running: the service takes over at the next
+login (or boot, with lingering) — `install` never starts a second server.
+Running it again with the same options changes nothing ("already up to
+date"); a unit MindFlock didn't write is left alone without `--force`. No
+mode = the saved Settings → Your phone mode; `--here` runs this checkout
+(`python -m backend.cli serve` with the checkout as working directory)
+instead of the installed `mindflock`. It ends with the lingering report: on
+or off, and the exact `sudo loginctl enable-linger <you>` to run yourself (it
+never runs it). On WSL the systemd user manager exists only with
+`systemd=true` under `[boot]` in `/etc/wsl.conf`; `install` says so.
+
+`status [--port N]` says whether the unit is installed, enabled and active,
+and who really owns the server on the port, read from `/proc` (the listening
+socket's process, its cgroup, its stdout and terminal): **the service**,
+**another systemd unit** (e.g. a hand-made `mindflock-dev.service`), **the
+desktop app's launcher** (its stdout is `~/.mindflock/desktop-server.log`),
+**a terminal**, or something it can't read — never a guess. When the service
+is installed but someone else holds the port, it says that `systemctl --user
+restart mindflock` would not restart that server (the unit's start exits: the
+port is taken) and names `mindflock restart --port N`, which re-execs the
+running one in place. Exit 0 when the service owns the server, 3 otherwise.
+
+`uninstall [--stop]` disables and removes the unit (or plist). The server it
+started keeps running unless `--stop`; sessions survive either way.
+
 ### `mindflock clean [--collect | --remove ITEM [--yes] [--even-unchecked] | --inspect ITEM] [--mode auto|ask|off] [--after-days N] [--all] [--json] [--no-fetch] [--no-size] [--local]`
 
 The worktree garbage collector (docs/web-api.md, *Disk cleanup*). With no
@@ -447,6 +498,49 @@ and Codex sessions it launches, so you need this only for your own clients.
 mindflock mcp --print-config                 # paste the line for your client
 mindflock mcp --print-config --scope all     # an external client allowed to manage every session
 ```
+
+### `mindflock agent [--list | TOOL [--help] [--json JSON] [--ARG VALUE ...]]`
+
+Runs **one MindFlock MCP tool** from a shell: the same 52 tools the MCP
+server serves (`spawn_session`, `send_message`, `wait_for_session`,
+`report_result`, `add_todo`, …), as the session the shell runs in. It is how
+an agent on a CLI without MCP (aider, opencode, cline, …) coordinates, and it
+works for scripts and people too. The tool list, argument schemas, identity
+and scope rules are the MCP server's own; see
+[mcp.md → From a shell](mcp.md#from-a-shell-mindflock-agent).
+
+- `mindflock agent --list` lists the tools, one line each plus their
+  arguments (`*` = required); `--list --format json` prints the MCP tool
+  definitions.
+- `mindflock agent TOOL --help` prints the tool's description and flags.
+- Flags are generated from the tool's input schema: `timeout_s` is
+  `--timeout-s`; a list repeats its flag or takes one JSON list; a boolean is
+  `--x` / `--no-x`; `--json '{…}'` (or `--json -` for stdin) gives every
+  argument at once and flags override its keys.
+- stdout is the tool's JSON result, exit 0. A failure is JSON on stderr
+  (`{error, kind, …}`), exit 2 for bad arguments or an unknown tool, 1 for a
+  refusal or tool error, 130 when interrupted.
+- Before the tool name: `--host` / `--port` (default: `$MINDFLOCK_HOST` /
+  `$MINDFLOCK_PORT`; inside a session, the server that launched it
+  (`$MINDFLOCK_AGENT_SERVER_PORT`, else the tmux server's environment); else
+  `127.0.0.1:8765`) and `--scope readonly|children|all` (default:
+  `$MINDFLOCK_MCP_SCOPE`, else the agent MCP scope in Settings, else
+  `children`).
+
+```bash
+mindflock agent whoami
+mindflock agent send_message --to parent --text "API half done"
+mindflock agent wait_for_session --titles orch-w1 --titles orch-w2 --timeout-s 600
+mindflock agent report_result --status done --summary "…" --claims '[{"text": "…", "evidence": "…"}]'
+```
+
+### `mindflock guide [worker|orchestrator|all] [--list]`
+
+Prints the agent playbook: the MCP server's own instructions with each tool
+spelled as `mindflock agent <tool>`, plus a short header on the flags.
+`worker` is how to be a worker (report back, fences, messages) and ends with
+a `report_result` example; `orchestrator` is spawning, waiting, merging,
+routes and team runs; `all` (the default) is everything. Needs no server.
 
 ### `mindflock slot [--pool NAME] [--max N] [--timeout SECS] [--no-wait-memory] -- CMD [ARGS...]`
 
@@ -778,6 +872,32 @@ closed (`POST /api/recently-closed/{id}/reopen`): its kept worktree and
 branch, its agent resumed. Exact title only. Prints `reopened TITLE`; a
 title that is not in Recently closed is an error (exit 1).
 
+### `mindflock search QUERY… [--limit N] [--newest] [--json]` · `mindflock search --handoff KEY [--full]`
+
+Searches the conversations of this device's sessions, live and closed
+(`GET /api/session-search`; Claude Code and Codex, user and assistant turns).
+The query takes words (prefix-matched), a `"quoted phrase"` and the filters
+`repo:`, `title:`, `branch:` and `agent:claude|codex`. Each result prints
+
+```
+[KEY] TITLE  repo · branch · agent · YYYY-MM-DD · live|closed|gone
+    …the matching words in context…
+    open: mindflock reopen TITLE        (or attach, or "resume: cd FOLDER && codex resume ID")
+```
+
+best match first (`--newest`: most recent first; `--limit` 1–100, default
+20). `--handoff KEY` prints a prompt that lets a new session continue result
+`KEY`'s work (`GET /api/session-handoff`; `--full` for the long form) — pipe
+it into `mindflock new … --prompt` or paste it into any agent. `--json` prints
+the server's reply as is.
+
+Search is **off by default**, because it keeps a copy of the conversations'
+text in `~/.mindflock/session-search/index.sqlite3`. Turn it on in the app
+(Settings → General → Search past sessions); the CLI can't. While it is off,
+`search` says so and exits 1. No
+query: exit 2. `--handoff` works only with search on (it names a search
+result); a live or closed session's hand-off is in the app.
+
 ### `mindflock open TITLE`
 
 Open (or focus) the session's workspace in the configured IDE
@@ -979,6 +1099,7 @@ MindFlock is refused.
 | `devices deny DEVICE\|ID` | refuses it |
 | `devices remove DEVICE [--yes] [--keep-tokens]` | takes a device out. The rest get a new key; any that were offline get it automatically when they're back (they are listed). By default every device's own access token is replaced too, so tokens the removed device collected stop working: phones signed in before scan the QR again, and other places that hold a token need the new one. A device whose token couldn't be replaced (an offline one included) is listed on stderr — replace it there in Settings → Security. `--keep-tokens` only re-keys the group. If DEVICE ran PR review and issue handling, they move to this computer. The question and the output also say: if the device was lost or stolen, remove it from your tailnet in the Tailscale admin console too — that cuts it off everywhere at once, even from devices that are offline now. Naming **this** computer is `devices leave` |
 | `devices update [--tag vX.Y.Z] [--yes]` | updates MindFlock on every one of your devices to the newest release (or `--tag`, a published release), **one at a time, this computer last** (`POST /api/fleet/update`). It prints each device's progress as it goes and moves to the next device only once that one's own server answers on the new version; it stops at the first device that fails, rolls back or doesn't come back (exit 1, with why). Devices that are offline, already current, a development checkout, not installed by install.sh, or too old to be updated remotely are skipped with the reason. A desktop app on a device updates itself on its next launch |
+| `devices add-ssh USER@HOST [--dry-run] [--ssh-port N] [--remote-port N] [--yes]` (also `device add-ssh`) | adds a computer you can `ssh` into (Settings → Your devices → Add over SSH; [devices.md](devices.md#add-a-device-over-ssh)). It checks it over ssh (read-only), then for each step that changes that computer — install MindFlock with the documented `install.sh`, start it bound to 127.0.0.1 there — prints the exact command and script and asks first (`--yes` skips the question); then it opens a supervised `ssh -N -L` forward and pairs through it with that computer's own access token, read over ssh (never in argv, never printed). `--dry-run` prints every step's command and runs nothing. Exit 1 with the reason and the command to run by hand (an unaccepted host key, a login that needs a prompt, unreachable, unsupported, install/start failed with the remote output, remote control off there); run it again to resume |
 | `devices leave [--yes]` | takes **this** computer out. If it ran PR review and issue handling for your devices, they move first to the remaining device with the lowest device key. Settings sync stops here, and on its own this computer runs PR review and issue handling itself again. Leaving changes neither your devices' shared key nor any access token — remove this computer from another of your devices for that. A computer that left can join again through any of your devices |
 
 `DEVICE` is the device name (its MagicDNS label) or the host name shown in the

@@ -45,6 +45,7 @@ __all__ = [
     "seed_by_keys_function",
     "launch_command",
     "env_exports",
+    "env_assignments",
     "local_overlay",
     "profile_overlay",
     "shell_path",
@@ -61,6 +62,11 @@ _SEED_BUFFER = "mf_prompt"
 
 #: How long the keystroke seeder waits for a TUI to finish drawing, in 1s ticks.
 _SEED_WAIT_TICKS = 60
+
+#: With a ``ready_pattern``, how many quiet ticks in a row still count as
+#: ready when the pattern never shows (a CLI version that redrew its input
+#: box): the prompt is typed late, never dropped.
+_SEED_READY_QUIET_TICKS = 15
 
 #: The ``oom_score_adj`` every agent launch gives itself before it starts the
 #: CLI (Linux; -1000..1000, 0 = what every other process has). Inherited across
@@ -172,7 +178,64 @@ def apply_binary_override(program: str) -> str:
         return program
 
 
-def launch_program(program: str, spec: LauncherSpec) -> str:
+def env_assignments(env) -> str:
+    """``K=V K2=V2`` shell prefix assignments for ``env`` (a mapping or
+    ``((k, v), …)``; sorted by name, values shell-quoted), or ``""``.
+
+    Put in front of a command they apply to that command alone — how a
+    provider's ``[launch] env`` rides on every launch path without touching
+    the tmux session's env. Sorted, so a generated script is byte-stable."""
+    if not env:
+        return ""
+    items = env.items() if hasattr(env, "items") else env
+    return " ".join(
+        "%s=%s" % (k, shlex.quote(str(v))) for k, v in sorted(dict(items).items())
+    )
+
+
+#: What a launcher script (run inside the session's tmux pane, from the
+#: session's folder) puts for an env value's ``{session}`` / ``{worktree}``:
+#: the pane's own tmux session (``-t "$TMUX_PANE"``, never a bare ``tmux``,
+#: which answers for whichever session was used last) and the folder.
+_RUNTIME_SESSION = '$(tmux display-message -p -t "$TMUX_PANE" "#S" 2>/dev/null)'
+_RUNTIME_WORKTREE = "$PWD"
+
+
+def runtime_env_assignments(env) -> str:
+    """:func:`env_assignments`, with a value's ``{session}`` / ``{worktree}``
+    expanded by the shell at launch (:data:`_RUNTIME_SESSION`,
+    :data:`_RUNTIME_WORKTREE`). Such a value is double-quoted with its
+    literal parts escaped; every other value is exactly as
+    :func:`env_assignments` writes it, so a launcher without placeholders is
+    byte-identical."""
+    from .config import ENV_SESSION, ENV_WORKTREE
+
+    if not env:
+        return ""
+    items = env.items() if hasattr(env, "items") else env
+    out = []
+    for k, v in sorted(dict(items).items()):
+        v = str(v)
+        if ENV_SESSION not in v and ENV_WORKTREE not in v:
+            out.append("%s=%s" % (k, shlex.quote(v)))
+            continue
+        parts = []
+        for i, chunk in enumerate(v.split(ENV_SESSION)):
+            if i:
+                parts.append(_RUNTIME_SESSION)
+            parts.append(
+                _RUNTIME_WORKTREE.join(_dq_escape(c) for c in chunk.split(ENV_WORKTREE))
+            )
+        out.append('%s="%s"' % (k, "".join(parts)))
+    return " ".join(out)
+
+
+def launch_program(
+    program: str,
+    spec: LauncherSpec,
+    skip_permissions: bool = False,
+    with_prompt: bool = False,
+) -> str:
     """The executable (plus the caller's trailing args) a launch should run.
 
     Most CLIs are their own interactive entry point, so the program string is
@@ -181,19 +244,48 @@ def launch_program(program: str, spec: LauncherSpec) -> str:
     antigravity's binary is ``agy``. Those providers report the real command in
     :attr:`LauncherSpec.command`, which replaces the executable token here while
     keeping any args the caller appended to the program string.
+
+    A spec's ``fixed_args`` (the provider's updater switches) follow the
+    command, and its ``env`` — plus ``skip_perms_env`` when
+    ``skip_permissions`` — goes in front as prefix assignments (an env
+    value's ``{session}`` / ``{worktree}`` expanded at launch:
+    :func:`runtime_env_assignments`). ``with_prompt``: this launch carries
+    the prompt as an argument, so the spec's ``prompt_subcommand`` goes right
+    after the executable. A spec without them returns exactly the command, as
+    before.
     """
+    from .config import insert_subcommand
+
+    sub = tuple(getattr(spec, "prompt_subcommand", ()) or ()) if with_prompt else ()
     if not spec.command:
-        return program_word(apply_binary_override(program))
-    rest = program_args(program)
-    return program_word(" ".join([spec.command, *rest]))
+        word = program_word(insert_subcommand(apply_binary_override(program), sub))
+    else:
+        rest = program_args(program)
+        word = program_word(insert_subcommand(" ".join([spec.command, *rest]), sub))
+    if spec.fixed_args:
+        word = "%s %s" % (word, " ".join(shlex.quote(str(a)) for a in spec.fixed_args))
+    env = dict(spec.env or ())
+    if skip_permissions:
+        env.update(dict(spec.skip_perms_env or ()))
+    prefix = runtime_env_assignments(env)
+    return "%s %s" % (prefix, word) if prefix else word
 
 
-def seed_by_keys_function(prompt_path: str, fn_name: str = SEED_FN) -> str:
+def _dq_escape(text: str) -> str:
+    """``text`` safe inside a shell double-quoted string."""
+    for ch in ("\\", '"', "$", "`"):
+        text = text.replace(ch, "\\" + ch)
+    return text
+
+
+def seed_by_keys_function(
+    prompt_path: str, fn_name: str = SEED_FN, ready_pattern: str = ""
+) -> str:
     """A shell function that TYPES the seed prompt into the agent's tmux pane.
 
-    The fallback for a CLI that declares no ``prompt_arg`` — aider, opencode,
-    cline and goose all take their first instruction interactively, so a session
-    on one of them would otherwise start idle and the ingested ticket would just
+    The fallback for a CLI that declares no ``prompt_arg`` — aider, goose,
+    kiro, kimi, zcode… take their first instruction interactively, so
+    a session on one of them would otherwise start idle and the ingested ticket would just
     sit there unread. Passing the prompt as argv is still strongly preferred (no
     race, no readiness wait) and is what every ``prompt_arg`` provider does; this
     exists so the CLIs that can't are seeded at all rather than not at all.
@@ -209,6 +301,13 @@ def seed_by_keys_function(prompt_path: str, fn_name: str = SEED_FN) -> str:
       a time; a bracketed paste arrives as one block, and the explicit ``Enter``
       after it is what submits.
 
+    With a ``ready_pattern`` (the provider's ``[launch] ready_pattern``) the
+    wait is for that positive marker — the CLI's input box — instead: a quiet
+    second is not "ready" (aider 0.86 sat still while loading, the paste went
+    into the raw terminal, and each line of the ticket was sent as its own
+    turn), and an animated banner never goes quiet. If the marker never shows,
+    :data:`_SEED_READY_QUIET_TICKS` quiet seconds (or the cap) still type it.
+
     Every step is best-effort (``|| return 0``): no tmux, no ``TMUX_PANE``, or a
     refused paste all leave the session running with the prompt still on disk.
 
@@ -216,18 +315,36 @@ def seed_by_keys_function(prompt_path: str, fn_name: str = SEED_FN) -> str:
     ``bash -ilc '…'`` string, where a single quote would turn into ``'"'"`` soup.
     """
     path = shlex.quote(shell_path(prompt_path))
+    if ready_pattern:
+        wait = (
+            "  local prev= cur= i=0 q=0\n"
+            f"  while [ $i -lt {_SEED_WAIT_TICKS} ]; do\n"
+            "    sleep 1\n"
+            '    cur=$(tmux capture-pane -p -t "$TMUX_PANE" 2>/dev/null)\n'
+            f'    printf "%s\\n" "$cur" | grep -Eq -e "{_dq_escape(ready_pattern)}" && break\n'
+            '    cur=$(printf "%s" "$cur" | tr -dc "[:graph:]")\n'
+            '    if [ -n "$cur" ] && [ "$cur" = "$prev" ]; then q=$((q+1)); else q=0; fi\n'
+            f"    [ $q -ge {_SEED_READY_QUIET_TICKS} ] && break\n"
+            "    prev=$cur\n"
+            "    i=$((i+1))\n"
+            "  done\n"
+        )
+    else:
+        wait = (
+            "  local prev= cur= i=0\n"
+            f"  while [ $i -lt {_SEED_WAIT_TICKS} ]; do\n"
+            "    sleep 1\n"
+            '    cur=$(tmux capture-pane -p -t "$TMUX_PANE" 2>/dev/null | tr -dc "[:graph:]")\n'
+            '    [ -n "$cur" ] && [ "$cur" = "$prev" ] && break\n'
+            "    prev=$cur\n"
+            "    i=$((i+1))\n"
+            "  done\n"
+        )
     return (
         f"{fn_name}() {{\n"
         '  [ -n "$TMUX_PANE" ] || return 0\n'
-        "  local prev= cur= i=0\n"
-        f"  while [ $i -lt {_SEED_WAIT_TICKS} ]; do\n"
-        "    sleep 1\n"
-        '    cur=$(tmux capture-pane -p -t "$TMUX_PANE" 2>/dev/null | tr -dc "[:graph:]")\n'
-        '    [ -n "$cur" ] && [ "$cur" = "$prev" ] && break\n'
-        "    prev=$cur\n"
-        "    i=$((i+1))\n"
-        "  done\n"
-        f"  tmux load-buffer -b {_SEED_BUFFER} {path} 2>/dev/null || return 0\n"
+        + wait
+        + f"  tmux load-buffer -b {_SEED_BUFFER} {path} 2>/dev/null || return 0\n"
         f'  tmux paste-buffer -b {_SEED_BUFFER} -p -d -t "$TMUX_PANE" 2>/dev/null || return 0\n'
         "  sleep 1\n"
         '  tmux send-keys -t "$TMUX_PANE" Enter 2>/dev/null || true\n'
@@ -349,6 +466,17 @@ def _spent_model_args(program: str, profile_id: str, args) -> tuple:
         return ()
 
 
+def _session_model_args(program: str, model: str) -> tuple:
+    """The provider's ``session_model_args(model)`` for ``program``, or ``()``.
+    Never raises: a model flag is a hint, never a reason a launch fails."""
+    try:
+        from . import resolve as _resolve
+
+        return tuple(_resolve(program).session_model_args(model.strip()))
+    except Exception:  # noqa: BLE001
+        return ()
+
+
 def profile_overlay(
     program: str, profile_id: str = "", model: str = ""
 ) -> tuple[dict, tuple]:
@@ -367,6 +495,12 @@ def profile_overlay(
         env, args = auth_profiles.launch_overlay(program, profile_id, model)
     except Exception:  # noqa: BLE001
         return {}, ()
+    if not env and not args and (model or "").strip():
+        # No account route carried the session's model (a CLI the routing
+        # tables don't know): the provider's own declared launch flag
+        # (``[launch] model_args``) does. () for a CLI without one, so every
+        # existing launch is unchanged.
+        args = _session_model_args(program, model)
     args = tuple(args) + _spent_model_args(program, profile_id, args)
     if args:
         # Local models outrank an auth profile, on every launch path. The env
@@ -405,7 +539,10 @@ def launch_command(
     pass an absolute path when the caller's cwd is not the prompt's directory.
     """
     spec = spec if spec is not None else spec_for(program)
-    base = launch_program(program, spec)
+    with_prompt = bool(prompt_path and spec.prompt_arg)
+    base = launch_program(
+        program, spec, skip_permissions=skip_permissions, with_prompt=with_prompt
+    )
     # Local-model routing (Ollama / LM Studio / any OpenAI-compatible server):
     # its flags ride on the base command and its env is exported in the preamble,
     # so the CLI talks to localhost and nothing leaves the machine. Empty when
@@ -436,4 +573,7 @@ def launch_command(
         return preamble, "%s %s" % (base, seed)
     # No prompt argument: background the keystroke seeder and run the CLI in the
     # foreground. `seeder & cli` keeps $? pointing at the CLI.
-    return preamble + seed_by_keys_function(prompt_path), "%s & %s" % (SEED_FN, base)
+    seeder = seed_by_keys_function(
+        prompt_path, ready_pattern=getattr(spec, "ready_pattern", "")
+    )
+    return preamble + seeder, "%s & %s" % (SEED_FN, base)

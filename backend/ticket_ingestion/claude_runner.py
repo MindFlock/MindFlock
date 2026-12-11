@@ -27,6 +27,7 @@ from pathlib import Path
 import aiohttp
 
 from backend import compat
+from backend import untrusted_text
 from backend.providers import launch_script
 from backend.ticket_ingestion.config import PipelineConfig
 from backend.ticket_ingestion.models import (
@@ -414,13 +415,16 @@ class AgentCliRunner:
             "explicitly rather than attempting them here."
         )
         lines.append("")
-        lines.append(f"# Story: {story.name}")
+        # The ticket's own words are someone else's: quoted as data
+        # (backend/untrusted_text.py), never as part of this prompt's orders.
+        source = f"the {untrusted_text.inline(story.source_label)} ticket"
+        lines.append(f"# Story: {untrusted_text.inline(story.name, 500)}")
         lines.append("")
         lines.append(f"{story.source_label} URL: {story.app_url}")
         lines.append("")
         lines.append("## Description")
         lines.append("")
-        lines.append(story.description)
+        lines.append(untrusted_text.fence(story.description, f"{source} (description)"))
         lines.append("")
         if getattr(story, "route", None):
             # A source spanning several repos routed this ticket: say where it
@@ -434,14 +438,22 @@ class AgentCliRunner:
         if story.acceptance_criteria:
             lines.append("## Acceptance Criteria")
             lines.append("")
-            for criterion in story.acceptance_criteria:
-                lines.append(f"- {criterion}")
+            lines.append(
+                untrusted_text.fence(
+                    "\n".join(f"- {c}" for c in story.acceptance_criteria),
+                    f"{source} (acceptance criteria)",
+                )
+            )
             lines.append("")
         if story.comments:
             lines.append("## Comments")
             lines.append("")
-            for comment in story.comments:
-                lines.append(f"- {comment}")
+            lines.append(
+                untrusted_text.fence(
+                    "\n".join(f"- {c}" for c in story.comments),
+                    f"{source} (comments)",
+                )
+            )
             lines.append("")
         if downloaded_attachments:
             lines.append("## Attached Files")
@@ -453,8 +465,14 @@ class AgentCliRunner:
             )
             lines.append("")
             for att, path in downloaded_attachments:
-                ctype = f" ({att.content_type})" if att.content_type else ""
-                lines.append(f"- `{path}`{ctype} — source: {att.url}")
+                ctype = (
+                    f" ({untrusted_text.inline(att.content_type)})"
+                    if att.content_type
+                    else ""
+                )
+                lines.append(
+                    f"- `{path}`{ctype} — source: {untrusted_text.inline(att.url, 500)}"
+                )
             lines.append("")
         if supplemental_context:
             lines.append("## Supplemental Context")

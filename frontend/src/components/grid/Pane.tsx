@@ -42,6 +42,7 @@ import { HistoryOverlay } from "./HistoryOverlay";
 import { PaneFindBar, type FindMode } from "./PaneFindBar";
 import { PausedBody } from "./PausedBody";
 import { HeldBody } from "./HeldBody";
+import { SetupApproval } from "../setup/SetupApproval";
 import { isHeldOffline } from "../../lib/heldOffline";
 import { QueueTab } from "./QueueTab";
 import { ThreadTab } from "./ThreadTab";
@@ -56,6 +57,7 @@ import { SessionMenu } from "../sidebar/SessionMenu";
 import { withVerifyItem } from "../sidebar/verifyMenu";
 import { withPrReviewItem } from "../sidebar/prReviewMenu";
 import { PaneVerifyStrip } from "./PaneVerifyStrip";
+import { PaneChecksStrip } from "../checks/PaneChecksStrip";
 import { MidName } from "../sidebar/MidName";
 import { hasUncommitted, sessionMenu } from "../../lib/sessionMenu";
 import { actionCtx, sessionAction } from "../../lib/sessionActionTable";
@@ -98,6 +100,7 @@ import {
   useWorkersMenu,
 } from "../../lib/workersRequest";
 import { WorkersMenu } from "./WorkersMenu";
+import { useUnsentNoteCount } from "../../state/reviewNotes";
 import { usePaneFamily } from "./paneFamily";
 
 /** "thread" is the Thread tab (the session's workers and what was said
@@ -209,6 +212,8 @@ function PaneImpl({
     threadOpened || lastTab === "thread"
   );
   const badge = threadBadge(family.children, threadSeen, effectiveActivity);
+  // The Diff tab's badge: review notes left on the diff and not yet sent.
+  const notesUnsent = useUnsentNoteCount(title);
   // The Chain tab (key "flight"): shown once the session has a live diagram
   // worth drawing (a chain, workers, a parent, an armed fast-track —
   // lib/flightDiagram); ⋯ → "Chain…" opens it on any session. Its badge: the
@@ -1004,6 +1009,7 @@ function PaneImpl({
   // when this does (the cost ticking up doesn't count here — a text change
   // re-measures on its own, headMeasureSig).
   const fitKeyNow = [
+    notesUnsent,
     items.tabs.join(","),
     items.buttons.join(","),
     mem ? 1 : 0,
@@ -1057,10 +1063,20 @@ function PaneImpl({
         aria-selected={tab === "diff"}
         className={tab === "diff" ? "active" : ""}
         title={"Diff — what this session changed" + chordTip("g")}
+        aria-label={notesUnsent ? `Diff, ${notesUnsent} unsent review note${notesUnsent === 1 ? "" : "s"}` : undefined}
         onClick={(e) => { e.stopPropagation(); showTab("diff"); }}
       >
         <TabIcon name="diff" />
         <span className="tab-label">Diff</span>
+        {notesUnsent > 0 && (
+          <span
+            className="queue-tab-badge diff-notes-badge"
+            aria-hidden="true"
+            title={`${notesUnsent} review note${notesUnsent === 1 ? "" : "s"} on the diff, not sent yet`}
+          >
+            {notesUnsent > 99 ? "99+" : String(notesUnsent)}
+          </span>
+        )}
       </button>
     ),
     map: (
@@ -1487,6 +1503,9 @@ function PaneImpl({
           never-verified session too (it returns null until "Verify" opens
           its start form). */}
       <PaneVerifyStrip inst={inst} />
+      {/* The PR's checks, one line (only while a PR is open): Fix checks,
+          Resolve comments, Watch, and the rows with each failed job's log end. */}
+      <PaneChecksStrip inst={inst} />
       {strip && (
         <div
           className={"peer-strip" + (strip.offline ? " off" : "") + (theirs ? " theirs" : " here")}
@@ -1495,6 +1514,9 @@ function PaneImpl({
           {strip.text}
         </div>
       )}
+      {/* The repository's setup/check commands waiting for your approval
+          (core.setup_trust): the session says so here, with the text. */}
+      {!missing && <SetupApproval inst={inst} />}
       <div className="pane-body" ref={bodyRef}>
         {paused ? (
           <PausedBody key="paused" title={title} hidden={tab !== "agent"} />

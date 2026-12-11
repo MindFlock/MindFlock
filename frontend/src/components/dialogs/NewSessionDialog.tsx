@@ -397,6 +397,9 @@ export function NewSessionDialog() {
   const carried = useRef("");
   /** The Task the opening's last-used template wrote by itself (not typed). */
   const prefilledPrompt = useRef("");
+  /** This opening's prefill is Intake's list (a batch), not one sentence
+   * (the palette's "New session: <text>"). See resetForm. */
+  const prefillBatch = useRef(true);
   /** Silences the open's loads when the dialog closes (see loadFor). */
   const loadCleanup = useRef<(() => void) | null>(null);
   /** The open's main load (agents, defaults, templates) has landed. A draft
@@ -593,7 +596,8 @@ export function NewSessionDialog() {
 
   /** Empty the form for a fresh start and load what it offers: every
    * opening that keeps nothing, and Clear. `prefill` is Intake's "Start
-   * together…" list (a batch), "" otherwise. */
+   * together…" list (a batch), the palette's "New session: <text>" (one
+   * sentence: prefillBatch false), "" otherwise. */
   const resetForm = (prefill: string) => {
     newSessionResume.keep = false;
     newSessionResume.prompt = undefined;
@@ -620,7 +624,7 @@ export function NewSessionDialog() {
     // Intake's "Start together…" hands its ticked tickets over as the box's
     // text, once, and that opening is a batch; every other starts empty.
     setDescribe(prefill);
-    setBatch(!!prefill);
+    setBatch(!!prefill && prefillBatch.current);
     setBaseBranch("");
     // ...and what goes with the base branch: "continue on it" and how the
     // workspace is copied were the two that still leaked.
@@ -736,6 +740,8 @@ export function NewSessionDialog() {
       refreshAgentState();
       return;
     }
+    // Read before the take, which clears it with the text.
+    prefillBatch.current = useUi.getState().newPrefillBatch;
     const prefill = useUi.getState().takeNewPrefill();
     const mode = openingMode({
       failedReopen: false,

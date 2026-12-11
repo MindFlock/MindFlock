@@ -1172,6 +1172,23 @@ async def launch(
             # An agent-spawned worker's note + report-back footer go LAST, so
             # the footer is the final thing it reads (as spawn_session's is).
             prompt += prompt_tail
+            # The person's guard hooks (core.user_guards): session.create then
+            # agent.launch, before the session exists. A deny fails this start
+            # like any other (create_failed, the ledger, the flight cancelled).
+            from backend.web.core import user_guards as _user_guards
+
+            guard = await asyncio.to_thread(
+                lambda p=prompt: _user_guards.check_start(
+                    title=title,
+                    repo=getattr(story, "repo_url", "") or "",
+                    agent=program,
+                    prompt=p,
+                    launch_args=srv._start_launch_args(program, level),
+                    source="ticket",
+                )
+            )
+            if not guard.allowed:
+                raise RuntimeError(guard.message())
             inst = srv.session.NewInstance(
                 srv.session.InstanceOptions(
                     title=title,

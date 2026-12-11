@@ -54,7 +54,7 @@ import stat
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
-from backend import osflags
+from backend import osflags, untrusted_text
 from backend.peer import paths, wire
 
 __all__ = [
@@ -442,7 +442,15 @@ def handoff_prompt(j: dict, peer_name: str, framed: bool = True) -> str:
     name = _line(peer_name, 32) or "the peer"
     brief = j["brief"].strip()
     if j["proposed_by"] == "peer":
-        brief = "(brief written by %s, accepted by your user) %s" % (name, brief)
+        if framed:
+            # The peer's words, quoted as data (backend/untrusted_text.py);
+            # the note form is one line and the mailbox frames it instead.
+            brief = "(brief written by %s, accepted by your user)\n%s" % (
+                name,
+                untrusted_text.fence(brief, "%s's brief" % name) or "(empty)",
+            )
+        else:
+            brief = "(brief written by %s, accepted by your user) %s" % (name, brief)
     repo = _line(j["theirs"].get("repo_name"), 128)
     where = "their repo %s" % repo if repo else "their own repo"
     head = ("[MindFlock joint task %s] " if framed else "Joint task %s — ") % j["id"]

@@ -139,12 +139,47 @@ export function renderInline(parts) {
   });
 }
 
+/** Inline parts → their plain text (an aria-label). */
+function plainText(p) {
+  if (!p) return "";
+  if (p.parts) return p.parts.map(plainText).join("");
+  return p.text || "";
+}
+
 /** A one-line text (a to-do's own text) with its inline markdown. */
 export function renderInlineText(text) {
   return renderInline(parseInline(text));
 }
 
-export function renderDetails(details) {
+/** `opts.onTask(index, done)`: the task boxes (`- [ ]` / `- [x]`) become
+ * real toggles — a to-do's own details, where a click ticks the box in the
+ * text (model.toggleTaskBox) and saves it. Without it (an agent's answer in
+ * the chat, History) they stay read-only marks. `opts.keyPrefix` names the
+ * toggles' data-key (`<prefix>:<index>`), so a redraw keeps their focus. */
+export function renderDetails(details, opts) {
+  const onTask = opts && typeof opts.onTask === "function" ? opts.onTask : null;
+  const keyPrefix = (opts && opts.keyPrefix) || "task";
+  const box = (i) => {
+    const done = i.task === "done";
+    if (!onTask || typeof i.taskIndex !== "number") {
+      return el("span", { class: "mfx-todo-md-box", "aria-label": done ? "done" : "not done", text: done ? "☑" : "☐" });
+    }
+    const label = (i.parts || []).map(plainText).join("").trim();
+    return el("button", {
+      class: "mfx-todo-md-box is-toggle",
+      type: "button",
+      role: "checkbox",
+      "aria-checked": done ? "true" : "false",
+      "aria-label": (done ? "Done: " : "Not done: ") + (label || "task " + (i.taskIndex + 1)),
+      title: done ? "Click to mark not done" : "Click to mark done",
+      "data-key": keyPrefix + ":" + i.taskIndex,
+      text: done ? "☑" : "☐",
+      onClick: (e) => {
+        e.stopPropagation();
+        onTask(i.taskIndex, !done);
+      },
+    });
+  };
   const blocks = parseMarkdown(details);
   return el(
     "div",
@@ -186,7 +221,7 @@ export function renderDetails(details) {
             el(
               "li",
               { class: "mfx-todo-md-item" + (i.indent ? " is-indent-" + i.indent : "") + (i.task ? " is-task is-" + i.task : "") },
-              i.task ? el("span", { class: "mfx-todo-md-box", "aria-label": i.task === "done" ? "done" : "not done", text: i.task === "done" ? "☑" : "☐" }) : null,
+              i.task ? box(i) : null,
               el("span", { class: "mfx-todo-md-item-text" }, renderInline(i.parts))
             )
           )

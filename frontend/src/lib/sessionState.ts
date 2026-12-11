@@ -35,6 +35,14 @@
  *                                              and you are in another session
  *   limit      waiting    nobody     no        Waiting on limit[, resumes HH:MM]
  *   offline    broken     you        yes       Offline (the chip's Restart action)
+ *   idle       neutral    nobody     no        Stopped by you ■ — you pressed Esc /
+ *   (stopped)                                  Ctrl+C while it worked and the turn
+ *                                              ended (`stopped_by_you`): neutral,
+ *                                              not an error, not "done"
+ *   idle       muted      nobody     no        Can't confirm it finished ◌ — idle,
+ *   (unconfirmed)                              but not from the agent's own turn-end
+ *                                              report (`end_unconfirmed`): never
+ *                                              shown as done
  *   offline    broken     you        no        Offline — HELD after a crash
  *   (held)                                     (lib/heldOffline): the chip says
  *                                              "Offline · Start"; one rail
@@ -179,6 +187,12 @@ export interface SessionState {
   /** An automatic start that waited and then failed (`start_failed`): the
    * row says "Couldn't start" with the error. */
   startFailed?: boolean;
+  /** How an idle turn ended, when "finished" would overclaim: "stopped" (a
+   * person's Esc / Ctrl+C) or "unconfirmed" (no turn-end evidence). */
+  end?: "stopped" | "unconfirmed";
+  /** The state's own glyph SHAPE (■ stopped, ◌ unconfirmed): drawn in front
+   * of the chip's words, so it reads without colour. */
+  glyph?: string;
   /** Idle a while on changes nobody committed (`idleUncommittedOf`): a calm
    * fact the row and the Sky say with Commit… and Carry on — never a request,
    * so out of the bell and never the Sky's amber frame. */
@@ -458,6 +472,44 @@ function startFailedState(f: NonNullable<Instance["start_failed"]>): SessionStat
   };
 }
 
+/** The two honest end states: a person's stop, and an idle with no turn-end evidence. */
+export const STOPPED_BY_YOU_LABEL = "Stopped by you";
+export const CANT_CONFIRM_LABEL = "Can't confirm it finished";
+/** Their glyph shapes: a stop square, a dotted ring. */
+export const STOPPED_GLYPH = "\u25A0";
+export const CANT_CONFIRM_GLYPH = "\u25CC";
+
+function stoppedState(at: number): SessionState {
+  return {
+    state: "idle",
+    label: STOPPED_BY_YOU_LABEL,
+    tone: "neutral",
+    inBell: false,
+    restartable: false,
+    end: "stopped",
+    glyph: STOPPED_GLYPH,
+    hint:
+      "You stopped it" + (at > 0 ? " at " + fmtClock(at) : "") +
+      " (Esc / Ctrl+C) while it was working. Its turn did not finish — nothing went wrong; send it a prompt to carry on.",
+  };
+}
+
+function cantConfirmState(why: string): SessionState {
+  return {
+    state: "idle",
+    label: CANT_CONFIRM_LABEL,
+    tone: "muted",
+    inBell: false,
+    restartable: false,
+    end: "unconfirmed",
+    glyph: CANT_CONFIRM_GLYPH,
+    hint:
+      why === "probe"
+        ? "MindFlock couldn't read this session just now, so this is its last known reading — it may still be working. Open it to look."
+        : "Its turn ended, but the agent didn't report finishing (its turn-end signal is missing or old) — open it to check before relying on the result.",
+  };
+}
+
 /** The rail's word for a sleeping session. */
 export const SLEEPING_LABEL = "Sleeping";
 
@@ -615,6 +667,24 @@ function verifyNeedsYou(v: SessionVerify): SessionState | null {
   return null;
 }
 
+/** The row's `turn_failure` (backend core/agent_state.turn_failure_row): how
+ * the session's last turn ended on an error the CLI reported itself, while
+ * that is still the newest thing it did. `kind` "auth" reads as the signed-out
+ * block (`agentBlocked`); "limit" is the limit state (the activity says it);
+ * "billing" and "error" change no state. */
+export interface TurnFailure {
+  kind: "limit" | "auth" | "billing" | "error" | string;
+  error: string;
+  ts?: number;
+  message?: string;
+}
+
+/** The row's turn failure, or null. */
+export function turnFailureOf(inst: Partial<Instance>): TurnFailure | null {
+  const v = (inst as Partial<Instance> & { turn_failure?: unknown }).turn_failure as TurnFailure | null | undefined;
+  return v && typeof v === "object" && typeof v.kind === "string" ? v : null;
+}
+
 /** The one session state. Pure: reads the row and the debounced activity. */
 export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStateExtras): SessionState {
   const now = extras?.now ?? Date.now();
@@ -769,6 +839,12 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   }
   if (inst.check && inst.check.state === "failed" && !(inst.check as { stale?: boolean }).stale)
     return needsYou("checks_failing", "Checks failed — push is gated until they pass (or push anyway)");
+  // How the turn ended, when "Idle" would read as done: a person's stop (not
+  // an error), or no turn-end evidence (never shown as finished). Ahead of
+  // Writing…: Claude puts a stopped prompt back in its box, and "Stopped by
+  // you" is what happened.
+  if (act === "idle" && Number(inst.stopped_by_you) > 0) return stoppedState(Number(inst.stopped_by_you));
+  if (act === "idle" && inst.end_unconfirmed) return cantConfirmState(String(inst.end_unconfirmed));
   // A prompt you started typing and left unsent: ahead of every calm idle
   // reading, behind everything that works or waits on you. Only while idle —
   // the activity above already returned for working, limit and offline.
@@ -904,6 +980,10 @@ export interface AgentBlock {
   name: string;
   why: "missing" | "signed_out";
   exited: boolean;
+  /** Signed out because the CLI itself said its login failed mid-session
+   * (the row's `turn_failure`, kind "auth"): the error it reported, e.g.
+   * "authentication_failed". Absent for the Setup login probe's reading. */
+  reported?: string;
 }
 
 /** `agentMissing`, plus the signed-out case: the CLI is installed, its login
@@ -919,6 +999,14 @@ export function agentBlocked(
 ): AgentBlock | null {
   const missing = agentMissing(inst, logins, activity);
   if (missing) return { name: missing, why: "missing", exited: activity === "offline" };
+  // The CLI's own word: its last turn failed on its login (Claude's
+  // StopFailure `authentication_failed` …). It needs no Setup probe and holds
+  // for a session on an account profile too — the session's own login failed.
+  const failed = turnFailureOf(inst);
+  if (failed && failed.kind === "auth" && activity === "idle" && !inst.device && !inst.pending) {
+    const who = String(inst.provider || inst.program || "").trim();
+    if (who) return { name: who, why: "signed_out", exited: false, reported: failed.error || "auth" };
+  }
   if (!logins || !logins.length || inst.device || inst.pending) return null;
   if (activity === "working" || activity === "limit") return null;
   if (inst.profile_effective) return null;
@@ -941,7 +1029,9 @@ export function agentBlockedState(b: AgentBlock): SessionState {
     restartable: false,
     hint: b.exited
       ? who + " isn't signed in, so its agent stopped — sign in, then it restarts"
-      : who + " isn't signed in, so this session can't start on its task — finish signing in in its terminal",
+      : b.reported
+        ? who + " says its login failed (" + b.reported + ") — sign in again in its terminal (/login), or switch the session's account"
+        : who + " isn't signed in, so this session can't start on its task — finish signing in in its terminal",
   };
 }
 

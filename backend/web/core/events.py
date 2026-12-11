@@ -186,6 +186,10 @@ EVENT_NAMES = (
     # {"name": str}). Every open browser — the owner's others, a guest's —
     # re-reads the alias map on it, so a rename shows everywhere at once.
     "session.renamed",
+    # A quiet session (core.quiet_sessions: a to-do's or a follow-up's agent
+    # check, kept out of the grid and the rail) was opened as an ordinary
+    # one — POST /api/instances/{title}/unquiet (data: {"quiet": false}).
+    "session.quiet_changed",
     # A session's workspace moved to a new folder (POST /api/instances/
     # {title}/move, core.move_session): ``old``/``new`` are the folders, data:
     # {"title", "from", "to"}. Or the move failed, data: {"title", "error",

@@ -1269,3 +1269,39 @@
 .peer-guest-links .set-confirm {
   margin-top: 6px;
 }
+
+/* Settings → Agent orchestration → Guard hooks (GuardHooks.tsx): one row
+   per hook, its fields on one wrapping line, its last run under them. */
+.guard-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.guard-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.guard-fields .guard-name {
+  width: 11em;
+}
+.guard-fields .guard-command {
+  flex: 1 1 16em;
+  min-width: 12em;
+  font-family: var(--mono, monospace);
+}
+.guard-fields .guard-timeout input {
+  width: 4.5em;
+}
+.guard-stderr {
+  font-family: var(--mono, monospace);
+  white-space: pre-wrap;
+}
+.guard-actions {
+  gap: 6px;
+}
+.guard-recent ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}

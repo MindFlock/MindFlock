@@ -388,6 +388,8 @@ def test_mobile_session_actions_sheet(server, chrome):
         "Close",
         "Delete…",
         "Recently closed",
+        "Keys",  # arrange the terminal key bar (per browser)
+        "Paired phones",  # listed here; signing in per phone is a Settings switch
         "Scroll speed",  # the phone's own touch-scroll speed, apart from the desktop's
         "Flock layout",  # back to the default layout from the classic page
     ]

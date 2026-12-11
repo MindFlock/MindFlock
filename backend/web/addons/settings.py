@@ -289,6 +289,11 @@ def _apply_post(payload: dict) -> list:
             # from the person AT this device (never another MindFlock
             # relaying, never a request through the tunnel itself).
             fields = {k: v for k, v in fields.items() if k != "devices_anywhere"}
+        if group == "general" and "phone_pairing" in fields:
+            # Each phone signing in on its own changes the sign-in gate: only
+            # PUT /api/mobile/pairing sets it, from the person at a browser
+            # (never a bearer caller: an agent or the CLI).
+            fields = {k: v for k, v in fields.items() if k != "phone_pairing"}
         if group == "auth_profiles":
             # The profiles LIST is managed via its dedicated CRUD endpoint;
             # the group's scalars (default_profile) stay settable here.
@@ -414,15 +419,38 @@ def _prefs_view() -> dict:
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
 
+def _user_toml_overrides(name: str) -> bool:
+    """Whether ``name`` is a bundled provider that the user's own TOML
+    (``<providers dir>/<name>.toml``) replaces. Such a file is the user's: it
+    can be edited and deleted (deleting brings the bundled config back) — a
+    custom agent written before MindFlock bundled one of the same name must
+    not turn read-only the day it ships. Never raises."""
+    if name not in providers.BUILTIN_NAMES:
+        return False
+    try:
+        return (provider_config._providers_dir() / f"{name}.toml").is_file()
+    except OSError:
+        return False
+
+
+def _locked_builtin(name: str) -> bool:
+    """A bundled provider with no user TOML over it: not editable here."""
+    return name in providers.BUILTIN_NAMES and not _user_toml_overrides(name)
+
+
 def _provider_view(p) -> dict:
     """Serialize a registered provider to a manage-view dict."""
     cfg = getattr(p, "cfg", None)
-    is_builtin = p.name in providers.BUILTIN_NAMES
+    overrides = _user_toml_overrides(p.name)
+    is_builtin = p.name in providers.BUILTIN_NAMES and not overrides
     view = {
         "name": p.name,
         "aliases": list(getattr(p, "program_aliases", ()) or ()),
         "source": "builtin" if is_builtin else "user",
         "editable": not is_builtin,
+        # The user's file replaces a bundled config of the same name; delete
+        # restores the bundled one.
+        "overrides_builtin": overrides,
     }
     if cfg is not None:
         view.update(
@@ -2401,7 +2429,7 @@ class SettingsAddon(Addon):
             if not allowed:
                 return _web_auth.configure_refused()
             name = (name or "").strip().lower()
-            if name in providers.BUILTIN_NAMES:
+            if _locked_builtin(name):
                 return JSONResponse(
                     {"error": f"'{name}' is built-in and cannot be edited"},
                     status_code=400,
@@ -2460,7 +2488,7 @@ class SettingsAddon(Addon):
             if not allowed:
                 return _web_auth.configure_refused()
             name = (name or "").strip().lower()
-            if name in providers.BUILTIN_NAMES:
+            if _locked_builtin(name):
                 return JSONResponse(
                     {"error": f"'{name}' is built-in and cannot be deleted"},
                     status_code=400,

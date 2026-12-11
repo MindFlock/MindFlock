@@ -462,3 +462,134 @@ def send_answer(name: str, text: str, keys: List[str]) -> bool:
             if pressed.returncode != 0:
                 return False
     return True
+
+
+# --------------------------------------------------------------------------- #
+# Honest end states: "stopped by you" and "can't confirm it finished"
+# --------------------------------------------------------------------------- #
+# A turn that ends is not always a turn that FINISHED. Two endings the row's
+# one state (frontend lib/sessionState.ts) tells apart from plain Idle:
+#
+# * **Stopped by you** — a person pressed Escape or Ctrl+C in the agent's
+#   pane while it was working, and the turn ended right after. Neutral: not an
+#   error, not "done". Recorded here from the pane's own input
+#   (:func:`note_stop_key`, called by ``server._note_pane_input`` for every
+#   keystroke a terminal sends); in memory, like the viewers it comes from.
+# * **Can't confirm it finished** — the session reads idle, but not from the
+#   CLI's own turn-end report: a CLI that reports its turns (hooks) left no
+#   fresh report and the reading is the screen's guess, or the last probe of
+#   the session could not be made and the reading is a carried-over one.
+#   Shown as unconfirmed, never as done. Derived from the activity layer's
+#   existing record (``agent_state.reading_is_authoritative`` /
+#   ``last_probe`` / ``last_worked_at``): no new probe.
+
+#: A lone Escape or Ctrl+C (a key, not the start of an escape sequence).
+_STOP_INPUT = re.compile(rb"^[\x1b\x03]+$")
+#: How soon after the stop key the turn must end to count as stopped by it,
+#: and how much earlier the idle reading may be stamped (the reading lags).
+STOP_WINDOW_S = 30.0
+STOP_SKEW_S = 5.0
+_STOPPED: Dict[str, float] = {}
+_STOPPED_LOCK = threading.Lock()
+
+
+def is_stop_input(data) -> bool:
+    """Whether raw terminal input is a bare Escape / Ctrl+C. Never raises."""
+    try:
+        if isinstance(data, str):
+            data = data.encode("utf-8", "replace")
+        return bool(data) and _STOP_INPUT.match(bytes(data)) is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def note_stop_key(
+    title: str, data, activity: Optional[str], now: Optional[float] = None
+) -> bool:
+    """Record that a person pressed a stop key in ``title``'s pane while its
+    agent read ``activity`` == ``"working"``. True when recorded. Never
+    raises — a stamp must never cost a keystroke."""
+    try:
+        if activity != "working" or not is_stop_input(data):
+            return False
+        with _STOPPED_LOCK:
+            _STOPPED[str(title)] = time.time() if now is None else float(now)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def stopped_at(title: str) -> Optional[float]:
+    with _STOPPED_LOCK:
+        return _STOPPED.get(str(title or ""))
+
+
+def forget_stop(title: str) -> None:
+    with _STOPPED_LOCK:
+        _STOPPED.pop(str(title or ""), None)
+
+
+def stopped_by_you(title: str, activity: str, activity_since: float) -> Optional[float]:
+    """The epoch of the stop key that ended ``title``'s current idle turn, or
+    None: the agent reads idle, and that reading began within
+    :data:`STOP_WINDOW_S` after the key (or a moment before it: the reading
+    lags the screen). A later turn moves ``activity_since`` on, so an old
+    stop never sticks to a new idle."""
+    at = stopped_at(title)
+    if at is None or activity != "idle" or not activity_since:
+        return None
+    if at - STOP_SKEW_S <= float(activity_since) <= at + STOP_WINDOW_S:
+        return at
+    return None
+
+
+def end_unconfirmed(title: str, program: str, activity: str) -> Optional[str]:
+    """Why ``title``'s idle reading can't confirm its turn finished, or None.
+
+    Only for a session that has worked (a turn to finish) and reads idle:
+
+    * ``"probe"`` — the last probe of its tmux session could not be made, so
+      the idle is a carried-over reading, not an observation;
+    * ``"no_report"`` — its CLI reports its turns (hooks), yet this idle did
+      not come from such a report (or the exit marker, or a settled screen):
+      the report is missing or old, and the idle is the screen's guess.
+
+    A CLI that never reports its turns is not flagged: every idle of it is a
+    screen reading, and calling all of them unconfirmed would say nothing.
+    Never raises."""
+    try:
+        if activity != "idle":
+            return None
+        from backend.web.core import agent_state as _agent_state
+
+        if _agent_state.last_worked_at(title) is None:
+            return None
+        if _agent_state.last_probe(title) == _agent_sessions.PROBE_UNKNOWN:
+            return "probe"
+        if _agent_state.reading_is_authoritative(title, "idle"):
+            return None
+        from backend import providers
+
+        provider = providers.resolve(program or "")
+        if not provider.reports_activity():
+            return None
+        return "no_report"
+    except Exception:  # noqa: BLE001 — a row never fails over this
+        return None
+
+
+def end_state_fields(
+    title: str, program: str, activity: str, activity_since: float
+) -> dict:
+    """The instance row's two end-state fields: ``stopped_by_you`` (epoch of
+    the stop key, or None) and ``end_unconfirmed`` (``"probe"`` /
+    ``"no_report"`` or None). A stop outranks the unconfirmed reading: the
+    person knows why it ended. Dict reads only. Never raises."""
+    try:
+        stop = stopped_by_you(title, activity, activity_since)
+    except Exception:  # noqa: BLE001
+        stop = None
+    return {
+        "stopped_by_you": stop,
+        "end_unconfirmed": None if stop else end_unconfirmed(title, program, activity),
+    }

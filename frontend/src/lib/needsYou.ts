@@ -40,6 +40,8 @@ import { toast } from "./toast";
 import { perchedOnYou, rowWaitsOnYou, type Flight } from "./flights";
 import { HALT_POINT_REASON } from "./flightDiagram";
 import { planForSession } from "./behaviors";
+import { useUi } from "../state/store";
+import { inRailOrder } from "./railSort";
 
 /** The kinds of the one list, in its order. mobile.js `NEEDS_YOU_KINDS`
  * names the same kinds in the same order. */
@@ -341,13 +343,17 @@ export function nextNeedsYou(order: string[], current: string | null | undefined
   return order[(at + 1) % order.length];
 }
 
-/** The list's sessions right now, from the caches the bell itself reads. */
+/** The list's sessions right now, from the caches the bell itself reads —
+ * in the bell's order, or under the rail's "Needs you first" (lib/railSort)
+ * in the order the rail shows them, so Ctrl+K N walks down the screen. */
 export function needsYouNow(): string[] {
   const rows = queryClient.getQueryData<Instance[]>(["instances"]) || [];
   const outbox = queryClient.getQueryData<OutboxResponse | null>(["outbox"]);
   const flights = queryClient.getQueryData<Flight[] | null>(["flights"]);
   const plans = queryClient.getQueryData<TestPlansResponse>(["test-plans"]);
-  return needsYouTitles(rows, outbox?.groups?.waiting, flights, plans?.plans);
+  const titles = needsYouTitles(rows, outbox?.groups?.waiting, flights, plans?.plans);
+  const ui = useUi.getState();
+  return ui.railSort === "needs_you" ? inRailOrder(titles, ui.railOrder) : titles;
 }
 
 /** Ctrl+K N: select the next session that needs you, and say which of how

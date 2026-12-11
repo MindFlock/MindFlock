@@ -465,12 +465,29 @@ class TestTicketStartLineage:
         _run(ticket.tasks)
         assert 'report_result tool of the "mindflock"' in ticket.seen[0].prompt
 
-    def test_no_footer_for_a_cli_without_the_tools(self, ticket, reg, monkeypatch):
+    def test_a_cli_without_the_mcp_reports_from_its_shell(
+        self, ticket, reg, monkeypatch
+    ):
+        """aider gets no MCP, but the same footer naming `mindflock agent
+        report_result` (backend.mcp.agent_cli), as spawn_session gives it."""
         reg["orch"] = _Inst("orch")
         _stub_ticket(monkeypatch, agent="aider")
         r = ticket.post({"id": "1", "parent": "orch", "report_back": True})
+        assert r.json()["report_back"] is True
+        _run(ticket.tasks)
+        prompt = ticket.seen[0].prompt
+        assert "`mindflock agent report_result` from your shell" in prompt
+        assert "mcp__mindflock__" not in prompt
+
+    def test_no_footer_when_the_agent_tools_are_off(self, ticket, reg, monkeypatch):
+        reg["orch"] = _Inst("orch")
+        _stub_ticket(monkeypatch, agent="claude")
+        monkeypatch.setattr(
+            server, "_agent_mcp_caps", lambda: {"enabled": False, "providers": []}
+        )
+        r = ticket.post({"id": "1", "parent": "orch", "report_back": True})
         body = r.json()
-        assert body["report_back"] is False and body["reason"]
+        assert body["report_back"] is False and body["reason"] == server._PB_NO_TOOLS
         _run(ticket.tasks)
         assert "report_result" not in ticket.seen[0].prompt
 

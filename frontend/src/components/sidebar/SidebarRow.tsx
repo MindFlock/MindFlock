@@ -93,6 +93,7 @@ import { openSettings } from "../../lib/openSettings";
 import { VerdictChip } from "../dialogs/VerdictChip";
 import { JointVerdictChip } from "../settings/screens/peer/JointCheck";
 import { owedGroups, owedNoteOf, owedTip } from "../../lib/stopAsks";
+import { PortChips } from "./PortChips";
 
 /** After an inline rename ends, a click this soon is the same gesture (the
  * click that blurred the input) and must not also act on the row. */
@@ -706,6 +707,7 @@ export const SidebarRow = memo(function SidebarRow({
               ss.tone +
               " st-" +
               ss.state +
+              (ss.end ? " end-" + ss.end : "") +
               (disconnected ? " disconnected" : "") +
               (disconnected || nested || nest.stem || lchip || pchip ? "" : " dot-quiet")
             }
@@ -1133,6 +1135,8 @@ export const SidebarRow = memo(function SidebarRow({
           {/* A guest link's visitor looking at this session (lib/guestFocus):
               their name, click to follow them around. */}
           {!pending && <GuestPills title={inst.title} />}
+          {/* Ports a process in this session listens on (lib/sessionPorts). */}
+          {!pending && <PortChips inst={inst} />}
           {extra.check && (
             <span className={"stagechip checkchip " + extra.check.cls} title={extra.check.title}>
               {extra.check.label}

@@ -602,7 +602,7 @@ prunes workspaces untouched for 3 days. See
 ### MindFlock MCP (`backend/mcp`, `providers/mcp_attach.py`)
 
 A stdlib-only Model Context Protocol server, `python -P -m backend.mcp` or
-`mindflock mcp`, that gives an agent 49 tools over the rest of the flock:
+`mindflock mcp`, that gives an agent 52 tools over the rest of the flock:
 list and inspect sessions, read their output and diffs, message them, spawn
 workers (or start tickets as workers), wait for them, answer their dialogs,
 ship their work (commit, push, PR, merge, or arm Fast-track), close
@@ -703,6 +703,9 @@ independent cadences, so each side has to tolerate the other being older. See
 |---|---|---|
 | `~/.mindflock/config.json` | engine | `default_program`, `branch_prefix`, profiles |
 | `~/.mindflock/state.json` | engine | serialized instances + help-screen bitmask |
+| `~/.mindflock/backups/` | web (`core/state_backup.py`) | rolling copies of `state.json` (hourly, five kept); a corrupt `state.json` is restored from the newest at boot |
+| `~/.mindflock/scrollback/` | web (`core/scrollback_store.py`) | each agent pane's saved text (`<tmux name>.txt`, 0600) and a one-shot `.replay` printed into the pane the session next starts in |
+| `~/.config/systemd/user/mindflock.service` / `~/Library/LaunchAgents/ai.mindflock.server.plist` | CLI (`backend/service.py`) | the login service `mindflock serve service install` writes |
 | `~/.mindflock/worktrees/` | engine | worktree-mode session directories |
 | `~/.mindflock/recently_closed.json` | web | reopenable closed sessions (cap 50) |
 | `~/.mindflock/prompt_queues.json` | web | per-session prompt queues (items + loop/enabled flags) |
@@ -711,6 +714,7 @@ independent cadences, so each side has to tolerate the other being older. See
 | `~/.mindflock/session_templates.json` | web (templates addon) | saved new-session templates |
 | `~/.mindflock/flights/` | web (`core/flights.py`) + pipeline | `plans.json` (flight plans, synced as `store:flight_plans`), `flights.json` (flights, local; the pipeline arms intake flights here too), `schedule_runs.json` (scheduled plans' run record, local) |
 | `~/.mindflock/remote_devices.json` | web (remote) | paired tailnet devices + tokens |
+| `~/.mindflock/ssh_devices.json` | web (ssh_device) | devices added over SSH: target, ports, step results, the forward's pid/argv — no token, no key (`MINDFLOCK_SSH_DEVICES_FILE` overrides); the forward's ssh stderr in `logs/ssh-forward-<id>.log` |
 | `~/.mindflock/settings.json` | web (settings addon) | the web settings store |
 | `~/.mindflock/settings_sync.json` | web (`core/settings_sync.py`) | settings-sync stamps: which device last changed each synced field, pins kept separate |
 | `~/.mindflock/red_zones.json` | config (`backend/config/red_zones.py`) + web | keep-out (red) and only-here (green) zones per repo ([web-ui.md → Zones](web-ui.md#zones-keep-out-red-and-only-here-green)); read by the agent tool hook too |
@@ -735,7 +739,11 @@ independent cadences, so each side has to tolerate the other being older. See
 
 - **Web server** — one uvicorn process; terminals are `tmux attach` PTYs bridged
   over WebSockets, so sessions survive server restarts (tmux is the source of
-  truth).
+  truth). Started by a terminal, the desktop app's launcher, or the login
+  service (`mindflock serve service install`, `KillMode=process` so a service
+  restart leaves tmux alone); `mindflock serve service status` says which one
+  owns the running server. With `general.keep_awake` it holds a sleep lock
+  while agents work (`core/keep_awake.py`), tied to its own lifetime.
 - **Pipeline** — one process per directory (flock-enforced); can run standalone or
   as a child of the web server (Ticket Ingestion addon), in its own process
   group so stop kills the whole tree.

@@ -28,6 +28,9 @@ import { windowRows, WindowRowItem, type WindowRow } from "./WindowList";
 import { guestNote } from "../../lib/guest";
 import { GuestBar } from "./GuestBar";
 import { SessionFilter } from "./SessionFilter";
+import { useRailSort } from "./useRailSort";
+import { CLASS_IDLE, railClassOf, type RailClass } from "../../lib/railSort";
+import type { NeedsYouKind } from "../../lib/needsYou";
 import { SidebarResizer } from "./SidebarResizer";
 import { BulkBar } from "./BulkBar";
 import { OfflineBar } from "./OfflineBar";
@@ -62,6 +65,7 @@ import { computeVisible } from "../grid/layout";
 import { usePoppedOut } from "../../lib/popout";
 import { useDoctorWarn } from "../dialogs/SetupDialog";
 import { isVerifySession } from "../dialogs/verify";
+import { isQuiet } from "../../lib/quietSession";
 import { Hint } from "../onboarding/Hint";
 import { sidebarDeviceNote } from "../../lib/fleet";
 import { openDevicesFor } from "../../lib/deviceActions";
@@ -170,6 +174,15 @@ export function closeDrawerForModal(): boolean {
   return true;
 }
 
+/** The element took focus from the keyboard (Tab, arrows), not a click. */
+function focusVisible(el: EventTarget | null): boolean {
+  try {
+    return el instanceof Element && el.matches(":focus-visible");
+  } catch {
+    return false;
+  }
+}
+
 export function Sidebar({ onOpenChat }: Props) {
   useEffect(() => {
     const on = () => void closeDrawerForModal();
@@ -205,6 +218,7 @@ export function Sidebar({ onOpenChat }: Props) {
       openDialogFor: s.openDialogFor,
       order: s.order,
       railPulse: s.railPulse,
+      railSort: s.railSort,
       setBarOrder: s.setBarOrder,
       setOrder: s.setOrder,
       showFilter: s.showFilter,
@@ -286,8 +300,10 @@ export function Sidebar({ onOpenChat }: Props) {
   // offers to open or end it, so an unlisted session is never stranded.
   // The ROW goes in, not the title: the server's `hidden_by` flag decides, so
   // a session someone named `verify-foo` is listed like any other.
+  // A quiet session (an agent checking a to-do or a follow-up:
+  // lib/quietSession) is left out too: the To-do window's chat shows it.
   const listed = useMemo(
-    () => deviceLineage(instances.filter((i) => !isVerifySession(i))),
+    () => deviceLineage(instances.filter((i) => !isVerifySession(i) && !isQuiet(i))),
     [instances]
   );
   // MindFlock MCP families: each session's live workers, and the saved order
@@ -358,20 +374,49 @@ export function Sidebar({ onOpenChat }: Props) {
   // filter narrows what you see, never what a drop writes back). A worker
   // always rides directly under its parent's family, whatever the saved order
   // says: a duplicate slotted under its source or a drag can never strand it.
-  const railKeys = useMemo(() => {
-    const parentOf = new Map(allRows.map((i) => [i.title, i.parent || ""]));
-    return keepFamiliesTogether(
-      orderedKeys([...allRows.map((i) => i.title), ...windows.map((w) => w.key)], order),
-      (k) => parentOf.get(k)
-    );
-  }, [allRows, windows, order]);
+  const parentOf = useMemo(() => new Map(allRows.map((i) => [i.title, i.parent || ""])), [allRows]);
+  const manualKeys = useMemo(
+    () =>
+      keepFamiliesTogether(
+        orderedKeys([...allRows.map((i) => i.title), ...windows.map((w) => w.key)], order),
+        (k) => parentOf.get(k)
+      ),
+    [allRows, windows, order, parentOf]
+  );
+  // Customize's / the filter row's "Needs you first" (lib/railSort): the same
+  // rows re-sequenced by class — each family one block, the manual order
+  // inside each class — and calm about it: one move per settle window, none
+  // while the pointer is over the list, a row is dragged or keyboard-focused.
+  // Everything below (device sections, run groups, numbering, the published
+  // railOrder) reads THIS order, so Alt+N and the badges match the screen; a
+  // drag still writes the manual order (manualKeys).
+  const needsRows = useNeedsYou();
+  const needsKind = useMemo(() => {
+    const m = new Map<string, NeedsYouKind>();
+    for (const r of needsRows) if (r.title && !m.has(r.title)) m.set(r.title, r.kind);
+    return m;
+  }, [needsRows]);
+  const instByTitle = useMemo(() => new Map(allRows.map((i) => [i.title, i])), [allRows]);
+  const [overList, setOverList] = useState(false);
+  const [keysInList, setKeysInList] = useState(false);
+  const railKeys = useRailSort({
+    mode: ui.railSort,
+    keys: manualKeys,
+    parentOf: (k) => parentOf.get(k),
+    classOf: (k): RailClass => {
+      const inst = instByTitle.get(k);
+      return inst ? railClassOf(inst, needsKind.get(k)) : CLASS_IDLE;
+    },
+    frozen: overList || keysInList || !!dragging,
+  });
   // A session in a window of its own is not on screen HERE (its row says
   // where it is instead — SidebarRow's ⧉).
   const popped = usePoppedOut();
   const onScreen = useMemo(
     () =>
       new Set(
-        computeVisible(instances, {
+        // A quiet session never has a pane (lib/quietSession): it takes no slot.
+        computeVisible(instances.filter((i) => !isQuiet(i)), {
           hidden: ui.hidden,
           viewMode: effectiveViewMode(ui),
           mru: ui.mru,
@@ -419,7 +464,7 @@ export function Sidebar({ onOpenChat }: Props) {
     ui.setOrder(
       movedRailOrder({
         saved: order,
-        live: railKeys,
+        live: manualKeys,
         drag: dragKey,
         target: targetKey,
         before,
@@ -710,7 +755,18 @@ export function Sidebar({ onOpenChat }: Props) {
                   {guestNote(config.guest)}
                 </div>
               )}
-              <ul id="instance-list">
+              <ul
+                id="instance-list"
+                onPointerEnter={() => setOverList(true)}
+                onPointerLeave={() => setOverList(false)}
+                // Only KEYBOARD focus freezes the order: a clicked row keeps
+                // focus too, and that must not hold the sort until the next
+                // click elsewhere.
+                onFocus={(e) => setKeysInList(focusVisible(e.target))}
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKeysInList(false);
+                }}
+              >
                 {grouped ? (
                   <>
                     <DeviceHeader

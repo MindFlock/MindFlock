@@ -387,6 +387,10 @@ def _forget_session_state(title: str) -> None:
         _d.pop(title, None)
     # A namesake must not come back hidden from the rail either.
     _hidden_sessions.drop(title)
+    # …nor quiet (core.quiet_sessions: an agent check's own session).
+    from backend.web.core import quiet_sessions as _quiet_sessions
+
+    _quiet_sessions.drop(title)
     # …nor credited to the dead session's person.
     _person_sessions.drop(title)
     # …nor working on somebody's shared branch.
@@ -397,6 +401,10 @@ def _forget_session_state(title: str) -> None:
     _sleep.drop(title)
     # …nor held offline.
     _held.drop(title)
+    # …nor keeps its review notes (the Diff tab's notes are per session).
+    from backend.web.core import review_notes as _review_notes
+
+    _review_notes.drop(title)
     # …nor described by the dead session's last task.
     _task_headlines.drop(title)
     # …nor still waiting in the launch gate (a relaunch, wake or revive

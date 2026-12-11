@@ -41,6 +41,13 @@ describe("checkChip", () => {
       expect(c.title).toContain("check-deploy");
     }
   });
+
+  it("does not name a quiet check's session: it has no window to look for", () => {
+    const c = chat.checkChip(item({ check: { session: "check-deploy", state: "working", quiet: true } }));
+    expect(c.label).toBe("Agent checking");
+    expect(c.title).toContain("in the background");
+    expect(c.title).not.toContain("check-deploy");
+  });
 });
 
 describe("checkWords", () => {

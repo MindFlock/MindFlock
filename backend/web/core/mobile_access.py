@@ -298,6 +298,9 @@ def _banner_signin(srv, qr_url, for_log: bool, *, shared: bool) -> list:
     lines: list = []
     tokens = _signin_tokens(shared)
     token = tokens[0] if tokens else ""
+    if token and not for_log and not shared and qr_url and pairing_live():
+        # Paired phones: the QR carries a one-time ticket, never the token.
+        return _banner_ticket(srv, qr_url, token)
     if token:
         lines.append("")
         if for_log:
@@ -325,6 +328,25 @@ def _banner_signin(srv, qr_url, for_log: bool, *, shared: bool) -> list:
             lines.append(qr)
         else:
             lines.append("  (pip install segno  for a scannable QR code here)")
+    lines.append("")
+    return lines
+
+
+def _banner_ticket(srv, qr_url: str, token: str) -> list:
+    """The banner's sign-in tail once phones pair by ticket: the token for
+    the sign-in page, and a QR whose link holds a one-time ticket."""
+    t = mint_ticket()
+    lines = ["", "  Access token (enter it on the sign-in page): %s" % token]
+    qr = srv._qr_lines(_with_ticket(qr_url, t["ticket"]))
+    if qr:
+        lines.append("")
+        lines.append(
+            "  Scan from a phone on your tailnet (one phone, within 10 minutes;"
+            " Settings → Your phone makes a new code):"
+        )
+        lines.append(qr)
+    else:
+        lines.append("  (pip install segno  for a scannable QR code here)")
     lines.append("")
     return lines
 
@@ -382,7 +404,7 @@ def qr_svg(data: str):
 _mobile_svg = qr_svg
 
 
-def _mobile_info(include_tokens: bool = True) -> dict:
+def _mobile_info(include_tokens: bool = True, ticket: Optional[dict] = None) -> dict:
     """Mobile (/m) URLs + a scannable QR + access token for Settings → Your phone.
 
     Mirrors the startup banner (:func:`_mobile_banner`): the QR encodes the best
@@ -391,6 +413,11 @@ def _mobile_info(include_tokens: bool = True) -> dict:
     Without ``include_tokens`` (a caller that may not see this device's own
     token — see :func:`backend.web.core.auth.may_see_own_token`) no token goes
     anywhere: ``token`` is None and the QR is the bare URL.
+
+    ``ticket`` (:func:`mint_ticket`, only for the person at a browser — see
+    the ``/api/mobile`` route): the QR's link carries that one-time ticket
+    instead of any token, and ``ticket`` says when it dies. Not on the shared
+    link, whose scan another device may answer.
     """
     srv = _server()
     port = srv._server_port()
@@ -442,7 +469,11 @@ def _mobile_info(include_tokens: bool = True) -> dict:
     token = (tokens[0] if tokens else "") if include_tokens else None
 
     qr_target = qr_url  # only tailnet URLs are reachable from a phone
-    if qr_target and tokens:
+    ticket_out = None
+    if qr_target and ticket and not shared_url and tokens:
+        qr_target = _with_ticket(qr_target, ticket["ticket"])
+        ticket_out = {"expires_at": ticket["expires_at"], "ttl_s": TICKET_TTL_S}
+    elif qr_target and tokens:
         qr_target = _with_tokens(qr_target, tokens)
 
     return {
@@ -455,6 +486,8 @@ def _mobile_info(include_tokens: bool = True) -> dict:
         "note": note,
         "shared": shared,
         "phone_app": _phone_app(bool(include_tokens)),
+        "ticket": ticket_out,
+        "pairing": pairing_live(),
     }
 
 
@@ -507,3 +540,397 @@ def _shared_link_devices(name: str) -> list:
         ]
     except Exception:  # noqa: BLE001
         return []
+
+
+# --------------------------------------------------------------------------- #
+# Paired phones: a one-time ticket in the link, a sign-in of its own per phone
+# --------------------------------------------------------------------------- #
+# Until now the phone link carried the access token itself (``/m?token=…``):
+# whoever saw the QR or the link held the same key as the desktop, and the
+# only way to cut one phone off was to rotate the token and sign every
+# browser and device out. Here the link carries a TICKET instead: random,
+# spent on first use, dead after :data:`TICKET_TTL_S`. Opening it trades the
+# ticket for a credential of the phone's own (a keyed ``mf_auth_<hash>``
+# cookie, the same shape a guest link's sign-in has), recorded here with a
+# name and a last-seen time, and revocable alone.
+#
+# The auth gate (``core/auth.py``) accepts a phone credential only while the
+# person's switch is on (``general.phone_pairing``, Settings → Your phone,
+# "Each phone signs in on its own"; ``auth.phone_pairing_on``) and the gate
+# itself is on. Otherwise :func:`pairing_live` is False and everything here
+# stays dormant: the QR keeps carrying ``?token=`` as before, so no phone can
+# be handed a link the gate would refuse.
+#
+# Stored as ``<config dir>/phones.json`` (``MINDFLOCK_PHONES_FILE`` overrides),
+# credentials only as their SHA-256: ``{"phones": {id: {name, hash, created,
+# last_seen, via, ua}}}``. Tickets live in this process's memory only — a
+# restart retires every outstanding one, which is what a ten-minute ticket
+# should do anyway.
+
+import hashlib as _hashlib
+import secrets as _secrets
+import threading as _threading
+import time as _time
+
+#: A ticket's life: scanned and opened within ten minutes, or it is dead.
+TICKET_TTL_S = 600
+#: A ticket with at least this much life left is shown again rather than a
+#: new one minted (Settings re-reads its QR every few seconds).
+TICKET_REUSE_MIN_S = 60
+#: Outstanding tickets kept at most (the oldest go first).
+MAX_TICKETS = 20
+#: Paired phones kept at most; pairing one more forgets the longest unseen.
+MAX_PHONES = 50
+#: A phone's last-seen time is written to disk at most this often.
+LAST_SEEN_WRITE_S = 60
+#: Longest phone name.
+MAX_PHONE_NAME = 40
+#: The query parameter a phone link's ticket rides in.
+TICKET_PARAM = "ticket"
+
+_PHONES_LOCK = _threading.Lock()
+_TICKETS: dict = {}  # sha256(ticket) -> {"ticket", "created", "expires"}
+_PHONES_CACHE: dict = {"mtime": None, "path": "", "phones": {}}
+_SEEN_WRITTEN: dict = {}  # phone id -> when its last_seen last went to disk
+
+
+def _phones_path() -> str:
+    env = os.environ.get("MINDFLOCK_PHONES_FILE", "").strip()
+    if env:
+        return env
+    from backend import config as _config
+
+    return os.path.join(_config.GetConfigDir(), "phones.json")
+
+
+def _digest(secret: str) -> str:
+    return _hashlib.sha256(str(secret).encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def _clean_phones(doc) -> dict:
+    out: dict = {}
+    phones = (doc or {}).get("phones") if isinstance(doc, dict) else None
+    if not isinstance(phones, dict):
+        return out
+    for pid, rec in phones.items():
+        if not isinstance(rec, dict):
+            continue
+        h = str(rec.get("hash") or "")
+        if len(h) != 64:
+            continue
+        out[str(pid)] = {
+            "name": str(rec.get("name") or "Phone")[:MAX_PHONE_NAME],
+            "hash": h,
+            "created": float(rec.get("created") or 0),
+            "last_seen": float(rec.get("last_seen") or 0),
+            "via": "old-link" if rec.get("via") == "old-link" else "ticket",
+            "ua": str(rec.get("ua") or "")[:200],
+        }
+    return out
+
+
+def _load_phones() -> dict:
+    """The paired phones, re-read when the file changed (two servers on one
+    config dir see each other's pairings and revokes). Call under the lock.
+    ``{}`` when the store can't be resolved (the test suite's home guard)."""
+    try:
+        path = _phones_path()
+        mtime = os.stat(path).st_mtime_ns
+    except FileNotFoundError:
+        _PHONES_CACHE.update(mtime=None, path=path, phones={})
+        return _PHONES_CACHE["phones"]
+    except OSError:
+        return {}
+    if _PHONES_CACHE["path"] != path or _PHONES_CACHE["mtime"] != mtime:
+        from backend.fsutil import read_json
+
+        _PHONES_CACHE.update(
+            mtime=mtime,
+            path=path,
+            phones=_clean_phones(read_json(path, {}, expect=dict)),
+        )
+    return _PHONES_CACHE["phones"]
+
+
+def _save_phones(phones: dict) -> bool:
+    """Write the store (call under the lock). False when it couldn't."""
+    from backend.fsutil import atomic_write_json
+
+    try:
+        path = _phones_path()
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        atomic_write_json(path, {"phones": phones}, indent=None, mode=0o600)
+        _PHONES_CACHE.update(mtime=os.stat(path).st_mtime_ns, path=path, phones=phones)
+        return True
+    except OSError:
+        return False
+
+
+def pairing_live() -> bool:
+    """Whether phone links carry tickets: the auth gate is on AND the person
+    turned phone pairing on (``auth.phone_pairing_on``). With the gate off a
+    link carries no secret at all, so there is nothing to trade a ticket
+    for."""
+    try:
+        return _auth.phone_pairing_on() and _auth.auth_enabled()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def mint_ticket(now: Optional[float] = None) -> dict:
+    """A ticket for one phone link: ``{"ticket", "expires_at"}``. One that
+    still has :data:`TICKET_REUSE_MIN_S` to live is handed out again (so a
+    screen that re-reads its QR doesn't mint a pile of them)."""
+    now = _time.time() if now is None else now
+    with _PHONES_LOCK:
+        for k in [k for k, t in _TICKETS.items() if t["expires"] <= now]:
+            del _TICKETS[k]
+        fresh = sorted(_TICKETS.values(), key=lambda t: t["created"])
+        if fresh and fresh[-1]["expires"] - now >= TICKET_REUSE_MIN_S:
+            t = fresh[-1]
+            return {"ticket": t["ticket"], "expires_at": t["expires"]}
+        while len(_TICKETS) >= MAX_TICKETS:
+            oldest = min(_TICKETS, key=lambda k: _TICKETS[k]["created"])
+            del _TICKETS[oldest]
+        ticket = _secrets.token_urlsafe(24)
+        _TICKETS[_digest(ticket)] = {
+            "ticket": ticket,
+            "created": now,
+            "expires": now + TICKET_TTL_S,
+        }
+        return {"ticket": ticket, "expires_at": now + TICKET_TTL_S}
+
+
+def phone_name(user_agent: str) -> str:
+    """A phone's default name from its browser's User-Agent: "iPhone ·
+    Safari", "Android · Chrome", … (renamed by the person if they like)."""
+    ua = str(user_agent or "")
+    if "iPad" in ua:
+        dev = "iPad"
+    elif "iPhone" in ua:
+        dev = "iPhone"
+    elif "Android" in ua:
+        dev = "Android"
+    elif "Mac OS X" in ua or "Macintosh" in ua:
+        dev = "Mac"
+    elif "Windows" in ua:
+        dev = "Windows"
+    elif "Linux" in ua:
+        dev = "Linux"
+    else:
+        dev = "Phone"
+    if "SamsungBrowser" in ua:
+        app = "Samsung Internet"
+    elif "Firefox" in ua or "FxiOS" in ua:
+        app = "Firefox"
+    elif "EdgA" in ua or "Edg/" in ua or "EdgiOS" in ua:
+        app = "Edge"
+    elif "CriOS" in ua or "Chrome" in ua:
+        app = "Chrome"
+    elif "Safari" in ua:
+        app = "Safari"
+    else:
+        app = ""
+    return (dev + " · " + app) if app else dev
+
+
+def _add_phone(
+    phones: dict, credential: str, user_agent: str, via: str, now: float
+) -> dict:
+    """Record a new phone (call under the lock); the longest unseen goes when
+    the store is full. Returns its public record."""
+    while len(phones) >= MAX_PHONES:
+        stale = min(
+            phones, key=lambda k: phones[k]["last_seen"] or phones[k]["created"]
+        )
+        del phones[stale]
+    pid = _secrets.token_hex(6)
+    phones[pid] = {
+        "name": phone_name(user_agent),
+        "hash": _digest(credential),
+        "created": now,
+        "last_seen": now,
+        "via": via,
+        "ua": str(user_agent or "")[:200],
+    }
+    _SEEN_WRITTEN[pid] = now
+    return _public_phone(pid, phones[pid])
+
+
+def redeem_ticket(ticket: str, user_agent: str = "", now: Optional[float] = None):
+    """Trade ``ticket`` for a phone credential: ``(credential, phone)``, or
+    None when it is unknown, spent or expired. The ticket is retired either
+    way — a second open of the same link gets nothing."""
+    if not ticket or len(str(ticket)) > 128:
+        return None
+    now = _time.time() if now is None else now
+    with _PHONES_LOCK:
+        t = _TICKETS.pop(_digest(ticket), None)
+        if t is None or t["expires"] <= now:
+            return None
+        phones = dict(_load_phones())
+        credential = _secrets.token_urlsafe(32)
+        phone = _add_phone(phones, credential, user_agent, "ticket", now)
+        if not _save_phones(phones):
+            return None
+        return credential, phone
+
+
+def adopt_old_link(user_agent: str = "", now: Optional[float] = None):
+    """Move a phone signed in with the shared access token (an old
+    ``/m?token=`` link) onto a credential of its own: ``(credential,
+    phone)``, or None when the store can't be written."""
+    now = _time.time() if now is None else now
+    with _PHONES_LOCK:
+        phones = dict(_load_phones())
+        credential = _secrets.token_urlsafe(32)
+        phone = _add_phone(phones, credential, user_agent, "old-link", now)
+        if not _save_phones(phones):
+            return None
+        return credential, phone
+
+
+def _phone_id_for(credential: str, phones: dict) -> Optional[str]:
+    if not credential or len(str(credential)) > 256:
+        return None
+    h = _digest(credential)
+    for pid, rec in phones.items():
+        if _hmac_eq(rec["hash"], h):
+            return pid
+    return None
+
+
+def _hmac_eq(a: str, b: str) -> bool:
+    import hmac
+
+    return hmac.compare_digest(
+        a.encode("ascii", "replace"), b.encode("ascii", "replace")
+    )
+
+
+def phone_credential_valid(candidate, now: Optional[float] = None) -> bool:
+    """Whether ``candidate`` is a paired phone's credential — what the auth
+    gate's hook asks for each cookie. Notes the phone as seen (written to
+    disk at most every :data:`LAST_SEEN_WRITE_S`). Never raises."""
+    if not candidate:
+        return False
+    try:
+        now = _time.time() if now is None else now
+        with _PHONES_LOCK:
+            phones = _load_phones()
+            pid = _phone_id_for(str(candidate), phones)
+            if pid is None:
+                return False
+            phones[pid]["last_seen"] = now
+            if now - _SEEN_WRITTEN.get(pid, 0) >= LAST_SEEN_WRITE_S:
+                _SEEN_WRITTEN[pid] = now
+                _save_phones(dict(phones))
+            return True
+    except Exception:  # noqa: BLE001 — the request path must never break
+        return False
+
+
+def phones_from_cookies(headers) -> list:
+    """The ids of the paired phones whose credential this request's cookies
+    carry (one browser is one phone; usually zero or one)."""
+    try:
+        cands = _auth._cookies_from(headers or [])
+    except Exception:  # noqa: BLE001
+        return []
+    with _PHONES_LOCK:
+        phones = _load_phones()
+        found = []
+        for c in cands:
+            pid = _phone_id_for(c, phones)
+            if pid and pid not in found:
+                found.append(pid)
+        return found
+
+
+def _public_phone(pid: str, rec: dict) -> dict:
+    return {
+        "id": pid,
+        "name": rec["name"],
+        "created": rec["created"],
+        "last_seen": rec["last_seen"],
+        "via": rec["via"],
+    }
+
+
+def list_phones() -> list:
+    """Every paired phone, most recently seen first."""
+    with _PHONES_LOCK:
+        phones = _load_phones()
+        rows = [_public_phone(pid, rec) for pid, rec in phones.items()]
+    rows.sort(key=lambda r: -(r["last_seen"] or r["created"]))
+    return rows
+
+
+def rename_phone(pid: str, name: str) -> Optional[dict]:
+    """Give phone ``pid`` a name; its record, or None when unknown/unsaved."""
+    name = " ".join(str(name or "").split())[:MAX_PHONE_NAME]
+    if not name:
+        return None
+    with _PHONES_LOCK:
+        phones = dict(_load_phones())
+        if pid not in phones:
+            return None
+        phones[pid] = dict(phones[pid], name=name)
+        if not _save_phones(phones):
+            return None
+        return _public_phone(pid, phones[pid])
+
+
+def revoke_phone(pid: str) -> bool:
+    """Forget phone ``pid``: its credential stops working on its next
+    request. The other phones are untouched. False when unknown/unsaved."""
+    with _PHONES_LOCK:
+        phones = dict(_load_phones())
+        if pid not in phones:
+            return False
+        del phones[pid]
+        _SEEN_WRITTEN.pop(pid, None)
+        return _save_phones(phones)
+
+
+def _with_ticket(url: str, ticket: str) -> str:
+    from urllib.parse import quote
+
+    sep = "&" if "?" in url else "?"
+    return url + sep + TICKET_PARAM + "=" + quote(ticket, safe="")
+
+
+def phone_link(ticket: dict) -> Optional[dict]:
+    """The QR for a ticket on this device's own phone URL: ``{"url",
+    "qr_svg", "expires_at"}``, or None when no phone can reach this server
+    (local mode, no tailnet). Never the shared link: a ticket is good on the
+    device that minted it, and the shared link may be answered by another."""
+    if _shared_link.advertised_url():
+        return None
+    url, live = tailnet_url()
+    if not url or not live:
+        return None
+    target = _with_ticket(url, ticket["ticket"])
+    return {
+        "url": target,
+        "qr_svg": _server()._mobile_svg(target),
+        "expires_at": ticket["expires_at"],
+    }
+
+
+#: What a spent or expired link shows (no page, no app, no secret).
+TICKET_SPENT_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MindFlock: link used</title>
+<style>
+body{font:16px/1.45 system-ui,sans-serif;background:#0f1117;color:#e6e8ef;margin:0;
+display:flex;min-height:100vh;align-items:center;justify-content:center}
+main{max-width:30em;padding:24px}h1{font-size:20px;margin:0 0 12px}
+p{margin:0 0 12px;color:#b8bdcc}
+</style></head><body><main>
+<h1>This phone link was already used, or it expired</h1>
+<p>Each phone link signs in one phone, once, within 10 minutes of being made.</p>
+<p>On your computer, open MindFlock's Settings, then Your phone, and scan the new code it shows.</p>
+</main></body></html>
+"""

@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from backend import untrusted_text
 from backend.providers import effort as _provider_effort
 from backend.web.core import pipeline_root
 from backend.web.core.ticket_start import LaunchError, launched_elsewhere
@@ -430,13 +431,13 @@ def _self_review_prompt(pr, workspace_dir) -> str:
     the diff itself instead of addressing feedback."""
     return "\n".join(
         [
-            f"# PR #{pr.number}: {pr.title}",
+            f"# PR #{pr.number}: {untrusted_text.inline(pr.title, 500)}",
             "",
             f"- PR URL: {pr.url}",
             f"- Branch (already checked out): `{pr.head_ref}` @ `{pr.head_sha}`",
             f"- Base branch: `{pr.base_ref}`",
             f"- Workspace: `{workspace_dir}`",
-            f"- Author: {pr.author}",
+            f"- Author: {untrusted_text.inline(pr.author)}",
             "",
             "## Your task",
             "",
@@ -608,6 +609,23 @@ async def launch(
                     None,
                 )
             )
+            # The person's guard hooks (core.user_guards): session.create then
+            # agent.launch, before the session exists. A deny fails this start
+            # like any other (create_failed, the flight cancelled).
+            from backend.web.core import user_guards as _user_guards
+
+            guard = await asyncio.to_thread(
+                lambda p=prompt: _user_guards.check_start(
+                    title=title,
+                    repo=prepared.repo_url or repo,
+                    agent=program,
+                    prompt=p,
+                    launch_args=srv._start_launch_args(program, effort_override),
+                    source="pr_review",
+                )
+            )
+            if not guard.allowed:
+                raise RuntimeError(guard.message())
             inst = srv.session.NewInstance(
                 srv.session.InstanceOptions(
                     title=title,

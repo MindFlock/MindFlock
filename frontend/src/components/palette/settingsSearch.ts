@@ -50,10 +50,24 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "general",
+    label: "General → Search past sessions",
+    sub: "Find old conversations from the palette (keeps a local copy of their text)",
+    terms: ["session search", "search sessions", "search past", "past sessions", "history", "old conversations", "transcripts", "index"],
+    anchor: "#general-session-search",
+  },
+  {
+    key: "general",
     label: "General → Tours",
     sub: "Replay the welcome tour and the menu tours",
     terms: ["tour", "tours", "replay", "welcome", "walkthrough", "tutorial", "getting started", "help"],
     anchor: "#general-tours",
+  },
+  {
+    key: "general",
+    label: "General → Show feature tips",
+    sub: "One tip at a time about a feature you haven't used yet",
+    terms: ["feature tips", "tips", "no tips", "turn off tips", "tip"],
+    anchor: "#general-feature-tips",
   },
   {
     key: "orchestration",
@@ -330,6 +344,22 @@ export function settingsMatchScore(entry: SettingsSearchEntry, q: string): numbe
   if (q.length >= 3 && wordStart(entry.sub.toLowerCase())) return 6;
   if (terms.some((t) => t.length >= 3 && q.includes(t))) return 7;
   return -1;
+}
+
+/** A query only reaches a Settings entry by holding one of its terms
+ * somewhere inside it (settingsMatchScore's last tier): "refactor the retry
+ * logic" holds "log". The palette treats that as no real match when it
+ * decides whether "New session: <text>" leads. */
+export const LOOSE_SETTINGS_SCORE = 7;
+
+/** Some Settings entry matches `query` better than by merely containing one
+ * of its terms. */
+export function settingsMatchStrong(query: string): boolean {
+  const q = String(query || "").trim().toLowerCase();
+  return SETTINGS_SEARCH.some((e) => {
+    const s = settingsMatchScore(e, q);
+    return s >= 0 && s < LOOSE_SETTINGS_SCORE;
+  });
 }
 
 /** The matching entries, best first (ties keep list order), at most `limit`. */

@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse
 
 from backend.web.core import git_merge as _git_merge
 from backend.web.core import hidden_sessions as _hidden_sessions
+from backend.web.core import quiet_sessions as _quiet_sessions
 from backend.web.core import launch_gate as _launch_gate
 from backend.web.core import lineage as _lineage
 from backend.web.core import pending as _pending
@@ -125,6 +126,11 @@ async def create(
       ``hidden_by``; core.hidden_sessions). ``"verify"`` is the only value —
       what ``run_test_plan`` passes for a checklist run; absent/``""`` is an
       ordinary session; anything else is 400. The title is never the signal.
+    * ``quiet`` — ``"todo_check"`` / ``"followup_check"``: an agent check the
+      To-do window's chat shows, kept out of the grid and the rail (the row's
+      ``quiet``; core.quiet_sessions) until "Open as session" un-quiets it.
+      It closes itself once its check is over. Absent/``""`` is an ordinary
+      session; anything else is 400.
     * ``after`` — titles this worker runs after (needs ``parent``): created
       now, its task held in its prompt queue until they are done
       (core.worker_order). ``fence`` — ``{"only", "keep_out", "reason"}``: a
@@ -253,6 +259,7 @@ async def _create(
     parent = req["parent"]
     spawned = req["spawned"]
     hidden_by = req["hidden_by"]
+    quiet = req["quiet"]
     from backend.web.core import peer_guard as _peer_guard
 
     # Worker order + fences (see core.worker_order): the fence was checked
@@ -363,6 +370,20 @@ async def _create(
     # the gated create whose admission reserved this title for it).
     if not auto_title and not drained and title in _waiting_names(claiming=False):
         return JSONResponse(_name_taken(title), status_code=409)
+    # The person's guard hooks (core.user_guards): session.create, then
+    # agent.launch, before anything is made. No hooks = nothing runs.
+    from backend.web.core import user_guards as _user_guards
+
+    guard_refusal, guard_warnings = await _user_guards.refuse_create(
+        title=title,
+        repo=repo_path,
+        agent=program,
+        prompt=prompt,
+        launch_args=launch_args,
+        source=kind or ("agent" if spawned else "person"),
+    )
+    if guard_refusal is not None:
+        return guard_refusal
 
     # --- Sessions based off a user-chosen local repo --------------------------
     # Without this, plain sessions would default to the server's own cwd (the
@@ -535,6 +556,7 @@ async def _create(
             )
 
         prompt = await asyncio.to_thread(_decorate)
+        prompt += await asyncio.to_thread(agent_cli_note, program, prompt)
 
     # O2: prepare the worktree (repo-committed .mindflock.toml [workspace] +
     # the user's repository.worktree_setup + the automatic recipe: pin files,
@@ -645,6 +667,10 @@ async def _create(
     # A reused title starts unhidden: delete drops the entry, and setting ""
     # here is a no-op, so an ordinary session never inherits a dead run's flag.
     _hidden_sessions.set_hidden_by(title, hidden_by)
+    # Quiet (core.quiet_sessions): an agent check kept out of the grid and the
+    # rail. A reused title starts loud: the close/delete path drops the mark.
+    if quiet:
+        _quiet_sessions.mark(title, quiet)
     # Who it's for (core.person_sessions) — also resets a reused title.
     _person_sessions.set_person(title, "" if peer_share else _creator(person))
     # Working on someone's pushed branch (core.shared_branch) — also resets a
@@ -827,6 +853,9 @@ async def _create(
         created_data["spawned"] = True
     if branched_from:
         created_data["branched_from"] = branched_from
+    if quiet:
+        # A client's optimistic row must not flash in the grid / rail.
+        created_data["quiet"] = True
     srv._events.BUS.emit(
         "session.created",
         session=title,
@@ -837,6 +866,8 @@ async def _create(
     body["prompt_delivery"] = prompt_delivery
     if order:
         body["order"] = order
+    if guard_warnings:
+        body["guard"] = {"allowed": True, "warnings": guard_warnings}
     # An account with no route for this agent runs the session on the CLI's own
     # login. The New dialog says so at selection time; API and CLI callers had
     # no way to hear it at all, and a session quietly launching as the wrong
@@ -965,6 +996,12 @@ async def _check_request(
     hidden_err = _hidden_sessions.validate(hidden_by)
     if hidden_err:
         return JSONResponse({"error": hidden_err}, status_code=400), {}
+    # ``quiet``: an agent check kept out of the grid and the rail
+    # (core.quiet_sessions). Validated here, marked once the title is claimed.
+    quiet = payload.get("quiet") or ""
+    quiet_err = _quiet_sessions.validate(quiet)
+    if quiet_err:
+        return JSONResponse({"error": quiet_err}, status_code=400), {}
     # Worker order + fences (see core.worker_order): checked before anything
     # is claimed, so a bad fence costs nothing.
     fence = None
@@ -994,8 +1031,48 @@ async def _check_request(
         "parent": parent,
         "spawned": spawned,
         "hidden_by": hidden_by,
+        "quiet": quiet,
         "fence": fence,
     }
+
+
+#: The first prompt's pointer for a session whose CLI the MindFlock MCP is not
+#: attached to: its agent reaches the same tools from its shell
+#: (``mindflock agent``, :mod:`backend.mcp.agent_cli`).
+AGENT_CLI_NOTE = (
+    "\n\nMindFlock: your CLI has no MindFlock tools built in; run `mindflock "
+    "guide` in your shell to message, spawn or report with `mindflock agent`."
+)
+
+
+def agent_cli_note(program: str, prompt: str) -> str:
+    """:data:`AGENT_CLI_NOTE` when the agent tools are on (Settings) and
+    ``program`` is a known agent CLI the MCP is not attached to, else "".
+
+    Never for a bare shell (its "prompt" is typed into bash, which would run
+    the note's backticks) nor an unknown program (``generic``: maybe not an
+    agent at all). Never twice: a prompt that already names ``mindflock
+    agent`` (a spawned worker's report-back footer) gets nothing. Blocking
+    (reads the settings file)."""
+    if "mindflock agent" in prompt:
+        return ""
+    srv = _server()
+    try:
+        exe = os.path.basename((program or "").split()[0]).lower()
+    except IndexError:
+        return ""
+    if exe in srv._BARE_SHELLS:
+        return ""
+    caps = srv._agent_mcp_caps()
+    if not caps.get("enabled"):
+        return ""
+    try:
+        name = srv.providers.resolve(program or "").name
+    except Exception:  # noqa: BLE001 — an unknown CLI gets no pointer
+        return ""
+    if name in ("", "generic") or name in (caps.get("providers") or ()):
+        return ""
+    return AGENT_CLI_NOTE
 
 
 def _check_shape(
@@ -1284,6 +1361,7 @@ def _peer_share_payload_error(payload: dict, peer_share: str, program: str) -> s
         "parent",
         "spawned",
         "hidden_by",
+        "quiet",
         "after",
         "fence",
         "playbook",

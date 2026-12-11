@@ -42,7 +42,45 @@ export interface CleanupItem {
   /** Why its files can't be checked (state "unchecked"): unregistered ·
    * repo_gone · gitdir_gone · no_git · own_repo · clone_tmp. */
   unchecked_why?: string;
+  /** Gitignored files that exist only here (first 20; `count` is all).
+   * Every removal copies them to the kept-work folder first. */
+  at_risk?: { files: string[]; count: number; bytes?: number; complete: boolean };
+  /** Why it is kept, as closed codes (index for index with `kept`). */
+  blockers?: CleanupBlocker[];
+  /** What speaks for removing it, as closed codes. */
+  reasons?: CleanupReason[];
+  /** The person said "ignore this one" and it hasn't changed since. */
+  dismissed?: boolean;
 }
+
+/** backend core/worktree_gc.py BLOCKERS. */
+export type CleanupBlocker =
+  | "not_ours"
+  | "in_use"
+  | "locked"
+  | "nested"
+  | "missing"
+  | "unchecked"
+  | "status_unreadable"
+  | "uncommitted"
+  | "untracked"
+  | "unpushed_commits"
+  | "stash"
+  | "unknown"
+  | "recent"
+  | "ignored_files"
+  | "dismissed";
+
+/** backend core/worktree_gc.py REASONS. */
+export type CleanupReason =
+  | "merged"
+  | "squash_merged"
+  | "rebase_merged"
+  | "content_in_base"
+  | "pr_merged"
+  | "pushed"
+  | "clean"
+  | "idle";
 
 export interface CleanupSummary {
   /** What MindFlock made (the headline); `other_*` = worktrees of the same
@@ -80,7 +118,7 @@ export interface RemoveResult {
   error?: string;
   needs_confirm?: boolean;
   branch_deleted?: string;
-  saved?: { dir: string; patch: string; bundle: string; kept_branch: string };
+  saved?: { dir: string; patch: string; bundle: string; kept_branch: string; ignored?: string };
   /** A folder that can't be checked was deleted for good. */
   permanent?: boolean;
   deleted?: { files: number; work_files: number; bytes: number };
@@ -181,6 +219,27 @@ export const STATE_LABEL: Record<CleanupState, string> = {
   missing: "Already gone",
   unknown: "Couldn't check",
 };
+
+/** "2 gitignored files exist only here: .env, config/local.json. …" — or "". */
+export function atRiskLine(it: CleanupItem): string {
+  const r = it.at_risk;
+  if (!r || !r.count) return "";
+  const shown = r.files.slice(0, 5).join(", ") + (r.count > 5 ? ", …" : "");
+  return (
+    (r.count === 1 ? "1 gitignored file exists" : r.count + " gitignored files exist") +
+    " only here: " +
+    shown +
+    ". " +
+    (it.blockers?.includes("ignored_files")
+      ? "Too large to save first, so it is kept."
+      : "Removing it copies them to the kept-work folder first.")
+  );
+}
+
+/** The rows to group as usual, and the ones the person said to ignore. */
+export function splitDismissed(items: CleanupItem[]): { shown: CleanupItem[]; ignored: CleanupItem[] } {
+  return { shown: items.filter((i) => !i.dismissed), ignored: items.filter((i) => i.dismissed) };
+}
 
 /** The one line under an item: why it goes, or every reason it stays. */
 export function whyLine(it: CleanupItem): string {
@@ -293,6 +352,7 @@ export function removedText(it: CleanupItem, r: RemoveResult): string {
   if (r.saved?.patch) bits.push("Uncommitted changes saved to " + r.saved.patch + ".");
   if (r.saved?.bundle) bits.push("Unpushed commits saved to " + r.saved.bundle + ".");
   if (r.saved?.kept_branch) bits.push("Its commits are on branch " + r.saved.kept_branch + ".");
+  if (r.saved?.ignored) bits.push("Gitignored files only it had saved to " + r.saved.ignored + "/ignored.");
   if (r.branch_deleted) bits.push("Deleted merged branch " + r.branch_deleted + ".");
   return bits.join(" ");
 }

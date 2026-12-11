@@ -154,3 +154,27 @@ export function paletteCode(query: string): ReturnType<typeof routeCode> {
 export function isKeyHint(hint: string): boolean {
   return !/\b[a-z]{3,}\b/.test(hint);
 }
+
+/** At most this many characters of the typed text in the create row's label
+ * (the whole text still goes to New). */
+export const CREATE_LABEL_MAX = 60;
+
+/** "New session: <text>" — the palette's last word on any typed query: start
+ * a session with it as the first prompt. It opens the New dialog with the
+ * text in its describe box (store `openNewWith(text, {batch: false})`), the
+ * one create path: Enter there is Start, which begins at once when the
+ * sentence names one known project and otherwise has the agent pick the
+ * folder for a look first (docs/web-ui.md "describe it in a sentence").
+ * Nothing starts from the palette itself, so the row is harmless and may be
+ * the Enter default when nothing else matched. None for an empty query or a
+ * device/invite code (joining is offered instead). */
+export function newSessionRow(query: string, open: (text: string) => void): PaletteAction | null {
+  const text = String(query || "").trim();
+  if (!text || paletteCode(text).kind) return null;
+  const shown = text.length > CREATE_LABEL_MAX ? text.slice(0, CREATE_LABEL_MAX - 1) + "…" : text;
+  return {
+    label: "New session: " + shown,
+    hint: "opens New with this as the task",
+    run: () => open(text),
+  };
+}

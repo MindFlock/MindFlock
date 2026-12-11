@@ -729,9 +729,15 @@ def test_render_a_long_body_as_a_notice():
     preview = line.split("asks] ", 1)[1].split("…", 1)[0]
     assert len(preview) <= mb.NOTICE_PREVIEW_CHARS
     assert "Reply only" not in line
-    other, _ = mb.render_delivery(_msg(text=body), "aider")
+    # Another CLI with the MindFlock MCP gets the tool described…
+    other, _ = mb.render_delivery(_msg(text=body), "codex")
     assert other.endswith(
         '(full text: call the check_inbox tool of the "mindflock" MCP server)'
+    )
+    # …one without it (aider) the shell command that runs the same tool.
+    shell, _ = mb.render_delivery(_msg(text=body), "aider")
+    assert shell.endswith(
+        "(full text: call the shell command `mindflock agent check_inbox`)"
     )
 
 

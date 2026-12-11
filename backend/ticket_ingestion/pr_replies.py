@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import List
 
+from backend import untrusted_text
 from backend.ticket_ingestion.models import PRComment, PullRequest
 
 
@@ -34,7 +35,9 @@ def label(c: PRComment) -> str:
     if in_thread(c):
         return "inline comment"
     if c.item_key:
-        return "%s comment in a review body" % (c.section or "review")
+        return "%s comment in a review body" % (
+            untrusted_text.inline(c.section) or "review"
+        )
     if c.kind == "issue":
         return "conversation comment"
     if (c.review_state or "").upper() in ("COMMENTED", "APPROVED"):

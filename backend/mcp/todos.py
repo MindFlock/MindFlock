@@ -16,7 +16,9 @@ staging login done" works from whichever session they say it in.
 The person can ask about a to-do from the To-do window; the question reaches
 the session that added it as a MindFlock note, and that agent replies with
 ``update_todo(id, answer=…)`` — shown under the to-do, optionally with
-``text`` / ``details`` rewriting it in the same call (web/addons/todo/ask.py).
+``text`` / ``details`` / ``steps`` rewriting it in the same call
+(web/addons/todo/ask.py). ``steps`` are the person's hands-on actions, one
+each with what to expect; the To-do window draws a checkbox per step.
 
 The person can also hand a to-do to an agent ("Have an agent check",
 web/addons/todo/check.py): the session that added it, or a new session, is
@@ -67,27 +69,29 @@ _DUE_RE = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?")
 
 D_ADD = (
     "Put an item on your person's To-do list: the ONE place they collect "
-    "what they must do by hand across all their sessions. They switch between "
-    "many sessions and forget small manual steps, and a line in chat scrolls "
-    "away, so saying it in chat is NOT enough. Call this whenever the person "
-    "has to act themselves: a manual test step, a click in a product, a login "
-    "or credential, a decision, a follow-up after merge. One item per action. "
-    'text: the one-line action ("Log in to staging as admin, open Billing"). '
-    "details: everything needed to do it without re-reading this chat: exact "
-    "commands, URLs and values, copy-paste ready, and what they should see. "
-    'kind: "manual_test" for a test step, "needs_you" for anything else that '
-    'blocks on them, "task" (default) otherwise. priority: high | normal '
-    '(default) | low. due: "YYYY-MM-DDTHH:MM" local time (a reminder). link: '
-    "a URL to open. steps: [{text, expect}] how to check it; branch / pr_url: the work it is about. Several at once: items=[{text, details, kind, ...}] (max "
-    "20). Each item is stamped with your session, so one click takes the "
-    "person back here. Works in every scope. Returns the ids: "
-    "update_todo(id, done=true) once it is done or moot; list_todos first to "
-    "avoid adding the same step twice."
+    "what they must do by hand across all their sessions. A line in chat "
+    "scrolls away, so saying it in chat is NOT enough. Call this whenever the "
+    "person has to act themselves: a manual test, a click in a product, a "
+    "login or credential, a decision, a follow-up after merge. One item per "
+    'action. text: the one-line action ("Check the reset email on '
+    'staging"). steps: [{text, expect}] the hands-on clicks it takes, in '
+    "order, ONE action each (a click, a command, a value to type), expect = "
+    "what they should see; the person gets a checkbox per step, so put them "
+    "here, not only in prose. details: the rest (context, exact commands and "
+    'URLs, copy-paste ready). kind: "manual_test" for a test, "needs_you" '
+    'for anything else that blocks on them, "task" (default) otherwise. '
+    'priority: high | normal (default) | low. due: "YYYY-MM-DDTHH:MM" local '
+    "time (a reminder). link: a URL to open. branch / pr_url: the work it is "
+    "about. Several at once: items=[{text, steps, ...}] (max 20). Each item "
+    "is stamped with your session. Works in every scope. Returns the ids: "
+    "update_todo(id, done=true) once done or moot; list_todos first to avoid "
+    "adding the same thing twice."
 )
 D_LIST = (
     "Read your person's To-do list. Compact rows: id, text, done, kind, "
     "priority, session (where it came from), due, a details preview "
-    "(has_more_details: it was cut; pass id= for the full item). mine "
+    "(has_more_details: it was cut; pass id= for the full item), "
+    'steps_done ("2/4": steps the person ticked; id= lists them). mine '
     "(default true inside a session): only items your session added; false: "
     "everyone's. include_done: also checked-off items (default false). Check "
     "it before add_todo so the same step is not added twice."
@@ -101,9 +105,10 @@ D_UPDATE = (
     'says "Agent check of to-do <id>")? Report the same way: answer= what '
     "you did and the evidence, plus done=true only when you verified it is "
     "done; when they still have to act, leave done off and say exactly what "
-    "and why. "
-    "If the answer changes what they must do, pass text and/or details in "
-    "the same call. done=true checks it off (false reopens it), "
+    "and why, with steps=[{text, expect}] (one hands-on action each; it "
+    "replaces the list and the person ticks them off). "
+    "If the answer changes what they must do, pass text, details and/or "
+    "steps in the same call. done=true checks it off (false reopens it), "
     'text, details, priority (high | normal | low), due ("YYYY-MM-DDTHH:MM", '
     '"" clears), link ("" clears); remove=true takes it off the list (it '
     "stays in History). You may change your own items, your descendants', "
@@ -150,12 +155,23 @@ _ITEM_PROPS = {
         "maxItems": MAX_STEPS,
         "items": _obj(
             {
-                "text": {"type": "string", "minLength": 1, "maxLength": MAX_TEXT},
-                "expect": {"type": "string", "maxLength": MAX_TEXT},
+                "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": MAX_TEXT,
+                    "description": "one hands-on action",
+                },
+                "expect": {
+                    "type": "string",
+                    "maxLength": MAX_TEXT,
+                    "description": "what they should see",
+                },
+                "done": {"type": "boolean"},
             },
             ("text",),
         ),
-        "description": "how to check it: [{text, expect}], in order",
+        "description": "the person's hands-on steps, in order: [{text, "
+        "expect}], one action each; each gets a checkbox",
     },
     "branch": {
         "type": "string",
@@ -193,6 +209,11 @@ S_UPDATE = _obj(
         "priority": _PRIORITY,
         "due": {"type": "string", "maxLength": 16},
         "link": {"type": "string", "maxLength": 2000},
+        "steps": dict(
+            _ITEM_PROPS["steps"],
+            description="replace the person's steps: [{text, expect}], one "
+            "hands-on action each ([] clears)",
+        ),
         "remove": {"type": "boolean"},
         "person_asked": {"type": "boolean"},
         "answer": {
@@ -266,8 +287,9 @@ def _item_payload(raw: Any, where: str, session: Optional[str]) -> dict:
     return out
 
 
-def _steps(raw: Any, where: str) -> List[Dict[str, str]]:
-    """``steps=[{text, expect}]`` → the POST field (one line each)."""
+def _steps(raw: Any, where: str) -> List[Dict[str, Any]]:
+    """``steps=[{text, expect, done?}]`` → the POST / PATCH field (one line
+    each; ``done`` only when true)."""
     if raw in (None, []):
         return []
     if not isinstance(raw, list):
@@ -276,7 +298,7 @@ def _steps(raw: Any, where: str) -> List[Dict[str, str]]:
         raise ToolError(
             "%s has %d steps; the limit is %d" % (where, len(raw), MAX_STEPS)
         )
-    out: List[Dict[str, str]] = []
+    out: List[Dict[str, Any]] = []
     for i, step in enumerate(raw):
         if isinstance(step, str):
             step = {"text": step}
@@ -289,6 +311,26 @@ def _steps(raw: Any, where: str) -> List[Dict[str, str]]:
         expect = " ".join(str(step.get("expect") or "").split())
         if expect:
             row["expect"] = expect[:MAX_TEXT]
+        if step.get("done") is True:
+            row["done"] = True
+        out.append(row)
+    return out
+
+
+def _step_rows(item: dict) -> List[Dict[str, Any]]:
+    """The item's steps as ``{text, expect?, done}`` (an old step without
+    ``done`` is not done)."""
+    raw = item.get("steps") if isinstance(item.get("steps"), list) else []
+    out: List[Dict[str, Any]] = []
+    for step in raw:
+        if isinstance(step, str):
+            step = {"text": step}
+        if not isinstance(step, dict) or not step.get("text"):
+            continue
+        row: Dict[str, Any] = {"text": str(step["text"])}
+        if step.get("expect"):
+            row["expect"] = str(step["expect"])
+        row["done"] = step.get("done") is True
         out.append(row)
     return out
 
@@ -327,6 +369,13 @@ def _row(item: dict, full: bool = False) -> Dict[str, Any]:
     if check.get("session") and check.get("state"):
         # An agent check: who has it and where it stands.
         out["check"] = {"session": check["session"], "state": check["state"]}
+    steps = _step_rows(item)
+    if steps:
+        if full:
+            out["steps"] = steps
+        else:
+            # How far the person got: "2/4" (list_todos(id=…) has them all).
+            out["steps_done"] = "%d/%d" % (sum(s["done"] for s in steps), len(steps))
     if full:
         for key in ("source", "link", "created_at", "done_at"):
             if item.get(key):
@@ -513,6 +562,9 @@ class TodoTools:
             change["due"] = due
         if args.get("link") is not None:
             change["link"] = str(args["link"]).strip()
+        if args.get("steps") is not None:
+            # The whole list (the person's ticks start over); [] clears it.
+            change["steps"] = _steps(args["steps"], "update_todo")
         answer = str(args.get("answer") or "").strip()
         if len(answer) > MAX_ANSWER:
             raise ToolError(
@@ -524,8 +576,8 @@ class TodoTools:
             raise ToolError("answer and remove don't go together: answer first")
         if not change and not remove and not answer:
             raise ToolError(
-                "nothing to change: pass answer, done, text, details, priority, "
-                "due, link or remove"
+                "nothing to change: pass answer, done, text, details, steps, "
+                "priority, due, link or remove"
             )
         flock = self.flock()
         items, _ = self._todo_items()

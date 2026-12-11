@@ -351,7 +351,7 @@ backend/
 ├── cmd/                  # Go-style command executor (mockable)
 ├── config/               # ~/.mindflock config.json + state.json (Go byte-compatible) + settings.py (the web settings store)
 ├── log/                  # Go-style file logger ({tempdir}/mindflock.log)
-├── mcp/                  # the MindFlock MCP stdio server (27 tools + 7 peer-only tools; stdlib only)
+├── mcp/                  # the MindFlock MCP stdio server (52 tools + 10 peer-only tools; stdlib only)
 ├── peer/                 # peer links: invites, pinned-key TLS, relay/tunnel, sandboxed shared folder
 ├── providers/            # coding-agent CLI abstraction + pricing + usage history (+ mcp_attach.py)
 ├── session/              # Instance lifecycle
@@ -376,6 +376,7 @@ frontend/                  # the web UI source: React + TypeScript, built by Vit
 └── vitest.config.ts      #   `npm test`
 
 electron/                  # the desktop app: main.js, preload.js, offline.html, logger.js
+├── tray/                 #   tray / overlay icons + make-icons.js (tray.js, presence.js: tray, keep awake, badge)
 └── build/                #   installer.nsh (Windows: engine teardown on uninstall), entitlements
 
 tests/{unit,property,integration}/

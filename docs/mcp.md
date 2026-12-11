@@ -130,7 +130,16 @@ replaces your own MCP settings file) take an extra server only through an
 environment variable, and the attach is per-launch argv. Register the server with them by hand
 ([below](#using-it-from-your-own-client)). A provider can opt in with
 `mcp_args` templates or by overriding `mcp_launch_args(spec)`. `GET /api/config` → `caps.agent_mcp.providers`
-lists the providers that do.
+lists the providers that do. An agent on any of them can still use every
+tool from its shell with `mindflock agent <tool>`
+([From a shell](#from-a-shell-mindflock-agent)). While the agent tools are
+on, a session created through `POST /api/instances` (the New Session dialog,
+`mindflock new`) on such a CLI has one line appended to its first prompt:
+*MindFlock: your CLI has no MindFlock tools built in; run `mindflock guide`
+in your shell to message, spawn or report with `mindflock agent`.*
+(`session_create.agent_cli_note`). Never for a bare shell, an unknown
+program (`generic`), a prompt that already names `mindflock agent` (a
+worker's footer) or a session started without a prompt.
 
 ### What the server process is given
 
@@ -276,6 +285,83 @@ If a CLI you registered by hand runs **inside** a MindFlock session's tmux
 pane, the MCP still works out which session it is from the pane (see
 [Identity](#identity)) and acts as that session.
 
+### From a shell: `mindflock agent`
+
+Every tool also runs as a shell command, so an agent on a CLI without MCP
+(or a script, or you) can spawn, message, wait and report:
+
+```bash
+mindflock agent --list                          # the tools, one line each, plus their arguments
+mindflock agent spawn_session --help            # one tool's description and flags
+mindflock agent whoami
+mindflock agent spawn_session --prompt "fix the retry in upload.py" --only 'src/upload/**'
+mindflock agent wait_for_session --titles orch-w1 --titles orch-w2 --timeout-s 600
+mindflock agent send_message --to parent --text "API half done"
+mindflock agent report_result --status done --summary "…" \
+  --claims '[{"text": "tests pass", "evidence": "42 passed", "how": "pytest tests/unit/x.py"}]'
+mindflock guide worker                          # the WORKER instructions below, spelled for a shell
+```
+
+It is not a second implementation. `backend/mcp/agent_cli.py` builds the MCP
+server's own tool list (`build_tools`), validates the arguments with the
+server's own validator and runs the tool's handler once, with the same
+identity rules and scope policy:
+
+- **Flags come from each tool's input schema.** `timeout_s` is
+  `--timeout-s` (`--timeout_s` works too). A list repeats its flag
+  (`--titles a --titles b`) or takes one JSON list; an object or a list of
+  objects takes JSON; a boolean is `--x` / `--no-x`. `--json '{…}'` passes
+  every argument at once (`--json -` reads it from stdin); flags override its
+  keys. Numbers and booleans are coerced exactly as for an MCP client.
+- **Output.** stdout is the tool's result as the MCP server sends it as text:
+  one JSON object (or the tool's plain text), exit 0. Any failure is one JSON
+  object on stderr, `{error, kind, tool?, data?, hint?}`: exit 2 for bad
+  arguments or an unknown tool (`kind` `invalid_arguments`, `unknown_tool`,
+  `usage`), 1 for a tool error or refusal (`tool_error`; `data` keeps a
+  refusal's details, `hint` marks a MindFlock fault) or a crash (`internal`),
+  130 when interrupted.
+- **Identity.** A session's shell has no `MINDFLOCK_SESSION_TITLE`, so the
+  session comes from the tmux pane, as in [Identity](#identity). Inside a
+  MindFlock tmux session (`mindflock_…`, or a set `MINDFLOCK_SESSION_TITLE`)
+  the call counts as managed: when it cannot confirm which session it is in it
+  fails closed to `readonly`, like an attached server. Anywhere else it is an
+  [external client](#external-clients).
+- **Server.** `--host`/`--port` (before the tool name), then
+  `MINDFLOCK_HOST`/`MINDFLOCK_PORT`. A session's shell has neither, and its
+  `PORT` is the session's own dev-port block. So next comes
+  `MINDFLOCK_AGENT_SERVER_PORT`, which every session's environment carries
+  (the port of the server that launched it, `ports.env_for`; its own name so
+  a test run in a session's shell never finds the live server through
+  `MINDFLOCK_PORT`). A session launched before that existed falls back to the
+  port the server left in the tmux server's environment
+  (`MINDFLOCK_SERVER_PORT`, then `UVICORN_PORT`, from `tmux
+  show-environment -g`), then the default `127.0.0.1:8765`. Inside a
+  MindFlock tmux session a candidate is kept only when that server lists this
+  session.
+- **Scope.** `--scope`, then `MINDFLOCK_MCP_SCOPE`, then the scope set for
+  agents in Settings (`general.agent_mcp_scope`), then `children`.
+- **Memory between calls.** An MCP server process remembers when it last
+  handed each session work (the `wait_for_session` idle rule), the dialog
+  `read_output` last showed (what `answer_prompt` pins to) and the sessions it
+  spawned (what an external client manages). One CLI call is one process, so
+  these live in `<mindflock home>/agent_cli/<hash of the caller>.json` and
+  expire after two days.
+- **Waits** (`wait_for_session`, `wait_for_message`, `wait_for_run`) block in
+  the shell up to `--timeout-s` (still capped at 1500 s). Keep it under your
+  shell tool's own time limit and call again; Ctrl-C stops the wait.
+- **Peer mode** (`MINDFLOCK_MCP_MODE=peer`) serves only the peer tools, as the
+  server does.
+
+Not from a shell: the `hub` actions that act *for* a session (put, take,
+remove-own) need the per-session key that only the attached MCP is given
+(`MINDFLOCK_SESSION_KEY`), so the server refuses them.
+
+`mindflock guide [worker|orchestrator|all]` prints this server's
+instructions (`INSTRUCTIONS` in `backend/mcp/tools.py`) for a shell: tool names
+as `mindflock agent <tool>`, the lines that topic needs, a short header on the
+flags and, for `worker`, a `report_result` example. A provider without MCP
+can be told in its launch prompt to run `mindflock guide worker`.
+
 ### Auth
 
 With the server's access-token gate on, every request carries
@@ -309,7 +395,19 @@ connection dropped mid-response) is retried only when it is a `GET`. A `POST`
 such as `send_message`, `report_result` or `spawn_session` is never replayed,
 since the server may already have acted on it; the tool says so instead:
 `… did not answer POST …; it may still have done it — check before
-retrying`.
+retrying`. `send_message`, `spawn_session` and `ship_session` take a
+`request_id`: retrying with the same id is safe — the server keeps the first
+successful answer for 24 h (in memory) and hands it back with `replayed: true`
+instead of acting twice (a failure is not kept, so a retry runs again).
+
+**Refusals say what to do instead.** A server refusal an agent can act on
+gets the next step appended (`tools.next_step`): the live-children cap →
+*close finished workers with kill_session … or wait_for_session for one to
+finish*; the depth cap → *do this piece yourself, or ask your parent*; the
+spawned-sessions cap; an unknown session → *list_sessions shows the live
+titles*. The MCP's own refusals do the same (no children → `spawn_session`
+first, no siblings → message your parent, a tool aimed at yourself →
+`report_result` and end your turn, a worker still starting → `wait_for_session`).
 
 ### Identity
 
@@ -333,7 +431,7 @@ against every fresh listing.
 
 ## The tools
 
-The 49 tools. Every result is JSON text. Clients that negotiate protocol
+The 52 tools. Every result is JSON text. Clients that negotiate protocol
 `2025-06-18` or later also get `structuredContent`. Arguments are checked
 against each tool's JSON schema, and a violation comes back as a tool error
 with a fix-it message, not a protocol error. The check is lenient about what
@@ -350,6 +448,7 @@ it.
 | `get_session` | read | yes |
 | `read_output` | read | yes |
 | `get_diff` | read | yes |
+| `search_sessions` | read | **no** (not yet on the auto-approved list) |
 | `send_message` | write | **no** |
 | `check_inbox` | read (marks read) | yes |
 | `wait_for_message` | wait | yes |
@@ -389,6 +488,8 @@ it.
 | `list_followups` | read | yes |
 | `update_followup` | write (your own follow-ups, your descendants', ones with no session; any with `person_asked`) | **no** |
 | `report_check` | report — a follow-up check's verdict, every scope, no parent needed | yes |
+| `watch_pr` | read (`status`: the PR's checks from GitHub); write (`once`, `standing`, `off`: notes queued to yourself or a session you manage) | yes |
+| `list_review_notes` | read (the person's unsent notes on your diff, or a managed session's); write with `take` (marks them received) | yes |
 | `list_devices` | read | **no** |
 | `send_session` | write, pushes code (or carries it as a git bundle) and starts a session on another device (yourself or a session you manage) | **no** |
 | `send_files` | write, sends files from your worktree into another device's inbox (yourself or a session you manage) | **no** |
@@ -439,6 +540,14 @@ skip-permissions**:
   dialog would leave its check `stalled`. `update_followup` (reschedule,
   close, check now, remove, edit) asks (see
   [Follow-ups](#follow-ups-did-it-work)).
+- `watch_pr` IS pre-approved: `status` is a read, and arming a watch only
+  asks MindFlock to tell a session, between its turns, when its PR changes
+  (MindFlock's own one-line notes, check names quoted). Arming it on another
+  session needs that session to be one you manage. A gated worker that just
+  pushed would otherwise park on a dialog the moment it hands its PR to CI.
+- `list_review_notes` IS pre-approved (see
+  [Review notes](#review-notes-the-persons-notes-on-your-diff)): it reads
+  the person's notes, and with `take` only marks them received.
 - `send_session` pushes a branch and starts a session on another machine,
   and `send_files` sends files to one (both `openWorldHint` true);
   `list_devices` is a read that is not pre-approved yet (see [Devices](#devices-send-a-session-to-another-of-your-machines)).
@@ -561,6 +670,34 @@ the diff's format (`a/` and `b/` prefixes, unquoted paths, no colour, no
 external diff tool), so your gitconfig can't break the per-file split. The
 `head` diff is still plain `git diff HEAD` and follows your gitconfig.
 
+### `search_sessions`
+
+Where did an agent already work on this? Searches the conversations of past
+and present sessions (live and closed; Claude Code and Codex transcripts),
+user and assistant turns only, never tool output.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `query` | required unless `handoff` | words (prefix-matched), a `"quoted phrase"`, and filters `repo:<name>` `title:<text>` `branch:<text>` `agent:claude\|codex` |
+| `limit` | 10 (1–50) | results |
+| `sort` | `relevance` | or `newest` |
+| `handoff` | — | a result's `key`: return its hand-off prompt instead of searching |
+| `form` | `focused` | with `handoff`: `focused` or `full` |
+
+→ `{enabled, indexing, results: [{key, title, repo, branch, provider,
+updated_at, state, role, snippet, first_prompt, open}], note?}`. `state` is
+`live`, `closed` (in Recently closed) or `gone`; `open` says how to get back
+to it: `{kind: "select", title}`, `{kind: "reopen", closed_id, title,
+exists}` or `{kind: "resume", folder, command}` (`command` only for a CLI
+whose config declares a resume-by-id flag). With `handoff`: the hand-off
+`{prompt, form, chars, source}` (see [web-api.md](web-api.md) "Session search
+and hand-off").
+
+The index is **opt-in**: until a person turns it on in the app (Settings →
+General → Search past sessions), `enabled` is
+false, `results` is empty and `note` says so. No tool turns it on. Backed by
+`GET /api/session-search` and `GET /api/session-handoff`.
+
 ### `send_message`
 
 | Argument | Default | Meaning |
@@ -569,8 +706,13 @@ external diff tool), so your gitconfig can't break the per-file split. The
 | `text` | required | ≤ 20000 chars |
 | `reply_to` | — | the id of the message you are answering |
 | `delivery` | `auto` | `auto`, `inbox` or `now` (see [Messages](#messages)) |
+| `type` | — | typed mail: `status` (news: stored, never typed, needs no reply), `question` (you wait on an answer: typed with a reply hint at any depth, open until they reply with `reply_to`), `handoff` (the work is theirs now) |
+| `request_id` | — | your id for this send: a retry with the same id returns the first answer (`replayed: true`) per recipient instead of sending twice |
 
-→ `{sent: [{to, id, delivery, detail?}], failed?}`. Every recipient is
+→ `{sent: [{to, id, delivery, detail?, replayed?}], failed?}`. A bare `status`
+to a session that is waiting on YOUR answer (its open `question` to you) is
+refused — reply to the question instead. The type shows inside the frame the
+recipient sees: `[MindFlock message <id> (question) from session …]`. Every recipient is
 validated before any message is sent. `"children"` and `"siblings"` mean your
 live children, and the other live children of your parent (an epic's story
 workers use it to reach each other); each errors when there are none, and
@@ -658,8 +800,8 @@ person-only checks.
 | `fence_reason` | — | one line shown with the fence |
 | `overlap` | `wait` | a fence (`only`) that overlaps an unfinished worker's waits for it; `parallel` lets them run together |
 
-→ `{title, branch, folder, base_sha, status, ready, report_back, reason?,
-separate?, base?, note?, prompt_delivery?, order?, warnings?, hint?}`. `prompt_delivery: "held"` and
+→ `{title, branch, folder, base_sha, status, ready, report_back, report_via?,
+reason?, separate?, base?, note?, prompt_delivery?, order?, warnings?, hint?}`. `prompt_delivery: "held"` and
 `order: {held, after, why, fence, agent_deferred}` mean MindFlock is holding
 its task — and, with `agent_deferred: true`, its agent: it starts when its
 turn comes (see [Order](#order)).
@@ -792,16 +934,20 @@ How the worker is created:
   memory (`why` memory, warming or none) has a `hint` that adds *One more
   session needs ~950 MB; 400 MB more would have to be free.*
 
-**The report-back footer** is appended only when all three hold:
+**The report-back footer** is appended only when both hold:
 
 - the caller is a session,
-- the server attaches the MCP (`caps.agent_mcp.enabled`),
-- the worker's CLI is one it attaches to (`caps.agent_mcp.providers`).
+- the server attaches the MCP (`caps.agent_mcp.enabled`).
 
 Otherwise `report_back: false` and `reason` says why. The footer tells the
 worker who it is and who spawned it. It asks the worker to commit on its own
 branch (no merge, push or PR unless asked), then call `report_result` once
-with `done`, `failed` or `blocked`.
+with `done`, `failed` or `blocked`. A worker whose CLI the MCP is not attached
+to (not in `caps.agent_mcp.providers`: aider, opencode, cline, …) gets the
+same footer naming `` `mindflock agent report_result` from your shell `` with
+its flags, and the result says `report_via: "shell"`. Intake starts
+(`spawn_ticket_session`) and route fan-outs (`split`, review workers) build
+their footer on the server by the same rule.
 
 ### `wait_for_session`
 
@@ -1051,8 +1197,9 @@ How it works:
   start state, and the processed-stories ledger updated.
 - The request carries `parent` = you, `spawned: true`, `report_back` and your
   `note`. The server appends the same report-back footer `spawn_session` does,
-  when there is a parent and the ticket's CLI gets the MindFlock tools, and
-  says in `reason` when it didn't.
+  when there is a parent and the agent tools are on (a ticket CLI without the
+  MCP gets the `mindflock agent report_result` form), and says in `reason`
+  when it didn't.
 - **The source's default Goes as far as rung is not applied.** `autopilot`
   defaults to `off`: the worker reports back and you decide what ships. Pass
   `autopilot` to arm one rung at creation (the per-start override the panel's
@@ -1577,7 +1724,11 @@ Sends `POST /api/flights/plans` (a saved route, which the store calls a plan),
 so a described route stays on the user's shelf. `trigger` is
 `{kind: manual|ticket|pr|issue|schedule, schedule?, paused?}`: a `schedule`
 trigger (`{at: "HH:MM", days}`, `{cron}` or `{once}`) runs the plan by
-itself. `start_flight(plan_id=…)` runs it now.
+itself. `start_flight(plan_id=…)` runs it now. A schedule's `precheck` (a
+command run before each scheduled run — docs/flights.md "Check first, and
+spread") is the person's: a `precheck` other than the stored one is refused
+("…the person's to set…"), and one already on the route is kept when you
+replace the trigger. `spread: true` is yours to set.
 
 ### `run_pr_review`
 
@@ -1670,7 +1821,7 @@ call; both together add the top-level one first.
 | `priority` | `normal` | `high`, `normal` or `low` |
 | `due` | — | `YYYY-MM-DDTHH:MM` (or a date), local time: a reminder |
 | `link` | — | a URL to open (`pr_url` when it has none) |
-| `steps` | — | how to check it: `[{text, expect?}]`, ≤ 30, one line each |
+| `steps` | — | the person's hands-on actions, in order: `[{text, expect?}]`, ≤ 30, ONE action each (a click, a command, a value to type) with `expect` = what they should see. The To-do window draws a checkbox per step ("Your steps"), so put them here, not only in `details` prose |
 | `branch` | — | the branch the to-do is about |
 | `pr_url` | — | the pull request it is about |
 
@@ -1692,14 +1843,16 @@ client (asking for it there notes that and shows everyone's). `include_done`
 one item in full as `{todo}`, details uncut, with its `source`, `link`,
 `created_at` and `done_at`, and the whole `thread` (the person's questions
 and the answers). A row whose last message is the person's carries it as
-`question`: they are waiting on an `update_todo(answer=…)`. `limit` defaults
+`question`: they are waiting on an `update_todo(answer=…)`. A to-do with
+steps carries `steps_done` (`"2/4"`: how many the person ticked); the full
+item (`id`) has `steps: [{text, expect?, done}]`. `limit` defaults
 to 100 (max 500). Sends
 `GET /api/todo`.
 
 ### `update_todo`
 
-`{id, answer?, done?, text?, details?, priority?, due?, link?, remove?,
-person_asked?}` → `{todo: row}` (`{removed: id, todo: row}` for a remove;
+`{id, answer?, done?, text?, details?, steps?, priority?, due?, link?,
+remove?, person_asked?}` → `{todo: row}` (`{removed: id, todo: row}` for a remove;
 `answered: true` with an answer).
 `answer` replies to the person's question about the to-do: they ask from the
 To-do window, and the question reaches the session that added it as a
@@ -1716,10 +1869,15 @@ MindFlock note to the session that added it (`Agent check of to-do <id>
 "<text>": … do it or verify it yourself now …`) or as the task of a new
 `check-<slug>` session. It reports what it did and the evidence, with
 `done: true` in the same call only when it verified the to-do is done; when
-the person still has to act it leaves `done` off and says what and why. The
+the person still has to act it leaves `done` off and says what and why,
+handing over exactly what they must do as `steps`. The
 checking session may update that to-do (its `check.session`) even when
 another session added it, and `list_todos` rows carry `check: {session,
 state}` while one is on it or after it reported.
+`steps: [{text, expect?}]` replaces the to-do's steps (one hands-on action
+each; the person's ticks start over; `[]` clears them). The person ticks
+steps one at a time in the To-do window (`PATCH /api/todo/items/{id}`
+`{"step": {index, text, done}}`, a 409 when the list changed under it).
 `done: true` checks the item off, `false` reopens it; `priority: "normal"`
 clears a priority; `due: ""` and `link: ""` clear those; `remove: true` takes
 the item off the list (it stays in History; `DELETE /api/todo/items/{id}`).
@@ -1833,6 +1991,101 @@ caller (absent for an external client). Unlike `report_result` it needs no
 parent: a fresh check session, any other session or an external client may
 answer. The server applies the [state table](followups.md#lifecycle); a 409
 (e.g. closed) comes back as the tool error.
+
+## PR watch: hear about your pull request between turns
+
+An agent that has just pushed used to sleep, poll `gh pr checks`, or stop
+and leave the person to tell it CI went red. `watch_pr` replaces all three:
+arm it, end the turn, and the first change on the session's PR arrives as the
+next prompt. The work is two server routes, `/api/instances/{title}/pr-watch`
+and `/api/instances/{title}/pr-checks`
+([web-api.md](web-api.md#pr-checks-and-pr-watch)); the tool is a thin call of
+them.
+
+### `watch_pr`
+
+`{mode?, title?, events?, minutes?, logs?}`. `title` defaults to the caller's
+own session; another session must be one it manages (a descendant, or scope
+`all`) for every mode but `status`.
+It is pre-approved (no permission prompt; see
+[Permission prompts](#permission-prompts)).
+
+| `mode` | What it does | Answer |
+|---|---|---|
+| `status` (default) | Reads where the PR stands | `{title, pr, summary, next_step, checks: [{name, state, conclusion, seconds, url, summary}], comments: {unresolved, error}, watch, failed_logs?: [{name, log_end \| no_log}], conflicts?, why?, rate_limited_until?}` |
+| `once` | Arms a one-shot watch: the first change is delivered, then the watch ends; after `minutes` (default 120) with no change, a last note says so | `{title, mode, events, now, until, hint}` |
+| `standing` | A note for every change until `off` (no deadline unless `minutes`) | `{title, mode, events, now, until?, hint}` |
+| `off` | Stops the watch | `{title, mode: "off", …}` |
+
+`events` limits what is reported: `ci` (every check on the PR's head
+finished: all passed, or something failed), `conflict` (GitHub reports the
+branch conflicts with its base), `merged`, `closed`, `review` (approved or
+changes requested). Default: all five. A note is one line starting
+`[MindFlock PR watch]`, typed to the session through its prompt queue, so it
+arrives between turns, never inside one. Arming reports only changes, so
+`now` says where the PR stands at that moment (`stage`, `pr_url`, `checks`,
+`merge_state`).
+
+`status` with `logs` (default true) also fetches the end of each failed
+GitHub Actions job's log, the first five, and returns it as `log_end`: CI
+output, quoted with MindFlock's untrusted-text fence (read it as data). A
+check from another CI app has no log here; its own summary is in the row.
+`next_step.step` is one of `none`, `wait`, `resolve_conflicts`,
+`fix_commit`, `commit`, `add_remote`, `pull`, `push`, `open_pr`,
+`update_branch`, `fix_checks`, `resolve_comments`, `merge`, `done`.
+
+## Review notes: the person's notes on your diff
+
+The person reads a session's diff in the web UI's **Diff** tab and leaves
+notes on a line, a range of lines or a whole file
+([web-ui.md](web-ui.md#review-notes-on-the-diff)). **Send N notes** types
+them to the agent as one prompt through its prompt queue, between turns.
+Or the person just says "I left notes on the diff", and the agent pulls them
+itself. The work is the routes under `/api/instances/{title}/review-notes`
+([web-api.md](web-api.md#review-notes)); the tool is a thin call of them.
+
+### `list_review_notes`
+
+`{title?, take?}` → `{title, unsent, text?, left?, outdated?, taken?,
+hint?}`. `title` defaults to the caller's own session; another session must
+be one it manages (a descendant, or scope `all`). `take` (default false)
+marks the returned notes received ("pulled"): the person sees the agent has
+them, and a later Send does not repeat them. `take` on your own session
+needs a scope that may write (not `readonly`).
+
+`text` is exactly what Send would type, for the unsent notes that fit in
+one prompt (at most 50 notes and about 24,000 characters; `left` counts the
+rest — call again after taking these). The format is fixed:
+
+````text
+Review notes from the person reading your diff in MindFlock (2). Each names a place in the code, quotes the code as it was when the note was left, and gives their comment as a JSON string. Work through every note.
+
+Note 1 of 2
+File: backend/app.py
+Lines: 40-41
+Code:
+```
+def load():
+    return read()
+```
+Comment: "Handle a missing file here: \"read\" raises."
+
+Note 2 of 2
+File: README.md
+Scope: whole file
+Comment: "Say how to run the tests."
+````
+
+Per note: `File:` (a plain path as is, else a JSON string), then `Line: n`
+or `Lines: a-b` (with `(removed: numbered as in the base, before this
+change)` on a removed line) or `Scope: whole file`; `Status: outdated` when
+the code on those lines has changed since the note was left (the note is
+never moved: find the spot by the quoted code); `Code:` in a backtick fence
+longer than any backtick run inside it (at most 30 lines shown, 300
+characters each); `Comment:` as a JSON string literal; and `Image:` with
+the path of a pasted screenshot, when the note has one. Notes come in
+file, line, then creation order. The comment is the person's own words to
+the agent, not third-party text; the code is the session's own.
 
 ## Devices: send a session to another of your machines
 
@@ -2137,8 +2390,15 @@ typed into it a minute later.
   that session in the last 45 s. In those cases the message stays `pending` for
   the lane, and `detail` says why.
 
-The `POST` response's `delivery` is what happened: `delivered`, `pending` or
-`held`, with a `detail` sentence when it isn't the obvious outcome.
+The `POST` response's `delivery` is what happened: `delivered`, `pending`,
+`held` or `unconfirmed`, with a `detail` sentence when it isn't the obvious
+outcome. `unconfirmed` is a prompt send's third outcome applied to mail: tmux
+took the keys and Enter was pressed, but the text was never seen in the
+recipient's input box. The message is consumed and never typed again (a second
+copy could start the turn twice); check the session (`read_output`) before
+resending. The stored message carries `unconfirmed: true` — the lane sets it
+too, for an `auto` message it typed — and the recipient's row shows it like an
+unconfirmed prompt (`via: "message"`).
 
 ### The delivery lane
 
@@ -3216,7 +3476,13 @@ launches, and a stub Anthropic API that records the tool list of each request
   wait keeps running. Ending the turn is the other way to wait: reports and
   messages are typed in when the agent is idle.
 - **Waits are capped at 1500 s,** under Claude Code's 30-minute stdio idle
-  abort. On timeout, call the tool again.
+  abort. On timeout, call the tool again. `mindflock agent` keeps the cap.
+- **Not every start of a non-MCP CLI mentions `mindflock agent`.** Spawned
+  workers (their footer) and `POST /api/instances` sessions with a prompt
+  (one appended line) are told; a session the person starts from the Intake
+  panels (ticket, issue, epic, PR review), or with no prompt at all, is not.
+  The launch prompt of the provider itself (`backend/providers/`) is the
+  place that would cover them all.
 - **Long-poll tracking is per server process.** If several MindFlock servers
   share one `mailbox.json`, a long-poll on one doesn't hold another's lane.
   Exactly-once still holds; only the preference for the poll is lost.

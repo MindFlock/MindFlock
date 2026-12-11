@@ -232,6 +232,60 @@ saved routes themselves sync). The Schedule dialog lists templates and these
 saved routes — with that record (next run, last result, history), **Run now**,
 **Schedule…** (an unscheduled one) and **Edit** (opens it in the Sky).
 
+#### Check first, and spread
+
+A schedule (a template's or a saved route's) takes two optional switches,
+under its time in the editor (`core/schedules.py`):
+
+- **Check first** — `precheck: {command, timeout_s?}` (default 60 s, at most
+  600): a one-line shell command run before each SCHEDULED run, in the
+  template's folder (a route's session folder, else the repository its
+  trigger watches; the home folder when neither is set). Exit 0 starts the
+  run; anything else — a non-zero exit, a timeout (everything it started is
+  killed), a folder that is gone — skips that run: the history entry reads
+  `skipped: "its precheck said no (precheck exited 1: <its last output
+  line>)"` with `reason: "skipped_precheck"`, the card shows it as the last
+  skip, and `template.run_skipped` / `flight.changed` tell the bell. The slot
+  is spent either way. **Run now never runs it.** Use it for "is there
+  anything to do?" (`test -n "$(git log HEAD..@{u})"`, a queue count) so a
+  quiet night costs no agent.
+- **Spread** — `spread: true`: the run starts up to 5 minutes after its
+  slot, by a stable offset from a hash of the template's name (the route's
+  id), so ten schedules at 09:00 don't launch in the same second. The slot
+  is not spent until then; meanwhile the status row carries `starting_at`
+  and the line reads *starting now*; `next_at` is the real start. Never on a
+  one-off.
+
+Both are **the person's**: only the app's editor sets them. The MCP's
+`save_flight_plan` refuses an agent's precheck and keeps the person's when an
+agent edits the route (docs/mcp.md); templates and routes live in the
+person's own MindFlock store (synced between their own devices), never read
+from a repository. Over HTTP (`POST /api/templates`, `POST
+/api/flights/plans`) a save that sets or changes a precheck is **403**
+`{error, reason: "precheck_person_only"}` unless it is the person's own
+browser, and any other caller's save that leaves the precheck out keeps the
+stored one. Two tests, both must pass (`core.schedules.precheck_caller`):
+
+1. **A browser's own request** (`person_at_browser`, the test minting a
+   phone ticket uses): no `Authorization` bearer (what the CLI, the MCP
+   tools and anything an agent runs sign in with), not relayed by another
+   MindFlock, and `Sec-Fetch-Site` `same-origin` or `none`. Browsers send
+   that header only to a secure origin (https, or localhost), so the app
+   opened over plain http on another machine cannot set a precheck: open it
+   over https or on the computer itself.
+2. **Not a session's agent** (`calling_session`, Linux `/proc`): the process
+   holding the client end of the loopback socket does not run under one of
+   this server's session panes and carries no session environment
+   (`MINDFLOCK_SESSION_TITLE` / `MINDFLOCK_SESSION_NAME`), so an agent that
+   forges a browser's headers is still refused there.
+
+The lookup runs only when a precheck is at stake. Known limit: on macOS and
+Windows the second test cannot run, so a local process that forges a
+browser's headers (and, with sign-in on, has the access token) is taken for
+the person, as with MindFlock's other person-only switches. A precheck
+travels with the template or route to the person's other devices and runs
+there too.
+
 ### Verify stops
 
 A Verify stop is **self-verify** (2026-11-10): it sends the session's own
@@ -565,6 +619,16 @@ editor's palette and forms are driven by the server):
 | `command` | robot | `command` (shell, run in the worktree with the session's env), `timeout_minutes` (default 30) | exit 0; non-zero → fail with the tail of the output |
 | `ticket` | robot | `state` (target state name or id, optional), `comment` (text, optional) | the tracker call returned; a flight without a ticket subject skips it |
 | `notify` | robot | `text` | the notification went out (never blocks): the stop's receipt says where — "sent to your phone", "shown in the bell — phone notifications are off" or "not sent: <why>" — and the bell lists its text (`flight.notified`) |
+
+When a **CI checks** stop fails with `on_fail: agent`, the note to the agent carries more than the failing checks' names: each
+failed check (the first five) with its link and the end of its GitHub
+Actions job log, quoted as data. It is the same text as the session's Fix
+checks button (`backend/web/core/pr_checks.py`,
+[web-api.md](web-api.md#pr-checks-and-pr-watch)). It is read once, when the
+failure is handed over, and only after the stop itself saw CI fail; if
+GitHub can't be read then, the note carries the names alone, as before.
+Outside a route, an agent that pushed hears about CI, conflicts, merges and
+reviews through the PR watch (MCP `watch_pr`) instead of a stop.
 
 A plan's **first** `agent` step of a ticket / PR / issue / schedule flight is
 special: its prompt is the session's *initial* prompt. For ticket, PR and
@@ -1252,8 +1316,9 @@ join only when they all are done. agents can spin up and down."*
   `mindflock/<title>` branch as `spawn_session`'s `_provisioned_branch_probe`
   sees them, a title whose create failed in the background in the last ten
   minutes, a title the create already refused as existing this spawn),
-  and the report footer when `report_back` and the MCP is attached to the
-  workers' CLI. The workers go through `session_create.create_result`, so the
+  and the report footer when `report_back` and the agent tools are on
+  (`_footer_ok`: `"mcp"`, or `"shell"` for a CLI the MCP is not attached to,
+  whose footer names `mindflock agent report_result`). The workers go through `session_create.create_result`, so the
   spawn limits and the memory guard are the create path's own; the children
   cap is also checked for the whole split before the first create. A refusal
   fails the step with its sentence ("… (after 1 of 3 workers)"), keeping the

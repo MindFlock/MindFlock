@@ -37,6 +37,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from backend import untrusted_text
 from backend.config.config import GetConfigDir
 
 #: How often the auto-start loop looks for new epics.
@@ -140,9 +141,12 @@ def _story_line(st: dict, ids: Dict[str, str]) -> str:
     def names(xs):
         return ", ".join(ids.get(x, "#%s" % x) for x in xs)
 
-    bits = ["- **%s** — %s" % (st.get("slug"), st.get("name"))]
+    # Story names and states are the tracker's (someone else's) words.
+    bits = [
+        "- **%s** — %s" % (st.get("slug"), untrusted_text.inline(st.get("name"), 500))
+    ]
     if st.get("state"):
-        bits.append("(%s)" % st["state"])
+        bits.append("(%s)" % untrusted_text.inline(st["state"]))
     if st.get("url"):
         bits.append(st["url"])
     line = " ".join(bits)
@@ -179,7 +183,7 @@ def build_lead_prompt(
         for st in detail.get("stories") or []
     }
     parts = [
-        "# Epic: %s" % detail.get("name"),
+        "# Epic: %s" % untrusted_text.inline(detail.get("name"), 500),
         detail.get("url") or "",
         "",
         "You are the LEAD for this epic. You do not write the stories' code "
@@ -207,9 +211,11 @@ def build_lead_prompt(
             "## The rest of the epic — context only (someone else's, or done): never start these",
         ]
         parts += [_story_line(st, ids) for st in others[:40]]
-    desc = str(detail.get("description") or "").strip()
+    desc = untrusted_text.fence(
+        detail.get("description"), "the epic (description)", max_chars=6000
+    )
     if desc:
-        parts += ["", "## Epic description", desc[:6000]]
+        parts += ["", "## Epic description", desc]
     parts += [
         "",
         "## How to run it",
@@ -477,6 +483,23 @@ async def launch(source: str, epic_id: str, *, auto: bool = False) -> dict:
 
     async def _bg() -> None:
         try:
+            # The person's guard hooks (core.user_guards): session.create then
+            # agent.launch, before the lead exists. A deny fails this start
+            # like any other (the claim released, create_failed).
+            from backend.web.core import user_guards as _user_guards
+
+            guard = await asyncio.to_thread(
+                lambda: _user_guards.check_start(
+                    title=title,
+                    repo=repo_url,
+                    agent=program,
+                    prompt=prompt,
+                    launch_args=srv._start_launch_args(program, ""),
+                    source="epic",
+                )
+            )
+            if not guard.allowed:
+                raise RuntimeError(guard.message())
             inst = srv.session.NewInstance(
                 srv.session.InstanceOptions(
                     title=title,

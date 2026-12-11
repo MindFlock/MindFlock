@@ -123,6 +123,11 @@ class Plan:
     #: ``--mcp-config`` documents :mod:`backend.providers.mcp_attach` writes).
     #: Removed even without ``--purge``: they describe sessions that are gone.
     run_files: List[str] = field(default_factory=list)
+    #: Claude's own state reports in the activity-marker dir
+    #: (``<session>.stopfail.json`` / ``<session>.limits.json``, written by the
+    #: StopFailure hook and the chaining statusLine — claude_signals).
+    #: Removed even without ``--purge``, like the run files.
+    signal_files: List[str] = field(default_factory=list)
     #: Home directories --purge would remove.
     purge_dirs: List[str] = field(default_factory=list)
     #: Non-fatal problems found while planning (unreadable state, etc.).
@@ -247,6 +252,16 @@ def _mcp_run_files() -> List[str]:
         return []
 
 
+def _signal_files() -> List[str]:
+    """Claude's signal files on disk (``claude_signals.signal_files``)."""
+    try:
+        from backend.providers import claude_signals
+
+        return claude_signals.signal_files()
+    except Exception:  # noqa: BLE001 — no resolvable home dir, import trouble
+        return []
+
+
 def _mcp_bridge_running() -> bool:
     try:
         from backend.providers import mcp_share
@@ -320,6 +335,7 @@ def build_plan() -> Plan:
     if orphan_warning:
         plan.warnings.append(orphan_warning)
     plan.run_files = _mcp_run_files()
+    plan.signal_files = _signal_files()
     plan.purge_dirs = home_dirs()
     return plan
 
@@ -355,7 +371,7 @@ def clean_workdir(workdir: str, report: Report, dry_run: bool = False) -> None:
     scratch artifacts, and drops the matching ``.git/info/exclude`` lines. The
     directory itself is never removed.
     """
-    from backend.providers import activity_markers
+    from backend.providers import activity_markers, claude_signals
     from backend.workspace_setup import WORKSPACE_ARTIFACTS
 
     for rel in _hook_files(workdir):
@@ -365,10 +381,14 @@ def clean_workdir(workdir: str, report: Report, dry_run: bool = False) -> None:
         if dry_run:
             # Peek without writing so --dry-run doesn't over-report files that
             # only contain the user's own hooks.
-            if _has_mindflock_hooks(path):
+            if _has_mindflock_hooks(path) or claude_signals.statusline_installed(path):
                 report.did("would strip MindFlock hooks from %s" % path)
             continue
-        if activity_markers.remove_activity_hooks(path):
+        # The chaining statusLine (claude_signals) is a plain key, not a hook
+        # entry: strip it FIRST, so a file left holding nothing but our hooks
+        # is still deleted by the hook pass below rather than rewritten.
+        signals = claude_signals.remove_signals(path)
+        if activity_markers.remove_activity_hooks(path) or signals:
             report.did("stripped MindFlock hooks from %s" % path)
         if activity_markers.remove_git_exclude(workdir, rel):
             report.did("removed %s from %s/.git/info/exclude" % (rel, workdir))
@@ -642,6 +662,18 @@ def execute(
             report.did("deleted MCP run file %s" % path)
         except FileNotFoundError:
             pass  # already gone (a session closed since the plan was built)
+        except OSError as err:
+            report.failed("could not delete %s: %s" % (path, err))
+
+    for path in plan.signal_files:
+        if dry_run:
+            report.did("would delete Claude signal file %s" % path)
+            continue
+        try:
+            os.remove(path)
+            report.did("deleted Claude signal file %s" % path)
+        except FileNotFoundError:
+            pass
         except OSError as err:
             report.failed("could not delete %s: %s" % (path, err))
 

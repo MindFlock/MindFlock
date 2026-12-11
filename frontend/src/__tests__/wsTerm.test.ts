@@ -64,3 +64,22 @@ describe("isStarting", () => {
     expect(isStarting(1006)).toBe(false);
   });
 });
+
+describe("stallNotice", () => {
+  // The server's frame after a keystroke the agent could not act on because
+  // it was waiting on memory (core.agent_cgroups.StallWatch).
+  it("reads the line to show, and the all-clear", async () => {
+    const { stallNotice } = await import("../lib/wsTerm");
+    expect(stallNotice({ type: "stalled", stalled: true, message: "Stalled on memory" })).toBe("Stalled on memory");
+    expect(stallNotice({ type: "stalled", stalled: true })).toBe("This agent is stalled on memory");
+    expect(stallNotice({ type: "stalled", stalled: false })).toBe("");
+  });
+
+  it("leaves every other frame to the others", async () => {
+    const { stallNotice } = await import("../lib/wsTerm");
+    expect(stallNotice({ type: "readonly", message: "x" })).toBe(null);
+    expect(stallNotice({ type: "driver" })).toBe(null);
+    expect(stallNotice(null)).toBe(null);
+    expect(stallNotice("stalled")).toBe(null);
+  });
+});

@@ -12,7 +12,7 @@
 // windows native drag (-webkit-app-region) and native edge-resize, so none of
 // that is hand-rolled (which is what fought us under WSLg/Wayland).
 
-const { app, BrowserWindow, ipcMain, shell, Menu, dialog, Notification, clipboard, powerMonitor } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, Menu, dialog, Notification, clipboard, powerMonitor, Tray, nativeImage, powerSaveBlocker } = require('electron')
 const path = require('path')
 const net = require('net')
 const http = require('http')
@@ -34,6 +34,9 @@ const lnch = require('./launch')
 // A window's page answered with an HTTP error: which loads count, the page's
 // text, the background probe's verdict (pure).
 const le = require('./loaderror')
+// The tray / menu-bar icon, keep-awake and the dock / taskbar badge (tray.js:
+// the Electron half; presence.js: the pure decisions).
+const presenceTray = require('./tray')
 
 // Windows attributes toast notifications by AppUserModelID. Without setting it,
 // toasts are labeled "electron.app.MindFlock" with no icon. The packaged app
@@ -2440,10 +2443,21 @@ let engineIsDev = null
 
 // GET a JSON document from the local server, or null on ANY failure. Never
 // throws: an engine check must never be able to break app startup.
-function fetchLocalJSON(pathname, timeoutMs, token) {
+// `opts.status`: resolve { status, json } instead (status 0 when nothing
+// answered; json null unless a 200 parsed) — the presence poll (tray.js) tells
+// a refused read (the access-token gate: read the token, try again) from a
+// server that is down. `opts.maxBytes`: a larger cap than 1 MB (the session
+// list outgrows it with many rows).
+function fetchLocalJSON(pathname, timeoutMs, token, opts) {
+  const o = opts || {}
+  const cap = o.maxBytes || 1_000_000
   return new Promise((resolve) => {
     let done = false
-    const finish = (v) => { if (!done) { done = true; resolve(v) } }
+    const finish = (status, json) => {
+      if (done) return
+      done = true
+      resolve(o.status ? { status, json } : json)
+    }
     let req
     try {
       req = http.get(
@@ -2458,16 +2472,16 @@ function fetchLocalJSON(pathname, timeoutMs, token) {
           ),
         },
         (res) => {
-          if (res.statusCode !== 200) { res.resume(); return finish(null) }
+          if (res.statusCode !== 200) { res.resume(); return finish(res.statusCode, null) }
           let body = ''
           res.setEncoding('utf8')
-          res.on('data', (c) => { body += c; if (body.length > 1_000_000) req.destroy() })
-          res.on('end', () => { try { finish(JSON.parse(body)) } catch (e) { finish(null) } })
+          res.on('data', (c) => { body += c; if (body.length > cap) req.destroy() })
+          res.on('end', () => { try { finish(200, JSON.parse(body)) } catch (e) { finish(0, null) } })
         }
       )
-    } catch (e) { return finish(null) }
-    req.on('error', () => finish(null))
-    req.on('timeout', () => { req.destroy(); finish(null) })
+    } catch (e) { return finish(0, null) }
+    req.on('error', () => finish(0, null))
+    req.on('timeout', () => { req.destroy(); finish(0, null) })
   })
 }
 
@@ -3706,7 +3720,7 @@ ipcMain.handle('notify:show', async (_e, o) => {
   // Any app window counts: the person is looking at MindFlock in a pop-out
   // too.
   if (BrowserWindow.getFocusedWindow()) return { ok: false }
-  if (target.startsWith('session:')) drawAttention()
+  if (target.startsWith('session:')) { drawAttention(); if (presence) presence.refreshSoon() }
   // An update (the engine's update.available, from the page): one notice per
   // release — none when this shell already announced that version (its own
   // update toast, or its own notification below).
@@ -3733,6 +3747,63 @@ function claimUpdateNotice(version) {
   notifiedUpdate = version
   return true
 }
+
+// ---------------------------------------------------------------------------
+// OS-level presence (tray.js, presence.js; docs/desktop-updates.md "The tray,
+// keeping awake, and the badge"): the tray / menu-bar icon with its needs-you dot
+// and menu, keeping the computer awake while an agent works, and the needs-you
+// count on the dock / taskbar. Started after the first window, never in the
+// way of startup; it only reads GET /api/instances.
+// ---------------------------------------------------------------------------
+let presence = null
+
+// A session picked in the tray menu: its pop-out when it has one, else the
+// main window, told to open that session the way a notification click does
+// (`notify:click` "session:<title>": the page selects it and opens its ask
+// pop-up, which closes by itself when nothing is being asked).
+function focusSession(title) {
+  if (popouts.focus(title)) return
+  if (!win || win.isDestroyed()) { createWindow(); return }
+  focusWindow()
+  if (!win.webContents.isDestroyed()) win.webContents.send('notify:click', 'session:' + title)
+}
+
+function openFromTray() {
+  if (!win || win.isDestroyed()) createWindow()
+  else focusWindow()
+}
+
+function startPresence() {
+  if (presence) return
+  presence = presenceTray.createPresence({
+    electron: { Tray, Menu, nativeImage, powerSaveBlocker, powerMonitor, app },
+    platform: process.platform,
+    name: DEV ? 'MindFlock (dev)' : 'MindFlock',
+    iconDir: path.join(__dirname, 'tray'),
+    settingsFile: path.join(app.getPath('userData'), 'keep-awake.json'),
+    fetchInstances: async (token) => {
+      const r = await fetchLocalJSON('/api/instances', 8000, token, { status: true, maxBytes: 16_000_000 })
+      return { status: r.status, rows: r.json }
+    },
+    // Only after a refused read, at most every few minutes (tray.js): drop the
+    // cached token first, it is the one just refused.
+    readToken: () => { tokenCache = { value: '', at: 0 }; return engineToken() },
+    mainWindow: () => win,
+    focusSession,
+    openApp: openFromTray,
+    quit: () => app.quit(),
+  })
+  presence.start()
+}
+
+// The keep-awake choice for a future Settings switch in the page (preload.js
+// `mfawake`): 'plugged' | 'always' | 'off', and whether it holds right now.
+ipcMain.handle('awake:get', () => (presence ? presence.state() : null))
+ipcMain.handle('awake:set', (_e, mode) => {
+  if (!presence) return null
+  presence.setMode(String(mode || ''))
+  return presence.state()
+})
 
 // Join by link: the server's /join page (an invite link) has an "Open in
 // MindFlock" button, mindflock://join?code=<code>. The OS hands that URL to
@@ -3841,6 +3912,7 @@ app.whenReady().then(() => {
   if (first) openDeepLink(first)
   createWindow()
   startUpdateChecks()
+  startPresence()
   // The page's raster lives in the GPU process: when it dies (a driver reset,
   // the laptop's dGPU switched off or on) Chromium starts another, and panes
   // with no new output can stay blank. Logged — so a "white panes" report can
@@ -3870,6 +3942,9 @@ app.on('window-all-closed', () => app.quit())
 // the session host, which the server only started; a server the user started
 // themselves is never ours to stop.
 app.on('will-quit', () => {
+  // The tray icon goes now (Windows otherwise leaves a ghost until hovered);
+  // the keep-awake hold is let go.
+  if (presence) presence.stop()
   if (!WIN_NATIVE || !ownedServer || !ownedServer.pid) return
   try { spawnSync('taskkill', eng.taskkillArgs(ownedServer.pid), { windowsHide: true, timeout: 10000 }) } catch (e) {}
   ownedServer = null

@@ -37,8 +37,11 @@ BASH_INSTALLERS = (
 )
 
 #: An npm hint must have exactly this shape: a user prefix whose bin dir is
-#: ~/.local/bin (on PATH via pathenv), no sudo.
-NPM_HINT = re.compile(r"^npm install -g --prefix ~/\.local [@a-z0-9/._-]+$")
+#: ~/.local/bin (on PATH via pathenv), no sudo; one or more packages (dsh
+#: installs its engine and its TUI together).
+NPM_HINT = re.compile(
+    r"^npm install -g --prefix ~/\.local [@a-z0-9/._-]+( [@a-z0-9/._-]+)*$"
+)
 
 
 def _hints():

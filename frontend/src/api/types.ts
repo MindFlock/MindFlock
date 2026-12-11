@@ -18,6 +18,20 @@ export interface QueueSummary {
   loop: boolean;
   wait_for_limit: boolean;
   limited_until: number;
+  /** The newest send MindFlock typed but never saw in the agent's input box
+   * (backend core/send_outcome.py): Enter was pressed anyway and it is never
+   * resent. Gone once the agent is seen working after it. */
+  unconfirmed?: UnconfirmedSend | null;
+}
+
+/** A send the server could not confirm landed (`queue.unconfirmed`). */
+export interface UnconfirmedSend {
+  outcome: "unconfirmed";
+  /** "queue" | "message" | "you" | "usage resume" — who typed it. */
+  via: string;
+  /** Epoch seconds. */
+  at: number;
+  text: string;
 }
 
 export interface BudgetStatus {
@@ -28,8 +42,34 @@ export interface BudgetStatus {
   locked: boolean;
 }
 
+/** A repository's commands waiting for a person's approval
+ * (GET /api/setup-trust; backend/web/core/setup_trust.py `public`). */
+export interface SetupApprovalRequest {
+  id: string;
+  /** The repository (`owner/name`, or its folder). */
+  repo: string;
+  kind: "setup" | "check" | "script";
+  /** SHA-256 of the exact text (sent back with the approval). */
+  hash: string;
+  /** The exact text that would run. */
+  text: string;
+  first_seen?: number;
+  /** The sessions waiting on it. */
+  sessions: string[];
+  /** One plain sentence ("owner/name asks MindFlock to run …"). */
+  summary: string;
+}
+
 export interface SetupSummary {
+  /** running | ok | failed | approval (the repository's commands wait for
+   * your approval; nothing of them ran) | declined. */
   state: string;
+  /** state "approval": what waits. */
+  approval?: SetupApprovalRequest;
+  /** A check you declined to run (state "failed"; nothing ran). */
+  declined?: boolean;
+  /** `[workspace] secrets` names set nowhere the session would see them. */
+  secrets_missing?: string[];
   steps?: Array<{ name: string; state: string; detail?: string; how?: string; note?: string; seconds?: number }>;
   failed_step?: string | null;
   /** Whether queued prompts wait for it (only declared setup commands make
@@ -249,6 +289,14 @@ export interface OriginInfo {
   label: string;
 }
 
+/** One detected listening port of a session (Instance.listening). */
+export interface ListeningPort {
+  port: number;
+  loopback: boolean;
+  /** The listening process's name (its /proc comm, e.g. "node"). */
+  proc: string;
+}
+
 export interface Instance {
   title: string;
   branch: string;
@@ -318,6 +366,12 @@ export interface Instance {
    * `""` for the user's own work. Optional only because an older server
    * doesn't send it — see `isVerifySession` for the fallback that covers. */
   hidden_by?: string;
+  /** An agent check of a to-do or a follow-up running in a session of its
+   * own (backend/web/core/quiet_sessions.py): the grid, the Sky and the rail
+   * leave it out, the To-do window's chat shows it; "Open as session"
+   * (lib/quietSession.openQuietSession) un-quiets it. Optional: an older
+   * server doesn't send it. */
+  quiet?: boolean;
   /** A guest link's crossed-out row (backend.web.core.guests): the server
    * sent title and status only, and every call on it is a 403. Never set
    * for the owner. lib/guest.ts keeps these out of `useInstances()`. */
@@ -380,11 +434,22 @@ export interface Instance {
   budget: BudgetStatus | null;
   activity: Activity | string;
   activity_since: number;
+  /** The person's Escape / Ctrl+C that ended the current idle turn (epoch
+   * seconds), or null (backend core/agent_io.py "Honest end states").
+   * Optional: an older server doesn't send it. */
+  stopped_by_you?: number | null;
+  /** Why the current idle can't confirm the turn finished: "no_report" (a
+   * CLI that reports its turns left no fresh report) or "probe" (the session
+   * couldn't be read; the reading is carried over), or null. Optional. */
+  end_unconfirmed?: "no_report" | "probe" | string | null;
   /** Text a person typed into the agent's input box and did not send, left
    * alone for 5 s or more (backend core/draft.py): `at` = epoch seconds of
    * the last input. The row reads "Writing…" while it is set and the session
    * is not the focused one (lib/sessionState.ts). Null/absent otherwise. */
   draft?: { at: number } | null;
+  /** Its last turn ended on an error the CLI itself reported (Claude's
+   * StopFailure hook): `auth` = signed out, `billing` = an account problem. */
+  turn_failure?: { kind: string; error: string; ts?: number | null; message?: string } | null;
   /** The session is asking you something (backend ask-signal; lib/ask.ts):
    * a dialog on screen, or a reply that ended with a question nobody has
    * answered. Optional: an older server doesn't send it. */
@@ -425,6 +490,11 @@ export interface Instance {
   setup: SetupSummary | null;
   check: SetupSummary | null;
   ports: { base: number; count: number } | null;
+  /** TCP ports processes in this session's panes are listening on (backend
+   * core.session_ports): read only while a client shows the row (lib/
+   * sessionPorts), Linux only. Null/absent: none, not read, or unsupported.
+   * `loopback`: bound to 127.0.0.1/::1 only (reachable from this machine). */
+  listening?: ListeningPort[] | null;
   /** Present on rows proxied from another tailnet device (title is
    * "<device>::<title>"). */
   device?: string;
@@ -1158,6 +1228,49 @@ export interface AuthProfilesResponse {
    * saving a different one has no effect until the variable is unset. */
   default_profile_env?: string;
   default_profile_locked?: boolean;
+}
+
+/** One entry of an account's config dir and what it does with the real CLI
+ * home's copy (GET /api/connections/accounts). `absent`: the real home has
+ * none; `pending`: set up at the account's next start or sign-in; `own`: the
+ * account keeps its own. */
+export interface AccountHomeEntry {
+  name: string;
+  label: string;
+  kind: "link" | "sync" | "merge" | "import" | "state" | "history";
+  state: "linked" | "copied" | "synced" | "merged" | "imported" | "own" | "pending" | "absent";
+}
+
+/** What a CLI-account profile shares with the person's real CLI home. */
+export interface AccountHome {
+  supported: boolean;
+  reason?: string;
+  provider?: string;
+  real_home?: string;
+  config_dir?: string;
+  share_history?: boolean;
+  entries?: AccountHomeEntry[];
+  never?: string[];
+  /** true/false: the account's dir holds a login file; null: the CLI keeps
+   * it elsewhere (Claude on macOS: the Keychain). */
+  signed_in?: boolean | null;
+  /** Sign in runs in a staging folder and replaces the old login only on
+   * success (Codex, whose login deletes the current one first). */
+  relogin_staged?: boolean;
+  /** Labels of the other logins whose refresh token this one shares. */
+  copied_login_with?: string[];
+}
+
+export type LimitSwapMode = "off" | "ask" | "auto";
+
+export interface AccountHomesResponse {
+  profiles: Record<string, AccountHome>;
+  limit_swap: LimitSwapMode;
+  limit_swap_modes: LimitSwapMode[];
+  /** false until the server's usage-limit hold asks for a swap target. */
+  limit_swap_wired?: boolean;
+  warning?: string;
+  error?: string;
 }
 
 /** One other MindFlock server on the tailnet (GET /api/devices). */
@@ -2727,4 +2840,17 @@ export interface VoiceHelp {
   say: string;
   source: { doc: string; heading: string } | null;
   model: boolean;
+}
+
+/** GET /api/server/keep-awake (backend core/keep_awake.py). */
+export interface KeepAwakeStatus {
+  mode: "off" | "auto" | "on";
+  platform: "linux" | "macos" | "wsl" | "windows";
+  holding: boolean;
+  since: number | null;
+  last_working: number | null;
+  settle_s: number;
+  supported: boolean;
+  /** Why the server can't hold a lock here (WSL, Windows, refused), else "". */
+  note: string;
 }

@@ -36,6 +36,7 @@ import sys
 import time
 from pathlib import Path
 
+from backend import untrusted_text as _untrusted
 from backend.ticket_ingestion.claude_runner import ClaudeCodeRunner
 from backend.ticket_ingestion.config import PipelineConfig
 from backend.ticket_ingestion.models import (
@@ -369,6 +370,35 @@ def handed_how(title: str) -> str:
     return str(getattr(title, "how", "") or "queued")
 
 
+class GuardDenied(RuntimeError):
+    """The person's guard hooks (``backend.web.core.user_guards``) refused
+    this session before anything was made. Raised like any other create
+    failure, so the item's flight is cancelled with the reason and the
+    ticket counts a failed attempt — never dropped silently."""
+
+
+def _guard_start(
+    title: str, repo: str, program: str, prompt: str, launch_args, source: str
+) -> None:
+    """``session.create`` then ``agent.launch`` for a session this pipeline
+    is about to make (blocking; no hooks = nothing runs). Raises
+    :class:`GuardDenied` on a deny; logs a hook that failed open."""
+    from backend.web.core import user_guards as _user_guards
+
+    verdict = _user_guards.check_start(
+        title=title,
+        repo=repo or "",
+        agent=program or "",
+        prompt=prompt or "",
+        launch_args=list(launch_args) if launch_args else None,
+        source=source,
+    )
+    for warning in verdict.warnings:
+        logger.warning("%s: %s", title, warning)
+    if not verdict.allowed:
+        raise GuardDenied(verdict.message())
+
+
 class NotLaunched(Exception):
     """A launch backed off without starting anything, and without touching
     any flight or autopilot record — the item is someone else's or no
@@ -473,7 +503,9 @@ class SessionRunner:
         prompt = self._prompt_helper._build_prompt(story, supplemental_context, None)
         if story.attachments:
             names = ", ".join(
-                a.name for a in story.attachments if getattr(a, "name", None)
+                _untrusted.inline(a.name)
+                for a in story.attachments
+                if getattr(a, "name", None)
             )
             # The workspace is created by MindFlock during launch, so
             # attachments are downloaded just AFTER the session starts — do not
@@ -1160,6 +1192,7 @@ class SessionRunner:
             # user set in Settings → Coding CLI from every ingested ticket.
             **({"launch_args": args} if args else {}),
         )
+        _guard_start(title, repo_url, program, prompt, args, "ticket")
         inst = cs_session.NewInstance(opts)
         inst.Start(True)  # clone/worktree + provision + tmux + launch claude
         self._persist(inst)
@@ -1200,6 +1233,7 @@ class SessionRunner:
             prompt=prompt,
             workspace_path=directory,
         )
+        _guard_start(title, repo or directory, program, prompt, None, "pr_review")
         inst = cs_session.NewInstance(opts)
         inst.Start(True)
         self._persist(inst)
