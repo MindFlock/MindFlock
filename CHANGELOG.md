@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-11
+
+### Fixed
+
+- **Sessions no longer go to sleep, or wait to start, over a memory alarm
+  that was false.** On a busy machine MindFlock read "memory critical" for
+  minutes at a time with 8-14 GB free, put idle sessions to sleep every 90
+  seconds (29 times in 100 minutes, each freeing nothing that mattered) and
+  held new sessions for 6 minutes on average, so routes stopped on "couldn't
+  start the reviewer". Five changes:
+  - Memory being read back from swap counts as trouble only when programs
+    are also stalling or little memory is left.
+  - Idle sessions are put to sleep only when there is memory to win back or
+    the machine is really stalling.
+  - A session whose workers are still waiting to start, or have work queued,
+    is never put to sleep.
+  - The memory budget shared by all agents counts program memory, not the
+    files their jobs have read, and no longer tightens and loosens every few
+    seconds.
+  - While memory reads low but there is clear room, automatic starts go on
+    one at a time instead of stopping.
+- **Finished reviewers close sooner.** A worker of a session on a route that
+  has reported and changed nothing closes 2 minutes after its stop moves on,
+  not 10. A reviewer a route gave up on before it started no longer stays as
+  a "loading" row that counted toward the agent-started session limit.
+
 ## [0.17.0] - 2026-12-11
 
 ### Added
@@ -8620,7 +8646,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.1
 [0.17.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.0
 [0.16.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.16.0
 [0.15.7]: https://github.com/MindFlock/MindFlock/releases/tag/v0.15.7

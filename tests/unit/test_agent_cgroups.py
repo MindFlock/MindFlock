@@ -254,3 +254,60 @@ def test_stall_watch_without_a_cgroup_never_checks_again():
 def test_off_under_pytest():
     assert ac.enabled() is False
     assert os.path.isabs(ac.PROC_ROOT)
+
+
+# --------------------------------------------------------------------------- #
+# the budget is judged on what a group cannot drop (2026-12-11)
+# --------------------------------------------------------------------------- #
+def _stat(cdir, active_file=0, inactive_file=0):
+    (cdir / "memory.stat").write_text(
+        "anon 1\nfile 2\nactive_file %d\ninactive_file %d\nshmem 3\n"
+        % (active_file, inactive_file)
+    )
+
+
+def test_working_bytes_leaves_the_file_cache_out(tmp_path):
+    (tmp_path / "memory.current").write_text("%d\n" % (10 * GB))
+    assert ac.working_bytes(str(tmp_path)) == 10 * GB  # no stat file: as it reads
+    _stat(tmp_path, active_file=3 * GB, inactive_file=4 * GB)
+    assert ac.working_bytes(str(tmp_path)) == 3 * GB
+    _stat(tmp_path, active_file=30 * GB)
+    assert ac.working_bytes(str(tmp_path)) == 0  # never negative
+    assert ac.working_bytes(str(tmp_path / "missing")) is None
+
+
+def test_a_fleet_full_of_file_cache_is_not_narrowed(tmp_path):
+    """16 of a 16.9 GB budget "held", 7 GB of it files the jobs had read:
+    nothing is slowed (the morning of 2026-12-11 narrowed 64 times)."""
+    sdir = tmp_path / "slice"
+    a = _scope(sdir, "mindflock-a-1.scope", current=13 * GB, jobs_current=12 * GB)
+    (sdir / "memory.current").write_text("%d\n" % (16 * GB))
+    _stat(sdir, active_file=3 * GB, inactive_file=4 * GB)
+    _stat(a / "jobs", active_file=3 * GB, inactive_file=4 * GB)
+    res = ac.govern(str(sdir), {"high": 0, "fleet_high": 17 * GB})
+    assert res["narrowed"] == 0 and res["current"] == 9 * GB
+    assert _high(a / "jobs") == "max"
+
+
+def test_narrowed_groups_are_widened_only_after_a_quiet_spell(tmp_path):
+    sdir = tmp_path / "slice"
+    a = _scope(sdir, "mindflock-a-1.scope", current=13 * GB, jobs_current=12 * GB)
+    (sdir / "memory.current").write_text("%d\n" % (20 * GB))
+    limits = {"high": 0, "fleet_high": 16 * GB}
+    st: dict = {}
+    assert ac.govern(str(sdir), limits, now=100.0, state=st)["narrowed"] == 1
+    capped = _high(a / "jobs")
+    assert capped != "max"
+    # It drops well under the budget: the cap stays for WIDEN_AFTER_S...
+    (a / "jobs" / "memory.current").write_text("%d\n" % (2 * GB))
+    (sdir / "memory.current").write_text("%d\n" % (3 * GB))
+    res = ac.govern(str(sdir), limits, now=100.0 + ac.WIDEN_AFTER_S - 1, state=st)
+    assert res["wrote"] == 0 and res["narrowed"] == 1
+    assert _high(a / "jobs") == capped
+    # ... and then goes.
+    res = ac.govern(str(sdir), limits, now=100.0 + ac.WIDEN_AFTER_S, state=st)
+    assert res["narrowed"] == 0 and _high(a / "jobs") == "max"
+    # Over again in between restarts the clock.
+    (a / "jobs" / "memory.current").write_text("%d\n" % (12 * GB))
+    (sdir / "memory.current").write_text("%d\n" % (20 * GB))
+    assert ac.govern(str(sdir), limits, now=200.0, state=st)["narrowed"] == 1

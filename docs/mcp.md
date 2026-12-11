@@ -3169,7 +3169,10 @@ a manual ✕, never deleted — when all of these hold:
    the window closes it when the window ends; a merge after it, on the next
    pass. A worker with nothing to merge, or a handed-off one, also waits
    while you are mid-turn (you may be about to send it, read it or
-   `ship_session` it). Nobody may be looking: no terminal attached to it in any connected
+   `ship_session` it). A reported worker with no commits whose parent is on
+   a route waits 2 minutes instead (`auto_close.ROUTE_WORKER_GRACE_S`): a
+   route starts several reviewers per stop, and the stop that waited on one
+   has moved on by then. Nobody may be looking: no terminal attached to it in any connected
    UI, no outside `tmux attach`, nobody typed into it within the window.
 
 Its summary stays in your Thread (`finished_children`), so nothing leaves the

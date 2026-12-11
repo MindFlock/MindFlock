@@ -160,6 +160,8 @@ def test_oom_kills_count_for_five_minutes_and_never_from_boot():
 
 def test_swap_in_use_is_nothing_swapping_in_is_distress(box, monkeypatch):
     monkeypatch.setattr(mp, "SUSTAIN_SECONDS", 0.0)
+    # Processes are waiting on memory too: the swap-in is felt (swapin_felt).
+    box.psi.update(some_avg60=12.0, full_avg60=1.9)
     assert box.read(swapped_in=0)["swap_in_mb_s"] is None  # one reading: no rate
     snap = box.read(swapped_in=10)
     assert snap["level"] == "ok" and snap["swap_in_mb_s"] == 0.0
@@ -169,6 +171,12 @@ def test_swap_in_use_is_nothing_swapping_in_is_distress(box, monkeypatch):
     assert snap["level"] == "low"
     assert snap["why"] == ["swapping 1.6 MB/s back in from disk"]
     # 3000 pages/s (12 MB/s): critical, once the window holds it.
+    # ... with nothing more stalled than that, it stays low:
+    for _ in range(7):
+        snap = box.read(swapped_in=30000)
+    assert snap["level"] == "low"
+    # with a quarter of the minute stalled it is felt at the critical line.
+    box.psi.update(some_avg60=25.0)
     for _ in range(7):
         snap = box.read(swapped_in=30000)
     assert snap["level"] == "critical"
@@ -176,6 +184,7 @@ def test_swap_in_use_is_nothing_swapping_in_is_distress(box, monkeypatch):
         "memory is critical: swapping 12.3 MB/s back in from disk"
     )
     # It stops: the window drains, the level comes down.
+    box.psi.update(some_avg60=0.2, full_avg60=0.1)
     for _ in range(8):
         snap = box.read(swapped_in=0)
     assert snap["level"] == "ok" and snap["swap_in_mb_s"] == 0.0
@@ -389,10 +398,13 @@ def test_the_gate_waits_on_low_and_counts_swap_only_while_swapping_in(box):
     )
     del snap["swap_in_mb_s"]  # an older snapshot: the old rule
     assert gate.budget(snap, cost, reserve=2 * GiB)["penalty_mb"] > 0
-    snap["level"], snap["why"] = "low", ["swapping 1.6 MB/s back in from disk"]
+    snap["level"], snap["why"] = "critical", ["swapping 9.6 MB/s back in from disk"]
     b = gate.budget(snap, cost, reserve=2 * GiB)
     assert b["room"] == 0
-    assert b["why"] == "memory is low: swapping 1.6 MB/s back in from disk"
+    assert b["why"] == "memory is critical: swapping 9.6 MB/s back in from disk"
+    # Low with clear room left paces starts instead (LOW_ADMIT_ROOM).
+    snap["level"] = "low"
+    assert gate.budget(snap, cost, reserve=2 * GiB)["room"] >= gate.LOW_ADMIT_ROOM
 
 
 def test_the_low_floor_reserves_less_than_the_old_15_percent():
