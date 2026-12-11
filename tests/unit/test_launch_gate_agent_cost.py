@@ -248,23 +248,18 @@ _WINDOWS_COMMIT_FULL = {
 
 
 @pytest.mark.parametrize(
-    "signals, level",
+    "signals",
     [
-        ({"some60": 55.0}, "critical"),  # PSI: stalled 55 % of the last minute
-        ({"some60": 25.0}, "low"),
-        ({"swapin": 3000.0}, "critical"),  # pages/s swapped back in
-        ({"swapin": 300.0}, "low"),
-        ({"oom": 1}, "low"),  # an OOM kill alone
-        ({"oom": 1, "some60": 25.0}, "critical"),  # with company
-        ({"host": _WINDOWS_COMMIT_FULL}, "critical"),  # Windows' commit charge
+        {"some60": 55.0},  # PSI: stalled 55 % of the last minute
+        {"swapin": 3000.0, "some60": 25.0},  # swapped back in, and felt
+        {"oom": 1, "some60": 25.0},  # an OOM kill with company
+        {"host": _WINDOWS_COMMIT_FULL},  # Windows' commit charge
     ],
 )
-def test_a_distressed_machine_holds_starts_whatever_the_room(
-    monkeypatch, signals, level
-):
+def test_a_critical_machine_holds_starts_whatever_the_room(monkeypatch, signals):
     _machine(monkeypatch, **signals)
     a = gate.assess(fresh=True)
-    assert a["level"] == level
+    assert a["level"] == "critical"
     b = a["budget"]
     # By arithmetic there is room for many more agents...
     assert b["session_mb"] == 600 and b["free_mb"] // b["session_mb"] >= 15
@@ -272,12 +267,62 @@ def test_a_distressed_machine_holds_starts_whatever_the_room(
     assert b["room"] == 0
     v = gate.decide("auto", fresh=True)
     assert (v["decision"], v["why"]) == ("wait", "memory")
-    rec = gate.gate_auto("w-%s" % level, lambda: None, kind="spawn")
+    rec = gate.gate_auto("w-critical", lambda: None, kind="spawn")
     assert rec is not None and rec["why"] == "memory"
-    # ... and a person is asked (refused on critical) before one more starts.
+    # ... and a person is refused before one more starts.
     p = gate.decide("person", fresh=True)
-    assert p["decision"] == ("refuse" if level == "critical" else "confirm")
+    assert p["decision"] == "refuse"
     assert gate.person_refusal(p)["memory_confirm"] is True
+
+
+@pytest.mark.parametrize(
+    "signals",
+    [
+        {"some60": 25.0},  # a mild stall
+        {"swapin": 300.0, "some60": 10.0},  # swap-in, felt at the low line
+        {"oom": 1},  # an OOM kill alone (a capped cgroup's counts too)
+    ],
+)
+def test_a_low_machine_with_clear_room_paces_starts_instead_of_stopping_them(
+    monkeypatch, signals
+):
+    """2026-12-11: 27 automatic starts waited 6 minutes on average behind a
+    level that never had less than 8 GB available. ``low`` with room for
+    LOW_ADMIT_ROOM sessions after the reserve and the penalties lets them
+    through, one per full stagger; a person is still asked."""
+    _machine(monkeypatch, **signals)
+    a = gate.assess(fresh=True)
+    assert a["level"] == "low"
+    assert a["budget"]["room"] >= gate.LOW_ADMIT_ROOM
+    assert gate.decide("auto", fresh=True)["decision"] == "go"
+    assert gate.spacing_for(a) == gate.auto_spacing()  # never the short one
+    p = gate.decide("person", fresh=True)
+    assert p["decision"] == "confirm"
+
+
+def test_swap_in_nobody_feels_is_not_distress(monkeypatch):
+    """12 MB/s coming back from swap with 20 of 26 GB available and nothing
+    stalled: a capped job's own pages. The level stays ok."""
+    _machine(monkeypatch, swapin=3000.0)
+    a = gate.assess(fresh=True)
+    assert a["level"] == "ok"
+    assert gate.decide("auto", fresh=True)["decision"] == "go"
+
+
+def test_a_low_machine_without_clear_room_still_holds_starts():
+    cost = {"session_mb": 1024, "peak_mb": 1024, "source": "measured", "samples": 3}
+    snap = {
+        "level": "low",
+        "why": ["processes stalled on memory 25% of the last minute"],
+        "total": TOTAL,
+        "available": 4 * GiB,  # 2 GB over the reserve: room for 2 < 3
+    }
+    b = gate.budget(snap, cost, reserve=2 * GiB)
+    assert b["room"] == 0 and b["why"].startswith("memory is low")
+    snap["available"] = 5 * GiB + 1  # room for 3
+    assert gate.budget(snap, cost, reserve=2 * GiB)["room"] == gate.LOW_ADMIT_ROOM
+    snap["level"] = "critical"
+    assert gate.budget(snap, cost, reserve=2 * GiB)["room"] == 0
 
 
 def test_the_same_machine_without_distress_has_the_room(monkeypatch):

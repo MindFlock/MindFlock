@@ -358,10 +358,20 @@ def shares(monkeypatch):
         (_g(full=5.0), "low"),
         (_g(full=14.9), "low"),
         (_g(full=15.0), "critical"),
-        (_g(swapin=255.9), "ok"),
-        (_g(swapin=256.0), "low"),
-        (_g(swapin=2047.9), "low"),
-        (_g(swapin=2048.0), "critical"),
+        # Swap-in counts only when it is felt: PSI at half that level's own
+        # line, or available within 3x that level's floor.
+        (_g(swapin=255.9, full=2.5), "ok"),
+        (_g(swapin=256.0, full=2.5), "low"),
+        (_g(swapin=256.0, some=10.0), "low"),
+        (_g(swapin=256.0, some=9.9, full=2.4), "ok"),
+        (_g(swapin=2047.9, full=7.5), "low"),
+        (_g(swapin=2048.0, full=7.5), "critical"),
+        (_g(swapin=2048.0, some=25.0), "critical"),
+        (_g(swapin=2048.0, full=7.4), "low"),  # felt at the low line only
+        (_g(swapin=50000.0), "ok"),  # nothing stalled, half of RAM free
+        (_g(24 * GiB, swapin=256.0), "low"),  # within 3x the 8% floor
+        (_g(24 * GiB + 1, swapin=256.0), "ok"),
+        (_g(12 * GiB, swapin=2048.0), "critical"),  # within 3x the 4% floor
         (_g(8 * GiB + 1), "ok"),
         (_g(8 * GiB), "low"),  # exactly 8%
         (_g(4 * GiB + 1), "low"),
@@ -397,8 +407,9 @@ def test_guest_byte_floors_with_the_share_off(shares, avail, want):
         ("low", _g(some=10.0), "ok"),
         ("low", _g(full=2.1), "low"),
         ("low", _g(full=2.0), "ok"),
-        ("low", _g(swapin=64.1), "low"),
-        ("low", _g(swapin=64.0), "ok"),
+        ("low", _g(swapin=64.1, some=10.0), "low"),
+        ("low", _g(swapin=64.0, some=10.0), "ok"),
+        ("low", _g(swapin=5000.0), "ok"),  # not felt: it holds nothing
         ("low", _g(10 * GiB - 1), "low"),
         ("low", _g(10 * GiB), "ok"),
         # from critical: 6% / 1.5 GB / some 30 / full 8 / swap-in 512 — and
@@ -407,8 +418,9 @@ def test_guest_byte_floors_with_the_share_off(shares, avail, want):
         ("critical", _g(some=30.0), "low"),
         ("critical", _g(full=8.1), "critical"),
         ("critical", _g(full=8.0), "low"),
-        ("critical", _g(swapin=512.1), "critical"),
-        ("critical", _g(swapin=512.0), "low"),
+        ("critical", _g(swapin=512.1, some=25.0), "critical"),
+        ("critical", _g(swapin=512.0, some=25.0), "low"),
+        ("critical", _g(swapin=5000.0), "ok"),  # not felt
         ("critical", _g(6 * GiB - 1), "critical"),
         ("critical", _g(6 * GiB), "low"),
         ("critical", _g(some=1.0), "ok"),  # clear of every line at once

@@ -160,6 +160,11 @@ OOM_WINDOW_SECONDS = 300.0
 #: Swap-in lines, pages/s (x 4 KiB): ~1 MB/s and ~8 MB/s.
 SWAPIN_LOW = 256
 SWAPIN_CRITICAL = 2048
+#: A swap-in rate counts toward a level only when it is felt
+#: (:func:`swapin_felt`): PSI at this share of that level's PSI entry line...
+SWAPIN_FELT_SHARE = 0.5
+#: ...or available memory within this many times that level's floor.
+SWAPIN_FELT_ROOM = 3.0
 
 # Each guest line: (available share, available bytes, PSI some avg60,
 # PSI full avg60, swap-in pages/s). The available SHARE comes from the
@@ -434,9 +439,11 @@ def _gb(n) -> str:
     return "%.1f GB" % (float(n or 0) / _GiB)
 
 
-def _guest_reasons(th, r: dict, recover: bool = False) -> List[str]:
+def _guest_reasons(th, r: dict, recover: bool = False, felt: bool = True) -> List[str]:
     """Each guest reading at or past line ``th`` (``recover``: each reading
-    NOT clear of recovery line ``th``), in plain words."""
+    NOT clear of recovery line ``th``), in plain words. ``felt``: whether a
+    swap-in rate may count at this level (:func:`swapin_felt`, judged on the
+    level's ENTRY line by :func:`classify_guest`)."""
     total = float(r.get("total") or 0)
     avail = float(r.get("available") or 0)
     share = avail / total if total else 1.0
@@ -466,11 +473,40 @@ def _guest_reasons(th, r: dict, recover: bool = False) -> List[str]:
         out.append(
             "processes stalled on memory %d%% of the last minute" % int(round(some))
         )
-    if swapin is not None and over(float(swapin), th[4]):
+    if felt and swapin is not None and over(float(swapin), th[4]):
         out.append(
             "swapping %.1f MB/s back in from disk" % (float(swapin) * _PAGE / 1e6)
         )
     return out
+
+
+def swapin_felt(th, r: dict) -> bool:
+    """Whether a swap-in rate is one the machine FEELS at entry line ``th``
+    (``thresholds()["low"]`` or ``["critical"]``), so it may count toward
+    that level. Pages coming back from swap are distress
+    only when something waits on them or there is little room left; with
+    GBs available and nothing stalled they are a capped job's own pages
+    (its cgroup's ``memory.high`` pushed them out) or an idle agent being
+    used again. On 2026-12-11 the level read critical 28 times in 100
+    minutes on swap-in alone (12-40 MB/s) with 8-14 GB of 26 available and
+    PSI ``full`` at 0.5-6%: 29 idle agents were put to sleep to free "~0 MB"
+    and automatic starts waited 6 minutes on average.
+
+    Felt = PSI at :data:`SWAPIN_FELT_SHARE` of this line's own PSI entry
+    line (``some`` or ``full``), or available memory within
+    :data:`SWAPIN_FELT_ROOM` times this line's available floor. No PSI
+    reading at all (an old kernel) keeps the rate as a signal of its own."""
+    psi = r.get("psi") or {}
+    if not psi:
+        return True
+    full = float(psi.get("full_avg60") or 0.0)
+    some = float(psi.get("some_avg60") or 0.0)
+    if full >= th[3] * SWAPIN_FELT_SHARE or some >= th[2] * SWAPIN_FELT_SHARE:
+        return True
+    total = float(r.get("total") or 0)
+    avail = float(r.get("available") or 0)
+    floor = max(th[0] * total, float(th[1]))
+    return avail <= floor * SWAPIN_FELT_ROOM
 
 
 def _oom_reason(kills: int) -> str:
@@ -488,16 +524,28 @@ def classify_guest(prev: str, r: dict) -> Tuple[str, List[str]]:
     no sustain (:func:`_sustain` adds that)."""
     th = thresholds()
     lvl, why = "ok", []
-    crit = _guest_reasons(th["critical"], r)
-    low = _guest_reasons(th["low"], r)
+    felt_c = swapin_felt(th["critical"], r)
+    felt_l = swapin_felt(th["low"], r)
+    crit = _guest_reasons(th["critical"], r, felt=felt_c)
+    low = _guest_reasons(th["low"], r, felt=felt_l)
+    hold_c = (
+        _guest_reasons(th["recover_critical"], r, True, felt_c)
+        if prev == "critical"
+        else []
+    )
+    hold_l = (
+        _guest_reasons(th["recover_low"], r, True, felt_l)
+        if prev in ("low", "critical")
+        else []
+    )
     if crit:
         lvl, why = "critical", crit
-    elif prev == "critical" and _guest_reasons(th["recover_critical"], r, True):
-        lvl, why = "critical", _guest_reasons(th["recover_critical"], r, True)
+    elif hold_c:
+        lvl, why = "critical", hold_c
     elif low:
         lvl, why = "low", low
-    elif prev in ("low", "critical") and _guest_reasons(th["recover_low"], r, True):
-        lvl, why = "low", _guest_reasons(th["recover_low"], r, True)
+    elif hold_l:
+        lvl, why = "low", hold_l
     kills = int(r.get("oom") or 0)
     if kills:
         # Alone: low (a capped cgroup's kill counts too). With another

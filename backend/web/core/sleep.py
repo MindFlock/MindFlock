@@ -576,15 +576,37 @@ def _outside_clients(name: str) -> int:
     return sum(1 for pid in pids if _ppid(pid) != me)
 
 
+def _child_pending(r: dict) -> bool:
+    """A child that has not begun yet or has work handed to it: still being
+    created or waiting at the launch gate (not started, provisioning), or
+    idle with prompts queued. Its parent is waiting on it as much as on a
+    working one. (2026-12-11: two orchestrators were put to sleep while
+    their reviewers waited 12 minutes to start.)"""
+    if r.get("sleeping"):
+        return False
+    if r.get("started") is False or r.get("status") == "loading":
+        return True
+    queue = r.get("queue")
+    try:
+        return bool(isinstance(queue, dict) and int(queue.get("pending") or 0) > 0)
+    except (TypeError, ValueError):
+        return False
+
+
 def _busy_parents(rows: Iterable[dict]) -> set:
     """Titles with at least one child whose agent is busy (working, on a
-    prompt, or on a limit screen): orchestrators whose workers are at it."""
+    prompt, or on a limit screen) or about to be (:func:`_child_pending`):
+    orchestrators whose workers are at it or on their way."""
     out = set()
     for r in rows or ():
         if not isinstance(r, dict) or r.get("device"):
             continue
         parent = str(r.get("parent") or "")
-        if parent and r.get("activity") in _BUSY_ACTIVITIES and not r.get("sleeping"):
+        if not parent:
+            continue
+        if (
+            r.get("activity") in _BUSY_ACTIVITIES and not r.get("sleeping")
+        ) or _child_pending(r):
             out.add(parent)
     return out
 

@@ -375,6 +375,48 @@ def test_the_shed_names_the_signal_that_made_it_act():
     )
 
 
+_PSI_CALM = {"some_avg10": 9.0, "some_avg60": 6.0, "full_avg10": 2.0, "full_avg60": 2.0}
+
+
+def test_a_critical_with_nothing_to_free_and_nothing_stalled_sheds_nobody():
+    """2026-12-11: 29 sheds in 100 minutes, each "need ~0 MB", on a swap-in
+    rate with 8-14 GB available. An idle agent's 180 MB moves neither."""
+    crit = _snap("critical", 10 * GiB, psi=dict(_PSI_CALM))
+    crit["why"] = ["swapping 18.4 MB/s back in from disk"]
+    assert shield.shed_need_mb(crit) == 0 and not shield.shed_has_target(crit)
+    st = {"critical_since": None, "last_shed_at": 0.0}
+    shield.shed_due(st, crit, 1000.0)
+    assert shield.shed_due(st, crit, 1000.0 + 10 * 60) == (False, "")
+    # Bytes to free, a real stall or an OOM kill each give it a target.
+    assert shield.shed_has_target(_snap("critical", 1 * GiB, psi=dict(_PSI_CALM)))
+    assert shield.shed_has_target(
+        _snap("critical", 10 * GiB, psi=dict(_PSI_CALM, full_avg60=15.0))
+    )
+    assert shield.shed_has_target(
+        _snap("critical", 10 * GiB, psi=dict(_PSI_CALM), oom_kills=1)
+    )
+    stalled = _snap("critical", 10 * GiB, psi=dict(_PSI_CALM, full_avg60=15.0))
+    st = {"critical_since": None, "last_shed_at": 0.0}
+    shield.shed_due(st, stalled, 1000.0)
+    assert shield.shed_due(st, stalled, 1060.0)[0] is True
+    # The thrash fast path needs no target either way.
+    fast = _snap("critical", 10 * GiB, psi=dict(_PSI_CALM, full_avg10=30.0))
+    assert shield.shed_due({"last_shed_at": 0.0}, fast, 1000.0)[0] is True
+
+
+def test_the_tick_says_once_why_nobody_was_put_to_sleep(fake_pass, monkeypatch):
+    said = []
+    monkeypatch.setattr(shield, "_info", lambda fmt, *a: said.append(fmt % a))
+    snap = _snap("critical", 10 * GiB, psi=dict(_PSI_CALM))
+    snap["why"] = ["swapping 18.4 MB/s back in from disk"]
+    srv = SimpleNamespace()
+    for t in (5000.0, 5061.0, 5071.0, 5200.0):
+        assert shield.tick(srv, snap, t, sleeper=fake_pass.sleeper)["shed"] == []
+    assert fake_pass.slept == []
+    (line,) = [m for m in said if "nothing to free" in m]
+    assert "swapping 18.4 MB/s back in from disk" in line
+
+
 def test_sheds_are_spaced():
     st = {"critical_since": 0.0, "last_shed_at": 1000.0}
     crit = _snap("critical", 1 * GiB)

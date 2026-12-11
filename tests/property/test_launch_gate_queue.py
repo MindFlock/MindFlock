@@ -89,7 +89,9 @@ def _gate(level: Dict[str, str]):
             low = level["now"] == "low"
             return {
                 "level": level["now"],
-                "available": (3 if low else 1000) * GiB,
+                # Low with nothing over the 2 GiB reserve: no room, so the
+                # queue holds (low WITH clear room paces starts instead).
+                "available": (1 if low else 1000) * GiB,
                 "total": 2000 * GiB,
                 "available_pct": 0.15 if low else 50.0,
                 "psi": None,

@@ -4617,7 +4617,17 @@ def _cancel_queued(title: str, parent: str) -> bool:
         rec = _lg.waiting(title)
         if rec is None or str(rec.get("parent") or "") not in ("", parent):
             return False
-        return bool(_lg.cancel(title))
+        if not _lg.cancel(title):
+            return False
+        if rec.get("creates"):
+            # The create is never made: its placeholder row goes too. Left
+            # behind it sat at "loading" for good and held one of the
+            # agent-spawned slots (2026-12-11: routes then halted on "24
+            # agent-spawned sessions already live or waiting to start").
+            from backend.web.core import pending as _pending
+
+            _pending.drop(title)
+        return True
     except Exception as err:  # noqa: BLE001 — never fails the op
         _warn("flights: dropping queued %s: %v", title, err)
         return False

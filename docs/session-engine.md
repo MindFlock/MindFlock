@@ -1096,9 +1096,19 @@ is in trouble (held, it lets the shield put idle agents to sleep).
 |---|---|---|
 | PSI `full avg60` (`/proc/pressure/memory`) — every non-idle task stalled | ≥ 5 % | ≥ 15 % |
 | PSI `some avg60` — at least one task stalled | ≥ 20 % | ≥ 50 % |
-| Swap-in rate (`pswpin` in `/proc/vmstat`, over the last ~60 s) | ≥ 256 pages/s (~1 MB/s) | ≥ 2048 pages/s (~8 MB/s) |
+| Swap-in rate (`pswpin` in `/proc/vmstat`, over the last ~60 s), **when it is felt** (below) | ≥ 256 pages/s (~1 MB/s) | ≥ 2048 pages/s (~8 MB/s) |
 | OOM kills (`oom_kill` rising in the last 5 min) | any | any, plus another signal past its low *entry* line |
 | `MemAvailable` (`/proc/meminfo`) | ≤ 8 % of `MemTotal` (`general.memory_low_pct`) or ≤ 1.5 GB | ≤ 4 % (`general.memory_critical_pct`) or ≤ 1 GB |
+
+**A swap-in rate counts only when it is felt** (`memory_pressure.swapin_felt`):
+PSI at half that level's own entry line (`full avg60` ≥ 2.5 % or `some
+avg60` ≥ 10 % for low; ≥ 7.5 % or ≥ 25 % for critical), or `MemAvailable`
+within three times that level's floor. Pages coming back from swap with GBs
+available and nothing stalled are a capped job's own pages or an idle agent
+being used again, not a machine in trouble: on 2026-12-11 the level read
+critical for 46 of 100 minutes on swap-in alone (12-40 MB/s) with 8-14 GB
+of 26 available and PSI `full` at 0.5-6 %. A kernel with no PSI keeps the
+rate as a signal of its own.
 
 Swap merely **in use** is not a signal (cold pages parked there cost
 nothing); reading them back at a rate is. An OOM kill alone is only `low`:
@@ -1342,17 +1352,23 @@ room = floor((available − reserve − penalties − to_come) / session_mb)
   `avg10 / 200` of RAM, at most 15 % (20 % stalled → 10 % of RAM).
 - **`to_come`** — the warming agents' growth still to come.
 
-The room is 0 while the level reads low or critical, and never past the
-live cap. On 20 GB with 15.6 GB available, no swap-in, no stall, nothing
+The room is 0 while the level reads critical, and while it reads low unless
+there is still room for 3 sessions (`LOW_ADMIT_ROOM`) after the reserve,
+the penalties and the growth to come; it is never past the live cap. On 20 GB with 15.6 GB available, no swap-in, no stall, nothing
 warming and no measurements yet: (15.6 − 2.0) GB / 0.7 GB → room 19 (the live
 cap, 16 by default, then bounds it). Measured at 1 GB per agent it is 13.
 
 What still stops a machine whose sessions really are running heavy work in
 their terminals: that work is out of `available` (the room shrinks by
 exactly what it takes), and the level — PSI stalls, swap-in, OOM kills, the
-available floor and, inside WSL, Windows' commit charge and headroom —
-holds every automatic start and asks a person, whatever the room by
-arithmetic. The live cap (one agent per 1.2 GB of RAM) bounds automatic
+available floor and, inside WSL, Windows' commit charge and headroom.
+`critical` holds every automatic start and refuses a person's until they
+confirm, whatever the room by arithmetic. `low` asks a person, and holds
+automatic starts only when that room is under 3 sessions: with clear room
+left they go on one per full stagger (20 s), never the short one. (Through
+0.17.0 `low` held them all: on 2026-12-11, 27 automatic starts waited 6
+minutes on average, 15 at most, with 8-14 GB of 26 available, and routes
+parked on "couldn't start the reviewer".) The live cap (one agent per 1.2 GB of RAM) bounds automatic
 starts whatever either says.
 
 What the room changes: an agent's `spawn_session` past it queues (`queued:
@@ -1389,6 +1405,14 @@ shield** (`core/memory_shield.py`, called by the server's memory watch every
   nothing. At most once per 90 s, so the next shed acts on readings taken
   after the memory came back. The log line names the signal: *acting on
   memory has been critical for 61s (swapping 9.5 MB/s back in from disk)*.
+- **Not without a target** (`memory_shield.shed_has_target`): the minute of
+  `critical` sheds only when there are bytes to free (available under the
+  `low` floor), PSI `full avg60` is at its critical line (15 %), or the OOM
+  killer ran. A critical with memory over the floor and nothing stalled
+  sheds nobody (an idle agent's ~180 MB moves neither): on 2026-12-11 the
+  shield put 29 agents to sleep in 100 minutes, each time logging "need ~0
+  MB". One log line says why nobody was put to sleep. The 10 s thrash path
+  above is unchanged.
 - **Not for Windows alone**: a `critical` that rests only on the host's
   signals inside WSL (Windows' commit charge at 97 %, its headroom or own
   available at a floor; `guest_level` below critical) sheds nothing
@@ -1401,7 +1425,9 @@ shield** (`core/memory_shield.py`, called by the server's memory watch every
 - **Which**: idle agent sessions that `sleep.veto` allows with a two-minute
   idle window — never one working, asking or on a dialog, open in a
   terminal, driven by a person, typed into or woken in the last two minutes,
-  holding a background job, in a team run, or with working workers.
+  holding a background job, in a team run, or with workers that are working
+  or have not begun yet (still being created, waiting at the launch gate,
+  or idle with prompts queued).
   Largest-and-longest-idle first (measured MB × idle time, capped at an hour).
 - **How many**: only enough to bring available memory back over the `low`
   floor, counting each at its measured size (else the learned cost); at least
@@ -1600,11 +1626,16 @@ runs inside `systemd-run --user --scope` (`backend.providers.agent_limits`):
   the whole machine is short (not just the agents' slice over its cap),
   agents are reclaimed like anything else.
 - **Slowing the jobs, not the agents** (`agent_cgroups.govern`): every 2 s
-  the server reads the slice's `memory.current`; near or over `fleet_high`
-  it writes a lower `memory.high` on each `jobs/` group (an unsplit scope
-  is narrowed whole), in proportion to what each holds and never below
-  256 MB, and puts the per-agent cap back once the total is under 90% of
-  the budget. On shutdown every cap goes back. After a keystroke the
+  the server reads what the slice holds that it cannot simply drop:
+  `memory.current` less its file cache (`active_file` + `inactive_file` in
+  `memory.stat`; `agent_cgroups.working_bytes`). The kernel charges every
+  file a job reads to its group, so judged on `memory.current` the agents
+  "held 16,000 MB of a 16,932 MB budget" on 2026-12-11 with 7.1 GB of it
+  file cache, and the jobs were narrowed 64 times in 95 minutes. Near or
+  over `fleet_high` it writes a lower `memory.high` on each `jobs/` group
+  (an unsplit scope is narrowed whole), in proportion to what each holds
+  and never below 256 MB, and puts the per-agent cap back once the total
+  has been under 90% of the budget for 30 s in a row (`WIDEN_AFTER_S`). On shutdown every cap goes back. After a keystroke the
   terminal websocket reads the agent group's `memory.pressure` over 2 s
   windows and sends `{"type": "stalled"}` frames, which the pane shows as
   "This agent is stalled on memory" until a window reads clear.

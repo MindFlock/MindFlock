@@ -244,6 +244,25 @@ def test_a_team_run_member_or_lead_vetoes(monkeypatch):
     assert _veto(_Srv(live={"a"}), _Inst()) == sleep.V_TEAM
 
 
+def test_an_orchestrator_whose_workers_have_not_begun_vetoes():
+    """2026-12-11: two orchestrators were put to sleep while their reviewers
+    waited 12 minutes at the launch gate."""
+    for child in (
+        _row("w1", parent="a", activity="offline", started=False, status="loading"),
+        _row("w1", parent="a", activity="offline", status="loading"),
+        _row("w1", parent="a", queue={"pending": 2}),
+    ):
+        rows = [_row("a"), child]
+        assert _veto(_Srv(live={"a"}), _Inst(), rows=rows) == sleep.V_WORKERS
+    # A sleeping worker, or an idle one with nothing queued, holds nobody.
+    for child in (
+        _row("w1", parent="a", started=False, sleeping={"reason": "memory"}),
+        _row("w1", parent="a", queue={"pending": 0}, started=True),
+    ):
+        rows = [_row("a"), child]
+        assert _veto(_Srv(live={"a"}), _Inst(), rows=rows) != sleep.V_WORKERS
+
+
 def test_an_orchestrator_whose_workers_are_busy_vetoes():
     rows = [_row("a"), _row("w1", parent="a", activity="working")]
     assert _veto(_Srv(live={"a"}), _Inst(), rows=rows) == sleep.V_WORKERS

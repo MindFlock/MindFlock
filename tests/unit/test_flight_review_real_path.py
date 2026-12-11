@@ -205,3 +205,25 @@ def test_reasks_are_bounded_across_the_whole_visit(world):
     D.operate(fid, "retry", f["steps"][0]["id"])
     assert "reasks" not in detail(fid)
     assert detail(fid)["followup"]["findings"] == "1. c.py:1 — leak"
+
+
+def test_cancelling_a_queued_reviewer_drops_its_placeholder_row(monkeypatch):
+    """2026-12-11: a reviewer a route gave up on at the launch gate stayed a
+    "loading" row for good and held an agent-spawned slot."""
+    from backend.web.core import launch_gate as lg
+    from backend.web.core import pending
+
+    dropped, cancelled = [], []
+    recs = {
+        "review-13": {"parent": "sc-1", "creates": True},
+        "wake-1": {"parent": "sc-1", "creates": False},
+        "other": {"parent": "someone-else", "creates": True},
+    }
+    monkeypatch.setattr(lg, "waiting", lambda t: recs.get(t))
+    monkeypatch.setattr(lg, "cancel", lambda t: cancelled.append(t) or True)
+    monkeypatch.setattr(pending, "drop", lambda t: dropped.append(t))
+    assert D._cancel_queued("review-13", "sc-1") is True
+    assert D._cancel_queued("wake-1", "sc-1") is True  # a relaunch: its row stays
+    assert D._cancel_queued("other", "sc-1") is False  # not this route's
+    assert D._cancel_queued("gone", "sc-1") is False
+    assert cancelled == ["review-13", "wake-1"] and dropped == ["review-13"]
