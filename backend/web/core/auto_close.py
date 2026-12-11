@@ -1007,9 +1007,15 @@ def judge(
         if parent and _parent_busy(srv, parent):
             # The parent merged it mid-turn and may still be using it.
             return WAIT, R_PARENT_BUSY, None
+    # A reported, commitless worker of a session on a route (a reviewer, as a
+    # rule) answers to the ROUTE, which has moved past its stop (rule 1 let
+    # it through): the parent's agent being mid-turn, or parked on a
+    # question for hours, is no reason to keep it.
+    route_done = how == W_NO_COMMITS and not unreported and _on_route(parent)
     if (
         (how == W_NO_COMMITS or how in _HANDED_OFF)
         and parent
+        and not route_done
         and _parent_busy(srv, parent)
     ):
         # Nothing to merge (or a PR the parent now carries) is not "nothing
@@ -1018,7 +1024,7 @@ def judge(
         return WAIT, R_PARENT_BUSY, None
 
     # --- 4. the grace window, and nobody looking -------------------------- #
-    if how == W_NO_COMMITS and not unreported and _on_route(parent):
+    if route_done:
         # A finished worker of a session a route is flying (a reviewer, as a
         # rule): it reported, it changed nothing, and the stop that waited
         # on it has moved on (rule 1 let it through). A route starts

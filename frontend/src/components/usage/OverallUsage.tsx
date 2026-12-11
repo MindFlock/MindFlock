@@ -83,7 +83,7 @@ function aggregate(instances: Instance[]): {
  * Always names what it measures — a bare "Claude: fresh window" read like a
  * button that opens a window:
  *   plan, active window  ->  "Codex usage: 94% left · resets 3h 15m"
- *   weekly-only plan     ->  "Claude usage: Week 35% · resets Tue 9:00 AM"
+ *   weekly-only plan     ->  "Claude usage: 65% left this week · resets Tue 9:00 AM"
  *   plan, idle window    ->  "Claude usage: none yet this window"
  *   metered              ->  "Aider ~$4.20"   (real marginal spend) */
 function pillText(

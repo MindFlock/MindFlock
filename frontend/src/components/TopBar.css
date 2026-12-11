@@ -182,6 +182,10 @@ body #mf-winctl {
   font-size: 11px;
   line-height: 1;
   cursor: pointer;
+  /* A label and its count stay on one line at their own width: in a narrow
+     window the bar squeezed "To-do" onto two lines beside its count. */
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 #topbar .tb-item:hover {
@@ -236,16 +240,13 @@ body #mf-winctl {
   color: var(--red-ink);
 }
 
-/* To-do's second count (work to check + your own to-dos): purple, a fixed
-   violet rather than --accent, which some themes swap to near-black. Two
-   pills side by side keep a hairline between them. */
-#topbar .tb-count.tb-count-todo {
-  background: #7d56f4;
-  color: #fff;
-}
-
-#topbar .tb-count.tb-count-blocking + .tb-count.tb-count-todo {
-  margin-left: 3px;
+/* To-do's one count when nothing needs you but work waits to be checked: an
+   outline in the bar's own muted ink, not a fill — it is there to find, not
+   to act on now. (What needs you is the red .is-failing fill above.) */
+#topbar .tb-count.tb-count-todo.is-quiet {
+  background: transparent;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 /* Flock mark before the sidebar toggle. The PNG is used as a pure-alpha mask

@@ -168,16 +168,16 @@ describe("shortcut hints say keys that work here", () => {
 describe("the bell, for a screen reader and a keyboard", () => {
   it("says the count its badge shows", async () => {
     const { bellLabel } = await import("../components/NotificationsBell");
-    // The bell is a feed (what waits on you is To-do's): its badge and its
-    // name say the unread rows only.
-    expect(bellLabel(2)).toBe("Notifications, 2 new");
-    expect(bellLabel(1)).toBe("Notifications, 1 new");
+    // The bell is a feed (what blocks an agent is To-do's): its badge and its
+    // name say the unread rows that need you only (lib/notifClass).
+    expect(bellLabel(2)).toBe("Notifications, 2 need you");
+    expect(bellLabel(1)).toBe("Notifications, 1 needs you");
     expect(bellLabel(0)).toBe("Notifications");
   });
 
   it("its click-target rows are keyboard stops; a question's row keeps the strip's buttons", () => {
     const bell = code("components/NotificationsBell.tsx");
-    expect(bell).toContain("aria-label={bellLabel(unread)}");
+    expect(bell).toContain("aria-label={bellLabel(needCount)}");
     expect(bell).toContain("aria-expanded={open}");
     expect(has(bell, 'role="button" tabIndex={0} onKeyDown={rowKey}')).toBe(true);
     expect(has(fn("components/NotificationsBell.tsx", "rowKey"), "if (e.target !== e.currentTarget")).toBe(true);

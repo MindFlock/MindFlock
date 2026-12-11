@@ -29,6 +29,16 @@
   white-space: nowrap;
 }
 
+/* The count said in full beside the title (lib/todoHub todoTallyLine): it
+   keeps its one line when the intro gives way. */
+.todo-head .todo-tally {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .todo-head button[aria-pressed="true"] {
   border-color: var(--accent);
 }

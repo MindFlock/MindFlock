@@ -41552,15 +41552,41 @@ function blockingRows(rows) {
 function num$7(v) {
 	return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : typeof v === "number" ? 0 : null;
 }
-function purpleCount(resp) {
-	if (!resp || typeof resp !== "object") return 0;
-	const r = resp;
-	return (num$7(r.needs_you) ?? num$7(r.count) ?? 0) + (num$7(r.ready) ?? 0);
+function todoTally(blocked, resp) {
+	const r = resp && typeof resp === "object" ? resp : {};
+	const b = Math.max(0, Math.floor(Number(blocked) || 0));
+	const mine = num$7(r.needs_you) ?? 0;
+	return {
+		needYou: b + mine,
+		blocked: b,
+		mine,
+		toCheck: num$7(r.ready) ?? 0,
+		open: num$7(r.open) ?? num$7(r.count) ?? 0
+	};
 }
-function todoTitle(red, purple, keys = "") {
+function todoPill(t) {
+	if (t.needYou > 0) return {
+		n: t.needYou,
+		tone: "need"
+	};
+	if (t.toCheck > 0) return {
+		n: t.toCheck,
+		tone: "check"
+	};
+	return null;
+}
+function todoTallyLine(t) {
+	const parts = [];
+	if (t.needYou > 0) parts.push(t.needYou + (t.needYou === 1 ? " needs you" : " need you"));
+	if (t.toCheck > 0) parts.push(t.toCheck + " to check");
+	if (t.open > 0) parts.push(t.open + " open");
+	return parts.join(" · ");
+}
+function todoTitle(t, keys = "") {
 	const lines = ["To-do — what waits on you: agents blocked on you, work to check, your own list" + keys];
-	if (red > 0) lines.push(red + (red === 1 ? " agent is blocked on you" : " agents are blocked on you"));
-	if (purple > 0) lines.push(purple + " to check or do");
+	const line = todoTallyLine(t);
+	if (line) lines.push(line);
+	if (t.blocked > 0) lines.push(t.blocked + (t.blocked === 1 ? " agent is blocked on you" : " agents are blocked on you"));
 	return lines.join("\n");
 }
 function waitingLine(n) {
@@ -44345,7 +44371,7 @@ function useTodoBadge() {
 			if (todoBadgeRefreshOn(env?.event)) queryClient.invalidateQueries({ queryKey: KEY });
 		});
 	}, []);
-	return q.isError ? 0 : purpleCount(q.data);
+	return q.isError ? null : q.data ?? null;
 }
 //#endregion
 //#region src/components/flights/Bird.tsx
@@ -50111,6 +50137,71 @@ function installPeerRowMemory(qc) {
 	};
 }
 //#endregion
+//#region src/lib/notifClass.ts
+var need = (yes) => yes ? "needs_you" : "info";
+var NOTIF_CLASS = {
+	"run.needs_you": "needs_you",
+	"run.task_shipped": "info",
+	"run.finished": (e) => need((Number(e.data?.failed) || 0) > 0),
+	"session.created": "info",
+	"session.create_failed": "needs_you",
+	"session.deleted": "info",
+	"session.activity_changed": (e) => need(e.new === "clarify" || e.new === "offline"),
+	"session.turn_ended": "info",
+	"session.job_past_expected": "info",
+	"session.stage_changed": (e) => need(e.new === "interrupt"),
+	"session.budget_exceeded": "needs_you",
+	"session.prompt_sent": "info",
+	"session.setup_finished": (e) => need(e.new !== "ok" && e.data?.hold !== false),
+	"session.check_finished": (e) => need(e.new !== "ok"),
+	"session.red_zone_blocked": "info",
+	"session.red_zone_breached": "needs_you",
+	"session.red_zone_tampered": "needs_you",
+	"session.test_plan_due": "needs_you",
+	"session.test_plan_failed": "needs_you",
+	"session.test_plan_checked": (e) => need(e.new === "failed"),
+	"session.test_plan_step_failed": "info",
+	"session.message": "info",
+	"flight.notified": "info",
+	"template.run_failed": "needs_you",
+	"template.run_skipped": "info",
+	"device.join_requested": "needs_you",
+	"device.joined": "info",
+	"device.removed": "info",
+	"device.pair_unfinished": "needs_you",
+	"settings.sync_paused": "needs_you",
+	"peer.link_added": "info",
+	"peer.link_removed": "info",
+	"peer.state": "needs_you",
+	"peer.message": "needs_you",
+	"peer.relay_changed": "needs_you",
+	"peer.joint_proposed": "needs_you",
+	"peer.joint_state": "info",
+	"peer.joint_contract": "needs_you",
+	"peer.mirror_updated": "info",
+	"peer.mirror_failed": "needs_you",
+	"peer.session_shared": "info",
+	"peer.session_unshared": "info",
+	"update.available": "info",
+	"update.done": "info",
+	"update.failed": "needs_you"
+};
+function notifClass(env) {
+	const rule = NOTIF_CLASS[env.event];
+	if (!rule) return "info";
+	return typeof rule === "function" ? rule(env) : rule;
+}
+function bellCount(rows, seenTs) {
+	return rows.filter((n) => n.need && n.ts > seenTs).length;
+}
+function bellOrder(rows) {
+	const newest = [...rows].sort((a, b) => b.ts - a.ts);
+	return {
+		needs: newest.filter((n) => n.need),
+		news: newest.filter((n) => !n.need)
+	};
+}
+//#endregion
 //#region src/components/NotificationsBell.tsx
 var NOTIF_CAP = 100;
 var NOTIF_SEEN_KEY = "mf_notif_seen_ts";
@@ -50381,8 +50472,8 @@ function notifFromEvent(env) {
 		default: return null;
 	}
 }
-function bellLabel(unread) {
-	if (unread > 0) return "Notifications, " + unread + " new";
+function bellLabel(needCount) {
+	if (needCount > 0) return "Notifications, " + needCount + (needCount === 1 ? " needs you" : " need you");
 	return "Notifications";
 }
 function blockingRowFor(rows, title) {
@@ -50444,11 +50535,13 @@ function NotificationsBell() {
 			setNotifs((prev) => {
 				if (seq && prev.some((x) => x.seq === seq)) return prev;
 				if (n.dedupe && prev.some((x) => x.dedupe === n.dedupe)) return prev;
+				const need = notifClass(env) === "needs_you";
 				const next = [...prev, {
 					seq,
 					ts,
 					session: env.session || "",
-					...n
+					...n,
+					need
 				}].sort((a, b) => a.ts - b.ts);
 				return next.length > NOTIF_CAP ? next.slice(next.length - NOTIF_CAP) : next;
 			});
@@ -50479,7 +50572,8 @@ function NotificationsBell() {
 	const byTitle = (0, import_react.useMemo)(() => new Map(instances.map((i) => [i.title, i])), [instances]);
 	const needs = useNeedsYou();
 	const attn = (0, import_react.useMemo)(() => blockingRows(needs), [needs]);
-	const unread = notifs.filter((n) => n.ts > seenTs).length;
+	const needCount = bellCount(notifs, seenTs);
+	const { needs: needRows, news: newsRows } = (0, import_react.useMemo)(() => bellOrder(notifs), [notifs]);
 	useUi((s) => s.aliases);
 	const openPanel = () => {
 		const newest = notifs.reduce((m, n) => Math.max(m, n.ts), seenTs);
@@ -50527,6 +50621,102 @@ function NotificationsBell() {
 			setOpen(false);
 		}
 	};
+	const renderRow = (n, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "notif-item " + n.cls + (n.need ? " is-need" : " is-news") + (n.ts > seenTs ? " unread" : ""),
+		"data-session": n.session,
+		role: "button",
+		tabIndex: 0,
+		onKeyDown: rowKey,
+		onClick: () => {
+			if (n.lead) {
+				setOpen(false);
+				openThread(n.lead);
+			} else if (n.run && n.rule === "run_needs_you") {
+				const row = attn.find((r) => r.waiting?.run?.id === n.run && (!n.session || r.title === n.session)) || attn.find((r) => r.waiting?.run?.id === n.run);
+				if (row) toTodo(row.key);
+				else {
+					setOpen(false);
+					showGroup(n.run);
+				}
+			} else if (n.device) {
+				setOpen(false);
+				openSettings("devices");
+			} else if (n.peer) {
+				setOpen(false);
+				openSettings(PEER_SCREEN);
+			} else if (n.settings) {
+				setOpen(false);
+				openSettings(n.settings);
+			} else if (n.verify) {
+				setOpen(false);
+				openBehaviors({
+					planId: n.verify,
+					title: n.session || n.verify
+				});
+			} else if (n.template && !n.session) {
+				setOpen(false);
+				useUi.getState().openDialogFor("schedule");
+			} else if (n.run) {
+				setOpen(false);
+				showGroup(n.run);
+			} else jump(n.session);
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "notif-sess",
+				children: n.device && !n.session ? "Devices" : n.peer && !n.session ? "People" : n.settings && !n.session ? "Updates" : n.template && !n.session ? "Schedule" : n.run && !n.session ? runLookups.name(n.run) || "Team run" : n.verify ? verifyNotifTitle(n, n.name || windowName(n.session)) : (slotNumber(n.session) ? "[" + slotNumber(n.session) + "] " : "") + (n.session ? windowName(n.session) : "—")
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "notif-text",
+				children: n.text
+			}),
+			n.approve && Date.now() / 1e3 - n.ts < APPROVE_SHOWN_S && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "test-btn notif-approve",
+				"data-bell-approve": n.approve.id,
+				onClick: (e) => {
+					e.stopPropagation();
+					const req = n.approve;
+					approveJoinRequest(req).then((ok) => {
+						if (ok) setNotifs((prev) => prev.map((x) => x.approve?.id === req.id ? {
+							...x,
+							approve: null
+						} : x));
+					});
+				},
+				children: "Approve"
+			}),
+			n.update && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "test-btn notif-approve",
+				"data-bell-update": n.update,
+				onClick: (e) => {
+					e.stopPropagation();
+					const v = n.update;
+					setNotifs((prev) => prev.map((x) => x.update === v ? {
+						...x,
+						update: null
+					} : x));
+					startUpdateHere(v);
+				},
+				children: "Update"
+			}),
+			n.whatsNew && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "test-btn notif-approve",
+				onClick: (e) => {
+					e.stopPropagation();
+					setOpen(false);
+					openWhatsNew();
+				},
+				children: "What’s new"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "notif-time",
+				children: relTime(n.ts)
+			})
+		]
+	}, n.seq || (n.need ? "y" : "n") + n.ts + ":" + i);
 	const rect = btnRef.current?.getBoundingClientRect();
 	const popStyle = rect ? {
 		top: rect.bottom + 6 + "px",
@@ -50535,19 +50725,19 @@ function NotificationsBell() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 		id: "notif-btn",
 		ref: btnRef,
-		className: "tb-item" + (unread > 0 ? " has-unread" : ""),
+		className: "tb-item" + (needCount > 0 ? " has-unread" : ""),
 		type: "button",
-		title: "Notifications — what happened while you were away (what waits on you is To-do's)",
-		"aria-label": bellLabel(unread),
+		title: "Notifications — what happened while you were away. The number counts only what needs you; the rest is listed, not counted.",
+		"aria-label": bellLabel(needCount),
 		"aria-expanded": open,
 		onClick: (e) => {
 			e.stopPropagation();
 			open ? setOpen(false) : openPanel();
 		},
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BellGlyph, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "notif-badge unread" + (unread === 0 ? " hidden" : ""),
+			className: "notif-badge unread" + (needCount === 0 ? " hidden" : ""),
 			id: "notif-badge",
-			children: unread > 99 ? "99+" : String(unread)
+			children: needCount > 99 ? "99+" : String(needCount)
 		})]
 	}), open && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "notif-pop",
@@ -50597,104 +50787,22 @@ function NotificationsBell() {
 				className: "notif-moved",
 				onOpen: () => toTodo()
 			}),
-			notifs.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			notifs.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "notif-list",
-				children: [...notifs].reverse().map((n, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "notif-item " + n.cls + (n.ts > seenTs ? " unread" : ""),
-					"data-session": n.session,
-					role: "button",
-					tabIndex: 0,
-					onKeyDown: rowKey,
-					onClick: () => {
-						if (n.lead) {
-							setOpen(false);
-							openThread(n.lead);
-						} else if (n.run && n.rule === "run_needs_you") {
-							const row = attn.find((r) => r.waiting?.run?.id === n.run && (!n.session || r.title === n.session)) || attn.find((r) => r.waiting?.run?.id === n.run);
-							if (row) toTodo(row.key);
-							else {
-								setOpen(false);
-								showGroup(n.run);
-							}
-						} else if (n.device) {
-							setOpen(false);
-							openSettings("devices");
-						} else if (n.peer) {
-							setOpen(false);
-							openSettings(PEER_SCREEN);
-						} else if (n.settings) {
-							setOpen(false);
-							openSettings(n.settings);
-						} else if (n.verify) {
-							setOpen(false);
-							openBehaviors({
-								planId: n.verify,
-								title: n.session || n.verify
-							});
-						} else if (n.template && !n.session) {
-							setOpen(false);
-							useUi.getState().openDialogFor("schedule");
-						} else if (n.run) {
-							setOpen(false);
-							showGroup(n.run);
-						} else jump(n.session);
-					},
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "notif-sess",
-							children: n.device && !n.session ? "Devices" : n.peer && !n.session ? "People" : n.settings && !n.session ? "Updates" : n.template && !n.session ? "Schedule" : n.run && !n.session ? runLookups.name(n.run) || "Team run" : n.verify ? verifyNotifTitle(n, n.name || windowName(n.session)) : (slotNumber(n.session) ? "[" + slotNumber(n.session) + "] " : "") + (n.session ? windowName(n.session) : "—")
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "notif-text",
-							children: n.text
-						}),
-						n.approve && Date.now() / 1e3 - n.ts < APPROVE_SHOWN_S && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "test-btn notif-approve",
-							"data-bell-approve": n.approve.id,
-							onClick: (e) => {
-								e.stopPropagation();
-								const req = n.approve;
-								approveJoinRequest(req).then((ok) => {
-									if (ok) setNotifs((prev) => prev.map((x) => x.approve?.id === req.id ? {
-										...x,
-										approve: null
-									} : x));
-								});
-							},
-							children: "Approve"
-						}),
-						n.update && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "test-btn notif-approve",
-							"data-bell-update": n.update,
-							onClick: (e) => {
-								e.stopPropagation();
-								const v = n.update;
-								setNotifs((prev) => prev.map((x) => x.update === v ? {
-									...x,
-									update: null
-								} : x));
-								startUpdateHere(v);
-							},
-							children: "Update"
-						}),
-						n.whatsNew && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "test-btn notif-approve",
-							onClick: (e) => {
-								e.stopPropagation();
-								setOpen(false);
-								openWhatsNew();
-							},
-							children: "What’s new"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "notif-time",
-							children: relTime(n.ts)
-						})
-					]
-				}, n.seq || n.ts + ":" + i))
+				children: [
+					needRows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "notif-group-head",
+						id: "notif-group-need",
+						children: "Needs you"
+					}),
+					needRows.map(renderRow),
+					needRows.length > 0 && newsRows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "notif-group-head",
+						id: "notif-group-news",
+						children: "Everything else"
+					}),
+					newsRows.map(renderRow)
+				]
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "notif-empty muted",
 				children: "No notifications yet."
@@ -68374,8 +68482,8 @@ function TopBar() {
 	const schedFailing = failingSchedules(sched.templates, sched.status).length;
 	const needs = useNeedsYou();
 	const perch = needsYouBadge(needs);
-	const todoRed = blockingRows(needs).length;
-	const todoPurple = useTodoBadge();
+	const todo = todoTally(blockingRows(needs).length, useTodoBadge());
+	const todoCount = todoPill(todo);
 	const quiet = topBarQuiet({
 		calm: useCalm(),
 		templates: sched.templates.length
@@ -68661,19 +68769,12 @@ function TopBar() {
 							id: "todo-btn",
 							className: "tb-item",
 							type: "button",
-							title: todoTitle(todoRed, todoPurple, keys("todo")),
+							title: todoTitle(todo, keys("todo")),
 							onClick: () => openTodo(),
-							children: [
-								"To-do",
-								todoRed > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "tb-count is-failing tb-count-blocking",
-									children: todoRed
-								}),
-								todoPurple > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "tb-count tb-count-todo",
-									children: todoPurple
-								})
-							]
+							children: ["To-do", todoCount && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tb-count tb-count-todo " + (todoCount.tone === "need" ? "is-failing" : "is-quiet"),
+								children: todoCount.n
+							})]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							id: "schedule-btn",
@@ -76754,7 +76855,7 @@ function windowPillText(w) {
 	const onCredits = credits(w);
 	if (isWeekly(w)) {
 		if (!w.end && w.percent_used == null) return null;
-		const head = onCredits || "Week" + (w.percent_used != null ? " " + w.percent_used.toFixed(0) + "%" : "");
+		const head = onCredits || (w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "This week");
 		return w.end ? head + " · resets " + fmtWeeklyReset(w.end) : head;
 	}
 	if (!w.end) return null;
@@ -172328,6 +172429,7 @@ function TodoDialogBody({ target }) {
 	const needs = useNeedsYou();
 	const rows = (0, import_react.useMemo)(() => blockingRows(needs), [needs]);
 	const { cards } = useReviewCards();
+	const tally = todoTallyLine(todoTally(rows.length, useTodoBadge()));
 	const extOn = extensionEnabled(TODO_EXT_ID);
 	const [listTab, setListTab] = (0, import_react.useState)("todo");
 	const [view, setView] = (0, import_react.useState)(target === COULDNT_DO_TODO_TARGET ? "couldnt" : "todo");
@@ -172402,6 +172504,11 @@ function TodoDialogBody({ target }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 						id: "todo-title",
 						children: "To-do"
+					}),
+					view === "todo" && tally && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-tally",
+						id: "todo-tally",
+						children: tally
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "todo-intro muted",

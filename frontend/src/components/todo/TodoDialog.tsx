@@ -19,7 +19,9 @@
  * opening it in place. With nothing blocked or to check, your first to-do
  * opens there, so the pane is never an empty half of the dialog.
  *
- * Head: the title, a one-line intro, Couldn't do (the view of tasks an agent
+ * Head: the title, the count said in full ("3 need you · 5 to check · 12
+ * open" — lib/todoHub todoTallyLine, the same numbers as the top bar's one
+ * count and its tooltip), a one-line intro, Couldn't do (the view of tasks an agent
  * did not finish, with its count: CouldntDoView, lib/couldntDo), History (the
  * list's history tab), Pin as pane (the old grid pane from now on,
  * remembered), Close. The target "couldnt-do" opens on that view. The dialog
@@ -30,7 +32,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
 import { useNeedsYou, type NeedsYouRow } from "../../lib/needsYou";
-import { blockingRows, pinTodoAsPane } from "../../lib/todoHub";
+import { blockingRows, pinTodoAsPane, todoTally, todoTallyLine } from "../../lib/todoHub";
+import { useTodoBadge } from "./useTodoBadge";
 import { extensionEnabled } from "../../extensions/host";
 import { TODO_EXT_ID } from "../../lib/todoExt";
 import { BlockingRow } from "./BlockingRow";
@@ -93,6 +96,8 @@ export function TodoDialogBody({ target }: { target: string | null }) {
   const needs = useNeedsYou();
   const rows = useMemo(() => blockingRows(needs), [needs]);
   const { cards } = useReviewCards();
+  // The top bar's numbers, said in full in the head.
+  const tally = todoTallyLine(todoTally(rows.length, useTodoBadge()));
   const extOn = extensionEnabled(TODO_EXT_ID);
   const [listTab, setListTab] = useState<"todo" | "history">("todo");
   const [view, setView] = useState<"todo" | "couldnt">(target === COULDNT_DO_VIEW ? "couldnt" : "todo");
@@ -153,6 +158,11 @@ export function TodoDialogBody({ target }: { target: string | null }) {
       <div id="todo-card" role="dialog" aria-labelledby="todo-title">
         <div className="ws-head todo-head">
           <h2 id="todo-title">To-do</h2>
+          {view === "todo" && tally && (
+            <span className="todo-tally" id="todo-tally">
+              {tally}
+            </span>
+          )}
           <span className="todo-intro muted">{view === "couldnt" ? COULDNT_DO_INTRO : TODO_INTRO}</span>
           <button
             type="button"

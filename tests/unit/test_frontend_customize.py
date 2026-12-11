@@ -143,8 +143,10 @@ def test_the_bell_is_a_feed_and_its_waiting_rows_live_in_todo():
     assert "blockingRows(needs)" in src
     assert "NotifToggle" not in src and "mf-notify-state" not in src
     assert '"mf-open-bell"' in src and '"mf-close-bell"' in src
-    # The badge counts unread feed rows; the waiting rows are one line.
-    assert "unread > 99" in src and "unread === 0" in src
+    # The badge counts unread rows that need you (lib/notifClass); the
+    # waiting rows are one line.
+    assert "needCount > 99" in src and "needCount === 0" in src
+    assert "bellCount(notifs, seenTs)" in src
     assert "{waitingLine(attn.length)}" in src
     # A run toast that needs you opens the bell; a finished one shows its
     # group where it lives (its rail header, else its lead's Thread).

@@ -5,9 +5,12 @@
  * to carry a "Needs you" section, and those rows — an agent asking, an
  * approval, a route waiting for you or halted, a plan waiting for Go — are
  * To-do's "Blocking an agent" group now. The bell keeps one line pointing
- * there, "N waiting on you → To-do", while that group isn't empty; its badge
- * counts unread feed rows only. The desktop-notification switch lives in
- * Settings → Notifications (the ⚙ here goes there).
+ * there, "N waiting on you → To-do", while that group isn't empty. Its
+ * badge counts only the unread rows that NEED you (lib/notifClass: an agent
+ * asking, a Verify due, something failed, a device or a person waiting on
+ * your answer); the rest — started, finished, committed, pushed, closed — is
+ * news: listed after them, dimmed, never counted. The desktop-notification
+ * switch lives in Settings → Notifications (the ⚙ here goes there).
  *
  * Other surfaces open it with a DOM event, `mf-open-bell`. With a
  * detail.title naming a row that blocks an agent (a session's title, a row
@@ -50,6 +53,7 @@ import { peerRowKey, peerSessionName, peerSessionNote, type PeerSessionEventData
 import { openSettings, type SettingsScreen } from "../lib/openSettings";
 import { jobPastExpectedRow } from "../lib/jobExpectation";
 import { openBehaviors } from "../lib/behaviorsFocus";
+import { bellCount, bellOrder, notifClass } from "../lib/notifClass";
 
 const NOTIF_CAP = 100;
 const NOTIF_SEEN_KEY = "mf_notif_seen_ts";
@@ -104,6 +108,9 @@ interface Notif {
   name?: string;
   /** A template.* row with no session: named "Schedule", opens Schedule. */
   template?: boolean;
+  /** It needs you (lib/notifClass): counted on the badge, listed first.
+   * Otherwise news: listed after, dimmed, never counted. */
+  need: boolean;
 }
 
 /** How long a join request's Approve stays on its bell row (the server's
@@ -394,9 +401,9 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
 }
 
 /** The bell button's spoken name: the count its badge shows, said —
- * "Notifications, 3 new". (What waits on you is To-do's count.) */
-export function bellLabel(unread: number): string {
-  if (unread > 0) return "Notifications, " + unread + " new";
+ * "Notifications, 3 need you". (What blocks an agent is To-do's count.) */
+export function bellLabel(needCount: number): string {
+  if (needCount > 0) return "Notifications, " + needCount + (needCount === 1 ? " needs you" : " need you");
   return "Notifications";
 }
 
@@ -500,7 +507,8 @@ export function NotificationsBell() {
       setNotifs((prev) => {
         if (seq && prev.some((x) => x.seq === seq)) return prev;
         if (n.dedupe && prev.some((x) => x.dedupe === n.dedupe)) return prev;
-        const next = [...prev, { seq, ts, session: env.session || "", ...n }].sort((a, b) => a.ts - b.ts);
+        const need = notifClass(env) === "needs_you";
+        const next = [...prev, { seq, ts, session: env.session || "", ...n, need }].sort((a, b) => a.ts - b.ts);
         return next.length > NOTIF_CAP ? next.slice(next.length - NOTIF_CAP) : next;
       });
     });
@@ -541,7 +549,9 @@ export function NotificationsBell() {
   // list): To-do's first group. The bell only points there.
   const needs = useNeedsYou();
   const attn = useMemo(() => blockingRows(needs), [needs]);
-  const unread = notifs.filter((n) => n.ts > seenTs).length;
+  // The number: unread rows that need you (lib/notifClass) — never the news.
+  const needCount = bellCount(notifs, seenTs);
+  const { needs: needRows, news: newsRows } = useMemo(() => bellOrder(notifs), [notifs]);
   // Rows are named by windowName, which reads the renames from the store: keep
   // a subscription so a rename repaints the open panel.
   useUi((s) => s.aliases);
@@ -607,6 +617,126 @@ export function NotificationsBell() {
     }
   };
 
+  /** One row of the list: a row that needs you, or news (dimmed). */
+  const renderRow = (n: Notif, i: number) => (
+    <div
+      key={n.seq || (n.need ? "y" : "n") + n.ts + ":" + i}
+      className={"notif-item " + n.cls + (n.need ? " is-need" : " is-news") + (n.ts > seenTs ? " unread" : "")}
+      data-session={n.session}
+      role="button"
+      tabIndex={0}
+      onKeyDown={rowKey}
+      onClick={() => {
+        if (n.lead) {
+          // The plan to approve / the one PR to open live on
+          // the lead's Thread tab — the click goes there.
+          setOpen(false);
+          openThread(n.lead);
+        } else if (n.run && n.rule === "run_needs_you") {
+          // What it asks for is a To-do row, if it still waits:
+          // open To-do on it rather than leaving it unsaid.
+          const row = attn.find((r) => r.waiting?.run?.id === n.run && (!n.session || r.title === n.session))
+            || attn.find((r) => r.waiting?.run?.id === n.run);
+          if (row) toTodo(row.key);
+          else {
+            // Answered already: show the group where it lives.
+            setOpen(false);
+            showGroup(n.run);
+          }
+        } else if (n.device) {
+          // Approve / Deny, and the roster, are in Settings → Your devices.
+          setOpen(false);
+          openSettings("devices");
+        } else if (n.peer) {
+          setOpen(false);
+          openSettings(PEER_SCREEN);
+        } else if (n.settings) {
+          setOpen(false);
+          openSettings(n.settings);
+        } else if (n.verify) {
+          // The session's Verify steps, on the route in the Sky.
+          setOpen(false);
+          openBehaviors({ planId: n.verify, title: n.session || n.verify });
+        } else if (n.template && !n.session) {
+          setOpen(false);
+          useUi.getState().openDialogFor("schedule");
+        } else if (n.run) {
+          // A group's row shows the group where it lives: its
+          // header on the rail (its ⋯ holds the summary, the
+          // queued lines, Pause and Cancel), else its lead's
+          // Thread tab (a split / one-for-all group).
+          setOpen(false);
+          showGroup(n.run);
+        } else jump(n.session);
+      }}
+    >
+      <span className="notif-sess">
+        {n.device && !n.session
+          ? "Devices"
+          : n.peer && !n.session
+          ? "People"
+          : n.settings && !n.session
+          ? "Updates"
+          : n.template && !n.session
+          ? "Schedule"
+          : n.run && !n.session
+          ? runLookups.name(n.run) || "Team run"
+          : n.verify
+          ? verifyNotifTitle(n, n.name || windowName(n.session))
+          : (slotNumber(n.session) ? "[" + slotNumber(n.session) + "] " : "") +
+            (n.session ? windowName(n.session) : "—")}
+      </span>
+      <span className="notif-text">{n.text}</span>
+      {n.approve && Date.now() / 1000 - n.ts < APPROVE_SHOWN_S && (
+        // Approve from the bell, after comparing the code on
+        // the asking computer (it is in the row's text).
+        <button
+          type="button"
+          className="test-btn notif-approve"
+          data-bell-approve={n.approve.id}
+          onClick={(e) => {
+            e.stopPropagation();
+            const req = n.approve!;
+            void approveJoinRequest(req).then((ok) => {
+              if (ok) setNotifs((prev) => prev.map((x) => (x.approve?.id === req.id ? { ...x, approve: null } : x)));
+            });
+          }}
+        >
+          Approve
+        </button>
+      )}
+      {n.update && (
+        <button
+          type="button"
+          className="test-btn notif-approve"
+          data-bell-update={n.update}
+          onClick={(e) => {
+            e.stopPropagation();
+            const v = n.update!;
+            setNotifs((prev) => prev.map((x) => (x.update === v ? { ...x, update: null } : x)));
+            void startUpdateHere(v);
+          }}
+        >
+          Update
+        </button>
+      )}
+      {n.whatsNew && (
+        <button
+          type="button"
+          className="test-btn notif-approve"
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(false);
+            openWhatsNew();
+          }}
+        >
+          What’s new
+        </button>
+      )}
+      <span className="notif-time">{relTime(n.ts)}</span>
+    </div>
+  );
+
   const rect = btnRef.current?.getBoundingClientRect();
   const popStyle = rect
     ? { top: rect.bottom + 6 + "px", left: Math.max(8, Math.min(rect.left, window.innerWidth - 408)) + "px" }
@@ -618,10 +748,10 @@ export function NotificationsBell() {
       <button
         id="notif-btn"
         ref={btnRef}
-        className={"tb-item" + (unread > 0 ? " has-unread" : "")}
+        className={"tb-item" + (needCount > 0 ? " has-unread" : "")}
         type="button"
-        title="Notifications — what happened while you were away (what waits on you is To-do's)"
-        aria-label={bellLabel(unread)}
+        title="Notifications — what happened while you were away. The number counts only what needs you; the rest is listed, not counted."
+        aria-label={bellLabel(needCount)}
         aria-expanded={open}
         onClick={(e) => {
           e.stopPropagation();
@@ -631,8 +761,8 @@ export function NotificationsBell() {
         {/* Monochrome bell (see BellGlyph): never the 🔔 emoji, which paints its
             own colour and vanishes on a yellow/amber top bar. */}
         <BellGlyph />
-        <span className={"notif-badge unread" + (unread === 0 ? " hidden" : "")} id="notif-badge">
-          {unread > 99 ? "99+" : String(unread)}
+        <span className={"notif-badge unread" + (needCount === 0 ? " hidden" : "")} id="notif-badge">
+          {needCount > 99 ? "99+" : String(needCount)}
         </span>
       </button>
       {open &&
@@ -682,124 +812,18 @@ export function NotificationsBell() {
             )}
             {notifs.length ? (
               <div className="notif-list">
-                {[...notifs].reverse().map((n, i) => (
-                  <div
-                    key={n.seq || n.ts + ":" + i}
-                    className={"notif-item " + n.cls + (n.ts > seenTs ? " unread" : "")}
-                    data-session={n.session}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={rowKey}
-                    onClick={() => {
-                      if (n.lead) {
-                        // The plan to approve / the one PR to open live on
-                        // the lead's Thread tab — the click goes there.
-                        setOpen(false);
-                        openThread(n.lead);
-                      } else if (n.run && n.rule === "run_needs_you") {
-                        // What it asks for is a To-do row, if it still waits:
-                        // open To-do on it rather than leaving it unsaid.
-                        const row = attn.find((r) => r.waiting?.run?.id === n.run && (!n.session || r.title === n.session))
-                          || attn.find((r) => r.waiting?.run?.id === n.run);
-                        if (row) toTodo(row.key);
-                        else {
-                          // Answered already: show the group where it lives.
-                          setOpen(false);
-                          showGroup(n.run);
-                        }
-                      } else if (n.device) {
-                        // Approve / Deny, and the roster, are in Settings → Your devices.
-                        setOpen(false);
-                        openSettings("devices");
-                      } else if (n.peer) {
-                        setOpen(false);
-                        openSettings(PEER_SCREEN);
-                      } else if (n.settings) {
-                        setOpen(false);
-                        openSettings(n.settings);
-                      } else if (n.verify) {
-                        // The session's Verify steps, on the route in the Sky.
-                        setOpen(false);
-                        openBehaviors({ planId: n.verify, title: n.session || n.verify });
-                      } else if (n.template && !n.session) {
-                        setOpen(false);
-                        useUi.getState().openDialogFor("schedule");
-                      } else if (n.run) {
-                        // A group's row shows the group where it lives: its
-                        // header on the rail (its ⋯ holds the summary, the
-                        // queued lines, Pause and Cancel), else its lead's
-                        // Thread tab (a split / one-for-all group).
-                        setOpen(false);
-                        showGroup(n.run);
-                      } else jump(n.session);
-                    }}
-                  >
-                    <span className="notif-sess">
-                      {n.device && !n.session
-                        ? "Devices"
-                        : n.peer && !n.session
-                        ? "People"
-                        : n.settings && !n.session
-                        ? "Updates"
-                        : n.template && !n.session
-                        ? "Schedule"
-                        : n.run && !n.session
-                        ? runLookups.name(n.run) || "Team run"
-                        : n.verify
-                        ? verifyNotifTitle(n, n.name || windowName(n.session))
-                        : (slotNumber(n.session) ? "[" + slotNumber(n.session) + "] " : "") +
-                          (n.session ? windowName(n.session) : "—")}
-                    </span>
-                    <span className="notif-text">{n.text}</span>
-                    {n.approve && Date.now() / 1000 - n.ts < APPROVE_SHOWN_S && (
-                      // Approve from the bell, after comparing the code on
-                      // the asking computer (it is in the row's text).
-                      <button
-                        type="button"
-                        className="test-btn notif-approve"
-                        data-bell-approve={n.approve.id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const req = n.approve!;
-                          void approveJoinRequest(req).then((ok) => {
-                            if (ok) setNotifs((prev) => prev.map((x) => (x.approve?.id === req.id ? { ...x, approve: null } : x)));
-                          });
-                        }}
-                      >
-                        Approve
-                      </button>
-                    )}
-                    {n.update && (
-                      <button
-                        type="button"
-                        className="test-btn notif-approve"
-                        data-bell-update={n.update}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const v = n.update!;
-                          setNotifs((prev) => prev.map((x) => (x.update === v ? { ...x, update: null } : x)));
-                          void startUpdateHere(v);
-                        }}
-                      >
-                        Update
-                      </button>
-                    )}
-                    {n.whatsNew && (
-                      <button
-                        type="button"
-                        className="test-btn notif-approve"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpen(false);
-                          openWhatsNew();
-                        }}
-                      >
-                        What’s new
-                      </button>
-                    )}
-                    <span className="notif-time">{relTime(n.ts)}</span>
+                {needRows.length > 0 && (
+                  <div className="notif-group-head" id="notif-group-need">
+                    Needs you
                   </div>
-                ))}
+                )}
+                {needRows.map(renderRow)}
+                {needRows.length > 0 && newsRows.length > 0 && (
+                  <div className="notif-group-head" id="notif-group-news">
+                    Everything else
+                  </div>
+                )}
+                {newsRows.map(renderRow)}
               </div>
             ) : (
               <div className="notif-empty muted">No notifications yet.</div>

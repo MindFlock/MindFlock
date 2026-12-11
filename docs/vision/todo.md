@@ -14,10 +14,13 @@ selected item's check card, a verdict bar at the bottom.
 - **Intake** = work coming in (tickets, PRs, issues → sessions).
 - **To-do** = work coming back to you. A top-bar item right after Intake.
 - **The bell** = what happened (a feed). It no longer has a Needs you section;
-  its badge counts unread feed items only.
+  its badge counts only the unread feed items that need you
+  (`lib/notifClass`); the rest is listed, dimmed, never counted.
 
-To-do's badge has two counts: **red** = an agent is blocked on you (Blocking
-group), **purple** = ready to check + your own to-dos that need you.
+To-do's badge is **one** count: **red** = what needs you now (agents blocked
+on you + your own to-dos that need you); with none, the work ready to check as
+a quiet outlined count; nothing, no count. The breakdown (*3 need you · 5 to
+check · 12 open*) is its tooltip and the dialog head's.
 
 ## The To-do dialog (top bar → To-do, `openDialogFor("todo")`, key `t`)
 
@@ -51,9 +54,9 @@ needs_you mirrors stop counting in the badge. Agent-added to-dos are kept.
 
 `GET /api/todo/badge` keeps its shape and adds `{needs_you, open, ready}`:
 `needs_you` = open to-dos of kind needs_you/manual_test, `open` = all open,
-`ready` = open check cards. The top bar's red count is computed in the
-frontend from `needsYouRows` (Blocking kinds); its purple count =
-`ready + needs_you` from the badge.
+`ready` = open check cards. The top bar's one count is computed in the
+frontend (`lib/todoHub` `todoTally`): the Blocking rows of `needsYouRows` +
+`needs_you` from the badge, else `ready`.
 
 ## Check cards ("Ready to check")
 

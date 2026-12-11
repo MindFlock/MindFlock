@@ -72,7 +72,8 @@ URL `/api/hooks/flyway/`.
 
 **Top bar** — on the left: the brand logo, the sidebar toggle (`Ctrl+B` / `⌘B`),
 the theme toggle 🌙, the notifications 🔔 bell — a feed of what happened,
-whose badge counts unread rows (see [Notifications](#notifications-)) — and the
+whose badge counts only the unread rows that need you (see
+[Notifications](#notifications-)) — and the
 mic right after it (below: talk to the focused session). Then the menu,
 which carries only the daily loop — **New**, the **Grid · Sky** toggle
 (`Ctrl+Y`; see [Two views](#two-views-the-grid-and-the-sky) — on the bar only
@@ -86,10 +87,14 @@ monochrome magnifier icon (`#palette-btn`, tooltip *Command palette — Ctrl+P /
 because both are about starting sessions — one from scratch, one from what came
 in; **To-do** sits right after **Intake** because it is the other end of the
 same arc — Intake is work coming in, To-do is work coming back to you. To-do
-carries two counts, nothing at zero: **red** = agents blocked on you (its
-Blocking group), **purple** = work ready to check + your own to-dos that need
-you (`ready + needs_you` from `GET /api/todo/badge`; an older server's `count`
-stands in). Like New and Intake it never folds into ⋯ on a narrow window. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
+carries **one** count (`lib/todoHub` `todoTally` / `todoPill`): **red** = what
+needs you now — agents blocked on you (its Blocking group) + your own to-dos
+that need you (`needs_you` from `GET /api/todo/badge`); with nothing needing
+you, the work ready to check (`ready`) as a quiet outlined count instead;
+nothing at all, no count. Never two pills side by side. Its tooltip says the
+breakdown — *3 need you · 5 to check · 12 open*, then how many agents are
+blocked — and the To-do dialog's head shows the same line. An older server
+that sends only `count` reads as open to-dos. Like New and Intake it never folds into ⋯ on a narrow window. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
 
@@ -2963,9 +2968,35 @@ of row offers:
   whose lead is gone offers **Cancel the team run**, and changes no piece owns
   (a `stray` item) offer **Open ↗**.
 
-**The badge.** `#notif-badge` counts the feed's unread rows only (an accent
-pill, *Notifications, 3 new*); what waits on you is To-do's red count on the
-top bar. The desktop-notification on/off toggle lives only in Settings →
+**The badge counts what needs you, nothing else.** Every row is one of two
+classes, decided by its kind (the event's name) in one table,
+`lib/notifClass.ts` `NOTIF_CLASS` — a vitest test checks it names every kind
+the bell turns into a row, so a new kind must be classified:
+
+- **Needs you** (counted): an agent asking (*Question*) or whose terminal died
+  (*Offline*); a Verify due, unwritable or failed by an agent's run; checks
+  failing, a pre-commit hook that failed, setup that holds the prompts; a
+  session that couldn't start, a scheduled run that couldn't start; a team
+  run's escalation, or a group that finished with failed lines; cost over
+  budget; a red-zone breach or a tampered guard; a device asking to join, a
+  pairing that didn't finish, settings sync paused; a person's message, joint
+  task or contract proposal, a new safety number, a relay change, a mirror
+  that failed; an update that failed.
+- **News** (listed, not counted): started, finished a turn, committed, pushed,
+  opened a PR, merged, closed or deleted, a queued prompt sent, setup or
+  checks that passed, a background job past its expected time, a red zone that
+  blocked an edit, a step a person failed themselves, a worker's report (its
+  parent agent acts on it), a route's Notify stop, a skipped scheduled run, a
+  line shipped, a clean team run, devices and people joining or leaving, a
+  shared session, an update available or done.
+
+`#notif-badge` (an accent pill; *Notifications, 3 need you*) is the unread rows
+that need you. The panel lists those first under **Needs you**, then the rest
+under **Everything else**, dimmed (hover brings a row back to full ink); with
+no row that needs you there are no headings. What blocks an agent right now is
+To-do's count on the top bar. A usage limit, memory or disk trouble and a
+halted route make no bell row (their chips, the usage meter, the memory gauge
+and To-do say them); if one ever gets a row it is classed *needs you*. The desktop-notification on/off toggle lives only in Settings →
 Notifications.
 
 **The switches govern every in-app channel.** The per-rule switches in
@@ -2986,8 +3017,8 @@ instead, on that row, flashing it. The rail's clickable **— open the bell** li
 needs-input, stage changes, cost-over-budget, auto-sent queued prompts — fed by
 the events bus, **including the backlog replayed on connect** so it answers
 "what happened while I was away." Events since you last opened it are marked
-unread (keyed on timestamp so it survives server restarts) and counted by the
-bell's badge. A team run's *needs you* row opens To-do on what it asks for
+unread (keyed on timestamp so it survives server restarts); the unread ones
+that need you are counted by the bell's badge. A team run's *needs you* row opens To-do on what it asks for
 while that still waits. Clicking an entry focuses that session. Verify adds three rows,
 named **Verify · <checklist>** and opening that checklist in Verify: *ready to
 check* (`session.test_plan_due`), *couldn't write the checklist*
@@ -4690,7 +4721,8 @@ To-do*, the due reminder's **Open the To-do list** and the sidebar To-do bar's
 the `#todo` address). A wide top-bar dialog, at the same top edge as Intake and
 Schedule.
 
-- **Head:** *To-do*, a one-line intro, **Couldn't do** (with its count;
+- **Head:** *To-do*, the top bar's count said in full (`#todo-tally`, *3 need
+  you · 5 to check · 12 open*, zeros left out), a one-line intro, **Couldn't do** (with its count;
   [below](#couldnt-do)), **History** (the list's History tab, in place —
   **Back to the list** returns), **Pin as pane**, **Close**.
 - **Left, a list in groups** (a group with nothing in it is not drawn):
@@ -9120,8 +9152,8 @@ pricing feed — rough estimates for awareness, not billing.
 
 On a subscription plan the readout leads with the plan window: "Claude usage:
 94% left · resets 3h 15m" for a plan with a 5-hour window, or — for a plan
-with only a weekly limit (`window_kind: "weekly"`) — "Claude usage: Week 35% ·
-resets Tue 9:00 AM", with no 5-hour countdown anywhere. A plan with both shows
+with only a weekly limit (`window_kind: "weekly"`) — "Claude usage: 65% left this
+week · resets Tue 9:00 AM", with no 5-hour countdown anywhere. A plan with both shows
 the session window first and the weekly cap under it. When the live reading is
 being served from the shared cache through a rate-limit backoff, the popover's
 **Live reading** row (and the readout's tooltip) says how old it is ("as of 12

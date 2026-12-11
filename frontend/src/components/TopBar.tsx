@@ -24,7 +24,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useUi } from "../state/store";
 import { useDoctor, useTestPlans } from "../state/queries";
 import { needsYouBadge, useNeedsYou } from "../lib/needsYou";
-import { blockingRows, openTodo, todoTitle } from "../lib/todoHub";
+import { blockingRows, openTodo, todoPill, todoTally, todoTitle } from "../lib/todoHub";
 import { useTodoBadge } from "./todo/useTodoBadge";
 import { Bird } from "./flights/Bird";
 import { GridGlyph } from "./ViewGlyphs";
@@ -133,11 +133,12 @@ export function TopBar() {
   // same rows; red while a route is halted.
   const needs = useNeedsYou();
   const perch = needsYouBadge(needs);
-  // To-do's two counts (lib/todoHub): red = agents blocked on you (the
-  // Blocking kinds of the same list), purple = work ready to check + your own
-  // to-dos that need you (GET /api/todo/badge).
-  const todoRed = blockingRows(needs).length;
-  const todoPurple = useTodoBadge();
+  // To-do's ONE count (lib/todoHub todoTally/todoPill): what needs you now —
+  // agents blocked on you (the Blocking kinds of the same list) + your own
+  // to-dos that need you (GET /api/todo/badge) — in red; with none, the work
+  // to check, quiet; else nothing. The breakdown is the tooltip's.
+  const todo = todoTally(blockingRows(needs).length, useTodoBadge());
+  const todoCount = todoPill(todo);
   // The calm first hour (lib/calm.ts topBarQuiet): Schedule is always on the
   // bar; while empty it is only drawn quiet until its first scheduled template.
   const quiet = topBarQuiet({
@@ -470,19 +471,20 @@ export function TopBar() {
             Intake
           </button>
           {/* To-do: work coming back to you — the other end of Intake's arc,
-              so it sits right after it, and like Intake it never folds (its
-              red count is the one an agent is blocked on). Nothing at zero,
-              the rule every count on this bar keeps. */}
+              so it sits right after it, and like Intake it never folds. One
+              count: red = what needs you now, outlined = only work to check.
+              Nothing at zero, the rule every count on this bar keeps. */}
           <button
             id="todo-btn"
             className="tb-item"
             type="button"
-            title={todoTitle(todoRed, todoPurple, keys("todo"))}
+            title={todoTitle(todo, keys("todo"))}
             onClick={() => openTodo()}
           >
             To-do
-            {todoRed > 0 && <span className="tb-count is-failing tb-count-blocking">{todoRed}</span>}
-            {todoPurple > 0 && <span className="tb-count tb-count-todo">{todoPurple}</span>}
+            {todoCount && (
+              <span className={"tb-count tb-count-todo " + (todoCount.tone === "need" ? "is-failing" : "is-quiet")}>{todoCount.n}</span>
+            )}
           </button>
           {/* Schedule: what starts by itself (templates, and saved chains with a
               schedule). Before it had a slot here, the only ways in were the

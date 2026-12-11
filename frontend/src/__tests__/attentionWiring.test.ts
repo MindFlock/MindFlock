@@ -63,9 +63,9 @@ describe("O1: needs-attention, surfaced via the notification bell", () => {
     expect(has(bell, "blockingRows(needs)")).toBe(true);
     expect(has(bell, "{waitingLine(attn.length)}")).toBe(true);
     expect(has(normCode("lib/needsYou.ts"), "attentionItems(instances as Instance[])")).toBe(true);
-    // The badge NUMBER is the unread feed rows only.
-    expect(has(bell, '{unread > 99 ? "99+" : String(unread)}')).toBe(true);
-    expect(has(bell, 'className={"notif-badge unread" + (unread === 0 ? " hidden" : "")} id="notif-badge"')).toBe(true);
+    // The badge NUMBER is the unread rows that need you only (lib/notifClass).
+    expect(has(bell, '{needCount > 99 ? "99+" : String(needCount)}')).toBe(true);
+    expect(has(bell, 'className={"notif-badge unread" + (needCount === 0 ? " hidden" : "")} id="notif-badge"')).toBe(true);
     // The retired sidebar bar/overlay is fully gone.
     expect(INDEX_HTML).not.toContain("attn-bar");
     expect(INDEX_HTML).not.toContain("attn-panel");
@@ -89,7 +89,7 @@ describe("O1: needs-attention, surfaced via the notification bell", () => {
 
   it("the attention styles", () => {
     // The row look stays in the bell's sheet (To-do's Blocking rows wear it);
-    // the bell's badge counts unread feed rows and its one line points at To-do.
+    // the bell's badge counts unread rows that need you and its one line points at To-do.
     const bellCss = normCode("components/NotificationsBell.css");
     for (const sel of [".notif-badge.unread {", ".notif-waiting {", ".attn-item {", ".attn-snippet {"]) {
       expect(bellCss, sel).toContain(sel);

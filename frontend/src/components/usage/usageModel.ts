@@ -249,13 +249,16 @@ function credits(w: PlanWindow): string | null {
 /** The pill's window text after "<Label> usage: ", or null when no window is
  * active:
  *   session  ->  "94% left · resets 3h 15m"
- *   weekly   ->  "Week 35% · resets Tue 9:00 AM"   (never a 5-hour countdown) */
+ *   weekly   ->  "65% left this week · resets Tue 9:00 AM"   (never a 5-hour countdown) */
 export function windowPillText(w: PlanWindow | null | undefined): string | null {
   if (!w) return null;
   const onCredits = credits(w);
   if (isWeekly(w)) {
     if (!w.end && w.percent_used == null) return null;
-    const head = onCredits || "Week" + (w.percent_used != null ? " " + w.percent_used.toFixed(0) + "%" : "");
+    // What is LEFT, like every other window: "Week 81%" read as either.
+    const head =
+      onCredits ||
+      (w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "This week");
     return w.end ? head + " · resets " + fmtWeeklyReset(w.end) : head;
   }
   if (!w.end) return null;
