@@ -37,8 +37,8 @@
   font-weight: 700;
 }
 
-/* Badge = unread feed rows (the bell is a feed; what waits on you is To-do's
-   red count). The accent, never the red or the amber of "act now"; the
+/* Badge = unread rows that NEED you (lib/notifClass); news is listed, never
+   counted. The accent, never the red or the amber of To-do's "act now"; the
    hairline in the region's text colour keeps it legible on a tinted bar. */
 .notif-badge.unread {
   background: rgba(var(--accent-rgb), 0.92);
@@ -175,6 +175,33 @@
 
 .notif-item.n-warn .notif-text {
   color: var(--red);
+}
+
+/* The list in two runs (lib/notifClass bellOrder): the rows that need you,
+   then the news under "Everything else". Each run's head is a quiet label;
+   a news row is dimmed — the same colours, less ink — so the rows that need
+   you read first without a new colour. */
+.notif-group-head {
+  padding: 6px 10px 3px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.notif-item.is-news {
+  opacity: 0.62;
+}
+
+.notif-item.is-news:hover,
+.notif-item.is-news:focus-visible {
+  opacity: 1;
+}
+
+.notif-item.is-news.unread {
+  border-left-color: var(--border);
 }
 
 

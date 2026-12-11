@@ -97,8 +97,9 @@ def _start_wait_for_me(srv, title: str, stops: int = 1) -> str:
 
 
 def _badge(page):
-    """To-do's red count: agents blocked on you (absent at zero)."""
-    return page.locator("#todo-btn .tb-count-blocking")
+    """To-do's one count while it is red: what needs you, agents blocked on
+    you among it (absent at zero)."""
+    return page.locator("#todo-btn .tb-count-todo.is-failing")
 
 
 def _open_blocking(page):

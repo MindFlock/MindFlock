@@ -22311,16 +22311,13 @@ body #mf-winctl {
   color: var(--red-ink);
 }
 
-/* To-do's second count (work to check + your own to-dos): purple, a fixed
-   violet rather than --accent, which some themes swap to near-black. Two
-   pills side by side keep a hairline between them. */
-#topbar .tb-count.tb-count-todo {
-  background: #7d56f4;
-  color: #fff;
-}
-
-#topbar .tb-count.tb-count-blocking + .tb-count.tb-count-todo {
-  margin-left: 3px;
+/* To-do's one count when nothing needs you but work waits to be checked: an
+   outline in the bar's own muted ink, not a fill — it is there to find, not
+   to act on now. (What needs you is the red .is-failing fill above.) */
+#topbar .tb-count.tb-count-todo.is-quiet {
+  background: transparent;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 /* Flock mark before the sidebar toggle. The PNG is used as a pure-alpha mask
@@ -27804,8 +27801,8 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   font-weight: 700;
 }
 
-/* Badge = unread feed rows (the bell is a feed; what waits on you is To-do's
-   red count). The accent, never the red or the amber of "act now"; the
+/* Badge = unread rows that NEED you (lib/notifClass); news is listed, never
+   counted. The accent, never the red or the amber of To-do's "act now"; the
    hairline in the region's text colour keeps it legible on a tinted bar. */
 .notif-badge.unread {
   background: rgba(var(--accent-rgb), 0.92);
@@ -27942,6 +27939,33 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 .notif-item.n-warn .notif-text {
   color: var(--red);
+}
+
+/* The list in two runs (lib/notifClass bellOrder): the rows that need you,
+   then the news under "Everything else". Each run's head is a quiet label;
+   a news row is dimmed — the same colours, less ink — so the rows that need
+   you read first without a new colour. */
+.notif-group-head {
+  padding: 6px 10px 3px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.notif-item.is-news {
+  opacity: 0.62;
+}
+
+.notif-item.is-news:hover,
+.notif-item.is-news:focus-visible {
+  opacity: 1;
+}
+
+.notif-item.is-news.unread {
+  border-left-color: var(--border);
 }
 
 
@@ -50012,6 +50036,16 @@ input.path-miss {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The count said in full beside the title (lib/todoHub todoTallyLine): it
+   keeps its one line when the intro gives way. */
+.todo-head .todo-tally {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .todo-head button[aria-pressed="true"] {

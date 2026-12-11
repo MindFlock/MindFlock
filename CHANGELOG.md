@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The bell's number counts only what needs you.** A session finishing a
+  turn, starting, committing, pushing, closing, a queued prompt going out and
+  the like are still listed in the bell, but they no longer add to its number.
+  It counts an agent asking you something, a Verify waiting on you, checks or
+  setup that failed, a session or scheduled run that couldn't start, a device
+  or a person waiting on your answer, and the like. In the panel those come
+  first under **Needs you**; everything else is listed below them, dimmed.
+- **To-do shows one count instead of two.** The red and purple pills are now
+  one: red for what needs you now (agents blocked on you plus your to-dos that
+  need you). When nothing needs you but work is ready to check, an outlined
+  count shows that instead. Hover for the breakdown (*3 need you · 5 to check ·
+  12 open*); the To-do window shows the same line beside its title.
+
 ## [0.17.0] - 2026-12-11
 
 ### Added
