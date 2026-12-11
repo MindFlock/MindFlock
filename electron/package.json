@@ -17,7 +17,7 @@
     "dist:linux": "electron-builder --linux"
   },
   "devDependencies": {
-    "electron": "^45.4.1",
+    "electron": "^45.6.1",
     "electron-builder": "^26.18.0"
   },
   "build": {
