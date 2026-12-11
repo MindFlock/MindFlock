@@ -43,6 +43,7 @@ from backend.web.core import flight_kinds as _kinds
 from backend.web.core import flight_when as _when
 from backend.web.core import flights as _flights
 from backend.web.core import prompt_queue as _prompt_queue
+from backend.web.core import rework as _rework
 from backend.web.core.flight_kinds import StepFailed as _StepFailed
 
 __all__ = [
@@ -4455,6 +4456,7 @@ def _confirm_owed(flight: dict, sid: str, note: str = "") -> None:
             continue  # settled already: nothing left to confirm
         if plan is None:
             continue
+        _rework.note_verify(plan, note, surface="route")  # never raises
         try:
             _events.BUS.emit(
                 "session.test_plan_checked",
@@ -4549,9 +4551,10 @@ def operate(flight_id: str, op: str, step: str = "", note: str = "") -> dict:
         from backend.web.core import test_plans as _tp
 
         try:
-            _tp.confirm_verify(pid, True, note)
+            plan = _tp.confirm_verify(pid, True, note)
         except _tp.NotNeedsYou as err:
             raise _flights.FlightError("not_needs_you", 409, str(err))
+        _rework.note_verify(plan, note, surface="route")  # never raises
         wake()
         return _flights.get(flight_id) or before
     if op == "done" and _owed_perch_of(before, step):

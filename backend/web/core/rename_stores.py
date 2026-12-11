@@ -331,6 +331,15 @@ def _review_cards(old: str, new: str) -> None:
     m.rename_session(old, new)
 
 
+def _rework(old: str, new: str) -> None:
+    """The Workflow report's "Sent back" records follow the session, so a
+    Looks good before the rename and its PR merging after it stay one round
+    of work (core.rework)."""
+    from backend.web.core import rework as m
+
+    m.rename_session(old, new)
+
+
 def _worker_order(old: str, new: str) -> None:
     from backend.web.core import worker_order as m
 
@@ -626,6 +635,7 @@ def install() -> None:
     register("flights", _flights, files=("flights.json",))
     register("follow-ups", _followups, files=("followups.json",))
     register("check cards", _review_cards, files=("review.json",))
+    register("sent back", _rework, files=("rework.jsonl",))
     register("worker order", _worker_order, files=("worker_order.json",))
     register("guest links", _guests, files=("guest_links.json",))
     register("test plans", _test_plans, files=("test_plans.json",))

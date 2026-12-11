@@ -287,6 +287,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
         "MINDFLOCK_WORKFLOW_FILE",
         str(tmp_path / "mindflock" / "workflow_optimizer.jsonl"),
     )
+    # The "Sent back" records (``~/.mindflock/rework.jsonl``): a Send back,
+    # a Verify answer or a merge a test drives would land in the owner's own.
+    monkeypatch.setenv(
+        "MINDFLOCK_REWORK_FILE", str(tmp_path / "mindflock" / "rework.jsonl")
+    )
     # The ingestion ledger a forced ticket start writes (``<repo root>/
     # state.json``, resolved once at import — in a checkout under the app
     # that is the owner's REAL pipeline ledger): a team run reserves queued

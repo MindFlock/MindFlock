@@ -4978,6 +4978,25 @@ everything else, and the gate switches itself on for any non-local `CS_WEB_MODE`
 (see [Authentication](#authentication)). An exposed server with `MINDFLOCK_AUTH=0`
 would hand this probe to the network.
 
+### Workflow
+
+The Workflow Optimizer extension (prefix `/api/workflow`): `GET /summary`,
+`GET /item`, `GET|POST /settings` are documented with the extension in
+[extensions.md](extensions.md#worked-example-3-the-workflow-optimizer).
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/workflow/sent-back` (`?weeks=8`) | `{now, weeks: [{start, end, rejected, accepted, judged, rate, enough}], current, previous, trend, advise, total: {rejected, accepted, judged}, repos: [{repo, name, rejected, accepted, judged, rate}], notes: [{ts, kind, session, repo, surface, note}], min_sample, since}` — the **Sent back** card (`core/rework.py`). `weeks` (default 8, at most 26) are 7-day spans ending now, oldest first; `current` is the last one, `previous` the one before. `rejected` counts the person's Ready to check **Send back**, a Verify answered **Not verified…** (the run settled failed) and a person's Fail that turned a walkthrough failed (two of these on one Verify run count once); `accepted` counts **Looks good**, a Verify a person confirmed or walked to passed (also a route's Verified), and a merged PR — once per round of work (the same repo + branch accepted again within 14 days with no rejection in between is one). `rate` is rejected / judged (`null` with nothing judged); `enough` is judged ≥ `min_sample` (5). `trend` is `up` / `down` (both weeks enough and the share moved ≥ 10 points), `flat`, or `too_little`; `advise` is `trend == "up"`. `repos`: the repos with the most sent back (top 5); `notes`: the person's own words when sending back, newest first (6). `since`: the oldest record read, `null` when none. Never 500s (`{error}` with 200). |
+
+The records live in `~/.mindflock/rework.jsonl` (mode 0600, 180 days;
+`$MINDFLOCK_REWORK_FILE` moves it). Recorded where the person answers: the
+verdict route above (`/api/todo/review/{id}/verdict`, desktop and phone),
+`POST /api/test-plans/{id}/confirm`, `POST /api/test-plans/{id}/result`, a
+route's Verified on its Verify stop, and — while the Workflow extension runs —
+`session.pr_state_changed` → `MERGED`. A route's Retry after a failed check,
+an agent's own retries, failed hooks and CI failures are not counted: the
+person didn't send anything back.
+
 ### To-do
 
 **To-do** (addon id `todo`, prefix `/api/todo`; an Addon API v3 extension, bar

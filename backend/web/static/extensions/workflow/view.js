@@ -24,6 +24,13 @@
  * legend, off by default: switching one on (`count_after`) adds its waits
  * to the headline.
  *
+ * The "Sent back" card (GET /api/workflow/sent-back, fetched beside the
+ * summary) is how often you sent an agent's finished work back — Ready to
+ * check's Send back, a Verify you said doesn't work — against how often you
+ * took it (Looks good, Verified, a merged PR): this week, last week, eight
+ * weekly bars, the repos most sent back and your own words when you did.
+ * One line of advice only when the share rose on a meaningful sample.
+ *
  * Every redraw keeps the scroll position and the focused control, so a
  * click never bounces the panel back to the top. */
 
@@ -250,6 +257,104 @@ function trendChart(trend) {
   );
 }
 
+const SB_KINDS = {
+  sent_back: "Sent back",
+  not_verified: "Not verified",
+  step_failed: "A step failed",
+};
+const SB_SURFACES = { check: "Ready to check", verify: "Verify", route: "a route's Verify" };
+
+/** "3 of 14 sent back (21%)"; no percentage below the minimum sample. */
+export function sbShare(span) {
+  if (!span || !span.judged) return "nothing judged";
+  const base = span.rejected + " of " + span.judged + " sent back";
+  return span.enough ? base + " (" + pct(span.rate) + ")" : base;
+}
+
+/** The plain sentence under the two numbers (null when there is nothing to say). */
+export function sbVerdict(sb) {
+  if (!sb || !sb.total || !sb.total.judged) return null;
+  const min = sb.min_sample || 5;
+  if (sb.trend === "up") return "Up from last week.";
+  if (sb.trend === "down") return "Down from last week.";
+  if (sb.trend === "flat") return "About the same as last week.";
+  return "Too little to compare yet: a share needs at least " + min + " judged in a week, this week and last.";
+}
+
+/** The "Sent back" card, or null before the first answer. */
+export function sentBackCard(sb) {
+  if (!sb || sb.error) return null;
+  const intro = el("p", { class: "muted", text: "Of the finished work you judged (Ready to check, Verify, a merged PR), how much you sent back to its agent." });
+  if (!sb.total || !sb.total.judged) {
+    return el(
+      "div",
+      { class: "wf-card wf-sb" },
+      el("h4", { text: "Sent back" }),
+      intro,
+      el("p", { class: "muted wf-sb-empty", text: "Nothing judged in the last " + (sb.weeks || []).length + " weeks yet. Every Send back, Looks good, Verify answer and merged PR counts here from now on." })
+    );
+  }
+  const tile = (num, label) => el("div", { class: "wf-sb-tile" }, el("div", { class: "wf-sb-num", text: num }), el("div", { class: "muted wf-sb-label", text: label }));
+  const verdict = sbVerdict(sb);
+  const advice = sb.advise
+    ? el("div", { class: "wf-tip warn wf-sb-advice" }, el("div", { class: "wf-tip-text", text: "More of the agents' finished work is coming back. Tighten the checks (Verify steps, tests) before handing agents bigger jobs." }))
+    : null;
+  const weeks = sb.weeks || [];
+  // Zero-based, scaled to the worst week so a 10% week is still visible
+  // (the exact counts are under each bar and in its title).
+  const top = Math.max(0.05, ...weeks.map((w) => w.rate || 0));
+  const bars = el(
+    "div",
+    { class: "wf-trend wf-sb-bars" },
+    weeks.map((w, i) => {
+      const h = w.judged ? Math.max(w.rejected ? 4 : 1.5, (100 * (w.rate || 0)) / top) : 0;
+      const bar = el("span", { class: "wf-trend-bar wf-sb-bar" + (w.judged ? "" : " empty") + (w.enough ? "" : " thin") });
+      bar.style.height = h.toFixed(1) + "%";
+      const when = i === weeks.length - 1 ? "This week" : "Week ending " + fmtWhen(w.end).split(" ").slice(0, 2).join(" ");
+      return el(
+        "div",
+        { class: "wf-trend-col", title: when + ": " + sbShare(w) },
+        el("div", { class: "wf-trend-plot" }, bar),
+        el("div", { class: "muted wf-trend-label", text: w.judged ? w.rejected + " of " + w.judged : "–" })
+      );
+    })
+  );
+  const repos = (sb.repos || []).length
+    ? el(
+        "div",
+        { class: "wf-sb-list" },
+        el("div", { class: "wf-sb-sub", text: "Most sent back" }),
+        sb.repos.map((r) => el("div", { class: "wf-sb-row", title: r.repo }, el("span", { class: "wf-sb-repo", text: r.name || r.repo }), el("span", { class: "muted", text: r.rejected + " of " + r.judged + " sent back" })))
+      )
+    : null;
+  const notes = (sb.notes || []).length
+    ? el(
+        "div",
+        { class: "wf-sb-list" },
+        el("div", { class: "wf-sb-sub", text: "In your words, when you sent work back" }),
+        sb.notes.map((n) =>
+          el(
+            "div",
+            { class: "wf-sb-note" },
+            el("div", { class: "wf-sb-quote", text: n.note }),
+            el("div", { class: "muted wf-sb-meta", text: [SB_KINDS[n.kind] || n.kind, n.session, n.repo, SB_SURFACES[n.surface] || "", fmtWhen(n.ts)].filter(Boolean).join(" · ") })
+          )
+        )
+      )
+    : null;
+  return el(
+    "div",
+    { class: "wf-card wf-sb" },
+    el("h4", { text: "Sent back" }),
+    intro,
+    el("div", { class: "wf-sb-tiles" }, tile(sbShare(sb.current), "this week"), tile(sbShare(sb.previous), "last week")),
+    verdict ? el("p", { class: "wf-sb-verdict", text: verdict }) : null,
+    advice,
+    bars,
+    repos || notes ? el("div", { class: "wf-sb-cols" }, repos, notes) : null
+  );
+}
+
 function itemTitle(it) {
   const bits = [];
   if (it.ticket) bits.push(it.ticket);
@@ -271,6 +376,7 @@ export function renderBoard(api, host, opts) {
   let hidden = null;
   let counted = null;
   let data = null;
+  let sentBack = null;
   let timer = null;
   let disposed = false;
   const open = new Set();
@@ -443,7 +549,8 @@ export function renderBoard(api, host, opts) {
     const lab = labels();
     const items = data.items || [];
     if (!items.length) {
-      body.replaceChildren(
+      swap([
+        sentBackCard(sentBack),
         el(
           "div",
           { class: "wf-card wf-empty" },
@@ -452,8 +559,8 @@ export function renderBoard(api, host, opts) {
             "p",
             { class: "muted", text: "The optimizer records every session's phase from the moment it is installed" + (data.tracking_since ? " (recording since " + fmtWhen(data.tracking_since) + ")" : "") + ". Work something through to a commit and the breakdown appears here: agent time, pre-commit hooks and limits" + (data.include_me === false ? "." : ", and your turns.") }
           )
-        )
-      );
+        ),
+      ].filter(Boolean));
       return;
     }
     const stats = view === "after_commit" ? data.after_commit : data.to_commit;
@@ -498,6 +605,7 @@ export function renderBoard(api, host, opts) {
     );
     const parts = [
       kpis(data, rangeLabel()),
+      sentBackCard(sentBack),
       el("div", { class: "wf-card" }, el("h4", { text: "Where time to commit goes" }), el("p", { class: "muted", text: basisNote + " " + meNote + hiddenNote }), phaseBar(totals, lab, "wf-big-bar"), groupLine(data.to_commit_groups), legend(data.phases || [], present, off, toggleHidden, afterPresent, on, toggleCounted)),
       data.advice && data.advice.length ? el("div", { class: "wf-card" }, el("h4", { text: "Bottlenecks — what to change" }), adviceList(data.advice)) : null,
       el("div", { class: "wf-card" }, el("div", { class: "wf-card-head" }, el("h4", { text: "Phases" }), el("div", { class: "wf-seg-btns" }, ...viewBtns)), phaseTable(stats)),
@@ -513,8 +621,16 @@ export function renderBoard(api, host, opts) {
     status.textContent = manual ? "refreshing…" : "";
     try {
       const asked = meParam();
+      // The "Sent back" card rides beside the summary; its failure never
+      // blanks the rest (the last answer stays on screen).
+      const sbReq = api.request("/api/workflow/sent-back").catch((err) => {
+        api.log.error("sent-back", err);
+        return null;
+      });
       const r = await api.request("/api/workflow/summary?range=" + encodeURIComponent(range) + asked);
+      const sb = await sbReq;
       if (disposed) return;
+      if (sb && !sb.error) sentBack = sb;
       if (r && r.error) throw new Error(r.error);
       // A flip (your time, a phase) while this was in flight: its own load
       // is coming.
