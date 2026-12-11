@@ -1097,6 +1097,10 @@ async def set_verdict(cid: str, verdict, note=None) -> dict:
         return ("verdict", cid, "changed")
 
     out = await asyncio.to_thread(_mutate, fn)
+    # The Workflow report's "Sent back" share (never raises).
+    from backend.web.core import rework as _rework
+
+    await asyncio.to_thread(_rework.note_check_verdict, out or card, state, note)
     return {"card": _public(out), "shipping": shipping or None, "detail": detail}
 
 

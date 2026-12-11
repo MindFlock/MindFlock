@@ -229,6 +229,7 @@ from backend.web.core import send_session as _send_session
 from backend.web.core import send_files as _send_files
 from backend.web.core import remote_origin as _remote_origin
 from backend.web.core import inbox as _inbox
+from backend.web.core import rework as _rework
 from backend.web.core import hub as _hub
 from backend.web.core import guest_terminal as _guest_terminal
 from backend.web.core import terminal_ws as _terminal_ws
@@ -14471,6 +14472,8 @@ async def confirm_test_plan(
     if plan is None:
         return JSONResponse({"error": "no Verify for %s" % plan_id}, status_code=404)
     delivered = False
+    # The Workflow report's "Sent back" share: verified or not (never raises).
+    await asyncio.to_thread(_rework.note_verify, plan, note)
     if not verified:
         delivered = await asyncio.to_thread(_tell_not_verified, plan, note)
     try:
@@ -15049,8 +15052,10 @@ def record_test_plan_result(plan_id: str, payload: dict) -> JSONResponse:
         )
     if result == "fail" and not was_failing:
         _announce_step_failed(plan, step_id)
+        _rework.note_step_failed(plan, step_id, note)  # never raises
     if was_open and not _test_plans.open_human_steps(plan):
         _announce_settled(plan)
+        _rework.note_verify_passed(plan)  # never raises; only a passed walk
     return JSONResponse({"ok": True, "plan": plan})
 
 

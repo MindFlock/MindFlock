@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Workflow → Sent back.** The Workflow report now counts how often you
+  send an agent's finished work back (Ready to check's Send back, a Verify
+  you answer Not verified, a Verify step you fail) against how often you
+  take it (Looks good, a Verify you confirm, a merged PR): this week's share
+  ("3 of 14 sent back"), last week's, eight weekly bars, the repos with the
+  most sent back, and the notes you wrote when you sent work back. With
+  fewer than five judged in a week it shows the counts but no percentage.
+  When the share climbs, it suggests tightening your checks (Verify steps,
+  tests) before handing agents bigger jobs.
+
 ## [0.16.0] - 2026-12-10
 
 ### Security

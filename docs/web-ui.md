@@ -9113,6 +9113,20 @@ open, waiting on reviewers, still counts); the **Include my time** switch in
 its toolbar counts it again. See
 [extensions.md](extensions.md#worked-example-3-the-workflow-optimizer).
 
+Its **Sent back** card, under the headline numbers, says how often you sent
+an agent's finished work back against how often you took it: this week's
+share with its counts ("3 of 14 sent back (21%)"), last week's, eight weekly
+bars, the repos most sent back, and your own words when you sent work back.
+Sent back is Ready to check's **Send back**, a Verify you answered **Not
+verified…**, or your Fail on a Verify step; taken is **Looks good**, a
+Verify you confirmed (on its own or on a route's Verify stop), or a merged
+PR — counted once per round of work, so Looks good and the merge it leads to
+are one. Below five judged in a week it shows the counts without a
+percentage and draws no trend. When the share rose since last week on enough
+work, one line says so: tighten the checks (Verify steps, tests) before
+handing agents bigger jobs. A route retrying a failed check, failed hooks and
+CI failures don't count — you didn't send anything back.
+
 ## Voice input
 
 Every voice word named in this section — "over", "over and out",

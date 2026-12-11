@@ -17,6 +17,12 @@ the session rows (plus the bus's exact stage / merge moments) into
 builds the report. This module is the manifest and the routes under
 ``/api/workflow``; the UI is the ES module under
 ``backend/web/static/extensions/workflow/``.
+
+The report's "Sent back" card reads :mod:`backend.web.core.rework` (``GET
+/api/workflow/sent-back``): how often the person sent an agent's finished
+work back against how often they took it. The extension records the merges
+that card counts (``session.pr_state_changed`` → MERGED); the person's own
+verdicts are recorded where they are given.
 """
 
 from __future__ import annotations
@@ -38,7 +44,7 @@ from ..base import (
 )
 from . import analysis, recorder, store
 
-__all__ = ["WorkflowAddon", "build_summary", "build_item"]
+__all__ = ["WorkflowAddon", "build_summary", "build_item", "build_sent_back"]
 
 RANGES = {"7d": 7 * 86400.0, "30d": 30 * 86400.0, "90d": 90 * 86400.0}
 
@@ -154,6 +160,18 @@ def build_item(
     return None
 
 
+def build_sent_back(now: Optional[float] = None, weeks: int = 8) -> dict:
+    """The "Sent back" card: :func:`rework.summary` over the stored records."""
+    from backend.web.core import rework
+
+    now = time.time() if now is None else now
+    weeks = max(1, min(26, int(weeks)))
+    rows = rework.read(since=now - (weeks + 1) * rework.WEEK_S - rework.ROUND_S)
+    out = rework.summary(rows, now, weeks)
+    out["since"] = rows[0]["ts"] if rows else None
+    return out
+
+
 class WorkflowAddon(Addon):
     id = "workflow"
     label = "Workflow Optimizer"
@@ -162,6 +180,7 @@ class WorkflowAddon(Addon):
         super().__init__(ctx)
         self._router = self._build_router()
         self._unsub = None
+        self._unsub_merge = None
 
     # --- manifest --------------------------------------------------------- #
     def extension(self) -> ExtensionSpec:
@@ -202,15 +221,20 @@ class WorkflowAddon(Addon):
         if _restart._under_pytest():
             return
         self._unsub = ctx.subscribe("*", recorder.RECORDER.on_event)
+        from backend.web.core import rework
+
+        self._unsub_merge = ctx.subscribe("session.pr_state_changed", rework.on_event)
         ctx.register_task(recorder.loop())
 
     async def on_shutdown(self, ctx: AppContext) -> None:
-        if self._unsub is not None:
-            try:
-                self._unsub()
-            except Exception:  # noqa: BLE001
-                pass
-            self._unsub = None
+        for attr in ("_unsub", "_unsub_merge"):
+            unsub = getattr(self, attr)
+            if unsub is not None:
+                try:
+                    unsub()
+                except Exception:  # noqa: BLE001
+                    pass
+                setattr(self, attr, None)
 
     # --- routes ----------------------------------------------------------- #
     @property
@@ -259,6 +283,16 @@ class WorkflowAddon(Addon):
             if it is None:
                 return JSONResponse({"error": "no such work item"}, status_code=404)
             return JSONResponse(it)
+
+        @router.get("/sent-back")
+        async def sent_back(weeks: int = 8) -> JSONResponse:
+            """The "Sent back" card (:func:`build_sent_back`)."""
+            try:
+                return JSONResponse(
+                    await asyncio.to_thread(build_sent_back, None, weeks)
+                )
+            except Exception as err:  # noqa: BLE001 — never 500 the dashboard
+                return JSONResponse({"error": str(err)}, status_code=200)
 
         @router.get("/settings")
         async def get_settings() -> JSONResponse:
