@@ -76855,7 +76855,7 @@ function windowPillText(w) {
 	const onCredits = credits(w);
 	if (isWeekly(w)) {
 		if (!w.end && w.percent_used == null) return null;
-		const head = onCredits || "Week" + (w.percent_used != null ? " " + w.percent_used.toFixed(0) + "%" : "");
+		const head = onCredits || (w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "This week");
 		return w.end ? head + " · resets " + fmtWeeklyReset(w.end) : head;
 	}
 	if (!w.end) return null;

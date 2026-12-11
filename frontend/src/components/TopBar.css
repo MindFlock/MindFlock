@@ -182,6 +182,10 @@ body #mf-winctl {
   font-size: 11px;
   line-height: 1;
   cursor: pointer;
+  /* A label and its count stay on one line at their own width: in a narrow
+     window the bar squeezed "To-do" onto two lines beside its count. */
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 #topbar .tb-item:hover {

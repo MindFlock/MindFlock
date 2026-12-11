@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-11
+
 ### Changed
 
 - **The bell's number counts only what needs you.** A session finishing a
@@ -21,6 +23,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   need you). When nothing needs you but work is ready to check, an outlined
   count shows that instead. Hover for the breakdown (*3 need you · 5 to check ·
   12 open*); the To-do window shows the same line beside its title.
+- **A weekly Claude plan shows what is left.** The usage line read "Week
+  81%", which could mean used or left. It now reads "19% left this week ·
+  resets Sat 6:00 PM", the same way as every other plan.
+
+### Fixed
+
+- **To-do no longer breaks onto two lines in the top bar.** In a narrow
+  window the label wrapped as "To-" / "do" beside its count.
+- **A route's finished reviewers close while their session waits on you.**
+  A reviewer that had reported stayed open for as long as its session was
+  mid-turn or parked on a question. It now closes two minutes after its
+  report, once the route has moved past that review.
 
 ## [0.17.1] - 2026-12-11
 
@@ -8661,7 +8675,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.2...HEAD
+[0.17.2]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.2
 [0.17.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.1
 [0.17.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.0
 [0.16.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.16.0

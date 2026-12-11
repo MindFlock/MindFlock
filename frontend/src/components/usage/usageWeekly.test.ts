@@ -42,7 +42,7 @@ describe("weekly-only headline", () => {
   it("the pill shows the week's percent and reset weekday, no countdown", () => {
     clock();
     const text = windowPillText(weeklyOnly());
-    expect(text).toBe("Week 35% · resets " + fmtWeeklyReset(WEEK_END));
+    expect(text).toBe("65% left this week · resets " + fmtWeeklyReset(WEEK_END));
     // A weekday, never an "Xh Ym" 5-hour-style countdown.
     expect(text).not.toMatch(/\d+h \d+m/);
     expect(fmtWeeklyReset(WEEK_END)).toMatch(/[A-Za-z]{2,}/);
@@ -51,7 +51,7 @@ describe("weekly-only headline", () => {
   it("still names the week when the percent is unknown (estimate)", () => {
     clock();
     expect(windowPillText(weeklyOnly({ percent_used: null, source: "estimate" }))).toBe(
-      "Week · resets " + fmtWeeklyReset(WEEK_END),
+      "This week · resets " + fmtWeeklyReset(WEEK_END),
     );
     expect(windowPillText(weeklyOnly({ percent_used: null, end: null }))).toBeNull();
   });

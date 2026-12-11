@@ -1276,6 +1276,27 @@ def test_a_finished_commitless_worker_of_a_route_session_has_a_short_grace(
     assert _judge(srv, w, row) == (ac.WAIT, ac.R_GRACE, rep_ts + GRACE)
 
 
+def test_a_route_reviewer_does_not_wait_on_its_parents_turn(monkeypatch):
+    """2026-12-11: review-32 and review-35 had reported and sat open because
+    their parent was parked on a question. They answer to the route, which
+    had moved on; a worker of a session on no route still waits."""
+    srv, w = _world()
+    monkeypatch.setattr(ac, "work_accounted", lambda *a: (True, ac.W_NO_COMMITS))
+    monkeypatch.setattr(ac, "_parent_busy", lambda srv, parent: True)
+    rep_ts = NOW - 60.0
+    row = _row(
+        last_report={"status": "done", "ts": rep_ts}, activity_since=rep_ts - 5.0
+    )
+    monkeypatch.setattr(ac, "_on_route", lambda parent: False)
+    assert _judge(srv, w, row)[:2] == (ac.WAIT, ac.R_PARENT_BUSY)
+    monkeypatch.setattr(ac, "_on_route", lambda parent: True)
+    assert _judge(srv, w, row) == (
+        ac.WAIT,
+        ac.R_GRACE,
+        rep_ts + ac.ROUTE_WORKER_GRACE_S,
+    )
+
+
 def test_on_route_reads_the_parents_flight(monkeypatch):
     from backend.web.core import flights
 

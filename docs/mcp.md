@@ -3172,7 +3172,8 @@ a manual ✕, never deleted — when all of these hold:
    `ship_session` it). A reported worker with no commits whose parent is on
    a route waits 2 minutes instead (`auto_close.ROUTE_WORKER_GRACE_S`): a
    route starts several reviewers per stop, and the stop that waited on one
-   has moved on by then. Nobody may be looking: no terminal attached to it in any connected
+   has moved on by then; it does not wait on its parent's turn either.
+   Nobody may be looking: no terminal attached to it in any connected
    UI, no outside `tmux attach`, nobody typed into it within the window.
 
 Its summary stays in your Thread (`finished_children`), so nothing leaves the
