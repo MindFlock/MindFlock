@@ -395,6 +395,9 @@ export function NewSessionDialog() {
    * a Task still holding exactly that is the sentence's, so a changed
    * sentence replaces it — a Task edited since is the user's and is kept. */
   const carried = useRef("");
+  /** A Try again's agent and model (the "Couldn't do" list), applied once
+   * this opening's agent list has loaded. */
+  const formAgent = useRef<{ program: string; model: string } | null>(null);
   /** The Task the opening's last-used template wrote by itself (not typed). */
   const prefilledPrompt = useRef("");
   /** This opening's prefill is Intake's list (a batch), not one sentence
@@ -584,6 +587,13 @@ export function NewSessionDialog() {
       // default — and only for this device: another device's agents and
       // accounts are its own.
       if (!dev) applyLastUsed.current(tpls, provs);
+      // A Try again's agent and model outrank the folder's last-used pick.
+      const fa = formAgent.current;
+      formAgent.current = null;
+      if (fa && !dev && fa.program && provs.some((p) => p.name === fa.program)) {
+        setAgent(fa.program);
+        if (fa.model) setProfileModel(fa.model);
+      }
       loadDone.current = true;
     })();
     return () => {
@@ -743,6 +753,21 @@ export function NewSessionDialog() {
     // Read before the take, which clears it with the text.
     prefillBatch.current = useUi.getState().newPrefillBatch;
     const prefill = useUi.getState().takeNewPrefill();
+    const form = useUi.getState().takeNewPrefillForm();
+    if (form && prefill) {
+      // The "Couldn't do" list's Try again: a fresh form on its folder with
+      // the text as the TASK (page 2), its agent and model applied once the
+      // agent list has loaded (loadFor) — over the folder's last-used pick.
+      resetForm("");
+      formAgent.current = { program: form.program, model: form.model };
+      if (form.repo) folderDo({ t: "user-set", path: form.repo });
+      setPrompt(prefill);
+      carried.current = prefill;
+      openedPage.current = 2;
+      openedFocus.current = "title";
+      setPage(2);
+      return;
+    }
     const mode = openingMode({
       failedReopen: false,
       resume: newSessionResume.keep,

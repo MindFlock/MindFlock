@@ -14,7 +14,8 @@
  *            palette, `mindflock pause` and the API still pause), Workers…
  *            (the ONE entry for workers: it opens the picker under the pane's
  *            Workers control — let the agent split this now, ask for workers
- *            once, workers on every prompt; see `workersModes`)
+ *            once, workers on every prompt; see `workersModes`), Add to
+ *            favorites, Couldn't do this… (lib/couldntDo)
  *   More ▸   the rare ones, folded: Terminal, Diff, Code map, Thread, Browse
  *            history, Copy entire history (pane only), Duplicate, Open in the IDE,
  *            Open preview, Select, Hide window, Move out of a group, Setup
@@ -338,6 +339,9 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
           : "Keep coming back to this session: list it under ★ Favorites, open or closed, and never close it by itself",
         run: () => void setFavorite(title, !inst.favorite),
       },
+    // The "Couldn't do" list (lib/couldntDo): what it did not finish, kept to
+    // try again later.
+    fromTable("couldntDo", { note: actionNote("couldntDo", ctx) }),
   ]);
 
   const group = remote ? null : detachableGroup(inst);

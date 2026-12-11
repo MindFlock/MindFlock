@@ -1,0 +1,88 @@
+/* "Couldn't do this…" (CouldntDoDialog): the Move card's shape. */
+#couldnt-do-form {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  width: 560px;
+  max-width: 92vw;
+  max-height: 90vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#couldnt-do-form h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+#couldnt-do-form .cd-intro {
+  margin: 0;
+  font-size: 12px;
+}
+
+#couldnt-do-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+#couldnt-do-form textarea {
+  padding: 6px 8px;
+  resize: vertical;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+#couldnt-do-form .cd-reasons {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#couldnt-do-form .cd-reasons legend {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+#couldnt-do-form .cd-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#couldnt-do-form .cd-reason input {
+  margin-top: 3px;
+}
+
+#couldnt-do-form .cd-reason > span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+#couldnt-do-form .cd-reason b {
+  font-weight: 600;
+}
+
+#couldnt-do-form .cd-reason .muted {
+  font-size: 12px;
+}
+
+#couldnt-do-form .cd-error {
+  margin: 0;
+  color: var(--red);
+  font-size: 12px;
+}

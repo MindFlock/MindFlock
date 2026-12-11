@@ -147,6 +147,13 @@ export function windowKey(
           : "\u0000assistant-chat";
 }
 
+/** What New's form opens on besides its task ({@link UiState.newPrefillForm}). */
+export interface NewPrefillForm {
+  repo: string;
+  program: string;
+  model: string;
+}
+
 export type DialogName =
   | "new-session"
   | "settings"
@@ -164,6 +171,8 @@ export type DialogName =
   | "rename"
   // Move to a folder… (MoveSessionDialog); dialogTarget = the session's title.
   | "move"
+  // "Couldn't do this…" (CouldntDoDialog); dialogTarget = the session's title.
+  | "couldnt-do"
   // "workspaces" (the disk manager) was folded into "recent" — one page.
   | "recent"
   // Favorites (FavoritesDialog): the starred sessions, open or closed.
@@ -419,6 +428,10 @@ interface UiState {
   /** That prefill opens New as a batch (Intake's list); false = one
    * sentence (the palette's "New session: <text>"). Transient. */
   newPrefillBatch: boolean;
+  /** The form New opens on with that text as its TASK (page 2): a folder,
+   * an agent and a model — the "Couldn't do" list's Try again. Null = the
+   * text goes in the describe box as before. Transient. */
+  newPrefillForm: NewPrefillForm | null;
 
   setFocused(title: string | null): void;
   /** Pulse `key`'s rail row ({@link railPulse}). */
@@ -519,9 +532,11 @@ interface UiState {
   /** Open New with `text` already in its describe box: as a batch (list
    * mode — Intake's ticked tickets) unless `batch: false`, which opens it as
    * one sentence, as if typed (the palette's "New session: <text>"). */
-  openNewWith(text: string, opts?: { batch?: boolean }): void;
+  openNewWith(text: string, opts?: { batch?: boolean; form?: NewPrefillForm }): void;
   /** The prefill for this opening of New, cleared as it is read. */
   takeNewPrefill(): string;
+  /** The form prefill for this opening of New, cleared as it is read. */
+  takeNewPrefillForm(): NewPrefillForm | null;
 }
 
 export interface ThreadComposeTarget {
@@ -634,6 +649,7 @@ export const useUi = create<UiState>((set, get) => ({
   fastTrackMenu: null,
   newPrefill: "",
   newPrefillBatch: false,
+  newPrefillForm: null,
 
   setFocused: (title) => {
     // Before the set: the rows it re-renders read it (a draft's "Writing…").
@@ -1037,7 +1053,18 @@ export const useUi = create<UiState>((set, get) => ({
   },
   setFastTrackMenu: (menu) => set({ fastTrackMenu: menu }),
   openNewWith: (text, opts) =>
-    set({ newPrefill: text, newPrefillBatch: opts?.batch !== false, openDialog: "new-session", dialogTarget: null }),
+    set({
+      newPrefill: text,
+      newPrefillBatch: opts?.batch !== false,
+      newPrefillForm: opts?.form ?? null,
+      openDialog: "new-session",
+      dialogTarget: null,
+    }),
+  takeNewPrefillForm: () => {
+    const f = get().newPrefillForm;
+    if (f) set({ newPrefillForm: null });
+    return f;
+  },
   takeNewPrefill: () => {
     const t = get().newPrefill;
     if (t) set({ newPrefill: "", newPrefillBatch: false });

@@ -19,8 +19,10 @@
  * opening it in place. With nothing blocked or to check, your first to-do
  * opens there, so the pane is never an empty half of the dialog.
  *
- * Head: the title, a one-line intro, History (the list's history tab), Pin
- * as pane (the old grid pane from now on, remembered), Close. The dialog
+ * Head: the title, a one-line intro, Couldn't do (the view of tasks an agent
+ * did not finish, with its count: CouldntDoView, lib/couldntDo), History (the
+ * list's history tab), Pin as pane (the old grid pane from now on,
+ * remembered), Close. The target "couldnt-do" opens on that view. The dialog
  * target, when there is one, is a Blocking row's key or session title to
  * select (the bell's "N waiting on you" line, a rail chip, a run toast). */
 
@@ -35,6 +37,8 @@ import { BlockingRow } from "./BlockingRow";
 import { BlockingDetail } from "./BlockingDetail";
 import { TodoListEmbed, type TodoListControls } from "./TodoListEmbed";
 import { CheckCardDetail, ReadyToCheckGroup, useReviewCards, type ReviewCard } from "./review";
+import { CouldntDoView } from "./CouldntDoView";
+import { COULDNT_DO_TODO_TARGET as COULDNT_DO_VIEW, useCouldntDo } from "../../lib/couldntDo";
 
 /** What is selected on the left. */
 export type TodoPick =
@@ -73,6 +77,7 @@ export function settlePick(
 }
 
 export const TODO_INTRO = "What waits on you: agents blocked on you, work to check, and your own list.";
+export const COULDNT_DO_INTRO = "Tasks an agent couldn’t finish, and why — to try again later.";
 
 export function TodoDialog() {
   const open = useUi((s) => s.openDialog === "todo");
@@ -90,6 +95,12 @@ export function TodoDialogBody({ target }: { target: string | null }) {
   const { cards } = useReviewCards();
   const extOn = extensionEnabled(TODO_EXT_ID);
   const [listTab, setListTab] = useState<"todo" | "history">("todo");
+  const [view, setView] = useState<"todo" | "couldnt">(target === COULDNT_DO_VIEW ? "couldnt" : "todo");
+  useEffect(() => {
+    if (target === COULDNT_DO_VIEW) setView("couldnt");
+  }, [target]);
+  const couldnt = useCouldntDo();
+  const couldntCount = couldnt.data?.open ?? 0;
   const [flash, setFlash] = useState<string | null>(null);
   const [pick, setPick] = useState<TodoPick>(() => {
     const hit = rowForTarget(rows, target);
@@ -142,14 +153,31 @@ export function TodoDialogBody({ target }: { target: string | null }) {
       <div id="todo-card" role="dialog" aria-labelledby="todo-title">
         <div className="ws-head todo-head">
           <h2 id="todo-title">To-do</h2>
-          <span className="todo-intro muted">{TODO_INTRO}</span>
+          <span className="todo-intro muted">{view === "couldnt" ? COULDNT_DO_INTRO : TODO_INTRO}</span>
+          <button
+            type="button"
+            id="todo-couldnt"
+            aria-pressed={view === "couldnt"}
+            title="Tasks an agent couldn’t finish, kept to try again with a clearer request, a way to check the work, or a newer model"
+            onClick={() => setView((v) => (v === "couldnt" ? "todo" : "couldnt"))}
+          >
+            {view === "couldnt" ? "Back to To-do" : "Couldn’t do"}
+            {view !== "couldnt" && couldntCount > 0 && <span className="todo-count todo-couldnt-count">{couldntCount}</span>}
+          </button>
           <button
             type="button"
             id="todo-history"
-            aria-pressed={listTab === "history"}
+            aria-pressed={view === "todo" && listTab === "history"}
             disabled={!extOn}
             title={extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off"}
-            onClick={() => setListTab((t) => (t === "history" ? "todo" : "history"))}
+            onClick={() => {
+              if (view === "couldnt") {
+                setView("todo");
+                setListTab("history");
+                return;
+              }
+              setListTab((t) => (t === "history" ? "todo" : "history"));
+            }}
           >
             {listTab === "history" ? "Back to the list" : "History"}
           </button>
@@ -170,51 +198,55 @@ export function TodoDialogBody({ target }: { target: string | null }) {
             Close
           </button>
         </div>
-        <div className="todo-body">
-          <div className="todo-list" aria-label="To-do">
-            {rows.length > 0 && (
-              <section className="todo-group todo-blocking" id="todo-group-blocking" aria-labelledby="todo-group-blocking-h">
-                <h3 className="todo-group-head" id="todo-group-blocking-h">
-                  Blocking an agent
-                  <span className="todo-count is-red">{rows.length}</span>
-                </h3>
-                {rows.map((r) => (
-                  <BlockingRow
-                    key={r.key}
-                    it={r}
-                    selected={shown?.group === "blocking" && shown.key === r.key}
-                    flashing={flash === r.key}
-                    onSelect={() => pickHere({ group: "blocking", key: r.key })}
-                    leave={close}
-                  />
-                ))}
+        {view === "couldnt" ? (
+          <CouldntDoView onLeave={close} />
+        ) : (
+          <div className="todo-body">
+            <div className="todo-list" aria-label="To-do">
+              {rows.length > 0 && (
+                <section className="todo-group todo-blocking" id="todo-group-blocking" aria-labelledby="todo-group-blocking-h">
+                  <h3 className="todo-group-head" id="todo-group-blocking-h">
+                    Blocking an agent
+                    <span className="todo-count is-red">{rows.length}</span>
+                  </h3>
+                  {rows.map((r) => (
+                    <BlockingRow
+                      key={r.key}
+                      it={r}
+                      selected={shown?.group === "blocking" && shown.key === r.key}
+                      flashing={flash === r.key}
+                      onSelect={() => pickHere({ group: "blocking", key: r.key })}
+                      leave={close}
+                    />
+                  ))}
+                </section>
+              )}
+              <ReadyToCheckGroup
+                selectedId={shown?.group === "ready" ? shown.id : null}
+                onSelect={(id) => pickHere({ group: "ready", id })}
+              />
+              <section className="todo-group todo-yours" id="todo-group-yours">
+                <TodoListEmbed tab={listTab} onClose={close} pane={{ host: listHost, onPick: onListPick, onControls: setListCtl }} />
               </section>
-            )}
-            <ReadyToCheckGroup
-              selectedId={shown?.group === "ready" ? shown.id : null}
-              onSelect={(id) => pickHere({ group: "ready", id })}
-            />
-            <section className="todo-group todo-yours" id="todo-group-yours">
-              <TodoListEmbed tab={listTab} onClose={close} pane={{ host: listHost, onPick: onListPick, onControls: setListCtl }} />
-            </section>
+            </div>
+            <div className="todo-detail-pane" aria-live="polite">
+              {selRow ? (
+                <BlockingDetail it={selRow} leave={close} />
+              ) : shown?.group === "ready" ? (
+                <CheckCardDetail id={shown.id} onClose={() => setPick(null)} />
+              ) : shown?.group === "yours" ? null : (
+                <div className="todo-detail-empty muted" id="todo-detail-empty">
+                  {empty
+                    ? "Nothing is blocked on you and nothing is waiting to be checked."
+                    : "Pick something on the left to see it here."}
+                </div>
+              )}
+              {/* The extension's own DOM goes in here (ctx.detailHost); React
+                  renders nothing inside it. */}
+              <div className="todo-ext-detail" id="todo-ext-detail" ref={setListHost} hidden={shown?.group !== "yours"} />
+            </div>
           </div>
-          <div className="todo-detail-pane" aria-live="polite">
-            {selRow ? (
-              <BlockingDetail it={selRow} leave={close} />
-            ) : shown?.group === "ready" ? (
-              <CheckCardDetail id={shown.id} onClose={() => setPick(null)} />
-            ) : shown?.group === "yours" ? null : (
-              <div className="todo-detail-empty muted" id="todo-detail-empty">
-                {empty
-                  ? "Nothing is blocked on you and nothing is waiting to be checked."
-                  : "Pick something on the left to see it here."}
-              </div>
-            )}
-            {/* The extension's own DOM goes in here (ctx.detailHost); React
-                renders nothing inside it. */}
-            <div className="todo-ext-detail" id="todo-ext-detail" ref={setListHost} hidden={shown?.group !== "yours"} />
-          </div>
-        </div>
+        )}
       </div>
     </Modal>
   );

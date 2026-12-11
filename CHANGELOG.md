@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Four saved prompts for asking agents for more.** The built-in saved
+  prompts gain: **Push the plan: a thirtieth of the time** (divide each
+  estimate by 30, then sort what would stop it into real constraints,
+  inherited steps and missing checks), **What would a new team build?**,
+  **Say what done means first** and **What are you missing to check your own
+  work?** They are in New's Saved prompt picker and the Prompts dialog.
 - **Workflow → Sent back.** The Workflow report now counts how often you
   send an agent's finished work back (Ready to check's Send back, a Verify
   you answer Not verified, a Verify step you fail) against how often you
@@ -18,6 +24,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fewer than five judged in a week it shows the counts but no percentage.
   When the share climbs, it suggests tightening your checks (Verify steps,
   tests) before handing agents bigger jobs.
+- **A "Couldn't do" list for tasks an agent could not finish.** Put a session
+  on it from its menu (**Couldn't do this…**): what was asked, what went wrong
+  (filled in from its last reply) and why — the request was unclear, there was
+  no way to check the work, or the model can't do it yet. A worker that
+  reports it failed lands on the list by itself. The list lives in the To-do
+  window (**Couldn't do**, with a count) and outlives the session. A line at
+  the top counts the items by reason, since most can be fixed now. **Try
+  again…** opens New with the task, what went wrong last time, and a request
+  to say first how the result will be checked; when the agent offers a newer
+  model, the item says so and Try again starts on it. See docs/web-ui.md
+  "Couldn't do".
 
 ## [0.16.0] - 2026-12-10
 

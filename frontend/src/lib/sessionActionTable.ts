@@ -361,6 +361,15 @@ export const SESSION_ACTIONS = {
       settled(c) && c.inst!.status === "paused" && !(c.inst as { remote_peer?: boolean }).remote_peer,
     run: (t) => void resumeSession(t),
   },
+  // The "Couldn't do" list (lib/couldntDo): put what this session did not
+  // finish on it, with what went wrong and why, to try again later. This
+  // machine's own rows (the list is this server's).
+  couldntDo: {
+    label: "Couldn’t do this…",
+    note: "keep it on the list to try again later",
+    enabled: (c) => !!c.inst && !c.inst.pending && !isRemote(c.inst) && !c.title.includes("::"),
+    run: (t) => useUi.getState().openDialogFor("couldnt-do", t),
+  },
   // The two ways a session ends, and only these two.
   close: {
     label: "Close session",

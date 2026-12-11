@@ -297,3 +297,17 @@
     display: none;
   }
 }
+
+/* The head's Couldn't do toggle: its count beside the word. The title and
+   the buttons keep their one line; only the intro gives way. */
+.todo-head #todo-couldnt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.todo-head > h2,
+.todo-head > button {
+  flex: none;
+  white-space: nowrap;
+}

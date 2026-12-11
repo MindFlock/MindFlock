@@ -54,6 +54,52 @@ export const BUILTIN_PRESETS: Preset[] = [
       "Refactor the code you touch for clarity and simplicity WITHOUT " +
       "changing behavior. Keep the public API stable and keep all tests green.",
   },
+  // Four for pushing a plan: ask for more than feels safe, then find out
+  // what would really stop it (docs/web-ui.md "Saved prompts").
+  {
+    name: "Push the plan: a thirtieth of the time",
+    prompt:
+      "Building is about ten times cheaper than it was; my review time and " +
+      "our users' attention are not. Take the plan (or your own estimate) for " +
+      "this work and divide every estimate by 30: three months becomes three " +
+      "days, three weeks becomes tomorrow. Do not shrink the goal to fit our " +
+      "current pace. Then list everything that would stop us from hitting " +
+      "that date, sorted into three groups: (1) real constraints, which take " +
+      "time however fast the build is; (2) inherited steps, which exist only " +
+      "because building used to be slow, and which we could drop; (3) missing " +
+      "checks, where nothing can yet tell us whether the work is right. For " +
+      "each missing check, say what you would build first to close it. Treat " +
+      "the new date as an experiment, not a promise. Change no code yet.",
+  },
+  {
+    name: "What would a new team build?",
+    prompt:
+      "Read this project first. Then imagine a two-person team starting today " +
+      "with the newest AI tools and going after the same users. Where would " +
+      "they begin? What would they choose not to build at all? What do our " +
+      "users put up with today (workarounds, exports, manual steps) that they " +
+      "would remove? Be bold: do not limit the answer to what we have already " +
+      "planned. Finish with which of these we could build in two weeks, and " +
+      "what would stop us. Change no code yet.",
+  },
+  {
+    name: "Say what done means first",
+    prompt:
+      "Before you change anything, write down what done means for this task " +
+      "as checks that pass or fail: tests, commands and things to look at. " +
+      "Write the tests first and try the ways it could break, not only the " +
+      "way it should work. Then build until every check passes. At the end, " +
+      "list what you could not check and why.",
+  },
+  {
+    name: "What are you missing to check your own work?",
+    prompt:
+      "Before the next piece of work here: what would you need in order to " +
+      "check your own results without me? Think of tools, access, test data, " +
+      "a running copy of the app, a reference design to compare against. " +
+      "List each thing, what it would let you verify, and how I would set it " +
+      "up. Change no code yet.",
+  },
 ];
 
 /** Fired on document after every change (same event as TEMPLATES_CHANGED),

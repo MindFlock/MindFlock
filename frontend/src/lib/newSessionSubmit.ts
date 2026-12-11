@@ -13,6 +13,7 @@ import { refreshInstances } from "../state/queries";
 import { deviceApi, deviceTitle } from "./devices";
 import { rememberNewSessionChoice, useUi } from "../state/store";
 import { toast } from "./toast";
+import { claimTry } from "./couldntDo";
 import {
   clearStaleAlias,
   failPendingSession,
@@ -277,6 +278,8 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
           program: String(body.program || ""),
           profile_id: String(body.profile_id || ""),
         });
+      // A "Couldn't do" Try again: the new session is its item's next try.
+      if (!target) claimTry(inst.title, body);
       // Same reason as the guess in addPendingSession: the server's real title
       // must not arrive wearing a closed session's rename.
       clearStaleAlias(inst.title);

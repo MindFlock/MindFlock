@@ -24292,7 +24292,7 @@ function pathBasename(p) {
 	const i = Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\"));
 	return i >= 0 ? s.slice(i + 1) : s;
 }
-function firstLine$2(text) {
+function firstLine$3(text) {
 	for (const l of String(text || "").split("\n")) {
 		const t = l.trim();
 		if (t) return t;
@@ -25735,7 +25735,7 @@ var STATE_LABEL$1 = {
 	limit: "Waiting on limit",
 	offline: "Offline"
 };
-var REASON_LABEL = {
+var REASON_LABEL$1 = {
 	question: "Question",
 	flight_you: "Needs you",
 	flight_paused: "Paused before its halt point",
@@ -25818,7 +25818,7 @@ function needsYou(reason, hint) {
 	return {
 		state: "needs_you",
 		reason,
-		label: REASON_LABEL[reason],
+		label: REASON_LABEL$1[reason],
 		tone: "attention",
 		inBell: true,
 		restartable: false,
@@ -25830,7 +25830,7 @@ function flightYouLabel(stepTitle) {
 }
 function haltPointLabel(stepTitle) {
 	const t = String(stepTitle || "").trim();
-	return t ? "Paused before " + t : REASON_LABEL.flight_paused;
+	return t ? "Paused before " + t : REASON_LABEL$1.flight_paused;
 }
 function haltedHint(fl) {
 	const at = String(fl.step?.title || "").trim();
@@ -25961,9 +25961,9 @@ function verifyStepLines(steps) {
 function verifyWord(state) {
 	switch (state) {
 		case "verifying": return VERIFYING_LABEL;
-		case "needs_you": return REASON_LABEL.verify_confirm;
-		case "failed": return REASON_LABEL.verify_failed;
-		case "blocked": return REASON_LABEL.verify_blocked;
+		case "needs_you": return REASON_LABEL$1.verify_confirm;
+		case "failed": return REASON_LABEL$1.verify_failed;
+		case "blocked": return REASON_LABEL$1.verify_blocked;
 		case "passed": return VERIFIED_LABEL;
 	}
 	return "";
@@ -26007,13 +26007,13 @@ function verifyLine(v) {
 	switch (v.state) {
 		case "verifying": return "Verifying — " + verifyProgress(v);
 		case "needs_you":
-			if (signOffOnly(v)) return REASON_LABEL.verify_confirm + " — " + (detail || "the agent did its steps; confirm it works");
-			return REASON_LABEL.verify_confirm + " — the agent did its steps; do yours, then confirm";
+			if (signOffOnly(v)) return REASON_LABEL$1.verify_confirm + " — " + (detail || "the agent did its steps; confirm it works");
+			return REASON_LABEL$1.verify_confirm + " — the agent did its steps; do yours, then confirm";
 		case "failed": {
 			const n = (v.failed_steps || []).length;
-			return REASON_LABEL.verify_failed + (n ? " — " + n + (n === 1 ? " step" : " steps") : detail ? " — " + detail : "");
+			return REASON_LABEL$1.verify_failed + (n ? " — " + n + (n === 1 ? " step" : " steps") : detail ? " — " + detail : "");
 		}
-		case "blocked": return REASON_LABEL.verify_blocked + (detail ? " — " + detail : "");
+		case "blocked": return REASON_LABEL$1.verify_blocked + (detail ? " — " + detail : "");
 		case "passed": return VERIFIED_LABEL + (detail ? " — " + detail : "");
 	}
 	return "";
@@ -27543,7 +27543,7 @@ var DEBOUNCE_MS = 500;
 var RETRY_MIN_MS = 5e3;
 var RETRY_MAX_MS$1 = 12e4;
 var DIRTY_KEY = "mf_prefs_dirty";
-var pending$4 = /* @__PURE__ */ new Set();
+var pending$5 = /* @__PURE__ */ new Set();
 var gen = /* @__PURE__ */ new Map();
 var timer = null;
 var retryMs = 0;
@@ -27641,7 +27641,7 @@ function settleFields(fields, sentGen = null, kv = storage$3()) {
 	let changed = false;
 	for (const f of fields) {
 		if (sentGen && (gen.get(f) || 0) !== (sentGen.get(f) || 0)) continue;
-		if (pending$4.has(f)) continue;
+		if (pending$5.has(f)) continue;
 		if (d.delete(f)) changed = true;
 	}
 	if (changed) saveDirty(d, kv);
@@ -27661,13 +27661,13 @@ function withoutEcho(fn) {
 }
 function pendingFields(kv = storage$3()) {
 	const out = dirtyFields(kv);
-	for (const f of pending$4) out.add(f);
+	for (const f of pending$5) out.add(f);
 	return out;
 }
 function notePrefWrite(lsKey, kv = storage$3()) {
 	const field = prefFieldFor(lsKey);
 	if (!field || suspended) return;
-	pending$4.add(field);
+	pending$5.add(field);
 	gen.set(field, (gen.get(field) || 0) + 1);
 	markDirty(field, kv);
 	retryMs = 0;
@@ -27689,8 +27689,8 @@ function bodyFor(fields, kv) {
 async function flushPrefWrites(kv = storage$3()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
-	const fields = /* @__PURE__ */ new Set([...pending$4, ...dirtyFields(kv)]);
-	pending$4.clear();
+	const fields = /* @__PURE__ */ new Set([...pending$5, ...dirtyFields(kv)]);
+	pending$5.clear();
 	if (!fields.size) return;
 	const sentGen = writeGens(fields);
 	let res;
@@ -27722,8 +27722,8 @@ function settleExcept(fields, refused, sentGen, kv, resOrErr) {
 function flushPrefsOnHide(kv = storage$3()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
-	const fields = /* @__PURE__ */ new Set([...pending$4, ...dirtyFields(kv)]);
-	pending$4.clear();
+	const fields = /* @__PURE__ */ new Set([...pending$5, ...dirtyFields(kv)]);
+	pending$5.clear();
 	if (!fields.size) return;
 	const sentGen = writeGens(fields);
 	beacon(bodyFor(fields, kv)).then((res) => settleExcept(fields, refusedFields(res) || [], sentGen, kv, res), (e) => {
@@ -28725,6 +28725,7 @@ var useUi = create((set, get) => ({
 	fastTrackMenu: null,
 	newPrefill: "",
 	newPrefillBatch: false,
+	newPrefillForm: null,
 	setFocused: (title) => {
 		noteFocusedSession(title);
 		const was = get().focused;
@@ -29193,9 +29194,15 @@ var useUi = create((set, get) => ({
 	openNewWith: (text, opts) => set({
 		newPrefill: text,
 		newPrefillBatch: opts?.batch !== false,
+		newPrefillForm: opts?.form ?? null,
 		openDialog: "new-session",
 		dialogTarget: null
 	}),
+	takeNewPrefillForm: () => {
+		const f = get().newPrefillForm;
+		if (f) set({ newPrefillForm: null });
+		return f;
+	},
 	takeNewPrefill: () => {
 		const t = get().newPrefill;
 		if (t) set({
@@ -29297,7 +29304,7 @@ function memoryConfirmOf(e) {
 		live: b.live
 	};
 }
-var pending$3 = null;
+var pending$4 = null;
 var listeners$11 = /* @__PURE__ */ new Set();
 function emit$3() {
 	for (const l of listeners$11) l();
@@ -29307,24 +29314,24 @@ function subscribeMemoryConfirm(fn) {
 	return () => listeners$11.delete(fn);
 }
 function currentMemoryConfirm() {
-	return pending$3;
+	return pending$4;
 }
 function askMemoryConfirm(body, what, canSleep = true) {
 	return new Promise((resolve) => {
-		if (pending$3) pending$3.resolve("cancel");
+		if (pending$4) pending$4.resolve("cancel");
 		const me = {
 			body,
 			what,
 			canSleep,
 			resolve(choice) {
-				if (pending$3 === me) {
-					pending$3 = null;
+				if (pending$4 === me) {
+					pending$4 = null;
 					emit$3();
 				}
 				resolve(choice);
 			}
 		};
-		pending$3 = me;
+		pending$4 = me;
 		emit$3();
 	});
 }
@@ -30526,10 +30533,10 @@ function planVerdict(plan) {
 	const steps = plan.steps || [];
 	if (plan.state === "generating" && !isGenerationStalled(plan)) return v("writing", VERIFYING_LABEL, "busy", "…");
 	if (plan.state === "running") return v("checking", VERIFYING_LABEL, "busy", "…");
-	if (isSelfBlocked(plan)) return v("blocked", REASON_LABEL.verify_blocked + " — its agent wrote no steps", "bad", "!", REASON_LABEL.verify_blocked);
+	if (isSelfBlocked(plan)) return v("blocked", REASON_LABEL$1.verify_blocked + " — its agent wrote no steps", "bad", "!", REASON_LABEL$1.verify_blocked);
 	if (!steps.length || isGenerationStalled(plan)) return v("unwritten", "No steps yet", "wait", "○");
 	const verdict = verdictOf$1(plan);
-	if (verdict === "fail") return v("failed", REASON_LABEL.verify_failed, "bad", "✗");
+	if (verdict === "fail") return v("failed", REASON_LABEL$1.verify_failed, "bad", "✗");
 	if (verdict === "pass") {
 		const by = passedBy(plan);
 		const who = by ? " · by " + by : "";
@@ -30595,10 +30602,10 @@ var CHECK_MARK = {
 function verifyStateLabel(state) {
 	switch (state) {
 		case "verifying": return VERIFYING_LABEL;
-		case "needs_you": return REASON_LABEL.verify_confirm;
+		case "needs_you": return REASON_LABEL$1.verify_confirm;
 		case "passed": return VERIFIED_LABEL;
-		case "failed": return REASON_LABEL.verify_failed;
-		case "blocked": return REASON_LABEL.verify_blocked;
+		case "failed": return REASON_LABEL$1.verify_failed;
+		case "blocked": return REASON_LABEL$1.verify_blocked;
 	}
 	return VERIFYING_LABEL;
 }
@@ -30713,7 +30720,7 @@ function said(plan) {
 	}
 	if (isSelfBlocked(plan)) return {
 		tone: "bad",
-		status: REASON_LABEL.verify_blocked,
+		status: REASON_LABEL$1.verify_blocked,
 		sentence: "Its agent wrote no steps. Verify again to have it look once more.",
 		action: RERUN
 	};
@@ -30825,9 +30832,9 @@ function said(plan) {
 function behaviorSummary(plan) {
 	const t = checkTally(plan);
 	const s = said(plan);
-	const status = s.status || (s.tone === "bad" ? REASON_LABEL.verify_failed : s.tone === "you" ? "Needs you" : s.tone === "ok" ? VERIFIED_LABEL + (plan.live_at ? " live" : "") : s.tone === "busy" ? VERIFYING_LABEL : "Not verified");
+	const status = s.status || (s.tone === "bad" ? REASON_LABEL$1.verify_failed : s.tone === "you" ? "Needs you" : s.tone === "ok" ? VERIFIED_LABEL + (plan.live_at ? " live" : "") : s.tone === "busy" ? VERIFYING_LABEL : "Not verified");
 	const total = (plan.steps || []).length;
-	const short = s.tone === "bad" ? t.failed ? REASON_LABEL.verify_failed + " · " + t.failed : status : s.tone === "you" ? t.yours ? "Needs you · " + t.yours : "Needs you" : s.tone === "busy" || s.tone === "ok" ? status : !total ? "No steps yet" : t.passed ? t.passed + " of " + total + (total === 1 ? " step" : " steps") + " done" : status;
+	const short = s.tone === "bad" ? t.failed ? REASON_LABEL$1.verify_failed + " · " + t.failed : status : s.tone === "you" ? t.yours ? "Needs you · " + t.yours : "Needs you" : s.tone === "busy" || s.tone === "ok" ? status : !total ? "No steps yet" : t.passed ? t.passed + " of " + total + (total === 1 ? " step" : " steps") + " done" : status;
 	const timing = timingLine(plan);
 	const headline = plan.state !== "failed" && plan.state !== "generating" && total ? errorHeadline(plan) : "";
 	const sentence = [
@@ -31320,7 +31327,7 @@ function verdictNote(plan, verify = null) {
 	return "Verify " + v.glyph + " " + v.short;
 }
 function prVerdictConfirm(plan, verify = null) {
-	return (verify ? verify.state === "failed" : !!plan && planVerdict(plan).key === "failed") ? REASON_LABEL.verify_failed + " — open the PR anyway?" : "";
+	return (verify ? verify.state === "failed" : !!plan && planVerdict(plan).key === "failed") ? REASON_LABEL$1.verify_failed + " — open the PR anyway?" : "";
 }
 function cachedPlanFor(inst) {
 	const data = queryClient.getQueryData(["test-plans"]);
@@ -36392,6 +36399,12 @@ var SESSION_ACTIONS = {
 		enabled: (c) => settled(c) && c.inst.status === "paused" && !c.inst.remote_peer,
 		run: (t) => void resumeSession(t)
 	},
+	couldntDo: {
+		label: "Couldn’t do this…",
+		note: "keep it on the list to try again later",
+		enabled: (c) => !!c.inst && !c.inst.pending && !isRemote(c.inst) && !c.title.includes("::"),
+		run: (t) => useUi.getState().openDialogFor("couldnt-do", t)
+	},
 	close: {
 		label: "Close session",
 		short: "Close",
@@ -36457,7 +36470,7 @@ function runChordAction(id, title) {
 }
 //#endregion
 //#region src/lib/splitRun.ts
-function firstLine$1(text, max = 120) {
+function firstLine$2(text, max = 120) {
 	const s = String(text || "").trim().split(/\r?\n/)[0].trim();
 	return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s;
 }
@@ -36478,9 +36491,9 @@ function pieceLabel(t, run) {
 	const p = t.kind === "piece" && ix >= 0 ? pieces[ix] : void 0;
 	if (p) return {
 		name: p.title,
-		what: firstLine$1(p.prompt, 90)
+		what: firstLine$2(p.prompt, 90)
 	};
-	const what = firstLine$1(t.text, 90);
+	const what = firstLine$2(t.text, 90);
 	return {
 		name: t.title || what || t.id,
 		what: t.title && what !== t.title ? what : ""
@@ -37110,7 +37123,7 @@ function needsAttention(attn, waiting) {
 					attn: {
 						p: 0,
 						title: w.title,
-						reason: REASON_LABEL.question,
+						reason: REASON_LABEL$1.question,
 						snippet: text,
 						question: text
 					}
@@ -42868,6 +42881,22 @@ var BUILTIN_PRESETS = [
 	{
 		name: "Refactor for clarity — no behavior change",
 		prompt: "Refactor the code you touch for clarity and simplicity WITHOUT changing behavior. Keep the public API stable and keep all tests green."
+	},
+	{
+		name: "Push the plan: a thirtieth of the time",
+		prompt: "Building is about ten times cheaper than it was; my review time and our users' attention are not. Take the plan (or your own estimate) for this work and divide every estimate by 30: three months becomes three days, three weeks becomes tomorrow. Do not shrink the goal to fit our current pace. Then list everything that would stop us from hitting that date, sorted into three groups: (1) real constraints, which take time however fast the build is; (2) inherited steps, which exist only because building used to be slow, and which we could drop; (3) missing checks, where nothing can yet tell us whether the work is right. For each missing check, say what you would build first to close it. Treat the new date as an experiment, not a promise. Change no code yet."
+	},
+	{
+		name: "What would a new team build?",
+		prompt: "Read this project first. Then imagine a two-person team starting today with the newest AI tools and going after the same users. Where would they begin? What would they choose not to build at all? What do our users put up with today (workarounds, exports, manual steps) that they would remove? Be bold: do not limit the answer to what we have already planned. Finish with which of these we could build in two weeks, and what would stop us. Change no code yet."
+	},
+	{
+		name: "Say what done means first",
+		prompt: "Before you change anything, write down what done means for this task as checks that pass or fail: tests, commands and things to look at. Write the tests first and try the ways it could break, not only the way it should work. Then build until every check passes. At the end, list what you could not check and why."
+	},
+	{
+		name: "What are you missing to check your own work?",
+		prompt: "Before the next piece of work here: what would you need in order to check your own results without me? Think of tools, access, test data, a running copy of the app, a reference design to compare against. List each thing, what it would let you verify, and how I would set it up. Change no code yet."
 	}
 ];
 var PRESETS_CHANGED = TEMPLATES_CHANGED;
@@ -43539,14 +43568,14 @@ function openSettings(screen) {
 //#endregion
 //#region src/lib/peerActions.ts
 var PEER_JOIN_EVENT = "mf-peer-join";
-var pending$2 = null;
+var pending$3 = null;
 function takePendingPeerJoin() {
-	const p = pending$2;
-	pending$2 = null;
+	const p = pending$3;
+	pending$3 = null;
 	return p;
 }
 function openJoinWithCode(code = "") {
-	pending$2 = { code };
+	pending$3 = { code };
 	openSettings(PEER_SCREEN);
 	document.dispatchEvent(new CustomEvent(PEER_JOIN_EVENT, { detail: { code } }));
 }
@@ -44823,11 +44852,11 @@ async function fetchDialog(title, signal) {
 }
 var DIALOG_FRESH_MS = 3e3;
 var LABEL_PREFIX = 24;
-var squash$1 = (s) => (s ?? "").replace(/\s+/g, "");
-var labelKey = (label) => squash$1(label.split("…")[0]).slice(0, LABEL_PREFIX);
+var squash$2 = (s) => (s ?? "").replace(/\s+/g, "");
+var labelKey = (label) => squash$2(label.split("…")[0]).slice(0, LABEL_PREFIX);
 function sameDialogShape(a, b) {
 	if (!a.parsed || !b.parsed || a.options.length !== b.options.length) return false;
-	if (squash$1(a.command) !== squash$1(b.command)) return false;
+	if (squash$2(a.command) !== squash$2(b.command)) return false;
 	return a.options.every((o, i) => {
 		const p = b.options[i];
 		if (o.key !== p.key) return false;
@@ -47935,7 +47964,7 @@ var BLOCKING_KIND_LABEL = {
 function blockingReason(r) {
 	if (r.plan) return "Plan ready — review & Go";
 	if (r.waiting) return r.waiting.reason || r.waiting.text || "";
-	if (r.behaviors) return isFailing(r.behaviors) ? REASON_LABEL.verify_failed : VERIFY_NEEDS_YOU;
+	if (r.behaviors) return isFailing(r.behaviors) ? REASON_LABEL$1.verify_failed : VERIFY_NEEDS_YOU;
 	return r.attn?.reason || "";
 }
 function blockingName(r) {
@@ -49050,7 +49079,7 @@ function whatsNewCovers(releases, to, from) {
 //#region src/lib/updateRestart.ts
 var EXPECT_MAX_MS = 27e5;
 var BACK_WAIT_MS = 18e4;
-var POLL_MS$8 = 2e3;
+var POLL_MS$9 = 2e3;
 var expected = null;
 var dropped = false;
 var listeners$7 = /* @__PURE__ */ new Set();
@@ -49109,7 +49138,7 @@ function watchForNewBuild() {
 		if (restartLanded(c)) return reload();
 		if (c.state === "failed" || c.state === "rolled_back") return clearUpdateRestart();
 		stopPoll();
-	}, POLL_MS$8);
+	}, POLL_MS$9);
 }
 function installUpdateRecovery(ev) {
 	return ev.onStatus((s) => {
@@ -49195,7 +49224,7 @@ function followOldServerRun() {
 			clearUpdateRestart();
 			toast(runFailText(st), { error: true });
 		}
-	}, POLL_MS$8);
+	}, POLL_MS$9);
 }
 //#endregion
 //#region src/whatsNew/releases.ts
@@ -49726,14 +49755,14 @@ function openWhatsNew() {
 //#endregion
 //#region src/lib/deviceActions.ts
 var DEVICES_FOCUS_EVENT = "mf-devices-focus";
-var pending$1 = null;
+var pending$2 = null;
 function takePendingDevicesFocus() {
-	const p = pending$1;
-	pending$1 = null;
+	const p = pending$2;
+	pending$2 = null;
 	return p;
 }
 function openDevicesFor(focus = {}) {
-	pending$1 = focus;
+	pending$2 = focus;
 	openSettings("devices");
 	document.dispatchEvent(new CustomEvent(DEVICES_FOCUS_EVENT, { detail: focus }));
 }
@@ -50082,7 +50111,7 @@ var STAGE_WORDS = {
 	pushed: "pushed",
 	pr: "opened a PR",
 	merged: "merged",
-	interrupt: REASON_LABEL.precommit_failed,
+	interrupt: REASON_LABEL$1.precommit_failed,
 	precommit: "running pre-commit hooks"
 };
 function planOf(env, d) {
@@ -50127,7 +50156,7 @@ function notifFromEvent(env) {
 		};
 		case "session.activity_changed":
 			if (env.new === "clarify") return {
-				text: REASON_LABEL.question,
+				text: REASON_LABEL$1.question,
 				cls: "n-warn"
 			};
 			if (env.new === "offline") return {
@@ -50174,7 +50203,7 @@ function notifFromEvent(env) {
 				cls: "n-warn"
 			};
 			return {
-				text: REASON_LABEL.setup_failed + " — prompts held",
+				text: REASON_LABEL$1.setup_failed + " — prompts held",
 				cls: "n-warn"
 			};
 		}
@@ -50182,7 +50211,7 @@ function notifFromEvent(env) {
 			text: "checks passed ✓",
 			cls: "n-done"
 		} : {
-			text: REASON_LABEL.checks_failing + " (exit " + (d.rc ?? "?") + ")",
+			text: REASON_LABEL$1.checks_failing + " (exit " + (d.rc ?? "?") + ")",
 			cls: "n-warn"
 		};
 		case "session.red_zone_blocked": return {
@@ -50210,7 +50239,7 @@ function notifFromEvent(env) {
 		}
 		case "session.test_plan_failed": return {
 			text: "its steps couldn't be written",
-			verifyTitle: REASON_LABEL.verify_blocked,
+			verifyTitle: REASON_LABEL$1.verify_blocked,
 			cls: "n-warn",
 			rule: "verify_plan_failed",
 			...planOf(env, d)
@@ -50220,7 +50249,7 @@ function notifFromEvent(env) {
 			const n = Number(d.failed) || 0;
 			return {
 				text: n ? n + (n === 1 ? " step failed" : " steps failed") : "a step failed",
-				verifyTitle: REASON_LABEL.verify_failed,
+				verifyTitle: REASON_LABEL$1.verify_failed,
 				cls: "n-warn",
 				rule: "verify_run_failed",
 				...planOf(env, d)
@@ -50231,7 +50260,7 @@ function notifFromEvent(env) {
 			const text = String(d.text || "");
 			return {
 				text: text ? text.length > 60 ? text.slice(0, 59) + "…" : text : step ? "step " + step + " failed" : "a step failed",
-				verifyTitle: REASON_LABEL.verify_failed,
+				verifyTitle: REASON_LABEL$1.verify_failed,
 				cls: "n-warn",
 				rule: "verify_run_failed",
 				...planOf(env, d)
@@ -55386,6 +55415,7 @@ var PALETTE_ACTIONS = [
 	"dock",
 	"resume",
 	"pause",
+	"couldntDo",
 	"close",
 	"delete",
 	"map",
@@ -55394,6 +55424,7 @@ var PALETTE_ACTIONS = [
 ];
 var ACTION_KEYWORDS = {
 	popout: "pop out tear off detach separate window screen monitor",
+	couldntDo: "failed could not did not finish gave up stuck try again later list",
 	dock: "dock attach back main window grid",
 	showWindow: "focus raise window pop out",
 	askWorkers: "mindflock agents workers spawn team parallel flock request",
@@ -56915,7 +56946,7 @@ function slowLevel(prev, level, dtMs) {
 }
 var HEARING_HOLD_MS = 700;
 var STALE_MS = 250;
-var POLL_MS$7 = 85;
+var POLL_MS$8 = 85;
 function noiseFloor(floor, rms) {
 	return floor === 0 ? rms : Math.min(rms, floor * 1.05 + .001);
 }
@@ -56969,7 +57000,7 @@ function paint$2() {
 function frame(t) {
 	raf = 0;
 	const now = Date.now();
-	if (poll && now - lastPoll >= POLL_MS$7) {
+	if (poll && now - lastPoll >= POLL_MS$8) {
 		lastPoll = now;
 		meterFeed(poll(), now);
 	}
@@ -60439,7 +60470,7 @@ var ROUTE_KINDS = /* @__PURE__ */ new Set([
 	"commands",
 	"assistant"
 ]);
-var PENDING_MS = 3e4;
+var PENDING_MS$1 = 3e4;
 var PendingChoice = class {
 	now;
 	held = null;
@@ -60447,7 +60478,7 @@ var PendingChoice = class {
 		this.now = now;
 	}
 	take() {
-		if (this.held && this.now() - this.held.at > PENDING_MS) this.held = null;
+		if (this.held && this.now() - this.held.at > PENDING_MS$1) this.held = null;
 		return this.held ? this.held.data : null;
 	}
 	keep(r) {
@@ -63366,21 +63397,21 @@ var CLICKABLE_SELECTOR = [
 	"[role=\"radio\"]",
 	"[role=\"option\"]"
 ].join(",");
-var squash = (s) => String(s || "").replace(/\s+/g, " ").trim();
+var squash$1 = (s) => String(s || "").replace(/\s+/g, " ").trim();
 var NAME_MAX$1 = 80;
 function clickableName(el) {
-	let name = squash(el.getAttribute("aria-label"));
+	let name = squash$1(el.getAttribute("aria-label"));
 	if (!name) {
-		const by = squash(el.getAttribute("aria-labelledby"));
-		if (by && el.ownerDocument) name = squash(by.split(" ").map((id) => el.ownerDocument?.getElementById(id)?.textContent || "").join(" "));
+		const by = squash$1(el.getAttribute("aria-labelledby"));
+		if (by && el.ownerDocument) name = squash$1(by.split(" ").map((id) => el.ownerDocument?.getElementById(id)?.textContent || "").join(" "));
 	}
 	const tag = String(el.tagName || "").toLowerCase();
 	if (!name && tag === "input") {
-		if (el.type === "button" || el.type === "submit") name = squash(el.value);
-		else name = squash(el.labels && el.labels.length ? el.labels[0].textContent : el.closest?.("label")?.textContent);
+		if (el.type === "button" || el.type === "submit") name = squash$1(el.value);
+		else name = squash$1(el.labels && el.labels.length ? el.labels[0].textContent : el.closest?.("label")?.textContent);
 	}
-	if (!name) name = squash(el.textContent);
-	if (!name) name = squash(el.getAttribute("title"));
+	if (!name) name = squash$1(el.textContent);
+	if (!name) name = squash$1(el.getAttribute("title"));
 	if (!/[\p{L}\p{N}]/u.test(name)) return "";
 	return name.length > NAME_MAX$1 ? name.slice(0, 79).trimEnd() + "…" : name;
 }
@@ -72460,7 +72491,7 @@ function MidName({ text }) {
 //#endregion
 //#region src/components/sidebar/TaskLine.tsx
 function taskLineOf(inst) {
-	const text = String(inst.task_headline || inst.last_prompt || firstLine$2(inst.task) || "").trim();
+	const text = String(inst.task_headline || inst.last_prompt || firstLine$3(inst.task) || "").trim();
 	return {
 		text,
 		title: String(inst.task_headline_prompt || inst.last_prompt_full || inst.last_prompt || inst.task || text).trim()
@@ -72652,7 +72683,8 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			checked: !!inst.favorite,
 			title: inst.favorite ? "In Favorites. Click to remove it (the session itself is not touched)" : "Keep coming back to this session: list it under ★ Favorites, open or closed, and never close it by itself",
 			run: () => void setFavorite(title, !inst.favorite)
-		}
+		},
+		fromTable("couldntDo", { note: actionNote("couldntDo", ctx) })
 	]);
 	const group = remote ? null : detachableGroup(inst);
 	const folder = inst.folder || inst.path || "";
@@ -75931,7 +75963,7 @@ function GuestLinks() {
 }
 //#endregion
 //#region src/components/sidebar/GuestBar.tsx
-var POLL_MS$6 = 1e4;
+var POLL_MS$7 = 1e4;
 function guestBarText(links, tunnel) {
 	const who = links === 1 ? "1 guest link" : links + " guest links";
 	if (tunnel?.state === "up") return who + " · public link up";
@@ -75955,7 +75987,7 @@ function GuestBar() {
 			feedGuestFocus(r.links || []);
 		}).catch(() => {});
 		tick();
-		const stop = pollWhileVisible(() => void tick(), POLL_MS$6);
+		const stop = pollWhileVisible(() => void tick(), POLL_MS$7);
 		return () => {
 			live = false;
 			stop();
@@ -76141,7 +76173,7 @@ function bulkEscape(ask) {
 	return ask ? "cancel-ask" : "leave";
 }
 function shortReason$1(msg, max = 80) {
-	const line = firstLine$2(msg) || "error";
+	const line = firstLine$3(msg) || "error";
 	return line.length > max ? line.slice(0, max - 1).trimEnd() + "…" : line;
 }
 function bulkFailText(failed) {
@@ -78293,16 +78325,16 @@ function OwnHeader() {
 }
 //#endregion
 //#region src/components/setup/accountsIntent.ts
-var pending = null;
+var pending$1 = null;
 function requestApiKeyForm(provider) {
-	pending = {
+	pending$1 = {
 		kind: "api_key",
 		provider: provider || "claude"
 	};
 }
 function takeAccountsIntent() {
-	const out = pending;
-	pending = null;
+	const out = pending$1;
+	pending$1 = null;
 	return out;
 }
 //#endregion
@@ -101365,7 +101397,7 @@ function MapTour({ rootRef, onClose, ctx, steps }) {
 //#region src/components/grid/CodeMapTab.tsx
 var ENTRIES = /* @__PURE__ */ new Map();
 var ENTRY_MAX = 12;
-var POLL_MS$5 = 2e3;
+var POLL_MS$6 = 2e3;
 var NULL_FP_REFRESH_MS = 2e4;
 var PARTIAL_REFRESH_MS = 3e3;
 function entryFor(title) {
@@ -101636,7 +101668,7 @@ function CodeMap({ title, active }) {
 		if (!entryFor(title).snap) loadSnap();
 		const t = setInterval(() => {
 			if (!document.hidden) poll();
-		}, POLL_MS$5);
+		}, POLL_MS$6);
 		const onVis = () => {
 			if (!document.hidden) poll();
 		};
@@ -104198,7 +104230,7 @@ function verifyCardView(plan, summary, verify, session) {
 				return {
 					...base,
 					tone: "you",
-					status: REASON_LABEL.verify_confirm,
+					status: REASON_LABEL$1.verify_confirm,
 					sentence: detail || fallback,
 					action: null,
 					confirm: true,
@@ -104208,7 +104240,7 @@ function verifyCardView(plan, summary, verify, session) {
 			case "failed": return {
 				...base,
 				tone: "bad",
-				status: REASON_LABEL.verify_failed,
+				status: REASON_LABEL$1.verify_failed,
 				sentence: detail || "Some of its steps failed.",
 				action: session ? AGENT_FIX : null,
 				failed: Math.max(base.failed, (verify.failed_steps || []).length),
@@ -104217,7 +104249,7 @@ function verifyCardView(plan, summary, verify, session) {
 			case "blocked": return {
 				...base,
 				tone: "bad",
-				status: REASON_LABEL.verify_blocked,
+				status: REASON_LABEL$1.verify_blocked,
 				sentence: detail || "The agent couldn't finish verifying — open it to see why.",
 				action: session ? again : null
 			};
@@ -108174,7 +108206,7 @@ function agentTitle(provider, program) {
 }
 function agentDoing(row) {
 	if (!row) return "";
-	return firstLine$2(row.task_headline || row.task || "") || firstLine$2(row.last_prompt || "");
+	return firstLine$3(row.task_headline || row.task || "") || firstLine$3(row.last_prompt || "");
 }
 var MINI = 18;
 var MINI_GAP = 6;
@@ -114932,7 +114964,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	const ghostCore = (ghost || "").replace(/[…]+\s*$/, "").replace(/\s+/g, " ").trim();
 	const fullNorm = (inst.last_prompt_full || "").replace(/\s+/g, " ");
 	const ghostIsLatest = !ghost || !!fullNorm && fullNorm.includes(ghostCore.slice(0, 80));
-	const createTask = firstLine$2(inst.task);
+	const createTask = firstLine$3(inst.task);
 	const task = inst.last_prompt || createTask || null;
 	const pinLine = ghost ?? task;
 	const [lookup, setLookup] = (0, import_react.useState)(null);
@@ -117910,7 +117942,7 @@ function agentModelChoices(providers, agent, accountKind) {
 	if (accountKind && accountKind !== "account") return [];
 	return (providers.find((x) => x.name === agent)?.models || []).filter((m) => typeof m === "string" && m.trim() !== "");
 }
-function modelLabel(model) {
+function modelLabel$1(model) {
 	const m = String(model || "");
 	return m ? m.charAt(0).toUpperCase() + m.slice(1) : m;
 }
@@ -118128,7 +118160,7 @@ function ModelRow({ selectedProfile, profileId, profileModel, setProfileModel, p
 						}),
 						agentModels.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 							value: m,
-							children: modelLabel(m)
+							children: modelLabel$1(m)
 						}, m))
 					]
 				})]
@@ -122767,6 +122799,149 @@ function RunOptions({ draft, n, split, maxPieces, splitBox, repoPicker }) {
 	});
 }
 //#endregion
+//#region src/lib/couldntDo.ts
+var REASON_LABEL = {
+	unclear: "Unclear request",
+	no_check: "No way to check it",
+	model_limit: "Model can't yet",
+	"": "Not sorted"
+};
+var REASON_HINT = {
+	unclear: "The agent did not know exactly what was wanted.",
+	no_check: "Nothing could tell whether the work was right: no test, no command, nothing to look at.",
+	model_limit: "The request was clear and checkable, and the model still could not do it."
+};
+var REASONS = [
+	"unclear",
+	"no_check",
+	"model_limit"
+];
+function reasonSummary(c) {
+	if (!c) return "";
+	const parts = [];
+	if (c.unclear) parts.push(`${c.unclear} unclear`);
+	if (c.no_check) parts.push(`${c.no_check} no way to check`);
+	if (c.model_limit) parts.push(`${c.model_limit} model can't yet`);
+	if (c.unsorted) parts.push(`${c.unsorted} not sorted`);
+	return parts.join(" · ");
+}
+function fixableNote(c) {
+	if (!c) return "";
+	const fix = (c.unclear || 0) + (c.no_check || 0);
+	const sorted = fix + (c.model_limit || 0);
+	if (!sorted) return "";
+	if (fix === sorted) return "Every sorted one can be fixed now: a clearer request or a way to check it.";
+	if (!fix) return "";
+	return `${fix} of ${sorted} sorted can be fixed now: a clearer request or a way to check it.`;
+}
+function newestNewer(item) {
+	return item.newer_models?.[0] || "";
+}
+function tryAgainText(item) {
+	const parts = [item.task.trim()];
+	const wrong = item.what_went_wrong.trim();
+	if (wrong) parts.push("Last time this was tried, it did not get done. What went wrong:\n" + wrong);
+	if (item.reason === "unclear") parts.push("Last time the request was unclear. If anything here is still unclear, ask before you start.");
+	else if (item.reason === "no_check") parts.push("Last time there was no way to check the work. Set one up before you change anything.");
+	parts.push("Before you start, say how the result will be checked (a test, a command, or something a person can look at). If you still can't do it, say so plainly and say why.");
+	return parts.join("\n\n");
+}
+function triesLabel(tries) {
+	if (!tries.length) return "";
+	const last = tries[tries.length - 1];
+	return `${tries.length === 1 ? "1 try" : `${tries.length} tries`} · ${last.outcome === "done" ? "last one reported done" : last.outcome === "failed" ? "last one failed too" : last.outcome === "blocked" ? "last one is blocked" : "last one started"}`;
+}
+var COULDNT_DO_KEY = ["couldnt-do"];
+var COULDNT_DO_TODO_TARGET = "couldnt-do";
+var POLL_MS$5 = 6e4;
+var EMPTY$1 = {
+	items: [],
+	counts: {
+		unclear: 0,
+		no_check: 0,
+		model_limit: 0,
+		unsorted: 0
+	},
+	open: 0
+};
+async function fetchList() {
+	try {
+		const r = await api("/api/couldnt-do");
+		return r && Array.isArray(r.items) ? r : EMPTY$1;
+	} catch (e) {
+		if (e && typeof e === "object" && "status" in e && [404, 405].includes(e.status)) return EMPTY$1;
+		throw e;
+	}
+}
+function useCouldntDo() {
+	return useQuery({
+		queryKey: COULDNT_DO_KEY,
+		queryFn: fetchList,
+		refetchInterval: POLL_MS$5
+	});
+}
+function refreshCouldntDo() {
+	return queryClient.invalidateQueries({ queryKey: COULDNT_DO_KEY });
+}
+var itemPath = (id, what = "") => "/api/couldnt-do/" + encodeURIComponent(id) + (what ? "/" + what : "");
+async function done(p) {
+	const r = await p;
+	refreshCouldntDo();
+	return r;
+}
+function draftFor(session) {
+	return api("/api/couldnt-do/draft?session=" + encodeURIComponent(session));
+}
+function addItem(body) {
+	return done(api("/api/couldnt-do", { json: body }));
+}
+function patchItem(id, body) {
+	return done(api(itemPath(id), {
+		method: "PATCH",
+		json: body
+	}));
+}
+function dropItem(id) {
+	return done(api(itemPath(id, "drop"), { method: "POST" }));
+}
+function markDone(id) {
+	return done(api(itemPath(id, "done"), { method: "POST" }));
+}
+function recordTry(id, session, model) {
+	return done(api(itemPath(id, "try"), { json: {
+		session,
+		model
+	} }));
+}
+var pending = null;
+var PENDING_MS = 72e5;
+var squash = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
+function tryAgain(item) {
+	pending = {
+		id: item.id,
+		head: squash(item.task).slice(0, 40),
+		at: Date.now()
+	};
+	useUi.getState().openNewWith(tryAgainText(item), {
+		batch: false,
+		form: {
+			repo: item.repo,
+			program: item.program,
+			model: newestNewer(item) || item.model
+		}
+	});
+}
+function isPendingTry(p, prompt, now) {
+	if (!p || now - p.at > PENDING_MS) return false;
+	return !!p.head && squash(prompt).includes(p.head);
+}
+function claimTry(title, body) {
+	const p = pending;
+	if (!isPendingTry(p, String(body.prompt || ""), Date.now())) return;
+	pending = null;
+	recordTry(p.id, title, String(body.profile_model || "")).catch(() => {});
+}
+//#endregion
 //#region src/lib/newSessionSubmit.ts
 function newSessionSubmit(ctx) {
 	const { title, repoPath, prompt, program, planFirst, planOk, launchArgs, profileId, profileModel, strategy, inPlace, initRepo, provision, baseBranch, baseIsRemote, continueOn, activeTemplate, maxPieces, splitLimit, runMode, splitOn, laneNeedsWorktree, newFolderBlocked, provisionBlocked, draft, laneAtPress, deviceRef, failedReopen, submitArmAt, setError, setPlanError, setPromptOpen, setPage, planFolderDo, closeDialog } = ctx;
@@ -122849,6 +123024,7 @@ function newSessionSubmit(ctx) {
 				program: String(body.program || ""),
 				profile_id: String(body.profile_id || "")
 			});
+			if (!target) claimTry(inst.title, body);
 			clearStaleAlias(inst.title);
 			await refreshInstances();
 			if (body.plan_first) useUi.getState().openMap(inst.title, { section: "plan" });
@@ -123687,6 +123863,7 @@ function NewSessionDialog() {
 	const failedReopen = (0, import_react.useRef)(false);
 	const draftSpent = (0, import_react.useRef)(false);
 	const carried = (0, import_react.useRef)("");
+	const formAgent = (0, import_react.useRef)(null);
 	const prefilledPrompt = (0, import_react.useRef)("");
 	const prefillBatch = (0, import_react.useRef)(true);
 	const loadCleanup = (0, import_react.useRef)(null);
@@ -123788,6 +123965,12 @@ function NewSessionDialog() {
 			const tpls = tplR.status === "fulfilled" ? tplR.value || [] : [];
 			setTemplates(tpls);
 			if (!dev) applyLastUsed.current(tpls, provs);
+			const fa = formAgent.current;
+			formAgent.current = null;
+			if (fa && !dev && fa.program && provs.some((p) => p.name === fa.program)) {
+				setAgent(fa.program);
+				if (fa.model) setProfileModel(fa.model);
+			}
 			loadDone.current = true;
 		})();
 		return () => {
@@ -123870,6 +124053,24 @@ function NewSessionDialog() {
 		}
 		prefillBatch.current = useUi.getState().newPrefillBatch;
 		const prefill = useUi.getState().takeNewPrefill();
+		const form = useUi.getState().takeNewPrefillForm();
+		if (form && prefill) {
+			resetForm("");
+			formAgent.current = {
+				program: form.program,
+				model: form.model
+			};
+			if (form.repo) folderDo({
+				t: "user-set",
+				path: form.repo
+			});
+			setPrompt(prefill);
+			carried.current = prefill;
+			openedPage.current = 2;
+			openedFocus.current = "title";
+			setPage(2);
+			return;
+		}
 		if (openingMode({
 			failedReopen: false,
 			resume: newSessionResume.keep,
@@ -152587,6 +152788,152 @@ function MoveForm({ title, folder, onClose }) {
 	});
 }
 //#endregion
+//#region src/components/dialogs/CouldntDoDialog.tsx
+function CouldntDoDialog() {
+	const open = useUi((s) => s.openDialog === "couldnt-do");
+	const target = useUi((s) => s.openDialog === "couldnt-do" ? s.dialogTarget : null);
+	if (!open || !target) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoForm, { title: target }, target);
+}
+function CouldntDoForm({ title }) {
+	const close = () => useUi.getState().closeDialog();
+	const [task, setTask] = (0, import_react.useState)("");
+	const [wrong, setWrong] = (0, import_react.useState)("");
+	const [reason, setReason] = (0, import_react.useState)("");
+	const [loading, setLoading] = (0, import_react.useState)(true);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [error, setError] = (0, import_react.useState)("");
+	const wrongRef = (0, import_react.useRef)(null);
+	const typed = (0, import_react.useRef)(false);
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		draftFor(title).then((d) => {
+			if (!live || typed.current) return;
+			setTask(d.task || "");
+			setWrong(d.what_went_wrong || "");
+		}).catch(() => {}).finally(() => {
+			if (!live) return;
+			setLoading(false);
+			setTimeout(() => wrongRef.current?.focus(), 0);
+		});
+		return () => {
+			live = false;
+		};
+	}, [title]);
+	const submit = async () => {
+		if (busy) return;
+		if (!task.trim()) {
+			setError("Say what was asked.");
+			return;
+		}
+		setBusy(true);
+		setError("");
+		try {
+			await addItem({
+				session: title,
+				task: task.trim(),
+				what_went_wrong: wrong.trim(),
+				reason
+			});
+			close();
+			toast(`${displayName(title)} is on the Couldn’t do list. Click to open it.`, {
+				duration: 5e3,
+				onClick: () => useUi.getState().openDialogFor("todo", COULDNT_DO_TODO_TARGET)
+			});
+		} catch (err) {
+			setError("Couldn’t save it: " + errMsg(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+	const edit = (set) => (e) => {
+		typed.current = true;
+		set(e.target.value);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+		id: "couldnt-do-dialog",
+		onClose: close,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+			id: "couldnt-do-form",
+			onSubmit: (e) => {
+				e.preventDefault();
+				submit();
+			},
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Couldn’t do this" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "cd-intro muted",
+					children: [displayName(title), " goes on the Couldn’t do list, to try again later with a clearer request, a way to check the work, or a newer model."]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["What was asked", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+					id: "couldnt-do-task",
+					rows: 3,
+					value: task,
+					placeholder: loading ? "Reading the session…" : "The task, in a sentence or two",
+					onChange: edit(setTask)
+				})] }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["What went wrong", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+					id: "couldnt-do-wrong",
+					ref: wrongRef,
+					rows: 5,
+					value: wrong,
+					placeholder: loading ? "Reading the session’s last reply…" : "What happened instead",
+					onChange: edit(setWrong)
+				})] }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", {
+					className: "cd-reasons",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("legend", { children: "Why" }),
+						REASONS.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "cd-reason",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "radio",
+								name: "couldnt-do-reason",
+								value: r,
+								checked: reason === r,
+								onChange: () => setReason(r)
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: REASON_LABEL[r] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "muted",
+								children: REASON_HINT[r]
+							})] })]
+						}, r)),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+							className: "cd-reason",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "radio",
+								name: "couldnt-do-reason",
+								value: "",
+								checked: reason === "",
+								onChange: () => setReason("")
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Not sure yet" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "muted",
+								children: "Sort it later, from the list."
+							})] })]
+						})
+					]
+				}),
+				error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "cd-error",
+					role: "alert",
+					children: error
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "modal-actions",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: close,
+						children: "Cancel"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "submit",
+						disabled: busy || !task.trim(),
+						children: busy ? "Saving…" : "Add to the list"
+					})]
+				})
+			]
+		})
+	});
+}
+//#endregion
 //#region src/components/dialogs/GuestNameDialog.tsx
 function GuestNameDialog() {
 	const { data: config } = useConfig();
@@ -161851,7 +162198,7 @@ function SkyLine(p) {
 	const moves = useNodeMoves(line.flight?.id, line.graphDiagram, p.title);
 	const sessionNode = (0, import_react.useMemo)(() => moves.diagram.nodes.find((n) => n.kind === "session" && n.row === "main"), [moves.diagram]);
 	const agent = agentTitle(row?.provider || row?.program, row?.program);
-	const doing = row ? firstLine$2(row.task_headline || row.task || "") || firstLine$2(row.last_prompt || "") : "";
+	const doing = row ? firstLine$3(row.task_headline || row.task || "") || firstLine$3(row.last_prompt || "") : "";
 	const headSub = [row?.origin?.label || "", doing].filter(Boolean).join(" · ");
 	const head = (0, import_react.useMemo)(() => ({
 		kind: "session",
@@ -168393,7 +168740,7 @@ function dayLabel(ts, now = Date.now() / 1e3) {
 		month: "short"
 	});
 }
-function firstLine(it) {
+function firstLine$1(it) {
 	return ((it.preview || "").split("\n").find((x) => x.trim()) || "").trim() || it.name;
 }
 function HubPanel() {
@@ -169297,7 +169644,7 @@ function HubCard(props) {
 		setMenu(false);
 		useThen([item], (here) => fn(here[0]));
 	};
-	const title = item.kind === "text" ? firstLine(item) : item.name;
+	const title = item.kind === "text" ? firstLine$1(item) : item.name;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 		className: "hub-card" + (item.pinned ? " is-pinned" : "") + (compact ? " is-compact" : "") + (checked ? " is-selected" : "") + (rem ? " is-remote" : ""),
 		draggable: !editing,
@@ -171677,6 +172024,255 @@ function ClaimRow({ claim, checking, busy, onCheck }) {
 	});
 }
 //#endregion
+//#region src/components/todo/CouldntDoView.tsx
+function modelLabel(it) {
+	if (it.model) return it.model;
+	return it.program ? `${it.program} · default model` : "";
+}
+function CouldntDoView({ onLeave }) {
+	const q = useCouldntDo();
+	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
+	const [pick, setPick] = (0, import_react.useState)(null);
+	const shown = items.find((i) => i.id === pick) ?? items[0] ?? null;
+	(0, import_react.useEffect)(() => {
+		if (pick && !items.some((i) => i.id === pick)) setPick(null);
+	}, [items, pick]);
+	const summary = reasonSummary(q.data?.counts);
+	const fixable = fixableNote(q.data?.counts);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-body cd-body",
+		id: "couldnt-do-view",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "todo-list",
+			"aria-label": "Couldn’t do",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "todo-group cd-group",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+						className: "todo-group-head",
+						children: ["Couldn’t do", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "todo-count",
+							children: items.length
+						})]
+					}),
+					summary && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "cd-summary",
+						id: "couldnt-do-summary",
+						children: summary
+					}),
+					fixable && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "cd-fixable muted",
+						children: fixable
+					}),
+					q.isLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "cd-empty muted",
+						children: "Loading…"
+					}) : q.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "cd-empty muted",
+						children: ["Couldn’t load the list: ", errMsg(q.error)]
+					}) : !items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "cd-empty muted",
+						id: "couldnt-do-empty",
+						children: "Nothing here. When an agent can’t finish a task, put it here from the session’s menu (Couldn’t do this…), or let it land here by itself when a worker reports it failed."
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "cd-rows",
+						children: items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoRow, {
+							it,
+							selected: shown?.id === it.id,
+							onSelect: () => setPick(it.id)
+						}) }, it.id))
+					})
+				]
+			})
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "todo-detail-pane",
+			"aria-live": "polite",
+			children: shown ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDetail, {
+				it: shown,
+				onLeave
+			}, shown.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "todo-detail-empty muted",
+				children: "Pick something on the left to see it here."
+			})
+		})]
+	});
+}
+function ReasonChip({ reason }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "cd-chip cd-chip-" + (reason || "unsorted"),
+		children: REASON_LABEL[reason]
+	});
+}
+function CouldntDoRow({ it, selected, onSelect }) {
+	const newer = newestNewer(it);
+	const model = modelLabel(it);
+	const tries = triesLabel(it.tries);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: "cd-row" + (selected ? " selected" : ""),
+		"aria-pressed": selected,
+		onClick: onSelect,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "cd-row-top",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "cd-row-task",
+					children: firstLine(it.task)
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReasonChip, { reason: it.reason })]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "cd-row-meta",
+				children: [
+					model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: model }),
+					tries ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: tries }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "not tried again yet" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: relTime(it.created) })
+				]
+			}),
+			newer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "cd-newer",
+				children: ["A newer model is available: ", newer]
+			})
+		]
+	});
+}
+function CouldntDoDetail({ it, onLeave }) {
+	const [wrong, setWrong] = (0, import_react.useState)(it.what_went_wrong);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const newer = newestNewer(it);
+	const last = it.tries[it.tries.length - 1];
+	const act = async (what, fn) => {
+		setBusy(true);
+		try {
+			await fn();
+		} catch (err) {
+			toast(`${what}: ${errMsg(err)}`, { duration: 6e3 });
+		} finally {
+			setBusy(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-detail cd-detail",
+		id: "couldnt-do-detail",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-detail-kind",
+				children: [
+					"Couldn’t do · ",
+					it.source === "report" ? "a worker reported it failed" : "added by you",
+					it.session ? ` · ${displayName(it.session)}` : ""
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+				className: "todo-detail-title cd-task",
+				children: it.task
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "cd-reason-pick",
+				role: "radiogroup",
+				"aria-label": "Why it wasn’t done",
+				children: REASONS.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					role: "radio",
+					"aria-checked": it.reason === r,
+					className: "cd-chip cd-chip-" + r + (it.reason === r ? " on" : ""),
+					disabled: busy,
+					onClick: () => void act("Couldn’t sort it", () => patchItem(it.id, { reason: it.reason === r ? "" : r })),
+					children: REASON_LABEL[r]
+				}, r))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "todo-detail-label cd-wrong-label",
+				children: ["What went wrong", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+					className: "cd-wrong",
+					rows: 6,
+					value: wrong,
+					onChange: (e) => setWrong(e.target.value),
+					onBlur: () => {
+						if (wrong.trim() !== it.what_went_wrong.trim()) act("Couldn’t save it", () => patchItem(it.id, { what_went_wrong: wrong }));
+					}
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "cd-facts muted",
+				children: [
+					modelLabel(it) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Ran on ", modelLabel(it)] }),
+					it.repo && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						title: it.repo,
+						children: ["in ", it.repo.split(/[\\/]/).filter(Boolean).pop()]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["added ", relTime(it.created)] })
+				]
+			}),
+			newer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "cd-newer",
+				children: [
+					"A newer model is available: ",
+					newer,
+					". Try again starts on it."
+				]
+			}),
+			it.tries.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "cd-tries",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "todo-detail-label",
+					children: "Tries"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: it.tries.slice().reverse().map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+					displayName(t.session),
+					" · ",
+					t.model || "default model",
+					" · ",
+					outcomeWord(t.outcome),
+					" · ",
+					relTime(t.ts)
+				] }, i)) })]
+			}),
+			last?.outcome === "done" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "cd-last-done",
+				children: "The last try reported done. If its work holds up, mark this done."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-detail-acts",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn-primary",
+						disabled: busy,
+						title: "Opens New with the task, what went wrong last time, and a request to say first how the result will be checked",
+						onClick: () => {
+							onLeave();
+							tryAgain(it);
+						},
+						children: "Try again…"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						disabled: busy,
+						onClick: () => void act("Couldn’t mark it done", () => markDone(it.id)),
+						children: "Mark done"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						disabled: busy,
+						title: "Takes it off the list",
+						onClick: () => void act("Couldn’t remove it", () => dropItem(it.id)),
+						children: "Remove from the list"
+					})
+				]
+			})
+		]
+	});
+}
+function firstLine(s) {
+	const line = s.split("\n").find((l) => l.trim()) || s;
+	return line.length > 140 ? line.slice(0, 139) + "…" : line;
+}
+function outcomeWord(o) {
+	if (o === "done") return "reported done";
+	if (o === "failed") return "failed";
+	if (o === "blocked") return "blocked";
+	return "started";
+}
+//#endregion
 //#region src/components/todo/TodoDialog.tsx
 function rowForTarget(rows, target) {
 	const t = String(target || "");
@@ -171700,6 +172296,7 @@ function settlePick(pick, rows, cards) {
 	return null;
 }
 var TODO_INTRO = "What waits on you: agents blocked on you, work to check, and your own list.";
+var COULDNT_DO_INTRO = "Tasks an agent couldn’t finish, and why — to try again later.";
 function TodoDialog() {
 	const open = useUi((s) => s.openDialog === "todo");
 	const target = useUi((s) => s.openDialog === "todo" ? s.dialogTarget : null);
@@ -171713,6 +172310,11 @@ function TodoDialogBody({ target }) {
 	const { cards } = useReviewCards();
 	const extOn = extensionEnabled(TODO_EXT_ID);
 	const [listTab, setListTab] = (0, import_react.useState)("todo");
+	const [view, setView] = (0, import_react.useState)(target === COULDNT_DO_TODO_TARGET ? "couldnt" : "todo");
+	(0, import_react.useEffect)(() => {
+		if (target === COULDNT_DO_TODO_TARGET) setView("couldnt");
+	}, [target]);
+	const couldntCount = useCouldntDo().data?.open ?? 0;
 	const [flash, setFlash] = (0, import_react.useState)(null);
 	const [pick, setPick] = (0, import_react.useState)(() => {
 		const hit = rowForTarget(rows, target);
@@ -171783,15 +172385,33 @@ function TodoDialogBody({ target }) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "todo-intro muted",
-						children: TODO_INTRO
+						children: view === "couldnt" ? COULDNT_DO_INTRO : TODO_INTRO
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						id: "todo-couldnt",
+						"aria-pressed": view === "couldnt",
+						title: "Tasks an agent couldn’t finish, kept to try again with a clearer request, a way to check the work, or a newer model",
+						onClick: () => setView((v) => v === "couldnt" ? "todo" : "couldnt"),
+						children: [view === "couldnt" ? "Back to To-do" : "Couldn’t do", view !== "couldnt" && couldntCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "todo-count todo-couldnt-count",
+							children: couldntCount
+						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						id: "todo-history",
-						"aria-pressed": listTab === "history",
+						"aria-pressed": view === "todo" && listTab === "history",
 						disabled: !extOn,
 						title: extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off",
-						onClick: () => setListTab((t) => t === "history" ? "todo" : "history"),
+						onClick: () => {
+							if (view === "couldnt") {
+								setView("todo");
+								setListTab("history");
+								return;
+							}
+							setListTab((t) => t === "history" ? "todo" : "history");
+						},
 						children: listTab === "history" ? "Back to the list" : "History"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -171809,7 +172429,7 @@ function TodoDialogBody({ target }) {
 						children: "Close"
 					})
 				]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			}), view === "couldnt" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: close }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "todo-body",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "todo-list",
@@ -172045,6 +172665,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MakePrDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RenameDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestNameDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RecentDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FavoritesDialog, {}),
@@ -172335,6 +172956,7 @@ function PopoutView({ title, name, inst, gone, macLights = false, shellButtons =
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CommitDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MakePrDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryConfirm, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPickerWindow, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteStartMenu, {})
