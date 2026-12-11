@@ -60,6 +60,7 @@ DIALOGS = (
     "make-pr",
     "rename",
     "move",
+    "couldnt-do",
     "recent",
     "favorites",
     "prompts",
@@ -82,7 +83,7 @@ DIALOGS = (
 #: pinned it there.
 EXTENSION_TARGETS: tuple = ()
 #: The dialogs ``{"do": "open"}`` may name: those that open without a
-#: target. The per-session ones (commit, make-pr, rename, move) are
+#: target. The per-session ones (commit, make-pr, rename, move, couldnt-do) are
 #: ``session_action``s; "templates" / "flights" are legacy names of
 #: "schedule" and the sky; extension / peer-session / ask need a payload.
 OPEN_DIALOGS = (
@@ -95,6 +96,7 @@ OPEN_DIALOGS = (
             "make-pr",
             "rename",
             "move",
+            "couldnt-do",
             "templates",
             "flights",
             "extension",
@@ -180,6 +182,7 @@ SESSION_ACTIONS: Dict[str, str] = {
     "diff": "Open the diff",
     "pause": "Pause",
     "resume": "Resume",
+    "couldntDo": "Put it on the Couldn't do list",
     "close": "Close",
     "delete": "Delete",
 }

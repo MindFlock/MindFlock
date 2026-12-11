@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A "Couldn't do" list for tasks an agent could not finish.** Put a session
+  on it from its menu (**Couldn't do this…**): what was asked, what went wrong
+  (filled in from its last reply) and why — the request was unclear, there was
+  no way to check the work, or the model can't do it yet. A worker that
+  reports it failed lands on the list by itself. The list lives in the To-do
+  window (**Couldn't do**, with a count) and outlives the session. A line at
+  the top counts the items by reason, since most can be fixed now. **Try
+  again…** opens New with the task, what went wrong last time, and a request
+  to say first how the result will be checked; when the agent offers a newer
+  model, the item says so and Try again starts on it. See docs/web-ui.md
+  "Couldn't do".
+
 ## [0.16.0] - 2026-12-10
 
 ### Security

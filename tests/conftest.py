@@ -255,6 +255,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_PR_WATCH_FILE", str(tmp_path / "mindflock" / "pr_watch.json")
     )
+    # The "Couldn't do" list (core.couldnt_do): a failed report_result in a
+    # test adds an item — never to the owner's real list.
+    monkeypatch.setenv(
+        "MINDFLOCK_COULDNT_DO_FILE", str(tmp_path / "mindflock" / "couldnt_do.json")
+    )
     # The person's guard hooks (and, beside it, their last runs): a test's
     # hooks must never land in, or run from, the owner's real config.
     monkeypatch.setenv(

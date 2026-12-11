@@ -4690,8 +4690,9 @@ To-do*, the due reminder's **Open the To-do list** and the sidebar To-do bar's
 the `#todo` address). A wide top-bar dialog, at the same top edge as Intake and
 Schedule.
 
-- **Head:** *To-do*, a one-line intro, **History** (the list's History tab, in
-  place — **Back to the list** returns), **Pin as pane**, **Close**.
+- **Head:** *To-do*, a one-line intro, **Couldn't do** (with its count;
+  [below](#couldnt-do)), **History** (the list's History tab, in place —
+  **Back to the list** returns), **Pin as pane**, **Close**.
 - **Left, a list in groups** (a group with nothing in it is not drawn):
   1. **Blocking an agent** (red count) — the Needs-you rows of the kinds an
      agent or a route is stopped on: *asking*, *approval*, *wait_for_me*,
@@ -4732,6 +4733,44 @@ Schedule.
   and remembers it in this browser (`mf_todo_pinned`): from then on every door
   opens the pane. The pane's head has **Open as dialog**, which un-pins and
   brings the dialog back.
+
+## Couldn't do
+
+A list of the tasks an agent could not finish, so they can be tried again
+later (`components/todo/CouldntDoView.tsx`, `lib/couldntDo.ts`; the store and
+routes in [web-api.md](web-api.md#couldnt-do)). Each item keeps what was
+asked, what went wrong and **why**, as one of three reasons: **Unclear
+request** (the agent did not know exactly what was wanted), **No way to check
+it** (no test, no command, nothing to look at could tell whether the work was
+right) or **Model can't yet** (clear, checkable, and still not done); **Not
+sorted** until someone picks one. Most turn out to be the first two, and those
+can be fixed today.
+
+- **How items get there.** The session menu's **Couldn't do this…** (also in
+  the palette) opens a small dialog: what was asked and what went wrong,
+  filled in from the session's task and the error its last turn ended on (else
+  its last reply), and the reasons to choose from (or **Not sure yet**). A
+  worker that calls `report_result` with status *failed* lands there by
+  itself, not sorted, once per session. Closing or deleting the session keeps
+  its items.
+- **Where it shows.** The To-do window's **Couldn't do** button (with the
+  count of open items) swaps the window to the list; **Back to To-do** returns.
+  The "Couldn't do this…" toast opens it there too (dialog target
+  `couldnt-do`). At the top, one line by reason — *5 unclear · 3 no way to
+  check · 1 model can't yet* — and how many of the sorted ones are fixable
+  now. Each row: the task, the reason as a chip, the model it ran on, its tries
+  and how the last one went, and **A newer model is available: <name>** when
+  the agent now offers a model it was not made or last tried with.
+- **The picked item** (right): the reason chips (a click sorts it; a click on
+  the picked one unsorts it), what went wrong (edited in place, saved when you
+  leave the box), the model and folder, the tries, then **Try again…**,
+  **Mark done** and **Remove from the list**.
+- **Try again…** opens New on the item's folder and agent, with a task made of
+  the original task, what went wrong last time, a line for its reason, and a
+  closing line asking the agent to first say how the result will be checked —
+  and to say so if it still can't do it. When a newer model is available it is
+  picked in the Model field. Creating the session records the try; when that
+  session later reports done, the item says so and you can **Mark done**.
 
 ## To-do
 
