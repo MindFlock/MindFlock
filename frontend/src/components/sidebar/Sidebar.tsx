@@ -65,6 +65,7 @@ import { computeVisible } from "../grid/layout";
 import { usePoppedOut } from "../../lib/popout";
 import { useDoctorWarn } from "../dialogs/SetupDialog";
 import { isVerifySession } from "../dialogs/verify";
+import { isQuiet } from "../../lib/quietSession";
 import { Hint } from "../onboarding/Hint";
 import { sidebarDeviceNote } from "../../lib/fleet";
 import { openDevicesFor } from "../../lib/deviceActions";
@@ -299,8 +300,10 @@ export function Sidebar({ onOpenChat }: Props) {
   // offers to open or end it, so an unlisted session is never stranded.
   // The ROW goes in, not the title: the server's `hidden_by` flag decides, so
   // a session someone named `verify-foo` is listed like any other.
+  // A quiet session (an agent checking a to-do or a follow-up:
+  // lib/quietSession) is left out too: the To-do window's chat shows it.
   const listed = useMemo(
-    () => deviceLineage(instances.filter((i) => !isVerifySession(i))),
+    () => deviceLineage(instances.filter((i) => !isVerifySession(i) && !isQuiet(i))),
     [instances]
   );
   // MindFlock MCP families: each session's live workers, and the saved order
@@ -412,7 +415,8 @@ export function Sidebar({ onOpenChat }: Props) {
   const onScreen = useMemo(
     () =>
       new Set(
-        computeVisible(instances, {
+        // A quiet session never has a pane (lib/quietSession): it takes no slot.
+        computeVisible(instances.filter((i) => !isQuiet(i)), {
           hidden: ui.hidden,
           viewMode: effectiveViewMode(ui),
           mru: ui.mru,

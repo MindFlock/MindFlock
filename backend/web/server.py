@@ -235,6 +235,7 @@ from backend.web.core import terminal_ws as _terminal_ws
 from backend.web.core import guest_tunnel as _guest_tunnel
 from backend.web.core import devices_anywhere as _devices_anywhere
 from backend.web.core import hidden_sessions as _hidden_sessions
+from backend.web.core import quiet_sessions as _quiet_sessions
 from backend.web.core import person_sessions as _person_sessions
 from backend.web.core import shared_branch as _shared_branch
 from backend.web.core import ownership as _ownership
@@ -1098,6 +1099,10 @@ async def lifespan(app: FastAPI):
     # CLOSES sessions.
     if _auto_close_loop_enabled():
         _register_task(_auto_close.run_loop())
+        # A quiet session (core.quiet_sessions: a to-do's or a follow-up's
+        # agent check) closes itself once its check is over and it is idle.
+        # Same gate: off under pytest, and it CLOSES sessions.
+        _register_task(_quiet_sessions.run_loop())
         # Turn ends of sessions an agent on another device started here go
         # back to that session's inbox there (core.remote_origin).
         _register_task(_remote_origin.run_loop())
@@ -2501,6 +2506,7 @@ def list_instances(request: Request) -> JSONResponse:
         if {d.get("title") for d in cached} == set(ENGINE.instances.keys()):
             _fresh_lineage(cached)
             _ownership.overlay(cached)
+            _quiet_sessions.overlay(cached)
             _aliases.overlay(cached)
             _rename.overlay(cached)
             _flock_overlay(cached)
@@ -2513,6 +2519,7 @@ def list_instances(request: Request) -> JSONResponse:
     ]
     _lanes.fill_duplicates(snap)
     _ownership.overlay(snap)
+    _quiet_sessions.overlay(snap)
     _aliases.overlay(snap)
     _rename.overlay(snap)
     _flock_overlay(snap)
@@ -10385,6 +10392,25 @@ async def close_instance(title: str) -> JSONResponse:
     if inst is None:
         return _session_gone(title)
     return await _end_session_response(title, wipe=False)
+
+
+@app.post("/api/instances/{title}/unquiet")
+async def post_unquiet(title: str) -> JSONResponse:
+    """ "Open as session" on a quiet session (core.quiet_sessions: an agent
+    check of a to-do or a follow-up, kept out of the grid and the rail):
+    the mark goes, so it is listed and gets a pane like any session, and it
+    no longer closes itself when its check is over. Emits
+    ``session.quiet_changed`` (data ``{"quiet": false}``) when it was quiet.
+    → ``{"ok": true, "title", "was_quiet"}`` (a session that was not quiet
+    is fine: nothing changes); **404** for an unknown session."""
+    _inst, err = _inst_or_404(title)
+    if err is not None:
+        return err
+    try:
+        was = await asyncio.to_thread(_quiet_sessions.unquiet, title)
+    except Exception as err:  # noqa: BLE001
+        return JSONResponse({"error": "not saved: %s" % err}, status_code=500)
+    return JSONResponse({"ok": True, "title": title, "was_quiet": bool(was)})
 
 
 @app.post("/api/instances/{title}/keep-open")

@@ -33433,7 +33433,7 @@ function selectSession(title, opts) {
 		...ui.verifyPanes.map((t) => windowKey("verify", t)),
 		...ui.extPanes.map((p) => windowKey("ext", p.key))
 	];
-	const visible = computeVisibleSlots(instances$2(), windowKeys, {
+	const visible = computeVisibleSlots(instances$2().filter((i) => !i.quiet), windowKeys, {
 		hidden: ui.hidden,
 		viewMode: effectiveViewMode(ui),
 		mru: ui.mru,
@@ -34212,7 +34212,7 @@ function slotNumber(title) {
 			}
 			return idx >= 0 && idx < 9 ? String(idx + 1) : "";
 		}
-		const { rows } = orderedInstances(snapshot$2().filter((i) => i && !isVerifySession(i)), ui.order);
+		const { rows } = orderedInstances(snapshot$2().filter((i) => i && !isVerifySession(i) && !i.quiet), ui.order);
 		const filtered = rows.filter((i) => matchesFilter(i, ui.filter, ui.aliases));
 		const local = filtered.filter((i) => !i.device);
 		const remote = filtered.filter((i) => i.device);
@@ -34237,9 +34237,9 @@ function publishWindowName() {
 	w.mindflock = w.mindflock || {};
 	w.mindflock.displayName = windowName;
 	w.mindflock.slotNumber = slotNumber;
-	w.mindflock.openSession = openSession$1;
+	w.mindflock.openSession = openSession$2;
 }
-function openSession$1(title) {
+function openSession$2(title) {
 	if (!title) return;
 	selectSession(title, { noKeyboard: true });
 }
@@ -34806,6 +34806,7 @@ function notePendingCreated(rows, title, data, now) {
 	};
 	if (typeof data.parent === "string" && data.parent) row.parent = data.parent;
 	if (typeof data.program === "string" && data.program) row.program = data.program;
+	if (data.quiet === true) row.quiet = true;
 	return [...rows, row];
 }
 function landPendingRow(rows, guess, real, now) {
@@ -34909,7 +34910,11 @@ function bridgeSessionSetEvents() {
 	});
 	ev.subscribe("session.moved", (env) => onSessionMoved(env, replay(env)));
 	ev.subscribe("session.move_failed", (env) => onSessionMoveFailed(env, replay(env)));
-	for (const name of ["session.deleted", "session.renamed"]) ev.subscribe(name, refreshInstancesSoon);
+	for (const name of [
+		"session.deleted",
+		"session.renamed",
+		"session.quiet_changed"
+	]) ev.subscribe(name, refreshInstancesSoon);
 }
 function refreshRecentlyClosed() {
 	return queryClient.invalidateQueries({ queryKey: ["recently-closed"] });
@@ -37843,7 +37848,7 @@ function groundedLanding(mode, noSessions) {
 	return mode === "one" && noSessions ? "switch" : "say";
 }
 var GROUNDED_HIDDEN_LINE = "Your routes with no session yet show under All.";
-var inSky = (r) => !r.hidden_by;
+var inSky = (r) => !r.hidden_by && !r.quiet;
 function linePerched(r) {
 	const fl = r.flight;
 	if (rowWaitsOnYou(fl) || fl?.state === "halted") return true;
@@ -40797,6 +40802,32 @@ function jumpToNeedsYou(current) {
 	toast(windowName(next) + " — " + (order.indexOf(next) + 1) + " of " + order.length + " that need you");
 }
 //#endregion
+//#region src/lib/quietSession.ts
+var isQuiet = (r) => !!r?.quiet;
+async function unquietSession(title) {
+	await instApi(title, "/unquiet", { method: "POST" });
+	patchInstance(title, { quiet: false });
+	refreshInstances();
+}
+async function openQuietSession(title) {
+	if (!title) return false;
+	try {
+		await unquietSession(title);
+	} catch (err) {
+		errorPop("Couldn't open the session", errMsg(err));
+		return false;
+	}
+	selectSession(title);
+	return true;
+}
+function openSession$1(title) {
+	if (isQuiet(instances$2().find((i) => i.title === title))) {
+		openQuietSession(title);
+		return;
+	}
+	selectSession(title);
+}
+//#endregion
 //#region src/extensions/host.ts
 var HOST_API_VERSION = 2;
 var records = /* @__PURE__ */ new Map();
@@ -41388,7 +41419,7 @@ function deepFreeze(obj) {
 }
 function focusSessionByTitle(title, deps = {
 	titles: () => instances$2().map((i) => i.title),
-	select: (t) => selectSession(t)
+	select: (t) => openSession$1(t)
 }) {
 	if (typeof title !== "string" || !title) return false;
 	if (!deps.titles().includes(title)) return false;
@@ -47942,7 +47973,7 @@ function BlockingRow({ it, onSelect, leave, selected, flashing }) {
 	const jump = (title) => {
 		if (!byTitle.has(title)) return;
 		leave();
-		selectSession(title);
+		openSession$1(title);
 	};
 	const pick = {
 		onClick: onSelect,
@@ -49170,6 +49201,38 @@ function followOldServerRun() {
 //#endregion
 //#region src/whatsNew/releases.ts
 var RELEASES = [
+	{
+		version: "0.16.0",
+		date: "2026-12-10",
+		big: true,
+		headline: "More agents, an honest status, and a pull-request loop you can see.",
+		features: [
+			{
+				title: "45 agent CLIs",
+				body: "Gemini, Cursor, Hermes, Amp, Crush and the rest are in the agent picker when you start a session. The newest ones were set up from their own docs and have not all been run yet."
+			},
+			{
+				title: "Checks on a pull request",
+				body: "A session with a pull request shows each check as a row with the end of its log. Fix checks and Resolve comments hand the failures to the agent, and you can leave notes on lines in the Diff tab."
+			},
+			{
+				title: "Status that says what happened",
+				body: "A send now reads sent, queued or unconfirmed. A session says Stopped by you, or that it can't confirm it finished, instead of guessing."
+			},
+			{
+				title: "Setup commands wait for your OK",
+				body: "A repository's own setup commands run only after you approve them, the first time and when they change. Text from tickets and pull requests reaches the agent as quoted data."
+			},
+			{
+				title: "Quieter phone, better keys",
+				body: "The phone stays quiet while you are at the desktop. Its key bar has Stop, Yes, Always and No for each agent, and you can rearrange it."
+			},
+			{
+				title: "To-do: quiet checks and steps you tick off",
+				body: "Have an agent check a to-do without opening a pane; its work shows in the To-do window. Your own steps each get a box to tick."
+			}
+		]
+	},
 	{
 		version: "0.15.6",
 		date: "2026-12-09",
@@ -79501,7 +79564,7 @@ function Sidebar({ onOpenChat }) {
 		extSig,
 		ui.barsExplicit
 	]);
-	const listed = (0, import_react.useMemo)(() => deviceLineage(instances.filter((i) => !isVerifySession(i))), [instances]);
+	const listed = (0, import_react.useMemo)(() => deviceLineage(instances.filter((i) => !isVerifySession(i) && !isQuiet(i))), [instances]);
 	const families = (0, import_react.useMemo)(() => childrenByParent(listed), [listed]);
 	const order = (0, import_react.useMemo)(() => placeNewRunMembers(placeNewWorkers(ui.order, listed), listed.filter((i) => !i.device)), [ui.order, listed]);
 	const { data: runsData } = useRuns();
@@ -79563,7 +79626,7 @@ function Sidebar({ onOpenChat }) {
 		frozen: overList || keysInList || !!dragging
 	});
 	const popped = usePoppedOut();
-	const onScreen = (0, import_react.useMemo)(() => new Set(computeVisible(instances, {
+	const onScreen = (0, import_react.useMemo)(() => new Set(computeVisible(instances.filter((i) => !isQuiet(i)), {
 		hidden: ui.hidden,
 		viewMode: effectiveViewMode(ui),
 		mru: ui.mru,
@@ -116608,7 +116671,7 @@ function TerminalGrid({ specialPanes }) {
 	})));
 	const [drag, setDrag] = (0, import_react.useState)(null);
 	const popped = usePoppedOut();
-	const workable = (0, import_react.useMemo)(() => (instances || []).filter((i) => !isVerifySession(i)), [instances]);
+	const workable = (0, import_react.useMemo)(() => (instances || []).filter((i) => !isVerifySession(i) && !isQuiet(i)), [instances]);
 	const specialByKey = (0, import_react.useMemo)(() => new Map(specialPanes.map((p) => [sentinel(p.kind, sentinelRef(p)), p])), [specialPanes]);
 	const slotTitles = (0, import_react.useMemo)(() => computeVisibleSlots(workable, [...specialByKey.keys()], {
 		hidden: ui.hidden,
@@ -170828,7 +170891,7 @@ function BlockingDetail({ it, leave }) {
 						className: "test-btn todo-open-session",
 						onClick: () => {
 							leave();
-							selectSession(it.title);
+							openSession$1(it.title);
 						},
 						children: "Open session"
 					}),

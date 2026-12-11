@@ -261,7 +261,7 @@ describe("a new session's box appears at once", () => {
     expect(sky).toContain("hidden={!!newAt.flying}");
     expect(sky).toContain("if (guess && guess !== title) setLayout((l) => tidySkyLayout(l, guess));");
     // A pending row is a line like any other (skyLineTitles keeps it).
-    expect(code("lib/skyLayout.ts")).toContain("const inSky = (r: Pick<Instance, \"hidden_by\">) => !r.hidden_by;");
+    expect(code("lib/skyLayout.ts")).toContain("const inSky = (r: Pick<Instance, \"hidden_by\" | \"quiet\">) => !r.hidden_by && !r.quiet;");
   });
 });
 

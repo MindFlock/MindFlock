@@ -1821,7 +1821,7 @@ call; both together add the top-level one first.
 | `priority` | `normal` | `high`, `normal` or `low` |
 | `due` | — | `YYYY-MM-DDTHH:MM` (or a date), local time: a reminder |
 | `link` | — | a URL to open (`pr_url` when it has none) |
-| `steps` | — | how to check it: `[{text, expect?}]`, ≤ 30, one line each |
+| `steps` | — | the person's hands-on actions, in order: `[{text, expect?}]`, ≤ 30, ONE action each (a click, a command, a value to type) with `expect` = what they should see. The To-do window draws a checkbox per step ("Your steps"), so put them here, not only in `details` prose |
 | `branch` | — | the branch the to-do is about |
 | `pr_url` | — | the pull request it is about |
 
@@ -1843,14 +1843,16 @@ client (asking for it there notes that and shows everyone's). `include_done`
 one item in full as `{todo}`, details uncut, with its `source`, `link`,
 `created_at` and `done_at`, and the whole `thread` (the person's questions
 and the answers). A row whose last message is the person's carries it as
-`question`: they are waiting on an `update_todo(answer=…)`. `limit` defaults
+`question`: they are waiting on an `update_todo(answer=…)`. A to-do with
+steps carries `steps_done` (`"2/4"`: how many the person ticked); the full
+item (`id`) has `steps: [{text, expect?, done}]`. `limit` defaults
 to 100 (max 500). Sends
 `GET /api/todo`.
 
 ### `update_todo`
 
-`{id, answer?, done?, text?, details?, priority?, due?, link?, remove?,
-person_asked?}` → `{todo: row}` (`{removed: id, todo: row}` for a remove;
+`{id, answer?, done?, text?, details?, steps?, priority?, due?, link?,
+remove?, person_asked?}` → `{todo: row}` (`{removed: id, todo: row}` for a remove;
 `answered: true` with an answer).
 `answer` replies to the person's question about the to-do: they ask from the
 To-do window, and the question reaches the session that added it as a
@@ -1867,10 +1869,15 @@ MindFlock note to the session that added it (`Agent check of to-do <id>
 "<text>": … do it or verify it yourself now …`) or as the task of a new
 `check-<slug>` session. It reports what it did and the evidence, with
 `done: true` in the same call only when it verified the to-do is done; when
-the person still has to act it leaves `done` off and says what and why. The
+the person still has to act it leaves `done` off and says what and why,
+handing over exactly what they must do as `steps`. The
 checking session may update that to-do (its `check.session`) even when
 another session added it, and `list_todos` rows carry `check: {session,
 state}` while one is on it or after it reported.
+`steps: [{text, expect?}]` replaces the to-do's steps (one hands-on action
+each; the person's ticks start over; `[]` clears them). The person ticks
+steps one at a time in the To-do window (`PATCH /api/todo/items/{id}`
+`{"step": {index, text, done}}`, a 409 when the list changed under it).
 `done: true` checks the item off, `false` reopens it; `priority: "normal"`
 clears a priority; `due: ""` and `link: ""` clear those; `remove: true` takes
 the item off the list (it stays in History; `DELETE /api/todo/items/{id}`).

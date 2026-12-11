@@ -12,7 +12,7 @@
 import { useMemo } from "react";
 import { useInstances } from "../../state/queries";
 import { displayName, useUi } from "../../state/store";
-import { selectSession } from "../../lib/sessionActions";
+import { openSession } from "../../lib/quietSession";
 import { windowName } from "../../lib/windowName";
 import { childrenByParent, inFamily, workerOf } from "../../lib/agentMessages";
 import { openThread } from "../../lib/flockActions";
@@ -104,7 +104,8 @@ export function BlockingRow({ it, onSelect, leave, selected, flashing }: Blockin
   const jump = (title: string) => {
     if (!byTitle.has(title)) return;
     leave();
-    selectSession(title);
+    // A quiet session (an agent check) is opened as an ordinary one first.
+    openSession(title);
   };
   // A press anywhere on the row selects it; its own buttons still act (the
   // press bubbles here after they ran).

@@ -37,6 +37,44 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.16.0",
+    date: "2026-12-10",
+    big: true,
+    headline: "More agents, an honest status, and a pull-request loop you can see.",
+    features: [
+      {
+        title: "45 agent CLIs",
+        body:
+          "Gemini, Cursor, Hermes, Amp, Crush and the rest are in the agent picker when you start a session. The newest ones were set up from their own docs and have not all been run yet.",
+      },
+      {
+        title: "Checks on a pull request",
+        body:
+          "A session with a pull request shows each check as a row with the end of its log. Fix checks and Resolve comments hand the failures to the agent, and you can leave notes on lines in the Diff tab.",
+      },
+      {
+        title: "Status that says what happened",
+        body:
+          "A send now reads sent, queued or unconfirmed. A session says Stopped by you, or that it can't confirm it finished, instead of guessing.",
+      },
+      {
+        title: "Setup commands wait for your OK",
+        body:
+          "A repository's own setup commands run only after you approve them, the first time and when they change. Text from tickets and pull requests reaches the agent as quoted data.",
+      },
+      {
+        title: "Quieter phone, better keys",
+        body:
+          "The phone stays quiet while you are at the desktop. Its key bar has Stop, Yes, Always and No for each agent, and you can rearrange it.",
+      },
+      {
+        title: "To-do: quiet checks and steps you tick off",
+        body:
+          "Have an agent check a to-do without opening a pane; its work shows in the To-do window. Your own steps each get a box to tick.",
+      },
+    ],
+  },
+  {
     version: "0.15.6",
     date: "2026-12-09",
     big: false,

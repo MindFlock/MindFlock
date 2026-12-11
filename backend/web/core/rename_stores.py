@@ -583,7 +583,12 @@ def _memory_tmux(old_n: str, new_n: str) -> None:
 # --------------------------------------------------------------------------- #
 def install() -> None:
     """Register every entry (idempotent: entries replace by name)."""
-    from backend.web.core import hidden_sessions, person_sessions, shared_branch
+    from backend.web.core import (
+        hidden_sessions,
+        person_sessions,
+        quiet_sessions,
+        shared_branch,
+    )
 
     register("titles", _note_titles)
     register("aliases", _aliases, files=("session_aliases.json",))
@@ -592,6 +597,9 @@ def install() -> None:
     )
     register(
         "session person", _title_map(person_sessions), files=("session_person.json",)
+    )
+    register(
+        "quiet sessions", _title_map(quiet_sessions), files=("quiet_sessions.json",)
     )
     register(
         "shared branch",

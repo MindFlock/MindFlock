@@ -26,10 +26,16 @@ session that added it when it is live, else a new session — which does or
 verifies it and reports with the same ``update_todo(answer=…)``; that report
 emits ``todo.checked`` (the "An agent checked a to-do" push) instead.
 
+A to-do's ``steps`` (``[{text, expect, done}]``: what the person does by
+hand, in order) are checked off one at a time with ``PATCH`` ``{"step":
+{"index", "text", "done"}}`` — ``text`` is the step as the client saw it, and
+a step that no longer matches (the list was replaced meanwhile) is a 409.
+
 Every change, whoever made it, emits ``addon.todo.changed`` (``data:
 {"reason", "id", "open", "needs_you"}``); clients refetch on it. Errors are
-``{"error": "…"}`` with 400 (bad input), 404 (no such item) or 500 (the file
-could not be read or written).
+``{"error": "…"}`` with 400 (bad input), 404 (no such item), 409 (a step
+toggle that no longer matches) or 500 (the file could not be read or
+written).
 """
 
 from __future__ import annotations
@@ -93,6 +99,17 @@ def _emit_answered(item: dict, answer) -> None:
         )
         _events.BUS.emit("todo.answered", session=sender, data=data)
     except Exception:  # noqa: BLE001 — the list still shows it on refetch
+        pass
+
+
+def _quiet_todos(items) -> None:
+    """``check.quiet: true`` on each item whose check runs in a quiet session
+    (:func:`backend.web.core.quiet_sessions.overlay_todos`). Never raises."""
+    try:
+        from backend.web.core import quiet_sessions as _quiet
+
+        _quiet.overlay_todos(items or [])
+    except Exception:  # noqa: BLE001 — a display flag never fails the list
         pass
 
 
@@ -198,7 +215,11 @@ class TodoAddon(Addon):
 
         @router.get("")
         async def get_todos() -> JSONResponse:
-            return JSONResponse(await asyncio.to_thread(store.snapshot))
+            snap = await asyncio.to_thread(store.snapshot)
+            # A check running in a quiet session (core.quiet_sessions: no
+            # pane, no rail row) says so: ``check.quiet: true``, read live.
+            await asyncio.to_thread(_quiet_todos, snap.get("todos"))
+            return JSONResponse(snap)
 
         @router.post("/items")
         async def add_items(request: Request) -> JSONResponse:
@@ -229,7 +250,10 @@ class TodoAddon(Addon):
                 answer = store.clean_answer(body)
             except ValueError as err:
                 return _error(400, str(err))
-            item, err = await _run(store.patch_item, todo_id, changes, answer)
+            try:
+                item, err = await _run(store.patch_item, todo_id, changes, answer)
+            except store.StepConflict as conflict:
+                return _error(409, str(conflict))
             if err is not None:
                 return err
             if item is None:

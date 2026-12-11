@@ -131,8 +131,10 @@ export interface ExtensionApi {
     closePane(surfaceId: string, ref?: string): void;
     toast(msg: string, opts?: { duration?: number }): void;
     /** Level 2. Select and focus the session with this title, the way a
-     * sidebar click does. False (nothing changes) when there is no such
-     * session. */
+     * sidebar click does. A quiet session (an agent check of a to-do or a
+     * follow-up; its row's `quiet: true`) is opened as an ordinary one first
+     * (POST /api/instances/{title}/unquiet). False (nothing changes) when
+     * there is no such session. */
     focusSession?(title: string): boolean;
     /** Level 2. The title of the session the person is looking at now (the
      * focused one), or null when none is. */

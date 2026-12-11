@@ -301,6 +301,7 @@ def rows(engine=None) -> list:
                 "workspace_strategy": meta.get("workspace_strategy", "clone"),
                 "in_place": False,
                 "hidden_by": "",
+                "quiet": False,
                 "person": "",
                 # Intake starts are human-side roots — unless an agent started
                 # the item as its own worker (the MCP's spawn_ticket_session),

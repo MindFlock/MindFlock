@@ -611,6 +611,9 @@ export function notePendingCreated(rows: readonly Instance[], title: string, dat
   const row: Record<string, unknown> = { title, status: "loading", pending_create: true, pending_at: now };
   if (typeof data.parent === "string" && data.parent) row.parent = data.parent;
   if (typeof data.program === "string" && data.program) row.program = data.program;
+  // An agent check's own session (lib/quietSession): never flashes into the
+  // grid or the rail while its snapshot catches up.
+  if (data.quiet === true) row.quiet = true;
   return [...rows, row as unknown as Instance];
 }
 
@@ -755,7 +758,9 @@ export function bridgeSessionSetEvents() {
   });
   ev.subscribe("session.moved", (env) => onSessionMoved(env, replay(env)));
   ev.subscribe("session.move_failed", (env) => onSessionMoveFailed(env, replay(env)));
-  for (const name of ["session.deleted", "session.renamed"]) ev.subscribe(name, refreshInstancesSoon);
+  // session.quiet_changed: a quiet session was opened as an ordinary one
+  // (lib/quietSession) — in another window too.
+  for (const name of ["session.deleted", "session.renamed", "session.quiet_changed"]) ev.subscribe(name, refreshInstancesSoon);
 }
 
 /** After anything that changes the recently-closed store: a reopen, a forget, a
