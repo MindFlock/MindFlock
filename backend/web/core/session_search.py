@@ -34,13 +34,11 @@ at most :data:`PASS_BYTES`, runs in a background thread (never the event
 loop), pauses briefly between chunks, and stops writing once the database
 reaches :data:`MAX_DB_BYTES`.
 
-The schema follows Orca's ``src/main/ai-vault-search/storage/
-session-search-schema.ts`` (tables ``meta``/``sessions``/``files``/
-``messages`` and the FTS5 tokenizer ``unicode61 tokenchars '_.-/+'``, which
-keeps paths and identifiers whole) and its per-file ``byte_offset`` +
-``prefix_hash`` cursor (MIT, Copyright (c) 2026 Lovecast Inc.). This is a
-smaller Python reimplementation with stdlib ``sqlite3``; where SQLite was
-built without FTS5 the feature reports itself unavailable instead.
+The schema: tables ``meta``/``sessions``/``files``/``messages``, the FTS5
+tokenizer ``unicode61 tokenchars '_.-/+'`` (it keeps paths and identifiers
+whole) and a per-file ``byte_offset`` + ``prefix_hash`` cursor, on stdlib
+``sqlite3``; where SQLite was built without FTS5 the feature reports itself
+unavailable instead.
 """
 
 from __future__ import annotations

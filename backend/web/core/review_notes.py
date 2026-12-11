@@ -30,9 +30,7 @@ line / creation order, per note ``File:``, ``Line:`` or ``Lines:`` (or
 backtick run inside it, and ``Comment:`` as a JSON string literal (quotes,
 backslashes and newlines escaped). The comment is the person's own words to
 their agent, so it is not fenced as third-party text; the code is quoted as
-code. The idea and the field names follow Orca's diff-comment format
-(stablyai/orca ``src/shared/file-review/diff-comments-format.ts``); the code
-is MindFlock's own.
+code.
 """
 
 from __future__ import annotations

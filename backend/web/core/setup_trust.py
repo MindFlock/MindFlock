@@ -12,9 +12,8 @@ on this machine without anyone having read it.
 So the TEXT is what gets approved, not the repository. A command list runs
 only when the SHA-256 of its exact text is one the person approved for that
 repository; every earlier approval is remembered, so switching between
-branches that carry different (approved) versions never asks again. The
-idea is Orca's (``created-worktree-setup-trust.ts``); this is MindFlock's own
-version of it, keyed per repository and per kind (``setup`` | ``check``).
+branches that carry different (approved) versions never asks again.
+Approvals are keyed per repository and per kind (``setup`` | ``check``).
 
 Until the text is approved the worktree is still created, nothing of the
 repository's runs, and the session says so: its setup status reads

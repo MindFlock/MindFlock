@@ -66,12 +66,6 @@ Also here, because they are about the same dirs: the staged Codex re-login
 current ``auth.json`` before the new login starts — verified in codex-rs
 ``cli/src/login.rs`` ``clear_existing_auth_before_login``, v0.164.0), and the
 optional limit swap's choice of account (:func:`limit_swap_target`).
-
-The idea (a profile as a view of the real home; hashing the refresh token to
-spot a copied login; staging a Codex re-login) comes from Orca
-(stablyai/orca, MIT, Copyright (c) 2026 Lovecast Inc.),
-``src/main/claude-accounts/profiles/setup/*`` and ``src/main/codex-accounts``.
-This is a reimplementation in MindFlock's terms; no code was copied.
 """
 
 from __future__ import annotations

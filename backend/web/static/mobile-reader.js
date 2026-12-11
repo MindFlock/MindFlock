@@ -34,9 +34,7 @@
  *   {kind: "image", offset, ts, media_type, bytes}
  *
  * Pure half: merge(), rows(), workSummary() (node runs them,
- * tests/unit/test_mobile_reader_js.py). DOM half: render(). The row shapes
- * follow Orca's native chat transcript idea (work runs, diff cards, task
- * list); the code is MindFlock's own. */
+ * tests/unit/test_mobile_reader_js.py). DOM half: render(). */
 var MindFlockReader = (function () {
   "use strict";
 

@@ -22,10 +22,7 @@ terminal stays the source of truth: this only reads the file the CLI writes.
 
 The decoders are shared: session search (:mod:`session_search`) indexes the
 ``user`` / ``assistant`` blocks, and the hand-off builder
-(:mod:`session_handoff`) reads every kind. Following the block model of
-Orca's ``src/shared/native-chat/native-chat-types.ts`` and its Claude/Codex
-line decoders (MIT, Copyright (c) 2026 Lovecast Inc.) as an idea; this is a
-Python reimplementation over MindFlock's own transcript locators.
+(:mod:`session_handoff`) reads every kind.
 """
 
 from __future__ import annotations

@@ -21,8 +21,6 @@ pages, other people's tickets, anything an agent read.
 
 :func:`build` is pure (blocks + details in, text out). :func:`for_session`,
 :func:`for_closed` and :func:`for_indexed` find a conversation and call it.
-The idea follows Orca's ``src/main/ai-vault/session-handoff-prompt.ts``
-(MIT, Copyright (c) 2026 Lovecast Inc.); the text is MindFlock's own.
 """
 
 from __future__ import annotations

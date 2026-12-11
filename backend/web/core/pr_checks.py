@@ -46,13 +46,6 @@ last good answer is served with ``rate_limited_until``.
 Everything taken from GitHub is third-party text (check names, summaries,
 log lines, review comments): it reaches a prompt only through
 :func:`backend.untrusted_text.fence` / :func:`~backend.untrusted_text.inline`.
-
-The prompt shapes follow Orca's ``pr-checks-fix-prompt.ts`` and
-``src/shared/source-control/review-comments/pr-comments-resolution-prompt.ts``
-and the ordering in :func:`next_step` its
-``src/shared/source-control/decisions/source-control-next-step-decision.ts``
-(MIT License, Copyright (c) 2026 Lovecast Inc.); this is a reimplementation
-over MindFlock's own state, not a copy.
 """
 
 from __future__ import annotations

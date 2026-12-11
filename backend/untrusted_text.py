@@ -33,12 +33,7 @@ whitespace collapsed, capped at 200 characters. Square brackets stay (a
 login like ``coderabbitai[bot]``), except in the lead line's source label,
 where they would close MindFlock's own bracket.
 
-The marker-length rule and the lead line follow Orca's
-``src/shared/quoted-text-fence.ts``, and the control-character handling and
-the 12,000-character cap follow its
-``src/renderer/src/lib/work-items/linked-work-item-context.ts`` (MIT License,
-Copyright (c) 2026 Lovecast Inc.); this is a Python reimplementation, not a
-copy. Stdlib only, so ``backend/mcp`` can use it too.
+Stdlib only, so ``backend/mcp`` can use it too.
 """
 
 from __future__ import annotations

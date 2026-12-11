@@ -554,10 +554,6 @@ def _shared_link_devices(name: str) -> list:
 # cookie, the same shape a guest link's sign-in has), recorded here with a
 # name and a last-seen time, and revocable alone.
 #
-# The ticket idea follows Orca's pairing ticket exchange
-# (``src/main/runtime/rpc/server/pairing/pairing-ticket-exchange.ts``); this
-# is MindFlock's own implementation over its cookie gate.
-#
 # The auth gate (``core/auth.py``) accepts a phone credential only while the
 # person's switch is on (``general.phone_pairing``, Settings → Your phone,
 # "Each phone signs in on its own"; ``auth.phone_pairing_on``) and the gate

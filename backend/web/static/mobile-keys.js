@@ -21,11 +21,7 @@
  * The pure half (layout, combos, modifiers, what the smart row shows) is
  * plain functions node runs (tests/unit/test_mobile_keys_js.py); mount()
  * and smartMount() are the DOM half, wired by mobile.js. A seam: without
- * this file the page keeps its static key bar from mobile.html.
- *
- * The idea of an editable bar and meaning-first agent keys is Orca's
- * (mobile/app/terminal-keys.tsx, MobileSessionSmartKeys.tsx); this is
- * MindFlock's own code. */
+ * this file the page keeps its static key bar from mobile.html. */
 var MindFlockKeys = (function () {
   "use strict";
 
