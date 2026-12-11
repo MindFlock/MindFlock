@@ -113,6 +113,7 @@ from backend.web.core import title_store
 
 __all__ = [
     "DEFAULT_GRACE_MINUTES",
+    "ROUTE_WORKER_GRACE_S",
     "EVENT",
     "LEASE",
     "enabled",
@@ -136,6 +137,9 @@ __all__ = [
 
 #: ``general.auto_close_grace_minutes`` when unset.
 DEFAULT_GRACE_MINUTES = 10
+#: The grace of a finished, commitless worker whose parent is on a route
+#: (never longer than the setting).
+ROUTE_WORKER_GRACE_S = 120.0
 #: How often the sweep looks.
 TICK_SECONDS = 60.0
 #: At most this many closes per pass (each one stops an agent and saves the
@@ -808,6 +812,18 @@ def _route_running(title: str, parent: str, created: Optional[float] = None) -> 
     return _route_waits_on(pf, title, created)
 
 
+def _on_route(parent: str) -> bool:
+    """Whether ``parent`` is a session a route is flying. Can't tell: no."""
+    if not parent:
+        return False
+    try:
+        from backend.web.core import flights as _flights
+
+        return _flights.for_session(parent) is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _route_waits_on(flight: Mapping, title: str, created: Optional[float]) -> bool:
     from backend.web.core import flights as _flights
 
@@ -1002,6 +1018,13 @@ def judge(
         return WAIT, R_PARENT_BUSY, None
 
     # --- 4. the grace window, and nobody looking -------------------------- #
+    if how == W_NO_COMMITS and not unreported and _on_route(parent):
+        # A finished worker of a session a route is flying (a reviewer, as a
+        # rule): it reported, it changed nothing, and the stop that waited
+        # on it has moved on (rule 1 let it through). A route starts
+        # several per stop, so ten minutes each kept 8-10 finished reviewers
+        # open at once and filled the agent-spawned limit.
+        grace_s = min(grace_s, ROUTE_WORKER_GRACE_S)
     finished_at = max(rep_ts, since if not asleep else 0.0)
     if now - finished_at < grace_s:
         return WAIT, R_GRACE, finished_at + grace_s

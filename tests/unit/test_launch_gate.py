@@ -468,14 +468,18 @@ def test_the_reserve_is_8_percent_of_ram_and_windows_keeps_2_gb():
 
 def test_a_pending_step_up_starts_but_a_sustained_low_waits(monkeypatch):
     """``pending`` is the gauge still waiting out its sustain: the level is
-    ok, so an automatic start goes. Once low lands it waits, room or not."""
+    ok, so an automatic start goes. Once low lands with no clear room left
+    it waits; critical waits, room or not."""
     snap = _memory(monkeypatch, available=16 * GiB)
     snap.update(pending="critical", why=["swapping 9.5 MB/s back in from disk"])
     assert gate.decide("auto")["decision"] == "go"
-    snap.update(level="low", pending=None)
+    snap.update(level="critical", pending=None)
     v = gate.decide("auto")
     assert v["decision"] == "wait" and v["why"] == "memory"
     assert "swapping 9.5 MB/s back in from disk" in v["reason"]
+    snap.update(level="low", available=3 * GiB)
+    v = gate.decide("auto")
+    assert v["decision"] == "wait" and v["why"] == "memory"
 
 
 # --------------------------------------------------------------------------- #

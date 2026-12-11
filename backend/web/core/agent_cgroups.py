@@ -61,6 +61,8 @@ from backend.providers import agent_limits
 __all__ = [
     "TICK_SECONDS",
     "MIN_UNIT_BYTES",
+    "WIDEN_AFTER_S",
+    "working_bytes",
     "STALL_WINDOW_S",
     "STALL_SHARE",
     "STALL_MESSAGE",
@@ -88,6 +90,9 @@ MIN_UNIT_BYTES = 256 * 1024 * 1024
 
 #: Below this share of the budget the groups get the per-agent cap back.
 RELAX_SHARE = 0.9
+#: Narrowed groups are widened again only after the plan asked for no cap
+#: this long in a row.
+WIDEN_AFTER_S = 30.0
 
 #: A cap is rewritten only when it moves by more than this share.
 REWRITE_SHARE = 0.02
@@ -346,23 +351,79 @@ def _set_high(unit: str, target: int) -> bool:
     return _write(path, str(target))
 
 
-def govern(sdir: str, limits: Dict[str, int]) -> Dict[str, int]:
+def working_bytes(cdir: str) -> Optional[int]:
+    """What the cgroup at ``cdir`` holds that it cannot simply drop:
+    ``memory.current`` less its file cache (``active_file`` +
+    ``inactive_file`` in ``memory.stat``; shared memory is not on those
+    lists and stays counted). None when unreadable; ``memory.current``
+    itself when the stat file is.
+
+    The budget is judged on this, not on ``memory.current``: the kernel
+    charges every file a job reads to its cgroup, so on 2026-12-11 the
+    agents "held 16,000 MB of a 16,932 MB budget" while 7.1 GB of it was
+    file cache and 5.2 GB program memory, and the jobs were narrowed 64
+    times in 95 minutes with 8-14 GB of the machine available."""
+    current = _read_int(os.path.join(cdir, "memory.current"))
+    if current is None:
+        return None
+    cache = 0
+    try:
+        with open(os.path.join(cdir, "memory.stat"), "r", encoding="ascii") as fh:
+            for line in fh:
+                key, _, val = line.partition(" ")
+                if key in ("active_file", "inactive_file"):
+                    cache += int(val)
+    except (OSError, ValueError):
+        return current
+    return max(0, current - cache)
+
+
+def govern(
+    sdir: str,
+    limits: Dict[str, int],
+    *,
+    now: Optional[float] = None,
+    state: Optional[dict] = None,
+) -> Dict[str, int]:
     """One pass of the governor over the slice at ``sdir``. → ``{"units",
-    "current", "held", "narrowed", "wrote"}`` (bytes and counts)."""
+    "current", "held", "narrowed", "wrote"}`` (bytes and counts; ``current``
+    and ``held`` are :func:`working_bytes`).
+
+    ``state`` (the tick's): once groups are narrowed they stay narrowed
+    until the plan has asked for no cap for :data:`WIDEN_AFTER_S` in a row,
+    so a fleet sitting at the line is not capped and uncapped every tick."""
     static = int(limits.get("high", 0))
     usage: Dict[str, int] = {}
     for unit in _units(sdir):
-        held = _read_int(os.path.join(unit, "memory.current"))
+        held = working_bytes(unit)
         if held is not None:
             usage[unit] = held
-    current = _read_int(os.path.join(sdir, "memory.current")) or 0
+    current = working_bytes(sdir) or 0
     targets = plan(usage, current, int(limits.get("fleet_high", 0)), static)
+    wants = sum(1 for t in targets.values() if t != static)
+    if state is not None:
+        now = time.monotonic() if now is None else now
+        if wants:
+            state["narrowed_at"] = now
+            state["held_narrow"] = True
+        elif state.get("held_narrow"):
+            if now - float(state.get("narrowed_at") or 0.0) < WIDEN_AFTER_S:
+                # Leave the caps as they are: not widened yet.
+                return {
+                    "units": len(usage),
+                    "current": current,
+                    "held": sum(usage.values()),
+                    "narrowed": int(state.get("narrowed_n") or 1),
+                    "wrote": 0,
+                }
+            state["held_narrow"] = False
+        state["narrowed_n"] = wants
     wrote = sum(1 for unit, target in targets.items() if _set_high(unit, target))
     return {
         "units": len(usage),
         "current": current,
         "held": sum(usage.values()),
-        "narrowed": sum(1 for t in targets.values() if t != static),
+        "narrowed": wants,
         "wrote": wrote,
     }
 
@@ -397,7 +458,7 @@ def tick(sdir: Optional[str] = None, limits: Optional[Dict[str, int]] = None) ->
         if not cfg.get("enabled", True):
             return {"moved": moved}
         limits = agent_limits.resolved_limits(cfg) if limits is None else limits
-        res = govern(sdir, limits)
+        res = govern(sdir, limits, state=_STATE)
         res["moved"] = moved
         narrowed = res["narrowed"] > 0
         if narrowed != _STATE["narrowed"]:

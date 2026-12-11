@@ -197,6 +197,9 @@ AUTO_SPACING_FAST_SECONDS = 5.0
 #: Room (in sessions, after the warming agents' growth) from which the short
 #: stagger applies.
 FAST_SPACING_ROOM = 3
+#: While memory reads ``low``, automatic starts continue (at the full
+#: stagger) only with room for at least this many sessions in the budget.
+LOW_ADMIT_ROOM = 3
 #: What can hold a queued automatic start (a record's ``why``).
 WHYS = ("memory", "warming", "cap", "spacing", "queue", "restart")
 #: Queued launches past which a new automatic one is refused (``MINDFLOCK_LAUNCH_QUEUE_MAX``).
@@ -684,7 +687,14 @@ def budget(
         )
         free = min(free, host_free)
     room = max(0, int(free // session_b)) if free > 0 else 0
-    if lvl in ("low", "critical"):
+    # ``critical`` holds every automatic start. ``low`` holds them unless
+    # there is still clear room after the reserve, the swap and stall
+    # penalties and the agents still starting (:data:`LOW_ADMIT_ROOM`): a
+    # low that rests on a mild stall or on swap-in with GBs free then paces
+    # starts (the full stagger, :func:`spacing_for`) instead of stopping
+    # them. A low on the available floor never has that room: the reserve
+    # IS that floor.
+    if lvl == "critical" or (lvl == "low" and room < LOW_ADMIT_ROOM):
         room = 0
     out.update(
         available_mb=_mb(avail),
@@ -715,7 +725,7 @@ def budget(
             _gb(memory_pressure.host_headroom(host)),
             _gb(memory_pressure.host_low_line(float(host["total"]))),
         )
-    if lvl in ("low", "critical"):
+    if lvl in ("low", "critical") and room == 0:
         out["why"] = memory_pressure.describe(snap) or "memory is %s" % lvl
     elif room == 0:
         out["why"] = (
@@ -1028,6 +1038,19 @@ def _budget_full(a: dict) -> bool:
     return b.get("room") == 0 and b.get("level") == "ok" and bool(b.get("short_mb"))
 
 
+def _low_with_room(a: dict) -> bool:
+    """Memory reads ``low`` now (not critical, now or projected) and the
+    budget still has room for :data:`LOW_ADMIT_ROOM` sessions: automatic
+    starts go on, one per full stagger. On 2026-12-11, 27 automatic starts
+    waited 6 minutes on average (15 at most) behind a level held by swap-in
+    with 8-14 GB available, and routes parked on "couldn't start the
+    reviewer"."""
+    if a.get("level") != "low" or a.get("projected_level") == "critical":
+        return False
+    room = (a.get("budget") or {}).get("room")
+    return isinstance(room, int) and room >= LOW_ADMIT_ROOM
+
+
 def decide(
     kind: str = "auto", *, now: Optional[float] = None, fresh: bool = False
 ) -> dict:
@@ -1067,7 +1090,7 @@ def decide(
         elif now_level == "low":
             out.update(decision="confirm", reason=_memory_reason(a))
         return out
-    if worst in ("low", "critical"):
+    if worst in ("low", "critical") and not _low_with_room(a):
         out.update(
             decision="wait",
             reason=_memory_reason(a),

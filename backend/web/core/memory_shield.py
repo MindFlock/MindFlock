@@ -80,6 +80,7 @@ __all__ = [
     "shed_due",
     "host_only_critical",
     "shed_need_mb",
+    "shed_has_target",
     "choose_shed",
     "shed_notice_text",
     "tick",
@@ -200,6 +201,8 @@ def shed_due(state: dict, snap: dict, now: float) -> Tuple[bool, str]:
         )
     since = state.get("critical_since")
     if since is not None and now - float(since) >= SHED_AFTER_SECONDS:  # type: ignore[arg-type]
+        if not shed_has_target(snap):
+            return False, ""
         return True, "memory has been critical for %ds%s" % (
             int(now - float(since)),  # type: ignore[arg-type]
             " (%s)" % signals if signals else "",
@@ -233,6 +236,33 @@ def shed_need_mb(snap: dict, low_line_bytes: Optional[float] = None) -> int:
         host_line = memory_pressure.host_low_line(float(host["total"]))
         need = max(need, host_line - memory_pressure.host_headroom(host))
     return max(0, int(round(need / _MiB)))
+
+
+def shed_has_target(snap: dict) -> bool:
+    """Whether putting an idle agent to sleep can help with what ``snap``
+    reads: there are bytes to free (:func:`shed_need_mb`), or the guest is
+    stalling (PSI ``full`` avg60 at its critical line), or the OOM killer
+    ran. A critical that rests on a swap-in rate with memory over the low
+    line and nothing stalled has no target: an idle agent's ~180 MB changes
+    neither, and on 2026-12-11 29 sheds in 100 minutes each logged "need ~0
+    MB". New starts stay held by the launch gate meanwhile. A snapshot
+    with no PSI reading has a target (nothing says it is not stalled)."""
+    try:
+        if shed_need_mb(snap) > 0:
+            return True
+    except Exception:  # noqa: BLE001 — unreadable: act as before
+        return True
+    if int(snap.get("oom_kills") or 0) > 0:
+        return True
+    psi = snap.get("psi")
+    if not isinstance(psi, dict) or "full_avg60" not in psi:
+        return True  # no stall reading (an older snapshot): act as before
+    try:
+        full60 = float(psi.get("full_avg60") or 0.0)
+        line = float(memory_pressure.thresholds()["critical"][3])
+    except Exception:  # noqa: BLE001
+        return True
+    return full60 >= line
 
 
 def _never(row: dict) -> str:
@@ -463,7 +493,25 @@ def tick(
             due, why = shed_due(_STATE, snap, now)
         out["why"] = why
         if not due:
-            if host_only_critical(snap):
+            since = _STATE.get("critical_since")
+            if (
+                since is not None
+                and now - float(since) >= SHED_AFTER_SECONDS
+                and not shed_has_target(snap)
+            ):
+                held = (
+                    "memory reads critical (%s) but there is nothing to free "
+                    "and nothing is stalled: idle agents are not put to sleep"
+                    % ("; ".join(w for w in (snap.get("why") or []) if w) or "?")
+                )
+                with _LOCK:
+                    first = not str(_STATE.get("last_decision") or "").startswith(
+                        "memory reads critical ("
+                    )
+                    _STATE["last_decision"] = held
+                if first:
+                    _info("%s", held)
+            elif host_only_critical(snap):
                 held = (
                     "memory is critical on Windows' side only (%s): idle agents "
                     "are not put to sleep, which would not give Windows its "

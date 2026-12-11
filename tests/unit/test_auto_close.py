@@ -1244,3 +1244,48 @@ def test_the_pr_watch_asks_a_bounded_number_a_pass(monkeypatch, tmp_path, pr_mem
     ac.watch_prs(srv, NOW + 10 * ac.PR_WATCH_EVERY_S)
     assert len(asked) == ac.PR_WATCH_PER_PASS
     assert asked[0] == "mf/w0"  # the longest unasked first
+
+
+# --------------------------------------------------------------------------- #
+# a route's finished workers leave quickly (2026-12-11)
+# --------------------------------------------------------------------------- #
+def test_a_finished_commitless_worker_of_a_route_session_has_a_short_grace(
+    monkeypatch,
+):
+    """A route starts several reviewers per stop; ten minutes each kept 8-10
+    finished ones open and filled the agent-spawned limit."""
+    assert ac.ROUTE_WORKER_GRACE_S < GRACE
+    srv, w = _world()
+    monkeypatch.setattr(ac, "work_accounted", lambda *a: (True, ac.W_NO_COMMITS))
+    rep_ts = NOW - 60.0
+    row = _row(
+        last_report={"status": "done", "ts": rep_ts}, activity_since=rep_ts - 5.0
+    )
+    # Its parent is on no route: the ordinary window.
+    monkeypatch.setattr(ac, "_on_route", lambda parent: False)
+    assert _judge(srv, w, row) == (ac.WAIT, ac.R_GRACE, rep_ts + GRACE)
+    # On a route (which no longer waits on it): the short one.
+    monkeypatch.setattr(ac, "_on_route", lambda parent: True)
+    assert _judge(srv, w, row) == (
+        ac.WAIT,
+        ac.R_GRACE,
+        rep_ts + ac.ROUTE_WORKER_GRACE_S,
+    )
+    # A worker with commits of its own keeps the ordinary window.
+    monkeypatch.setattr(ac, "work_accounted", lambda *a: (True, ac.W_MERGED))
+    assert _judge(srv, w, row) == (ac.WAIT, ac.R_GRACE, rep_ts + GRACE)
+
+
+def test_on_route_reads_the_parents_flight(monkeypatch):
+    from backend.web.core import flights
+
+    monkeypatch.setattr(
+        flights, "for_session", lambda t: {"id": "f"} if t == "p" else None
+    )
+    assert ac._on_route("p") and not ac._on_route("q") and not ac._on_route("")
+
+    def boom(t):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(flights, "for_session", boom)
+    assert ac._on_route("p") is False
