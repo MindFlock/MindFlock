@@ -119,13 +119,17 @@ describe("J4 — prompt presets in the New-session dialog", () => {
     expect(code("components/dialogs/newSession/FooterActions.tsx")).toContain('id="new-save-tpl"');
   });
 
-  it("ships the four built-ins under the documented key", () => {
+  it("ships the built-ins under the documented key", () => {
     expect(PRESET_STORE_KEY).toBe("mindflock.prompt_presets");
     expect(BUILTIN_PRESETS.map((p) => p.name)).toEqual([
       "Fix failing tests",
       "Address PR review comments",
       "Write tests for recent changes",
       "Refactor for clarity — no behavior change",
+      "Push the plan: a thirtieth of the time",
+      "What would a new team build?",
+      "Say what done means first",
+      "What are you missing to check your own work?",
     ]);
     for (const p of BUILTIN_PRESETS) expect(p.prompt.length).toBeGreaterThan(0);
   });

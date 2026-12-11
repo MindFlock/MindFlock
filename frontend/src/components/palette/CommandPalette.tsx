@@ -79,6 +79,7 @@ const PALETTE_ACTIONS: SessionActionId[] = [
   "dock",
   "resume",
   "pause",
+  "couldntDo",
   "close",
   "delete",
   "map",
@@ -89,6 +90,7 @@ const PALETTE_ACTIONS: SessionActionId[] = [
 /** Words people type for a verb whose label doesn't hold them. */
 const ACTION_KEYWORDS: Partial<Record<SessionActionId, string>> = {
   popout: "pop out tear off detach separate window screen monitor",
+  couldntDo: "failed could not did not finish gave up stuck try again later list",
   dock: "dock attach back main window grid",
   showWindow: "focus raise window pop out",
   askWorkers: "mindflock agents workers spawn team parallel flock request",

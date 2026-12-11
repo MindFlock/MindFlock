@@ -323,10 +323,27 @@ def _followups(old: str, new: str) -> None:
     m._transact(run)
 
 
+def _couldnt_do(old: str, new: str) -> None:
+    """The "Couldn't do" list: an item's session and its tries name the
+    session by its new title (core.couldnt_do)."""
+    from backend.web.core import couldnt_do as m
+
+    m.rename_session(old, new)
+
+
 def _review_cards(old: str, new: str) -> None:
     """Ready to check: a session's check cards (and a check it runs) follow
     its rename (addons/todo/review)."""
     from backend.web.addons.todo import review as m
+
+    m.rename_session(old, new)
+
+
+def _rework(old: str, new: str) -> None:
+    """The Workflow report's "Sent back" records follow the session, so a
+    Looks good before the rename and its PR merging after it stay one round
+    of work (core.rework)."""
+    from backend.web.core import rework as m
 
     m.rename_session(old, new)
 
@@ -626,6 +643,8 @@ def install() -> None:
     register("flights", _flights, files=("flights.json",))
     register("follow-ups", _followups, files=("followups.json",))
     register("check cards", _review_cards, files=("review.json",))
+    register("sent back", _rework, files=("rework.jsonl",))
+    register("couldn't do", _couldnt_do, files=("couldnt_do.json",))
     register("worker order", _worker_order, files=("worker_order.json",))
     register("guest links", _guests, files=("guest_links.json",))
     register("test plans", _test_plans, files=("test_plans.json",))

@@ -229,6 +229,7 @@ from backend.web.core import send_session as _send_session
 from backend.web.core import send_files as _send_files
 from backend.web.core import remote_origin as _remote_origin
 from backend.web.core import inbox as _inbox
+from backend.web.core import rework as _rework
 from backend.web.core import hub as _hub
 from backend.web.core import guest_terminal as _guest_terminal
 from backend.web.core import terminal_ws as _terminal_ws
@@ -9809,11 +9810,37 @@ async def _post_message(
         status = (msg.get("data") or {}).get("status")
         if isinstance(status, str) and status:
             event_data["status"] = _mailbox.sanitize(status)[:24]
+        if sender and isinstance(status, str):
+            # A failed report goes on the "Couldn't do" list; a try's report
+            # lands on its try. Never fails the report itself.
+            await asyncio.to_thread(_note_couldnt_do, sender, status, text)
     _events.BUS.emit("session.message", session=title, data=event_data)
     body = {"message": msg, "delivery": result}
     if detail:
         body["detail"] = detail
     return JSONResponse(_hub_flag(body, hub_unknown, hub_why), status_code=201)
+
+
+def _note_couldnt_do(sender: str, status: str, text: str) -> None:
+    """A worker's ``report_result`` → ``core.couldnt_do.note_report``: a
+    ``failed`` one becomes an item (once per session), a try's report its
+    outcome. Swallows every error: the report was already delivered."""
+    try:
+        from backend.web.core import couldnt_do as _cd
+
+        facts = _cd.session_facts(ENGINE.instances.get(sender))
+        _cd.note_report(
+            sender,
+            status,
+            text,
+            task=facts["task"],
+            repo=facts["repo"],
+            program=facts["program"],
+            model=facts["model"],
+            models_offered=_cd.models_for(facts["program"]),
+        )
+    except Exception as err:  # noqa: BLE001
+        log.WarningLog.Printf("couldnt-do: report from %s not noted: %s", sender, err)
 
 
 @app.get("/api/instances/{title}/messages")
@@ -12362,6 +12389,11 @@ app.include_router(_help_routes.router)
 # --- Review notes on the Diff tab (sent to the agent as one batch):
 # routes/review_notes.py ---------------------------------------------------
 app.include_router(_review_notes_routes.router)
+
+# The "Couldn't do" list (routes/couldnt_do; core.couldnt_do).
+from backend.web.routes import couldnt_do as _couldnt_do_routes  # noqa: E402
+
+app.include_router(_couldnt_do_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---
 from backend.web.core import user_guards as _user_guards  # noqa: E402
 from backend.web.routes import user_guards as _user_guards_routes  # noqa: E402
@@ -14471,6 +14503,8 @@ async def confirm_test_plan(
     if plan is None:
         return JSONResponse({"error": "no Verify for %s" % plan_id}, status_code=404)
     delivered = False
+    # The Workflow report's "Sent back" share: verified or not (never raises).
+    await asyncio.to_thread(_rework.note_verify, plan, note)
     if not verified:
         delivered = await asyncio.to_thread(_tell_not_verified, plan, note)
     try:
@@ -15049,8 +15083,10 @@ def record_test_plan_result(plan_id: str, payload: dict) -> JSONResponse:
         )
     if result == "fail" and not was_failing:
         _announce_step_failed(plan, step_id)
+        _rework.note_step_failed(plan, step_id, note)  # never raises
     if was_open and not _test_plans.open_human_steps(plan):
         _announce_settled(plan)
+        _rework.note_verify_passed(plan)  # never raises; only a passed walk
     return JSONResponse({"ok": True, "plan": plan})
 
 

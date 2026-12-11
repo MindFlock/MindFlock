@@ -843,6 +843,44 @@ epoch or null, `sent_via` `send` or `pulled`.
 
 The prompt's format is fixed: see [mcp.md](mcp.md#list_review_notes).
 
+### Couldn't do
+
+The "Couldn't do" list: tasks an agent did not finish, kept to try again
+(`backend/web/core/couldnt_do.py`, routes in
+`backend/web/routes/couldnt_do.py`; the UI is in
+[web-ui.md](web-ui.md#couldnt-do)). Stored in `~/.mindflock/couldnt_do.json`
+(`$MINDFLOCK_COULDNT_DO_FILE` overrides it; atomic writes, at most 500 items,
+closed ones trimmed first). An item is `{id, created, updated, task,
+what_went_wrong, reason, session, repo, program, model, models_offered,
+tries: [{ts, session, model, outcome}], state, source}`: `reason` is
+`unclear`, `no_check`, `model_limit` or `""` (not sorted); `state` is `open`,
+`done` or `dropped`; `source` is `person` or `report`; `repo` is the
+repository root (else the session's folder); `program` the agent's provider
+name; `models_offered` the agent's model list (what `GET /api/providers` sends
+as `models`) when the item was made or last tried. `task` and
+`what_went_wrong` are capped at 4000 characters. Items outlive their session:
+closing or deleting it never removes one; a rename moves the titles they name.
+
+A worker's `report_result` with status `failed` (the `kind: "result"` message
+`POST /api/instances/{title}/messages` stores) adds an item by itself, reason
+not sorted, carrying the worker's task and the report's text — once per
+session. A report from a session that is a try of an item sets that try's
+`outcome` (`done`, `failed`, `blocked`) instead. A failure here never fails
+the report. Not yet: a top-level session's report (`/api/todo/review/report`)
+and one from another device (`/api/origin-inbox`).
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/couldnt-do?all=0\|1` | `{items: [Item + newer_models], counts: {unclear, no_check, model_limit, unsorted}, open}` — open items, newest first (`all=1`: done and dropped too). `newer_models`: the models the agent offers now that the item was not made or last tried with, best first (`[]` when the item never knew its agent's list) |
+| GET | `/api/couldnt-do/draft?session=<title>` | `{task, what_went_wrong, program, model, repo}` for the "Couldn't do this…" dialog: the session's task, and the error its last turn ended on, else its last reply (the newest 1500 characters). 404 for a session not on this machine |
+| POST | `/api/couldnt-do` | Body `{task?, what_went_wrong?, reason?, session?}` → **201** `{item}`. With a local `session` its program, model and repo are read from it, and its task when none is sent. 400: no task, an unknown reason, a field that isn't a string |
+| PATCH | `/api/couldnt-do/{id}` | Body `{task?, what_went_wrong?, reason?, state?}` → `{item}`. 400 for anything else or an empty body, 404 when it is gone |
+| POST | `/api/couldnt-do/{id}/drop` | `{item}` with `state: "dropped"` (off the list; PATCH `state: "open"` brings it back) |
+| POST | `/api/couldnt-do/{id}/done` | `{item}` with `state: "done"` |
+| POST | `/api/couldnt-do/{id}/try` | Body `{session, model?}` → `{item}`: Try again started `session`. Adds a try (`outcome: "started"`), makes the agent's models offered now the item's new baseline (so a model is "newer" only until it has been tried) and opens the item again. 400 without a session |
+
+Every route answers **403** `{code: "guest"}` to a guest link.
+
 ### Guided workflow (commit → push → PR → merge)
 
 Commit and push are pure git: they run in the session's own shell against the
@@ -4977,6 +5015,25 @@ Hence two things worth not undoing: this endpoint takes the same auth middleware
 everything else, and the gate switches itself on for any non-local `CS_WEB_MODE`
 (see [Authentication](#authentication)). An exposed server with `MINDFLOCK_AUTH=0`
 would hand this probe to the network.
+
+### Workflow
+
+The Workflow Optimizer extension (prefix `/api/workflow`): `GET /summary`,
+`GET /item`, `GET|POST /settings` are documented with the extension in
+[extensions.md](extensions.md#worked-example-3-the-workflow-optimizer).
+
+| Method | Path | Returns |
+|---|---|---|
+| GET | `/api/workflow/sent-back` (`?weeks=8`) | `{now, weeks: [{start, end, rejected, accepted, judged, rate, enough}], current, previous, trend, advise, total: {rejected, accepted, judged}, repos: [{repo, name, rejected, accepted, judged, rate}], notes: [{ts, kind, session, repo, surface, note}], min_sample, since}` — the **Sent back** card (`core/rework.py`). `weeks` (default 8, at most 26) are 7-day spans ending now, oldest first; `current` is the last one, `previous` the one before. `rejected` counts the person's Ready to check **Send back**, a Verify answered **Not verified…** (the run settled failed) and a person's Fail that turned a walkthrough failed (two of these on one Verify run count once); `accepted` counts **Looks good**, a Verify a person confirmed or walked to passed (also a route's Verified), and a merged PR — once per round of work (the same repo + branch accepted again within 14 days with no rejection in between is one). `rate` is rejected / judged (`null` with nothing judged); `enough` is judged ≥ `min_sample` (5). `trend` is `up` / `down` (both weeks enough and the share moved ≥ 10 points), `flat`, or `too_little`; `advise` is `trend == "up"`. `repos`: the repos with the most sent back (top 5); `notes`: the person's own words when sending back, newest first (6). `since`: the oldest record read, `null` when none. Never 500s (`{error}` with 200). |
+
+The records live in `~/.mindflock/rework.jsonl` (mode 0600, 180 days;
+`$MINDFLOCK_REWORK_FILE` moves it). Recorded where the person answers: the
+verdict route above (`/api/todo/review/{id}/verdict`, desktop and phone),
+`POST /api/test-plans/{id}/confirm`, `POST /api/test-plans/{id}/result`, a
+route's Verified on its Verify stop, and — while the Workflow extension runs —
+`session.pr_state_changed` → `MERGED`. A route's Retry after a failed check,
+an agent's own retries, failed hooks and CI failures are not counted: the
+person didn't send anything back.
 
 ### To-do
 

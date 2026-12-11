@@ -255,6 +255,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_PR_WATCH_FILE", str(tmp_path / "mindflock" / "pr_watch.json")
     )
+    # The "Couldn't do" list (core.couldnt_do): a failed report_result in a
+    # test adds an item — never to the owner's real list.
+    monkeypatch.setenv(
+        "MINDFLOCK_COULDNT_DO_FILE", str(tmp_path / "mindflock" / "couldnt_do.json")
+    )
     # The person's guard hooks (and, beside it, their last runs): a test's
     # hooks must never land in, or run from, the owner's real config.
     monkeypatch.setenv(
@@ -286,6 +291,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_WORKFLOW_FILE",
         str(tmp_path / "mindflock" / "workflow_optimizer.jsonl"),
+    )
+    # The "Sent back" records (``~/.mindflock/rework.jsonl``): a Send back,
+    # a Verify answer or a merge a test drives would land in the owner's own.
+    monkeypatch.setenv(
+        "MINDFLOCK_REWORK_FILE", str(tmp_path / "mindflock" / "rework.jsonl")
     )
     # The ingestion ledger a forced ticket start writes (``<repo root>/
     # state.json``, resolved once at import — in a checkout under the app
