@@ -133,11 +133,13 @@
    the rail's default width without ellipsizing. */
 .flock-answer.fa-rail .fa-btns {
   gap: 3px;
+  flex-wrap: wrap; /* "1 Yes · 2 Always · 3 No" wraps, never "1 Y…" */
 }
 
 .flock-answer.fa-rail button {
   padding: var(--ctl-pad-xs);
   min-height: var(--ctl-h-xs);
+  max-width: none; /* no per-button ellipsis in the rail */
 }
 
 .flock-answer.fa-rail button .k {
@@ -148,6 +150,8 @@
   font-size: 11px;
   margin-bottom: 6px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis; /* a long command ends in …; the full text is the tooltip */
 }
 
 /* --- bell: the question reads as the item's snippet; the buttons are boxed - */

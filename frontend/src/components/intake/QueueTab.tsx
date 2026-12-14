@@ -392,7 +392,7 @@ export function QueueTab({ gotoTab }: TabProps) {
   const total = collectQueued(payloads).length;
   const filter = useListFilter(
     "ik-queue-filter",
-    "Filter by item, title, source, or state…  ( Ctrl+F )",
+    "Filter by item, title, source, or state… (Ctrl+F)",
   );
 
   // A list that can't be read says so in its section, with Retry — panelNote

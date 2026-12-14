@@ -49,7 +49,7 @@ export function CouldntDoView({ onLeave }: { onLeave(): void }) {
     <div className="todo-body cd-body" id="couldnt-do-view">
       <div className="todo-list" aria-label="Couldn’t do">
         <section className="todo-group cd-group">
-          <h3 className="todo-group-head">
+          <h3 className="todo-group-head mf-section-label">
             Couldn’t do
             <span className="todo-count">{items.length}</span>
           </h3>

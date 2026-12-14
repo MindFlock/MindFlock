@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { Instance } from "../api/types";
 import { ROUTE_FIT_MAX, ROUTE_FIT_MIN, ROUTE_FIT_PAD, fitRoute, pickThisSession, screenBoxCovers } from "../lib/skyLayout";
-import { CHIP_HIDE_SHARE, OffscreenHints, edgeChips, needsYouWord, type MinimapRect } from "../components/flights/Minimap";
+import { CHIP_HIDE_SHARE, OffscreenHints, edgeChips, edgeWords, type MinimapRect } from "../components/flights/Minimap";
 
 const row = (title: string, o: Partial<Instance> = {}): Instance =>
   ({
@@ -100,18 +100,19 @@ describe("the Needs you edge chip", () => {
     const hints = edgeChips([line("pay", 800, 200, 600, true), line("other", 800, 400, 600)], { x: 0, y: 0, z: 1 }, VIEW);
     expect(hints).toHaveLength(1);
     expect(hints[0]).toMatchObject({ id: "pay", edge: "right", needs: true });
-    expect(needsYouWord("right")).toBe("Needs you →");
-    expect(needsYouWord("left")).toBe("← Needs you");
+    // Judge pass 2 m7: no arrows in the band; the way it lies is the tooltip.
+    expect(edgeWords("right")).toBe("to the right");
+    expect(edgeWords("left")).toBe("to the left");
   });
   it("round 21b: at least half on screen is on screen (no chip); wholly off screen gets one too", () => {
     expect(CHIP_HIDE_SHARE).toBe(0.5);
     expect(edgeChips([line("pay", 1000 - 250, 0, 500, true)], { x: 0, y: 0, z: 1 }, VIEW)).toHaveLength(0);
     expect(edgeChips([line("pay", 1200, 0, 500, true)], { x: 0, y: 0, z: 1 }, VIEW)).toMatchObject([{ id: "pay", edge: "right" }]);
   });
-  it("OffscreenHints draws it with the words, even at the far zoom where other chips hide", () => {
+  it("OffscreenHints draws it, even at the far zoom where other chips hide", () => {
     const tree = OffscreenHints({ rects: [line("pay", 3000, 100, 500, true), line("idle", 3000, 300, 500)], cam: { x: 0, y: 0, z: 0.4 }, viewport: VIEW, onJump: () => {} });
     const s = JSON.stringify(tree, (k, v) => (k === "_owner" || k === "_store" ? undefined : v));
-    expect(s).toContain("Needs you →");
+    expect(s).toContain("it needs you");
     expect(s).toContain('"data-id":"pay"');
     expect(s).not.toContain('"data-id":"idle"');
   });

@@ -31,7 +31,6 @@ import {
   perchedOnYou,
   rowWaitsOnYou,
   stepActor,
-  stripLabel,
   stripParts,
   youItems,
   youText,
@@ -51,6 +50,7 @@ import { FlywayCanvas } from "./FlywayCanvas";
 import { Bird } from "./Bird";
 import "./Flights.css";
 import { canFixStep, haltedRemedies, nextIsHaltPoint, retryWorksGone, sessionGone, skipCarriesOn, type Remedy } from "../../lib/flights";
+import { ASK_FIX } from "./skyChip";
 
 // Pure rules the bell's rows share (outbox/WaitingRow): they live in
 // lib/flights so that importing them does not pull this component's
@@ -106,7 +106,7 @@ export function VerifyStopActions({ flight, compact = false }: { flight: Flight;
   const skip = (
     <button
       type="button"
-      className="test-btn fl-btn fl-skip"
+      className="btn btn-secondary btn-sm fl-btn fl-skip"
       disabled={busy}
       title={"Skip “" + step.title + "” — the route goes on without it"}
       onClick={() => {
@@ -140,7 +140,7 @@ export function VerifyStopActions({ flight, compact = false }: { flight: Flight;
         <div className="fl-you-acts">
           <button
             type="button"
-            className="btn-primary fl-btn fl-retry"
+            className="btn btn-primary btn-sm fl-btn fl-retry"
             disabled={busy}
             title={ask === "memory" ? "Try to start the check again" : "Its agent verifies its work again"}
             onClick={() => {
@@ -173,7 +173,7 @@ export function VerifyStopActions({ flight, compact = false }: { flight: Flight;
         {!compact && <p className="fl-you-text">{VERIFY_WRITING}</p>}
         <div className="fl-you-acts">
           {plan && (
-            <button type="button" className="btn-primary fl-btn fl-behaviors" title="Its verify steps and their results, on the session's frame in the Sky" onClick={() => openBehaviors({ planId: plan.id })}>
+            <button type="button" className="btn btn-primary btn-sm fl-btn fl-behaviors" title="Its verify steps and their results, on the session's frame in the Sky" onClick={() => openBehaviors({ planId: plan.id })}>
               Verify
             </button>
           )}
@@ -224,7 +224,7 @@ export function VerifyWalkHint({ session, here, onOpen }: { session: string; her
   return (
     <button
       type="button"
-      className="test-btn fl-btn fl-walk-hint"
+      className="btn btn-secondary btn-sm fl-btn fl-walk-hint"
       title={here ? "Opens its Agent tab, where it verifies its work and you can talk to it" : "Opens " + windowName(session) + ", where its agent verifies the work and you can talk to it"}
       onClick={(e) => {
         e.stopPropagation();
@@ -310,7 +310,7 @@ export function YouStepActions({
             <button
               key={o.key}
               type="button"
-              className={(o.primary ? "btn-primary" : "test-btn") + " fl-btn fl-" + (o.key === "retry" ? "retry" : "carry")}
+              className={(o.primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-" + (o.key === "retry" ? "retry" : "carry")}
               disabled={busy}
               title={o.title + (compact && findings ? "\n\n" + findings : "")}
               onClick={() => void run(() => (o.key === "retry" ? stepRetry(flight.id, step.id) : stepDone(flight.id, step.id)))}
@@ -361,7 +361,7 @@ export function YouStepActions({
         {paused ? (
           <button
             type="button"
-            className="btn-primary fl-btn fl-carry"
+            className="btn btn-primary btn-sm fl-btn fl-carry"
             disabled={busy}
             title={haltPoint ? "Carry on past the halt point — “" + step.title + "” runs, and the route goes on" : "Carry on — the route goes on from “" + step.title + "”"}
             onClick={() => void run(() => controlFlight(flight.id, "resume"))}
@@ -373,7 +373,7 @@ export function YouStepActions({
         ) : (
           <button
             type="button"
-            className="btn-primary fl-btn fl-done"
+            className="btn btn-primary btn-sm fl-btn fl-done"
             disabled={busy || !allTicked}
             title={allTicked ? (doneOffer ? doneOffer.title + (compact && owed.length ? "\n\n" + owedItemsText(owed) : "") : "Mark “" + step.title + "” done — the route goes on") : "Tick every item first"}
             onClick={() => void run(() => stepDone(flight.id, step.id))}
@@ -384,7 +384,7 @@ export function YouStepActions({
         {compact && owed.length > 0 && flight.session && (
           // The one-line strip has no room for each check's "This one didn't
           // work": this opens the Route tab, where the stop lists them.
-          <button type="button" className="test-btn fl-btn fl-owed-open" title={OWED_OPEN_TITLE} onClick={() => openFlightTab(flight.session)}>
+          <button type="button" className="btn btn-secondary btn-sm fl-btn fl-owed-open" title={OWED_OPEN_TITLE} onClick={() => openFlightTab(flight.session)}>
             {OWED_OPEN}
           </button>
         )}
@@ -419,13 +419,13 @@ function RemedyButton({
   switch (remedy) {
     case "again":
       return (
-        <button type="button" className={(primary ? "btn-primary" : "test-btn") + " fl-btn fl-fly-again"} disabled={busy} title={flyAgainTitle(flight, true)} onClick={() => void run(() => flyAgain(flight.id))}>
+        <button type="button" className={(primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-fly-again"} disabled={busy} title={flyAgainTitle(flight, true)} onClick={() => void run(() => flyAgain(flight.id))}>
           Run again
         </button>
       );
     case "retry":
       return (
-        <button type="button" className={(primary ? "btn-primary" : "test-btn") + " fl-btn fl-retry"} disabled={busy} title={handed ? "Run “" + step.title + "” again" : "Run this stop again"} onClick={() => void run(() => stepRetry(flight.id, step.id))}>
+        <button type="button" className={(primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-retry"} disabled={busy} title={handed ? "Run “" + step.title + "” again" : "Run this stop again"} onClick={() => void run(() => stepRetry(flight.id, step.id))}>
           Retry
         </button>
       );
@@ -433,7 +433,7 @@ function RemedyButton({
       return (
         <button
           type="button"
-          className={(primary ? "btn-primary" : "test-btn") + " fl-btn fl-fix"}
+          className={(primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-fix"}
           disabled={busy}
           title={
             (step.kind === "verify" ? "Hand the failure to the agent — Verify runs again after its fix" : "Hand the failure to the agent — “" + step.title + "” runs again after its fix") +
@@ -441,14 +441,14 @@ function RemedyButton({
           }
           onClick={() => void run(() => stepFix(flight.id, step.id))}
         >
-          Let the agent fix it
+          {ASK_FIX}
         </button>
       );
     case "skip":
       return (
         <button
           type="button"
-          className={(primary ? "btn-primary" : "test-btn") + " fl-btn fl-skip"}
+          className={(primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-skip"}
           disabled={busy}
           title={"Skip “" + step.title + "” — the route goes on without it"}
           // Skip carries on a paused route too, where there is somewhere to go (`skipCarriesOn`).
@@ -459,7 +459,7 @@ function RemedyButton({
       );
     case "stop":
       return (
-        <button type="button" className={(primary ? "btn-primary" : "test-btn") + " fl-btn"} disabled={busy} title="Its session is closed — end this route" onClick={onStop}>
+        <button type="button" className={(primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn"} disabled={busy} title="Its session is closed — end this route" onClick={onStop}>
           Stop the route
         </button>
       );
@@ -528,7 +528,7 @@ export function FlyAgain({ flight }: { flight: Flight }) {
     <span className="fl-again-row" onClick={stop} data-no-drag>
       <button
         type="button"
-        className={(flyAgainPrimary(flight) ? "btn-primary" : "test-btn") + " fl-btn fl-fly-again"}
+        className={(flyAgainPrimary(flight) ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " fl-btn fl-fly-again"}
         disabled={busy}
         title={flyAgainTitle(flight, gone)}
         onClick={async () => {
@@ -653,7 +653,7 @@ export function HeldRemedy({ held, session }: { held: HeldMark; session: string 
     <span className="fl-you-acts fl-held-acts" onClick={stop} data-no-drag>
       <button
         type="button"
-        className="btn-primary fl-btn fl-held-remedy"
+        className="btn btn-primary btn-sm fl-btn fl-held-remedy"
         disabled={busy}
         title={held.title}
         onPointerDown={(e) => e.stopPropagation()}
@@ -774,11 +774,37 @@ export function FlightCard({ flight, kinds, expand = false }: { flight: Flight; 
   );
 }
 
-/** The pane's strip: `<bird> Ticket to merge · ●●●○○○ · Reviews settle (4m)` —
- * a button that opens the session's Flight tab — with Done / Skip for a perch
- * and a ⋯. Reads the session row's `flight` field, and the full flight from
- * the shared flights query when it is there (for the elapsed time and the
- * checklist). */
+/** The grid tile's route strip in parts (UX unity pass 2, judge M8): the
+ * route, where it is, and — when it is parked — what it waits on. Never the
+ * state word: the tile's chip already says Paused / Your step / Halted once,
+ * so the strip says the step and its actions.
+ *
+ *   Reindex and push · Step 2 of 3: Push
+ *   Docs review · Step 2 of 2: Look over the new guide (5m) · Read it first
+ *   Fix the flaky test · Step 1 of 2: CI checks · Failed: 2 of 14 red
+ *
+ * `Step N of M` replaces the ●○ dots (they read as a cipher); a one-stop
+ * route has no position. Pure. */
+export function tileStripParts(f: Flight | FlightRow, now = Date.now()): { plan: string; at: string; what: string; whole: string } {
+  const full = "steps" in f;
+  const title = full ? f.steps[f.cursor]?.title || "" : f.step?.title || "";
+  const total = full ? f.steps.length : Math.max(0, Number(f.total) || 0);
+  const n = Math.min(Math.max(1, (Number(f.cursor) || 0) + 1), total);
+  const elapsed = full ? currentElapsed(f, now) : "";
+  const pos = total > 1 ? "Step " + n + " of " + total : "";
+  const at = (pos && title ? pos + ": " : pos) + title + (elapsed ? " (" + elapsed + ")" : "");
+  const parked = f.state === "halted" || f.state === "waiting_you";
+  const what = parked ? stripParts(f, now).what : "";
+  const plan = f.plan_name || "";
+  return { plan, at, what, whole: [plan, at, what].filter((x) => x.trim()).join(" · ") };
+}
+
+/** The pane's strip: `<bird> Ticket to merge · Step 3 of 4: Approve (4m)` —
+ * a button that opens the session's Route tab — with Done / Skip for a perch
+ * and a ⋯. The tile's chip says the state; the strip never repeats it
+ * (`tileStripParts`). Reads the session row's `flight` field, and the full
+ * flight from the shared flights query when it is there (for the elapsed
+ * time and the checklist). */
 export function PaneFlightStrip({ inst }: { inst: Pick<Instance, "title" | "flight"> }) {
   const row = inst.flight as FlightRow | null | undefined;
   const live = !!row && isLive(row);
@@ -788,10 +814,9 @@ export function PaneFlightStrip({ inst }: { inst: Pick<Instance, "title" | "flig
   const full = flights?.find((f) => f.id === row?.id) || null;
   const cancel = useCancelAsk(full);
   if (!row || !live) return null;
-  const line = full ? stripLabel(full, now) : stripLabel(row);
-  // The stop's name and "Needs you" always show; the plan name, then the
-  // sentence, take the cut; the dots go whole. The tooltip has it all.
-  const parts = stripParts(full || row, now);
+  // The stop never shrinks; the route's name, then the sentence, take the
+  // cut. The tooltip has it all.
+  const parts = tileStripParts(full || row, now);
   const whole = parts.whole;
   const waiting = row.state === "waiting_you" || row.state === "halted";
   // Parked (on you, halted) or paused: its one-click way on, right here.
@@ -807,23 +832,11 @@ export function PaneFlightStrip({ inst }: { inst: Pick<Instance, "title" | "flig
           onClick={() => openFlightTab(inst.title)}
         >
           <Bird size={13} />
-          {parts.state ? (
-            <span className="fl-strip-text fl-strip-parts" aria-label={whole}>
-              {parts.plan && <span className="fl-strip-plan">{parts.plan}</span>}
-              {parts.dots && (
-                // Its own line-high box that wraps: dots that don't fit drop
-                // to the hidden second line, whole — never "●●●●…".
-                <span className="fl-strip-dots">
-                  <span className="fl-strip-dots-in">{parts.dots}</span>
-                </span>
-              )}
-              <span className="fl-strip-state">{parts.state}</span>
-              {parts.what && <span className="fl-strip-what">{parts.what}</span>}
-              <span className="fl-strip-stop">{parts.stop}</span>
-            </span>
-          ) : (
-            <span className="fl-strip-text">{line}</span>
-          )}
+          <span className="fl-strip-text fl-strip-parts" aria-label={whole}>
+            {parts.plan && <span className="fl-strip-plan">{parts.plan}</span>}
+            <span className="fl-strip-at">{parts.at}</span>
+            {parts.what && <span className="fl-strip-what">{parts.what}</span>}
+          </span>
         </button>
         <OwedNote note={owedNoteOf(full || row)} groups={owedGroups((full || row).owed)} align="end" />
         {full && parked && <YouStepActions flight={full} compact />}

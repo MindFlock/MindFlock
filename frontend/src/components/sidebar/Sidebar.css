@@ -633,9 +633,12 @@ body.narrow .sidebar-resizer {
 }
 
 /* Tools (ToolsFold): one quiet row over the bars the person keeps above the
-   session list. */
+   session list. Open, the bars float in a popover under the row — over the
+   list, never pushing it down (pass-2 M11). */
 #rail-tools {
   flex: none;
+  position: relative;
+  z-index: 30;
   border-bottom: 1px solid var(--border);
 }
 
@@ -696,7 +699,22 @@ body.narrow .sidebar-resizer {
 }
 
 #rail-tools.open #rail-tools-body {
-  border-top: 1px solid var(--border);
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 6px;
+  right: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+}
+
+#rail-tools.open #rail-tools-toggle {
+  color: var(--text);
+  background: var(--panel-2);
 }
 
 /* Device headers: "This device" / "Ethans-mac-mini" as written — not the
@@ -865,10 +883,19 @@ body.narrow .sidebar-resizer {
   margin: 0 -12px 2px;
 }
 
+/* A sentence ("Claude usage: none yet this window"), so the UI font, small
+   and muted like the rest of the footer: the monospace face is for the
+   popover's numbers, not for the line that opens it. */
 #sidebar-footer .foot-gauge .overall-usage {
   padding: 3px 12px;
   border: 0;
-  font-size: 10.5px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+#sidebar-footer .foot-gauge .overall-usage:hover {
+  color: var(--text);
 }
 
 /* Tools beside Find: one row. The toggle is compact there ("▸ Tools 5"). */
@@ -889,4 +916,48 @@ body.narrow .sidebar-resizer {
   flex: 1;
   min-width: 0;
   padding: 4px 8px 4px 2px;
+}
+
+/* "↓ ethans-mac-mini · android-release needs you" (pass-2 M11): under the
+   list, only while another device's needs-you rows are scrolled out of
+   sight. One compact row in the attention tone; a click brings them in. */
+#sidebar .far-needs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 2px 8px 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--tone-attention, var(--accent));
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+#sidebar .far-needs:hover {
+  background: var(--panel-2);
+}
+
+#sidebar .far-needs:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+#sidebar .far-needs .far-arrow {
+  flex: none;
+  color: var(--tone-attention, var(--accent));
+  font-weight: 700;
+}
+
+#sidebar .far-needs .far-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

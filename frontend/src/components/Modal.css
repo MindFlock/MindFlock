@@ -61,24 +61,25 @@
   max-height: var(--dlg-max-h);
 }
 
-/* THE HEADING SCALE every dialog shares. Titles had drifted to five sizes
-   (14.5, 15, 16, 17px) depending on which dialog you opened; now a dialog's
-   title (the h2 in its head row, `.ws-head`) reads one variable, and the
-   levels under it are fixed steps:
+/* THE HEADING SCALE every dialog shares, on the type scale (tokens.css
+   --fs-*). Titles had drifted to five sizes (14.5, 15, 16, 17px) depending
+   on which dialog you opened; now a dialog's title (the h2 in its head row,
+   `.ws-head`) reads one variable, and the levels under it are fixed steps:
 
-     dialog title     --dlg-title-size   16px bold  (Settings, Intake, New…)
-     screen title     --dlg-screen-size  18px 600   (a Settings screen's name)
-     section title    12px caps, muted              (.set-section-title)
-     sub-heading      14px 600                      (.set-subtitle)
-     field label      13px 500                      (.set-label)
+     dialog title     --dlg-title-size   18px 600   (Settings, Intake, New…)
+     screen title     --dlg-screen-size  15px 600   (a Settings screen's name)
+     section label    12px 600 muted, sentence case (.mf-section-label —
+                                                     never caps, pass-2 m8)
+     sub-heading      13px 600                      (.set-subtitle)
+     field label      13px                          (.set-label)
      help text        12px muted                    (.set-hint)
 
    Set on the shell so a card's own sheet only has to say `var(...)`; the
    fallbacks in those sheets keep an embedded panel (no .modal above it) the
    same size. */
 .modal {
-  --dlg-title-size: 16px;
-  --dlg-screen-size: 18px;
+  --dlg-title-size: var(--fs-xl);
+  --dlg-screen-size: var(--fs-lg);
 }
 
 /* THE DIALOG FRAME's title row (DialogHead, Modal.tsx): title · ? · counts ·
@@ -90,20 +91,22 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-4);
   min-height: 30px;
 }
 
 .dlg-head > h2 {
   flex: none;
   margin: 0;
-  font-size: var(--dlg-title-size, 16px);
+  font-size: var(--dlg-title-size, 18px);
+  font-weight: var(--fw-semibold);
+  line-height: 1.25;
   white-space: nowrap;
 }
 
 .dlg-head > .dlg-head-sp {
   flex: 1 1 auto;
-  min-width: 8px;
+  min-width: var(--sp-4);
 }
 
 .dlg-head > button,
@@ -132,7 +135,7 @@
   padding: var(--ctl-pad);
   min-height: var(--ctl-h);
   margin-bottom: -1px;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
@@ -144,7 +147,7 @@
 
 .dlg-tab.active {
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   border-bottom-color: var(--accent);
 }
 
@@ -159,8 +162,8 @@
 }
 
 .dlg-tab-count {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
   font-variant-numeric: tabular-nums;
   border-radius: var(--radius-pill);
   padding: 1px 7px;
@@ -171,9 +174,9 @@
 
 /* Something needs you: the attention tone, every count of it (common.md). */
 .dlg-tab-count.tone-attention {
-  color: var(--tone-attention-ink);
-  background: var(--tone-attention);
-  border-color: var(--tone-attention);
+  color: var(--tone-attention-count-ink);
+  background: var(--tone-attention-count);
+  border-color: var(--tone-attention-count);
 }
 
 .dlg-tab-count.tone-failed {

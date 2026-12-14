@@ -14,7 +14,7 @@
   gap: 2px;
   flex: none;
   /* Wide enough that "Agent orchestration" stays one line and the search
-     box's "Search settings… ( Ctrl+F )" is not cut. */
+     box's "Search settings… (Ctrl+F)" is not cut. */
   width: 216px;
   box-sizing: border-box;
   border-right: 1px solid var(--border);
@@ -284,14 +284,17 @@
 /* A disabled primary must LOOK unavailable (e.g. the add flow's Continue
    before a tracker is picked), not like a live accent button — in BOTH
    themes. A faded accent did that on white and not on the dark panel, where
-   45% of a bright violet still read as a button to press; the quiet panel
-   fill, border and muted text read "not yet" on either. */
+   45% of a bright violet still read as a button to press. A panel-2 fill
+   with muted text didn't either (pass 2, M9): on the dark card that is
+   exactly what every live secondary button looks like. So: no fill at all,
+   a dashed edge and faded text — the one disabled look, in both themes. */
 .btn-primary:disabled {
   cursor: not-allowed;
-  background: var(--panel-2);
+  background: transparent;
   border-color: var(--border);
+  border-style: dashed;
   color: var(--muted);
-  opacity: 1;
+  opacity: 0.7;
   filter: none;
 }
 

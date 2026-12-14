@@ -24,6 +24,7 @@ import { startSession } from "../../lib/revive";
 import { heldLine } from "../../lib/heldOffline";
 import { agentMissing } from "../../lib/sessionState";
 import { ACTION_WORDS } from "../../lib/stateWords";
+import { btnClass } from "../ui/Button";
 import { queryClient } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { openAgentSettings } from "../settings/screens/CodingCli";
@@ -102,7 +103,7 @@ export function HeldBody({
           <>
             <p className="paused-text">{heldLine(reason)}</p>
             <button
-              className="paused-resume held-start"
+              className={"paused-resume held-start " + btnClass("primary")}
               type="button"
               disabled={busy}
               title="Restart the agent in the same worktree, resuming its conversation"

@@ -182,10 +182,10 @@ export function VerifyStartForm({ title, repo, onClose }: VerifyStartFormProps):
           </select>
         </label>
       ) : null}
-      <button type="submit" className="btn-primary pv-form-start" disabled={busy} aria-busy={busy || undefined}>
+      <button type="submit" className="btn btn-primary pv-form-start" disabled={busy} aria-busy={busy || undefined}>
         {busy ? "Starting…" : "Start"}
       </button>
-      <button type="button" className="test-btn pv-form-cancel" disabled={busy} onClick={onClose}>
+      <button type="button" className="btn btn-secondary pv-form-cancel" disabled={busy} onClick={onClose}>
         Cancel
       </button>
     </form>

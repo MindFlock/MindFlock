@@ -44,6 +44,7 @@ describe("railClassOf — MindFlock's derived state, five classes", () => {
     ["pushed — ready for PR", inst({ activity: "idle", stage: "pushed" }), "ready", CLASS_DONE],
     ["its verify running", inst({ activity: "idle", verify: { state: "verifying" } as Instance["verify"] }), null, CLASS_DONE],
     ["its verify just passed", inst({ activity: "idle", verify: { state: "passed" } as Instance["verify"] }), null, CLASS_DONE],
+    ["finished, waiting in Ready to check", inst({ activity: "idle", ready_to_check: { card: "rv_1", since: 1 } } as Partial<Instance>), null, CLASS_DONE],
     ["the verification check running", inst({ activity: "idle", check: { state: "running" } as Instance["check"] }), null, CLASS_DONE],
     ["working", inst({ activity: "working" }), null, CLASS_WORKING],
     ["starting", inst({ status: "loading" }), null, CLASS_WORKING],

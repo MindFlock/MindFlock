@@ -464,7 +464,7 @@ export function NewSessionBlock({ x, y, plans, zoom = 1, onMove, onCreated, onCa
               forked from <b>{parent.name}</b>
               <span className="sky-new-forked-repo">{parent.repo + (parent.branch ? " · " + parent.branch : "")}</span>
             </span>
-            <button type="button" className="test-btn fl-btn sky-new-unfork" title="Back to a plain new session" onClick={() => setParent(null)}>
+            <button type="button" className="btn btn-secondary btn-sm fl-btn sky-new-unfork" title="Back to a plain new session" onClick={() => setParent(null)}>
               Clear
             </button>
           </div>
@@ -563,12 +563,12 @@ export function NewSessionBlock({ x, y, plans, zoom = 1, onMove, onCreated, onCa
         </p>
       )}
       <div className="sky-new-actions">
-        <button type="button" className="test-btn fl-btn" onClick={onCancel}>
+        <button type="button" className="btn btn-secondary btn-sm fl-btn" onClick={onCancel}>
           Cancel
         </button>
         <button
           type="button"
-          className="btn-primary fl-btn sky-new-fly"
+          className="btn btn-primary btn-sm fl-btn sky-new-fly"
           disabled={busy || !!blocked}
           title={blocked || (attach ? "Start the session and run “" + attach.name + "” on it" : plan ? "Start the session, then run the saved route" : "Start the session")}
           onClick={() => void fly()}

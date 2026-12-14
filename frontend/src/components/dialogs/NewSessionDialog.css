@@ -79,7 +79,10 @@
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 20px 22px;
+  /* The dialog frame's top inset: 16px, the same in Settings, Intake, New,
+     Schedule and To-do, so every title row sits at one height under the
+     shared top edge (.modal.top-dialog, Modal.css). */
+  padding: 16px 22px 20px;
   /* One column: the folder and agent, the Task, where it works, then More
      options. Its own natural height, never a fixed one: a modal that holds a
      tall card open over a short page is its own kind of wrong. It does not
@@ -1695,7 +1698,10 @@
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 20px 22px;
+  /* The dialog frame's top inset: 16px, the same in Settings, Intake, New,
+     Schedule and To-do, so every title row sits at one height under the
+     shared top edge (.modal.top-dialog, Modal.css). */
+  padding: 16px 22px 20px;
   width: min(600px, 92vw);
   display: flex;
   flex-direction: column;
@@ -1703,21 +1709,7 @@
   color: var(--text);
 }
 
-.tpl-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.tpl-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-#templates-close,
-.tpl-btn,
-.tpl-new {
+.tpl-btn {
   border-radius: var(--radius);
   padding: var(--ctl-pad);
   min-height: var(--ctl-h);
@@ -1729,9 +1721,7 @@
   white-space: nowrap;
 }
 
-#templates-close:hover,
-.tpl-btn:hover:not(:disabled),
-.tpl-new:hover {
+.tpl-btn:hover:not(:disabled) {
   border-color: var(--accent);
 }
 
@@ -1757,10 +1747,6 @@
   overflow-y: auto;
   min-height: 0;
   padding-right: 4px;
-}
-
-.tpl-new {
-  align-self: flex-start;
 }
 
 .tpl-empty {

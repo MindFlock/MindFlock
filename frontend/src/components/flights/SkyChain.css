@@ -598,7 +598,10 @@
   border-color: color-mix(in srgb, var(--muted) 70%, transparent);
 }
 
-.sky-head-chip {
+/* The older head chip's look, for a head that still draws its own (a built
+   route's Ready, ReadyHead). A session's state on the head is the design
+   system's StateChip (.mf-chip): it keeps the system's look. */
+.sky-head-chip:not(.mf-chip) {
   display: inline-block;
   padding: 1px 7px;
   border-radius: var(--radius-pill);
@@ -1424,9 +1427,23 @@
   line-height: calc(16px * var(--sky-g));
 }
 
-.skl[data-glance] .sky-head-chip {
+.skl[data-glance] .sky-head-chip:not(.mf-chip) {
   font-size: calc(10.5px * var(--sky-g));
   line-height: calc(15px * var(--sky-g));
+}
+
+/* At a glance the StateChip counter-scales whole (type, height, padding),
+   so it reads at the rail chip's size on screen. */
+.skl[data-glance] .sky-head-chip.mf-chip,
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .skl-state-chip.mf-chip {
+  height: calc(18px * var(--sky-g));
+  padding: 0 calc(7px * var(--sky-g));
+  font-size: calc(var(--fs-xs) * var(--sky-g));
+  line-height: calc(18px * var(--sky-g));
+}
+
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .sky-restart {
+  zoom: var(--sky-g);
 }
 
 .skl[data-glance] .sky-subframe-bar {
@@ -1468,9 +1485,6 @@
 
 .skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .skl-state-chip {
   flex: none;
-  padding: 0 7px;
-  font-size: calc(10.5px * var(--sky-g));
-  line-height: calc(15px * var(--sky-g));
 }
 
 .skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .skl-where {
@@ -1483,6 +1497,6 @@
 /* One state per card: the bar's chip says the session's state, so the
    agent tile under it does not say it again (a worker's own tile, in a
    sub-frame with no chip on its bar, keeps its chip). */
-.skl-frame:has(> .skl-frame-bar .skl-state-chip) > .skl-chain-wrap > .sky-chain > .sky-head > .sky-head-extra > .sky-head-chip {
+.skl-frame:has(> .skl-frame-bar .skl-state-chip) > .skl-chain-wrap > .sky-chain > .sky-head > .sky-head-extra > :is(.sky-head-chip, .sky-restart) {
   display: none;
 }

@@ -17,6 +17,7 @@ import { controlFlight, flyAgain, joinParallel, leaveParallel, answerBehaviors, 
 import { FIX_LEADS, isParallelSafe, type Flight, type FlightStep, type StepKindDef } from "../../lib/flights";
 import { canFlyAgain } from "../../lib/routeStart";
 import { StopMenu, type SkyMenuItem } from "./StopMenu";
+import { ASK_FIX } from "./skyChip";
 
 export interface ChainMenuHandlers {
   onEdit?(n: DiagramNode): void;
@@ -101,7 +102,7 @@ export function withFixItem(items: readonly SkyMenuItem[], n: Pick<DiagramNode, 
   const at = out.findIndex((i) => i.key === "retry");
   if (!out.some((i) => i.key === "fix")) {
     if (at < 0) return out;
-    out.splice(at + 1, 0, { key: "fix", label: "Let the agent fix it", title: "Hand the failure to the agent — “" + n.title + "” runs again after its fix" });
+    out.splice(at + 1, 0, { key: "fix", label: ASK_FIX, title: "Hand the failure to the agent — “" + n.title + "” runs again after its fix" });
   }
   if (FIX_LEADS.has(String(n.step?.kind || ""))) {
     const fix = out.find((i) => i.key === "fix")!;

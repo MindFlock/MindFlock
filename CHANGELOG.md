@@ -24,6 +24,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   log of what was removed and how much space came back.
 - **Spread MindFlock across your screens: the Sky and To-do get windows of their own too.** Drag the Sky button (or To-do) out of the window, press its ⧉ New window, or Alt+O, and it opens as its own window where you dropped it; sessions go out the same way (their menu item is now **Open in new window**, Alt+O). While you drag a session or a view, a **Drop to open in a new window** edge appears on the right of the window, for a maximized window on one screen. A ⧉ count in the top bar lists everything that is out, with Show and Back. The desktop app remembers which display each window was on; one whose display is gone opens on the primary display, and one left off-screen when a display is unplugged moves there. A session moving to its own window keeps its scroll position, and a session's terminal is held by one window only, so two windows never fight over its size.
 - **Done after Skip lands on the right stop.** A To-do row for a route now acts on the route's current stop, read live, not the stop its waiting snapshot named. Pressing Skip on a halted stop and then Done used to send Done to the skipped stop, and the server refused it (409).
+- **The phone sideways reads every row.** On a landscape phone (/m), a row
+  that needs you now gives its purpose a line of its own, the full width, with
+  its button on the name's line and the command or question below, so it is
+  never cut to "Export in…"; quiet rows stay one line with the purpose taking
+  the rest, a device column is never too narrow for that, and the last row is
+  never cut by the screen's edge. In portrait every Needs-you card says its
+  purpose, then what it waits on, then its device whole; one-line rows drop
+  the route glued after the purpose. Every chip is one tinted pill in the
+  shared words (plus **Ready to check** for each session the *N to check*
+  counts), every first action a filled pill, and the light theme's amber is
+  clean and reads at AA.
+- **One design system for the desktop UI.** A session's state chip is now
+  one `StateChip` on the rail, the grid tile and every To-do row: one shape
+  and corner, with a tinted fill and the tone's own text. Buttons come in
+  one family (primary, secondary, ghost, danger, plus a small size), and a
+  row that needs you always leads with a primary. Text uses five sizes and
+  one spacing scale, and section labels are sentence case (*Blocking an
+  agent*). In the light theme the attention amber is a clean warm tint, not
+  khaki, and its text, chips and the failed and working tones all hold AA
+  contrast. The rail's ✕ shows on hover or keyboard focus only. A worker
+  fold now says *1 halted* in a red chip. See docs/web-ui.md, "Design
+  system".
+
 - **One dialog frame, and a To-do you can answer from.** To-do, Intake,
   Settings, New and the Shared files drawer share one title row — title,
   **?**, the primary action, **Close** — at one top edge, and To-do and
@@ -50,6 +73,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Every dialog wears the same head, and Settings speaks plainly.** Schedule,
+  Prompts, Recently closed, Favorites, Zones, Setup, Customize, the sign-in
+  and install windows and Connect GitHub now share the title row New, Intake,
+  To-do and Settings use — title, **?**, the main action, **Close** — and all
+  five top-bar dialogs put their title at the same height. Schedule shows its
+  "Create a template" invitation only when it has nothing to list; otherwise
+  **+ New template** sits in its head. A disabled **Continue ›** has no fill
+  and a dashed edge in both themes. In Settings, no screen opens with a
+  paragraph that repeats its heading; Voice names no speech engine or model
+  outside its **Advanced** fold and says *Recognition is ready* with the
+  server's details behind an ⓘ; Notifications' always-on bell is a locked
+  switch; Connections' pills are one outline style and **Docs ↗** is a link;
+  Workspace starts with *Where sessions keep their code*; Agents offers *Other
+  agents you can install*; Appearance names each theme once (*Wren — Warm
+  cream paper*) and its previews paint the page and a card on it; the scroll
+  speed reads *1 line per wheel notch*, and the search and filter boxes say
+  *… (Ctrl+F)*.
+- **A calmer rail and top bar.** **Tools** opens as a popover over the list
+  instead of pushing it down, and starts closed on every reload. The offline
+  notice is one compact row (*1 offline after a crash · ▶ Restart*). A worker
+  that needs you comes up with its family, listed once under its parent. A
+  needs-you row scrolled out of sight (another device's, at a short window)
+  gets a one-line **↓ 1 needs you on ethans-mac-mini** under the list that
+  scrolls to it. Device names are shown exactly as the device reports them.
+  The top bar's magnifier opens the same session finder as `/`. The version
+  moved out of the bar's centre into the logo's tooltip and **? Help → What's
+  new**, and the rail's usage line uses the UI font.
+
+- **The Sky, the finder and the grid tile speak the rail's state words.**
+  Every chip on the Sky (card bars, agent tiles, workers, the band's pills)
+  and in the finder is now the shared state chip in the table's words:
+  *Paused*, not "Paused before Push"; *Halted*, not "failed"; *Offline*, not
+  "Not running". The detail sits beside the chip or in its tooltip. An offline
+  agent shows the *Offline* chip with a separate **Restart** button. A tile's
+  Route strip no longer repeats the state its chip already shows: it reads
+  *Ticket to merge · Step 3 of 4: Approve the merge (5m)* plus the actions.
+  The Sky drops its second *Needs you* rail down the right edge. The drawer's
+  tab moves into the band under the sky, and each off-screen pill shows a
+  session's name with its chip, with no arrows and no repeated "Needs you".
+  The stop builder starts folded. The Intake card's text grows with the zoom.
+  The zoom reads *62%*. The Sky's buttons, the tile strip and the Verify card
+  use the shared button family, with a Wait for me's *Done* kept primary.
+  "Let the agent fix it" on a button is now **Ask agent to fix**.
 - **Every "need you" number reads from one rule, in one tone.** The Sky
   toggle's count, the rail's device and team-run headers, the Sky's off-screen
   chips and its routes with no session all count from `lib/needsYou`, in the
@@ -105,6 +171,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   below, up to two lines; another device's name follows the session's name.
 
 ### Fixed
+
+- **A crashed agent reads Offline at once, and finished work reads Ready to
+  check.** An agent whose process exited or crashed used to read *Idle* —
+  for minutes in the fleet preview, where the open pane kept relaunching it
+  into the same crash — and fold into "+N quiet". The server now reads it
+  *Offline* the moment it knows (an exit marker, a pane left to a shell, a
+  vanished tmux with its exit marker on record), holds a crash even when no
+  tick saw it live, and Restart on a pane left to a shell starts the agent
+  again. The chip says *Offline*; Restart is the button. Sessions with an
+  open check card (the "N to check" count) carry `ready_to_check` and say
+  *Ready to check*; the *Committed* chip is gone (it stays in the tooltip),
+  and the finder gets the table's words (`finderState`).
 
 - **To-do shows a permission prompt's choices in a short pane too.** When a
   grid tile or phone was too short to show the dialog's top, its command and

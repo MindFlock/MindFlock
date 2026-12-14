@@ -362,10 +362,11 @@ describe("OffscreenHints", () => {
     expect(html).not.toContain('data-id="on-screen"');
     expect(html).toContain('data-id="near-one"');
     expect(html).toContain("a very long ses…");
-    // One flat row in the band: each chip points the way with its own arrow.
-    expect(html).toContain('<span class="sky-offscreen-arrow" aria-hidden="true">→</span>');
+    // One flat row in the band. Judge pass 2 m7: no arrows (→ ↓ mixed in one
+    // row); the way is in the tooltip's words.
+    expect(html).not.toContain("sky-offscreen-arrow");
     expect(html).not.toContain("sky-offscreen-gutter");
-    expect(html).toContain('title="Go to a very long session name indeed"');
+    expect(html).toMatch(/title="Go to a very long session name indeed \((to the right|to the left|above|below)\)"/);
     expect(html).toContain("--mm-tone:var(--tone-attention)");
     expect(html).toContain("edge-right");
   });

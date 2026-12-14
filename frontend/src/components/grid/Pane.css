@@ -1529,11 +1529,11 @@
    attention band) and the route strip under it; the "!" marks every tile
    that needs you, the same mark on each. */
 .pane.tile-attention:not(.focused) {
-  border-color: var(--tone-attention);
+  border-color: var(--tone-attention-edge);
 }
 
 .pane.tile-failed:not(.focused) {
-  border-color: var(--tone-broken);
+  border-color: var(--tone-failed-edge);
 }
 
 .pane-head .tile-needs-mark {
@@ -1567,19 +1567,25 @@
   line-height: 1.35;
 }
 
+/* The band: the tone's tint (tokens.css --tone-*-tint — a clean warm
+   #fff4d6 by day, not the khaki a 14% mix of the dark amber made, pass-2
+   M10) laid over the panel, so a translucent night tint still sits on it;
+   the left bar is the tone's edge. */
 .pane-purpose.tone-attention {
-  background: color-mix(in srgb, var(--tone-attention) 14%, var(--panel-2));
-  box-shadow: inset 3px 0 0 var(--tone-attention);
+  background-color: var(--panel-2);
+  background-image: linear-gradient(var(--tone-attention-tint), var(--tone-attention-tint));
+  box-shadow: inset 3px 0 0 var(--tone-attention-edge);
 }
 
 .pane-purpose.tone-failed {
-  background: color-mix(in srgb, var(--tone-broken) 14%, var(--panel-2));
-  box-shadow: inset 3px 0 0 var(--tone-broken);
+  background-color: var(--panel-2);
+  background-image: linear-gradient(var(--tone-failed-tint), var(--tone-failed-tint));
+  box-shadow: inset 3px 0 0 var(--tone-failed-edge);
 }
 
+/* The chip is the StateChip at md (tileState gives it the classes; its look
+   is styles/system.css). Layout only here. */
 .pane-purpose .stagechip {
-  font-size: 11px;
-  padding: 1px 8px;
   max-width: 14em;
 }
 

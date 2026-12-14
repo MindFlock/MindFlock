@@ -27,7 +27,7 @@ vi.mock("../lib/errorPop", () => ({ errorPop: vi.fn() }));
 };
 
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-const { SkyStateChip, OFFLINE_RESTART_CHIP } = await import("../components/flights/SkyLine");
+const { SkyStateChip } = await import("../components/flights/SkyLine");
 const { YouStepActions, GONE_LINE } = await import("../components/flights/FlightStrip");
 const { hereStop } = await import("../components/flights/useSessionLine");
 const RS = await import("../lib/routeStart");
@@ -54,17 +54,19 @@ function withClient(el: ReactElement) {
 const offline: SessionState = { state: "offline", label: "Offline", tone: "broken", inBell: true, restartable: true, hint: "The agent's terminal is gone — Restart relaunches it (resuming the conversation)" };
 
 describe("an offline agent carries its remedy on the Sky", () => {
-  it("the chip is a Restart button", () => {
-    const html = renderToStaticMarkup(createElement(SkyStateChip, { ss: offline, title: "sc-1", className: "skl-chip tone-broken" }));
-    expect(html).toContain('<button type="button" class="skl-chip tone-broken sky-held-start"');
-    expect(html).toContain('aria-label="Offline — restart the agent"');
-    expect(html).toContain(">" + OFFLINE_RESTART_CHIP + "<");
-    expect(OFFLINE_RESTART_CHIP).toBe("Offline · Restart");
+  it("the chip says Offline (a StateChip); Restart is its own primary button beside it (judge pass 2 M3)", () => {
+    const html = renderToStaticMarkup(createElement(SkyStateChip, { ss: offline, title: "sc-1", className: "skl-state-chip" }));
+    expect(html).toContain('<span class="skl-state-chip mf-chip mf-chip-sm mf-tone-failed"');
+    expect(html).toContain(">Offline</span>");
+    expect(html).toContain('<button type="button" class="btn btn-primary btn-sm sky-restart"');
+    expect(html).toContain('aria-label="Restart the agent"');
+    expect(html).toContain(">Restart</button>");
+    expect(html).not.toContain("Offline · Restart");
   });
 
-  it("one on another device (not restartable here) stays a label", () => {
+  it("one on another device (not restartable here) is the chip alone", () => {
     const html = renderToStaticMarkup(createElement(SkyStateChip, { ss: { ...offline, restartable: false }, title: "sc-1", className: "c" }));
-    expect(html).toBe('<span class="c" title="' + (offline.hint || "").replace(/'/g, "&#x27;") + '">Offline</span>');
+    expect(html).toBe('<span class="c mf-chip mf-chip-sm mf-tone-failed" title="' + (offline.hint || "").replace(/'/g, "&#x27;") + '">Offline</span>');
   });
 
   it("the Needs-you drawer's offline row says why and offers Restart", () => {

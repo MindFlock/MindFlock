@@ -54,7 +54,7 @@ describe("the glance level", () => {
 
 describe("one state, one attention colour", () => {
   it("the agent tile doesn't repeat the bar's chip; a worker's sub-frame keeps its own", () => {
-    expect(chain()).toMatch(/\.skl-frame:has\(> \.skl-frame-bar \.skl-state-chip\) > \.skl-chain-wrap > \.sky-chain > \.sky-head > \.sky-head-extra > \.sky-head-chip \{\s*display: none;/);
+    expect(chain()).toMatch(/\.skl-frame:has\(> \.skl-frame-bar \.skl-state-chip\) > \.skl-chain-wrap > \.sky-chain > \.sky-head > \.sky-head-extra > :is\(\.sky-head-chip, \.sky-restart\) \{\s*display: none;/);
   });
 
   it("a Wait for me stop is amber only while it waits", () => {
@@ -73,8 +73,10 @@ describe("one state, one attention colour", () => {
     expect(cssRule(css("components/flights/StopShelf.css"), ".sky-stop-chip:hover")).toContain("background: var(--panel-2);");
   });
 
-  it("the Offline · Start chip wears its own wash, not the grey button fill", () => {
-    expect(cssRule(css("components/flights/SkyLine.css"), "button.sky-held-start.fl-box-chip")).toContain("background: color-mix(in srgb, currentColor 12%, var(--panel));");
+  it("Offline is the table's chip; Restart is a primary button beside it, never inside the chip (judge pass 2 M3)", () => {
+    const sheet = css("components/flights/SkyLine.css");
+    expect(sheet).not.toContain("sky-held-start");
+    expect(cssRule(sheet, ".sky-head-extra .sky-restart")).toContain("flex: none;");
   });
 });
 

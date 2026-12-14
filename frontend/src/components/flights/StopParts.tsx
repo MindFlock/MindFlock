@@ -898,7 +898,7 @@ export function DescribeField({
     <div className="fl-describe" data-tour={dataTour}>
       <div className="fl-describe-row">
         <PromptBox label={button === "Describe" ? "Describe a stop" : button} value={text} rows={2} placeholder={placeholder} onChange={setText} onSubmit={() => void go()} />
-        <button type="button" className="btn-primary fl-btn" disabled={!text.trim() || busy} onClick={() => void go()}>
+        <button type="button" className="btn btn-primary btn-sm fl-btn" disabled={!text.trim() || busy} onClick={() => void go()}>
           {busy ? "Describing…" : button}
         </button>
       </div>

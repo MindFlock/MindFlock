@@ -312,7 +312,7 @@ function boxItems(n: DiagramNode, ctx: StopMenuCtx): StopMenuItem[] {
     if (n.state === "halted")
       items.push({
         key: "fix",
-        label: "Let the agent fix it",
+        label: "Ask agent to fix",
         title: verify ? "Hand the failed steps and their evidence to the agent — it verifies again after its fix" : "Hand the failure to the agent — this stop runs again after its fix",
       });
     items.push({ key: "skip", label: "Skip", title: "Skip this stop — the route goes on without it" });

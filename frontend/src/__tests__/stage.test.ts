@@ -57,9 +57,11 @@ describe("chipState (persistent status chip)", () => {
     const off = chipState(inst({ title: "a4", stage: "agent", activity: "offline" }));
     expect(off.label).toBe("Offline");
     expect(off.cls).toBe("s-offline tone-broken");
-    expect(chipState(inst({ title: "a5", stage: "committed", activity: "idle" })).cls).toBe(
-      "s-committed"
-    );
+    // "Committed" is no chip word any more (pass-2 judge M2): an idle
+    // committed branch reads Idle, the stage rides in the tooltip.
+    const done = chipState(inst({ title: "a5", stage: "committed", activity: "idle" }));
+    expect(done.label).toBe("Idle");
+    expect(done.title).toContain("Committed");
     const pc = chipState(inst({ title: "a6", stage: "interrupt", activity: "idle", failed_step: "typecheck" }));
     expect(pc.label).toBe("Pre-commit failed");
     expect(pc.title).toBe("Pre-commit failed at: typecheck");

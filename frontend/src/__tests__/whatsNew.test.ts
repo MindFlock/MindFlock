@@ -187,7 +187,7 @@ describe("wiring", () => {
     expect(code("App.tsx").match(/<WhatsNew \/>/g)).toHaveLength(1);
   });
 
-  it("the palette, Settings → Help and the top bar's version reopen it", () => {
+  it("the palette, Settings → Help and the top bar's logo reopen it", () => {
     expect(code("components/palette/CommandPalette.tsx")).toContain(`label: "What's new"`);
     expect(code("components/settings/screens/General.tsx")).toContain("onClick={openWhatsNew}");
     expect(code("components/TopBar.tsx")).toMatch(/className="tb-version"[^>]*onClick=\{openWhatsNew\}/);

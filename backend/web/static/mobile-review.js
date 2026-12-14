@@ -13,8 +13,8 @@
  * A seam: delete this file and its <script> line in mobile.html and Home has
  * no Ready to check group, nothing else changes. A server without the
  * endpoint (404) or with no open cards draws nothing. mobile.js only calls
- * window.MindFlockHomeReview.mount(sectionEl, hooks), .refresh(force) and
- * .holding().
+ * window.MindFlockHomeReview.mount(sectionEl, hooks), .refresh(force),
+ * .count(), .sessions() and .holding().
  */
 var MindFlockHomeReview = (function () {
   "use strict";
@@ -380,6 +380,11 @@ var MindFlockHomeReview = (function () {
     mount: function (host, hooks) { state.host = host; state.hooks = hooks; render(); fetchNow(true); },
     // How many cards are open (Home's summary line: "2 to check").
     count: function () { return openCards(state.cards).length; },
+    // The sessions those cards are about: Home's row of each reads "Ready to
+    // check" (mobile-flock.js words), so "3 to check" leads somewhere.
+    sessions: function () {
+      return openCards(state.cards).map(function (c) { return c.session ? String(c.session) : ""; }).filter(Boolean);
+    },
     // force: the todo.review event (a card was added or changed).
     refresh: function (force) { fetchNow(!!force); },
     // True while a note is being typed: Home should not redraw under it.

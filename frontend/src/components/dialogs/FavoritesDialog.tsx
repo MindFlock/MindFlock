@@ -21,7 +21,7 @@ import {
   sortFavorites,
   type FavoriteRow,
 } from "../../lib/favorites";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
 
 export function FavoritesDialog() {
   const open = useUi((s) => s.openDialog === "favorites");
@@ -61,15 +61,16 @@ export function FavoritesDialog() {
   return (
     <Modal id="favorites-dialog" onClose={closeDialog}>
       <div id="favorites-panel">
-        <div className="ws-head">
-          <h2>Favorites</h2>
-          <span className="muted" id="favorites-total">
-            {rows.length} session{rows.length === 1 ? "" : "s"}
-          </span>
-          <button type="button" id="favorites-close" onClick={closeDialog}>
-            Close
-          </button>
-        </div>
+        <DialogHead
+          title="Favorites"
+          meta={
+            <span className="muted" id="favorites-total">
+              {rows.length} session{rows.length === 1 ? "" : "s"}
+            </span>
+          }
+          onClose={closeDialog}
+          closeId="favorites-close"
+        />
         <p className="set-hint" style={{ margin: 0 }}>
           Sessions you come back to. Star one from its ⋯ menu. A closed favorite reopens with the same folder,
           branch and conversation, and a favorite never closes by itself.

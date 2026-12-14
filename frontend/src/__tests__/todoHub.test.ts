@@ -301,11 +301,11 @@ describe("the dialog", () => {
     const html = render();
     expect(html).toContain('id="todo-group-blocking"');
     // Its count wears the attention tone, like every need-you count.
-    expect(html).toMatch(/Blocking an agent<span class="todo-count mf-count-need-you">2<\/span>/);
+    expect(html).toMatch(/Need you<span class="todo-count mf-count-need-you">2<\/span>/);
     // One row component for every item: name, chip, then its own action —
     // a question in words gets Answer, the plan its Open.
     expect(html.match(/class="todo-row[ "]/g)?.length).toBe(2);
-    expect(html).toContain('<span class="todo-row-name">fix-login</span><span class="todo-chip tone-attention"');
+    expect(html).toContain('<span class="todo-row-name">fix-login</span><span class="todo-chip mf-chip mf-chip-sm mf-tone-attention"');
     expect(html).toContain(">Question</span>");
     expect(html).toContain('title="Read the plan on the session&#x27;s Map and press Go">Open</button>');
     // The groups in order: Blocking, (Ready to check), your list.

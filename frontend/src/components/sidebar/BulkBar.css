@@ -147,7 +147,7 @@
   color: var(--text);
 }
 
-/* --- "N agents offline · Start all" (OfflineBar) --- */
+/* --- "3 offline · ▶ Restart all" (OfflineBar): one compact row --- */
 #offline-bar {
   display: flex;
   align-items: center;
@@ -186,21 +186,29 @@
   opacity: 0.6;
 }
 
-/* Held offline after a crash: the calm notice form of the bar — one
-   sentence, then Start all and ×. It wraps; the sentence never truncates. */
+/* Held offline after a crash: the calm notice form of the bar — still ONE
+   row ("1 offline after a crash · ▶ Restart · ×"); the full sentence is the
+   row's tooltip. Nothing wraps, so the rail's sessions start where they did. */
 #offline-bar {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+#offline-bar .ob-text,
+#offline-bar .ob-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 #offline-bar .ob-text {
-  flex: 1 1 160px;
   color: var(--text);
-  line-height: 1.35;
 }
 
 #offline-bar .ob-low {
-  flex: 1 0 100%;
-  order: 3;
+  flex: none;
+  white-space: nowrap;
   color: var(--tone-attention, var(--muted));
 }
 

@@ -76,7 +76,7 @@ function SettingsBody({ onClose }: BehaviorsSettingsProps): JSX.Element {
         {adding ? (
           <AddRepoFlow title="Watch a GitHub repository" uses={["verify"]} only="verify" liveBranch={liveBranch} onCancel={() => setAdding(false)} onDone={() => setAdding(false)} />
         ) : (
-          <button type="button" className="test-btn" id="bh-watch-repo" onClick={() => setAdding(true)}>
+          <button type="button" className="btn btn-secondary" id="bh-watch-repo" onClick={() => setAdding(true)}>
             Watch a GitHub repository for every push
           </button>
         )}
@@ -157,7 +157,7 @@ function AnotherBranch({ onClose }: BehaviorsSettingsProps): JSX.Element {
           }}
         />
         <div className="bh-edit-actions">
-          <button type="button" id="bh-branch-ask" className="btn-primary" disabled={!!busy || !repo || !branch.trim()} onClick={() => void go()}>
+          <button type="button" id="bh-branch-ask" className="btn btn-primary" disabled={!!busy || !repo || !branch.trim()} onClick={() => void go()}>
             {busy === "ask" ? "Asking…" : "Ask the agent"}
           </button>
         </div>

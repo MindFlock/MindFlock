@@ -26,27 +26,52 @@
   /* --tone-attention(-ink) and --tone-working(-ink) are tokens.css's own. */
 }
 
-/* Text and edge colour of a chip, band or marker in a tone. */
+/* A tone's colours, as variables a chip, band or marker reads: --mf-tone
+   (the dot / edge colour) and --mf-tone-ink (text ON a solid --mf-tone
+   fill), and the surfaces tokens.css tunes per theme for AA contrast —
+   --mf-tone-text (the tone as text), -tint (a soft band), -edge (a band's
+   left bar), -chip and -chip-ink (a StateChip, styles/system.css). */
 .mf-tone-attention {
   --mf-tone: var(--tone-attention);
   --mf-tone-ink: var(--tone-attention-ink);
+  --mf-tone-text: var(--tone-attention-text);
+  --mf-tone-tint: var(--tone-attention-tint);
+  --mf-tone-edge: var(--tone-attention-edge);
+  --mf-tone-chip: var(--tone-attention-chip);
+  --mf-tone-chip-ink: var(--tone-attention-chip-ink);
 }
 .mf-tone-failed {
   --mf-tone: var(--tone-failed);
   --mf-tone-ink: var(--tone-failed-ink);
+  --mf-tone-text: var(--tone-failed-text);
+  --mf-tone-tint: var(--tone-failed-tint);
+  --mf-tone-edge: var(--tone-failed-edge);
+  --mf-tone-chip: var(--tone-failed-chip);
+  --mf-tone-chip-ink: var(--tone-failed-chip-ink);
 }
 .mf-tone-working {
   --mf-tone: var(--tone-working);
   --mf-tone-ink: var(--tone-working-ink);
+  --mf-tone-text: var(--tone-working-text);
+  --mf-tone-tint: var(--tone-working-tint);
+  --mf-tone-edge: var(--tone-working-edge);
+  --mf-tone-chip: var(--tone-working-chip);
+  --mf-tone-chip-ink: var(--tone-working-chip-ink);
 }
 .mf-tone-quiet {
   --mf-tone: var(--tone-quiet);
   --mf-tone-ink: var(--tone-quiet-ink);
+  --mf-tone-text: var(--tone-quiet-text);
+  --mf-tone-tint: var(--tone-quiet-tint);
+  --mf-tone-edge: var(--tone-quiet-edge);
+  --mf-tone-chip: var(--tone-quiet-chip);
+  --mf-tone-chip-ink: var(--tone-quiet-chip-ink);
 }
 
-/* Every count badge of what needs you: the attention fill, whatever the
+/* Every count badge of what needs you: the attention count fill (bright
+   amber in both themes, tokens.css --tone-attention-count), whatever the
    reasons behind it (a halted route included — the count is one idea). */
 .mf-count-need-you {
-  background: var(--tone-attention);
-  color: var(--tone-attention-ink);
+  background: var(--tone-attention-count);
+  color: var(--tone-attention-count-ink);
 }

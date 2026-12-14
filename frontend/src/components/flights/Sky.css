@@ -520,6 +520,35 @@ body.view-switch #sky-view {
   background: var(--sky-bg);
 }
 
+/* The folded drawer's tab, at the band's start (SkyDrawer DrawerBandTab,
+   judge pass 2 m7): one pill — "Needs you" and its count — not a 56px column
+   down the sky's right edge. Two classes deep to win over the column tab. */
+.sky-band .sky-band-drawer {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: 24px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  letter-spacing: 0;
+  box-shadow: none;
+}
+
+.sky-band .sky-band-drawer.has-perch {
+  border-color: var(--tone-attention-edge, var(--tone-attention));
+  background: var(--tone-attention-tint, var(--panel));
+  box-shadow: none;
+}
+
+.sky-band .sky-band-drawer .fl-count {
+  margin: 0;
+}
+
 /* The minimap lives at the band's right end: folded, its glyph sits in the
    band; open, the map rises from it over the sky's corner (SkyView folds it
    while it would cover a route). */
@@ -720,6 +749,12 @@ body.view-switch #sky-view {
 
 .sky-drawer.open {
   width: 360px;
+}
+
+/* Folded, the drawer draws nothing at the sky's edge: its tab is the band's
+   (SkyDrawer DrawerBandTab). */
+.sky-drawer[hidden] {
+  display: none;
 }
 
 /* UX unity pass 2 (judge m6): the folded tab reads across, not sideways —

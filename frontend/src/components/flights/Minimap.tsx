@@ -9,6 +9,8 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement } from "react";
 
 import "./Minimap.css";
+import { StateChip } from "../ui/StateChip";
+import { toneClass, type StateTone } from "../../lib/stateWords";
 import { lodFor, type SkyCamera } from "../../lib/skyLayout";
 import {
   HINT_MAX,
@@ -46,9 +48,13 @@ export interface MinimapRect {
   label?: string;
   selected?: boolean;
   focused?: boolean;
-  /** The route needs you (asking, waiting on you, halted): its edge chip
-   * reads "Needs you →", and shows even when a fit only CLIPS it. */
+  /** The route needs you (asking, waiting on you, halted): its band pill
+   * leads the row and shows even when a fit only CLIPS it. */
   needsYou?: boolean;
+  /** The route's state chip in the table's words (flights/skyChip
+   * `headChip`): its band pill says the name and this chip — Permission,
+   * Your step, Halted, Working… — the same chip as the rail's. */
+  chip?: { label: string; tone: StateTone } | null;
 }
 
 export interface MinimapProps {
@@ -183,11 +189,6 @@ export function Minimap({ rects, cam, viewport, onCamera, onJump, open, onToggle
   );
 }
 
-/** The chip's words for a route that needs you, its arrow toward the edge. */
-export function needsYouWord(edge: HintEdge): string {
-  return edge === "right" ? "Needs you →" : edge === "left" ? "← Needs you" : edge === "top" ? "↑ Needs you" : "↓ Needs you";
-}
-
 /** A route with at least this share of its box on screen needs no chip. */
 export const CHIP_HIDE_SHARE = 0.5;
 
@@ -264,20 +265,19 @@ export interface OffscreenHintsProps {
   onJump(id: string): void;
 }
 
-/** The arrow toward the edge a route lies past. */
-export function edgeArrow(edge: HintEdge): string {
-  return edge === "right" ? "→" : edge === "left" ? "←" : edge === "top" ? "↑" : "↓";
+/** Where a route lies past the view, in words (the band pill's tooltip). */
+export function edgeWords(edge: HintEdge): string {
+  return edge === "right" ? "to the right" : edge === "left" ? "to the left" : edge === "top" ? "above" : "below";
 }
 
-/** Markers for routes off screen (a bird-coloured chip with the name, like a
- * game's off-screen HUD): `edgeChips` picks them. UX unity pass 2 (judge
- * M9): they no longer sit inside the sky's edges, where they covered the
- * cards there — the sky keeps a band of its own under the canvas
- * (`.sky-band`, SkyView) and the chips line up in it, one row, the ones that
- * need you first, then each edge's in order; each says which way its route
- * lies (↑ → ↓ ←). The band never covers the plane. None at lod far —
- * everything is on screen then anyway — except for a route that needs you,
- * whose chip says "Needs you →" (round 21). */
+/** Markers for routes off screen: `edgeChips` picks them. UX unity pass 2
+ * (judge M9): they sit in the sky's own band under the canvas (`.sky-band`,
+ * SkyView), never over a card, in one row, the ones that need you first.
+ * Judge pass 2 m7: each pill says the route's name and its state chip (the
+ * design system's StateChip, the table's word and tone: a Halted route is
+ * red, not "Needs you" in yellow); which way it lies is its tooltip, not an
+ * arrow (the → ↓ mix read as noise). None at lod far — everything is on
+ * screen then anyway — except for a route that needs you (round 21). */
 export function OffscreenHints({ rects, cam, viewport, inset, onJump }: OffscreenHintsProps): ReactElement | null {
   const lines = rects.filter((r) => LINE_KINDS.has(r.kind));
   const far = lodFor(cam.z) === "far";
@@ -295,29 +295,24 @@ export function OffscreenHints({ rects, cam, viewport, inset, onJump }: Offscree
         const r = byId.get(h.id);
         const name = r?.label || h.id;
         const needs = h.needs;
+        const chip = r?.chip || null;
         return (
           <button
             key={h.id}
             type="button"
-            className={"sky-offscreen-chip fl-pick edge-" + h.edge + (needs ? " is-needs" : "")}
+            className={"sky-offscreen-chip fl-pick edge-" + h.edge + (needs ? " is-needs" : "") + (chip ? " " + toneClass(chip.tone) : "")}
             style={{ "--mm-tone": toneVar(r?.tone) } as CSSProperties}
-            title={"Go to " + name + (needs ? " — it needs you" : "")}
-            aria-label={"Go to " + name + (needs ? " — it needs you" : "")}
+            title={"Go to " + name + (chip ? " — " + chip.label : "") + " (" + edgeWords(h.edge) + ")"}
+            aria-label={"Go to " + name + (chip ? " — " + chip.label : needs ? " — it needs you" : "")}
             data-id={h.id}
             onClick={(e) => {
               e.stopPropagation();
               onJump(h.id);
             }}
           >
-            <span className="sky-offscreen-dot" aria-hidden="true" />
-            {needs ? (
-              <span className="sky-offscreen-needs">{needsYouWord(h.edge)}</span>
-            ) : (
-              <span className="sky-offscreen-arrow" aria-hidden="true">
-                {edgeArrow(h.edge)}
-              </span>
-            )}
-            <span className="sky-offscreen-name">{shortLabel(name, needs ? 12 : 16)}</span>
+            {!chip && <span className="sky-offscreen-dot" aria-hidden="true" />}
+            <span className="sky-offscreen-name">{shortLabel(name, 16)}</span>
+            {chip && <StateChip label={chip.label} tone={chip.tone} size="sm" />}
           </button>
         );
       })}

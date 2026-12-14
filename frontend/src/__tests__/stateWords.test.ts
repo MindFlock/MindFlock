@@ -69,7 +69,9 @@ describe("the tones in CSS", () => {
 
   it("one class per tone, and the need-you count's attention fill", () => {
     for (const t of ["attention", "failed", "working", "quiet"] as const) expect(tones).toContain("." + toneClass(t) + " {");
-    expect(tones).toMatch(new RegExp("\\." + NEED_YOU_COUNT_CLASS + " \\{[^}]*background: var\\(--tone-attention\\);[^}]*color: var\\(--tone-attention-ink\\);"));
+    // The count's own bright amber (tokens.css --tone-attention-count), not
+    // the dark --tone-attention that read as mud by day (pass-2 M10).
+    expect(tones).toMatch(new RegExp("\\." + NEED_YOU_COUNT_CLASS + " \\{[^}]*background: var\\(--tone-attention-count\\);[^}]*color: var\\(--tone-attention-count-ink\\);"));
     expect(tones).toContain("--tone-failed: var(--tone-broken);");
   });
 

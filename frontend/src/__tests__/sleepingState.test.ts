@@ -212,7 +212,7 @@ describe("the activity debounce across a wake", () => {
 
 describe("held offline AND asleep", () => {
   // A held session refuses the wake, so it must never read "opening it wakes it".
-  it("reads Offline · Start with its reason, not Sleeping", () => {
+  it("reads Offline with Restart with its reason, not Sleeping", () => {
     const inst = row({ activity: "offline", sleeping: asleep, held_offline: true, held_reason: "the server restarted" });
     const ss = deriveSessionState(inst, { now: NOW });
     expect(ss.label).toBe("Offline");
@@ -221,7 +221,7 @@ describe("held offline AND asleep", () => {
     expect(ss.hint).not.toContain("wakes it");
     const html = render(inst);
     expect(chip(html)?.[2]).toContain("chip-held");
-    expect(html).toContain("Start");
+    expect(html).toContain("Restart");
     expect(html).not.toContain("chip-wake");
   });
 });

@@ -182,8 +182,8 @@ describe("idle on uncommitted changes: a quiet note, never the amber frame", () 
     expect(bar).toMatch(/class="linklike skl-uncommitted-act"[^>]*>Commit…<\/button>/);
     expect(bar).toMatch(/class="linklike skl-uncommitted-act"[^>]*>Carry on<\/button>/);
     // The state chip is the calm Idle, not "Idle 25m" in the attention tone.
-    expect(bar).toContain("tone-neutral");
-    expect(bar).not.toContain("tone-attention");
+    expect(bar).toContain("mf-tone-quiet");
+    expect(bar).not.toContain("mf-tone-attention");
     expect(html).not.toMatch(/unfinished work|possibly stuck/);
   });
 

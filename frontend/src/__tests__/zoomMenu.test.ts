@@ -1,7 +1,7 @@
 /** The Sky's zoom readout as a menu (docs/flights.md "Round 17": task
- * `zoom-shortcuts`): a button reading "87 %" with aria-haspopup="menu"; the
+ * `zoom-shortcuts`): a button reading "87%" (judge pass 2 m7: no space) with aria-haspopup="menu"; the
  * open menu lists Fit all (Shift+1 / 0), Fit selection (Shift+2), Fit the
- * focused line (1), a divider, then 50 % · 100 % (Shift+0) · 150 % · 200 %,
+ * focused line (1), a divider, then 50% · 100% (Shift+0) · 150% · 200%,
  * the current preset ticked (nearest within 2 points), the fits greyed
  * without a selection / a focused line, presets outside min..max greyed.
  * Each row calls its prop; the keys walk and close the menu. Rendered on the
@@ -31,20 +31,20 @@ const list = (o: Partial<ZoomMenuProps> = {}) => renderToStaticMarkup(createElem
 const rows = (html: string) => [...html.matchAll(/<button[^>]*data-item="([^"]+)"[^>]*>/g)].map((m) => ({ id: m[1], tag: m[0] }));
 
 describe("the readout button", () => {
-  it("reads the zoom as '87 %' and says it opens a menu, closed", () => {
+  it("reads the zoom as '87%' and says it opens a menu, closed", () => {
     const html = renderToStaticMarkup(createElement(ZoomMenu, props()));
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain(">87 %<");
+    expect(html).toContain(">87%<");
     expect(html).toContain('class="sky-zoom-btn sky-zoom-read sky-zoom-menu-btn"');
     expect(html).not.toContain('role="menu"');
     expect(html).not.toContain("<select");
   });
 
   it("rounds the label", () => {
-    expect(zoomLabel(1)).toBe("100 %");
-    expect(zoomLabel(0.4449)).toBe("44 %");
-    expect(zoomLabel(2.996)).toBe("300 %");
+    expect(zoomLabel(1)).toBe("100%");
+    expect(zoomLabel(0.4449)).toBe("44%");
+    expect(zoomLabel(2.996)).toBe("300%");
   });
 });
 
@@ -59,7 +59,7 @@ describe("the open menu", () => {
     expect(html.indexOf('role="separator"')).toBeGreaterThan(html.indexOf('data-item="fit-focused"'));
     expect(html.indexOf('role="separator"')).toBeLessThan(html.indexOf('data-item="zoom-50"'));
     expect(ZOOM_PRESETS).toEqual([0.5, 1, 1.5, 2]);
-    for (const label of ["Fit all", "Fit selection", "Fit the focused route", "50 %", "100 %", "150 %", "200 %"]) expect(html).toContain(">" + label + "<");
+    for (const label of ["Fit all", "Fit selection", "Fit the focused route", "50%", "100%", "150%", "200%"]) expect(html).toContain(">" + label + "<");
   });
 
   it("shows each row's keys as caps on the right", () => {

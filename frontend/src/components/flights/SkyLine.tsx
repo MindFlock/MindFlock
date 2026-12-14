@@ -76,7 +76,10 @@ import { pushUndo } from "../../lib/skyUndo";
 import { deriveSessionState, idleUncommittedHint, idleUncommittedText, type IdleUncommitted, type SessionState, type SessionTone } from "../../lib/sessionState";
 import { carryOn } from "../../lib/sendPrompt";
 import { reviveSession, startSession } from "../../lib/revive";
-import { atHaltPoint, birdPerch, collapseFlown, drawnIndexes, flownCount, lineWhere, whereBesideChip, type Diagram, type DiagramNode } from "../../lib/flightDiagram";
+import { ACTION_WORDS, STATE_WORDS } from "../../lib/stateWords";
+import { stateChipClass } from "../ui/StateChip";
+import { headChip, whereBesideHeadChip } from "./skyChip";
+import { atHaltPoint, birdPerch, collapseFlown, drawnIndexes, flownCount, lineWhere, type Diagram, type DiagramNode } from "../../lib/flightDiagram";
 import { NODE_W, TILE, chainColor, chainGraph, type ChainHead, type GraphNode } from "../../lib/skyGraph";
 import { ageOf, ageWord, fmtDuration, routeClock, segmentTitle, segmentsFor, totalSeconds, type LineSegment } from "../../lib/lineTime";
 import type { Flight, FlightPlan, FlightRow, FlightState, StepKindDef } from "../../lib/flights";
@@ -404,7 +407,7 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }: CardProps) {
           <span className="skl-card-popped-words">{popped ? "In its own window" : "On the main window"}</span>
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary btn-sm"
             onClick={() => {
               if (popped) {
                 focusPopout(inst.title);
@@ -439,63 +442,49 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }: CardProps) {
   );
 }
 
-/** An offline agent's chip on the Sky, its remedy in it (the rail says
- * "Offline ↻ Restart"). */
-export const OFFLINE_RESTART_CHIP = "Offline · Restart";
-
-/** The agent tile's state chip. A session held offline after a crash
- * (lib/heldOffline) says its remedy like any Offline agent — "Offline ·
- * Restart" (common.md: Offline's action is Restart) — and pressing it starts
- * the agent (lib/revive startSession, which releases the hold); every other
- * state is a label. */
-export function SkyStateChip({ ss, title, className }: { ss: SessionState; title: string; className: string }) {
+/** The Sky's state chip: the design system's StateChip (components/ui) in
+ * the table's word (`headChip`, UX unity pass 2, judge M3) — "Paused", not
+ * "Paused before Push"; "Offline", not "Offline · Restart". The sentence a
+ * state carries goes in the tooltip (and the bar's where-line). `className`
+ * is layout only; the chip's look is the system's.
+ *
+ * An Offline agent's remedy is its own button beside the chip, never in it
+ * (common.md: Offline's action is Restart): Restart relaunches the agent,
+ * resuming its conversation (lib/revive reviveSession); one held offline
+ * after a crash (lib/heldOffline) is started by the same button
+ * (startSession, which releases the hold). An Offline agent on another
+ * device (not restartable here) gets the chip alone. */
+export function SkyStateChip({ ss, inst, title, className }: { ss: SessionState; inst?: { asking?: { kind?: unknown } | null } | null; title: string; className: string }) {
   const [busy, setBusy] = useState(false);
-  // Offline carries its remedy, as on the rail's chip: "Offline · Restart"
-  // relaunches the agent (resuming its conversation). A plain "Offline" on
-  // the Sky left nothing to press.
-  if (!ss.held && ss.state === "offline" && ss.restartable)
-    return (
+  const c = headChip(ss, inst);
+  const chip = (
+    <span className={className + " " + stateChipClass(c.tone, "sm")} title={c.title || undefined}>
+      {c.label}
+    </span>
+  );
+  const held = !!ss.held;
+  if (!held && !(ss.state === "offline" && ss.restartable)) return chip;
+  return (
+    <>
+      {chip}
       <button
         type="button"
-        className={className + " sky-held-start"}
+        className="btn btn-primary btn-sm sky-restart"
         title={ss.hint}
-        aria-label="Offline — restart the agent"
+        aria-label={held ? "Restart the agent (offline since a crash)" : "Restart the agent"}
         disabled={busy}
+        // The tile drags and opens on the pointer: the button is its own.
         onPointerDown={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           setBusy(true);
-          void reviveSession(title).finally(() => setBusy(false));
+          void (held ? startSession(title) : reviveSession(title)).finally(() => setBusy(false));
         }}
       >
-        {busy ? "Restarting…" : OFFLINE_RESTART_CHIP}
+        {busy ? "Restarting…" : ACTION_WORDS.restart}
       </button>
-    );
-  if (!ss.held)
-    return (
-      <span className={className} title={ss.hint}>
-        {ss.label}
-      </span>
-    );
-  return (
-    <button
-      type="button"
-      className={className + " sky-held-start"}
-      title={ss.hint}
-      aria-label="Offline since a crash — restart the agent"
-      disabled={busy}
-      // The tile drags and opens on the pointer: the chip is its own button.
-      onPointerDown={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.stopPropagation();
-        setBusy(true);
-        void startSession(title).finally(() => setBusy(false));
-      }}
-    >
-      {busy ? "Restarting…" : OFFLINE_RESTART_CHIP}
-    </button>
+    </>
   );
 }
 
@@ -864,7 +853,9 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
   const still = ageWord(row?.activity_since);
   // Where the route is, beside the chip, and for how long (lib/lineTime).
   const clock = row ? routeClock(line.flight || line.landed) : null;
-  const barWhere = whereBesideChip(where, ss);
+  // The chip says the table's word ("Paused"); the place is said here, once
+  // ("before Push · your halt point").
+  const barWhere = whereBesideHeadChip(where, headChip(ss, row).label);
 
   // The session's card opens IN its tile's place (the owner: "open up like in
   // its box, so it is clear where the session is"): the card sits where the
@@ -899,7 +890,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
 
   // The bar's state chip — one element, drawn on the bar and, at a glance,
   // again on the glance line over the bar's room.
-  const stateChip = row ? <SkyStateChip ss={ss} title={row.title} className={"skl-chip fl-box-chip skl-state-chip tone-" + ss.tone} /> : null;
+  const stateChip = row ? <SkyStateChip ss={ss} inst={row} title={row.title} className="skl-state-chip" /> : null;
 
   return (
     <div
@@ -999,8 +990,8 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
         {stateChip}
         {behaviors.mark?.tone === "you" && ss.tone !== "attention" && (
           // The Needs-you mark: a behavior waits on you (docs/behaviors.md §1).
-          <span className="skl-chip fl-box-chip skl-state-chip tone-attention skl-bh-needs" title="A behavior waits on you — open the Behaviors stop to answer it">
-            Needs you
+          <span className={"skl-state-chip skl-bh-needs " + stateChipClass("attention", "sm")} title="A behavior waits on you — open the Behaviors stop to answer it">
+            {STATE_WORDS.your_step.label}
           </span>
         )}
         {row && ss.uncommitted && <UncommittedNote title={row.title} u={ss.uncommitted} local={!row.device} />}
@@ -1019,7 +1010,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
         {glance && (
           <span className="skl-glance-line">
             {stateChip}
-            {behaviors.mark?.tone === "you" && ss.tone !== "attention" && <span className="skl-chip fl-box-chip skl-state-chip tone-attention skl-bh-needs">Needs you</span>}
+            {behaviors.mark?.tone === "you" && ss.tone !== "attention" && <span className={"skl-state-chip skl-bh-needs " + stateChipClass("attention", "sm")}>{STATE_WORDS.your_step.label}</span>}
             {barWhere && (
               <span className="skl-where" title={where}>
                 {barWhere}
@@ -1108,11 +1099,9 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
             renderInBox={gc.renderInBox ? (n) => gc.renderInBox!(n) as ReactNode : undefined}
             renderHead={() => (
               row ? (
-                <SkyStateChip ss={agentSs} title={row.title} className={"sky-head-chip fl-box-chip tone-" + agentSs.tone} />
+                <SkyStateChip ss={agentSs} inst={row} title={row.title} className="sky-head-chip" />
               ) : (
-                <span className={"sky-head-chip fl-box-chip tone-" + ss.tone} title={ss.hint}>
-                  {ss.label}
-                </span>
+                <SkyStateChip ss={ss} title={p.title} className="sky-head-chip" />
               )
             )}
           />

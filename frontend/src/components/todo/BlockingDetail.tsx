@@ -28,6 +28,8 @@ import { PromptChoices, pressable, useRowInstance, useRowPrompt } from "./TodoRo
 import { isQuestion, rowAsk, rowChip, rowPurpose } from "./todoWords";
 import type { NeedsYouRow } from "../../lib/needsYou";
 import { ACTION_WORDS } from "../../lib/stateWords";
+import { StateChip } from "../ui/StateChip";
+import { btnClass } from "../ui/Button";
 
 export function BlockingDetail({ it, leave }: { it: NeedsYouRow; leave(): void }) {
   const inst = useRowInstance(it);
@@ -51,7 +53,7 @@ export function BlockingDetail({ it, leave }: { it: NeedsYouRow; leave(): void }
   return (
     <div className="todo-detail todo-blocking-detail" data-needs={it.key} data-kind={it.kind}>
       <div className="todo-detail-top">
-        <span className={"todo-chip tone-" + chip.tone}>{chip.label}</span>
+        <StateChip label={chip.label} tone={chip.tone} size="md" className="todo-chip" />
         {inst?.device && <span className="todo-row-device muted">{String(inst.device)}</span>}
       </div>
       <h3 className="todo-detail-title">{name}</h3>
@@ -77,7 +79,7 @@ export function BlockingDetail({ it, leave }: { it: NeedsYouRow; leave(): void }
             ) : (
               <button
                 type="button"
-                className="btn-primary"
+                className={btnClass("primary")}
                 onClick={() => {
                   leave();
                   openAsk(it.title);
@@ -131,7 +133,7 @@ export function BlockingDetail({ it, leave }: { it: NeedsYouRow; leave(): void }
         {it.plan ? (
           <button
             type="button"
-            className="btn-primary"
+            className={btnClass("primary")}
             onClick={() => {
               leave();
               useUi.getState().openMap(it.title, { section: "plan" });
@@ -143,7 +145,7 @@ export function BlockingDetail({ it, leave }: { it: NeedsYouRow; leave(): void }
         {inst && (
           <button
             type="button"
-            className="test-btn todo-open-session"
+            className={btnClass("secondary") + " todo-open-session"}
             onClick={() => {
               leave();
               // A quiet session (an agent check) is un-quieted first.
@@ -154,7 +156,7 @@ export function BlockingDetail({ it, leave }: { it: NeedsYouRow; leave(): void }
           </button>
         )}
         {inst && (it.kind === "wait_for_me" || it.kind === "halted") && (
-          <button type="button" className="test-btn" onClick={() => showOnSky(it.title)}>
+          <button type="button" className={btnClass("ghost")} onClick={() => showOnSky(it.title)}>
             Show its route
           </button>
         )}

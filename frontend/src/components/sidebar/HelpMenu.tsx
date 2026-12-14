@@ -33,6 +33,8 @@ import { openWhatsNew } from "../whatsNew/WhatsNew";
 import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
 import { inShell } from "../../lib/shell";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
+import { useDoctor } from "../../state/queries";
+import { engineVersion } from "./engineVersion";
 
 interface Row {
   key: string;
@@ -51,6 +53,9 @@ export function HelpMenu() {
   const [, setKeysVer] = useState(keymapVersion());
   useEffect(() => subscribeKeymap(() => setKeysVer(keymapVersion())), []);
   const sheetKeys = usableShortcuts("sheet", !inShell());
+  // The running release, at the What's new row's end (pass-2 m13: the top
+  // bar's centre no longer carries it; the logo's tooltip does too).
+  const version = engineVersion(useDoctor().data?.version);
 
   const draftLine =
     drafts === 1 ? "An agent drafted a report for you to read" : drafts + " reports drafted by an agent wait for you to read";
@@ -78,7 +83,8 @@ export function HelpMenu() {
     {
       key: "whats-new",
       label: "What's new",
-      title: "This release's new features",
+      title: version ? "MindFlock v" + version + " — this release's new features" : "This release's new features",
+      aside: version ? { text: "v" + version, title: "The MindFlock version you are running" } : undefined,
       run: () => openWhatsNew(),
     },
   ] as (Row | false)[]).filter((r): r is Row => !!r);

@@ -46,7 +46,7 @@ describe("railChipWords", () => {
   });
 
   it("leaves short words alone", () => {
-    for (const w of ["Working", "Question", "Halted", "Committed", "Idle", "Needs you", "Paused by you", "Offline"])
+    for (const w of ["Working", "Question", "Halted", "Ready to check", "Idle", "Needs you", "Paused by you", "Offline"])
       expect(railChipWords(w)).toEqual({ chip: w, detail: "", line: false });
   });
 

@@ -193,7 +193,7 @@ describe("the tours registry", () => {
 
 describe("the Settings tour's hooks live on its screens", () => {
   it("each screen carries the hook its step rings", () => {
-    expect(CONNECTIONS_SRC).toContain('<h3 className="set-section-title" data-tour="settings-status">');
+    expect(CONNECTIONS_SRC).toContain('<p className="set-hint conn-summary" data-tour="settings-status">');
     // GitHub: Connect when it shows, else the whole card
     expect(CONNECTIONS_SRC).toContain('githubOnButton ? "settings-github"');
     expect(CONNECTIONS_SRC).toContain('c.kind === "github" && !githubOnButton ? "settings-github"');

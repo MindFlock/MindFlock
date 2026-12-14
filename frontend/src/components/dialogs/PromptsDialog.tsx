@@ -13,7 +13,8 @@ import { useInstances } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { windowName } from "../../lib/windowName";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
+import { HelpTip } from "../InfoTip";
 import { newSessionResume } from "./newSession";
 import { ALL_RUNNING, promptTargets, resolveTarget, runningTitles } from "../../lib/promptTargets";
 import { pastePrompt as pasteInto } from "../../lib/promptPaste";
@@ -316,16 +317,20 @@ export function PromptsDialog() {
       onClose={closeDialog}
     >
       <div id="prompts-dialog-panel">
-        <div className="ws-head">
-          <h2 id="prompts-title">Prompts</h2>
-          <span className="ik-subtitle">
-            Saved text you send to a running session. To start a new session from a saved setup, use
-            Templates.
-          </span>
-          <button type="button" id="prompts-close" onClick={closeDialog}>
-            Close
-          </button>
-        </div>
+        {/* What Prompts is for is the "?", never a subtitle cut off at the
+            head's width (the dialog frame, Modal.tsx). */}
+        <DialogHead
+          title="Prompts"
+          titleId="prompts-title"
+          help={
+            <HelpTip id="prompts-help">
+              Saved text you send to a running session. To start a new session from a saved setup, use
+              Schedule.
+            </HelpTip>
+          }
+          onClose={closeDialog}
+          closeId="prompts-close"
+        />
         <PromptsPanel
           onUse={
             target === "new"

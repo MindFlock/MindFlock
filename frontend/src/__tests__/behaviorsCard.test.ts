@@ -93,7 +93,7 @@ describe("BehaviorsCard renders", () => {
     expect(html).toContain('<span class="bh-status" data-tone="bad">Verify failed</span>');
     expect(html).toContain(behaviorSummary(FAILED).sentence);
     expect(visible(html)).toContain("1 failed · 1 needs you");
-    expect(html.match(/class="btn-primary bh-primary"/g)).toHaveLength(1);
+    expect(html.match(/class="btn btn-primary bh-primary"/g)).toHaveLength(1);
     expect(html).toMatch(/data-action="agentfix"[^>]*>Let its agent fix it</);
     expect(html).toContain('aria-label="More for Verify"');
     expect(html).toContain('aria-label="Close"');
@@ -154,9 +154,9 @@ describe("BehaviorsCard renders", () => {
     try {
       const html = render(FAILED, { flightStep: { flightId: "f1", stepId: "s3" } });
       expect(visible(html)).toContain("Failed · 1 — halted. The route waits here until you Retry, Skip or let the agent fix it.");
-      expect(html).toMatch(/class="btn-primary bh-retry"[^>]*>Retry</);
-      expect(html).toMatch(/class="test-btn bh-skip"[^>]*>Skip</);
-      expect(html).toMatch(/class="test-btn bh-fix-agent"[^>]*>Let the agent fix it</);
+      expect(html).toMatch(/class="btn btn-primary bh-retry"[^>]*>Retry</);
+      expect(html).toMatch(/class="btn btn-secondary bh-skip"[^>]*>Skip</);
+      expect(html).toMatch(/class="btn btn-secondary bh-fix-agent"[^>]*>Ask agent to fix</);
       expect(html).not.toContain("Skip this stop");
       expect(html).not.toMatch(/>Done</);
     } finally {

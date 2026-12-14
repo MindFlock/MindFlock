@@ -102,24 +102,35 @@ body #mf-winctl {
   pointer-events: none;
 }
 
-/* Running engine version, riding alongside the wordmark. Deliberately quiet —
-   it answers "what am I on" when asked and stays out of the way otherwise, so
-   it takes the region's muted token (which regions.css maps to the TOPBAR's
-   muted, not the app's) and drops the wordmark's bold + letter-spacing. */
+/* The logo, as the version's door (pass-2 m13): its tooltip names the
+   running release and a click opens What's new. A bare icon button, the
+   logo's own size; the mask stays on #brand-logo inside it. */
 #topbar .tb-version {
   position: relative;
-  margin-left: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 
-/* The version link is 15px tall: a 24px hit area, layout unchanged. */
+#topbar .tb-version:hover #brand-logo {
+  background-color: var(--accent);
+}
+
+#topbar .tb-version:focus-visible {
+  outline: 1px dashed var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* The logo is 18px: a 24px hit area, layout unchanged. */
 #topbar .tb-version::after {
   content: "";
   position: absolute;
-  inset: -5px -2px;
+  inset: -3px;
 }
 
 /* Left zone holds the sidebar/theme cluster + the menu; flex:1 balances the
