@@ -37,7 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the back badge all show one number. The summary line's to-do mark reads *1
   to-do waits on you* instead of *1 needs you*.
 - **The phone uses the desktop's words.** Chips read Permission, Question,
-  Your step, Paused, Halted and Offline; the buttons read **Done**, **Carry
+  Your step, Paused, Halted and Offline (a session at a route stop that waits
+  on you reads **Your step: <stop>** on the desktop and the phone alike, not
+  *Needs you: <stop>*); the buttons read **Done**, **Carry
   on**, **Retry** and **Restart**, with no ellipsis, and do their thing in one
   tap from Home instead of opening a sheet.
 - **A needs-you card on the phone shows what you would approve.** Its button

@@ -327,13 +327,13 @@ describe("follow-up: what the screenshot pass found", () => {
     expect(rowWaitsOnYou(reviewRow)).toBe(true);
     expect(rowWaitsOnYou({ ...reviewRow, state: "running" })).toBe(false);
     const ss = deriveSessionState({ title: "lead", status: "running", activity: "idle", flight: reviewRow } as unknown as Instance);
-    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Needs you: Second opinion", inBell: true });
+    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Your step: Second opinion", inBell: true });
     expect(ss.hint).toContain("2 findings still open after 3 rounds");
-    expect(needsYouAction(ss)?.aria).toBe("Needs you: Second opinion — answer it in the bell");
+    expect(needsYouAction(ss)?.aria).toBe("Your step: Second opinion — answer it in the bell");
     // A Wait for me stop reads the same (round 5), its remedy Done.
     const perch = deriveSessionState({ title: "lead", status: "running", activity: "idle", flight: { ...reviewRow, step: { ...reviewRow.step, kind: "you", title: "Approve", actor: "you" } } } as unknown as Instance);
-    expect(perch.label).toBe("Needs you: Approve");
-    expect(needsYouAction(perch)?.aria).toBe("Needs you: Approve — press Done in the bell");
+    expect(perch.label).toBe("Your step: Approve");
+    expect(needsYouAction(perch)?.aria).toBe("Your step: Approve — press Done in the bell");
   });
 
   it("2. the owed note is muted over button.linklike's accent (a more specific rule)", () => {

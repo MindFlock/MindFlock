@@ -803,8 +803,8 @@ its workers start **folded** under it (see [Fold a family
 away](#agent-teams-mindflock-mcp)). The chip says the state in a word or two —
 the same words the phone's rows and the bell use (`docs/vocabulary.md`) — so it
 is never cut at the rail's default width: a route parked on you reads
-**Needs you**, one at its halt point **Paused**, and the stop it waits at
-(**Needs you: Approve the merge**, **Paused before Push**) goes on the row's
+**Your step**, one at its halt point **Paused**, and the stop it waits at
+(**Your step: Approve the merge**, **Paused before Push**) goes on the row's
 second line; a limit's resume time and other long words are in the chip's
 tooltip (`lib/railChip.ts`). **Offline**'s remedy (**↻ Restart**, **· Start**)
 joins its chip while the row is hovered or has keyboard focus, so a resting
@@ -6150,8 +6150,10 @@ it opens upward, above the shelf, and at the right edge leftward
 
 **Round 5: the owner's ten decisions** (2026-11-21). One state reads the
 same on the Sky, the rail, the bell, the phone and in voice:
-- A session at a **Wait for me** stop reads **Needs you: <stop>** (the stop
-  keeps its kind's name on the Sky and the shelf).
+- A session at a **Wait for me** stop reads **Your step: <stop>** (the stop
+  keeps its kind's name on the Sky and the shelf). Until the shared words
+  table (2026-12) it read *Needs you: <stop>*; "needs you" is now only the
+  count of everything stopped on you.
 - A route at a **halt point** needs you: an amber chip "Paused before <stop>",
   in the bell, as the frame already said. A pause you made is calm, "Paused
   by you"; one the server made, "Paused route".

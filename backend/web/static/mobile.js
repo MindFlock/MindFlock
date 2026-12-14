@@ -1176,7 +1176,8 @@
   var REASON_LABEL = {
     question: "Question",
     // A session's words, never the stop kind's ("Wait for me"): lib/sessionState.ts.
-    flight_you: "Needs you",
+    // The shared words table: Your step (desktop and phone alike).
+    flight_you: "Your step",
     flight_paused: "Paused before its halt point",
     flight_halted: "Halted",
     precommit_failed: "Pre-commit failed",

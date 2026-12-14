@@ -72,7 +72,7 @@
 import type { Instance, SessionVerify, SetupSummary } from "../api/types";
 import { backgroundHint, backgroundJobs } from "./backgroundJobs";
 import { agentName } from "./agentNames";
-import { haltedWhy, perchedOnYou } from "./flights";
+import { haltedWhy } from "./flights";
 import { heldHint, isHeldOffline } from "./heldOffline";
 import { waitChip, waitHint, waitWhyOf } from "./waitWhy";
 
@@ -253,10 +253,12 @@ export const STATE_LABEL: Record<Exclude<SessionStateKey, "needs_you">, string> 
 /** The label of each reason a session can need you. */
 export const REASON_LABEL: Record<SessionReason, string> = {
   question: "Question",
-  // "Needs you: <the stop's title>" when the row names it (flightYouLabel) —
-  // at a Wait for me stop or any other stop that waits on you. "Wait for me"
-  // stays the stop kind's name (the shelf, the stop), never a session's state.
-  flight_you: "Needs you",
+  // "Your step: <the stop's title>" when the row names it (flightYouLabel) —
+  // at a Wait for me stop or any other stop that waits on you. The shared
+  // words table (desktop and phone alike) calls it Your step; "Needs you" is
+  // the count of everything stopped on the person, never one state's chip.
+  // "Wait for me" stays the stop kind's name (the shelf, the stop).
+  flight_you: "Your step",
   // A route at a halt point a person put on a stop reads Paused before
   // <stop> (haltPointLabel), amber — it waits on you to Carry on, as the bell
   // and the Sky's frame say. A pause a person made stays calm (Paused by you).
@@ -383,12 +385,16 @@ function needsYou(reason: SessionReason, hint?: string): SessionState {
   return { state: "needs_you", reason, label: REASON_LABEL[reason], tone: "attention", inBell: true, restartable: false, hint };
 }
 
-/** "Needs you: Approve the merge" — a route parked on you, as the rail chip,
- * the Sky, the bell and the phone say it (round 5: never "Wait for me: …" on
- * a session — that is the stop kind's name). A title that already starts
- * "Wait for me:" (or the old "Perch:" / "You:") is read without it. */
+/** "Your step: Approve the merge" — a route parked on you, as the session's
+ * chip says it here and on the phone (static/mobile.js youStepLabel; never
+ * "Wait for me: …" on a session — that is the stop kind's name). A title that
+ * already starts "Wait for me:" (or the old "Perch:" / "You:") is read
+ * without it. */
 export function flightYouLabel(stepTitle: string | null | undefined): string {
-  return perchedOnYou(stepTitle);
+  const t = String(stepTitle || "")
+    .trim()
+    .replace(/^(you|perch|wait for me):\s*/i, "");
+  return REASON_LABEL.flight_you + (t ? ": " + t : "");
 }
 
 /** "Paused before Push" — a route stopped at a halt point, as its amber chip

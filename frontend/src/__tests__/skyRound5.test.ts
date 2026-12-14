@@ -1,5 +1,6 @@
 /** Sky and routes clarity, round 5 — the owner's ten decisions, built:
- *  1. a session at a Wait for me stop reads "Needs you: <stop>";
+ *  1. a session at a Wait for me stop reads "Your step: <stop>" (it read
+ *     "Needs you: <stop>" until the shared words table, pass 1);
  *  2. a halt point is Needs you (amber "Paused before <stop>"), a person's
  *     pause stays calm ("Paused by you");
  *  3. the route's first Agent stop wears the task face, not the agent's;
@@ -66,14 +67,14 @@ function withClient(el: ReactElement) {
   return renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, el));
 }
 
-describe("1. a session at a Wait for me stop reads Needs you", () => {
+describe("1. a session at a Wait for me stop reads Your step", () => {
   const perched = rowOf({ flight: flRow({ state: "waiting_you", step: { id: "s5", kind: "you", title: "Approve the merge", state: "waiting_you", actor: "you" } }) });
 
-  it("its chip says Needs you: <stop>, its remedy Done", () => {
+  it("its chip says Your step: <stop>, its remedy Done", () => {
     const ss = S.deriveSessionState(perched);
-    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Needs you: Approve the merge", perch: true, inBell: true });
-    expect(S.needsYouAction(ss)?.aria).toBe("Needs you: Approve the merge — press Done in the bell");
-    expect(S.REASON_LABEL.flight_you).toBe("Needs you");
+    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Your step: Approve the merge", perch: true, inBell: true });
+    expect(S.needsYouAction(ss)?.aria).toBe("Your step: Approve the merge — press Done in the bell");
+    expect(S.REASON_LABEL.flight_you).toBe("Your step");
   });
 
   it("the stop keeps its kind's name; the strip and the drawer say Needs you while parked there", () => {
