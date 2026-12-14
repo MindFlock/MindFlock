@@ -228,7 +228,7 @@ describe("the view", () => {
       c.setQueryData(["outbox"], { groups: { waiting: [w] } });
     });
     expect(html).toContain('id="decisions-view"');
-    expect(html).toContain("2 left");
+    expect(html).toContain("1 of 2");
     expect(html).toContain("Wants to send its work to the remote (push)");
     expect(html).toContain("Fix login");
     expect(html).toContain("2 files +9 −1");
@@ -249,10 +249,10 @@ describe("the view", () => {
     const flight = (id: string) =>
       ({ id, plan_name: "R", cursor: 0, total: 2, state: "halted", step: { id: "s1", kind: "command", title: "Test", state: "failed", actor: "agent" } }) as unknown as Instance["flight"];
     const four = render((c) => c.setQueryData(["instances"], ["a", "b", "c", "d"].map((t) => inst(t, { flight: flight("f" + t) }))));
-    expect(four).toContain("4 left");
+    expect(four).toContain("1 of 4");
     expect(four.match(/class="dc-ghost /g)).toHaveLength(2);
     const one = render((c) => c.setQueryData(["instances"], [inst("a", { flight: flight("fa") })]));
-    expect(one).toContain("1 left");
+    expect(one).toContain("1 of 1");
     expect(one).not.toContain("dc-ghost");
   });
 

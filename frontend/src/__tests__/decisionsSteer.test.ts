@@ -1,0 +1,463 @@
+/** Decisions: rich cards, and Steer that never dead-ends (docs/web-ui.md
+ * "Decisions" → "Steer never dead-ends", "What a card shows").
+ *
+ * - a card's session that isn't up (paused, offline, crashed, held) is
+ *   brought back by its own way (POST /revive-send), its words queued until
+ *   the agent is ready;
+ * - one closed (Recently closed) is reopened the same way;
+ * - one gone for good offers "Start a new session with this", seeded with
+ *   the card's context, in the same repo (or General);
+ * - a remote device's card goes through the device forwarding, or says
+ *   "open it on <device>";
+ * - and the card's content: type, colour dot, repo · branch, waiting time,
+ *   the tinted command, the diff bar, the checklist, answer chips, the
+ *   agent's quote, the progress strip, the empty state's flock. */
+
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Dialog, Instance, OutboxWaiting } from "../api/types";
+import type { ReviewCard } from "../components/todo/review/types";
+
+const storage = new Map<string, string>();
+vi.stubGlobal("localStorage", {
+  getItem: (k: string) => (storage.has(k) ? storage.get(k)! : null),
+  setItem: (k: string, v: string) => void storage.set(k, String(v)),
+  removeItem: (k: string) => void storage.delete(k),
+  clear: () => storage.clear(),
+});
+
+/** Each POST's path and body; `reply` answers by path (a thrown value is a
+ * failed request). */
+const calls: Array<{ path: string; json: unknown }> = [];
+let reply: (path: string, json: unknown) => unknown = () => ({});
+vi.mock("../api/client", () => {
+  class ApiError extends Error {
+    status: number;
+    body: unknown;
+    constructor(status: number, message: string, body: unknown) {
+      super(message);
+      this.status = status;
+      this.body = body;
+    }
+  }
+  const api = vi.fn(async (path: string, opts?: { json?: unknown }) => {
+    calls.push({ path, json: opts?.json });
+    const r = reply(path, opts?.json);
+    if (r instanceof Error) throw r;
+    return r;
+  });
+  return {
+    api,
+    instApi: (title: string, suffix: string, opts?: { json?: unknown }) => api("/api/instances/" + encodeURIComponent(title) + suffix, opts),
+    ApiError,
+  };
+});
+const toasts: string[] = [];
+vi.mock("../lib/toast", () => ({ toast: vi.fn((t: string) => void toasts.push(t)) }));
+vi.mock("../lib/errorPop", () => ({ errorPop: vi.fn() }));
+
+const { ApiError } = (await import("../api/client")) as unknown as { ApiError: new (s: number, m: string, b: unknown) => Error };
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const D = await import("../lib/decisions");
+const { decisionCards, presenceOf, waitingWords, shellTokens, diffFiles, questionChips, freshPrompt, progressWords } = D;
+const { runDecision, revivingLine } = await import("../lib/decisionsRun");
+const { DecisionsView } = await import("../components/decisions/DecisionsView");
+
+(globalThis as Record<string, unknown>).document ??= {
+  hidden: false,
+  title: "MindFlock",
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  getElementById: () => null,
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  dispatchEvent: () => true,
+};
+(globalThis as Record<string, unknown>).window ??= globalThis;
+
+const NOW = Math.floor(Date.now() / 1000);
+const inst = (title: string, extra: Partial<Instance> = {}) =>
+  ({
+    title,
+    branch: "feature/" + title,
+    repo: "/src/acme-api",
+    folder: "/w/" + title,
+    folder_label: "acme-api",
+    program: "claude",
+    provider: "claude",
+    status: "running",
+    started: true,
+    stage: "agent",
+    activity: "idle",
+    activity_since: NOW - 720,
+    diff_stat: { files: 3, additions: 40, deletions: 10 },
+    workspace_missing: false,
+    last_turn: "The test runner needs the dev deps. I'll install them first.",
+    ...extra,
+  }) as Instance;
+
+const halted = (title: string, extra: Partial<Instance> = {}) =>
+  inst(title, {
+    flight: { id: "f-" + title, plan_name: "Ship it", cursor: 0, total: 2, state: "halted", step: { id: "s1", kind: "command", title: "Run the tests", state: "failed", actor: "agent" } } as unknown as Instance["flight"],
+    ...extra,
+  });
+
+const review = (session: string, extra: Partial<ReviewCard> = {}): ReviewCard => ({
+  id: "c-" + session,
+  session,
+  title: "Fix the login form",
+  branch: "feature/" + session,
+  base: "main",
+  ahead: 1,
+  diff: { files: 2, added: 30, removed: 4 },
+  pr: null,
+  finished_at: NOW - 300,
+  claims: [
+    { text: "Login works with SSO", evidence: { result: "pass" } },
+    { text: "The error text is translated", evidence: { result: "none" } },
+  ],
+  steps: [],
+  verdict: { state: "open" },
+  check: null,
+  ...extra,
+});
+
+const permission: Dialog = {
+  id: "d1",
+  parsed: true,
+  kind: "dialog",
+  question: "Do you want to proceed?",
+  command: "npm install --save-dev vitest",
+  options: [
+    { key: "1", label: "Yes", kind: "yes" },
+    { key: "2", label: "No (esc)", kind: "no" },
+  ],
+};
+
+beforeEach(() => {
+  calls.length = 0;
+  toasts.length = 0;
+  reply = () => ({});
+});
+
+// --- Who can take words now ---------------------------------------------------
+
+describe("whether a card's session can take words now", () => {
+  it("reads paused, held, offline and asleep from the session, closed and gone from Recently closed", () => {
+    expect(presenceOf("a", inst("a"), null).presence).toBe("up");
+    expect(presenceOf("a", inst("a", { status: "paused" }), null).where.revive).toBe("Resume");
+    expect(presenceOf("a", inst("a", { held_offline: true }), null).where.revive).toBe("Start");
+    expect(presenceOf("a", inst("a", { activity: "offline" }), null)).toMatchObject({ presence: "down", where: { revive: "Restart", state: "offline" } });
+    // Asleep: a send wakes it — nothing to bring back first.
+    expect(presenceOf("a", inst("a", { activity: "offline", sleeping: { since: 1 } } as Partial<Instance>), null).presence).toBe("up");
+    const closed = [{ title: "c", folder: "/w/c", branch: "feature/c", exists: true, repo: "/src/acme-web", program: "codex" }];
+    expect(presenceOf("c", undefined, closed)).toMatchObject({ presence: "closed", where: { revive: "Reopen", repo: "acme-web", provider: "codex" } });
+    // Its folder deleted: gone, but a new session still knows its repo.
+    expect(presenceOf("c", undefined, [{ ...closed[0], exists: false }])).toMatchObject({ presence: "gone", where: { repo: "acme-web", repoPath: "/src/acme-web", state: "deleted" } });
+    expect(presenceOf("x", undefined, closed).presence).toBe("gone");
+    expect(presenceOf("mac::x", undefined, null).presence).toBe("away");
+    // A 404 that said so wins over a stale list.
+    expect(presenceOf("a", inst("a"), null, new Set(["a"])).presence).toBe("gone");
+  });
+});
+
+// --- Every action has a way on ------------------------------------------------
+
+describe("Steer never dead-ends", () => {
+  it("an offline session: Steer brings it back and queues the words (POST /revive-send)", async () => {
+    const [c] = decisionCards({ instances: [halted("api", { activity: "offline" })] });
+    expect(c.kind).toBe("halted");
+    expect(c.steer.op).toEqual({ op: "revive_send" });
+    expect(c.steer.why).toMatch(/Restarting it/);
+    reply = (p) => (p.endsWith("/revive-send") ? { title: "api", how: "restarted", queued: true } : {});
+    const heard: unknown[] = [];
+    expect(await runDecision(c, c.steer.op!, { text: "skip the flaky test", onReviving: (r) => heard.push(r) })).toBe(true);
+    expect(calls).toEqual([{ path: "/api/instances/api/revive-send", json: { text: "skip the flaky test" } }]);
+    expect(toasts).toContain("Restarting api…, your note goes in when it's ready");
+    expect(heard).toEqual([{ title: "api", was: "api", how: "restarted", queued: true }]);
+    // Route verbs don't need the agent: Retry / Skip stay as they are.
+    expect(c.approve.op).toEqual({ op: "flight", verb: "retry" });
+  });
+
+  it("a paused one says Resume; a held one Start", () => {
+    const [p] = decisionCards({ instances: [halted("p", { status: "paused" })] });
+    expect(p.where?.revive).toBe("Resume");
+    expect(p.steer.why).toMatch(/Resuming it/);
+    const [h] = decisionCards({ instances: [halted("h", { activity: "offline", held_offline: true })] });
+    expect(h.steer.why).toMatch(/Starting it/);
+  });
+
+  it("a prompt whose agent died: Approve / Reject bring it back and say the answer in words", async () => {
+    const asking = inst("api", { activity: "offline", asking: { kind: "dialog", text: null, ts: NOW, dialog_id: "d1", parsed: true, source: null } });
+    // The deck still holds the card (its rows lag a poll); the agent is gone.
+    const card = D.withPresence(D.dialogCard(asking, permission, NOW), "down", { repo: "acme-api", repoPath: "/src/acme-api", branch: "b", provider: "claude", revive: "Restart" });
+    expect(card.approve.op).toEqual({ op: "revive_send", text: "Yes, go ahead with what you asked me about (npm install --save-dev vitest)." });
+    expect(card.reject.op).toMatchObject({ op: "revive_send", text: expect.stringMatching(/^No, don't/) });
+    reply = () => ({ title: "api", how: "restarted", queued: true });
+    expect(await runDecision(card, card.approve.op!)).toBe(true);
+    expect(calls[0]).toEqual({ path: "/api/instances/api/revive-send", json: { text: "Yes, go ahead with what you asked me about (npm install --save-dev vitest)." } });
+  });
+
+  it("a closed session (Recently closed): Steer reopens it; Send back reopens it first, then sends the card back", async () => {
+    const closed = [{ title: "web", folder: "/w/web", branch: "feature/web", exists: true, repo: "/src/acme-web" }];
+    const [c] = decisionCards({ instances: [], reviews: [review("web")], closed });
+    expect(c.presence).toBe("closed");
+    expect(c.reject).toMatchObject({ label: "Send back", op: { op: "verdict", verdict: "send_back" }, revive: true });
+    expect(c.steer).toMatchObject({ label: "Send back with a note", revive: true });
+    reply = (p) => (p.endsWith("/revive-send") ? { title: "web", how: "reopened", queued: false } : {});
+    expect(await runDecision(c, c.steer.op!, { text: "the button is still blue", revive: true })).toBe(true);
+    expect(calls).toEqual([
+      { path: "/api/instances/web/revive-send", json: { text: "" } },
+      { path: "/api/todo/review/c-web/verdict", json: { verdict: "send_back", note: "the button is still blue" } },
+    ]);
+    expect(toasts[0]).toBe("Reopening web…, your note goes in when it's ready");
+  });
+
+  it("a session the server says is gone: the card learns it and turns into a start-fresh card", async () => {
+    const [c] = decisionCards({ instances: [halted("api", { activity: "offline" })] });
+    reply = () => new ApiError(404, "api is gone", { code: "gone", error: "api is gone — start a new session" });
+    const gone: string[] = [];
+    expect(await runDecision(c, c.steer.op!, { text: "x", onGone: (t) => gone.push(t) })).toBe(false);
+    expect(gone).toEqual(["api"]);
+    const [again] = decisionCards({ instances: [halted("api", { activity: "offline" })], gone: new Set(gone) });
+    expect(again.presence).toBe("gone");
+    expect(again.steer.op).toEqual({ op: "fresh" });
+  });
+
+  it("a plain send to a session that vanished meanwhile: gone, not an error box", async () => {
+    const q = inst("docs", { asking: { kind: "question", text: "README too?", ts: NOW, dialog_id: null, parsed: false, source: null } });
+    const [c] = decisionCards({ instances: [q] });
+    reply = () => new ApiError(404, "instance not found: docs", { error: "instance not found: docs" });
+    const gone: string[] = [];
+    expect(await runDecision(c, c.steer.op!, { text: "yes", onGone: (t) => gone.push(t) })).toBe(false);
+    expect(gone).toEqual(["docs"]);
+  });
+
+  it("gone for good: Start a new session with this — same repo, same agent, seeded with the card's context and the note", async () => {
+    const entry = [{ title: "web", folder: "/w/web", branch: "feature/web", exists: false, repo: "/src/acme-web", program: "codex" }];
+    const [c] = decisionCards({ instances: [], reviews: [review("web")], closed: entry });
+    expect(c.presence).toBe("gone");
+    expect(c.steer).toMatchObject({ label: "Start a new session with this", op: { op: "fresh" } });
+    expect(c.reject).toMatchObject({ label: "Dismiss", op: { op: "dismiss" } });
+    reply = (p) => (p === "/api/instances" ? { title: "web-2" } : {});
+    expect(await runDecision(c, c.steer.op!, { text: "keep the SSO part" })).toBe(true);
+    const body = calls[0].json as Record<string, string>;
+    expect(calls[0].path).toBe("/api/instances");
+    expect(body).toMatchObject({ title: "", repo_path: "/src/acme-web", program: "codex" });
+    expect(body.prompt).toContain('earlier session, "web", which is gone now (it worked on branch feature/web)');
+    expect(body.prompt).toContain("- Login works with SSO");
+    expect(body.prompt).toMatch(/My note: keep the SSO part$/);
+    expect(toasts[0]).toMatch(/^Started web-2 in acme-web/);
+    // Dismiss: the check card's own Dismiss verdict.
+    calls.length = 0;
+    expect(await runDecision(c, c.reject.op!)).toBe(true);
+    expect(calls).toEqual([{ path: "/api/todo/review/c-web/verdict", json: { verdict: "dismiss" } }]);
+  });
+
+  it("gone with no repo known: a General session; a held ship's Approve starts fresh too", async () => {
+    const w: OutboxWaiting = { key: "a", title: "lost", kind: "approve", step: "commit", actions: ["ship"], preview: { commit_message: "Fix it" } };
+    const [c] = decisionCards({ instances: [], waiting: [w] });
+    expect(c.approve).toMatchObject({ label: "Start fresh", op: { op: "fresh" } });
+    reply = () => ({ title: "general-1" });
+    await runDecision(c, c.approve.op!);
+    expect(calls[0].json).toMatchObject({ repo_path: "", general: true });
+    expect((calls[0].json as { prompt: string }).prompt).toContain("Its commit message: Fix it");
+    expect((calls[0].json as { prompt: string }).prompt).toMatch(/Pick up where it left off\.$/);
+  });
+
+  it("another device: an answering one is steered through its forwarding; an unreachable one says open it there", async () => {
+    const remote = halted("mac::api", { activity: "idle" });
+    const [up] = decisionCards({ instances: [remote] });
+    await runDecision(up, up.steer.op!, { text: "go on" });
+    expect(calls[0].path).toBe("/api/instances/mac%3A%3Aapi/send");
+    const [down] = decisionCards({ instances: [halted("mac::api", { activity: "offline" })] });
+    calls.length = 0;
+    reply = () => ({ title: "mac::api", how: "restarted", queued: true });
+    await runDecision(down, down.steer.op!, { text: "go on" });
+    expect(calls[0].path).toBe("/api/instances/mac%3A%3Aapi/revive-send");
+    // A device that predates /revive-send: a bare 404 — said where to go.
+    calls.length = 0;
+    toasts.length = 0;
+    reply = () => new ApiError(404, "Not Found", { detail: "Not Found" });
+    expect(await runDecision(down, down.steer.op!, { text: "go on" })).toBe(false);
+    expect(toasts).toEqual(["Couldn't reach it from here — open it on mac"]);
+    const away = D.withPresence(up, "away", { repo: "", repoPath: "", branch: "", provider: "" });
+    expect(away.steer.op).toBeNull();
+    expect(away.steer.why).toBe("mac isn't answering — open it on mac");
+  });
+
+  it("the memory confirm on a revive is the app's own: Start anyway resends it; Cancel sends nothing more", async () => {
+    const mc = await import("../lib/memoryConfirm");
+    const [c] = decisionCards({ instances: [halted("api", { activity: "offline" })] });
+    const low = () => new ApiError(409, "Memory is low", { memory_confirm: true, level: "low", message: "Memory is low" });
+    let n = 0;
+    reply = () => (n++ === 0 ? low() : { title: "api", how: "restarted", queued: true });
+    const p = runDecision(c, c.steer.op!, { text: "x" });
+    await vi.waitFor(() => expect(mc.currentMemoryConfirm()).not.toBeNull());
+    mc.currentMemoryConfirm()!.resolve("start");
+    expect(await p).toBe(true);
+    expect(calls.map((x) => x.json)).toEqual([{ text: "x" }, { text: "x", start_anyway: true }]);
+    calls.length = 0;
+    reply = low;
+    const q = runDecision(c, c.steer.op!, { text: "x" });
+    await vi.waitFor(() => expect(mc.currentMemoryConfirm()).not.toBeNull());
+    mc.currentMemoryConfirm()!.resolve("cancel");
+    expect(await q).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+});
+
+// --- What a card shows ----------------------------------------------------------
+
+describe("the card's prepared work, read well", () => {
+  it("waiting words", () => {
+    const now = 1_000_000_000_000;
+    expect(waitingWords(now / 1000 - 20, now)).toBe("waiting just now");
+    expect(waitingWords(now / 1000 - 12 * 60, now)).toBe("waiting 12 min");
+    expect(waitingWords(now / 1000 - 3 * 3600, now)).toBe("waiting 3 h");
+    expect(waitingWords(now / 1000 - 3 * 86400, now)).toBe("waiting 3 days");
+    expect(waitingWords(0, now)).toBe("");
+  });
+
+  it("a command's tint never changes its text", () => {
+    const cmd = `FOO=1 npm install --save-dev "vitest@3" && rm -rf ./dist | tee $LOG > out.txt`;
+    const t = shellTokens(cmd);
+    expect(t.map((x) => x.t).join("")).toBe(cmd);
+    const kind = (w: string) => t.find((x) => x.t === w)?.k;
+    expect(kind("FOO=1")).toBe("var");
+    expect(kind("npm")).toBe("cmd");
+    expect(kind("--save-dev")).toBe("flag");
+    expect(kind('"vitest@3"')).toBe("str");
+    expect(kind("&&")).toBe("op");
+    expect(kind("rm")).toBe("cmd");
+    expect(kind("./dist")).toBe("path");
+    expect(kind("$LOG")).toBe("var");
+  });
+
+  it("the diff's files, most changed first", () => {
+    const diff = [
+      "diff --git a/app/a.py b/app/a.py",
+      "--- a/app/a.py",
+      "+++ b/app/a.py",
+      "@@ -1 +1,2 @@",
+      "-x",
+      "+y",
+      "+z",
+      "diff --git a/README.md b/README.md",
+      "+++ b/README.md",
+      "+one",
+      "diff --git a/old.txt b/old.txt",
+      "+++ /dev/null",
+      "-1",
+      "-2",
+      "-3",
+      "-4",
+    ].join("\n");
+    expect(diffFiles(diff)).toEqual([
+      { path: "old.txt", add: 0, del: 4 },
+      { path: "app/a.py", add: 2, del: 1 },
+      { path: "README.md", add: 1, del: 0 },
+    ]);
+  });
+
+  it("a question's answers as chips: its own list, A or B, yes / no — none when unclear", () => {
+    expect(questionChips("Which one?\n1. Postgres\n2. SQLite\n3. Both")).toEqual(["Postgres", "SQLite", "Both"]);
+    expect(questionChips("Done with the API. Should I use pnpm or npm?")).toEqual(["Pnpm", "Npm"]);
+    expect(questionChips("Should I update the README too?")).toEqual(["Yes", "No"]);
+    expect(questionChips("What should the banner say?")).toEqual([]);
+    expect(questionChips("")).toEqual([]);
+  });
+
+  it("the progress words", () => {
+    expect(progressWords(0, 7)).toBe("1 of 7");
+    expect(progressWords(3, 4)).toBe("4 of 7");
+    expect(progressWords(5, 0)).toBe("All 5 done");
+  });
+
+  it("a fresh session's first prompt carries what it was doing and its last words", () => {
+    const w: OutboxWaiting = { key: "a", title: "api", kind: "approve", step: "push", actions: ["ship"] };
+    const [c] = decisionCards({ instances: [inst("api")], waiting: [w] });
+    const text = freshPrompt({ ...c, prep: { ...c.prep, command: "npm test" } }, "");
+    expect(text).toContain("It was waiting on me: Wants to send its work to the remote (push).");
+    expect(text).toContain("The command it wanted to run: npm test");
+    expect(text).toContain("Its last words: \"The test runner needs the dev deps. I'll install them first.\"");
+    expect(text.endsWith("Pick up where it left off.")).toBe(true);
+  });
+
+  it("the reviving line", () => {
+    expect(revivingLine("api", "restarted", true)).toBe("Restarting api…, your note goes in when it's ready");
+    expect(revivingLine("api", "reopened", false)).toBe("Reopening api…");
+    expect(revivingLine("api", "up", true)).toBe("Queued for api — it goes in when it's ready");
+  });
+});
+
+describe("the view", () => {
+  function render(seed: (c: InstanceType<typeof QueryClient>) => void) {
+    const c = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
+    seed(c);
+    return renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, createElement(DecisionsView)));
+  }
+
+  it("a rich card: type and icon, the session's colour dot, repo · branch, waiting time, the agent's quote, the diff bar, the progress strip", () => {
+    const html = render((c) => {
+      c.setQueryData(["instances"], [halted("api"), halted("web")]);
+    });
+    expect(html).toMatch(/data-family="halted"/);
+    expect(html).toMatch(/class="dc-type-badge"><svg class="dc-icon" data-family="halted"/);
+    expect(html).toContain("Route stopped");
+    expect(html).toMatch(/class="dc-dot" style="background:hsl\(\d+ 70% 60%\)"/);
+    expect(html).toContain('<span class="dc-repo">acme-api</span>');
+    expect(html).toContain('<code class="dc-branch">feature/api</code>');
+    expect(html).toMatch(/class="dc-wait" title="[^"]*">waiting (just now|\d+ min|\d+ h|\d+ days)</);
+    expect(html).toMatch(/<blockquote class="dc-quote" title="The agent&#x27;s own words"><p>[^<]+<\/p><cite>— Claude Code<\/cite><\/blockquote>/);
+    expect(html).toContain('class="dc-diffbar"');
+    expect(html).toMatch(/class="dc-diffbar-add" style="width:80%"/);
+    expect(html).toContain("1 of 2");
+    expect(html.match(/class="dc-seg[ "]/g)).toHaveLength(2);
+    expect(html).toMatch(/class="dc-seg dc-seg-now" data-family="halted"/);
+  });
+
+  it("a check card's claims as a checklist; a question's answers as chips", () => {
+    const html = render((c) => {
+      c.setQueryData(["instances"], [inst("web")]);
+      c.setQueryData(["todo-review"], [review("web")]);
+    });
+    expect(html).toContain("Ready to check");
+    expect(html).toMatch(/<li data-result="pass"><svg class="dc-checkmark" data-result="pass"/);
+    expect(html).toMatch(/<li data-result="none"><svg class="dc-checkmark" data-result="none"/);
+    expect(html).toContain("Login works with SSO");
+    const q = inst("docs", { asking: { kind: "question", text: "Should I update the README too?", ts: NOW, dialog_id: null, parsed: false, source: null } });
+    const qh = render((c) => c.setQueryData(["instances"], [q]));
+    expect(qh).toMatch(/class="dc-chip"[^>]*>Yes</);
+    expect(qh).toMatch(/class="dc-chip"[^>]*>No</);
+    expect(qh).toContain('data-family="question"');
+  });
+
+  it("an offline session's card says Steer brings it back", () => {
+    const html = render((c) => c.setQueryData(["instances"], [halted("api", { activity: "offline" })]));
+    expect(html).toContain('data-presence="down"');
+    expect(html).toContain("<b>api is offline.</b> Steer restarts it — your note goes in when it&#x27;s ready.");
+    expect(html).toMatch(/class="btn btn-secondary dc-steer-btn"[^>]*>↑ Ask agent to fix/);
+    expect(html).not.toMatch(/dc-steer-btn" disabled/);
+  });
+
+  it("a gone session's card offers a new session with it, and Dismiss", () => {
+    const html = render((c) => {
+      c.setQueryData(["instances"], []);
+      c.setQueryData(["recently-closed"], [{ id: "x", title: "web", folder: "/w/web", exists: false, repo: "/src/acme-web", branch: "feature/web" }]);
+      c.setQueryData(["outbox"], { groups: { waiting: [{ key: "a", title: "web", kind: "approve", step: "commit", actions: ["ship"] } as OutboxWaiting] } });
+    });
+    expect(html).toContain('data-presence="gone"');
+    expect(html).toContain("<b>web is gone — it was deleted.</b> Start a new session in acme-web with what it was doing, or dismiss this card.");
+    expect(html).toContain("↑ Start a new session with this");
+    expect(html).toContain("Start fresh →");
+  });
+
+  it("nothing waiting: the app's own flock, not a plain sentence", () => {
+    const html = render((c) => c.setQueryData(["instances"], []));
+    expect(html).toContain('class="dc-flock"');
+    expect(html.match(/class="dc-bird"/g)).toHaveLength(6);
+    expect(html).toContain("Nothing needs you");
+  });
+});

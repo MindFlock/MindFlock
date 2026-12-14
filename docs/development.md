@@ -630,6 +630,8 @@ errors the browser reported under each file.
 | `routes` | one route per state: running at a Wait stop, waiting for me, paused at a halt point, a failed Command stop (with Retry/Skip), finished, a gone session's route, a session-less route |
 | `routes-failed` | just the failed stop and the halt point |
 | `decisions` / `decisions-empty` | the Decisions deck: a permission prompt, a route waiting for me, one paused at a halt point, a failed stop, Ready to check cards and a working session / nothing waiting, two agents at work (view `decisions`) |
+| `decisions-steer` | only the Decisions cards whose session isn't up: a Ready to check card for an offline (crashed) session, a closed one (Recently closed) and a gone (deleted) one — `decisions` has them too, behind the others (view `decisions`) |
+| `todo` | a busy To-do (view `#todo`): three permission prompts, a route waiting for me, one paused, a failed stop, five Ready to check cards and eight to-dos of your own, beside every session of `sky` |
 | `empty` / `empty-first-run` | no sessions; onboarded / the very first launch |
 | `hub` / `hub-full` / `hub-empty` | Shared files: a screenshot, a log, a snippet, a PDF, a phone screenshot and a picture an agent put, beside three sessions / 30 items / empty (view `hub` opens the drawer) |
 

@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GET /api/scheduler/headroom`, `GET /api/scheduler/decisions`,
   `POST /api/instances/{title}/fair-share/full-speed` and `…/pin`;
   docs/scheduling.md.
+- **One thing at a time in To-do.** In To-do's **⋯**, **One thing at a
+  time** shows the most urgent item whole at the top. Need you, Ready to
+  check and Your list are folded under it, each showing only its count. To-do
+  remembers the choice in this browser. In a simulated test with 20
+  personas, this layout was the one non-programmers preferred.
 
 - **Decisions: everything waiting on you, one card at a time.** A new view
   beside Grid and Sky (the View row's **Decisions**, Alt+J, the palette, or
@@ -45,9 +50,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one, Looks good or Send back on a Ready to check card. A card that can't
   do an action shows it disabled and says why. With nothing waiting it says
   **Nothing needs you** and shows what the agents are working on.
+- **Decision cards have a look, and steering never dead-ends.** Each card
+  type has its own coloured band and icon (permission, question, ready to
+  check, route stop, ship, plan, team run), with the session's colour dot,
+  repo · branch, how long it has waited, the command in a tinted code block,
+  a small diff bar with the top files, a check card's claims as a checklist,
+  a question's answers as tap-to-send chips and the agent's own words as a
+  quote. A strip over the deck shows how far through you are, and an empty
+  deck shows the flock. Steer on an offline, paused, asleep or closed
+  session brings it back first and your note goes in once it is ready
+  ("Restarting api…, your note goes in when it's ready", via the new `POST
+  /api/instances/{title}/revive-send`). A deleted session's card offers
+  **Start a new session with this**, in the same repo with what it was doing,
+  its last words and your note, or **Dismiss**. A session on a device that
+  doesn't answer says so and links to it.
 
 ### Changed
 
+- **To-do is calmer.** Everything waiting on you is now one list, most urgent
+  first: prompts and questions, then your steps, then halted routes, then
+  paused ones. Each row shows one line of what it asks and one button (**1
+  Yes**, **Done**, **Retry**, **Carry on**). Its **⋯** shows the other
+  buttons (Always, No…, Skip, Open) right there in the row. The item you
+  pick shows in full on the right, under **Start here · 1 of 6 that need
+  you**, with every choice. Ready to check rows are one line each; the proof
+  status and the diff are on the card. The head no longer repeats the
+  counts. **+ Add** in the head goes straight to your list's Add box, which
+  used to be below the fold. **New window** and **Pin as pane** moved into
+  **⋯**. In your list, the Add box comes first, the duplicate To do / History
+  switch is gone, and the items agents asked of you are headed **For you**.
+  In a simulated A/B (20 personas played by Claude Sonnet, details in the
+  usability lab's TODO-REPORT.md), this layout beat the old one with 16
+  personas to 2. The share who found where to add a note went from 0 of 20
+  to 20 of 20.
 - **The long-command warning speaks up only when it matters.** The card, toast and bell now appear only while the CPU reads busy or overloaded. On a calm machine a long command is just work, so its session's row shows only the ⏱ chip, still with Stop it and Leave it. The default threshold is now 10 minutes, up from 5.
 
 - **The rail names this machine.** With sessions on more than one device, this one's header reads "This device (EthanLaptop2026)", its own host name, beside the other devices' names.

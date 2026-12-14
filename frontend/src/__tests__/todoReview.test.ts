@@ -215,17 +215,18 @@ describe("the list group", () => {
     expect(html([])).toBe("");
   });
 
-  it("draws the header, count and one row per card", () => {
+  it("draws one calm row per card: its title and session; the rest is on the card", () => {
     const out = html([card(), card({ id: "rv_beta", session: "beta", pr: { number: 12, url: "https://x/pr/12", state: "open" } })], "rv_beta");
-    expect(out).toContain("Ready to check");
-    expect(out).toContain('<span class="rv-count">2</span>');
-    expect(out).toContain("· the agent says it&#x27;s finished");
+    expect(out).toContain('aria-label="Ready to check"');
     expect(out.match(/class="rv-row( selected)?"/g)).toHaveLength(2);
     expect(out).toContain('class="rv-row selected"');
-    expect(out).toContain("PR #12");
-    expect(out).toContain("+42");
+    expect(out).toContain('<span class="rv-dim rv-row-sess">beta</span>');
+    // The group's heading is the dialog's; the proof status, diff and PR are
+    // the card's (its tooltip names the status and the files).
+    expect(out).not.toContain("rv-count");
+    expect(out).not.toContain("PR #12");
+    expect(out).not.toContain("+42");
     expect(out).toContain("3 files");
-    expect(out).toContain("1 of 2 unchecked");
   });
 });
 
