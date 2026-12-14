@@ -164,7 +164,7 @@ plain and explainable:
 | New dialog | "Runs on" defaults to **Auto** while more than one device answers. A live line under it gives the pick and why. Create sends `place: "auto"`, and a toast says where it started. |
 | Phone (`/m`) | The same Auto option in its "Runs on". The status line says where and why. |
 | Agents (`spawn_session`) | `device="auto"` asks placement. The task either becomes a child here, or starts on the picked device in that device's own checkout, with all of `spawn_session(device=)`'s rules (no fence, no red zones, your own program, the ship lane). A worker with a parent stays with its lead by default, because its branch is merged there. |
-| Automatic starts (queue, sleep, worker order, tickets) | fair-share's `launch_gate.gate_auto` asks `placement.where(task)` only when the start would otherwise **queue** here for lack of room. Placement takes it only if it can launch it elsewhere; if that later fails, the start runs here and is never offered again. |
+| Automatic starts | fair-share's `launch_gate.gate_auto` asks `placement.where(task)` only when an automatic start would otherwise **queue** here for lack of room. Placement takes it only if the task carries its create payload and it can launch it elsewhere; if that later fails, the start runs here and is never offered again. It is scored as unattended work (nobody types into it). **Today the gate asks only for ticket starts, and placement declines those** (a ticket's route is flown by this device, see the gaps), so in practice nothing is placed at the gate yet: the hook is live and tested for the starts that will carry their payload. |
 | Routes and Intake | **Not yet.** A route is flown by THIS device's flight driver, so its session must be local. See the gaps. |
 
 A forwarded create (`placement_apply.forward`):
@@ -266,6 +266,10 @@ background sessions at a turn boundary. Placement then:
 Moving a running session is the one thing here that could surprise you, so
 the default is **ask**: one click, never silent.
 
+Without fair-share, a small watch of placement's own (`placement_offload.tick`,
+every 30 s) does the same from the CPU and memory gauges. It stands down
+whenever fair-share is present, so a session is never offered twice.
+
 ### Failure and trust
 
 - **Offline device**: the stale report rules it out ("not answering since …").
@@ -340,6 +344,26 @@ Left, honestly:
 - **Turning a switched-off GPU on** (the laptop's RTX that is usually
   disabled) is not done. Placement only knows that it is off and prefers a
   device whose GPU is on.
+
+## Testing it on one machine
+
+`scripts/placement_pair.py --run-dir <scratch>` runs two real, sealed
+MindFlock servers as two devices: "laptop" on 127.0.0.1 and "mac-mini" on
+127.0.0.2, on one port, found by tailnet discovery (a fake status file) and
+linked with a pasted token, sharing one repository. Each has its own home,
+tmux socket and stub agent. It checks, over the HTTP API only:
+
+1. the capability reports are exchanged;
+2. Auto starts a heavy task on the other device, in its own checkout;
+3. a session placement put there takes message and status, not close;
+4. a handoff there and back keeps uncommitted and untracked files, and
+   `.env` never leaves; no sandbox process names a real server's port;
+5. killing the target mid-handoff rolls back with nothing lost.
+
+`--shots DIR` also screenshots the laptop's New dialog, Devices screen and
+session list with the second device answering. Never against your real
+`~/.mindflock` or ports 8765/9000. `tests/integration/test_placement_two_devices.py`
+runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 
 ## API
 
