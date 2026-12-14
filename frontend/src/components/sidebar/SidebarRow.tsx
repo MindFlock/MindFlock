@@ -19,7 +19,7 @@ import type { BackgroundJob, Instance } from "../../api/types";
 import { queryClient, useConfig } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { chipState, checkChip, effectiveActivity } from "../../lib/stage";
-import { chipOf } from "../../lib/stateWords";
+import { chipOf, STATE_WORDS } from "../../lib/stateWords";
 import { StateChip, stateChipClass } from "../ui/StateChip";
 import {
   agentBlocked,
@@ -1153,7 +1153,7 @@ export const SidebarRow = memo(function SidebarRow({
               type="button"
               className={"stagechip chip-restart chip-held " + chip.cls + " " + chipCls}
               title={chip.title}
-              aria-label={"Offline since a crash — restart the agent"}
+              aria-label={STATE_WORDS.offline.label + " since a crash — restart it"}
               onClick={(e) => act(() => void startSession(title), e)}
               onDoubleClick={(e) => e.stopPropagation()}
             >
@@ -1172,7 +1172,7 @@ export const SidebarRow = memo(function SidebarRow({
               type="button"
               className={"stagechip chip-restart " + chip.cls + " " + chipCls}
               title={chip.title}
-              aria-label={"Offline — restart the agent"}
+              aria-label={STATE_WORDS.offline.label + " — restart it"}
               onClick={(e) => act(() => void reviveSession(title), e)}
               onDoubleClick={(e) => e.stopPropagation()}
             >

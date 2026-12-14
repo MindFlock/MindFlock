@@ -77404,7 +77404,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						type: "button",
 						className: "stagechip chip-restart chip-held " + chip.cls + " " + chipCls,
 						title: chip.title,
-						"aria-label": "Offline since a crash — restart the agent",
+						"aria-label": STATE_WORDS.offline.label + " since a crash — restart it",
 						onClick: (e) => act(() => void startSession(title), e),
 						onDoubleClick: (e) => e.stopPropagation(),
 						children: [
@@ -77424,7 +77424,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						type: "button",
 						className: "stagechip chip-restart " + chip.cls + " " + chipCls,
 						title: chip.title,
-						"aria-label": "Offline — restart the agent",
+						"aria-label": STATE_WORDS.offline.label + " — restart it",
 						onClick: (e) => act(() => void reviveSession(title), e),
 						onDoubleClick: (e) => e.stopPropagation(),
 						children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
