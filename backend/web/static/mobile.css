@@ -768,6 +768,59 @@ html, body {
   overflow-x: auto;
   overflow-wrap: normal;
 }
+/* --- Reader tables (mobile-reader.js renderTable) ---------------------------
+   An agent's markdown table as a real table: its own sideways scroller (the
+   page never scrolls sideways), a header row, divider lines between rows and
+   every other row a shade darker, the first column held in place while the
+   rest scroll under it. Cells keep their words on one line up to a reading
+   width, then wrap. */
+.rd-table-wrap {
+  margin: 0.4em 0 0.8em;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.rd-table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rd-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  font-size: 0.88em;
+  line-height: 1.4;
+  overflow-wrap: normal;
+}
+.rd-table th, .rd-table td {
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+}
+.rd-table .rd-cell { max-width: 16em; overflow-wrap: break-word; }
+.rd-table th:last-child, .rd-table td:last-child { border-right: 0; }
+.rd-table tbody tr:last-child td { border-bottom: 0; }
+.rd-table th {
+  font-weight: 700;
+  color: var(--text);
+  background: var(--panel-2);
+}
+.rd-table tbody tr:nth-child(even) td { background: var(--bg); }
+.rd-table th:first-child, .rd-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: 1px 0 0 var(--border);
+}
+/* The held column leaves room for the ones scrolling under it. */
+.rd-table th:first-child .rd-cell, .rd-table td:first-child .rd-cell { max-width: min(16em, 48vw); }
+/* --- end reader tables --- */
+
 /* A plain capture (the Terminal tab, an agent without a transcript):
    monospace, but wrapped to the screen instead of a terminal's columns. */
 .rd-plain {
@@ -2706,6 +2759,44 @@ min-height: var(--ctl-h-lg); }
   line-height: 1.15;
 }
 #app.flock[data-screen="session"] #picker { height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
+
+/* --- Session header: the line under the name (mobile.js pickerLineSync) ---
+   The state word, then where the session runs when it is not this computer,
+   then what it is for (the row's `purpose`), one line, the purpose giving
+   way first. The classic layout keeps its one-row picker: the chip alone. */
+#picker-line { display: contents; }
+#picker-where, #picker-purpose { display: none; }
+#app.flock #picker-line {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+#app.flock #picker-where, #app.flock #picker-purpose {
+  display: inline;
+  color: var(--muted);
+  font-weight: 500;
+}
+/* The device shares the state word's line and shortens on a narrow phone
+   (it never wraps under the state word). */
+#app.flock #picker-where { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#app.flock #state-chip:not(.hidden) ~ #picker-where::before { content: "\00a0·\00a0"; color: var(--muted); }
+/* Portrait: what it is for gets a line of its own, so the header button
+   never squeezes it to a word. Landscape: the same line, after a dot. */
+#app.flock #picker-line { flex-wrap: wrap; }
+#app.flock #picker-purpose { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  #app.flock #picker-line { flex-wrap: nowrap; }
+  #app.flock #picker-where { flex: 0 1 auto; }
+  #app.flock #picker-purpose { flex: 1 1 auto; margin-top: 0; }
+  #app.flock #picker-line > :not(.hidden) ~ #picker-purpose::before { content: "\00a0·\00a0"; color: var(--muted); }
+}
+/* The restart under way: the header button reads "Restarting…", dimmed. */
+#app.flock #ship-btn.fl-busy { opacity: 0.7; }
+/* --- end session header line --- */
 @media (max-width: 359px) {
   #app.flock #ship-btn { padding: 0 10px; font-size: 14px; max-width: 46%; }
   #app.flock[data-screen="home"] #compose::placeholder { font-size: 14px; }
@@ -2896,6 +2987,18 @@ min-height: var(--ctl-h-lg); }
 .sk-yes { border-color: var(--tone-working); }
 .sk-always { border-color: var(--accent); }
 .sk-no .sk-m { color: var(--muted); }
+
+/* --- Landscape phone: the terminal keeps its lines --------------------------
+   At 390 px tall the agent's keys and the key bar took two 52 px rows and the
+   terminal kept five lines. Here each smart key says its meaning and its key
+   side by side, and both rows are shorter (still 36 px to tap). */
+@media (orientation: landscape) and (max-height: 520px) {
+  #smart-keys { padding-top: 4px; }
+  .sk { min-height: 36px; flex-direction: row; gap: 6px; padding: 2px 12px; }
+  #app.flock #keys .key, #keys .key { min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
+  #keys { padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+}
+/* --- end landscape keys --- */
 
 /* A held modifier: armed (next key) fills; locked adds an underline bar. */
 .key.sticky.locked { box-shadow: inset 0 -3px 0 var(--accent-ink); text-decoration: underline; }

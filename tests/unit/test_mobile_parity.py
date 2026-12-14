@@ -242,7 +242,10 @@ def test_actions_hit_the_rails_routes():
     # the palette, the CLI and the API still pause.
     assert 'sessionCall(title, "pause",' not in js
     assert 'sessionCall(title, "resume",' in js
-    assert 'sessionCall(title, "revive",' in js
+    # Restart/Start/Wake go through restartSession, which shows progress
+    # and the outcome, then posts to the same rails routes.
+    assert "restartSession(title, ro.how);" in js
+    assert 'postFor(title, how === "wake" ? "wake" : "revive"' in js
     call = js.split("  function sessionCall(")[1].split("\n  }\n")[0]
     # The body is {} — or {start_anyway: true} after the memory confirm.
     assert "postFor(title, route, body || {})" in call

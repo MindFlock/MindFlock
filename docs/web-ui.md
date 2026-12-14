@@ -9791,11 +9791,35 @@ than that the prompt is gone.
 **A session's screen** has:
 
 - the header: ‹ (with a badge of how many *other* sessions need you), the name
-  and state word, and one button. When the session needs you, it is the
-  card's verb (*Answer*, *Mark done*, *Retry*, *Restart*…). Otherwise it is
-  the **next git step**: *Commit 3 files*, *Push*, *Open PR* or *Merge*. It is
-  hidden when there is nothing to ship, while the agent is still working, and
-  for a clean tree. ⋯ completes the header.
+  and, under it, one line: the state word, the device when the session is not
+  on this one (*on mac-mini*; a peer's session says whose it is), then what
+  the session is for (the row's `purpose`) when the server sends one. In
+  portrait the purpose has a line of its own and is cut with … when long; in
+  landscape it follows on the same line. Then one button:
+  - offline, held offline after a crash, or asleep: it is **Restart**,
+    **Start** or **Wake**, and one tap does it (below);
+  - when the session needs you otherwise, it is the card's verb (*Answer*,
+    *Mark done*, *Retry*…);
+  - otherwise it is the **next git step**: *Commit 3 files*, *Push*, *Open PR*
+    or *Merge*. It is hidden when there is nothing to ship, while the agent is
+    still working, and for a clean tree.
+
+  ⋯ completes the header.
+- **Restart from the phone.** Restart (an offline agent: `POST
+  /api/instances/<t>/revive`), Start (one held offline after a crash: the same
+  call, which releases the hold) and Wake (a sleeping one: `POST …/wake`) work
+  the same here and for a session on another of your devices: its title is
+  `<device>::<title>` and the server forwards the call to that device. They are
+  in the header (one tap) and in ⋯. The button says *Restarting…* (*Starting…*,
+  *Waking…*) at once. The next polls bring the outcome as a toast, without a
+  refresh: *Restarted api-auth. It is back and working.* (*… It carries on
+  where it left off* when it died mid-turn), or why not, in plain words, which
+  stays until you tap it: *Couldn't restart nightly: mac-mini can't be reached
+  right now.*, *… mac-mini doesn't take control from your other devices. Turn
+  on Allow remote control there…*, *… it didn't come back within 45 seconds.
+  Its terminal closed again…*. A low-memory ask comes first when memory is
+  low, as for any start. A peer's shared session has no Restart: it is
+  theirs.
 - the tabs: **Chat · Agent · Terminal · Diff**, the desktop pane's names.
   - Chat is the reader below, as the session's own view. Read from the screen
     (no transcript), your prompts sit apart in tinted blocks, the agent's words
@@ -9805,6 +9829,16 @@ than that the prompt is gone.
     *Waiting on you: uv add redis* row with **Answer**, not the CLI's numbered
     menu. A halted, broken or your-step session starts Chat with the line its
     card shows. A session with nothing said yet says so, with its task.
+  - A markdown table in what the agent said (a header row, the `|---|:--:|`
+    row, then rows) is drawn as a table: a header row, lines between rows,
+    every other row shaded, each column aligned as its `:` marks say, `code`
+    and **bold** in cells. A wide table scrolls sideways in its own box, with
+    its first column held in place. A cell wraps only past a reading width. A
+    `\|` or a pipe inside `code` stays in its cell. A block that is not a
+    table (no `|---|` row, or a row with more cells than the header) stays
+    monospace text, as before. The parser is `parseTable` in
+    `mobile-reader.js`. Both readers use it: the rows from the structured
+    transcript and the flattened text.
   - Results of Commit, Push, Open PR and Merge (and any other status line) float
     as a toast under the header, over whichever tab is up. A failure stays until
     you tap it, in plain words (*Couldn't push: this folder has no remote.*).
@@ -9818,7 +9852,9 @@ than that the prompt is gone.
   - Tapping a tab is for this visit. Only Home ⋯ → *Open a session's terminal
     first* changes the tab a session opens on.
   - Agent is the agent's terminal, and Terminal is the worktree's shell.
-  - The soft keys show on Agent and Terminal only.
+  - The soft keys show on Agent and Terminal only. On a phone in landscape
+    the agent's keys (*Stop Esc*…) put the meaning and the key side by side,
+    and both key rows are shorter, so the terminal keeps more lines.
 
 A session opens on Chat, or on Agent with Home ⋯ → *Open a session's terminal
 first* (localStorage `mf_m_view`). A peer's shared session opens on Agent and
@@ -9878,7 +9914,8 @@ the terminal and the key bar (`#app.reading`), in a size you pick (**A−** / **
 natively. On the Agent tab it is the conversation (`GET
 /api/instances/<title>/history?pane=agent` — the provider transcript, drawn
 as *You* / *Claude* turns with light markdown: headings, lists, `code`,
-**bold**, code blocks and tables that scroll sideways); with no transcript,
+**bold**, code blocks that scroll sideways, and tables drawn as tables, as in
+Chat above); with no transcript,
 or on the Terminal tab (`pane=shell`), the pane's tmux scrollback wrapped to
 the screen, a TUI's rules and box sides taken off. With no history on the
 server (a peer's row) it reads what the phone's terminal holds. It opens at
