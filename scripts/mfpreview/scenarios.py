@@ -212,6 +212,54 @@ SESSIONS: Dict[str, Dict[str, Any]] = {
         "prompt": "Spike: try a GraphQL layer",
         "role": {"screen": "idle", "lines": ["Spike done."]},
     },
+    # The busy To-do (scenario "todo"): a second and third permission prompt,
+    # and two more finished sessions with a report each.
+    "mobile-push": {
+        "repo": "acme-web",
+        "prompt": "Send push notifications when an invoice is paid",
+        "role": {
+            "screen": "ask",
+            "lines": ["Push needs the Firebase admin SDK."],
+            "ask": {
+                "tool": "Bash command",
+                "command": "npm install firebase-admin",
+                "why": "Add the Firebase admin SDK",
+            },
+        },
+    },
+    "pdf-receipts": {
+        "repo": "acme-api",
+        "prompt": "Email a PDF receipt after each payment",
+        "role": {
+            "screen": "ask",
+            "lines": ["I'll render the receipt with weasyprint."],
+            "ask": {
+                "tool": "Bash command",
+                "command": "rm -rf build/receipts",
+                "why": "Clear the old receipt renders",
+            },
+        },
+    },
+    "csv-polish": {
+        "repo": "acme-api",
+        "prompt": "Make the CSV export handle commas in names",
+        "role": {
+            "screen": "idle",
+            "lines": ["Quoted every field; added a test with a comma in a name."],
+            "files": {"app/csvq.py": "import csv\n"},
+            "commit": "Quote CSV fields",
+        },
+    },
+    "dark-mode": {
+        "repo": "acme-web",
+        "prompt": "Add a dark theme to the dashboard",
+        "role": {
+            "screen": "idle",
+            "lines": ["Added a dark theme toggle and its colours."],
+            "files": {"src/theme.css": ":root { color-scheme: light dark; }\n"},
+            "commit": "Dark theme",
+        },
+    },
 }
 
 # --------------------------------------------------------------------------- #
@@ -346,6 +394,46 @@ TODOS = [
     },
 ]
 
+# The busy To-do's own list: notes to self and asks from agents, mixed
+# priorities and due dates (scenario "todo").
+TODOS_BUSY = [
+    {
+        "text": "Renew the staging TLS certificate before Friday",
+        "priority": "high",
+        "session": "search-index",
+        "source": "you",
+    },
+    {
+        "text": "Ask Dana which invoice fields finance needs",
+        "session": "csv-polish",
+        "source": "you",
+    },
+    {
+        "text": "Click through the dark theme on a phone",
+        "kind": "manual_test",
+        "session": "dark-mode",
+        "source": "agent",
+    },
+    {
+        "text": "Write the 1.4 announcement for the blog",
+        "priority": "low",
+        "session": "release-notes",
+        "source": "you",
+    },
+    {
+        "text": "Check the receipts look right in Gmail",
+        "kind": "manual_test",
+        "session": "pdf-receipts",
+        "source": "agent",
+    },
+    {
+        "text": "Read the GraphQL spike notes",
+        "priority": "low",
+        "session": "docs-refresh",
+        "source": "you",
+    },
+]
+
 # A finished session's report (POST /api/todo/review/report — the MCP's
 # report_result from a session with no parent): a Ready to check card.
 REPORTS: Dict[str, Dict[str, Any]] = {
@@ -362,9 +450,30 @@ REPORTS: Dict[str, Dict[str, Any]] = {
             }
         ],
     },
+    "csv-polish": {
+        "summary": "Every field in the CSV export is quoted now.",
+        "claims": [
+            {"text": "A name with a comma round-trips through the export"},
+            {"text": "tests/test_csv.py covers quotes and commas"},
+        ],
+        "how_to_check": [
+            {
+                "text": "Export an invoice for 'Smith, Jane'",
+                "expect": "one column for the name, not two",
+            }
+        ],
+    },
+    "dark-mode": {
+        "summary": "The dashboard has a dark theme that follows the system setting.",
+        "claims": [{"text": "Every page reads in dark mode"}],
+        "how_to_check": [
+            {"text": "Switch your system to dark", "expect": "the dashboard follows"}
+        ],
+    },
 }
 
-ALL_SESSIONS = list(SESSIONS)
+BUSY_SESSIONS = ["mobile-push", "pdf-receipts", "csv-polish", "dark-mode"]
+ALL_SESSIONS = [t for t in SESSIONS if t not in BUSY_SESSIONS]
 ROUTE_SESSIONS = [r["session"] for r in ROUTES.values() if r["session"]]
 
 SCENARIOS: Dict[str, Dict[str, Any]] = {
@@ -435,6 +544,16 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
         "todos": False,
         "worker_report": False,
         "reports": ["release-notes"],
+    },
+    "todo": {
+        "summary": "A busy To-do (view #todo): three permission prompts, a route "
+        "waiting for me, one paused, a failed stop, five Ready to check cards "
+        "and eight to-dos of your own.",
+        "sessions": ALL_SESSIONS + BUSY_SESSIONS,
+        "routes": list(ROUTES),
+        "todos": "busy",
+        "worker_report": True,
+        "reports": ["release-notes", "csv-polish", "dark-mode"],
     },
     "decisions-empty": {
         "summary": "Decisions with nothing waiting: two agents at work.",
@@ -598,7 +717,8 @@ def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
                 state = "gone"
         made["routes"][key] = {"id": fid, "name": spec["name"], "state": state}
     if sc.get("todos"):
-        items = [t for t in TODOS if t["session"] in made["sessions"]]
+        pool = TODOS + (TODOS_BUSY if sc["todos"] == "busy" else [])
+        items = [t for t in pool if t["session"] in made["sessions"]]
         if items:
             status, body = call(
                 sb.base_url, "POST", "/api/todo/items", {"items": items}

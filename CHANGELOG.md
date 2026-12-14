@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **One thing at a time in To-do.** In To-do's **⋯**, **One thing at a
+  time** shows the most urgent item whole at the top. Need you, Ready to
+  check and Your list are folded under it, each showing only its count. To-do
+  remembers the choice in this browser. In a simulated test with 20
+  personas, this layout was the one non-programmers preferred.
+
 - **Decisions: everything waiting on you, one card at a time.** A new view
   beside Grid and Sky (the View row's **Decisions**, Alt+J, the palette, or
   ⋯ → Decisions on the phone page). Each card says in plain words what an
@@ -23,6 +29,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one, Looks good or Send back on a Ready to check card. A card that can't
   do an action shows it disabled and says why. With nothing waiting it says
   **Nothing needs you** and shows what the agents are working on.
+
+### Changed
+
+- **To-do is calmer.** Everything waiting on you is now one list, most urgent
+  first: prompts and questions, then your steps, then halted routes, then
+  paused ones. Each row shows one line of what it asks and one button (**1
+  Yes**, **Done**, **Retry**, **Carry on**). Its **⋯** shows the other
+  buttons (Always, No…, Skip, Open) right there in the row. The item you
+  pick shows in full on the right, under **Start here · 1 of 6 that need
+  you**, with every choice. Ready to check rows are one line each; the proof
+  status and the diff are on the card. The head no longer repeats the
+  counts. **+ Add** in the head goes straight to your list's Add box, which
+  used to be below the fold. **New window** and **Pin as pane** moved into
+  **⋯**. In your list, the Add box comes first, the duplicate To do / History
+  switch is gone, and the items agents asked of you are headed **For you**.
+  In a simulated A/B (20 personas played by Claude Sonnet, details in the
+  usability lab's TODO-REPORT.md), this layout beat the old one with 16
+  personas to 2. The share who found where to add a note went from 0 of 20
+  to 20 of 20.
 
 ## [0.17.4] - 2026-12-14
 

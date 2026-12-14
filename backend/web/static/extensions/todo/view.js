@@ -146,6 +146,19 @@ export function isEmbedded(ctx) {
   return !!ctx && typeof ctx === "object" && ctx.embedded === true;
 }
 
+/** The To-do dialog's calm list (ctx.calm, embedded only): no tab strip of
+ * its own (the dialog has a History tab), the Add box first, and its own
+ * asks called "For you" — "Needs you" is the dialog's, for agents stopped
+ * on you. */
+export function isCalm(ctx) {
+  return isEmbedded(ctx) && ctx.calm === true;
+}
+
+/** The heading over the to-dos an agent asked of you. */
+export function asksLabel(calm) {
+  return calm ? "For you" : "Needs you";
+}
+
 /** The dialog's right-pane element (ctx.detailHost) when embedded, else null. */
 export function detailHostOf(ctx) {
   if (!isEmbedded(ctx)) return null;
@@ -181,6 +194,10 @@ export function renderList(api, host) {
   const embedded = isEmbedded(ctx);
   root.classList.add("mfx-todo-root");
   root.classList.toggle("is-embedded", embedded);
+  // ctx.calm (isCalm): the dialog already has a History tab and its own
+  // "Need you", so the list drops its tab strip and calls its asks "For you".
+  const calm = isCalm(ctx);
+  root.classList.toggle("is-calm", calm);
   // Picked rows draw their details in the dialog's right pane (detailHostOf).
   const paneHost = detailHostOf(ctx);
   if (paneHost) paneHost.classList.add("mfx-todo", "mfx-todo-pane-detail");
@@ -975,8 +992,8 @@ export function renderList(api, host) {
       yours.push(
         el(
           "div",
-          { class: "mfx-todo-sub is-needs", "aria-label": "Needs you" },
-          el("h4", { class: "mfx-todo-tier-head mfx-todo-sub-head" }, el("span", { text: "Needs you" }), el("span", { class: "mfx-todo-count is-needs", text: String(nNeeds) })),
+          { class: "mfx-todo-sub is-needs", "aria-label": asksLabel(calm) },
+          el("h4", { class: "mfx-todo-tier-head mfx-todo-sub-head" }, el("span", { text: asksLabel(calm) }), el("span", { class: "mfx-todo-count is-needs", text: String(nNeeds) })),
           s.needsYou.map((g) =>
             el(
               "div",
@@ -1121,7 +1138,9 @@ export function renderList(api, host) {
         )
       );
     }
-    if (t.kind && KIND_LABELS[t.kind]) out.push(el("span", { class: "mfx-todo-chip is-kind is-" + t.kind, text: KIND_LABELS[t.kind] }));
+    // Calm: a plain ask sits under "For you" already — only Manual test says more.
+    if (t.kind && KIND_LABELS[t.kind] && !(calm && t.kind === "needs_you"))
+      out.push(el("span", { class: "mfx-todo-chip is-kind is-" + t.kind, text: KIND_LABELS[t.kind] }));
     const steps = opts.noSteps ? "" : stepChip(t);
     if (steps) {
       const c = stepCounts(t);
