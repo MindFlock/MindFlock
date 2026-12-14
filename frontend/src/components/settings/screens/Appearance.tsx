@@ -324,17 +324,17 @@ function SkyBirdsRow() {
   return (
     <div className="set-row set-switch-row">
       <span className="notif-rule-text">
-        <span className="set-label">Birds in the Sky</span>
-        <span className="set-hint notif-rule-desc">A flock drifting across the Sky's background. Off by default; the birds on your routes always stay.</span>
+        <span className="set-label">Birds in the Overview</span>
+        <span className="set-hint notif-rule-desc">A flock drifting across the Overview's background. Off by default; the birds on your routes always stay.</span>
       </span>
       <label className="ca-switch">
         <input
           type="checkbox"
-          aria-label="Birds in the Sky"
+          aria-label="Birds in the Overview"
           checked={on}
           onChange={(e) => {
             setOn(e.target.checked);
-            if (!flashSaved(e.target)) toast(e.target.checked ? "Birds in the Sky on" : "Birds in the Sky off");
+            if (!flashSaved(e.target)) toast(e.target.checked ? "Birds in the Overview on" : "Birds in the Overview off");
           }}
         />
         <span className="ca-slider" />

@@ -270,10 +270,10 @@ describe("StopCatalog", () => {
     expect(html.match(/sky-catalog-add/g)).toHaveLength(9);
   });
 
-  it("place: the words say a click puts it on the Sky", () => {
+  it("place: the words say a click puts it on the Overview", () => {
     const placing = render({ onAdd() {}, place: true });
-    expect(placing).toContain('title="Drag onto a route or the sky, or click to put it on the Sky"');
-    expect(placing).toContain("a click or a double-click puts it on the Sky · the arrows pick, Enter puts it on the Sky");
+    expect(placing).toContain('title="Drag onto a route or the Overview, or click to put it on the Overview"');
+    expect(placing).toContain("a click or a double-click puts it on the Overview · the arrows pick, Enter puts it on the Overview");
     expect(placing).not.toContain("focused route");
     expect(html).toContain("a click or a double-click adds it to the focused route");
   });
@@ -281,13 +281,13 @@ describe("StopCatalog", () => {
   it("without onAdd the cards only drag", () => {
     const drag = render();
     expect(drag).not.toContain("sky-catalog-add");
-    expect(drag).toContain('title="Drag onto a route or the sky"');
-    expect(drag).toContain('<p class="sky-catalog-hint muted">Drag a stop onto a route or the sky</p>');
+    expect(drag).toContain('title="Drag onto a route or the Overview"');
+    expect(drag).toContain('<p class="sky-catalog-hint muted">Drag a stop onto a route or the Overview</p>');
   });
 
   it("nothing at all: says so", () => {
     const none = render({ kinds: [], plans: [] });
-    expect(none).toContain('<p class="sky-catalog-empty muted">No stops yet — this server may be too old for the Sky.</p>');
+    expect(none).toContain('<p class="sky-catalog-empty muted">No stops yet — this server may be too old for the Overview.</p>');
     expect(none).not.toContain("data-section");
   });
 
@@ -369,7 +369,7 @@ describe("StopCatalogBody (round 14: the palette's body)", () => {
     expect(html).not.toContain("sky-catalog-add");
     // A kind: its summary; a saved stop: its boxes (its path in the title).
     expect(html).toContain('<span class="sky-catalog-summary">Commit, push, open the PR</span>');
-    expect(html).toMatch(/data-plan="builtin:ticket" draggable="true" title="Work the ticket → Push → Approve\nDrag onto a route or the sky, or click to put it on the Sky"/);
+    expect(html).toMatch(/data-plan="builtin:ticket" draggable="true" title="Work the ticket → Push → Approve\nDrag onto a route or the Overview, or click to put it on the Overview"/);
     expect(html).not.toContain('<span class="sky-catalog-summary">Work the ticket → Push → Approve</span>');
     expect(html).toContain('<span class="sky-catalog-boxes" aria-hidden="true"><i class=""></i><i class=""></i><i class="perch"></i></span>');
     // Every kind and every saved stop.
@@ -395,7 +395,7 @@ describe("StopCatalogBody (round 14: the palette's body)", () => {
     expect(html.match(/role="option"/g)).toHaveLength(9);
   });
 
-  it("scrolls only its own list to the card the arrows picked (never the sky around it)", () => {
+  it("scrolls only its own list to the card the arrows picked (never the Overview around it)", () => {
     const src = code("components/flights/StopCatalog.tsx");
     expect(src).not.toContain("scrollIntoView");
     expect(src).toContain("reveal(listRef.current, document.getElementById(rowId(at)));");

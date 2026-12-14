@@ -7651,7 +7651,7 @@ def ground(
         steps += given
     if not steps:
         raise FlightError(
-            "needs_steps", 400, "a route on the Sky needs plan_id or steps"
+            "needs_steps", 400, "a route on the Overview needs plan_id or steps"
         )
     if len(steps) > MAX_STEPS:
         raise PlanError("a route has at most %d stops" % MAX_STEPS, "steps")

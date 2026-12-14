@@ -773,7 +773,7 @@ person wakes.
 
 On 2026-11-04 the machine restarted twice under memory pressure: on each boot
 the revive sweep relaunched every agent that had been running, the auto-revive
-relaunched the ones the OOM killer took, and the grid's panes relaunched every
+relaunched the ones the OOM killer took, and the Terminals view's panes relaunched every
 agent they attached to — and memory ran out again. So with
 `general.revive_on_start` **off** (the default since then) a session whose
 agent **died** — not a clean quit, not Paused, not asleep — is **held**

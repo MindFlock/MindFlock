@@ -190,7 +190,7 @@ export const WHERE_TYPED_HINT = "“branch” = this branch's own code; any othe
 /** What the picked Where means. */
 export function whereHint(value: string, envs: VerifyEnvsResponse | null, unknown: boolean): string {
   if (value === WHERE_BRANCH) return "A fresh checkout of this branch — nothing deployed. Pick an environment to check a deployed copy instead.";
-  if (unknown) return "“" + value + "” is not an environment of any watched repo — pick one above, or add it on the repo's Verify card (Intake). The stop fails while it is unknown.";
+  if (unknown) return "“" + value + "” is not an environment of any watched repo — pick one above, or add it on the repo's Verify card (Incoming work). The stop fails while it is unknown.";
   const t = envTitle(value, envs);
   return t ? "The deployed copy: " + t : "";
 }

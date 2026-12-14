@@ -38,7 +38,7 @@ export const BEHAVIORS_H = 200;
 export const BEHAVIORS_MIN = { w: 240, h: 110 };
 export const BEHAVIORS_MAX = { w: 900, h: 1600 };
 /** The line under its title: what the board is for. */
-export const BEHAVIORS_EXPLAIN = "Behaviors with no session in the Sky — a closed session, another branch, a watched repo's push";
+export const BEHAVIORS_EXPLAIN = "Behaviors with no session in the Overview — a closed session, another branch, a watched repo's push";
 /** "Verified today": verified in the last day. */
 export const VERIFIED_TODAY_S = 24 * 3600;
 /** After the camera's glide (~220 ms), the open card is brought whole into view. */
@@ -354,7 +354,7 @@ export function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, heigh
       <p className="sky-bh-explain">{BEHAVIORS_EXPLAIN}</p>
       <div className="sky-bh-rows sky-own-scroll">
         {!groups.length ? (
-          <p className="sky-bh-empty">Nothing here: every session's behaviors are on its frame in the Sky.</p>
+          <p className="sky-bh-empty">Nothing here: every session's behaviors are on its frame in the Overview.</p>
         ) : (
           groups.map((g) => (
             <section key={g.tone} className={"sky-bh-group is-" + g.tone} aria-label={g.label}>

@@ -208,7 +208,7 @@ export function PerchRow({ flight, kinds, onFocus, onFocusFlight }: { flight: Fl
           {head}
         </span>
       ) : (
-        <button type="button" className="sky-perch-name" title={flight.session ? "Show " + windowName(flight.session) + "'s route" : "Show this route on the Sky"} onClick={go}>
+        <button type="button" className="sky-perch-name" title={flight.session ? "Show " + windowName(flight.session) + "'s route" : "Show this route on the Overview"} onClick={go}>
           {head}
         </button>
       )}
@@ -438,7 +438,7 @@ export function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }: SkyDrawerP
               <p className="fl-empty muted">
                 Nothing is waiting to start.{" "}
                 <button type="button" className="linklike" onClick={() => openDialogFor("intake")}>
-                  Intake ›
+                  Incoming work ›
                 </button>{" "}
                 <button type="button" className="linklike" onClick={refresh}>
                   Refresh

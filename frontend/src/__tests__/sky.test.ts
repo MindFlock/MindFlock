@@ -1,4 +1,4 @@
-/** The Sky (the main area's sky view, docs/flights.md "The Sky"): where lines
+/** The Sky (the main area's sky view, docs/flights.md "The Overview"): where lines
  * go (lib/skyLayout placeLines — rows, newest first, no overlaps, a dragged
  * line stays put), what is remembered per device (`mf_sky_layout`, read from
  * the old `mf_sky_pos` once), the camera (zoom about a point, fit, clamped

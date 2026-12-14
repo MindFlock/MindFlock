@@ -58,10 +58,10 @@ export function SetInIntake({
           type="button"
           className="linklike"
           data-open-intake={tab}
-          title="Ticket settings live in Intake, next to the auto-start switches"
+          title="Ticket settings live in Incoming work, next to the auto-start switches"
           onClick={() => openIntakeAt(tab, selector)}
         >
-          Set in Intake ›
+          Set in Incoming work ›
         </button>
       </span>
     </div>

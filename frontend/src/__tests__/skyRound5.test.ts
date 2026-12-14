@@ -142,7 +142,7 @@ describe("4. a shelf click adds to the route being built", () => {
     expect(G.buildingRoute("", [built])).toBeNull();
     expect(G.buildingRoute("sc-1", [built])).toBeNull();
     expect(G.buildingRoute(G.groundedKey("f_9"), [{ ...built, state: "running" }])).toBeNull();
-    expect(G.addedToRouteText("Verify", "Agent works")).toBe("Added “Verify” to the end of “Agent works” — click empty sky first to start another route");
+    expect(G.addedToRouteText("Verify", "Agent works")).toBe("Added “Verify” to the end of “Agent works” — click empty space first to start another route");
   });
 
   it("the click tacks it on; a click-placed route is focused; a drop still places", () => {
@@ -232,7 +232,7 @@ describe("8. which remedy leads on a failure", () => {
   });
 });
 
-describe("9. the Intake lane folds on a narrow Sky", () => {
+describe("9. the Incoming work lane folds on a narrow Overview", () => {
   it("folds by itself, never under a person who opened it, and opens again with room", () => {
     expect(L.skyIsNarrow(820)).toBe(true);
     expect(L.skyIsNarrow(1200)).toBe(false);
@@ -249,7 +249,7 @@ describe("9. the Intake lane folds on a narrow Sky", () => {
     expect(L.laneHandAfter(false, false)).toBeNull();
   });
 
-  it("the Sky passes its width; the rail says why it folded", () => {
+  it("the Overview passes its width; the rail says why it folded", () => {
     expect(code("components/flights/SkyView.tsx")).toContain("narrow={skyIsNarrow(vp.w)}");
     expect(code("components/flights/IntakeLane.tsx")).toContain("laneFolded(hand, narrow)");
   });

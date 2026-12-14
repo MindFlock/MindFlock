@@ -1258,7 +1258,7 @@ export function WorkItemRow({
           ? " To start it in another repo, pick one under Options."
           : " To send it elsewhere, give the ticket a label that matches another repo's name or hint (on the source card).");
   const openLabel = "Open session ›";
-  const openTitle = "Close Intake and go to this session";
+  const openTitle = "Close Incoming work and go to this session";
   const willAutoStart = !!eligible && eligibleOn && !hasSession;
   const housekeepingBlock = housekeeping ? (
     <div className="ik-item-housekeeping" role="group" aria-label="On the tracker">
@@ -1382,7 +1382,7 @@ export function WorkItemRow({
         // and they have to stack under the button the same way they do below.
         <div className="ik-item-start">
           {/* One control for "this row has a session", on every tab: it
-              closes Intake and brings the session forward (round 5 found
+              closes Incoming work and brings the session forward (round 5 found
               three — "Open session ›", "Started", a dead "Session open"). */}
           <button
             type="button"

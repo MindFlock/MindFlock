@@ -95,7 +95,7 @@ describe("#19 a save reports once, by the control", () => {
 
   it("Appearance's switches and minute fields cue inline, toast only as the fallback", () => {
     const src = flat(SCREENS + "Appearance.tsx");
-    for (const t of ['"Reduce motion on"', '"Birds in the Sky on"', '"Break reminder on — every "', '"Idle flock on — after "']) {
+    for (const t of ['"Reduce motion on"', '"Birds in the Overview on"', '"Break reminder on — every "', '"Idle flock on — after "']) {
       const at = src.indexOf(t);
       expect(at).toBeGreaterThan(0);
       expect(src.slice(Math.max(0, at - 80), at)).toContain("if (!flashSaved(e.target))");

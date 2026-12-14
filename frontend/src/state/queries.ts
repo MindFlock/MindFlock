@@ -1228,7 +1228,7 @@ function bridgeTestPlanEvents() {
         String(d.title || d.plan || "A change") +
         " shipped to " +
         String(d.live_branch || "the live branch") +
-        " — its behaviors are ready on its route in the Sky",
+        " — its behaviors are ready on its route in the Overview",
     ),
   );
   ev.subscribe("session.test_plan_failed", (env) =>

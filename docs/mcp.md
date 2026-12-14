@@ -468,7 +468,7 @@ it.
 | `expect_background_job` | write (your own background jobs) | **no** |
 | `verify_session` | write (yourself or a session you manage) | **no** |
 | `confirm_verify` | write (yourself or a session you manage) | **no** |
-| `list_tickets` | read (the Intake ticket list) | yes |
+| `list_tickets` | read (the Incoming work ticket list) | yes |
 | `spawn_ticket_session` | write | **no** |
 | `ship_session` | write, pushes code; destructive at `merge` | **no** |
 | `set_autopilot` | write, pushes code; destructive at `merge` | **no** |
@@ -950,7 +950,7 @@ branch (no merge, push or PR unless asked), then call `report_result` once
 with `done`, `failed` or `blocked`. A worker whose CLI the MCP is not attached
 to (not in `caps.agent_mcp.providers`: aider, opencode, cline, …) gets the
 same footer naming `` `mindflock agent report_result` from your shell `` with
-its flags, and the result says `report_via: "shell"`. Intake starts
+its flags, and the result says `report_via: "shell"`. Incoming work (formerly Intake) starts
 (`spawn_ticket_session`) and route fan-outs (`split`, review workers) build
 their footer on the server by the same rule.
 
@@ -1166,13 +1166,13 @@ manages.
 | Argument | Default | Meaning |
 |---|---|---|
 | `query` | — | matches the slug or name (substring) or the id (exact) |
-| `source` | — | only this Intake ticket source |
+| `source` | — | only this Incoming work ticket source |
 | `startable_only` | false | drop tickets that already have a session |
 | `limit` | 30 (max 200) | rows returned |
 
 → `{tickets: [{source, id, slug, name, url, state, session, has_session,
 eligible, reasons, assignee}], more, sources, errors?, stale?}`. A thin view of
-`GET /api/tickets`, the list Intake → Tickets shows: the tickets on your
+`GET /api/tickets`, the list Incoming work → Tickets shows: the tickets on your
 configured sources, with the reasons auto-ingestion did or didn't take each
 one (`state` is the workflow-state bucket). The server serves it from its
 stale-while-revalidate cache, so calling it costs no tracker round trip most of
@@ -1184,7 +1184,7 @@ token, the network) is listed in `errors` instead of failing the call.
 | Argument | Default | Meaning |
 |---|---|---|
 | `ticket` | required | the ticket's slug (`sc-23588`), id or URL as `list_tickets` shows it |
-| `source` | — | the Intake source; needed when the ticket is not in `list_tickets` or matches on several sources |
+| `source` | — | the Incoming work source; needed when the ticket is not in `list_tickets` or matches on several sources |
 | `agent` | the source's | agent CLI for this ticket (a provider name) |
 | `effort` | the source's | thinking-effort rung for this launch |
 | `note` | — | ≤ 4000 chars appended after the ticket text, under "Note from session `<you>`" |
@@ -1217,7 +1217,7 @@ its arguments mean nothing for half its calls.
 How it works:
 
 - It starts the ticket through `POST /api/tickets/start`, the route behind
-  the Intake panel's **Begin work**, so the session is exactly what the panel
+  the Incoming work panel's **Begin work**, so the session is exactly what the panel
   would make: titled by the ticket's slug, on its `feature/<slug>/<name>`
   branch, provisioned from the ticket source's repository, seeded with the
   ticket text, its attachments downloaded, the ticket moved to its source's
@@ -1250,8 +1250,8 @@ How it works:
   is sent as the tracker's own id, except that a Shortcut slug `sc-<n>` is
   sent as `<n>`; a URL is refused there.
 
-Only the Intake → **Tickets** sources are covered (Shortcut, Jira, Linear,
-GitHub Issues and Asana sources). The Intake → **Issues** panel's repository
+Only the Incoming work → **Tickets** sources are covered (Shortcut, Jira, Linear,
+GitHub Issues and Asana sources). The Incoming work → **Issues** panel's repository
 issues (`POST /api/github/issues/start`) are not wired to the MCP yet.
 
 ### `ship_session`
@@ -1493,8 +1493,8 @@ A [route](flights.md) is a row of stops that MindFlock's route driver carries
 one session through: an agent prompt, a test run, a ship rung, a wait, a
 Wait for me stop where a person presses Done, a Loop back to an earlier stop, and more.
 Seven tools let an agent set one up from a description and run it (the seventh, `run_pr_review`, runs the user's saved PR review route on an open PR). They use the
-same `/api/flights*` routes as the Sky, so a route an agent starts shows up
-on the Sky like any other.
+same `/api/flights*` routes as the Overview (formerly the Sky), so a route an agent starts shows up
+on the Overview like any other.
 
 The kinds of stop are plug-ins that the server serves at
 `GET /api/flights/kinds`. The tools never hard-code that list, so a kind the
@@ -1512,7 +1512,7 @@ target that is the caller's descendant (or scope `all`). A stop can't be undone 
 `merge`, or when its kind's `risk` (from the kinds list) includes
 `irreversible`, as the `land` kind's does. Under `children` scope, a session
 may not run such a stop on **itself**: `start_flight` refuses and suggests
-`grounded: true`, which puts the stops on the user's Sky, and the user
+`grounded: true`, which puts the stops on the user's Overview, and the user
 attaches the session. A grounded route has no session yet, so any caller
 with write scope may create, edit or cancel one. Starting a route records
 `by: "agent:<you>"` on it.
@@ -1542,7 +1542,7 @@ green`), and `problems` / `warnings` are the cookbook's lint (below).
 
 The rest is the **stop cookbook** ([`core/flight_cookbook.py`](../backend/web/core/flight_cookbook.py)),
 for the kinds this server serves — the same cookbook the server's one-shot
-prompt reads, so the Sky's "describe it in a sentence" box and an agent
+prompt reads, so the Overview's "describe it in a sentence" box and an agent
 agree:
 
 - `stops`: one line per kind, `kind (Label) · use: … · not: … · <typical
@@ -1623,7 +1623,7 @@ absorbed?, note?}`. Sends `POST /api/flights/start`.
   far is it — and `at='s1'` sends it. `merge_blocked` says up
   front that this session may not run the merge itself (under `children`
   scope a session never merges ITSELF) and that the way is the same steps
-  with `grounded: true`: they wait on the user's Sky until the user attaches
+  with `grounded: true`: they wait on the user's Overview until the user attaches
   the session, and that attach is the user's OK. The real start's refusal
   says the same, so an agent does it without asking twice.
 
@@ -1735,7 +1735,7 @@ applies the changes in this order:
 4. `rename` sends `PATCH /api/flights/{id} {plan_name}`.
 
 This is enough to fix a line an agent drew. Moving and grouping stay on the
-Sky. Added stops are linted with the route they
+Overview. Added stops are linted with the route they
 join: a problem the route did not have before (a Join of `spawned` with no
 Split…) is refused as `start_flight` refuses it.
 
@@ -1772,7 +1772,7 @@ working on it. Sends `POST /api/pr-review` (docs/web-api.md, docs/flights.md
 - `pr_url` — `https://github.com/<owner>/<repo>/pull/<n>`. Alone, the server
   finds the session working on that PR (its row shows the PR, or it is on
   the PR's head branch in that repo) or, when there is none, makes one as
-  Intake's Pull requests tab does. Finding or making a session is a write
+  Incoming work's Pull requests tab does. Finding or making a session is a write
   (`require_write`), not the ship scope: the session is not yours yet.
 - `plan` — a saved route's id or name (matched like `start_flight`'s
   `plan_id`); absent = the user's `flights.pr_review_plan` setting (read
@@ -3346,7 +3346,7 @@ token with Settings → Connections → GitHub → **Connect**, or install `gh`,
 let it finish on its own.
 
 **`spawn_ticket_session` can't find the ticket.** It matches against the
-Intake ticket list (`list_tickets`). For a ticket that isn't listed (not
+Incoming work ticket list (`list_tickets`). For a ticket that isn't listed (not
 assigned to you, or filtered out), pass `source` and the tracker's own id.
 
 **Debug logging.** Set `MINDFLOCK_MCP_LOG=DEBUG` in the MCP's environment. Its
@@ -3500,7 +3500,7 @@ launches, and a stub Anthropic API that records the tool list of each request
   that repository's base branch, never from your HEAD (the same limitation as
   provisioned workers below).
 - **Repository issues aren't startable from the MCP.** `spawn_ticket_session`
-  covers the Intake → Tickets sources; the Intake → Issues panel's route
+  covers the Incoming work → Tickets sources; the Incoming work → Issues panel's route
   (`POST /api/github/issues/start`) does not accept a parent yet.
 - **Push failures are read off the shell.** `/push-branch` types `git push`
   into the session's shell and returns, so `ship_session` sees a push land by
@@ -3522,7 +3522,7 @@ launches, and a stub Anthropic API that records the tool list of each request
   abort. On timeout, call the tool again. `mindflock agent` keeps the cap.
 - **Not every start of a non-MCP CLI mentions `mindflock agent`.** Spawned
   workers (their footer) and `POST /api/instances` sessions with a prompt
-  (one appended line) are told; a session the person starts from the Intake
+  (one appended line) are told; a session the person starts from the Incoming work
   panels (ticket, issue, epic, PR review), or with no prompt at all, is not.
   The launch prompt of the provider itself (`backend/providers/`) is the
   place that would cover them all.

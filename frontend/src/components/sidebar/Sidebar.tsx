@@ -8,7 +8,7 @@
 
 import { MemoryWaitBar } from "./MemoryWaitBar";
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { VIEWS, VIEW_BLURB, setView, viewLabel } from "../../lib/viewMode";
+import { VIEWS, VIEW_BLURB, setView, viewLabel, viewTitleName } from "../../lib/viewMode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShallow } from "zustand/react/shallow";
 import type { Instance, RunTask } from "../../api/types";
@@ -139,7 +139,7 @@ export function ViewRow({ calm }: { calm: boolean }) {
       {(!calm || ui.viewMode !== "auto") && (
         <span
           className="vm-nums"
-          title="Grid view — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots."
+          title="Terminals view — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots."
         >
           {VIEW_MODES.map((v) => (
             <button
@@ -157,7 +157,7 @@ export function ViewRow({ calm }: { calm: boolean }) {
           ))}
         </span>
       )}
-      <span className="vt-pair" role="group" aria-label="Grid or Sky">
+      <span className="vt-pair" role="group" aria-label="Terminals or Overview">
         {VIEWS.map((v) => (
           <button
             key={v}
@@ -170,7 +170,7 @@ export function ViewRow({ calm }: { calm: boolean }) {
             data-view={v}
             data-tour={v === "sky" ? "view-sky" : undefined}
             title={
-              viewLabel(v) +
+              viewTitleName(v) +
               (v === "sky" && skyOut
                 ? " — in its own window: click to show it"
                 : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) +

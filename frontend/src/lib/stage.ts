@@ -826,7 +826,7 @@ export function withVerifyVerdict(
                         key: "verify",
                         label: "Verify",
                         note: note.replace(/^Verify /, ""),
-                        title: "See the steps its agent checked, and where they stand — on its route in the Sky",
+                        title: "See the steps its agent checked, and where they stand — on its route in the Overview",
                         run: show,
                       },
                     ]

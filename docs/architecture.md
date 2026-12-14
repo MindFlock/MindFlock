@@ -4,7 +4,7 @@ MindFlock is three cooperating layers over one core idea: **a session = a git
 worktree + a tmux session running a coding agent**, all observable and steerable
 from a browser. In the UI's words (docs/vocabulary.md): each session is one agent
 working on its own branch, its **route** is the stops the work goes through until
-it is merged, and the **Sky** shows every route at once and what needs you.
+it is merged, and the **Overview** shows every route at once and what needs you.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -41,7 +41,7 @@ it is merged, and the **Sky** shows every route at once and what needs you.
 The **ingestion pipeline** (`backend.ticket_ingestion`) is a separate process that
 feeds the same engine state: it polls the configured ticketing provider
 (Jira, Linear, GitHub Issues, Shortcut, or Asana) and GitHub PRs and creates
-sessions, which the web server's 4-second reload loop then adopts into the grid.
+sessions, which the web server's 4-second reload loop then adopts into the Terminals view (formerly the Grid).
 
 ## Components
 
@@ -265,7 +265,7 @@ FastAPI app `backend.web.server:app`. Key pieces:
 - **`core/flights.py` + `core/flight_driver.py`** — Flights
   ([flights.md](flights.md)): plans (rows of steps) and flights (one run of a
   plan bound to one session), driven by a 5 s loop in the lifespan beside the
-  autopilot's plus bus taps. Every Intake start path (the three force-start
+  autopilot's plus bus taps. Every Incoming work (formerly Intake) start path (the three force-start
   routes, the pipeline's auto-start in its own process) arms a flight on the
   deterministic title before the session exists; scheduled plans fire from
   `core/template_schedule.py`'s loop (the templates' loop, its own run record).
@@ -341,7 +341,7 @@ FastAPI app `backend.web.server:app`. Key pieces:
   loop that detects them, installs by itself in `auto` (restarting when
   nobody is typing), announces in `ask`, and reports `update.installing` /
   `update.done` / `update.failed` once each.
-- **`core/pr_review.py`** — the forced-PR-review path behind Intake → Pull
+- **`core/pr_review.py`** — the forced-PR-review path behind Incoming work → Pull
   requests: lists open PRs into **every** base branch (with why auto-review
   did/didn't take them — a base the repo's card doesn't watch is one of those
   reasons, not a filter, so the row stays force-reviewable) and can start a
@@ -530,9 +530,9 @@ A React + TypeScript SPA (source in `frontend/`, built with Vite into
 `static/app.js` with stable names). It renders a draggable terminal grid
 (1/2/4/9/auto view modes), a sidebar with per-session actions and stage chips,
 Agent/Terminal/Diff tabs per pane, guided next-step buttons, token/cost popups,
-voice input, a settings dialog, and a **Intake** dialog (top bar / Alt+I,
+voice input, a settings dialog, and a **Incoming work** dialog (top bar / Alt+I,
 `components/intake/`) whose Tickets / Pull requests / Issues tabs are where
-sessions come from — Settings is set-and-forget, Intake is the surface you visit
+sessions come from — Settings is set-and-forget, Incoming work is the surface you visit
 to see what came in and start something by hand. The React app's own
 xterm↔WebSocket wiring is `lib/wsTerm` (`useWsTerm`); `core/ws-xterm.js` is
 the older helper kept for **addon panes** only, fed the bundled xterm through
@@ -554,9 +554,9 @@ twice. `session` decides only which directory the upload lands in.
 `frontend/src/state/queries.ts` is the shared server-state layer (TanStack
 Query): every hook that reads the HTTP API lives there, including the
 Intake-panel fan-outs (`usePanelQuery`, the `PANELS` map, and
-`prefetchIntakePanels`, called when the Intake dialog opens — warming all three tabs
+`prefetchIntakePanels`, called when the Incoming work dialog opens — warming all three tabs
 is also what fills the tab strip's counts). Those live in the query client
-*precisely because* the Intake dialog and each tab unmount on close/switch —
+*precisely because* the Incoming work dialog and each tab unmount on close/switch —
 component state meant every visit paid the full upstream sweep again. Those
 queries raise `gcTime` to an hour (`PANEL_GC_MS`): on TanStack's 5-minute
 default, "cached across dialog opens" would quietly become a cold load again
@@ -687,7 +687,7 @@ independent cadences, so each side has to tolerate the other being older. See
    standalone clone) with deps synced, pre-commit installed, testmon seeded.
 4. A tmux session `mindflock_sc-19815` starts Claude seeded with the full ticket
    (description, acceptance criteria, comments, downloaded attachments).
-5. The web server's reload loop adopts the session; it appears in the grid within
+5. The web server's reload loop adopts the session; it appears in the Terminals view within
    ~4 seconds with a stage badge. You watch/steer it from the browser or phone.
 6. The guided flow walks it forward: **Commit…** (runs pre-commit in the visible
    Terminal tab) → **Push** (plain `git push` over the repo's own remote, SSH or

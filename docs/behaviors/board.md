@@ -1,20 +1,20 @@
 # Behaviors board + camera on request — as built (vs-board, 2026-11-03)
 
-Covers docs/behaviors.md §3 (the board) and the Sky side of §4 (a request
+Covers docs/behaviors.md §3 (the board) and the Overview (formerly the Sky) side of §4 (a request
 flies the camera). Everything lives in
 `frontend/src/components/flights/BehaviorsBoard.tsx` (+ `.css`); SkyView
 carries a few lines.
 
 ## The board
 
-- A Sky object, layout key `behaviors` (`BEHAVIORS_KEY`), registered in
+- An Overview object, layout key `behaviors` (`BEHAVIORS_KEY`), registered in
   `lib/skyObjects.ts` as `BEHAVIORS`: placed in the **right column, above the
   Finished strip** (the registry's order is now intake, palette, behaviors,
   landing, device, person, note). Same calm look as the Finished strip: one
   hairline, radius 14px, a 30px title bar it drags by (`data-sky-head`), a
   one-line "what this is", quiet rows, a resize corner.
 - **Rows** = `orphanPlans(plans, framed)`: `plans` from `useTestPlans()`,
-  `framed` = the instances whose session the Sky draws as a line — its own
+  `framed` = the instances whose session the Overview draws as a line — its own
   line, or its lead's line for a worker drawn inside it (the same rule as
   SkyView's `focusLine`).
 - **Groups**, empty ones left out: Needs you · Failed · Checking · Not checked
@@ -29,7 +29,7 @@ carries a few lines.
   (opens `<BehaviorsSettings />` in a portal popover; Esc / a click away
   closes it) and ×.
 - **Shown when**: it holds a row that needs you or failed (not yet put
-  away by ×), OR it was turned on from the Sky's ⋯ → "Show the Behaviors
+  away by ×), OR it was turned on from the Overview's ⋯ → "Show the Behaviors
   board" (per device, `localStorage["mf_sky_behaviors"]`, every access in
   try/catch), OR `useBehaviorsFocus().boardRequested`. Never on a phone or in
   This session. Hidden → not in `skyObjects()` at all (no spot, no room).
@@ -40,7 +40,7 @@ carries a few lines.
 
 ## Camera on request (`useBehaviorsRequest`)
 
-- Waits until the plans have loaded (or failed) and the Sky is placed
+- Waits until the plans have loaded (or failed) and the Overview is placed
   (`vp` measured, instances in, `settled`; always ready on a phone). A
   request made before SkyView mounted (openBehaviors switches the view
   first) waits in the store and is taken then.
@@ -73,7 +73,7 @@ Connected by behaviors-connect (2026-11-03):
 
 - `flatTopBar.test.ts` now pins the drawer's
   `onOpen={(planId) => openBehaviors({ planId })}` ("…the drawer opens
-  behaviors / Intake").
+  behaviors / Incoming work (formerly Intake)").
 - The reveal step's `[data-plan="<plan id>"]` is on the real card: both the
   tile's open box (`.sky-bh-open`, SkyChain) and `BehaviorsCard`'s root carry
   it. Seen rendered: `#behaviors/<plan id>` flies to the frame and opens the
@@ -84,7 +84,7 @@ Connected by behaviors-connect (2026-11-03):
   render alone (the card's instances query reads `document.hidden`; the
   `pollInterval` line itself is pinned by `uxRound.test.ts`).
 - A board row's card is `compact`, which now reads at the board's own type
-  size (`--bh-s: 1`) instead of the Sky zoom's larger type, and its head lets
+  size (`--bh-s: 1`) instead of the Overview zoom's larger type, and its head lets
   the count ellipsize so ⋯ and × stay inside a narrow board.
 - Still true: in This session (mode "one") and on a phone the board never
   shows, so a request for an orphan plan there only takes the request.

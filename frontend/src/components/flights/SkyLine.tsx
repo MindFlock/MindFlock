@@ -801,14 +801,14 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
       : { key: "open", label: "Open session", title: "Its agent's terminal, here in place of the agent's stop", onSelect: () => p.onLayout({ open: true }) },
     {
       key: "grid",
-      label: "Open in the grid",
-      title: "Switch to the grid with this session selected",
+      label: "Open in Terminals",
+      title: "Switch to Terminals with this session selected",
       onSelect: () => {
         selectSession(p.title);
         setView("grid");
       },
     },
-    { key: "only", label: "Show only this route", title: "This session: one route, filling the sky", onSelect: () => showInSky(p.title) },
+    { key: "only", label: "Show only this route", title: "This session: one route, filling the Overview", onSelect: () => showInSky(p.title) },
     ...(folds
       ? [{ key: "flown", label: foldFlown ? "Show finished stops" : "Fold finished stops", title: "The stops this route has already run: each on its own, or one pill", className: "skl-mi-group", onSelect: () => setFoldFlown((x) => !x) }]
       : []),
@@ -837,7 +837,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
       openTerminal: () => (own ? p.onLayout({ open: !p.layout.open }) : toggleKid(t)),
       compose: () => agentMenu.compose(t, at),
     });
-    if (!own) return [...mine, { key: "agent-go", label: "Open in the grid", title: "Switch to the grid with " + windowName(t) + " selected", onSelect: () => (selectSession(t), setView("grid")) }];
+    if (!own) return [...mine, { key: "agent-go", label: "Open in Terminals", title: "Switch to Terminals with " + windowName(t) + " selected", onSelect: () => (selectSession(t), setView("grid")) }];
     const session = items.filter((i) => i.key !== "open").map((i): AgentMenuItem => ({ key: "s-" + i.key, label: i.label, title: i.title || "", danger: i.danger, onSelect: i.onSelect }));
     return [...mine, { key: "s-note", label: "Session “" + name + "”", title: "The session round this agent", note: true }, ...session];
   };
@@ -1026,7 +1026,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
           </span>
         )}
         {p.layout.pinned && (
-          <span className="skl-pin" title="Pinned: the sky's layout leaves this route where you put it" aria-label="Pinned">
+          <span className="skl-pin" title="Pinned: the Overview's layout leaves this route where you put it" aria-label="Pinned">
             📌
           </span>
         )}

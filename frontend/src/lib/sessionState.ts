@@ -456,7 +456,7 @@ export function haltedHint(fl: { plan_name?: string; reason?: string; step?: { t
   const why = haltedWhy(at, fl.reason);
   return (
     "Halted" + (at ? " at " + at : "") + (why ? " — " + why : "") +
-    "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Sky or the bell"
+    "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell"
   );
 }
 
@@ -813,7 +813,7 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
         label +
           " — route “" + fl.plan_name + "” needs you" +
           (!perch && why ? ": " + why : "") +
-          (perch ? "; press Done on its strip, the Sky or the bell" : "; answer it on its strip, the Sky or the bell")
+          (perch ? "; press Done on its strip, the Overview or the bell" : "; answer it on its strip, the Overview or the bell")
       ),
       label,
     };
@@ -830,7 +830,7 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
       ...needsYou(
         "flight_paused",
         "Route “" + fl.plan_name + "” reached its halt point before " + (fl.step?.title || "its next stop") +
-          " — Carry on from its strip, its stop on the Sky or the bell"
+          " — Carry on from its strip, its stop on the Overview or the bell"
       ),
       label: haltPointLabel(fl.step?.title),
     };
@@ -925,7 +925,7 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
         "Route “" + inst.flight.plan_name + "” " + (why ? "is paused at " : "was paused by you at ") +
         (inst.flight.step?.title || "its current stop") +
         (why ? " (" + why + ")" : "") +
-        " — Carry on from its strip or its stop on the Sky",
+        " — Carry on from its strip or its stop on the Overview",
     };
   }
   // Verified, calm, for the ten minutes the server keeps saying so.

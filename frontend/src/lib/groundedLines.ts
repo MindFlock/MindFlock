@@ -32,7 +32,7 @@ export function buildingRoute<F extends Pick<Flight, "id" | "state">>(focusKey: 
 
 /** The toast after a shelf click added a stop to the route being built. */
 export function addedToRouteText(stop: string, route: string): string {
-  return "Added “" + stop + "” to the end of “" + route + "” — click empty sky first to start another route";
+  return "Added “" + stop + "” to the end of “" + route + "” — click empty space first to start another route";
 }
 
 /** A free chain in the air: running with no session, in a folder. */

@@ -138,7 +138,7 @@ describe("the top bar's one count", () => {
     expect(todoBadgeRefreshOn("session.created")).toBe(false);
     expect(todoBadgeRefreshOn(undefined)).toBe(false);
   });
-  it("sit on an item right after Intake that never folds, one pill, nothing at zero", () => {
+  it("sit on an item right after Incoming work that never folds, one pill, nothing at zero", () => {
     const bar = code("components/TopBar.tsx");
     const intake = bar.indexOf('id="intake-btn"');
     const todo = bar.indexOf('id="todo-btn"');
@@ -156,7 +156,7 @@ describe("the top bar's one count", () => {
     expect(has(bar, "const todoCount = todoPill(todo);")).toBe(true);
     expect(has(bar, 'title={todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : "")}')).toBe(true);
     const raw = src("components/TopBar.tsx");
-    expect(raw).toContain("New, Intake, To-do and the palette never fold.");
+    expect(raw).toContain("New, Incoming work, To-do and the palette never fold.");
     expect(raw).not.toContain("Everything that waits on you is the\n * bell's");
     // The purple pill is gone: one colour (the attention fill) for what needs
     // you, an outline in the bar's own ink for work to check.

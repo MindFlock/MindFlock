@@ -101,7 +101,7 @@ const edge = (d: Diagram, from: string, to: string) => d.edges.find((e) => e.fro
 
 // --- The roomy tier ------------------------------------------------------------------
 
-describe("the roomy box tier (the Sky)", () => {
+describe("the roomy box tier (the Overview)", () => {
   it("boxMetrics' roomy tier is bigger; the base tier is today's", () => {
     const base = boxMetrics();
     expect(base.box).toEqual({ w: 178, h: 76 });
@@ -332,7 +332,7 @@ const line = (layout: Record<string, unknown> = {}) =>
     })
   );
 
-describe("a line in the sky", () => {
+describe("a line in the Overview", () => {
   it("its bar says where the flight is, in words", () => {
     const html = line();
     expect(html).toMatch(/class="skl-where"[^>]*>at Reviews settle · 10 min quiet</);
@@ -352,7 +352,7 @@ describe("a line in the sky", () => {
     const labels = [...bar.matchAll(/<button type="button" class="vf-menu-item([^"]*)"[^>]*>([^<]+)<\/button>/g)].map((m) => [m[2], m[1].trim()]);
     expect(labels.map(([l]) => l)).toEqual([
       "Open session",
-      "Open in the grid",
+      "Open in Terminals",
       "Show only this route",
       // Nothing folds by default; the line offers to fold what has flown.
       // (Round 18: a chain's tiles have one size — no box sizes.)

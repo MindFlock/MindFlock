@@ -32,7 +32,7 @@ describe("the guide's sections", () => {
   it("lead with Start here, then the ten the contract names, in its order", () => {
     expect(SKY_GUIDE_SECTIONS.map((s) => s.title)).toEqual([
       "Start here",
-      "What the Sky is for",
+      "What the Overview is for",
       "Routes, stops and wires",
       "Stops and saved routes",
       "The bird",
@@ -40,7 +40,7 @@ describe("the guide's sections", () => {
       "Routes on their own, and handoffs",
       "Selection",
       "Tools and the keyboard",
-      "The Intake lane",
+      "The Incoming work lane",
       "Where things are saved",
     ]);
     expect(new Set(SKY_GUIDE_SECTIONS.map((s) => s.id)).size).toBe(SKY_GUIDE_SECTIONS.length);
@@ -69,10 +69,10 @@ describe("the guide's sections", () => {
     const html = render("start");
     expect(html).toContain('<ol class="sky-guide-start">');
     expect(html.match(/<li>/g)).toHaveLength(5);
-    for (const w of ["Each session has a route.", "+ adds a stop.", "Wire it.", "The bird shows where the work is.", "Help.", "<b>Loop</b>", "Double-click empty sky for a new session"]) expect(html, w).toContain(w);
+    for (const w of ["Each session has a route.", "+ adds a stop.", "Wire it.", "The bird shows where the work is.", "Help.", "<b>Loop</b>", "Double-click empty space for a new session"]) expect(html, w).toContain(w);
   });
 
-  it("Start here opens with the picture in one breath, what the Sky is for, and the stop test", () => {
+  it("Start here opens with the picture in one breath, what the Overview is for, and the stop test", () => {
     const html = render("start");
     const words = html.slice(html.indexOf('class="sky-guide-words"'));
     // the breath comes first, before the five steps
@@ -81,8 +81,8 @@ describe("the guide's sections", () => {
       "<b>MindFlock runs your coding agents side by side.</b>",
       "Each session is one agent working on its own branch.",
       "Its route is the stops the work goes through until it is merged",
-      "The Sky shows every route at once, and what needs you.",
-      "The Sky is air traffic control for your agents",
+      "The Overview shows every route at once, and what needs you.",
+      "The Overview is air traffic control for your agents",
       "<b>a stop moves the work, checks the work, or asks you.</b>",
     ])
       expect(words, w).toContain(w.replace(/'/g, "&#x27;"));
@@ -99,7 +99,7 @@ describe("the guide's sections", () => {
 
   it("says the things a newcomer needs, in the house words", () => {
     const words = SKY_GUIDE_SECTIONS.map((s) => render(s.id)).join(" ");
-    for (const w of ["same sessions as the grid", "saved route", "<b>Wait for me</b>", "<b>Needs you</b>", "<b>group</b>", "Pause", "Add halt point", "Remove halt point", "pauses the route right before the next stop", "<b>halted</b>", "out port here to run it", "Start a route", "in port", "out port", "Group into a stop", "Save as a route…", "Edit its stops", "<b>Run</b>", "synced", "this browser", "Verify"])
+    for (const w of ["same sessions as Terminals", "saved route", "<b>Wait for me</b>", "<b>Needs you</b>", "<b>group</b>", "Pause", "Add halt point", "Remove halt point", "pauses the route right before the next stop", "<b>halted</b>", "out port here to run it", "Start a route", "in port", "out port", "Group into a stop", "Save as a route…", "Edit its stops", "<b>Run</b>", "synced", "this browser", "Verify"])
       expect(words, w).toContain(w);
     // the vocabulary pass (docs/vocabulary.md): no retired word is taught
     // (the sketches' <line> elements are markup, not copy; "in flight" is the
@@ -119,7 +119,7 @@ describe("the guide's sections", () => {
 });
 
 describe("the keyboard table", () => {
-  it("lists every Sky key, once", () => {
+  it("lists every Overview key, once", () => {
     const keys = SKY_GUIDE_KEYS.map(([k]) => k);
     expect(keys).toEqual(["V", "H", "Space (held)", "0", "1", "+ / −", "T", "Arrows", "Delete", "Esc", "Ctrl+A", "Enter", "Ctrl+Y", "Ctrl/Alt+N"]);
     for (const [, what] of SKY_GUIDE_KEYS) expect(what.trim()).not.toBe("");
@@ -171,12 +171,12 @@ describe("the guide's store", () => {
 });
 
 describe("the ways in", () => {
-  it("the palette has Learn the Sky: shows the sky, then opens the guide", () => {
-    expect(PALETTE_SRC).toContain('label: "Learn the Sky"');
-    expect(PALETTE_SRC).toMatch(/label: "Learn the Sky",[\s\S]{0,200}setView\("sky"\);\s*openSkyGuide\(\);/);
+  it("the palette has Learn the Overview: shows the Overview, then opens the guide", () => {
+    expect(PALETTE_SRC).toContain('label: "Learn the Overview"');
+    expect(PALETTE_SRC).toMatch(/label: "Learn the Overview",[\s\S]{0,200}setView\("sky"\);\s*openSkyGuide\(\);/);
   });
 
-  it("the sky's ? is a menu: Replay the tour · Open the guide", () => {
+  it("the Overview's ? is a menu: Replay the tour · Open the guide", () => {
     const html = renderToStaticMarkup(createElement(TourButton, { tour: "sky" }));
     expect(html).toContain('class="tour-btn"');
     expect(html).toContain('aria-haspopup="menu"');

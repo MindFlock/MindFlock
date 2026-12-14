@@ -26,7 +26,7 @@ export const VERIFY_TOUR: TourDef = {
     {
       target: '[data-tour="behaviors-board"], .sky-bh',
       title: "The Behaviors board",
-      body: "Behaviors with no session in the Sky wait on this board, and Alt+V flies to the next one that needs you.",
+      body: "Behaviors with no session in the Overview wait on this board, and Alt+V flies to the next one that needs you.",
     },
   ],
 };

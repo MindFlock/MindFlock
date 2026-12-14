@@ -13,7 +13,7 @@ export const VISION_BREATH: readonly string[] = [
   "MindFlock runs your coding agents side by side.",
   "Each session is one agent working on its own branch.",
   "Its route is the stops the work goes through until it is merged — the agent, its checks, your OK, the PR.",
-  "The Sky shows every route at once, and what needs you.",
+  "The Overview shows every route at once, and what needs you.",
 ];
 
 /** The Sky in one line. */
@@ -24,7 +24,7 @@ export const SKY_LINE =
 export const GRID_LINE = "Inside the work — your sessions side by side, talk to the agents.";
 
 /** How the two views relate. */
-export const VIEWS_LINE = "Same sessions, two views: Ctrl+Y switches between the Grid and the Sky.";
+export const VIEWS_LINE = "Same sessions, two views: Ctrl+Y switches between Terminals and the Overview.";
 
 /** The test for anything on a route. */
 export const STOP_TEST = "A stop moves the work, checks the work, or asks you.";

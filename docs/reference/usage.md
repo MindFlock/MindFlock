@@ -41,7 +41,7 @@ Tailscale accounts** (untagged devices only; rotating the token does not revoke 
 ### Next: let your tracker start sessions
 
 On a fresh install you connect a tracker in the desktop app's top bar under
-**Intake → Tickets** (Alt+I) — **+ Add ticketing source** takes a token, plus the
+**Incoming work (formerly Intake) → Tickets** (Alt+I) — **+ Add ticketing source** takes a token, plus the
 repo that source's tickets should land in — and flip that tab's **Automated
 ingestion** switch; the sidebar's **Tickets** bar flips it too. From
 then on MindFlock polls for tickets assigned to you and turns each one into a
@@ -118,7 +118,7 @@ needed to ship, optional (`--all`) — prints a platform-appropriate fix for
 anything missing, and ends on one next step.
 
 In the app, **+ New** creates a session (worktree + tmux + agent); click a
-session to type into its live terminal. Next to it in the top bar, **Intake**
+session to type into its live terminal. Next to it in the top bar, **Incoming work**
 (Alt+I) is the surface you visit to see what came in — tickets, pull requests
 and issues — and start any of it by hand. The 🔔 bell is the one place
 for everything that needs you: an agent's question, an ask-first approval, a team run's
@@ -148,7 +148,7 @@ See [docs/cli.md](../cli.md) for the full command reference.
 
 ### Ticket-ingestion pipeline
 
-Configure it from the app's **Intake** dialog (top bar, Alt+I), whose Tickets /
+Configure it from the app's **Incoming work** dialog (top bar, Alt+I), whose Tickets /
 Pull requests / Issues tabs save to `~/.mindflock/settings.json` (mode
 `0600`, never committed). No file editing needed. Add as many sources as you
 like, including two of the same provider (two Jira sites, say), each with its

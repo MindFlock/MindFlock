@@ -47,7 +47,7 @@ describe("the picture in one breath", () => {
     expect(VISION_BREATH.join(" ")).toBe(
       "MindFlock runs your coding agents side by side. Each session is one agent working on its own branch. " +
         "Its route is the stops the work goes through until it is merged — the agent, its checks, your OK, the PR. " +
-        "The Sky shows every route at once, and what needs you."
+        "The Overview shows every route at once, and what needs you."
     );
     expect(SKY_LINE).toBe(
       "Air traffic control for your agents — every piece of work in flight, the route it's cleared to fly, and the ones that need you."
@@ -80,7 +80,7 @@ describe("the picture in one breath", () => {
 });
 
 describe("How MindFlock works (Settings → Help)", () => {
-  it("replays the picture: the sketch, the breath, the Sky and Grid lines, the stop test", () => {
+  it("replays the picture: the sketch, the breath, the Overview and Grid lines, the stop test", () => {
     const html = renderToStaticMarkup(createElement(HowItWorks, { open: true, onClose: () => {}, portal: false }));
     expect(html).toContain('id="how-it-works"');
     expect(html).toContain(`>${HOW_IT_WORKS_TITLE}<`);
@@ -106,14 +106,14 @@ describe("How MindFlock works (Settings → Help)", () => {
   });
 });
 
-describe("the empty Sky", () => {
+describe("the empty Overview", () => {
   it("shows the calm card only on an empty, unfiltered sky with nothing arriving", () => {
     expect(skyEmptyShows({ blank: true, waiting: 0 })).toBe(true);
     expect(skyEmptyShows({ blank: true, waiting: 2 })).toBe(false);
     expect(skyEmptyShows({ blank: false, waiting: 0 })).toBe(false);
   });
 
-  it("says what the Sky is for, with New session and Add a ticket source", () => {
+  it("says what the Overview is for, with New session and Add a ticket source", () => {
     const html = withQuery(createElement(SkyEmpty, { blank: true, className: "sky-empty muted" }, "plain line"));
     expect(html).toContain('class="sky-empty-card"');
     expect(html).toContain('data-no-drag=""');
@@ -122,7 +122,7 @@ describe("the empty Sky", () => {
     expect(html).toContain('class="vision-picture is-compact"');
     expect(html).toContain(">New session<");
     expect(html).toContain(">Add a ticket source<");
-    expect(html).not.toContain("Connect a source in Intake");
+    expect(html).not.toContain("Connect a source in Incoming work");
     expect(html).not.toContain("plain line");
   });
 
@@ -145,7 +145,7 @@ describe("the empty Sky", () => {
 });
 
 describe("the empty Grid", () => {
-  it("says what the Grid is for and what a session is, with New session", () => {
+  it("says what Terminals is for and what a session is, with New session", () => {
     const html = renderToStaticMarkup(createElement(GridEmpty));
     expect(html).toContain("No sessions yet");
     expect(html).toContain(GRID_LINE);
@@ -168,9 +168,9 @@ describe("every tour speaks the vocabulary", () => {
     }
   });
 
-  it("the Welcome tour is three steps; the Sky tour opens with what the Sky is for", () => {
+  it("the Welcome tour is three steps; the Overview tour opens with what the Overview is for", () => {
     expect(TOURS.welcome.steps).toHaveLength(3);
-    expect(TOURS.sky.steps[0].title).toBe("What the Sky is for");
+    expect(TOURS.sky.steps[0].title).toBe("What the Overview is for");
     expect(TOURS.sky.steps[0].body).toBe(SKY_LINE);
   });
 });

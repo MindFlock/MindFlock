@@ -1144,7 +1144,7 @@ _HELP_FEATURES = re.compile(
     r"|team runs?|split(?:ting)? (?:a |one )?task|lanes?|outbox|mailbox"
     r"|devices?|my (?:mac|laptop|pc|computer|phone)|phone page|mobile page|the phone"
     r"|voice(?: words| mode| replies)?|mic|microphone|radio words|wake word|say all"
-    r"|spoken replies|whisper|tickets?|intake|prs?|pull requests?|issues?"
+    r"|spoken replies|whisper|tickets?|intake|incoming work|prs?|pull requests?|issues?"
     r"|worktrees?|settings|peers?|peer links?|people|shared folder|extensions?"
     r"|add ?ons?|the rail|rail|notifications?|the bell|toasts?|code (?:map|tree)"
     r"|the map|map tab|tours?|onboarding|verify|checklists?|saved prompts?"
@@ -1154,7 +1154,7 @@ _HELP_FEATURES = re.compile(
     r"|tailnet|desktop app|doctor|workflow optimi[sz]er|branch(?:ing)? a session"
     r"|window rows?|windows|panes?|tabs?|diff tab|ask anywhere|assistant"
     r"|make pr|open pr|merge when green|commit button|ship(?:ping)?"
-    r"|saved routes?|the sky|goes as far as|behaviors?|wait for me)\b"
+    r"|saved routes?|the sky|the overview|terminals view|goes as far as|behaviors?|wait for me)\b"
 )
 # The agent's work (a prompt), the session's state (a status question), or
 # someone spoken to: never help unless MindFlock was addressed first.

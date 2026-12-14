@@ -1086,7 +1086,7 @@ export function TemplatesDialogView(p: ViewProps) {
         aria-labelledby={p.embedded ? undefined : "templates-title"}
       >
         {/* The dialog frame's title row (Modal.tsx DialogHead), as in New,
-            Intake, To-do and Settings: title, "?", then the primary action
+            Incoming work, To-do and Settings: title, "?", then the primary action
             and Close at the far right. */}
         <DialogHead
           title={p.embedded ? null : "Schedule"}

@@ -123,7 +123,7 @@ def _find_source(source: str):
         if (src.id or src.provider) == source:
             return src
     raise LookupError(
-        f"No ticketing source {source!r} is configured — check Intake → Tickets"
+        f"No ticketing source {source!r} is configured — check Incoming work → Tickets"
     )
 
 

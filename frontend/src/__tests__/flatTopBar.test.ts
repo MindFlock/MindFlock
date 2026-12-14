@@ -43,7 +43,7 @@ afterEach(() => {
 const open = () => [useUi.getState().openDialog, useUi.getState().dialogTarget];
 
 describe("the top bar is flat again", () => {
-  it("New · Grid / Sky · Intake · Schedule · Settings — no Flights button, no Verify button", () => {
+  it("New · Grid / Overview · Incoming work · Schedule · Settings — no Flights button, no Verify button", () => {
     const at = ['id="new-btn"', 'data-fold="view"', 'id="intake-btn"', 'id="schedule-btn"', 'id="settings-btn"', 'id="palette-btn"'].map(
       (s) => TOPBAR.indexOf(s)
     );
@@ -58,10 +58,13 @@ describe("the top bar is flat again", () => {
 
   it("each button wears its own badge and tooltip again", () => {
     expect(TOPBAR).toContain('{schedFailing > 0 && <span className="tb-count is-failing">{schedFailing}</span>}');
-    expect(TOPBAR).toContain('"Intake — tickets, pull requests and issues; starts sessions when work arrives" + keys("intake")');
+    // Renamed from Intake (usability study E04): the tooltip says the old
+    // name once, and what comes in from where.
+    expect(TOPBAR).toContain("title={INTAKE_TITLE + keys(\"intake\")}");
+    // The words themselves: renameAliases.test.ts (INTAKE_TITLE, intake/vocab).
   });
 
-  it("the Sky half of the toggle counts what needs you — the one count, in the attention tone", () => {
+  it("the Overview half of the toggle counts what needs you — the one count, in the attention tone", () => {
     // One read of the list, shared with To-do's count (lib/needsYou's).
     expect(TOPBAR).toContain("const needs = useNeedsYou();");
     expect(TOPBAR).toContain("const perch = needsYouBadge(needs);");
@@ -73,9 +76,9 @@ describe("the top bar is flat again", () => {
 describe("the keys", () => {
   const run = (id: string) => KEYMAP.find((k) => k.id === id)!.run({} as KeyboardEvent);
 
-  it("Alt+I → Intake, Alt+S → Schedule, under their old ids (a rebind survives)", () => {
+  it("Alt+I → Incoming work, Alt+S → Schedule, under their old ids (a rebind survives)", () => {
     for (const [id, key, help] of [
-      ["intake", "i", "Intake — tickets, PRs and issues"],
+      ["intake", "i", "Incoming work — tickets, PRs and issues"],
       ["schedule", "s", "Schedule — templates that start sessions on their own"],
     ] as const) {
       const k = KEYMAP.find((e) => e.id === id)!;
@@ -87,7 +90,7 @@ describe("the keys", () => {
     }
   });
 
-  it("Alt+V (its old id) flies the Sky to the next behaviors that need you — no dialog", () => {
+  it("Alt+V (its old id) flies the Overview to the next behaviors that need you — no dialog", () => {
     useUi.getState().closeDialog();
     const k = KEYMAP.find((e) => e.id === "verify")!;
     expect(k).toMatchObject({ key: "v", alt: true });
@@ -101,7 +104,7 @@ describe("the keys", () => {
 
 describe("the palette", () => {
   const p = code("components/palette/CommandPalette.tsx");
-  it("Intake… / Schedule… open the dialogs; Behaviors fly the Sky; Switch to the Sky / grid; Saved routes… is the shelf", () => {
+  it("Incoming work… / Schedule… open the dialogs; Behaviors fly the Overview; Switch to the Overview / grid; Saved routes… is the shelf", () => {
     expect(p).toContain('run: () => ui.openDialogFor("intake"),');
     expect(p).not.toContain('label: "Verify…"');
     expect(p).toContain('label: "Verify — next that needs you",');
@@ -109,8 +112,8 @@ describe("the palette", () => {
     expect(p).toContain('label: "Show the Behaviors board",');
     expect(p).toContain("run: () => openBehaviors({ board: true }),");
     expect(p).toContain('label: "Schedule…"');
-    expect(p).toContain('label: "Switch to the Sky", hint: "Ctrl+Y"');
-    expect(p).toContain('label: "Switch to the grid", hint: "Ctrl+Y"');
+    expect(p).toContain('label: "Switch to the Overview", hint: "Ctrl+Y"');
+    expect(p).toContain('label: "Switch to Terminals", hint: "Ctrl+Y"');
     expect(p).toMatch(/label: "Saved routes…",[\s\S]{0,200}run: \(\) => ui\.showFlyways\(\),/);
     expect(p).not.toContain('label: "Flights…"');
     expect(p).not.toContain('"flights"');
@@ -204,7 +207,7 @@ describe("the old #flights links land where they belong now", () => {
     off();
   });
 
-  it("a #behaviors link flies the Sky to the board or that plan, and keeps its address", () => {
+  it("a #behaviors link flies the Overview to the board or that plan, and keeps its address", () => {
     for (const [hash, want] of [
       ["#behaviors", { board: true }],
       ["#behaviors/fix-login", { planId: "fix-login" }],
@@ -232,8 +235,8 @@ describe("the old #flights links land where they belong now", () => {
   });
 });
 
-describe("flyways live in the Sky", () => {
-  it("showFlyways opens the sky with a shelf request; the sky takes it once", () => {
+describe("flyways live in the Overview", () => {
+  it("showFlyways opens the Overview with a shelf request; the Overview takes it once", () => {
     useUi.getState().openDialogFor("schedule");
     useUi.getState().showFlyways("p_1");
     expect(useUi.getState().openDialog).toBeNull();
@@ -243,7 +246,7 @@ describe("flyways live in the Sky", () => {
     expect(useUi.getState().skyShelf).toBeNull();
   });
 
-  it("the sky opens its shelf and the saved stop's Takes off dialog on the request; the drawer opens behaviors / Intake", () => {
+  it("the Overview opens its shelf and the saved stop's Takes off dialog on the request; the drawer opens behaviors / Incoming work", () => {
     const sky = code("components/flights/SkyView.tsx");
     expect(sky).toContain("const shelfAsk = useUi((s) => s.skyShelf);");
     expect(sky).toContain("useUi.getState().takeSkyShelf();");
@@ -338,7 +341,7 @@ describe("Schedule lists the scheduled chains", () => {
     expect(late).toContain(">Skip next</button>");
     expect(late).toContain(">Pause</button>");
     expect(late).not.toContain("Fly now");
-    expect(late).not.toContain("Edit in the Sky");
+    expect(late).not.toContain("Edit in the Overview");
     const soon = sec.slice(sec.indexOf('data-plan="p_soon"'), sec.indexOf('data-plan="p_late"'));
     expect(sec).toContain('class="tpl-card sch-flyway is-scheduled is-failing" data-plan="p_soon"');
     expect(soon).toContain("Last run failed: repo moved");

@@ -25949,7 +25949,7 @@ function haltPointLabel(stepTitle) {
 function haltedHint(fl) {
 	const at = String(fl.step?.title || "").trim();
 	const why = haltedWhy(at, fl.reason);
-	return "Halted" + (at ? " at " + at : "") + (why ? " — " + why : "") + "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Sky or the bell";
+	return "Halted" + (at ? " at " + at : "") + (why ? " — " + why : "") + "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell";
 }
 function haltedState(fl) {
 	return {
@@ -26220,13 +26220,13 @@ function deriveSessionState(inst, extras) {
 		const why = String(fl.step.note ?? "").trim();
 		return {
 			perch,
-			...needsYou("flight_you", label + " — route “" + fl.plan_name + "” needs you" + (!perch && why ? ": " + why : "") + (perch ? "; press Done on its strip, the Sky or the bell" : "; answer it on its strip, the Sky or the bell")),
+			...needsYou("flight_you", label + " — route “" + fl.plan_name + "” needs you" + (!perch && why ? ": " + why : "") + (perch ? "; press Done on its strip, the Overview or the bell" : "; answer it on its strip, the Overview or the bell")),
 			label
 		};
 	}
 	if (fl && fl.id && fl.state === "halted" && !askedInWords(inst)) return haltedState(fl);
 	if (fl && fl.id && fl.state === "paused" && fl.reason === "halt point" && !askedInWords(inst)) return {
-		...needsYou("flight_paused", "Route “" + fl.plan_name + "” reached its halt point before " + (fl.step?.title || "its next stop") + " — Carry on from its strip, its stop on the Sky or the bell"),
+		...needsYou("flight_paused", "Route “" + fl.plan_name + "” reached its halt point before " + (fl.step?.title || "its next stop") + " — Carry on from its strip, its stop on the Overview or the bell"),
 		label: haltPointLabel(fl.step?.title)
 	};
 	const bgHint = backgroundHint(inst);
@@ -26305,7 +26305,7 @@ function deriveSessionState(inst, extras) {
 			tone: "neutral",
 			inBell: false,
 			restartable: false,
-			hint: "Route “" + inst.flight.plan_name + "” " + (why ? "is paused at " : "was paused by you at ") + (inst.flight.step?.title || "its current stop") + (why ? " (" + why + ")" : "") + " — Carry on from its strip or its stop on the Sky"
+			hint: "Route “" + inst.flight.plan_name + "” " + (why ? "is paused at " : "was paused by you at ") + (inst.flight.step?.title || "its current stop") + (why ? " (" + why + ")" : "") + " — Carry on from its strip or its stop on the Overview"
 		};
 	}
 	if (verify?.state === "passed") return {
@@ -27889,7 +27889,7 @@ var MIN_SIZE = {
 var MIN_MAIN_WIDTH = 760;
 var POP_VIEWS = ["sky", "todo"];
 var VIEW_LABEL = {
-	sky: "Sky",
+	sky: "Overview",
 	todo: "To-do"
 };
 var VIEW_KEY_PREFIX = "view:";
@@ -28693,20 +28693,20 @@ var FEATURE_TIPS = [
 	},
 	{
 		id: "sky",
-		feature: "The Sky",
-		text: "The Sky shows every session's route at once, and which ones wait on you.",
+		feature: "The Overview",
+		text: "The Overview shows every session's route at once, and which ones wait on you.",
 		anchor: "#view-sky-btn",
 		keys: "view",
-		tryLabel: "Show the Sky",
+		tryLabel: "Show the Overview",
 		used: (w) => w.view === "sky"
 	},
 	{
 		id: "intake",
-		feature: "Intake",
-		text: "Intake lists your tickets, pull requests and issues, and starts a session from any of them.",
+		feature: "Incoming work",
+		text: "Incoming work lists your tickets, pull requests and issues, and starts a session from any of them.",
 		anchor: "#intake-btn",
 		keys: "intake",
-		tryLabel: "Open Intake",
+		tryLabel: "Open Incoming work",
 		used: (w) => w.openDialog === "intake"
 	},
 	{
@@ -31677,7 +31677,7 @@ function withVerifyVerdict(menu, inst, plan = cachedPlanFor(inst)) {
 					key: "verify",
 					label: "Verify",
 					note: note.replace(/^Verify /, ""),
-					title: "See the steps its agent checked, and where they stand — on its route in the Sky",
+					title: "See the steps its agent checked, and where they stand — on its route in the Overview",
 					run: show
 				}] : [];
 				if ((item.key === "pr" || item.key === "merge") && !item.disabled && note) return [{
@@ -35637,7 +35637,7 @@ function bridgeTestPlanEvents() {
 		const n = Number(d.steps) || 0;
 		return (d.refreshed ? "Rewrote the behaviors for " : "New behaviors for ") + String(d.plan || "a session") + " — " + n + (n === 1 ? " behavior" : " behaviors");
 	}));
-	ev.subscribe("session.test_plan_due", (env) => say(env, (d) => String(d.title || d.plan || "A change") + " shipped to " + String(d.live_branch || "the live branch") + " — its behaviors are ready on its route in the Sky"));
+	ev.subscribe("session.test_plan_due", (env) => say(env, (d) => String(d.title || d.plan || "A change") + " shipped to " + String(d.live_branch || "the live branch") + " — its behaviors are ready on its route in the Overview"));
 	ev.subscribe("session.test_plan_failed", (env) => say(env, (d) => "Couldn't write the behaviors for " + String(d.plan || "a session") + ": " + String(d.error || "no reason recorded")));
 	ev.subscribe("session.create_failed", (env) => {
 		if (typeof ev.isReplay === "function" && ev.isReplay(env)) return;
@@ -36332,20 +36332,20 @@ function SkyBirdsRow() {
 			className: "notif-rule-text",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-label",
-				children: "Birds in the Sky"
+				children: "Birds in the Overview"
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint notif-rule-desc",
-				children: "A flock drifting across the Sky's background. Off by default; the birds on your routes always stay."
+				children: "A flock drifting across the Overview's background. Off by default; the birds on your routes always stay."
 			})]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 			className: "ca-switch",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 				type: "checkbox",
-				"aria-label": "Birds in the Sky",
+				"aria-label": "Birds in the Overview",
 				checked: on,
 				onChange: (e) => {
 					setOn(e.target.checked);
-					if (!flashSaved(e.target)) toast(e.target.checked ? "Birds in the Sky on" : "Birds in the Sky off");
+					if (!flashSaved(e.target)) toast(e.target.checked ? "Birds in the Overview on" : "Birds in the Overview off");
 				}
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
 		})]
@@ -36899,7 +36899,7 @@ var SESSION_ACTIONS = {
 	},
 	dock: {
 		label: "Back to main window",
-		note: "closes its window; back in the grid",
+		note: "closes its window; back in Terminals",
 		enabled: (c) => c.popped,
 		run: (t) => dockSession(t)
 	},
@@ -38373,7 +38373,7 @@ var SKY_MODES$1 = [
 	{
 		id: "one",
 		label: "This session",
-		title: "The session you're on: its route, filling the sky"
+		title: "The session you're on: its route, filling the Overview"
 	},
 	{
 		id: "all",
@@ -42196,10 +42196,16 @@ var VIEWS = [
 	"sky",
 	"decisions"
 ];
-var viewLabel = (v) => v === "sky" ? "Sky" : v === "decisions" ? "Decisions" : "Grid";
+var viewLabel = (v) => v === "sky" ? "Overview" : v === "decisions" ? "Decisions" : "Terminals";
+var VIEW_WAS = {
+	sky: "Sky",
+	grid: "Grid"
+};
+var viewTitleName = (v) => viewLabel(v) + (VIEW_WAS[v] ? " (was " + VIEW_WAS[v] + ")" : "");
+var viewPhrase = (v) => v === "sky" ? "the Overview" : viewLabel(v);
 var VIEW_BLURB = {
-	grid: "Every session as a pane — the terminal, its tabs, side by side",
-	sky: "Every session as a line on one canvas — where each one is, and what is next",
+	grid: "Every agent's terminal and tabs, side by side, to talk to it directly",
+	sky: "Every task as a line on one map: where each one is, and what comes next",
 	decisions: "One card at a time: everything waiting on you — approve, reject or steer"
 };
 function setView(v) {
@@ -42724,7 +42730,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Ctrl+N / Alt+N",
-			"New session — in the sky, a new-session card in the middle of the view"
+			"New session — in the Overview, a new-session card in the middle of the view"
 		],
 		run: () => newSession()
 	},
@@ -42741,7 +42747,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+I",
-			"Intake — tickets, PRs and issues"
+			"Incoming work — tickets, PRs and issues"
 		],
 		when: () => !isEditingTarget(document.activeElement),
 		run: () => useUi.getState().openDialogFor("intake")
@@ -42753,7 +42759,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Ctrl+Y",
-			"Switch views — the grid of panes ⇄ the sky of lines (the same sessions, the same focus)"
+			"Switch views — Terminals (panes) ⇄ the Overview (lines) (the same sessions, the same focus)"
 		],
 		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
 		run: () => toggleView()
@@ -42813,7 +42819,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+O",
-			"Open in new window — the focused session, the Sky or To-do, in a window of its own"
+			"Open in new window — the focused session, the Overview or To-do, in a window of its own"
 		],
 		when: () => popoutKeyAllowed(),
 		run: () => popOutCurrent()
@@ -45868,7 +45874,7 @@ function PoppedOutMenu() {
 						type: "button",
 						role: "menuitem",
 						className: "tb-popped-back",
-						title: e.kind === "view" ? "Close its window and show it here" : "Close its window; back in the grid",
+						title: e.kind === "view" ? "Close its window and show it here" : "Close its window; back in Terminals",
 						onClick: () => e.back(),
 						children: "Back"
 					})]
@@ -52897,7 +52903,7 @@ var SYNONYMS = [
 	["Open Doctor", "install fix health check dependencies missing tools"],
 	["Open Settings", "preferences options config configure"],
 	["Recently closed", "undo reopen restore closed"],
-	["Open Intake", "tickets inbox jira linear shortcut github issues"],
+	["Incoming work", "intake tickets inbox jira linear shortcut asana github issues pull requests"],
 	["Verify", "checklist test qa check"],
 	["Toggle sidebar", "hide show panel"],
 	["Customize", "bars sidebar layout"],
@@ -53250,7 +53256,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "coding",
 		label: "Agents → Sessions running at once",
-		sub: "How many run together; the ticket-session limit is set in Intake",
+		sub: "How many run together; the ticket-session limit is set in Incoming work",
 		terms: [
 			"parallel",
 			"concurrency",
@@ -53392,7 +53398,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "workspace",
 		label: "Workspace → Worktree or clone",
-		sub: "How ticket sessions copy the repo — set in Intake",
+		sub: "How ticket sessions copy the repo — set in Incoming work",
 		terms: [
 			"worktree mode",
 			"clone",
@@ -53419,7 +53425,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "ide",
 		label: "IDE → Open IDE when a ticket starts",
-		sub: "Open each new ticket session in your editor — set in Intake",
+		sub: "Open each new ticket session in your editor — set in Incoming work",
 		terms: [
 			"open ide when a ticket starts",
 			"open ide",
@@ -53656,7 +53662,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "advanced",
 		label: "Engine & updates → Ticket sessions in MindFlock",
-		sub: "Tickets as MindFlock sessions or a bare tmux session — set in Intake",
+		sub: "Tickets as MindFlock sessions or a bare tmux session — set in Incoming work",
 		terms: [
 			"ticket sessions in mindflock",
 			"tmux",
@@ -53744,7 +53750,7 @@ var WELCOME_TOUR = {
 		{
 			target: "[data-tour=\"setup-step-repo\"], .setup-step[data-step=\"repo\"]",
 			title: "③ Start your first agent",
-			body: "Pick a repo and say what to do — that is a session: the agent works on its own branch, and the Sky shows its route."
+			body: "Pick a repo and say what to do — that is a session: the agent works on its own branch, and the Overview shows its route."
 		}
 	]
 };
@@ -53780,12 +53786,12 @@ var NEW_TOUR = {
 //#region src/lib/tours/intake.ts
 var INTAKE_TOUR = {
 	id: "intake",
-	title: "Intake",
+	title: "Incoming work",
 	steps: [
 		{
 			target: "[data-tour=\"intake-tiles\"], #intake-panel:not(:has([data-tour=\"intake-tiles\"])) #intake-add-source",
 			title: "Pick where your work lives",
-			body: "Intake is where work arrives by itself — tickets, pull requests, issues; pick your tracker, or Repository for a GitHub repo."
+			body: "Work arrives here by itself — tickets, pull requests, issues; pick your tracker, or Repository for a GitHub repo."
 		},
 		{
 			target: "[data-tour=\"intake-token\"]",
@@ -53800,7 +53806,7 @@ var INTAKE_TOUR = {
 		{
 			target: "[data-tour=\"intake-start\"]",
 			title: "Start one by hand first",
-			body: "Start opens a ticket as a session — its route shows in the Sky — and Open session › takes you to it."
+			body: "Start opens a ticket as a session — its route shows in the Overview — and Open session › takes you to it."
 		},
 		{
 			target: "[data-tour=\"intake-autostart\"], #intake-panel:not(:has([data-tour=\"intake-autostart\"])) #intake-tab-autostart",
@@ -53828,7 +53834,7 @@ var VERIFY_TOUR = {
 		{
 			target: "[data-tour=\"behaviors-board\"], .sky-bh",
 			title: "The Behaviors board",
-			body: "Behaviors with no session in the Sky wait on this board, and Alt+V flies to the next one that needs you."
+			body: "Behaviors with no session in the Overview wait on this board, and Alt+V flies to the next one that needs you."
 		}
 	]
 };
@@ -54479,17 +54485,17 @@ var TOURS = {
 	new: NEW_TOUR,
 	sky: {
 		id: "sky",
-		title: "Sky",
+		title: "Overview",
 		steps: [
 			{
 				target: "",
-				title: "What the Sky is for",
+				title: "What the Overview is for",
 				body: "Air traffic control for your agents — every piece of work in flight, the route it's cleared to fly, and the ones that need you."
 			},
 			{
 				target: "[data-tour=\"sky-session-box\"], .sky-head",
 				title: "Each session's route",
-				body: "The agent comes first, then the stops its work goes through until it is merged; Ctrl+Y shows the same sessions in the Grid."
+				body: "The agent comes first, then the stops its work goes through until it is merged; Ctrl+Y shows the same sessions in Terminals."
 			},
 			{
 				target: ".sky-plus, [data-tour=\"sky-shelf\"]",
@@ -54504,7 +54510,7 @@ var TOURS = {
 			{
 				target: "#notif-btn",
 				title: "Needs you",
-				body: "A stop that waits for your OK, or a route that halts, lands under Needs you on the bell; the sky's ? has the full guide."
+				body: "A stop that waits for your OK, or a route that halts, lands under Needs you on the bell; the Overview's ? has the full guide."
 			}
 		]
 	},
@@ -54563,11 +54569,11 @@ var VISION_BREATH = [
 	"MindFlock runs your coding agents side by side.",
 	"Each session is one agent working on its own branch.",
 	"Its route is the stops the work goes through until it is merged — the agent, its checks, your OK, the PR.",
-	"The Sky shows every route at once, and what needs you."
+	"The Overview shows every route at once, and what needs you."
 ];
 var SKY_LINE = "Air traffic control for your agents — every piece of work in flight, the route it's cleared to fly, and the ones that need you.";
 var GRID_LINE = "Inside the work — your sessions side by side, talk to the agents.";
-var VIEWS_LINE = "Same sessions, two views: Ctrl+Y switches between the Grid and the Sky.";
+var VIEWS_LINE = "Same sessions, two views: Ctrl+Y switches between Terminals and the Overview.";
 var STOP_TEST = "A stop moves the work, checks the work, or asks you.";
 var VISION_PARTS = [
 	{
@@ -54646,7 +54652,7 @@ var SKY_GUIDE_SECTIONS = [
 	},
 	{
 		id: "what",
-		title: "What the Sky is for"
+		title: "What the Overview is for"
 	},
 	{
 		id: "lines",
@@ -54678,7 +54684,7 @@ var SKY_GUIDE_SECTIONS = [
 	},
 	{
 		id: "intake",
-		title: "The Intake lane"
+		title: "The Incoming work lane"
 	},
 	{
 		id: "saved",
@@ -54696,8 +54702,8 @@ var useSkyGuide = create((set) => ({
 var openSkyGuide = (section) => useSkyGuide.getState().open(section);
 var closeSkyGuide = () => useSkyGuide.getState().close();
 var SKY_GUIDE_KEYS = [
-	["V", "Select tool: routes move by their bars, a drag on empty sky selects"],
-	["H", "Pan tool: any drag pans the sky, a click selects"],
+	["V", "Select tool: routes move by their bars, a drag on empty space selects"],
+	["H", "Pan tool: any drag pans the Overview, a click selects"],
 	["Space (held)", "Pan with the mouse, in either tool"],
 	["0", "Fit every route, titles still readable"],
 	["1", "Fit the focused route to the window"],
@@ -54708,8 +54714,8 @@ var SKY_GUIDE_KEYS = [
 	["Esc", "Clear the selection, fold an open session, cancel a pick"],
 	["Ctrl+A", "Select every route"],
 	["Enter", "Open the focused route's session; on a stop, its dialog"],
-	["Ctrl+Y", "Switch between the grid and the sky"],
-	["Ctrl/Alt+N", "A new session on the sky (double-click empty sky does too)"]
+	["Ctrl+Y", "Switch between Terminals and the Overview"],
+	["Ctrl/Alt+N", "A new session on the Overview (double-click empty space does too)"]
 ];
 function Box$1({ x, y, w = 44, h = 26, cls = "" }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
@@ -54910,7 +54916,7 @@ var SKETCHES = {
 		]
 	}),
 	stops: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Sketch, {
-		label: "A saved route on the sky: one group holding three stops, and its chip on the shelf with a dot per stop",
+		label: "A saved route on the Overview: one group holding three stops, and its chip on the shelf with a dot per stop",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Box$1, {
 				x: 12,
@@ -55163,7 +55169,7 @@ var SKETCHES = {
 		]
 	}),
 	intake: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Sketch, {
-		label: "The Intake lane folded to a row of sources, and expanded to show each waiting item with Run",
+		label: "The Incoming work lane folded to a row of sources, and expanded to show each waiting item with Run",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bar, {
 				x: 12,
@@ -55314,7 +55320,7 @@ var WORDS = {
 			]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-			"The Sky is ",
+			"The Overview is ",
 			SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1),
 			" The test for every stop: ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: STOP_TEST.charAt(0).toLowerCase() + STOP_TEST.slice(1) })
@@ -55339,7 +55345,7 @@ var WORDS = {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Wait" }),
 					" or ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Loop" }),
-					" up from the shelf. Double-click empty sky for a new session."
+					" up from the shelf. Double-click empty space for a new session."
 				] }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Wire it." }), " Drag from a stop's round port onto another stop to move it there. Double-click a stop to edit it."] }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
@@ -55356,7 +55362,7 @@ var WORDS = {
 				] }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Help." }),
-					" The sky's ",
+					" The Overview's ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "?" }),
 					" replays the tour or opens this guide; the ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "?" }),
@@ -55365,12 +55371,12 @@ var WORDS = {
 			]
 		})
 	] }),
-	what: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "The Sky is the main area's second view, for seeing where all the work is. Every session shows as its route — the same sessions as the grid, with the same selection and the same open tabs; only the drawing changes. The Grid is for inside the work: talking to the agents." }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+	what: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "The Overview is the main area's second view, for seeing where all the work is. Every session shows as its route — the same sessions as Terminals, with the same selection and the same open tabs; only the drawing changes. Terminals is for inside the work: talking to the agents." }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
 		"Switch with ",
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Grid · Sky" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Terminals · Overview" }),
 		" on the top bar, or ",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Ctrl+Y" }),
-		". The chips on the sky's toolbar choose which routes show, and the find field jumps to one by name."
+		". The chips on the Overview's toolbar choose which routes show, and the find field jumps to one by name."
 	] })] }),
 	lines: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
@@ -55380,7 +55386,7 @@ var WORDS = {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "bar" }),
 			" carries the session's name, its branch, its state and a ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "⋯" }),
-			" menu (open it here, open it in the grid, show only this route, add a stop, close the session); a double-click on the bar renames it."
+			" menu (open it here, open it in Terminals, show only this route, add a stop, close the session); a double-click on the bar renames it."
 		] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
 			"Inside, the first stop is the session's ",
@@ -55413,9 +55419,9 @@ var WORDS = {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "in port" }),
 			" (the square on its left) and an ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "out port" }),
-			" (the circle on its right). Drag from an out port: onto a later stop of the same route to move that stop right after this one, onto an earlier one (or itself) to loop back to it, onto another route to give it these stops, or onto empty sky to pick a new stop there. The ",
+			" (the circle on its right). Drag from an out port: onto a later stop of the same route to move that stop right after this one, onto an earlier one (or itself) to loop back to it, onto another route to give it these stops, or onto empty space to pick a new stop there. The ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "+" }),
-			" after the last stop does the same — or just click it. Grab a wire by a stop's in port and pull it onto empty sky to split that stop and the ones after it off into a route of their own."
+			" after the last stop does the same — or just click it. Grab a wire by a stop's in port and pull it onto empty space to split that stop and the ones after it off into a route of their own."
 		] })
 	] }),
 	stops: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
@@ -55460,7 +55466,7 @@ var WORDS = {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "saved route" }),
 			" is a named route kept on the shelf — ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: "Ticket to merge" }),
-			", say — that you drag on whole. On the sky it arrives as a ",
+			", say — that you drag on whole. On the Overview it arrives as a ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "group" }),
 			": one stop with its stops inside, run one by one, reading ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: "2 of 3" }),
@@ -55471,7 +55477,7 @@ var WORDS = {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "All stops…" }),
 			") and pick ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Edit its stops" }),
-			": a copy opens on the sky; change its stops, then ",
+			": a copy opens on the Overview; change its stops, then ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Save" }),
 			" writes them back (routes already running keep their own copy). The same menu renames, resets or deletes it, or picks what starts it."
 		] })
@@ -55530,7 +55536,7 @@ var WORDS = {
 	] }),
 	grounded: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-			"Drop a stop or a saved route on empty sky and it waits there as a route of its own, with ",
+			"Drop a stop or a saved route on empty space and it waits there as a route of its own, with ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "no session" }),
 			": no outline and no agent, just its stops and an empty socket on the first one — ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: "wire a session's out port here to run it" }),
@@ -55560,7 +55566,7 @@ var WORDS = {
 		] })
 	] }),
 	select: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-		"Drag across empty sky to draw a marquee — everything it touches is selected, routes and stops both (in the Pan tool, Shift+drag). ",
+		"Drag across empty space to draw a marquee — everything it touches is selected, routes and stops both (in the Pan tool, Shift+drag). ",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Ctrl+A" }),
 		" selects every route; ",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Esc" }),
@@ -55579,7 +55585,7 @@ var WORDS = {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Select" }),
 		" (",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "V" }),
-		"): routes move by their bars and a drag on empty sky selects. ",
+		"): routes move by their bars and a drag on empty space selects. ",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Pan" }),
 		" (",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "H" }),
@@ -55588,16 +55594,16 @@ var WORDS = {
 		" to pan in either; the wheel and the middle button pan too."
 	] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Keys, {})] }),
 	intake: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "The Intake lane, top left, holds work arriving by itself that hasn't started yet: one card per source — tickets, pull requests, issues — with the items in it. Each source says which route its items take." }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "The Incoming work lane, top left, holds work arriving by itself that hasn't started yet: one card per source — tickets, pull requests, issues — with the items in it. Each source says which route its items take." }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
 			"Folded it is a row of sources; expand it (▸ on its head, or double-click the head) to see every item with its ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Run" }),
-			" button. Run starts a session on that item, and its route appears in the sky."
+			" button. Run starts a session on that item, and its route appears in the Overview."
 		] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Drag the lane by its head like a route; Tidy puts it back." })
 	] }),
 	saved: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "The layout" }), " — where each route sits, its sizes, the Intake lane's spot, the tool — is kept per device, in this browser."] }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "The layout" }), " — where each route sits, its sizes, the Incoming work lane's spot, the tool — is kept per device, in this browser."] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Saved routes" }), " live on the server and are synced across your devices, like templates."] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Running routes" }), " — the stops a session is running and where the bird is — stay on the machine that runs them, never synced."] })
 	] })
@@ -55646,7 +55652,7 @@ function SkyGuideBody({ start, onClose, portal }) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 						id: "sky-guide-title",
-						children: "Learn the Sky"
+						children: "Learn the Overview"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -56884,10 +56890,10 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => usePaletteScope.setState({ scope: "sessions" })
 	});
 	acts.push({
-		label: "Intake…",
+		label: "Incoming work…",
 		hint: "Alt+I",
 		top: TOP.intake,
-		keywords: "sources tickets pull requests issues waiting to fly",
+		keywords: "intake sources tickets pull requests issues waiting to fly jira linear shortcut asana github",
 		run: () => ui.openDialogFor("intake")
 	});
 	acts.push({
@@ -56898,20 +56904,24 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => openTodo()
 	});
 	acts.push({
-		label: "Intake: Tickets",
+		label: "Incoming work: Tickets",
+		keywords: "intake",
 		run: () => ui.openDialogFor("intake", "tickets")
 	});
 	acts.push({
-		label: "Intake: GitHub PRs",
+		label: "Incoming work: GitHub PRs",
+		keywords: "intake",
 		run: () => ui.openDialogFor("intake", "prs")
 	});
 	acts.push({
-		label: "Intake: GitHub issues",
+		label: "Incoming work: GitHub issues",
+		keywords: "intake",
 		run: () => ui.openDialogFor("intake", "issues")
 	});
 	acts.push({
-		label: "Intake: Auto-start",
+		label: "Incoming work: Auto-start",
 		hint: "what starts on its own",
+		keywords: "intake",
 		run: () => ui.openDialogFor("intake", "autostart")
 	});
 	acts.push({
@@ -56940,20 +56950,20 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => ui.openDialogFor("schedule")
 	});
 	acts.push(ui.view === "sky" ? {
-		label: "Switch to the grid",
+		label: "Switch to Terminals",
 		hint: "Ctrl+Y",
-		keywords: "view panes terminals grid",
+		keywords: "view panes terminals grid tabs talk",
 		run: () => setView("grid")
 	} : {
-		label: "Switch to the Sky",
+		label: "Switch to the Overview",
 		hint: "Ctrl+Y",
-		keywords: "view sky canvas routes chains lines bird board flock map flights",
+		keywords: "view overview sky canvas routes chains lines bird board flock map flights",
 		run: () => setView("sky")
 	});
 	acts.push(ui.view === "decisions" ? {
-		label: "Leave Decisions (back to the grid)",
+		label: "Leave Decisions (back to Terminals)",
 		hint: "Alt+J",
-		keywords: "view decisions cards deck",
+		keywords: "view decisions cards deck terminals grid",
 		run: () => setView("grid")
 	} : {
 		label: "Decisions — one card at a time",
@@ -56962,26 +56972,26 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => setView("decisions")
 	});
 	if (viewPopoutSupported() || isViewPoppedOut("sky") || isViewPoppedOut("todo")) for (const v of ["sky", "todo"]) {
-		const name = v === "sky" ? "the Sky" : "To-do";
+		const name = v === "sky" ? "the Overview" : "To-do";
 		acts.push(isViewPoppedOut(v) ? {
 			label: "Bring " + name + " back to the main window",
-			keywords: "dock pop in window screen monitor",
+			keywords: "dock pop in window screen monitor" + (v === "sky" ? " sky" : ""),
 			run: () => dockView(v)
 		} : {
 			label: "Open " + name + " in new window",
 			hint: "Alt+O while it shows",
-			keywords: "pop out tear off detach separate window screen monitor second display",
+			keywords: "pop out tear off detach separate window screen monitor second display" + (v === "sky" ? " sky" : ""),
 			run: () => popOutView(v)
 		});
 	}
 	acts.push({
 		label: "Saved routes…",
-		hint: "on the Sky's shelf",
-		keywords: "saved routes route saved chains chain stops shelf canvas new flights saved stops plan",
+		hint: "on the Overview's shelf",
+		keywords: "saved routes route saved chains chain stops shelf canvas new flights saved stops plan sky",
 		run: () => ui.showFlyways()
 	});
 	acts.push({
-		label: "Learn the Sky",
+		label: "Learn the Overview",
 		hint: "the guide",
 		keywords: "help how guide tutorial sky routes chains stops saved routes saved chains wait for me needs you bird keys",
 		run: () => {
@@ -64587,13 +64597,13 @@ var voice = (patch) => saveVoicePrefs({
 });
 function assistantPrefs() {
 	return [
-		bool("sky_birds", "Birds in the Sky", () => ui().skyBirds, (on) => ui().setSkyBirds(on)),
+		bool("sky_birds", "Birds in the Overview", () => ui().skyBirds, (on) => ui().setSkyBirds(on)),
 		bool("sidebar", "Sidebar shown", () => !ui().sidebarHidden, (on) => {
 			if (on === ui().sidebarHidden) ui().toggleSidebar();
 		}),
-		select$1("view", "Main view (grid of panes or the Sky)", ["grid", "sky"], () => ui().view, (v) => ui().setView(v)),
-		select$1("sky_mode", "Sky shows (" + SKY_MODES$1.map((m) => m.id + " = " + m.label).join(", ") + ")", SKY_MODES$1.map((m) => m.id), () => ui().skyMode, (m) => ui().setSkyMode(m)),
-		select$1("grid_panes", "Panes in the grid", [
+		select$1("view", "Main view (grid of panes or the Overview)", ["grid", "sky"], () => ui().view, (v) => ui().setView(v)),
+		select$1("sky_mode", "Overview shows (" + SKY_MODES$1.map((m) => m.id + " = " + m.label).join(", ") + ")", SKY_MODES$1.map((m) => m.id), () => ui().skyMode, (m) => ui().setSkyMode(m)),
+		select$1("grid_panes", "Panes in Terminals", [
 			"auto",
 			"2",
 			"4",
@@ -64749,7 +64759,7 @@ function openingScreen(target, keys) {
 var ASSISTANT_DIALOGS = {
 	"new-session": "New session",
 	settings: "Settings",
-	intake: "Intake",
+	intake: "Incoming work",
 	todo: "To-do",
 	customize: "Customize",
 	verify: "Verify",
@@ -65086,7 +65096,7 @@ function execUiAction(a, env = realEnv) {
 				env.setView(a.mode);
 				return {
 					ok: true,
-					text: a.mode === "sky" ? "Showing the Sky" : "Showing the grid"
+					text: a.mode === "sky" ? "Showing the Overview" : "Showing Terminals"
 				};
 			case "focus": {
 				const title = resolveSession(a.session, env.titles(), env.name);
@@ -69107,6 +69117,102 @@ function useCalm() {
 	return undecidedCalm(readCalmHint());
 }
 //#endregion
+//#region src/components/intake/vocab.ts
+var INTAKE_TITLE = "Incoming work (was Intake) — tickets, pull requests and issues from your tracker or GitHub; can start an agent on each one";
+function friendlySourceError(name, raw, onCard = false) {
+	if (onCard) return friendlySourceError(name, raw).replace(/ — (press Fix on its heading|check its permissions with Fix on its heading|check it with Fix on its heading|finish it with Fix on its heading)/, "");
+	const text = String(raw || "").trim();
+	const status = text.match(/\b(?:HTTP\s*)?(401|403|404|429|5\d\d)\b/i)?.[1] || "";
+	if (status === "401" || /unauthori[sz]ed|invalid token|bad credentials/i.test(text)) return name + " rejected the token — press Fix on its heading.";
+	if (status === "403" || /forbidden/i.test(text)) return name + " refused access with this token — check its permissions with Fix on its heading.";
+	if (status === "404") return name + " couldn't find what this source points at — check it with Fix on its heading.";
+	if (status === "429") return name + " is rate-limiting requests — try Refresh in a minute.";
+	if (status.startsWith("5")) return name + " is having trouble (server error) — try Refresh later.";
+	if (/timed? ?out|timeout|connection|resolve|network|unreachable|ssl/i.test(text)) return name + " can't be reached — check your network, then Refresh.";
+	if (/missing|required/i.test(text)) return name + " isn't set up yet — finish it with Fix on its heading.";
+	const clean = text.replace(/[:\s]*[{[].*$/s, "").trim();
+	return name + " can't be listed" + (clean ? " — " + clean : "") + ".";
+}
+var TOKEN_URLS = {
+	jira: "https://id.atlassian.com/manage-profile/security/api-tokens",
+	shortcut: "https://app.shortcut.com/settings/account/api-tokens",
+	linear: "https://linear.app/settings/account/security",
+	asana: "https://app.asana.com/0/my-apps"
+};
+function siteHost(url) {
+	const raw = String(url || "").trim();
+	if (!raw) return "";
+	try {
+		return new URL(/^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw).host;
+	} catch {
+		return "";
+	}
+}
+function friendlyTestError(provider, raw, baseUrl) {
+	const text = String(raw || "").trim();
+	if (provider !== "jira") return text;
+	const host = siteHost(baseUrl) || "that address";
+	const status = text.match(/\bHTTP\s*(\d{3})\b/i)?.[1] || text.match(/\breturned (\d{3})\b/i)?.[1] || "";
+	if (status === "404") return "No Jira site at " + host + " — check the Site URL";
+	if (status === "401" || status === "403" || /rejected the credentials/i.test(text)) return "Jira rejected the email + token pair";
+	if (/network error|reaching jira|timed? ?out|resolve|connect/i.test(text)) return "Can't reach " + host + " from this machine";
+	return text;
+}
+function friendlyStartError(name, raw) {
+	const text = String(raw || "").trim();
+	const status = text.match(/\bAPI returned (\d{3})\b/i)?.[1] || "";
+	if (status === "401" || !!status && /unauthori[sz]ed|bad credentials/i.test(text)) return name + " rejected the API token. Fix it in Incoming work → Tickets — press Fix on the source's heading.";
+	if (status === "403") return name + " refused access with this token. Check its permissions in Incoming work → Tickets.";
+	if (status === "404") return name + " couldn't find this ticket — it may have been deleted or moved.";
+	if (status === "429") return name + " is rate-limiting requests — try again in a minute.";
+	if (status.startsWith("5")) return name + " is having trouble (server error) — try again later.";
+	return text.replace(/[:\s]*[{[].*$/s, "").trim() || "the server gave no reason";
+}
+function savedFilter(source) {
+	return String(source && source.workflow_state || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+function savedLabels(source) {
+	return String(source && source.ingest_labels || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+function stateName(id, ...lists) {
+	for (const list of lists) {
+		const st = (list || []).find((s) => String(s.id) === String(id));
+		if (st && st.name) return st.name;
+	}
+	return null;
+}
+function listNames(names) {
+	if (names.length <= 2) return names.join(" and ");
+	if (names.length === 3) return names[0] + ", " + names[1] + " and " + names[2];
+	return names.slice(0, 2).join(", ") + " and " + (names.length - 2) + " more";
+}
+function filterSummary(opts) {
+	const { ids, names, labels } = opts;
+	if (ids.length) {
+		const named = names.length >= ids.length;
+		return {
+			kind: "states",
+			text: named ? listNames(names) : ids.length + (ids.length === 1 ? " saved state" : " saved states"),
+			named
+		};
+	}
+	if (labels.length) return {
+		kind: "labels",
+		text: "label " + listNames(labels),
+		named: true
+	};
+	if (opts.waiting) return {
+		kind: "waiting",
+		text: "nothing yet",
+		named: true
+	};
+	return {
+		kind: "none",
+		text: "every state",
+		named: true
+	};
+}
+//#endregion
 //#region src/components/sidebar/engineVersion.ts
 function engineVersion(raw) {
 	const v = (raw || "").trim();
@@ -69993,8 +70099,8 @@ function TopBar() {
 	const foldable = [
 		barViews && {
 			key: "view",
-			label: "Switch to the " + viewLabel(otherView),
-			title: viewLabel(otherView) + " — " + VIEW_BLURB[otherView] + keys("view") + perchLine,
+			label: "Switch to " + viewPhrase(otherView),
+			title: viewTitleName(otherView) + " — " + VIEW_BLURB[otherView] + keys("view") + perchLine,
 			count: perch.count,
 			failing: false,
 			need: true,
@@ -70230,7 +70336,7 @@ function TopBar() {
 								className: "tb-item tb-view" + (ui.view === v ? " active" : ""),
 								"aria-pressed": ui.view === v,
 								"data-tour": v === "sky" ? "view-sky" : void 0,
-								title: viewLabel(v) + (v === "sky" && outViews.has("sky") ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keys(v === "decisions" ? "decisions" : "view"),
+								title: viewTitleName(v) + (v === "sky" && outViews.has("sky") ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keys(v === "decisions" ? "decisions" : "view"),
 								onClick: () => setView(v),
 								...v === "sky" ? viewTearProps("sky") : {},
 								children: [
@@ -70254,9 +70360,9 @@ function TopBar() {
 							id: "intake-btn",
 							className: "tb-item",
 							type: "button",
-							title: "Intake — tickets, pull requests and issues; starts sessions when work arrives" + keys("intake"),
+							title: INTAKE_TITLE + keys("intake"),
 							onClick: () => ui.openDialogFor("intake"),
-							children: "Intake"
+							children: "Incoming work"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							id: "todo-btn",
@@ -73226,9 +73332,9 @@ function SetInIntake({ id, label, hint, tab = "autostart", selector }) {
 					type: "button",
 					className: "linklike",
 					"data-open-intake": tab,
-					title: "Ticket settings live in Intake, next to the auto-start switches",
+					title: "Ticket settings live in Incoming work, next to the auto-start switches",
 					onClick: () => openIntakeAt(tab, selector),
-					children: "Set in Intake ›"
+					children: "Set in Incoming work ›"
 				})
 			]
 		})]
@@ -74386,7 +74492,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			title: inst.general ? "Give it a repo: a new branch there, the conversation carried where the agent can resume it" : "A fresh worktree in another repo — for a session that started in the wrong one"
 		}),
 		fromTable("popout", { title: "Opens it in a window of its own (or drag its header out of this window)" }),
-		fromTable("dock", { title: "Closes its own window; it comes back to its place in the grid" }),
+		fromTable("dock", { title: "Closes its own window; it comes back to its place in Terminals" }),
 		fromTable("showWindow", { title: "Brings its own window to the front" }),
 		fromTable("resume", { note: actionNote("resume", ctx) }),
 		fromTable("workers", {
@@ -74434,8 +74540,8 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		},
 		!remote && !peer && !inst.pending && {
 			key: "sky",
-			label: "Show in the Sky",
-			title: "Switch to the sky on this session's line alone, with the bird where it is",
+			label: "Show in the Overview",
+			title: "Switch to the Overview on this session's line alone, with the bird where it is",
 			run: () => showInSky(title)
 		},
 		fromTable("thread", { note: actionNote("thread", ctx) }),
@@ -79001,7 +79107,7 @@ function AutomationBar() {
 				id: "mindflock-tickets-btn",
 				type: "button",
 				className: "dc-label dc-open",
-				title: "Open Intake → Tickets",
+				title: "Open Incoming work → Tickets",
 				onClick: () => openDialogFor("intake", "tickets"),
 				children: "Tickets"
 			}),
@@ -79012,7 +79118,7 @@ function AutomationBar() {
 					children: "Auto-start"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 					className: "dc-switch",
-					title: "Auto-start tickets — checks for new tickets on its own. Same switch as Intake → Auto-start.",
+					title: "Auto-start tickets — checks for new tickets on its own. Same switch as Incoming work → Auto-start.",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 						type: "checkbox",
 						id: "mindflock-toggle",
@@ -79119,7 +79225,7 @@ function GitIssueBar() {
 				id: "git-issue-repos-btn",
 				type: "button",
 				className: "dc-label dc-open",
-				title: "Open Intake → GitHub issues",
+				title: "Open Incoming work → GitHub issues",
 				onClick: () => openDialogFor("intake", "issues"),
 				children: "GitHub issues"
 			}),
@@ -79130,7 +79236,7 @@ function GitIssueBar() {
 					children: "Auto-start"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 					className: "dc-switch",
-					title: "Auto-start new issues — the same switch as Intake → GitHub issues (your repositories are kept either way)",
+					title: "Auto-start new issues — the same switch as Incoming work → GitHub issues (your repositories are kept either way)",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 						type: "checkbox",
 						id: "git-issue-toggle",
@@ -79228,7 +79334,7 @@ function PrReviewBar() {
 				id: "pr-review-prs-btn",
 				type: "button",
 				className: "dc-label dc-open",
-				title: "Open Intake → GitHub PRs",
+				title: "Open Incoming work → GitHub PRs",
 				onClick: () => openDialogFor("intake", "prs"),
 				children: "GitHub PRs"
 			}),
@@ -79239,7 +79345,7 @@ function PrReviewBar() {
 					children: "Auto-address"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 					className: "dc-switch",
-					title: "Auto-address review comments — the same switch as Intake → GitHub PRs (your repositories are kept either way)",
+					title: "Auto-address review comments — the same switch as Incoming work → GitHub PRs (your repositories are kept either way)",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 						type: "checkbox",
 						id: "pr-review-toggle",
@@ -81286,7 +81392,7 @@ function SetupChecklist$1() {
 							})]
 						})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "muted setup-hint",
-							children: "Pick a repo folder and say what to do. That is a session: one agent on its own branch, its route in the Sky."
+							children: "Pick a repo folder and say what to do. That is a session: one agent on its own branch, its route in the Overview."
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "setup-actions",
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Action, {
@@ -81332,7 +81438,7 @@ function SetupChecklist$1() {
 						next,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "muted setup-hint",
-							children: "Let work arrive by itself in Intake: tickets from Jira, Linear, Shortcut, Asana or GitHub Issues start as sessions."
+							children: "Let work arrive by itself in Incoming work: tickets from Jira, Linear, Shortcut, Asana or GitHub Issues start as sessions."
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "setup-actions",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Action, {
@@ -81621,7 +81727,7 @@ function ViewRow({ calm }) {
 			}),
 			(!calm || ui.viewMode !== "auto") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "vm-nums",
-				title: "Grid view — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots.",
+				title: "Terminals view — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots.",
 				children: VIEW_MODES.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: "vm" + (ui.view === "grid" && ui.viewMode === v ? " active" : ""),
@@ -81636,7 +81742,7 @@ function ViewRow({ calm }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "vt-pair",
 				role: "group",
-				"aria-label": "Grid or Sky",
+				"aria-label": "Terminals or Overview",
 				children: VIEWS.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					className: "vt" + (ui.view === v ? " active" : ""),
@@ -81644,7 +81750,7 @@ function ViewRow({ calm }) {
 					"aria-label": viewLabel(v) + (v === "sky" && perch.count > 0 ? ", " + perch.count + " need you" : ""),
 					"data-view": v,
 					"data-tour": v === "sky" ? "view-sky" : void 0,
-					title: viewLabel(v) + (v === "sky" && skyOut ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keysOf(v) + (v === "sky" || v === "decisions" ? perchLine : ""),
+					title: viewTitleName(v) + (v === "sky" && skyOut ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keysOf(v) + (v === "sky" || v === "decisions" ? perchLine : ""),
 					onClick: () => setView(v),
 					...v === "sky" ? viewTearProps("sky") : {},
 					children: [
@@ -105647,7 +105753,7 @@ function FastTrackMenu({ title, anchor, onClose }) {
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ft-check",
 						"aria-hidden": "true"
-					}), e.kind === "stops" ? "Edit its stops" : "Open in the Sky"]
+					}), e.kind === "stops" ? "Edit its stops" : "Open in the Overview"]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "pb-key",
@@ -105655,7 +105761,7 @@ function FastTrackMenu({ title, anchor, onClose }) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "pb-desc",
-					children: e.kind === "stops" ? "Its Route tab: add, remove or move its stops" : "Its route on the Sky"
+					children: e.kind === "stops" ? "Its Route tab: add, remove or move its stops" : "Its route on the Overview"
 				})
 			]
 		}, e.kind);
@@ -106490,7 +106596,7 @@ function cardMenuItems(plan, ctx) {
 		items.push({
 			key: "session",
 			label: "Open the work session",
-			title: "Show " + ctx.session.title + " in the Sky"
+			title: "Show " + ctx.session.title + " in the Overview"
 		});
 		items.push({
 			key: "diff",
@@ -108637,7 +108743,7 @@ function VerifyStopActions({ flight, compact = false }) {
 			children: [plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
 				className: "btn btn-primary btn-sm fl-btn fl-behaviors",
-				title: "Its verify steps and their results, on the session's frame in the Sky",
+				title: "Its verify steps and their results, on the session's frame in the Overview",
 				onClick: () => openBehaviors({ planId: plan.id }),
 				children: "Verify"
 			}), skip]
@@ -110497,7 +110603,7 @@ function buildingRoute(focusKey, flights) {
 	return f && f.state === "grounded" ? f : null;
 }
 function addedToRouteText(stop, route) {
-	return "Added “" + stop + "” to the end of “" + route + "” — click empty sky first to start another route";
+	return "Added “" + stop + "” to the end of “" + route + "” — click empty space first to start another route";
 }
 var isFreeRun = (f) => !!f.free && !f.session && isLive(f);
 function groundedFlights(flights) {
@@ -111350,7 +111456,7 @@ function WherePicker({ label, value, envs, failed, readOnly, onChange }) {
 var WHERE_TYPED_HINT = "“branch” = this branch's own code; any other name must match an environment in this repo's Verify settings";
 function whereHint(value, envs, unknown) {
 	if (value === WHERE_BRANCH) return "A fresh checkout of this branch — nothing deployed. Pick an environment to check a deployed copy instead.";
-	if (unknown) return "“" + value + "” is not an environment of any watched repo — pick one above, or add it on the repo's Verify card (Intake). The stop fails while it is unknown.";
+	if (unknown) return "“" + value + "” is not an environment of any watched repo — pick one above, or add it on the repo's Verify card (Incoming work). The stop fails while it is unknown.";
 	const t = envTitle(value, envs);
 	return t ? "The deployed copy: " + t : "";
 }
@@ -111659,7 +111765,7 @@ function chainChoices(flights, plans) {
 	for (const f of groundedFlights(flights)) out.push({
 		value: "flight:" + f.id,
 		label: f.plan_name || "Route",
-		group: "On the Sky"
+		group: "On the Overview"
 	});
 	for (const p of plans || []) out.push({
 		value: "plan:" + p.id,
@@ -111842,20 +111948,20 @@ function BoardChoiceField({ label, kind, value, choices, onChange, readOnly }) {
 		group: "",
 		items: [{
 			value,
-			label: kind === "chains" ? "a route no longer on the Sky" : value
+			label: kind === "chains" ? "a route no longer on the Overview" : value
 		}]
 	});
 	const pick = (x) => !readOnly && onChange(x);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
 		label,
 		wide: true,
-		hint: kind === "chains" ? "A route on the Sky takes off (it leaves the Sky); a saved route starts a fresh copy each time." : "Where the route runs: a new session forks from this one.",
+		hint: kind === "chains" ? "A route on the Overview takes off (it leaves the Overview); a saved route starts a fresh copy each time." : "Where the route runs: a new session forks from this one.",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "fl-stops-before fl-board-choice",
 			"data-dynamic": kind,
 			children: [!choices.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "fl-note muted",
-				children: kind === "chains" ? "No route on the Sky yet — drop some stops on empty sky first." : "No session yet."
+				children: kind === "chains" ? "No route on the Overview yet — drop some stops on empty space first." : "No session yet."
 			}), runs.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "fl-stops-before-run" + (r.group ? " fl-stops-before-group" : ""),
 				children: [r.group && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -115850,7 +115956,7 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 			children: on ? "★" : "☆"
 		});
 	};
-	const how = onAdd ? place ? "Drag onto a route or the sky, or click to put it on the Sky" : "Drag onto a route or the sky, or click to add it to the focused route" : "Drag onto a route or the sky";
+	const how = onAdd ? place ? "Drag onto a route or the Overview, or click to put it on the Overview" : "Drag onto a route or the Overview, or click to add it to the focused route" : "Drag onto a route or the Overview";
 	const card = (c, n) => {
 		const plan = c.section === "multi" ? c.plan : null;
 		const def = c.section === "blocks" ? c.def : null;
@@ -115934,7 +116040,7 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 				}),
 				asking && plan ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 					title: "Delete “" + plan.name + "”?",
-					body: "It leaves the catalog and the shelf. Stops already on the Sky stay.",
+					body: "It leaves the catalog and the shelf. Stops already on the Overview stay.",
 					confirmLabel: "Delete",
 					busy,
 					onConfirm: () => void remove(plan),
@@ -115970,7 +116076,7 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 		},
 		onKeyDown: onFilterKey
 	});
-	const what = place ? "puts it on the Sky" : "adds it to the focused route";
+	const what = place ? "puts it on the Overview" : "adds it to the focused route";
 	let i = -1;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		head(filter),
@@ -116019,11 +116125,11 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 				}),
 				rows.length + leads === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-catalog-empty muted",
-					children: query.trim() ? "Nothing matches “" + query.trim() + "”." : "No stops yet — this server may be too old for the Sky."
+					children: query.trim() ? "Nothing matches “" + query.trim() + "”." : "No stops yet — this server may be too old for the Overview."
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-catalog-hint muted",
-					children: onAdd ? "Drag a stop onto a route or the sky · a click or a double-click " + what + " · the arrows pick, Enter " + what : "Drag a stop onto a route or the sky"
+					children: onAdd ? "Drag a stop onto a route or the Overview · a click or a double-click " + what + " · the arrows pick, Enter " + what : "Drag a stop onto a route or the Overview"
 				})
 			]
 		}),
@@ -116103,12 +116209,12 @@ function onStopDrag(e, def) {
 	for (const [type, value] of stopDragData(def)) e.dataTransfer.setData(type, value);
 	e.dataTransfer.effectAllowed = "copy";
 }
-var PLACE_HOW = "Click to put it on the Sky, or drag it onto a route or the sky";
-var clickHow = (click, place, tack) => !click ? "Drag onto a route or the sky" : place ? PLACE_HOW : tack;
+var PLACE_HOW = "Click to put it on the Overview, or drag it onto a route or the Overview";
+var clickHow = (click, place, tack) => !click ? "Drag onto a route or the Overview" : place ? PLACE_HOW : tack;
 function StopChip({ def, onClick, place = false, onMenu }) {
 	const name = kindName(def);
 	const perch = def.actor === "you";
-	const how = clickHow(!!onClick, place, "Click to tack it onto the focused route, or drag it onto a route or the sky");
+	const how = clickHow(!!onClick, place, "Click to tack it onto the focused route, or drag it onto a route or the Overview");
 	const cd = useClickOrDouble(onClick && (() => onClick(def.kind)));
 	const props = {
 		className: "sky-stop-chip" + (perch ? " perch" : "") + (onClick ? "" : " drag-only"),
@@ -116140,7 +116246,7 @@ function StopChip({ def, onClick, place = false, onMenu }) {
 		children: onClick ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
 			...props,
-			"aria-label": place ? "Put “" + name + "” on the Sky" : "Tack “" + name + "” onto the focused route",
+			"aria-label": place ? "Put “" + name + "” on the Overview" : "Tack “" + name + "” onto the focused route",
 			onClick: cd.onClick,
 			onDoubleClick: cd.onDoubleClick,
 			children: body
@@ -116156,7 +116262,7 @@ function SessionChip({ onSession }) {
 		className: "sky-stop-chip sky-session-chip" + (onSession ? "" : " drag-only"),
 		"data-tour": "flights-newblock",
 		draggable: true,
-		title: "A new session: drag it onto the sky (or onto stops with no session yet), or click — Ctrl+N, or double-click the sky",
+		title: "A new session: drag it onto the Overview (or onto stops with no session yet), or click — Ctrl+N, or double-click the Overview",
 		onDragStart: (e) => {
 			cd.cancel();
 			carry(e, sessionDragData());
@@ -116296,7 +116402,7 @@ function SavedChip({ plan, plans, kinds, renaming, onClick, place = false, onMen
 			children: ["+", more]
 		})]
 	})] });
-	const how = clickHow(!!onClick, place, "Click to add it to the focused route, or drag it onto a route or the sky");
+	const how = clickHow(!!onClick, place, "Click to add it to the focused route, or drag it onto a route or the Overview");
 	const props = {
 		className: "sky-stop-chip sky-saved-chip" + (plan.builtin ? " builtin" : "") + (onClick ? "" : " drag-only") + (renaming ? " is-renaming" : ""),
 		"data-plan": plan.id,
@@ -116315,7 +116421,7 @@ function SavedChip({ plan, plans, kinds, renaming, onClick, place = false, onMen
 		children: onClick && !renaming ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
 			...props,
-			"aria-label": place ? "Put “" + plan.name + "” on the Sky" : "Add “" + plan.name + "” to the focused route",
+			"aria-label": place ? "Put “" + plan.name + "” on the Overview" : "Add “" + plan.name + "” to the focused route",
 			onClick: cd.onClick,
 			onDoubleClick: cd.onDoubleClick,
 			children: body
@@ -116406,7 +116512,7 @@ function useSavedActions(changeShelf, opts = {}) {
 		}),
 		confirm: deleting ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 			title: "Delete “" + deleting.name + "”?",
-			body: "It leaves the shelf. Stops already on the Sky stay.",
+			body: "It leaves the shelf. Stops already on the Overview stay.",
 			confirmLabel: "Delete",
 			busy,
 			onConfirm: () => void remove(),
@@ -116497,7 +116603,7 @@ function SaveRouteAsk({ initial, plans, busy, onSave, onCancel }) {
 		})
 	});
 }
-var NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Sky, then ⋯ Save as a route.";
+var NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Overview, then ⋯ Save as a route.";
 function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPlace, onFloat, onCatalog, onEditPlan }) {
 	const kinds = useFlightKinds().data;
 	const plans = useFlightPlans().data;
@@ -116538,7 +116644,7 @@ function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPl
 					type: "button",
 					className: "sky-shelf-fold sky-shelf-float",
 					"aria-label": "Float the stops",
-					title: "Float the stops — a palette on the Sky you can move and size",
+					title: "Float the stops — a palette on the Overview you can move and size",
 					onClick: onFloat,
 					children: "⤢"
 				})]
@@ -116555,7 +116661,7 @@ function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPl
 					})
 				}), kinds !== void 0 && !kinds?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-stops-empty muted",
-					children: "The stop list didn't load — this server may be too old for the Sky."
+					children: "The stop list didn't load — this server may be too old for the Overview."
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "sky-stops-chips",
 					children: [
@@ -116646,7 +116752,7 @@ function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPl
 							"data-tour": "sky-catalog",
 							"aria-haspopup": onCatalog ? void 0 : "dialog",
 							"aria-expanded": onCatalog ? void 0 : catalog,
-							title: onCatalog ? "Every stop and saved route, in a palette on the Sky you can filter and drag from" : "Every stop and every saved route, in a list you can filter",
+							title: onCatalog ? "Every stop and saved route, in a palette on the Overview you can filter and drag from" : "Every stop and every saved route, in a list you can filter",
 							onClick: () => onCatalog ? onCatalog() : setCatalog(true),
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "sky-stop-icon",
@@ -117649,7 +117755,7 @@ function SkyChain(p) {
 		const live = side === "in" ? n.inPort : n.outPort;
 		if (!live && !wired) return null;
 		const cls = "sky-port sky-port-" + side + (live ? "" : " sky-port-off");
-		const title = side === "in" ? "Drag from here to pull this stop and the ones after it off into a route of their own" : n.id === HEAD_ID ? "Drag from here to wire it to a stop, another route or empty sky" : "Drag from here: drop on an earlier stop or the agent to loop, on empty sky to add a stop";
+		const title = side === "in" ? "Drag from here to pull this stop and the ones after it off into a route of their own" : n.id === HEAD_ID ? "Drag from here to wire it to a stop, another route or empty space" : "Drag from here: drop on an earlier stop or the agent to loop, on empty space to add a stop";
 		return live ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: cls,
 			"data-port": side,
@@ -118496,7 +118602,7 @@ function intentHint(intent) {
 }
 function dragHint(src, targets) {
 	if ("sky" in src) return "";
-	if (src.side === "in") return "Drop on empty sky to split it off";
+	if (src.side === "in") return "Drop on empty space to split it off";
 	const own = targets.get(src.chain.key);
 	const g = src.chain;
 	const agent = !!own?.has(HEAD) && src.node.id !== HEAD && g.head.kind === "session";
@@ -118505,7 +118611,7 @@ function dragHint(src, targets) {
 	if (agent && earlier) return "Drop on an earlier stop or the agent to loop";
 	if (agent) return "Drop on the agent to loop";
 	if (earlier) return "Drop on an earlier stop to loop";
-	return "Drop on empty sky to add a stop";
+	return "Drop on empty space to add a stop";
 }
 function useSkyWiring(opts) {
 	const optsRef = (0, import_react.useRef)(opts);
@@ -120996,8 +121102,8 @@ function SkyLine(p) {
 		},
 		{
 			key: "grid",
-			label: "Open in the grid",
-			title: "Switch to the grid with this session selected",
+			label: "Open in Terminals",
+			title: "Switch to Terminals with this session selected",
 			onSelect: () => {
 				selectSession(p.title);
 				setView("grid");
@@ -121006,7 +121112,7 @@ function SkyLine(p) {
 		{
 			key: "only",
 			label: "Show only this route",
-			title: "This session: one route, filling the sky",
+			title: "This session: one route, filling the Overview",
 			onSelect: () => showInSky(p.title)
 		},
 		...folds ? [{
@@ -121070,8 +121176,8 @@ function SkyLine(p) {
 		});
 		if (!own) return [...mine, {
 			key: "agent-go",
-			label: "Open in the grid",
-			title: "Switch to the grid with " + windowName(t) + " selected",
+			label: "Open in Terminals",
+			title: "Switch to Terminals with " + windowName(t) + " selected",
 			onSelect: () => (selectSession(t), setView("grid"))
 		}];
 		const session = items.filter((i) => i.key !== "open").map((i) => ({
@@ -121307,7 +121413,7 @@ function SkyLine(p) {
 					}),
 					p.layout.pinned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "skl-pin",
-						title: "Pinned: the sky's layout leaves this route where you put it",
+						title: "Pinned: the Overview's layout leaves this route where you put it",
 						"aria-label": "Pinned",
 						children: "📌"
 					}),
@@ -121781,7 +121887,7 @@ function SkySelectionBar(p) {
 						plural$2(groundedLines.length, "route"),
 						" with no session ",
 						groundedLines.length === 1 ? "leaves" : "leave",
-						" the Sky (",
+						" the Overview (",
 						names(groundedLines),
 						"). A saved route on the shelf stays."
 					]
@@ -122285,9 +122391,9 @@ function SessionFlight({ inst, active = true }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "linklike fl-open-sky",
-						title: "Switch to the Sky on this session's route, with the bird where it is",
+						title: "Switch to the Overview on this session's route, with the bird where it is",
 						onClick: () => showInSky(title),
-						children: "Open in the Sky"
+						children: "Open in the Overview"
 					})
 				]
 			}),
@@ -124341,7 +124447,7 @@ function VerifyBody({ desc, headDrag }) {
 				className: "actions",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					className: "act verify-pane-back",
-					title: "Back to this Verify on the route, in the Sky (Alt+V: the next that needs you)",
+					title: "Back to this Verify on the route, in the Overview (Alt+V: the next that needs you)",
 					onClick: (e) => {
 						e.stopPropagation();
 						openBehaviors(planId ? { planId } : { next: true });
@@ -124880,7 +124986,7 @@ function SkyTourButton() {
 			"aria-label": "Show me around",
 			"aria-haspopup": "menu",
 			"aria-expanded": open,
-			title: "The Sky tour and guide",
+			title: "The Overview tour and guide",
 			"data-tour-id": "sky",
 			onClick: () => setOpen((o) => !o),
 			children: "?"
@@ -126407,7 +126513,7 @@ function NewTicketPane() {
 	const openDialogFor = useUi((s) => s.openDialogFor);
 	const [sources, setSources] = (0, import_react.useState)(null);
 	const { data: status } = useMindflockStatus();
-	const autoNote = !status?.available ? "" : status.desired ?? status.running ? "Auto-start is on for tickets: once this ticket is in one of its source's auto-start states, a session starts on its own." : "Auto-start is off for tickets. Start it from Intake → Tickets.";
+	const autoNote = !status?.available ? "" : status.desired ?? status.running ? "Auto-start is on for tickets: once this ticket is in one of its source's auto-start states, a session starts on its own." : "Auto-start is off for tickets. Start it from Incoming work → Tickets.";
 	const [sourcesError, setSourcesError] = (0, import_react.useState)("");
 	const [source, setSource] = (0, import_react.useState)("");
 	const [brief, setBrief] = (0, import_react.useState)("");
@@ -126516,7 +126622,7 @@ function NewTicketPane() {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: () => openDialogFor("intake", "tickets"),
-						children: "Open Intake"
+						children: "Open Incoming work"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -126531,13 +126637,13 @@ function NewTicketPane() {
 		className: "nt-pane nt-empty",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "nt-note",
-			children: "No ticketing source is connected, so there is nowhere to file a ticket. Connect one under Intake → Tickets and this tab will use it."
+			children: "No ticketing source is connected, so there is nowhere to file a ticket. Connect one under Incoming work → Tickets and this tab will use it."
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "modal-actions",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
 				onClick: () => openDialogFor("intake", "tickets"),
-				children: "Open Intake"
+				children: "Open Incoming work"
 			})
 		})]
 	});
@@ -128252,7 +128358,7 @@ function DescribeSection({ batch, describe, setDescribe, describing, describeRef
 						type: "button",
 						className: "linklike",
 						onClick: () => useUi.getState().openDialogFor("intake"),
-						children: "Open Intake"
+						children: "Open Incoming work"
 					})
 				]
 			})] }),
@@ -130741,7 +130847,7 @@ function WorkItemRow({ reference, url, title, meta, tooltip, hasSession, session
 	const routeInMeta = hasSession || !!elsewhere;
 	const routeTitle = route?.method === ONLY_REPO ? "The repo this starts in — this source's only repo. Add more with Edit on its heading." : (route?.method === "pending" || !(route?.repos || []).length ? "Nothing on the ticket names one of this source's repos, so the agent reads the ticket and picks when it starts." : "The repo this starts in, and why.") + (canPickRepo ? " To start it in another repo, pick one under Options." : " To send it elsewhere, give the ticket a label that matches another repo's name or hint (on the source card).");
 	const openLabel = "Open session ›";
-	const openTitle = "Close Intake and go to this session";
+	const openTitle = "Close Incoming work and go to this session";
 	const willAutoStart = !!eligible && eligibleOn && !hasSession;
 	const housekeepingBlock = housekeeping ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "ik-item-housekeeping",
@@ -131307,7 +131413,7 @@ function stopsWords(flyway) {
 function stopsTip(block, editing = false) {
 	const words = stopsWords(block.flyway);
 	const now = block.flyway.own ? "its own: " + block.flyway.name : words === SOURCE_OFF_LABEL ? "stops after the agent" : "goes as far as " + words;
-	return editing ? "Editing on the Sky — go to the editor for " + block.name + " (" + now + ")" : "Edit the default route for " + block.name + " (" + now + ")";
+	return editing ? "Editing on the Overview — go to the editor for " + block.name + " (" + now + ")" : "Edit the default route for " + block.name + " (" + now + ")";
 }
 function nameParts(name) {
 	return name.split(/(?<=\/)/);
@@ -131430,7 +131536,7 @@ function useWaiting(fetch = true) {
 }
 //#endregion
 //#region src/components/flights/IntakeLane.tsx
-var LANE_AUTO_FOLDED = "Intake folded to make room on a narrow Sky";
+var LANE_AUTO_FOLDED = "Incoming work folded to make room on a narrow Overview";
 var COLLAPSED_LS_KEY = "mf_sky_lane_collapsed";
 function loadCollapsed() {
 	try {
@@ -131550,8 +131656,8 @@ function Block({ block, onFly, open, editing, onEditDefault }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "sky-lane-more",
-						"aria-label": "Open " + block.label + " in Intake",
-						title: "Open this source in Intake",
+						"aria-label": "Open " + block.label + " in Incoming work",
+						title: "Open this source in Incoming work",
 						onClick: () => useUi.getState().openDialogFor("intake", block.target),
 						children: "⋯"
 					})
@@ -131723,7 +131829,7 @@ function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, onResiz
 	if (collapsed) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
 		ref: rootRef,
 		className: "sky-lane sky-lane-rail",
-		"aria-label": "Intake",
+		"aria-label": "Incoming work",
 		"data-collapsed": "true",
 		"data-auto": autoFolded ? "" : void 0,
 		title: [autoFolded ? LANE_AUTO_FOLDED : "", moveHint].filter(Boolean).join(" · ") || void 0,
@@ -131750,7 +131856,7 @@ function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, onResiz
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
 		ref: rootRef,
 		className: "sky-lane",
-		"aria-label": "Intake",
+		"aria-label": "Incoming work",
 		"data-open": open ? "" : void 0,
 		style: {
 			width: frameNow.w,
@@ -131770,7 +131876,7 @@ function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, onResiz
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "sky-lane-title",
-						children: "Intake"
+						children: "Incoming work"
 					}),
 					total > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "fl-count",
@@ -131804,7 +131910,7 @@ function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, onResiz
 						type: "button",
 						className: "linklike",
 						onClick: () => useUi.getState().openDialogFor("intake"),
-						children: "Intake ›"
+						children: "Incoming work ›"
 					})
 				]
 			}) : blocks.map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Block, {
@@ -131872,7 +131978,7 @@ function PlanSelect({ kind, target, depth, plan, onChange, className, field }) {
 			target
 		}, flights);
 		useUi.getState().showSky();
-		if (f) toast("“" + (f.plan_name || "Default stops") + "” is on the Sky. Save as default there to change where this source goes.", { duration: 6e3 });
+		if (f) toast("“" + (f.plan_name || "Default stops") + "” is on the Overview. Save as default there to change where this source goes.", { duration: 6e3 });
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "set-row fl-source-reach" + (className ? " " + className : ""),
@@ -131931,9 +132037,9 @@ function PlanSelect({ kind, target, depth, plan, onChange, className, field }) {
 					type: "button",
 					className: "linklike fl-reach-edit",
 					disabled: !target,
-					title: target ? "Edit this source's default stops in the Sky" : "Save the source first",
+					title: target ? "Edit this source's default stops in the Overview" : "Save the source first",
 					onClick: () => void editInSky(),
-					children: "Edit in the Sky…"
+					children: "Edit in the Overview…"
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -131958,101 +132064,6 @@ function startablePicks(picked, listed, key) {
 		if (t && canPick(t)) out.push(t);
 	}
 	return out;
-}
-//#endregion
-//#region src/components/intake/vocab.ts
-function friendlySourceError(name, raw, onCard = false) {
-	if (onCard) return friendlySourceError(name, raw).replace(/ — (press Fix on its heading|check its permissions with Fix on its heading|check it with Fix on its heading|finish it with Fix on its heading)/, "");
-	const text = String(raw || "").trim();
-	const status = text.match(/\b(?:HTTP\s*)?(401|403|404|429|5\d\d)\b/i)?.[1] || "";
-	if (status === "401" || /unauthori[sz]ed|invalid token|bad credentials/i.test(text)) return name + " rejected the token — press Fix on its heading.";
-	if (status === "403" || /forbidden/i.test(text)) return name + " refused access with this token — check its permissions with Fix on its heading.";
-	if (status === "404") return name + " couldn't find what this source points at — check it with Fix on its heading.";
-	if (status === "429") return name + " is rate-limiting requests — try Refresh in a minute.";
-	if (status.startsWith("5")) return name + " is having trouble (server error) — try Refresh later.";
-	if (/timed? ?out|timeout|connection|resolve|network|unreachable|ssl/i.test(text)) return name + " can't be reached — check your network, then Refresh.";
-	if (/missing|required/i.test(text)) return name + " isn't set up yet — finish it with Fix on its heading.";
-	const clean = text.replace(/[:\s]*[{[].*$/s, "").trim();
-	return name + " can't be listed" + (clean ? " — " + clean : "") + ".";
-}
-var TOKEN_URLS = {
-	jira: "https://id.atlassian.com/manage-profile/security/api-tokens",
-	shortcut: "https://app.shortcut.com/settings/account/api-tokens",
-	linear: "https://linear.app/settings/account/security",
-	asana: "https://app.asana.com/0/my-apps"
-};
-function siteHost(url) {
-	const raw = String(url || "").trim();
-	if (!raw) return "";
-	try {
-		return new URL(/^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw).host;
-	} catch {
-		return "";
-	}
-}
-function friendlyTestError(provider, raw, baseUrl) {
-	const text = String(raw || "").trim();
-	if (provider !== "jira") return text;
-	const host = siteHost(baseUrl) || "that address";
-	const status = text.match(/\bHTTP\s*(\d{3})\b/i)?.[1] || text.match(/\breturned (\d{3})\b/i)?.[1] || "";
-	if (status === "404") return "No Jira site at " + host + " — check the Site URL";
-	if (status === "401" || status === "403" || /rejected the credentials/i.test(text)) return "Jira rejected the email + token pair";
-	if (/network error|reaching jira|timed? ?out|resolve|connect/i.test(text)) return "Can't reach " + host + " from this machine";
-	return text;
-}
-function friendlyStartError(name, raw) {
-	const text = String(raw || "").trim();
-	const status = text.match(/\bAPI returned (\d{3})\b/i)?.[1] || "";
-	if (status === "401" || !!status && /unauthori[sz]ed|bad credentials/i.test(text)) return name + " rejected the API token. Fix it in Intake → Tickets — press Fix on the source's heading.";
-	if (status === "403") return name + " refused access with this token. Check its permissions in Intake → Tickets.";
-	if (status === "404") return name + " couldn't find this ticket — it may have been deleted or moved.";
-	if (status === "429") return name + " is rate-limiting requests — try again in a minute.";
-	if (status.startsWith("5")) return name + " is having trouble (server error) — try again later.";
-	return text.replace(/[:\s]*[{[].*$/s, "").trim() || "the server gave no reason";
-}
-function savedFilter(source) {
-	return String(source && source.workflow_state || "").split(",").map((s) => s.trim()).filter(Boolean);
-}
-function savedLabels(source) {
-	return String(source && source.ingest_labels || "").split(",").map((s) => s.trim()).filter(Boolean);
-}
-function stateName(id, ...lists) {
-	for (const list of lists) {
-		const st = (list || []).find((s) => String(s.id) === String(id));
-		if (st && st.name) return st.name;
-	}
-	return null;
-}
-function listNames(names) {
-	if (names.length <= 2) return names.join(" and ");
-	if (names.length === 3) return names[0] + ", " + names[1] + " and " + names[2];
-	return names.slice(0, 2).join(", ") + " and " + (names.length - 2) + " more";
-}
-function filterSummary(opts) {
-	const { ids, names, labels } = opts;
-	if (ids.length) {
-		const named = names.length >= ids.length;
-		return {
-			kind: "states",
-			text: named ? listNames(names) : ids.length + (ids.length === 1 ? " saved state" : " saved states"),
-			named
-		};
-	}
-	if (labels.length) return {
-		kind: "labels",
-		text: "label " + listNames(labels),
-		named: true
-	};
-	if (opts.waiting) return {
-		kind: "waiting",
-		text: "nothing yet",
-		named: true
-	};
-	return {
-		kind: "none",
-		text: "every state",
-		named: true
-	};
 }
 //#endregion
 //#region src/components/intake/addDraft.ts
@@ -136002,7 +136013,7 @@ function EpicItem({ e, busy, onStart }) {
 				children: e.has_session ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: "btn-primary pr-review-btn ik-open-session",
-					title: "Close Intake and go to the epic's lead session",
+					title: "Close Incoming work and go to the epic's lead session",
 					onClick: () => openSessionFromIntake(e.title),
 					children: "Open lead ›"
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -137369,7 +137380,7 @@ function AutoStartOn() {
 	const p = useIntakeSwitches((useTicketingSources(true).data || []).length);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartCount, { on: p.onKinds.length > 0 });
 }
-var INTAKE_LEDE = "Intake brings work in from your tracker or GitHub. Connect a source, then start agents on items yourself or let them start automatically.";
+var INTAKE_LEDE = "Connect where your tasks live (Jira, Linear, Shortcut, Asana or GitHub). New items can start an agent by themselves, or you start them by hand.";
 function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) {
 	const storeOpen = useUi((s) => s.openDialog === "intake");
 	const open = embedded || storeOpen;
@@ -137439,7 +137450,7 @@ function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) 
 			id: "intake-panel",
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-					title: embedded ? null : "Intake",
+					title: embedded ? null : "Incoming work",
 					help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "intake" }),
 					actions: !adding && wizards === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -137466,7 +137477,7 @@ function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) 
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTabs, {
 					id: "intake-tabs",
-					label: "Intake",
+					label: "Incoming work",
 					idPrefix: "intake",
 					value: tab,
 					onChange: (k) => switchTab(k),
@@ -137794,12 +137805,12 @@ function HowItWorks(p) {
 					className: "hiw-views",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Sky" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Overview" }),
 							": ",
 							SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)
 						] }),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Grid" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Terminals" }),
 							": ",
 							GRID_LINE.charAt(0).toLowerCase() + GRID_LINE.slice(1)
 						] }),
@@ -138174,7 +138185,7 @@ function Tours() {
 						children: HOW_IT_WORKS_TITLE
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "set-hint",
-						children: "Sessions, routes, the Sky and what needs you, in one picture."
+						children: "Sessions, routes, the Overview and what needs you, in one picture."
 					})]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
@@ -138263,7 +138274,7 @@ function Tours() {
 var TOUR_HINT = {
 	welcome: "The three steps to your first session.",
 	new: "Starting a session: the task, the repo, Start.",
-	sky: "What the Sky is for: each session's route, + to add a stop, the bird, Needs you.",
+	sky: "What the Overview is for: each session's route, + to add a stop, the bird, Needs you.",
 	intake: "Where work arrives by itself: tickets, pull requests and issues.",
 	verify: "Checking that a change actually works.",
 	schedule: "Templates, and sessions that start by themselves.",
@@ -147217,7 +147228,7 @@ function Workspace({ gotoScreen }) {
 							children: [
 								"The branch that means ",
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: "shipped" }),
-								". Verify asks you to check a change once it lands here. A repository can set its own in Intake. Blank = the PR base branch, then the default base branch."
+								". Verify asks you to check a change once it lands here. A repository can set its own in Incoming work. Blank = the PR base branch, then the default base branch."
 							]
 						})
 					]
@@ -147264,11 +147275,11 @@ function Workspace({ gotoScreen }) {
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "⏩" }),
 								" button.",
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
-									"A batch is a list in the New dialog or Intake's ",
+									"A batch is a list in the New dialog or Incoming work's ",
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: "Start together" }),
 									". MindFlock waits for the agent to finish, then commits, pushes and carries on to this step. A ticket source keeps its own ",
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: "Goes as far as" }),
-									" (Intake), which never merges."
+									" (Incoming work), which never merges."
 								] })
 							]
 						})
@@ -154704,7 +154715,7 @@ var NOTES = {
 	ingestion: {
 		text: "Appears once a ticket source is connected",
 		link: {
-			label: "Intake → Tickets",
+			label: "Incoming work → Tickets",
 			dialog: "intake",
 			target: "tickets"
 		}
@@ -154712,7 +154723,7 @@ var NOTES = {
 	"pr-review": {
 		text: "Appears once a repository is added",
 		link: {
-			label: "Intake → GitHub PRs",
+			label: "Incoming work → GitHub PRs",
 			dialog: "intake",
 			target: "prs"
 		}
@@ -154720,7 +154731,7 @@ var NOTES = {
 	"issue-handling": {
 		text: "Appears once a repository is added",
 		link: {
-			label: "Intake → GitHub issues",
+			label: "Incoming work → GitHub issues",
 			dialog: "intake",
 			target: "issues"
 		}
@@ -162179,7 +162190,7 @@ var BEHAVIORS_MAX = {
 	w: 900,
 	h: 1600
 };
-var BEHAVIORS_EXPLAIN = "Behaviors with no session in the Sky — a closed session, another branch, a watched repo's push";
+var BEHAVIORS_EXPLAIN = "Behaviors with no session in the Overview — a closed session, another branch, a watched repo's push";
 var VERIFIED_TODAY_S = 86400;
 var REVEAL_AFTER_MS = 320;
 var FLY_GIVE_UP_MS = 3e3;
@@ -162490,7 +162501,7 @@ function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, height, zoom
 				className: "sky-bh-rows sky-own-scroll",
 				children: !groups.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-bh-empty",
-					children: "Nothing here: every session's behaviors are on its frame in the Sky."
+					children: "Nothing here: every session's behaviors are on its frame in the Overview."
 				}) : groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "sky-bh-group is-" + g.tone,
 					"aria-label": g.label,
@@ -162928,7 +162939,7 @@ function LandingStrip({ data, error = "", width, height, zoom = 1, open = false,
 					children: "Looking at the repos…"
 				}) : !(data.repos || []).length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-landing-empty",
-					children: "No repo in the sky yet."
+					children: "No repo in the Overview yet."
 				}) : data.repos.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RepoRow, {
 					repo: r,
 					open,
@@ -163374,7 +163385,7 @@ function SessionCard({ onSession }) {
 		className: "sky-catalog-card sky-catalog-session" + (onSession ? "" : " drag-only"),
 		"data-tour": "flights-newblock",
 		draggable: true,
-		title: "A new session: drag it onto the sky (or onto stops with no session yet)" + (onSession ? ", or click" : ""),
+		title: "A new session: drag it onto the Overview (or onto stops with no session yet)" + (onSession ? ", or click" : ""),
 		onDragStart: (e) => {
 			cd.cancel();
 			for (const [type, value] of sessionDragData()) e.dataTransfer.setData(type, value);
@@ -163520,7 +163531,7 @@ function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = true, onR
 						items: [{
 							key: "dock",
 							label: "Dock at the bottom",
-							title: "Put the stops back in the shelf at the sky's foot",
+							title: "Put the stops back in the shelf at the Overview's foot",
 							onSelect: onDock
 						}]
 					}),
@@ -165136,7 +165147,7 @@ function PerchRow({ flight, kinds, onFocus, onFocusFlight }) {
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
 				className: "sky-perch-name",
-				title: flight.session ? "Show " + windowName(flight.session) + "'s route" : "Show this route on the Sky",
+				title: flight.session ? "Show " + windowName(flight.session) + "'s route" : "Show this route on the Overview",
 				onClick: go,
 				children: head
 			}),
@@ -165365,7 +165376,7 @@ function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }) {
 								type: "button",
 								className: "linklike",
 								onClick: () => openDialogFor("intake"),
-								children: "Intake ›"
+								children: "Incoming work ›"
 							}),
 							" ",
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -165838,7 +165849,7 @@ function LiveWeatherWord() {
 function WeatherLabel({ weather }) {
 	if (!weather.word) return null;
 	const cloudy = weather.clouds > 0;
-	const title = cloudy ? `The plan window is ${weather.word.slice(6)} used — clouds over the Sky` + (weather.night ? " (and it is quiet hours)" : "") : "Notification quiet hours — the Sky dims";
+	const title = cloudy ? `The plan window is ${weather.word.slice(6)} used — clouds over the Overview` + (weather.night ? " (and it is quiet hours)" : "") : "Notification quiet hours — the Overview dims";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "sky-weather-word" + (weather.clouds === 2 ? " is-storm" : cloudy ? " is-cloudy" : " is-night"),
 		title,
@@ -166384,7 +166395,7 @@ function GroundedLine(p) {
 						...edits_default ? { edits_default } : {}
 					})
 				});
-				toast("Removed “" + name + "”", { action: undoAction(entry, "Undo: put “" + name + "” back on the Sky") });
+				toast("Removed “" + name + "”", { action: undoAction(entry, "Undo: put “" + name + "” back on the Overview") });
 			}
 		} finally {
 			setBusy(false);
@@ -166429,14 +166440,14 @@ function GroundedLine(p) {
 			label: "Discard",
 			danger: true,
 			className: "skl-mi-group",
-			title: "Take this editor off the Sky — the default stops stay as they are (Ctrl+Z puts it back)",
+			title: "Take this editor off the Overview — the default stops stay as they are (Ctrl+Z puts it back)",
 			onSelect: () => void remove()
 		} : {
 			key: "remove",
 			label: "Remove",
 			danger: true,
 			className: "skl-mi-group",
-			title: "Take these stops off the Sky (Ctrl+Z puts them back)",
+			title: "Take these stops off the Overview (Ctrl+Z puts them back)",
 			onSelect: () => void remove()
 		}
 	];
@@ -166672,7 +166683,7 @@ function GroundedLine(p) {
 								className: "fl-icon-btn skl-default-discard",
 								disabled: busy,
 								"aria-label": "Discard this edit",
-								title: "Discard — take this editor off the Sky; the default stops stay as they are (Ctrl+Z puts it back)",
+								title: "Discard — take this editor off the Overview; the default stops stay as they are (Ctrl+Z puts it back)",
 								onClick: () => void remove(),
 								children: "×"
 							})
@@ -166858,7 +166869,7 @@ function Minimap({ rects, cam, viewport, onCamera, onJump, open, onToggle }) {
 			children: [
 				empty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "sky-minimap-empty",
-					children: "Nothing on the sky yet"
+					children: "Nothing on the Overview yet"
 				}) : null,
 				blocks.map((b) => {
 					const r = byId.get(b.id);
@@ -167282,11 +167293,11 @@ var SKY_SHORTCUT_GROUPS = [
 		items: [
 			{
 				keys: ["V"],
-				what: "Select tool: a drag on empty sky selects"
+				what: "Select tool: a drag on empty space selects"
 			},
 			{
 				keys: ["drag"],
-				what: "Select what the marquee touches (on empty sky)"
+				what: "Select what the marquee touches (on empty space)"
 			},
 			{
 				keys: ["Shift", "drag"],
@@ -167376,15 +167387,15 @@ var SKY_SHORTCUT_GROUPS = [
 			},
 			{
 				keys: ["Ctrl", "N"],
-				what: "A new session on the sky (Alt+N in a browser tab)"
+				what: "A new session on the Overview (Alt+N in a browser tab)"
 			},
 			{
 				keys: ["double-click"],
-				what: "On empty sky: a new session there"
+				what: "On empty space: a new session there"
 			},
 			{
 				keys: ["Ctrl", "Y"],
-				what: "Switch between the grid and the sky"
+				what: "Switch between Terminals and the Overview"
 			},
 			{
 				keys: [
@@ -167409,7 +167420,7 @@ var SKY_SHORTCUT_GROUPS = [
 			},
 			{
 				keys: ["click"],
-				what: "Place a stop on the sky"
+				what: "Place a stop on the Overview"
 			},
 			{
 				keys: ["drag"],
@@ -167987,7 +167998,7 @@ function scrollToShow(scroll, width, left, right, pad = 12) {
 function skyEmptyShows(o) {
 	return o.blank && o.waiting === 0;
 }
-var SKY_EMPTY_TITLE = "Nothing in the Sky yet";
+var SKY_EMPTY_TITLE = "Nothing in the Overview yet";
 var ADD_TICKET_SOURCE = "Add a ticket source";
 function SkyEmpty({ blank, className, children, newSession = false }) {
 	const { waiting } = useWaiting(false);
@@ -168057,7 +168068,7 @@ var FINISHED_KEY = "mf_sky_finished";
 var TOOL_CHIPS = {
 	drag: {
 		label: "Select (V)",
-		title: "Select (V): a drag on empty sky selects, a route moves by its bar — hold Space to pan"
+		title: "Select (V): a drag on empty space selects, a route moves by its bar — hold Space to pan"
 	},
 	click: {
 		label: "Pan (H)",
@@ -169330,7 +169341,7 @@ function SkyView() {
 	const groundedLanded = (f) => {
 		const how = groundedLanding(useUi.getState().skyMode, instQ.data?.length === 0);
 		if (how === "switch") setSkyMode("all");
-		else if (how === "say") toast("“" + groundedName(f) + "” is on the Sky — All or Mine shows it", { action: {
+		else if (how === "say") toast("“" + groundedName(f) + "” is on the Overview — All or Mine shows it", { action: {
 			label: "Show all",
 			onClick: () => setSkyMode("all")
 		} });
@@ -169521,7 +169532,7 @@ function SkyView() {
 			},
 			redo: () => deleteFlight(cur)
 		});
-		toast("Removed “" + shown + "”", { action: undoAction(entry, "Undo: put “" + shown + "” back on the Sky") });
+		toast("Removed “" + shown + "”", { action: undoAction(entry, "Undo: put “" + shown + "” back on the Overview") });
 	};
 	const mergeGrounded = async (key, title, was, at) => {
 		const f = flights?.find((x) => x.id === groundedIdOf(key));
@@ -169551,7 +169562,7 @@ function SkyView() {
 				return g;
 			},
 			redo: async () => cur ? deleteFlight(cur) : false
-		}), "Undo: put “" + (name || "the stops") + "” back on the Sky") });
+		}), "Undo: put “" + (name || "the stops") + "” back on the Overview") });
 	};
 	const onShelfDragEnd = () => {
 		dragged.current = null;
@@ -170147,7 +170158,7 @@ function SkyView() {
 			...r,
 			kind: o.def.kind,
 			tone: "",
-			label: o.key === INTAKE_KEY ? "Intake" : o.key,
+			label: o.key === INTAKE_KEY ? "Incoming work" : o.key,
 			selected: sel.lines.has(o.key)
 		}] : [];
 	})];
@@ -170429,12 +170440,12 @@ function SkyView() {
 	}, [narrow]);
 	const noSessions = instQ.data !== void 0 && instQ.data.length === 0;
 	const groundedHidden = mode === "one" && groundedIds.size > 0;
-	const empty = lines.length > 0 ? "" : groundedHidden && noSessions && !focused && !query ? GROUNDED_HIDDEN_LINE : mode === "one" && focused ? "“" + windowName(focused) + "” isn't in the sky right now." : mode === "one" && !noSessions ? instQ.data === void 0 ? "" : narrow ? "Pick a session in the list to show its route here." : "Pick a session on the left to show its route here." : query ? "No route matches “" + query + "”." : mode === "perched" ? "Nothing needs you." : instQ.data === void 0 ? "" : "No sessions in the sky yet — a route is the stops a session's work goes through, from the agent to the PR. Double-click anywhere, or press the Session chip in the shelf below, to start one.";
+	const empty = lines.length > 0 ? "" : groundedHidden && noSessions && !focused && !query ? GROUNDED_HIDDEN_LINE : mode === "one" && focused ? "“" + windowName(focused) + "” isn't in the Overview right now." : mode === "one" && !noSessions ? instQ.data === void 0 ? "" : narrow ? "Pick a session in the list to show its route here." : "Pick a session on the left to show its route here." : query ? "No route matches “" + query + "”." : mode === "perched" ? "Nothing needs you." : instQ.data === void 0 ? "" : "No sessions in the Overview yet — a route is the stops a session's work goes through, from the agent to the PR. Double-click anywhere, or press the Session chip in the shelf below, to start one.";
 	const blank = lines.length === 0 && !query && mode !== "perched" && noSessions && !(mode === "one" && focused) && !groundedHidden;
 	const toolbar = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "sky-toolbar",
 		role: "toolbar",
-		"aria-label": "The sky",
+		"aria-label": "The Overview",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
 				className: "sky-modes",
@@ -170524,8 +170535,8 @@ function SkyView() {
 				type: "button",
 				id: "sky-popout",
 				className: "sky-zoom-btn sky-popout",
-				"aria-label": "Open the Sky in a new window",
-				title: "Open the Sky in a window of its own, to keep it on another screen beside the grid (Alt+O)",
+				"aria-label": "Open the Overview in a new window",
+				title: "Open the Overview in a window of its own, to keep it on another screen beside Terminals (Alt+O)",
 				onClick: () => popOutView("sky"),
 				...viewTearProps("sky"),
 				children: "⧉"
@@ -170556,7 +170567,7 @@ function SkyView() {
 					{
 						key: "keys",
 						label: "Keyboard shortcuts…",
-						title: "Every key the sky knows (?)",
+						title: "Every key the Overview knows (?)",
 						onSelect: () => setShortcutsOpen(true)
 					},
 					{
@@ -170569,7 +170580,7 @@ function SkyView() {
 					{
 						key: "behaviors",
 						label: (behaviors.on ? "✓ " : "") + "Show the Behaviors board",
-						title: "Behaviors with no session in the Sky — a closed session, another branch, a watched repo's push — in a board right of the routes",
+						title: "Behaviors with no session in the Overview — a closed session, another branch, a watched repo's push — in a board right of the routes",
 						className: "sky-behaviors-toggle",
 						onSelect: behaviors.toggle
 					}
@@ -170795,7 +170806,7 @@ function SkyView() {
 		y: selY(selScreen),
 		ask: selAsk,
 		setAsk: setSelAsk,
-		nameOf: (id) => id === INTAKE_KEY ? "Intake" : lines.find((l) => l.id === id)?.name || windowName(id),
+		nameOf: (id) => id === INTAKE_KEY ? "Incoming work" : lines.find((l) => l.id === id)?.name || windowName(id),
 		flightOf: (id) => lines.find((l) => l.id === id)?.flight || liveFlightOf(id),
 		kinds,
 		onTidy: tidyThese,
@@ -170996,7 +171007,7 @@ function SkyView() {
 							tabIndex: -1,
 							role: "application",
 							"aria-roledescription": "sky",
-							"aria-label": "The sky: every session as a route — " + (liveTool === "click" ? "drag anywhere to pan, Shift+drag to select" : "drag empty space to select, the wheel or the arrows to pan") + ", Ctrl+wheel or + / − to zoom, double-click for a new session, Tab for the stops, ? for every key",
+							"aria-label": "The Overview: every session as a route — " + (liveTool === "click" ? "drag anywhere to pan, Shift+drag to select" : "drag empty space to select, the wheel or the arrows to pan") + ", Ctrl+wheel or + / − to zoom, double-click for a new session, Tab for the stops, ? for every key",
 							style: {
 								backgroundSize: `${GRID * cam.z}px ${GRID * cam.z}px`,
 								backgroundPosition: `${cam.x}px ${cam.y}px`
@@ -171754,7 +171765,7 @@ function routeCard(r, inst) {
 			verify
 		} : void 0
 	};
-	const can = (label, op, why) => remote ? off(label, remoteRoute(title)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Sky") : {
+	const can = (label, op, why) => remote ? off(label, remoteRoute(title)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : {
 		label,
 		op,
 		why
@@ -175083,7 +175094,7 @@ var UI_PLACES = [
 	},
 	{
 		id: "topbar.intake",
-		label: "Intake (top bar)",
+		label: "Incoming work (top bar)",
 		caption: "Tickets, pull requests and issues waiting to become sessions, and what starts on its own.",
 		keywords: [
 			"intake",
@@ -175102,11 +175113,11 @@ var UI_PLACES = [
 		],
 		target: "#intake-btn, #more-btn",
 		reach: { kind: "none" },
-		how: "Click Intake in the top bar (in a narrow window it is under ⋯), or press Alt+I."
+		how: "Click Incoming work in the top bar (in a narrow window it is under ⋯), or press Alt+I."
 	},
 	{
 		id: "intake.sources",
-		label: "Intake → add a source",
+		label: "Incoming work → add a source",
 		caption: "Connect a ticket tracker or GitHub here, then pick the repo its work lands in.",
 		keywords: [
 			"add source",
@@ -175125,11 +175136,11 @@ var UI_PLACES = [
 			kind: "dialog",
 			dialog: "intake"
 		},
-		how: "Open Intake from the top bar; the sources are at the top."
+		how: "Open Incoming work from the top bar; the sources are at the top."
 	},
 	{
 		id: "intake.autostart",
-		label: "Intake → Auto-start",
+		label: "Incoming work → Auto-start",
 		caption: "What starts sessions on its own: new tickets, review comments, new issues.",
 		keywords: [
 			"auto-start",
@@ -175146,7 +175157,7 @@ var UI_PLACES = [
 			dialog: "intake",
 			tab: "autostart"
 		},
-		how: "Open Intake from the top bar and pick the Auto-start tab."
+		how: "Open Incoming work from the top bar and pick the Auto-start tab."
 	},
 	{
 		id: "topbar.schedule",
@@ -175360,8 +175371,8 @@ var UI_PLACES = [
 	},
 	{
 		id: "sidebar.views",
-		label: "Grid or Sky (sidebar foot)",
-		caption: "Shows every session as panes (Grid) or as routes on one canvas (Sky); Ctrl+Y switches.",
+		label: "Terminals or Overview (sidebar foot)",
+		caption: "Shows every session as panes (Terminals) or as routes on one canvas (Overview); Ctrl+Y switches.",
 		keywords: [
 			"grid",
 			"sky",
@@ -175375,7 +175386,7 @@ var UI_PLACES = [
 		],
 		target: "#view-modes",
 		reach: { kind: "sidebar" },
-		how: "Show the sidebar (Ctrl+B); Grid and Sky are at its foot. Ctrl+Y switches too."
+		how: "Show the sidebar (Ctrl+B); Terminals and Overview are at its foot. Ctrl+Y switches too."
 	},
 	{
 		id: "sidebar.help",
@@ -175451,7 +175462,7 @@ var UI_PLACES = [
 	},
 	{
 		id: "pane.menu",
-		label: "A pane's menu (Grid)",
+		label: "A pane's menu (Terminals)",
 		caption: "Each pane's tabs and ⋯ menu: the agent, a terminal, the diff, and what to do with the work.",
 		keywords: [
 			"pane",
@@ -175468,11 +175479,11 @@ var UI_PLACES = [
 			kind: "view",
 			view: "grid"
 		},
-		how: "Switch to the Grid (Ctrl+Y) and look at the top of a session's pane."
+		how: "Switch to Terminals (Ctrl+Y) and look at the top of a session's pane."
 	},
 	{
 		id: "sky.shelf",
-		label: "Saved routes (the Sky's shelf)",
+		label: "Saved routes (the Overview's shelf)",
 		caption: "Routes you saved, ready to fly again; + adds a stop to a session's route.",
 		keywords: [
 			"route",
@@ -175491,11 +175502,11 @@ var UI_PLACES = [
 			kind: "view",
 			view: "sky"
 		},
-		how: "Switch to the Sky (Ctrl+Y); the shelf is along its edge."
+		how: "Switch to the Overview (Ctrl+Y); the shelf is along its edge."
 	},
 	{
 		id: "sky.bird",
-		label: "The bird (Sky)",
+		label: "The bird (Overview)",
 		caption: "Where a session is on its route: the stop it is flying now.",
 		keywords: [
 			"bird",
@@ -175509,7 +175520,7 @@ var UI_PLACES = [
 			kind: "view",
 			view: "sky"
 		},
-		how: "Switch to the Sky (Ctrl+Y) and look along a session's route."
+		how: "Switch to the Overview (Ctrl+Y) and look along a session's route."
 	},
 	{
 		id: "hub.panel",
@@ -177765,7 +177776,7 @@ function TodoDialogBody({ target, windowed = false }) {
 					type: "button",
 					id: "todo-pin",
 					disabled: !extOn,
-					title: extOn ? "Open To-do as a pane in the grid from now on (the pane's “Open as dialog” brings this back)" : "The pane is the To-do extension's — it is turned off",
+					title: extOn ? "Open To-do as a pane in Terminals from now on (the pane's “Open as dialog” brings this back)" : "The pane is the To-do extension's — it is turned off",
 					onClick: pinTodoAsPane,
 					children: "Pin as pane"
 				})] }),

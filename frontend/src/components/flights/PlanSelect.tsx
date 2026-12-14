@@ -80,7 +80,7 @@ export function PlanSelect({
     if (!target) return;
     const f = await openDefaultEditor({ kind, target }, flights);
     useUi.getState().showSky();
-    if (f) toast("“" + (f.plan_name || "Default stops") + "” is on the Sky. Save as default there to change where this source goes.", { duration: 6000 });
+    if (f) toast("“" + (f.plan_name || "Default stops") + "” is on the Overview. Save as default there to change where this source goes.", { duration: 6000 });
   };
 
   return (
@@ -133,10 +133,10 @@ export function PlanSelect({
             type="button"
             className="linklike fl-reach-edit"
             disabled={!target}
-            title={target ? "Edit this source's default stops in the Sky" : "Save the source first"}
+            title={target ? "Edit this source's default stops in the Overview" : "Save the source first"}
             onClick={() => void editInSky()}
           >
-            Edit in the Sky…
+            Edit in the Overview…
           </button>
         )}
       </div>

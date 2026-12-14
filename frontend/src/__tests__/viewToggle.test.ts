@@ -78,7 +78,7 @@ afterEach(() => {
   setUi({ view: "grid", viewMode: "auto", sidebarHidden: false, narrow: false });
 });
 
-describe("the sidebar's View row: Auto 1 2 4 9 │ Grid Sky", () => {
+describe("the sidebar's View row: Auto 1 2 4 9 │ Grid Overview", () => {
   it("holds the numbers, then the toggle's two buttons, the active one filled", () => {
     setUi({ view: "grid", viewMode: "4" });
     const html = render(createElement(ViewRow, { calm: false }));
@@ -98,14 +98,15 @@ describe("the sidebar's View row: Auto 1 2 4 9 │ Grid Sky", () => {
     // Glyph + word: four panes for the grid, the bird for the sky.
     expect(html).toMatch(/<svg class="vt-icon"[^>]*><rect/);
     expect(html).toMatch(/<svg class="fl-bird vt-icon"/);
-    expect(html).toContain('<span class="vt-word">Grid</span>');
-    expect(html).toContain('<span class="vt-word">Sky</span>');
+    expect(html).toContain('<span class="vt-word">Terminals</span>');
+    expect(html).toContain('<span class="vt-word">Overview</span>');
     // The tooltips: the view's blurb and its shortcut.
-    expect(grid).toMatch(/title="Grid — Every session as a pane[^"]*\(Ctrl\+Y\)"/);
-    expect(sky).toMatch(/title="Sky — Every session as a line on one canvas[^"]*\(Ctrl\+Y\)"/);
+    // The tooltips: the view's name (and its old one, once), its blurb, its shortcut.
+    expect(grid).toMatch(/title="Terminals \(was Grid\) — Every agent&#x27;s terminal and tabs[^"]*\(Ctrl\+Y\)"/);
+    expect(sky).toMatch(/title="Overview \(was Sky\) — Every task as a line on one map[^"]*\(Ctrl\+Y\)"/);
   });
 
-  it("in the sky, the bird is filled and no number lights (a number is the grid)", () => {
+  it("in the Overview, the bird is filled and no number lights (a number is Terminals)", () => {
     setUi({ view: "sky", viewMode: "4" });
     const html = render(createElement(ViewRow, { calm: false }));
     expect(html).not.toContain('class="vm active"');
@@ -114,18 +115,18 @@ describe("the sidebar's View row: Auto 1 2 4 9 │ Grid Sky", () => {
     expect(sky).toContain('class="vt active"');
   });
 
-  it("the Sky half wears the need-you count — nothing at zero, the attention tone even when one halted", () => {
+  it("the Overview half wears the need-you count — nothing at zero, the attention tone even when one halted", () => {
     expect(render(createElement(ViewRow, { calm: false }))).not.toContain("vt-count");
     const two = render(createElement(ViewRow, { calm: false }), [perched("a"), perched("b")]);
-    expect(two).toMatch(/<span class="vt-word">Sky<\/span><span class="vt-count mf-count-need-you">2<\/span><\/button>/);
-    expect(two).toMatch(/aria-label="Sky, 2 need you"/);
-    expect(two).toMatch(/title="Sky — [^"]*\n2 need you"/);
+    expect(two).toMatch(/<span class="vt-word">Overview<\/span><span class="vt-count mf-count-need-you">2<\/span><\/button>/);
+    expect(two).toMatch(/aria-label="Overview, 2 need you"/);
+    expect(two).toMatch(/title="Overview \(was Sky\) — [^"]*\n2 need you"/);
     const halted = render(createElement(ViewRow, { calm: false }), [perched("a", "halted")]);
     // One idea, one tone (common.md): a halted route is still counted in
     // the attention tone; its tooltip says one is halted.
     expect(halted).toContain('<span class="vt-count mf-count-need-you">1</span>');
     expect(halted).not.toContain("is-failing");
-    expect(halted).toMatch(/title="Sky — [^"]*\n1 need you — a route is halted"/);
+    expect(halted).toMatch(/title="Overview \(was Sky\) — [^"]*\n1 need you — a route is halted"/);
   });
 
   it("the calm first hour hides the numbers, never the toggle", () => {
@@ -144,7 +145,7 @@ describe("the sidebar's View row: Auto 1 2 4 9 │ Grid Sky", () => {
     expect(render(createElement(ViewRow, { calm: true }))).toContain('class="vm active" data-view="2"');
   });
 
-  it("a number picks the grid at that count; ⊞ the grid at the current one; the bird the sky", () => {
+  it("a number picks Terminals at that count; ⊞ Terminals at the current one; the bird the Overview", () => {
     const side = code("components/sidebar/Sidebar.tsx");
     expect(side).toMatch(/ui\.setViewMode\(v\);\s*setView\("grid"\);/);
     expect(side).toContain("onClick={() => setView(v)}");
@@ -186,7 +187,7 @@ describe("the top bar wears the toggle only on a phone-narrow window", () => {
     expect(html).toContain('id="intake-btn"');
   });
 
-  it("phone-narrow: the pair beside New (where the ⋯ fold can take it), Sky the tour's target", () => {
+  it("phone-narrow: the pair beside New (where the ⋯ fold can take it), Overview the tour's target", () => {
     // The narrow store hides the sidebar by itself; an overlay drawer opened
     // over it doesn't take the bar's toggle away.
     for (const sidebarHidden of [false, true]) {

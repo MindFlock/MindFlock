@@ -297,11 +297,12 @@ function AutoStartOn() {
   return <AutoStartCount on={p.onKinds.length > 0} />;
 }
 
-/** The line under Intake's title: what it is for, in plain words. In a
- * simulated A/B (Orla A/B, 20 personas; experiment E04 in the ux-lab report)
- * the name with this line beat the bare name for 19 of 20 personas. */
+/** The line under the title: what it is for, in plain words. In a simulated
+ * A/B (Orla A/B, 20 personas; experiment E04 in the ux-lab report) the name
+ * "Incoming work" with this line beat "Intake" 18-0 and "Intake" with a line
+ * of its own 19-0. */
 export const INTAKE_LEDE =
-  "Intake brings work in from your tracker or GitHub. Connect a source, then start agents on items yourself or let them start automatically.";
+  "Connect where your tasks live (Jira, Linear, Shortcut, Asana or GitHub). New items can start an agent by themselves, or you start them by hand.";
 
 /** `embedded`: drawn inside another dialog — no Modal of its own, no Close,
  * and its deep link comes in as `target` rather than from the store. Nothing
@@ -388,9 +389,9 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
         <div id="intake-panel">
           {/* The dialog frame's title row (Modal.tsx DialogHead): title, "?",
               then the primary "+ Add source" and Close. Under it, one line
-              says what Intake is for (INTAKE_LEDE); the "?" tour goes deeper. */}
+              says what Incoming work is for (INTAKE_LEDE); the "?" tour goes deeper. */}
           <DialogHead
-            title={embedded ? null : "Intake"}
+            title={embedded ? null : "Incoming work"}
             help={<TourButton tour="intake" />}
             actions={
               // ONE door for every kind of source — a tracker, or a
@@ -422,7 +423,7 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
           <AutoStartLine ticketSources={savedSources.length} gotoTab={switchTab} />
           <DialogTabs
             id="intake-tabs"
-            label="Intake"
+            label="Incoming work"
             idPrefix="intake"
             value={tab}
             onChange={(k) => switchTab(k as IntakeTabKey)}

@@ -249,7 +249,7 @@ export function SettingsDialog({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () =
       <SettingsModeCtx.Provider value={advanced}>
       {/* The top-bar dialogs' one top edge (Modal.css .top-dialog) and the
           dialog frame's title row (DialogHead): "?" beside the title, Close
-          at the far right, as in New, Intake, To-do and Schedule. */}
+          at the far right, as in New, Incoming work, To-do and Schedule. */}
       <Modal id="settings-dialog" className="top-dialog" onClose={closeDialog}>
         <div id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
           <DialogHead

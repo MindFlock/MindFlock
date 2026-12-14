@@ -146,13 +146,13 @@ function VerifyBody({ desc, headDrag }: { desc: SpecialPaneDesc; headDrag: HeadD
         <span className="state">{state}</span>
         <div className="actions">
           {/* The way back. Watch is a ONE-WAY trip without it: the run is
-              opened from the Behaviors card in the Sky, and this pane lives in
-              the grid — so the button flies back to the card it came from
+              opened from the Behaviors card in the Overview, and this pane lives in
+              Terminals — so the button flies back to the card it came from
               (openBehaviors, docs/behaviors.md §4). (The head's ✕ closes the
               window; the run keeps going either way.) */}
           <button
             className="act verify-pane-back"
-            title="Back to this Verify on the route, in the Sky (Alt+V: the next that needs you)"
+            title="Back to this Verify on the route, in the Overview (Alt+V: the next that needs you)"
             onClick={(e) => {
               e.stopPropagation();
               openBehaviors(planId ? { planId } : { next: true });

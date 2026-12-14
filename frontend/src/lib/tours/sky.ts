@@ -18,17 +18,17 @@ import type { TourDef } from ".";
 
 export const SKY_TOUR: TourDef = {
   id: "sky",
-  title: "Sky",
+  title: "Overview",
   steps: [
     {
       target: "",
-      title: "What the Sky is for",
+      title: "What the Overview is for",
       body: "Air traffic control for your agents — every piece of work in flight, the route it's cleared to fly, and the ones that need you.",
     },
     {
       target: '[data-tour="sky-session-box"], .sky-head',
       title: "Each session's route",
-      body: "The agent comes first, then the stops its work goes through until it is merged; Ctrl+Y shows the same sessions in the Grid.",
+      body: "The agent comes first, then the stops its work goes through until it is merged; Ctrl+Y shows the same sessions in Terminals.",
     },
     {
       target: '.sky-plus, [data-tour="sky-shelf"]',
@@ -43,7 +43,7 @@ export const SKY_TOUR: TourDef = {
     {
       target: "#notif-btn",
       title: "Needs you",
-      body: "A stop that waits for your OK, or a route that halts, lands under Needs you on the bell; the sky's ? has the full guide.",
+      body: "A stop that waits for your OK, or a route that halts, lands under Needs you on the bell; the Overview's ? has the full guide.",
     },
   ],
 };

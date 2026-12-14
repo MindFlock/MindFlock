@@ -114,7 +114,7 @@ export function PoppedOutMenu() {
                 type="button"
                 role="menuitem"
                 className="tb-popped-back"
-                title={e.kind === "view" ? "Close its window and show it here" : "Close its window; back in the grid"}
+                title={e.kind === "view" ? "Close its window and show it here" : "Close its window; back in Terminals"}
                 onClick={() => e.back()}
               >
                 Back

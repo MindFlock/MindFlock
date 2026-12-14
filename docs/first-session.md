@@ -135,7 +135,7 @@ see Recently closed)`, or the delete question first.
 
 ## Next
 
-- **Let your tracker start sessions:** in the app, **Intake → Tickets**
+- **Let your tracker start sessions:** in the app, **Incoming work (formerly Intake) → Tickets**
   (Alt+I) → **+ Add ticketing source**, then switch on **Automated ingestion**.
   Tickets assigned to you arrive within about 20 seconds as sessions like
   this one ([usage.md](reference/usage.md#next-let-your-tracker-start-sessions)).

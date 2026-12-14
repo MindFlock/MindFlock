@@ -93,7 +93,7 @@ describe("the welcome card", () => {
     expect(WELCOME_LINES[0]).toBe("MindFlock runs your coding agents side by side.");
     expect(WELCOME_LINES[1]).toContain("Each session is one agent working on its own branch.");
     expect(WELCOME_LINES[1]).toContain("Its route is the stops the work goes through until it is merged");
-    expect(WELCOME_LINES[1]).toContain("The Sky shows every route at once, and what needs you.");
+    expect(WELCOME_LINES[1]).toContain("The Overview shows every route at once, and what needs you.");
     expect(WELCOME_LINES[2]).toBe("Three steps and your first agent is running.");
     expect(WELCOME_LINES.join(" ")).not.toMatch(/all set/i);
   });

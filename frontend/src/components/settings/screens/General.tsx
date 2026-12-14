@@ -315,7 +315,7 @@ function Tours() {
       <div className="set-row onboarding-action" data-help-row="how-it-works">
         <div className="onboarding-action-text">
           <span className="set-label">{HOW_IT_WORKS_TITLE}</span>
-          <span className="set-hint">Sessions, routes, the Sky and what needs you, in one picture.</span>
+          <span className="set-hint">Sessions, routes, the Overview and what needs you, in one picture.</span>
         </div>
         <button type="button" className="test-btn" onClick={openHowItWorks}>
           Show
@@ -385,7 +385,7 @@ function Tours() {
 const TOUR_HINT: Record<TourId, string> = {
   welcome: "The three steps to your first session.",
   new: "Starting a session: the task, the repo, Start.",
-  sky: "What the Sky is for: each session's route, + to add a stop, the bird, Needs you.",
+  sky: "What the Overview is for: each session's route, + to add a stop, the bird, Needs you.",
   intake: "Where work arrives by itself: tickets, pull requests and issues.",
   verify: "Checking that a change actually works.",
   schedule: "Templates, and sessions that start by themselves.",

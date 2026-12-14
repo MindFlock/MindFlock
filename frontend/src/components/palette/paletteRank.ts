@@ -68,7 +68,8 @@ export const SYNONYMS: Array<[string, string]> = [
   ["Open Doctor", "install fix health check dependencies missing tools"],
   ["Open Settings", "preferences options config configure"],
   ["Recently closed", "undo reopen restore closed"],
-  ["Open Intake", "tickets inbox jira linear shortcut github issues"],
+  // "Intake" was its name until the usability study (E04): still typed.
+  ["Incoming work", "intake tickets inbox jira linear shortcut asana github issues pull requests"],
   ["Verify", "checklist test qa check"],
   ["Toggle sidebar", "hide show panel"],
   ["Customize", "bars sidebar layout"],

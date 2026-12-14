@@ -66,7 +66,7 @@ const block = (html: string, key: string) => {
 };
 
 describe("the stops chip", () => {
-  it("says Stops and the words Intake's \"Goes as far as\" shows — its own by name, else its rung — never the built-in plan's name", () => {
+  it("says Stops and the words Incoming work's \"Goes as far as\" shows — its own by name, else its rung — never the built-in plan's name", () => {
     expect(stopsWords({ id: "p_pay", name: "Payments stops", own: true })).toBe("Payments stops");
     expect(stopsWords({ id: "builtin:ticket", name: "Ticket", own: false, words: "Open PR" })).toBe("Open PR");
     expect(stopsWords({ id: "builtin:ticket", name: "Ticket", own: false })).toBe("Agent only");
@@ -91,13 +91,13 @@ describe("the stops chip", () => {
     expect(cssRule(sheet, ".sky-lane-flyway-btn:focus-visible .sky-lane-stops-edit")).toContain("opacity: 1");
   });
 
-  it("while the source's editor route is on the Sky it is lit and says editing…", () => {
+  it("while the source's editor route is on the Overview it is lit and says editing…", () => {
     const html = lane([editor("tickets", "jira-1"), editor("prs", "quickpay/quickpay", "running")]);
     const jira = block(html, "tickets:jira-1");
     expect(jira).toContain('data-editing=""');
     expect(jira).toContain('class="sky-lane-stops own editing"');
     expect(jira).toContain('aria-hidden="true">editing…</span>');
-    expect(jira).toContain('title="Editing on the Sky — go to the editor for Jira — payments (its own: Payments stops)"');
+    expect(jira).toContain('title="Editing on the Overview — go to the editor for Jira — payments (its own: Payments stops)"');
     // Only a grounded chain is an editor (editorFor): a running one is not.
     const pr = block(html, "prs:quickpay/quickpay");
     expect(pr).not.toContain("data-editing");

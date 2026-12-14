@@ -1,5 +1,5 @@
 /** The sky as the main area's second view (lib/viewMode.ts, docs/web-ui.md
- * "Two views: the grid and the sky"): the view store, every switch point
+ * "Two views: Terminals and Overview"): the view store, every switch point
  * (top bar, sidebar View row, Ctrl+Y, the palette, the hash), the isomorphism's
  * invariants (one focused session, one open tab per session, This session =
  * the focused one alone, the grid's 1 ↔ the sky's 1), the layout store (sizes,
@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 describe("the view store", () => {
-  it("is the grid by default, remembered per device as mf_view", () => {
+  it("is Terminals by default, remembered per device as mf_view", () => {
     // Decisions (lib/decisions) is the third view, behind its own seam.
     expect(VIEWS).toEqual(["grid", "sky", "decisions"]);
     expect(useUi.getState().view).toBe("grid");
@@ -41,10 +41,10 @@ describe("the view store", () => {
     toggleView();
     expect(useUi.getState().view).toBe("grid");
     expect(storage.get("mf_view")).toBe("grid");
-    expect([viewLabel("grid"), viewLabel("sky")]).toEqual(["Grid", "Sky"]);
+    expect([viewLabel("grid"), viewLabel("sky")]).toEqual(["Terminals", "Overview"]);
   });
 
-  it("the sky's lines default to This session and every pick is remembered", () => {
+  it("the Overview's lines default to This session and every pick is remembered", () => {
     expect(code("state/store.ts")).toContain('load<string>("mf_sky_view", "one", false)');
     expect(sky.SKY_MODES[0].id).toBe("one");
     useUi.getState().setSkyMode("all");
@@ -59,7 +59,7 @@ describe("the view store", () => {
 });
 
 describe("the isomorphism", () => {
-  it("one focused session for both views: switching keeps it, and the grid re-selects it so a capped view gives it a slot", () => {
+  it("one focused session for both views: switching keeps it, and Terminals re-selects it so a capped view gives it a slot", () => {
     const picked: string[] = [];
     setSessionSelector((t) => {
       picked.push(t);
@@ -74,7 +74,7 @@ describe("the isomorphism", () => {
     expect(picked).toEqual(["fix-login"]);
   });
 
-  it("This session is the focused pane alone: Show in the Sky selects the session and shows it by itself", () => {
+  it("This session is the focused pane alone: Show in the Overview selects the session and shows it by itself", () => {
     const picked: string[] = [];
     setSessionSelector((t, o) => {
       picked.push(t + (o?.noKeyboard ? ":quiet" : ""));
@@ -115,7 +115,7 @@ describe("the isomorphism", () => {
     expect(v).toContain("onScroll={onViewportScroll}");
   });
 
-  it("the grid's 1 is the sky's 1 (fit the focused line), its 4 / 9 the sky's Fit (all of them)", () => {
+  it("Terminals's 1 is the Overview's 1 (fit the focused line), its 4 / 9 the Overview's Fit (all of them)", () => {
     const v = code("components/flights/SkyView.tsx");
     // Round 17: the first picture is instant (nothing to glide from); 1 and the button ease.
     expect(v).toContain("if (first && gridOne && mode !== \"one\") fitFocused(true);");
@@ -124,7 +124,7 @@ describe("the isomorphism", () => {
     expect(v).toContain("onFitFocused={() => fitFocused()}");
   });
 
-  it("New is the sky's new-session card: Ctrl/Alt+N and the top bar's New open it mid-view in the sky, the dialog in the grid", () => {
+  it("New is the Overview's new-session card: Ctrl/Alt+N and the top bar's New open it mid-view in the Overview, the dialog in Terminals", () => {
     const here = vi.fn();
     const off = registerSkyHost({ newHere: here, ready: () => true, lineRects: () => new Map() });
     newSession();
@@ -150,7 +150,7 @@ describe("the isomorphism", () => {
 });
 
 describe("the switch points", () => {
-  it("the top bar: a Grid · Sky pair beside Flights, the sky's half the tour's target, the shortcut in the tooltip", () => {
+  it("the top bar: a Terminals · Overview pair beside Flights, the Overview's half the tour's target, the shortcut in the tooltip", () => {
     const top = code("components/TopBar.tsx");
     expect(top.indexOf('id="flights-btn"')).toBeLessThan(top.indexOf('<span className={"tb-views"'));
     expect(top).toContain('data-tour={v === "sky" ? "view-sky" : undefined}');
@@ -166,7 +166,7 @@ describe("the switch points", () => {
     expect(css("components/TopBar.css")).toMatch(/body\.narrow #topbar \.tb-view-word \{[^}]*display: none;/);
   });
 
-  it("the sidebar's View row: Auto · 1 · 2 · 4 · 9 │ Grid · Sky — a number returns to the grid", () => {
+  it("the sidebar's View row: Auto · 1 · 2 · 4 · 9 │ Terminals · Overview — a number returns to Terminals", () => {
     const side = code("components/sidebar/Sidebar.tsx");
     expect(side).toContain('className={"vt" + (ui.view === v ? " active" : "")}');
     expect(side).toContain('data-tour={v === "sky" ? "view-sky" : undefined}');
@@ -192,11 +192,11 @@ describe("the switch points", () => {
 
   it("the palette offers the other view", () => {
     const p = code("components/palette/CommandPalette.tsx");
-    expect(p).toContain('label: "Switch to the grid", hint: "Ctrl+Y"');
-    expect(p).toContain('label: "Switch to the Sky", hint: "Ctrl+Y"');
+    expect(p).toContain('label: "Switch to Terminals", hint: "Ctrl+Y"');
+    expect(p).toContain('label: "Switch to the Overview", hint: "Ctrl+Y"');
   });
 
-  it("App draws the sky in the grid's place — nothing else on the page changes", () => {
+  it("App draws the Overview in Terminals's place — nothing else on the page changes", () => {
     const norm = (t: string) => t.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
     const app = code("App.tsx");
     // ... unless the Sky is in a window of its own (lib/popout): the grid stays.
@@ -241,7 +241,7 @@ describe("the hash", () => {
     return { win, loc, calls, pop: () => listeners.forEach((f) => f()) };
   };
 
-  it("#sky and #sky/<title> say the view; the grid has no hash", () => {
+  it("#sky and #sky/<title> say the view; Terminals has no hash", () => {
     expect(viewHash({ view: "grid", skyMode: "mine", focused: "a" })).toBe("");
     expect(viewHash({ view: "sky", skyMode: "all", focused: "a" })).toBe("#sky");
     expect(viewHash({ view: "sky", skyMode: "one", focused: "a b" })).toBe("#sky/a%20b");
@@ -258,7 +258,7 @@ describe("the hash", () => {
     off();
   });
 
-  it("a switch replaces the entry (Back is for surfaces), a surface over the sky closes back onto #sky, Back to no hash is the grid", async () => {
+  it("a switch replaces the entry (Back is for surfaces), a surface over the Overview closes back onto #sky, Back to no hash is Terminals", async () => {
     const w = fakeWin("");
     const off = installSurfaceHash(w.win);
     setView("sky");
@@ -392,7 +392,7 @@ describe("the transition", () => {
   });
 });
 
-describe("round 12: the intake lane on the sky, the tools' presses", () => {
+describe("round 12: the intake lane on the Overview, the tools' presses", () => {
   const v = code("components/flights/SkyView.tsx");
 
   it("the lane is placed like a line, first; no line keeps a spot before it has one", () => {
@@ -411,7 +411,7 @@ describe("round 12: the intake lane on the sky, the tools' presses", () => {
     expect(v).toContain('out.lines.push({ id: INTAKE_KEY, rect: lane, heads });');
   });
 
-  it("click mode: the sky takes the press in its capture phase, pans once it moves, and a still press is a click", () => {
+  it("click mode: the Overview takes the press in its capture phase, pans once it moves, and a still press is a click", () => {
     expect(v).toMatch(/const t = space\.current \? "click" : tool;\s*if \(t === "drag"\) return;/);
     expect(v).toContain("const g = gestureFor(t, skyTargetOf(e.target as Element, ground), { shift: e.shiftKey, space: space.current, touch: e.pointerType === \"touch\" });");
     expect(v).toMatch(/if \(Math\.hypot\(e\.clientX - pr\.sx, e\.clientY - pr\.sy\) < MARQUEE_MIN\) return;\s*press\.current = null;/);
@@ -438,7 +438,7 @@ describe("round 13: nothing focused, place don't tack, the floating palette", ()
     expect(useUi.getState().focused).toBeNull();
   });
 
-  it("a click on empty sky (both tools) and Esc with nothing else to close leave nothing focused", () => {
+  it("a click on empty space (both tools) and Esc with nothing else to close leave nothing focused", () => {
     expect(v).toContain("if (useUi.getState().focused) selectSession(null);");
     // Drag mode: the still marquee press on empty sky.
     expect(v).toMatch(/else if \(!m\.add\) \{\s*clearSel\(\);\s*unfocus\(\);\s*\}/);
@@ -448,7 +448,7 @@ describe("round 13: nothing focused, place don't tack, the floating palette", ()
     expect(v).toMatch(/k === "Escape" && \(focused \|\| groundFocus\) && !marquee\.current\) \{\s*handled\(\);\s*unfocus\(\);/);
   });
 
-  it("the sky never picks a line by itself: not a view switch, not a new session, not an intake item flown", () => {
+  it("the Overview never picks a line by itself: not a view switch, not a new session, not an intake item flown", () => {
     expect(v).toContain("const setMode = (m: SkyMode) => setSkyMode(m);");
     expect(v).not.toContain("focusOn(titles[0]);\n");
     expect(v).not.toMatch(/setNewAt\(null\);\s*focusOn\(title\);/);
@@ -463,7 +463,7 @@ describe("round 13: nothing focused, place don't tack, the floating palette", ()
     expect(v).toContain('} else if (k === "Enter" && (focusLine || oneLine)) {');
   });
 
-  it("a palette click places its block on the Sky, near the palette; chips never tack onto the focused line", () => {
+  it("a palette click places its block on the Overview, near the palette; chips never tack onto the focused line", () => {
     expect(v).toContain("onPlace={(d) => void placeGrounded(d, \"shelf\")}");
     expect(v).toContain("onPlace={(d) => void placeGrounded(d, \"palette\")}");
     expect(v).toContain("const want = pal ? { x: pal.x + pal.w + PLACE_GAP, y: pal.y } : { x: view.x + view.w / 2 - size.w / 2, y: view.y + view.h - size.h };");
@@ -498,13 +498,13 @@ describe("round 13: nothing focused, place don't tack, the floating palette", ()
   });
 });
 
-describe("round 14: Ctrl+Z, removals that don't ask, All blocks… on the Sky", () => {
+describe("round 14: Ctrl+Z, removals that don't ask, All blocks… on the Overview", () => {
   const v = code("components/flights/SkyView.tsx");
   const line = code("components/flights/SkyLine.tsx");
   const grounded = code("components/flights/GroundedLine.tsx");
   const hook = code("components/flights/useSessionLine.tsx");
 
-  it("Ctrl+Z / ⌘Z in the window's capture phase pops the sky's stack — never in a field, a pane, a menu or a dialog, nor mid-drag; Ctrl+Shift+Z redoes (round 17)", () => {
+  it("Ctrl+Z / ⌘Z in the window's capture phase pops the Overview's stack — never in a field, a pane, a menu or a dialog, nor mid-drag; Ctrl+Shift+Z redoes (round 17)", () => {
     expect(v).toContain("if (undoKey(e)) return undoNow(e);");
     expect(v).toContain("if (redoKey(e)) return undoNow(e, true);");
     expect(v).toContain('const redoKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && e.shiftKey && (e.key === "z" || e.key === "Z");');
@@ -538,7 +538,7 @@ describe("round 14: Ctrl+Z, removals that don't ask, All blocks… on the Sky", 
     expect(line).toContain('"Its agent " + runningWord(');
   });
 
-  it("a stop: Undo on the toast and on Ctrl+Z is the same entry; the stop a running flight is at asks first, on the sky only", () => {
+  it("a stop: Undo on the toast and on Ctrl+Z is the same entry; the stop a running flight is at asks first, on the Overview only", () => {
     expect(hook.match(/const entry = pushUndo\(\{/g)?.length).toBe(2);
     expect(hook.match(/onClick: \(\) => \{\s*if \(takeUndo\(entry\)\) void entry\.undo\(\);\s*\}/g)?.length).toBe(2);
     expect(hook).toContain("const asks = !!from.inDialog || !!opts.askRunning;");
@@ -558,7 +558,7 @@ describe("round 14: Ctrl+Z, removals that don't ask, All blocks… on the Sky", 
     expect(v).toContain("restoreGrounded={reground}");
   });
 
-  it("All blocks… floats the palette LARGE on the Sky (a sky object, not a modal); × and Esc dock it", () => {
+  it("All blocks… floats the palette LARGE on the Overview (a sky object, not a modal); × and Esc dock it", () => {
     expect(v).toContain("onCatalog={narrow ? undefined : openCatalog}");
     expect(v).toContain("const f = catalogFrame(view, screen, c.z, stored);");
     expect(v).toContain("onLayout(PALETTE_KEY, { x: f.x, y: f.y, pinned: true });");
@@ -572,7 +572,7 @@ describe("round 14: Ctrl+Z, removals that don't ask, All blocks… on the Sky", 
   });
 });
 
-describe("switching session in the sky never opens its box on the terminal", () => {
+describe("switching session in the Overview never opens its box on the terminal", () => {
   it("the pick effect moves the camera and flashes; it never opens a box", () => {
     const src = code("components/flights/SkyView.tsx");
     expect(src).not.toContain("openedFor");

@@ -106,11 +106,11 @@ describe("the saved stops on the shelf", () => {
     expect(tap).toContain('aria-label="Add “Mine” to the focused route"');
   });
 
-  it("round 13 — with onPlace a click puts it on the Sky instead", () => {
+  it("round 13 — with onPlace a click puts it on the Overview instead", () => {
     const tap = render(createElement(StopShelf, { onPlace() {}, onTackPlan() {} }));
     expect(tap).toMatch(/<button type="button" class="sky-stop-chip sky-saved-chip" data-plan="p_mine"/);
-    expect(tap).toContain('aria-label="Put “Mine” on the Sky"');
-    expect(tap).toContain("Click to put it on the Sky, or drag it onto a route or the sky — right-click for more");
+    expect(tap).toContain('aria-label="Put “Mine” on the Overview"');
+    expect(tap).toContain("Click to put it on the Overview, or drag it onto a route or the Overview — right-click for more");
     expect(tap).not.toContain("to the focused route");
   });
 

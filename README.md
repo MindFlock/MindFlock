@@ -54,7 +54,7 @@ the exact commands and what you should see at each step.
 
 <div align="center">
 
-![MindFlock demo — the Sky: tickets from Jira, Linear and Shortcut in the intake lane, then a newly assigned Jira issue starting its own session and route with nothing typed, beside five other ticket-born routes in different states](docs/demo.gif)
+![MindFlock demo — the Overview: tickets from Jira, Linear and Shortcut in the Incoming work lane, then a newly assigned Jira issue starting its own session and route with nothing typed, beside five other ticket-born routes in different states](docs/demo.gif)
 
 <sub>A Jira issue assigned to you becomes its own session — git worktree, seeded
 agent and a route to merge — with nothing typed, next to five others that arrived
@@ -81,10 +81,10 @@ merged until you click it.
 
 ### 🖥️ A fleet you steer from the desktop, a browser, your phone or your voice
 
-The same sessions show up as live terminals in the **Grid**, as routes on the
-**Sky** with everything that **needs you** on top, on the phone page at `/m`
+The same sessions show up as live terminals in the **Terminals**, as routes on the
+**Overview** with everything that **needs you** on top, on the phone page at `/m`
 over your own tailnet, and answer when you talk to them.
-→ [Web UI](docs/web-ui.md#two-views-the-grid-and-the-sky) · [phone](docs/web-ui.md#mobile-ui-m) · [voice](docs/voice-assistant.md)
+→ [Web UI](docs/web-ui.md#two-views-terminals-and-overview) · [phone](docs/web-ui.md#mobile-ui-m) · [voice](docs/voice-assistant.md)
 
 ### 🛤️ Routes: every piece of work has a way to merge
 

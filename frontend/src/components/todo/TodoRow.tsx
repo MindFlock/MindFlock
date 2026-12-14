@@ -345,7 +345,7 @@ function RouteActions({
           Carry on
         </button>
         {/* A skip alone leaves a paused route paused at the next stop: carry
-            on after it, as the Sky does (skipPausedStop). */}
+            on after it, as the Overview does (skipPausedStop). */}
         {skip(() => skipPausedStop({ id, step: { id: stepId } }, full), "Skip “" + (at || "this stop") + "” — the route goes on without it")}
         {open}
       </>

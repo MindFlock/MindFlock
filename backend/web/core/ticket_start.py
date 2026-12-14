@@ -481,7 +481,8 @@ async def find_ticket(source: str, ticket_id: str):
             story.source_key = source
             return story
     raise LookupError(
-        f"No ticketing source {source!r} is configured — " "check Intake → Tickets"
+        f"No ticketing source {source!r} is configured — "
+        "check Incoming work → Tickets"
     )
 
 

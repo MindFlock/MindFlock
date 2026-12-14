@@ -32,8 +32,8 @@ export const SKY_SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: "Select",
     items: [
-      { keys: ["V"], what: "Select tool: a drag on empty sky selects" },
-      { keys: ["drag"], what: "Select what the marquee touches (on empty sky)" },
+      { keys: ["V"], what: "Select tool: a drag on empty space selects" },
+      { keys: ["drag"], what: "Select what the marquee touches (on empty space)" },
       { keys: ["Shift", "drag"], what: "Add to the selection" },
       { keys: ["Shift", "click"], what: "On a route's bar: add or take it out; on a stop: every stop from the last one clicked" },
       { keys: ["Ctrl", "click"], what: "Add or take out one stop (⌘ on a Mac)" },
@@ -62,9 +62,9 @@ export const SKY_SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ["drag"], what: "Move a route by its bar (the selected ones go together)" },
       { keys: ["Alt", "drag"], what: "Move without snapping to the others" },
       { keys: ["T"], what: "Tidy: every route back in its place, every window minimised" },
-      { keys: ["Ctrl", "N"], what: "A new session on the sky (Alt+N in a browser tab)" },
-      { keys: ["double-click"], what: "On empty sky: a new session there" },
-      { keys: ["Ctrl", "Y"], what: "Switch between the grid and the sky" },
+      { keys: ["Ctrl", "N"], what: "A new session on the Overview (Alt+N in a browser tab)" },
+      { keys: ["double-click"], what: "On empty space: a new session there" },
+      { keys: ["Ctrl", "Y"], what: "Switch between Terminals and the Overview" },
       { keys: ["Ctrl", "K", "N"], what: "Next session that needs you (K first, then N)" },
       { keys: ["Alt", "V"], what: "Next Verify that needs you" },
     ],
@@ -73,7 +73,7 @@ export const SKY_SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: "The palette",
     items: [
       { keys: ["Tab"], what: "Open the palette with its filter (again: dock it)" },
-      { keys: ["click"], what: "Place a stop on the sky" },
+      { keys: ["click"], what: "Place a stop on the Overview" },
       { keys: ["drag"], what: "Drop a stop onto a route to add it there" },
       { keys: ["Esc"], what: "Dock a floating palette" },
     ],

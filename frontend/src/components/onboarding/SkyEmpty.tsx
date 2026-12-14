@@ -28,7 +28,7 @@ export function skyEmptyShows(o: { blank: boolean; waiting: number }): boolean {
   return o.blank && o.waiting === 0;
 }
 
-export const SKY_EMPTY_TITLE = "Nothing in the Sky yet";
+export const SKY_EMPTY_TITLE = "Nothing in the Overview yet";
 
 /** The ticket-source button: the setup checklist's ⑤ says the same. */
 export const ADD_TICKET_SOURCE = "Add a ticket source";

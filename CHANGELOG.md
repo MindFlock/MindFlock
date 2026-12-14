@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Decisions: everything waiting on you, one card at a time.** A new view
-  beside Grid and Sky (the View row's **Decisions**, Alt+J, the palette, or
+  beside Terminals and the Overview (the View row's **Decisions**, Alt+J, the palette, or
   ⋯ → Decisions on the phone page). Each card says in plain words what an
   agent wants: run a command, ship its work, carry on a route, have its
   finished work checked. It shows which session and device it comes from,
@@ -26,11 +26,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Intake says what it is for.** The Intake dialog has one line under its
-  title: *Intake brings work in from your tracker or GitHub. Connect a source,
-  then start agents on items yourself or let them start automatically.* In a
-  simulated A/B (Orla A/B, 20 personas played by Claude Sonnet) the name with
-  this line beat the bare name for 19 of 20 personas.
+- **Intake is now Incoming work; Sky and Grid are now Overview and
+  Terminals.** The names say what each place is for. Incoming work has one
+  line under its title: *Connect where your tasks live (Jira, Linear,
+  Shortcut, Asana or GitHub). New items can start an agent by themselves, or
+  you start them by hand.* The view tooltips say what each view is for:
+  Overview, every task as a line on one map; Terminals, every agent's terminal
+  side by side, to talk to it directly. The old words still work. Each
+  tooltip names the old word once ("Incoming work (was Intake)"), the command
+  palette finds each place by "intake", "sky" or "grid", and voice accepts
+  both the old and the new names. Only the labels changed: links, `#sky` and
+  `#intake` routes, API paths, settings and saved layouts are as they were.
+  In a simulated A/B (Orla A/B, 20 personas played by Claude Sonnet) both
+  renames beat the current names for every persona with a stable answer:
+  18-0 for Incoming work and 20-0 for Overview / Terminals. On the real top
+  bar, *Incoming work* helped non-programmers find it (2/9 → 8/9) but fewer
+  programmers found it (6/9 → 3/9), which is why the old word stays findable.
 
 - **Permission buttons say what each one grants.** Where an agent's
   permission prompt offers its own "don't ask again" option (Claude Code,

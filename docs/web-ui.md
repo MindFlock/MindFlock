@@ -3,13 +3,13 @@
 **MindFlock runs your coding agents side by side.** Each **session** is one
 agent working on its own branch. Its **route** is the stops the work goes
 through until it is merged — the agent, its checks, your OK, the PR. The
-**Sky** shows every route at once, and what **needs you**.
+**Overview** shows every route at once, and what **needs you**.
 
 The main area has two views of the same sessions (Ctrl+Y switches):
 
-- **Sky** — air traffic control for your agents: every piece of work in
+- **Overview** — air traffic control for your agents: every piece of work in
   flight, the route it's cleared to fly, and the ones that need you.
-- **Grid** — inside the work: your sessions side by side, talk to the agents.
+- **Terminals** — inside the work: your sessions side by side, talk to the agents.
 
 A third view, **Decisions** (Alt+J), shows everything waiting on you as cards,
 one at a time: approve, reject or steer each (see
@@ -17,9 +17,9 @@ one at a time: approve, reject or steer each (see
 
 A first launch says exactly this: the welcome card (the picture above plus a
 three-part sketch, session → route → Needs you), then three coach marks over
-the Get set up checklist. An empty Sky and an empty Grid each say what the
-view is for, with **New session** (and, on the Sky, **Connect a source in
-Intake**); Settings → General → Help → **How MindFlock works** shows the
+the Get set up checklist. An empty Overview (formerly the Sky) and an empty Terminals (formerly the Grid) each say what the
+view is for, with **New session** (and, on the Overview, **Connect a source in
+Incoming work**); Settings → General → Help → **How MindFlock works** shows the
 picture again. As built: `docs/vision/firstrun.md`.
 
 The frontend is a React + TypeScript app. Source lives in `frontend/` (Vite;
@@ -60,7 +60,7 @@ JSON and settings keys, event names and MCP tool names keep their older names
 | The stop kind that waits for you | **Wait for me** |
 | The stop that waits for CI | **CI checks** |
 | Sessions a session starts | **workers** ("Let it split into up to N workers") |
-| Where work arrives by itself (tickets, PRs, issues) | **Intake** — each **source** says which route its items take |
+| Where work arrives by itself (tickets, PRs, issues) | **Incoming work** — each **source** says which route its items take |
 | Sessions and saved routes that start on a timer | **Schedule** |
 | The shared place for files and text every session can use | **Shared files** (first called the Hub) — what is in it is an **item**; `file:k7m2` is its **code** (an old `hub:k7m2` still works) |
 | The strip of work that landed | **Finished** / **Merged today** |
@@ -75,7 +75,7 @@ URL `/api/hooks/flyway/`.
 ## One need-you count
 
 Every number labelled "need you" — the top bar's To-do badge, the bell's
-*N need you → To-do* line, the Sky toggle, the rail's device and group
+*N need you → To-do* line, the Overview toggle, the rail's device and group
 headers, the To-do dialog's head, `Ctrl+K N`'s *2 of 6 that need you* — is
 `lib/needsYou.ts`'s `needsYouCount`, so they are the same number. Something
 counts when it is **stopped until you act**: a **Permission** prompt or a
@@ -124,16 +124,16 @@ included: the count is one idea.
 
 ## Design system
 
-One look for the pieces every surface repeats, so the rail, the grid, To-do,
-Sky, the finder and the phone read as one app. Use them; don't restyle them.
+One look for the pieces every surface repeats, so the rail, the Terminals view, To-do,
+Overview, the finder and the phone read as one app. Use them; don't restyle them.
 
 - **StateChip** (`components/ui/StateChip.tsx`, look in `styles/system.css`
   `.mf-chip`): the chip that names a session's state. Its word and tone come
   from the table above (`chipOf` / `STATE_WORDS`). It has one shape: a fixed
   height, the control radius, semibold, and a tinted fill with the tone's own
   ink. It comes in two sizes: `sm` for list rows (rail, To-do rows, the
-  finder, Sky) and `md` for a heading (the grid tile, a detail pane). The
-  rail row, the grid tile and To-do use it. `stateChipClass(tone, size)` gives
+  finder, Overview) and `md` for a heading (the Terminals view tile, a detail pane). The
+  rail row, the Terminals view tile and To-do use it. `stateChipClass(tone, size)` gives
   the classes to a host that draws its own element, such as a `<button>`
   chip.
 - **Buttons** (`components/ui/Button.tsx`, `btnClass(variant, size)`):
@@ -164,25 +164,25 @@ the theme toggle 🌙, the notifications 🔔 bell — a feed of what happened,
 whose badge counts the unread **alerts** and says so (*Notifications, 3 new
 alerts*; never "need you" — see [Notifications](#notifications-)) — and the
 mic right after it (below: talk to the focused session). Then the menu,
-which carries only the daily loop — **New**, the **Grid · Sky** toggle
-(`Ctrl+Y`; see [Two views](#two-views-the-grid-and-the-sky) — on the bar only
+which carries only the daily loop — **New**, the **Terminals · Overview** toggle
+(`Ctrl+Y`; see [Two views](#two-views-terminals-and-overview) — on the bar only
 on a phone-narrow window; its home is the sidebar, and a desktop with the
-sidebar hidden switches with `Ctrl+Y` or the palette), **Intake**
-(`Alt+I`; see [Intake](#intake)), **To-do** (`Alt+T`; see
+sidebar hidden switches with `Ctrl+Y` or the palette), **Incoming work**
+(`Alt+I`; see [Incoming work (formerly Intake)](#incoming-work)), **To-do** (`Alt+T`; see
 [To-do (dialog)](#to-do-dialog)), **Schedule**
 (`Alt+S`; see [Schedule](#schedule)) and **Settings** — and ends in a
 monochrome magnifier icon (`#palette-btn`, *Find a session*) that opens the
 same session finder as the rail's **Find a session** box and `/` — every
 command is still one `Ctrl+P` / `⌘P` away in the command palette (below); the
-Sky keeps its own route finder. The bar's centre shows only *MindFlock*: the
+Overview keeps its own route finder. The bar's centre shows only *MindFlock*: the
 version lives in the logo's tooltip (*MindFlock v0.17.2 — What's new*; a click
-opens the release notes) and beside **What's new** in **? Help**. **Intake** sits beside **New**
+opens the release notes) and beside **What's new** in **? Help**. **Incoming work** sits beside **New**
 because both are about starting sessions — one from scratch, one from what came
-in; **To-do** sits right after **Intake** because it is the other end of the
-same arc — Intake is work coming in, To-do is work coming back to you. To-do
+in; **To-do** sits right after **Incoming work** because it is the other end of the
+same arc — Incoming work is work coming in, To-do is work coming back to you. To-do
 carries **one** count (`lib/todoHub` `todoTally` / `todoPill`): in the
 **attention** yellow, what needs you now — exactly the
-[one need-you count](#one-need-you-count) the rail, the Sky and the phone
+[one need-you count](#one-need-you-count) the rail, the Overview and the phone
 show; with nothing needing you, your to-dos marked for you (`needs_you` from
 `GET /api/todo/badge`) plus the work ready to check (`ready`) as a quiet
 outlined count, named for what it is (*5 in To-do: 2 to-dos marked for you,
@@ -190,23 +190,23 @@ outlined count, named for what it is (*5 in To-do: 2 to-dos marked for you,
 name and tooltip say what the number counts, then the breakdown — *6 need
 you · 3 to check · 2 open to-dos, 2 marked for you* — and the To-do dialog's
 head shows the same line. An older server
-that sends only `count` reads as open to-dos. Like New and Intake it never folds into ⋯ on a narrow window. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
+that sends only `count` reads as open to-dos. Like New and Incoming work it never folds into ⋯ on a narrow window. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
 
-For a while (Sky rounds 4–7) Intake, Verify and Schedule were tabs of one
+For a while (Overview rounds 4–7) Incoming work, Verify and Schedule were tabs of one
 **Flights** dialog behind one top-bar button. The owner didn't love menus
 within menus, so round 8 put the three back on the bar exactly as they were;
-the Flights dialog is retired, saved chains live on the [Sky](#chains-and-the-sky)'s
+the Flights dialog is retired, saved chains live on the [Overview](#chains-and-the-overview)'s
 shelf, and every old `#flights/…` link still lands (below).
 
 The bar never wraps and never clips (any width from 360 px up): it measures
 itself, before paint and on every resize, and gives things up in a fixed order
 (`fitTopBar` in `TopBar.tsx`). The wordmark goes first, then Settings, Schedule
 and Verify move, from the right, into one **⋯** (`#more-btn`) that sits where
-they stood, just before the magnifier; last the **Grid · Sky** toggle (its
+they stood, just before the magnifier; last the **Terminals · Overview** toggle (its
 words already dropped to glyphs on a phone) folds into the same ⋯ as *Switch
-to the Sky / grid*. **New**, **Intake** and the magnifier never fold. The ⋯
+to the Overview / Terminals*. **New**, **Incoming work** and the magnifier never fold. The ⋯
 carries the folded items' counts (Verify's red count rides on it while Verify
 is folded), and its menu lists the folded items with their own counts and
 tooltips (↑/↓ move, Esc closes). A folded item keeps its id (`#verify-btn`
@@ -221,7 +221,7 @@ is reached from To-do; no new button on the bar.
 **Verify has no top-bar button any more** (docs/behaviors.md §4; `TopBar.tsx`
 keeps only its poll): Verify is a session's own agent checking its work,
 started from the session's ⋯ menu and answered in its pane, the bell and the
-Sky ([Verify](#verify)). `Alt+V` flies the Sky to the next Verify that needs
+Overview ([Verify](#verify)). `Alt+V` flies the Overview to the next Verify that needs
 you, else the next failed one. What follows describes the button as it was.
 
 **Verify** was always on the bar once the [calm first hour](#layout) was over
@@ -245,16 +245,16 @@ because the previous one was still going gets no mark: those are the feature
 working. It refreshes on `template.run_started` / `template.run_failed`
 (`lib/useScheduleStatus.ts`).
 
-**The Grid · Sky toggle**'s Sky half wears the count of flights **perched on
+**The Terminals view · Overview toggle**'s Overview half wears the count of flights **perched on
 you** (parked on a *you* stop, or halted until someone retries or skips; a
 flight parked on a Verify stop is Verify's count, not this one) — nothing at
 zero, in the attention tone even when one is halted — its tooltip adds *a
 route is halted* (`lib/needsYou.ts` `needsYouBadge`). The toggle's home
-is the sidebar View row, whose Sky half carries the count; the bar wears the
+is the sidebar View row, whose Overview half carries the count; the bar wears the
 toggle (and its folded ⋯ row the same count) only on a phone-narrow window
 (see [Switching](#switching)). A desktop window with the sidebar hidden shows
 no perch count on the bar; perched flights still reach you through
-notifications and the Sky's drawer.
+notifications and the Overview's drawer.
 
 **The bar's tooltips read their shortcuts off the live keymap**
 (`shortcutLabels`), rebinds included — and in a browser tab they leave out
@@ -262,12 +262,12 @@ keys the browser keeps for itself, so **New** says *Alt+N* there (Ctrl+N opens
 a browser window) and *Ctrl+N / Alt+N* in the desktop app. Under 560 px the
 wordmark steps aside rather than being clipped.
 
-**Each surface has a URL.** Opening **New**, **Intake**, **Verify**,
+**Each surface has a URL.** Opening **New**, **Incoming work**, **Verify**,
 **Schedule** or **Settings** puts it in the hash (`#new`, `#intake/tickets`,
 `#verify/<branch>`, `#schedule`, `#settings/accounts`) with one history entry,
 so the browser's **Back** closes it instead of leaving the app, and a link (or
 a reload) opens it (`lib/surfaceHash.ts`). Moving from one surface to another
-replaces that entry, so Back still lands on the grid; closing a surface in the
+replaces that entry, so Back still lands on the Terminals view; closing a surface in the
 app steps back over its entry. Commit, the palette and other moments don't
 touch the URL. `#templates` (Schedule's old name) still opens Schedule, and
 the retired Flights dialog's links land where they belong now, rewritten in
@@ -275,15 +275,15 @@ place (`lib/flights.ts` `legacyFlightsRoute`):
 
 | Old link | Lands on |
 |---|---|
-| `#flights`, `#flights/sky[/<title>]`, `#flights/board` | the Sky (`#sky`, `#sky/<title>`) |
-| `#flights/flyways[/<id>]` (and `#flights/plans[/<id>]`) | the Sky with the flyway shelf open — and that flyway's card |
-| `#flights/sources[/<tab>[:<source>]]` | Intake (`#intake/…`) |
-| `#flights/checklists` | the Behaviors board in the Sky (`#behaviors`) |
-| `#flights/checklists/<branch>` | that branch's behaviors in the Sky (`#sky`; docs/behaviors.md §4) |
+| `#flights`, `#flights/sky[/<title>]`, `#flights/board` | the Overview (`#sky`, `#sky/<title>`) |
+| `#flights/flyways[/<id>]` (and `#flights/plans[/<id>]`) | the Overview with the flyway shelf open — and that flyway's card |
+| `#flights/sources[/<tab>[:<source>]]` | Incoming work (`#intake/…`) |
+| `#flights/checklists` | the Behaviors board in the Overview (`#behaviors`) |
+| `#flights/checklists/<branch>` | that branch's behaviors in the Overview (`#sky`; docs/behaviors.md §4) |
 | `#flights/schedule` | Schedule (`#schedule`) |
 
-`#behaviors` / `#behaviors/<plan id>` is a Sky link, not a surface: it switches
-to the Sky and flies to the Behaviors board or that plan's card
+`#behaviors` / `#behaviors/<plan id>` is an Overview link, not a surface: it switches
+to the Overview and flies to the Behaviors board or that plan's card
 (`lib/behaviorsFocus.ts` `openBehaviors`), and stays the address until the
 view moves.
 
@@ -672,7 +672,7 @@ a session first*).
   waits whole, so none of it is typed; the words already typed stay in the
   box, and listening goes on with the same message (“over” sends it whole)
   unless the command ends it. The router hands the rest to the assistant
-  (“open settings”, “open intake”, “open schedule”…); a phrase the router
+  (“open settings”, “open incoming work”, “open schedule”…); a phrase the router
   calls a prompt after all is typed as words. An ordinary-word form (“my
   flock”, “mind block”) counts only with the pause the recogniser writes
   after a name said to it: “my flock open settings” is dictation. The name
@@ -924,7 +924,7 @@ per device — **This device** first, then your other devices by host name
 *ethans-mac-mini*), then each peer — each reading
 *15 · 5 need you*: its session count and, in the attention tone, how many of
 them need you in words (this device's count includes a route with no
-session, so the headers add up to the Sky's count). Click a header to fold it (remembered, `cs_devcollapse`). A
+session, so the headers add up to the Overview's count). Click a header to fold it (remembered, `cs_devcollapse`). A
 header's **⋯** holds what is about that device: *Not one of your devices yet*
 with **Add to my devices…** (a dot on ⋯ says there is something to do),
 **Connect…**, and **Disconnect…** (which asks first). A rail whose rows are
@@ -1001,7 +1001,7 @@ row: the app links to no documentation site. The menu takes ↑/↓/Home/End, Es
 over the page (`#help-menu`, body-mounted), so the sidebar never clips it. A
 report an agent drafted for you is a small accent dot on **? Help** and
 "1 draft" on **Send feedback…** until you send or discard it. The command
-palette, Intake, Verify and Settings live in the top bar, not down here, and
+palette, Incoming work, Verify and Settings live in the top bar, not down here, and
 the desktop-notification on/off toggle lives in Settings → Notifications.
 Disk management is not a screen of its own any more: it is the same page as
 [Recently closed](#recently-closed).
@@ -1012,7 +1012,7 @@ first session under a week old, read from the server's setup record (the
 sees only what the first hour needs: the sessions, **+ New** and **Setup**.
 The usage strip, the **Memory** row, the **Assistant** bar, the **Shared files** row and every extension's bar (Database,
 Usage optimizer…) join the *default* hidden set; the **View** row's pane
-counts (never its Grid · Sky toggle), the
+counts (never its Terminals · Overview toggle), the
 **Find a session** row (`/` still opens the finder), the "more bars" 💡 hint and the rows'
 Alt+N numbers wait too; and pane headers are calm unless you customized them (see
 [The pane header](#the-pane-header)). Three sessions, or a week, brings the
@@ -1044,7 +1044,7 @@ once the three are done it turns neutral (*Setup 3 of 3 · 2 optional* is an
 offer, not a warning).
 
 The footer's doctor chip (*⚠ setup issues — open Setup*) stays down while the
-grid's **Get set up** card or the **Setup** chip is showing — they open the
+Terminals view's **Get set up** card or the **Setup** chip is showing — they open the
 same checklist, which lists the issue. Setup has **one count** everywhere
 (`setupCount`): the chip, the card and the modal all say **Setup 1 of 3** for
 the three required steps, then **Setup 3 of 3 · 2 optional** while optional
@@ -1137,18 +1137,18 @@ name. The low-memory notice is about this machine: while the row reads another
 device, its "See what's using it" opens this machine's popover at the notice.
 Outside processes from another device come without their command lines.
 
-The three automation bars carry the **names of the Intake tabs they mirror**, so
+The three automation bars carry the **names of the Incoming work tabs they mirror**, so
 one feature has one name: **Tickets**, **Pull requests**, **Issues**. Each bar's
-label is its door — a button (`.dc-open`) that opens that Intake tab — so a bar
-is a status light, a switch and a door rather than the only way in; Intake is in
+label is its door — a button (`.dc-open`) that opens that Incoming work tab — so a bar
+is a status light, a switch and a door rather than the only way in; Incoming work is in
 the top bar whether or not its bar is showing. Each switch's tooltip names the
-Intake switch it mirrors (**Tickets**, **PR review comments**, **New issues** on
-Intake's Auto-start tab), and a switch that fails says why in a bottom-right
+Incoming work switch it mirrors (**Tickets**, **PR review comments**, **New issues** on
+Incoming work's Auto-start tab), and a switch that fails says why in a bottom-right
 card rather than a browser `alert()` (which the desktop app does not
 implement). Turning a
 feature's bar on is still how you get an at-a-glance dot for PR review and
 issue handling once you've connected them. The bars' labels read
-**GitHub PRs** / **GitHub issues**, like the Intake tabs and Customize, with
+**GitHub PRs** / **GitHub issues**, like the Incoming work tabs and Customize, with
 the switch labelled (**Auto-address** / **Auto-start**, like the Tickets bar's
 **Auto-start**) and a dot that turns red when offline or on a network error. There is no
 "pause everything" control: each bar's switch is the one that turns its
@@ -1213,13 +1213,13 @@ has keyboard focus; a row that stops needing you keeps its place for 30 s, so
 answering it does not make it jump away under the cursor; a new session ranks
 at least with the working ones for 2 minutes. Alt+N numbers, `Ctrl+K N` and the
 palette's Focus rows follow the rail as shown. It only reorders rows: what is
-hidden or folded stays so, and panes, the grid and the Sky keep their own
+hidden or folded stays so, and panes, the Terminals view and the Overview keep their own
 order.
 
 **Command palette** — `Ctrl+P` or `Ctrl+Shift+P` (`Cmd` on Mac, or the top bar's
 magnifier icon) opens a fuzzy-filtered palette over everything. Commands come
 first and the jump rows last: **New session…**, then the dialog openers — Open
-Intake (plus **Intake: Tickets** / **Intake: GitHub PRs** / **Intake:
+Incoming work (plus **Incoming work: Tickets** / **Incoming work: GitHub PRs** / **Incoming work:
 GitHub issues** — the tabs' own names — so typing "issues" lands on that queue instead of on a dialog you then
 have to navigate), **Verify — check that pushed changes work**, **Customize…**, **Prompts…** (*manage saved prompts*),
 **Schedule…** (`Alt+S`; also on the short menu), **Templates…** (*your templates — in
@@ -1237,7 +1237,7 @@ small line under it saying what is behind it: *Phone alerts — Push
 notifications to your phone (ntfy)* vs *Your phone — Use MindFlock itself
 from your phone*; a title match ranks above a subtitle match; listed right
 after the commands whose names contain the text),
-**Replay <X> tour** (one per [tour](#tours): welcome, New, Intake, Verify,
+**Replay <X> tour** (one per [tour](#tours): welcome, New, Incoming work, Verify,
 Schedule, Settings, People — found by *tour*, *help* or *how*), Toggle sidebar, Keyboard
 shortcuts — then the focused session's verbs (Commit / Push / **Open PR** /
 **Merge PR** once there is a PR / Open / focus IDE, Rename…, Queue prompt… *runs when idle*, Split…
@@ -1260,7 +1260,7 @@ keys.
 The palette opens on a **short menu**, not the whole index: first the sessions
 that need you (up to five, in the bell's Needs-you order — the list `Ctrl+K N`
 walks, `lib/needsYou.ts`), then New session, the
-sessions you last looked at, Intake, Verify, Schedule, Setup, Settings, Replay welcome tour,
+sessions you last looked at, Incoming work, Verify, Schedule, Setup, Settings, Replay welcome tour,
 Keyboard shortcuts (the first nine), and **All commands…** (`palette/paletteRank.ts`). Typing matches
 labels and a few plain synonyms (*help* finds the shortcuts and the tours,
 *install* finds Setup and the Doctor). An **outward verb** — Commit, Push,
@@ -1292,7 +1292,7 @@ closed (the top bar's ▯ opens it; picking a session closes it), and **Auto**
 view shows one pane. Nothing is saved: widen the window and your own sidebar
 choice is back.
 
-**Grid** — terminal panes in a draggable grid (grip `⠿` to rearrange; layout is
+**Terminals** — terminal panes in a draggable grid (grip `⠿` to rearrange; layout is
 persisted). The view mode caps how many panes are visible; the most recently used
 sessions win a slot and the rest keep running hidden. A session that loses its slot
 keeps its terminals connected off screen (the six most recent; `parkTerms` in
@@ -1398,7 +1398,7 @@ page regains focus or visibility, on `pageshow`, and on the desktop shell's
 restart — [development.md](development.md#known-issues)); a burst coalesces
 into one pass on the next frame plus one ~300 ms later, and hidden terminals
 are skipped. A pane also repaints when it adopts its terminal (a grid move, the
-trip to the sky and back) and on every refit, including a tab revealing the
+trip to the Overview and back) and on every refit, including a tab revealing the
 terminal again. The rules live in `lib/wsTerm.ts` (`repaintTerm`,
 `repaintShown`, `installRepaintTriggers`, installed in `main.tsx`); each grid
 pane and each `useWsTerm` terminal registers itself with `trackRepaint`.
@@ -1406,14 +1406,14 @@ pane and each `useWsTerm` terminal registers itself with `trackRepaint`.
 These window-trigger repaints redraw rows only: they never fit, so they never
 send tmux a size. A real size change already reaches each pane's
 ResizeObserver, and a repaint that re-fit made the Verify watcher (which sent
-its size on every fit) yank the tmux window between its size and the grid
+its size on every fit) yank the tmux window between its size and the Terminals view
 pane's under `window-size latest` on every alt-tab: the agent re-rendered and
 the pane jumped around its history. `useWsTerm` now sends a size only when it
-changed on that connection, like the grid panes (`repaintNoResize.test.ts`).
+changed on that connection, like the Terminals view panes (`repaintNoResize.test.ts`).
 
 ## Pop-out windows
 
-Any session, and the Sky and To-do views, can live in a window of its own,
+Any session, and the Overview and To-do views, can live in a window of its own,
 so it can sit on another screen, the way a browser tab is dragged out of its
 window.
 
@@ -1429,12 +1429,12 @@ window.
   on a maximized window with no "outside" to reach, and on a desktop that
   does not report where a drag ended outside the window
   (`components/grid/TearOffEdge.tsx`, `grid/tearOff.ts` `useTearDrag`).
-- **Views:** the Sky goes out by dragging the Sky button (sidebar or top
-  bar) out of the window, the ⧉ button in the Sky's toolbar, or Alt+O while
-  the Sky is showing. To-do goes out by dragging the top bar's To-do, its
+- **Views:** the Overview goes out by dragging the Overview button (sidebar or top
+  bar) out of the window, the ⧉ button in the Overview's toolbar, or Alt+O while
+  the Overview is showing. To-do goes out by dragging the top bar's To-do, its
   dialog's **⧉ New window**, or Alt+O while its dialog is open. Alt+O takes
-  whatever is in front: To-do's dialog, else the Sky, else the focused
-  session. While a view is out, the main window shows the grid, and asking
+  whatever is in front: To-do's dialog, else the Overview, else the focused
+  session. While a view is out, the main window shows the Terminals view, and asking
   for that view (its button, Ctrl+Y, Alt+T, a notification) raises its
   window instead, on the same session or To-do target. To-do's list in its
   window is the full dialog (Blocking, Ready to check, your list, Couldn't
@@ -1446,10 +1446,10 @@ window.
   main window's theme live. Ctrl/Cmd+W in it means *back to main window*:
   it never closes or ends the session. Main-window keys (new session, rail
   cycling, view switches) do nothing there; the pane's own (Ctrl+K chords,
-  find) work. A dialog the window does not have (Intake, New session,
+  find) work. A dialog the window does not have (Incoming work, New session,
   Settings, …) opens in the main window, which comes forward.
 - **Back:** **Back to main window**, closing the window, Ctrl/Cmd+W, or
-  dragging its ⠿ onto the main window (a session lands in the grid where
+  dragging its ⠿ onto the main window (a session lands in the Terminals view where
   you drop it). A session returns to the very spot it left: that spot is
   kept in the saved layout while it is out, and its order and recent use
   are untouched. A view's Back shows the view in the main window again; just
@@ -1457,22 +1457,22 @@ window.
 - **What is out:** the top bar's **⧉ n** lists every session and view in a
   window of its own, each with **Show** (its window to the front) and
   **Back**, and **Bring all back** (`components/PoppedOutMenu.tsx`). A
-  session's rail row also shows ⧉, and the Sky button shows ⧉ while the Sky
+  session's rail row also shows ⧉, and the Overview button shows ⧉ while the Overview
   is out.
 - **While a session is out**, the main window treats it as on screen
   elsewhere: it takes no grid slot (another session can fill it), its rail
   row shows ⧉ ("In its own window — click to show it"), and selecting it
   (its row, the palette, a notification, keyboard rail cycling) brings its
-  window to the front. A Sky card for it shows **In its own window — Show**
+  window to the front. An Overview card for it shows **In its own window — Show**
   instead of a second terminal. The session menu offers **Back to main
   window** and **Show its window**.
 - **One window holds a session's terminal,** so tmux is never sized by two
-  at once. A session in its own window is left out of the grid and the Sky.
-  The Sky in its own window shows a session the main grid has on screen as
+  at once. A session in its own window is left out of the Terminals view and the Overview.
+  The Overview in its own window shows a session the main grid has on screen as
   **On the main window — Show**; the main window tells the other windows
   what its grid holds over a `BroadcastChannel` (`lib/windowLink.ts`, the
-  "held" message), and the Sky's window lets go of that terminal at once.
-  The Sky's window releases a card's terminal a moment after the card closes
+  "held" message), and the Overview's window lets go of that terminal at once.
+  The Overview's window releases a card's terminal a moment after the card closes
   (`lib/terminals.ts` `leaseTerms`).
 - **The terminal keeps its place.** A session moving to its own window keeps
   its terminal attached in the main window for a few seconds (`HANDOFF_MS`,
@@ -1488,8 +1488,8 @@ window.
 - **Notifications and toasts** come from the main window only; a pop-out
   raises none of its own. A pop-out never writes the main window's saved
   layout (`cs_gridrows`, `cs_mru`, `cs_order`, `mf_hidden`, …: one
-  localStorage holds every window's copy). The Sky's window writes the Sky's
-  own prefs (`mf_sky_*`, and the Sky's layout) and nothing else
+  localStorage holds every window's copy). The Overview's window writes the Overview's
+  own prefs (`mf_sky_*`, and the Overview's layout) and nothing else
   (`lib/popout.ts` `popoutMayWrite`).
 
 **Desktop app.** The shell's main process owns the windows (`electron/main.js`,
@@ -1546,7 +1546,7 @@ The pane shows a single **guided next-step button**:
 Stages are detected best-effort from git state, so a commit made in Cursor also
 advances the badge within a few seconds. Everything up to and including
 **pushed** is pure git and needs no GitHub credential at all; the `PR open` and
-`merged` stages do (an authenticated `gh`, or a token from Intake → Pull requests
+`merged` stages do (an authenticated `gh`, or a token from Incoming work → Pull requests
 → Advanced options), so with neither the chip parks on `pushed` while the buttons
 keep working through the browser. While the agent is doing anything but sitting
 idle, the chip shows the session's **state** instead (next section); the ship
@@ -1608,7 +1608,7 @@ painted red.
 | Needs you | gold | you | yes | the reason: **Question**, **Pre-commit failed**, **Checks failing**, **Setup failed** — on the rail the chip is a button to where you act: the bell at its row (Question), its **Terminal** tab (Pre-commit failed; Checks failing with no PR yet), a worktree-setup re-run (Setup failed), the PR (Checks failing) |
 | Idle | neutral | nobody | no | **Idle** — on a pushed branch or an open PR the ship-stage chip (`Pushed`, `PR open`) says that instead; a committed one keeps **Idle**, *Committed* in its tooltip |
 | Ready to check | neutral | nobody | no | **Ready to check** — finished, with an open check card (`ready_to_check`) |
-| Idle, uncommitted | neutral | nobody | no — a fact, not a request | 20 min idle on uncommitted changes: the rail's chip reads **3 files uncommitted** (or **+120 −4 uncommitted** from a server that sends no file count), calm, and opens a small menu — **Commit…** (the Commit dialog) and **Carry on** (types *Carry on with your task — you stopped with uncommitted changes…* to the agent). The Sky's frame stays neutral and its bar carries a quiet note, *3 files uncommitted · idle 25m* · **Commit…** · **Carry on** ([below](#idle-on-uncommitted-changes)) |
+| Idle, uncommitted | neutral | nobody | no — a fact, not a request | 20 min idle on uncommitted changes: the rail's chip reads **3 files uncommitted** (or **+120 −4 uncommitted** from a server that sends no file count), calm, and opens a small menu — **Commit…** (the Commit dialog) and **Carry on** (types *Carry on with your task — you stopped with uncommitted changes…* to the agent). The Overview's frame stays neutral and its bar carries a quiet note, *3 files uncommitted · idle 25m* · **Commit…** · **Carry on** ([below](#idle-on-uncommitted-changes)) |
 | Writing… | gold tint | you | no — a reminder, not a request | **Writing…** — you typed into the agent's prompt box, did not send it, and left it alone for 5 s while you are in another session (the row's `draft`; Claude Code only — other agents never show it). The tooltip says *Unsent text in the prompt box*. The session you are in keeps its usual chip; sending or clearing the text brings it back at once. The phone says the same for every session but the one open there |
 | Waiting on limit | blue | nobody | no | **Waiting on limit, resumes HH:MM** when the window is known |
 | Offline | red | you | yes | **Offline** — the chip is a **↻ Restart** button |
@@ -1797,7 +1797,7 @@ instantly).
 **Shapes and control sizes are tokens too.** Corner radii come from six
 (`--radius-sm` 4px for chips and small icon buttons, `--radius` 6px for
 buttons, fields and menus, `--radius-md` 8px for cards and popovers,
-`--radius-lg` 12px for dialogs, panels and the Sky's frames, `--radius-xl`
+`--radius-lg` 12px for dialogs, panels and the Overview's frames, `--radius-xl`
 16px for sheets, `--radius-pill`; a circle stays 50%), and a button comes in
 four sizes, each a padding with a height: `--ctl-pad-xs` / `--ctl-h-xs` (20px,
 an inline chip or a row's quiet action), `-sm` (24px, the default compact
@@ -1823,7 +1823,7 @@ Two idle readings no longer say plain *Idle*, because "done" would overclaim:
 | **Stopped by you** | ■ (square dot) | neutral | You pressed Esc / Ctrl+C in its terminal while it worked, and the turn ended within 30 s. Not an error, not done. |
 | **Can't confirm it finished** | ◌ (dashed ring) | muted | It worked and now reads idle, but not from the CLI's own turn-end report (`end_unconfirmed: "no_report"`), or the session couldn't be read and the reading is carried over (`"probe"`). |
 
-The shape leads the chip's words in the rail and the grid header
+The shape leads the chip's words in the rail and the Terminals view header
 (`chipState` in `lib/stage.ts`) and the rail dot takes the same shape, so it
 reads without colour. Neither is in the bell (bell rules unchanged); a
 question, failed pre-commit or failing checks still outrank both. The fields
@@ -1983,7 +1983,7 @@ that headline came from, as typed.
 - **⋯ → Verify** (Ship, just before **Behaviors…**; also on the row's ⋮ menu)
   has the session's own agent check its work — see [Verify](#verify). It is
   offered while no verify is running or waiting on you (**Verify again**
-  after one finished). **Behaviors…** opens the branch's behaviors in the Sky. In the pane's ⋯ the checklist's verdict rides under
+  after one finished). **Behaviors…** opens the branch's behaviors in the Overview. In the pane's ⋯ the checklist's verdict rides under
   **Open PR** / **Merge PR** (*Checklist ✗ Failed*), and on a failed checklist
   they ask first: *Checklist failed — open the PR anyway?* with **Show the
   checklist** and **Open PR anyway** (`withVerifyVerdict`, lib/stage.ts). When a checklist
@@ -2133,11 +2133,11 @@ Three places ask for it:
 - **A session's ⋯ / ⋮ menu** (`components/sidebar/prReviewMenu.ts`, wrapped
   into both menus beside Verify): shown when the row has a `pr_url`, isn't
   paused, and is a session of this device's. It sends `{"session": <title>}`.
-- **Intake → GitHub PRs**: every open PR row has **Run PR review** in its action
+- **Incoming work → GitHub PRs**: every open PR row has **Run PR review** in its action
   column (`components/intake/PrReviewAction.tsx`), sending `{"pr_url": <link>}`;
   the server finds the PR's session or opens one for its branch.
 - The route itself is chosen in **Settings → Workspace → PR review route**
-  (`flights.pr_review_plan`, a saved route's id; the picker lists the Sky's
+  (`flights.pr_review_plan`, a saved route's id; the picker lists the Overview's
   saved routes from `GET /api/flights/plans`). None = the action answers 400.
 
 What it says, from the answer's `mode`:
@@ -2148,13 +2148,13 @@ What it says, from the answer's `mode`:
 | `inserted` (already on a route) | *Review steps added to X's route after &lt;current stop&gt;* — the stop just before the first review stop on that route, else *the current stop* |
 | `created` (only a PR link) | *Opened X for the PR and started its review* |
 
-Then the session comes forward on its **Agent tab** (Intake closes first).
+Then the session comes forward on its **Agent tab** (Incoming work closes first).
 Failures open an error card in plain words: a **400** says *Choose a review
 route in Settings → Workspace → PR review route* with a **Choose a route**
 button; a **409** says the session is paused or held; the action's own **404**
 says what it couldn't find. An **older server** has no such route at all
 (FastAPI's bare `{"detail": "Not Found"}`): the card says to update, and the
-menu item and the Intake button stay hidden for the rest of the page's life.
+menu item and the Incoming work button stay hidden for the rest of the page's life.
 
 ## Session row actions (the row's ⋮ or a right-click)
 
@@ -2703,7 +2703,7 @@ into the team run's one PR) show the picker greyed, with the reason.
 - `Ctrl+K F`, the row's › menu (**Fast-track…**, with the current choice)
   and the palette (**Fast-track… — name**) open the ⏩ picker on that pane.
 - The **New** dialog: **Fast-track to** (one line, and on the "Set it up
-  myself" form) or **Fast-track each to** (a list — Intake's **Start
+  myself" form) or **Fast-track each to** (a list — Incoming work's **Start
   together…** opens New this way). **Off unless you pick**: a single session
   (one line, or the form) always starts Off; a list starts on the Settings
   default below.
@@ -2715,9 +2715,9 @@ into the team run's one PR) show the picker greyed, with the reason.
   follows.
 - **Settings → Workspace → Fast-track goes as far as**: *"New sessions
   start Off; batches and ticket runs start at this default."* A batch is a
-  list in New or Intake's Start together; a team run the MCP's
+  list in New or Incoming work's Start together; a team run the MCP's
   `start_team_run` starts without a fast-track takes it too. Unset, it is **Off**.
-  A ticket source keeps its own **Fast-track tickets to** in Intake, which
+  A ticket source keeps its own **Fast-track tickets to** in Incoming work, which
   never offers Merge and never falls back to this setting.
 
 Under the hood a fast-track target is what the API calls a `lane`:
@@ -2876,7 +2876,7 @@ shows; a device that has never pulled the synced value may show it once more.
   is shortened — `backend › web/core ●4`, then `web/core ●4` (only a nest's, a
   rule's or the open card's folder goes on to its bare `●4`) — or not drawn
   at all; it is never parked in
-  the sky, on a leader or across the canvas edge, and a grey name never covers
+  the Overview, on a leader or across the canvas edge, and a grey name never covers
   another leaf. So two `README.md` are fine: each sits at its own tip. Labels
   appear only on top-level folders and folders that hold changes, a nest, a
   rule or the selection; file names wait until you zoom close, and then the
@@ -3184,7 +3184,7 @@ session (every repo you have a session on is listed, zones or not; each zone
 shows its kind), holds each repo's **Plan first** switch, and its **Derived
 outputs** (companions for green-scoped agents; the built-in lockfile/snapshot
 set is shown beside them). Removing a zone (its ×) shows *Removed keep-out
-zone …* with **Undo**, which adds the same zone back. It is a modal like Intake: `Esc` closes it from
+zone …* with **Undo**, which adds the same zone back. It is a modal like Incoming work: `Esc` closes it from
 anywhere, and `Delete` / `Ctrl+W` pressed inside it never close the session
 behind.
 
@@ -3205,7 +3205,7 @@ wasn't in the plan is marked off-plan, and planned files outside the green
 zones are flagged. Ask/Go/Tell are disabled while the agent is waiting on a
 question in the terminal. Plan-first can be set at launch (the New-session
 dialog's **Plan first** checkbox) or per repo (Zones…) for sessions started
-from Intake. A Plan-first start opens on the Map's Plan section, to watch the
+from Incoming work. A Plan-first start opens on the Map's Plan section, to watch the
 plan arrive.
 
 A plan waiting for Go doesn't need the Map open to be seen: the server's
@@ -3238,7 +3238,7 @@ its rows that block an agent (a question, an approval or escalation, a route
 at a Wait for me stop, halted or paused at its halt point, a plan waiting for
 Go) are To-do's **Blocking an agent** group now; a broken session, failing
 checks, behaviors and *ready for PR* stay on the sessions (their chips, the
-Sky's Needs you strip). Its panel (*Notifications — what happened while you
+Overview's Needs you strip). Its panel (*Notifications — what happened while you
 were away*, about 400px wide) starts with one line while that group isn't
 empty — **N waiting on you → To-do** (`#notif-waiting`, its tooltip naming
 the first few) — then the history feed. While nothing waits there, that line
@@ -3264,7 +3264,7 @@ The words are the state's own labels, the same ones the row's chip and the
 toast use. It is sorted by urgency: answers first, then approvals and team run
 escalations, then broken (pre-commit, setup, offline), failing and
 ready. A session idle on uncommitted changes is not in it: the row and the
-Sky say it calmly instead ([below](#idle-on-uncommitted-changes)). The list scrolls and shows six rows before **+N more**. What each kind
+Overview say it calmly instead ([below](#idle-on-uncommitted-changes)). The list scrolls and shows six rows before **+N more**. What each kind
 of row offers:
 
 - **An agent's question.** Every session on a dialog gets the same answer
@@ -3793,7 +3793,7 @@ browser's own help.
   the question it says so and offers **Send feedback…**; it never guesses.
 - **Show me** — up to three places in the app. Clicking one does what the
   place needs first (opens Settings on its screen, a dialog on its tab, the
-  sidebar, the Grid or the Sky, Shared files), then rings it exactly like a
+  sidebar, the Terminals view or the Overview, Shared files), then rings it exactly like a
   tour step (the coach mark's ring and card, Done or Esc to close) while the
   box steps aside. A place that still isn't on screen is never ringed: the
   card says in words where it is ("Press Ctrl+Shift+T to reopen the last
@@ -4173,7 +4173,7 @@ Authentication section. If the token leaks, regenerate it from Settings →
   **uncommitted** changes (`diff_stat.uncommitted`: files, +lines, −lines,
   untracked files included) says so as what it is: *3 files uncommitted ·
   idle 25m*. It used to read *Idle 25m with unfinished work — possibly stuck*
-  in the gold of a question, ring the bell and put the Sky frame in its amber
+  in the gold of a question, ring the bell and put the Overview frame in its amber
   "needs you" state — for a session the person had simply left alone, with
   nothing to press. Now it is calm (`lib/sessionState` `uncommitted`, tone
   neutral) and **out of the bell** — so out of the toasts, the tab badge, the
@@ -4181,7 +4181,7 @@ Authentication section. If the token leaks, regenerate it from Settings →
   read the bell's set): an agent that finished its turn and a person who
   walked away look the same from here, and neither is a request. Where it is
   shown it offers what helps: on the rail the chip (**3 files uncommitted**)
-  opens **Commit…** and **Carry on**; on the Sky the frame keeps its neutral
+  opens **Commit…** and **Carry on**; on the Overview the frame keeps its neutral
   border and the title bar gets a quiet pill — muted words on the theme's
   surfaces, no glow, no breathing — with the same two actions (the words only
   at the far zoom, and on another device's row). A `committed` branch says
@@ -4235,11 +4235,11 @@ built-in alias.
 |---|---|
 | `Ctrl+P` / `Ctrl+Shift+P` | Command palette (fuzzy: focus session, rename, send/queue, commit/push/PR/IDE, work, settings, doctor, shortcuts…) |
 | `Ctrl+B` | Toggle sidebar |
-| `Ctrl+N` / `Alt+N` | New-session dialog — in the sky, a new-session card in the middle of the view |
-| `Alt+I` | Intake — tickets, PRs and issues waiting to become sessions |
+| `Ctrl+N` / `Alt+N` | New-session dialog — in the Overview, a new-session card in the middle of the view |
+| `Alt+I` | Incoming work — tickets, PRs and issues waiting to become sessions |
 | `Alt+T` | To-do — agents blocked on you, work to check, your own list (the pinned pane instead, if To-do is pinned) |
-| `Ctrl+Y` | Switch views — the grid of panes ⇄ the sky of lines (see [Two views](#two-views-the-grid-and-the-sky)); fires from a terminal too, never from a text field or behind a dialog |
-| `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the grid (see [Decisions](#decisions-one-card-at-a-time)); fires from a terminal too, never from a text field or behind a dialog |
+| `Ctrl+Y` | Switch views — the Terminals view of panes ⇄ the Overview of lines (see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
+| `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the Terminals view (see [Decisions](#decisions-one-card-at-a-time)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+V` | Verify — pushed changes nobody has checked |
 | `Alt+S` | Schedule — templates (and scheduled flyways) that start sessions on their own |
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
@@ -4342,7 +4342,7 @@ box; after a refused create the dialog reopens on the form with the caret in
 me before it ships** keep what you picked (only a fresh New resets them).
 Closing the folder picker (Use this folder, `Enter`, ✕ or `Esc`) puts focus
 back where it was, so the dialog's keys work without a click; `Esc` in an
-Intake list's *tasks start in* → **Browse…** puts back the folder you started
+Incoming work list's *tasks start in* → **Browse…** puts back the folder you started
 from.
 When the chosen agent isn't installed, page 1 says so with **Open Setup** and
 Start stays off on both pages.
@@ -4370,19 +4370,19 @@ folder typed or browsed, or the General door. A repo is pre-selected whenever
 one was found, and General only when the guess is sure. Being wrong is cheap,
 because the session can be moved later (**Move to repo…**).
 
-In the grid a General session's header has a quiet **General** tag. It has no
+In the Terminals view a General session's header has a quiet **General** tag. It has no
 Diff or Map tab, no guided step and no ⏩. Its menu leaves out Commit, Push,
 PR, Merge, Branch, Duplicate, Split, Move to a folder and Goes as far as.
 
-**What you type is never thrown away.** Closing New — or a trip to Intake,
+**What you type is never thrown away.** Closing New — or a trip to Incoming work,
 Settings or anywhere else — keeps the sentence, the form and the page you were
 on; the next opening shows them as you left them. Only a **Start** (or
-Intake's **Start together…**, which opens New on its own list) starts fresh,
+Incoming work's **Start together…**, which opens New on its own list) starts fresh,
 and **Clear** — beside the box on page 1 (the form's **← Back** leads there),
 shown while something typed is in it — empties it on purpose. A Task the
 opening's own last-used template wrote doesn't count as typed.
 
-**Dialog placement.** The four top-bar dialogs — **New**, **Intake**,
+**Dialog placement.** The four top-bar dialogs — **New**, **Incoming work**,
 **Verify** and **Schedule** — share ONE fixed top edge (`.modal.top-dialog`,
 `components/Modal.css`), so they open at exactly the same y, hopping between
 them never jumps, and a tab, fold or editor inside one never moves its top (a
@@ -4545,7 +4545,7 @@ chip at the top of New runs it, ⏰ schedules it. Click to open Schedule.*
 
 **One Templates list.** The **Templates** strip (*Templates — ▶ runs one now ·
 ⏰ schedules it · its name fills the form*) is on **both pages**: under the
-sentence box on page 1 (not for an Intake batch) and at the top of the form.
+sentence box on page 1 (not for an Incoming work batch) and at the top of the form.
 Each template is one pill: its **name** fills the form, its autopilot as the
 fast-track,
 and opens More options when the template set something there (on page 1 it
@@ -4576,7 +4576,7 @@ and *To send text to a session that's already running, use Prompts.*, with
 - **Scheduled (n)** — the scheduled templates, soonest next run first, then
   any with no next run, paused ones last. Each card's **strip** holds THE
   one schedule line — `templateScheduleLine()` in `lib/templates.ts`, the
-  same words New's ⏰ chip and Intake's Auto-start show: *Every day at 07:30
+  same words New's ⏰ chip and Incoming work's Auto-start show: *Every day at 07:30
   EDT · next Fri 07:30 (tomorrow skipped)*, *(mac-mini's time)* after the
   zone when another device fires schedules — then how far off that is (*in
   2h*), and its three switches: **Change schedule** (the compact schedule
@@ -4600,7 +4600,7 @@ and *To send text to a session that's already running, use Prompts.*, with
 - **Not scheduled (n)** *run now or add a schedule* — the templates without a
   schedule, each with **▶ Run now**, **Schedule…**, **Edit** and **Delete**.
 - **Scheduled flyways (n)** *flyways that take off by themselves* — the
-  [saved chains](#chains-and-the-sky) whose trigger is a schedule
+  [saved chains](#chains-and-the-overview) whose trigger is a schedule
   (`useFlightPlans`, the plans with `trigger.kind === "schedule"`; the server
   puts their run record on each as `runs`), soonest next run first, paused
   last, as cards with a template's anatomy: the bird and the name, *2 stops ·
@@ -4609,7 +4609,7 @@ and *To send text to a session that's already running, use Prompts.*, with
   *Last run failed: …* and **Recent runs**. Two actions: **Run now** (`POST
   /api/flights/start {plan_id}` — the new session is selected once its row
   exists, and Schedule closes) and **Edit** (closes Schedule and
-  opens that saved route's card on the Sky's shelf, its **Starts:** section
+  opens that saved route's card on the Overview's shelf, its **Starts:** section
   open on the schedule). A saved route of your own also has **Delete**,
   behind the card's inline confirm row (*Delete “Weekly blog post”? Its
   schedule goes with it.* — `DELETE /api/flights/plans/{id}`, then a
@@ -4718,8 +4718,8 @@ row (a failure is a default-on push, *A scheduled template run can't
 start*). A schedule fires once per slot, starts counting from when it was
 saved, and after the server was down fires only the most recent missed slot —
 see [web-api.md](web-api.md) (Templates → Schedules). Scheduled templates are
-also listed last on **Intake → Auto-start** (*Scheduled templates*: name and
-the same schedule line the card says, with **Run now** — which closes Intake on
+also listed last on **Incoming work → Auto-start** (*Scheduled templates*: name and
+the same schedule line the card says, with **Run now** — which closes Incoming work on
 the new session — and **Open Schedule ›**), since they answer the same "what
 starts on its own?" question as the ticket, PR and issue queues there. From a
 shell, `mindflock run <template>` is Run now and `mindflock templates` lists
@@ -4727,7 +4727,7 @@ schedules and last runs.
 
 ### The folder picker window (📁 Browse…)
 
-Every editable path field — New's **Folder** and an Intake list's *tasks start
+Every editable path field — New's **Folder** and an Incoming work list's *tasks start
 in*, a template's **Folder**, **Settings → Workspace → Workspace folder** — has a
 **📁 Browse…** button that opens ONE floating, draggable window, **Pick a
 folder** (`FolderPickerWindow.tsx`, store in `lib/folderPicker.ts`; the field
@@ -4754,7 +4754,7 @@ Read-only path rows (Workspace's **Copy** lines) have no button.
 
 **Tab completes a folder like a shell** in every one of these fields (New's
 and a template's **Folder**, every `PathField`: Settings, the peer cards, the
-Sky's new-session block and inspector). With the caret at the end of a path,
+Overview's new-session block and inspector). With the caret at the end of a path,
 Tab lists the folder before the last `/` (`GET /api/browse`, once per folder)
 and fills the one matching name plus `/` — so Tab, Tab, Tab walks down — or,
 when several match, their common prefix with the matches as a row of chips
@@ -4849,7 +4849,7 @@ What happens when you press **Create ticket**:
    poller can still find it.
 4. You get the link.
 
-Filing does **not** start a session. The ticket shows up in Intake → Tickets
+Filing does **not** start a session. The ticket shows up in Incoming work → Tickets
 like any other, and **Begin work** is where you start one. If ticket ingestion
 is on for the flock, the pane says so before you press the button: a ticket that
 quietly turns into a running agent is a surprise worth one sentence.
@@ -4898,7 +4898,7 @@ sentence names it, or the agent picks it. It used to carry a *Runs in [📦 repo
 picker, which read as where the session runs (it runs in its own worktree on a
 new branch) while the agent-pick button ignored it; the owner removed it
 (2026-12-01). Then *Starting from a ticket, pull request or issue? **Open
-Intake***. A path typed into the sentence is something the agent reads, never
+Incoming work***. A path typed into the sentence is something the agent reads, never
 a folder anything is made in unseen.
 
 Two actions sit under it — ONE primary:
@@ -4947,7 +4947,7 @@ Two actions sit under it — ONE primary:
   Start on the same sentence goes straight back to the form as you left it,
   without reading again (editing the sentence, Clear or a fresh opening drops
   that). The button is **`type="button"`**: the box lives inside the form.
-  Shift+Enter starts another line. For an Intake batch Start is **Start N
+  Shift+Enter starts another line. For an Incoming work batch Start is **Start N
   sessions** and starts the rows now, as before.
 
 While a turn is in flight Start shows a ring and **Asking…** (**Still
@@ -4963,12 +4963,12 @@ Agents* rather than *claude exited 1*. A **Cancel** link appears beside the
 box, which goes read-only rather than disabled so the caret and the selection
 survive the wait. Start on the form is held while a turn is reading.
 
-**One prompt, however many lines; batches come from Intake.** The box is a
+**One prompt, however many lines; batches come from Incoming work.** The box is a
 textarea and stays ONE prompt however many lines it holds — **Goes as far as**
 (Agent only / Commit / Push / Open PR / Merge when green, starting on **Agent
 only** unless you pick), **Ask me before it ships** and **Let it split** sit on the form with
 the rest of the details, and anything but Agent only is armed on the new session as
-soon as its worktree exists. Only Intake's **Start together…** opens New as a
+soon as its worktree exists. Only Incoming work's **Start together…** opens New as a
 **batch** — its ticked tickets in the box, one
 session per line or ticket — and only a batch shows choices on page 1: the
 folded **Options** row (`#new-options`, e.g. **Options · Fast-track: Off**,
@@ -4998,7 +4998,7 @@ no auto-split box):
   beside the choices. MindFlock owns those sessions from then on: queueing,
   retries and shipping are the server's.
 
-Intake's Tickets tab feeds the same list: tick tickets (the box before each
+Incoming work's Tickets tab feeds the same list: tick tickets (the box before each
 ID) and the bar at the bottom — **N tickets · Start together…** — opens New
 with their IDs already in the box.
 
@@ -5081,14 +5081,14 @@ a same-named different one is saved as *<name> (saved prompt)*.
 ## To-do (dialog)
 
 **To-do is where work comes back to you** (docs/vision/todo.md) — the top
-bar's item right after Intake, `Alt+T`, the palette's **To-do…**, voice *open
+bar's item right after Incoming work, `Alt+T`, the palette's **To-do…**, voice *open
 To-do*, the due reminder's **Open the To-do list** and the sidebar To-do bar's
 **Open** all open it (`components/todo/TodoDialog.tsx`, `openDialogFor("todo")`,
-the `#todo` address). A wide top-bar dialog, at the same top edge as Intake and
+the `#todo` address). A wide top-bar dialog, at the same top edge as Incoming work and
 Schedule.
 
 - **Frame.** The shared dialog title row (`DialogHead` in
-  `components/Modal.tsx`, used by every dialog with a Close — To-do, Intake,
+  `components/Modal.tsx`, used by every dialog with a Close — To-do, Incoming work,
   Settings, New, Schedule, the Shared files drawer, Prompts, Recently closed,
   Favorites, Zones, Setup, Customize, the sign-in and install windows, Connect
   GitHub; `dialogFrame.test.ts` lists every `<Modal>` and which kind of head
@@ -5096,7 +5096,7 @@ Schedule.
   at one height under the shared top edge: the title, a **?** (`HelpTip`, `#todo-help`: what each tab
   holds — the text the head used to cut off), the head counts, a spacer, the
   primary action (**Pin as pane**) and **Close**. Under it the views are tabs
-  (`DialogTabs`, the Intake look, `#todo-tabs`): **To-do** (its Blocking count,
+  (`DialogTabs`, the Incoming work look, `#todo-tabs`): **To-do** (its Blocking count,
   in the attention tone), **Left over** (`#todo-leftovers`;
   [below](#tidy-up-left-over-sessions) — finished agent sessions you can tidy
   up), **Couldn't do** (`#todo-couldnt`; [below](#couldnt-do)) and **History**
@@ -5131,7 +5131,7 @@ Schedule.
 - **Right, the selected item's detail.** A Blocking row: its chip, name,
   purpose; for a prompt the prompt itself — the command in a code block, the
   question, the choices as full-width buttons (or **Answer**); for a route
-  its stop with the Sky's own buttons (a Wait for me checklist with Done /
+  its stop with the Overview's own buttons (a Wait for me checklist with Done /
   Skip, Retry / Skip, Carry on); a team run's approval, its whole card; then
   **Open the plan**, **Open session**, **Show its route**. A check card: its
   claims with their proof, the check-it-yourself steps and the verdict bar.
@@ -5358,8 +5358,8 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     folder share one new session.
 
     That new session is **quiet** (its row's `quiet: true`,
-    `backend/web/core/quiet_sessions.py`): it gets no pane in the grid (in any
-    layout, Auto included), no line on the Sky, no row in the sidebar's
+    `backend/web/core/quiet_sessions.py`): it gets no pane in the Terminals view (in any
+    layout, Auto included), no line on the Overview, no row in the sidebar's
     session list and no window number — the to-do's chat is where you follow
     it. It still shows in the To-do dialog's **Blocking an agent** group when
     it asks something or waits for an approval, and that row's **Open** (and
@@ -5401,7 +5401,7 @@ list's API, its events and the MCP tools agents use to add to it are in
 ## First-run onboarding
 
 One checklist, shown in one place at a time. On a genuinely first launch the
-welcome card opens once over the grid's first-run card (below); its **Let's
+welcome card opens once over the Terminals view's first-run card (below); its **Let's
 go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
 (the synced `welcome_tour` pref) by **every** exit — **Let's go**, **Skip**,
 `Esc` or the backdrop — so it never comes back by itself. UI store state
@@ -5409,7 +5409,7 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
 `localStorage`) covers the hints; the checklist's state is the server's.
 
 - **Get set up** — with no sessions, and while a required step is still to
-  do, the grid shows a card headed *Get set up*, *Three steps to your first
+  do, the Terminals view shows a card headed *Get set up*, *Three steps to your first
   agent. The rest can wait.* It holds the setup checklist
   (`setup/SetupChecklist.tsx` — the same component the Setup modal renders).
   The steps, their names, order and groups come from the server
@@ -5447,7 +5447,7 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
   - **Connect your work** (optional): ④ **Connect GitHub** (*Optional —
     pushing works without it; needed to open and merge pull requests.* — the
     Connect GitHub dialog below) and ⑤ **Connect your tracker** (**Add a
-    ticket source** opens Intake → Tickets). Each has a **Skip** (and **Show
+    ticket source** opens Incoming work → Tickets). Each has a **Skip** (and **Show
     again**).
   - **Optional, later** — folded, unnumbered, not counted: one line, *Use it
     from your phone — Set up in Settings → Your phone*. Tailscale, its fixes
@@ -5503,16 +5503,16 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
   opens (the chip's Setup, ? Help's rows, …) closes the drawer first
   (`Modal`'s `mf:modal-open` event → `closeDrawerForModal`), so it is never
   drawn under it. The
-  doctor chip stays down while the grid card or this chip is showing,
+  doctor chip stays down while the Terminals view card or this chip is showing,
   because both open the checklist that already lists the same checks.
 - **Welcome card** (`onboarding/WelcomeTour.tsx`) — ONE card: **Welcome to
   MindFlock**, *MindFlock runs coding agents side by side on this computer,
   each session on its own branch. Three steps and your first agent is
   running.* and one button, **Let's go**, which closes it and starts the
-  Welcome tour over the Get set up checklist (on the empty grid; a replay
+  Welcome tour over the Get set up checklist (on the empty Terminals view; a replay
   with sessions open brings up the Setup modal first). **Skip**, `Esc` and
   the backdrop just close it. It replaced a five-slide tour whose slides
-  described a grid, shipping and Intake that weren't on screen yet, covered
+  described a grid, shipping and Incoming work that weren't on screen yet, covered
   the checklist, re-armed itself after two of its exits (*Set up now →*,
   *Open Setup*) and said *You're all set* at 2 of 3. It **opens by itself
   once**, on a first launch — no session ever started (the setup record's
@@ -5609,15 +5609,15 @@ at once, otherwise the agent picks the folder and you check it — **Set it up
 myself** to pick it yourself, then a
 session pane's Agent / Diff tabs and its ⋯ — hooks `new-task`, `new-start`,
 `new-more`, `pane-tabs`, `pane-menu`; the last
-step centres when no session is open), **Sky** (fourteen steps, every
-surface of the Sky — the toggle, a line's bar, the boxes, the bird, a stop's
+step centres when no session is open), **Overview** (fourteen steps, every
+surface of the Overview — the toggle, a line's bar, the boxes, the bird, a stop's
 toolbar and dialog, the shelf, a grounded line, selection, the Drag / Click
-tools, Delete, the intake lane, the zoom, the ? — each centring when its
-element isn't on screen; its **?** ends the Sky's toolbar as a two-item menu,
-*Replay the tour* · *Open the guide* (the long-form **Sky guide**), and it
-opens by itself the first time the Sky is shown; see [Chains and the
-Sky](#chains-and-the-sky)),
-**Intake**, **Verify**, **Schedule** (six
+tools, Delete, the Incoming work lane, the zoom, the ? — each centring when its
+element isn't on screen; its **?** ends the Overview's toolbar as a two-item menu,
+*Replay the tour* · *Open the guide* (the long-form **Overview guide**), and it
+opens by itself the first time the Overview is shown; see [Chains and the
+Overview](#chains-and-the-overview)),
+**Incoming work**, **Verify**, **Schedule** (six
 steps: the top-bar **Schedule** — or **Create a template** while that item is
 still hidden — then Create a template, Name + Folder, Task, Run on a schedule
 and its next-runs line, **▶ Run now**; hooks `schedule-new`, `schedule-name`,
@@ -5643,8 +5643,8 @@ be the hooked element or inside it, never earlier in the page).
 
 - **Replay** lives in three places: the **?** beside Close in each top-bar
   dialog's header (`onboarding/TourButton.tsx` — *Show me around*, titled
-  *Replay the Intake tour*), **Settings → General → Help** (one **Replay**
-  per tour), and the palette (**Replay Intake tour** …).
+  *Replay the Incoming work tour*), **Settings → General → Help** (one **Replay**
+  per tour), and the palette (**Replay Incoming work tour** …).
 - **By itself, once** (`onboarding/useAutoTour.ts`): a dialog's tour opens
   the first time that dialog opens in the [calm first hour](#layout) — decided
   from the server's setup record, never the render hint — and only while it
@@ -5664,7 +5664,7 @@ contained in the Map's pane.
 After an update to a release with big features, a **What's new** window
 explains them once (`components/whatsNew/WhatsNew.tsx`; the entries are data in
 `frontend/src/whatsNew/releases.ts`, the rules pure in `lib/whatsNew.ts`). Each
-feature is a quiet row with an optional **Show me** (the Sky, its tour, the
+feature is a quiet row with an optional **Show me** (the Overview, its tour, the
 saved routes shelf, the Behaviors board, Settings → Agents); **Got it**, ×,
 `Esc` and the backdrop all record the running version as seen — in the synced
 `prefs.whats_new_seen`, so the tab, the desktop app and the phone share it, with
@@ -5682,13 +5682,13 @@ General → Help**, or a click on the version beside the wordmark. Details: `doc
 Now and then a small card beside a control names one feature you haven't used
 yet, in one sentence (`lib/featureTips.ts` holds the list and every rule;
 `components/tips/FeatureTips.tsx` draws it). The card has a button that does
-the thing (**Open To-do**, **Show the Sky**, **Open it** …), **Got it**, and **No more
+the thing (**Open To-do**, **Show the Overview**, **Open it** …), **Got it**, and **No more
 tips**, plus the feature's shortcut where it has one. `Esc` dismisses it; hover
 or focus keeps it up. It is a note (`role="note"`), not a dialog, and it never
 takes focus.
 
 The tips: the command palette, To-do, the rail's Needs-you sort, the pane's
-Queue tab, the Sky, Intake, Schedule, the phone page (Settings → Phone) and the
+Queue tab, the Overview, Incoming work, Schedule, the phone page (Settings → Phone) and the
 shortcut sheet. Each one retires for good once you use its feature (opening
 the dialog, switching the view, picking the tab), whether tips are on or not.
 
@@ -5724,7 +5724,7 @@ records the move, and the test checks that release exists.
 
 Today there is one: the bell's empty Needs-you place says **Needs you moved to
 To-do.** (0.15.4, until 2027-03-08). Moves that already have a lasting pointer
-keep it instead: the **Set in Intake ›** rows in Settings and the phone page's
+keep it instead: the **Set in Incoming work ›** rows in Settings and the phone page's
 *Voice settings moved to Settings → Voice*.
 
 ### Connect GitHub
@@ -5950,7 +5950,7 @@ are repositories it will never touch.
 
 <a id="flights-flyways-and-the-sky"></a>
 
-## Chains and the Sky
+## Chains and the Overview
 
 *Words: this section predates the 2026-11-02 vocabulary (see [Vocabulary](#vocabulary)). Read *flyway* as **saved chain**, *flight* as a **chain** running on a session, *perch* as a **Wait for me** stop and *Checks* as **CI checks**.*
 
@@ -5968,21 +5968,21 @@ one box, *perch* = a stop that waits on you. The glyph is a small bird
 (`components/flights/Bird.tsx`), never ✈.
 
 **Where it all is — no dialog of its own.** Flights are drawn in the
-[Sky](#two-views-the-grid-and-the-sky) (the main area's second view, the top
-sidebar's **Grid · Sky** toggle, `Ctrl+Y`): every session a line, the bird on the
+[Overview](#two-views-terminals-and-overview) (the main area's second view, the top
+sidebar's **Terminals · Overview** toggle, `Ctrl+Y`): every session a line, the bird on the
 stop each flight is at, what is perched on you in the drawer. **Flyways live
-on the Sky's shelf** (below). Intake, Verify and Schedule — three sides of the
-same journey — are the flat top-bar dialogs they always were: Intake's source
+on the Overview's shelf** (below). Incoming work, Verify and Schedule — three sides of the
+same journey — are the flat top-bar dialogs they always were: Incoming work's source
 cards carry each source's **Flyway**, Verify's checklists are what a Verify
 stop perches on, and Schedule lists the **scheduled flyways** beside the
-templates. (Sky rounds 4–7 gathered all of this into one Flights dialog with
+templates. (Overview rounds 4–7 gathered all of this into one Flights dialog with
 tabs; round 8 retired it — menus within menus — and its links still land:
 [the table under Layout](#layout).) The code is
 `frontend/src/components/flights/` (`SkyView`, `SkyDrawer`, `FlywayShelf`,
 `FlywayCard`, `FlywayInspector`, `FlywayCanvas`, `FlightStrip`,
 `SessionFlight`, `useSessionLine`, `StopParts`, `controls`, `useWaiting`; CSS
 prefix `fl-` — the kit in `Flights.css`, the palette / inspector / trigger in
-`FlywayInspector.css` — and the Sky's `sky-`), with the pure rules in
+`FlywayInspector.css` — and the Overview's `sky-`), with the pure rules in
 `lib/flights.ts`, `lib/flightDiagram.ts` and `lib/skyLayout.ts` and the
 routes in `lib/flightsApi.ts`.
 
@@ -6036,13 +6036,13 @@ ring), a prompt its prompt box (`.fl-prompt`), a number a field with its unit
 beside it (*10 min*), a yes/no a switch chip (`components/flights/controls.tsx`,
 styled in `FlywayCanvas.css`).
 
-**The flyway shelf** (`FlywayShelf.tsx`, at the foot of the Sky; folds to
+**The flyway shelf** (`FlywayShelf.tsx`, at the foot of the Overview; folds to
 its head, remembered per device as `mf_sky_shelf`). The saved flyways as
 chips, built-ins first — each its name and a row of stop dots (a perch's dot
 gold) — and **+ New flyway**. **Drag** a chip onto a line to fly it there,
 press its **Fly** to fly it on the focused line (or pick one), or **press the
 chip** to open its card. The palette's **Flyways…**, Schedule's **Edit in the
-Sky** and an old `#flights/flyways/<id>` link open the Sky with the shelf
+Overview** and an old `#flights/flyways/<id>` link open the Overview with the shelf
 open (`useUi.showFlyways(id)` — and that flyway's card; `"new"` a fresh one).
 On a phone the shelf sits under the list of lines.
 
@@ -6071,29 +6071,29 @@ it back the way MindFlock ships it) and **Delete flyway…** on one of yours
 (asked inline: *Flights already in the air keep their own copy of its
 stops.*).
 
-**A source's flyway** — each ticket source card on [Intake](#intake) (under
+**A source's flyway** — each ticket source card on [Incoming work](#incoming-work) (under
 *Where it goes*, beside Fast-track) and each PR / issue repository card has a
 **Flyway** chip row: the flyway its items fly — *Default · <the kind's
 built-in>*, cut at the card's Fast-track, or any other flyway. It saves as
 `plan` on the source (`PUT /api/settings/ticketing/sources`) or as
 `github.repo_settings[repo].plan` / `github.issue_repo_settings[repo].plan`,
-and the waiting items from that source (the sky's intake lane and its drawer)
+and the waiting items from that source (the Overview's Incoming work lane and its drawer)
 start on it unless their own chips say otherwise
 (`components/flights/PlanSelect.tsx`; hidden on a server without flights).
 
 **Scheduled saved routes** are listed on [Schedule](#schedule) under their own
-heading, with **Run now** and **Edit** (opens it in the Sky).
+heading, with **Run now** and **Edit** (opens it in the Overview).
 
 **The pane's Flight tab** (`SessionFlight.tsx`; header item `flight` in
 Customize → Pane header, after Map). It shows once the session has a diagram
 worth drawing — a flight in the air, workers, a parent, or an armed
 fast-track (`hasSessionDiagram`) — with a gold **!** badge while the flight is
 perched on you or halted; the session ⋯ menu's **Fly a flyway…** opens it on
-any session (and **Show in the Sky** switches to the sky on this session's
+any session (and **Show in the Overview** switches to the Overview on this session's
 line alone).
 It draws the session diagram full width (the perch where the flight is opens
 wide, with its checklist and Done / Skip) with the bird on the box it is at,
-the flight's name, progress and ⋯ above it — and **Open in the Sky** at the
+the flight's name, progress and ⋯ above it — and **Open in the Overview** at the
 head's far end — the palette and the inspector under it. With nothing
 on the line yet it also lists the flyways as cards (**Fly this flyway**,
 built-ins first, the stops as tiny boxes) and **Describe a flyway…**, which
@@ -6131,13 +6131,13 @@ the shelf or Schedule's **Fly now**, a template's Run now:
 otherwise, 2 min on a server without the routes), and `flight.changed`,
 `flight.needs_you` and `flight.finished` refetch at once.
 
-**Keys and the palette.** `Ctrl+Y` switches to the Sky (and back); `Alt+I`,
-`Alt+V` and `Alt+S` open Intake, Verify and Schedule. The palette has
-**Switch to the Sky** / **Switch to the grid**, **Stops…** (the Sky
-with its shelf open) and **Learn the Sky** (the Sky guide), beside **Intake…** (and each Intake tab), **Verify…**
+**Keys and the palette.** `Ctrl+Y` switches to the Overview (and back); `Alt+I`,
+`Alt+V` and `Alt+S` open Incoming work, Verify and Schedule. The palette has
+**Switch to the Overview** / **Switch to Terminals**, **Stops…** (the Overview
+with its shelf open) and **Learn the Overview** (the Overview guide), beside **Incoming work…** (and each Incoming work tab), **Verify…**
 and **Schedule…**.
 
-**Selecting stops in a chain** (the Sky and a pane's Route tab alike,
+**Selecting stops in a chain** (the Overview and a pane's Route tab alike,
 docs/flights.md "Selecting stops in a chain"): Ctrl+click (⌘ on a Mac) takes
 a stop or group in or out of the selection, Shift+click takes every stop from
 the last one clicked; Delete / Backspace removes them (one Undo), and dragging
@@ -6145,83 +6145,83 @@ one of them onto another stop moves them all right after it, in order. Esc or
 a click on empty space lets them go. On the Route tab the selection bar sits
 docked at the top.
 
-**The Sky tour** (`lib/tours/sky.ts`, id `sky`; the ? at the end of the Sky's
-toolbar, and by itself once, the first time the Sky is shown in the calm
+**The Overview tour** (`lib/tours/sky.ts`, id `sky`; the ? at the end of the Overview's
+toolbar, and by itself once, the first time the Overview is shown in the calm
 first hour) walks every surface in the order a newcomer meets it, one plain
-sentence each: the Grid · Sky toggle (`view-sky` — the sidebar View row's Sky
+sentence each: the Terminals view · Overview toggle (`view-sky` — the sidebar View row's Overview
 chip on desktop, the bar's toggle only on a phone; with the desktop sidebar
 hidden the step has no target and centres its card) · a line's bar (drag it, ⋯)
 · the boxes (the session box opens the real terminal) · the bird (click halts
 or carries on, drag jumps) · a stop's hover toolbar · a stop's dialog · the
 shelf (default blocks, saved stops, All blocks…) · a grounded line (drop a
-block on empty sky, attach the Session chip) · selection (marquee, Group into
+block on empty space, attach the Session chip) · selection (marquee, Group into
 a stop, Save as a route…) · the Drag / Click tools (V / H / Space) · Delete
-· the intake lane · zoom and Fit (0 / 1 / + / −) · the ?. A selector list
+· the Incoming work lane · zoom and Fit (0 / 1 / + / −) · the ?. A selector list
 matches in document order and the top bar comes first, so no step falls back
 to the toggle (it would always win): each target is the element's
 `data-tour="sky-…"` hook plus today's class on the same element, and a step
-whose element isn't on screen — an empty sky, no flight, nothing selected —
+whose element isn't on screen — an empty space, no flight, nothing selected —
 centres its card. The grounded-line step falls back to the shelf, which sits
 after every line.
 
-**The Sky guide** (`components/flights/SkyGuide.tsx`, a wide `Modal`,
+**The Overview guide** (`components/flights/SkyGuide.tsx`, a wide `Modal`,
 `#sky-guide`): the long version. A list of sections on the left — What the
-sky is · Lines and boxes · Stops and saved stops · The bird · Halt points and
+Overview is · Lines and boxes · Stops and saved stops · The bird · Halt points and
 Remove · Grounded stops · Selection · Tools and the keyboard (a table of
-every Sky key) · The intake lane · Where things are saved — and the chosen
+every Overview key) · The Incoming work lane · Where things are saved — and the chosen
 section on the right, each with a small inline sketch drawn in
 `currentColor` and the theme tokens; ↑ / ↓ walk the list, Back / Next walk
 the pages, **Replay the tour** hands over to the coach tour. Its open flag is
 its own small zustand store (`useSkyGuide`, `openSkyGuide(section?)`,
-`closeSkyGuide()`), so the sky's **?** menu (*Open the guide*) and the
-palette's **Learn the Sky** (which shows the sky first) both reach it; the
-sky mounts `<SkyGuide />`, which renders itself from that store.
+`closeSkyGuide()`), so the Overview's **?** menu (*Open the guide*) and the
+palette's **Learn the Overview** (which shows the Overview first) both reach it; the
+Overview mounts `<SkyGuide />`, which renders itself from that store.
 
 **The phone** (`/m`) has no canvas: a session perched on you gets a card under
 its plan card — the bird, *Ticket to merge · Perch: Approve the merge* — with
 **Done** and **Skip**.
 
-## Two views: the grid and the sky
+## Two views: Terminals and Overview
 
 The main area shows your sessions one of two ways, and they are the **same
 sessions, the same selection, the same open tabs** — only the drawing
-changes. The **grid** lays each session out as a pane (its terminal and tabs,
-side by side). The **sky** (`components/flights/SkyView.tsx`, `Sky.css`; the
+changes. **Terminals** lays each session out as a pane (its terminal and tabs,
+side by side). The **Overview** (`components/flights/SkyView.tsx`, `Sky.css`; the
 pure rules in `lib/skyLayout.ts`, the switch in `lib/viewMode.ts`) draws each
 one as a *line* floating on one open canvas — its session box, its workers,
 its fast-track rungs or flight stops, the bird where it is — so you see where
 everything is and what comes next. The rail, the top bar, the bell, every
 dialog and the mic stay exactly where they are; App renders `<SkyView/>` in
-the grid's place while `useUi.view === "sky"` (per device, `mf_view`).
+the Terminals view's place while `useUi.view === "sky"` (per device, `mf_view`).
 
 ### The isomorphism
 
 Every row is a rule the code keeps true (pinned in `skyView.test.ts`):
 
-| In the grid | In the sky | What makes it one thing |
+| In the Terminals view | In the Overview | What makes it one thing |
 |---|---|---|
 | a session's pane | its line | one per session, keyed by title; hidden helpers (`hidden_by`) are in neither |
 | the focused pane | the focused line | `useUi.focused` is the only selection: pressing a line's bar or box selects it (`selectSession`, as a pane click does); selecting anywhere — the rail, the bell, `Alt+1…9` — brings its line into view (centred if off screen, flashed) |
-| the pane's open tab | the line's opened session box | the box *is* the session's `Pane`, reading the same `lastTab[title]`: the Terminal tab you had open in the grid is what the box opens to, and back |
+| the pane's open tab | the line's opened session box | the box *is* the session's `Pane`, reading the same `lastTab[title]`: the Terminal tab you had open in the Terminals view is what the box opens to, and back |
 | a terminal | the same terminal | terminals live in `lib/terminals`' registry, so a pane mounting in the other view adopts the same xterm — never re-attached |
-| View **1** | **1** — fit the focused line | entering the sky from a grid at 1 fits the focused line; `1` in the sky does it again |
+| View **1** | **1** — fit the focused line | entering the Overview from a grid at 1 fits the focused line; `1` in the Overview does it again |
 | View **2 / 4 / 9 / Auto** | **Fit** — every line | entering from any other size fits them all; `0` does it again |
 | the bell's needs-you rows | the drawer's **Perched on you** | the same data (flights perched on you or halted, due checklists) |
-| New session dialog | a new-session card on the sky | `Ctrl/Alt+N` and the top bar's **New** open the card mid-view in the sky (`NewSessionBlock`), the dialog in the grid |
+| New session dialog | a new-session card on the Overview | `Ctrl/Alt+N` and the top bar's **New** open the card mid-view in the Overview (`NewSessionBlock`), the dialog in the Terminals view |
 | the ⏩ fast-track | the ladder's boxes on the line | arming ⏩ draws its rungs on the line; tacking a stop on takes them over |
-| Intake's sources | the intake lane | the same sources and waiting items, at the plane's left edge |
-| a grid with one pane (View 1) | **This session** | the sky's This session is exactly the focused session's line alone |
+| Incoming work's sources | the Incoming work lane | the same sources and waiting items, at the plane's left edge |
+| a grid with one pane (View 1) | **This session** | the Overview's This session is exactly the focused session's line alone |
 
 None of it rests on a dialog: the view is `useUi.view`, the switch is
 `lib/viewMode.ts`, `#sky` is parsed on its own (`parseViewHash`), and the
-drawer opens Intake and Verify directly. Only the retired Flights dialog's old
+drawer opens Incoming work and Verify directly. Only the retired Flights dialog's old
 `#flights/…` links go through the store's `openDialogFor("flights", …)`,
 which routes them (`legacyFlightsRoute`).
 
-Switching keeps the selection, the sky's camera (where you had panned and
+Switching keeps the selection, the Overview's camera (where you had panned and
 zoomed — only an untouched camera refits), the drawer and the shelf, and the
 grid's own scroll. When the focused session sat outside a capped grid
-("1", "4"), coming back selects it again, so it gets a slot instead of the grid
+("1", "4"), coming back selects it again, so it gets a slot instead of the Terminals view
 focusing something else.
 
 **The transition** (`installViewFlip`). The store change is seen before React
@@ -6236,20 +6236,20 @@ one in ~250 ms while the new view fades in over 150 ms. With
 All through `lib/viewMode.ts` (`setView`, `toggleView`, `showInSky`):
 
 - **The sidebar's View row**, at its foot: `View  Auto 1 2 4 9 │ ⊞ Grid  🐦 Sky`
-  (`ViewRow` in `Sidebar.tsx`). A number is the grid at that many panes, so
-  picking one comes back to the grid; after a thin rule, the **Grid · Sky
-  toggle** — ⊞ the grid at the current count, the bird the sky — a glyph and
+  (`ViewRow` in `Sidebar.tsx`). A number is the Terminals view at that many panes, so
+  picking one comes back to the Terminals view; after a thin rule, the **Terminals · Overview
+  toggle** — ⊞ the Terminals view at the current count, the bird the Overview — a glyph and
   a word each (the words drop to the glyphs when the row is too narrow to hold
   them beside the numbers), the active one filled, the view's blurb and the
-  shortcut in the tooltip, the Sky half wearing the count of flights perched on
-  you (nothing at zero, red when one halted). The Sky half is
+  shortcut in the tooltip, the Overview half wearing the count of flights perched on
+  you (nothing at zero, red when one halted). The Overview half is
   `data-tour="view-sky"`. The row is always there: the calm first hour hides
   only the numbers (unless a count other than Auto was picked), never the
   toggle.
-- **The top bar's Grid · Sky toggle**, beside New — the same pair, worn only
+- **The top bar's Terminals · Overview toggle**, beside New — the same pair, worn only
   on a phone-narrow window, whose sidebar is an overlay and which has no
   `Ctrl+Y` (glyphs only there, and the last thing a narrow bar folds — into ⋯,
-  after Settings, Schedule and Verify, as *Switch to the Sky / grid*). A
+  after Settings, Schedule and Verify, as *Switch to the Overview / Terminals*). A
   desktop window never wears it on the bar, not even with the sidebar hidden
   (`Ctrl+Y` and the palette switch there), so the only toggle on screen is
   the sidebar's. The perched-on-you count rides wherever a toggle is: with a
@@ -6257,20 +6257,20 @@ All through `lib/viewMode.ts` (`setView`, `toggleView`, `showInSky`):
   carry it).
 - **`Ctrl+Y`** — from anywhere but a text field or behind a dialog (a terminal
   included).
-- **The palette**: *Switch to the Sky* / *Switch to the grid*.
-- **The URL**: `#sky` is the sky, `#sky/<title>` the sky on that session
-  alone (This session), no hash the grid. A switch replaces the history entry
+- **The palette**: *Switch to the Overview* / *Switch to Terminals*.
+- **The URL**: `#sky` is the Overview, `#sky/<title>` the Overview on that session
+  alone (This session), no hash the Terminals view. A switch replaces the history entry
   (Back is for leaving a surface, not undoing a toggle); a dialog opened over
-  the sky closes back onto `#sky`. Old `#flights/sky/<title>` and
+  the Overview closes back onto `#sky`. Old `#flights/sky/<title>` and
   `#flights/board` links open the view and are rewritten to `#sky…`.
-- **Show in the Sky** (the session ⋯ menu, the pane's Flight tab **Open in
-  the Sky**): the sky on that session's line alone. A line's ⋯ **Open in the
-  grid** goes back with it focused.
+- **Show in the Overview** (the session ⋯ menu, the pane's Flight tab **Open in
+  the Overview**): the Overview on that session's line alone. A line's ⋯ **Open in
+  Terminals** goes back with it focused.
 
-### The sky
+### The Overview
 
-**Pan and zoom.** The sky is one plane under one `translate(x, y) scale(z)` —
-no library. Drag on empty sky to pan (mouse or touch); the wheel or a trackpad
+**Pan and zoom.** The Overview is one plane under one `translate(x, y) scale(z)` —
+no library. Drag on empty space to pan (mouse or touch); the wheel or a trackpad
 scrolls it; **Ctrl/⌘+wheel** or a pinch zooms about the pointer, from 40% to
 200%. **Space**+drag pans from anywhere (even over a line). The toolbar's zoom
 group: **−**, the readout (*100%*, its menu: Fit all, Fit selection, Fit the
@@ -6278,16 +6278,16 @@ focused route, 50 % · 100 % · 150 % · 200 %), **+** and **Fit**; the ⋯ hold
 tools (Select V / Pan H) and Tidy (T). Under 90 % a route card reads at a
 glance: it drops detail (summaries, reasons, timers) and keeps stop names,
 its one state chip and a stop's buttons at a legible size (docs/flights.md
-"Reading the Sky at a glance"). The background is a faint dot grid that scales and pans
-with the plane — a dark sky in the dark theme, a white expanse in the light
-one — with, if you turn it on (Settings → Appearance → **Birds in the Sky**,
+"Reading the Overview at a glance"). The background is a faint dot grid that scales and pans
+with the plane — a dark Overview in the dark theme, a white expanse in the light
+one — with, if you turn it on (Settings → Appearance → **Birds in the Overview**,
 off by default), a flock drifting behind it (`SkyFlock`; paused while a line is
 being dragged, and no birds at all under reduced motion). The weather's
 clouds and night tint show either way.
 
 **Lines.** Each session is a line (`SkyLine`): a title bar — the bird, the
 name, its state chip, a 📌 when you placed it by hand, a size control and a ⋯
-(**Open the box** · **Open in the grid** · **Show only this line** · the size
+(**Open the box** · **Open in Terminals** · **Show only this line** · the size
 · **Tidy this line** · **Fly a flyway…**; on a line with a route, that
 route's **Pause** or **Carry on**, **Stop the route** (asks first) and **Fly
 again**, the same items as the pane strip's ⋯; **Close session**) — then its
@@ -6319,7 +6319,7 @@ Question / Permission / Idle / Asleep / Offline — with the CLI's name on hover
 not "Claude" on every card. A sub-session's tile reads its purpose; its bird
 sits at the right end of its bar, never over the name. A route from another
 of your devices wears that device's name on its bar (⌂ *Ethan's Mac mini*),
-and the Sky lays this device's routes out first, then each other device's
+and the Overview lays this device's routes out first, then each other device's
 routes together.
 
 **Nothing floats over the cards.** A 32 px band under the canvas holds the
@@ -6333,20 +6333,20 @@ right edge. **Fit** fits everything only while card titles stay at least
 11 px on screen (62%); past that it stops at 62%, anchored top-left, and you
 scroll to the rest. The zoom readout writes the sign without a space.
 
-**One chip, one button family on the Sky** (UX unity pass 3, judge pass 2
-M3, M6/M7, m7). Every state chip on the Sky (a card's bar, the agent tile, a
+**One chip, one button family on the Overview** (UX unity pass 3, judge pass 2
+M3, M6/M7, m7). Every state chip on the Overview (a card's bar, the agent tile, a
 worker's sub-frame, the band's pills, a Verify stop's mark) and in the
 finder is the shared `StateChip` (`components/ui/StateChip`) in the table's
 words (`chipOf` / `STATE_WORDS`): **Paused**, not "Paused before Push";
 **Halted**, not "failed"; **Offline**, not "Not running"; **Ready to
 check**. The detail moves beside the chip, on the bar's where line ("before
-Push · your halt point"), or into its tooltip. The Sky's buttons, the tile's
+Push · your halt point"), or into its tooltip. The Overview's buttons, the tile's
 Route strip and the Verify card wear the shared family (`btn btn-primary` /
 `btn btn-secondary`, small on a card); in a row that needs you the first
 action is primary, and a Wait for me's **Done** stays the accent while it waits
-for its ticks. The stop builder at the Sky's foot starts folded (its
+for its ticks. The stop builder at the Overview's foot starts folded (its
 **Stops ▴** handle opens it, and an opened one stays open, `mf_sky_stops_folded`),
-so it shows while you build a route, not all the time. The Intake card's
+so it shows while you build a route, not all the time. The Incoming work card's
 title and empty line counter-scale with the zoom, like the cards' names.
 
 **Sizes.** A line is **compact**, **normal** or **wide** (its bar's size
@@ -6363,7 +6363,7 @@ one. All of it — spot, pin, size, open box — is remembered on this device
 (`localStorage` `mf_sky_layout`, keyed by session title; the older
 `mf_sky_pos` positions are read once, as pinned lines).
 
-**Keys in the sky** (while nothing that takes keys has the focus): arrows
+**Keys in the Overview** (while nothing that takes keys has the focus): arrows
 pan (Shift: further), **+** / **−** zoom, **0** fits every line (no smaller
 than 62 %), **1** the
 focused one, **T** tidies, **Enter** opens the focused line's box, **Esc**
@@ -6379,7 +6379,7 @@ session** — the focused session's line alone, centred and fit
 the first. The chosen view (not This session) is remembered per device
 (`mf_sky_view`).
 
-**Build from the space.** Double-click empty sky — or **+ New session**, or
+**Build from the space.** Double-click empty space — or **+ New session**, or
 `Ctrl/Alt+N` — and a new-session card opens right there (`NewSessionBlock`: a
 repository, a prompt, an optional flyway, **Fly**); the session it makes
 appears where the card was, pinned. Esc folds the card away. To add to a line,
@@ -6393,17 +6393,17 @@ It bobs while the flock works, sits gold and still when perched on you, red
 when halted, grey when paused, and when the flight moves on it hops to the
 next box.
 
-**Flyways from the sky.** The shelf at the sky's foot (**Flyways ▴/▾**, folds
+**Flyways from the Overview.** The shelf at the Overview's foot (**Flyways ▴/▾**, folds
 away, remembered as `mf_sky_shelf`; `FlywayShelf`) lists your flyways: fly one
 on the focused line (`POST /api/flights/start {plan_id, title}`), or — with no
 line focused — pick the line from a row of chips; **drag a flyway's chip onto
 a line** to fly it there (the line under the pointer lights up; the chip
 carries `application/x-mindflock-flyway` = the flyway's id). **New** and
-**Edit** open a flyway card on the sky (`FlywayCard`) in the middle of the
+**Edit** open a flyway card on the Overview (`FlywayCard`) in the middle of the
 view.
 
-**The intake lane** (`IntakeLane`) is pinned at the plane's left edge — it
-pans and zooms with the sky — and draws the ticket, PR and issue sources as
+**The Incoming work lane** (`IntakeLane`) is pinned at the plane's left edge — it
+pans and zooms with the Overview — and draws the ticket, PR and issue sources as
 source blocks with their waiting items and arrows to the lines they started.
 
 **The drawer** at the right edge (`SkyDrawer.tsx`, **Perched on you**, folds
@@ -6413,14 +6413,14 @@ perch block (the checklist, **Done**, **Skip**) or halted (**Retry** /
 **Skip**, and the reason), its name a button that selects its line, and
 Verify's due or failing checklists (a row that opens it in Verify);
 **Waiting to fly** (folded) — the eligible tickets, PRs and issues with their
-kind badges, the flyway chip row and **Fly** (empty: *Intake ›* opens
-Intake); **Landed** (folded).
+kind badges, the flyway chip row and **Fly** (empty: *Incoming work ›* opens
+Incoming work); **Landed** (folded).
 
-**Flow polish (2026-11-10).** What the Sky does now, on top of the rounds
+**Flow polish (2026-11-10).** What the Overview does now, on top of the rounds
 above (details in docs/flights.md "Flow polish"):
 
 - **Tools.** The two tools (in the toolbar's ⋯ since 2026-12; a **Pan (H) ×**
-  chip shows while Pan is on) are **Select (V)** (a drag on empty sky
+  chip shows while Pan is on) are **Select (V)** (a drag on empty space
   selects; a route moves by its bar; hold Space to pan) and **Pan (H)** (a drag
   anywhere pans; a click focuses a route or selects a stop; Shift+drag
   selects), remembered as `mf_sky_tool`.
@@ -6439,7 +6439,7 @@ above (details in docs/flights.md "Flow polish"):
 - **The Needs you drawer** says why each route waits, shows *Loading…* on its
   first read and *Can't reach the server — this list may be out of date.* on
   an error (*Nothing needs you.* only after a read that worked), and while the
-  routes can't be read the Sky's toolbar says *Can't reach the server — routes
+  routes can't be read the Overview's toolbar says *Can't reach the server — routes
   may be out of date.* whether the drawer is open or not; pressing a
   route flies the camera to it (switching to All when the view doesn't draw
   it). One Verify is one row.
@@ -6449,7 +6449,7 @@ above (details in docs/flights.md "Flow polish"):
   and **Save as a new route…**; the selection bar and the group dialog say
   **Save as a route** too; a saved route's menu (on the shelf, and its ⋯ in
   **All stops…**, docked or floating) has **Edit its stops**,
-  which places an editable copy on the Sky under a bar *Editing “<name>”* with
+  which places an editable copy on the Overview under a bar *Editing “<name>”* with
   **Save** (it writes back, then takes the copy off). Every save's toast ends
   *— routes already running keep their own copy*. With no saved routes the
   shelf says what a route is and offers **Start a route**. **Reset to
@@ -6464,7 +6464,7 @@ above (details in docs/flights.md "Flow polish"):
   reads *Starting…* and can't be pressed again until the run begins.
 - **The keyboard reaches a stop's menu**: with a stop focused, the Menu key or
   `Shift+F10` opens it (Jump here, the halt point, Loop back to…, Run in
-  parallel). A prompt typed in the Sky's New session card survives `Esc` or a
+  parallel). A prompt typed in the Overview's New session card survives `Esc` or a
   click away and is there the next time the card opens, until a session is
   created from it.
 - **The stop dialog** (`StopDialog.tsx`) of a stop that is halted, waiting on
@@ -6507,14 +6507,14 @@ stop the route is at says **Edit** on a stop that failed (its dialog saves
 new settings; Retry runs them) and no longer ends "it can't change now"
 there; its Remove reads "Remove — pauses before the next stop"; Skip and Done
 say "the route goes on". A halt point reads "before <stop>" everywhere: the
-Sky's bar, the bell's row ("Paused before Push — Carry on"), the session's
+Overview's bar, the bell's row ("Paused before Push — Carry on"), the session's
 hint and the phone. The zoom bar's **Fit** has a screen-reader name (Fit all
 routes); fit the focused route and 100% are in the readout's menu.
 The refusals a stop's dialog can show say "stop" (*a Command stop needs a
 command*, *Until is a time of day, like 18:00*).
 
 **When a route stops** (2026-11-20; UX unity pass 3). An offline agent shows
-the red **Offline** chip on the Sky (the bar and the agent tile) with a
+the red **Offline** chip on the Overview (the bar and the agent tile) with a
 primary **Restart** button beside it, never inside the chip, and its
 Needs-you row says why and offers **Restart**. A route parked on you whose
 session was closed says so under its stop — *Its session is closed, so no
@@ -6526,14 +6526,14 @@ a pause says whose it is (*Paused by you*, or *Paused: stop removed*).
 **Building a route** (2026-11-20; round 5: a click adds to the route being
 built). The shelf says "Click to add · drag to place" beside its chips (it no longer says "Stops" three times). The
 catalog's compact cards (All stops…) show two lines of what each stop does.
-Right-click on empty sky opens **Add a stop…** wholly in view: low on the sky
+Right-click on empty space opens **Add a stop…** wholly in view: low on the Overview
 it opens upward, above the shelf, and at the right edge leftward
 (lib/skyLayout `menuSpot`).
 
 **Round 5: the owner's ten decisions** (2026-11-21). One state reads the
-same on the Sky, the rail, the bell, the phone and in voice:
+same on the Overview, the rail, the bell, the phone and in voice:
 - A session at a **Wait for me** stop reads **Your step: <stop>** (the stop
-  keeps its kind's name on the Sky and the shelf). Until the shared words
+  keeps its kind's name on the Overview and the shelf). Until the shared words
   table (2026-12) it read *Needs you: <stop>*; "needs you" is now only the
   count of everything stopped on you.
 - A route at a **halt point** needs you: an amber chip "Paused before <stop>",
@@ -6556,8 +6556,8 @@ same on the Sky, the rail, the bell, the phone and in voice:
   primary remedy, Retry beside it — on the stop, its dialog, its ⋯, the
   Needs-you panel, the bell's row and the phone. Other failures lead with
   Retry.
-- A **narrow Sky** (under 900 px) folds the Intake lane to its rail by itself
-  ("Intake folded to make room on a narrow Sky"); open it and it stays open;
+- A **narrow Overview** (under 900 px) folds the Incoming work lane to its rail by itself
+  ("Incoming work folded to make room on a narrow Overview"); open it and it stays open;
   with room again it unfolds — unless you folded it yourself
   (lib/skyLayout `laneFolded`).
 - A stop **held by its session** (the agent offline or at its usage limit) is
@@ -6574,7 +6574,7 @@ list). Ctrl/Alt+N opens the New dialog there.
 
 ## Decisions: one card at a time
 
-A third view of the main area, beside the grid and the sky. It shows
+A third view of the main area, beside the Terminals view and the Overview. It shows
 everything across every session that waits on you as a **deck of cards**,
 one card at a time. You **approve**, **reject** or **steer** each card,
 or put it at the back of the deck. The top line of a card is plain words
@@ -6583,11 +6583,11 @@ right?"), so anyone can read it. The technical detail is one click below,
 under **Details**.
 
 **Opening it.** Use the **Decisions** button on the sidebar's View row (after
-Grid and Sky), **Alt+J** (press it again to go back to the grid), the palette
+Terminals and Overview), **Alt+J** (press it again to go back to the Terminals view), the palette
 ("Decisions — one card at a time") or a `#decisions` link. On a phone-narrow
 window, open it from the sidebar drawer's View row. On the phone page (`/m`),
 the home ⋯ menu has a **Decisions** row that opens it. Ctrl+Y from Decisions
-goes back to the grid.
+goes back to the Terminals view.
 
 **On each card.** A card shows:
 
@@ -6653,7 +6653,7 @@ already uses (`lib/decisionsRun.ts`). The table is in `lib/decisions.ts`.
 | A team run's row (plan, PR, check, escalation) | the row's primary: **Start N workers**, **Open the PR**, **Run the check again**, **Retry** | **Skip** / **Cancel the team run** | words to the session (the lead) |
 | A team run's budget pause | — choose the amount in the bell | **Stop the run** | — |
 | A route stop waiting for you (Your step) | **Done** — a Verify stop opens its checks if they still need answers | **Skip** | words to the agent; on a Verify stop, **Ask agent to fix** |
-| A route paused at a halt point (Paused) | **Carry on** | **Skip** (and carry on, where the Sky would) | words to the agent |
+| A route paused at a halt point (Paused) | **Carry on** | **Skip** (and carry on, where the Overview would) | words to the agent |
 | A halted route (Halted) | **Retry** | **Skip** | **Ask agent to fix** (your words to the agent) |
 | Plan first, waiting for Go | — Go is on the session's Map | — | words to the agent |
 | Ready to check | **Looks good** | **Send back** | **Send back with a note** |
@@ -6690,18 +6690,18 @@ phone's home menu. Tests: `__tests__/decisions.test.ts` and
 `__tests__/decisionsView.test.ts`. Preview: `scripts/preview.py shot
 --scenario decisions --view decisions` (and `decisions-empty`).
 
-## Intake
+## Incoming work
 
 **Where your sessions come from.** (The dialog's head is the shared title row —
-*Intake*, the tour **?**, **+ Add source**, **Close** — then one line saying
-what it is for, *Intake brings work in from your tracker or GitHub. Connect a
+*Incoming work*, the tour **?**, **+ Add source**, **Close** — then one line saying
+what it is for, *Incoming work brings work in from your tracker or GitHub. Connect a
 source, then start agents on items yourself or let them start automatically.*
-(`INTAKE_LEDE`, `#intake-lede`; not when Intake is drawn inside another
+(`INTAKE_LEDE`, `#intake-lede`; not when Incoming work is drawn inside another
 dialog), and the tab strip under it is the same `DialogTabs` To-do uses.) Ticketing, PR review and issue handling used
 to be three screens in Settings, and they never belonged there: Settings is
 set-and-forget, while these three are somewhere you *visit* — to see what came
 in, start something by hand, or pause a queue. They now have their own top-bar
-entry (**Intake**, `Alt+I`, or the palette's **Intake…**), dialog `#intake-dialog` /
+entry (**Incoming work**, `Alt+I`, or the palette's **Incoming work…**), dialog `#intake-dialog` /
 panel `#intake-panel`, built from
 `frontend/src/components/intake/{IntakeDialog,TicketsTab,PullRequestsTab,IssuesTab,QueueTab,RepoSources,kit}.tsx`,
 with the shared rules beside them in the same folder (`search.ts`, `buckets.ts`,
@@ -6790,7 +6790,7 @@ long names (*Auto-start tickets on*, *Auto-address review comments off*,
 section holds the ticket-session settings that used to sit in Settings: how
 ticket sessions copy the repo (`engine.mode`), **Open IDE when a ticket
 starts**, and **Ticket sessions in MindFlock** (`engine.enabled`); Settings
-keeps a **Set in Intake ›** row under each old name.
+keeps a **Set in Incoming work ›** row under each old name.
 The Tickets / GitHub PRs / GitHub issues tabs show one status line where their
 switch used to be — *Auto-start: on — checks every 20 s* — and the dialog
 header's **Auto-start switches ›** goes to the switches. While all three are
@@ -6805,7 +6805,7 @@ skipped.*); its link, **Auto-start switches ›**, goes to the
 switches (`intake/switches.ts` reads the three together, for this line, the
 row chips and New → Ticket alike). It is hidden until something is set up, so a
 first open shows only the add flow. **New → Ticket** reads the same ticket switch, so it never says
-auto-start is on while Intake says off.
+auto-start is on while Incoming work says off.
 
 **Chips follow the switches.** A row that passes every filter says
 **will auto-start** only while its kind's switch is on; otherwise it reads
@@ -6826,13 +6826,13 @@ recorded as *picked on the row*, so the row keeps showing it and a later start
 of the same ticket keeps it. For a standing rule, give the ticket a label
 matching a repo's name or hint. The three retired Settings screen keys
 (`ticketing`, `repo`, `issues`) still route — `LEGACY_SCREEN_TABS` in
-`IntakeDialog.tsx` maps them onto tabs, and the Settings dialog hands off to Intake
+`IntakeDialog.tsx` maps them onto tabs, and the Settings dialog hands off to Incoming work
 when it is deep-linked one — so every old link keeps working, including the
 **Configure** button on a Connections card (the server's `settings_screen`
 values) and the welcome tour's setup slides. A target may also name a source
 after a colon — `tickets:jira`, `prs:acme/api` (`parseIntakeTarget`) — and the
 tab then opens that source's heading with its editor open, scrolled into view:
-this is what a ticket source's **Open in Intake** on Settings → Connections does
+this is what a ticket source's **Open in Incoming work** on Settings → Connections does
 (the row's `source_id`), instead of landing on the top of the tab.
 
 **Running on another of your devices.** With [Your devices](#settings-)
@@ -6956,8 +6956,8 @@ is labelled *Member ID (filled in by Test)*.
 claude · Fast-track: Off* (`owner/repo` for a GitHub remote), with **Options**
 holding a **Repo** picker when the source has several. A row with a session —
 on any tab, just started or listed with `has_session` — has one control,
-**Open session ›**: it closes Intake and brings that session forward
-(`openSessionFromIntake`); Intake remembers its tab, so `Alt+I` returns to the
+**Open session ›**: it closes Incoming work and brings that session forward
+(`openSessionFromIntake`); Incoming work remembers its tab, so `Alt+I` returns to the
 same place. Tab badges say what they count in their tooltip (*2 ready to start —
 the ones auto-start would take (7 listed)*). A ticket source that can't connect
 shows the server's `source_status[id].connect_error` in place of its list —
@@ -6999,7 +6999,7 @@ source** / **+ Add a repository**). The tracker and repository halves:
 - **A tracker** — picking its tile and pressing **Continue** (‹ Back keeps the
   tile picked AND the draft as typed, a pasted token included — **Continue** on
   the same tile resumes it; past step 1 another tile switches the draft
-  straight over; switching Intake tabs keeps it too — only **Cancel** drops it)
+  straight over; switching Incoming work tabs keeps it too — only **Cancel** drops it)
   starts a draft (`needs_filter: "on"`: it
   auto-starts nothing until a state or label is picked). **Connect** is the
   credentials, each tracker's **API token** with a **Create a token ↗** link to
@@ -7098,7 +7098,7 @@ buckets inside a source, and only the two GitHub tabs share one credential.
   (deletes this one)…** lives at the bottom of the row's **Options**, under *On
   the tracker*, never beside Start; Escape closes that drawer, then the row's
   Options, before the dialog. A Start the tracker refuses says so in one
-  sentence (*Shortcut rejected the API token. Fix it in Intake → Tickets…*),
+  sentence (*Shortcut rejected the API token. Fix it in Incoming work → Tickets…*),
   never its raw JSON. Then
   **Assigned tickets** — the slowest of the three fan-outs (~3 s: a provider
   search per source plus a `git ls-remote` per repo). A **Shortcut** source
@@ -7241,7 +7241,7 @@ turns ticks into **one** `POST /api/settings` spanning both groups
 (`useSettings().saveGroups`: one echo, one settings-hook pass, one pipeline
 restart), and owns the rules each list carries: the first PR repository of a
 setup that never chose is saved with `github.enabled: false`; leaving an
-Intake list drops that repository's block (a couple of menu picks); leaving
+Incoming work list drops that repository's block (a couple of menu picks); leaving
 Verify **keeps** its block (the user's own words — live branch, where it runs,
 notes — and the backend reads an orphan block as nothing). It replaced a
 hint that admitted *Separate from the other GitHub tab's list*.
@@ -7509,7 +7509,7 @@ already on screen. A cached list can therefore still hold a row for a story
 archived since it was fetched — and **starting that row bypasses the archived
 filter**, because a force-start goes through `fetch(ticket_id)`, which does not
 apply it. **Refresh** re-lists and the row disappears.
-Opening the Intake dialog **prefetches all three**
+Opening the Incoming work dialog **prefetches all three**
 (`prefetchIntakePanels()`), so clicking through to one finds it loaded — and it is
 what fills the tab strip's counts, which read the same cached query the tab does
 and therefore can never disagree with the list underneath.
@@ -7528,7 +7528,7 @@ Two consequences worth knowing:
   to 5 minutes through an upstream blip (see [web-api.md](web-api.md)). A
   per-source failure on the Tickets tab is reported on that source's own heading
   and in the note line, not by failing the whole panel.
-- Because opening Intake warms all three, it costs up to three ticket/GitHub
+- Because opening Incoming work warms all three, it costs up to three ticket/GitHub
   fan-outs even if you only glance at the counts — and an integration that isn't
   configured yet will have its `Could not list …` error ready the moment you
   first open that tab.
@@ -7560,8 +7560,8 @@ past it moves it below (or above) your sessions, as dragging its grip in the
 sidebar does. Each built-in bar says when it has something to show —
 *What your sessions cost* (Usage); *How full this machine's memory is, and
 what holds it* (Memory); *Appears once a ticket source is connected*
-with an **Intake → Tickets** link (Tickets); *Appears once a repository is
-added* with **Intake → GitHub PRs** / **Intake → GitHub issues** (Pull requests,
+with an **Incoming work → Tickets** link (Tickets); *Appears once a repository is
+added* with **Incoming work → GitHub PRs** / **Incoming work → GitHub issues** (Pull requests,
 Issues); *Appears once Verify tracks a repository or has a checklist* with
 **Open Verify** (the sidebar's Verify bar — the top bar's **Verify** button is
 always there); *Chat, and its editable agent file* (Assistant); *Files,
@@ -7671,7 +7671,7 @@ The backend is docs/flights.md "Round 21".
   - A review stop out of fix rounds (`detail.ask: "unresolved"`) shows the
     server's sentence ("2 findings still open after 3 rounds"), the findings
     in a scrolling box, **Give it another round** (primary: the step's retry)
-    and **Carry on** (the step's done). On the stop's box, the Sky tile, the
+    and **Carry on** (the step's done). On the stop's box, the Overview tile, the
     pane strip, the stop dialog, the stop menu and the bell's row.
   - A Wait for me stop that carries owed checks (`detail.ask: "owed"`) lists
     them under each Verify stop's title, with **Done — they all work**, Skip,
@@ -7679,7 +7679,7 @@ The backend is docs/flights.md "Round 21".
     posts the plan's confirm with `verified: false`.
 - **Owed checks while the route flies.** A muted link with the server's
   `owed_note` ("2 checks owed to you at the end") on the pane strip, the Route
-  tab's head, the Board card, the Sky line's head bar and the sidebar name's
+  tab's head, the Board card, the Overview line's head bar and the sidebar name's
   tooltip. Hover or press lists the items. It is not a needs-you state, and it
   goes away once the route waits on you or has finished.
 - **Start at, and carrying on** (`lib/routeStart.ts`,
@@ -7782,7 +7782,7 @@ have — and the note is delivered to the session's agent: the toast reads
 stopped waiting (someone else answered); the error card says so. The phone (`/m`) has them too — see
 [On the phone](#verify-on-the-phone) below.
 
-**The Verify card** (the Sky's Behaviors card, `BehaviorsCard.tsx`) is titled
+**The Verify card** (the Overview's Behaviors card, `BehaviorsCard.tsx`) is titled
 **Verify**, with a one-line tally in its head ("4 passed · 1 failed · 1 needs
 you") and ONE action. A failed Verify's primary is **Let its agent fix it**
 (the same same-session fix); **Fix in a new session** is under its ⋯. Each
@@ -7853,7 +7853,7 @@ session (`canStartVerify`, sidebar/verifyMenu.ts).
 The rest of this section describes the older behaviors store and dialog that
 still back it.
 
-**What shipped, and does it work?** Intake is the front of the pipeline; Verify
+**What shipped, and does it work?** Incoming work is the front of the pipeline; Verify
 is the back of it. The pipeline's last honest checkpoint is "the PR merged", and
 merged is not verified — nobody has opened the thing and looked at it. So work
 that reaches the branch you actually ship from comes back here as a **checklist**,
@@ -7893,7 +7893,7 @@ plan has shipped.)
 and every "why is nothing showing up?" is a question about which one hasn't:
 
 1. **Track a repository** (Verify → **+ Add repository**, a repository's *Use it
-   for → Verify* tick in Intake, or the repo's own committed `.mindflock.toml`). Membership *is* the opt-in; there is
+   for → Verify* tick in Incoming work, or the repo's own committed `.mindflock.toml`). Membership *is* the opt-in; there is
    no second on/off per repo. Writing a checklist costs a real model call, so
    nothing happens in a repo nobody named.
 2. **Push a session branch in it.** The **first** push of each branch writes a
@@ -8023,19 +8023,19 @@ verify_on_push = true
 That is a team-wide, committed decision, it is OR'd with the tracked-repo list,
 and neither half can switch the other off.
 
-**The panel is Intake's anatomy, in Intake's order**: the intro (the two
+**The panel is Incoming work's anatomy, in Incoming work's order**: the intro (the two
 moments), the master switch, the watched repositories on **one line**, the
-**Checklists** work list, then the **New checklist** fold — using Intake's
+**Checklists** work list, then the **New checklist** fold — using Incoming work's
 classes, because it is the fourth surface of that kind.
 
 **Repositories: one line, edited from their own headings.** Checklists group by
 verdict, not by repository, so there is no repository heading in the work to
-hang an Edit on (as Intake's tabs do). The repositories get one quiet line
+hang an Edit on (as Incoming work's tabs do). The repositories get one quiet line
 instead — *Watching acme/api Live branch: main · acme/web Live branch: staging* (one line,
 truncated with an ellipsis, the full list on hover) — and **Edit repositories**
 opens one heading per repository (*Live branch: staging · https://staging…*), each with
-the same editor Intake uses on the Verify use: **Use it for** ticks (putting the
-same repository on Intake's PR / issue lists in one save), **Branch that ships**,
+the same editor Incoming work uses on the Verify use: **Use it for** ticks (putting the
+same repository on Incoming work's PR / issue lists in one save), **Branch that ships**,
 **Wait after merge (minutes)**, **Where it runs**, **Notes for the checklist
 writer**, **Test access** and an arm-then-confirm **Remove** (which keeps the
 repository's verify block — your own words — for a re-add). A line under it says
@@ -8253,7 +8253,7 @@ the rest are yours`), and a checklist whose every step is yours offers **Answer*
 instead, because an agent is forbidden from settling one. **The run is watched
 inside the checklist**: its terminal streams into the expanded row, read-only, so
 the steps it hands back are answerable on the same screen you are watching. ⋯ →
-**Open the session in its own window** puts it on the grid instead, for keeping
+**Open the session in its own window** puts it on the Terminals view instead, for keeping
 it while you work elsewhere; closing either does not stop the run.
 
 **A run that cannot start, or cannot finish, ends in words.** Everything about
@@ -8419,7 +8419,7 @@ is running it**.
 **It reopens where you were.** Settings comes back on the screen you last had open — people usually return to the setting they were on — for as long as the page lives (`lib/settingsLastScreen.ts`); a deep link to a screen still wins, a screen that no longer exists (the other mode, a retired key) falls back to General, and a reload or restart forgets it on purpose.
 
 **The frame.** The shared dialog title row (*Settings*, the tour **?**,
-**Close**) at the same top edge as To-do and Intake, a fixed 760 px tall
+**Close**) at the same top edge as To-do and Incoming work, a fixed 760 px tall
 (capped by the window); the left nav stays. A screen does not open with a
 paragraph that repeats its subtitle (what such a paragraph said that was new
 moved beside its control: Disk cleanup's "what counts as safe" is the ⓘ by
@@ -8457,7 +8457,7 @@ columns.
 **Dialog heads.** Every dialog's title is one size (16px, `--dlg-title-size`
 in Modal.css, which lists the whole heading scale); the tour's **?** sits
 beside the title and **Close** at the far right (`.dlg-close`) in New,
-Intake and Settings.
+Incoming work and Settings.
 
 **Basic first, advanced on request.** Out of the box the nav lists only the
 seven screens a new user needs to point MindFlock at a repo and a tracker,
@@ -8514,7 +8514,7 @@ stable — Your devices is still `devices`, Your phone `mobile`, People `peer` �
 and the new names and the moved controls' names (`your-devices`,
 `your-phone`, `people`, `remote-control`, `tailnet-trust`, `settings-sync`,
 `mobile-voice`, `speech`, `microphone`, …) route to the right screen too, so deep links, the palette (**Your devices**,
-**Your phone**, **People…**), the legacy Intake hand-off and the Connections
+**Your phone**, **People…**), the legacy Incoming work hand-off and the Connections
 cards' **Configure** buttons land where they always did.
 
 A few screens got quieter:
@@ -8534,7 +8534,7 @@ A few screens got quieter:
 - **Every save says "✓ Saved" right by the control** — text fields, numbers,
   selects and toggles alike (`savedCue.ts`: the screens pane notes the control
   last changed or left, and the save marks its label for a moment; a toast
-  only when no such control is on screen). The same cue marks Intake's fields
+  only when no such control is on screen). The same cue marks Incoming work's fields
   and its *Ignore comments from* lists, the launch flags, scroll speed,
   accounts, per-repo branches and an extension's switch (on its name); a
   failed save's message carries the server's reason. Appearance's switches and
@@ -8591,8 +8591,8 @@ A few screens got quieter:
   chips). Its flags field suggests a
   harmless per-agent example (never a permission-skipping flag), and
   **Sessions running at once** says it plainly: no limit on sessions you
-  start, a **Set in Intake ›** row for auto-started ticket sessions
-  (`engine.max_sessions` is set only in Intake › Auto-start), and a link to Agent
+  start, a **Set in Incoming work ›** row for auto-started ticket sessions
+  (`engine.max_sessions` is set only in Incoming work › Auto-start), and a link to Agent
   orchestration's spawn limits for sessions an agent starts.
 - **Connections** leads with **What you use** — the default agent, GitHub
   and the ticket tracker — and its header count covers exactly those rows in
@@ -8823,7 +8823,7 @@ labels above the inputs.
   GitHub, Sign in). A ticket source is **Connected** only when its last test
   passed within a day with nothing left to fill in; **Needs attention** when it
   is untested, failed, stale or incomplete; **Off** with no credentials yet —
-  the same rule (`connection`, `message`, `tested_at` on the row) as Intake's
+  the same rule (`connection`, `message`, `tested_at` on the row) as Incoming work's
   source-card pill. A GitHub Issues source still holding its own token is
   **Needs attention** until it is moved to **Connect**.
 - **Accounts** (screen key `accounts`) — the identities sessions can run as
@@ -9043,7 +9043,7 @@ labels above the inputs.
   moving one.
 - **General → Help** (the bottom of the screen, after the Advanced fold;
   still `#general-tours`) — under *Tours*, one **Replay** per tour
-  (Welcome · New · Intake · Verify · Schedule · Settings) and the master
+  (Welcome · New · Incoming work · Verify · Schedule · Settings) and the master
   **Show hints** switch, which also stops tours opening by themselves (see
   [Tours](#tours)), and **Show feature tips** (`#general-feature-tips`, see
   [Feature tips](#feature-tips)). The per-session budget, **Resume sessions when usage comes
@@ -9691,7 +9691,7 @@ labels above the inputs.
   picker once another device is connected: the folder suggestions, Browse…,
   the agent list and the create all answer from the chosen device, and the
   session lands in that device's group. Accounts and Auto-split stay with this
-  device (each device signs in with its own logins); a batch from Intake
+  device (each device signs in with its own logins); a batch from Incoming work
   always starts here. With a single device there is no picker and no tag.
 - **Session templates** — save a New-session dialog configuration under a name
   and refill it later (templates addon, `/api/templates`, synced between
@@ -9737,8 +9737,8 @@ labels above the inputs.
   choice persists server-side
   (`ui.surface` / `ui.accent` via `/api/settings`) so desktop and `/m` match,
   with `localStorage` (`cs_surface` / `cs_accent`) as a pre-paint cache.
-- **Appearance → Birds in the Sky** (`mf_sky_flock`, **off by default**,
-  browser-local, not synced) — flies the ambient flock behind the Sky. Off
+- **Appearance → Birds in the Overview** (`mf_sky_flock`, **off by default**,
+  browser-local, not synced) — flies the ambient flock behind the Overview. Off
   keeps the weather (clouds, the night tint) and the birds on your chains. The
   old `mf_sky_birds` key is ignored, so the flock starts off once for everyone
   after the release that made it opt-in; turn it back on per device and per
@@ -9791,11 +9791,11 @@ every set × mode × accent the way the browser cascades it
   window's three, the sidebar's two; the top bar's text ≥ 4.5:1);
 - the session-state tones ≥ 3:1 on every window and sidebar surface, their
   chip ink ≥ 4.5:1, and working / needs-you / waiting / failed / idle at least
-  ΔE 12 apart; the status inks (`--green`, `--red`, `--gold`, the Sky's
+  ΔE 12 apart; the status inks (`--green`, `--red`, `--gold`, the Overview's
   `--fl-ink-*`) ≥ 4.5:1 as text;
 - each accent ≥ 3:1 as a ring on `--bg` / `--panel`, its button text
   (`--accent-ink`) ≥ 4.5:1, and its text twin (`--accent-deep` by day, the
-  Sky's `--fl-ink-accent`) ≥ 4.5:1;
+  Overview's `--fl-ink-accent`) ≥ 4.5:1;
 - the terminal: foreground ≥ 7:1 and every ANSI colour ≥ 4.5:1 on the set's
   terminal background — `lib/termPalette.ts` holds a dark and a light palette
   (xterm's own yellow was 1.3:1 on a light canvas; the phone's `mobile.js`
@@ -10100,7 +10100,7 @@ words in either.
 
 **The rail follows the focus.** Whenever the focused session changes — a
 voice switch ("switch to…", "session 3", "next session", "go back"), a
-keyboard switch (Alt+N, Ctrl+Tab), the sky — and its rail row (or a window's
+keyboard switch (Alt+N, Ctrl+Tab), the Overview — and its rail row (or a window's
 row brought forward) is outside the rail's visible scroll area, the rail
 scrolls just enough to show it (`scrollIntoView({block: "nearest"})`, smooth
 unless *reduce motion* is set). A row already in view never moves, and a row

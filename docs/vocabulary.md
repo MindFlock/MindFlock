@@ -14,14 +14,14 @@ the `#flyways` / `#flights/*` deep links, component and file names like
 > **MindFlock runs your coding agents side by side.** Each **session** is one
 > agent working on its own branch. Its **route** is the stops the work goes
 > through until it is merged — the agent, its checks, your OK, the PR. The
-> **Sky** shows every route at once, and what **needs you**.
+> **Overview** shows every route at once, and what **needs you**.
 
-Sky in one line: **air traffic control for your agents — every piece of work in
+Overview (formerly the Sky) in one line: **air traffic control for your agents — every piece of work in
 flight, the route it's cleared to fly, and the ones that need you.**
-Grid in one line: **inside the work — your sessions side by side, talk to the
+Terminals (formerly the Grid) in one line: **inside the work — your sessions side by side, talk to the
 agents.** Same sessions, two views (Ctrl+Y switches).
 
-The test for anything new in the Sky: does it show where work is, set the route
+The test for anything new in the Overview: does it show where work is, set the route
 a kind of work takes, or handle something that needs you? A stop must **move
 the work, check the work, or ask a person**.
 
@@ -31,7 +31,7 @@ the work, check the work, or ask a person**.
 |---|---|---|
 | **session** | one agent working in one folder/branch (a worktree + an agent CLI) | instance, workspace (as a noun for a session), frame, line |
 | **agent** | the coding CLI working in a session (Claude, Codex, …) | robot, bot, assistant (for the agent) |
-| **route** | the row of stops a piece of work goes through — a session's route, or a route on the Sky with no session yet | **chain**, line, flight (as a thing), flyway, plan, pipeline, "stops-only line" |
+| **route** | the row of stops a piece of work goes through — a session's route, or a route on the Overview with no session yet | **chain**, line, flight (as a thing), flyway, plan, pipeline, "stops-only line" |
 | **stop** | one box on a route, every kind | block, box, tile, node, step (in copy), card (for a stop) |
 | **group** | a stop with stops inside | Multi-step, sub-steps |
 | **saved route** | a route kept on the shelf to reuse (ticket to merge, nightly chores, …) | **saved chain**, saved stop, flyway, plan, preset, template (for these) |
@@ -57,11 +57,11 @@ the work, check the work, or ask a person**.
 | **workers** | sessions a session starts to split its task; on the sidebar they start folded under the parent ("▸ 3 workers") | pieces, sub-sessions, children, Flock (as a button) |
 | **Find a session** (`/`) | the quick switcher: every live session, by name, branch, task or device | filter (the sidebar no longer has one), search box, jump to |
 | **this device** | the device you are looking from; the sidebar's first device header | local, here, host (in copy) |
-| **Intake** | where work arrives by itself: tickets, PRs, issues — each **source** says which route its items take | inbox, ingestion |
+| **Incoming work** | where work arrives by itself: tickets, PRs, issues — each **source** says which route its items take | inbox, ingestion |
 | **Schedule** | sessions and saved routes that start on a timer | cron, scheduled stops |
 | **template** | a saved way to start a session (folder, agent, task) | preset |
 | **Finished** / **Merged today** | the strip of work that landed | Landing, Landed today |
-| **Sky** / **Grid** | the two views of the main area | canvas, board (for the Sky itself) |
+| **Overview** / **Terminals** | the two views of the main area | canvas, board (for the Overview itself) |
 | **What's new** | the pop-up that explains a release's features | changelog, release notes (in the UI) |
 | **Shared files** (the sidebar row, the drawer's title; "in Shared files", "to Shared files") | the one shared place per computer for files and text every session can use. Renamed 2026-11-23 from "Hub", which the owner found unclear; code, API, MCP tool, settings and folders keep `hub` (stored and called names), people never read it | Hub, hub, clipboard, shelf, shared drive, inbox, attachments (for the place) |
 | **item** | one thing in Shared files: a file, a picture or a **snippet** (text) — its kind reads **Picture**, **Snippet** or "PDF file" | attachment, upload, asset, blob, entry; Image/Text (for the kind) |
@@ -70,7 +70,7 @@ the work, check the work, or ask a person**.
 | **selected** ("3 selected", **Select all**) → **Send to session…** · **Put in ‹session›'s prompt** · **Copy codes** · **Pin N** / **Unpin N** · **Remove…** (one confirm naming the count; **Keep**) | several items at once (a checkbox per item; the phone: **Add N to message**) | checked, marked, bulk, batch (in copy) |
 
 Bird flavour stays where it explains itself — the bird that moves along a route
-to show where the work is, "takes off" as a verb in a sentence, the Sky — but a
+to show where the work is, "takes off" as a verb in a sentence, the Overview — but a
 user is never asked to learn a bird word as a noun.
 
 ## Process for a copy change

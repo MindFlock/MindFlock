@@ -28,7 +28,7 @@ export const WELCOME_TOUR: TourDef = {
     {
       target: '[data-tour="setup-step-repo"], .setup-step[data-step="repo"]',
       title: "③ Start your first agent",
-      body: "Pick a repo and say what to do — that is a session: the agent works on its own branch, and the Sky shows its route.",
+      body: "Pick a repo and say what to do — that is a session: the agent works on its own branch, and the Overview shows its route.",
     },
   ],
 };

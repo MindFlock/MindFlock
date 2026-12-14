@@ -30,15 +30,15 @@ const NOTES: Record<string, BarNote> = {
   memory: { text: "How full this machine's memory is, and what holds it — at the foot of the rail" },
   ingestion: {
     text: "Appears once a ticket source is connected",
-    link: { label: "Intake → Tickets", dialog: "intake", target: "tickets" },
+    link: { label: "Incoming work → Tickets", dialog: "intake", target: "tickets" },
   },
   "pr-review": {
     text: "Appears once a repository is added",
-    link: { label: "Intake → GitHub PRs", dialog: "intake", target: "prs" },
+    link: { label: "Incoming work → GitHub PRs", dialog: "intake", target: "prs" },
   },
   "issue-handling": {
     text: "Appears once a repository is added",
-    link: { label: "Intake → GitHub issues", dialog: "intake", target: "issues" },
+    link: { label: "Incoming work → GitHub issues", dialog: "intake", target: "issues" },
   },
   assistant: { text: "Chat, and its editable agent file" },
   hub: { text: "Files, pictures and text every session can use — with a count of what an agent or your phone added" },

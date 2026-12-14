@@ -352,7 +352,7 @@ class PipelineOrchestrator:
         # same list from the activity beacon.
         for err in self.config.source_errors or ():
             _logger.error(
-                "Ticketing source '%s' is skipped — %s: %s. Fix it in Intake → "
+                "Ticketing source '%s' is skipped — %s: %s. Fix it in Incoming work → "
                 "Tickets; the other sources keep running.",
                 err.source,
                 "missing %s" % err.field if err.field else "invalid",
@@ -594,7 +594,7 @@ class PipelineOrchestrator:
                 if not logged:
                     _logger.info(
                         "Holding %s: %d of %d ingested sessions are "
-                        "running (Intake → Auto-start → max sessions). It will "
+                        "running (Incoming work → Auto-start → max sessions). It will "
                         "start when one ends.",
                         what,
                         live,
