@@ -351,7 +351,9 @@ def test_a_failed_real_install_puts_the_old_engine_back(old_engine, world, tmp_p
         encoding="utf-8",
     )
     (wrapper / "uv").chmod(0o755)
-    r = old_engine.install("v0.2.0", PATH="%s:/usr/bin:/bin" % wrapper)
+    # The wrapper's uv first; the sandbox's tools after it (its Python 3.12).
+    path = "%s:%s:/usr/bin:/bin" % (wrapper, world["tools"])
+    r = old_engine.install("v0.2.0", PATH=path)
     assert r.returncode != 0
     assert "the engine you had was put back" in _out(r)
     assert old_engine.version() == "mindflock 0.1.0"
