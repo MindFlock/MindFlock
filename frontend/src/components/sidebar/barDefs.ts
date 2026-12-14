@@ -78,11 +78,24 @@ export function setCalmBarDefaults(keys: string[]): boolean {
   return true;
 }
 
+/** Extension bars a user who never chose starts without. The To-do bar's
+ * home is the top bar's "To-do N" (the same list): a rail row beside it said
+ * the same thing twice, with a different count. One switch away in
+ * Customize → Sidebar. */
+export const DEFAULT_HIDDEN_EXT_BARS = ["ext:todo"];
+
+/** The gauges: bars that live in the sidebar FOOTER, not among the tools at
+ * the top — one quiet line each under the session list, so the rail's top is
+ * sessions. Still one switch each in Customize → Sidebar; their drag order
+ * means nothing (they are always in the footer, Usage first). */
+export const FOOTER_BARS = ["usage", "memory"];
+
 /** The default hidden set for a user who never chose: every bar not in the
  * essentials, plus the calm first hour's extras while it lasts. */
 export function defaultHiddenBars(): string[] {
   const visible = new Set(DEFAULT_VISIBLE_BARS);
   const out = SIDEBAR_BARS.map((b) => b.key).filter((k) => !visible.has(k));
+  for (const k of DEFAULT_HIDDEN_EXT_BARS) if (!out.includes(k)) out.push(k);
   for (const k of calmExtra) if (!out.includes(k)) out.push(k);
   return out;
 }

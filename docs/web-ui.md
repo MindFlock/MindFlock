@@ -803,28 +803,50 @@ its workers start **folded** under it (see [Fold a family
 away](#agent-teams-mindflock-mcp)). The chip says the state in a word or two —
 the same words the phone's rows and the bell use (`docs/vocabulary.md`) — so it
 is never cut at the rail's default width: a route parked on you reads
-**Needs you**, one at its halt point **Paused**, and the stop it waits at
-(**Needs you: Approve the merge**, **Paused before Push**) goes on the row's
-second line; a limit's resume time and other long words are in the chip's
-tooltip (`lib/railChip.ts`). **Offline**'s remedy (**↻ Restart**, **· Start**)
+**Needs you**, one at its halt point **Paused**; the stop it waits at
+(**Needs you: Approve the merge**, **Paused before Push**), a limit's resume
+time and other long words are in the chip's tooltip (`lib/railChip.ts`) — the
+row's second line never repeats the status. **Offline**'s remedy (**↻ Restart**, **· Start**)
 joins its chip while the row is hovered or has keyboard focus, so a resting
 rail leaves the session's name the room. The second line under the name is the
 session's **description**: its `purpose` when the server sends one (a summary
 a model wrote from your prompts — the tooltip says so, then shows the prompt —
 or your own prompt as typed), else its task headline, else its newest prompt.
+It spans the row's width and may take two lines. A worker nested under its
+parent shows its purpose too: the indent says whose worker it is.
 
 **Sessions on other devices.** Sessions from another of your devices (titles
 `<device>::<name>`) and a peer's shared ones ride on the rail too. Once the
 rail's rows come from two or more devices, it groups them under a small header
-per device — **this device first** (its host name and *this device*), then
-your other devices, then each peer — each with its session count and, in
-gold, how many of them need you; click a header to fold it (remembered,
-`cs_devcollapse`). A rail whose rows are all on this device shows no headers;
-one whose only rows are on a single other device keeps that device's header,
-so nothing reads as local that isn't (`lib/railDevices.ts`). Above the list:
-**+ New** and a stack of **customizable bars** (see below) — the token/cost
-**Usage** readout (hidden while there are no sessions), its twin the
-**Memory** row (see below), the **Assistant** bar
+per device — **This device** first, then your other devices by host name
+(Title case, never cut: *Ethans-mac-mini*), then each peer — each reading
+*15 · 5 need you*: its session count and, in gold, how many of them need you
+in words. Click a header to fold it (remembered, `cs_devcollapse`). A
+header's **⋯** holds what is about that device: *Not one of your devices yet*
+with **Add to my devices…** (a dot on ⋯ says there is something to do),
+**Connect…**, and **Disconnect…** (which asks first). A rail whose rows are
+all on this device shows no headers; one whose only rows are on a single other
+device keeps that device's header, so nothing reads as local that isn't
+(`lib/railDevices.ts`).
+
+**What needs you is on top** (`components/sidebar/railPin.ts`). In each
+device's section the sessions that need you — a question or a permission
+prompt, a route stop waiting on you, a route paused or halted, a plan to
+approve — are drawn first, in rail order, and numbered first. No fold ever
+hides one: not a folded device (its needing rows stay under the header), not a
+folded team run, not a folded family, not the quiet fold. On a long section
+(8 rows or more) three or more idle sessions fold behind a **+N quiet** line
+at the section's end; click it to show them (**Fold N quiet** folds them
+again; remembered per browser, `mf_quietopen`). The focused session, a team
+run's members and a family never fold that way.
+
+Above the list: **+ New**, then one row — **▸ Tools 5** beside **Find a
+session** — that holds the **customizable bars** (see below) folded: closed,
+it is one line, and the tooltip names the bars in it; open (remembered,
+`mf_toolsopen`), the bars are drawn under it as before. The **Usage** and
+**Memory** gauges are not in it: they are quiet lines at the foot of the
+rail, above **View**, each still a switch in Customize → Sidebar. The bars:
+the **Assistant** bar
 (**Chat** · **Instructions** — **Instructions** opens the
 assistant's editable agent file, its standing instructions; the chat window's
 head has the same editor under the same word, and so does the palette's
@@ -833,7 +855,8 @@ agent only. If the file can't be read the editor says *Couldn't load the
 instructions.* with a **Retry**, and Save stays off until it loads, so an empty
 box never overwrites the real file; a failed restart is reported, and a click
 outside never drops unsaved edits. The to-do list that used to sit here is the **To-do** bar now —
-see [To-do](#to-do)), the **Shared files** row (**Open** · **Add**, right
+off by default, since the top bar's **To-do** opens the same list; turn it on in Customize →
+Sidebar; see [To-do](#to-do)), the **Shared files** row (**Open** · **Add**, right
 under To-do — or under the Assistant when To-do is off; see
 [Shared files](#shared-files)), the **Prompts** bar (your saved prompts, one click from any
 session — see [Saved prompts](#saved-prompts)), the **Tickets** bar (pipeline on/off switch and state dot;
@@ -2204,10 +2227,11 @@ What it looks like in the app:
 - **Workers start folded.** An orchestrator's roll-up line starts with
   **▸ 3 workers**: its workers (and their workers) are off the rail until you
   click it (**▾ 3 workers**; click again to fold them). While folded, a gold
-  **1 needs you** beside it counts the hidden workers on the Needs you list —
-  the same list the bell and To-do read, so a worker that asks is never out
-  of sight: the bell and To-do still list it, and a click on the mark opens
-  it. The rest of the roll-up stays (**1 failed · 2 of 3 reported**). Folded
+  **1 needs you** beside it counts the workers on the Needs you list — the
+  same list the bell and To-do read — and a worker that needs you is never
+  folded away: it is drawn at the top of its device's section with the other
+  rows that need you, and a click on the mark opens it. Workers on another
+  of your devices fold under their orchestrator the same way. The rest of the roll-up stays (**1 failed · 2 of 3 reported**). Folded
   rows leave the numbering too (Alt+N skips them, as with a folded team run),
   and the session you are focused on is never hidden — opening a worker from
   the bell, the finder or its pane draws it under its parent. The families

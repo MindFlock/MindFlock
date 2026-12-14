@@ -189,12 +189,13 @@ describe("the bell, for a screen reader and a keyboard", () => {
 });
 
 describe("a device group's header", () => {
-  it("is a button with aria-expanded, and its ✕ asks before forgetting the token", () => {
+  it("is a button with aria-expanded, and its ⋯ menu's Disconnect asks before forgetting the token", () => {
     const head = fn("components/sidebar/Sidebar.tsx", "DeviceHeader");
-    expect(has(head, 'className="dev-toggle" aria-expanded={!props.collapsed} onClick={props.onToggle}')).toBe(true);
+    expect(has(head, 'className="dev-toggle" aria-expanded={!props.collapsed}')).toBe(true);
+    expect(has(head, "onClick={props.onToggle}")).toBe(true);
     expect(head).not.toMatch(/<li className="device-group"[^>]*onClick/);
-    // The ✕ only arms the strip; the POST is the strip's Disconnect.
-    expect(has(head, "setArmed(!armed);")).toBe(true);
+    // "Disconnect…" in the ⋯ menu only arms the strip; the POST is the strip's Disconnect.
+    expect(has(head, "setArmed(true);")).toBe(true);
     expect(has(head, 'className="danger" onClick={() => void disconnect()}')).toBe(true);
     expect(head.indexOf("/disconnect")).toBeLessThan(head.indexOf("<li"));
   });

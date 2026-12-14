@@ -72,9 +72,12 @@ describe("desktop and phone say the same words", () => {
 });
 
 describe("the row uses it", () => {
-  it("shortens the chip and puts the full words on the second line", () => {
+  it("shortens the chip; the second line is the purpose, never the status again", () => {
     const row = rowSrc as string;
     expect(row).toContain("const chipWords = railChipWords(chipFull.label);");
-    expect(row).toContain('<span className="lineage chip-line" title={chip.title}>');
+    // Pass-1 M5: the yellow status subtitle that repeated the chip is gone —
+    // the full words stay in the chip's tooltip.
+    expect(row).not.toContain("chip-line");
+    expect(row).toContain("const taskLine = !!task;");
   });
 });

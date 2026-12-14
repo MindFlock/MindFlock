@@ -609,3 +609,271 @@ body.narrow .sidebar-resizer {
   color: var(--accent);
   font-size: 10px;
 }
+
+/* --- Pass-1 rail: sessions first ------------------------------------------ */
+
+/* The list ends where its rows end: "★ Favorites · Recently closed" sit right
+   under the last row instead of floating at the bottom of a tall window. The
+   list still scrolls once it is longer than the space. */
+#sidebar #instance-list {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* Tools (ToolsFold): one quiet row over the bars the person keeps above the
+   session list. */
+#rail-tools {
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
+#rail-tools-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 12px 7px 14px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+#rail-tools-toggle:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+#rail-tools-toggle:focus-visible {
+  outline: 1px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+#rail-tools .rt-caret {
+  width: 10px;
+  font-size: 9px;
+  flex: none;
+}
+
+#rail-tools .rt-word {
+  flex: none;
+  font-weight: 600;
+  color: var(--text);
+}
+
+#rail-tools .rt-count {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+#rail-tools .rt-names {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+}
+
+#rail-tools.open #rail-tools-body {
+  border-top: 1px solid var(--border);
+}
+
+/* Device headers: "This device" / "Ethans-mac-mini" as written — not the
+   upper-cased, letter-spaced, cut name — then "15 · 6 need you". */
+#sidebar .device-group {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11.5px;
+  gap: 4px;
+  padding: 7px 2px 4px 6px;
+}
+
+#sidebar .device-group .dev-toggle {
+  gap: 4px;
+}
+
+#sidebar .device-group .dev-caret {
+  width: 10px;
+}
+
+/* The name is what the header is for: it keeps its width, the counts give. */
+#sidebar .device-group .dev-name {
+  font-weight: 600;
+  color: var(--text);
+  flex: 0 1 auto;
+  min-width: 4em;
+}
+
+#sidebar .device-group .dev-counts {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+#sidebar .device-group .dev-count.off {
+  opacity: 0.75;
+  font-style: italic;
+}
+
+#sidebar .device-group .dev-needs {
+  padding: 0 6px;
+  border-radius: var(--radius-md);
+  background: var(--gold-fill);
+  color: var(--gold-ink);
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+#sidebar .device-group .dev-more {
+  flex: none;
+  width: 20px;
+  height: 18px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#sidebar .device-group .dev-more:hover,
+#sidebar .device-group .dev-more.open {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+#sidebar .device-group .dev-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* A device that is not one of yours yet: its ⋯ carries a small accent dot,
+   the only trace of the banner that used to sit in the list. */
+#sidebar .device-group .dev-more.has-action {
+  position: relative;
+}
+
+#sidebar .device-group .dev-more.has-action::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* The header's ⋯ menu: an inline strip under the header (like Disconnect's
+   confirm), so it never floats over the rows. */
+#sidebar .device-menu {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 4px 6px 22px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+#sidebar .device-menu .dev-menu-note {
+  flex: 1 0 100%;
+}
+
+#sidebar .device-menu button {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+#sidebar .device-menu button.dev-connect {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#sidebar .device-menu button:hover {
+  filter: brightness(1.1);
+}
+
+/* "+8 quiet": the idle rows of a long section, folded (./railPin). */
+#sidebar .quiet-fold {
+  list-style: none;
+  margin: 0 0 4px;
+}
+
+#sidebar .quiet-fold-btn {
+  padding: 1px 8px 1px 30px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+#sidebar .quiet-fold-btn:hover,
+#sidebar .quiet-fold-btn:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* The gauges in the footer: Usage and Memory as quiet one-line items. */
+#sidebar-footer .foot-gauges {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -12px 2px;
+}
+
+#sidebar-footer .foot-gauge .overall-usage {
+  padding: 3px 12px;
+  border: 0;
+  font-size: 10.5px;
+}
+
+/* Tools beside Find: one row. The toggle is compact there ("▸ Tools 5"). */
+#rail-tools .rail-head {
+  display: flex;
+  align-items: center;
+  padding-left: 4px;
+}
+
+#rail-tools .rail-head #rail-tools-toggle {
+  width: auto;
+  flex: none;
+  padding: 6px 4px 6px 6px;
+  border-radius: var(--radius-sm);
+}
+
+#rail-tools .rail-head #rail-find-row {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px 4px 2px;
+}

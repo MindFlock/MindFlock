@@ -47,12 +47,17 @@ export function taskLineOf(inst: TaskSource): { text: string; title: string } {
   return { text, title: prompt || text };
 }
 
-/** The row's task line (the `.lineage.task-line` slot under the name). */
-export function TaskLine({ inst }: { inst: TaskSource }) {
+/** The row's task line (the `.lineage.task-line` slot under the name; `wide`:
+ * the row's own second line, under the chips too, `indent` px in). */
+export function TaskLine({ inst, wide, indent }: { inst: TaskSource; wide?: boolean; indent?: number }) {
   const { text, title } = taskLineOf(inst);
   if (!text) return null;
   return (
-    <span className="lineage task-line" title={title}>
+    <span
+      className={"lineage task-line" + (wide ? " wide" : "")}
+      title={title}
+      style={wide && indent ? { marginLeft: indent } : undefined}
+    >
       {text}
     </span>
   );
