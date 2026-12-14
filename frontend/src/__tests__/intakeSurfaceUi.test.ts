@@ -28,7 +28,7 @@ import CAPS_CSS_RAW from "../components/capsGate.css?raw";
 import CONN_CSS_RAW from "../components/ConnBanner.css?raw";
 import SCREENS_CSS_RAW from "../components/settings/screens/screens.css?raw";
 
-const { LEGACY_SCREEN_TABS, parseIntakeTarget } = await import("../components/intake/IntakeDialog");
+const { INTAKE_LEDE, LEGACY_SCREEN_TABS, parseIntakeTarget } = await import("../components/intake/IntakeDialog");
 const { visibleBuckets, countInBuckets } = await import("../components/intake/buckets");
 
 /** Source minus comments, layout-blind (`norm`), and a method chain's line
@@ -347,5 +347,18 @@ describe("Reopen window (intake reopen)", () => {
     // (round 3: seven identical purple Starts; the chip carries the row).
     expect(KIT).toMatch(/willAutoStart\s*\?\s*"test-btn pr-review-btn ik-start-quiet"\s*:\s*"btn-primary pr-review-btn"/);
     expect(INTAKE_CSS).toContain(".ik-start-again");
+  });
+});
+
+describe("the line under Intake's title", () => {
+  it("says what Intake is for, in plain words, on the dialog only", () => {
+    expect(INTAKE_LEDE).toBe(
+      "Intake brings work in from your tracker or GitHub. Connect a source, then start agents on items yourself or let them start automatically."
+    );
+    const dialog = code(DIALOG_RAW);
+    // Under the title row, before the auto-start line; not when embedded.
+    expect(dialog).toContain('{!embedded && (<p className="ik-lede muted" id="intake-lede"> {INTAKE_LEDE} </p>)}');
+    expect(dialog.indexOf('id="intake-lede"')).toBeLessThan(dialog.indexOf("<AutoStartLine"));
+    expect(code(INTAKE_CSS_RAW)).toContain(".ik-lede {");
   });
 });

@@ -46809,10 +46809,17 @@ function stripReducer(s, a) {
 function primaryIndex(options) {
 	return options.length && options[0].kind !== "always" ? 0 : -1;
 }
-function optionLabel(o, variant) {
-	if (o.kind === "yes") return "Yes";
-	if (o.kind === "always") return variant === "thread" ? "Yes, don't ask again" : "Always";
-	if (o.kind === "no") return "No…";
+var DONT_ASK_AGAIN = /\b(don't|do not) ask again\b/i;
+var NO_SAY_WHY = /\b(tell|differently|instead|suggest|feedback)\b/i;
+function grantsPair(d) {
+	if (!d) return false;
+	return askKindLabel("dialog", d) === "Permission" && d.options.some((o) => o.kind === "yes") && d.options.some((o) => o.kind === "always" && DONT_ASK_AGAIN.test(o.label.replace(/’/g, "'")));
+}
+function optionLabel(o, variant, d) {
+	const grants = grantsPair(d);
+	if (o.kind === "yes") return grants ? "Yes, once" : "Yes";
+	if (o.kind === "always") return grants && DONT_ASK_AGAIN.test(o.label.replace(/’/g, "'")) || variant === "thread" ? "Yes, don't ask again" : "Always";
+	if (o.kind === "no") return grants && NO_SAY_WHY.test(o.label) ? "No, say why…" : "No…";
 	const words = o.label.replace(/\s*\(esc\)\s*$/i, "").trim();
 	const max = variant === "thread" ? 28 : 10;
 	return words.length > max ? words.slice(0, max - 1).trimEnd() + "…" : words;
@@ -46865,7 +46872,7 @@ function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, childr
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "k",
 								children: o.key
-							}), optionLabel(o, variant)]
+							}), optionLabel(o, variant, d)]
 						}, o.key)),
 						state.phase === "answered" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "fa-state",
@@ -71572,10 +71579,13 @@ function Row$1({ c }) {
 		]
 	});
 }
+function cardShows(level) {
+	return level === "busy" || level === "overloaded";
+}
 function LongCommandNotice() {
 	const { data, isError } = useMemory();
 	const list = !isError && Array.isArray(data?.long_commands) ? data.long_commands : [];
-	if (!list.length) return null;
+	if (!list.length || !cardShows(data?.cpu?.level)) return null;
 	const hot = data?.cpu?.level === "overloaded";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "long-command-notice",
@@ -79892,7 +79902,10 @@ function quietText(n, open) {
 	return open ? "Fold " + n + " quiet" : "+" + n + " quiet";
 }
 function deviceTitle(host, self) {
-	if (self) return "This device";
+	if (self) {
+		const h = String(host || "").trim();
+		return h ? "This device (" + h + ")" : "This device";
+	}
 	return String(host || "").trim() || "Another device";
 }
 function deviceCounts(total, needs) {
@@ -137362,6 +137375,7 @@ function AutoStartOn() {
 	const p = useIntakeSwitches((useTicketingSources(true).data || []).length);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartCount, { on: p.onKinds.length > 0 });
 }
+var INTAKE_LEDE = "Intake brings work in from your tracker or GitHub. Connect a source, then start agents on items yourself or let them start automatically.";
 function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) {
 	const storeOpen = useUi((s) => s.openDialog === "intake");
 	const open = embedded || storeOpen;
@@ -137446,6 +137460,11 @@ function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) 
 					}) : null,
 					onClose: embedded ? void 0 : closeDialog,
 					closeId: "intake-close"
+				}),
+				!embedded && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "ik-lede muted",
+					id: "intake-lede",
+					children: INTAKE_LEDE
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartLine, {
 					ticketSources: savedSources.length,
@@ -138012,7 +138031,7 @@ function LongCommandRow() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 		className: "set-row",
 		id: "general-long-command",
-		title: "0 turns this off. Empty = 5 minutes. Dev servers, watchers and jobs the agent said would take long are never counted.",
+		title: "0 turns this off. Empty = 10 minutes. You are told only while the CPU is busy; otherwise the session's row shows a quiet ⏱. Dev servers, watchers and jobs the agent said would take long are never counted.",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-label",
@@ -138022,7 +138041,7 @@ function LongCommandRow() {
 				group: "general",
 				field: "long_command_minutes",
 				type: "number",
-				placeholder: "5"
+				placeholder: "10"
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint",
@@ -157029,7 +157048,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }) {
 						children: o.key
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ask-opt-label",
-						children: optionLabel(o, "thread")
+						children: optionLabel(o, "thread", d)
 					})]
 				}, o.key)), strip.state.phase === "sending" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "ask-state",
@@ -176123,7 +176142,7 @@ function PromptChoices({ state, pick, wide }) {
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "todo-choice-key",
 				children: o.key
-			}), wide ? fullLabel(o) : optionLabel(o, "bell")]
+			}), wide ? fullLabel(o) : optionLabel(o, "bell", d)]
 		}, o.key)),
 		state.phase === "sending" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "todo-choice-state muted",

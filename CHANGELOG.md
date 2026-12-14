@@ -48,6 +48,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   usability lab's TODO-REPORT.md), this layout beat the old one with 16
   personas to 2. The share who found where to add a note went from 0 of 20
   to 20 of 20.
+- **The long-command warning speaks up only when it matters.** The card, toast and bell now appear only while the CPU reads busy or overloaded. On a calm machine a long command is just work, so its session's row shows only the ⏱ chip, still with Stop it and Leave it. The default threshold is now 10 minutes, up from 5.
+
+- **The rail names this machine.** With sessions on more than one device, this one's header reads "This device (EthanLaptop2026)", its own host name, beside the other devices' names.
+- **Intake says what it is for.** The Intake dialog has one line under its
+  title: *Intake brings work in from your tracker or GitHub. Connect a source,
+  then start agents on items yourself or let them start automatically.* In a
+  simulated A/B (Orla A/B, 20 personas played by Claude Sonnet) the name with
+  this line beat the bare name for 19 of 20 personas.
+
+- **Permission buttons say what each one grants.** Where an agent's
+  permission prompt offers its own "don't ask again" option (Claude Code,
+  Codex), the buttons in the sidebar, the bell, To-do and the ask pop-up now
+  read **Yes, once** · **Yes, don't ask again** · **No, say why…** instead of
+  **Yes** · **Always** · **No…**. Each label names the CLI's own option and
+  nothing broader: a prompt whose standing choice is wider ("allow all edits
+  during this session", "Allow always"), a plan or a trust prompt keeps the
+  short words, and a no that exits keeps **No…**. In a simulated A/B (Orla
+  A/B, 20 personas played by Claude Sonnet) the new words beat the old for
+  all 20.
 
 ## [0.17.4] - 2026-12-14
 

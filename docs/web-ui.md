@@ -2532,7 +2532,14 @@ What it looks like in the app:
   **wrap up** is a plain label with the reason in its tooltip.
 - **Answer a blocked worker from the rail.** When an orchestrator or a
   worker stops on a permission prompt, its row shows the prompt and that
-  prompt's own buttons (**1 Yes**, **2 Always**, **3 No…**). A session
+  prompt's own buttons (**1 Yes, once**, **2 Yes, don't ask again**, **3 No,
+  say why…** when the agent's own options are Claude's or Codex's "Yes / Yes,
+  and don't ask again for … / No, and tell it what to do differently"; any
+  other prompt — a broader standing option such as "allow all edits during
+  this session" or "Allow always", a plan, a trust folder — keeps **1 Yes**,
+  **2 Always**, **3 No…**; `optionLabel` / `grantsPair` in
+  `components/AnswerStrip.tsx`, the same in the bell, To-do and the ask
+  pop-up). A session
   created with **Split across workers** counts as an orchestrator from its
   first prompt (the row's `playbook`), so its first `spawn_session` prompt
   gets the strip before any worker exists. A prompt raised by one of Claude's
@@ -5119,14 +5126,16 @@ non-programmers, so it is a choice in **⋯**, not a second default.
      it asks (a prompt's command in mono and its question, read from
      `GET /api/instances/<title>/dialog` as the phone does; the stop a route
      waits at; why it halted), then **one** button, the stop's own first:
-     **1 Yes** on a permission prompt (the agent's own first choice, never a
+     **1 Yes, once** on a permission prompt (**1 Yes** where the agent's own
+     standing option isn't "don't ask again"; its own first choice, never a
      free-text box), **Answer** for a question in words or a prompt whose
      choices couldn't be read (the ask pop-up), **Done** at a Wait for me
      stop, **Carry on** at a halt point, the remedy that leads on a halted
      route (**Retry**, **Ask agent to fix**, **Run again**), **Open** for a
      plan, a Verify or a team run. **⋯** (`.todo-more`, *More actions*) shows
-     the rest in the row, in place: the prompt's other choices (**2 Always**,
-     **3 No…**), **Skip**, **Open**; **‹** folds them again. A row with
+     the rest in the row, in place: the prompt's other choices (**2 Yes, don't
+     ask again**, **3 No, say why…**; **2 Always**, **3 No…** on the CLIs
+     that word them so), **Skip**, **Open**; **‹** folds them again. A row with
      nothing more has no ⋯. Pressing the row itself picks it; its buttons
      never do.
   2. **Ready to check** (`#todo-group-ready`) — the check cards, one line
@@ -6715,8 +6724,11 @@ phone's home menu. Tests: `__tests__/decisions.test.ts` and
 ## Intake
 
 **Where your sessions come from.** (The dialog's head is the shared title row —
-*Intake*, the tour **?**, **+ Add source**, **Close** — and the tab strip under
-it is the same `DialogTabs` To-do uses.) Ticketing, PR review and issue handling used
+*Intake*, the tour **?**, **+ Add source**, **Close** — then one line saying
+what it is for, *Intake brings work in from your tracker or GitHub. Connect a
+source, then start agents on items yourself or let them start automatically.*
+(`INTAKE_LEDE`, `#intake-lede`; not when Intake is drawn inside another
+dialog), and the tab strip under it is the same `DialogTabs` To-do uses.) Ticketing, PR review and issue handling used
 to be three screens in Settings, and they never belonged there: Settings is
 set-and-forget, while these three are somewhere you *visit* — to see what came
 in, start something by hand, or pause a queue. They now have their own top-bar
