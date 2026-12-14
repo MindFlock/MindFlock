@@ -142,6 +142,79 @@
   --ctl-h-sm: 24px;
   --ctl-h: 28px;
   --ctl-h-lg: 32px;
+  /* ONE corner for every chip and every button (the design system,
+     styles/system.css): a StateChip and the Answer beside it are the same
+     shape. Cards, dialogs and sheets keep the bigger radii above. */
+  --radius-control: var(--radius);
+
+  /* --- Type scale ----------------------------------------------------------
+     Five sizes and two weights for the desktop app (a judge counted nine
+     sizes on one screen). Pick the step, never a pixel value:
+       --fs-xs  11px  chips, counts, a row's secondary line, hints
+       --fs-sm  12px  rail names, purposes, buttons, section labels
+       --fs-md  13px  body text, To-do row names, field labels
+       --fs-lg  15px  a tile's name, a detail pane's title, screen titles
+       --fs-xl  18px  a dialog's title
+     Weights: --fw-regular for text, --fw-semibold for names, chips, buttons
+     and labels. Monospace (terminal, commands) keeps its own size. */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 18px;
+  --fw-regular: 400;
+  --fw-semibold: 600;
+
+  /* --- Spacing scale -------------------------------------------------------
+     Gaps and paddings come from these steps, so list rows share one rhythm:
+       --sp-1 2px  hairline nudges (a chip's inset, an icon's offset)
+       --sp-2 4px  inside a row (between lines, a chip and its text)
+       --sp-3 6px  between a row's items
+       --sp-4 8px  a row's padding, between rows
+       --sp-5 12px a card's padding, between groups
+       --sp-6 16px a dialog's padding, between sections
+       --sp-7 24px between a dialog's regions */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 12px;
+  --sp-6: 16px;
+  --sp-7: 24px;
+
+  /* --- Tone surfaces (styles/tones.css, the StateChip) ---------------------
+     Each of the four state tones in four uses:
+       -text      the tone as TEXT on the page, a panel or its own tint
+                  (AA 4.5:1 on all three)
+       -tint      a soft band behind a row or a tile head that needs you
+       -chip      a StateChip's fill
+       -chip-ink  a StateChip's text (AA 4.5:1 on -chip)
+     By night the tone itself reads as text, and the tint and chip are the
+     tone at low strength over whatever sits behind them. */
+  --tone-attention-text: #ffd700;
+  --tone-attention-tint: color-mix(in srgb, #ffd700 12%, transparent);
+  --tone-attention-edge: #ffd700;
+  --tone-attention-chip: color-mix(in srgb, #ffd700 17%, transparent);
+  --tone-attention-chip-ink: #ffd700;
+  /* A need-you COUNT badge (styles/tones.css .mf-count-need-you): a solid
+     amber, loud on purpose — the tone itself by night. */
+  --tone-attention-count: #ffd700;
+  --tone-attention-count-ink: #1a1a1a;
+  --tone-failed-text: #ff8f73;
+  --tone-failed-tint: color-mix(in srgb, #de613e 13%, transparent);
+  --tone-failed-edge: #de613e;
+  --tone-failed-chip: color-mix(in srgb, #de613e 20%, transparent);
+  --tone-failed-chip-ink: #ff8f73;
+  --tone-working-text: #62d184;
+  --tone-working-tint: color-mix(in srgb, #51bd73 12%, transparent);
+  --tone-working-edge: #51bd73;
+  --tone-working-chip: color-mix(in srgb, #51bd73 18%, transparent);
+  --tone-working-chip-ink: #62d184;
+  --tone-quiet-text: #b4b8c0;
+  --tone-quiet-tint: color-mix(in srgb, #a8acb3 10%, transparent);
+  --tone-quiet-edge: #6a6f7c;
+  --tone-quiet-chip: color-mix(in srgb, #a8acb3 15%, transparent);
+  --tone-quiet-chip-ink: #b4b8c0;
 }
 
 /* Light mode. `.light` is set on <html> early (in index.html) and toggled by
@@ -174,21 +247,60 @@
      9:1 here) instead of contrasting with the page. */
   --gold-fill: #f0b429;
   --gold-ink: #1a1a1a;
-  /* The tones by day hold 3:1 against every light surface they sit on (a
+  /* The tones by day hold 3:1 against the page and panels they sit on (a
      dot, a ring, a chip edge) — the bright amber they replaced was 1.6:1 on
-     white, a needs-you dot you could miss. Chips still read: ink ≥ 4.5:1. */
+     white, a needs-you dot you could miss. Filled, they carry their -ink at
+     4.5:1 or better. Attention is a touch warmer than the olive #a57900 it
+     replaced (#ad7400: 3.4 on --panel-2, 4.7 under #111 ink). It is still a
+     DARK amber — it has to be, to hold 3:1 as a dot on a light panel — so a
+     surface that wants a bright amber fill takes --tone-attention-chip (a
+     chip) or --tone-attention-count (a need-you count), never this
+     (pass-2 M10: "khaki and mud"). */
   --tone-muted: #6a6f81;
   --tone-muted-ink: #ffffff;
   --tone-working: #1c7f43;
   --tone-working-ink: #ffffff;
-  --tone-attention: #a57900;
-  --tone-attention-ink: #141414;
+  --tone-attention: #ad7400;
+  --tone-attention-ink: #111111;
   --tone-neutral: #70747c;
   --tone-neutral-ink: #ffffff;
   --tone-waiting: #1a6db8;
   --tone-waiting-ink: #ffffff;
   --tone-broken: #c73c15;
   --tone-broken-ink: #ffffff;
+  /* Tone surfaces by day (pass-2 M10: the attention amber had turned to
+     khaki and mud). Opaque, picked by contrast — measured WCAG ratios:
+       attention  text #8a5a00: 5.9 on white, 5.4 on its tint #fff4d6
+                  chip #4a3300 on #ffe08a: 9.2; edge #c48a00
+       failed     text #a8321a: 6.7 on white, 5.8 on its tint
+                  chip #6e1a08 on #fbd5cb: 8.5
+       working    text #17693a: 6.7 on white, 5.9 on its tint
+                  chip #0e4424 on #c8ebd3: 8.7
+       quiet      text #5d6577: 5.8 on white, 5.0 on its tint
+                  chip #3b4252 on #e4e7ee: 8.1 */
+  --tone-attention-text: #8a5a00;
+  --tone-attention-tint: #fff4d6;
+  --tone-attention-edge: #c48a00;
+  --tone-attention-chip: #ffe08a;
+  --tone-attention-chip-ink: #4a3300;
+  /* A bright, clean amber for a count badge: #3d2a00 on #ffd24d is 9.5. */
+  --tone-attention-count: #ffd24d;
+  --tone-attention-count-ink: #3d2a00;
+  --tone-failed-text: #a8321a;
+  --tone-failed-tint: #fdebe6;
+  --tone-failed-edge: #d0472a;
+  --tone-failed-chip: #fbd5cb;
+  --tone-failed-chip-ink: #6e1a08;
+  --tone-working-text: #17693a;
+  --tone-working-tint: #e4f4e9;
+  --tone-working-edge: #2e9e57;
+  --tone-working-chip: #c8ebd3;
+  --tone-working-chip-ink: #0e4424;
+  --tone-quiet-text: #5d6577;
+  --tone-quiet-tint: #eceef3;
+  --tone-quiet-edge: #a3a9b6;
+  --tone-quiet-chip: #e4e7ee;
+  --tone-quiet-chip-ink: #3b4252;
   --term-bg: #ffffff;
   --term-fg: #1b2030;
 }

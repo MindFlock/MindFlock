@@ -248,7 +248,7 @@ export function TodoDialogBody({ target }: { target: string | null }) {
             <div className="todo-list" aria-label="To-do">
               {view === "todo" && rows.length > 0 && (
                 <section className="todo-group todo-blocking" id="todo-group-blocking" aria-labelledby="todo-group-blocking-h">
-                  <h3 className="todo-group-head" id="todo-group-blocking-h">
+                  <h3 className="todo-group-head mf-section-label" id="todo-group-blocking-h">
                     Blocking an agent
                     <span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{needsYouCount(rows)}</span>
                   </h3>

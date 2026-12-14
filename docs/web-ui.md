@@ -114,6 +114,44 @@ without a card reads **Idle**, with *Committed* in the tooltip.
 
 Every need-you count badge wears the attention fill (`.mf-count-need-you`),
 a halted route included: the count is one idea.
+Every need-you count badge wears the attention count fill
+(`.mf-count-need-you`, a bright amber in both themes), a halted route
+included: the count is one idea.
+
+## Design system
+
+One look for the pieces every surface repeats, so the rail, the grid, To-do,
+Sky, the finder and the phone read as one app. Use them; don't restyle them.
+
+- **StateChip** (`components/ui/StateChip.tsx`, look in `styles/system.css`
+  `.mf-chip`): the chip that names a session's state. Its word and tone come
+  from the table above (`chipOf` / `STATE_WORDS`). It has one shape: a fixed
+  height, the control radius, semibold, and a tinted fill with the tone's own
+  ink. It comes in two sizes: `sm` for list rows (rail, To-do rows, the
+  finder, Sky) and `md` for a heading (the grid tile, a detail pane). The
+  rail row, the grid tile and To-do use it. `stateChipClass(tone, size)` gives
+  the classes to a host that draws its own element, such as a `<button>`
+  chip.
+- **Buttons** (`components/ui/Button.tsx`, `btnClass(variant, size)`):
+  **primary** (filled accent: the one action a row or dialog is for),
+  **secondary** (outline; `.test-btn` is the older spelling), **ghost**
+  (text only), **danger** (filled red), at the default 28px or `sm` 24px.
+  In a row that needs you, the first action is always primary.
+- **One corner**: `--radius-control` (6px) for every chip and button.
+- **Type scale** (`styles/tokens.css`): `--fs-xs` 11, `--fs-sm` 12,
+  `--fs-md` 13, `--fs-lg` 15, `--fs-xl` 18 (a dialog's title), at
+  `--fw-regular` 400 or `--fw-semibold` 600. Monospace keeps its own size.
+- **Spacing scale**: `--sp-1`…`--sp-7` = 2, 4, 6, 8, 12, 16, 24px.
+- **Section label** (`.mf-section-label`): sentence case, semibold, muted,
+  12px. It is never uppercase and letter-spaced.
+- **Tone surfaces**: each tone has `-text` (the tone as text), `-tint` (a
+  soft band), `-edge` (a band's left bar), `-chip` and `-chip-ink`. In the
+  light theme every pair holds 4.5:1 or better: attention text `#8a5a00` on
+  white and on its tint `#fff4d6`, chip `#4a3300` on `#ffe08a`. A tile that
+  needs you wears the tint and the edge.
+- The rail row's **✕** shows only on the row's hover, keyboard focus in the
+  row, or the selected row (always on touch). It keeps its slot and stays in
+  the Tab order.
 
 ## Layout
 

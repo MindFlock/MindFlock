@@ -3,7 +3,9 @@
  *
  * The chip is the rail row's (components/sidebar/SidebarRow): `chipState`
  * over the same `SessionState`, cut to its head word by `railChipWords`, so
- * the tile and the rail can never name one session two ways.
+ * the tile and the rail can never name one session two ways. It wears the
+ * StateChip's classes (components/ui/StateChip, size md), so it is the same
+ * chip as the rail's and the To-do's, one size up.
  *
  * The band's tone is the shared table's (lib/stateWords `chipOf`):
  *   Permission, Question, Your step, Paused   attention (amber)
@@ -21,6 +23,7 @@ import { chipState } from "../../lib/stage";
 import { railChipWords } from "../../lib/railChip";
 import type { SessionState } from "../../lib/sessionState";
 import { STATE_WORDS, chipOf } from "../../lib/stateWords";
+import { stateChipClass } from "../ui/StateChip";
 
 export type TileTone = "attention" | "failed" | "";
 
@@ -52,7 +55,11 @@ export function tileState(inst: Partial<Instance>, ss: SessionState): TileState 
           label: words.chip,
           title: full.title.includes(words.detail) ? full.title : words.detail + "\n" + full.title,
         };
-  const key = chipOf(ss, inst).key;
-  const needsYou = key ? STATE_WORDS[key].needsYou : ss.state === "needs_you";
-  return { chip, tone: tileTone(ss, inst), needsYou };
+  const c = chipOf(ss, inst);
+  const needsYou = c.key ? STATE_WORDS[c.key].needsYou : ss.state === "needs_you";
+  // The design system's StateChip (components/ui/StateChip), at md: its
+  // shape, and the table's tone when the chip names the session's state; a
+  // ship stage (Committed, Pushed) has no tone-* class and keeps its colour.
+  const sys = stateChipClass(/\btone-/.test(chip.cls) ? c.tone : null, "md");
+  return { chip: { ...chip, cls: chip.cls + " " + sys }, tone: tileTone(ss, inst), needsYou };
 }

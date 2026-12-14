@@ -1,0 +1,203 @@
+/* THE DESIGN SYSTEM's shared pieces: one chip, one button family, one
+   section label. The tokens they read live in tokens.css (radius, type,
+   spacing, tone surfaces) and tones.css (the .mf-tone-* classes).
+
+   Loaded LAST in the components layer (index.css), after every component
+   sheet, so an equal-specificity rule here wins over a sheet's older look.
+   A component sheet that needs a chip or a button to sit differently sets
+   LAYOUT only (margin, flex, max-width) — never colour, size or radius.
+
+   Use them through components/ui: <StateChip> / stateChipClass() and
+   <Button> / btnClass(). */
+
+/* --- StateChip (components/ui/StateChip.tsx) ------------------------------
+   One shape: fixed height, the control radius, semibold. Tone = a tinted
+   fill and the tone's own ink (tokens.css --tone-*-chip / -chip-ink, AA
+   4.5:1 or better in both themes), plus a hairline edge so a quiet chip
+   still holds its shape on a matching row fill. */
+.mf-chip {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  height: 18px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  line-height: 18px;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 14em;
+  vertical-align: middle;
+  background: var(--tone-quiet-chip);
+  color: var(--tone-quiet-chip-ink);
+}
+
+.mf-chip.mf-chip-md {
+  height: 20px;
+  padding: 0 8px;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}
+
+/* Two classes deep, so the tone wins over the older `.stagechip.tone-*`
+   and `.stagechip.s-*` fills (grid/DiffTab.css) the same element may wear. */
+.mf-chip.mf-tone-attention,
+.mf-chip.mf-tone-failed,
+.mf-chip.mf-tone-working,
+.mf-chip.mf-tone-quiet {
+  background: var(--mf-tone-chip);
+  color: var(--mf-tone-chip-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mf-tone-edge) 30%, transparent);
+}
+
+/* Only Working keeps a pulse (it is alive); a chip that needs you does not
+   blink — its row's band and the "!" mark say it already. */
+.mf-chip.mf-tone-attention,
+.mf-chip.mf-tone-failed,
+.mf-chip.mf-tone-quiet {
+  animation: none;
+}
+
+/* A chip that is a button (opens where you act, restarts…): the same chip,
+   with a pointer and the app's focus ring. */
+button.mf-chip {
+  cursor: pointer;
+}
+
+button.mf-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* --- Buttons (components/ui/Button.tsx) -----------------------------------
+   primary (filled accent) · secondary (outline) · ghost (text) · danger
+   (filled red); the default 28px and .btn-sm 24px. One radius with the chip.
+   The rule: in a needs-you row, the first action is primary. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  box-sizing: border-box;
+  min-height: var(--ctl-h);
+  padding: var(--ctl-pad);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn.btn-sm {
+  min-height: var(--ctl-h-sm);
+  padding: var(--ctl-pad-sm);
+}
+
+.btn:focus-visible,
+.btn-primary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* `.btn-primary` stands alone too: the older spelling (Settings, Intake,
+   To-do…) draws this same primary. */
+.btn-primary {
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  padding: var(--ctl-pad);
+  min-height: var(--ctl-h);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn.btn-sm.btn-primary {
+  padding: var(--ctl-pad-sm);
+  min-height: var(--ctl-h-sm);
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+/* Secondary is the outline tier the app already had as `.test-btn`
+   (dialogs/SetupDialog.css): the raised panel, a border that turns accent on
+   hover, regular weight. `.test-btn` is its older spelling, the same look. */
+.btn.btn-secondary {
+  border-color: var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: var(--fw-regular);
+}
+
+.btn.btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.btn.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-weight: var(--fw-regular);
+}
+
+.btn.btn-ghost:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.btn.btn-danger {
+  border-color: var(--tone-broken);
+  background: var(--tone-broken);
+  color: var(--tone-broken-ink);
+}
+
+.btn.btn-danger:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+/* Disabled looks unavailable in both themes (the quiet panel, not a faded
+   accent that still reads as pressable on the dark panel). */
+.btn:disabled,
+.btn-primary:disabled {
+  cursor: not-allowed;
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--muted);
+  filter: none;
+  opacity: 1;
+}
+
+.btn.btn-ghost:disabled {
+  background: transparent;
+  border-color: transparent;
+  opacity: 0.6;
+}
+
+/* --- Section label --------------------------------------------------------
+   ONE heading style for a section inside a dialog or list (pass-2 m8):
+   sentence case, semibold, muted, 12px — never uppercase letter-spaced.
+   Write the words in sentence case in the markup ("Blocking an agent"). */
+.mf-section-label {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
