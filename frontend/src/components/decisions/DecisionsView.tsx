@@ -15,7 +15,8 @@
  * table; lib/decisionsRun carries it out through the existing helpers. */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import type { Dialog } from "../../api/types";
+import type { Dialog, Instance } from "../../api/types";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { useFlights, useInstances, useTestPlans } from "../../state/queries";
 import { useOutbox } from "../../state/runs";
@@ -26,8 +27,17 @@ import {
   decisionCards,
   deckKey,
   deckOrder,
+  diffFiles,
   diffWords,
+  FAMILY_OF,
+  FAMILY_WORDS,
   KIND_WORDS,
+  progressWords,
+  questionChips,
+  shellTokens,
+  waitingWords,
+  type ClosedLite,
+  type DecisionFamily,
   leftWords,
   pickOption,
   swipeCommand,
@@ -36,7 +46,10 @@ import {
   type DecisionOp,
   type DeckCommand,
 } from "../../lib/decisions";
-import { runDecision } from "../../lib/decisionsRun";
+import { revivingLine, runDecision } from "../../lib/decisionsRun";
+import { chainColor } from "../../lib/skyGraph";
+import { agentName } from "../../lib/agentNames";
+import { DecisionIcon } from "./DecisionIcons";
 import { fetchDialog } from "../../lib/flockActions";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
@@ -70,17 +83,56 @@ interface Pending {
   text: string;
   dialog?: Dialog | null;
   loadedAt?: number;
+  revive?: boolean;
   timer: number;
+}
+
+/** A session coming back with words waiting for it (the deck's line under
+ * the card: "Restarting api…, your note goes in when it's ready"). */
+interface Reviving {
+  title: string;
+  how: string;
+  queued: boolean;
+  at: number;
+}
+
+/** Cards taken away for good (a gone session's Dismiss), kept across
+ * visits on this browser. */
+const DISMISSED_KEY = "mf.decisions.dismissed";
+function loadDismissed(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(DISMISSED_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(-200) : [];
+  } catch {
+    return [];
+  }
+}
+function saveDismissed(keys: string[]) {
+  try {
+    localStorage.setItem(DISMISSED_KEY, JSON.stringify(keys.slice(-200)));
+  } catch {
+    /* private mode: for this visit only */
+  }
 }
 
 /** The deck's data: the caches every needs-you surface reads, plus the
  * prompts of the sessions asking (read like the AnswerStrip reads them). */
-function useDeckSources() {
+function useDeckSources(gone: ReadonlySet<string>) {
   const { data: instances } = useInstances();
   const { data: outbox } = useOutbox();
   const { data: flights } = useFlights();
   const { data: plans } = useTestPlans();
   const { data: reviews } = useReviewQuery();
+  // Recently closed: the same key and fetch the sidebar reads, so a reopen
+  // anywhere refreshes both. A card whose session is there comes back.
+  const { data: closedRaw } = useQuery({
+    queryKey: ["recently-closed"],
+    queryFn: () => api<unknown[]>("/api/recently-closed"),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const closed = useMemo(() => (Array.isArray(closedRaw) ? (closedRaw as ClosedLite[]) : null), [closedRaw]);
   const [dialogs, setDialogs] = useState<Record<string, { d: Dialog | null; at: number; sig: string }>>({});
   const base = useMemo(
     () => ({ instances: instances || [], waiting: outbox?.groups?.waiting, flights, testPlans: plans?.plans }),
@@ -110,12 +162,17 @@ function useDeckSources() {
     for (const [t, sig] of sigs) out[t] = dialogs[t]?.sig === sig ? dialogs[t].d : undefined;
     return out;
   }, [sigs, dialogs]);
-  const cards = useMemo(() => decisionCards({ ...base, dialogs: shown, reviews }), [base, shown, reviews]);
+  const cards = useMemo(() => decisionCards({ ...base, dialogs: shown, reviews, closed, gone }), [base, shown, reviews, closed, gone]);
   return { cards, instances: instances || [], dialogs, read, sigs };
 }
 
 export function DecisionsView() {
-  const { cards, instances, dialogs, read, sigs } = useDeckSources();
+  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
+  const { cards, instances, dialogs, read, sigs } = useDeckSources(gone);
+  const [dismissed, setDismissed] = useState<string[]>(loadDismissed);
+  const [decided, setDecided] = useState<Array<{ key: string; family: DecisionFamily }>>([]);
+  const [reviving, setReviving] = useState<Reviving[]>([]);
+  const [now, setNow] = useState(() => Date.now());
   const narrow = useUi((s) => s.narrow);
   const [later, setLater] = useState<string[]>([]);
   const [done, setDone] = useState<Map<string, number>>(new Map());
@@ -127,7 +184,7 @@ export function DecisionsView() {
   const pending = useRef<Pending | null>(null);
   const undoStack = useRef<Array<{ kind: "later" | "decided"; key: string }>>([]);
 
-  const doneSet = useMemo(() => new Set(done.keys()), [done]);
+  const doneSet = useMemo(() => new Set([...done.keys(), ...dismissed]), [done, dismissed]);
   const deck = useMemo(() => deckOrder(cards, later, doneSet), [cards, later, doneSet]);
   const top = deck[0] || null;
   const topKey = top?.key || "";
@@ -138,6 +195,23 @@ export function DecisionsView() {
     setSteerText("");
     setDetails(false);
   }, [topKey]);
+
+  // "waiting 12 min" moves on; a session that came back drops off the
+  // reviving line once it picked the words up (working) or after a while.
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (!reviving.length) return;
+    const live = new Map(instances.map((i) => [i.title, i]));
+    const keep = reviving.filter((r) => {
+      const i = live.get(r.title);
+      if (Date.now() - r.at > 180_000) return false;
+      return !(i && i.activity === "working" && Date.now() - r.at > 3000);
+    });
+    if (keep.length !== reviving.length) setReviving(keep);
+  }, [instances, now, reviving]);
 
   // Decided cards come back if the server still lists them after a while.
   useEffect(() => {
@@ -169,7 +243,20 @@ export function DecisionsView() {
   const commit = useCallback((p: Pending) => {
     clearTimeout(p.timer);
     if (pending.current === p) pending.current = null;
-    void runDecision(p.card, p.op, { text: p.text, dialog: p.dialog, loadedAt: p.loadedAt }).then((ok) => {
+    void runDecision(p.card, p.op, {
+      text: p.text,
+      dialog: p.dialog,
+      loadedAt: p.loadedAt,
+      revive: p.revive,
+      onGone: (t) => setGone((g) => new Set(g).add(t)),
+      onReviving: (r) => setReviving((l) => [...l.filter((x) => x.title !== r.title), { title: r.title, how: r.how, queued: r.queued, at: Date.now() }]),
+    }).then((ok) => {
+      if (ok && p.op.op === "dismiss") setDismissed((d) => {
+        const next = [...d.filter((k) => k !== p.card.key), p.card.key];
+        saveDismissed(next);
+        return next;
+      });
+      setDecided((l) => (ok ? l : l.filter((x) => x.key !== p.card.key)));
       setDone((m) => {
         const next = new Map(m);
         // Gone through: hide it until the server catches up. Failed: back
@@ -216,6 +303,7 @@ export function DecisionsView() {
       return next;
     });
     setLater((l) => l.filter((k) => k !== last.key));
+    setDecided((l) => l.filter((x) => x.key !== last.key));
     toast("Undone — nothing was sent");
     return true;
   }, []);
@@ -242,7 +330,7 @@ export function DecisionsView() {
         void runDecision(card, op);
         return;
       }
-      if ((cmd === "steer" || op.op === "send") && !text.trim()) {
+      if ((cmd === "steer" || op.op === "send" || (op.op === "revive_send" && !op.text)) && !text.trim()) {
         setSteering(true);
         return;
       }
@@ -254,15 +342,25 @@ export function DecisionsView() {
         text,
         dialog: d?.d,
         loadedAt: d?.at,
+        revive: !opOverride && a.revive,
         timer: 0,
       };
       const word = label || a.label;
+      const name = card.title ? windowName(card.title) : "the team run";
+      const reviveWord = card.where?.revive || "Restart";
+      const line =
+        op.op === "revive_send" || p.revive
+          ? revivingLine(name, reviveWord === "Reopen" ? "reopened" : reviveWord === "Resume" ? "resumed" : "restarted", op.op === "revive_send")
+          : op.op === "fresh"
+            ? "Starting a new session in " + (card.where?.repo || "General") + " with this"
+            : word + " — " + name;
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
         setDone((m) => new Map(m).set(card.key, 0));
+        setDecided((l) => [...l.filter((x) => x.key !== card.key), { key: card.key, family: FAMILY_OF[card.kind] }]);
         p.timer = window.setTimeout(() => commit(p), UNDO_MS);
         pending.current = p;
         undoStack.current.push({ kind: "decided", key: card.key });
-        toast(word + " — " + (card.title ? windowName(card.title) : "the team run"), {
+        toast(line, {
           duration: UNDO_MS,
           action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() },
         });
@@ -308,7 +406,14 @@ export function DecisionsView() {
         case "pick": {
           const o = pickOption(top, c.key);
           if (!o) return;
-          return decide(top, "approve", "", "right", { op: "answer", key: o.key }, o.label.replace(/\s*\(esc\)\s*$/i, ""));
+          const word = o.label.replace(/\s*\(esc\)\s*$/i, "");
+          // Its prompt left with the agent: the pick goes as words, once it
+          // is back (or to a new session in its place).
+          if (top.presence === "down" || top.presence === "closed")
+            return decide(top, "approve", "", "right", { op: "revive_send", text: "My answer to your question: " + word }, word);
+          if (top.presence === "gone") return decide(top, "approve", "My answer to its question: " + word, "right", { op: "fresh" }, word);
+          if (top.presence === "away") return run({ cmd: "steer" });
+          return decide(top, "approve", "", "right", { op: "answer", key: o.key }, word);
         }
       }
     },
@@ -334,6 +439,14 @@ export function DecisionsView() {
   }, [run]);
 
   const left = deck.length;
+  const strip = useMemo(
+    () => [
+      ...decided.filter((x) => !deck.some((c) => c.key === x.key)).map((x) => ({ key: x.key, family: x.family, done: true })),
+      ...deck.map((c) => ({ key: c.key, family: FAMILY_OF[c.kind], done: false })),
+    ],
+    [decided, deck]
+  );
+  const doneN = strip.filter((x) => x.done).length;
   return (
     <main id="decisions-view" className={"dc-view" + (narrow ? " dc-narrow" : "")} aria-label="Decisions">
       <DialogHead
@@ -341,7 +454,7 @@ export function DecisionsView() {
         title="Decisions"
         meta={
           <span className="dc-count" aria-live="polite">
-            {leftWords(left)}
+            {left ? progressWords(doneN, left) : leftWords(0)}
           </span>
         }
         actions={
@@ -352,6 +465,7 @@ export function DecisionsView() {
           )
         }
       />
+      {strip.length > 1 && <ProgressStrip items={strip} current={top?.key || ""} />}
       {top ? (
         <div className="dc-stage">
           {/* The pile: the next cards' edges peek out under the top one, in
@@ -359,12 +473,13 @@ export function DecisionsView() {
               card's drag (--dc-pull) and its exit lift them into place. */}
           <div className={"dc-stack" + (exit ? " dc-advancing" : "")}>
             {deck.slice(1, 3).map((c, i) => (
-              <div key={i} className={"dc-ghost dc-ghost-" + (i + 1)} data-tone={c.chip.tone} aria-hidden="true" />
+              <div key={i} className={"dc-ghost dc-ghost-" + (i + 1)} data-tone={c.chip.tone} data-family={FAMILY_OF[c.kind]} aria-hidden="true" />
             ))}
           <DecisionCardView
             key={top.key}
             card={top}
             instances={instances}
+            now={now}
             exit={exit && exit.key === top.key ? exit.dir : null}
             shake={shake}
             details={details}
@@ -378,21 +493,66 @@ export function DecisionsView() {
               if (!t) return;
               decide(top, "steer", t, "up");
             }}
+            onReply={(t) => decide(top, "steer", t, "up")}
             onCommand={run}
             onOpen={() => openCard(top)}
           />
           </div>
+          <RevivingLines items={reviving} />
           {deck.length > 1 && (
             <div className="dc-next" title="The next card">
-              Next: {deck[1].title ? windowName(deck[1].title) + " — " : ""}
-              {deck[1].want}
+              <DecisionIcon family={FAMILY_OF[deck[1].kind]} size={13} />
+              <span className="dc-next-text">
+                Next: {deck[1].title ? windowName(deck[1].title) + " — " : ""}
+                {deck[1].want}
+              </span>
             </div>
           )}
         </div>
       ) : (
-        <EmptyDeck instances={instances} />
+        <>
+          <RevivingLines items={reviving} />
+          <EmptyDeck instances={instances} />
+        </>
       )}
     </main>
+  );
+}
+
+/** N of M, one segment per card of this visit, each in its type's colour:
+ * the ones decided faded, the one on top lit. Over 40 cards it is one bar. */
+function ProgressStrip({ items, current }: { items: Array<{ key: string; family: DecisionFamily; done: boolean }>; current: string }) {
+  if (items.length > 40) {
+    const done = items.filter((x) => x.done).length;
+    return (
+      <div className="dc-progress dc-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
+        <span style={{ width: (100 * done) / items.length + "%" }} />
+      </div>
+    );
+  }
+  return (
+    <div className="dc-progress" aria-hidden="true">
+      {items.map((x) => (
+        <span key={x.key} className={"dc-seg" + (x.done ? " dc-seg-done" : "") + (x.key === current ? " dc-seg-now" : "")} data-family={x.family} title={FAMILY_WORDS[x.family]} />
+      ))}
+    </div>
+  );
+}
+
+/** "Restarting api…, your note goes in when it's ready" — one line per
+ * session coming back with words waiting for it. */
+function RevivingLines({ items }: { items: Reviving[] }) {
+  if (!items.length) return null;
+  return (
+    <ul className="dc-reviving" aria-live="polite">
+      {items.map((r) => (
+        <li key={r.title}>
+          <span className="dc-spin" aria-hidden="true" />
+          <span className="dc-dot" style={{ background: chainColor(r.title) }} aria-hidden="true" />
+          {revivingLine(windowName(r.title), r.how, r.queued)}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -400,7 +560,8 @@ export function DecisionsView() {
 
 interface CardProps {
   card: DecisionCard;
-  instances: readonly import("../../api/types").Instance[];
+  instances: readonly Instance[];
+  now: number;
   exit: Dir | null;
   shake: number;
   details: boolean;
@@ -410,6 +571,8 @@ interface CardProps {
   onSteerText(t: string): void;
   onSteerClose(): void;
   onSteerSend(): void;
+  /** A tapped answer chip: the words go as the reply. */
+  onReply(text: string): void;
   onCommand(c: DeckCommand): void;
   onOpen(): void;
 }
@@ -484,8 +647,18 @@ function DecisionCardView(p: CardProps) {
   const disabled = (["approve", "reject", "steer"] as const)
     .map((k) => card[k])
     .filter((a) => !a.op && a.why && !card.loading);
-  const diff = diffWords(card.prep.diff);
   const options = card.prep.options || [];
+  const family = FAMILY_OF[card.kind];
+  const presence = card.presence || "up";
+  const waiting = waitingWords(card.since, p.now);
+  const where = card.where;
+  const provider = inst?.provider || where?.provider || "";
+  const chips = card.kind === "question" && presence !== "away" ? questionChips(card.prep.question || "") : [];
+  const liveState =
+    inst && presence === "up" && card.kind !== "ready_to_check" && card.kind !== "ready_for_pr" && card.kind !== "team" && card.kind !== "ship"
+      ? deriveSessionState(inst)
+      : null;
+  const showOptions = options.length > 0 && (card.kind === "choice" || !card.approve.op || presence !== "up" || p.details);
   return (
     <article
       className={
@@ -497,6 +670,8 @@ function DecisionCardView(p: CardProps) {
       }
       style={style}
       data-kind={card.kind}
+      data-family={family}
+      data-presence={presence}
       data-key={card.key}
       aria-label={(card.title ? windowName(card.title) + ": " : "") + card.want}
       onPointerDown={onDown}
@@ -517,63 +692,112 @@ function DecisionCardView(p: CardProps) {
         </div>
       )}
 
-      <header className="dc-who">
-        {inst && card.kind !== "ready_to_check" && card.kind !== "ready_for_pr" && card.kind !== "team" && card.kind !== "ship" ? (
-          <StateChip state={deriveSessionState(inst)} inst={inst} />
-        ) : (
-          <StateChip label={card.chip.label} tone={card.chip.tone} />
+      <div className="dc-type">
+        <span className="dc-type-badge">
+          <DecisionIcon family={family} />
+          {FAMILY_WORDS[family]}
+        </span>
+        {waiting && (
+          <span className="dc-wait" title={card.since ? new Date(card.since * 1000).toLocaleString() : ""}>
+            {waiting}
+          </span>
         )}
-        <button type="button" className="dc-session" title={card.title ? "Open " + windowName(card.title) : ""} onClick={p.onOpen} disabled={!card.title}>
+        <span className="dc-sp" />
+        {/* The state chip, unless it only repeats the type's word. */}
+        {liveState ? (
+          liveState.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && <StateChip state={liveState} inst={inst} />
+        ) : (
+          card.chip.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && <StateChip label={card.chip.label} tone={card.chip.tone} />
+        )}
+      </div>
+
+      <header className="dc-who">
+        {card.title && <span className="dc-dot" style={{ background: chainColor(card.title) }} aria-hidden="true" />}
+        <button type="button" className="dc-session" title={card.title ? "Open " + windowName(card.title) : ""} onClick={p.onOpen} disabled={!card.title || presence === "gone"}>
           {card.title ? windowName(card.title) : "Team run"}
         </button>
-        {card.device && <span className="dc-device" title="The device it runs on">on {card.device}</span>}
-        {inst?.provider && <span className="dc-provider">{inst.provider}</span>}
+        {(where?.repo || where?.branch) && (
+          <span className="dc-where" title={where?.repoPath || ""}>
+            {where?.repo && <span className="dc-repo">{where.repo}</span>}
+            {where?.repo && where?.branch && <span className="dc-sep"> · </span>}
+            {where?.branch && <code className="dc-branch">{where.branch}</code>}
+          </span>
+        )}
+        {card.device && (
+          <span className="dc-device" title="The device it runs on">
+            on {card.device}
+          </span>
+        )}
       </header>
+
+      {presence !== "up" && <PresenceBanner card={card} />}
 
       <h2 className="dc-want">{card.want}</h2>
       {card.reason && (
-        <p className="dc-reason" title="The agent's own words">
-          “{card.reason}”
-        </p>
+        <blockquote className="dc-quote" title="The agent's own words">
+          <p>{card.reason}</p>
+          <cite>— {provider ? agentName(provider) : "the agent"}</cite>
+        </blockquote>
       )}
 
       <div className="dc-prep">
         {card.loading && <p className="dc-muted">Reading the prompt…</p>}
-        {card.prep.command && (
-          <pre className="dc-command" title="The command it wants to run">
-            <code>{card.prep.command}</code>
-          </pre>
-        )}
+        {card.prep.command && <CommandBlock command={card.prep.command} />}
         {card.prep.message && (
           <p className="dc-message">
             <span className="dc-label">Message</span> {card.prep.message}
           </p>
         )}
         {card.kind === "question" && card.prep.question && <p className="dc-question">{card.prep.question}</p>}
+        {chips.length > 0 && (
+          <div className="dc-chips" role="group" aria-label="Quick answers">
+            {chips.map((c) => (
+              <button key={c} type="button" className="dc-chip" title={"Reply “" + c + "”"} onClick={() => p.onReply(c)}>
+                {c}
+              </button>
+            ))}
+          </div>
+        )}
         {card.prep.plan && card.prep.plan.length > 0 && (
           <ol className="dc-plan">
             {card.prep.plan.slice(0, 6).map((x, i) => (
               <li key={i}>
-                {x.title}
-                {x.paths.length > 0 && <span className="dc-muted"> — {x.paths.slice(0, 3).join(", ")}</span>}
+                <span className="dc-plan-n">{i + 1}</span>
+                <span>
+                  {x.title}
+                  {x.paths.length > 0 && <span className="dc-muted"> — {x.paths.slice(0, 3).join(", ")}</span>}
+                </span>
               </li>
             ))}
           </ol>
         )}
-        {card.prep.claims && card.prep.claims.length > 0 && (
-          <ul className="dc-claims">
-            {card.prep.claims.slice(0, 3).map((c, i) => (
-              <li key={i}>{c}</li>
+        {card.prep.checks && card.prep.checks.length > 0 ? (
+          <ul className="dc-checks" aria-label="What it says it did">
+            {card.prep.checks.slice(0, 4).map((c, i) => (
+              <li key={i} data-result={c.result}>
+                <CheckMark result={c.result} />
+                <span>{c.text}</span>
+              </li>
             ))}
+            {card.prep.checks.length > 4 && <li className="dc-muted dc-more">+{card.prep.checks.length - 4} more under Details</li>}
           </ul>
+        ) : (
+          card.prep.claims &&
+          card.prep.claims.length > 0 && (
+            <ul className="dc-claims">
+              {card.prep.claims.slice(0, 3).map((c, i) => (
+                <li key={i}>{c}</li>
+              ))}
+            </ul>
+          )
         )}
-        {options.length > 0 && (card.kind === "choice" || !card.approve.op || p.details) && (
-          <div className="dc-options" role="group" aria-label="Its options">
+        {showOptions && (
+          <div className="dc-options dc-chips" role="group" aria-label="Its options">
             {options.slice(0, 9).map((o) => (
               <button
                 key={o.key}
                 type="button"
-                className={btnClass(o.kind === "yes" ? "primary" : "secondary", "sm")}
+                className={"dc-chip" + (o.kind === "yes" ? " dc-chip-yes" : o.kind === "no" ? " dc-chip-no" : "")}
                 title={"Press " + o.key + ": " + o.label + (o.desc ? "\n" + o.desc : "")}
                 onClick={() => p.onCommand({ cmd: "pick", key: o.key })}
               >
@@ -582,11 +806,7 @@ function DecisionCardView(p: CardProps) {
             ))}
           </div>
         )}
-        {diff && (
-          <p className="dc-diffline">
-            <span className="dc-label">Changes</span> {diff}
-          </p>
-        )}
+        {card.prep.diff && <DiffSummary card={card} />}
       </div>
 
       <details className="dc-details" open={p.details} onToggle={(e) => (e.currentTarget.open !== p.details ? p.onDetails() : undefined)}>
@@ -602,27 +822,30 @@ function DecisionCardView(p: CardProps) {
             p.onSteerSend();
           }}
         >
-          <input
-            ref={steerRef}
-            type="text"
-            value={p.steerText}
-            placeholder={card.steer.placeholder || "Tell it what to do…"}
-            aria-label={card.steer.label}
-            onChange={(e) => p.onSteerText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                p.onSteerClose();
-              }
-            }}
-          />
-          <button type="submit" className={btnClass("primary")} disabled={!p.steerText.trim()}>
-            Send
-          </button>
-          <button type="button" className={btnClass("ghost")} onClick={p.onSteerClose}>
-            Cancel
-          </button>
+          <div className="dc-steer-row">
+            <input
+              ref={steerRef}
+              type="text"
+              value={p.steerText}
+              placeholder={card.steer.placeholder || "Tell it what to do…"}
+              aria-label={card.steer.label}
+              onChange={(e) => p.onSteerText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  p.onSteerClose();
+                }
+              }}
+            />
+            <button type="submit" className={btnClass("primary")} disabled={!p.steerText.trim()}>
+              {card.steer.op?.op === "fresh" ? "Start" : "Send"}
+            </button>
+            <button type="button" className={btnClass("ghost")} onClick={p.onSteerClose}>
+              Cancel
+            </button>
+          </div>
+          {presence !== "up" && card.steer.why && <p className="dc-steer-hint">{card.steer.why}</p>}
         </form>
       ) : (
         <div className="dc-actions">
@@ -669,6 +892,144 @@ function DecisionCardView(p: CardProps) {
         </ul>
       )}
     </article>
+  );
+}
+
+const REVIVE_VERB: Record<string, string> = { Restart: "restarts", Resume: "resumes", Start: "starts", Reopen: "reopens", Wake: "wakes" };
+
+/** What a card says when its session isn't up, and the way on. */
+function PresenceBanner({ card }: { card: DecisionCard }) {
+  const name = card.title ? windowName(card.title) : "";
+  const presence = card.presence || "up";
+  const verb = card.where?.revive || "Restart";
+  if (presence === "down" || presence === "closed") {
+    return (
+      <p className="dc-banner" data-presence={presence}>
+        <b>
+          {name} {presence === "closed" ? "was closed" : "is " + (card.where?.state || "offline")}.
+        </b>{" "}
+        Steer {REVIVE_VERB[verb] || "restarts"} it — your note goes in when it's ready.
+      </p>
+    );
+  }
+  if (presence === "away") {
+    const dev = card.device || "the other device";
+    return (
+      <p className="dc-banner" data-presence="away">
+        <b>{dev} isn't answering.</b>{" "}
+        <a href={devicePageUrl(dev)} target="_blank" rel="noreferrer">
+          Open it on {dev}
+        </a>{" "}
+        to answer it there.
+      </p>
+    );
+  }
+  return (
+    <p className="dc-banner" data-presence="gone">
+      <b>
+        {name} is gone{card.where?.state === "deleted" ? " — it was deleted" : card.where?.state === "its folder is gone" ? " — its folder was deleted" : ""}.
+      </b>{" "}
+      Start a new session {card.where?.repo ? "in " + card.where.repo : "as a General session"} with what it was doing, or dismiss this card.
+    </p>
+  );
+}
+
+/** Another device's MindFlock, at the port every install serves on. */
+function devicePageUrl(device: string): string {
+  return "http://" + encodeURIComponent(device) + ":8765/#decisions";
+}
+
+/** The command it wants to run, lightly tinted: program, flags, strings,
+ * operators. The text is the command exactly (copy gets what runs). */
+function CommandBlock({ command }: { command: string }) {
+  const toks = useMemo(() => shellTokens(command), [command]);
+  return (
+    <pre className="dc-command" title="The command it wants to run">
+      <span className="dc-prompt" aria-hidden="true">
+        $
+      </span>
+      <code>
+        {toks.map((t, i) =>
+          t.k === "space" || t.k === "text" ? (
+            t.t
+          ) : (
+            <span key={i} className={"sh-" + t.k}>
+              {t.t}
+            </span>
+          )
+        )}
+      </code>
+    </pre>
+  );
+}
+
+function CheckMark({ result }: { result: "pass" | "fail" | "none" }) {
+  return (
+    <svg className="dc-checkmark" data-result={result} width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-label={result === "pass" ? "Checked" : result === "fail" ? "Failed" : "Not checked yet"}>
+      <circle cx="8" cy="8" r="6.3" />
+      {result === "pass" && <path d="m5.2 8.2 1.9 1.9 3.7-4" />}
+      {result === "fail" && <path d="m5.8 5.8 4.4 4.4m0-4.4-4.4 4.4" />}
+    </svg>
+  );
+}
+
+/** The changed files of the top card's session, read once per session and
+ * diff size (GET /diff, the Details' own read): the most changed first. */
+const FILES_CACHE = new Map<string, Array<{ path: string; add: number; del: number }>>();
+function useTopFiles(card: DecisionCard) {
+  const d = card.prep.diff;
+  const key = card.hasDiff && d && card.presence !== "gone" ? card.title + "@" + d.files + ":" + d.add + ":" + d.del : "";
+  const [files, setFiles] = useState(() => (key ? FILES_CACHE.get(key) || null : null));
+  useEffect(() => {
+    if (!key) return;
+    if (FILES_CACHE.has(key)) return setFiles(FILES_CACHE.get(key)!);
+    let live = true;
+    api<{ content?: string }>("/api/instances/" + encodeURIComponent(card.title) + "/diff").then(
+      (r) => {
+        const f = diffFiles(String(r?.content || ""));
+        FILES_CACHE.set(key, f);
+        if (live) setFiles(f);
+      },
+      () => undefined
+    );
+    return () => {
+      live = false;
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return files;
+}
+
+/** "3 files +120 −8" with a green/red bar, and the files it touched most. */
+function DiffSummary({ card }: { card: DecisionCard }) {
+  const d = card.prep.diff!;
+  const files = useTopFiles(card);
+  const total = d.add + d.del;
+  const addPct = total ? Math.max(d.add ? 4 : 0, Math.round((100 * d.add) / total)) : 0;
+  return (
+    <div className="dc-diffsum">
+      <div className="dc-diffline">
+        <span className="dc-label">Changes</span>
+        <span className="dc-diffbar" aria-hidden="true">
+          <span className="dc-diffbar-add" style={{ width: addPct + "%" }} />
+          <span className="dc-diffbar-del" style={{ width: (total ? 100 - addPct : 0) + "%" }} />
+        </span>
+        <span className="dc-diffwords" title={diffWords(d)}>
+          {d.files} {d.files === 1 ? "file" : "files"} <span className="dc-add">+{d.add}</span> <span className="dc-del">−{d.del}</span>
+        </span>
+      </div>
+      {files && files.length > 0 && (
+        <ul className="dc-files">
+          {files.slice(0, 3).map((f) => (
+            <li key={f.path}>
+              <code title={f.path}>{f.path}</code>
+              <span className="dc-add">+{f.add}</span>
+              <span className="dc-del">−{f.del}</span>
+            </li>
+          ))}
+          {files.length > 3 && <li className="dc-muted">and {files.length - 3} more</li>}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -753,14 +1114,38 @@ function CardDetails({ card }: { card: DecisionCard }) {
 
 // --- Empty -----------------------------------------------------------------------
 
+/** The app's own birds (the /bird.png raven the rail's flock flies, as a
+ * mask over each species' colour), in a loose V heading off: nothing waits,
+ * the flock is out working. Still under prefers-reduced-motion. */
+const FLOCK_V: ReadonlyArray<{ x: number; y: number; s: number; d: number }> = [
+  { x: 50, y: 20, s: 1, d: 0 },
+  { x: 33, y: 38, s: 0.78, d: 0.35 },
+  { x: 67, y: 36, s: 0.82, d: 0.6 },
+  { x: 18, y: 56, s: 0.62, d: 0.9 },
+  { x: 83, y: 54, s: 0.6, d: 0.2 },
+  { x: 6, y: 74, s: 0.46, d: 0.75 },
+];
+function FlockArt() {
+  return (
+    <div className="dc-flock" aria-hidden="true">
+      {FLOCK_V.map((b, i) => (
+        <span
+          key={i}
+          className="dc-bird"
+          data-species={i % 6}
+          style={{ left: b.x + "%", top: b.y + "%", ["--dc-bird-s" as string]: String(b.s), animationDelay: -b.d + "s" }}
+        />
+      ))}
+    </div>
+  );
+}
+
 /** Nothing waits: say so, and what the agents are doing meanwhile. */
-function EmptyDeck({ instances }: { instances: readonly import("../../api/types").Instance[] }) {
+function EmptyDeck({ instances }: { instances: readonly Instance[] }) {
   const working = instances.filter((i) => i.activity === "working" && !i.hidden_by && !i.workspace_missing);
   return (
     <div className="dc-empty">
-      <div className="dc-empty-mark" aria-hidden="true">
-        ✓
-      </div>
+      <FlockArt />
       <h2>Nothing needs you</h2>
       <p className="dc-muted">
         {working.length

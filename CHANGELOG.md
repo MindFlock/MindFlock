@@ -23,6 +23,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one, Looks good or Send back on a Ready to check card. A card that can't
   do an action shows it disabled and says why. With nothing waiting it says
   **Nothing needs you** and shows what the agents are working on.
+- **Decision cards have a look, and steering never dead-ends.** Each card
+  type has its own coloured band and icon (permission, question, ready to
+  check, route stop, ship, plan, team run), with the session's colour dot,
+  repo · branch, how long it has waited, the command in a tinted code block,
+  a small diff bar with the top files, a check card's claims as a checklist,
+  a question's answers as tap-to-send chips and the agent's own words as a
+  quote. A strip over the deck shows how far through you are, and an empty
+  deck shows the flock. Steer on an offline, paused, asleep or closed
+  session brings it back first and your note goes in once it is ready
+  ("Restarting api…, your note goes in when it's ready", via the new `POST
+  /api/instances/{title}/revive-send`). A deleted session's card offers
+  **Start a new session with this**, in the same repo with what it was doing,
+  its last words and your note, or **Dismiss**. A session on a device that
+  doesn't answer says so and links to it.
 
 ### Changed
 

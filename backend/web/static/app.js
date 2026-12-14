@@ -44060,12 +44060,12 @@ function peerEventNote(event, data) {
 function clip$4(s, n) {
 	return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
 }
-function baseName$1(path) {
+function baseName$2(path) {
 	const parts = String(path || "").replace(/[\\/]+$/, "").split(/[\\/]/);
 	return parts[parts.length - 1] || String(path || "");
 }
 function repoText(d) {
-	return String(d.repo_name || "").trim() || baseName$1(String(d.repo_path || "")) || "your repo";
+	return String(d.repo_name || "").trim() || baseName$2(String(d.repo_path || "")) || "your repo";
 }
 function mirrorBranchText(branch) {
 	return String(branch || "").trim() || "its peer/ branch";
@@ -44127,7 +44127,7 @@ function isoSeconds(iso) {
 	return iso ? Date.parse(iso) / 1e3 : NaN;
 }
 function mirrorStatusText(m, peerName, now = Date.now() / 1e3) {
-	const where = m.branch + " in " + baseName$1(m.repo_path);
+	const where = m.branch + " in " + baseName$2(m.repo_path);
 	if (!m.enabled) return "Mirror is off.";
 	if (m.updating) return "Mirroring " + peerName + "'s work into " + where + " — updating now…";
 	const t = isoSeconds(m.last_at);
@@ -44172,7 +44172,7 @@ function isCutOffInvite(text) {
 function exportDoneText(r, repo) {
 	if (r?.commits === 0) return "Nothing new to bring home yet";
 	const branch = r?.branch || "the branch";
-	const where = baseName$1(r?.repo_path || r?.target || repo);
+	const where = baseName$2(r?.repo_path || r?.target || repo);
 	const n = r?.commits;
 	const count = typeof n === "number" ? " (" + n + (n === 1 ? " commit)" : " commits)") : "";
 	return "Brought home as " + branch + " in " + where + count;
@@ -67394,7 +67394,7 @@ function desktopNoteFor(event, data, env) {
 		}
 		case "peer.mirror_failed": {
 			const name = String(d.peer_name || "your peer");
-			const repo = String(d.repo_name || "").trim() || baseName$1(String(d.repo_path || "")) || "your repo";
+			const repo = String(d.repo_name || "").trim() || baseName$2(String(d.repo_path || "")) || "your repo";
 			return {
 				title: "Couldn't mirror " + name + "'s work into " + repo,
 				body: String(d.error || "").trim() || "See the Mirror row in People",
@@ -68080,7 +68080,7 @@ function allowableBlock(event, data) {
 	const paths = Array.isArray(d.paths) ? d.paths.filter(Boolean) : [];
 	return paths.length === 1 ? String(paths[0]) : null;
 }
-function baseName(path) {
+function baseName$1(path) {
 	const parts = path.split("/").filter(Boolean);
 	return parts[parts.length - 1] || path;
 }
@@ -68483,7 +68483,7 @@ function MainWindowToasts() {
 			notifyOnce(env.session || "*", name, msg, {
 				onClick: () => openMap(env),
 				action: allow ? {
-					label: "Allow " + baseName(allow),
+					label: "Allow " + baseName$1(allow),
 					ariaLabel: "Allow " + allow + " for " + displayName(env.session) + " (outside its only-here zone)",
 					onClick: () => void allowFromToast(env.session, allow)
 				} : void 0,
@@ -143202,7 +143202,7 @@ function JointActive(props) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "set-hint",
-							children: [mine.repo_path ? baseName$1(mine.repo_path) + (mine.branch ? " · " + mine.branch : "") : "No folder from your side", mine.program ? " · " + mine.program : ""]
+							children: [mine.repo_path ? baseName$2(mine.repo_path) + (mine.branch ? " · " + mine.branch : "") : "No folder from your side", mine.program ? " · " + mine.program : ""]
 						}),
 						mine.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 							className: "error peer-half-error",
@@ -171884,6 +171884,10 @@ function reviewCard(c, inst) {
 				del: c.diff.removed
 			} : diffOf(inst),
 			claims: (c.claims || []).map((x) => x.text).filter(Boolean),
+			checks: (c.claims || []).filter((x) => x.text).map((x) => ({
+				text: x.text,
+				result: x.evidence?.result === "pass" || x.evidence?.result === "fail" ? x.evidence.result : "none"
+			})),
 			steps: (c.steps || []).map((s) => ({
 				text: s.text,
 				expect: s.expect
@@ -171923,6 +171927,339 @@ function reviewCard(c, inst) {
 		since: c.finished_at || 0,
 		review: c.id
 	};
+}
+var baseName = (p) => String(p || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
+function presenceOf(title, inst, closed, gone) {
+	const none = {
+		repo: "",
+		repoPath: "",
+		branch: "",
+		provider: ""
+	};
+	if (!title) return {
+		presence: "up",
+		where: none
+	};
+	if (inst && !gone?.has(title)) {
+		const where = {
+			repo: inst.general ? "" : baseName(inst.repo) || inst.folder_label,
+			repoPath: inst.general ? "" : inst.repo || inst.folder || "",
+			branch: inst.general ? "" : inst.branch || "",
+			provider: inst.provider || inst.program || ""
+		};
+		if (inst.workspace_missing) return {
+			presence: "gone",
+			where: {
+				...where,
+				state: "its folder is gone"
+			}
+		};
+		if (inst.status === "paused") return {
+			presence: "down",
+			where: {
+				...where,
+				revive: "Resume",
+				state: "paused"
+			}
+		};
+		if (inst.held_offline && !inst.device) return {
+			presence: "down",
+			where: {
+				...where,
+				revive: "Start",
+				state: "offline"
+			}
+		};
+		if (inst.activity === "offline" && !inst.sleeping && inst.status !== "loading" && !inst.pending) return {
+			presence: "down",
+			where: {
+				...where,
+				revive: "Restart",
+				state: "offline"
+			}
+		};
+		return {
+			presence: "up",
+			where
+		};
+	}
+	if (title.includes("::") && !gone?.has(title)) return {
+		presence: "away",
+		where: none
+	};
+	const entries = (closed || []).filter((e) => e.title === title);
+	const ent = entries.find((e) => e.exists !== false) || entries[0];
+	const where = ent ? {
+		repo: ent.general ? "" : baseName(ent.repo),
+		repoPath: ent.general ? "" : ent.repo || "",
+		branch: ent.branch || "",
+		provider: ent.program || ""
+	} : none;
+	if (ent && ent.exists !== false && !gone?.has(title)) return {
+		presence: "closed",
+		where: {
+			...where,
+			revive: "Reopen",
+			state: "closed"
+		}
+	};
+	return {
+		presence: "gone",
+		where: {
+			...where,
+			state: ent ? "deleted" : "gone"
+		}
+	};
+}
+function promptWords(card, yes) {
+	const what = card.prep.command ? " (" + card.prep.command.split("\n")[0].slice(0, 160) + ")" : "";
+	return yes ? "Yes, go ahead with what you asked me about" + what + "." : "No, don't do what you asked me about" + what + ". Wait for my next instruction.";
+}
+var needsAgent = (op) => !!op && (op.op === "answer" || op.op === "answer_then_send" || op.op === "select" || op.op === "send");
+var needsSession = (op) => needsAgent(op) || !!op && (op.op === "ship_now" || op.op === "make_pr" || op.op === "dismiss_question" || op.op === "verdict" && op.verdict === "send_back");
+function withPresence(card, presence, where) {
+	const out = {
+		...card,
+		presence,
+		where: {
+			...where,
+			branch: where.branch || card.where?.branch || ""
+		}
+	};
+	if (!card.title || presence === "up" || card.loading) return out;
+	const verb = where.revive || "Restart";
+	const ing = verb === "Reopen" ? "Reopening" : verb === "Resume" ? "Resuming" : verb === "Start" ? "Starting" : "Restarting";
+	if (presence === "down" || presence === "closed") {
+		const back = (label, text) => ({
+			label,
+			op: {
+				op: "revive_send",
+				text
+			},
+			why: ing + " it first — the words go in when it's ready"
+		});
+		const steerPlaceholder = card.steer.placeholder || "Tell it what to do…";
+		if (card.kind === "ready_to_check") {
+			out.reject = {
+				label: "Send back",
+				op: {
+					op: "verdict",
+					verdict: "send_back"
+				},
+				why: verb + " it, then send it back to fix",
+				revive: true
+			};
+			out.steer = {
+				label: "Send back with a note",
+				op: {
+					op: "verdict",
+					verdict: "send_back"
+				},
+				why: verb + " it, then your note goes with the card",
+				placeholder: "What's wrong?",
+				revive: true
+			};
+			return out;
+		}
+		out.steer = {
+			label: card.steer.op || card.kind === "question" ? card.steer.label : "Steer",
+			op: { op: "revive_send" },
+			why: ing + " it — your note goes in when it's ready",
+			placeholder: steerPlaceholder
+		};
+		if (card.kind === "permission" || card.kind === "choice") {
+			out.approve = card.kind === "permission" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
+			out.reject = back(card.reject.label, card.kind === "choice" ? "Never mind that question. Carry on without it." : promptWords(card, false));
+			if (card.kind === "choice") out.approve = off("Approve", "Pick one of its options (1–9) — it gets your pick when it's back");
+		}
+		if (needsSession(out.approve.op) && out.approve.op?.op !== "revive_send") out.approve = {
+			...out.approve,
+			revive: true
+		};
+		return out;
+	}
+	if (presence === "away") {
+		const dev = deviceOfTitle(card.title) || "another device";
+		const why = dev + " isn't answering — open it on " + dev;
+		const offIfNeeded = (a) => needsSession(a.op) || a.op?.op === "flight" ? off(a.label, why) : a;
+		out.approve = offIfNeeded(card.approve);
+		out.reject = offIfNeeded(card.reject);
+		out.steer = {
+			label: card.steer.label,
+			op: null,
+			why,
+			placeholder: ""
+		};
+		return out;
+	}
+	const place = where.repo ? "in " + where.repo : "as a General session";
+	const fresh = {
+		label: "Start fresh",
+		op: { op: "fresh" },
+		why: "Start a new session " + place + " with what this one was doing and its last words"
+	};
+	out.steer = {
+		label: "Start a new session with this",
+		op: { op: "fresh" },
+		why: "A new session " + place + " gets what this one was doing, its last words and your note",
+		placeholder: "What should the new session do?"
+	};
+	if (needsSession(card.approve.op) || !card.approve.op) out.approve = fresh;
+	if (needsSession(card.reject.op) || !card.reject.op) out.reject = {
+		label: "Dismiss",
+		op: { op: "dismiss" },
+		why: "Take the card away — its session is gone"
+	};
+	return out;
+}
+function freshPrompt(card, note) {
+	const lines = [];
+	const old = card.title.includes("::") ? card.title.split("::").slice(1).join("::") : card.title;
+	lines.push("You're taking over from an earlier session, \"" + old + "\", which is gone now" + (card.where?.branch ? " (it worked on branch " + card.where.branch + ")" : "") + ".");
+	lines.push("It was waiting on me: " + card.want.replace(/[.\s]+$/, "") + ".");
+	const p = card.prep;
+	if (p.command) lines.push("The command it wanted to run: " + p.command.split("\n")[0].slice(0, 300));
+	if (p.message) lines.push("Its commit message: " + p.message);
+	if (card.kind === "question" && p.question) lines.push("Its question: " + p.question.slice(0, 600));
+	if (p.checks?.length) lines.push("What it said it did:\n" + p.checks.slice(0, 8).map((c) => "- " + c.text).join("\n"));
+	else if (p.claims?.length) lines.push("What it said it did:\n" + p.claims.slice(0, 8).map((c) => "- " + c).join("\n"));
+	if (p.plan?.length) lines.push("Its plan:\n" + p.plan.slice(0, 8).map((x) => "- " + x.title).join("\n"));
+	if (card.reason) lines.push("Its last words: \"" + card.reason.replace(/^…/, "") + "\"");
+	const t = note.trim();
+	lines.push(t ? "My note: " + t : "Pick up where it left off.");
+	return lines.join("\n\n");
+}
+function waitingWords(since, nowMs = Date.now()) {
+	if (!since || !Number.isFinite(since)) return "";
+	const s = Math.max(0, Math.round(nowMs / 1e3 - since));
+	if (s < 60) return "waiting just now";
+	const m = Math.floor(s / 60);
+	if (m < 60) return "waiting " + m + " min";
+	const h = Math.floor(m / 60);
+	if (h < 48) return "waiting " + h + " h";
+	return "waiting " + Math.floor(h / 24) + " days";
+}
+function shellTokens(cmd) {
+	const out = [];
+	const re = /(\s+)|('(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?)|(&&|\|\||[|;&<>]+)|(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)|([^\s'"|;&<>$]+|\$)/g;
+	let atCmd = true;
+	let m;
+	while (m = re.exec(cmd)) {
+		const [t, sp, str, op, v, word] = m;
+		if (sp) {
+			out.push({
+				t,
+				k: "space"
+			});
+			if (sp.includes("\n")) atCmd = true;
+		} else if (str) out.push({
+			t,
+			k: "str"
+		});
+		else if (op) {
+			out.push({
+				t,
+				k: "op"
+			});
+			atCmd = op !== ">" && op !== "<" && op !== ">>";
+		} else if (v) out.push({
+			t,
+			k: "var"
+		});
+		else if (word) {
+			if (atCmd && /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) out.push({
+				t,
+				k: "var"
+			});
+			else if (atCmd) {
+				out.push({
+					t,
+					k: "cmd"
+				});
+				atCmd = /^(sudo|env|time|exec|nohup|uv|npx|bunx)$/.test(word);
+			} else if (/^--?[A-Za-z0-9]/.test(word)) out.push({
+				t,
+				k: "flag"
+			});
+			else if (/[/.]/.test(word) && !/^\d/.test(word)) out.push({
+				t,
+				k: "path"
+			});
+			else out.push({
+				t,
+				k: "text"
+			});
+		}
+	}
+	return out;
+}
+function diffFiles(text) {
+	const files = [];
+	let cur = null;
+	for (const line of String(text || "").split("\n")) {
+		const head = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
+		if (head) {
+			cur = {
+				path: head[2],
+				add: 0,
+				del: 0
+			};
+			files.push(cur);
+			continue;
+		}
+		if (!cur) continue;
+		if (line.startsWith("+++ ") || line.startsWith("--- ")) {
+			const p = line.slice(4).replace(/^[ab]\//, "");
+			if (line.startsWith("+++ ") && p !== "/dev/null") cur.path = p;
+			continue;
+		}
+		if (line.startsWith("+")) cur.add++;
+		else if (line.startsWith("-")) cur.del++;
+	}
+	return files.sort((a, b) => b.add + b.del - (a.add + a.del));
+}
+function questionChips(text) {
+	const s = String(text || "").trim();
+	if (!s) return [];
+	const listed = s.split("\n").map((l) => /^\s*(?:\d+[.)]|[-*•]|\(?[a-e]\))\s+(.{1,60})$/.exec(l)?.[1]?.trim() || "").filter(Boolean);
+	if (listed.length >= 2 && listed.length <= 6) return listed;
+	const last = (s.split(/(?<=[.!?])\s+/).filter((x) => x.includes("?")).pop() || "").trim();
+	if (!last) return [];
+	const or = /(?:^|,\s*|\b(?:use|keep|go with|prefer|want|choose|pick)\s+)([^,?]{1,40}?)\s+or\s+([^,?]{1,40})\?$/i.exec(last);
+	if (or && or[1].split(" ").length <= 5 && or[2].split(" ").length <= 5) {
+		const a = or[1].replace(/^(?:(?:should|shall|can|could|would|do)\s+(?:i|we|you)\s+|(?:do you want|would you like)(?:\s+me)?(?:\s+to)?\s+)?(?:use|keep|go with|try|pick|choose|prefer|add)?\s*/i, "").trim();
+		const b = or[2].trim();
+		if (a && b) return [a.charAt(0).toUpperCase() + a.slice(1), b.charAt(0).toUpperCase() + b.slice(1)];
+	}
+	if (/^(should|shall|do|does|can|could|is|are|will|would|may|want)\b/i.test(last)) return ["Yes", "No"];
+	return [];
+}
+var FAMILY_OF = {
+	permission: "permission",
+	choice: "question",
+	question: "question",
+	ship: "ship",
+	team: "team",
+	route_step: "route",
+	route_paused: "route",
+	halted: "halted",
+	plan: "plan",
+	ready_to_check: "check",
+	ready_for_pr: "ship"
+};
+var FAMILY_WORDS = {
+	permission: "Permission",
+	question: "Question",
+	check: "Ready to check",
+	route: "Route stop",
+	halted: "Route stopped",
+	ship: "Ship",
+	plan: "Plan",
+	team: "Team run"
+};
+function progressWords(decided, left) {
+	if (!left) return decided ? "All " + decided + " done" : "";
+	return decided + 1 + " of " + (decided + left);
 }
 function decisionCards(src) {
 	const instances = src.instances || [];
@@ -171971,9 +172308,20 @@ function decisionCards(src) {
 	}
 	for (const c of src.reviews || []) {
 		if (c.verdict?.state !== "open") continue;
-		push(reviewCard(c, byTitle.get(c.session)));
+		push({
+			...reviewCard(c, byTitle.get(c.session)),
+			where: {
+				repo: "",
+				repoPath: "",
+				branch: c.branch || "",
+				provider: ""
+			}
+		});
 	}
-	return out.concat(later);
+	return out.concat(later).map((c) => {
+		const p = presenceOf(c.title, byTitle.get(c.title), src.closed, src.gone);
+		return withPresence(c, p.presence, p.where);
+	});
 }
 function deckOrder(cards, later, done = /* @__PURE__ */ new Set()) {
 	const live = cards.filter((c) => !done.has(c.key));
@@ -172053,6 +172401,83 @@ function leftWords(n) {
 }
 //#endregion
 //#region src/lib/decisionsRun.ts
+var HOW_ING = {
+	resumed: "Resuming",
+	woke: "Waking",
+	restarted: "Restarting",
+	reopened: "Reopening"
+};
+function revivingLine(name, how, queued) {
+	const ing = HOW_ING[how];
+	if (!ing) return queued ? "Queued for " + name + " — it goes in when it's ready" : name + " is up";
+	return ing + " " + name + "…" + (queued ? ", your note goes in when it's ready" : "");
+}
+function isGoneError(err) {
+	const e = err;
+	if (!e || typeof e !== "object" || e.status !== 404 && e.status !== 409 && e.status !== 410) return false;
+	const b = e.body || {};
+	if (b.code === "gone" || e.status === 404 && b.code === "closed") return true;
+	return e.status === 404 && /instance not found/i.test(String(b.error || e.message || ""));
+}
+async function reviveSend(card, text, ctx, noteFollows = false) {
+	const name = windowName(card.title);
+	let r;
+	try {
+		r = await withMemoryConfirm(name, (anyway) => instApi(card.title, "/revive-send", { json: anyway ? {
+			text,
+			start_anyway: true
+		} : { text } }), (a) => toast(sleptLine(a)));
+	} catch (e) {
+		if (isMemoryCancel(e)) return false;
+		if (isGoneError(e)) {
+			ctx.onGone?.(card.title);
+			toast(name + " is gone — start a new session with this, or dismiss it");
+			return false;
+		}
+		if (card.device && e?.status === 404) {
+			toast("Couldn't reach it from here — open it on " + card.device);
+			return false;
+		}
+		throw e;
+	}
+	const title = r?.title || card.title;
+	const queued = !!r?.queued || noteFollows;
+	toast(revivingLine(windowName(title), r?.how || "up", queued));
+	if (r?.how !== "up" || queued) ctx.onReviving?.({
+		title,
+		was: card.title,
+		how: r?.how || "up",
+		queued
+	});
+	return true;
+}
+async function startFresh(card, text) {
+	const w = card.where;
+	const prompt = freshPrompt(card, text);
+	const body = w?.repoPath ? {
+		title: "",
+		repo_path: w.repoPath,
+		prompt
+	} : {
+		title: "",
+		repo_path: "",
+		general: true,
+		prompt
+	};
+	if (w?.provider) body.program = w.provider;
+	let inst;
+	try {
+		inst = await withMemoryConfirm("a new session", (anyway) => api(devicePath(card.device, "/api/instances"), { json: anyway ? {
+			...body,
+			start_anyway: true
+		} : body }), (a) => toast(sleptLine(a)));
+	} catch (e) {
+		if (isMemoryCancel(e)) return false;
+		throw e;
+	}
+	toast("Started " + windowName(inst?.title || "a new session") + (w?.repo ? " in " + w.repo : " as a General session") + " — it has the card's context" + (text.trim() ? " and your note" : ""));
+	return true;
+}
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function waitingRow(card) {
 	return (queryClient.getQueryData(["outbox"])?.groups?.waiting || []).find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
@@ -172074,7 +172499,19 @@ async function runDecision(card, op, ctx = {}) {
 	const name = windowName(title);
 	const text = (ctx.text || "").trim();
 	try {
+		if (ctx.revive && op.op !== "revive_send" && op.op !== "fresh" && op.op !== "dismiss") {
+			if (!await reviveSend(card, "", ctx, !!text)) return false;
+		}
 		switch (op.op) {
+			case "revive_send": {
+				const words = (op.text || text).trim();
+				if (!words) return false;
+				return await reviveSend(card, words, ctx);
+			}
+			case "fresh": return await startFresh(card, text);
+			case "dismiss":
+				if (card.review) await postVerdict(card.review, "dismiss");
+				return true;
 			case "answer": {
 				const d = ctx.dialog;
 				if (!d) return false;
@@ -172151,6 +172588,11 @@ async function runDecision(card, op, ctx = {}) {
 				return true;
 		}
 	} catch (err) {
+		if (title && isGoneError(err)) {
+			ctx.onGone?.(title);
+			toast(name + " is gone — start a new session with this, or dismiss it");
+			return false;
+		}
 		errorPop("Couldn't do it — " + (name || "MindFlock"), errMsg(err));
 		return false;
 	} finally {
@@ -172159,17 +172601,133 @@ async function runDecision(card, op, ctx = {}) {
 	return false;
 }
 //#endregion
+//#region src/components/decisions/DecisionIcons.tsx
+var PATHS = {
+	permission: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M10 2.5 16 4.8v4.6c0 3.7-2.5 6.6-6 8.1-3.5-1.5-6-4.4-6-8.1V4.8z" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+			cx: "10",
+			cy: "8.6",
+			r: "1.6"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M10 10.2v2.6" })
+	] }),
+	question: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5z" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M8.3 8a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.9.7-.9 1.3" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M10 12.6v.1" })
+	] }),
+	check: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+			x: "4",
+			y: "3.5",
+			width: "12",
+			height: "14",
+			rx: "1.6"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M7.5 3.5V2.6h5v.9" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "m7.2 10.6 2 2 3.8-4" })
+	] }),
+	route: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+			cx: "5",
+			cy: "15",
+			r: "1.8"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+			cx: "15",
+			cy: "5",
+			r: "1.8"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M6.8 15H12a2.5 2.5 0 0 0 0-5H8a2.5 2.5 0 0 1 0-5h5.2" })
+	] }),
+	halted: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M7 2.5h6L17.5 7v6L13 17.5H7L2.5 13V7z" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M10 6.3v4.6" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M10 13.6v.1" })
+	] }),
+	ship: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M10 13V3.5" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "m6.3 7 3.7-3.7L13.7 7" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M3.5 12.5v2.7c0 .8.7 1.5 1.5 1.5h10c.8 0 1.5-.7 1.5-1.5v-2.7" })
+	] }),
+	plan: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "m2.5 5 5-2 5 2 5-2v12l-5 2-5-2-5 2z" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M7.5 3v12" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12.5 5v12" })
+	] }),
+	team: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+			cx: "10",
+			cy: "6.2",
+			r: "2.3"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+			cx: "4.6",
+			cy: "8.2",
+			r: "1.7"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+			cx: "15.4",
+			cy: "8.2",
+			r: "1.7"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M6 16.5a4 4 0 0 1 8 0" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M1.8 15a2.8 2.8 0 0 1 4-2.4" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M18.2 15a2.8 2.8 0 0 0-4-2.4" })
+	] })
+};
+function DecisionIcon({ family, size = 16 }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+		className: "dc-icon",
+		"data-family": family,
+		width: size,
+		height: size,
+		viewBox: "0 0 20 20",
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: "1.6",
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+		"aria-hidden": "true",
+		focusable: "false",
+		children: PATHS[family]
+	});
+}
+//#endregion
 //#region src/components/decisions/DecisionsView.tsx
 var UNDO_MS = 4e3;
 var DONE_HIDE_MS = 2e4;
 var DIALOG_REREAD_MS = 5e3;
 var EXIT_MS = 220;
-function useDeckSources() {
+var DISMISSED_KEY = "mf.decisions.dismissed";
+function loadDismissed() {
+	try {
+		const v = JSON.parse(localStorage.getItem(DISMISSED_KEY) || "[]");
+		return Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(-200) : [];
+	} catch {
+		return [];
+	}
+}
+function saveDismissed(keys) {
+	try {
+		localStorage.setItem(DISMISSED_KEY, JSON.stringify(keys.slice(-200)));
+	} catch {}
+}
+function useDeckSources(gone) {
 	const { data: instances } = useInstances();
 	const { data: outbox } = useOutbox();
 	const { data: flights } = useFlights();
 	const { data: plans } = useTestPlans();
 	const { data: reviews } = useReviewQuery();
+	const { data: closedRaw } = useQuery({
+		queryKey: ["recently-closed"],
+		queryFn: () => api("/api/recently-closed"),
+		staleTime: 3e4,
+		refetchInterval: 6e4,
+		retry: false
+	});
+	const closed = (0, import_react.useMemo)(() => Array.isArray(closedRaw) ? closedRaw : null, [closedRaw]);
 	const [dialogs, setDialogs] = (0, import_react.useState)({});
 	const base = (0, import_react.useMemo)(() => ({
 		instances: instances || [],
@@ -172219,11 +172777,15 @@ function useDeckSources() {
 		cards: (0, import_react.useMemo)(() => decisionCards({
 			...base,
 			dialogs: shown,
-			reviews
+			reviews,
+			closed,
+			gone
 		}), [
 			base,
 			shown,
-			reviews
+			reviews,
+			closed,
+			gone
 		]),
 		instances: instances || [],
 		dialogs,
@@ -172232,7 +172794,12 @@ function useDeckSources() {
 	};
 }
 function DecisionsView() {
-	const { cards, instances, dialogs, read, sigs } = useDeckSources();
+	const [gone, setGone] = (0, import_react.useState)(() => /* @__PURE__ */ new Set());
+	const { cards, instances, dialogs, read, sigs } = useDeckSources(gone);
+	const [dismissed, setDismissed] = (0, import_react.useState)(loadDismissed);
+	const [decided, setDecided] = (0, import_react.useState)([]);
+	const [reviving, setReviving] = (0, import_react.useState)([]);
+	const [now, setNow] = (0, import_react.useState)(() => Date.now());
 	const narrow = useUi((s) => s.narrow);
 	const [later, setLater] = (0, import_react.useState)([]);
 	const [done, setDone] = (0, import_react.useState)(/* @__PURE__ */ new Map());
@@ -172243,7 +172810,7 @@ function DecisionsView() {
 	const [shake, setShake] = (0, import_react.useState)(0);
 	const pending = (0, import_react.useRef)(null);
 	const undoStack = (0, import_react.useRef)([]);
-	const doneSet = (0, import_react.useMemo)(() => new Set(done.keys()), [done]);
+	const doneSet = (0, import_react.useMemo)(() => /* @__PURE__ */ new Set([...done.keys(), ...dismissed]), [done, dismissed]);
 	const deck = (0, import_react.useMemo)(() => deckOrder(cards, later, doneSet), [
 		cards,
 		later,
@@ -172256,6 +172823,24 @@ function DecisionsView() {
 		setSteerText("");
 		setDetails(false);
 	}, [topKey]);
+	(0, import_react.useEffect)(() => {
+		const t = window.setInterval(() => setNow(Date.now()), 15e3);
+		return () => clearInterval(t);
+	}, []);
+	(0, import_react.useEffect)(() => {
+		if (!reviving.length) return;
+		const live = new Map(instances.map((i) => [i.title, i]));
+		const keep = reviving.filter((r) => {
+			const i = live.get(r.title);
+			if (Date.now() - r.at > 18e4) return false;
+			return !(i && i.activity === "working" && Date.now() - r.at > 3e3);
+		});
+		if (keep.length !== reviving.length) setReviving(keep);
+	}, [
+		instances,
+		now,
+		reviving
+	]);
 	(0, import_react.useEffect)(() => {
 		if (!done.size) return;
 		const t = window.setInterval(() => {
@@ -172287,8 +172872,22 @@ function DecisionsView() {
 		runDecision(p.card, p.op, {
 			text: p.text,
 			dialog: p.dialog,
-			loadedAt: p.loadedAt
+			loadedAt: p.loadedAt,
+			revive: p.revive,
+			onGone: (t) => setGone((g) => new Set(g).add(t)),
+			onReviving: (r) => setReviving((l) => [...l.filter((x) => x.title !== r.title), {
+				title: r.title,
+				how: r.how,
+				queued: r.queued,
+				at: Date.now()
+			}])
 		}).then((ok) => {
+			if (ok && p.op.op === "dismiss") setDismissed((d) => {
+				const next = [...d.filter((k) => k !== p.card.key), p.card.key];
+				saveDismissed(next);
+				return next;
+			});
+			setDecided((l) => ok ? l : l.filter((x) => x.key !== p.card.key));
 			setDone((m) => {
 				const next = new Map(m);
 				if (ok) next.set(p.card.key, Date.now());
@@ -172329,6 +172928,7 @@ function DecisionsView() {
 			return next;
 		});
 		setLater((l) => l.filter((k) => k !== last.key));
+		setDecided((l) => l.filter((x) => x.key !== last.key));
 		toast("Undone — nothing was sent");
 		return true;
 	}, []);
@@ -172355,7 +172955,7 @@ function DecisionsView() {
 			runDecision(card, op);
 			return;
 		}
-		if ((cmd === "steer" || op.op === "send") && !text.trim()) {
+		if ((cmd === "steer" || op.op === "send" || op.op === "revive_send" && !op.text) && !text.trim()) {
 			setSteering(true);
 			return;
 		}
@@ -172367,18 +172967,26 @@ function DecisionsView() {
 			text,
 			dialog: d?.d,
 			loadedAt: d?.at,
+			revive: !opOverride && a.revive,
 			timer: 0
 		};
 		const word = label || a.label;
+		const name = card.title ? windowName(card.title) : "the team run";
+		const reviveWord = card.where?.revive || "Restart";
+		const line = op.op === "revive_send" || p.revive ? revivingLine(name, reviveWord === "Reopen" ? "reopened" : reviveWord === "Resume" ? "resumed" : "restarted", op.op === "revive_send") : op.op === "fresh" ? "Starting a new session in " + (card.where?.repo || "General") + " with this" : word + " — " + name;
 		flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
 			setDone((m) => new Map(m).set(card.key, 0));
+			setDecided((l) => [...l.filter((x) => x.key !== card.key), {
+				key: card.key,
+				family: FAMILY_OF[card.kind]
+			}]);
 			p.timer = window.setTimeout(() => commit(p), UNDO_MS);
 			pending.current = p;
 			undoStack.current.push({
 				kind: "decided",
 				key: card.key
 			});
-			toast(word + " — " + (card.title ? windowName(card.title) : "the team run"), {
+			toast(line, {
 				duration: UNDO_MS,
 				action: {
 					label: "Undo",
@@ -172433,10 +173041,17 @@ function DecisionsView() {
 			case "pick": {
 				const o = pickOption(top, c.key);
 				if (!o) return;
+				const word = o.label.replace(/\s*\(esc\)\s*$/i, "");
+				if (top.presence === "down" || top.presence === "closed") return decide(top, "approve", "", "right", {
+					op: "revive_send",
+					text: "My answer to your question: " + word
+				}, word);
+				if (top.presence === "gone") return decide(top, "approve", "My answer to its question: " + word, "right", { op: "fresh" }, word);
+				if (top.presence === "away") return run({ cmd: "steer" });
 				return decide(top, "approve", "", "right", {
 					op: "answer",
 					key: o.key
-				}, o.label.replace(/\s*\(esc\)\s*$/i, ""));
+				}, word);
 			}
 		}
 	}, [
@@ -172460,71 +173075,142 @@ function DecisionsView() {
 		return () => window.removeEventListener("keydown", onKey, true);
 	}, [run]);
 	const left = deck.length;
+	const strip = (0, import_react.useMemo)(() => [...decided.filter((x) => !deck.some((c) => c.key === x.key)).map((x) => ({
+		key: x.key,
+		family: x.family,
+		done: true
+	})), ...deck.map((c) => ({
+		key: c.key,
+		family: FAMILY_OF[c.kind],
+		done: false
+	}))], [decided, deck]);
+	const doneN = strip.filter((x) => x.done).length;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", {
 		id: "decisions-view",
 		className: "dc-view" + (narrow ? " dc-narrow" : ""),
 		"aria-label": "Decisions",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-			className: "dc-head",
-			title: "Decisions",
-			meta: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "dc-count",
-				"aria-live": "polite",
-				children: leftWords(left)
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
+				className: "dc-head",
+				title: "Decisions",
+				meta: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dc-count",
+					"aria-live": "polite",
+					children: left ? progressWords(doneN, left) : leftWords(0)
+				}),
+				actions: top && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "dc-keys",
+					"aria-hidden": "true",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "←" }),
+						" reject ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "→" }),
+						" approve ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↑" }),
+						" steer ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↓" }),
+						" later ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Z" }),
+						" undo"
+					]
+				})
 			}),
-			actions: top && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "dc-keys",
-				"aria-hidden": "true",
+			strip.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProgressStrip, {
+				items: strip,
+				current: top?.key || ""
+			}),
+			top ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-stage",
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "←" }),
-					" reject ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "→" }),
-					" approve ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↑" }),
-					" steer ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↓" }),
-					" later ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Z" }),
-					" undo"
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "dc-stack" + (exit ? " dc-advancing" : ""),
+						children: [deck.slice(1, 3).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "dc-ghost dc-ghost-" + (i + 1),
+							"data-tone": c.chip.tone,
+							"data-family": FAMILY_OF[c.kind],
+							"aria-hidden": "true"
+						}, i)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionCardView, {
+							card: top,
+							instances,
+							now,
+							exit: exit && exit.key === top.key ? exit.dir : null,
+							shake,
+							details,
+							onDetails: () => setDetails((v) => !v),
+							steering,
+							steerText,
+							onSteerText: setSteerText,
+							onSteerClose: () => setSteering(false),
+							onSteerSend: () => {
+								const t = steerText.trim();
+								if (!t) return;
+								decide(top, "steer", t, "up");
+							},
+							onReply: (t) => decide(top, "steer", t, "up"),
+							onCommand: run,
+							onOpen: () => openCard(top)
+						}, top.key)]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }),
+					deck.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "dc-next",
+						title: "The next card",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, {
+							family: FAMILY_OF[deck[1].kind],
+							size: 13
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "dc-next-text",
+							children: [
+								"Next: ",
+								deck[1].title ? windowName(deck[1].title) + " — " : "",
+								deck[1].want
+							]
+						})]
+					})
 				]
-			})
-		}), top ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "dc-stage",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-stack" + (exit ? " dc-advancing" : ""),
-				children: [deck.slice(1, 3).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "dc-ghost dc-ghost-" + (i + 1),
-					"data-tone": c.chip.tone,
-					"aria-hidden": "true"
-				}, i)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionCardView, {
-					card: top,
-					instances,
-					exit: exit && exit.key === top.key ? exit.dir : null,
-					shake,
-					details,
-					onDetails: () => setDetails((v) => !v),
-					steering,
-					steerText,
-					onSteerText: setSteerText,
-					onSteerClose: () => setSteering(false),
-					onSteerSend: () => {
-						const t = steerText.trim();
-						if (!t) return;
-						decide(top, "steer", t, "up");
-					},
-					onCommand: run,
-					onOpen: () => openCard(top)
-				}, top.key)]
-			}), deck.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "dc-next",
-				title: "The next card",
-				children: [
-					"Next: ",
-					deck[1].title ? windowName(deck[1].title) + " — " : "",
-					deck[1].want
-				]
-			})]
-		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyDeck, { instances })]
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyDeck, { instances })] })
+		]
+	});
+}
+function ProgressStrip({ items, current }) {
+	if (items.length > 40) {
+		const done = items.filter((x) => x.done).length;
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "dc-progress dc-progress-bar",
+			role: "progressbar",
+			"aria-valuemin": 0,
+			"aria-valuemax": items.length,
+			"aria-valuenow": done,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: 100 * done / items.length + "%" } })
+		});
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "dc-progress",
+		"aria-hidden": "true",
+		children: items.map((x) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "dc-seg" + (x.done ? " dc-seg-done" : "") + (x.key === current ? " dc-seg-now" : ""),
+			"data-family": x.family,
+			title: FAMILY_WORDS[x.family]
+		}, x.key))
+	});
+}
+function RevivingLines({ items }) {
+	if (!items.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+		className: "dc-reviving",
+		"aria-live": "polite",
+		children: items.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "dc-spin",
+				"aria-hidden": "true"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "dc-dot",
+				style: { background: chainColor(r.title) },
+				"aria-hidden": "true"
+			}),
+			revivingLine(windowName(r.title), r.how, r.queued)
+		] }, r.title))
 	});
 }
 var HINT_WORD = {
@@ -172605,12 +173291,21 @@ function DecisionCardView(p) {
 		"reject",
 		"steer"
 	].map((k) => card[k]).filter((a) => !a.op && a.why && !card.loading);
-	const diff = diffWords(card.prep.diff);
 	const options = card.prep.options || [];
+	const family = FAMILY_OF[card.kind];
+	const presence = card.presence || "up";
+	const waiting = waitingWords(card.since, p.now);
+	const where = card.where;
+	const provider = inst?.provider || where?.provider || "";
+	const chips = card.kind === "question" && presence !== "away" ? questionChips(card.prep.question || "") : [];
+	const liveState = inst && presence === "up" && card.kind !== "ready_to_check" && card.kind !== "ready_for_pr" && card.kind !== "team" && card.kind !== "ship" ? deriveSessionState(inst) : null;
+	const showOptions = options.length > 0 && (card.kind === "choice" || !card.approve.op || presence !== "up" || p.details);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
 		className: "dc-card" + (p.exit ? " dc-exit-" + p.exit : "") + (shaking ? " dc-shake" : "") + (hint ? " dc-hint-" + hint : "") + (drag ? " dc-dragging" : ""),
 		style,
 		"data-kind": card.kind,
+		"data-family": family,
+		"data-presence": presence,
 		"data-key": card.key,
 		"aria-label": (card.title ? windowName(card.title) + ": " : "") + card.want,
 		onPointerDown: onDown,
@@ -172633,47 +173328,78 @@ function DecisionCardView(p) {
 					children: hint === "later" ? "To the back of the deck" : hintAction?.op ? hintAction.label : "Not here — let go to keep it"
 				})]
 			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-type",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dc-type-badge",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, { family }), FAMILY_WORDS[family]]
+					}),
+					waiting && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-wait",
+						title: card.since ? (/* @__PURE__ */ new Date(card.since * 1e3)).toLocaleString() : "",
+						children: waiting
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
+					liveState ? liveState.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+						state: liveState,
+						inst
+					}) : card.chip.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+						label: card.chip.label,
+						tone: card.chip.tone
+					})
+				]
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
 				className: "dc-who",
 				children: [
-					inst && card.kind !== "ready_to_check" && card.kind !== "ready_for_pr" && card.kind !== "team" && card.kind !== "ship" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
-						state: deriveSessionState(inst),
-						inst
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
-						label: card.chip.label,
-						tone: card.chip.tone
+					card.title && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-dot",
+						style: { background: chainColor(card.title) },
+						"aria-hidden": "true"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "dc-session",
 						title: card.title ? "Open " + windowName(card.title) : "",
 						onClick: p.onOpen,
-						disabled: !card.title,
+						disabled: !card.title || presence === "gone",
 						children: card.title ? windowName(card.title) : "Team run"
+					}),
+					(where?.repo || where?.branch) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dc-where",
+						title: where?.repoPath || "",
+						children: [
+							where?.repo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "dc-repo",
+								children: where.repo
+							}),
+							where?.repo && where?.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "dc-sep",
+								children: " · "
+							}),
+							where?.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+								className: "dc-branch",
+								children: where.branch
+							})
+						]
 					}),
 					card.device && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "dc-device",
 						title: "The device it runs on",
 						children: ["on ", card.device]
-					}),
-					inst?.provider && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dc-provider",
-						children: inst.provider
 					})
 				]
 			}),
+			presence !== "up" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PresenceBanner, { card }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 				className: "dc-want",
 				children: card.want
 			}),
-			card.reason && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "dc-reason",
+			card.reason && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("blockquote", {
+				className: "dc-quote",
 				title: "The agent's own words",
-				children: [
-					"“",
-					card.reason,
-					"”"
-				]
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: card.reason }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("cite", { children: ["— ", provider ? agentName(provider) : "the agent"] })]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "dc-prep",
@@ -172682,11 +173408,7 @@ function DecisionCardView(p) {
 						className: "dc-muted",
 						children: "Reading the prompt…"
 					}),
-					card.prep.command && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
-						className: "dc-command",
-						title: "The command it wants to run",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: card.prep.command })
-					}),
+					card.prep.command && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CommandBlock, { command: card.prep.command }),
 					card.prep.message && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 						className: "dc-message",
 						children: [
@@ -172702,24 +173424,53 @@ function DecisionCardView(p) {
 						className: "dc-question",
 						children: card.prep.question
 					}),
+					chips.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "dc-chips",
+						role: "group",
+						"aria-label": "Quick answers",
+						children: chips.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "dc-chip",
+							title: "Reply “" + c + "”",
+							onClick: () => p.onReply(c),
+							children: c
+						}, c))
+					}),
 					card.prep.plan && card.prep.plan.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
 						className: "dc-plan",
-						children: card.prep.plan.slice(0, 6).map((x, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [x.title, x.paths.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						children: card.prep.plan.slice(0, 6).map((x, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dc-plan-n",
+							children: i + 1
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [x.title, x.paths.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "dc-muted",
 							children: [" — ", x.paths.slice(0, 3).join(", ")]
-						})] }, i))
+						})] })] }, i))
 					}),
-					card.prep.claims && card.prep.claims.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					card.prep.checks && card.prep.checks.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+						className: "dc-checks",
+						"aria-label": "What it says it did",
+						children: [card.prep.checks.slice(0, 4).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+							"data-result": c.result,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckMark, { result: c.result }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: c.text })]
+						}, i)), card.prep.checks.length > 4 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+							className: "dc-muted dc-more",
+							children: [
+								"+",
+								card.prep.checks.length - 4,
+								" more under Details"
+							]
+						})]
+					}) : card.prep.claims && card.prep.claims.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 						className: "dc-claims",
 						children: card.prep.claims.slice(0, 3).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: c }, i))
 					}),
-					options.length > 0 && (card.kind === "choice" || !card.approve.op || p.details) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "dc-options",
+					showOptions && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "dc-options dc-chips",
 						role: "group",
 						"aria-label": "Its options",
 						children: options.slice(0, 9).map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
-							className: btnClass(o.kind === "yes" ? "primary" : "secondary", "sm"),
+							className: "dc-chip" + (o.kind === "yes" ? " dc-chip-yes" : o.kind === "no" ? " dc-chip-no" : ""),
 							title: "Press " + o.key + ": " + o.label + (o.desc ? "\n" + o.desc : ""),
 							onClick: () => p.onCommand({
 								cmd: "pick",
@@ -172732,17 +173483,7 @@ function DecisionCardView(p) {
 							]
 						}, o.key))
 					}),
-					diff && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-						className: "dc-diffline",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "dc-label",
-								children: "Changes"
-							}),
-							" ",
-							diff
-						]
-					})
+					card.prep.diff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DiffSummary, { card })
 				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
@@ -172757,35 +173498,41 @@ function DecisionCardView(p) {
 					e.preventDefault();
 					p.onSteerSend();
 				},
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						ref: steerRef,
-						type: "text",
-						value: p.steerText,
-						placeholder: card.steer.placeholder || "Tell it what to do…",
-						"aria-label": card.steer.label,
-						onChange: (e) => p.onSteerText(e.target.value),
-						onKeyDown: (e) => {
-							if (e.key === "Escape") {
-								e.preventDefault();
-								e.stopPropagation();
-								p.onSteerClose();
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "dc-steer-row",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							ref: steerRef,
+							type: "text",
+							value: p.steerText,
+							placeholder: card.steer.placeholder || "Tell it what to do…",
+							"aria-label": card.steer.label,
+							onChange: (e) => p.onSteerText(e.target.value),
+							onKeyDown: (e) => {
+								if (e.key === "Escape") {
+									e.preventDefault();
+									e.stopPropagation();
+									p.onSteerClose();
+								}
 							}
-						}
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "submit",
-						className: btnClass("primary"),
-						disabled: !p.steerText.trim(),
-						children: "Send"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: btnClass("ghost"),
-						onClick: p.onSteerClose,
-						children: "Cancel"
-					})
-				]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "submit",
+							className: btnClass("primary"),
+							disabled: !p.steerText.trim(),
+							children: card.steer.op?.op === "fresh" ? "Start" : "Send"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: btnClass("ghost"),
+							onClick: p.onSteerClose,
+							children: "Cancel"
+						})
+					]
+				}), presence !== "up" && card.steer.why && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "dc-steer-hint",
+					children: card.steer.why
+				})]
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "dc-actions",
 				children: [
@@ -172832,6 +173579,202 @@ function DecisionCardView(p) {
 				] }, i))
 			})
 		]
+	});
+}
+var REVIVE_VERB = {
+	Restart: "restarts",
+	Resume: "resumes",
+	Start: "starts",
+	Reopen: "reopens",
+	Wake: "wakes"
+};
+function PresenceBanner({ card }) {
+	const name = card.title ? windowName(card.title) : "";
+	const presence = card.presence || "up";
+	const verb = card.where?.revive || "Restart";
+	if (presence === "down" || presence === "closed") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "dc-banner",
+		"data-presence": presence,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [
+				name,
+				" ",
+				presence === "closed" ? "was closed" : "is " + (card.where?.state || "offline"),
+				"."
+			] }),
+			" ",
+			"Steer ",
+			REVIVE_VERB[verb] || "restarts",
+			" it — your note goes in when it's ready."
+		]
+	});
+	if (presence === "away") {
+		const dev = card.device || "the other device";
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+			className: "dc-banner",
+			"data-presence": "away",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [dev, " isn't answering."] }),
+				" ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+					href: devicePageUrl(dev),
+					target: "_blank",
+					rel: "noreferrer",
+					children: ["Open it on ", dev]
+				}),
+				" ",
+				"to answer it there."
+			]
+		});
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "dc-banner",
+		"data-presence": "gone",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [
+				name,
+				" is gone",
+				card.where?.state === "deleted" ? " — it was deleted" : card.where?.state === "its folder is gone" ? " — its folder was deleted" : "",
+				"."
+			] }),
+			" ",
+			"Start a new session ",
+			card.where?.repo ? "in " + card.where.repo : "as a General session",
+			" with what it was doing, or dismiss this card."
+		]
+	});
+}
+function devicePageUrl(device) {
+	return "http://" + encodeURIComponent(device) + ":8765/#decisions";
+}
+function CommandBlock({ command }) {
+	const toks = (0, import_react.useMemo)(() => shellTokens(command), [command]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("pre", {
+		className: "dc-command",
+		title: "The command it wants to run",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "dc-prompt",
+			"aria-hidden": "true",
+			children: "$"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: toks.map((t, i) => t.k === "space" || t.k === "text" ? t.t : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "sh-" + t.k,
+			children: t.t
+		}, i)) })]
+	});
+}
+function CheckMark({ result }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		className: "dc-checkmark",
+		"data-result": result,
+		width: "16",
+		height: "16",
+		viewBox: "0 0 16 16",
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: "1.7",
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+		"aria-label": result === "pass" ? "Checked" : result === "fail" ? "Failed" : "Not checked yet",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+				cx: "8",
+				cy: "8",
+				r: "6.3"
+			}),
+			result === "pass" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "m5.2 8.2 1.9 1.9 3.7-4" }),
+			result === "fail" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "m5.8 5.8 4.4 4.4m0-4.4-4.4 4.4" })
+		]
+	});
+}
+var FILES_CACHE = /* @__PURE__ */ new Map();
+function useTopFiles(card) {
+	const d = card.prep.diff;
+	const key = card.hasDiff && d && card.presence !== "gone" ? card.title + "@" + d.files + ":" + d.add + ":" + d.del : "";
+	const [files, setFiles] = (0, import_react.useState)(() => key ? FILES_CACHE.get(key) || null : null);
+	(0, import_react.useEffect)(() => {
+		if (!key) return;
+		if (FILES_CACHE.has(key)) return setFiles(FILES_CACHE.get(key));
+		let live = true;
+		api("/api/instances/" + encodeURIComponent(card.title) + "/diff").then((r) => {
+			const f = diffFiles(String(r?.content || ""));
+			FILES_CACHE.set(key, f);
+			if (live) setFiles(f);
+		}, () => void 0);
+		return () => {
+			live = false;
+		};
+	}, [key]);
+	return files;
+}
+function DiffSummary({ card }) {
+	const d = card.prep.diff;
+	const files = useTopFiles(card);
+	const total = d.add + d.del;
+	const addPct = total ? Math.max(d.add ? 4 : 0, Math.round(100 * d.add / total)) : 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "dc-diffsum",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "dc-diffline",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dc-label",
+					children: "Changes"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "dc-diffbar",
+					"aria-hidden": "true",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-diffbar-add",
+						style: { width: addPct + "%" }
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-diffbar-del",
+						style: { width: (total ? 100 - addPct : 0) + "%" }
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "dc-diffwords",
+					title: diffWords(d),
+					children: [
+						d.files,
+						" ",
+						d.files === 1 ? "file" : "files",
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "dc-add",
+							children: ["+", d.add]
+						}),
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "dc-del",
+							children: ["−", d.del]
+						})
+					]
+				})
+			]
+		}), files && files.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+			className: "dc-files",
+			children: [files.slice(0, 3).map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+					title: f.path,
+					children: f.path
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "dc-add",
+					children: ["+", f.add]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "dc-del",
+					children: ["−", f.del]
+				})
+			] }, f.path)), files.length > 3 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "dc-muted",
+				children: [
+					"and ",
+					files.length - 3,
+					" more"
+				]
+			})]
+		})]
 	});
 }
 function CardDetails({ card }) {
@@ -172906,16 +173849,66 @@ function CardDetails({ card }) {
 		]
 	});
 }
+var FLOCK_V = [
+	{
+		x: 50,
+		y: 20,
+		s: 1,
+		d: 0
+	},
+	{
+		x: 33,
+		y: 38,
+		s: .78,
+		d: .35
+	},
+	{
+		x: 67,
+		y: 36,
+		s: .82,
+		d: .6
+	},
+	{
+		x: 18,
+		y: 56,
+		s: .62,
+		d: .9
+	},
+	{
+		x: 83,
+		y: 54,
+		s: .6,
+		d: .2
+	},
+	{
+		x: 6,
+		y: 74,
+		s: .46,
+		d: .75
+	}
+];
+function FlockArt() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "dc-flock",
+		"aria-hidden": "true",
+		children: FLOCK_V.map((b, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "dc-bird",
+			"data-species": i % 6,
+			style: {
+				left: b.x + "%",
+				top: b.y + "%",
+				["--dc-bird-s"]: String(b.s),
+				animationDelay: -b.d + "s"
+			}
+		}, i))
+	});
+}
 function EmptyDeck({ instances }) {
 	const working = instances.filter((i) => i.activity === "working" && !i.hidden_by && !i.workspace_missing);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "dc-empty",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "dc-empty-mark",
-				"aria-hidden": "true",
-				children: "✓"
-			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlockArt, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Nothing needs you" }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "dc-muted",

@@ -5,8 +5,11 @@
  * Skip / Retry / Carry on, To-do's check-card verdicts. Nothing here talks
  * to the server a new way. Resolves true when the decision went through. */
 
-import type { Dialog, OutboxWaiting } from "../api/types";
-import type { DecisionCard, DecisionOp } from "./decisions";
+import type { Dialog, Instance, OutboxWaiting } from "../api/types";
+import { freshPrompt, type DecisionCard, type DecisionOp } from "./decisions";
+import { api, instApi, ApiError } from "../api/client";
+import { devicePath } from "./devices";
+import { isMemoryCancel, sleptLine, withMemoryConfirm } from "./memoryConfirm";
 import { answerFresh, fetchDialog } from "./flockActions";
 import { dismissQuestion, sendAnswer } from "./ask";
 import { answerSelect, runSelect, selectPosts, type SelectPost } from "./askSelect";
@@ -30,6 +33,95 @@ export interface RunContext {
   loadedAt?: number;
   /** The words typed into the Steer box. */
   text?: string;
+  /** Bring the session back first (the action's `revive`). */
+  revive?: boolean;
+  /** Heard when the session turned out to be gone (a 404 that says so): the
+   * deck turns the card into a "start fresh / dismiss" card. */
+  onGone?(title: string): void;
+  /** Heard when a session is being brought back with words waiting for it. */
+  onReviving?(r: { title: string; was: string; how: string; queued: boolean }): void;
+}
+
+/** The server's answer to POST /revive-send. */
+export interface ReviveSendAnswer {
+  title: string;
+  how: "up" | "resumed" | "woke" | "restarted" | "reopened";
+  queued: boolean;
+}
+
+const HOW_ING: Record<string, string> = { resumed: "Resuming", woke: "Waking", restarted: "Restarting", reopened: "Reopening" };
+
+/** "Restarting api…, your note goes in when it's ready" — what a revive
+ * with words says (the toast, and the deck's line while it comes back). */
+export function revivingLine(name: string, how: string, queued: boolean): string {
+  const ing = HOW_ING[how];
+  if (!ing) return queued ? "Queued for " + name + " — it goes in when it's ready" : name + " is up";
+  return ing + " " + name + "…" + (queued ? ", your note goes in when it's ready" : "");
+}
+
+/** A failure that says the session is not there at all. */
+export function isGoneError(err: unknown): boolean {
+  const e = err as Partial<ApiError> | null;
+  if (!e || typeof e !== "object" || (e.status !== 404 && e.status !== 409 && e.status !== 410)) return false;
+  const b = (e.body || {}) as { code?: string; error?: string };
+  if (b.code === "gone" || (e.status === 404 && b.code === "closed")) return true;
+  return e.status === 404 && /instance not found/i.test(String(b.error || e.message || ""));
+}
+
+/** Bring `card`'s session back and leave `text` on its queue (POST
+ * /revive-send — the drain types it once the agent is idle). */
+async function reviveSend(card: DecisionCard, text: string, ctx: RunContext, noteFollows = false): Promise<boolean> {
+  const name = windowName(card.title);
+  let r: ReviveSendAnswer;
+  try {
+    r = await withMemoryConfirm(
+      name,
+      (anyway) => instApi<ReviveSendAnswer>(card.title, "/revive-send", { json: anyway ? { text, start_anyway: true } : { text } }),
+      (a) => toast(sleptLine(a))
+    );
+  } catch (e) {
+    if (isMemoryCancel(e)) return false;
+    if (isGoneError(e)) {
+      ctx.onGone?.(card.title);
+      toast(name + " is gone — start a new session with this, or dismiss it");
+      return false;
+    }
+    // A device that predates /revive-send answers a bare 404: say where.
+    if (card.device && (e as ApiError)?.status === 404) {
+      toast("Couldn't reach it from here — open it on " + card.device);
+      return false;
+    }
+    throw e;
+  }
+  const title = r?.title || card.title;
+  const queued = !!r?.queued || noteFollows;
+  toast(revivingLine(windowName(title), r?.how || "up", queued));
+  if (r?.how !== "up" || queued) ctx.onReviving?.({ title, was: card.title, how: r?.how || "up", queued });
+  return true;
+}
+
+/** Start a new session in the gone one's place (POST /api/instances, the
+ * create every New session uses), seeded with the card's context. */
+async function startFresh(card: DecisionCard, text: string): Promise<boolean> {
+  const w = card.where;
+  const prompt = freshPrompt(card, text);
+  const body: Record<string, unknown> = w?.repoPath
+    ? { title: "", repo_path: w.repoPath, prompt }
+    : { title: "", repo_path: "", general: true, prompt };
+  if (w?.provider) body.program = w.provider;
+  let inst: Instance;
+  try {
+    inst = await withMemoryConfirm(
+      "a new session",
+      (anyway) => api<Instance>(devicePath(card.device, "/api/instances"), { json: anyway ? { ...body, start_anyway: true } : body }),
+      (a) => toast(sleptLine(a))
+    );
+  } catch (e) {
+    if (isMemoryCancel(e)) return false;
+    throw e;
+  }
+  toast("Started " + windowName(inst?.title || "a new session") + (w?.repo ? " in " + w.repo : " as a General session") + " — it has the card's context" + (text.trim() ? " and your note" : ""));
+  return true;
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -60,7 +152,22 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
   const name = windowName(title);
   const text = (ctx.text || "").trim();
   try {
+    if (ctx.revive && op.op !== "revive_send" && op.op !== "fresh" && op.op !== "dismiss") {
+      // A note rides with the op (a check card's Send back): it goes in once
+      // the agent is ready, like the queued words.
+      if (!(await reviveSend(card, "", ctx, !!text))) return false;
+    }
     switch (op.op) {
+      case "revive_send": {
+        const words = (op.text || text).trim();
+        if (!words) return false;
+        return await reviveSend(card, words, ctx);
+      }
+      case "fresh":
+        return await startFresh(card, text);
+      case "dismiss":
+        if (card.review) await postVerdict(card.review, "dismiss");
+        return true;
       case "answer": {
         const d = ctx.dialog;
         if (!d) return false;
@@ -125,6 +232,11 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         return true;
     }
   } catch (err) {
+    if (title && isGoneError(err)) {
+      ctx.onGone?.(title);
+      toast(name + " is gone — start a new session with this, or dismiss it");
+      return false;
+    }
     errorPop("Couldn't do it — " + (name || "MindFlock"), errMsg(err));
     return false;
   } finally {

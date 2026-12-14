@@ -89,7 +89,18 @@ export type DecisionOp =
   /** A Ready to check card's verdict (the typed words ride as the note). */
   | { op: "verdict"; verdict: "looks_good" | "send_back" }
   /** Pushed, ready for a PR: open the PR dialog (a further choice). */
-  | { op: "make_pr" };
+  | { op: "make_pr" }
+  /** The session isn't up: bring it back the way its own button would
+   * (Restart, Resume, Start, Wake, Reopen), then the words wait on its prompt
+   * queue until the agent is idle (POST /revive-send). `text` is fixed words
+   * (an Approve / Reject on a prompt that left with the agent); without it,
+   * the Steer box's words. */
+  | { op: "revive_send"; text?: string }
+  /** The session is gone: start a new one in the same repo (or General),
+   * seeded with what the old one was doing, its last words and the note. */
+  | { op: "fresh" }
+  /** A gone session's card leaves the deck (a check card: its Dismiss). */
+  | { op: "dismiss" };
 
 export interface DecisionAction {
   /** The button's word. */
@@ -101,6 +112,9 @@ export interface DecisionAction {
   /** Opens something to finish the choice there: the card stays put and
    * there is nothing to undo. */
   opens?: boolean;
+  /** Brings the session back first (POST /revive-send, no words), then runs
+   * `op` — a check card's Send back to a closed session. */
+  revive?: boolean;
 }
 
 export interface DecisionSteer extends DecisionAction {
@@ -123,6 +137,8 @@ export interface DecisionPrep {
   plan?: Array<{ title: string; paths: string[] }>;
   /** What the agent says it did (a check card's claims). */
   claims?: string[];
+  /** The same claims with their evidence's result: the checklist. */
+  checks?: Array<{ text: string; result: "pass" | "fail" | "none" }>;
   /** What a person should try (a check card's steps). */
   steps?: Array<{ text: string; expect: string }>;
 }
@@ -154,6 +170,44 @@ export interface DecisionCard {
   review?: string;
   /** Still reading the prompt (GET /dialog in flight). */
   loading?: boolean;
+  /** Whether the session can take words now (`decisionCards` sets it). */
+  presence?: Presence;
+  /** Where its work lives: repo · branch, the agent, the folder. */
+  where?: CardWhere;
+}
+
+/** Whether a card's session can take words now:
+ *  up      running here (or asleep: a send wakes it);
+ *  down    here, but paused, offline, crashed or held: Steer brings it back;
+ *  closed  not here, in Recently closed with its folder: Steer reopens it;
+ *  gone    not here and no way back: Steer starts a new session with it;
+ *  away    on another device that isn't answering: open it there. */
+export type Presence = "up" | "down" | "closed" | "gone" | "away";
+
+export interface CardWhere {
+  /** The repo's short name ("" for a General session). */
+  repo: string;
+  /** The repo's path, for a new session in the same place. */
+  repoPath: string;
+  branch: string;
+  /** The agent's provider key ("claude"). */
+  provider: string;
+  /** The word for bringing it back: Restart, Resume, Start, Reopen. */
+  revive?: string;
+  /** What state it is in, for the card's banner ("offline", "paused"…). */
+  state?: string;
+}
+
+/** A Recently closed entry, as much as the deck reads. */
+export interface ClosedLite {
+  title: string;
+  folder?: string;
+  branch?: string;
+  exists?: boolean;
+  /** The repo it worked in ("" General) and its agent. */
+  repo?: string;
+  program?: string;
+  general?: boolean;
 }
 
 export interface DecisionSources {
@@ -166,6 +220,10 @@ export interface DecisionSources {
   dialogs?: Readonly<Record<string, Dialog | null | undefined>>;
   /** To-do's Ready to check cards (any verdict; open ones become cards). */
   reviews?: readonly ReviewCard[] | null;
+  /** Recently closed (GET /api/recently-closed): a session there comes back. */
+  closed?: readonly ClosedLite[] | null;
+  /** Sessions a decision found gone (a 404 that said so). */
+  gone?: ReadonlySet<string> | null;
 }
 
 // --- Words ------------------------------------------------------------------------
@@ -545,6 +603,9 @@ export function reviewCard(c: ReviewCard, inst: Instance | undefined): DecisionC
     prep: {
       diff: c.diff && (c.diff.files || c.diff.added || c.diff.removed) ? { files: c.diff.files, add: c.diff.added, del: c.diff.removed } : diffOf(inst),
       claims: (c.claims || []).map((x) => x.text).filter(Boolean),
+      checks: (c.claims || [])
+        .filter((x) => x.text)
+        .map((x) => ({ text: x.text, result: x.evidence?.result === "pass" || x.evidence?.result === "fail" ? x.evidence.result : "none" })),
       steps: (c.steps || []).map((s) => ({ text: s.text, expect: s.expect })),
     },
     approve: { label: "Looks good", op: { op: "verdict", verdict: "looks_good" }, why: "Mark it checked — its Fast-track (if on) carries it on" },
@@ -558,6 +619,258 @@ export function reviewCard(c: ReviewCard, inst: Instance | undefined): DecisionC
     since: c.finished_at || 0,
     review: c.id,
   };
+}
+
+// --- Whether the session can take words: Steer never dead-ends -------------------
+
+const baseName = (p: string | null | undefined) => String(p || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
+
+/** Where a card's work lives and whether its session can take words now. */
+export function presenceOf(
+  title: string,
+  inst: Instance | undefined,
+  closed: readonly ClosedLite[] | null | undefined,
+  gone?: ReadonlySet<string> | null
+): { presence: Presence; where: CardWhere } {
+  const none: CardWhere = { repo: "", repoPath: "", branch: "", provider: "" };
+  if (!title) return { presence: "up", where: none };
+  if (inst && !gone?.has(title)) {
+    const where: CardWhere = {
+      repo: inst.general ? "" : baseName(inst.repo) || inst.folder_label,
+      repoPath: inst.general ? "" : inst.repo || inst.folder || "",
+      branch: inst.general ? "" : inst.branch || "",
+      provider: inst.provider || inst.program || "",
+    };
+    if (inst.workspace_missing) return { presence: "gone", where: { ...where, state: "its folder is gone" } };
+    if (inst.status === "paused") return { presence: "down", where: { ...where, revive: "Resume", state: "paused" } };
+    if (inst.held_offline && !inst.device) return { presence: "down", where: { ...where, revive: "Start", state: "offline" } };
+    if (inst.activity === "offline" && !inst.sleeping && inst.status !== "loading" && !inst.pending)
+      return { presence: "down", where: { ...where, revive: "Restart", state: "offline" } };
+    return { presence: "up", where };
+  }
+  if (title.includes("::") && !gone?.has(title)) return { presence: "away", where: none };
+  const entries = (closed || []).filter((e) => e.title === title);
+  const ent = entries.find((e) => e.exists !== false) || entries[0];
+  const where: CardWhere = ent
+    ? {
+        repo: ent.general ? "" : baseName(ent.repo),
+        repoPath: ent.general ? "" : ent.repo || "",
+        branch: ent.branch || "",
+        provider: ent.program || "",
+      }
+    : none;
+  if (ent && ent.exists !== false && !gone?.has(title)) return { presence: "closed", where: { ...where, revive: "Reopen", state: "closed" } };
+  return { presence: "gone", where: { ...where, state: ent ? "deleted" : "gone" } };
+}
+
+/** What an Approve / Reject on a prompt says once the prompt has left with
+ * its agent: the same answer, in words, queued for when it is back. */
+function promptWords(card: DecisionCard, yes: boolean): string {
+  const what = card.prep.command ? " (" + card.prep.command.split("\n")[0].slice(0, 160) + ")" : "";
+  return yes
+    ? "Yes, go ahead with what you asked me about" + what + "."
+    : "No, don't do what you asked me about" + what + ". Wait for my next instruction.";
+}
+
+/** Ops that need the agent itself, so they can't run while it is down. */
+const needsAgent = (op: DecisionOp | null) =>
+  !!op && (op.op === "answer" || op.op === "answer_then_send" || op.op === "select" || op.op === "send");
+/** Ops that need the session to exist at all. */
+const needsSession = (op: DecisionOp | null) =>
+  needsAgent(op) || (!!op && (op.op === "ship_now" || op.op === "make_pr" || op.op === "dismiss_question" || (op.op === "verdict" && op.verdict === "send_back")));
+
+/** The card for a session that isn't up: every action that needs the agent
+ * brings it back first, or (gone) starts a new session with the card's
+ * context — never a disabled dead end. Pure. */
+export function withPresence(card: DecisionCard, presence: Presence, where: CardWhere): DecisionCard {
+  const out: DecisionCard = { ...card, presence, where: { ...where, branch: where.branch || card.where?.branch || "" } };
+  if (!card.title || presence === "up" || card.loading) return out;
+  const verb = where.revive || "Restart";
+  const ing = verb === "Reopen" ? "Reopening" : verb === "Resume" ? "Resuming" : verb === "Start" ? "Starting" : "Restarting";
+  if (presence === "down" || presence === "closed") {
+    const back = (label: string, text?: string): DecisionAction => ({
+      label,
+      op: { op: "revive_send", text },
+      why: ing + " it first — the words go in when it's ready",
+    });
+    const steerPlaceholder = card.steer.placeholder || "Tell it what to do…";
+    if (card.kind === "ready_to_check") {
+      out.reject = { label: "Send back", op: { op: "verdict", verdict: "send_back" }, why: verb + " it, then send it back to fix", revive: true };
+      out.steer = { label: "Send back with a note", op: { op: "verdict", verdict: "send_back" }, why: verb + " it, then your note goes with the card", placeholder: "What's wrong?", revive: true };
+      return out;
+    }
+    out.steer = { label: card.steer.op || card.kind === "question" ? card.steer.label : "Steer", op: { op: "revive_send" }, why: ing + " it — your note goes in when it's ready", placeholder: steerPlaceholder };
+    if (card.kind === "permission" || card.kind === "choice") {
+      out.approve = card.kind === "permission" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
+      out.reject = back(card.reject.label, card.kind === "choice" ? "Never mind that question. Carry on without it." : promptWords(card, false));
+      if (card.kind === "choice") out.approve = off("Approve", "Pick one of its options (1–9) — it gets your pick when it's back");
+    }
+    if (needsSession(out.approve.op) && out.approve.op?.op !== "revive_send") out.approve = { ...out.approve, revive: true };
+    return out;
+  }
+  if (presence === "away") {
+    const dev = deviceOfTitle(card.title) || "another device";
+    const why = dev + " isn't answering — open it on " + dev;
+    const offIfNeeded = (a: DecisionAction) => (needsSession(a.op) || a.op?.op === "flight" ? off(a.label, why) : a);
+    out.approve = offIfNeeded(card.approve);
+    out.reject = offIfNeeded(card.reject);
+    out.steer = { label: card.steer.label, op: null, why, placeholder: "" };
+    return out;
+  }
+  // Gone: nothing to bring back. Steer and Approve start a new session with
+  // what this one was doing; Reject takes the card away.
+  const place = where.repo ? "in " + where.repo : "as a General session";
+  const fresh: DecisionAction = { label: "Start fresh", op: { op: "fresh" }, why: "Start a new session " + place + " with what this one was doing and its last words" };
+  out.steer = { label: "Start a new session with this", op: { op: "fresh" }, why: "A new session " + place + " gets what this one was doing, its last words and your note", placeholder: "What should the new session do?" };
+  if (needsSession(card.approve.op) || !card.approve.op) out.approve = fresh;
+  if (needsSession(card.reject.op) || !card.reject.op) out.reject = { label: "Dismiss", op: { op: "dismiss" }, why: "Take the card away — its session is gone" };
+  return out;
+}
+
+/** The first prompt of a new session that takes over from a gone one: what
+ * the old agent was asking or had done, its last words, then the note (or,
+ * with none, "pick up where it left off"). Pure. */
+export function freshPrompt(card: DecisionCard, note: string): string {
+  const lines: string[] = [];
+  const old = card.title.includes("::") ? card.title.split("::").slice(1).join("::") : card.title;
+  lines.push("You're taking over from an earlier session, \"" + old + "\", which is gone now" + (card.where?.branch ? " (it worked on branch " + card.where.branch + ")" : "") + ".");
+  lines.push("It was waiting on me: " + card.want.replace(/[.\s]+$/, "") + ".");
+  const p = card.prep;
+  if (p.command) lines.push("The command it wanted to run: " + p.command.split("\n")[0].slice(0, 300));
+  if (p.message) lines.push("Its commit message: " + p.message);
+  if (card.kind === "question" && p.question) lines.push("Its question: " + p.question.slice(0, 600));
+  if (p.checks?.length) lines.push("What it said it did:\n" + p.checks.slice(0, 8).map((c) => "- " + c.text).join("\n"));
+  else if (p.claims?.length) lines.push("What it said it did:\n" + p.claims.slice(0, 8).map((c) => "- " + c).join("\n"));
+  if (p.plan?.length) lines.push("Its plan:\n" + p.plan.slice(0, 8).map((x) => "- " + x.title).join("\n"));
+  if (card.reason) lines.push("Its last words: \"" + card.reason.replace(/^…/, "") + "\"");
+  const t = note.trim();
+  lines.push(t ? "My note: " + t : "Pick up where it left off.");
+  return lines.join("\n\n");
+}
+
+/** "waiting 12 min" — how long a card has waited (`since`, epoch s). */
+export function waitingWords(since: number, nowMs = Date.now()): string {
+  if (!since || !Number.isFinite(since)) return "";
+  const s = Math.max(0, Math.round(nowMs / 1000 - since));
+  if (s < 60) return "waiting just now";
+  const m = Math.floor(s / 60);
+  if (m < 60) return "waiting " + m + " min";
+  const h = Math.floor(m / 60);
+  if (h < 48) return "waiting " + h + " h";
+  return "waiting " + Math.floor(h / 24) + " days";
+}
+
+export type ShellTok = { t: string; k: "cmd" | "flag" | "str" | "op" | "var" | "path" | "text" | "space" };
+
+/** A command split into tinted pieces: the program, its flags, strings,
+ * operators and variables. Presentation only — it never changes the text
+ * (the pieces join back to the command exactly). Pure. */
+export function shellTokens(cmd: string): ShellTok[] {
+  const out: ShellTok[] = [];
+  const re = /(\s+)|('(?:[^'\\]|\\.)*'?|"(?:[^"\\]|\\.)*"?)|(&&|\|\||[|;&<>]+)|(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)|([^\s'"|;&<>$]+|\$)/g;
+  let atCmd = true;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(cmd))) {
+    const [t, sp, str, op, v, word] = m;
+    if (sp) {
+      out.push({ t, k: "space" });
+      if (sp.includes("\n")) atCmd = true;
+    } else if (str) out.push({ t, k: "str" });
+    else if (op) {
+      out.push({ t, k: "op" });
+      atCmd = op !== ">" && op !== "<" && op !== ">>";
+    } else if (v) out.push({ t, k: "var" });
+    else if (word) {
+      if (atCmd && /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) out.push({ t, k: "var" });
+      else if (atCmd) {
+        out.push({ t, k: "cmd" });
+        atCmd = /^(sudo|env|time|exec|nohup|uv|npx|bunx)$/.test(word);
+      } else if (/^--?[A-Za-z0-9]/.test(word)) out.push({ t, k: "flag" });
+      else if (/[/.]/.test(word) && !/^\d/.test(word)) out.push({ t, k: "path" });
+      else out.push({ t, k: "text" });
+    }
+  }
+  return out;
+}
+
+/** The files of a unified diff, the most changed first: `{path, add, del}`. */
+export function diffFiles(text: string): Array<{ path: string; add: number; del: number }> {
+  const files: Array<{ path: string; add: number; del: number }> = [];
+  let cur: { path: string; add: number; del: number } | null = null;
+  for (const line of String(text || "").split("\n")) {
+    const head = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
+    if (head) {
+      cur = { path: head[2], add: 0, del: 0 };
+      files.push(cur);
+      continue;
+    }
+    if (!cur) continue;
+    if (line.startsWith("+++ ") || line.startsWith("--- ")) {
+      const p = line.slice(4).replace(/^[ab]\//, "");
+      if (line.startsWith("+++ ") && p !== "/dev/null") cur.path = p;
+      continue;
+    }
+    if (line.startsWith("+")) cur.add++;
+    else if (line.startsWith("-")) cur.del++;
+  }
+  return files.sort((a, b) => b.add + b.del - (a.add + a.del));
+}
+
+/** The answers a question in plain words offers, as chips to tap: its own
+ * listed options ("1. …", "- …", "(a) …"), "A or B?", or Yes / No for a
+ * yes-or-no question. [] when none reads clearly. Pure. */
+export function questionChips(text: string): string[] {
+  const s = String(text || "").trim();
+  if (!s) return [];
+  const listed = s
+    .split("\n")
+    .map((l) => /^\s*(?:\d+[.)]|[-*•]|\(?[a-e]\))\s+(.{1,60})$/.exec(l)?.[1]?.trim() || "")
+    .filter(Boolean);
+  if (listed.length >= 2 && listed.length <= 6) return listed;
+  const last = (s.split(/(?<=[.!?])\s+/).filter((x) => x.includes("?")).pop() || "").trim();
+  if (!last) return [];
+  const or = /(?:^|,\s*|\b(?:use|keep|go with|prefer|want|choose|pick)\s+)([^,?]{1,40}?)\s+or\s+([^,?]{1,40})\?$/i.exec(last);
+  if (or && or[1].split(" ").length <= 5 && or[2].split(" ").length <= 5) {
+    const a = or[1]
+      .replace(/^(?:(?:should|shall|can|could|would|do)\s+(?:i|we|you)\s+|(?:do you want|would you like)(?:\s+me)?(?:\s+to)?\s+)?(?:use|keep|go with|try|pick|choose|prefer|add)?\s*/i, "")
+      .trim();
+    const b = or[2].trim();
+    if (a && b) return [a.charAt(0).toUpperCase() + a.slice(1), b.charAt(0).toUpperCase() + b.slice(1)];
+  }
+  if (/^(should|shall|do|does|can|could|is|are|will|would|may|want)\b/i.test(last)) return ["Yes", "No"];
+  return [];
+}
+
+/** Each kind's family: one look (accent, icon, word) per family. */
+export type DecisionFamily = "permission" | "question" | "check" | "route" | "halted" | "ship" | "plan" | "team";
+export const FAMILY_OF: Readonly<Record<DecisionKind, DecisionFamily>> = {
+  permission: "permission",
+  choice: "question",
+  question: "question",
+  ship: "ship",
+  team: "team",
+  route_step: "route",
+  route_paused: "route",
+  halted: "halted",
+  plan: "plan",
+  ready_to_check: "check",
+  ready_for_pr: "ship",
+};
+export const FAMILY_WORDS: Readonly<Record<DecisionFamily, string>> = {
+  permission: "Permission",
+  question: "Question",
+  check: "Ready to check",
+  route: "Route stop",
+  halted: "Route stopped",
+  ship: "Ship",
+  plan: "Plan",
+  team: "Team run",
+};
+
+/** The progress strip: "3 of 9" — the card on top among this visit's. */
+export function progressWords(decided: number, left: number): string {
+  if (!left) return decided ? "All " + decided + " done" : "";
+  return decided + 1 + " of " + (decided + left);
 }
 
 // --- The deck ---------------------------------------------------------------------
@@ -611,9 +924,13 @@ export function decisionCards(src: DecisionSources): DecisionCard[] {
   }
   for (const c of src.reviews || []) {
     if (c.verdict?.state !== "open") continue;
-    push(reviewCard(c, byTitle.get(c.session)));
+    const rc = reviewCard(c, byTitle.get(c.session));
+    push({ ...rc, where: { repo: "", repoPath: "", branch: c.branch || "", provider: "" } });
   }
-  return out.concat(later);
+  return out.concat(later).map((c) => {
+    const p = presenceOf(c.title, byTitle.get(c.title), src.closed, src.gone);
+    return withPresence(c, p.presence, p.where);
+  });
 }
 
 /** The deck as shown: `done` cards (decided, the server not caught up yet)

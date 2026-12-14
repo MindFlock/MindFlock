@@ -7198,6 +7198,95 @@ async def instance_revive(title: str, request: Request) -> JSONResponse:
     )
 
 
+def _agent_down(title: str) -> bool:
+    """No agent to type into: held offline, or no live agent tmux (offline,
+    crashed, quit). Blocking (one tmux read)."""
+    if _held_down(title):
+        return True
+    return _live_session_name(tmux.to_mindflock_tmux_name(title)) is None
+
+
+@app.post("/api/instances/{title}/revive-send")
+async def instance_revive_send(title: str, request: Request) -> JSONResponse:
+    """Steer a session whatever state it is in (the Decisions deck's Steer,
+    docs/web-ui.md "Steer never dead-ends"): bring its agent back the way
+    its own button would, then leave ``text`` on its prompt queue. The drain
+    types it once the agent is idle at its prompt, so nothing races the
+    CLI's start.
+
+    ``{"text"?, "start_anyway"?}`` → ``{"title", "how", "queued"}``, where
+    ``how`` is ``up`` (already running: only queued), ``resumed`` (paused:
+    ``/resume``), ``woke`` (asleep: ``/wake``), ``restarted`` (offline,
+    crashed or held: ``/revive``) or ``reopened`` (not here but in Recently
+    closed with its folder: that entry's reopen; ``title`` is then the
+    reopened session's). No ``text``: brought back, nothing queued.
+
+    **404** ``{"code": "gone"}`` when it is not here and Recently closed
+    cannot bring it back (no entry, or its folder was deleted): start a new
+    session instead. A start's refusal (the memory confirm 409, a workspace
+    that is gone) is passed through, with nothing queued."""
+    body = await _body_dict(request)
+    text = str(body.get("text") or "")
+    inst = ENGINE.instances.get(title)
+    how = "up"
+    if inst is None:
+        from backend.web.core import recently_closed as _rc
+
+        hit = _rc.closed_hint(title)
+        if hit is None:
+            return JSONResponse(
+                {"error": "%s is gone — start a new session" % title, "code": "gone"},
+                status_code=404,
+            )
+        refusal = await _person_memory_refusal(body)
+        if refusal is not None:
+            return refusal
+        resp = await _reopen_closed_entry(hit["id"])
+        if resp.status_code in (404, 410):
+            return JSONResponse(
+                {
+                    "error": "%s is gone — its folder was deleted; start a new session"
+                    % title,
+                    "code": "gone",
+                },
+                status_code=404,
+            )
+        if resp.status_code >= 300:
+            return resp
+        try:
+            title = str(json.loads(bytes(resp.body).decode("utf-8")).get("title") or "")
+        except Exception:  # noqa: BLE001
+            title = ""
+        if not title:
+            return JSONResponse(
+                {"error": "reopened, but no title came back"}, status_code=500
+            )
+        how = "reopened"
+    else:
+        busy = _driven_elsewhere(request, title, body)
+        if busy is not None:
+            return busy
+        if getattr(inst, "Status", None) == Paused:
+            resp, how = await instance_resume(title, request), "resumed"
+        elif _sleep.is_sleeping(title):
+            resp, how = await instance_wake(title, request), "woke"
+        elif await asyncio.to_thread(_agent_down, title):
+            resp, how = await instance_revive(title, request), "restarted"
+        else:
+            resp = None
+        if resp is not None and resp.status_code >= 300:
+            return resp
+    if not text.strip():
+        return JSONResponse({"title": title, "how": how, "queued": False})
+    try:
+        _prompt_queue.enqueue(title, text)
+    except ValueError as err:
+        return JSONResponse({"error": str(err)}, status_code=400)
+    _prompt_queue.set_flags(title, enabled=True, held=False)
+    _emit_queue_changed(title)
+    return JSONResponse({"title": title, "how": how, "queued": True})
+
+
 @app.post("/api/instances/{title}/sleep")
 async def instance_sleep(title: str) -> JSONResponse:
     """Put the session's agent to sleep now (:mod:`backend.web.core.sleep`):
@@ -11127,12 +11216,25 @@ def recently_closed() -> JSONResponse:
     out = []
     for e in _load_recently_closed():
         folder = e.get("folder") or ""
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        wt = data.get("worktree") if isinstance(data.get("worktree"), dict) else {}
+        general = bool(data.get("general"))
         out.append(
             {
                 "id": e.get("id"),
                 "title": e.get("title"),
                 "branch": e.get("branch"),
                 "folder": folder,
+                # Where it worked and with which agent: what a new session in
+                # its place needs once its own folder is gone (the Decisions
+                # deck's "Start a new session with this").
+                "repo": (
+                    ""
+                    if general
+                    else str(wt.get("repo_path") or data.get("path") or "")
+                ),
+                "program": str(data.get("program") or ""),
+                "general": general,
                 "in_place": bool(e.get("in_place")),
                 "provisioned": bool(e.get("provisioned")),
                 "closed_at": e.get("closed_at"),
