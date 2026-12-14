@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The long-command warning speaks up only when it matters.** The card, toast and bell now appear only while the CPU reads busy or overloaded. On a calm machine a long command is just work, so its session's row shows only the ⏱ chip, still with Stop it and Leave it. The default threshold is now 10 minutes, up from 5.
+
 - **The rail names this machine.** With sessions on more than one device, this one's header reads "This device (EthanLaptop2026)", its own host name, beside the other devices' names.
 - **Intake says what it is for.** The Intake dialog has one line under its
   title: *Intake brings work in from your tracker or GitHub. Connect a source,

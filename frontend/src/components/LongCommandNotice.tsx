@@ -71,10 +71,18 @@ function Row({ c }: { c: LongCommand }) {
   );
 }
 
+/** Whether the bottom-right card shows for this CPU level. */
+export function cardShows(level: string | undefined): boolean {
+  return level === "busy" || level === "overloaded";
+}
+
 export function LongCommandNotice() {
   const { data, isError } = useMemory();
   const list = !isError && Array.isArray(data?.long_commands) ? data!.long_commands! : [];
-  if (!list.length) return null;
+  // The card speaks only while the machine struggles: on a calm one a long
+  // command is just work, and its row's ⏱ chip (Stop it / Leave it) says so
+  // quietly (owner, 2026-12-14: "popping up too much").
+  if (!list.length || !cardShows(data?.cpu?.level)) return null;
   const hot = data?.cpu?.level === "overloaded";
   return (
     <div id="long-command-notice" role="status" className={hot ? "critical" : ""}>
