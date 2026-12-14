@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The rail names this machine.** With sessions on more than one device, this one's header reads "This device (EthanLaptop2026)", its own host name, beside the other devices' names.
 - **Intake says what it is for.** The Intake dialog has one line under its
   title: *Intake brings work in from your tracker or GitHub. Connect a source,
   then start agents on items yourself or let them start automatically.* In a

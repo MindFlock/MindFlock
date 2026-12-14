@@ -79899,7 +79899,10 @@ function quietText(n, open) {
 	return open ? "Fold " + n + " quiet" : "+" + n + " quiet";
 }
 function deviceTitle(host, self) {
-	if (self) return "This device";
+	if (self) {
+		const h = String(host || "").trim();
+		return h ? "This device (" + h + ")" : "This device";
+	}
 	return String(host || "").trim() || "Another device";
 }
 function deviceCounts(total, needs) {

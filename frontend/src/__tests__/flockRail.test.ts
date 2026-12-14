@@ -548,7 +548,7 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     const two = html([inst("api"), remote("docs"), remote("ask", { activity: "clarify" })]);
     // "This device", then the other's host exactly as it reports it (never
     // re-cased, pass-2 m6); each with "N · M need you" in words (pass-1 M7).
-    const self = two.indexOf('<span class="dev-name">This device</span>');
+    const self = two.indexOf('<span class="dev-name">This device (rig)</span>');
     const lap = two.indexOf('<span class="dev-name">laptop</span>');
     expect(self).toBeGreaterThan(-1);
     expect(lap).toBeGreaterThan(self);
