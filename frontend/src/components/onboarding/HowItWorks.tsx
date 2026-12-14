@@ -36,10 +36,10 @@ export function HowItWorks(p: { open?: boolean; onClose?(): void; portal?: boole
         </p>
         <ul className="hiw-views">
           <li>
-            <b>Sky</b>: {SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)}
+            <b>Overview</b>: {SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)}
           </li>
           <li>
-            <b>Grid</b>: {GRID_LINE.charAt(0).toLowerCase() + GRID_LINE.slice(1)}
+            <b>Terminals</b>: {GRID_LINE.charAt(0).toLowerCase() + GRID_LINE.slice(1)}
           </li>
           <li>{VIEWS_LINE}</li>
           <li>{STOP_TEST}</li>

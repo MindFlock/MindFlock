@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   personas, this layout was the one non-programmers preferred.
 
 - **Decisions: everything waiting on you, one card at a time.** A new view
-  beside Grid and Sky (the View row's **Decisions**, Alt+J, the palette, or
+  beside Terminals and the Overview (the View row's **Decisions**, Alt+J, the palette, or
   ⋯ → Decisions on the phone page). Each card says in plain words what an
   agent wants: run a command, ship its work, carry on a route, have its
   finished work checked. It shows which session and device it comes from,
@@ -67,6 +67,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Intake is now Incoming work; Sky and Grid are now Overview and
+  Terminals.** The names say what each place is for. Incoming work has one
+  line under its title: *Connect where your tasks live (Jira, Linear,
+  Shortcut, Asana or GitHub). New items can start an agent by themselves, or
+  you start them by hand.* The view tooltips say what each view is for:
+  Overview, every task as a line on one map; Terminals, every agent's terminal
+  side by side, to talk to it directly. The old words still work. Each
+  tooltip names the old word once ("Incoming work (was Intake)"), the command
+  palette finds each place by "intake", "sky" or "grid", and voice accepts
+  both the old and the new names. Only the labels changed: links, `#sky` and
+  `#intake` routes, API paths, settings and saved layouts are as they were.
+  In a simulated A/B (Orla A/B, 20 personas played by Claude Sonnet) both
+  renames beat the current names for every persona with a stable answer:
+  18-0 for Incoming work and 20-0 for Overview / Terminals. On the real top
+  bar, *Incoming work* helped non-programmers find it (2/9 → 8/9) but fewer
+  programmers found it (6/9 → 3/9), which is why the old word stays findable.
+
+- **Usage, CPU and memory are in the top bar.** The three gauges moved from
+  the foot of the sidebar to the top bar's right end, beside the wordmark:
+  *Claude 42%  CPU 31%  Mem 3.3/25 GB*, each a short label, a small meter and
+  a number, amber or red when busy, low or overloaded. They are always in
+  sight, even with the sidebar hidden, and the sidebar gives their height
+  back to sessions (one more row at 1440×900). Each opens its popover,
+  dropping down from the bar. On a narrower window the labels go first, then
+  each gauge becomes a coloured dot with a tooltip. The wordmark folds before
+  the gauges could reach it, and in the desktop app they stay clear of the
+  window buttons. Customize → Sidebar still turns each one on or off.
+
+- **The View row is one small control.** At the foot of the sidebar the
+  three views are now a segmented control of icons (Terminals, Overview,
+  Decisions); each tooltip names its view and what it is for. The pane
+  counts (Auto 1 2 4 9) show only while Terminals is the view, since they only
+  change Terminals. The row fits one line at the default sidebar width (the
+  9 used to fall off the end). On a phone-narrow top bar, Incoming work
+  reads **Incoming** so To-do still fits.
+
+- **State chips say what happened, in one or two words.** Halted is now
+  **Step failed**, Offline is **Agent closed**, Permission is **Asks
+  permission**, Idle is **Awaiting task** and Your step is **Your turn**. The
+  change covers the rail, Terminals, the Overview, To-do, notifications, the
+  phone page and voice. Voice says them as a sentence ("billing is awaiting
+  a task", "login-page is closed", "… is stopped on a failed step"). A worker
+  roll-up reads "2 failed". In a per-word follow-up of the same simulated
+  A/B, Step failed won 20-0 against each rival and Agent closed won 19-0.
+  Asks permission and Awaiting task scored best in every group but missed
+  the clear-win bar. Your turn was within noise: non-programmers preferred
+  it, programmers did not. The ask pop-up's heading still says Permission.
+
+- **First-run and empty screens say it plainly first, then precisely.**
+  The welcome card opens with *MindFlock runs AI agents for you, several at
+  once, side by side*, then the exact model, with each term glossed where
+  it first appears ("its own branch (its own copy of the code)", "the pull
+  request (PR)"). The empty Overview says what it will show and how to start
+  one, then one precise sentence about sessions and routes. The
+  air-traffic-control line is still in How it works. The To-do tooltip leads
+  with *N need you: agents stopped until you answer or approve*, and the
+  exact definition of the count follows on its own line. Settings keeps
+  plain section names, and each tooltip adds the precise term
+  (*Connections (GitHub & trackers)*, *Workspace (Projects & git)*). The
+  Connections lede now leads with GitHub, and the screen links to Incoming
+  work for connecting a tracker. Disk cleanup says *Free disk space: remove
+  the copies of your projects (worktrees) that agents leave behind, only
+  when no work would be lost.* In the New dialog, *Name a project (repo) and
+  it starts there now, on a new branch*, and General reads *no project
+  needed: no repo, no git*. On the phone page, a tap on Home's "N quiet"
+  count (or its tooltip) breaks it down by each session's own state word. A
+  single wording could not serve both programmers and non-programmers in
+  the simulated A/B. Each of these took the variant that scored best overall.
+
 - **To-do is calmer.** Everything waiting on you is now one list, most urgent
   first: prompts and questions, then your steps, then halted routes, then
   paused ones. Each row shows one line of what it asks and one button (**1
@@ -86,11 +155,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The long-command warning speaks up only when it matters.** The card, toast and bell now appear only while the CPU reads busy or overloaded. On a calm machine a long command is just work, so its session's row shows only the ⏱ chip, still with Stop it and Leave it. The default threshold is now 10 minutes, up from 5.
 
 - **The rail names this machine.** With sessions on more than one device, this one's header reads "This device (EthanLaptop2026)", its own host name, beside the other devices' names.
-- **Intake says what it is for.** The Intake dialog has one line under its
-  title: *Intake brings work in from your tracker or GitHub. Connect a source,
-  then start agents on items yourself or let them start automatically.* In a
-  simulated A/B (Orla A/B, 20 personas played by Claude Sonnet) the name with
-  this line beat the bare name for 19 of 20 personas.
 
 - **Permission buttons say what each one grants.** Where an agent's
   permission prompt offers its own "don't ask again" option (Claude Code,

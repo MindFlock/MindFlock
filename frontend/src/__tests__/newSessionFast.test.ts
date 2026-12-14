@@ -132,8 +132,8 @@ describe("page 1 — the sentence card, as in v0.7", () => {
     expect(DIALOG).not.toContain('" · on a new branch"');
     expect(CSS).not.toContain(".nf-starts-line");
     const help = DESCRIBE.slice(DESCRIBE.indexOf('id="new-describe-help"'));
-    expect(help.slice(0, help.indexOf("</p>"))).toContain("Name the repo and it starts at once.");
-    expect(help.slice(0, help.indexOf("</p>"))).toContain("picks a folder and");
+    expect(help.slice(0, help.indexOf("</p>"))).toContain("Name a project (repo) and it starts there now, on a new branch.");
+    expect(help.slice(0, help.indexOf("</p>"))).toContain("suggests a folder and");
     expect(DESCRIBE).toContain('aria-describedby={runMode ? undefined : "new-describe-help"}');
     expect(DESCRIBE).not.toContain('id="new-describe-change"');
     expect(DIALOG).not.toContain('" · own branch "');

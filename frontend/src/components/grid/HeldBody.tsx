@@ -22,6 +22,7 @@ import type { Instance, SetupStatus } from "../../api/types";
 import { agentName } from "../../lib/agentNames";
 import { startSession } from "../../lib/revive";
 import { heldLine } from "../../lib/heldOffline";
+import { STATE_WORDS } from "../../lib/stateWords";
 import { agentMissing } from "../../lib/sessionState";
 import { ACTION_WORDS } from "../../lib/stateWords";
 import { btnClass } from "../ui/Button";
@@ -80,7 +81,7 @@ export function HeldBody({
   return (
     <div className={"pane-term agent-term pane-paused pane-held" + (hidden ? " hidden" : "")}>
       <div className="paused-body held-body" role="status">
-        <p className="paused-head">Offline</p>
+        <p className="paused-head">{STATE_WORDS.offline.label}</p>
         {missing ? (
           <>
             <p className="paused-text">{heldMissingLine(missing.name)}</p>

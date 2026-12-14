@@ -11,6 +11,7 @@ import { isLive, newStep, perchedOnYou, planFromSteps, stepActor, type Flight, t
 import { chainColor, type ChainHead } from "./skyGraph";
 import { relTime } from "./format";
 import { haltPointLabel, haltedWhy, PAUSED_BY_YOU_LABEL } from "./sessionState";
+import { STATE_WORDS } from "./stateWords";
 
 /** A grounded flight's line is laid out under `"flight:" + id` (a session's
  * line under its title — a title never starts with this). */
@@ -32,7 +33,7 @@ export function buildingRoute<F extends Pick<Flight, "id" | "state">>(focusKey: 
 
 /** The toast after a shelf click added a stop to the route being built. */
 export function addedToRouteText(stop: string, route: string): string {
-  return "Added “" + stop + "” to the end of “" + route + "” — click empty sky first to start another route";
+  return "Added “" + stop + "” to the end of “" + route + "” — click empty space first to start another route";
 }
 
 /** A free chain in the air: running with no session, in a folder. */
@@ -300,7 +301,7 @@ export function runChip(f: Pick<Flight, "state" | "reason" | "steps" | "cursor" 
   if (atHaltPoint(f)) return { label: haltPointLabel(step?.title), tone: "attention", title: "Paused at your halt point before “" + (step?.title || "the next stop") + "” — Carry on to go on" };
   if (f.state === "halted") {
     const why = haltedWhy(step?.title, f.reason);
-    return { label: "Halted", tone: "broken", title: "Halted" + (step ? " at “" + step.title + "”" : "") + (why ? " — " + why : "") + ". Retry or Skip it on the stop." };
+    return { label: STATE_WORDS.halted.label, tone: "broken", title: STATE_WORDS.halted.label + (step ? " at “" + step.title + "”" : "") + (why ? " — " + why : "") + ". Retry or Skip it on the stop." };
   }
   if (f.state === "waiting_you") {
     const why = perchWhy(f);

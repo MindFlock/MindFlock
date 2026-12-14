@@ -32,7 +32,7 @@ function fakeEnv(over: Partial<ExecEnv> = {}) {
   const log: string[] = [];
   let dialog: string | null = null;
   const cmds: PaletteAction[] = [
-    { label: "Intake…", run: () => void log.push("cmd:intake") },
+    { label: "Incoming work…", run: () => void log.push("cmd:intake") },
     { label: "Toggle sidebar", run: () => void log.push("cmd:sidebar") },
     { label: "Push — Login fix", run: () => void log.push("cmd:push") },
   ];
@@ -68,7 +68,7 @@ function fakeEnv(over: Partial<ExecEnv> = {}) {
 describe("the executors", () => {
   it("open: a dialog by its DialogName, a Settings screen by settings:<key>; unknown targets refused", () => {
     const { env, log } = fakeEnv();
-    expect(execUiAction({ do: "open", target: "intake" }, env)).toEqual({ ok: true, text: "Opened Intake", open: "intake" });
+    expect(execUiAction({ do: "open", target: "intake" }, env)).toEqual({ ok: true, text: "Opened Incoming work", open: "intake" });
     expect(execUiAction({ do: "open", target: "settings:voice" }, env)).toEqual({ ok: true, text: "Opened Settings → Voice", open: "settings:voice" });
     expect(execUiAction({ do: "open", target: "settings:nope" }, env).ok).toBe(false);
     expect(execUiAction({ do: "open", target: "ask" }, env).ok).toBe(false);
@@ -105,8 +105,8 @@ describe("the executors", () => {
 
   it("view: grid or sky", () => {
     const { env, log } = fakeEnv();
-    expect(execUiAction({ do: "view", mode: "sky" }, env).text).toBe("Showing the Sky");
-    expect(execUiAction({ do: "view", mode: "grid" }, env).text).toBe("Showing the grid");
+    expect(execUiAction({ do: "view", mode: "sky" }, env).text).toBe("Showing the Overview");
+    expect(execUiAction({ do: "view", mode: "grid" }, env).text).toBe("Showing Terminals");
     expect(log).toEqual(["view:sky", "view:grid"]);
   });
 
@@ -120,7 +120,7 @@ describe("the executors", () => {
 
   it("command: the palette's action with that label (exact, else the same words), run", () => {
     const { env, log } = fakeEnv();
-    expect(execUiAction({ do: "command", label: "Intake…" }, env)).toEqual({ ok: true, text: "Intake" });
+    expect(execUiAction({ do: "command", label: "Incoming work…" }, env)).toEqual({ ok: true, text: "Incoming work" });
     expect(execUiAction({ do: "command", label: "toggle sidebar" }, env).ok).toBe(true);
     expect(execUiAction({ do: "command", label: "Launch rockets" }, env).ok).toBe(false);
     expect(log).toEqual(["cmd:intake", "cmd:sidebar"]);
@@ -163,7 +163,7 @@ describe("the executors", () => {
 
 describe("a chip, clicked", () => {
   it("opens the dialog or Settings screen it did again", () => {
-    chipJump({ text: "Opened Intake", ok: true, open: "intake" });
+    chipJump({ text: "Opened Incoming work", ok: true, open: "intake" });
     expect(useUi.getState()).toMatchObject({ openDialog: "intake" });
     chipJump({ text: "Opened Settings → Voice", ok: true, open: "settings:voice" });
     expect(useUi.getState()).toMatchObject({ openDialog: "settings", dialogTarget: "voice" });
@@ -173,15 +173,15 @@ describe("a chip, clicked", () => {
 
 describe("names and matches", () => {
   it("normLabel drops case, ellipses and punctuation", () => {
-    expect(normLabel("Intake…")).toBe("intake");
+    expect(normLabel("Incoming work…")).toBe("incoming work");
     expect(normLabel("  Push — Login fix ")).toBe("push login fix");
     expect(normLabel("Don’t ask")).toBe("don't ask");
   });
 
   it("pickLabel: exact, then the same words, then a prefix, then a part; screen order breaks ties", () => {
-    const names = ["Save", "Save draft", "Intake…", "Read replies aloud", "Close"];
+    const names = ["Save", "Save draft", "Incoming work…", "Read replies aloud", "Close"];
     expect(pickLabel(names, "Save")).toBe(0);
-    expect(pickLabel(names, "intake")).toBe(2);
+    expect(pickLabel(names, "incoming work")).toBe(2);
     expect(pickLabel(names, "save draft")).toBe(1);
     expect(pickLabel(names, "Read replies")).toBe(3);
     expect(pickLabel(names, "replies")).toBe(3);
@@ -222,8 +222,8 @@ function el(p: Partial<ElLike> & { attrs?: Record<string, string>; hiddenBy?: bo
 describe("the clickables", () => {
   it("names: aria-label, aria-labelledby, a control's label, its text, its title", () => {
     expect(clickableName(el({ textContent: "Save", attrs: { "aria-label": "Save the template" } }))).toBe("Save the template");
-    const doc = { getElementById: (id: string) => ({ textContent: id === "h" ? "Birds in the Sky" : "" }) };
-    expect(clickableName(el({ attrs: { "aria-labelledby": "h" }, ownerDocument: doc }))).toBe("Birds in the Sky");
+    const doc = { getElementById: (id: string) => ({ textContent: id === "h" ? "Birds in the Overview" : "" }) };
+    expect(clickableName(el({ attrs: { "aria-labelledby": "h" }, ownerDocument: doc }))).toBe("Birds in the Overview");
     expect(clickableName(el({ tagName: "INPUT", type: "checkbox", labels: [{ textContent: " Reduce   motion " }] }))).toBe("Reduce motion");
     expect(clickableName(el({ tagName: "INPUT", type: "checkbox", label: "Idle flock" }))).toBe("Idle flock");
     expect(clickableName(el({ tagName: "INPUT", type: "submit", value: "Start" }))).toBe("Start");
@@ -316,12 +316,12 @@ describe("the palette's commands with the palette closed", () => {
     const cmds = paletteCommands();
     const labels = cmds.map((c) => c.label);
     expect(labels).toContain("New session…");
-    expect(labels).toContain("Intake…");
+    expect(labels).toContain("Incoming work…");
     expect(labels).toContain("Toggle sidebar");
     expect(labels).toContain("Open Settings");
     expect(labels.some((l) => l.startsWith("Focus: "))).toBe(false);
     expect(new Set(labels).size).toBe(labels.length);
-    const intake = cmds.find((c) => c.label === "Intake…");
+    const intake = cmds.find((c) => c.label === "Incoming work…");
     intake?.run();
     expect(useUi.getState().openDialog).toBe("intake");
     useUi.getState().closeDialog();
@@ -345,13 +345,13 @@ describe("the browser-only prefs", () => {
     const keys = list.map((p) => p.key);
     for (const k of ["sky_birds", "sidebar", "view", "sky_mode", "grid_panes", "theme", "reduce_motion", "idle_flock", "read_replies"]) expect(keys).toContain(k);
     const snap = prefSnapshot(list);
-    expect(snap.find((p) => p.key === "sky_birds")).toEqual({ key: "sky_birds", label: "Birds in the Sky", type: "bool", value: false });
+    expect(snap.find((p) => p.key === "sky_birds")).toEqual({ key: "sky_birds", label: "Birds in the Overview", type: "bool", value: false });
     expect(snap.find((p) => p.key === "view")).toMatchObject({ type: "select", options: ["grid", "sky"] });
     expect(snap.find((p) => p.key === "sky_mode")?.options).toEqual(["one", "all", "mine", "perched"]);
   });
 
-  it("sets Birds in the Sky through the store, with a chip line", () => {
-    expect(setAssistantPref("sky_birds", true)).toEqual({ ok: true, text: "Birds in the Sky: on" });
+  it("sets Birds in the Overview through the store, with a chip line", () => {
+    expect(setAssistantPref("sky_birds", true)).toEqual({ ok: true, text: "Birds in the Overview: on" });
     expect(useUi.getState().skyBirds).toBe(true);
     expect(setAssistantPref("sky_birds", "off").ok).toBe(true);
     expect(useUi.getState().skyBirds).toBe(false);

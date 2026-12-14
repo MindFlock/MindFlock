@@ -373,11 +373,11 @@ def test_mobile_session_actions_sheet(server, chrome):
     flow = result["flow"]
     # The header reads like the rail: the name and the state word.
     assert flow["header"] == "demo"
-    assert flow["chip"] == "Offline"
+    assert flow["chip"] == "Agent closed"
     # The picker is the Sessions sheet, its row carries the same word.
     assert flow["sessionsOpen"] is True
     assert flow["rows"] == 1
-    assert flow["rowState"] == "Offline"
+    assert flow["rowState"] == "Agent closed"
     # The row's ⋯ opens the actions sheet in place of the list.
     assert flow["actOpen"] is True and flow["sessionsClosed"] is True
     # No Pause on the phone (#210): a running session has none; Resume shows

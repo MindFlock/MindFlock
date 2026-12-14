@@ -16,11 +16,14 @@
 
 import type { Dialog, Instance } from "../../api/types";
 import { FLIGHT_PAUSED, type NeedsYouRow } from "../../lib/needsYou";
+import { STATE_WORDS } from "../../lib/stateWords";
 
 export type ChipTone = "attention" | "failed";
 
 export interface RowChip {
-  label: "Permission" | "Question" | "Your step" | "Paused" | "Halted";
+  /** lib/stateWords' word for the state (Asks permission, Question, Your
+   * turn, Paused, Step failed). */
+  label: string;
   tone: ChipTone;
 }
 
@@ -41,15 +44,16 @@ export function rowChip(
   inst?: Pick<Instance, "asking" | "flight">,
   dialog?: Pick<Dialog, "kind"> | null
 ): RowChip {
-  if (r.kind === "halted") return { label: "Halted", tone: "failed" };
-  if (r.kind === "asking") return { label: isQuestion(r, inst, dialog) ? "Question" : "Permission", tone: "attention" };
+  if (r.kind === "halted") return { label: STATE_WORDS.halted.label, tone: "failed" };
+  if (r.kind === "asking")
+    return { label: isQuestion(r, inst, dialog) ? STATE_WORDS.question.label : STATE_WORDS.permission.label, tone: "attention" };
   // Paused at a halt point: its waiting row says so, or (a row from the
   // session's own state) its route does.
   if (r.kind === "wait_for_me" && (r.waiting ? r.waiting.kind === FLIGHT_PAUSED : inst?.flight?.state === "paused"))
-    return { label: "Paused", tone: "attention" };
+    return { label: STATE_WORDS.paused.label, tone: "attention" };
   // A route's Wait for me stop, a team run's approval or escalation, a plan
   // waiting for Go, a Verify waiting on a person: your step.
-  return { label: "Your step", tone: "attention" };
+  return { label: STATE_WORDS.your_step.label, tone: "attention" };
 }
 
 /** The row's subtitle: the session's purpose; with no session, what the

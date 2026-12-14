@@ -85,7 +85,7 @@ describe("the words", () => {
     expect(heldHint("the agent crashed")).toContain("Press Restart");
     // The chip says the state alone; Restart is the button beside it
     // (pass-2 judge M1).
-    expect(HELD_CHIP).toBe("Offline");
+    expect(HELD_CHIP).toBe("Agent closed");
   });
 
   it("counts the notice in plain words", () => {
@@ -178,7 +178,7 @@ describe("the session state", () => {
   it("is Offline with Start, out of the bell (the rail's one notice says it)", () => {
     const ss = deriveSessionState(row(HELD), { activity: "offline" });
     expect(ss.state).toBe("offline");
-    expect(ss.label).toBe("Offline");
+    expect(ss.label).toBe("Agent closed");
     expect(ss.held).toBe(true);
     expect(ss.restartable).toBe(true);
     expect(ss.inBell).toBe(false);
@@ -291,7 +291,7 @@ describe("Settings → General", () => {
   it("names the switch for what it does, and reads unset as off", () => {
     expect(REVIVE_LABEL).toBe("Bring agents back by themselves after a shutdown or crash");
     expect(REVIVE_NOTE).toBe(
-      "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash they stay Offline until you press Start, so a crash can't refill memory."
+      "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory."
     );
     expect(code("components/settings/screens/General.tsx")).toContain(
       'const on = s.get("general", "revive_on_start") === true;'

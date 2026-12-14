@@ -139,8 +139,8 @@ D_AUTOPILOT = (
 )
 D_TICKET = (
     "Start a ticket (Shortcut, Jira, Linear, GitHub Issues or Asana: "
-    "whatever Intake → Tickets is configured for) as your worker, exactly as "
-    "the Intake panel's Begin work does: a provisioned session titled by the "
+    "whatever Incoming work → Tickets is configured for) as your worker, exactly as "
+    "the Incoming work panel's Begin work does: a provisioned session titled by the "
     "ticket (e.g. sc-23588) on its feature branch, seeded with the ticket "
     "text. ticket: its slug (sc-23588), id or URL as list_tickets shows it; "
     "add source when the ticket is not in that list. note adds your own "
@@ -151,7 +151,7 @@ D_TICKET = (
     "not your HEAD. Spawn limits apply. Then wait_for_session."
 )
 D_TICKETS = (
-    "List tickets from the Intake → Tickets sources (cached, so cheap): "
+    "List tickets from the Incoming work → Tickets sources (cached, so cheap): "
     "{source, id, slug, name, url, state, session, has_session, eligible, "
     "reasons, assignee, elsewhere}; elsewhere names another of the user's "
     "devices already working it. query matches slug, id or name; source "
@@ -1005,7 +1005,7 @@ class ShipTools:
             )
         if not source:
             raise ToolError(
-                "ticket %r is not in the Intake ticket list (list_tickets); pass "
+                "ticket %r is not in the Incoming work ticket list (list_tickets); pass "
                 "source plus the tracker's own id to start it anyway" % want
             )
         if re.match(r"^https?://", want):

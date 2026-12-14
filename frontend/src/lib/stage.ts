@@ -28,7 +28,7 @@ import {
 import { autopilotChipTitle, mergeBlockerLabel } from "./autopilot";
 import { useUi } from "../state/store";
 import { openBehaviors } from "./behaviorsFocus";
-import { deriveSessionState, isPausedRouteChip, REASON_LABEL, SLEEPING_LABEL, verifyOf, type SessionState } from "./sessionState";
+import { deriveSessionState, isPausedRouteChip, REASON_LABEL, SLEEPING_LABEL, STATE_LABEL, verifyOf, type SessionState } from "./sessionState";
 import type { SessionVerify, TestPlan, TestPlansResponse } from "../api/types";
 import { verifyWords } from "./behaviors";
 import type { SessionMenuModel } from "./sessionMenu";
@@ -219,7 +219,7 @@ export function activityChip(act: string): ChipState {
  * finished branch. Pass the row's already-derived `ss` so the dot beside the
  * chip is painted from the SAME object. */
 export function chipState(inst: Partial<Instance>, ss: SessionState = deriveSessionState(inst)): ChipState {
-  if (ss.state !== "idle" || ss.label !== "Idle") return stateChip(ss);
+  if (ss.state !== "idle" || ss.label !== STATE_LABEL.idle) return stateChip(ss);
   const stage = guidedStage(inst);
   if (stage === "agent" || stage === "interrupt") return stateChip(ss);
   const m = stageMeta(stage);
@@ -826,7 +826,7 @@ export function withVerifyVerdict(
                         key: "verify",
                         label: "Verify",
                         note: note.replace(/^Verify /, ""),
-                        title: "See the steps its agent checked, and where they stand — on its route in the Sky",
+                        title: "See the steps its agent checked, and where they stand — on its route in the Overview",
                         run: show,
                       },
                     ]

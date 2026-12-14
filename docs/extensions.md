@@ -57,7 +57,7 @@ Core vocabulary (emitted by the server):
 | `session.question` | The session's reply ended with a question in plain words — once per distinct reply, after the idle settle; a drawn dialog stays `session.activity_changed` → `clarify` | `data: {title, text, ts, kind: "question", say?}` |
 | `session.message` | Another session (or the CLI / an external client, `from: ""`) left a message for this one | `data: {id, from, kind, text, delivery: delivered·pending·held, status?}` (`status` only on a `kind: "result"` report: `done`·`blocked`·`failed`) |
 | `session.presence_changed` | Someone opened or closed a terminal on the session, started typing, took or released its keyboard, or it changed owner ([people.md](people.md#owner-driver-viewers)) | `data: {owner, driver, driver_name, viewers}` — the `/api/instances` row fields |
-| `session.quiet_changed` | A quiet session (an agent check of a to-do or a follow-up, kept out of the grid and the rail) was opened as an ordinary one (`POST /api/instances/{title}/unquiet`) | `data: {quiet: false}` — re-read `/api/instances` |
+| `session.quiet_changed` | A quiet session (an agent check of a to-do or a follow-up, kept out of the Terminals view and the rail) was opened as an ordinary one (`POST /api/instances/{title}/unquiet`) | `data: {quiet: false}` — re-read `/api/instances` |
 | `session.driver_changed` | The session's keyboard changed hands | `old`/`new`: person ids (`""` = nobody); `data: {reason: take·attach·input·release·left·idle, name, previous_name}` |
 | `session.long_command` | A command an agent started has run past `general.long_command_minutes` (default 10) and still uses CPU or disk, announced only while the CPU reads busy or overloaded ([web-api.md](web-api.md) `GET /api/long-commands`). Once per process, also across restarts; never inside the post-launch quiet window. The notify rule `long_command` is on by default | `data: {title, pid, command, elapsed_s, cpu_pct, io_mb_s, blocked, how, detail}` (`detail`: "grep -rIoh … ~ has run 21 min at 98% CPU") |
 | `session.job_past_expected` | A background job the agent left running first passed its expected duration (a person's, the agent's `expect_background_job`, or the command's own `MINDFLOCK_EXPECT=` prefix) — at 1×, before it can turn stuck at 1.5×. Once per job, also across restarts. "Stuck" itself is not an event: the row chip is that signal | `data: {title, job_id, command_head, expect_s, elapsed_s, state, detail}` (`detail`: "Job on <title> is past its expected ~6h — still quiet") |
@@ -227,7 +227,7 @@ is `{event, command, timeout, fail, name, enabled}`.
 
 | `event` | Runs | May rewrite |
 |---|---|---|
-| `session.create` | before any new session is made: `POST /api/instances` (the New dialog, the CLI, MCP `spawn_session`, flights, team runs, schedules, follow-ups, a queued create), after the name checks and before any folder, worktree or tmux session exists; Intake's starts: a ticket (`core/ticket_start.py`), a GitHub issue (`core/issue_start.py`), a PR review (`core/pr_review.py`) and an epic's lead (`core/epic_start.py`); the ticket pipeline's ticket and PR-review sessions (`ticket_ingestion/session_runner.py`, its own process, the same hooks file); a session's **Copy**, Intake's **Reopen** of a left-over folder, a route opening a left-over folder in place (`flight_driver._open_in_place`), Cursor auto-adopt | no |
+| `session.create` | before any new session is made: `POST /api/instances` (the New dialog, the CLI, MCP `spawn_session`, flights, team runs, schedules, follow-ups, a queued create), after the name checks and before any folder, worktree or tmux session exists; Incoming work's starts: a ticket (`core/ticket_start.py`), a GitHub issue (`core/issue_start.py`), a PR review (`core/pr_review.py`) and an epic's lead (`core/epic_start.py`); the ticket pipeline's ticket and PR-review sessions (`ticket_ingestion/session_runner.py`, its own process, the same hooks file); a session's **Copy**, Incoming work's **Reopen** of a left-over folder, a route opening a left-over folder in place (`flight_driver._open_in_place`), Cursor auto-adopt | no |
 | `agent.launch` | right after `session.create` at each of those, with the agent and its launch flags; and on **every relaunch** of an existing session's agent (`agent_sessions._ensure_agent_session`: revive, Start, waking a sleeper, opening a dead session's terminal, a queued prompt rebooting its agent, a profile switch, a Recently closed reopen) and **Resume** of a paused session. Attaching to an agent that is still running runs nothing | no |
 | `prompt.send` | on a **submitted** prompt through `POST /api/instances/{title}/send` (the send box, every client), the queue's **Send now**, and every prompt the **queue drain** types | yes |
 
@@ -266,7 +266,7 @@ home folder, in its own process group, with `MINDFLOCK_GUARD_EVENT` and
 
 `source` says who asked: for a create `person`, `agent` (agent-spawned),
 `flight`, `spawn`, …, `copy`, `reopen`, `cursor` (auto-adopt), `ticket` (an
-Intake start or the pipeline), `issue`, `epic`, `pr_review` (Intake or the
+Incoming work (formerly Intake) start or the pipeline), `issue`, `epic`, `pr_review` (Incoming work or the
 pipeline), `route_reopen` (a route's in-place open); for a launch
 also `relaunch` and `resume`; for a prompt `send`, `send_now` or `queue`;
 `test` for the Test button. `prompt` is present for `prompt.send`, and for
@@ -326,7 +326,7 @@ denials and failures. Routes: [web-api.md](web-api.md#guard-hooks).
   an automatic retry (the queue drain rebooting a dead agent every pass)
   does not rerun your script every few seconds; saving or editing the hooks
   forgets it.
-- An Intake start (ticket, issue, PR review, epic lead): the start fails
+- An Incoming work start (ticket, issue, PR review, epic lead): the start fails
   like any other (the `session.create_failed` event, `GET
   /api/create_failures`, its flight cancelled with the reason, a ticket's
   ledger entry; an epic's claim is released). A PR review whose head could
@@ -1036,7 +1036,7 @@ registry — the same idiom as the terminals registry. The React shell
 (`ExtPaneBody` for panes, `ExtensionDialog` for the dialog) *adopts* it with
 `appendChild` on mount and *detaches* it — without disposing — on unmount,
 and renders nothing of its own inside the mount point, so React never
-reconciles around nodes it does not own. A grid drag, a row reflow, the grid
+reconciles around nodes it does not own. A grid drag, a row reflow, the Terminals view (formerly the Grid)
 re-keying its panes: each unmounts and remounts the React shell, and the
 extension's DOM, with everything closed over it, is untouched. That is the
 whole reason typed SQL and dirty grid cells survive a drag with no

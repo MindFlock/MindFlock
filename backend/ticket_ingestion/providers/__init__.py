@@ -266,9 +266,9 @@ PROVIDER_META: list[dict] = [
                 "type": "epic_state",
                 "secret": False,
                 "required": False,
-                "placeholder": "none (epics are listed in Intake → Epics to start)",
+                "placeholder": "none (epics are listed in Incoming work → Epics to start)",
                 "hint": (
-                    "Optional: every epic of yours is listed in Intake → Epics; "
+                    "Optional: every epic of yours is listed in Incoming work → Epics; "
                     'those in these epic states start by themselves while "Start '
                     'epics by themselves" is on. An epic gets ONE lead session '
                     "that works your stories in it that aren't done — side by side "
@@ -283,7 +283,10 @@ PROVIDER_META: list[dict] = [
                 "secret": False,
                 "required": False,
                 "options": [
-                    {"value": "", "label": "Off — start them from Intake → Epics"},
+                    {
+                        "value": "",
+                        "label": "Off — start them from Incoming work → Epics",
+                    },
                     {
                         "value": "on",
                         "label": "On — start each one when it's in those states",

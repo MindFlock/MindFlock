@@ -87,7 +87,7 @@ EXTENSION_TARGETS: tuple = ()
 #: The dialogs ``{"do": "open"}`` may name: those that open without a
 #: target. The per-session ones (commit, make-pr, rename, move, couldnt-do) are
 #: ``session_action``s; "templates" / "flights" are legacy names of
-#: "schedule" and the sky; extension / peer-session / ask need a payload.
+#: "schedule" and the Overview (was the Sky); extension / peer-session / ask need a payload.
 OPEN_DIALOGS = (
     tuple(
         d
@@ -115,7 +115,7 @@ OPEN_DIALOGS = (
 DIALOG_LABELS: Dict[str, str] = {
     "new-session": "New session",
     "settings": "Settings",
-    "intake": "Intake (tickets, PRs, issues)",
+    "intake": "Incoming work (tickets, PRs, issues)",
     "customize": "Customize (sidebar, layout)",
     "verify": "Verify (checklists)",
     "recent": "Recently closed and workspaces",

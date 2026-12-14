@@ -64,7 +64,7 @@ function EpicItem({ e, busy, onStart }: { e: EpicRow; busy: boolean; onStart(e: 
           <button
             type="button"
             className="btn-primary pr-review-btn ik-open-session"
-            title="Close Intake and go to the epic's lead session"
+            title="Close Incoming work and go to the epic's lead session"
             onClick={() => openSessionFromIntake(e.title)}
           >
             Open lead ›

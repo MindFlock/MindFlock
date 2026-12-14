@@ -1,9 +1,9 @@
-# Behaviors in the Sky (the Verify redesign) — contract
+# Behaviors in the Overview (the Verify redesign) — contract
 
 2026-11-03. The owner: "Verify is a very confusing thing even for me, the
 creator of the app. It may be better suited to being more integrated with the
-Sky instead of being a tab on the top. A redesign with more of a focus on
-behaviors in the Sky."
+Overview (formerly the Sky) instead of being a tab on the top. A redesign with more of a focus on
+behaviors in the Overview."
 
 ## 2026-11-10: Verify is the session's own agent
 
@@ -85,11 +85,11 @@ What that changed (the rest of this contract is amended where it says so):
   (dialog + sidebar bar); the same verdict in five places; eight ways in.
 - **The chain and the dialog fought over one checklist**: a Verify stop parked
   on you showed a bare "Done" that passed every item unseen ("Done on the
-  chain"), and a chain parked on Verify was counted on Verify's badge, not the Sky's.
+  chain"), and a chain parked on Verify was counted on Verify's badge, not the Overview's.
 
 ## The idea in one sentence
 
-**A session's behaviors live on its frame in the Sky**: what this work should do
+**A session's behaviors live on its frame in the Overview**: what this work should do
 in real use, each one checked by the agent or by you, drawn as the last tile of
 the session's chain, opened in place, answered in place.
 
@@ -154,14 +154,14 @@ VerifyStep. Props are frozen in the seam (`BehaviorsCardProps`).
 - Honest timing line where it applies: "Checked before merge · checks again
   once live" (pre-merge run vs live, from planVerdict's logic).
 
-## 3. The Behaviors board (a Sky object, `behaviors` key)
+## 3. The Behaviors board (an Overview object, `behaviors` key)
 
-Behaviors with **no session frame in the Sky** (closed session, "another
-branch", a watched repo's push) live on a calm Sky object, the **Behaviors
-board** (same look as the intake lane / Finished strip): rows grouped by tone
+Behaviors with **no session frame in the Overview** (closed session, "another
+branch", a watched repo's push) live on a calm Overview object, the **Behaviors
+board** (same look as the Incoming work lane (formerly Intake) / Finished strip): rows grouped by tone
 (Needs you, Failed, Checking, Not checked, Verified today), each row expands
 into the same BehaviorsCard. Shown when it has a row that needs you or failed,
-or when turned on from the Sky ⋯ ("Show the Behaviors board", per device,
+or when turned on from the Overview ⋯ ("Show the Behaviors board", per device,
 `mf_sky_behaviors`); × hides it.
 
 The board's ⋯ holds what the dialog's header held:
@@ -176,15 +176,15 @@ The board's ⋯ holds what the dialog's header held:
 (*Start empty behaviors for a session…* and the *Start empty* entry points
 were removed in the flow-polish round, 2026-11-10.)
 
-## 4. Ways in (one destination: the Sky)
+## 4. Ways in (one destination: the Overview)
 
-`openBehaviors(target)` (`lib/behaviorsFocus.ts`, seam) switches to the Sky,
+`openBehaviors(target)` (`lib/behaviorsFocus.ts`, seam) switches to the Overview,
 flies the camera to the session's frame (or the board) and opens the card.
 Every former Verify entry calls it:
 
 | Was | Now |
 |---|---|
-| top-bar **Verify** button | **gone** (top bar: Grid·Sky / Intake / Schedule / Settings) |
+| top-bar **Verify** button | **gone** (top bar: Terminals·Overview / Incoming work / Schedule / Settings) |
 | Alt+V | `openBehaviors({ next: true })`: the next behavior that needs you, else the next failed, else the board |
 | palette "Verify…" | "Behaviors — next that needs you" (+ "Show the Behaviors board") |
 | `#verify`, `#verify/<branch>`, `#flights/checklists[/<b>]` | redirect to `#behaviors[/<plan id>]` → openBehaviors |
@@ -192,13 +192,13 @@ Every former Verify entry calls it:
 | verdict chip on a sidebar row / pane head | click → openBehaviors({ title }) |
 | bell rows for verify events | openBehaviors({ planId, title }); titled "Verify failed — <session>", "Verify needs you — <session>" or "Verify blocked — <session>" (2026-11-10) |
 | the session menu's Ship group | ONE **Verify** item (`withVerifyVerdict`, key `verify`) that shows the steps once a verify exists; none before (2026-11-10) |
-| Sky drawer "Needs you" checklist rows | fly to the tile (openBehaviors) |
+| Overview drawer "Needs you" checklist rows | fly to the tile (openBehaviors) |
 | sidebar Verify bar | gone |
 | read-only "Verifying" watch pane | stays; its back button → openBehaviors |
-| Verify tour (lib/tours/verify.ts) | rewritten as a 3-step Sky tour of the tile, the card, the board |
+| Verify tour (lib/tours/verify.ts) | rewritten as a 3-step Overview tour of the tile, the card, the board |
 
-The grid view's Flight tab draws the same SkyChain, so the tile shows there
-too; openBehaviors from the grid switches to the Sky.
+The Flight tab of the Terminals view (formerly the Grid) draws the same SkyChain, so the tile shows there
+too; openBehaviors from the Terminals view switches to the Overview.
 
 ## 5. The Verify stop
 
@@ -224,7 +224,7 @@ too; openBehaviors from the grid switches to the Sky.
 - `who=you`: only behaviors checked by you park the chain on you; agent
   behaviors under `who=you` are run by the agent first (or, if the person
   chose "you" for all, they are shown as yours AND recorded when answered).
-- A chain parked on a Verify stop counts in the Sky's Needs-you badge.
+- A chain parked on a Verify stop counts in the Overview's Needs-you badge.
 
 ### Where, ready, who, notes, post to the PR (2026-11-09)
 
@@ -291,15 +291,15 @@ id>]` link (load + Back/Forward → `openBehaviors`). Seen rendered against the
 demo mocks in light and dark.
 
 **Connected (vz-verify, 2026-11-03 — docs/vision/verify.md):** every §4
-way in now flies the Sky — the top-bar Verify button is gone, Alt+V is
+way in now flies the Overview — the top-bar Verify button is gone, Alt+V is
 `openBehaviors({ next: true })`, the palette has "Behaviors — next that needs
 you" + "Show the Behaviors board", `#verify` / `#verify/<branch>` land on the
 behaviors and read `#behaviors`, the session menu says "Behaviors", the verdict
 chip and the bell's rows open the behaviors, the sidebar Verify bar is
 deleted, the watch pane's back button returns to its behaviors, and the Verify
-tour is a 3-step Sky tour (stop, card, board). The Verify dialog
+tour is a 3-step Overview tour (stop, card, board). The Verify dialog
 (VerifyDialog/Plan/Step/Chrome) is deleted; any leftover
-`openDialogFor("verify")` lands in the Sky (`installVerifyRedirect`). §5 is
+`openDialogFor("verify")` lands in the Overview (`installVerifyRedirect`). §5 is
 built: a failed Verify stop halts the route ("Failed · 2: …"), its card offers
 Retry · Skip · Let the agent fix it (`…/steps/<id>/op/fix`), a Retry or fix
 checks the behaviors again, and the blanket Done is refused.

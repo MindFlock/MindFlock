@@ -244,6 +244,19 @@ export function memoryRowText(
   };
 }
 
+/** The top-bar gauge of the machine's memory: "Mem" + a meter + "3.3/25 GB"
+ * (the pair without its spaces), the row's tone, and memoryRowText's tooltip
+ * whole. */
+export function memoryGauge(
+  m: MachineMemory,
+  ctx: MemoryContext = {},
+  where?: string,
+): { label: string; share: number | null; value: string; tone: MemoryRowTone; title: string } {
+  const { title, share } = memoryRowText(m, ctx, where);
+  const pair = fmtUsedOfTotal(m.usedMb, m.totalMb);
+  return { label: "Mem", share, value: pair ? pair.replace(" / ", "/") : "—", tone: memoryRowTone(m.level), title };
+}
+
 /** One bar row in the popover (a session or an outside process). */
 export interface MemoryPopRow {
   key: string;

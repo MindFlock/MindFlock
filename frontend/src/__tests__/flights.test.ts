@@ -174,10 +174,10 @@ describe("a perch's words", () => {
   });
 
   it("every surface says Your step (lib/stateWords)", () => {
-    expect(perchedOnYou("Approve the merge")).toBe("Your step: Approve the merge");
-    expect(perchedOnYou("Perch: approve")).toBe("Your step: approve");
-    expect(perchedOnYou("Your step: approve")).toBe("Your step: approve");
-    expect(perchedOnYou("")).toBe("Your step");
+    expect(perchedOnYou("Approve the merge")).toBe("Your turn: Approve the merge");
+    expect(perchedOnYou("Perch: approve")).toBe("Your turn: approve");
+    expect(perchedOnYou("Your turn: approve")).toBe("Your turn: approve");
+    expect(perchedOnYou("")).toBe("Your turn");
   });
 
   it("a perch's checklist reads a list or the editor's lines", () => {

@@ -28,7 +28,7 @@ please [open an issue](https://github.com/MindFlock/MindFlock/issues).
 | pause | — | `c` commits and pauses, `r` resumes | **Pause** / `mindflock pause`, `resume`; **Sleep** frees memory, opening it wakes it |
 | put it away | archive (an archive script runs first) | `D` deletes it | **Close** keeps the worktree and branch (Recently closed, reopen later); **Delete** removes both. There is no archive script |
 | auto-accept prompts | — | `-y` / `--autoyes` (experimental) | the agent's own flag as a launch flag (New → Launch flags, e.g. `--dangerously-skip-permissions`), shown with a warning |
-| tickets | — | — | **Intake**: tickets assigned to you in Jira, Linear, GitHub Issues, Shortcut or Asana start sessions with nothing typed; no account |
+| tickets | — | — | **Incoming work**: tickets assigned to you in Jira, Linear, GitHub Issues, Shortcut or Asana start sessions with nothing typed; no account |
 | agents working together | — | — | the [MindFlock MCP](mcp.md): read, message and spawn other sessions |
 | from your phone | — | — | the phone page at `/m` in your phone's browser, over your tailnet (no app store app) |
 | away from your laptop | Conductor Cloud | — | no MindFlock cloud; run MindFlock on another computer you own and send sessions there ([devices.md](devices.md)) |

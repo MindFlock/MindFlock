@@ -1,7 +1,9 @@
-/** The Grid · Sky toggle lives on the sidebar's View row, next to 9 (the
+/** The views' toggle lives on the sidebar's View row, next to 9 (the
  * owner: "I wish the grid/sky icon was at the bottom next to 9 instead of
- * just Sky down there"). The row is always there; the calm first hour hides
- * only its numbers. The top bar wears the toggle only while that row is out of
+ * just Sky down there"): since the usability round (2026-12) a segmented
+ * control of three icons — Terminals, Overview, Decisions — with Terminals'
+ * pane counts beside it only while Terminals shows. The row is always
+ * there; the calm first hour hides only its numbers. The top bar wears the toggle only while that row is out of
  * sight — the sidebar hidden, or a phone-narrow window — so there is exactly
  * one visible toggle. */
 
@@ -78,15 +80,18 @@ afterEach(() => {
   setUi({ view: "grid", viewMode: "auto", sidebarHidden: false, narrow: false });
 });
 
-describe("the sidebar's View row: Auto 1 2 4 9 │ Grid Sky", () => {
-  it("holds the numbers, then the toggle's two buttons, the active one filled", () => {
+describe("the sidebar's View row: one calm line — Terminals' pane counts only in Terminals, the views as one segmented control", () => {
+  it("in Terminals: Auto 1 2 4 9, then the three views as icons, the active one filled", () => {
     setUi({ view: "grid", viewMode: "4" });
     const html = render(createElement(ViewRow, { calm: false }));
-    expect(html).toMatch(/^<div id="view-modes"><span class="vm-label">View<\/span>/);
+    // The counts take the row's start; no "View" word beside them.
+    expect(html).toMatch(/^<div id="view-modes"><span class="vm-nums" role="group" aria-label="Terminals layout"/);
+    expect(html).not.toContain('class="vm-label"');
     for (const v of ["auto", "1", "2", "4", "9"]) expect(html).toContain(`data-view="${v}"`);
-    expect(html).toMatch(/class="vm active" data-view="4">4</);
-    // The thin rule sits between the numbers and the pair (Sidebar.css).
-    expect(html.indexOf('data-view="9"')).toBeLessThan(html.indexOf('class="vt-pair"'));
+    expect(html).toMatch(/class="vm active" aria-pressed="true" data-view="4">4</);
+    // The counts, then the segmented control: ⊞ sits right after 9.
+    expect(html.indexOf('data-view="9"')).toBeLessThan(html.indexOf('class="vt-seg"'));
+    expect(html).toContain('<span class="vt-seg" role="group" aria-label="View">');
     const [grid, sky] = viewButtons(html, "vt");
     expect(grid).toContain('data-view="grid"');
     expect(grid).toContain('class="vt active"');
@@ -95,72 +100,78 @@ describe("the sidebar's View row: Auto 1 2 4 9 │ Grid Sky", () => {
     expect(sky).toContain('data-tour="view-sky"');
     expect(sky).toContain('class="vt"');
     expect(sky).toContain('aria-pressed="false"');
-    // Glyph + word: four panes for the grid, the bird for the sky.
+    expect(html).toContain('data-view="decisions"');
+    // Icons only — four panes, the bird, the card stack — named by aria-label.
     expect(html).toMatch(/<svg class="vt-icon"[^>]*><rect/);
     expect(html).toMatch(/<svg class="fl-bird vt-icon"/);
-    expect(html).toContain('<span class="vt-word">Grid</span>');
-    expect(html).toContain('<span class="vt-word">Sky</span>');
-    // The tooltips: the view's blurb and its shortcut.
-    expect(grid).toMatch(/title="Grid — Every session as a pane[^"]*\(Ctrl\+Y\)"/);
-    expect(sky).toMatch(/title="Sky — Every session as a line on one canvas[^"]*\(Ctrl\+Y\)"/);
+    expect(html).not.toContain("vt-word");
+    expect(grid).toContain('aria-label="Terminals"');
+    expect(sky).toContain('aria-label="Overview"');
+    expect(html).toContain('aria-label="Decisions"');
+    // The tooltips: the view's name (and its old one, once), its blurb, its shortcut.
+    expect(grid).toMatch(/title="Terminals \(was Grid\) — Every agent&#x27;s terminal and tabs[^"]*\(Ctrl\+Y\)"/);
+    expect(sky).toMatch(/title="Overview \(was Sky\) — Every task as a line on one map[^"]*\(Ctrl\+Y\)"/);
+    expect(html).toMatch(/title="Decisions — [^"]*"/);
   });
 
-  it("in the sky, the bird is filled and no number lights (a number is the grid)", () => {
-    setUi({ view: "sky", viewMode: "4" });
-    const html = render(createElement(ViewRow, { calm: false }));
-    expect(html).not.toContain('class="vm active"');
-    const [grid, sky] = viewButtons(html, "vt");
-    expect(grid).not.toContain("active");
-    expect(sky).toContain('class="vt active"');
+  it("a number sets Terminals' layout only; the counts' tooltip says what each does", () => {
+    const side = code("components/sidebar/Sidebar.tsx");
+    expect(side).toContain("onClick={() => ui.setViewMode(v)}");
+    expect(side).toContain('const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");');
+    expect(side).toContain("onClick={() => setView(v)}");
+    setUi({ view: "grid", viewMode: "auto" });
+    expect(render(createElement(ViewRow, { calm: false }))).toContain('title="Terminals layout — Auto grows with sessions;');
   });
 
-  it("the Sky half wears the need-you count — nothing at zero, the attention tone even when one halted", () => {
+  it("in the Overview and Decisions: no counts — the row says View, then the control", () => {
+    for (const view of ["sky", "decisions"]) {
+      setUi({ view, viewMode: "4" });
+      const html = render(createElement(ViewRow, { calm: false }));
+      expect(html).toMatch(/^<div id="view-modes"><span class="vm-label">View<\/span><span class="vt-seg"/);
+      expect(html).not.toContain("vm-nums");
+      expect(html).not.toMatch(/class="vm( active)?"/);
+      const [grid, sky] = viewButtons(html, "vt");
+      expect(grid).not.toContain("active");
+      if (view === "sky") expect(sky).toContain('class="vt active"');
+    }
+  });
+
+  it("the Overview segment wears the need-you count — nothing at zero, the attention tone even when one halted", () => {
     expect(render(createElement(ViewRow, { calm: false }))).not.toContain("vt-count");
     const two = render(createElement(ViewRow, { calm: false }), [perched("a"), perched("b")]);
-    expect(two).toMatch(/<span class="vt-word">Sky<\/span><span class="vt-count mf-count-need-you">2<\/span><\/button>/);
-    expect(two).toMatch(/aria-label="Sky, 2 need you"/);
-    expect(two).toMatch(/title="Sky — [^"]*\n2 need you"/);
+    expect(two).toMatch(/<svg class="fl-bird vt-icon"[\s\S]*?<\/svg><span class="vt-count mf-count-need-you">2<\/span><\/button>/);
+    expect(two).toMatch(/aria-label="Overview, 2 need you"/);
+    expect(two).toMatch(/title="Overview \(was Sky\) — [^"]*\n2 need you"/);
     const halted = render(createElement(ViewRow, { calm: false }), [perched("a", "halted")]);
     // One idea, one tone (common.md): a halted route is still counted in
     // the attention tone; its tooltip says one is halted.
     expect(halted).toContain('<span class="vt-count mf-count-need-you">1</span>');
     expect(halted).not.toContain("is-failing");
-    expect(halted).toMatch(/title="Sky — [^"]*\n1 need you — a route is halted"/);
+    expect(halted).toMatch(/title="Overview \(was Sky\) — [^"]*\n1 need you — a route is halted"/);
   });
 
-  it("the calm first hour hides the numbers, never the toggle", () => {
+  it("the calm first hour hides the numbers, never the views", () => {
     const calm = render(createElement(ViewRow, { calm: true }));
     expect(calm).toContain('id="view-modes"');
     expect(calm).toContain('<span class="vm-label">View</span>');
     expect(calm).not.toContain("vm-nums");
     expect(calm).not.toContain('data-view="auto"');
     expect(viewButtons(calm, "vt")).toHaveLength(2);
+    expect(calm).toContain('data-view="decisions"');
     expect(calm).toContain('data-tour="view-sky"');
-    // In the sky too: the toggle is what brings you back.
-    setUi({ view: "sky" });
-    expect(render(createElement(ViewRow, { calm: true }))).not.toContain("vm-nums");
     // A count already picked stays visible (it is in effect).
     setUi({ view: "grid", viewMode: "2" });
-    expect(render(createElement(ViewRow, { calm: true }))).toContain('class="vm active" data-view="2"');
+    expect(render(createElement(ViewRow, { calm: true }))).toContain('class="vm active" aria-pressed="true" data-view="2"');
   });
 
-  it("a number picks the grid at that count; ⊞ the grid at the current one; the bird the sky", () => {
-    const side = code("components/sidebar/Sidebar.tsx");
-    expect(side).toMatch(/ui\.setViewMode\(v\);\s*setView\("grid"\);/);
-    expect(side).toContain("onClick={() => setView(v)}");
-    expect(side).toContain('{(!calm || ui.viewMode !== "auto") && (');
-    expect(side).toContain("<ViewRow calm={calm} />");
-    // No old Sky chip beside the numbers.
-    expect(side).not.toContain("vm-sky");
-  });
-
-  it("styles: the .vm family, the accent fill when active, words drop on a narrow row", () => {
+  it("styles: one bordered group, a hairline between segments, the accent fill when active; no narrow-row word rule", () => {
     const s = css("components/sidebar/Sidebar.css");
-    expect(s).toMatch(/#view-modes \.vt \{[^}]*border-radius: var\(--radius\);[^}]*font-size: 11px|#view-modes \.vt \{[^}]*font-size: 11px;[^}]*border-radius: var\(--radius\);/);
+    expect(s).toMatch(/#view-modes \.vt-seg \{[^}]*border: 1px solid var\(--border\);[^}]*border-radius: var\(--radius\);/);
+    expect(s).toMatch(/#view-modes \.vt \{[^}]*font-size: 11px;[^}]*min-height: var\(--ctl-h-sm\);/);
+    expect(s).toMatch(/#view-modes \.vt \+ \.vt \{\s*border-left: 1px solid var\(--border\);/);
     expect(s).toMatch(/#view-modes \.vt\.active \{[^}]*background: var\(--accent\);/);
-    expect(s).toMatch(/#view-modes \.vm-nums \{[^}]*border-right: 1px solid var\(--border\);/);
-    expect(s).toMatch(/#view-modes \{\s*container: view-row \/ inline-size;/);
-    expect(s).toMatch(/@container view-row \(max-width: \d+px\) \{\s*#view-modes \.vm-nums ~ \.vt-pair \.vt-word \{\s*display: none;/);
+    expect(s).not.toContain("vt-word");
+    expect(s).not.toContain("@container view-row");
   });
 });
 
@@ -186,7 +197,7 @@ describe("the top bar wears the toggle only on a phone-narrow window", () => {
     expect(html).toContain('id="intake-btn"');
   });
 
-  it("phone-narrow: the pair beside New (where the ⋯ fold can take it), Sky the tour's target", () => {
+  it("phone-narrow: the pair beside New (where the ⋯ fold can take it), Overview the tour's target", () => {
     // The narrow store hides the sidebar by itself; an overlay drawer opened
     // over it doesn't take the bar's toggle away.
     for (const sidebarHidden of [false, true]) {
@@ -198,7 +209,13 @@ describe("the top bar wears the toggle only on a phone-narrow window", () => {
       expect(html).toContain('data-tour="view-sky"');
       expect(html.indexOf('id="new-btn"')).toBeLessThan(html.indexOf('data-fold="view"'));
       expect(html.indexOf('data-fold="view"')).toBeLessThan(html.indexOf('id="intake-btn"'));
+      // Incoming work never folds: on a phone-narrow bar its label is one
+      // word, the full name in its aria-label, so To-do still fits.
+      expect(html).toMatch(/id="intake-btn"[^>]*aria-label="Incoming work"[^>]*>Incoming<\/button>/);
     }
+    setUi({ sidebarHidden: false, narrow: false });
+    expect(bar()).toMatch(/id="intake-btn"[^>]*>Incoming work<\/button>/);
+    expect(bar()).not.toMatch(/id="intake-btn"[^>]*aria-label=/);
     const top = code("components/TopBar.tsx");
     expect(top).toContain("const barViews = ui.narrow;");
     expect(top).toMatch(/barViews && \{\s*key: "view",/);

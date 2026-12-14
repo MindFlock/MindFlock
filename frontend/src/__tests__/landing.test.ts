@@ -127,7 +127,7 @@ describe("the strip", () => {
   it("the frame the host keeps, else its own size; nothing loaded / no repos / an error", () => {
     expect(render({ width: 400, height: 300 })).toContain('style="width:400px;height:300px"');
     expect(render({ data: null })).toContain("Looking at the repos…");
-    expect(render({ data: { repos: [], at: NOW } })).toContain("No repo in the sky yet.");
+    expect(render({ data: { repos: [], at: NOW } })).toContain("No repo in the Overview yet.");
     expect(render({ data: null, error: "MindFlock hit an error (details in the log)." })).toContain("MindFlock hit an error");
   });
 
@@ -168,12 +168,12 @@ describe("hidden by default; the ⋯ toggle", () => {
     expect(v).toContain('const [finishedOn, setFinishedOnState] = useState(() => readPref(FINISHED_KEY) === "1");');
     expect(v).toContain('writePref(FINISHED_KEY, v ? "1" : "0");');
   });
-  it("the Sky's ⋯ carries 'Show the Finished strip' (checked when on); the strip's × turns it off", () => {
+  it("the Overview's ⋯ carries 'Show the Finished strip' (checked when on); the strip's × turns it off", () => {
     expect(v).toContain('label: (finishedOn ? "✓ " : "") + "Show the Finished strip",');
     expect(v).toContain("onSelect: () => setFinishedOn(!finishedOn),");
     expect(v).toContain("cloneElement(drawn as ReactElement<LandingStripProps>, { onHide: () => setFinishedOn(false) })");
   });
-  it("hidden, it is not on the Sky — not placed, no room kept in the right column", () => {
+  it("hidden, it is not on the Overview — not placed, no room kept in the right column", () => {
     expect(v).toContain('skyObjects(objData).filter((o) => o.def.kind !== "device" && (o.def.kind !== "landing" || finishedOn))');
     // The right column is built from `objects` only.
     expect(v).toContain('const rightItems = objects.filter((o) => o.def.place === "right").map((o) => ({ id: o.key, ...objectBox(o) }));');

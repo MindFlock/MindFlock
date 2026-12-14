@@ -206,7 +206,7 @@ describe("attentionItems", () => {
       inst({ title: "nosetup", activity: "idle", setup: { state: "failed" } as Instance["setup"] }),
     ]);
     expect(items.map((i) => [i.p, i.title, i.reason])).toEqual([
-      [1, "dead", "Offline"],
+      [1, "dead", "Agent closed"],
       [1, "nosetup", "Setup failed"],
     ]);
   });

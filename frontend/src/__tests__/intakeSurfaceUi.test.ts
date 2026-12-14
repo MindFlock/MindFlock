@@ -66,7 +66,7 @@ function rule(raw: string, selector: string): string {
   return hits[0][1].replace(/\s+/g, " ");
 }
 
-describe("the Intake dialog shell", () => {
+describe("the Incoming work dialog shell", () => {
   it("is a top-bar surface of its own again (the Flights dialog is retired)", () => {
     expect(TOPBAR).toContain('id="intake-btn"'); // the top-bar entry
     expect(TOPBAR).toMatch(/id="intake-btn"[^>]*onClick=\{\(\) => ui\.openDialogFor\("intake"\)\}/);
@@ -102,7 +102,7 @@ describe("the Intake dialog shell", () => {
     expect(parseIntakeTarget("ticketing")).toEqual({ tab: "tickets", focus: "" });
     expect(parseIntakeTarget("repo")).toEqual({ tab: "prs", focus: "" });
     expect(parseIntakeTarget("issues")).toEqual({ tab: "issues", focus: "" });
-    // …and with a source after the colon (Connections' "Open in Intake").
+    // …and with a source after the colon (Connections' "Open in Incoming work").
     expect(parseIntakeTarget("ticketing:jira")).toEqual({ tab: "tickets", focus: "jira" });
     expect(parseIntakeTarget("prs:acme/api")).toEqual({ tab: "prs", focus: "acme/api" });
     expect(parseIntakeTarget("nonsense")).toEqual({ tab: "tickets", focus: "" });
@@ -320,7 +320,7 @@ describe("failures", () => {
   });
 });
 
-describe("every Intake work list ships its filter", () => {
+describe("every Incoming work work list ships its filter", () => {
   it("one filter, four panels — Recently closed's box, not a second one", () => {
     // The four lists grow without bound; scrolling was the only way to a row.
     for (const [id, src] of [
@@ -350,10 +350,10 @@ describe("Reopen window (intake reopen)", () => {
   });
 });
 
-describe("the line under Intake's title", () => {
-  it("says what Intake is for, in plain words, on the dialog only", () => {
+describe("the line under Incoming work's title", () => {
+  it("says what Incoming work is for, in plain words, on the dialog only", () => {
     expect(INTAKE_LEDE).toBe(
-      "Intake brings work in from your tracker or GitHub. Connect a source, then start agents on items yourself or let them start automatically."
+      "Connect where your tasks live (Jira, Linear, Shortcut, Asana or GitHub). New items can start an agent by themselves, or you start them by hand."
     );
     const dialog = code(DIALOG_RAW);
     // Under the title row, before the auto-start line; not when embedded.

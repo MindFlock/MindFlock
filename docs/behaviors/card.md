@@ -62,7 +62,7 @@ the work has shipped and that check is the only one on record.
   the old dialog did). Enter adds and keeps the form open for the next one.
 - Type scale: `--bh-s: clamp(1, 0.8 / --sky-z, 1.3)`, the frames' "mid"
   rule. It is 1 off the canvas, so `compact` and board rows work outside the
-  Sky. Text is always `--text`/`--muted` on `--panel`; tone shows only on
+  Overview (formerly the Sky). Text is always `--text`/`--muted` on `--panel`; tone shows only on
   edges, borders and glyphs.
 
 ## For the integrator to connect
@@ -70,11 +70,11 @@ the work has shipped and that check is the only one on record.
 Checked by behaviors-connect (2026-11-03) — all already wired in the card:
 
 - **Open the checking run** calls `openVerifyPane(run)` then
-  `setView("grid")`; **View diff** / **What could break** switch to the grid
+  `setView("grid")`; **View diff** / **What could break** switch to the Terminals view (formerly the Grid)
   too; **Open the work session** calls `showSky(title)`.
 - The root carries `data-plan`, `data-no-drag`; the rows list has
   `sky-own-scroll`. The tile's box is sized by `behaviorsCardBox` (now 100 px
-  a row), and a `compact` card (a board row, the grid's Flight strip) reads at
+  a row), and a `compact` card (a board row, the Terminals view's Flight strip) reads at
   `--bh-s: 1`.
 - `BehaviorsSettings`'s "Check another branch…" / "Start empty…" call
   `onClose` then `openBehaviors({ planId })`.
@@ -94,4 +94,4 @@ Checked by behaviors-connect (2026-11-03) — all already wired in the card:
   dropped. Rerun covers the whole set, and Fix and Edit are on the row.
   `startChecklistRun(plan, { only: [id] })` still exists if it's wanted back.
 - There is no inline "watch the run here" terminal (the old row's
-  `useWsTerm`). "Open the checking run" opens the grid pane instead.
+  `useWsTerm`). "Open the checking run" opens the Terminals view pane instead.

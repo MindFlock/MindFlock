@@ -316,7 +316,7 @@ export function StopCatalogBody({
     );
   };
 
-  const how = onAdd ? (place ? "Drag onto a route or the sky, or click to put it on the Sky" : "Drag onto a route or the sky, or click to add it to the focused route") : "Drag onto a route or the sky";
+  const how = onAdd ? (place ? "Drag onto a route or the Overview, or click to put it on the Overview" : "Drag onto a route or the Overview, or click to add it to the focused route") : "Drag onto a route or the Overview";
 
   const card = (c: CatalogCard<StepKindDef, FlightPlan>, n: number) => {
     const plan = c.section === "multi" ? c.plan : null;
@@ -392,7 +392,7 @@ export function StopCatalogBody({
         {asking && plan ? (
           <InlineConfirm
             title={"Delete “" + plan.name + "”?"}
-            body="It leaves the catalog and the shelf. Stops already on the Sky stay."
+            body="It leaves the catalog and the shelf. Stops already on the Overview stay."
             confirmLabel="Delete"
             busy={busy}
             onConfirm={() => void remove(plan)}
@@ -432,7 +432,7 @@ export function StopCatalogBody({
     />
   );
 
-  const what = place ? "puts it on the Sky" : "adds it to the focused route";
+  const what = place ? "puts it on the Overview" : "adds it to the focused route";
   let i = -1;
   return (
     <>
@@ -473,9 +473,9 @@ export function StopCatalogBody({
             <div className="sky-catalog-grid">{cards.multi.map((c) => card(c, ++i))}</div>
           </section>
         )}
-        {rows.length + leads === 0 && <p className="sky-catalog-empty muted">{query.trim() ? "Nothing matches “" + query.trim() + "”." : "No stops yet — this server may be too old for the Sky."}</p>}
+        {rows.length + leads === 0 && <p className="sky-catalog-empty muted">{query.trim() ? "Nothing matches “" + query.trim() + "”." : "No stops yet — this server may be too old for the Overview."}</p>}
         <p className="sky-catalog-hint muted">
-          {onAdd ? "Drag a stop onto a route or the sky · a click or a double-click " + what + " · the arrows pick, Enter " + what : "Drag a stop onto a route or the sky"}
+          {onAdd ? "Drag a stop onto a route or the Overview · a click or a double-click " + what + " · the arrows pick, Enter " + what : "Drag a stop onto a route or the Overview"}
         </p>
       </div>
       {takeoff && <TakeoffDialog plan={takeoff} onClose={() => setTakeoff(null)} />}

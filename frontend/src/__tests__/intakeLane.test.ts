@@ -97,7 +97,7 @@ describe("the intake lane", () => {
     expect(html).not.toContain("<select");
   });
 
-  it("waiting items with Fly; nothing waiting says so; a started session is a stub the Sky's arrow starts from", () => {
+  it("waiting items with Fly; nothing waiting says so; a started session is a stub the Overview's arrow starts from", () => {
     const html = lane([{ title: "sc-3", branch: "" } as Instance]);
     const sc = html.slice(html.indexOf('data-lane-source="tickets:sc"'), html.indexOf('data-lane-source="prs:acme/app"'));
     expect(sc).toContain('data-waiting="tickets:sc:1"');
@@ -110,7 +110,7 @@ describe("the intake lane", () => {
     expect(prs).toContain("Nothing waiting");
   });
 
-  it("the ⋯ opens the source in Intake (its own deep link: <tab>:<source>)", () => {
+  it("the ⋯ opens the source in Incoming work (its own deep link: <tab>:<source>)", () => {
     expect(code("components/flights/IntakeLane.tsx")).toContain('useUi.getState().openDialogFor("intake", block.target)');
   });
 
@@ -141,7 +141,7 @@ describe("the intake lane", () => {
     expect(folded).toContain(">3 more<");
     expect(folded).not.toContain("data-open");
     const open = draw(true);
-    expect(open).toMatch(/<nav class="sky-lane" aria-label="Intake" data-open="" style="width:420px">/);
+    expect(open).toMatch(/<nav class="sky-lane" aria-label="Incoming work" data-open="" style="width:420px">/);
     expect(open).toMatch(/aria-expanded="true"[^>]*>▾</);
     expect(open.match(/data-waiting="tickets:sc:/g)?.length).toBe(9);
     expect(open).not.toContain("more<");

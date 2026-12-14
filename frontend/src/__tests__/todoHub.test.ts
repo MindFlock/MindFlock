@@ -119,13 +119,17 @@ describe("the top bar's one count", () => {
     expect(hub.todoTallyLine(hub.todoTally(0, {}))).toBe("");
   });
   it("say each count in the tooltip", () => {
-    expect(hub.todoTitle(hub.todoTally(0, null), " (Alt+T)")).toBe("To-do — what waits on you: agents blocked on you, work to check, your own list (Alt+T)");
-    expect(hub.todoTitle(hub.todoTally(1, null)).split("\n").slice(1)).toEqual([
-      "The number: 1 needs you (sessions and routes stopped until you act)",
+    expect(hub.todoTitle(hub.todoTally(0, null), " (Alt+T)")).toBe(
+      "To-do — what's waiting on you: agents stopped until you answer or approve, finished work to check, and your own list. (Alt+T)"
+    );
+    // Two layers (E10): the plain verbs first, then exactly what is counted.
+    expect(hub.todoTitle(hub.todoTally(1, null), " (Alt+T)").split("\n")).toEqual([
+      "To-do — what's waiting on you. 1 needs you: agents stopped until you answer or approve. Also here: finished work to check, and your own list. (Alt+T)",
+      "Counted: sessions and routes stopped until you act.",
       "1 needs you",
     ]);
     expect(hub.todoTitle(hub.todoTally(2, { ready: 3, needs_you: 1, open: 4 })).split("\n").slice(1)).toEqual([
-      "The number: 2 need you (sessions and routes stopped until you act)",
+      "Counted: sessions and routes stopped until you act.",
       "2 need you · 3 to check · 4 open to-dos, 1 marked for you",
     ]);
     expect(hub.todoTitle(hub.todoTally(0, { ready: 3, needs_you: 1, open: 4 })).split("\n")[1]).toBe(
@@ -138,7 +142,7 @@ describe("the top bar's one count", () => {
     expect(todoBadgeRefreshOn("session.created")).toBe(false);
     expect(todoBadgeRefreshOn(undefined)).toBe(false);
   });
-  it("sit on an item right after Intake that never folds, one pill, nothing at zero", () => {
+  it("sit on an item right after Incoming work that never folds, one pill, nothing at zero", () => {
     const bar = code("components/TopBar.tsx");
     const intake = bar.indexOf('id="intake-btn"');
     const todo = bar.indexOf('id="todo-btn"');
@@ -156,7 +160,7 @@ describe("the top bar's one count", () => {
     expect(has(bar, "const todoCount = todoPill(todo);")).toBe(true);
     expect(has(bar, 'title={todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : "")}')).toBe(true);
     const raw = src("components/TopBar.tsx");
-    expect(raw).toContain("New, Intake, To-do and the palette never fold.");
+    expect(raw).toContain("New, Incoming work, To-do and the palette never fold.");
     expect(raw).not.toContain("Everything that waits on you is the\n * bell's");
     // The purple pill is gone: one colour (the attention fill) for what needs
     // you, an outline in the bar's own ink for work to check.

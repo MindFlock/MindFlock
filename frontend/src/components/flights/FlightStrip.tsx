@@ -173,7 +173,7 @@ export function VerifyStopActions({ flight, compact = false }: { flight: Flight;
         {!compact && <p className="fl-you-text">{VERIFY_WRITING}</p>}
         <div className="fl-you-acts">
           {plan && (
-            <button type="button" className="btn btn-primary btn-sm fl-btn fl-behaviors" title="Its verify steps and their results, on the session's frame in the Sky" onClick={() => openBehaviors({ planId: plan.id })}>
+            <button type="button" className="btn btn-primary btn-sm fl-btn fl-behaviors" title="Its verify steps and their results, on the session's frame in the Overview" onClick={() => openBehaviors({ planId: plan.id })}>
               Verify
             </button>
           )}

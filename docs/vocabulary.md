@@ -11,17 +11,26 @@ the `#flyways` / `#flights/*` deep links, component and file names like
 
 ## The picture in one breath (what a first-time user must get)
 
-> **MindFlock runs your coding agents side by side.** Each **session** is one
-> agent working on its own branch. Its **route** is the stops the work goes
-> through until it is merged — the agent, its checks, your OK, the PR. The
-> **Sky** shows every route at once, and what **needs you**.
+> **MindFlock runs AI agents for you, several at once, side by side.** Each
+> **session** is one agent on one task, on its own branch (its own copy of the
+> code). Its **route** is the steps the work goes through until it is merged —
+> the agent, its checks, your OK, the pull request (PR). The **Overview** shows
+> every route at once, and what **needs you**.
 
-Sky in one line: **air traffic control for your agents — every piece of work in
+Two layers, on purpose: the first sentence is plain, for anyone; the rest is
+the precise model a programmer relies on, each term glossed where it first
+appears. In the usability study (ux-lab Orla A/B, E03) a plain-only card won
+non-programmers but lost programmers badly and a precise-only card did the
+reverse; this form gives up least on either side. The same rule holds for
+other first-run and empty screens: a plain line first, the precise term or
+detail right under it or in its tooltip.
+
+Overview (formerly the Sky) in one line: **air traffic control for your agents — every piece of work in
 flight, the route it's cleared to fly, and the ones that need you.**
-Grid in one line: **inside the work — your sessions side by side, talk to the
+Terminals (formerly the Grid) in one line: **inside the work — your sessions side by side, talk to the
 agents.** Same sessions, two views (Ctrl+Y switches).
 
-The test for anything new in the Sky: does it show where work is, set the route
+The test for anything new in the Overview: does it show where work is, set the route
 a kind of work takes, or handle something that needs you? A stop must **move
 the work, check the work, or ask a person**.
 
@@ -31,7 +40,7 @@ the work, check the work, or ask a person**.
 |---|---|---|
 | **session** | one agent working in one folder/branch (a worktree + an agent CLI) | instance, workspace (as a noun for a session), frame, line |
 | **agent** | the coding CLI working in a session (Claude, Codex, …) | robot, bot, assistant (for the agent) |
-| **route** | the row of stops a piece of work goes through — a session's route, or a route on the Sky with no session yet | **chain**, line, flight (as a thing), flyway, plan, pipeline, "stops-only line" |
+| **route** | the row of stops a piece of work goes through — a session's route, or a route on the Overview with no session yet | **chain**, line, flight (as a thing), flyway, plan, pipeline, "stops-only line" |
 | **stop** | one box on a route, every kind | block, box, tile, node, step (in copy), card (for a stop) |
 | **group** | a stop with stops inside | Multi-step, sub-steps |
 | **saved route** | a route kept on the shelf to reuse (ticket to merge, nightly chores, …) | **saved chain**, saved stop, flyway, plan, preset, template (for these) |
@@ -41,7 +50,7 @@ the work, check the work, or ask a person**.
 | **Stop the route** | cancel a running route | Stop the chain, Cancel flight |
 | **Paused** (**Pause** / **Carry on**) | a person holds the route where it is; **Carry on** picks it up. A session's chip says **Paused by you** (calm); at a halt point **Paused before <stop>** (amber: it needs you) | Halt now, Halt (for a pause) |
 | **Held** | the stop a running route is at waits on the session's agent, which is offline or at its usage limit: "Held · agent offline" (Restart), "Held · usage limit" — never shown as working | Working (for it), Paused (for it) |
-| **Halted** | a stop failed and the route waits (red): **Retry**, **Skip** or **Let the agent fix it**, on the stop | Paused (for a failure), perch, recovery |
+| **Step failed** (was Halted) | a stop failed and the route waits (red): **Retry**, **Skip** or **Let the agent fix it**, on the stop | Paused (for a failure), perch, recovery |
 | **halt point** (**Add halt point** / **Remove halt point**) | a breakpoint a person sets on a stop: the route **pauses** before it until you press Carry on | Halt here, Carry on past here, Pause here |
 | **Add a stop** · **Jump here** · **Retry** · **Skip** · **Let the agent fix it** | the stop actions | Tack on, Fly here |
 | **If it fails:** Halt · Let the agent fix it · Skip · Ask me | a stop's failure option | on_fail, recovery ladder |
@@ -57,11 +66,11 @@ the work, check the work, or ask a person**.
 | **workers** | sessions a session starts to split its task; on the sidebar they start folded under the parent ("▸ 3 workers") | pieces, sub-sessions, children, Flock (as a button) |
 | **Find a session** (`/`) | the quick switcher: every live session, by name, branch, task or device | filter (the sidebar no longer has one), search box, jump to |
 | **this device** | the device you are looking from; the sidebar's first device header | local, here, host (in copy) |
-| **Intake** | where work arrives by itself: tickets, PRs, issues — each **source** says which route its items take | inbox, ingestion |
+| **Incoming work** | where work arrives by itself: tickets, PRs, issues — each **source** says which route its items take | inbox, ingestion |
 | **Schedule** | sessions and saved routes that start on a timer | cron, scheduled stops |
 | **template** | a saved way to start a session (folder, agent, task) | preset |
 | **Finished** / **Merged today** | the strip of work that landed | Landing, Landed today |
-| **Sky** / **Grid** | the two views of the main area | canvas, board (for the Sky itself) |
+| **Overview** / **Terminals** | the two views of the main area | canvas, board (for the Overview itself) |
 | **What's new** | the pop-up that explains a release's features | changelog, release notes (in the UI) |
 | **Shared files** (the sidebar row, the drawer's title; "in Shared files", "to Shared files") | the one shared place per computer for files and text every session can use. Renamed 2026-11-23 from "Hub", which the owner found unclear; code, API, MCP tool, settings and folders keep `hub` (stored and called names), people never read it | Hub, hub, clipboard, shelf, shared drive, inbox, attachments (for the place) |
 | **item** | one thing in Shared files: a file, a picture or a **snippet** (text) — its kind reads **Picture**, **Snippet** or "PDF file" | attachment, upload, asset, blob, entry; Image/Text (for the kind) |
@@ -70,7 +79,7 @@ the work, check the work, or ask a person**.
 | **selected** ("3 selected", **Select all**) → **Send to session…** · **Put in ‹session›'s prompt** · **Copy codes** · **Pin N** / **Unpin N** · **Remove…** (one confirm naming the count; **Keep**) | several items at once (a checkbox per item; the phone: **Add N to message**) | checked, marked, bulk, batch (in copy) |
 
 Bird flavour stays where it explains itself — the bird that moves along a route
-to show where the work is, "takes off" as a verb in a sentence, the Sky — but a
+to show where the work is, "takes off" as a verb in a sentence, the Overview — but a
 user is never asked to learn a bird word as a noun.
 
 ## Process for a copy change

@@ -52,7 +52,7 @@ August, assigned tickets started their own sessions:
 207 tickets in three months, and the same half-hour at the keyboard produced 339
 lines of reviewed source instead of 184. The average weekday now has about ten
 branches in flight, up from six — not because anyone juggles ten, but because the
-queue keeps them filled and the Sky says which one needs you next.
+queue keeps them filled and the Overview (formerly the Sky) says which one needs you next.
 
 <sub>Honest edges, because they make the rest checkable. **A correction:** until
 November 2026 this section said 6.3×. Recomputing it with three more months of data

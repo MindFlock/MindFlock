@@ -2,7 +2,7 @@
  * "Honest end states", addons/notify.py "Quiet when you are looking").
  *
  * Pinned: "Stopped by you" (neutral, ■) and "Can't confirm it finished"
- * (muted, ◌, never "Idle"/done) with their own glyph shape on the chip and
+ * (muted, ◌, never "Awaiting task"/done) with their own glyph shape on the chip and
  * rail dot; a question still outranks both; the unconfirmed-send line; and
  * the presence report the phone push reads. */
 
@@ -43,7 +43,7 @@ describe("honest end states", () => {
     for (const why of ["no_report", "probe"] as const) {
       const s = ss({ activity: "idle", end_unconfirmed: why });
       expect(s.label).toBe(CANT_CONFIRM_LABEL);
-      expect(s.label).not.toBe("Idle");
+      expect(s.label).not.toBe("Awaiting task");
       expect(s.end).toBe("unconfirmed");
       expect(s.glyph).toBe(CANT_CONFIRM_GLYPH);
       expect(s.inBell).toBe(false);
@@ -59,7 +59,7 @@ describe("honest end states", () => {
 
   it("plain idle is unchanged (older servers send neither field)", () => {
     const s = ss({ activity: "idle", stage: "agent" });
-    expect(s.label).toBe("Idle");
+    expect(s.label).toBe("Awaiting task");
     expect(s.end).toBeUndefined();
     expect(s.glyph).toBeUndefined();
   });

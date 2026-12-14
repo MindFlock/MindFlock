@@ -52,6 +52,22 @@ var MindFlockFlock = (function () {
     return out;
   }
 
+  // The quiet count's breakdown, for experts (the usability study, E08:
+  // "quiet" stays — non-programmers read "idle" as stuck — but programmers
+  // wanted idle, paused and closed told apart): "2 Awaiting task · 1 Agent
+  // closed", each row's own chip word, the most common first. "" for none.
+  function quietBreakdown(rows) {
+    var n = {}, order = [];
+    (rows || []).forEach(function (r) {
+      if (!r) return;
+      var w = String((r.ss && r.ss.label) || "Quiet");
+      if (!n[w]) { n[w] = 0; order.push(w); }
+      n[w] += 1;
+    });
+    order.sort(function (a, b) { return n[b] - n[a] || order.indexOf(a) - order.indexOf(b); });
+    return order.map(function (w) { return n[w] + " " + w; }).join(" · ");
+  }
+
   // The split of sessions by device, for the strip at the top of Home:
   // [{ key, label, total, needs }], this device ("" key) first, then each
   // other device in the order its first session came. [] when every session
@@ -481,7 +497,7 @@ var MindFlockFlock = (function () {
 
   // ---- the words ---------------------------------------------------------
   // One table for a session's chip and its one button, the same on the desktop
-  // and here (.100x common rules): Permission / Question / Your step / Paused
+  // and here (.100x common rules): Asks permission / Question / Your turn / Paused
   // in the attention tone, Halted / Offline in the failed one; the buttons
   // Answer, Done, Carry on, Retry, Restart, Open. An ellipsis only on a button
   // that opens a further choice, so none of these has one: each does its
@@ -495,14 +511,14 @@ var MindFlockFlock = (function () {
   //   not one of the table's states, the caller keeps its own words.
   function words(s) {
     s = s || {};
-    if (s.needs === "asking") return { chip: s.dialog ? "Permission" : "Question", tone: "attention", act: "answer", verb: "Answer" };
+    if (s.needs === "asking") return { chip: s.dialog ? "Asks permission" : "Question", tone: "attention", act: "answer", verb: "Answer" };
     if (s.reason === "flight_paused") return { chip: "Paused", tone: "attention", act: "carry_on", verb: "Carry on" };
     if (s.needs === "wait_for_me")
-      return s.verifyStop ? { chip: "Your step", tone: "attention", act: "open", verb: "Open" }
-                          : { chip: "Your step", tone: "attention", act: "done", verb: "Done" };
-    if (s.needs === "halted") return { chip: "Halted", tone: "failed", act: "retry", verb: "Retry" };
+      return s.verifyStop ? { chip: "Your turn", tone: "attention", act: "open", verb: "Open" }
+                          : { chip: "Your turn", tone: "attention", act: "done", verb: "Done" };
+    if (s.needs === "halted") return { chip: "Step failed", tone: "failed", act: "retry", verb: "Retry" };
     // Offline is NOT needs-you: red, with its Restart, but never counted.
-    if (s.offline) return { chip: "Offline", tone: "failed", act: "restart", verb: "Restart" };
+    if (s.offline) return { chip: "Agent closed", tone: "failed", act: "restart", verb: "Restart" };
     // Finished and not looked at yet: what the summary line's "N to check"
     // counts, so each of them can be found on Home. Quiet: it asks nothing.
     if (s.checkable && !s.needs && !BUSY[s.state]) return { chip: "Ready to check", tone: "quiet", act: "open", verb: "Open" };
@@ -572,7 +588,7 @@ var MindFlockFlock = (function () {
 
   return {
     GROUPS: GROUPS, VIEWS: VIEWS,
-    group: group, home: home, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,
+    group: group, home: home, quietBreakdown: quietBreakdown, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,
     start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
     chatLines: chatLines,
     fold: fold, hidden: hidden, deviceWords: deviceWords, kidsWords: kidsWords, digest: digest,

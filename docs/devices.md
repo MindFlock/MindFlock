@@ -229,7 +229,7 @@ clone` to run there), `via: "bundle"` always bundles.
   the usual brief plus what came across. It has no remote: its commits stay
   there until someone carries them on.
 
-Not yet: a Send button in Sky or the sidebar (the API, MCP and CLI only).
+Not yet: a Send button in Overview (formerly the Sky) or the sidebar (the API, MCP and CLI only).
 
 ## Send files to another device
 
@@ -466,7 +466,7 @@ started it, finishes by itself and reports back
 - **Where it came from.** Its row's `origin`: "from tripwire-send on
   EthanLaptop2026" (an agent session there), "you, from EthanLaptop2026"
   (a person, or `mindflock send` / `send-files` typed by one) — on the
-  rail (`↳ …`, instead of "↳ agent"), in Sky, on the phone, in `mindflock
+  rail (`↳ …`, instead of "↳ agent"), in Overview, on the phone, in `mindflock
   ls`, and in the MCP's `get_session` / `whoami`. An agent-started
   session's first prompt ends with the same line and how to report back.
 - **It finishes.** One an agent started, with nobody attached, closes

@@ -427,7 +427,7 @@ export function TodoDialogBody({ target, windowed = false }: { target: string | 
             disabled={!extOn}
             title={
               extOn
-                ? "Open To-do as a pane in the grid from now on (the pane’s “Open as dialog” brings this back)"
+                ? "Open To-do as a pane in Terminals from now on (the pane’s “Open as dialog” brings this back)"
                 : "The pane is the To-do extension's — it is turned off"
             }
             onClick={pinTodoAsPane}

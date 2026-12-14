@@ -174,11 +174,12 @@ interface Props {
   leadRun?: RunInfo | null;
 }
 
-/** A roll-up count's words on its chip: the table's word for a worker that
- * stopped on a failure is Halted (lib/stateWords), so "1 failed" reads
- * "1 halted" in the red chip. */
+/** A roll-up count's words on its chip. The table's word for a worker that
+ * stopped on a failure is Step failed (lib/stateWords); a count reads "2
+ * failed" in the red chip, the same word, never "2 step failed". (It read
+ * "2 halted" while the word was Halted.) */
 export function rollChipWords(text: string): string {
-  return text.replace(/\bfailed$/, STATE_WORDS.halted.label.toLowerCase());
+  return text.replace(/\bhalted$/, "failed");
 }
 
 /** The row ✕'s double-click guard: after a ✕, the next row slides up under
@@ -1152,7 +1153,7 @@ export const SidebarRow = memo(function SidebarRow({
               type="button"
               className={"stagechip chip-restart chip-held " + chip.cls + " " + chipCls}
               title={chip.title}
-              aria-label={"Offline since a crash — restart the agent"}
+              aria-label={STATE_WORDS.offline.label + " since a crash — restart it"}
               onClick={(e) => act(() => void startSession(title), e)}
               onDoubleClick={(e) => e.stopPropagation()}
             >
@@ -1171,7 +1172,7 @@ export const SidebarRow = memo(function SidebarRow({
               type="button"
               className={"stagechip chip-restart " + chip.cls + " " + chipCls}
               title={chip.title}
-              aria-label={"Offline — restart the agent"}
+              aria-label={STATE_WORDS.offline.label + " — restart it"}
               onClick={(e) => act(() => void reviveSession(title), e)}
               onDoubleClick={(e) => e.stopPropagation()}
             >

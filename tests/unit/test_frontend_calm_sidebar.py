@@ -181,7 +181,7 @@ def test_each_bar_label_is_one_door_button_keeping_its_old_id():
         at = code.index(f'id="{bid}"')
         button = code[code.rindex("<button", 0, at) : code.index("</button>", at)]
         assert 'className="dc-label dc-open"' in button, rel
-        assert f'title="Open Intake → {label}"' in button, rel
+        assert f'title="Open Incoming work → {label}"' in button, rel
         assert f'openDialogFor("intake", "{tab}")' in button, rel
         assert button.rstrip().endswith(label), rel
         # No second label span, and no separate open button beside the switch.
@@ -266,16 +266,17 @@ def test_the_view_buttons_and_footer_icons_are_back():
     side = _code("components/sidebar/Sidebar.tsx")
     assert 'id="view-modes"' in side
     assert "<ViewRow calm={calm} />" in side
-    # A number is the grid's mode and lights only in the grid.
+    # A number is Terminals' layout: it shows (and lights) only in Terminals
+    # (the usability round's calm View row, 2026-12).
+    assert 'className={"vm" + (ui.viewMode === v ? " active" : "")}' in side
     assert (
-        'className={"vm" + (ui.view === "grid" && ui.viewMode === v ? " active" : "")}'
+        'const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");'
         in side
     )
-    # A number picks the grid mode AND returns to the grid view.
-    assert 'ui.setViewMode(v);\n                setView("grid");' in side
-    # After the numbers, the toggle's two buttons: ⊞ the grid at the current
-    # count, the bird the sky (the tour's target), the perch count on the bird.
-    assert side.index('className="vm-nums"') < side.index('className="vt-pair"')
+    assert "onClick={() => ui.setViewMode(v)}" in side
+    # After the numbers, the views' segmented control: ⊞ Terminals right
+    # after 9, the bird the Overview (the tour's target), the perch count on it.
+    assert side.index('className="vm-nums"') < side.index('className="vt-seg"')
     assert 'className={"vt" + (ui.view === v ? " active" : "")}' in side
     assert 'data-tour={v === "sky" ? "view-sky" : undefined}' in side
     assert "onClick={() => setView(v)}" in side
@@ -305,13 +306,14 @@ def test_the_view_buttons_and_footer_icons_are_back():
 def test_the_view_row_always_shows_and_calm_hides_only_the_numbers():
     """The row is always reachable: the calm first hour hides the pane counts
     (a set-once preference that means nothing with one or two panes) unless one
-    was already picked — never the Grid · Sky toggle."""
+    was already picked — never the views' segmented control."""
     side = _code("components/sidebar/Sidebar.tsx")
     row = side[side.index("export function ViewRow") :]
     row = row[: row.index("\n}\n")]
-    nums = row.index('{(!calm || ui.viewMode !== "auto") && (')
-    pair = row.index('className="vt-pair"')
-    # The toggle is outside that condition: it closes before the pair opens.
+    nums = row.index("{showNums ? (")
+    pair = row.index('className="vt-seg"')
+    # The views' control is outside that condition: it closes before the
+    # control opens.
     assert nums < row.rindex(")}", nums, pair) < pair
     # The footer renders the row unconditionally (no calm gate around it).
     at = side.index("<ViewRow calm={calm} />")
@@ -500,4 +502,6 @@ def test_the_view_buttons_offer_the_five_modes():
     assert '{v === "auto" ? "Auto" : v}' in side
     # Five numbers, then the two views — not a sixth "Sky" chip among them.
     assert "{VIEWS.map((v) => (" in side
-    assert 'className="vt-word">{viewLabel(v)}</span>' in side
+    # Icons only; the name is the aria-label (and the tooltip's head).
+    assert 'className="vt-word"' not in side
+    assert "aria-label={viewLabel(v) +" in side

@@ -19,7 +19,7 @@ const card = (filter = "", groups: readonly ShortcutGroup[] = SKY_SHORTCUT_GROUP
 const titles = (gs: readonly ShortcutGroup[]) => gs.map((g) => g.title);
 const find = (keys: string[]) => SKY_SHORTCUT_GROUPS.flatMap((g) => g.items).find((i) => i.keys.join("+") === keys.join("+"));
 
-describe("the sky's shortcut list", () => {
+describe("the Overview's shortcut list", () => {
   it("has the six groups, in order, none empty", () => {
     expect(titles(SKY_SHORTCUT_GROUPS)).toEqual(["Move around", "Select", "Edit stops", "Routes and objects", "The palette", "Help"]);
     for (const g of SKY_SHORTCUT_GROUPS) expect(g.items.length).toBeGreaterThan(0);
@@ -201,9 +201,9 @@ describe("the sheet is wired (round-consolidate defect 1)", () => {
     expect(sky).not.toContain("groups={[]}");
   });
 
-  it("double-click on empty sky is listed as the new-session block, as the guide and the shelf say", () => {
+  it("double-click on empty space is listed as the new-session block, as the guide and the shelf say", () => {
     const rows = SKY_SHORTCUT_GROUPS.flatMap((g) => g.items).filter((i) => i.keys.join("+") === "double-click");
-    expect(rows.map((r) => r.what)).toContain("On empty sky: a new session there");
+    expect(rows.map((r) => r.what)).toContain("On empty space: a new session there");
     expect(rows.map((r) => r.what).join(" ")).not.toMatch(/palette/);
   });
 });

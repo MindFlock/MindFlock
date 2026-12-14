@@ -248,7 +248,7 @@ describe("the pane strip", () => {
       c.setQueryData(["flight-kinds"], KINDS);
     });
     // In parts: the sentence takes the cut in a narrow pane, the step never
-    // does. Judge pass 2 M8: no state word (the tile's chip says "Your step"
+    // does. Judge pass 2 M8: no state word (the tile's chip says "Your turn"
     // once) and no dots (the step's place is words).
     expect(html).toContain('class="fl-strip-text fl-strip-parts" aria-label="Ticket to merge · Step 3 of 4: Approve the merge (5m) · Look at the PR first"');
     expect(html).toContain('<span class="fl-strip-plan">Ticket to merge</span><span class="fl-strip-at">Step 3 of 4: Approve the merge (5m)</span><span class="fl-strip-what">Look at the PR first</span>');
@@ -322,7 +322,7 @@ describe("the pane's Flight tab: the session diagram", () => {
     expect(html).toContain('class="fl-mini-box fl-perch"');
     expect(html).toContain(">Describe stops</button>");
     // Its line in the Sky, one press away; no bird while the session idles.
-    expect(html).toMatch(/class="linklike fl-open-sky"[^>]*>Open in the Sky<\/button>/);
+    expect(html).toMatch(/class="linklike fl-open-sky"[^>]*>Open in the Overview<\/button>/);
     expect(html).not.toContain("fl-bird-marker");
   });
 
@@ -348,7 +348,7 @@ describe("the pane's Flight tab: the session diagram", () => {
   });
 });
 
-describe("the sky", () => {
+describe("the Overview", () => {
   /** The sky view — `sky/<title>`: on that session alone. */
   const render = (target: "sky" | `sky/${string}`) => {
     const one = target.startsWith("sky/") ? target.slice(4) : "";
@@ -391,7 +391,7 @@ describe("the sky", () => {
     expect(html).toContain('data-tour="sky-line"');
   });
 
-  it("the sky view: the main area, every session a line with the bird on its active box — hidden helpers left out", () => {
+  it("the Overview view: the main area, every session a line with the bird on its active box — hidden helpers left out", () => {
     const html = render("sky");
     // The drawer starts folded to its tab, the perch count on it.
     expect(html).toMatch(/class="sky-drawer"[^>]*><button type="button" class="sky-drawer-tab has-perch" aria-expanded="false"/);
@@ -432,7 +432,7 @@ describe("the sky", () => {
     const drawer = html.slice(html.indexOf('class="sky-drawer open"'));
     expect(drawer).toContain('id="fl-group-needs-h"');
     expect(drawer).toContain(">Fix the login</button>");
-    expect(drawer).toContain("Your step: Approve the merge");
+    expect(drawer).toContain("Your turn: Approve the merge");
     expect(drawer).toMatch(/class="btn btn-primary btn-sm fl-btn fl-done"[^>]*>Done<\/button>/);
     expect(drawer.indexOf("Needs you")).toBeLessThan(drawer.indexOf("Waiting to start"));
     // The running flight isn't perched: not in the drawer.
@@ -494,7 +494,7 @@ describe("no native <select> in Flights", () => {
   });
 });
 
-describe("a source's flyway chips (on Intake's source cards)", () => {
+describe("a source's flyway chips (on Incoming work's source cards)", () => {
   const PLANS: FlightPlan[] = [
     { ...PLAN, id: "builtin:ticket", name: "Ticket to merge" },
     { ...PLAN, id: "p_mine", name: "Mine", builtin: false },
@@ -511,7 +511,7 @@ describe("a source's flyway chips (on Intake's source cards)", () => {
     expect(planChoices(PLANS, "tickets", "p_gone").at(-1)).toEqual({ value: "p_gone", label: "p_gone (not found)" });
   });
 
-  it("is ONE \"Goes as far as\" control: the rungs, a divider, the saved stops, Edit in the Sky…, and the stops it resolves to", () => {
+  it("is ONE \"Goes as far as\" control: the rungs, a divider, the saved stops, Edit in the Overview…, and the stops it resolves to", () => {
     const html = withClient(
       createElement(PlanSelect, { kind: "tickets", target: "sc", depth: "push", plan: "p_mine", onChange: () => {}, className: "tk-depth", field: { attr: "data-tk-field" } }),
       (c) => c.setQueryData(["flight-plans"], PLANS)
@@ -523,7 +523,7 @@ describe("a source's flyway chips (on Intake's source cards)", () => {
     expect(html).toMatch(/<button type="button" role="radio" aria-checked="true" class="fl-pick fl-reach-plan on"[^>]*data-value="plan:p_mine">Mine<\/button>/);
     expect(html).toMatch(/aria-checked="false" class="fl-pick" data-value="push">Push</);
     expect(html).toContain('class="fl-reach-sep"');
-    expect(html).toContain(">Edit in the Sky…</button>");
+    expect(html).toContain(">Edit in the Overview…</button>");
     expect(html).not.toContain("Fast-track");
     expect(html).not.toContain("<select");
     // A rung: its chip on, and the ladder in words underneath.
@@ -539,7 +539,7 @@ describe("a source's flyway chips (on Intake's source cards)", () => {
       (c) => c.setQueryData(["flight-plans"], null)
     );
     expect(none).toMatch(/aria-checked="true" class="fl-pick on" data-value="leave">Agent only</);
-    expect(none).not.toContain("Edit in the Sky");
+    expect(none).not.toContain("Edit in the Overview");
     // A card the server doesn't hold yet can't open its editor.
     const draft = withClient(
       createElement(PlanSelect, { kind: "tickets", target: "", depth: "", plan: "", onChange: () => {}, field: { attr: "data-tk-field" } }),
@@ -641,11 +641,11 @@ describe("the wiring outside Flights", () => {
     expect(code("lib/paneHeader.ts")).toContain('!(id === "flight" && !ctx.flight && ctx.active !== "flight")');
   });
 
-  it("the session ⋯ offers Add a stop…, which opens that tab, and Show in the Sky", () => {
+  it("the session ⋯ offers Add a stop…, which opens that tab, and Show in the Overview", () => {
     const menu = code("lib/sessionMenu.ts");
     expect(menu).toContain('label: "Add a stop…"');
     expect(menu).toContain('run: () => openTab(title, "flight")');
-    expect(menu).toContain('label: "Show in the Sky"');
+    expect(menu).toContain('label: "Show in the Overview"');
     expect(menu).toContain("run: () => showInSky(title),");
   });
 });

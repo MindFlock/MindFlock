@@ -195,7 +195,7 @@ export function Workspace({ gotoScreen }: ScreenProps) {
           <SettingField group="repository" field="live_branch" placeholder="main" />
           <span className="set-hint">
             The branch that means <em>shipped</em>. Verify asks you to check a change once it
-            lands here. A repository can set its own in Intake. Blank = the PR base branch,
+            lands here. A repository can set its own in Incoming work. Blank = the PR base branch,
             then the default base branch.
           </span>
         </label>
@@ -216,9 +216,9 @@ export function Workspace({ gotoScreen }: ScreenProps) {
             <strong>New sessions start at Agent only; batches and ticket runs start at this default.</strong>{" "}
             Change one session any time with its <strong>⏩</strong> button.
             <InfoTip>
-              A batch is a list in the New dialog or Intake's <em>Start together</em>. MindFlock
+              A batch is a list in the New dialog or Incoming work's <em>Start together</em>. MindFlock
               waits for the agent to finish, then commits, pushes and carries on to this step. A
-              ticket source keeps its own <em>Goes as far as</em> (Intake), which never
+              ticket source keeps its own <em>Goes as far as</em> (Incoming work), which never
               merges.
             </InfoTip>
           </span>

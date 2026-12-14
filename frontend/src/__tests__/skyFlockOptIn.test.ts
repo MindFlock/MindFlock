@@ -59,18 +59,18 @@ describe("the setting", () => {
 
   it("Settings says so, under the same label", () => {
     const row = src("components/settings/screens/Appearance.tsx");
-    expect(row).toContain('<span className="set-label">Birds in the Sky</span>');
+    expect(row).toContain('<span className="set-label">Birds in the Overview</span>');
     expect(row).toContain("Off by default; the birds on your routes always stay.");
   });
 
-  it("the Sky always mounts SkyFlock and hands it the switch", () => {
+  it("the Overview always mounts SkyFlock and hands it the switch", () => {
     const view = code("components/flights/SkyView.tsx");
     expect(view).not.toContain("skyBirds && <SkyFlock");
     expect(view).toMatch(/<SkyFlock [^>]*birds=\{skyBirds\}/);
   });
 });
 
-describe("what the sky draws", () => {
+describe("what the Overview draws", () => {
   it("birds on: they fly, on a canvas, every frame", () => {
     expect(skyMotion({ birds: true, reduced: false, clouds: 0, drift: false })).toEqual({ flying: true, canvas: true, loop: true });
   });
@@ -106,7 +106,7 @@ describe("the rendered sky with the birds off", () => {
     expect(sky({ clouds: 1, night: false, word: "usage 70 %", drift: true }, false)).toBe(CANVAS);
   });
 
-  it("the night tint still shows, with no canvas when the sky is clear", () => {
+  it("the night tint still shows, with no canvas when the Overview is clear", () => {
     expect(sky({ clouds: 0, night: true, word: "quiet hours", drift: false }, false)).toBe(NIGHT);
     expect(sky({ clouds: 2, night: true, word: "usage 90 %", drift: true }, false)).toBe(NIGHT + CANVAS);
   });

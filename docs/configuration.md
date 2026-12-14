@@ -409,7 +409,7 @@ max_sessions = 5                 # default 0 (no limit) — ingested sessions (t
 ### Ticketing providers
 
 `[ticketing].provider` selects the source; each provider reads the subset of
-`[ticketing]` keys it needs. The web Intake → **Tickets** tab renders exactly
+`[ticketing]` keys it needs. The web Incoming work (formerly Intake) → **Tickets** tab renders exactly
 these fields and a "Test connection" button that auto-fills `member_id`.
 
 | Provider | Required keys | Notes |
@@ -425,10 +425,10 @@ Every source also takes an OPTIONAL-in-TOML-but-required-in-the-UI `repo_url`
 global default repo. A source whose tickets span several repos lists them in
 `repos` instead (see "A source spanning several repos" below). `workflow_state` gates ingestion so a ticket only gets a
 session once it reaches the chosen state (blank = any state — except on a
-source with `needs_filter = "on"`, which every source added in Intake gets:
+source with `needs_filter = "on"`, which every source added in Incoming work gets:
 there blank means *start nothing* until a state or `ingest_labels` is set. A
 state still holding a typed name rather than an id also starts nothing until
-Intake's Test swaps it for the id). The Intake →
+Incoming work's Test swaps it for the id). The Incoming work →
 **Tickets** tab loads the live state list per source (Shortcut/Jira/Linear).
 The same list feeds the optional **`start_state`** ("Move to state on start"),
 which is the other direction: where a ticket goes once a session starts for it.
@@ -506,12 +506,12 @@ Layered/env resolution (productization path, no `config.toml` needed):
 `MINDFLOCK_TICKET_AGENT` override the settings store, which overrides
 `[ticketing]`. `MINDFLOCK_INGESTION_AGENT` does the same for `[mindflock].agent`.
 While `MINDFLOCK_TICKET_PROVIDER` is set the pipeline polls that one env-built
-source and **ignores every source saved in Intake**; `GET /api/mindflock/status`
+source and **ignores every source saved in Incoming work**; `GET /api/mindflock/status`
 says so (`env_override: {provider, hides_ui_sources: true}`) so the UI can.
 
 **Edits reach the running pipeline.** The pipeline reads its sources, the
 GitHub token / repos / switches and which device runs them once, at boot. Every
-write of one of those — a local save in Intake or Settings
+write of one of those — a local save in Incoming work or Settings
 (`PUT /api/settings/ticketing/sources`, `POST /api/settings` with a `github`
 group), or a value synced in from another device — is compared against a
 restart signature (`settings_hooks.pipeline_signature`: a digest of every field
@@ -530,7 +530,7 @@ the pipeline on their own; they no longer need a ticketing source to exist.
 
 A source's `repo_url` names one repo. When its tickets span several (a backend,
 a frontend, a scanner), give it `repos` instead — a list of `{url, hint}`
-(settings.json, and config.toml, which also takes bare URL strings). In Intake →
+(settings.json, and config.toml, which also takes bare URL strings). In Incoming work →
 **Tickets** that is the source's **+ Add repo** (Edit on its heading): a URL plus an optional
 hint per row.
 
@@ -693,7 +693,7 @@ Notes on individual keys:
   moment an agent picks it up. One provider-native state id, from the same list
   `workflow_state` picks from; blank (the default) leaves the ticket where it
   is. Applies to both launch paths — the pipeline's own ingestion and a
-  force-start from Intake → Tickets. Only `shortcut`, `jira` and `linear` can
+  force-start from Incoming work → Tickets. Only `shortcut`, `jira` and `linear` can
   move a ticket, and the two halves of that answer differently on purpose:
   **config validation reports** `start_state` on `github_issues`/`asana` as a
   problem (silently ignoring it is how "my tickets stopped moving" becomes
@@ -711,7 +711,7 @@ Notes on individual keys:
   no name it reads `MindFlock is taking this on.` Does nothing without a
   `start_state`, and is skipped when the ticket was already in that state, so
   relaunching a ticket doesn't comment twice. Best-effort like the move: a
-  refused comment is a warning. The Intake card stores it as `"on"`/`""` (a
+  refused comment is a warning. The Incoming work card stores it as `"on"`/`""` (a
   `choice` field in the catalog); `config.toml` also accepts `true`/`false`.
   Unlike `start_state`, setting it on a provider that can't move tickets
   produces no validation warning — it is simply inert. The name is cached for
@@ -726,14 +726,14 @@ Notes on individual keys:
   issues, `builtin:pr` for PRs) cut at the source's `depth` (its Goes as far as), which is no route
   at all while `depth` is blank/off/agent — so a source saved before the field
   existed behaves exactly as before. A plan id that no longer exists falls
-  back to the depth. A per-start `plan` or `depth` (the Intake row, the Sky,
+  back to the depth. A per-start `plan` or `depth` (the Incoming work row, the Overview (formerly the Sky),
   an agent's `spawn_ticket_session`) outranks it; the full order is in
   [ingestion-pipeline.md](ingestion-pipeline.md#which-route-a-started-item-takes).
   Synced with the rest of the source / repo block (the saved routes themselves sync
   as `store:flight_plans`). Changing it restarts the pipeline like any source
   field, and the pipeline also reads it fresh at every launch.
 - `workflow_state` (per source) — the state a ticket must be in to be ingested.
-  In the web UI this is a live dropdown (Intake → Tickets) populated from the
+  In the web UI this is a live dropdown (Incoming work → Tickets) populated from the
   provider, so you rarely need the raw id. For Shortcut you can also list ids with
   `uv run python scripts/list_workflows.py`. The integer `workflow_state_id`
   (integer) is still honoured when `workflow_state` is empty.
@@ -823,7 +823,7 @@ Notes on individual keys:
   review only — `base_branch`; any other key is dropped, and so is any key whose value is blank or empty, which
   is how a card's cleared field means "inherit the flat field above" rather than
   "set it to nothing". `0` is a real value (no grace period at all), not blank.
-  Both tables go through the same normalizer the Intake tab's cards save
+  Both tables go through the same normalizer the Incoming work tab's cards save
   through (`_repo_overrides` in `config/settings.py`, reached from the pipeline
   as `_repo_override_map`), so a hand-written table and a saved one are cleaned
   identically — and a bad slug or block is dropped rather than raising. Layering
@@ -848,7 +848,7 @@ Notes on individual keys:
 - `[mindflock].skip_permissions` — suppresses Claude's per-folder trust prompt
   (each worktree is a new path, which would otherwise prompt every time).
 - `[mindflock].max_sessions` — the most ingested sessions alive at once
-  (Intake → Auto-start → *Max ticket sessions at once*; `settings.json`
+  (Incoming work → Auto-start → *Max ticket sessions at once*; `settings.json`
   `engine.max_sessions`, env `MINDFLOCK_INGESTION_MAX_SESSIONS`). Tickets, PR
   reviews (`pr-<repo>-<n>`) and GitHub issues (`issue-<repo>-<n>`) all count
   and all wait: past the cap the pipeline holds the next one until an
@@ -1068,7 +1068,7 @@ how to turn it off:
 |---|---|---|
 | `MINDFLOCK_CONFIG` | — | Overrides the `config.toml` search path (engine/web) |
 | `MINDFLOCK_REPO_ROOT` | — | Where the web server resolves the pipeline's repo root (`config.toml`, `state.json`); unset → nearest ancestor with `config.toml` → cwd. Set it for installed (uv-tool/pipx) copies — a wrong root splits the processed-story ledger. It is only where the pipeline keeps its files: the pipeline always runs the server's own interpreter and `backend` package (`python -P`), never a `.venv` or checkout found there |
-| `MINDFLOCK_TICKET_PROVIDER` | — | Pins the pipeline to ONE ticketing source built from `MINDFLOCK_TICKET_TOKEN` / `_BASE_URL` / `_EMAIL` / `_MEMBER_ID` / `_PROJECT` / `_AGENT`, hiding every source saved in Intake; the status payload carries `env_override` while it is set |
+| `MINDFLOCK_TICKET_PROVIDER` | — | Pins the pipeline to ONE ticketing source built from `MINDFLOCK_TICKET_TOKEN` / `_BASE_URL` / `_EMAIL` / `_MEMBER_ID` / `_PROJECT` / `_AGENT`, hiding every source saved in Incoming work; the status payload carries `env_override` while it is set |
 | `MINDFLOCK_PIPELINE_AUTOMATION` | set by the server | `1` / `0`: whether this device runs PR review and issue handling (see `github.automation_device`), passed by the web server to the pipeline it starts — the pipeline can't tell which of your devices it is on, and is restarted when the answer changes. Unset (a pipeline started by hand) → decided from `settings.json` |
 | `MINDFLOCK_GITHUB_CLIENT_ID` | unset | A GitHub OAuth App client id (device flow enabled) for **Connect GitHub** — wins over `github.oauth_client_id` and the build's `DEFAULT_GITHUB_OAUTH_CLIENT_ID`. `mindflock serve --github-client-id ID` sets it for that server. Unset: the build's own MindFlock OAuth App id is used, so **Sign in with GitHub** works out of the box; only a build with an empty constant falls back to the token path and `gh auth login --web` |
 | `MINDFLOCK_PIPELINE_FLEET` | set by the server | `1` / `0`: whether this device is in a group of "Your devices" with another live member, passed by the web server to the pipeline it starts. When `1`, a PR review / issue handling loop that has never run on this device seeds its ledger with what is open before its first scan (see [ingestion-pipeline.md](ingestion-pipeline.md#state-and-files)). Unset (a pipeline started by hand) → read from the fleet store |
@@ -1375,11 +1375,11 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   already handled (logged as "PR review moved here — n open PRs already
   handled on X are skipped"; the last answer is kept in `automation_here.json`
   next to the pipeline's `state.json`), so nothing the other device reviewed is
-  reviewed again. Intake says *runs on <device>* where this device doesn't
+  reviewed again. Incoming work says *runs on <device>* where this device doesn't
   (`GET /api/mindflock/status` → `automation_here`, `automation_device`).
   While this device can't yet tell which member it is (Tailscale isn't up,
   so its key is the OS hostname rather than its roster key), it runs neither,
-  records nothing in `automation_here.json` and Intake names no device; once
+  records nothing in `automation_here.json` and Incoming work names no device; once
   the roster resolves the pipeline restarts with the real answer within 30 s.
   A recorded hand-over whose runner is this machine's own hostname is ignored
   (logged "Ignoring an automation hand-over from <name>: that is this
@@ -1392,7 +1392,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
 - **GitHub credential** (`github.token`; synced, a secret): THE one place
   the GitHub token lives, written by **Connect GitHub** (Setup's step, and
   the same dialog from Settings → Connections → GitHub → **Connect**, or the
-  **Connect GitHub** button on Intake's Pull requests / Issues tabs). Every
+  **Connect GitHub** button on Incoming work's Pull requests / Issues tabs). Every
   consumer — Open PR / Merge, PR review, issue handling, GitHub Issues
   sources, the repo access test — resolves the token through one chain
   (`backend/web/core/github_auth.resolve_token`; the pipeline delegates to it
@@ -1509,7 +1509,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   clears another device's value. Otherwise sync stays off (logged once) until
   the device joins your others again.
 - **Bring agents back by themselves after a shutdown or crash**
-  (`general.revive_on_start`; Settings → General, note: "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash they stay Offline until you press Start, so a crash can't refill memory."). Unset = **off**
+  (`general.revive_on_start`; Settings → General, note: "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory."). Unset = **off**
   (since 2026-11-04): a session whose agent died in a crash — killed by the
   OOM killer, crashed, or (found at a server restart) its machine went down
   with memory in distress — is **held offline**

@@ -106,12 +106,28 @@ export function todoTallyLine(t: TodoTally): string {
   return parts.join(" · ");
 }
 
-/** The top bar item's tooltip: what it is, what its number counts, then the
- * breakdown. */
+/** The top bar item's tooltip, in two layers (the usability study, E10 —
+ * its B beat the old line 19-1): what it is and what the number means in
+ * plain verbs first ("3 need you: agents stopped until you answer or
+ * approve"), then the precise definition of what is counted, which the
+ * power users asked to keep, then the breakdown. */
 export function todoTitle(t: TodoTally, keys = ""): string {
-  const lines = ["To-do — what waits on you: agents blocked on you, work to check, your own list" + keys];
   const pill = todoPill(t);
-  if (pill) lines.push("The number: " + (pill.tone === "need" ? pill.label + " (sessions and routes stopped until you act)" : pill.label));
+  const lines: string[] = [];
+  if (pill?.tone === "need") {
+    lines.push(
+      "To-do — what's waiting on you. " +
+        pill.label +
+        ": agents stopped until you answer or approve. Also here: finished work to check, and your own list." +
+        keys
+    );
+    lines.push("Counted: sessions and routes stopped until you act.");
+  } else {
+    lines.push(
+      "To-do — what's waiting on you: agents stopped until you answer or approve, finished work to check, and your own list." + keys
+    );
+    if (pill) lines.push("The number: " + pill.label);
+  }
   const line = todoTallyLine(t);
   if (line) lines.push(line);
   return lines.join("\n");

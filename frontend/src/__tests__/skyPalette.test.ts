@@ -52,7 +52,7 @@ function render(el: ReactElement, pick: { kinds: string[]; plans: string[] } | n
   return renderToStaticMarkup(createElement(QueryClientProvider, { client: c }, el));
 }
 
-describe("the palette's seam with the sky", () => {
+describe("the palette's seam with the Overview", () => {
   it("keeps the agreed names", () => {
     expect(PALETTE_KEY).toBe("palette");
     expect(PALETTE_MODE_KEY).toBe("mf_sky_palette");
@@ -150,7 +150,7 @@ describe("SkyPalette", () => {
   it("every card drags with its chip's MIME; a click or a double-click places it, once", () => {
     // Session + 6 kinds + 2 saved stops.
     expect(html.match(/draggable="true"/g)).toHaveLength(9);
-    expect(html).toMatch(/class="sky-catalog-card" data-kind="ship" draggable="true" title="Ship does its thing\nDrag onto a route or the sky, or click to put it on the Sky"/);
+    expect(html).toMatch(/class="sky-catalog-card" data-kind="ship" draggable="true" title="Ship does its thing\nDrag onto a route or the Overview, or click to put it on the Overview"/);
     expect(html).not.toContain("focused route");
     const src = code("components/flights/SkyPalette.tsx");
     // The Session card: the new-session type, a click-or-double opens the block.
@@ -160,7 +160,7 @@ describe("SkyPalette", () => {
     expect(html).toMatch(/<div role="option" aria-selected="false" class="sky-catalog-card sky-catalog-session" data-tour="flights-newblock" draggable="true"/);
     // Without onPlace the cards only drag.
     const drag = render(createElement(SkyPalette, {}));
-    expect(drag).toMatch(/class="sky-catalog-card active" data-kind="agent" draggable="true" title="Agent does its thing\nDrag onto a route or the sky"/);
+    expect(drag).toMatch(/class="sky-catalog-card active" data-kind="agent" draggable="true" title="Agent does its thing\nDrag onto a route or the Overview"/);
     expect(drag).toContain("sky-catalog-session drag-only");
   });
 
@@ -181,7 +181,7 @@ describe("SkyPalette", () => {
     expect(css).toMatch(/\.sky-palette-resize \{[^}]*cursor: nwse-resize;[^}]*touch-action: none;/);
   });
 
-  it("measures itself for the host (a ResizeObserver), and its body scrolls itself, not the sky", () => {
+  it("measures itself for the host (a ResizeObserver), and its body scrolls itself, not the Overview", () => {
     const src = code("components/flights/SkyPalette.tsx");
     expect(src).toContain("const ro = new ResizeObserver(read);");
     expect(src).toContain("measureRef.current?.(w, h);");

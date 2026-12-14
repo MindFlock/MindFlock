@@ -37,15 +37,15 @@ import { useFamilyOpen } from "./familyFold";
 export const TITLE_KEYED_STORAGE: Readonly<Record<string, string>> = {
   cs_order: "list of titles (+ window sentinels): the rail's drag order",
   cs_mru: "list of titles (+ sentinels): most recently used",
-  cs_gridrows: "rows of titles: the grid layout",
-  mf_hidden: "list of titles hidden from the grid",
+  cs_gridrows: "rows of titles: Terminals layout",
+  mf_hidden: "list of titles hidden from Terminals",
   mf_familyopen: "list of parent titles whose workers are open on the rail (lib/familyFold)",
   mf_aliases: "{title: label} — the old renames: the renamed title's is dropped",
   cs_lasttab: "{title: tab} — a pane's last tab",
   mf_thread_seen: "{title: ms} — when its Thread tab was last looked at",
   mf_codemap_seen: "{title: s} — when its Map was last looked at (lib/codemapSeen)",
-  mf_sky_layout: "{title: line layout} — the Sky (lib/skyLayout)",
-  mf_sky_pos: "{title: {x, y}} — the Sky's older positions record",
+  mf_sky_layout: "{title: line layout} — the Overview (lib/skyLayout)",
+  mf_sky_pos: "{title: {x, y}} — the Overview's older positions record",
   mf_sky_node_pos: "{chain key = title: {node: pos}} — a chain's free nodes (lib/skyNodePos)",
 };
 

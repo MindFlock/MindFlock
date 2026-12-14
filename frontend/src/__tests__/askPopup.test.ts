@@ -432,6 +432,8 @@ describe("answering", () => {
 
   it("the kind label comes from the dialog", () => {
     expect(askKindLabel("question")).toBe("Question");
+    // The pop-up's kind heading (Plan approval · Permission · Question), not
+    // the state chip (lib/stateWords' "Asks permission").
     expect(askKindLabel("dialog", DIALOG)).toBe("Permission");
     expect(askKindLabel("dialog", { ...DIALOG, command: null, heading: "Ready to code? Here is Claude's plan" })).toBe("Plan approval");
     expect(askKindLabel("dialog", { question: "Pick a colour", command: null, options: [{ key: "1", label: "Red", kind: "other" }] })).toBe(
@@ -448,7 +450,7 @@ describe("a question in words reads Question, like a dialog", () => {
     expect(ss).toMatchObject({ state: "needs_you", reason: "question", label: "Question", inBell: true });
     // A dialog is still Question; truly idle stays Idle.
     expect(deriveSessionState(inst({ title: "d" }), { activity: "clarify" }).label).toBe("Question");
-    expect(deriveSessionState(inst({ title: "i" }), { activity: "idle", now: NOW }).label).toBe("Idle");
+    expect(deriveSessionState(inst({ title: "i" }), { activity: "idle", now: NOW }).label).toBe("Awaiting task");
   });
 
   it("outranks the 20-minute idle-on-uncommitted-work rule", () => {

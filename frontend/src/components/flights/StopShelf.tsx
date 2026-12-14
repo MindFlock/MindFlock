@@ -77,15 +77,15 @@ function onStopDrag(e: DragEvent, def: StepKindDef) {
 
 /** What a click on a chip does, in its title: put it on the board (`place`),
  * tack it onto the focused line, or nothing (it only drags). */
-const PLACE_HOW = "Click to put it on the Sky, or drag it onto a route or the sky";
-const clickHow = (click: boolean, place: boolean, tack: string) => (!click ? "Drag onto a route or the sky" : place ? PLACE_HOW : tack);
+const PLACE_HOW = "Click to put it on the Overview, or drag it onto a route or the Overview";
+const clickHow = (click: boolean, place: boolean, tack: string) => (!click ? "Drag onto a route or the Overview" : place ? PLACE_HOW : tack);
 
 /** A kind's chip (the shelf, the floating palette). `onClick` with `place`
  * puts it on the board; without `place` it tacks onto the focused line. */
 export function StopChip({ def, onClick, place = false, onMenu }: { def: StepKindDef; onClick?(kind: string): void; place?: boolean; onMenu?(def: StepKindDef, x: number, y: number): void }) {
   const name = kindName(def);
   const perch = def.actor === "you";
-  const how = clickHow(!!onClick, place, "Click to tack it onto the focused route, or drag it onto a route or the sky");
+  const how = clickHow(!!onClick, place, "Click to tack it onto the focused route, or drag it onto a route or the Overview");
   const cd = useClickOrDouble(onClick && (() => onClick(def.kind)));
   const props = {
     className: "sky-stop-chip" + (perch ? " perch" : "") + (onClick ? "" : " drag-only"),
@@ -114,7 +114,7 @@ export function StopChip({ def, onClick, place = false, onMenu }: { def: StepKin
   return (
     <span role="listitem" className="sky-stop-item">
       {onClick ? (
-        <button type="button" {...props} aria-label={place ? "Put “" + name + "” on the Sky" : "Tack “" + name + "” onto the focused route"} onClick={cd.onClick} onDoubleClick={cd.onDoubleClick}>
+        <button type="button" {...props} aria-label={place ? "Put “" + name + "” on the Overview" : "Tack “" + name + "” onto the focused route"} onClick={cd.onClick} onDoubleClick={cd.onDoubleClick}>
           {body}
         </button>
       ) : (
@@ -131,7 +131,7 @@ export function SessionChip({ onSession }: { onSession?(): void }) {
     className: "sky-stop-chip sky-session-chip" + (onSession ? "" : " drag-only"),
     "data-tour": "flights-newblock",
     draggable: true,
-    title: "A new session: drag it onto the sky (or onto stops with no session yet), or click — Ctrl+N, or double-click the sky",
+    title: "A new session: drag it onto the Overview (or onto stops with no session yet), or click — Ctrl+N, or double-click the Overview",
     onDragStart: (e: DragEvent) => {
       cd.cancel();
       carry(e, sessionDragData());
@@ -270,7 +270,7 @@ export function SavedChip({
       </span>
     </>
   );
-  const how = clickHow(!!onClick, place, "Click to add it to the focused route, or drag it onto a route or the sky");
+  const how = clickHow(!!onClick, place, "Click to add it to the focused route, or drag it onto a route or the Overview");
   const props = {
     className: "sky-stop-chip sky-saved-chip" + (plan.builtin ? " builtin" : "") + (onClick ? "" : " drag-only") + (renaming ? " is-renaming" : ""),
     "data-plan": plan.id,
@@ -286,7 +286,7 @@ export function SavedChip({
   return (
     <span role="listitem" className="sky-stop-item">
       {onClick && !renaming ? (
-        <button type="button" {...props} aria-label={place ? "Put “" + plan.name + "” on the Sky" : "Add “" + plan.name + "” to the focused route"} onClick={cd.onClick} onDoubleClick={cd.onDoubleClick}>
+        <button type="button" {...props} aria-label={place ? "Put “" + plan.name + "” on the Overview" : "Add “" + plan.name + "” to the focused route"} onClick={cd.onClick} onDoubleClick={cd.onDoubleClick}>
           {body}
         </button>
       ) : (
@@ -385,7 +385,7 @@ export function useSavedActions(changeShelf: (next: (p: ShelfPick) => ShelfPick)
   const confirm = deleting ? (
     <InlineConfirm
       title={"Delete “" + deleting.name + "”?"}
-      body="It leaves the shelf. Stops already on the Sky stay."
+      body="It leaves the shelf. Stops already on the Overview stay."
       confirmLabel="Delete"
       busy={busy}
       onConfirm={() => void remove()}
@@ -513,7 +513,7 @@ export interface StopShelfProps {
 
 /** The shelf with no saved route at all: what one is, in one sentence, and
  * the one button that starts one (a first stop on the Sky to build from). */
-export const NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Sky, then ⋯ Save as a route.";
+export const NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Overview, then ⋯ Save as a route.";
 
 export function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPlace, onFloat, onCatalog, onEditPlan }: StopShelfProps): JSX.Element {
   const kinds = useFlightKinds().data;
@@ -554,7 +554,7 @@ export function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFol
           Stops {folded ? "▴" : "▾"}
         </button>
         {onFloat && (
-          <button type="button" className="sky-shelf-fold sky-shelf-float" aria-label="Float the stops" title="Float the stops — a palette on the Sky you can move and size" onClick={onFloat}>
+          <button type="button" className="sky-shelf-fold sky-shelf-float" aria-label="Float the stops" title="Float the stops — a palette on the Overview you can move and size" onClick={onFloat}>
             ⤢
           </button>
         )}
@@ -567,7 +567,7 @@ export function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFol
             <span className="sky-stops-hint">{SHELF_HINT}</span>
           </span>
           {kinds !== undefined && !kinds?.length ? (
-            <p className="sky-stops-empty muted">The stop list didn't load — this server may be too old for the Sky.</p>
+            <p className="sky-stops-empty muted">The stop list didn't load — this server may be too old for the Overview.</p>
           ) : (
             <div className="sky-stops-chips">
               <div className="sky-stops-region" data-region="blocks" role="list" aria-label="Stops">
@@ -630,7 +630,7 @@ export function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFol
                 data-tour="sky-catalog"
                 aria-haspopup={onCatalog ? undefined : "dialog"}
                 aria-expanded={onCatalog ? undefined : catalog}
-                title={onCatalog ? "Every stop and saved route, in a palette on the Sky you can filter and drag from" : "Every stop and every saved route, in a list you can filter"}
+                title={onCatalog ? "Every stop and saved route, in a palette on the Overview you can filter and drag from" : "Every stop and every saved route, in a list you can filter"}
                 onClick={() => (onCatalog ? onCatalog() : setCatalog(true))}
               >
                 <span className="sky-stop-icon" aria-hidden="true">

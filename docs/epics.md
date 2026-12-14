@@ -8,7 +8,7 @@ of one epic-sized branch.
 
 ## The Epics tab
 
-**Intake → Epics** lists every epic **you own** that isn't done, on every
+**Incoming work (formerly Intake) → Epics** lists every epic **you own** that isn't done, on every
 Shortcut source — the way the Assigned-tickets panel lists every ticket
 assigned to you, with no setup (`epic_states` doesn't have to be set). They
 are grouped by source (each source gets a heading, even with no epics) and,
@@ -22,7 +22,7 @@ instead of a guessed list.
 
 ## Starting epics by themselves
 
-On a Shortcut source's card (Intake → Tickets → Edit):
+On a Shortcut source's card (Incoming work → Tickets → Edit):
 
 | Field | What it does |
 |---|---|

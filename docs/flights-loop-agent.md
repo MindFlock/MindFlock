@@ -6,7 +6,7 @@ target. Each repeat sends the agent a prompt, waits for that turn to end, and
 then flies the chain again from stop 0. It repeats N times or forever, at a
 pace.
 
-The owner's case: in the Sky, the chain **Claude → Wait 5 h → Loop** should
+The owner's case: in the Overview (formerly the Sky), the chain **Claude → Wait 5 h → Loop** should
 repeat. After the wait, Claude runs again, then the wait, and so on.
 
 This builds on the Loop block in `docs/flights.md` ("Round 16: the Loop block").

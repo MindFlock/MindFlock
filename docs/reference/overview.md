@@ -6,10 +6,10 @@
 
 ## What is MindFlock?
 
-**MindFlock runs your coding agents side by side.** Each **session** is one
-agent working on its own branch. Its **route** is the stops the work goes
-through until it is merged — the agent, its checks, your OK, the PR. The
-**Sky** shows every route at once, and what **needs you**; the **Grid** is
+**MindFlock runs AI agents for you, several at once, side by side.** Each
+**session** is one agent on one task, on its own branch (its own copy of the
+code). Its **route** is the steps the work goes through until it is merged — the agent, its checks, your OK, the pull request (PR). The
+**Overview** shows every route at once, and what **needs you**; the **Terminals** view is
 inside the work — your sessions side by side, talk to the agents.
 
 Work assigned to you in **GitHub Issues, Jira, Linear, Shortcut, or Asana**
@@ -73,7 +73,7 @@ only picks up review comments on *your own* PRs.
   what needs doing, writes a real ticket from it (title, description, acceptance
   criteria), files it on one of your configured sources and hands you the link.
   All five trackers, in the state that source already ingests from. Duplicates
-  can be **merged away in the tracker** from Intake → Tickets, too.
+  can be **merged away in the tracker** from Incoming work (formerly Intake) → Tickets, too.
 - 🔒 **No cloud in the middle** — there is no MindFlock service, no account and
   no vendor sandbox holding a copy of your repo. The engine binds `127.0.0.1`
   unless you ask for tailnet mode, ships no analytics or telemetry of any kind,
@@ -89,7 +89,7 @@ only picks up review comments on *your own* PRs.
   rewritten by MindFlock, with your GitHub sign-in as git's credential for
   HTTPS once you've connected one (no keychain prompt, no `gh auth setup-git`).
   **Open PR** / **Merge** use the `gh` CLI when it's
-  installed and authenticated, a GitHub token (Intake → Pull requests) when it
+  installed and authenticated, a GitHub token (Incoming work → Pull requests) when it
   isn't, and a prefilled compare URL in your browser when you have neither.
 - 🔌 **Provider-agnostic** — every coding-agent CLI is just a TOML file (Claude
   Code, Codex, Antigravity, aider, OpenCode, Cline and Goose bundled; add your

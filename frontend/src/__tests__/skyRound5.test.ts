@@ -69,11 +69,11 @@ function withClient(el: ReactElement) {
 describe("1. a session at a Wait for me stop reads Needs you", () => {
   const perched = rowOf({ flight: flRow({ state: "waiting_you", step: { id: "s5", kind: "you", title: "Approve the merge", state: "waiting_you", actor: "you" } }) });
 
-  it("its chip says Your step: <stop>, its remedy Done", () => {
+  it("its chip says Your turn: <stop>, its remedy Done", () => {
     const ss = S.deriveSessionState(perched);
-    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Your step: Approve the merge", perch: true, inBell: true });
-    expect(S.needsYouAction(ss)?.aria).toBe("Your step: Approve the merge — press Done in the bell");
-    expect(S.flightYouLabel("")).toBe("Your step"); // REASON_LABEL.flight_you: the phone mirror's word
+    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Your turn: Approve the merge", perch: true, inBell: true });
+    expect(S.needsYouAction(ss)?.aria).toBe("Your turn: Approve the merge — press Done in the bell");
+    expect(S.flightYouLabel("")).toBe("Your turn"); // REASON_LABEL.flight_you: the phone mirror's word
   });
 
   it("the stop keeps its kind's name; the strip and the drawer say Needs you while parked there", () => {
@@ -142,7 +142,7 @@ describe("4. a shelf click adds to the route being built", () => {
     expect(G.buildingRoute("", [built])).toBeNull();
     expect(G.buildingRoute("sc-1", [built])).toBeNull();
     expect(G.buildingRoute(G.groundedKey("f_9"), [{ ...built, state: "running" }])).toBeNull();
-    expect(G.addedToRouteText("Verify", "Agent works")).toBe("Added “Verify” to the end of “Agent works” — click empty sky first to start another route");
+    expect(G.addedToRouteText("Verify", "Agent works")).toBe("Added “Verify” to the end of “Agent works” — click empty space first to start another route");
   });
 
   it("the click tacks it on; a click-placed route is focused; a drop still places", () => {
@@ -232,7 +232,7 @@ describe("8. which remedy leads on a failure", () => {
   });
 });
 
-describe("9. the Intake lane folds on a narrow Sky", () => {
+describe("9. the Incoming work lane folds on a narrow Overview", () => {
   it("folds by itself, never under a person who opened it, and opens again with room", () => {
     expect(L.skyIsNarrow(820)).toBe(true);
     expect(L.skyIsNarrow(1200)).toBe(false);
@@ -249,7 +249,7 @@ describe("9. the Intake lane folds on a narrow Sky", () => {
     expect(L.laneHandAfter(false, false)).toBeNull();
   });
 
-  it("the Sky passes its width; the rail says why it folded", () => {
+  it("the Overview passes its width; the rail says why it folded", () => {
     expect(code("components/flights/SkyView.tsx")).toContain("narrow={skyIsNarrow(vp.w)}");
     expect(code("components/flights/IntakeLane.tsx")).toContain("laneFolded(hand, narrow)");
   });

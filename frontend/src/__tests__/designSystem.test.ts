@@ -52,7 +52,7 @@ describe("StateChip (M6: one chip)", () => {
     const html = renderToStaticMarkup(
       createElement(StateChip, { state: { state: "needs_you", reason: "flight_halted", label: "Halted", tone: "attention" } })
     );
-    expect(html).toBe('<span class="mf-chip mf-chip-sm mf-tone-failed">Halted</span>');
+    expect(html).toBe('<span class="mf-chip mf-chip-sm mf-tone-failed">Step failed</span>');
   });
 
   it("a host's classes go FIRST, so `stagechip …` still leads the class list", () => {
@@ -78,8 +78,9 @@ describe("StateChip (M6: one chip)", () => {
       expect(rule(TONES_CSS, ".mf-tone-" + t)).toContain(`--mf-tone-chip: var(--tone-${t}-chip)`);
   });
 
-  it("the roll-up's failed workers read Halted, the table's word", () => {
-    expect(rollChipWords("1 failed")).toBe("1 halted");
+  it("the roll-up's failed workers read failed, the table's Step failed as a count", () => {
+    expect(rollChipWords("1 failed")).toBe("1 failed");
+    expect(rollChipWords("2 halted")).toBe("2 failed");
     expect(rollChipWords("2 needs you")).toBe("2 needs you");
   });
 

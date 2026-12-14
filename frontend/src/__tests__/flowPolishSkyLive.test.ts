@@ -318,15 +318,15 @@ describe("6 · one verify, one bell row", () => {
 describe("7 · the pane's route strip says why it is parked", () => {
   it("Halted · <what failed, without the stop's name> · <stop>", () => {
     const f = flight({ state: "halted", reason: "CI checks failed: 2 of 14 checks red", step_states: { s1: rec("done"), s2: rec("failed") } });
-    expect(stripLabel(f, Date.now())).toMatch(/· Halted · Failed: 2 of 14 checks red · CI checks \(\d+m\)$/);
+    expect(stripLabel(f, Date.now())).toMatch(/· Step failed · Failed: 2 of 14 checks red · CI checks \(\d+m\)$/);
     // The session row carries the reason too.
     const row = { id: "f_1", plan_name: "Ticket to merge", cursor: 1, total: 3, state: "halted", reason: "CI checks failed: 2 red", step: { id: "s2", kind: "checks", title: "CI checks", state: "failed", actor: "robot" } } as unknown as FlightRow;
-    expect(stripLabel(row)).toBe("Ticket to merge · ●✗○ · Halted · Failed: 2 red · CI checks");
+    expect(stripLabel(row)).toBe("Ticket to merge · ●✗○ · Step failed · Failed: 2 red · CI checks");
   });
 
   it("Your step · <what> · <stop>; Paused · <stop>", () => {
     const handed = flight({ state: "waiting_you", step_states: { s1: rec("done"), s2: rec("waiting_you", "", { failed_reason: "2 red" }) } });
-    expect(stripLabel(handed)).toContain("· Your step · Failed: 2 red · CI checks");
+    expect(stripLabel(handed)).toContain("· Your turn · Failed: 2 red · CI checks");
     expect(stripLabel(flight({ state: "paused" }))).toContain("· Paused · CI checks");
   });
 

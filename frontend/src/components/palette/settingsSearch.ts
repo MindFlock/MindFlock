@@ -126,7 +126,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "coding",
     label: "Agents → Sessions running at once",
-    sub: "How many run together; the ticket-session limit is set in Intake",
+    sub: "How many run together; the ticket-session limit is set in Incoming work",
     terms: ["parallel", "concurrency", "concurrent", "at once", "simultaneous", "max sessions", "max ticket sessions", "ticket sessions at once", "how many", "session limit", "limit", "queue"],
     anchor: "#coding-sessions-at-once",
   },
@@ -198,7 +198,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "workspace",
     label: "Workspace → Worktree or clone",
-    sub: "How ticket sessions copy the repo — set in Intake",
+    sub: "How ticket sessions copy the repo — set in Incoming work",
     terms: ["worktree mode", "clone", "full clone", "copy the repo", "how ticket sessions copy the repo", "ticket sessions"],
     anchor: "#workspace-copy-mode",
   },
@@ -211,7 +211,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "ide",
     label: "IDE → Open IDE when a ticket starts",
-    sub: "Open each new ticket session in your editor — set in Intake",
+    sub: "Open each new ticket session in your editor — set in Incoming work",
     terms: ["open ide when a ticket starts", "open ide", "ide on ticket", "open editor on ticket", "ticket ide"],
     anchor: "#ide-ticket-row",
   },
@@ -318,7 +318,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "advanced",
     label: "Engine & updates → Ticket sessions in MindFlock",
-    sub: "Tickets as MindFlock sessions or a bare tmux session — set in Intake",
+    sub: "Tickets as MindFlock sessions or a bare tmux session — set in Incoming work",
     terms: ["ticket sessions in mindflock", "tmux", "terminal tab", "engine enabled", "bare tmux"],
     anchor: "#engine-ticket-sessions",
   },

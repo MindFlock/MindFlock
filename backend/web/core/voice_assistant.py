@@ -216,7 +216,7 @@ _ACTIONS = """\
 Actions (the JSON after ACT or CONFIRM):
 {"do":"open","target":"<dialog>"} or {"do":"open","target":"settings:<screen>"}   open a dialog or a Settings screen
 {"do":"close"}                                       close the open dialog
-{"do":"view","mode":"grid"|"sky"}                    switch the main view
+{"do":"view","mode":"grid"|"sky"}                    switch the main view: grid = Terminals (was the Grid), sky = the Overview (was the Sky)
 {"do":"focus","session":"<title>"}                   go to a session
 {"do":"command","label":"<label>"}                   run a command-palette action (a label listed in the state)
 {"do":"session_action","session":"<title>","action":"<id>"}   a session action
@@ -272,8 +272,10 @@ def build_system_prompt(talk: str, settings_rows: List[dict]) -> str:
     return "\n\n".join(
         (
             "You are MindFlock's voice assistant. MindFlock runs coding-agent "
-            "sessions (each a git worktree plus an agent CLI) shown in a grid or "
-            "a 'sky' view, with dialogs and Settings. The person talks to you "
+            "sessions (each a git worktree plus an agent CLI) shown in Terminals "
+            "(mode grid, once called the Grid) or the Overview (mode sky, once the "
+            "Sky), with dialogs and Settings; Incoming work (once Intake) brings "
+            "tickets, PRs and issues in. The person talks to you "
             "to drive the app: you map what they say to the actions below.",
             _PROTOCOL,
             _RULES,
@@ -664,9 +666,9 @@ def validate(
     if do == "close":
         return {"do": "close"}, None, False
     if do == "view":
-        mode = str(action.get("mode") or "").lower()
+        mode = _VIEW_NAMES.get(str(action.get("mode") or "").lower().strip(), "")
         if mode not in ("grid", "sky"):
-            return bad("The view is the grid or the sky.")
+            return bad("The view is Terminals or the Overview.")
         return {"do": "view", "mode": mode}, None, False
     if do in ("focus", "session_action", "send", "status"):
         title = None
@@ -777,8 +779,17 @@ _CLOSE_RE = re.compile(
 )
 _VIEW_RE = re.compile(
     r"^(?:(?:switch|go|change|flip|move)(?: back)? (?:to|over to) |show(?: me)? |back to |open )?"
-    r"(?:the )?(?P<v>grid|sky)(?: view)?$"
+    r"(?:the )?(?P<v>grid|sky|terminals?|overview)(?: view)?$"
 )
+#: A view's spoken names → its mode. The views were renamed (Grid →
+#: Terminals, Sky → Overview); the old words still work.
+_VIEW_NAMES: Dict[str, str] = {
+    "grid": "grid",
+    "terminal": "grid",
+    "terminals": "grid",
+    "sky": "sky",
+    "overview": "sky",
+}
 _OPEN_RE = re.compile(
     r"^(?:open(?: up)?|show(?: me)?|go to|bring up|pull up|take me to|switch to|jump to"
     r"|get me|launch|run) (?:the |my |a )?(?P<x>.+)$"
@@ -794,7 +805,8 @@ _DIALOG_ALIASES: Dict[str, Tuple[str, ...]] = {
     "assistant-agent": ("assistant agent", "assistant chat"),
     "schedule": ("schedule", "templates", "scheduled sessions"),
     "prompts": ("prompts", "saved prompts", "prompt library"),
-    "intake": ("intake", "tickets", "ticket intake"),
+    # "Intake" was its name until the rename: the old word still opens it.
+    "intake": ("incoming work", "incoming", "intake", "tickets", "ticket intake"),
     "verify": ("verify", "checklists", "verify checklists"),
     "customize": ("customize", "customise", "sidebar settings"),
 }
@@ -873,7 +885,7 @@ def instant(text: str, snapshot: Optional[dict] = None) -> Optional[dict]:
         return {"do": "close"}
     m = _VIEW_RE.match(s)
     if m:
-        return {"do": "view", "mode": m.group("v")}
+        return {"do": "view", "mode": _VIEW_NAMES[m.group("v")]}
     m = _OPEN_RE.match(s)
     if m:
         x = _SUFFIX_RE.sub("", m.group("x")).strip()

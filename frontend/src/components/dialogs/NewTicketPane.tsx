@@ -108,7 +108,7 @@ export function NewTicketPane() {
     ? ""
     : (status.desired ?? status.running)
       ? "Auto-start is on for tickets: once this ticket is in one of its source's auto-start states, a session starts on its own."
-      : "Auto-start is off for tickets. Start it from Intake → Tickets.";
+      : "Auto-start is off for tickets. Start it from Incoming work → Tickets.";
   const [sourcesError, setSourcesError] = useState("");
   const [source, setSource] = useState("");
   const [brief, setBrief] = useState("");
@@ -228,7 +228,7 @@ export function NewTicketPane() {
             File another
           </button>
           <button type="button" onClick={() => openDialogFor("intake", "tickets")}>
-            Open Intake
+            Open Incoming work
           </button>
           <button type="button" onClick={closeDialog}>
             Done
@@ -244,11 +244,11 @@ export function NewTicketPane() {
       <div className="nt-pane nt-empty">
         <p className="nt-note">
           No ticketing source is connected, so there is nowhere to file a ticket.
-          Connect one under Intake → Tickets and this tab will use it.
+          Connect one under Incoming work → Tickets and this tab will use it.
         </p>
         <div className="modal-actions">
           <button type="button" onClick={() => openDialogFor("intake", "tickets")}>
-            Open Intake
+            Open Incoming work
           </button>
         </div>
       </div>

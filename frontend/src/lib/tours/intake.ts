@@ -8,14 +8,14 @@ import type { TourDef } from ".";
 
 export const INTAKE_TOUR: TourDef = {
   id: "intake",
-  title: "Intake",
+  title: "Incoming work",
   steps: [
     {
       // The tiles while the add flow is open; "+ Add source" otherwise.
       target:
         '[data-tour="intake-tiles"], #intake-panel:not(:has([data-tour="intake-tiles"])) #intake-add-source',
       title: "Pick where your work lives",
-      body: "Intake is where work arrives by itself — tickets, pull requests, issues; pick your tracker, or Repository for a GitHub repo.",
+      body: "Work arrives here by itself — tickets, pull requests, issues; pick your tracker, or Repository for a GitHub repo.",
     },
     {
       target: '[data-tour="intake-token"]',
@@ -30,7 +30,7 @@ export const INTAKE_TOUR: TourDef = {
     {
       target: '[data-tour="intake-start"]',
       title: "Start one by hand first",
-      body: "Start opens a ticket as a session — its route shows in the Sky — and Open session › takes you to it.",
+      body: "Start opens a ticket as a session — its route shows in the Overview — and Open session › takes you to it.",
     },
     {
       // The switches on the Auto-start tab; its tab button from anywhere else.

@@ -601,7 +601,7 @@ cd frontend && npm test           # 83 files, 1615 tests (2026-10-10)
 
 `scripts/preview.py` starts a **scratch MindFlock with sample data** from the
 current checkout and takes screenshots of it — the way to check a web-UI
-change (Sky, routes, sidebar, Settings, the phone page) on a live server
+change (Overview (formerly the Sky), routes, sidebar, Settings, the phone page) on a live server
 instead of hand-mocked API data. It is safe on a working machine: it never
 touches the real `~/.mindflock`, the real tmux server, the checkout's
 `config.toml`, or ports 9000/8765.
@@ -734,7 +734,7 @@ Re-verified against the codebase 2026-10-10; useful when touching these areas:
    `provide_context`, so the pipeline continues with the original story.
 4. Story dedup is id-only — a `skipped` / `failed` ledger entry is never
    retried automatically; the retry is the manual "delete the ledger entry"
-   remedy in Intake (which now shows the stored failure reason beside it).
+   remedy in Incoming work (formerly Intake) (which now shows the stored failure reason beside it).
 5. Base clones (`_base_*`) are *not* in the workspace-cleanup preserve list
    (`workspace_cleanup._PRESERVED_NAMES` is empty; only the testmon refresher
    dir and workspaces with a live tmux session are kept); if the pipeline sits
@@ -801,7 +801,7 @@ here — read them before touching those areas:
   engine routing on by default and only under `[mindflock]`; polling-only;
   the Shortcut archived filter is unconditional and skipped by `fetch(id)`;
   a 404 is not always "deleted" (pending markers are dropped at restart);
-  the Intake panel's skip reasons use their own state comparison; top-level
+  the Incoming work panel's skip reasons use their own state comparison; top-level
   PR comments are fetched by dead code; the clarification "skip" branch is
   unreachable and the standalone story runner passes no
   `--dangerously-skip-permissions`.

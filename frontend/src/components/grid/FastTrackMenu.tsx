@@ -237,11 +237,11 @@ export function FastTrackMenu({
         >
           <span className="pb-name">
             <span className="ft-check" aria-hidden="true" />
-            {e.kind === "stops" ? "Edit its stops" : "Open in the Sky"}
+            {e.kind === "stops" ? "Edit its stops" : "Open in the Overview"}
           </span>
           <span className="pb-key">{keyOf(e)}</span>
           <span className="pb-desc">
-            {e.kind === "stops" ? "Its Route tab: add, remove or move its stops" : "Its route on the Sky"}
+            {e.kind === "stops" ? "Its Route tab: add, remove or move its stops" : "Its route on the Overview"}
           </span>
         </div>
       );

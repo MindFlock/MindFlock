@@ -59,7 +59,7 @@ export interface PopoutPlacement {
 /** The views that go into a window of their own. */
 export type PopView = "sky" | "todo";
 export const POP_VIEWS: readonly PopView[] = ["sky", "todo"];
-export const VIEW_LABEL: Record<PopView, string> = { sky: "Sky", todo: "To-do" };
+export const VIEW_LABEL: Record<PopView, string> = { sky: "Overview", todo: "To-do" };
 /** A view's key where a session's title would go (the shell's registry, the
  * browser channel): U+0001 starts no title anyone types (electron/popouts.js
  * VIEW_PREFIX is the same). */

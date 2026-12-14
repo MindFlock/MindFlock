@@ -333,7 +333,7 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
       }),
     // Pop-out windows (lib/popout): out, or — once it is out — back, and to it.
     fromTable("popout", { title: "Opens it in a window of its own (or drag its header out of this window)" }),
-    fromTable("dock", { title: "Closes its own window; it comes back to its place in the grid" }),
+    fromTable("dock", { title: "Closes its own window; it comes back to its place in Terminals" }),
     fromTable("showWindow", { title: "Brings its own window to the front" }),
     fromTable("resume", { note: actionNote("resume", ctx) }),
     fromTable("workers", {
@@ -390,13 +390,13 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
         run: () => openTab(title, "flight"),
       },
     // The Sky on this one session: its line filling the sky, the bird where
-    // it is (docs/flights.md "The Sky").
+    // it is (docs/flights.md "The Overview").
     !remote &&
       !peer &&
       !inst.pending && {
         key: "sky",
-        label: "Show in the Sky",
-        title: "Switch to the sky on this session's line alone, with the bird where it is",
+        label: "Show in the Overview",
+        title: "Switch to the Overview on this session's line alone, with the bird where it is",
         run: () => showInSky(title),
       },
     fromTable("thread", { note: actionNote("thread", ctx) }),

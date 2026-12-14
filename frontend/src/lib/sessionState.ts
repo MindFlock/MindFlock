@@ -284,9 +284,9 @@ export const STATE_LABEL: Record<Exclude<SessionStateKey, "needs_you">, string> 
   // Literals (tests/unit/test_mobile_parity.py reads them against the
   // phone's table); stateWords.test pins them to lib/stateWords.
   working: "Working",
-  idle: "Idle",
+  idle: "Awaiting task",
   limit: "Waiting on limit",
-  offline: "Offline",
+  offline: "Agent closed",
 };
 
 /** The label of each reason a session can need you. Literals: the phone's
@@ -303,14 +303,14 @@ export const REASON_LABEL: Record<SessionReason, string> = {
   // you; the phone's mirror table says the same. "Needs you" is the count of
   // everything stopped on the person, never one state's chip. "Wait for me"
   // stays the stop kind's name (the shelf, the stop).
-  flight_you: "Your step",
+  flight_you: "Your turn",
   // A route at a halt point a person put on a stop reads Paused before
   // <stop> (haltPointLabel), amber — it waits on you to Carry on, as the bell
   // and the Sky's frame say. A pause a person made stays calm (Paused by you).
   flight_paused: "Paused before its halt point",
   // A route halted at a stop until you Retry or Skip it; the reason (the
   // stop and what failed) is the chip's tooltip, not its words.
-  flight_halted: "Halted",
+  flight_halted: "Step failed",
   precommit_failed: "Pre-commit failed",
   checks_failing: "Checks failing",
   setup_failed: "Setup failed",
@@ -455,8 +455,8 @@ export function haltedHint(fl: { plan_name?: string; reason?: string; step?: { t
   const at = String(fl.step?.title || "").trim();
   const why = haltedWhy(at, fl.reason);
   return (
-    "Halted" + (at ? " at " + at : "") + (why ? " — " + why : "") +
-    "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Sky or the bell"
+    REASON_LABEL.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") +
+    "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell"
   );
 }
 
@@ -813,7 +813,7 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
         label +
           " — route “" + fl.plan_name + "” needs you" +
           (!perch && why ? ": " + why : "") +
-          (perch ? "; press Done on its strip, the Sky or the bell" : "; answer it on its strip, the Sky or the bell")
+          (perch ? "; press Done on its strip, the Overview or the bell" : "; answer it on its strip, the Overview or the bell")
       ),
       label,
     };
@@ -830,7 +830,7 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
       ...needsYou(
         "flight_paused",
         "Route “" + fl.plan_name + "” reached its halt point before " + (fl.step?.title || "its next stop") +
-          " — Carry on from its strip, its stop on the Sky or the bell"
+          " — Carry on from its strip, its stop on the Overview or the bell"
       ),
       label: haltPointLabel(fl.step?.title),
     };
@@ -925,7 +925,7 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
         "Route “" + inst.flight.plan_name + "” " + (why ? "is paused at " : "was paused by you at ") +
         (inst.flight.step?.title || "its current stop") +
         (why ? " (" + why + ")" : "") +
-        " — Carry on from its strip or its stop on the Sky",
+        " — Carry on from its strip or its stop on the Overview",
     };
   }
   // Verified, calm, for the ten minutes the server keeps saying so.

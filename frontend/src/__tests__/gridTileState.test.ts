@@ -21,14 +21,14 @@ describe("tileTone (lib/stateWords chipOf's tone)", () => {
   type SS = Pick<SessionState, "state" | "reason" | "label" | "tone" | "end">;
   it.each([
     ["question", { state: "needs_you", reason: "question", label: "Question", tone: "attention" }, "attention"],
-    ["your step", { state: "needs_you", reason: "flight_you", label: "Your step: Look", tone: "attention" }, "attention"],
+    ["your step", { state: "needs_you", reason: "flight_you", label: "Your turn: Look", tone: "attention" }, "attention"],
     ["paused route", { state: "needs_you", reason: "flight_paused", label: "Paused before Push", tone: "attention" }, "attention"],
-    ["halted route", { state: "needs_you", reason: "flight_halted", label: "Halted", tone: "attention" }, "failed"],
+    ["halted route", { state: "needs_you", reason: "flight_halted", label: "Step failed", tone: "attention" }, "failed"],
     ["a rarer needs-you, broken", { state: "needs_you", reason: "verify_failed", label: "Verify failed", tone: "broken" }, "failed"],
     ["a rarer needs-you, amber", { state: "needs_you", reason: "setup", label: "Setup failed", tone: "attention" }, "attention"],
-    ["offline", { state: "offline", label: "Offline", tone: "broken" }, "failed"],
+    ["offline", { state: "offline", label: "Agent closed", tone: "broken" }, "failed"],
     ["working", { state: "working", label: "Working", tone: "working" }, ""],
-    ["idle", { state: "idle", label: "Idle", tone: "neutral" }, ""],
+    ["idle", { state: "idle", label: "Awaiting task", tone: "neutral" }, ""],
     ["limit", { state: "limit", label: "Waiting on limit", tone: "waiting" }, ""],
   ] as const)("%s → %s", (_name, ss, tone) => {
     expect(tileTone(ss as unknown as SS)).toBe(tone);
@@ -49,7 +49,7 @@ describe("tileState", () => {
     const t = tileState(i, derive(i));
     expect(t.tone).toBe("failed");
     expect(t.needsYou).toBe(false);
-    expect(t.chip.label).toBe("Offline");
+    expect(t.chip.label).toBe("Agent closed");
   });
 
   it("a permission dialog is amber and marked, like a question", () => {
@@ -60,7 +60,7 @@ describe("tileState", () => {
   });
 
   it("a halted route is red and still marked (it needs you)", () => {
-    const ss = { state: "needs_you", reason: "flight_halted", label: "Halted", tone: "attention" } as unknown as SessionState;
+    const ss = { state: "needs_you", reason: "flight_halted", label: "Step failed", tone: "attention" } as unknown as SessionState;
     const t = tileState(inst({}), ss);
     expect(t.tone).toBe("failed");
     expect(t.needsYou).toBe(true);

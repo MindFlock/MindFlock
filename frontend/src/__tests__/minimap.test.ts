@@ -339,10 +339,10 @@ describe("Minimap", () => {
     expect(cam.y).toBeCloseTo(p.cam.y - (5 / fit.scale) * p.cam.z, 4);
   });
 
-  it("empty sky: a quiet note, no viewport, presses do nothing", () => {
+  it("empty space: a quiet note, no viewport, presses do nothing", () => {
     const p = props({ rects: [] });
     const html = renderToStaticMarkup(createElement(Minimap, p));
-    expect(html).toContain("Nothing on the sky yet");
+    expect(html).toContain("Nothing on the Overview yet");
     expect(html).not.toContain("sky-minimap-view");
   });
 });

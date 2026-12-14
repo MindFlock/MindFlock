@@ -502,7 +502,7 @@ export function DescribeSection({
       <div className="nf-describe-row">
         {/* A textarea, so a longer task can be typed or pasted: three
             lines tall, growing to eight. However many lines, it is ONE
-            prompt (only Intake's "Start together…" opens New as a list).
+            prompt (only Incoming work's "Start together…" opens New as a list).
             Enter keeps its old meaning ("read this"); Shift+Enter starts
             another line, and in a batch or a split into workers Enter does too. */}
         <textarea
@@ -585,11 +585,13 @@ export function DescribeSection({
       {!runMode && (
       <>
       <p className="nf-describe-help" id="new-describe-help">
-        Name the repo and it starts at once. Otherwise {agentLabel} picks a folder and <b>asks you first.</b>
+        {/* Two layers (the usability study, E01): the plain word first, the
+            precise one in brackets, and what Start does — on a new branch. */}
+        Name a project (repo) and it starts there now, on a new branch. Otherwise {agentLabel} suggests a folder and <b>asks you first.</b>
       </p>
       {!batch && (
         /* Work that starts from somewhere else — a ticket, a PR, an issue —
-           lives in Intake; the draft here waits for you. */
+           lives in Incoming work; the draft here waits for you. */
         <p className="nf-describe-eg" id="new-intake-door">
           Starting from a ticket, pull request or issue?{" "}
           <button
@@ -597,7 +599,7 @@ export function DescribeSection({
             className="linklike"
             onClick={() => useUi.getState().openDialogFor("intake")}
           >
-            Open Intake
+            Open Incoming work
           </button>
         </p>
       )}
