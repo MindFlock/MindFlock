@@ -3463,7 +3463,11 @@ function createWindow() {
 // ---------------------------------------------------------------------------
 const popouts = pop.createRegistry({
   create: createPopoutWindow,
-  boundsOf: (w) => (w.isDestroyed() ? null : { bounds: w.getNormalBounds(), maximized: w.isMaximized() }),
+  boundsOf: (w) => {
+    if (w.isDestroyed()) return null
+    const bounds = w.getNormalBounds()
+    return { bounds, maximized: w.isMaximized(), displayId: displayIdOf(bounds) }
+  },
   write: (list) => writeWindowState({ popouts: list }),
   changed: broadcastPopouts,
   retitle: (w, t) => { if (!w.isDestroyed()) w.setTitle(pop.windowTitle(t, DEV)) },
@@ -3486,6 +3490,33 @@ function popoutPageUrl(title, extra) {
 
 function electronScreen() {
   try { return require('electron').screen } catch (e) { return null }
+}
+
+// The id of the display most of `bounds` is on (saved with a pop-out's place,
+// so it comes back on that display — popouts.js restorePlacement).
+function displayIdOf(bounds) {
+  try { return electronScreen().getDisplayMatching(bounds).id } catch (e) { return null }
+}
+
+// The primary display's work area (where a pop-out whose display is gone
+// comes back), or null without a screen module.
+function primaryWorkArea() {
+  try { return electronScreen().getPrimaryDisplay().workArea } catch (e) { return null }
+}
+
+// A display was unplugged: a pop-out the OS left off every display that is
+// still connected moves onto the primary one, whole.
+function rescuePopouts() {
+  let displays = []
+  try { displays = electronScreen().getAllDisplays() } catch (e) { return }
+  const primary = primaryWorkArea()
+  for (const { win: pw } of popouts.windows()) {
+    if (pw.isDestroyed() || pw.isFullScreen()) continue
+    const next = pop.rescuePlacement(pw.getBounds(), displays, primary)
+    if (!next) continue
+    if (pw.isMaximized()) pw.unmaximize()
+    pw.setBounds(next)
+  }
 }
 
 // The work area of the display nearest `pt` (any display, as a last resort
@@ -3589,7 +3620,8 @@ function restorePopouts() {
   const scr = electronScreen()
   let displays = []
   try { displays = scr.getAllDisplays() } catch (e) { /* placement clamps */ }
-  const n = popouts.restore((entry) => pop.restorePlacement(entry, displays, workAreaAt))
+  const primary = primaryWorkArea()
+  const n = popouts.restore((entry) => pop.restorePlacement(entry, displays, workAreaAt, primary))
   if (n) console.log('[mindflock] reopened', n, 'pop-out window' + (n === 1 ? '' : 's'))
 }
 
@@ -3931,6 +3963,10 @@ app.whenReady().then(() => {
     screen.on('display-metrics-changed', scheduleRepaint)
     screen.on('display-added', scheduleRepaint)
     screen.on('display-removed', scheduleRepaint)
+    // A pop-out on the display that went away comes back onto the primary one.
+    // A beat later: the OS moves windows itself first, and only one it left
+    // off-screen needs it.
+    screen.on('display-removed', () => setTimeout(rescuePopouts, 300))
   } catch (e) { /* no screen module: nothing to watch */ }
 })
 // Quitting (Cmd+Q, an update's restart): the pop-outs close with the app

@@ -1238,54 +1238,109 @@ changed on that connection, like the grid panes (`repaintNoResize.test.ts`).
 
 ## Pop-out windows
 
-Any session can live in a window of its own, so it can sit on another screen,
-the way a browser tab is dragged out of its window.
+Any session, and the Sky and To-do views, can live in a window of its own,
+so it can sit on another screen, the way a browser tab is dragged out of its
+window.
 
 - **Out:** drag a pane's header (or its rail row) and let go outside the
   MindFlock window. The session opens in a new window where you dropped it,
-  at the pane's size (never smaller than 720×520). Or use **Move to new
-  window** in the session's ⋯ menu, its right-click menu, or the palette
-  (Ctrl+K). A drop inside the window is the usual reorder, exactly as before.
-- **In it:** a slim bar (the drag handle ⠿, the session's state dot and name,
-  **Back to main window**) over the session's whole pane: every tab, the
-  terminals, the queue. It follows the main window's theme live.
-  Ctrl/Cmd+W in it means *back to main window*: it never closes or ends the
-  session. Main-window keys (new session, rail cycling, view switches) do
-  nothing there; the pane's own (Ctrl+K chords, find) work.
+  at the pane's size (never smaller than 720×520). Or use **Open in new
+  window** (Alt+O) in the session's ⋯ menu, its right-click menu, or the
+  palette (Ctrl+K). A drop inside the window is the usual reorder, exactly
+  as before.
+- **The edge:** while a session or a view is being dragged and could go out,
+  a **Drop to open … in a new window** strip shows down the window's right
+  edge. A drop there opens the window at the drop point. It is the way out
+  on a maximized window with no "outside" to reach, and on a desktop that
+  does not report where a drag ended outside the window
+  (`components/grid/TearOffEdge.tsx`, `grid/tearOff.ts` `useTearDrag`).
+- **Views:** the Sky goes out by dragging the Sky button (sidebar or top
+  bar) out of the window, the ⧉ button in the Sky's toolbar, or Alt+O while
+  the Sky is showing. To-do goes out by dragging the top bar's To-do, its
+  dialog's **⧉ New window**, or Alt+O while its dialog is open. Alt+O takes
+  whatever is in front: To-do's dialog, else the Sky, else the focused
+  session. While a view is out, the main window shows the grid, and asking
+  for that view (its button, Ctrl+Y, Alt+T, a notification) raises its
+  window instead, on the same session or To-do target. To-do's list in its
+  window is the full dialog (Blocking, Ready to check, your list, Couldn't
+  do, Left over); "open that session" there brings the session up in the
+  main window.
+- **In it:** a slim bar (the drag handle ⠿, the session's state dot and name
+  or the view's name, **Back to main window**) over the session's whole pane
+  (every tab, the terminals, the queue) or over the view. It follows the
+  main window's theme live. Ctrl/Cmd+W in it means *back to main window*:
+  it never closes or ends the session. Main-window keys (new session, rail
+  cycling, view switches) do nothing there; the pane's own (Ctrl+K chords,
+  find) work. A dialog the window does not have (Intake, New session,
+  Settings, …) opens in the main window, which comes forward.
 - **Back:** **Back to main window**, closing the window, Ctrl/Cmd+W, or
-  dragging its ⠿ onto the main window's grid (it lands where you drop it).
-  Otherwise it returns to the very spot it left: that spot is kept in the
-  saved layout while it is out, and its order and recent use are untouched.
-- **While it is out**, the main window treats it as on screen elsewhere: it
-  takes no grid slot (another session can fill it), its terminals there are
-  released (so tmux is never sized by two windows at once), its rail row
-  shows ⧉ ("In its own window — click to show it"), and selecting it (its row,
-  the palette, a notification, keyboard rail cycling) brings its window to
-  the front. A Sky card for it shows **In its own window — Show** instead of
-  a second terminal. The session menu offers **Back to main window** and
-  **Show its window**.
-- **Renamed or closed:** a rename follows it into its window. When the
+  dragging its ⠿ onto the main window (a session lands in the grid where
+  you drop it). A session returns to the very spot it left: that spot is
+  kept in the saved layout while it is out, and its order and recent use
+  are untouched. A view's Back shows the view in the main window again; just
+  closing a view's window leaves the main window as it is.
+- **What is out:** the top bar's **⧉ n** lists every session and view in a
+  window of its own, each with **Show** (its window to the front) and
+  **Back**, and **Bring all back** (`components/PoppedOutMenu.tsx`). A
+  session's rail row also shows ⧉, and the Sky button shows ⧉ while the Sky
+  is out.
+- **While a session is out**, the main window treats it as on screen
+  elsewhere: it takes no grid slot (another session can fill it), its rail
+  row shows ⧉ ("In its own window — click to show it"), and selecting it
+  (its row, the palette, a notification, keyboard rail cycling) brings its
+  window to the front. A Sky card for it shows **In its own window — Show**
+  instead of a second terminal. The session menu offers **Back to main
+  window** and **Show its window**.
+- **One window holds a session's terminal,** so tmux is never sized by two
+  at once. A session in its own window is left out of the grid and the Sky.
+  The Sky in its own window shows a session the main grid has on screen as
+  **On the main window — Show**; the main window tells the other windows
+  what its grid holds over a `BroadcastChannel` (`lib/windowLink.ts`, the
+  "held" message), and the Sky's window lets go of that terminal at once.
+  The Sky's window releases a card's terminal a moment after the card closes
+  (`lib/terminals.ts` `leaseTerms`).
+- **The terminal keeps its place.** A session moving to its own window keeps
+  its terminal attached in the main window for a few seconds (`HANDOFF_MS`,
+  `handOffTerms`) while the new window's terminal attaches. That terminal's
+  socket asks for its own size (`?rows=&cols=`, `core/terminal_ws.py`
+  `initial_dims`), so the tmux client starts there instead of at 24×80. The
+  session's window never drops to the engine's 80-column client, and the
+  copy-mode place you scrolled to survives the move. The held terminal is off
+  screen and never sends a size, so it does not fight the new window.
+- **Renamed or closed:** a rename follows a session into its window. When the
   session is closed or deleted, its window says so and closes itself after a
   few seconds.
 - **Notifications and toasts** come from the main window only; a pop-out
   raises none of its own. A pop-out never writes the main window's saved
   layout (`cs_gridrows`, `cs_mru`, `cs_order`, `mf_hidden`, …: one
-  localStorage holds both windows' copies).
+  localStorage holds every window's copy). The Sky's window writes the Sky's
+  own prefs (`mf_sky_*`, and the Sky's layout) and nothing else
+  (`lib/popout.ts` `popoutMayWrite`).
 
 **Desktop app.** The shell's main process owns the windows (`electron/main.js`,
 `electron/popouts.js`; the page's `window.mfwin`, `frontend/src/lib/popout.ts`).
-Each pop-out is frameless like the main window, with its own min/max/close.
-Pop-outs open where they were at the next launch (their places are kept in
-`window-state.json` beside the main window's, and one whose screen is gone
-moves to the nearest), unless you closed them yourself. Closing the main
-window closes them all and quits, as before.
+A view's window is keyed `\u0001view:sky` / `\u0001view:todo` where a session's
+title would be, and loads `/?popview=<view>`. A shell from before view windows
+has no `mfwin.views`; the page then offers views no window. Each pop-out is
+frameless like the main window, with its own min/max/close. Pop-outs open
+where they were at the next launch, unless you closed them yourself. Their
+places, and the display each was on, are kept in `window-state.json` beside
+the main window's. A saved place that is still on a connected display is
+used as is. If the window's display is still connected but moved (the
+displays were re-arranged, or the resolution changed), it is centred on that
+display. If its display is gone, it is centred on the **primary** display.
+When a display is unplugged while pop-outs are open, any window the OS left
+off every remaining display moves onto the primary display
+(`popouts.js` `restorePlacement`, `rescuePlacement`; main.js
+`rescuePopouts` on `display-removed`). Closing the main window closes them
+all and quits, as before.
 
-**In a browser** a pop-out is a popup on the same page (`/?popout=<title>`)
-and the two windows keep in touch over a `BroadcastChannel`. A browser does
-not count the end of a drag as a click, so its popup blocker may refuse the
-window: a toast then offers **Open in new window**, which it lets through.
-Pop-outs are off on a phone-width layout, and in a desktop app older than
-this feature (it would send the window to the system browser).
+**In a browser** a pop-out is a popup on the same page (`/?popout=<title>`,
+`/?popview=<view>`) and the windows keep in touch over `BroadcastChannel`s.
+A browser does not count the end of a drag as a click, so its popup blocker
+may refuse the window: a toast then offers **Open in new window**, which it
+lets through. A browser decides where a popup really opens and does not
+remember it; the desktop app does. Pop-outs are off on a phone-width layout.
 
 ## Workflow stages and the guided next step
 

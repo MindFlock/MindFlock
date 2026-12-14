@@ -15,7 +15,8 @@ import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
 import { runCommand } from "../../extensions/host";
 import type { KeymapHost } from "../../lib/keymap";
-import { instances, selectSession, undoLastClose } from "../../lib/sessionActions";
+import { dockView, instances, popOutView, selectSession, undoLastClose } from "../../lib/sessionActions";
+import { isViewPoppedOut, viewPopoutSupported } from "../../lib/popout";
 import { copyText } from "../../lib/clipboard";
 import { toast } from "../../lib/toast";
 import {
@@ -260,6 +261,23 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
       ? { label: "Switch to the grid", hint: "Ctrl+Y", keywords: "view panes terminals grid", run: () => setView("grid") }
       : { label: "Switch to the Sky", hint: "Ctrl+Y", keywords: "view sky canvas routes chains lines bird board flock map flights", run: () => setView("sky") }
   );
+  // Views in windows of their own (lib/popout), for another screen: out, or
+  // (once out) back.
+  if (viewPopoutSupported() || isViewPoppedOut("sky") || isViewPoppedOut("todo")) {
+    for (const v of ["sky", "todo"] as const) {
+      const name = v === "sky" ? "the Sky" : "To-do";
+      acts.push(
+        isViewPoppedOut(v)
+          ? { label: "Bring " + name + " back to the main window", keywords: "dock pop in window screen monitor", run: () => dockView(v) }
+          : {
+              label: "Open " + name + " in new window",
+              hint: "Alt+O while it shows",
+              keywords: "pop out tear off detach separate window screen monitor second display",
+              run: () => popOutView(v),
+            }
+      );
+    }
+  }
   acts.push({
     label: "Saved routes…",
     hint: "on the Sky's shelf",

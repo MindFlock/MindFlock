@@ -62,7 +62,8 @@ import { needsCount, showDeviceHeaders } from "../../lib/railDevices";
 import { useRuns } from "../../state/runs";
 import { OwnHeader, QueuedRow, RunGroupHeader } from "./RunGroupHeader";
 import { computeVisible } from "../grid/layout";
-import { usePoppedOut } from "../../lib/popout";
+import { usePoppedOut, usePoppedViews } from "../../lib/popout";
+import { viewTearProps } from "../grid/viewTear";
 import { useDoctorWarn } from "../dialogs/SetupDialog";
 import { isVerifySession } from "../dialogs/verify";
 import { isQuiet } from "../../lib/quietSession";
@@ -103,6 +104,8 @@ export function ViewRow({ calm }: { calm: boolean }) {
   // The one Needs you list (lib/needsYou): the bell, the Sky strip and the
   // top bar count the same rows.
   const perch = needsYouBadge(useNeedsYou());
+  // The Sky in a window of its own (lib/popout): its button raises that window.
+  const skyOut = usePoppedViews().has("sky");
   // The tooltip's shortcut off the live keymap, rebinds included.
   useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
   const k = usableShortcuts("view");
@@ -145,11 +148,24 @@ export function ViewRow({ calm }: { calm: boolean }) {
             aria-label={viewLabel(v) + (v === "sky" && perch.count > 0 ? ", " + perch.count + " need you" : "")}
             data-view={v}
             data-tour={v === "sky" ? "view-sky" : undefined}
-            title={viewLabel(v) + " — " + VIEW_BLURB[v] + keys + (v === "sky" ? perchLine : "")}
+            title={
+              viewLabel(v) +
+              (v === "sky" && skyOut
+                ? " — in its own window: click to show it"
+                : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) +
+              keys +
+              (v === "sky" ? perchLine : "")
+            }
             onClick={() => setView(v)}
+            {...(v === "sky" ? viewTearProps("sky") : {})}
           >
             {v === "sky" ? <Bird size={12} className="vt-icon" /> : <GridGlyph className="vt-icon" />}
             <span className="vt-word">{viewLabel(v)}</span>
+            {v === "sky" && skyOut && (
+              <span className="vt-out" aria-label="in its own window">
+                ⧉
+              </span>
+            )}
             {v === "sky" && perch.count > 0 && (
               <span className={"vt-count" + (perch.failing ? " is-failing" : "")}>{perch.count}</span>
             )}

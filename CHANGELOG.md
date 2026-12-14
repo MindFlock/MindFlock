@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Spread MindFlock across your screens: the Sky and To-do get windows of their own too.** Drag the Sky button (or To-do) out of the window, press its ⧉ New window, or Alt+O, and it opens as its own window where you dropped it; sessions go out the same way (their menu item is now **Open in new window**, Alt+O). While you drag a session or a view, a **Drop to open in a new window** edge appears on the right of the window, for a maximized window on one screen. A ⧉ count in the top bar lists everything that is out, with Show and Back. The desktop app remembers which display each window was on; one whose display is gone opens on the primary display, and one left off-screen when a display is unplugged moves there. A session moving to its own window keeps its scroll position, and a session's terminal is held by one window only, so two windows never fight over its size.
 - **Each session says what it is for.** Session rows have a new `purpose`:
   one plain sentence, written in the background by the cheapest model of the
   agent CLI you already use (Claude's Haiku), from what the session was asked

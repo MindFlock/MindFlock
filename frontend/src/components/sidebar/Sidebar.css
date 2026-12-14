@@ -598,6 +598,13 @@ body.narrow .sidebar-resizer {
   color: var(--red-ink);
 }
 
+/* The Sky in a window of its own (lib/popout): the rail row's ⧉, here. */
+#view-modes .vt-out {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--accent);
+}
+
 @container view-row (max-width: 319px) {
   #view-modes .vm-nums ~ .vt-pair .vt-word {
     display: none;

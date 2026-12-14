@@ -91,7 +91,9 @@ import { errMsg } from "../../lib/format";
 import { SaveRouteAsk } from "./StopShelf";
 import { OverflowMenu, type MenuItem } from "../OverflowMenu";
 import { Pane } from "../grid/Pane";
-import { focusPopout, usePopouts } from "../../lib/popout";
+import { focusMainWindow, focusPopout, isViewWindow, usePopouts } from "../../lib/popout";
+import { postLink, useHeldByMain } from "../../lib/windowLink";
+import { leaseTerms, releaseTerms } from "../../lib/terminals";
 import type { BoxSizeName } from "./FlywayCanvas";
 import { agentMenuItems, pillAimer, useAgentMenu, useChainMenu, type AgentMenuItem } from "./useChainMenu";
 import { ReadyHead } from "./ReadyHead";
@@ -333,6 +335,21 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }: CardProps) {
   // In a window of its own (lib/popout): its terminals are THERE — a second
   // attach here would fight it over the size. A row that goes to it instead.
   const popped = usePopouts((s) => s.titles.has(inst.title));
+  // The Sky in a window of its own (lib/popout): a session the main window's
+  // grid has on screen is THERE (lib/windowLink "held") — the same rule.
+  const viewWin = isViewWindow();
+  const heldByMain = useHeldByMain(inst.title) && viewWin && !popped;
+  const elsewhere = popped || heldByMain;
+  // ... and this window's terminal for it goes at once, before the two fight.
+  useEffect(() => {
+    if (heldByMain) releaseTerms(inst.title);
+  }, [heldByMain, inst.title]);
+  // That window has no grid to release a card's terminals: the card holds
+  // them while it shows the pane (lib/terminals leaseTerms).
+  useEffect(() => {
+    if (!viewWin || elsewhere) return;
+    return leaseTerms(inst.title);
+  }, [viewWin, elsewhere, inst.title]);
   const z = zoom || 1;
 
   const down = (e: ReactPointerEvent<HTMLSpanElement>) => {
@@ -364,7 +381,7 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }: CardProps) {
     <div
       className="skl-card sky-own-scroll"
       data-no-drag
-      style={{ width: cur.w, height: popped ? undefined : cur.h + CARD_HEAD_H }}
+      style={{ width: cur.w, height: elsewhere ? undefined : cur.h + CARD_HEAD_H }}
       // A double-click on the card's top — its own head, or the pane's head
       // under it (not its buttons, tabs or fields) — folds it back into a box.
       onDoubleClick={(e) => {
@@ -381,11 +398,23 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }: CardProps) {
           ▣
         </button>
       </div>
-      {popped ? (
+      {elsewhere ? (
         <div className="skl-card-popped">
           <span aria-hidden="true">⧉</span>
-          <span className="skl-card-popped-words">In its own window</span>
-          <button type="button" className="test-btn" onClick={() => focusPopout(inst.title)} title="Bring its window to the front">
+          <span className="skl-card-popped-words">{popped ? "In its own window" : "On the main window"}</span>
+          <button
+            type="button"
+            className="test-btn"
+            onClick={() => {
+              if (popped) {
+                focusPopout(inst.title);
+                return;
+              }
+              postLink({ t: "select", title: inst.title });
+              focusMainWindow();
+            }}
+            title={popped ? "Bring its window to the front" : "Bring the main window to the front, on this session"}
+          >
             Show
           </button>
         </div>
@@ -395,7 +424,7 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }: CardProps) {
           <Pane key={inst.title} inst={inst} embedded />
         </div>
       )}
-      {!popped && <span
+      {!elsewhere && <span
         className="skl-resize"
         role="separator"
         tabIndex={0}

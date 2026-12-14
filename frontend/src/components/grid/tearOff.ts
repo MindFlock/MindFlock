@@ -10,9 +10,29 @@
  * dragend at 0,0; then the last position a `drag` / `dragover` event gave, and
  * whether the drag left the document (a `dragleave` with no `relatedTarget`,
  * not followed by a `dragover` back inside), stand in — {@link trackDrag}
- * collects those while the drag lasts. */
+ * collects those while the drag lasts.
+ *
+ * While such a drag lasts the window also shows a "drop to pop out" edge
+ * ({@link useTearDrag}, components/grid/TearOffEdge): a drop there opens the
+ * window at the drop point without leaving the main window — the way in on a
+ * maximized window, a single screen, or a desktop where the end of a drag
+ * outside the window is not reported. */
 
+import { create } from "zustand";
 import type { PopoutPlacement } from "../../lib/popout";
+
+/** The drag in flight that may be torn off: what it is (the edge says
+ * "Drop to open <label> in a new window") and what a drop on the edge does
+ * (`pt`: the drop's screen point). */
+export interface TearTarget {
+  label: string;
+  drop(pt: { x: number; y: number }): void;
+}
+
+export const useTearDrag = create<{ active: TearTarget | null; set(t: TearTarget | null): void }>((set) => ({
+  active: null,
+  set: (active) => set({ active }),
+}));
 
 /** What a dragend says. */
 export interface DragEndInfo {
@@ -65,8 +85,10 @@ export function dragEndedOutside(
 }
 
 /** Follow one drag from its start: call at dragstart, then `end(ev)` at
- * dragend, which stops listening and answers {@link dragEndedOutside}. */
-export function trackDrag(): { end(ev: DragEndInfo): { x?: number; y?: number } | null } {
+ * dragend, which stops listening and answers {@link dragEndedOutside}. With
+ * `edge`, the "drop to pop out" edge shows until then. */
+export function trackDrag(edge?: TearTarget): { end(ev: DragEndInfo): { x?: number; y?: number } | null } {
+  if (edge) useTearDrag.getState().set(edge);
   const trail: DragTrail = { left: false, lastX: null, lastY: null };
   const at = (ev: DragEvent) => {
     if (ev.screenX || ev.screenY) {
@@ -90,6 +112,7 @@ export function trackDrag(): { end(ev: DragEndInfo): { x?: number; y?: number } 
     end(ev) {
       if (!done) {
         done = true;
+        if (edge && useTearDrag.getState().active === edge) useTearDrag.getState().set(null);
         document.removeEventListener("drag", onDrag, true);
         document.removeEventListener("dragover", onOver, true);
         document.removeEventListener("dragleave", onLeave, true);

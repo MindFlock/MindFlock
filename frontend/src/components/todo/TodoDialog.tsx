@@ -47,6 +47,9 @@ import { COULDNT_DO_TODO_TARGET as COULDNT_DO_VIEW, useCouldntDo } from "../../l
 import { TidyView, TIDY_INTRO } from "../tidy/TidyView";
 import { TIDY_TODO_TARGET as TIDY_VIEW } from "../tidy/tidyModel";
 import { useLeftovers } from "../tidy/useLeftovers";
+import { viewPopoutSupported } from "../../lib/popout";
+import { popOutView } from "../../lib/sessionActions";
+import { viewTearProps } from "../grid/viewTear";
 
 /** What is selected on the left. */
 export type TodoPick =
@@ -104,9 +107,12 @@ export function TodoDialog() {
 }
 
 /** The open dialog (split out so a test renders it: zustand under a static
- * render reads only the store's initial state). */
-export function TodoDialogBody({ target }: { target: string | null }) {
-  const close = () => useUi.getState().closeDialog();
+ * render reads only the store's initial state). `windowed`: To-do in a window
+ * of its own (popout/ViewApp): no modal around it, nothing closes it but the
+ * window (a row's action that would close the dialog leaves it open), and
+ * no Pin as pane / Close — the window's bar has Back to main window. */
+export function TodoDialogBody({ target, windowed = false }: { target: string | null; windowed?: boolean }) {
+  const close = windowed ? () => {} : () => useUi.getState().closeDialog();
   const needs = useNeedsYou();
   const rows = useMemo(() => blockingRows(needs), [needs]);
   const { cards } = useReviewCards();
@@ -169,9 +175,8 @@ export function TodoDialogBody({ target }: { target: string | null }) {
   const selRow = shown?.group === "blocking" ? rows.find((r) => r.key === shown.key) : undefined;
   const empty = rows.length === 0 && !cards.some((c) => !c.verdict || c.verdict.state === "open");
 
-  return (
-    <Modal id="todo-dialog" className="top-dialog" onClose={close}>
-      <div id="todo-card" role="dialog" aria-labelledby="todo-title">
+  const card = (
+      <div id="todo-card" role={windowed ? "region" : "dialog"} aria-labelledby="todo-title">
         <div className="ws-head todo-head">
           <h2 id="todo-title">To-do</h2>
           {view === "todo" && tally && (
@@ -221,7 +226,18 @@ export function TodoDialogBody({ target }: { target: string | null }) {
           >
             {listTab === "history" ? "Back to the list" : "History"}
           </button>
-          <button
+          {!windowed && viewPopoutSupported() && (
+            <button
+              type="button"
+              id="todo-popout"
+              title="Open To-do in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)"
+              onClick={() => popOutView("todo")}
+              {...viewTearProps("todo")}
+            >
+              <span aria-hidden="true">⧉ </span>New window
+            </button>
+          )}
+          {!windowed && <button
             type="button"
             id="todo-pin"
             disabled={!extOn}
@@ -233,10 +249,10 @@ export function TodoDialogBody({ target }: { target: string | null }) {
             onClick={pinTodoAsPane}
           >
             Pin as pane
-          </button>
-          <button type="button" id="todo-close" onClick={close}>
+          </button>}
+          {!windowed && <button type="button" id="todo-close" onClick={close}>
             Close
-          </button>
+          </button>}
         </div>
         {view === "couldnt" ? (
           <CouldntDoView onLeave={close} />
@@ -290,6 +306,16 @@ export function TodoDialogBody({ target }: { target: string | null }) {
           </div>
         )}
       </div>
+  );
+  if (windowed)
+    return (
+      <div id="todo-dialog" className="todo-window">
+        {card}
+      </div>
+    );
+  return (
+    <Modal id="todo-dialog" className="top-dialog" onClose={close}>
+      {card}
     </Modal>
   );
 }

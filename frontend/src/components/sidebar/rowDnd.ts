@@ -27,6 +27,8 @@ export interface RowDndCallbacks {
    * OUTSIDE the window (grid/tearOff) — tear the session off into a window
    * of its own, around this screen point (`grabX` px from the row's left). */
   onTearOff?(pt: { x?: number; y?: number }, grabX: number): void;
+  /** The name the "drop to pop out" edge says (default: the key). */
+  tearLabel?: string;
 }
 
 /** The row drag in flight, when it may be torn off. Module-level: the props
@@ -45,7 +47,11 @@ export function rowDndProps(key: string, cbs: RowDndCallbacks, draggable = true)
       tear = null;
       if (cbs.onTearOff) {
         const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-        tear = { key, track: trackDrag(), grabX: Math.min(ev.clientX - rect.left, 80) };
+        const grabX = Math.min(ev.clientX - rect.left, 80);
+        const tearOff = cbs.onTearOff;
+        // The "drop to pop out" edge (grid/TearOffEdge) shows while it lasts.
+        const edge = { label: cbs.tearLabel || key, drop: (pt: { x: number; y: number }) => tearOff(pt, grabX) };
+        tear = { key, track: trackDrag(edge), grabX };
       }
     },
     onDragEnd: (ev: DragEvent) => {

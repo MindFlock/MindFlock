@@ -15,7 +15,15 @@ import {
 } from "../lib/breakTimer";
 import { defaultHiddenBars } from "../components/sidebar/barDefs";
 import { notePrefWrite } from "../lib/prefs";
-import { isPopoutWindow } from "../lib/popout";
+import {
+  focusMainWindow,
+  focusViewPopout,
+  isPopoutWindow,
+  isViewPoppedOut,
+  popoutMayWrite,
+  popoutView,
+} from "../lib/popout";
+import { postLink } from "../lib/windowLink";
 import { asPaneHeaderPref, type PaneHeaderPref } from "../lib/paneHeader";
 import { toast } from "../lib/toast";
 import type { TourId } from "../lib/tours";
@@ -95,8 +103,10 @@ function firstRun(key: string): boolean {
 function save(key: string, value: unknown, stringify = true) {
   // A pop-out window (lib/popout.ts) shares this localStorage with the main
   // window: its one-pane layout, MRU and tabs must never land in the main
-  // window's saved grid. It keeps its changes in memory for this load only.
-  if (isPopoutWindow()) return;
+  // window's saved grid. It keeps its changes in memory for this load only —
+  // except a view's window, for its view's own prefs (lib/popout
+  // popoutMayWrite: the Sky's mode in the Sky's window).
+  if (!popoutMayWrite(key)) return;
   try {
     localStorage.setItem(key, stringify ? JSON.stringify(value) : String(value));
   } catch {
@@ -584,7 +594,9 @@ export const useUi = create<UiState>((set, get) => ({
   prevFocused: null,
   railPulse: null,
   viewMode: load<ViewMode>("cs_viewmode", "auto", false),
-  view: load<string>("mf_view", "grid", false) === "sky" ? "sky" : "grid",
+  // A view's own window (lib/popout `?popview=sky`) is that view, whatever the
+  // main window last showed.
+  view: popoutView() === "sky" || load<string>("mf_view", "grid", false) === "sky" ? "sky" : "grid",
   skyMode: loadSkyMode(),
   skyShelf: null,
   gridRows: load<string[][]>("cs_gridrows", []),
@@ -673,6 +685,26 @@ export const useUi = create<UiState>((set, get) => ({
     set({ viewMode: v });
   },
   setView: (v) => {
+    // The Sky in a window of its own (lib/popout): asking the main window for
+    // the Sky raises that window, on the same session, and the main window
+    // keeps its grid (lib/windowLink "sky").
+    if (v === "sky" && !isPopoutWindow() && isViewPoppedOut("sky")) {
+      postLink({ t: "sky", focus: get().focused, mode: get().skyMode, raise: true });
+      focusViewPopout("sky");
+      if (get().view === "sky") {
+        save("mf_view", "grid", false);
+        set({ view: "grid" });
+      }
+      return;
+    }
+    // In the Sky's own window, "the grid" is the main window's: it brings the
+    // focused session up there.
+    if (popoutView() === "sky") {
+      const f = get().focused;
+      if (v === "grid" && f) postLink({ t: "select", title: f });
+      if (v === "grid") focusMainWindow();
+      return;
+    }
     if (v === get().view) return;
     save("mf_view", v, false);
     set({ view: v });
@@ -984,6 +1016,13 @@ export const useUi = create<UiState>((set, get) => ({
     set({ lastTab });
   },
   openDialogFor: (name, target = null) => {
+    // To-do in a window of its own (lib/popout): that window comes forward,
+    // on the same target (lib/windowLink "todo").
+    if (name === "todo" && !isPopoutWindow() && isViewPoppedOut("todo")) {
+      postLink({ t: "todo", target });
+      focusViewPopout("todo");
+      return;
+    }
     if (name !== "flights") {
       set({ openDialog: name === "templates" ? "schedule" : name, dialogTarget: target });
       return;

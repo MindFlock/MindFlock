@@ -46,10 +46,12 @@ describe("desktop: a session switched out of the grid keeps its terminal", () =>
     expect(leaveGridAction("a", { live, hidden: none, popped: none })).toBe("park");
   });
 
-  it("releases a gone, hidden or popped-out session as before", () => {
+  it("releases a gone or hidden session, and hands a popped-out one off", () => {
     expect(leaveGridAction("z", { live, hidden: none, popped: none })).toBe("release");
     expect(leaveGridAction("a", { live, hidden: new Set(["a"]), popped: none })).toBe("release");
-    expect(leaveGridAction("a", { live, hidden: none, popped: new Set(["a"]) })).toBe("release");
+    expect(leaveGridAction("a", { live, hidden: none, popped: new Set(["a"]) })).toBe("handoff");
+    // Gone or hidden wins over popped out: nothing to hand off.
+    expect(leaveGridAction("z", { live, hidden: none, popped: new Set(["z"]) })).toBe("release");
   });
 
   it("keeps the most recently shown sessions and evicts the oldest", () => {
