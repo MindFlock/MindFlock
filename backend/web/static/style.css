@@ -13765,6 +13765,52 @@ details.fl-group-waiting > summary {
   font-size: 12px;
   color: var(--red);
 }
+
+/* Move to repo… (MoveToRepoDialog): the same card; its field and the guessed
+   repos under it. */
+#move-form #move-repo-dest {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+#move-form #move-repo-dest:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+#move-form .move-repo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#move-form .move-repo-chips .nt-chip {
+  cursor: pointer;
+  font-size: 12px;
+  padding: var(--ctl-pad-xs);
+  min-height: var(--ctl-h-xs);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#move-form .move-repo-chips .nt-chip.active {
+  border-color: var(--accent);
+}
+
+#move-form .move-repo-why {
+  color: var(--muted);
+}
 /* "Couldn't do this…" (CouldntDoDialog): the Move card's shape. */
 #couldnt-do-form {
   background: var(--panel);
@@ -30157,6 +30203,20 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   padding: 0 6px;
 }
 
+/* A General session (no repo): the same quiet tag, saying what it is. */
+.pane-head .title-general {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-pill);
+  padding: 0 6px;
+}
+
 .pane-head .grip {
   flex: none;
   color: var(--muted);
@@ -30979,7 +31039,8 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
     min-width: 1em;
   }
 
-  .pane-head .title-device {
+  .pane-head .title-device,
+  .pane-head .title-general {
     display: none;
   }
 }
@@ -39840,6 +39901,130 @@ button.ct-chip:hover {
    the dialog's layout. */
 .nf-signin-host {
   display: contents;
+}
+
+/* Where (newSession/WhereRow): General and the guessed repo, each with its
+   few words of why. The guessed chip is marked; the picked one is active. */
+.nf-where-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.nf-where .nf-where-chip {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 18px;
+  padding: var(--ctl-pad-xs);
+  min-height: var(--ctl-h-xs);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  overflow: hidden;
+}
+
+.nf-where .nf-where-chip:hover {
+  border-color: var(--accent);
+}
+
+.nf-where .nf-where-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.nf-where .nf-where-chip.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.nf-where .nf-where-chip.guessed .nf-where-name::after {
+  content: " ✦";
+  color: var(--accent);
+}
+
+.nf-where .nf-where-why {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 28ch;
+}
+
+.nf-where .nf-where-wait {
+  font-size: 11px;
+}
+
+/* What stands in for the Folder field while General is picked. */
+.nf-general-place {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+
+.nf-general-place .nf-general-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.nf-general-place .nf-general-says {
+  color: var(--muted);
+}
+
+#new-general-change {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Page 1's one-click door to a General session. */
+.nf-general-door {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nf-general-door:hover,
+.nf-general-door:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.nf-general-door .nf-general-door-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nf-general-door .nf-general-door-says {
+  font-size: 12px;
 }
 }
 

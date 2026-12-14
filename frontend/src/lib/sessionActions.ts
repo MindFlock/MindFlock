@@ -963,6 +963,30 @@ export async function moveSession(title: string, dest: string, force = false): P
   return { ok: true, to: r?.to || dest };
 }
 
+/** Ask the server to put `title` in a fresh worktree of `repo` ("Move to
+ * repo…"; POST /move-to-repo). Accepted: the row says "moving…" until the
+ * event (`session.moved` with `carried`, or `session.move_failed`). A 409
+ * `working` without `force` is the dialog's to answer; every other failure
+ * goes on the error card. */
+export async function moveToRepoSession(title: string, repo: string, force = false): Promise<MoveResult> {
+  const name = windowName(title);
+  let r: { to?: string } | null = null;
+  try {
+    r = await instApi<{ title?: string; from?: string; to?: string }>(title, "/move-to-repo", {
+      method: "POST",
+      json: { repo_path: repo, force },
+    });
+  } catch (err) {
+    const refusal = moveRefusal(err);
+    const message = moveErrorText(err);
+    if (!(refusal === "working" && !force)) errorPop(`Moving “${name}” into a repo failed`, message);
+    return { ok: false, refusal, message };
+  }
+  markMoving(title);
+  toast(`Moving “${name}” into ${repo.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || repo}…`);
+  return { ok: true, to: r?.to || repo };
+}
+
 /** Commit… — the table's Commit action (lib/sessionActionTable): opens the
  * Commit dialog, whose submit calls commitNow. */
 export function commitSession(title: string) {

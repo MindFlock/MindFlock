@@ -1924,6 +1924,16 @@ items into sight above them (a 1280×720 window shows every item of the
 unfolded fold at once). A click outside, scrolling the list or resizing the
 window closes it. The items, in groups:
 
+**Move to repo…** (the Session group; `dialogs/MoveToRepoDialog.tsx`) gives a
+General session, or one that started in the wrong place, a new branch in
+another repo. The field is seeded with the repo guessed from the session's
+task, and the guess's other repos are chips under it. The dialog says what
+happens to the chat before you press **Move**: Claude Code and Codex carry on
+in the same conversation, and other agents start fresh with a summary of it
+as their first prompt. A worktree with uncommitted or unshipped work is refused
+(ship or move it first). The General folder stays until disk cleanup's
+`auto` sweep.
+
 - **Work** — **Message…** (`Ctrl+K S`) · **Queue prompt…** *runs when idle*
 - **Ship** — **Commit…** (only once there is something to commit) · **Push** ·
   **Open PR** · **Merge PR** once there is a PR · **View PR ↗** (while the
@@ -4058,6 +4068,33 @@ Intake list's *tasks start in* → **Browse…** puts back the folder you starte
 from.
 When the chosen agent isn't installed, page 1 says so with **Open Setup** and
 Start stays off on both pages.
+
+### General sessions and the Where row
+
+Not every task belongs to a project. Page 1 has a second door under the
+sentence box: **Ask or do anything on this computer**. One click opens the form
+on the Task box with **General** picked (the sentence, if one was typed, comes
+along). A General session has no repo and no branch. It runs in a folder of
+its own under `~/.mindflock/general/` (see
+[session-engine.md](session-engine.md) "General sessions"). While General is
+picked, the form shows a short note in place of the Folder field and leaves
+out every git choice: Works in, base branch, Goes as far as, workers,
+provisioning.
+
+The form's **Where** row (`newSession/WhereRow.tsx`, `lib/placeGuess.ts`) sits
+above the Folder field. Its chips are General, the repo MindFlock guesses for
+the Task (marked ✦), and the guess's other repos, each with a few words of
+*why* ("“mindflock” is named in the prompt", "like “Fix the voice router…”",
+"a general question"). The guess is asked again (`POST /api/repo-guess`, 450 ms
+after typing stops, from 8 characters) as the Task changes. It **pre-selects**
+its pick only while you have not chosen a place yourself: a chip clicked, a
+folder typed or browsed, or the General door. A repo is pre-selected whenever
+one was found, and General only when the guess is sure. Being wrong is cheap,
+because the session can be moved later (**Move to repo…**).
+
+In the grid a General session's header has a quiet **General** tag. It has no
+Diff or Map tab, no guided step and no ⏩. Its menu leaves out Commit, Push,
+PR, Merge, Branch, Duplicate, Split, Move to a folder and Goes as far as.
 
 **What you type is never thrown away.** Closing New — or a trip to Intake,
 Settings or anywhere else — keeps the sentence, the form and the page you were

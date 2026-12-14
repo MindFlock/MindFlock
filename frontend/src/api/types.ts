@@ -317,6 +317,11 @@ export interface Instance {
    * greys out Branch for a plain folder. Optional: older servers don't send
    * it, and absent reads as "yes" (the server still refuses). */
   git_repo?: boolean;
+  /** A General session ("Ask or do anything on this computer"): no repo, no
+   * git — it runs in a folder of its own under ~/.mindflock/general. Its git,
+   * PR and route actions are left out; "Move to repo…" gives it a repo.
+   * Optional: older servers don't send it (absent = not General). */
+  general?: boolean;
   diff_stat: DiffStat | null;
   workspace_missing: boolean;
   /** Asleep (backend core/sleep.py): the agent was stopped on purpose, idle,

@@ -171,6 +171,8 @@ export type DialogName =
   | "rename"
   // Move to a folder… (MoveSessionDialog); dialogTarget = the session's title.
   | "move"
+  // Move to repo… (MoveToRepoDialog); dialogTarget = the session's title.
+  | "move-repo"
   // "Couldn't do this…" (CouldntDoDialog); dialogTarget = the session's title.
   | "couldnt-do"
   // "workspaces" (the disk manager) was folded into "recent" — one page.

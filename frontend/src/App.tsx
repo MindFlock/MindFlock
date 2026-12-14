@@ -42,6 +42,7 @@ import { MemoryConfirm } from "./components/MemoryConfirm";
 import { ChatPanel } from "./components/chat/ChatPanel";
 import { RenameDialog } from "./components/dialogs/RenameDialog";
 import { MoveSessionDialog } from "./components/dialogs/MoveSessionDialog";
+import { MoveToRepoDialog } from "./components/dialogs/MoveToRepoDialog";
 import { CouldntDoDialog } from "./components/dialogs/CouldntDoDialog";
 import { GuestNameDialog } from "./components/dialogs/GuestNameDialog";
 import { RecentDialog } from "./components/dialogs/RecentDialog";
@@ -358,6 +359,7 @@ export default function App() {
       <MakePrDialog />
       <RenameDialog />
       <MoveSessionDialog />
+      <MoveToRepoDialog />
       <CouldntDoDialog />
       <GuestNameDialog />
       <RecentDialog />

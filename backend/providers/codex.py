@@ -114,6 +114,11 @@ class CodexProvider(GenericProvider):
         except Exception:  # noqa: BLE001 — history is optional
             return None
 
+    def carries_conversation(self) -> bool:
+        # Rollouts are keyed by session id and the window's thread marker by
+        # its tmux name, so `codex resume <id>` works from any folder.
+        return True
+
     def carry_workdir(self, old: str, new: str) -> None:
         """Nothing to carry: rollouts live under ``~/.codex/sessions/<date>/``
         keyed by session id (the folder is only a ``cwd`` field inside), and

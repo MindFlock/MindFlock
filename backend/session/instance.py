@@ -54,6 +54,8 @@ __all__ = [
     "NewInstance",
     "new_instance",
     "FromInstanceData",
+    "CheckMoveToRepo",
+    "MoveToRepo",
     "from_instance_data",
     "MoveError",
     "MoveWorkspace",
@@ -140,6 +142,7 @@ class InstanceOptions:
         playbook: str = "",
         peer_share: str = "",
         carry_ref: str = "",
+        general: bool = False,
     ) -> None:
         self.title = title
         self.path = path
@@ -190,6 +193,9 @@ class InstanceOptions:
         self.playbook = playbook
         # Instance.PeerShare.
         self.peer_share = peer_share
+        # Instance.General: no repo — the session runs in place in a fresh
+        # folder of its own under ~/.mindflock/general (``path`` is ignored).
+        self.general = general
 
 
 class Instance:
@@ -264,6 +270,11 @@ class Instance:
         # :meth:`_peer_sandbox_launch`), and the web server refuses every
         # host-side feature that would execute the folder's content.
         self.PeerShare: str = ""
+        # A General session ("Ask or do anything on this computer"): no repo,
+        # no git, no branch. It runs in place (InPlace) in a folder of its own
+        # under <config dir>/general (backend.session.general), made by its
+        # first Start. Set at create time; cleared by MoveToRepo. Persisted.
+        self.General: bool = False
 
         # Unexported fields.
         self._diff_stats: Optional[git.DiffStats] = None
@@ -324,6 +335,7 @@ class Instance:
             playbook=getattr(self, "Playbook", "") or "",
             peer_share=getattr(self, "PeerShare", "") or "",
             task=getattr(self, "Task", "") or "",
+            general=bool(getattr(self, "General", False)),
         )
 
         if self._git_worktree is not None:
@@ -554,10 +566,29 @@ class Instance:
             # the creator's own pick first (a PR review's base_ref).
             self.BaseBranch = self._base_branch_override or settings.base_branch or ""
         elif self.InPlace:
+            if getattr(self, "General", False):
+                # A General session's own folder, made now (not at create
+                # time: an unstarted instance has no side effects). A path
+                # already inside the General root is kept — Start after a
+                # failed first attempt must not make a second folder.
+                from backend.session import general as _general
+
+                if not _general.IsGeneralFolder(self.Path):
+                    try:
+                        self.Path = _general.NewGeneralFolder(self.Title)
+                    except OSError as err:
+                        raise RuntimeError(
+                            "failed to create the General folder: {}".format(err)
+                        ) from err
             # Run directly in the existing repo at self.Path — no worktree,
             # no new branch. Cleanup/Remove are no-ops so the user's repo is
             # never deleted; several sessions can share the same directory.
-            git_worktree = _InPlaceWorktree(
+            cls = (
+                _GeneralWorktree
+                if getattr(self, "General", False)
+                else _InPlaceWorktree
+            )
+            git_worktree = cls(
                 repoPath=self.Path,
                 worktreePath=self.Path,
                 sessionName=self.Title,
@@ -647,6 +678,7 @@ class Instance:
             in_place=bool(getattr(self, "InPlace", False)),
             session_name=self._tmux_session.sanitized_name,
             launch_args=tuple(getattr(self, "LaunchArgs", ()) or ()),
+            git_repo=_launch_git_repo(self, _wt_path),
         )
         # Auth-profile overlay: which identity this session's CLI runs as.
         # The env ALWAYS rides on the tmux session (ExtraEnv), never inside the
@@ -1208,6 +1240,103 @@ class Instance:
                 log.ErrorLog.Print(combined)
             raise combined
 
+    # --- Move to a repo (General -> worktree) --------------------------------
+    def MoveToRepo(self, repo_path: str, handoff: str = "") -> bool:
+        """Put this session in a fresh worktree of ``repo_path`` and carry on there.
+
+        For a session that started in the wrong place: a General session (no
+        repo), a plain-folder in-place session, or a worktree session that has
+        nothing of its own yet (no changes, no commits). In order: check the
+        source and the repo (:func:`CheckMoveToRepo`, raises
+        :class:`MoveError` before anything is touched); stop the agent the way
+        :meth:`Pause` does; cut a new branch worktree off the repo's HEAD (the
+        same ``NewGitWorktree`` a new session gets); then
+
+          * when the provider can carry a conversation to another folder
+            (``carries_conversation``), let it (``carry_workdir``) and relaunch
+            with its RESUME command — the same conversation, now in the repo;
+          * otherwise launch FRESH with ``handoff`` (a summary of the earlier
+            chat the caller wrote) as the seed prompt ("" = no seed: the caller
+            types it in through the prompt queue).
+
+        The old folder is never deleted here: a General folder is left to
+        :func:`backend.session.general.SweepGeneralFolders` (it keeps the
+        files the agent saved there for the grace period), a plain folder is
+        the person's, and an empty source worktree is removed with its branch
+        (it had nothing in it). The session stops being General / in place.
+        Returns True when the conversation was carried, False when it started
+        fresh. Raises :class:`MoveError` (nothing touched) or ``RuntimeError``:
+        a worktree that could not be made leaves the session ``Paused`` where
+        it was; a relaunch that failed leaves it ``Paused`` in the new
+        worktree (Resume brings it back there).
+        """
+        if not self._started or self._git_worktree is None:
+            raise RuntimeError("cannot move instance that has not been started")
+        repo = CheckMoveToRepo(self, repo_path)
+        from backend import providers as _providers
+
+        provider = _providers.resolve(self.Program)
+        old_wt = self._git_worktree
+        old = old_wt.GetWorktreePath()
+        was_worktree = not self.InPlace and not self.Provisioned
+
+        if self.Status != Status.Paused:
+            self.SetStatus(Status.Paused)
+        if self._tmux_session is not None and self._tmux_session.does_session_exist():
+            cerr = self._tmux_session.close()
+            if cerr is not None and log.ErrorLog is not None:
+                log.ErrorLog.Print(cerr)
+
+        base_branch = _current_branch_of(repo)
+        try:
+            new_wt, branch = git.NewGitWorktree(repo, self.Title)
+            new_wt.Setup()
+        except Exception as err:  # noqa: BLE001
+            raise RuntimeError(
+                "failed to create a worktree in {}: {}".format(repo, _err_text(err))
+            ) from err
+        new = new_wt.GetWorktreePath()
+
+        carried = False
+        if provider.carries_conversation():
+            try:
+                provider.carry_workdir(old, new)
+                carried = True
+            except Exception as err:  # noqa: BLE001 — falls back to the summary
+                if log.ErrorLog is not None:
+                    log.ErrorLog.Printf("carry_workdir %s failed: %v", new, err)
+
+        self._git_worktree = new_wt
+        self.Path = new_wt.GetRepoPath()
+        self.Branch = branch
+        self.BaseBranch = base_branch
+        self.InPlace = False
+        self.General = False
+        self.Provisioned = False
+        self._diff_stats = None
+
+        if was_worktree:
+            # Checked empty by CheckMoveToRepo: nothing in it to lose.
+            try:
+                old_wt.Cleanup()
+            except Exception as err:  # noqa: BLE001
+                if log.ErrorLog is not None:
+                    log.ErrorLog.Printf("removing the old worktree %s: %v", old, err)
+
+        if self._tmux_session is None:
+            self._tmux_session = tmux.NewTmuxSession(self.Title, self.Program)
+        if carried:
+            # The first prompt was sent long ago: never again.
+            self.Prompt = ""
+            self._configure_launch_command(resume=True)
+        else:
+            self.Prompt = handoff or ""
+            self._configure_launch_command(resume=False)
+            self.Prompt = ""
+        self._start_tmux_or_cleanup(cleanup=False)
+        self.SetStatus(Status.Running)
+        return carried
+
     def _repoint_paths(self, olds, new: str) -> bool:
         """Re-point every path this instance keeps that is (or lies under) one
         of ``olds`` at ``new``. True when anything changed."""
@@ -1464,6 +1593,15 @@ def new_instance(opts: InstanceOptions) -> Instance:
     inst.Spawned = bool(getattr(opts, "spawned", False))
     inst.Playbook = getattr(opts, "playbook", "") or ""
     inst.PeerShare = getattr(opts, "peer_share", "") or ""
+    # A General session always runs in place, never provisioned.
+    inst.General = bool(getattr(opts, "general", False)) and not inst.PeerShare
+    if inst.General:
+        inst.InPlace = True
+        inst.Provisioned = False
+        inst._selected_branch = ""
+        inst._base_ref = ""
+        inst._base_branch_override = ""
+        inst._carry_ref = ""
     return inst
 
 
@@ -1558,6 +1696,26 @@ class _InPlaceWorktree(git.GitWorktree):
         return True
 
 
+class _GeneralWorktree(_InPlaceWorktree):
+    """A General session's folder (backend.session.general): in place, never
+    deleted by the session, and recreated EMPTY by ``Setup`` when it is gone
+    (removed by hand, or swept while the session was closed and then
+    reopened) — a General session has no repo to lose, so a missing folder
+    is no reason to refuse to start."""
+
+    def Setup(self) -> None:  # noqa: N802
+        if not os.path.isdir(self.worktreePath):
+            try:
+                os.makedirs(self.worktreePath, mode=0o700, exist_ok=True)
+            except OSError as err:
+                raise RuntimeError(
+                    "cannot recreate the General folder {}: {}".format(
+                        self.worktreePath, err
+                    )
+                ) from err
+        self._detect()
+
+
 def _worktree_from_data(data: InstanceData):
     """Rebuild the git worktree for a persisted instance.
 
@@ -1574,6 +1732,8 @@ def _worktree_from_data(data: InstanceData):
         baseCommitSHA=data.worktree.base_commit_sha,
         isExistingBranch=data.worktree.is_existing_branch,
     )
+    if data.in_place and getattr(data, "general", False):
+        return _GeneralWorktree(**fields)
     if data.in_place:
         # MUST reconstruct the no-op subclass — a plain GitWorktree here would
         # let Kill/Cleanup delete the user's real repo.
@@ -1645,6 +1805,7 @@ def from_instance_data(data: InstanceData, attach: bool = True) -> Instance:
     inst.Playbook = data.playbook or ""
     inst.PeerShare = getattr(data, "peer_share", "") or ""
     inst.Task = getattr(data, "task", "") or ""
+    inst.General = bool(getattr(data, "general", False))
     inst._git_worktree = _worktree_from_data(data)
     inst._diff_stats = git.DiffStats(
         added=data.diff_stats.added,
@@ -1708,6 +1869,119 @@ def MoveWorkspace(instances, title: str, dest: str, save=None):
         except Exception as err:  # noqa: BLE001
             errs.append(RuntimeError("failed to save state: {}".format(_err_text(err))))
     return inst._combine_errors(errs)
+
+
+def CheckMoveToRepo(inst, repo_path: str) -> str:
+    """The repo root ``inst`` may move into (:meth:`Instance.MoveToRepo`), or
+    a :class:`MoveError`: ``peer_share`` for a shared folder's session,
+    ``bad_source`` for a provisioned one or a worktree with work of its own
+    (changes or commits — move those by shipping them, not by dropping them),
+    ``bad_dest`` for an empty / relative path or one that is not a git repo
+    with a commit, or that is the folder the session already works in."""
+    if getattr(inst, "PeerShare", ""):
+        raise MoveError(
+            "peer_share", "a shared folder's session moves with its peer link"
+        )
+    if getattr(inst, "Provisioned", False):
+        raise MoveError("bad_source", "a provisioned workspace cannot change repos")
+    repo = os.path.expanduser((repo_path if isinstance(repo_path, str) else "").strip())
+    if not repo:
+        raise MoveError("bad_dest", "pick a repository to move to")
+    if not os.path.isabs(repo):
+        raise MoveError("bad_dest", "the repository must be an absolute path")
+    if not os.path.isdir(repo):
+        raise MoveError("bad_dest", "no such folder: {}".format(repo))
+    try:
+        top = subprocess.run(
+            ["git", "-C", repo, "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=_GIT_PROBE_TIMEOUT_SECONDS,
+        )
+        head = subprocess.run(
+            ["git", "-C", repo, "rev-parse", "--verify", "--quiet", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=_GIT_PROBE_TIMEOUT_SECONDS,
+        )
+    except Exception as err:  # noqa: BLE001
+        raise MoveError("bad_dest", "could not read {}: {}".format(repo, err)) from err
+    if top.returncode != 0 or not top.stdout.strip():
+        raise MoveError("bad_dest", "{} is not a git repository".format(repo))
+    if head.returncode != 0:
+        raise MoveError("bad_dest", "{} has no commits yet".format(repo))
+    root = top.stdout.strip()
+    wt = getattr(inst, "_git_worktree", None)
+    cur = wt.GetWorktreePath() if wt is not None else ""
+    if not getattr(inst, "InPlace", False):
+        # A worktree session: only one with nothing of its own may move (its
+        # worktree and branch are removed afterwards).
+        if cur and os.path.realpath(wt.GetRepoPath()) == os.path.realpath(root):
+            raise MoveError("bad_dest", "the session already works in this repository")
+        if cur and _worktree_has_work(cur, wt.GetBaseCommitSHA()):
+            raise MoveError(
+                "bad_source",
+                "the session has changes or commits of its own in its worktree — "
+                "ship or discard them first, or start a new session in the repo",
+            )
+    elif cur and os.path.realpath(cur) == os.path.realpath(root):
+        raise MoveError("bad_dest", "the session already works in this folder")
+    return root
+
+
+def _worktree_has_work(path: str, base_sha: str) -> bool:
+    """Whether the worktree at ``path`` has uncommitted changes, untracked
+    files, or commits past ``base_sha``. An unreadable worktree counts as
+    having work (never remove what we could not look at)."""
+    try:
+        st = subprocess.run(
+            ["git", "-C", path, "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            timeout=_GIT_PROBE_TIMEOUT_SECONDS,
+        )
+        if st.returncode != 0 or st.stdout.strip():
+            return True
+        if not base_sha:
+            return True
+        ahead = subprocess.run(
+            ["git", "-C", path, "rev-list", "--count", base_sha + "..HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=_GIT_PROBE_TIMEOUT_SECONDS,
+        )
+        return ahead.returncode != 0 or ahead.stdout.strip() != "0"
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def MoveToRepo(instances, title: str, repo_path: str, handoff: str = "", save=None):
+    """The engine's move-to-repo (Go style: returns ``(carried, err)``).
+
+    Runs :meth:`Instance.MoveToRepo` on ``instances[title]`` and persists
+    through ``save`` — also after a failure, so state.json names wherever the
+    session really is. ``err`` is None, a :class:`MoveError` (refused before
+    anything was touched; ``unknown_session`` for an unknown title) or the
+    error that stopped it."""
+    inst = (instances or {}).get(title)
+    if inst is None:
+        return False, MoveError(
+            "unknown_session", "instance not found: {}".format(title)
+        )
+    carried = False
+    errs: List[BaseException] = []
+    try:
+        carried = inst.MoveToRepo(repo_path, handoff)
+    except MoveError as err:
+        return False, err
+    except Exception as err:  # noqa: BLE001
+        errs.append(err)
+    if save is not None:
+        try:
+            save()
+        except Exception as err:  # noqa: BLE001
+            errs.append(RuntimeError("failed to save state: {}".format(_err_text(err))))
+    return carried, inst._combine_errors(errs)
 
 
 def CheckMoveDest(old: str, dest: str) -> str:
@@ -1856,6 +2130,25 @@ def _move_folder(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+def _launch_git_repo(inst, workdir: str) -> bool:
+    """The launch context's ``git_repo``: False for a General session, and
+    for an in-place one whose folder has no ``.git`` on its way up; True for
+    every worktree / provisioned session. A filesystem look, never a git
+    call."""
+    if getattr(inst, "General", False):
+        return False
+    if not getattr(inst, "InPlace", False) or not workdir:
+        return True
+    d = os.path.abspath(workdir)
+    while True:
+        if os.path.exists(os.path.join(d, ".git")):
+            return True
+        parent = os.path.dirname(d)
+        if parent == d:
+            return False
+        d = parent
+
+
 def _current_branch_of(repo_path: str) -> str:
     """Branch currently checked out at ``repo_path`` ("" if detached/error)."""
     try:

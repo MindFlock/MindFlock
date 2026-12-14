@@ -494,6 +494,7 @@ model_args = ["--model", "{model}"]       # when the session names a model
 prompt_separator = true                   # `--` before the prompt_arg expansion
 no_update_args = ["--no-update-check"]    # keep an updater screen off the first Enter
 no_update_env = { MYCLI_NO_UPDATE = "1" } # ...or its env form
+no_git_args = ["--no-git"]                # only when the folder is not a git repo (a General session)
 ready_pattern = "^> ?$"                   # ERE: its input box is drawn (typed prompts only)
 prompt_subcommand = "chat"                # mycli chat … <prompt> on the prompt launch only
 session_id_flag = "--session-id {id}"     # MindFlock names each fresh session (see below)

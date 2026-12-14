@@ -1131,19 +1131,24 @@ class TestSpawn:
         assert payload["prompt"] == "p"
         assert out["reason"] == "report_back=false"
 
-    def test_external_needs_repo_path_and_records_spawn(self, tmp_path):
+    def test_external_without_repo_path_asks_for_a_guess_and_records_spawn(
+        self, tmp_path
+    ):
         box, api, clock = make_box(_tree(), me=None)
-        with pytest.raises(ToolError, match="needs repo_path"):
-            box.spawn_session({"prompt": "p"}, _ctx(clock))
         api.created_status = "running"
+        # No session to fork from and no repo_path: the server guesses the
+        # place from the prompt (a repo, or General) instead of refusing.
+        box.spawn_session({"prompt": "how much disk is left?"}, _ctx(clock))
+        guessed = [c[2] for c in api.calls if c[:2] == ("POST", "/api/instances")][-1]
+        assert guessed.get("guess_place") is True and not guessed.get("repo_path")
         out = box.spawn_session(
             {"prompt": "p", "repo_path": str(tmp_path)}, _ctx(clock)
         )
         payload = [c[2] for c in api.calls if c[:2] == ("POST", "/api/instances")][-1]
         assert "parent" not in payload and payload["repo_path"] == str(tmp_path)
-        assert out["title"] == "worker-1"
+        assert out["title"] == "worker-2"  # worker-1 is the guessed one
         assert out["report_back"] is False  # nobody to report to
-        assert box.policy.is_managed(box.flock(), "worker-1")
+        assert box.policy.is_managed(box.flock(), "worker-2")
 
     def test_readonly_cannot_spawn(self):
         box, _, clock = make_box(_tree(), scope="readonly")

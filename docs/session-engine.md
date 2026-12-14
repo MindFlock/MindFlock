@@ -22,6 +22,7 @@ strategies:
 | Provisioned | `provisioned=True`, `workspace_strategy="worktree"\|"clone"` (+ optional `provision_repo=<local repo>`) | Fully provisioned workspace (below) |
 | Adopt | `workspace_path=<dir>` | Adopts an already-provisioned directory (a PR review's fallback clone) |
 | In place | `in_place=True` | Runs directly in `path` — no worktree, no branch; several sessions can share one working copy; never deleted on cleanup |
+| General | `general=True` | No repo at all: a folder of its own, `~/.mindflock/general/<title>` (below) |
 
 `auto_yes` is accepted but **forced off** (matching the Go engine).
 
@@ -198,6 +199,64 @@ matching entry in the raw persisted JSON array (under the state lock; the other
 entries pass through byte-untouched, same byte format as `SaveInstances`)
 instead of reconstructing every stored instance — the old path re-attached
 every stored tmux session as a side effect of changing one field.
+
+### General sessions (`session/general.py`)
+
+A General session is for asking or doing something on the computer, with no
+project behind it ("Ask or do anything on this computer" in the New dialog).
+`InstanceOptions(general=True)` forces `in_place=True`, `provisioned=False`
+and clears the branch, base and carry fields. `Instance.General` persists as
+`general` in `InstanceData`, written only when true.
+
+**Where it runs:** one folder **per session**, `<GetConfigDir()>/general/<slug>`
+(`~/.mindflock/general/disk-check`, then `disk-check-2`…, mode 0700). It is
+made at the session's first Start, not at create, and `_GeneralWorktree`
+makes it again on Setup if it went missing. It is per session, not one shared
+folder, because `claude --continue`, `agy --continue` and aider's history all
+resume *the newest conversation in the working directory*: with a shared
+folder every General restart would resume whichever General chat was last.
+It also keeps one session's scratch files apart from another's, and makes "is
+this a General folder?" a single path comparison (`IsGeneralFolder`).
+
+**No git:** Cleanup and Remove never touch the folder (it holds the person's
+files). The web layer leaves out every git, PR and route action for it.
+Providers get `LaunchContext.git_repo=False` (also for an in-place folder
+with no `.git` up the tree), and a provider whose CLI needs telling says so in
+its TOML: `[launch] no_git_args` (aider: `--no-git`). It is appended only
+when `git_repo` is false, so launcher scripts for git sessions are
+byte-identical (`test_launch_parity`).
+
+**Orphan sweep:** `SweepGeneralFolders(live_paths, grace)` removes General
+folders that no live session owns. It runs from the worktree GC pass
+(`worktree_gc_driver.sweep_general`), only in `cleanup.mode = "auto"`, with
+`cleanup.after_days` as the grace (measured from the newest mtime inside
+the folder). The live set is every engine instance in any status, every
+`state.json` instance (other servers' too), and Recently closed entries
+younger than the grace. It never removes a live session's folder or a folder
+that contains one. It touches only direct children of the General root and
+skips symlinks. `tests/unit/test_general_session.py` pins this, and breaking
+the guard fails three of its tests.
+
+### Move to repo (`Instance.MoveToRepo`)
+
+`MoveToRepo(instances, title, repo_path, handoff)` gives a session that
+started in the wrong place (a General one, a plain folder, a wrong guess) a
+fresh worktree in another repo. `CheckMoveToRepo` refuses a peer share
+(`peer_share`), a provisioned session or a worktree that holds uncommitted
+or unmerged work (`bad_source`: ship or move it first), and a destination
+that is relative, missing, not git, has no commits or is the same repo
+(`bad_dest`). Otherwise it:
+
+1. pauses the agent and closes its tmux session;
+2. cuts `<branch_prefix><title>` in the repo (`NewGitWorktree` + `Setup`);
+3. if the provider `carries_conversation()` (Claude Code, Codex), copies the
+   transcript over (`carry_workdir`) and **resumes the same conversation**.
+   Any other agent **starts fresh** with `handoff` as its first prompt. The
+   web layer builds the handoff from the session's transcript
+   (`session_handoff`), or from its task and its last 80 screen lines when no
+   transcript reader exists;
+4. clears `General`/`InPlace`, removes an old (clean) worktree source and
+   its branch, and leaves a General folder for the sweep.
 
 ## Git worktrees (`session/git/`)
 

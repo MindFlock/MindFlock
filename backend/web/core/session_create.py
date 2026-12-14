@@ -100,6 +100,17 @@ async def create(
     * ``repo_path`` — a user-chosen local repo to base the session on.
     * ``in_place`` — run directly in ``repo_path`` (no worktree); forced on for a
       non-git folder. Ignored in provisioned mode.
+    * ``general`` — ``true``: a General session ("Ask or do anything on this
+      computer"): no repo, no git, no branch; the agent runs in a folder of
+      its own under ``~/.mindflock/general`` (:mod:`backend.session.general`).
+      ``repo_path`` / ``in_place`` / ``init_repo`` are ignored; 400 with
+      ``provisioned``, a ``playbook``, ``base_ref`` / ``base_branch`` /
+      ``continue_branch`` or ``fence``.
+    * ``guess_place`` — ``true`` with no ``repo_path`` (and not ``general``):
+      MindFlock picks the place from the prompt
+      (:func:`backend.web.core.repo_guess.guess_now`: a repo, or General) —
+      what voice, the To-do list and MCP spawns without a repo send. The 202
+      body's ``place_guess`` says what was picked and why.
     * ``init_repo`` — ``git init`` an empty folder first (plus an initial commit).
       Combines with ``in_place``: init the folder and then work directly in it.
     * ``launch_args`` — per-session agent flags; absent means inherit the global
@@ -247,6 +258,12 @@ async def _create(
     create was refused)."""
     srv = _server()
     payload = payload or {}
+    await resolve_place(payload, peer_share)
+    general = payload.get("general") is True and not peer_share
+    if general:
+        refused = _general_refusal(payload)
+        if refused is not None:
+            return refused
     title = (payload.get("title", "") or "").strip()
     program = (payload.get("program", "") or "").strip() or srv.ENGINE.default_program()
 
@@ -343,7 +360,12 @@ async def _create(
     # with neither is "untitled". Either way numbered to stay unique (titles
     # key ENGINE.instances).
     title_base = (
-        "" if title else (title_from_prompt(prompt) or title_from_place(repo_path))
+        ""
+        if title
+        else (
+            title_from_prompt(prompt)
+            or ("general" if general else title_from_place(repo_path))
+        )
     )
     if not title:
         title = free_title(title_base) if title_base else srv._free_untitled()
@@ -395,7 +417,16 @@ async def _create(
     provision_repo = ""
     in_place = False
     git_enabled = True
-    if repo_path or not is_provisioned:
+    if general:
+        # No repo, no git: the engine makes the session's own folder under
+        # ~/.mindflock/general at Start (backend.session.general). The root
+        # stands in until then.
+        from backend.session import general as _general_mod
+
+        plain_path = _general_mod.GeneralRoot()
+        git_enabled = False
+        in_place = True
+    elif repo_path or not is_provisioned:
         in_place = (
             bool(payload.get("in_place", False)) and not is_provisioned and not split
         )
@@ -547,7 +578,9 @@ async def _create(
             )
         except srv._playbooks.PlaybookError as perr:
             return JSONResponse({"error": str(perr)}, status_code=400)
-    if prompt and not peer_share:
+    if prompt and general:
+        prompt += await asyncio.to_thread(agent_cli_note, program, prompt)
+    elif prompt and not peer_share:
 
         def _decorate(p=prompt, local=bool(repo_path or not is_provisioned)):
             dirs = [plain_path] if local else srv._repo_url_workdirs("")
@@ -596,6 +629,7 @@ async def _create(
             playbook="split" if split else "",
             peer_share=peer_share,
             carry_ref=carry_ref if base_ref else "",
+            general=general,
         )
     )
     # O4: every session gets a deterministic dev-server port block, injected
@@ -767,7 +801,7 @@ async def _create(
         # repo), which the user never picked, so it isn't worth remembering.
         # Only once the session has actually STARTED: a create that dies in
         # the background must not become the next Recent folder.
-        if plain_path and plain_path != "." and not peer_share:
+        if plain_path and plain_path != "." and not peer_share and not general:
             try:
                 from backend.config import settings as _settings
 
@@ -864,6 +898,8 @@ async def _create(
     )
     body = srv._instance_json(inst)
     body["prompt_delivery"] = prompt_delivery
+    if isinstance(payload.get("place_guess"), dict):
+        body["place_guess"] = payload["place_guess"]
     if order:
         body["order"] = order
     if guard_warnings:
@@ -1043,6 +1079,70 @@ AGENT_CLI_NOTE = (
     "\n\nMindFlock: your CLI has no MindFlock tools built in; run `mindflock "
     "guide` in your shell to message, spawn or report with `mindflock agent`."
 )
+
+
+async def resolve_place(payload: dict, peer_share: str = "") -> Optional[dict]:
+    """Fill in WHERE a create runs when it asked MindFlock to guess
+    (``guess_place: true``, no ``repo_path``, not ``general``, not
+    provisioned): :func:`backend.web.core.repo_guess.guess_now` on its
+    prompt, written back INTO ``payload`` — ``repo_path`` for a repo,
+    ``general: true`` for General — with the guess itself under
+    ``place_guess`` (echoed in the 202 body). Idempotent: ``guess_place`` is
+    dropped once answered, so the launch gate's queue and the create it
+    releases see the same place. Returns the guess, or None."""
+    if not payload.pop("guess_place", False) or peer_share:
+        return None
+    if (
+        payload.get("general") is True
+        or str(payload.get("repo_path") or "").strip()
+        or payload.get("provisioned")
+    ):
+        return None
+    from backend.web.core import repo_guess as _repo_guess
+
+    try:
+        guess = await asyncio.to_thread(
+            _repo_guess.guess_now, str(payload.get("prompt") or "")
+        )
+    except Exception:  # noqa: BLE001 — no guess: General is the safe place
+        guess = {
+            "kind": "general",
+            "path": "",
+            "name": "General",
+            "why": "no guess could be made",
+            "confident": False,
+        }
+    if guess.get("kind") == "repo" and guess.get("path"):
+        payload["repo_path"] = guess["path"]
+    else:
+        payload["general"] = True
+    payload["place_guess"] = {
+        k: guess.get(k) for k in ("kind", "path", "name", "why", "confident")
+    }
+    return guess
+
+
+def _general_refusal(payload: dict) -> Optional[JSONResponse]:
+    """Why a General create is malformed (None = fine): it has no repo, so
+    nothing that needs one — provisioning, a playbook (workers fork from
+    commits), a fork point, a fence (zones are repo paths)."""
+    for key in (
+        "provisioned",
+        "playbook",
+        "base_ref",
+        "base_branch",
+        "continue_branch",
+        "fence",
+    ):
+        if payload.get(key):
+            return JSONResponse(
+                {
+                    "error": "%s needs a repository — a General session has none" % key,
+                    "code": "general",
+                },
+                status_code=400,
+            )
+    return None
 
 
 def agent_cli_note(program: str, prompt: str) -> str:
@@ -1853,6 +1953,11 @@ async def _create_gated(
     → ``(refusal | queued 202 | None, key)``: ``key`` is what the gate noted
     the start under when it let the create go (``create(admitted=key)``
     takes it back should the create be refused)."""
+    await resolve_place(payload)
+    if payload.get("general") is True:
+        refused = _general_refusal(payload)
+        if refused is not None:
+            return refused, ""
     title = str(payload.get("title") or "").strip()
     err_resp, ctx = await preflight(payload)
     if err_resp is not None:

@@ -36,6 +36,7 @@ import { Pane } from "../components/grid/Pane";
 import { CommitDialog } from "../components/dialogs/CommitDialog";
 import { MakePrDialog } from "../components/dialogs/MakePrDialog";
 import { MoveSessionDialog } from "../components/dialogs/MoveSessionDialog";
+import { MoveToRepoDialog } from "../components/dialogs/MoveToRepoDialog";
 import { CouldntDoDialog } from "../components/dialogs/CouldntDoDialog";
 import { MemoryConfirm } from "../components/MemoryConfirm";
 import { FolderPickerWindow } from "../components/FolderPickerWindow";
@@ -376,6 +377,7 @@ export function PopoutView({
       <CommitDialog />
       <MakePrDialog />
       <MoveSessionDialog />
+      <MoveToRepoDialog />
       <CouldntDoDialog />
       <MemoryConfirm />
       <FolderPickerWindow />

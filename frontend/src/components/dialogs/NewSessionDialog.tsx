@@ -94,6 +94,15 @@ import {
 } from "../../lib/runStart";
 import { newSessionSubmit } from "../../lib/newSessionSubmit";
 import {
+  GENERAL_SAYS,
+  GUESS_DEBOUNCE_MS,
+  guessMayApply,
+  shouldGuess,
+  type PlaceChip,
+  type PlaceGuess,
+} from "../../lib/placeGuess";
+import { GeneralPlace, WhereRow } from "./newSession/WhereRow";
+import {
   DESCRIBE_MAX_CHARS,
   FOLDER_INIT,
   SUBMIT_ARM_MS,
@@ -173,6 +182,14 @@ export function NewSessionDialog() {
   const [program, setProgram] = useState("");
   const [providers, setProviders] = useState<Provider[]>([]);
   const [prompt, setPrompt] = useState("");
+  // WHERE, beside the folder: a General session (no repo, no git — "Ask or do
+  // anything on this computer") and the place MindFlock guessed from the task
+  // (lib/placeGuess). `placePicked`: the person chose a place themselves (a
+  // Where chip, the General door), so the guess stops moving the form.
+  const [general, setGeneral] = useState(false);
+  const [placeGuess, setPlaceGuess] = useState<PlaceGuess | null>(null);
+  const [guessing, setGuessing] = useState(false);
+  const placePicked = useRef(false);
   // Drop a file on the prompt box and its uploaded path is spliced in at the
   // caret. No session exists yet on this form, so the bytes land in
   // ~/.mindflock/pastes and the agent is handed an absolute path.
@@ -625,6 +642,10 @@ export function NewSessionDialog() {
     setTitle("");
     setError("");
     setPrompt("");
+    setGeneral(false);
+    setPlaceGuess(null);
+    setGuessing(false);
+    placePicked.current = false;
     setLaunchArgs("");
     // The Describe box and everything it leaves behind. Each of these is here
     // because a useState without a reset line leaks from one opening to the
@@ -1119,6 +1140,47 @@ export function NewSessionDialog() {
   const { data: liveRows } = useInstances();
   const aliases = useUi((s) => s.aliases);
 
+  // The guess: asked again whenever the task settles (debounced), on page 2
+  // while the dialog is open. It pre-selects its pick only while nobody has
+  // chosen a place (no chip, no typed or browsed folder) — General only when
+  // it is sure, a repo whenever it found one.
+  // Read when the answer lands, not when the ask went out: a folder typed
+  // during the wait is the person's pick.
+  const folderTouched = useRef(false);
+  folderTouched.current = folder.touched;
+  useEffect(() => {
+    if (!open || page !== 2 || runMode || batch) return;
+    const text = prompt;
+    if (!shouldGuess(text)) {
+      setGuessing(false);
+      return;
+    }
+    let live = true;
+    const t = window.setTimeout(() => {
+      setGuessing(true);
+      dapi<PlaceGuess>("/api/repo-guess", { json: { prompt: text } })
+        .then((g) => {
+          if (!live) return;
+          setPlaceGuess(g);
+          if (guessMayApply(placePicked.current || folderTouched.current, g)) {
+            if (g.kind === "general") setGeneral(true);
+            else {
+              setGeneral(false);
+              folderDo({ t: "suggested", path: g.path });
+            }
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => live && setGuessing(false));
+    }, GUESS_DEBOUNCE_MS);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+    // The picks are read through refs at answer time; a typed folder re-runs
+    // nothing (it is already the person's pick).
+  }, [open, page, prompt, dapi, runMode, batch]);
+
   // The Templates dialog is this dialog's manager (New → Manage… hands over
   // to it and it hands back), so it rides here, in the one component that is
   // always mounted — the two never show at once, and nothing else has to
@@ -1208,7 +1270,8 @@ export function NewSessionDialog() {
   if (planFirst && planOk) moreBits.push("plan first");
   if (launchArgs.trim()) moreBits.push("flags");
   const moreSummary = moreBits.length ? moreBits.join(" · ") : "name, how far it goes, save as template";
-  const gitOn = config?.caps?.git !== false;
+  // A General session has no repo: every git choice of the form rests.
+  const gitOn = config?.caps?.git !== false && !general;
   /** Open PR / Merge can be done for you (GitHub connected) — another
    * device's session is that device's business, so never greyed there. */
   const prOk = !!device || hasPrSupport(config?.caps);
@@ -1299,7 +1362,7 @@ export function NewSessionDialog() {
   // dialog closed — so Start stays off, with the clash line as the reason.
   const startBlocked = runMode
     ? ""
-    : askFolder
+    : askFolder && !general
     ? "No folder at " + askFolder + " — press “Create this folder”, or pick a folder that already exists."
     : planned.clash
     ? nameClashText(planned.title)
@@ -1348,6 +1411,7 @@ export function NewSessionDialog() {
   } = newSessionSubmit({
     title,
     repoPath,
+    general,
     prompt,
     program,
     planFirst,
@@ -1389,6 +1453,26 @@ export function NewSessionDialog() {
   });
   // Never launch an agent this device doesn't have: the session would sit
   // "Idle" on "command not found". Said where the button was pressed.
+  /** Page 1's General door: no folder to pick — the form, on the task. */
+  const openGeneral = () => {
+    placePicked.current = true;
+    setGeneral(true);
+    setError("");
+    if (describe.trim() && !prompt.trim()) setPrompt(describe.trim());
+    setPage(2);
+    setTimeout(() => (document.getElementById("new-prompt") as HTMLTextAreaElement | null)?.focus(), 0);
+  };
+  /** A Where chip: the person's own pick, which the guess never overrides. */
+  const pickPlace = (c: PlaceChip) => {
+    placePicked.current = true;
+    if (c.kind === "general") {
+      setGeneral(true);
+      return;
+    }
+    setGeneral(false);
+    folderDo({ t: "user-set", path: c.path });
+  };
+
   const submit = () => {
     if (startBlocked) {
       setError(startBlocked);
@@ -1726,6 +1810,16 @@ export function NewSessionDialog() {
           {page === 1 ? (
             <>
               <DescribeSection {...describeProps} />
+              {/* The one-click door to a General session: no folder to pick,
+                  straight to the task. */}
+              {!batch && (
+                <button type="button" id="new-general-door" className="nf-general-door" onClick={openGeneral}>
+                  <span className="nf-general-door-title">{GENERAL_SAYS}</span>
+                  <span className="nf-general-door-says muted">
+                    General — no repo, no folder to pick. Type what you want and go.
+                  </span>
+                </button>
+              )}
               {/* The second door, under the first: a saved setup, run now,
                   scheduled, or filled in. Not for a batch (that is a list). */}
               {!batch && (
@@ -1752,7 +1846,23 @@ export function NewSessionDialog() {
                 Templates save this whole form (folder, agent, task, how far it goes) to run again or schedule.
               </p>
 
+              <WhereRow
+                guess={placeGuess}
+                general={general}
+                folder={repoPath}
+                guessing={guessing}
+                onPick={pickPlace}
+              />
+
               <div className="nf-quick">
+                {general ? (
+                  <GeneralPlace
+                    onChange={() => {
+                      placePicked.current = true;
+                      setGeneral(false);
+                    }}
+                  />
+                ) : (
                 <FolderField
                   device={device}
                   repoRef={repoRef}
@@ -1768,6 +1878,7 @@ export function NewSessionDialog() {
                   browserOpen={browserOpen}
                   pickMatch={pickMatch}
                 />
+                )}
                 <AgentFields
                   program={program}
                   providers={providers}
@@ -1785,6 +1896,7 @@ export function NewSessionDialog() {
               {agentMissing && missingNote}
               {agentSignedOut && signedOutNote}
 
+              {!general && (
               <FolderAids
                 searchHits={searchHits}
                 selIndex={selIndex}
@@ -1803,6 +1915,7 @@ export function NewSessionDialog() {
                 browserOpen={browserOpen}
                 device={device}
               />
+              )}
 
               {/* Under the folder's own aids (chips, matches), never between the
                   Folder field and them. */}
@@ -1826,7 +1939,7 @@ export function NewSessionDialog() {
                 savedPresets={savedPresets}
               />
 
-              {config?.caps?.git !== false && (
+              {gitOn && (
                 <WorksIn
                   inPlace={inPlace}
                   setInPlace={setInPlace}

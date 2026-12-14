@@ -46,6 +46,11 @@ class LaunchContext:
     # writer falls back to its built-in default; {} = provisioned with no caches.
     cache_env: Optional[Mapping[str, str]] = None
     extra: Mapping[str, str] = field(default_factory=dict)
+    # Whether ``workdir`` is inside a git repository. False for a General
+    # session (backend.session.general) and a plain-folder in-place one: a CLI
+    # that would stop to offer "create a git repo here?" gets its
+    # ``no_git_args`` instead. True (the default) changes nothing.
+    git_repo: bool = True
 
 
 @dataclass(frozen=True)
@@ -751,6 +756,15 @@ class BaseProvider:
         for ``session_name`` (feeding :meth:`activity_state`). Called
         best-effort right before a session launches. Default: no-op."""
         return None
+
+    def carries_conversation(self) -> bool:
+        """Whether this CLI's conversation survives a move to ANOTHER folder:
+        after :meth:`carry_workdir` (old, new), a resume launch in ``new``
+        continues the same chat. "Move to repo…" (``Instance.MoveToRepo``)
+        resumes when True and otherwise starts the agent fresh on a summary
+        of the earlier chat. Default False: a CLI that keys its history by
+        folder and declares no carry would resume nothing."""
+        return False
 
     def carry_workdir(self, old: str, new: str) -> None:
         """Carry the CLI's per-DIRECTORY state from ``old`` to ``new`` after

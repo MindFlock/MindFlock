@@ -969,8 +969,64 @@ def maybe_notify(srv, rep: dict) -> bool:
     return True
 
 
+def general_live_paths(
+    srv, after_days: float, now: Optional[float] = None
+) -> List[str]:
+    """Every folder a General folder must be kept for: each session of THIS
+    server (any status — paused, sleeping and still-starting ones included),
+    each session in ``state.json`` (every server's), and each session closed
+    within ``after_days`` (Recently closed can reopen it). Path and worktree
+    path both, so a folder is kept whichever one names it."""
+    now = time.time() if now is None else now
+    paths: List[str] = []
+    if srv is not None:
+        try:
+            insts = list(srv.ENGINE.instances.values())
+        except Exception:  # noqa: BLE001
+            insts = []
+        for inst in insts:
+            paths.append(str(getattr(inst, "Path", "") or ""))
+            try:
+                paths.append(str(inst.GetWorktreePath() or ""))
+            except Exception:  # noqa: BLE001
+                pass
+    for d in _disk_instances():
+        wt = d.get("worktree") if isinstance(d.get("worktree"), dict) else {}
+        paths.append(str(d.get("path") or ""))
+        paths.append(str(wt.get("worktree_path") or ""))
+    for e in _closed_entries(srv):
+        if not isinstance(e, dict):
+            continue
+        closed = _iso(e.get("closed_at"))
+        if closed and now - closed > after_days * 86400.0:
+            continue
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        paths.append(str(e.get("folder") or ""))
+        paths.append(str(data.get("path") or ""))
+    return [p for p in paths if p]
+
+
+def sweep_general(srv, after_days: float, *, dry_run: bool = False) -> List[str]:
+    """Remove the General session folders (``~/.mindflock/general/<session>``)
+    no live or recently closed session uses and nobody touched for
+    ``after_days`` (:func:`backend.session.general.SweepGeneralFolders`).
+    Never raises; [] on any trouble."""
+    try:
+        from backend.session import general as _general
+
+        return _general.SweepGeneralFolders(
+            general_live_paths(srv, after_days),
+            grace_seconds=after_days * 86400.0,
+            dry_run=dry_run,
+        )
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def pass_once(srv) -> dict:
-    """One background pass per :func:`settings`. Never raises."""
+    """One background pass per :func:`settings`. Never raises. ``auto`` also
+    sweeps the General folders no session uses any more (:func:`sweep_general`);
+    ``ask`` leaves them — whatever the agent saved there is the person's."""
     try:
         cfg = settings()
         if cfg["mode"] == "off":
@@ -979,7 +1035,14 @@ def pass_once(srv) -> dict:
         printf = (lambda m: log.Printf("%s", m)) if log is not None else None
         if cfg["mode"] == "auto":
             res = collect_now(srv, limit=gc.MAX_PER_PASS, log=printf)
-            return {"mode": "auto", "removed": len(res["removed"])}
+            general = sweep_general(srv, float(cfg["after_days"]))
+            if general and printf is not None:
+                printf("removed %d unused General folder(s)" % len(general))
+            return {
+                "mode": "auto",
+                "removed": len(res["removed"]),
+                "general_removed": len(general),
+            }
         rep = scan(srv)
         return {"mode": "ask", "notified": maybe_notify(srv, rep)}
     except Exception as exc:  # noqa: BLE001

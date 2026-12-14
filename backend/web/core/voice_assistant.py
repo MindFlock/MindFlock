@@ -1148,15 +1148,14 @@ async def _execute(
     said = _router.norm(action.get("repo") or "")
     repo = _router.match_repo(said.split(), repos) if said else None
     known = [r for r in repos if isinstance(r, dict) and r.get("path")]
-    if repo is None and not said and len(known) == 1:
-        repo = known[0]
-    if repo is None:
-        if not known:
-            yield {
-                "type": "error",
-                "text": "I don't know any projects yet: open one from the New dialog first.",
-            }
+    if repo is None and not said:
+        # No project named: the place is guessed from the task (a repo past
+        # sessions on the topic used, or General) — the New dialog's guess.
+        if not action.get("prompt"):
+            yield {"type": "ask", "text": "What should it do?"}
             return
+        repo = {"name": "", "path": ""}
+    if repo is None:
         names = [str(r.get("name")) for r in known[:4]]
         yield {
             "type": "ask",
@@ -1184,12 +1183,25 @@ async def _execute(
         # per-session model pin (session_create's ``profile_model``).
         "model": str(action.get("model") or ""),
     }
+    if not path:
+        plan["guess"] = True  # the create sends guess_place
     try:
         out = await ctx.create(plan, action.get("program") or "")
     except Exception as err:  # noqa: BLE001
         out = {"kind": "new-failed", "say": "Couldn't start it: %s." % _clip(err, 80)}
     if out.get("kind") == "new":
         title = str(out.get("title") or "")
+        if not path:
+            guess = (
+                out.get("place_guess")
+                if isinstance(out.get("place_guess"), dict)
+                else {}
+            )
+            repo_name = (
+                "General"
+                if guess.get("kind") != "repo"
+                else str(guess.get("name") or "a guessed repo")
+            )
         yield {
             "type": "did",
             "action": action,
