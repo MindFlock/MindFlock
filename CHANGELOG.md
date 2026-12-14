@@ -84,6 +84,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Grid tiles read like the rail.** One tab style: every tab is its icon
+  with its name on hover, and the open tab adds its word while it fits;
+  Queue, Map and Route sit in ⋯ unless the session has something in them.
+  The header's second line is the session's purpose sentence at body size
+  with the rail's own state chip, in place of the grey "Task:" row. Tiles
+  that need you get an amber band and border and one round "!" (question,
+  permission, your step, paused); halted and Offline tiles are red, and
+  Offline gets no "!". The route strip wraps instead of cutting a word, its
+  checkboxes and Done button stay legible, and MindFlock's own tmux sessions
+  no longer draw tmux's status line.
 - **The phone's Home is calmer.** To-do and Ready to check fold into one line
   at the top (*3 to check · 2 to-dos • 1 needs you*); a tap opens both lists.
   The sessions that need you stay full cards at the top, and every one of them

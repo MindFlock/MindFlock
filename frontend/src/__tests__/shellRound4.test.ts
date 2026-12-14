@@ -132,7 +132,11 @@ describe("one per-session menu", () => {
 describe("the pane header", () => {
   const pane = code("components/grid/Pane.tsx");
   it("says what the session was asked to do", () => {
-    expect(pane).toContain('<span className="prompt-pin-label">Task:</span>');
+    // The second line is the session's purpose, else its latest prompt —
+    // the grey "Task:" row is gone.
+    expect(pane).not.toContain('<span className="prompt-pin-label">Task:</span>');
+    expect(pane).toContain('const purposeText = purpose || task || "";');
+    expect(pane).toContain('<span className="pane-purpose-text" title={purposeTip}>');
     // The transcript's newest prompt, else the task it was created with —
     // the server's Instance.Task, the same on every browser.
     expect(pane).toContain("const createTask = firstLine(inst.task);");
