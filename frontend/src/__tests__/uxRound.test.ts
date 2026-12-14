@@ -86,7 +86,7 @@ describe("the rail's Find a session row (it replaced the filter box)", () => {
   });
 
   it("styles the row, the button and its key", () => {
-    const css = normCode("components/sidebar/SessionFilter.css");
+    const css = normCode("components/sidebar/RailFind.css");
     for (const sel of ["#rail-find-row", "#rail-find", ".rail-find-key", ".rail-sort-toggle"]) expect(css, sel).toContain(sel);
   });
 });

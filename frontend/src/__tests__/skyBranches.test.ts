@@ -516,7 +516,7 @@ describe("every child a parallel row, each with its own bird (round 12)", () => 
     expect(birds).toEqual([
       ["fl-bird-marker tone-working", "button", "The bird: flying Push", expect.stringMatching(/^Pause the route here/)],
       ["fl-bird-marker tone-working fl-bird-branch", "button", "a’s bird: working", "Open a — working"],
-      ["fl-bird-marker tone-you fl-bird-branch", "button", "b’s bird: needs you", "Open b — needs you"],
+      ["fl-bird-marker tone-you fl-bird-branch", "button", "b’s bird: your step", "Open b — your step"],
     ]);
     // A branch's bird is smaller and never a drag.
     expect(html).toMatch(/fl-bird-branch"[^>]*><span class="fl-bird-big fl-sprite-bird fl-flapping" style="width:18px/);

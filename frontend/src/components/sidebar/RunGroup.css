@@ -58,8 +58,9 @@
 }
 
 .run-group-head .dev-badge.rg-needs {
-  background: var(--gold-fill);
-  color: var(--gold-ink);
+  /* A need-you count: the attention tone (styles/tones.css). */
+  background: var(--tone-attention);
+  color: var(--tone-attention-ink);
   font-weight: 700;
 }
 

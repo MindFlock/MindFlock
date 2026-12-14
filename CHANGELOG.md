@@ -20,6 +20,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Every "need you" number reads from one rule, in one tone.** The Sky
+  toggle's count, the rail's device and team-run headers, the Sky's off-screen
+  chips and its routes with no session all count from `lib/needsYou`, in the
+  attention (yellow) tone, a halted route included; this device's header now
+  counts a sessionless route too, so the headers add up to the Sky's number.
+  Offline agents are never counted and never fold into *+N quiet*: the Sky
+  drawer lists them under their own **Offline** head with **Restart**, the
+  offline strip says **Restart all** and a held agent's chip **Offline ·
+  Restart**. A route stop waiting on you says **Your step**, not "Needs you".
+  The To-do badge's tooltip says *2 to-dos marked for you*, and the session
+  finder names every row's device (*This device* too) once there are two.
+  The rail's *Recently closed* line sits in its own band under the list.
+
 - **The desktop rail puts sessions first, and what needs you on top.** The
   tool bars (Assistant, Shared files, Database…) fold into one **▸ Tools N**
   row beside **Find a session**; Usage and Memory are quiet lines at the

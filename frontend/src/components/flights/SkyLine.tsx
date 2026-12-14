@@ -75,7 +75,6 @@ import { nodeById, nodeSession, removableBox, removalNeedsAsk, type ClickMods } 
 import { pushUndo } from "../../lib/skyUndo";
 import { deriveSessionState, idleUncommittedHint, idleUncommittedText, type IdleUncommitted, type SessionState, type SessionTone } from "../../lib/sessionState";
 import { carryOn } from "../../lib/sendPrompt";
-import { HELD_CHIP } from "../../lib/heldOffline";
 import { reviveSession, startSession } from "../../lib/revive";
 import { atHaltPoint, birdPerch, collapseFlown, drawnIndexes, flownCount, lineWhere, whereBesideChip, type Diagram, type DiagramNode } from "../../lib/flightDiagram";
 import { NODE_W, TILE, chainColor, chainGraph, type ChainHead, type GraphNode } from "../../lib/skyGraph";
@@ -416,8 +415,10 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }: CardProps) {
 export const OFFLINE_RESTART_CHIP = "Offline · Restart";
 
 /** The agent tile's state chip. A session held offline after a crash
- * (lib/heldOffline) says its remedy — "Offline · Start" — and pressing it
- * starts the agent (the rail chip's Start); every other state is a label. */
+ * (lib/heldOffline) says its remedy like any Offline agent — "Offline ·
+ * Restart" (common.md: Offline's action is Restart) — and pressing it starts
+ * the agent (lib/revive startSession, which releases the hold); every other
+ * state is a label. */
 export function SkyStateChip({ ss, title, className }: { ss: SessionState; title: string; className: string }) {
   const [busy, setBusy] = useState(false);
   // Offline carries its remedy, as on the rail's chip: "Offline · Restart"
@@ -453,7 +454,7 @@ export function SkyStateChip({ ss, title, className }: { ss: SessionState; title
       type="button"
       className={className + " sky-held-start"}
       title={ss.hint}
-      aria-label="Offline since a crash — start the agent"
+      aria-label="Offline since a crash — restart the agent"
       disabled={busy}
       // The tile drags and opens on the pointer: the chip is its own button.
       onPointerDown={(e) => e.stopPropagation()}
@@ -464,7 +465,7 @@ export function SkyStateChip({ ss, title, className }: { ss: SessionState; title
         void startSession(title).finally(() => setBusy(false));
       }}
     >
-      {busy ? "Starting…" : HELD_CHIP}
+      {busy ? "Restarting…" : OFFLINE_RESTART_CHIP}
     </button>
   );
 }

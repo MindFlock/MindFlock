@@ -15,7 +15,7 @@ import paletteSrc from "../components/palette/CommandPalette.tsx?raw";
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
-const { findSessions, finderSub, openSessionFinder, usePaletteScope, resetPaletteScope } = await import(
+const { findSessions, finderManyDevices, finderSub, openSessionFinder, usePaletteScope, resetPaletteScope } = await import(
   "../lib/sessionFinder"
 );
 const { useUi } = await import("../state/store");
@@ -69,6 +69,17 @@ describe("findSessions", () => {
     expect(finderSub(ROWS[2])).toBe("laptop · docs/start · Rewrite the getting-started guide");
     expect(finderSub(ROWS[0])).toBe("feat/reset-password · Add a password reset flow");
     expect(finderSub({ title: "x", name: "x" })).toBe("");
+  });
+
+  it("m11: names every row's device once more than one is known — \"This device\" for a session here", () => {
+    expect(finderManyDevices(ROWS)).toBe(true);
+    expect(finderManyDevices(ROWS.filter((r) => r.here))).toBe(false);
+    expect(finderSub(ROWS[0], true)).toBe("This device · feat/reset-password · Add a password reset flow");
+    expect(finderSub(ROWS[2], true)).toBe("laptop · docs/start · Rewrite the getting-started guide");
+    // One device: nothing to tell apart.
+    expect(finderSub(ROWS[0], false)).toBe("feat/reset-password · Add a password reset flow");
+    // The palette passes it.
+    expect(paletteSrc).toContain("finderSub(r, many)");
   });
 });
 

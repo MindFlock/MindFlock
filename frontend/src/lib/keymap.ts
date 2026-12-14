@@ -105,9 +105,11 @@ export interface KeymapHost {
   /** "?" — open/close the shortcuts cheat sheet. */
   toggleShortcuts(): void;
   /** Was "/": focus the sidebar's filter box. The box is gone — "/" opens
-   * the session finder itself (lib/sessionFinder) — and nothing calls this
-   * any more; kept until the host stops providing it. */
-  focusFilter(): void;
+   * the session finder itself (lib/sessionFinder) — and nothing calls this.
+   * Optional so a host leaves it out (App does); drop it once the pop-out's
+   * and the assistant's hosts (popout/PopoutApp, lib/assistantHost) stop
+   * passing their no-ops. */
+  focusFilter?(): void;
   /** Ctrl+Tab / Ctrl+PgDn — next/previous rail row in STABLE sidebar order
    * (selecting never reorders it, so repeated presses tour the list —
    * sessions and windows alike, one list). */

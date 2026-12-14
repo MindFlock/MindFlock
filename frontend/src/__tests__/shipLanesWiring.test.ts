@@ -35,7 +35,7 @@ describe("the rail: railOrder stays the numbering authority", () => {
     // and a folded device or a folded group must drop out of it the same way.
     const sidebar = fn(SIDEBAR, "Sidebar");
     expectAll(sidebar, [
-      "const localSplit = splitRail(local.rest, runs, { collapsed: ui.collapsedRuns, act: effectiveActivity, });",
+      "const localSplit = splitRail(local.rest, runs, { collapsed: ui.collapsedRuns, act: effectiveActivity, needs: needsSet, });",
       // A folded device drops its body but keeps its pinned needs-you rows.
       "sec.pinned.map((r) => r.key).concat(sec.collapsed ? [] : body)",
       "sectionKeys(local, splitKeys(localSplit))",

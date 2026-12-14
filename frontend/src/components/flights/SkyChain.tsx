@@ -280,7 +280,7 @@ export function hangFromAgent(d: Diagram): Diagram {
 /** A sub-session (or a worker branched off a stop): a small frame. */
 export const isSubSession = (n: Pick<DiagramNode, "kind" | "session">) => (n.kind === "child" || n.kind === "branch") && !!n.session;
 
-const MINI_WORD: Record<string, string> = { done: "done", current: "running now", perched: "needs you", halted: "halted", paused: "paused", failed: "failed", skipped: "skipped", pending: "to come" };
+const MINI_WORD: Record<string, string> = { done: "done", current: "running now", perched: "your step", halted: "halted", paused: "paused", failed: "failed", skipped: "skipped", pending: "to come" };
 
 /** A sub-session's own chain, small: one square per stop, a line through them. */
 function MiniChain({ stops }: { stops: readonly MiniStop[] }): JSX.Element {
@@ -314,7 +314,7 @@ function spotsOf(d: Drag): Map<string, Pos> {
 const STATE_WORD: Record<string, string> = {
   done: "done",
   current: "running now",
-  perched: "needs you",
+  perched: "your step",
   halted: "halted",
   paused: "paused",
   pending: "to come",

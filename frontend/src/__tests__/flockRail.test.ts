@@ -550,7 +550,7 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     const lap = two.indexOf('<span class="dev-name">Laptop</span>');
     expect(self).toBeGreaterThan(-1);
     expect(lap).toBeGreaterThan(self);
-    expect(two.slice(lap)).toMatch(/<span class="dev-count">2<\/span><span class="dev-sep">·<\/span><span class="dev-needs">1 needs you<\/span>/);
+    expect(two.slice(lap)).toMatch(/<span class="dev-count">2<\/span><span class="dev-sep">·<\/span><span class="dev-needs mf-count-need-you">1 needs you<\/span>/);
     expect(two).toContain('aria-label="Laptop, 2 sessions, 1 needs you"');
     expect(two.slice(self, lap)).not.toContain("dev-needs");
   });
