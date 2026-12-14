@@ -12,6 +12,7 @@ import { rotatedToast } from "../../../lib/fleet";
 import { toast } from "../../../lib/toast";
 import { InlineConfirm, useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
+import { InfoTip } from "../../InfoTip";
 
 const AUTH_TOKEN_MASK = "••••••••••••••••";
 
@@ -194,11 +195,14 @@ export function Security(p: ScreenProps) {
           />
         )}
         <span className="set-hint">
-          Enter this at the browser sign-in page when the token gate is on, or on another
-          MindFlock to let it control this one (Your devices → Advanced → Pair by pasted token,
-          there). Regenerate if the token may have leaked — every signed-in browser and
-          token-paired device must then sign in with the new token, your phone must scan the QR
-          again, and your devices move to a new shared key.
+          Enter this at the browser sign-in page when the token gate is on. Regenerate it if it
+          may have leaked.
+          <InfoTip>
+            Another MindFlock can use it to control this one (Your devices → Advanced → Pair by
+            pasted token, there). After Regenerate, every signed-in browser and token-paired device
+            must sign in with the new token, your phone must scan the QR again, and your devices
+            move to a new shared key.
+          </InfoTip>
         </span>
       </div>
       <p className="set-hint set-block-hint" id="security-devices-pointer">

@@ -94,7 +94,9 @@ export function Extensions(_: ScreenProps) {
 
       {isLoading && <p className="set-hint">Loading…</p>}
       {isError && <p className="set-hint">Could not read the extension list from the server.</p>}
-      {extensions && !extensions.length && <p className="set-hint">No extensions installed.</p>}
+      {extensions && !extensions.length && (
+        <p className="set-hint">No extensions installed yet. To write one, open Create an extension below.</p>
+      )}
 
       {extensions && extensions.length > 0 && (
         <div className="prov-conn-list" id="ext-list">

@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Every Settings screen opens the same way.** Its name as a title and one
+  plain line on what it is for, instead of a small label that repeated the
+  menu, a status line, or straight into a field. The box at the top of the
+  menu now says *Search settings…*, and the Settings window is a little wider.
+- **Less to read in Settings.** Long explanations on Notifications, Accounts,
+  Security, Disk cleanup, System logs and Local model are now one line, with
+  the rest behind the small (i).
+- **Dialog titles match.** New, Intake, Settings, Verify, Schedule, Customize
+  and the smaller dialogs use one title size, and the **?** that replays a
+  dialog's tour sits next to its title, with **Close** at the far right.
+- **Empty lists say what to do.** The bell with nothing in it says what will
+  show up there; Red zones and Extensions say how to add the first one.
+
+### Fixed
+
+- **Your devices: Make reachable and Reach my devices from anywhere** no
+  longer squeeze their names into a narrow column with the help text on the
+  far side of the switch.
+- **Disk cleanup:** the "days before a worktree counts as safe" line was
+  larger than everything around it, and the summary and its buttons sat
+  centred instead of in line.
+
 ## [0.17.2] - 2026-12-11
 
 ### Changed

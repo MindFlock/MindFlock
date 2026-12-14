@@ -341,6 +341,12 @@
   border-color: var(--accent);
 }
 
+/* Close sits at the far right of every dialog head, whatever else the head
+   carries; the tour's "?" sits beside the title. */
+.ws-head > .dlg-close {
+  margin-left: auto;
+}
+
 /* Ctrl+F filter row for the list dialogs (Recently closed / Workspaces on
    disk). Its own row rather than a slot in .ws-head: the head already carries a
    title, a count and three buttons, and at 580px there was nothing left for an

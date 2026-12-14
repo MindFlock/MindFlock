@@ -35,7 +35,6 @@
 #settings-panel .ws-head h2 {
   margin: 0;
   font-size: var(--dlg-title-size, 16px);
-  flex: 1;
 }
 
 .set-row {
@@ -364,4 +363,34 @@ p.set-hint {
    already says it, so it is not said twice. */
 #settings-screens .set-screen-head ~ .set-screen-own-title {
   display: none;
+}
+
+/* THE ONE SWITCH-ROW LAYOUT: name and help on the left, stacked, the switch on
+   the right. Most rows wrap the name and help in one block (.notif-rule-text)
+   and get this for free; rows written as name, switch, help in a line (Your
+   devices' "Make reachable", "Reach my devices from anywhere") came out as
+   three columns — the name squeezed to a word a line, the help pushed to the
+   far side of the switch. The grid puts them where every other row has them. */
+#settings-panel .set-switch-row:has(> .ca-switch + .set-hint) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label switch"
+    "hint switch";
+  column-gap: 16px;
+  row-gap: var(--set-tight, 6px);
+  align-items: center;
+}
+
+#settings-panel .set-switch-row:has(> .ca-switch + .set-hint) > .set-label {
+  grid-area: label;
+  top: 0;
+}
+
+#settings-panel .set-switch-row:has(> .ca-switch + .set-hint) > .ca-switch {
+  grid-area: switch;
+}
+
+#settings-panel .set-switch-row:has(> .ca-switch + .set-hint) > .set-hint {
+  grid-area: hint;
 }

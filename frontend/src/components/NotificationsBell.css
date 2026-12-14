@@ -129,6 +129,8 @@
 .notif-empty {
   padding: 16px 10px;
   text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .notif-item {

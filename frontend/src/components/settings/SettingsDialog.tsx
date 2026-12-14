@@ -251,8 +251,10 @@ export function SettingsDialog({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () =
         <div id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
           <div className="ws-head">
             <h2 id="settings-title">Settings</h2>
+            {/* "?" beside the title and Close at the far right, in every
+                dialog head (New, Intake, Schedule, Settings). */}
             <TourButton tour="settings" />
-            <button type="button" id="settings-close" onClick={closeDialog}>
+            <button type="button" id="settings-close" className="dlg-close" onClick={closeDialog}>
               Close
             </button>
           </div>
