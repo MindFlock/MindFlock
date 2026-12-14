@@ -466,7 +466,7 @@ var MindFlockFlock = (function () {
 
   // counts: { check, todo, you } — open check cards, open to-dos, and how
   // many of those to-dos are yours to do → the summary line: { parts: [{ key:
-  // "check" | "todo", n, text }], you: n, mark: "1 to-do waits on you" | "" }.
+  // "check" | "todo", n, text }], you: n, mark: "(1 waiting on you)" | "" }.
   // The mark names what it counts: it is NOT the "need you" count (sessions
   // stopped until you act), so it never says "needs you" beside that number.
   // No parts when there is nothing to check and nothing to do.
@@ -476,7 +476,7 @@ var MindFlockFlock = (function () {
     var parts = [];
     if (check) parts.push({ key: "check", n: check, text: check + " to check" });
     if (todo) parts.push({ key: "todo", n: todo, text: plural(todo, "to-do", "to-dos") });
-    return { parts: parts, you: you, mark: you ? (you === 1 ? "1 to-do waits on you" : you + " to-dos wait on you") : "" };
+    return { parts: parts, you: you, mark: you ? "(" + you + " waiting on you)" : "" };
   }
 
   // ---- the words ---------------------------------------------------------

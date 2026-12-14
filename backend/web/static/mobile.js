@@ -1402,7 +1402,7 @@
                              hint: inst.held_offline
                                // Held after a crash (backend core/held.py): only a Start brings it back.
                                ? "Offline since " + (String(inst.held_reason || "").trim().replace(/[.\s]+$/, "") || "a crash") +
-                                 " — it won't start by itself; Start brings it back"
+                                 " — it won't start by itself; Restart brings it back"
                                : "The agent's terminal is gone — Restart relaunches it" });
     var verifyYou = verify && verifyNeedsYou(verify);
     if (verifyYou) return verifyYou;

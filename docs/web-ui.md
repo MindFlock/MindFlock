@@ -1599,8 +1599,7 @@ and the pane reconnects on success. The terminal socket closes with 4424
 for a held session and is never retried on its own. A prompt sent to it is
 queued (409 `held: true`), toasting *Queued — <name> is offline; press Start
 to send it.* While at least one session is held, a calm, dismissible one-line
-notice says *3 sessions stayed offline after a crash, so they use no memory.
-Start the ones you need.* with **Restart all**.
+notice says *3 sessions crashed and are offline.* with **Restart all**.
 
 **Restart all.** From two Offline rows up, a strip above the list reads *N
 agents offline · Restart all*: `POST /api/server/revive-all` with exactly

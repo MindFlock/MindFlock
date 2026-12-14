@@ -80,17 +80,17 @@ describe("the words", () => {
     expect(heldSince("")).toBe("Offline since a crash.");
     expect(heldSince(undefined)).toBe("Offline since a crash.");
     expect(heldLine("the agent crashed")).toBe(
-      "Offline since the agent crashed. It won't start by itself, so it uses no memory."
+      "Offline since the agent crashed. It won't start by itself."
     );
-    expect(heldHint("the agent crashed")).toContain("Press Start");
+    expect(heldHint("the agent crashed")).toContain("Press Restart");
     // The chip says the state alone; Restart is the button beside it
     // (pass-2 judge M1).
     expect(HELD_CHIP).toBe("Offline");
   });
 
   it("counts the notice in plain words", () => {
-    expect(heldNoticeText(1)).toBe("1 session stayed offline after a crash, so it uses no memory. Start the ones you need.");
-    expect(heldNoticeText(3)).toBe("3 sessions stayed offline after a crash, so they use no memory. Start the ones you need.");
+    expect(heldNoticeText(1)).toBe("1 session crashed and is offline.");
+    expect(heldNoticeText(3)).toBe("3 sessions crashed and are offline.");
   });
 
   it("toasts a send to a held session as queued, not failed", () => {
@@ -201,7 +201,7 @@ describe("the session state", () => {
 describe("HeldBody", () => {
   it("says why and offers Restart (the shared action word), with no terminal", () => {
     const html = renderToStaticMarkup(createElement(HeldBody, { title: "s", reason: "out of memory (killed)", hidden: false }));
-    expect(html).toContain("Offline since out of memory (killed). It won&#x27;t start by itself, so it uses no memory.");
+    expect(html).toContain("Offline since out of memory (killed). It won&#x27;t start by itself.");
     expect(html).toContain("▶ Restart");
     expect(html).not.toContain("term-container");
     expect(html).not.toContain(" hidden");

@@ -22,7 +22,7 @@ import { STATE_WORDS } from "./stateWords";
 export const HELD_CHIP = STATE_WORDS.offline.label;
 
 /** The second sentence of the pane's placeholder. */
-export const HELD_TEXT = "It won't start by itself, so it uses no memory.";
+export const HELD_TEXT = "It won't start by itself.";
 
 /** A row the server holds offline, and that this device can Start: never a
  * remote device's row (its own server owns its hold), a paused one (Resume
@@ -47,7 +47,7 @@ export function heldLine(reason: string | null | undefined): string {
 
 /** The chip's tooltip (rail row, Sky tile). */
 export function heldHint(reason: string | null | undefined): string {
-  return heldSince(reason) + " " + HELD_TEXT + " Press Start to bring it back.";
+  return heldSince(reason) + " " + HELD_TEXT + " Press Restart to bring it back.";
 }
 
 /** A /send the server refused because the session is held: 409 with
@@ -83,9 +83,7 @@ export function heldRows(instances: Instance[], missing?: (i: Instance) => boole
 
 /** The rail notice's sentence for `n` held sessions (n ≥ 1). */
 export function heldNoticeText(n: number): string {
-  const who = n === 1 ? "1 session stayed" : n + " sessions stayed";
-  const them = n === 1 ? "it uses" : "they use";
-  return who + " offline after a crash, so " + them + " no memory. Start the ones you need.";
+  return n === 1 ? "1 session crashed and is offline." : n + " sessions crashed and are offline.";
 }
 
 /** What a dismissed notice remembers: WHICH sessions it was about. A new

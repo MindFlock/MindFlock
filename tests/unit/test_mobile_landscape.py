@@ -233,8 +233,8 @@ def test_offline_is_not_needs_you_through_the_real_classifier():
 @needs_node
 def test_the_to_do_mark_never_says_needs_you():
     for you, todo, want in (
-        (1, 1, "1 to-do waits on you"),
-        (2, 5, "2 to-dos wait on you"),
+        (1, 1, "(1 waiting on you)"),
+        (2, 5, "(2 waiting on you)"),
     ):
         mark = run(f"F.digest({{you: {you}, todo: {todo}}}).mark")
         assert mark == want and "need" not in mark

@@ -135,7 +135,7 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
     badge = _badge(page)
     expect(badge).to_have_text("1", timeout=SESSION_UP_TIMEOUT_MS)
     needs = _open_blocking(page)
-    expect(needs).to_contain_text("Blocking an agent")
+    expect(needs).to_contain_text("Need you")
     row = needs.locator(".todo-row[data-attn='%s']" % title)
     expect(row).to_be_visible(timeout=10_000)
     expect(row).to_contain_text("Look it over")
