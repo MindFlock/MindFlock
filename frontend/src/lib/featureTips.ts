@@ -17,7 +17,7 @@
  *  - Off with one switch (Settings → General → Help → Show feature tips).
  *
  * Every tip names something that exists in this build; the anchors are the
- * controls' own ids (TopBar, sidebar/SessionFilter, grid/Pane). An anchor that
+ * controls' own ids (TopBar, sidebar/RailFind, grid/Pane). An anchor that
  * isn't on screen (a folded top-bar item, a hidden filter row, no pane open)
  * skips its tip for now.
  *

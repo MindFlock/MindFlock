@@ -23,7 +23,7 @@
  */
 
 import { isVerifySession } from "../components/dialogs/verifySession";
-import { matchesFilter, orderedInstances } from "../components/sidebar/ordering";
+import { orderedInstances } from "../components/sidebar/ordering";
 import type { Instance } from "../api/types";
 import { sessionLabel } from "./sessionLabel";
 import { useUi } from "../state/store";
@@ -104,9 +104,8 @@ export function slotNumber(title: string): string {
     }
     const listed = (snapshot() as Instance[]).filter((i) => i && !isVerifySession(i) && !i.quiet);
     const { rows } = orderedInstances(listed, ui.order);
-    const filtered = rows.filter((i) => matchesFilter(i, ui.filter, ui.aliases));
-    const local = filtered.filter((i) => !(i as { device?: string }).device);
-    const remote = filtered.filter((i) => (i as { device?: string }).device);
+    const local = rows.filter((i) => !(i as { device?: string }).device);
+    const remote = rows.filter((i) => (i as { device?: string }).device);
     const idx = [...local, ...remote].findIndex(
       (i) => i.title === raw || (i as { display_title?: string }).display_title === raw
     );

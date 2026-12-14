@@ -33,6 +33,7 @@ import { openTodo } from "./todoHub";
 import { newSession, toggleView } from "./viewMode";
 import { useHubUi } from "./hub";
 import { closeThisPopout, focusMainWindow, isPopoutWindow } from "./popout";
+import { openSessionFinder } from "./sessionFinder";
 
 /** One key combination as matched by the dispatcher and stored in the
  * "mf_keymap" overrides ({key, mod, shift, alt}). `mod` true = Ctrl/⌘;
@@ -103,7 +104,9 @@ export interface KeymapHost {
   togglePalette(): void;
   /** "?" — open/close the shortcuts cheat sheet. */
   toggleShortcuts(): void;
-  /** "/" — focus the sidebar filter box (#session-filter). */
+  /** Was "/": focus the sidebar's filter box. The box is gone — "/" opens
+   * the session finder itself (lib/sessionFinder) — and nothing calls this
+   * any more; kept until the host stops providing it. */
   focusFilter(): void;
   /** Ctrl+Tab / Ctrl+PgDn — next/previous rail row in STABLE sidebar order
    * (selecting never reorders it, so repeated presses tour the list —
@@ -742,18 +745,22 @@ export const KEYMAP: KeymapEntry[] = [
   },
   { key: "PageUp", mod: "ctrl", run: () => _host?.cycleWindow(-1) },
   {
+    // Find a session (lib/sessionFinder): the palette, sessions only, matched
+    // on name, branch, task and device. The id stays "filter" — it was the
+    // rail's filter box — so a rebinding saved under it keeps working. Never
+    // from a text field or a terminal (a shell types "/" all day), nor
+    // inside a Map tab, where "/" is that map's find box (CodeMapTab).
     key: "/",
     id: "filter",
-    help: ["Navigation", "/", "Filter sessions (when the list is long)"],
+    help: ["Navigation", "/", "Find a session — by name, branch, task or device"],
     when: () => {
       if (isEditingTarget(document.activeElement)) return false;
-      // Inside a Map tab, `/` is that map's find box (CodeMapTab handles it).
       if ((document.activeElement as HTMLElement | null)?.closest?.(".cm-root")) return false;
-      // No check for the box itself: when Customize hides it (or the calm
-      // first hour does), the host's focusFilter brings it back focused.
-      return true;
+      // Behind another dialog the key stays that dialog's (the palette's own
+      // box is a text field, so typing "/" there is never this).
+      return !overlayOpen();
     },
-    run: () => _host?.focusFilter(),
+    run: () => openSessionFinder(),
   },
   {
     key: "?",

@@ -98,7 +98,7 @@ describe("publishWindowName", () => {
 describe("slotNumber", () => {
   it("reads the rail's published order — a window row shifts session numbers", () => {
     // Once the sidebar has published railOrder (sessions AND window rows,
-    // grouping and filter applied), the number comes from THAT, verbatim.
+    // grouping and folds applied), the number comes from THAT, verbatim.
     useUi.setState({ railOrder: ["\u0000assistant-chat", "a", "b"] });
     withSessions([{ title: "a" }, { title: "b" }]);
     expect(slotNumber("a")).toBe("2");
@@ -126,12 +126,12 @@ describe("slotNumber", () => {
     expect(slotNumber("verify-x-abc")).toBe("");
   });
 
-  it("renumbers under the live filter — the number shown IS the number sent", () => {
+  it("numbers every row: the rail no longer narrows, so a stale filter changes nothing", () => {
     useUi.setState({ order: [], filter: "bot", aliases: {} });
     withSessions([{ title: "alpha" }, { title: "bot-1" }, { title: "bot-2" }]);
-    expect(slotNumber("bot-1")).toBe("1");
-    expect(slotNumber("bot-2")).toBe("2");
-    expect(slotNumber("alpha")).toBe("");
+    expect(slotNumber("alpha")).toBe("1");
+    expect(slotNumber("bot-1")).toBe("2");
+    expect(slotNumber("bot-2")).toBe("3");
   });
 
   it("goes blank from the tenth row on, mirroring the rail's hotkey slots", () => {

@@ -29,6 +29,7 @@ import { loadSkyLayout, renameSkyLine, saveSkyLayout, SKY_POS_KEY } from "./skyL
 import { renameNodePos } from "./skyNodePos";
 import { toast } from "./toast";
 import { isPopoutWindow, isPoppedOut, renamePopout } from "./popout";
+import { useFamilyOpen } from "./familyFold";
 
 /** The title-keyed localStorage this moves (key → shape). Listed for a
  * reviewer (the inventory test pins it): a new title-keyed key belongs here
@@ -38,7 +39,8 @@ export const TITLE_KEYED_STORAGE: Readonly<Record<string, string>> = {
   cs_mru: "list of titles (+ sentinels): most recently used",
   cs_gridrows: "rows of titles: the grid layout",
   mf_hidden: "list of titles hidden from the grid",
-  mf_familycollapse: "list of parent titles whose sub-sessions are folded",
+  mf_familycollapse: "list of parent titles whose sub-sessions are folded (before workers folded by default)",
+  mf_familyopen: "list of parent titles whose workers are open on the rail (lib/familyFold)",
   mf_aliases: "{title: label} — the old renames: the renamed title's is dropped",
   cs_lasttab: "{title: tab} — a pane's last tab",
   mf_thread_seen: "{title: ms} — when its Thread tab was last looked at",
@@ -158,6 +160,8 @@ export function moveSessionTitle(from: string, to: string): void {
     patch.collapsedFamilies = fam;
     persist("mf_familycollapse", [...fam]);
   }
+  // Workers fold by default; a family the person opened stays open.
+  useFamilyOpen.getState().rename(from, to);
   if (s.bulkSelected.has(from)) patch.bulkSelected = new Set(swap([...s.bulkSelected]));
   if (s.bulkAnchor === from) patch.bulkAnchor = to;
 

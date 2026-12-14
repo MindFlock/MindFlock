@@ -46,7 +46,7 @@ the work, check the work, or ask a person**.
 | **Add a stop** · **Jump here** · **Retry** · **Skip** · **Let the agent fix it** | the stop actions | Tack on, Fly here |
 | **If it fails:** Halt · Let the agent fix it · Skip · Ask me | a stop's failure option | on_fail, recovery ladder |
 | **Wait for me** | the stop kind that waits for your OK — a session parked at one reads **Needs you: <stop>** | Perch, You (as the kind's name); "Wait for me: …" as a session's state |
-| **Needs you** | everything waiting on a person (the bell's word) | Perched on you, Waiting on you, Needs attention |
+| **Needs you** | everything waiting on a person (the bell's word). A sidebar chip says just **Needs you** (or **Paused** at a halt point) and puts the stop on the line under the name — the phone and the bell say the whole "Needs you: <stop>" | Perched on you, Waiting on you, Needs attention |
 | **Verify** | the session's own agent checking its own work — on demand from the session, or as a stop on its route — and the verb (2026-11-10: replaces "behaviors") | behaviors, checker, checklist, verify session, test plan; Verify dialog/tab (it is not a place) |
 | **steps** | what Verify's agent checks, each with its result and evidence; a step only a person can do is **yours** | behaviors, check items, test steps |
 | **Verifying** · **Needs you** · **Verified** · **Verify failed** · **Verify blocked** | Verify's states; Needs you's actions are **Confirm verified** / **Not verified…**; progress reads "3 of 5 steps done" | Checking…, Not checked, Writing…, partial |
@@ -54,7 +54,9 @@ the work, check the work, or ask a person**.
 | **Goes as far as** | how far a session's work goes by itself: Agent only · Commit · Push · Open PR · Merge when green — it IS the last ship stop of the route | Fast-track (as a noun/control name), autopilot, depth |
 | **Merge when green** | the top rung of Goes as far as | Merge (as the rung) |
 | **CI checks** | the stop that waits for CI | Checks (as that stop's name) |
-| **workers** | sessions a session starts to split its task | pieces, sub-sessions, children, Flock (as a button) |
+| **workers** | sessions a session starts to split its task; on the sidebar they start folded under the parent ("▸ 3 workers") | pieces, sub-sessions, children, Flock (as a button) |
+| **Find a session** (`/`) | the quick switcher: every live session, by name, branch, task or device | filter (the sidebar no longer has one), search box, jump to |
+| **this device** | the device you are looking from; the sidebar's first device header | local, here, host (in copy) |
 | **Intake** | where work arrives by itself: tickets, PRs, issues — each **source** says which route its items take | inbox, ingestion |
 | **Schedule** | sessions and saved routes that start on a timer | cron, scheduled stops |
 | **template** | a saved way to start a session (folder, agent, task) | preset |

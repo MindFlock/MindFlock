@@ -53,6 +53,7 @@ const { adoptSeedAnswer, onSessionRenamedEvent, realRename } = await import("../
 const { codemapSeenAt, markCodemapSeen } = await import("../lib/codemapSeen");
 const { loadNodePos } = await import("../lib/skyNodePos");
 const { SKY_LAYOUT_KEY } = await import("../lib/skyLayout");
+const { useFamilyOpen } = await import("../lib/familyFold");
 
 const V = "\u0000verify:";
 const json = (k: string) => JSON.parse(storage.get(k) || "null");
@@ -112,6 +113,7 @@ describe("the title-keyed state inventory", () => {
         "mf_aliases",
         "mf_codemap_seen",
         "mf_familycollapse",
+        "mf_familyopen",
         "mf_hidden",
         "mf_sky_layout",
         "mf_sky_node_pos",
@@ -124,7 +126,11 @@ describe("the title-keyed state inventory", () => {
 
 describe("moveSessionTitle", () => {
   it("moves every store field and stored key from the old title to the new one", () => {
+    useFamilyOpen.setState({ opened: new Set(["old", "a"]) });
     moveSessionTitle("old", "Login fix");
+    // An opened family (workers fold by default) stays open under the new name.
+    expect([...useFamilyOpen.getState().opened].sort()).toEqual(["Login fix", "a"]);
+    expect(json("mf_familyopen").sort()).toEqual(["Login fix", "a"]);
     const s = useUi.getState();
     expect(s.focused).toBe("Login fix");
     expect(s.order).toEqual(["a", "Login fix", "\u0000mindflock-logs", "b"]);

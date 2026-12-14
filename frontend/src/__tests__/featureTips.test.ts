@@ -6,7 +6,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import TOPBAR_SRC from "../components/TopBar.tsx?raw";
-import FILTER_SRC from "../components/sidebar/SessionFilter.tsx?raw";
+import FILTER_SRC from "../components/sidebar/RailFind.tsx?raw";
 import PANE_SRC from "../components/grid/Pane.tsx?raw";
 import HELP_SRC from "../components/sidebar/HelpMenu.tsx?raw";
 import GRID_SRC from "../components/grid/TerminalGrid.tsx?raw";

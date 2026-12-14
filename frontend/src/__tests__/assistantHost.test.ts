@@ -330,7 +330,8 @@ describe("the palette's commands with the palette closed", () => {
   it("the palette builds its rows with the same function (behaviour unchanged)", () => {
     const pal = src("components/palette/CommandPalette.tsx");
     expect(pal).toContain("export function buildPaletteActions(");
-    expect(pal).toMatch(/if \(!open\) return \[\];\s*return buildPaletteActions\(\{ config, host, extensions \}\);/);
+    // (Not while it is the session finder: lib/sessionFinder lists sessions only.)
+    expect(pal).toMatch(/if \(!open \|\| finding\) return \[\];\s*return buildPaletteActions\(\{ config, host, extensions \}\);/);
   });
 });
 

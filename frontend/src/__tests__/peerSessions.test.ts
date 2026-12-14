@@ -211,7 +211,7 @@ describe("focus: their rail shows our name on the row we selected", () => {
 
 describe("the wiring", () => {
   it("the Sidebar draws a group per peer with the ⇄ marker and reports focus", () => {
-    expect(SIDEBAR).toContain("peerGroups(filtered)");
+    expect(SIDEBAR).toContain("peerGroups(allRows)");
     expect(SIDEBAR).toContain("installPeerFocus(");
     expect(SIDEBAR).toMatch(/className="dev-peer"/);
     // A peer's rows are numbered with the rest (published rail order).

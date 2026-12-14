@@ -38,6 +38,7 @@ import {
 import { Sidebar } from "../components/sidebar/Sidebar";
 import { queryClient } from "../state/queries";
 import { useUi } from "../state/store";
+import { useFamilyOpen } from "../lib/familyFold";
 
 // Server-rendering the real Sidebar in the node environment: every external
 // store reads its CLIENT snapshot — the rows' terminal / Map-seen stores have
@@ -345,6 +346,7 @@ const inst = (title: string, extra: Partial<Instance> = {}) =>
 
 function renderRail(list: Instance[], devices: unknown[] = []) {
   Object.assign(useUi.getInitialState(), useUi.getState());
+  Object.assign(useFamilyOpen.getInitialState(), useFamilyOpen.getState());
   queryClient.setQueryData<Instance[]>(["instances"], list);
   queryClient.setQueryData(["devices"], { devices, self: devices.length ? { device: "me", host: "me", os: "" } : null });
   const html = renderToStaticMarkup(
@@ -371,6 +373,32 @@ describe("inFamily: who gets the one-click answer strip", () => {
 describe("Sidebar: families stay together and numbering follows the rendered order", () => {
   beforeEach(() => {
     useUi.setState({ order: ["web", "api", "w1", "other", "w2"], filter: "", hidden: new Set() });
+    // Workers fold by default (lib/familyFold): these tests look at an OPEN family.
+    useFamilyOpen.setState({ opened: new Set(["api"]) });
+  });
+
+  it("folds a family by default: one parent row, its workers off the rail and its numbers", () => {
+    useFamilyOpen.setState({ opened: new Set() });
+    useUi.setState({ order: [] });
+    const list = [
+      inst("api", { activity: "working" }),
+      inst("w1", { parent: "api", spawned: true, activity: "working" }),
+      inst("w2", { parent: "api", spawned: true, activity: "clarify" }),
+      inst("other"),
+    ];
+    const r = renderRail(list);
+    expect(r.map((x) => [x.title, x.idx])).toEqual([
+      ["api", "1"],
+      ["other", "2"],
+    ]);
+    const api = r[0].html;
+    expect(api).toMatch(/<button type="button" class="fold-kids" aria-expanded="false"[^>]*>.*▸.*2 workers<\/button>/);
+    // The asking worker is hidden, so the parent carries the needs-you mark.
+    expect(api).toMatch(/<button type="button" class="fold-needs"[^>]*>1 needs you<\/button>/);
+    // Nobody asking: no mark.
+    const calm = renderRail(list.map((i) => (i.title === "w2" ? { ...i, activity: "working" } : i)));
+    expect(calm[0].html).not.toContain("fold-needs");
+    expect(calm[0].html).toContain("2 workers");
   });
 
   it("numbers the same rows in the same sequence with and without a family", () => {
@@ -485,6 +513,32 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
       expect(w1.html).toContain("↳ orch");
       expect(r.find((x) => x.title === "orch")!.cls).not.toContain("nest-");
     }
+  });
+
+  it("groups by device only when rows come from two devices, each header with its needs-you count", () => {
+    useUi.setState({ order: [], collapsedDevices: new Set() });
+    const dev = { device: "laptop", host: "laptop", os: "linux", reachable: true, remote_control: true, connected: true };
+    const remote = (title: string, extra: Partial<Instance> = {}) =>
+      inst("laptop::" + title, { device: "laptop", device_label: "laptop", display_title: title, ...extra } as Partial<Instance>);
+    const html = (list: Instance[]) => {
+      Object.assign(useUi.getInitialState(), useUi.getState());
+      queryClient.setQueryData<Instance[]>(["instances"], list);
+      queryClient.setQueryData(["devices"], { devices: [dev], self: { device: "me", host: "rig", os: "" } });
+      return renderToStaticMarkup(
+        createElement(QueryClientProvider, { client: queryClient }, createElement(Sidebar, { onOpenChat() {} }))
+      );
+    };
+    // Only this device has sessions: no headers, though another device exists.
+    expect(html([inst("api"), inst("web")])).not.toContain('class="device-group');
+    // Two devices: this one first, then the laptop with its gold needs-you count.
+    const two = html([inst("api"), remote("docs"), remote("ask", { activity: "clarify" })]);
+    const self = two.indexOf('<span class="dev-name">rig</span>');
+    const lap = two.indexOf('<span class="dev-name">laptop</span>');
+    expect(self).toBeGreaterThan(-1);
+    expect(lap).toBeGreaterThan(self);
+    expect(two).toContain('<span class="dev-member dev-self">this device</span>');
+    expect(two.slice(lap)).toMatch(/class="dev-badge dev-needs" title="1 needs you"[^>]*>1<\/span>/);
+    expect(two.slice(self, lap)).not.toContain("dev-needs");
   });
 
   it("renders a never-seen worker under its parent on first paint", () => {

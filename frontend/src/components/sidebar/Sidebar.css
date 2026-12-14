@@ -374,6 +374,24 @@ body.narrow .sidebar-resizer {
   letter-spacing: 0;
 }
 
+/* "this device" after this device's name; a needs-you count (the run group
+   header's gold pill) before the session count when any of its sessions need
+   you. */
+.device-group .dev-self {
+  flex: none;
+}
+
+.device-group .dev-badge.dev-needs {
+  margin-left: auto;
+  background: var(--gold-fill);
+  color: var(--gold-ink);
+  font-weight: 700;
+}
+
+.device-group .dev-badge.dev-needs + .dev-badge {
+  margin-left: 4px;
+}
+
 /* A device group's header is a real button (its fold toggle, aria-expanded)
    that reads exactly like the header text did; the ✕ beside it stays its
    own button. */

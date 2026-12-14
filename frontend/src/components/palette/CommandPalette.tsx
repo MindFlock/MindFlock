@@ -1,6 +1,11 @@
 /** J2 — command palette (port of app.js section 22): one fuzzy-filtered
  * entry point for every UI action. Arrow keys + Enter run, Esc closes,
- * typed text filters (substring beats subsequence). */
+ * typed text filters (substring beats subsequence).
+ *
+ * It is also the session finder (lib/sessionFinder): opened by "/" or the
+ * rail's Find button — or switched to from "Find a session…" — it lists only
+ * live sessions, matched on name, branch, task and device, and Enter opens
+ * the one picked. */
 
 import { useHubUi } from "../../lib/hub";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -52,6 +57,40 @@ import {
   type SearchResponse,
 } from "../../lib/sessionSearch";
 import { PastSessionDialog } from "../sessionSearch/PastSessionDialog";
+import { queryClient } from "../../state/queries";
+import type { DevicesResponse } from "../../api/types";
+import { taskLineOf } from "../sidebar/TaskLine";
+import {
+  findSessions,
+  finderSub,
+  resetPaletteScope,
+  usePaletteScope,
+  type FinderRow,
+} from "../../lib/sessionFinder";
+
+/** The finder's rows: every live session, in the order the rail shows them,
+ * each with what it is searched by — the name its row reads, its branch, its
+ * task line (the purpose summary first) and the device it is on. */
+export function finderRows(): (FinderRow & { state: { label: string; tone: string } })[] {
+  const ui = useUi.getState();
+  const { rows: manual } = orderedInstances(instances(), ui.order);
+  const byTitle = new Map(manual.map((r) => [r.title, r]));
+  const rows =
+    ui.railSort === "needs_you" ? inRailOrder([...byTitle.keys()], ui.railOrder).map((t) => byTitle.get(t)!) : manual;
+  const self = queryClient.getQueryData<DevicesResponse>(["devices"])?.self?.host || "";
+  return rows.map((inst) => {
+    const ss = deriveSessionState(inst);
+    return {
+      title: inst.title,
+      name: windowName(inst.title),
+      branch: inst.branch || "",
+      task: taskLineOf(inst).text,
+      device: inst.device ? inst.device_label || inst.device : self,
+      here: !inst.device,
+      state: { label: ss.label, tone: ss.tone },
+    };
+  });
+}
 
 /** The focused session's entries, in palette order (the table holds what
  * each one says and when it applies). Pause and Resume never both apply;
@@ -144,6 +183,14 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   // session, then Focus rows, then extensions — commands before sessions, so
   // an empty query reads as a menu rather than as the session list again.
   acts.push({ label: "New session…", hint: "Alt+N", top: TOP.new, run: () => newSession() });
+  // The finder (lib/sessionFinder): this palette, sessions only.
+  acts.push({
+    label: "Find a session…",
+    hint: "/",
+    keywords: "search filter switch jump go to session name branch task device",
+    keepOpen: true,
+    run: () => usePaletteScope.setState({ scope: "sessions" }),
+  });
 
   // --- Dialog openers ----------------------------------------------------
   // Each Intake tab gets its own entry: the queue you want is the thing you
@@ -437,6 +484,10 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
   const { data: extensions } = useExtensions();
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
+  // "sessions": opened as the session finder (lib/sessionFinder) — back to
+  // the full palette whenever it closes, so Ctrl+P is always all of it.
+  const scope = usePaletteScope((s) => s.scope);
+  const finding = scope === "sessions";
   // The empty query is a short menu; "All commands…" opens the full index.
   const [showAll, setShowAll] = useState(false);
   // Bumped when the Templates list lands or changes, so "Run template: …"
@@ -452,7 +503,7 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
 
   useEffect(() => {
     const q = query.trim();
-    if (!open || q.length < MIN_QUERY) {
+    if (!open || finding || q.length < MIN_QUERY) {
       setSearched(null);
       setSearching(false);
       return;
@@ -469,7 +520,7 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
       live = false;
       clearTimeout(t);
     };
-  }, [open, query, searchTick]);
+  }, [open, finding, query, searchTick]);
 
   useEffect(() => {
     if (open) {
@@ -477,8 +528,16 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
       setSel(0);
       setShowAll(false);
       setTimeout(() => inputRef.current?.focus(), 0);
-    }
+    } else resetPaletteScope();
   }, [open]);
+  // Switched to the finder while open ("Find a session…"): a fresh box.
+  useEffect(() => {
+    if (!open || !finding) return;
+    setQuery("");
+    setSel(0);
+    inputRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finding]);
 
   useEffect(() => {
     if (!open) return;
@@ -488,14 +547,28 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
     return () => document.removeEventListener(TEMPLATES_CHANGED, bump);
   }, [open]);
 
+  // The finder's rows, built when it opens (the instances cache).
+  const sessions = useMemo(() => (open && finding ? finderRows() : []), [open, finding]);
+
   const actions = useMemo<PaletteAction[]>(() => {
-    if (!open) return [];
+    if (!open || finding) return [];
     return buildPaletteActions({ config, host, extensions });
     // tplVersion: the Templates list landed or changed (templatesNow()).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, config, host, extensions, tplVersion]);
+  }, [open, finding, config, host, extensions, tplVersion]);
 
   const filtered = useMemo(() => {
+    // The finder: live sessions only, best match first — the ones that need
+    // you first while nothing is typed (the bell's order).
+    if (finding)
+      return findSessions(sessions, query, needsYouNow()).map(
+        (r): PaletteAction => ({
+          label: r.name,
+          sub: finderSub(r) || undefined,
+          state: r.state,
+          run: () => selectSession(r.title),
+        })
+      );
     const out = rankActions(actions, query, {
       showAll,
       allRow: (n) => ({
@@ -566,7 +639,7 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
       });
     }
     return out;
-  }, [actions, query, showAll, searched, searching]);
+  }, [actions, finding, sessions, query, showAll, searched, searching]);
 
   useEffect(() => {
     if (sel >= filtered.length) setSel(Math.max(0, filtered.length - 1));
@@ -610,12 +683,12 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
             ref={inputRef}
             type="text"
             role="combobox"
-            aria-label="Command or session"
+            aria-label={finding ? "Find a session" : "Command or session"}
             aria-expanded="true"
             aria-controls="palette-list"
             aria-autocomplete="list"
             aria-activedescendant={filtered.length ? "palette-opt-" + sel : undefined}
-            placeholder="Type a command or session name…"
+            placeholder={finding ? "Find a session — name, branch, task or device…" : "Type a command or session name…"}
             autoComplete="off"
             spellCheck={false}
             value={query}
@@ -636,7 +709,7 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
               }
             }}
           />
-          <ul id="palette-list" role="listbox" aria-label="Commands" ref={listRef}>
+          <ul id="palette-list" role="listbox" aria-label={finding ? "Sessions" : "Commands"} ref={listRef}>
             {filtered.map((a, i) => (
               <li
                 key={a.label + i}
@@ -661,7 +734,7 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
             ))}
             {!filtered.length && (
               <li className="palette-empty muted" role="option" aria-disabled="true" aria-selected={false}>
-                No matching commands
+                {finding ? "No session matches" : "No matching commands"}
               </li>
             )}
           </ul>
