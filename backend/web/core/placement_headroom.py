@@ -22,6 +22,7 @@ Never raises; every number may be ``None`` (unknown).
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Any, Dict, Optional
 
@@ -62,7 +63,11 @@ def normalize(raw: Any) -> Dict[str, Any]:
             continue
         heavy.append(
             {
-                "title": str(h.get("title"))[:200],
+                # One line, no control characters: a peer's title may end
+                # up in a reason an agent reads.
+                "title": re.sub(
+                    r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", str(h.get("title"))
+                ).strip()[:200],
                 "cpu_pct": _num(h.get("cpu_pct")),
                 "rss_mb": _num(h.get("rss_mb")),
                 "background": bool(h.get("background")),

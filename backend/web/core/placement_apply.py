@@ -93,9 +93,11 @@ def with_decision(
 
 
 def _device(key: str) -> Optional[dict]:
-    from backend.web.core import remote as _remote
+    """``key`` when it is one of the person's own linked devices (never a
+    node that merely shares the tailnet), else None."""
+    from backend.web.core import placement_exchange as _x
 
-    for d in _remote.connected_devices():
+    for d in _x.linked():
         if d.get("key") == key:
             return d
     return None
@@ -127,6 +129,13 @@ async def forward(
     from backend.web.core import remote as _remote
     from backend.web.core import send_session as _send
 
+    if not _remote.is_linked(dev):
+        raise _send.Refusal(
+            409,
+            "not_linked",
+            "%s is on your tailnet but is not one of your devices — nothing "
+            "is started there" % dev.get("key", "that device"),
+        )
     needs = decision.get("needs") or {}
     body = {
         k: v

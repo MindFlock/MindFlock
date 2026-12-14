@@ -199,10 +199,16 @@ def _agent_ok(rep: Dict[str, Any], program: str) -> Tuple[bool, str]:
 
 
 def _stays_owner(task: Dict[str, Any], cands: List[Dict[str, Any]]) -> str:
+    """THIS device, when its OWN rules keep ``task``'s repo here; else "".
+    Only this device's rules decide its choices: a peer's "stays" is about
+    work on the peer (it does not send that repo's work away), so it never
+    excludes this device nor pulls work over there."""
     repo = task.get("repo") or ""
     if not repo:
         return ""
     for c in cands:
+        if not c.get("here"):
+            continue
         if repo in ((c.get("report") or {}).get("rules") or {}).get("stays", []):
             return str(c.get("device") or "")
     return ""
@@ -214,6 +220,8 @@ def constraints(task: Dict[str, Any], c: Dict[str, Any], stays_owner: str = "") 
     here = bool(c.get("here"))
     dev = str(c.get("device") or "")
     if not here:
+        if not c.get("linked", True):
+            return "is not one of your linked devices"
         if not c.get("supported", True):
             return "runs an older MindFlock without capability reports"
         if c.get("stale"):
@@ -457,6 +465,9 @@ def candidates() -> List[Dict[str, Any]]:
                 "rtt_ms": e.get("rtt_ms"),
                 "stale": bool(e.get("stale")),
                 "supported": e.get("supported", True),
+                # Checked at every decision, not just at the exchange tick:
+                # a device unlinked since is never a candidate.
+                "linked": _ex.is_linked_key(key),
             }
         )
     return out
@@ -472,21 +483,13 @@ def reachable_count(cands: Optional[List[Dict[str, Any]]] = None) -> int:
 
 
 def repo_rule_for(repo: str, cands: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """This device's rule for ``repo``, else the first peer's hint for it."""
+    """THIS device's rule for ``repo`` (pins, hints, preference), or {}.
+    A peer's hints never steer this device's choices: each device's rules
+    apply to the work started there (``cands`` is kept for the callers)."""
     from backend.web.core import placement_store as _store
 
     own = _store.repo_rule(repo) if repo else None
-    if own:
-        return dict(own)
-    for c in cands:
-        h = (((c.get("report") or {}).get("rules") or {}).get("hints") or {}).get(repo)
-        if h:
-            h = dict(h)
-            if h.get("pin") == "here":
-                # "here" as THAT device said it.
-                h["pin"] = str(c.get("device") or "")
-            return h
-    return {}
+    return dict(own) if own else {}
 
 
 def task_for(
@@ -526,6 +529,35 @@ def task_for(
     )
 
 
+#: What a create asked for that only THIS device can honour (its branches,
+#: its folder, its accounts, its flags, its fences): Auto keeps such a start
+#: here and says why, rather than forward it without them.
+_ASKED_HERE = (
+    ("continue_branch", "it continues a branch of this checkout"),
+    ("base_ref", "it starts from a branch you picked here"),
+    ("base_branch", "it starts from a branch you picked here"),
+    ("in_place", "it works in this folder itself"),
+    ("init_repo", "it makes a new repository here"),
+    ("provisioned", "it is a provisioned session"),
+    ("fence", "it has a fence (red zones) set here"),
+    ("playbook", "it runs a playbook from here"),
+    ("launch_args", "it has launch flags for this device"),
+    ("extra_launch_args", "it has launch flags for this device"),
+    ("profile_id", "it uses an account picked here"),
+    ("profile_model", "it uses a model picked here"),
+)
+
+
+def asked_here(payload: Dict[str, Any]) -> str:
+    """Why ``payload`` must start on this device ("" = it may go anywhere):
+    the first thing it asked for that only this device can honour."""
+    for key, why in _ASKED_HERE:
+        v = payload.get(key)
+        if v not in (None, "", False, [], {}, ()):
+            return why
+    return ""
+
+
 def advise(task: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Where should this new task run? ``task`` is a create payload or an
     already-inferred needs dict → the decision, or ``None`` when Auto is off
@@ -540,7 +572,19 @@ def advise(task: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         cands = candidates()
         if reachable_count(cands) < 2:
             return None
-        needs = task if "heavy" in task and "creds" in task else task_for(task, cands)
+        is_needs = "heavy" in task and "creds" in task
+        why = "" if is_needs else asked_here(task)
+        if why:
+            return {
+                "device": "",
+                "label": "this device",
+                "here": True,
+                "blocked": False,
+                "reason": "Auto → this device: %s" % why,
+                "kept_here": why,
+                "candidates": [],
+            }
+        needs = task if is_needs else task_for(task, cands)
         return decide(needs, cands)
     except Exception:  # noqa: BLE001 — placement never blocks a start
         return None

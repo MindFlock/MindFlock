@@ -21,6 +21,7 @@ show anything but plain text.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
@@ -50,17 +51,42 @@ async def _default_fetch(dev: dict, path: str, timeout: float) -> Tuple[int, Any
 FETCH: Dict[str, Fetcher] = {"fn": _default_fetch}
 
 
-def _connected() -> List[dict]:
+def linked() -> List[dict]:
+    """The devices placement may use: reachable AND one of the person's own
+    linked devices (:func:`remote.is_linked` — on the roster and saying so,
+    or paired by a pasted token). A gate-off MindFlock that merely shares
+    the tailnet is drivable but never a candidate, on any path."""
     try:
         from backend.web.core import remote as _remote
 
-        return list(_remote.connected_devices())
+        return [d for d in _remote.connected_devices() if _remote.is_linked(d)]
     except Exception:  # noqa: BLE001
         return []
 
 
+_connected = linked
+
+
+def is_linked_key(key: str) -> bool:
+    """Whether device ``key`` is one of the person's own linked devices
+    right now (reachable or not)."""
+    try:
+        from backend.web.core import remote as _remote
+
+        dev = _remote._DEVICES.get(key)
+        return bool(dev) and bool(_remote.is_linked(dict(dev)))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+
+
 def _s(v: Any, n: int = 80) -> str:
-    return str(v if v is not None else "")[:n].replace("\x00", "")
+    """A peer's string, safe to show and to put in a reason an agent reads:
+    one line, no control characters (a newline could start a line that
+    looks like an instruction), at most ``n`` long."""
+    return _CONTROL.sub(" ", str(v if v is not None else "")).strip()[:n]
 
 
 def _b(v: Any) -> Optional[bool]:

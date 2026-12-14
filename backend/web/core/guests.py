@@ -611,7 +611,9 @@ def event_allowed(env: dict, guest: dict) -> bool:
     now = _as_now(guest)
     if now is None:
         return False
-    if str(env.get("event") or "").startswith(("hub.", "feedback.")):
-        return False  # the owner's hub and feedback drafts: never an invite's
+    if str(env.get("event") or "").startswith(("hub.", "feedback.", "placement.")):
+        # The owner's hub and feedback drafts, and placement (which of the
+        # owner's devices runs what, and why): never an invite's.
+        return False
     s = env.get("session") or ""
     return not s or s in reach(now)
