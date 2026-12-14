@@ -125,7 +125,12 @@ export function Notifications({ gotoScreen }: ScreenProps) {
             <span className="set-label">In MindFlock</span>
             <span className="set-hint notif-rule-desc">Always on: the bell in the top bar lists them.</span>
           </span>
-          <span className="notif-channel-state on">On</span>
+          {/* One control per row: the same switch as its neighbours, on and
+              locked — not a bare green "On" in a column of toggles. */}
+          <label className="ca-switch" title="Always on">
+            <input type="checkbox" id="notif-bell" checked disabled readOnly aria-label="In MindFlock: always on" />
+            <span className="ca-slider" />
+          </label>
         </div>
         <AskPopupRow />
         <ProseQuestionsRow />

@@ -4939,8 +4939,12 @@ the `#todo` address). A wide top-bar dialog, at the same top edge as Intake and
 Schedule.
 
 - **Frame.** The shared dialog title row (`DialogHead` in
-  `components/Modal.tsx`, used by To-do, Intake, Settings, New and the Shared
-  files drawer): the title, a **?** (`HelpTip`, `#todo-help`: what each tab
+  `components/Modal.tsx`, used by every dialog with a Close — To-do, Intake,
+  Settings, New, Schedule, the Shared files drawer, Prompts, Recently closed,
+  Favorites, Zones, Setup, Customize, the sign-in and install windows, Connect
+  GitHub; `dialogFrame.test.ts` lists every `<Modal>` and which kind of head
+  it has). The five top-bar cards use one 16px top inset, so their titles sit
+  at one height under the shared top edge: the title, a **?** (`HelpTip`, `#todo-help`: what each tab
   holds — the text the head used to cut off), the head counts, a spacer, the
   primary action (**Pin as pane**) and **Close**. Under it the views are tabs
   (`DialogTabs`, the Intake look, `#todo-tabs`): **To-do** (its Blocking count,
@@ -5468,7 +5472,7 @@ and its next-runs line, **▶ Run now**; hooks `schedule-new`, `schedule-name`,
 `schedule-folder`, `schedule-task`, `schedule-when`, `schedule-run`) and
 **Settings** (seven steps across four screens: Connections' status header,
 GitHub's **Connect** — the whole GitHub card once connected — and the search
-box; Agents' default-agent picker; Workspace's *Where your worktrees live*;
+box; Agents' default-agent picker; Workspace's *Where sessions keep their code*;
 **Show advanced settings · N more screens** at the nav's foot; General's Help
 block. Hooks `settings-status`, `settings-github`, `settings-default-agent`,
 `settings-worktrees`, `settings-advanced`, `settings-tours`. Its first step's
@@ -8123,9 +8127,18 @@ is running it**.
 **The frame.** The shared dialog title row (*Settings*, the tour **?**,
 **Close**) at the same top edge as To-do and Intake, a fixed 760 px tall
 (capped by the window); the left nav stays. A screen does not open with a
-paragraph that repeats its subtitle; Voice keeps its own-model-server
-settings under an **Advanced: your own model server** fold; Connections uses
-one pill style (*Connected*, *Off*, …) and buttons, not links.
+paragraph that repeats its subtitle (what such a paragraph said that was new
+moved beside its control: Disk cleanup's "what counts as safe" is the ⓘ by
+**Clean up**). Voice names no engine or model above its **Advanced** fold
+(under the engines: the live-words row with its Moonshine install, and the
+own-model-server note): the pickers read *This computer (built in)*, *Your
+own model server*, *Local models*, and each readiness line is a verdict —
+*Recognition is ready.* / *The voice isn't ready yet.* — with the server's
+own sentence behind its ⓘ. Notifications has one control per row: the
+always-on bell is a locked, checked switch, not a static *On*. Connections'
+pills are one style — text and outline in the state's colour, no fill — the
+counts are a plain line (*1 connected · 0 need attention · 2 off*), its
+actions are buttons and **Docs ↗**, which goes somewhere, is a link.
 
 **Set-and-forget configuration and diagnostics**, from the top bar's
 **Settings**. With no screen named (the top bar, the palette's **Open
@@ -8732,7 +8745,7 @@ labels above the inputs.
   a CLI that isn't there the launch default; if the stored default is missing it
   falls back to the first installed CLI and **persists the correction** (the
   backend rejects the save otherwise — see [web-api.md](web-api.md)). Under
-  the picker, **Not installed — how to install** unfolds a **Set up another
+  the picker, **Other agents you can install** unfolds a **Set up another
   agent** picker (product names) that shows any other agent's card; the
   default agent's card follows.
 - **Custom agents** — one row per CLI, built-in or custom
@@ -9490,15 +9503,19 @@ white page.
 
 **The swatch is the theme.** Each surface swatch is a tiny window
 (`ThemePreview`: top bar, sidebar with the working / needs-you / failed /
-waiting dots, a line of text, a line of secondary text, an accent button). It
+waiting dots, and the set's page with a card on it — the card in the set's
+panel colour and border — holding a line of text, a line of secondary text
+and an accent button). It
 names no colours: the element carries `class="theme-preview"`,
 `data-surface` and `data-mode`, which tokens.css and every theme.css block also
 match, so it is painted by the real palette in the current mode, wearing the
-current accent. In light mode the window shows the set's page colour
-(`--bg`) behind its ink, and each quiet set says under its name what sets it
-apart (`SURFACE_NOTES`: *Cool blue-grey*, *Pure black ink*, *Neutral silver*,
-*Grey page, no white*, *Cream paper*, *Strongest contrast*) — six white
-panels with only a top bar between them read as one theme. An accent swatch's dot names its own accent
+current accent. The page around the card (`--bg`) and the card's own fill and
+edge are what tell the quiet light sets apart — Owl's grey card, Wren's
+cream, Magpie's hard edge — and each quiet set has a name and one descriptor
+under it, never a parenthesis as well (`SURFACE_NOTES`: *Default blue-grey*,
+*Pure black ink*, *Neutral silver*, *Low glare, no white*, *Warm cream
+paper*, *High contrast*). The Mode hint names **the theme button in the top
+bar** (a moon in dark, a sun in light). An accent swatch's dot names its own accent
 (`data-accent-preview`). A preset key is never retired outright — a stored
 name must keep resolving, so an old key stays as an extra selector on the
 block that replaced it.

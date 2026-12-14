@@ -37,7 +37,7 @@ import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { useUi } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { errMsg } from "../../lib/format";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
 import {
   TEMPLATES_CHANGED,
   cadenceText,
@@ -1062,9 +1062,10 @@ export function TemplatesDialogView(p: ViewProps) {
   const saved = templates.filter((t) => !hasSchedule(t));
   const up = nextAcross(templates, runs, p.flyways);
   const elsewhere = !runs.runs_here && !!runs.runs_on;
-  // No templates yet: the invitation to make one leads (saved chains on a
-  // schedule, the built-ins among them, still list below it).
-  const empty = loaded && templates.length === 0 && ui.editing !== "";
+  // Nothing to list yet: the invitation to make a template leads. Once the
+  // list has anything (a template, or a saved route on or off a schedule),
+  // the hero goes and "+ New template" takes the head's primary slot.
+  const empty = loaded && templates.length === 0 && planList.length === 0 && ui.editing !== "";
   const entry = (e: ScheduleEntry) => (e.kind === "template" ? card(e.t) : planCard(e.f));
 
   const onEscape = () => {
@@ -1084,28 +1085,30 @@ export function TemplatesDialogView(p: ViewProps) {
         aria-modal={p.embedded ? undefined : "true"}
         aria-labelledby={p.embedded ? undefined : "templates-title"}
       >
-        <div className="tpl-head">
-          {p.embedded ? <span className="tpl-head-title muted">Templates</span> : <h2 id="templates-title">Schedule</h2>}
-          <div className="tpl-head-acts">
-            {ui.editing !== "" && !empty && (
+        {/* The dialog frame's title row (Modal.tsx DialogHead), as in New,
+            Intake, To-do and Settings: title, "?", then the primary action
+            and Close at the far right. */}
+        <DialogHead
+          title={p.embedded ? null : "Schedule"}
+          titleId="templates-title"
+          help={<TourButton tour="schedule" />}
+          meta={p.embedded ? <span className="tpl-head-title muted">Templates</span> : undefined}
+          actions={
+            ui.editing !== "" &&
+            !empty && (
               <button
                 type="button"
                 id="templates-new"
-                className="tpl-new"
                 data-tour="schedule-new"
                 onClick={() => p.dispatch({ t: "new" })}
               >
                 + New template
               </button>
-            )}
-            <TourButton tour="schedule" />
-            {!p.embedded && (
-              <button type="button" id="templates-close" onClick={p.onClose}>
-                Close
-              </button>
-            )}
-          </div>
-        </div>
+            )
+          }
+          onClose={p.embedded ? undefined : p.onClose}
+          closeId="templates-close"
+        />
         {!empty && (
           <p className="tpl-intro muted">
             Everything here starts a <strong>new</strong> session by itself on a timer — or right now, with Run now.
@@ -1194,7 +1197,7 @@ export function TemplatesDialogView(p: ViewProps) {
                 <section className="sch-section" id="schedule-saved" aria-labelledby="schedule-saved-h">
                   <h3 id="schedule-saved-h">
                     Not scheduled<span className="sch-count">{saved.length + unscheduledPlans.length}</span>
-                    <span className="sch-section-hint">run now or add a schedule</span>
+                    <span className="sch-section-hint">Run now, or add a schedule</span>
                   </h3>
                   {saved.map(card)}
                   {unscheduledPlans.map(planCard)}

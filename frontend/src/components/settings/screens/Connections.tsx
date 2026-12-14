@@ -496,7 +496,7 @@ export function ConnectionRowView({
           </button>
         )}
         {c.docs && status !== "connected" && (
-          <a className="test-btn conn-docs" href={c.docs} target="_blank" rel="noopener noreferrer">
+          <a className="conn-docs" href={c.docs} target="_blank" rel="noopener noreferrer">
             Docs ↗
           </a>
         )}
@@ -580,13 +580,11 @@ export function Connections({ gotoScreen }: ScreenProps) {
 
   return (
     <>
-      <h3 className="set-section-title" data-tour="settings-status">
-        Status{" "}
-        <span id="settings-connections-summary" className="muted">
-          {counted ? summaryLine(counted) : ""}
-        </span>
-      </h3>
-      <p className="set-hint">Connect sets one up; Test checks it now.</p>
+      {/* The counts as a plain line, not a shouted caps title; no "Connect
+          sets one up" line — the buttons say what they do. */}
+      <p className="set-hint conn-summary" data-tour="settings-status">
+        <span id="settings-connections-summary">{counted ? summaryLine(counted) : ""}</span>
+      </p>
       <div id="settings-connections-list" className="conn-list">
         {error ? (
           <p className="error">{error}</p>

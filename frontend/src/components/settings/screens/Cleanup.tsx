@@ -243,18 +243,17 @@ export function CleanupView(p: {
       {/* The screen's name for where it is drawn on its own; inside Settings
           the screen head says it (set-screen-own-title, SettingsDialog.css). */}
       <h3 className="set-section-title set-screen-own-title">Disk cleanup</h3>
-      <p className="set-hint">
-        Only worktrees that are safe to lose go; everything else stays, with the reason.
-        <InfoTip>
-          A worktree is removed only when no session, route or run uses it, nothing in it is
-          uncommitted, every commit is in the base branch or on a remote (squash merges count), and
-          nobody has used it for {rep?.settings?.after_days || 14} days. Its branch goes too only
-          when it is merged.
-        </InfoTip>
-      </p>
+      {/* No intro restating the screen's head ("only when it is safe"): what
+          "safe" means is the ⓘ beside Clean up. */}
       <div className="set-row" id="cleanup-mode-row">
         <span className="set-label" id="cleanup-mode-label">
-          Clean up
+          Clean up{" "}
+          <InfoTip label="What counts as safe">
+            A worktree is removed only when no session, route or run uses it, nothing in it is
+            uncommitted, every commit is in the base branch or on a remote (squash merges count), and
+            nobody has used it for {rep?.settings?.after_days || 14} days. Its branch goes too only
+            when it is merged. Everything else stays, with the reason.
+          </InfoTip>
         </span>
         <div className="upd-mode-choices" role="radiogroup" aria-labelledby="cleanup-mode-label">
           {CLEANUP_MODES.map((m) => (

@@ -158,7 +158,7 @@ describe("#20 one load-failure line, with Retry", () => {
 describe("#29 Ctrl+F reaches Search settings", () => {
   it("the box carries the hint and answers Ctrl/Cmd+F", () => {
     const html = renderToStaticMarkup(createElement(SettingsSearch, { onPick: () => undefined }));
-    expect(SEARCH_PLACEHOLDER).toContain("( Ctrl+F )");
+    expect(SEARCH_PLACEHOLDER).toContain("… (Ctrl+F)");
     expect(html).toContain(`placeholder="${SEARCH_PLACEHOLDER}"`);
     const k = (key: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }>) =>
       isFindKey({ key, ctrlKey: false, metaKey: false, altKey: false, ...mods });

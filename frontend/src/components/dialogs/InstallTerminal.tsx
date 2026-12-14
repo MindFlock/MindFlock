@@ -18,7 +18,7 @@ import type { InstallStep } from "../../api/types";
 import { toast } from "../../lib/toast";
 import { copyText } from "../../lib/clipboard";
 import { useWsTerm } from "../../lib/wsTerm";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
 import { notifyConnectionsChanged } from "../settings/screens/Connections";
 import { agentName } from "../../lib/agentNames";
 import { SignInWindow, termStateText } from "./AgentSignIn";
@@ -274,15 +274,16 @@ function InstallWindow({
       onClose={() => void close()}
     >
       <div className="prov-login-panel">
-        <div className="ws-head">
-          <h2>Install missing tools</h2>
-          <span className={exit === 0 ? "signin-ok" : "muted"} id="install-status" role="status">
-            {status}
-          </span>
-          <button type="button" id="install-close" onClick={() => void close()}>
-            Close
-          </button>
-        </div>
+        <DialogHead
+          title="Install missing tools"
+          meta={
+            <span className={exit === 0 ? "signin-ok" : "muted"} id="install-status" role="status">
+              {status}
+            </span>
+          }
+          onClose={() => void close()}
+          closeId="install-close"
+        />
         {exit === 0 && (
           <div className="install-next" id="install-next">
             {agent ? (

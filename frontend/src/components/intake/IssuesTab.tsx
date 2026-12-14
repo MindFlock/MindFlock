@@ -66,7 +66,7 @@ export function IssuesTab({ gotoTab, focus, adding, startAdd, endAdd }: TabProps
   const groups = useToggleSet(ISSUE_GROUPS_KEY, true);
   const filter = useListFilter(
     "gh-issues-filter",
-    "Filter by repo, number, title, author, or why…  ( Ctrl+F )",
+    "Filter by repo, number, title, author, or why… (Ctrl+F)",
   );
   const gh = (s.settings.github || {}) as {
     issues_enabled?: boolean;

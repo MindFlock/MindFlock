@@ -122,14 +122,17 @@
   flex: none;
 }
 
+/* ONE pill style (pass 2, M12): the tone's colour as text and outline, no
+   fill. A green-filled Connected beside a bare-outline Off read as two kinds
+   of chip; only the colour says the state now. */
 .conn-pill.conn-connected {
   color: var(--green);
-  background: color-mix(in srgb, var(--green) 15%, transparent);
+  background: transparent;
 }
 
 .conn-pill.conn-attention {
   color: var(--gold);
-  background: color-mix(in srgb, var(--gold) 15%, transparent);
+  background: transparent;
 }
 
 .conn-pill.conn-not_connected {

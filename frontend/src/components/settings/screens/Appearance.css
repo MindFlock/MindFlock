@@ -82,7 +82,7 @@
   display: grid;
   grid-template-columns: 26% 1fr;
   grid-template-rows: 9px 1fr;
-  height: 54px;
+  height: 60px;
   border-radius: var(--radius-sm);
   overflow: hidden;
   border: 1px solid var(--border);
@@ -133,11 +133,24 @@
    silver, grey, cream — and the ink that tell them apart. */
 .theme-preview .tp-win {
   display: flex;
+  align-items: stretch;
+  padding: 5px 6px;
+  background: var(--bg);
+}
+
+/* The card on the page: the set's panel colour and border. Owl's grey card,
+   Magpie's hard edge and Wren's cream show here; the page around it is the
+   set's tint. */
+.theme-preview .tp-card {
+  flex: 1 1 auto;
+  display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
-  padding: 0 7px;
-  background: var(--bg);
+  gap: 3px;
+  padding: 0 5px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
 
 .theme-preview .tp-text {

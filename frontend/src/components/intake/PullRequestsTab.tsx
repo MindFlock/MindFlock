@@ -85,7 +85,7 @@ export function PullRequestsTab({ gotoTab, focus, adding, startAdd, endAdd }: Ta
   const groups = useToggleSet(PR_GROUPS_KEY, true);
   const filter = useListFilter(
     "gh-prs-filter",
-    "Filter by repo, number, title, author, branch, or why…  ( Ctrl+F )",
+    "Filter by repo, number, title, author, branch, or why… (Ctrl+F)",
   );
   const gh = (s.settings.github || {}) as {
     enabled?: boolean;

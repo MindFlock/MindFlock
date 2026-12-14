@@ -12,7 +12,7 @@ import { HelpTip } from "../components/InfoTip";
 import { isQuestion, rowAsk, rowChip, rowPurpose, todoHeadCounts } from "../components/todo/todoWords";
 import { SURFACE_NOTES } from "../components/settings/screens/Appearance";
 import type { NeedsYouRow } from "../lib/needsYou";
-import { code } from "./sourceText";
+import { code, css, SRC } from "./sourceText";
 
 const row = (kind: NeedsYouRow["kind"], extra: Partial<NeedsYouRow> = {}) =>
   ({ key: extra.title ?? "s", title: "s", kind, rank: 0, ...extra }) as NeedsYouRow;
@@ -59,6 +59,114 @@ describe("the dialog title row", () => {
     expect(code("components/hub/HubPanel.tsx")).toContain('closeId="hub-close"');
     // Settings sits at the same top edge as the others.
     expect(code("components/settings/SettingsDialog.tsx")).toContain('className="top-dialog"');
+  });
+});
+
+// Every file that opens a <Modal>, sorted by what its top row is (pass 2,
+// M9: "the dialogs still have no single frame"). A new dialog fails the
+// first test until it is put in one of these lists — and FRAMED is the
+// default answer.
+/** A title row with Close: DialogHead, nothing hand-made. */
+const FRAMED = [
+  "components/customize/CustomizeDialog.tsx",
+  "components/dialogs/AgentSignIn.tsx",
+  "components/dialogs/AssistantAgentDialog.tsx",
+  "components/dialogs/ConnectGitHub.tsx",
+  "components/dialogs/FavoritesDialog.tsx",
+  "components/dialogs/InstallTerminal.tsx",
+  "components/dialogs/NewSessionDialog.tsx",
+  "components/dialogs/PromptsDialog.tsx",
+  "components/dialogs/RecentDialog.tsx",
+  "components/dialogs/RedZonesDialog.tsx",
+  "components/dialogs/SetupDialog.tsx",
+  "components/dialogs/TemplatesDialog.tsx",
+  "components/hub/HubPanel.tsx",
+  "components/intake/IntakeDialog.tsx",
+  "components/settings/SettingsDialog.tsx",
+  "components/todo/TodoDialog.tsx",
+];
+/** A question or a short form: a title, the fields, and its buttons
+ * (Cancel among them) at the foot — no head row, no Close. */
+const FORM = [
+  "components/MemoryConfirm.tsx",
+  "components/dialogs/AskDialog.tsx",
+  "components/dialogs/CommitDialog.tsx",
+  "components/dialogs/CouldntDoDialog.tsx",
+  "components/dialogs/GuestNameDialog.tsx",
+  "components/dialogs/MakePrDialog.tsx",
+  "components/dialogs/MoveSessionDialog.tsx",
+  "components/dialogs/RenameDialog.tsx",
+  "components/dialogs/TodoReminder.tsx",
+  "components/flights/StopDialog.tsx",
+  "components/flights/TakeoffDialog.tsx",
+  "components/settings/screens/peer/GuestLinks.tsx",
+  "components/settings/screens/peer/InviteSessions.tsx",
+  "components/settings/screens/peer/ShareSessions.tsx",
+];
+/** Not a dialog card: a tour, a picture, the palette, a full-size viewer. */
+const OWN_LOOK = [
+  "components/PeerSessionViewer.tsx",
+  "components/feedback/FeedbackDialog.tsx",
+  "components/flights/SkyGuide.tsx",
+  "components/flights/StopCatalog.tsx",
+  "components/onboarding/HowItWorks.tsx",
+  "components/onboarding/WelcomeTour.tsx",
+  "components/palette/CommandPalette.tsx",
+  "components/sessionSearch/PastSessionDialog.tsx",
+  "components/whatsNew/WhatsNew.tsx",
+];
+/** Still its own head, outside pass 2's dialogs worker's files: the
+ * integrator moves it to DialogHead. Shrinks, never grows. */
+const NOT_YET = ["extensions/ExtensionDialog.tsx"];
+
+describe("every dialog's head (pass 2, M9)", () => {
+  const modals = Object.keys(SRC)
+    .filter((p) => p !== "components/Modal.tsx" && /<Modal\b/.test(code(p)))
+    .sort();
+
+  it("every file that opens a <Modal> is in exactly one list", () => {
+    const listed = [...FRAMED, ...FORM, ...OWN_LOOK, ...NOT_YET];
+    expect(new Set(listed).size).toBe(listed.length);
+    for (const p of modals) expect(listed, p).toContain(p);
+    // NewSessionDialog draws its head inside a host's <Modal>.
+    for (const p of listed) expect(SRC[p], p).toBeDefined();
+  });
+
+  it("a framed dialog draws DialogHead and no head of its own", () => {
+    for (const p of FRAMED) {
+      const c = code(p);
+      expect(c, p).toContain("<DialogHead");
+      expect(c, p).not.toMatch(/<h2[\s>]/);
+      expect(c, p).not.toContain('className="ws-head"');
+      expect(c, p).not.toMatch(/<div className="(tpl-head|nf-head|todo-head)/);
+    }
+  });
+
+  it("no file but NOT_YET hand-draws a .ws-head row", () => {
+    const hand = Object.keys(SRC).filter((p) => p !== "components/Modal.tsx" && /className="ws-head[ "]/.test(code(p)));
+    expect(hand.sort()).toEqual([...NOT_YET].sort());
+  });
+
+  it("the five top-bar dialogs share one top inset, so their titles sit at one height", () => {
+    const top = (sheet: string, sel: string) => {
+      const body = css(sheet).match(new RegExp(sel.replace(/[#-]/g, "\\$&") + " \\{([^}]*)\\}"))?.[1] ?? "";
+      return body.match(/(?:^|;|\s)padding:\s*([\d.]+px)/)?.[1];
+    };
+    expect(top("components/settings/SettingsDialog.css", "#settings-panel")).toBe("16px");
+    expect(top("components/intake/IntakeDialog.css", "#intake-panel")).toBe("16px");
+    expect(top("components/dialogs/NewSessionDialog.css", "#new-form")).toBe("16px");
+    expect(top("components/dialogs/NewSessionDialog.css", "#templates-card")).toBe("16px");
+    expect(top("components/todo/TodoDialog.css", "#todo-card")).toBe("16px");
+  });
+
+  it("Schedule: ? after the title, + New template in the primary slot, the hero only for an empty list", () => {
+    const sch = code("components/dialogs/TemplatesDialog.tsx");
+    expect(sch).toMatch(/<DialogHead\s+title=\{p\.embedded \? null : "Schedule"\}/);
+    expect(sch).toContain('help={<TourButton tour="schedule" />}');
+    expect(sch).toContain("templates.length === 0 && planList.length === 0");
+    expect(code("components/intake/IntakeDialog.css")).toContain(".ws-head > #templates-new {");
+    // The hint is a sentence, not a lowercase fragment.
+    expect(sch).toContain('<span className="sch-section-hint">Run now, or add a schedule</span>');
   });
 });
 
@@ -176,7 +284,8 @@ describe("the small fixes", () => {
   });
 
   it("a disabled primary looks disabled in both themes", () => {
-    expect(code("components/settings/screens/screens.css")).toMatch(/\.btn-primary:disabled \{[^}]*background: var\(--panel-2\)/);
+    // Not the panel-2 fill every live secondary button wears (pass 2, M9).
+    expect(code("components/settings/screens/screens.css")).toMatch(/\.btn-primary:disabled \{[^}]*background: transparent;[^}]*border-style: dashed;/);
   });
 
   it("each quiet theme says what sets it apart", () => {

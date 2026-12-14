@@ -3,7 +3,7 @@
  * and the Setup checklist show — components/setup/AgentCard — so "is my
  * agent ready?" has one answer and one button wherever you look), per-agent
  * default launch flags (a name -> flags map re-sent whole on every edit), how
- * many sessions run at once, "Not installed — how to install" (any other
+ * many sessions run at once, "Other agents you can install" (any other
  * agent's card, next to the picker that greys those agents out) and — under
  * Advanced — the window-refresh keepalive. */
 
@@ -216,7 +216,7 @@ export function CodingCli({ gotoScreen }: ScreenProps) {
           id="coding-other-agent-fold"
           open={focusAgent && focusAgent !== selected ? true : undefined}
         >
-          <summary>{missing.length ? "Not installed — how to install" : "Set up another agent"}</summary>
+          <summary>{missing.length ? "Other agents you can install" : "Set up another agent"}</summary>
           <div className="set-row" id="coding-other-agent">
             <span className="set-label">Set up another agent</span>
             <select

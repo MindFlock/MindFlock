@@ -34,7 +34,7 @@ import { openSettings } from "../../lib/openSettings";
 import { isPeerShareRow, PEER_SCREEN } from "../../lib/peer";
 import { openPastSession } from "../../lib/sessionSearch";
 import { DialogFilter } from "./DialogFilter";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
 import { BulkRowBar, RowCheck, SelectAllCheck, useRowSelection } from "./rowSelect";
 import { SortPicker, useSortPref, type SortOption } from "./SortPicker";
 import {
@@ -410,43 +410,48 @@ export function RecentDialog() {
   return (
     <Modal id="recent-dialog" onClose={closeDialog}>
       <div id="recent-panel">
-        <div className="ws-head">
-          <h2>Recently closed</h2>
-          <span
-            id="recent-total"
-            className="muted"
-            title={
-              hidden?.protected_names?.length
-                ? "Not listed (protected, the engine needs them): " +
-                  hidden.protected_names.join(", ")
-                : ""
-            }
-          >
-            {query ? `${shown.length} of ${all.length}` : all.length} item
-            {(query ? all.length : shown.length) === 1 ? "" : "s"}
-            {totalBytes ? ` · ${humanSize(totalBytes)}` : ""}
-            {hiddenNote ? ` · ${hiddenNote} hidden` : ""}
-          </span>
-          <button
-            type="button"
-            id="recent-prune"
-            data-caps="git"
-            title={
-              "Delete every worktree no session is using and nothing has touched in " +
-              `${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`
-            }
-            disabled={busy}
-            onClick={pruneUnused}
-          >
-            Delete unused worktrees{staleCount ? ` (${staleCount})` : ""}
-          </button>
-          <button type="button" id="recent-refresh" onClick={() => load()}>
-            Refresh
-          </button>
-          <button type="button" id="recent-close" onClick={closeDialog}>
-            Close
-          </button>
-        </div>
+        <DialogHead
+          title="Recently closed"
+          meta={
+            <span
+              id="recent-total"
+              className="muted"
+              title={
+                hidden?.protected_names?.length
+                  ? "Not listed (protected, the engine needs them): " +
+                    hidden.protected_names.join(", ")
+                  : ""
+              }
+            >
+              {query ? `${shown.length} of ${all.length}` : all.length} item
+              {(query ? all.length : shown.length) === 1 ? "" : "s"}
+              {totalBytes ? ` · ${humanSize(totalBytes)}` : ""}
+              {hiddenNote ? ` · ${hiddenNote} hidden` : ""}
+            </span>
+          }
+          actions={
+            <>
+              <button
+                type="button"
+                id="recent-prune"
+                data-caps="git"
+                title={
+                  "Delete every worktree no session is using and nothing has touched in " +
+                  `${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`
+                }
+                disabled={busy}
+                onClick={pruneUnused}
+              >
+                Delete unused worktrees{staleCount ? ` (${staleCount})` : ""}
+              </button>
+              <button type="button" id="recent-refresh" onClick={() => load()}>
+                Refresh
+              </button>
+            </>
+          }
+          onClose={closeDialog}
+          closeId="recent-close"
+        />
         {ask && (
           // The bulk bar's look (.dlg-bulk / .bulk-acts), so the dialog keeps
           // one kind of strip; the inline styles only let a long question wrap
@@ -518,7 +523,7 @@ export function RecentDialog() {
             id="recent-filter"
             value={query}
             onChange={setQuery}
-            placeholder="Filter by name, branch, folder, or path…  ( Ctrl+F )"
+            placeholder="Filter by name, branch, folder, or path… (Ctrl+F)"
             onEscape={closeDialog}
           />
           <SortPicker

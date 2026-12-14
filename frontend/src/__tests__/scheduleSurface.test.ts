@@ -133,7 +133,7 @@ describe("the surface", () => {
     const order = ["standup", "nightly", "held", "loose"].map((n) => html.indexOf('data-name="' + n + '"'));
     expect(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1]))).toBe(true);
     expect(html.slice(saved)).toContain("Not scheduled");
-    expect(html.slice(saved)).toContain("run now or add a schedule");
+    expect(html.slice(saved)).toContain("Run now, or add a schedule");
     expect(html).not.toMatch(/Saved setups|on a setup/);
   });
 

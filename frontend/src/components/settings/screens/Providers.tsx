@@ -285,10 +285,6 @@ export function Providers({ gotoScreen }: ScreenProps) {
 
   return (
     <>
-      <p className="set-hint">
-        Point an agent at a build MindFlock can't find, or add one MindFlock doesn't ship.
-      </p>
-
       {/* The form first: adding an agent is what a person comes here for, and
           below the eight built-in rows it sat a long scroll away. */}
       <details id="prov-add" open={!!editing}>

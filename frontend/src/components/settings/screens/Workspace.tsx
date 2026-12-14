@@ -65,7 +65,7 @@ function PathLine({ id, label, path, hint }: { id: string; label: string; path: 
   );
 }
 
-/** "Where your worktrees live": both locations, absolute, plus the folder
+/** "Where sessions keep their code": both locations, absolute, plus the folder
  * field for the second one, checked as you type. */
 function WorktreeHome() {
   const s = useSettings();
@@ -99,9 +99,9 @@ function WorktreeHome() {
       className="ws-home"
       id="workspace-paths"
       data-tour="settings-worktrees"
-      aria-label="Where your worktrees live"
+      aria-label="Where sessions keep their code"
     >
-      <h4 className="set-subtitle">Where your worktrees live</h4>
+      <h4 className="set-subtitle">Where sessions keep their code</h4>
       <PathLine
         id="workspace-sessions-dir"
         label="Sessions you start"

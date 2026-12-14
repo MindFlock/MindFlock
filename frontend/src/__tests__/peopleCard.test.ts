@@ -9,6 +9,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import PEOPLE_SRC from "../components/settings/screens/PeerLinks.tsx?raw";
+import SETTINGS_DIALOG_SRC from "../components/settings/SettingsDialog.tsx?raw";
 import INVITE_SRC from "../components/settings/screens/peer/InviteSessions.tsx?raw";
 import ADV_SRC from "../components/settings/screens/peer/PeerAdvanced.tsx?raw";
 import VIEWER_SRC from "../components/PeerSessionViewer.tsx?raw";
@@ -208,7 +209,11 @@ describe("Talk: the conversation where you are", () => {
 
 describe("the screen", () => {
   it("says in one line what it is for, and leads with Invite", () => {
-    expect(PEOPLE_SRC).toContain("one of you invites, the other joins");
+    // The one line is the screen's head (SettingsDialog's lede); no intro
+    // paragraph under it says the same again (pass 2, M12).
+    expect(PEOPLE_SRC).not.toContain("one of you invites, the other joins");
+    expect(PEOPLE_SRC).not.toContain('id="peer-intro"');
+    expect(SETTINGS_DIALOG_SRC).toContain('lede: "Invite someone or join them, then share sessions, a folder or a feature."');
     // The invite is made in the picker (peer/InviteSessions), its primary button.
     expect(INVITE_SRC).toMatch(/className="btn-primary"\s+id="peer-invite"/);
     expect(PEOPLE_SRC).toContain('<h4 className="set-subtitle">Join someone</h4>');
