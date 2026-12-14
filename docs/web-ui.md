@@ -4893,7 +4893,8 @@ Schedule.
   every needs-you count (`blockingRows(useNeedsYou())`) — in the attention
   tone; your own to-dos are **on your list**, not "need you".
 - **Left, a list in groups** (a group with nothing in it is not drawn):
-  1. **Blocking an agent** (attention count) — the Needs-you rows of the kinds an
+  1. **Blocking an agent** (its count wears the shared need-you fill,
+     `NEED_YOU_COUNT_CLASS` from `lib/stateWords`) — the Needs-you rows of the kinds an
      agent or a route is stopped on: *asking*, *approval*, *wait_for_me*,
      *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`). Every one is the same
      row (`components/todo/TodoRow.tsx`): the session's name (sans), ONE chip
@@ -4905,14 +4906,14 @@ Schedule.
      buttons. A permission prompt shows the agent's own choices as buttons
      (**1 Yes**, **2 Yes, and don't ask again…**, **3 No…**) — never a
      free-text box; a question in words, or a prompt whose choices couldn't
-     be read from the screen, gets **Answer…** (the ask pop-up). A Wait for
+     be read from the screen, gets **Answer** (the ask pop-up). A Wait for
      me stop: **Done** / **Skip**; a halted route: its remedy (**Retry**,
      **Let the agent fix it**, **Run again**) and **Skip**; a halt point:
      **Carry on** / **Skip**; a plan: **Open** (the Map's plan). Every row
      has **Open**. Pressing the row itself selects it.
 - **Right, the selected item's detail.** A Blocking row: its chip, name,
   purpose; for a prompt the prompt itself — the command in a code block, the
-  question, the choices as full-width buttons (or **Answer…**); for a route
+  question, the choices as full-width buttons (or **Answer**); for a route
   its stop with the Sky's own buttons (a Wait for me checklist with Done /
   Skip, Retry / Skip, Carry on); a team run's approval, its whole card; then
   **Open the plan**, **Open session**, **Show its route**. A check card: its

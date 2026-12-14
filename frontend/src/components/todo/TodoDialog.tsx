@@ -32,9 +32,10 @@
  * select (the bell's "N waiting on you" line, a rail chip, a run toast). */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { NEED_YOU_COUNT_CLASS } from "../../lib/stateWords";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
-import { useNeedsYou, type NeedsYouRow } from "../../lib/needsYou";
+import { needsYouCount, useNeedsYou, type NeedsYouRow } from "../../lib/needsYou";
 import { blockingRows, pinTodoAsPane, todoTally } from "../../lib/todoHub";
 import { useTodoBadge } from "./useTodoBadge";
 import { extensionEnabled } from "../../extensions/host";
@@ -249,7 +250,7 @@ export function TodoDialogBody({ target }: { target: string | null }) {
                 <section className="todo-group todo-blocking" id="todo-group-blocking" aria-labelledby="todo-group-blocking-h">
                   <h3 className="todo-group-head" id="todo-group-blocking-h">
                     Blocking an agent
-                    <span className="todo-count tone-attention">{rows.length}</span>
+                    <span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{needsYouCount(rows)}</span>
                   </h3>
                   {rows.map((r) => (
                     <TodoRow

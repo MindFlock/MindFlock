@@ -9,7 +9,7 @@
  *
  * The buttons are the stop's own (common.md's words): a permission prompt's
  * own choices, read from the agent's screen (GET /dialog — never a free-text
- * box for a yes/no); Answer… for a question in words (the ask pop-up); Done /
+ * box for a yes/no); Answer for a question in words (the ask pop-up); Done /
  * Skip at a Wait for me stop; Carry on / Skip at a halt point; Retry (or the
  * remedy that leads) / Skip on a halted route; Open for the rest. A press on
  * the row selects it and the right side (BlockingDetail) shows the whole
@@ -33,6 +33,7 @@ import { optionLabel, primaryIndex, useAnswerStrip, type StripState } from "../A
 import { skipPausedStop } from "../outbox/WaitingRow";
 import { blockingName } from "./BlockingRow";
 import { isQuestion, rowAsk, rowChip, rowPurpose } from "./todoWords";
+import { ACTION_WORDS } from "../../lib/stateWords";
 
 /** The session behind a row (undefined: a route or a team-run item with no
  * session here). */
@@ -211,7 +212,7 @@ function RowActions({
             openAsk(it.title);
           }}
         >
-          Answer…
+          {ACTION_WORDS.answer}
         </button>
         {open}
       </>

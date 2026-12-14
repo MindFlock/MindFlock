@@ -100,7 +100,9 @@
 }
 
 /* Something needs you: the attention tone, every count of it. */
-.todo-count.tone-attention {
+/* A need-you count: the shared fill (styles/tones.css .mf-count-need-you),
+   restated here because .todo-count sets its own background. */
+.todo-count.mf-count-need-you {
   background: var(--tone-attention);
   color: var(--tone-attention-ink);
 }
