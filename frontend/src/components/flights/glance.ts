@@ -10,7 +10,31 @@
  * Pure (no component, no stylesheet): SkyLine and GroundedLine both read it,
  * and neither may pull the other's CSS in earlier.
  */
+import { FIT_PAD, LOD_MID, fitCamera, type Rect, type SkyCamera } from "../../lib/skyLayout";
+
 export const GLANCE_BELOW = 0.9;
 
 /** Whether a line at this zoom draws at a glance. */
 export const atGlance = (z: number | undefined): boolean => (z || 1) < GLANCE_BELOW - 1e-9;
+
+/** The lowest zoom the toolbar's Fit (and `0`, Fit all) goes to — the Sky's
+ * mid level (`LOD_MID`, 62 %). There a card at a glance draws its stop names
+ * at 12.5px × the 1.45 counter-scale ≈ 11.3px on screen, its state chips at
+ * ≈ 9.5px and its name at 12px (SkyChain.css "Glance", SkyLine.css). Under
+ * it (the judge measured 41 % for 21 sessions) every label came out at ~6px:
+ * a fit that shows everything and reads nothing. So Fit stops here and the
+ * rest is a scroll away; − and Ctrl+wheel still go further. */
+export const FIT_MIN_Z = LOD_MID;
+
+/** Fit `b` into a vw × vh window as `fitCamera` does, never under
+ * `FIT_MIN_Z`: when everything would need less, the zoom stays at the floor,
+ * centred on an axis that still fits and anchored to the top-left (the
+ * intake lane, the first routes) on one that does not. Pure. */
+export function legibleFit(b: Rect | null, vw: number, vh: number, maxZ = 1.25, pad = FIT_PAD): SkyCamera {
+  const all = fitCamera(b, vw, vh, maxZ, pad);
+  if (!b || b.w <= 0 || b.h <= 0 || vw <= 0 || vh <= 0 || all.z >= FIT_MIN_Z - 1e-9) return all;
+  const z = Math.min(maxZ, FIT_MIN_Z);
+  const x = b.w * z + 2 * pad <= vw ? (vw - b.w * z) / 2 - b.x * z : pad - b.x * z;
+  const y = b.h * z + 2 * pad <= vh ? (vh - b.h * z) / 2 - b.y * z : pad - b.y * z;
+  return { x, y, z };
+}

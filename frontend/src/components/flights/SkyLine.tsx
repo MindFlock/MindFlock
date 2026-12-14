@@ -77,7 +77,6 @@ import { deriveSessionState, idleUncommittedHint, idleUncommittedText, type Idle
 import { carryOn } from "../../lib/sendPrompt";
 import { HELD_CHIP } from "../../lib/heldOffline";
 import { reviveSession, startSession } from "../../lib/revive";
-import { firstLine } from "../../lib/format";
 import { atHaltPoint, birdPerch, collapseFlown, drawnIndexes, flownCount, lineWhere, whereBesideChip, type Diagram, type DiagramNode } from "../../lib/flightDiagram";
 import { NODE_W, TILE, chainColor, chainGraph, type ChainHead, type GraphNode } from "../../lib/skyGraph";
 import { ageOf, ageWord, fmtDuration, routeClock, segmentTitle, segmentsFor, totalSeconds, type LineSegment } from "../../lib/lineTime";
@@ -95,7 +94,9 @@ import { focusPopout, usePopouts } from "../../lib/popout";
 import type { BoxSizeName } from "./FlywayCanvas";
 import { agentMenuItems, pillAimer, useAgentMenu, useChainMenu, type AgentMenuItem } from "./useChainMenu";
 import { ReadyHead } from "./ReadyHead";
-import { SkyChain, agentTitle, hangFromAgent, subFrameBoxes, subFramesOf } from "./SkyChain";
+import { SkyChain, agentStep, agentTitle, hangFromAgent, subFrameBoxes, subFramesOf } from "./SkyChain";
+import { taskLineOf } from "../sidebar/TaskLine";
+import { deviceTagOf } from "./skyDevices";
 import { ChainPanels } from "./SkyWires";
 import { HEAD, useChainEntry, useNodeMoves, useTourHooks, type ChainEntry } from "./useSkyWiring";
 import { nodeIndexes, usePromoteStops, useSessionLine, type LineSource } from "./useSessionLine";
@@ -610,20 +611,25 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
   const where = row ? lineWhere(line.diagram) : "";
   const moves = useNodeMoves(line.flight?.id, line.graphDiagram, p.title);
   const sessionNode = useMemo(() => moves.diagram.nodes.find((n) => n.kind === "session" && n.row === "main"), [moves.diagram]);
-  // The head is the session's AGENT (round 20): its name, what it is doing
-  // now; where the flight is goes on the frame's bar.
+  // The head is the session's AGENT (round 20). UX unity pass 2 (judge M8):
+  // its label is the step it is on (`agentStep`: the stop the route is at,
+  // else what the agent is doing), not the CLI's name on every card — that
+  // stays in its hover. What the session is FOR is the card's subtitle
+  // (`purpose`, under the bar), so the tile no longer repeats the task.
   const agent = agentTitle(row?.provider || row?.program, row?.program);
-  // While ready, ReadyHead (on the frame's bar) says so; the sub never repeats it
-  // (the task headline — read from its newest meaningful prompt — else the
-  // create task, else the last prompt).
-  const doing = row ? firstLine(row.task_headline || row.task || "") || firstLine(row.last_prompt || "") : "";
-  // Started from another of your devices: where from, before what it does
-  // ("from tripwire-send on EthanLaptop2026 · install it").
-  const headSub = [row?.origin?.label || "", doing].filter(Boolean).join(" · ");
+  const step = agentStep(row, moves.diagram.nodes, agentSs.label);
+  // Started from another of your devices: where from
+  // ("from tripwire-send on EthanLaptop2026").
+  const headSub = row?.origin?.label || "";
   const head: ChainHead = useMemo(
-    () => ({ kind: "session", title: agent, sub: headSub, session: p.title, color: chainColor(p.title), node: sessionNode }),
-    [agent, headSub, p.title, sessionNode]
+    () => ({ kind: "session", title: step, sub: headSub, session: p.title, color: chainColor(p.title), node: sessionNode }),
+    [step, headSub, p.title, sessionNode]
   );
+  // The card's subtitle: the session's purpose (common.md "Purpose"), else
+  // its task line — the rail row's words, from the one helper.
+  const purpose = row ? taskLineOf(row) : { text: "", title: "" };
+  // A route from another of your devices wears its device's name (M7).
+  const deviceTag = deviceTagOf(row);
   // Each sub-session's frame: its agent and its own chain, if it flies one.
   const subFrames = useMemo(() => subFramesOf(p.rows, p.title, flights, kinds), [p.rows, p.title, flights, kinds]);
   // An open sub-session's card takes its tile's place: the graph gives it a
@@ -940,6 +946,16 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
             }}
           />
         )}
+        {deviceTag && (
+          // Another of your devices runs it (M7): its name on the bar, at
+          // every zoom (outside the bar's middle, which a glance redraws).
+          <span className="skl-device" title={"Runs on " + deviceTag.label + ", another of your devices"} data-device={deviceTag.key}>
+            <span className="skl-device-icon" aria-hidden="true">
+              ⌂
+            </span>
+            {deviceTag.label}
+          </span>
+        )}
         {/* The bar's middle: as is (display: contents) — but at a glance its
             parts keep their room, unseen, and `.skl-glance-line` draws the
             state chip and where over that room at a size that reads. The
@@ -1000,6 +1016,12 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
           <OverflowMenu label={"Actions for " + name} items={items} />
         </span>
       </div>
+      {purpose.text && (
+        // The card's subtitle: what the session is for, one line.
+        <div className="skl-purpose" title={purpose.title} style={frameX ? { marginLeft: frameX } : undefined}>
+          {purpose.text}
+        </div>
+      )}
       {line.cancel.node}
       {line.removeAsk}
       {savingAs !== null && <SaveRouteAsk initial={savingAs} plans={p.plans} busy={saveBusy} onSave={(n) => void saveRoute(n)} onCancel={() => setSavingAs(null)} />}
@@ -1048,6 +1070,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
             onMenu={onMenu}
             kinds={kinds}
             subFrames={subFrames}
+            agentName={agent}
             onNodeMove={moves.move}
             onPortDown={p.onPortDown}
             onPlus={(after) => (after && after.id !== HEAD ? line.paletteAfter(after.node, null) : line.togglePalette(true))}

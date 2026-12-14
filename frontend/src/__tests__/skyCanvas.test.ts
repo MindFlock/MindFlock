@@ -72,7 +72,7 @@ describe("the eased camera", () => {
     // Every other setCam stops a glide first.
     expect(v).toMatch(/const setCam: typeof setCamState = useCallback\(\s*\(next\) => \{\s*stopEase\(\);\s*setCamState\(next\);/);
     expect(v).toMatch(/const startPan = [^{]*\{\s*stopEase\(\);/);
-    expect(v).toContain("goTo(fitCamera(boundsOf(everyRect()), vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
+    expect(v).toContain("goTo(legibleFit(boundsOf(everyRect()), vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
     expect(v).toContain("goTo(fitCamera(r, vp.w, vp.h, 1.5), instant);");
     expect(v).toContain("goTo(centerOn(r, vp.w, vp.h, Math.max(c.z, 0.85)));");
     expect(v).toMatch(/const zoomTo = \(z: number\) => \{\s*autoFit\.current = false;\s*goTo\(zoomAt\(camRef\.current, z, vp\.w \/ 2, vp\.h \/ 2\)\);/);
@@ -215,7 +215,9 @@ describe("the seams are mounted", () => {
     expect(v).toContain('kind: o.def.kind as MinimapRect["kind"]');
     // The jump: eased camera, the line focused as a press would (no box opens).
     expect(v).toMatch(/const jumpTo = \(id: string\) => \{\s*const r = rectOf\(id\);\s*if \(!r\) return;\s*goTo\(centerOn\(r, vp\.w, vp\.h, Math\.max\(camRef\.current\.z, 0\.85\)\)\);/);
-    expect(sheet).toMatch(/\.sky-minimap-host \{\s*position: absolute;\s*right: 12px;\s*bottom: 12px;/);
+    // M9: the host rides the band under the sky (.sky-band), off the cards.
+    expect(sheet).toMatch(/\.sky-minimap-host \{\s*position: absolute;\s*right: 12px;\s*bottom: 2px;/);
+    expect(v).toMatch(/<div className="sky-band">\s*<OffscreenHints /);
   });
 
   it("ZoomMenu replaces the readout with min / max / the fits; SkyShortcuts opens on ? and closes on Esc, with the real groups", () => {

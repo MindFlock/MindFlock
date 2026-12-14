@@ -5993,6 +5993,27 @@ and is not a Wait for me says what it waits for ("2 steps for you to check,
 then confirm"), its settings moving to its tooltip. The pane's Route strip
 reads the same way.
 
+**What it is for, what it is on, where it runs** (UX unity pass 2,
+2026-12). Under the bar, a card's subtitle is the session's **purpose** (the
+rail's second line, `taskLineOf`), never a status. The agent tile names the
+**step** the agent is on — the current agent stop's title, "Fixing Run the
+tests" in a fix loop, else Working on it / Asking you / Asking permission /
+Waiting for a prompt / Asleep / Not running — with the CLI's name on hover,
+not "Claude" on every card. A sub-session's tile reads its purpose; its bird
+sits at the right end of its bar, never over the name. A route from another
+of your devices wears that device's name on its bar (⌂ *Ethan's Mac mini*),
+and the Sky lays this device's routes out first, then each other device's
+routes together.
+
+**Nothing floats over the cards.** A 32 px band under the canvas holds the
+off-screen chips (one row: the ones that need you first, "Needs you →", then
+the rest with an arrow the way they lie; a chip that does not fit drops out
+whole) and the minimap's glyph; the shelf's Stops tabs ride its left end. The
+open minimap still folds itself while it would cover a route. The right
+edge's **Needs you** tab reads across, its count under the words. **Fit**
+fits everything only while card titles stay at least 11 px on screen (62 %);
+past that it stops at 62 %, anchored top-left, and you scroll to the rest.
+
 **Sizes.** A line is **compact**, **normal** or **wide** (its bar's size
 control cycles them) — bigger shows more of each box's text — and an opened
 box has its own width and height. The auto-layout places lines at the size
@@ -6008,7 +6029,8 @@ one. All of it — spot, pin, size, open box — is remembered on this device
 `mf_sky_pos` positions are read once, as pinned lines).
 
 **Keys in the sky** (while nothing that takes keys has the focus): arrows
-pan (Shift: further), **+** / **−** zoom, **0** fits every line, **1** the
+pan (Shift: further), **+** / **−** zoom, **0** fits every line (no smaller
+than 62 %), **1** the
 focused one, **T** tidies, **Enter** opens the focused line's box, **Esc**
 closes it (first folding a new-session or flyway card away), Space+drag pans.
 A terminal in an opened box keeps every key it gets.

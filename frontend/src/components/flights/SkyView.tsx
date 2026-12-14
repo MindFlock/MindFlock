@@ -273,6 +273,8 @@ import { liveBoxParts } from "./FlightStrip";
 import { IntakeLane, openDefaultEditor } from "./IntakeLane";
 import { NewSessionBlock } from "./NewSessionBlock";
 import { SkyDrawer } from "./SkyDrawer";
+import { legibleFit } from "./glance";
+import { groupByDevice } from "./skyDevices";
 import { useBehaviorsBoard, useBehaviorsRequest } from "./BehaviorsBoard";
 import { SkyFlock, WeatherWord } from "./SkyFlock";
 import { SkyLine, type LineDelete } from "./SkyLine";
@@ -701,9 +703,13 @@ export function SkyView() {
   // running on their own that wait on you (halted, waiting, at a halt point).
   const grounded = useMemo(() => groundedShown(flights, mode, query, groundedName), [flights, mode, query]);
   const groundedIds = useMemo(() => new Set(groundedFlights(flights).map((f) => f.id)), [flights]);
+  // This device's routes first, then each other device's together (M7):
+  // a device's routes are placed side by side, each card wearing its
+  // device's name (skyDevices.ts).
+  const placeOrder = useMemo(() => groupByDevice(titles, rows), [titles, rows]);
   const lines = useMemo(
     () => [
-      ...titles.map((t) => {
+      ...placeOrder.map((t) => {
         // Its family too: a line draws its workers inside it in every view.
         const diagram = sessionDiagram(rows, t, { flights, kinds, family: true });
         return { id: t, name: windowName(t), flight: null as Flight | null, diagram, ...(measured[t] || estimateLine(chainSize(diagram, true), layout[t])) };
@@ -714,7 +720,7 @@ export function SkyView() {
         return { id, name: groundedName(f), flight: f, diagram, ...(measured[id] || estimateLine(chainSize(diagram, false), layout[id])) };
       }),
     ],
-    [titles, grounded, rows, flights, kinds, mode, measured, layout]
+    [placeOrder, grounded, rows, flights, kinds, mode, measured, layout]
   );
   // The intake lane: a sky object placed like a line (not in This session).
   // Its room is what it measured — never under the folded lane's width, so
@@ -924,10 +930,11 @@ export function SkyView() {
   }, [lines, posOf, intakeOn, intakeBox, objects, objectBox]);
   /** Fit all (round 21b): ONE fit for `0`, Shift+1, the zoom menu's Fit all,
    * the toolbar's Fit and the fit after a Tidy — everything on screen, notes
-   * included, however small (`fitCamera`: no legibility floor). Eased,
-   * unless `instant`. */
+   * included, down to the legibility floor (`legibleFit`, glance.ts: never
+   * under 62 %, where a card's names still read ≥ 11px; past it the rest is
+   * a scroll away). Eased, unless `instant`. */
   const fitAll = useCallback((instant = false) => {
-    goTo(fitCamera(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
+    goTo(legibleFit(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
   }, [everyRect, mode, vp.w, vp.h, goTo]);
   /** The first picture (a first visit, a new view) — legibly (`firstFit`:
    * the width at no less than mid, top-left, when everything would need far).
@@ -2693,7 +2700,7 @@ export function SkyView() {
             type="button"
             className="sky-zoom-btn sky-fit"
             aria-label="Fit all routes"
-            title="Fit all: every route and note in the window, however small (0, Shift+1)"
+            title="Fit all: every route and note in the window, scrolling once they would read under 11 px (0, Shift+1)"
             onClick={() => fitAll()}
           >
             Fit
@@ -3245,10 +3252,16 @@ export function SkyView() {
                 }}
               />
             )}
-            {/* Round 17: the minimap (folded to its glyph or open, remembered)
-                and the off-screen hints, bottom-right above the shelf; the
-                shortcuts sheet over it all. The three are seams the
-                `minimap` and `zoom-shortcuts` tasks fill in. */}
+            <SkyShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} groups={SKY_SHORTCUT_GROUPS} />
+            {/* Not under the floating palette (or All stops, which floats it):
+                the card draws above the plane, so it covered the catalog. */}
+            {!(paletteOn && blank) && <SkyEmpty blank={blank} newSession={noSessions && !lines.length} className="sky-empty muted">{empty}</SkyEmpty>}
+          </div>
+          {/* UX unity pass 2 (judge M9): the sky's band — the off-screen
+              chips and the minimap (folded to its glyph or open,
+              remembered) live here, under the canvas, never over a card;
+              the shelf's Stops tabs ride over its left end. */}
+          <div className="sky-band">
             <OffscreenHints rects={mapRects} cam={cam} viewport={vp} inset={drawerCover ? { right: drawerCover } : undefined} onJump={jumpTo} />
             {/* Nothing on the sky (no session yet): no minimap — the empty
                 card is the one thing to look at. */}
@@ -3272,10 +3285,6 @@ export function SkyView() {
                 />
               </div>
             )}
-            <SkyShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} groups={SKY_SHORTCUT_GROUPS} />
-            {/* Not under the floating palette (or All stops, which floats it):
-                the card draws above the plane, so it covered the catalog. */}
-            {!(paletteOn && blank) && <SkyEmpty blank={blank} newSession={noSessions && !lines.length} className="sky-empty muted">{empty}</SkyEmpty>}
           </div>
           {shelf}
         </div>

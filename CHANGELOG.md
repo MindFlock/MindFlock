@@ -36,6 +36,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Sky reads at Fit and keeps its overlays off the cards.** Each card's
+  subtitle is the session's purpose; the agent tile names the step it is on
+  instead of "Claude" on every card. Fit stops at 62 % (titles stay at least
+  11 px) and scrolls past that, instead of shrinking 21 sessions to 6 px
+  text. The off-screen chips and the minimap button moved to a band under
+  the canvas, so nothing covers a card at 1440×900 or 1280×800. A bird no
+  longer strikes through a worker's name. A route from another device shows
+  that device's name, and each device's routes sit together. The Needs-you
+  tab reads across, and the Intake card's empty line is readable.
 - **Switching sessions no longer scrolls a session up.** At view 1, 2 or 4,
   picking another session used to close the old one's terminal; its window
   then shrank to 80 columns, the agent redrew itself, and a place you had
