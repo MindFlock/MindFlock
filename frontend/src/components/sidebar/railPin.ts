@@ -199,12 +199,17 @@ export function quietText(n: number, open: boolean): string {
   return open ? "Fold " + n + " quiet" : "+" + n + " quiet";
 }
 
-/** A device header's name: "This device" for this one, else its host name
- * exactly as the device reports it ("ethans-mac-mini") — a hostname is an
- * identifier, never re-cased (the phone draws it the same way), and never
- * the upper-cased, truncated "ETHANS-MAC-MI…" the header used to draw. */
+/** A device header's name: "This device (EthanLaptop2026)" for this one —
+ * the headers only show with more than one device, and then "This device"
+ * alone doesn't say which machine you are on (owner, 2026-12-14) — else its
+ * host name exactly as the device reports it ("ethans-mac-mini"). A hostname
+ * is an identifier, never re-cased (the phone draws it the same way), and
+ * never the upper-cased, truncated "ETHANS-MAC-MI…" the header used to draw. */
 export function deviceTitle(host: string, self: boolean): string {
-  if (self) return "This device";
+  if (self) {
+    const h = String(host || "").trim();
+    return h ? "This device (" + h + ")" : "This device";
+  }
   return String(host || "").trim() || "Another device";
 }
 

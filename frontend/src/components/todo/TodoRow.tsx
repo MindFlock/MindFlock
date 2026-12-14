@@ -82,7 +82,7 @@ export function PromptChoices({ state, pick, wide }: { state: StripState; pick(k
           onClick={() => void pick(o.key)}
         >
           <span className="todo-choice-key">{o.key}</span>
-          {wide ? fullLabel(o) : optionLabel(o, "bell")}
+          {wide ? fullLabel(o) : optionLabel(o, "bell", d)}
         </button>
       ))}
       {state.phase === "sending" && <span className="todo-choice-state muted">Sending…</span>}

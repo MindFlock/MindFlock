@@ -1529,7 +1529,7 @@ class GeneralSettings:
     model_downshift: Optional[bool] = None  # None = on (see docstring)
     memory_low_pct: Optional[int] = None  # None = 8 (see docstring)
     memory_critical_pct: Optional[int] = None  # None = 4 (see docstring)
-    long_command_minutes: Optional[int] = None  # None = 5; 0 = off (see docstring)
+    long_command_minutes: Optional[int] = None  # None = 10; 0 = off (see docstring)
     fair_share: Optional[bool] = None  # None = on (see docstring)
     max_live_agents: Optional[int] = None  # None = RAM / 1.2 GB; 0 = no cap
     agent_warmup_mb: Optional[int] = None  # None = 700 (see docstring)
