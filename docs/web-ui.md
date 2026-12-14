@@ -9841,8 +9841,10 @@ yellow **• N needs you** mark. The fold rules are `fold()`, `hidden()` and
 session that needs you inside each fold and checks it is still on top.
 
 - **The summary line**, first: To-do and Ready to check folded into one line,
-  *3 to check · 2 to-dos* with **• 1 needs you** at its end when a to-do needs
-  you. A tap opens both lists under it, and a tap again folds them. No line
+  *3 to check · 2 to-dos* with *1 to-do waits on you* at its end when a to-do
+  is yours to do. It says "to-do" on purpose: "needs you" is only ever the
+  count of sessions stopped on you (below), so one screen never shows two
+  numbers for one word. A tap opens both lists under it, and a tap again folds them. No line
   when there is nothing to check and nothing to do.
   - **Ready to check** (`mobile-review.js`): check cards for finished work
     that hasn't shipped, with **Looks good**, **Send back** and **Have an
@@ -9854,21 +9856,32 @@ session that needs you inside each fold and checks it is still on top.
     a high-priority one says *high* in strong text.
   Drop either script line and its list goes; the line counts what is left.
 - **Needs you.** Every session that needs you, on every device, never folded
-  behind **Show N more**. Each card has a question, a route stop waiting on
-  you, a halt, an offline agent, a plan to approve, or work ready to ship.
-  Only the first card's pill is filled; the rest are outlined. With sessions
-  on more than one device, a card of another device's session names it
-  (*ethans-mac-mini*). The pill names the action:
+  behind **Show N more**. Each card has a question or permission, a route stop
+  waiting on you, a route paused at its halt point, a halt, a plan to approve,
+  or work ready to ship. **An offline agent is not one**: it is listed with
+  its device, red, with **Restart** on its row, and no count counts it. The
+  header (*6 need you*), this list's count, the device headers and the ‹
+  badge are one number (`fold()`, `columns()` and `home()` count the same
+  rows). Only the first card's pill is filled; the rest are outlined. With
+  sessions on more than one device, a card of another device's session names
+  it (*ethans-mac-mini*) right after its name. The chip and the pill use the
+  words the desktop uses (`words()` in `mobile-flock.js`): **Permission**,
+  **Question**, **Your step**, **Paused** (yellow), **Halted**, **Offline**
+  (red). The pill names the action:
   - A **permission** with a plain yes/no shows the command it would run and
     **Yes** / **No…** on the card: Yes answers in one tap (`POST
     /api/instances/<t>/answer`, the dialog's id read once per ask from `GET
     …/dialog?quiet=1`); No… opens the ask sheet (a reason, "don't ask
     again").
   - **Answer** opens the ask sheet over Home for any other ask.
-  - **Mark done…**, **Carry on…**, **Retry…**, **Restart…** and **Fix…** open a
-    short ⋯ with only that stop's choices (Done / Skip, Retry, Restart), then
-    **Open the session** and **All actions**. The "…" means a choice follows;
-    the words are the same at every width.
+  - **Done** (a route stop that waits on you), **Carry on** (a route paused at
+    its halt point), **Retry** (a halted stop) and **Restart** (an offline
+    agent) do just that, in one tap, from Home. A Verify stop's pill is
+    **Open**: it is answered in the session. Skip and the rest are in the
+    card's ⋯ (a long press).
+  - **Fix…** opens a short ⋯ with only that session's choices, then **Open
+    the session** and **All actions**. An ellipsis means a further choice
+    opens; a button that acts at once has none.
   - **Ship** opens the session.
 - **Working**, then **Quiet**, when every session is on this device. A quiet
   session that changed after you last had it on screen is marked **New**
@@ -9893,10 +9906,12 @@ Workers of workers fold under the topmost listed session; a worker whose
 parent is gone stands on its own.
 
 The first Needs-you card is a full card: the question, the command it would
-run and **Yes** / **No…** for a permission. The other Needs-you sessions,
-and Working and Quiet, are compact rows: the name and state word on one line,
-then one line (cut with …) of what it is on, its route and its change count;
-a Needs-you row keeps its pill. Working, Quiet and each device fold after
+run and **Yes** / **No…** for a permission. The other Needs-you sessions are
+compact: the name, its device, its state word and a small pill on one row,
+and what it waits on (the question, the command, the stop) on the whole width
+below, up to two lines, so you can read what you would approve. Working and
+Quiet are compact rows: the name and state word on one line, then one line
+(cut with …) of what it is on, its route and its change count. Working, Quiet and each device fold after
 five behind **Show N more**; Needs you never does. A session whose
 work is ready says what for (*Ready for a PR*), and its pill is the header's
 next step (**Open PR**), which it runs.
@@ -9923,6 +9938,32 @@ disables their pills and says *Couldn't reach MindFlock… Showing what was
 true 2m ago.*; an ask sheet opened then says it can't reach MindFlock rather
 than that the prompt is gone.
 
+**Turned sideways: a column per device.** On a screen wider than it is tall
+and at least 560 px wide (`layout()` in `mobile-flock.js`: width and
+orientation decide, never height alone, so 844×390 and 844×600 look the
+same), Home is one column per device, **This device** first, each headed by
+its name, its session count and **• N need you**. Each session is one row:
+its name, its chip and its purpose. A session that needs you stays in its own
+device's column, at the top, lit in the attention (or failed) tone, with a
+second line for what it waits on and its button(s) on that line (**Yes** /
+**No…**, **Answer**, **Done**, **Carry on**, **Retry**). An Offline row is red
+with **Restart**. Workers stay folded under their parent (*3 workers · • 1
+needs you*); a worker that needs you is also a row of its own in its column,
+so no fold hides it (`columns()` and `hidden()`;
+`tests/unit/test_mobile_landscape.py`). There is no expanded first card. The
+summary line moves into the header beside the counts, and the box that starts
+a session is behind the header's **+**. A device with more sessions gets the
+wider column, which splits its rows into two when there is room. Turning the
+phone redraws Home in the other layout.
+
+**Light and dark.** The phone follows the desktop's theme: `html.light` when
+the server's `prefs.theme` (Settings → Appearance, on any of your devices) is
+*light*, or when it is unset and the phone's own setting is light. The choice
+is cached as `cs_theme` so the first paint is already right (`mobile.html`),
+and it is read again whenever the page comes back to the front. The light
+tokens are the desktop's (`tokens.css` `.light`), and the terminal takes the
+desktop's light ANSI palette.
+
 **A session's screen** has:
 
 - the header: ‹ (with a badge of how many *other* sessions need you), the name
@@ -9934,7 +9975,7 @@ than that the prompt is gone.
   - offline, held offline after a crash, or asleep: it is **Restart**,
     **Start** or **Wake**, and one tap does it (below);
   - when the session needs you otherwise, it is the card's verb (*Answer*,
-    *Mark done*, *Retry*…);
+    *Done*, *Retry*…);
   - otherwise it is the **next git step**: *Commit 3 files*, *Push*, *Open PR*
     or *Merge*. It is hidden when there is nothing to ship, while the agent is
     still working, and for a clean tree.
@@ -9955,7 +9996,11 @@ than that the prompt is gone.
   Its terminal closed again…*. A low-memory ask comes first when memory is
   low, as for any start. A peer's shared session has no Restart: it is
   theirs.
-- the tabs: **Chat · Agent · Terminal · Diff**, the desktop pane's names.
+- the tabs: **Chat · Agent · Terminal · Diff**. Agent, Terminal and Diff are
+  the desktop tile's tabs and mean the same there: **Agent** is the agent
+  CLI's live screen, **Terminal** a shell in its worktree. **Chat** is the
+  phone's extra: the same conversation as Agent, set as text to read. Each
+  tab's title (a long press) says which is which.
   - Chat is the reader below, as the session's own view. Read from the screen
     (no transcript), your prompts sit apart in tinted blocks, the agent's words
     are plain prose, and the CLI's banner, its status bar and its keyboard

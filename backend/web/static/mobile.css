@@ -1,7 +1,10 @@
 /* Mobile single-terminal view. Defaults match the desktop dark palette; the
    same variable names as style.css so the shared theme.css presets
-   (html[data-accent=…] / html[data-surface=…]) restyle this page too. Mobile
-   has no light mode — only the dark half of each surface set applies. */
+   (html[data-accent=…] / html[data-surface=…]) restyle this page too. Light
+   mode is html.light, as on the desktop (mobile.html sets it before first
+   paint, mobile.js syncTheme follows the server's prefs.theme): the light
+   tokens are at the end of this file ("Light"), and theme.css's
+   html.light[data-surface=…] halves apply here as they do there. */
 :root {
   --bg: #0f1117;
   --panel: #171a23;
@@ -3388,3 +3391,170 @@ min-height: var(--ctl-h-lg); }
   #home-list .fl-g-needs > .fl-card.fl-first,
   #home-list .fl-g-needs > .fl-family:has(.fl-first) { grid-row: span 3; }
 }
+
+
+/* ==========================================================================
+   Needs-you cards in portrait: the button on the name's row
+   A needs-you card after the first (and an Offline one) is name, device,
+   chip and a small button on one row; what it waits on (what you would
+   approve) gets the whole width below, up to two lines.
+   ========================================================================== */
+.fl-go.fl-go-sm { min-height: 36px; padding: 0 14px; border-radius: var(--radius-pill); font-size: 14px; }
+#app.flock .fl-card.fl-act-top { display: block; padding-right: 0; }
+#app.flock .fl-card.fl-act-top .fl-main { width: 100%; padding-right: 12px; }
+#app.flock .fl-card.fl-act-top .fl-top { min-height: 36px; align-items: center; padding-right: 108px; }
+#app.flock .fl-card.fl-act-top > .fl-go { position: absolute; top: 8px; right: 10px; max-width: 100px; overflow: hidden; text-overflow: ellipsis; }
+#app.flock .fl-card.fl-why2 .fl-line {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--text);
+}
+#app.flock .fl-card .fl-top .fl-dev-tag { margin-left: 0; max-width: 40%; }
+.fl-go.fl-busy { opacity: 0.6; }
+/* The summary line's to-do mark: what it counts, in words, not the needs-you dot. */
+.fl-todo-mark { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+
+/* ==========================================================================
+   Landscape Home: a column per device (mobile.js flockColumns)
+   #app.fl-wide is set by mobile-flock.js layout(): wider than tall and at
+   least 560 px — width decides, never height alone.
+   ========================================================================== */
+#app.flock.fl-wide[data-screen="home"] > #composer,
+#app.flock.fl-wide[data-screen="home"] > #keys { display: none; }
+#app.fl-wide #home-bar {
+  gap: 8px;
+  padding-top: max(3px, env(safe-area-inset-top));
+  padding-bottom: 3px;
+}
+#app.fl-wide .home-bird { width: 26px; height: 26px; }
+#app.fl-wide .home-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#app.fl-wide #home-title { flex: 0 0 auto; font-size: 18px; }
+#app.fl-wide #home-sub { flex: 0 1 auto; min-width: 0; margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+#app.fl-wide .home-head .fl-digest-btn {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+}
+#app.fl-wide .home-head .fl-digest-btn.hidden { display: none; }
+#app.fl-wide .home-head .fl-digest-btn .fl-todo-mark { margin-left: 8px; }
+#app.fl-wide #home-new, #app.fl-wide #home-menu { width: 36px; height: 36px; }
+#app.fl-wide .fl-digest { margin: 0 0 6px; }
+#app.fl-wide #home-bar, #app.fl-wide #home-note, #app.fl-wide #home-list > .fl-cols, #app.fl-wide #home-list > .fl-clear, #app.fl-wide #home-list > .fl-digest { max-width: none; }
+#app.fl-wide .fl-clear.fl-clear-row { margin: 0 0 6px; padding: 8px 12px; }
+.fl-cols { display: flex; align-items: flex-start; gap: 12px; }
+/* A device with more sessions gets the wider column; none narrower than a row. */
+.fl-col { flex: var(--fl-n, 3) 1 0; min-width: 270px; }
+.fl-col-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.fl-col-head .fl-count { height: 18px; }
+.fl-col-head .fl-dev-label { flex: 0 1 auto; }
+.fl-col-head .fl-need-mark { margin-left: auto; }
+.fl-col-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 4px 6px;
+  align-items: start;
+}
+.fl-col-rows > .fl-family { margin: 0; }
+/* The row: name, chip, purpose on one line; a needs-you row's second line is
+   what it waits on; its button(s) at the end. */
+#app.flock .fl-card.fl-row { margin: 0; padding-right: 6px; gap: 6px; }
+#app.flock .fl-row .fl-main { padding: 3px 4px 3px 12px; align-items: center; min-height: 30px; }
+#app.flock .fl-row .fl-top { line-height: 20px; }
+#app.flock .fl-row .fl-body { gap: 1px; }
+#app.flock .fl-row .fl-top { align-items: baseline; gap: 7px; min-width: 0; white-space: nowrap; }
+/* The name is who the row is: it is never what gives way. The purpose is. */
+#app.flock .fl-row .fl-name { flex: 0 0 auto; max-width: 72%; min-width: 0; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app.flock .fl-row .fl-state { flex: 0 0 auto; font-size: 12px; }
+#app.flock .fl-row .fl-purpose { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 13px; }
+/* A needs-you row: its first line is the whole width (name, chip, purpose);
+   its button(s) sit at the end of the second, beside what it waits on. */
+#app.flock .fl-card.fl-row.fl-needs { display: block; padding-right: 0; }
+#app.flock .fl-row.fl-needs .fl-main { width: 100%; padding-right: 10px; }
+#app.flock .fl-row.fl-needs .fl-why { min-height: 27px; line-height: 27px; padding-right: 92px; }
+#app.flock .fl-row.fl-needs.fl-acts2 .fl-why { padding-right: 118px; }
+#app.flock .fl-row.fl-needs > .fl-go, #app.flock .fl-row.fl-needs > .fl-row-acts { position: absolute; right: 6px; bottom: 3px; }
+#app.flock .fl-row.fl-needs .fl-go { min-height: 27px; }
+#app.flock .fl-row .fl-why { font-size: 13px; line-height: 1.35; color: var(--text); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app.flock .fl-row code.fl-why { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+#app.flock .fl-row .fl-go { min-height: 26px; padding: 0 12px; font-size: 13.5px; }
+.fl-row-acts { flex: 0 0 auto; display: flex; gap: 6px; }
+#app.flock .fl-row .fl-row-acts .fl-yes { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+/* Lit: the attention (or failed) tone as a wash and a frame, not just the edge. */
+#app.flock .fl-card.fl-row.fl-needs {
+  border-color: color-mix(in srgb, var(--tone, var(--tone-attention)) 55%, var(--border));
+  background: color-mix(in srgb, var(--tone, var(--tone-attention)) 10%, var(--panel));
+}
+#app.flock .fl-col .fl-kids { min-height: 26px; font-size: 13px; padding-top: 0; padding-bottom: 0; }
+#app.flock .fl-col .fl-kids-list { margin: 4px 0 0 8px; padding-left: 8px; }
+#app.flock .fl-col .fl-kids-list > .fl-card { margin-bottom: 4px; }
+
+/* ==========================================================================
+   Light: the desktop's light tokens (frontend/src/styles/tokens.css .light),
+   copied by value like the dark ones at the top. theme.css's
+   html.light[data-surface=…] / [data-accent=…] blocks outrank these.
+   ========================================================================== */
+html.light {
+  color-scheme: light;
+  --bg: #f4f5f8;
+  --panel: #ffffff;
+  --panel-2: #eceef3;
+  --border: #d3d8e2;
+  --text: #1b2030;
+  --muted: #5d6577;
+  --accent: #7d56f4;
+  --accent-rgb: 125, 86, 244;
+  --accent-deep: #5b3fc0;
+  --term-bg: #ffffff;
+  --term-fg: #1b2030;
+  --tone-muted: #6a6f81;
+  --tone-working: #1c7f43;
+  --tone-attention: #a57900;
+  --tone-neutral: #70747c;
+  --tone-waiting: #1a6db8;
+  --tone-broken: #c73c15;
+  --tone-verifying: #6a4bd6;
+  --tone-verified: #1f7a45;
+}
+html.light #vv-debug { background: rgba(255, 255, 255, 0.9); color: #116329; }
+html.light .rz-chip.rz-ok { background: color-mix(in srgb, var(--tone-working) 12%, transparent); }
+html.light .rz-chip.rz-warn { background: color-mix(in srgb, var(--tone-attention) 14%, transparent); }
+html.light .rz-chip.rz-breach { background: color-mix(in srgb, var(--tone-broken) 14%, transparent); }
+html.light #diff-stat .add { color: #116329; }
+html.light #diff-stat .del,
+html.light .act-danger .act-label, html.light button.act-danger,
+html.light .asking-opt[data-kind="no"] .asking-opt-label { color: #b53316; }
+html.light .delete-strip-btns button.act-danger { border-color: #b53316; color: #b53316; }
+html.light #diff-body .add { background: rgba(26, 112, 57, 0.1); color: #116329; }
+html.light #diff-body .del { background: rgba(181, 51, 22, 0.08); color: #a40e26; }
+html.light #diff-body .hunk { color: #0a6aa8; }
+html.light #status { color: #806000; }
+/* Ink on a tone fill: the light tones are deep, so the ink is light (the
+   attention amber keeps dark ink, as the desktop's --tone-attention-ink). */
+html.light .fl-g-needs .fl-count { color: #141414; }
+html.light .fl-card.fl-leaving .fl-go,
+html.light .fl-rv-pass .fl-rv-mark, html.light .fl-rv-fail .fl-rv-mark,
+html.light #app .fl-rv-works[aria-pressed="true"], html.light #app .fl-rv-doesnt[aria-pressed="true"] { color: #ffffff; }
+/* Shadows and hover washes for a light page. */
+html.light #app.flock .tab.active { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+html.light .fl-ghost i { background-image: linear-gradient(90deg, var(--border) 0%, rgba(0, 0, 0, 0.04) 50%, var(--border) 100%); }
+@media (hover: hover) {
+  html.light .fl-main:hover { background: rgba(0, 0, 0, 0.03); }
+  html.light #app.flock .new-row:hover, html.light #app.flock .tab:not(.active):hover { background: rgba(0, 0, 0, 0.05); }
+}
+/* Cards on a light page: a hairline is not enough to lift white on near-white. */
+html.light .fl-card, html.light .fl-digest-btn, html.light .fl-todo, html.light .fl-rv { box-shadow: 0 1px 2px rgba(20, 24, 40, 0.06); }

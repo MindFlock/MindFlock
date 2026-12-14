@@ -18,6 +18,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model, or with it turned off (`PUT /api/session-purposes/settings`, or
   `MINDFLOCK_SESSION_PURPOSES=0`), the purpose is the short task line.
 
+- **The phone turned sideways shows every device at once.** In landscape
+  (wider than tall, 560 px or more) the phone's Home is a column per device,
+  This device first, one row per session: its name, its state and what it is
+  for. What needs you is lit at the top of its own device's column with its
+  button on the row; workers stay folded with a count, and one that needs you
+  is a row of its own. The To-do / Ready to check line moves into the header
+  and the box to start a session is behind **+**. Width decides, not height.
+- **The phone has a light theme.** It follows the desktop's choice (your
+  Settings → Appearance theme, kept on the server), or the phone's own setting
+  when you have not chosen; the terminal turns light too.
+
+### Changed
+
+- **The phone counts what needs you the way the desktop does.** An offline
+  agent no longer counts as needing you: it is listed with its device, red,
+  with **Restart**. The header, the Needs you list, the device headers and
+  the back badge all show one number. The summary line's to-do mark reads *1
+  to-do waits on you* instead of *1 needs you*.
+- **The phone uses the desktop's words.** Chips read Permission, Question,
+  Your step, Paused, Halted and Offline; the buttons read **Done**, **Carry
+  on**, **Retry** and **Restart**, with no ellipsis, and do their thing in one
+  tap from Home instead of opening a sheet.
+- **A needs-you card on the phone shows what you would approve.** Its button
+  sits on the name's row and the question or command gets the whole width
+  below, up to two lines; another device's name follows the session's name.
+
 ### Fixed
 
 - **Switching sessions no longer scrolls a session up.** At view 1, 2 or 4,
