@@ -28,6 +28,9 @@ import { needYouWords, openTodo, todoPill, todoTally, todoTitle } from "../lib/t
 import { NEED_YOU_COUNT_CLASS } from "../lib/stateWords";
 import { useTodoBadge } from "./todo/useTodoBadge";
 import { Bird } from "./flights/Bird";
+import { PoppedOutMenu } from "./PoppedOutMenu";
+import { viewTearProps } from "./grid/viewTear";
+import { usePoppedViews } from "../lib/popout";
 import { GridGlyph } from "./ViewGlyphs";
 import { rethemeAll } from "../lib/terminals";
 import { NotificationsBell } from "./NotificationsBell";
@@ -211,6 +214,9 @@ export function TopBar() {
   // Ctrl+Y and the palette still switch there, and the bar stays calm.
   const barViews = ui.narrow;
   const otherView = ui.view === "sky" ? "grid" : "sky";
+  // Views in windows of their own (lib/popout): their buttons raise those
+  // windows, and are no longer dragged out.
+  const outViews = usePoppedViews();
   const perchLine = perch.count > 0 ? "\n" + needYouWords(perch.count) : "";
   const foldable = [
     barViews && {
@@ -465,8 +471,15 @@ export function TopBar() {
                 className={"tb-item tb-view" + (ui.view === v ? " active" : "")}
                 aria-pressed={ui.view === v}
                 data-tour={v === "sky" ? "view-sky" : undefined}
-                title={viewLabel(v) + " — " + VIEW_BLURB[v] + keys("view")}
+                title={
+                  viewLabel(v) +
+                  (v === "sky" && outViews.has("sky")
+                    ? " — in its own window: click to show it"
+                    : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) +
+                  keys("view")
+                }
                 onClick={() => setView(v)}
+                {...(v === "sky" ? viewTearProps("sky") : {})}
               >
                 {v === "sky" ? <Bird size={12} className="tb-view-icon" /> : <GridGlyph />}
                 <span className="tb-view-word">{viewLabel(v)}</span>
@@ -501,9 +514,10 @@ export function TopBar() {
             id="todo-btn"
             className="tb-item"
             type="button"
-            title={todoTitle(todo, keys("todo"))}
+            title={todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : "")}
             aria-label={todoCount ? "To-do, " + todoCount.label : "To-do"}
             onClick={() => openTodo()}
+            {...viewTearProps("todo")}
           >
             To-do
             {todoCount && (
@@ -531,6 +545,9 @@ export function TopBar() {
                 rule the Intake counts keep. */}
             {schedFailing > 0 && <span className="tb-count is-failing">{schedFailing}</span>}
           </button>
+          {/* What is in windows of its own (lib/popout): sessions and views,
+              each to show or bring back. Nothing while nothing is out. */}
+          <PoppedOutMenu />
           <button
             id="settings-btn"
             className={"tb-item" + (isFolded("settings") ? " tb-folded" : "")}

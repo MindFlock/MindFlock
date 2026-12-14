@@ -7,9 +7,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useConfig, useInstances } from "../../state/queries";
 import { useShallow } from "zustand/react/shallow";
 import { effectiveViewMode, windowKey, useUi } from "../../state/store";
-import { leaveGridAction, parkedTitles, parkTerms, releaseTerms } from "../../lib/terminals";
+import { handOffTerms, leaveGridAction, parkedTitles, parkTerms, releaseTerms } from "../../lib/terminals";
+import { publishHeld } from "../../lib/windowLink";
 import { dropActivity } from "../../lib/stage";
-import { SESSION_DRAG_MIME, usePoppedOut } from "../../lib/popout";
+import { SESSION_DRAG_MIME, isPoppedOut, usePoppedOut } from "../../lib/popout";
 import { dockSession } from "../../lib/sessionActions";
 import {
   computeVisibleSlots,
@@ -152,18 +153,28 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
     const now = new Set(visible.map((i) => i.title));
     const live = new Set((instances || []).map((i) => i.title));
     const why = { live, hidden: ui.hidden, popped };
+    // Moved to a window of its own: held a little longer, until that window's
+    // terminal has attached (lib/terminals handOffTerms — it keeps its scroll).
+    const leave = (t: string, a: ReturnType<typeof leaveGridAction>) => {
+      if (a === "park") parkTerms(t);
+      else if (a === "handoff") handOffTerms(t, () => isPoppedOut(t));
+      else releaseTerms(t);
+    };
     for (const t of prevVisible.current) {
       if (now.has(t)) continue;
-      if (leaveGridAction(t, why) === "park") parkTerms(t);
-      else releaseTerms(t);
+      leave(t, leaveGridAction(t, why));
     }
     for (const t of parkedTitles()) {
-      if (!now.has(t) && leaveGridAction(t, why) === "release") releaseTerms(t);
+      const a = leaveGridAction(t, why);
+      if (!now.has(t) && a !== "park") leave(t, a);
     }
     for (const t of prevVisible.current) {
       if (!live.has(t)) dropActivity(t);
     }
     prevVisible.current = now;
+    // The pop-outs (the Sky in a window of its own) show these as "On the
+    // main window": one window holds a session's terminal (lib/windowLink).
+    publishHeld([...now]);
   }, [visible, instances, isSuccess, ui.hidden, popped]);
 
   // Focus fell out of the capped view -> focus the first visible pane

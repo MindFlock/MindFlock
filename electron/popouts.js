@@ -1,13 +1,17 @@
 'use strict'
-// Pop-out windows: a session in an OS window of its own, torn off the main
-// window (frontend/src/lib/popout.ts is the page's half, preload.js `mfwin`
-// the bridge). Pure helpers (no Electron; windows, timers and the disk are
-// injected), shared with electron/test:
+// Pop-out windows: a session — or a whole view, the Sky or To-do — in an OS
+// window of its own, torn off the main window (frontend/src/lib/popout.ts is
+// the page's half, preload.js `mfwin` the bridge). Pure helpers (no
+// Electron; windows, timers and the disk are injected), shared with
+// electron/test:
 //
+//   - keys: a session's is its title; a view's is VIEW_PREFIX + its name
+//     ("\u0001view:sky"), the same key the page uses (popout.ts viewKey);
 //   - placement: where a new pop-out goes (clamped onto a display's work
 //     area) and where a saved one comes back (its own place while that is
-//     still on a connected display, else the nearest display);
-//   - the saved list, `popouts: [{title, bounds, maximized}]` in
+//     still on a connected display; else onto the display it was on, when
+//     that is still connected but moved; else the PRIMARY display);
+//   - the saved list, `popouts: [{title, bounds, maximized, displayId}]` in
 //     userData/window-state.json beside the main window's own entry;
 //   - the registry: which title is in which window, kept in step with the
 //     saved list, and told of every change.
@@ -19,8 +23,13 @@
 // A pop-out's size when the page gives none, and the smallest it may be.
 const DEFAULT_SIZE = { width: 900, height: 640 }
 const MIN_SIZE = { width: 420, height: 300 }
-// The page's query parameter (popout.ts POPOUT_PARAM).
+// The page's query parameters (popout.ts POPOUT_PARAM, VIEW_PARAM).
 const POPOUT_PARAM = 'popout'
+const VIEW_PARAM = 'popview'
+// A whole view in a window: its key (popout.ts VIEW_KEY_PREFIX + name). U+0001
+// starts no session title anyone types; the names are the page's own views.
+const VIEW_PREFIX = '\u0001view:'
+const VIEWS = { sky: 'Sky', todo: 'To-do' }
 // More than anyone tears off; a cap so a corrupt file can't open hundreds.
 const MAX_SAVED = 24
 // Moves and resizes arrive continuously while dragging: one write per burst.
@@ -35,17 +44,33 @@ function isTitle (t) {
   return typeof t === 'string' && t.trim() !== '' && t.length <= 512 && !/[\n\r\0]/.test(t)
 }
 
+// The view a key names ("sky", "todo"), or null for a session's title.
+function viewOf (key) {
+  if (typeof key !== 'string' || !key.startsWith(VIEW_PREFIX)) return null
+  const v = key.slice(VIEW_PREFIX.length)
+  return Object.prototype.hasOwnProperty.call(VIEWS, v) ? v : null
+}
+
+// What a person reads for a key: the session's title, or the view's name.
+function displayName (key) {
+  const v = viewOf(key)
+  return v ? VIEWS[v] : String(key)
+}
+
 // The page a pop-out of `title` loads: the app itself with ?popout=<title>
-// (popout.ts popoutUrl). `extra` adds query parameters (a sign-in token).
+// (popout.ts popoutUrl), or ?popview=<view> for a view's key. `extra` adds
+// query parameters (a sign-in token).
 function popoutUrl (origin, title, extra) {
-  let u = String(origin || '').replace(/\/+$/, '') + '/?' + POPOUT_PARAM + '=' + encodeURIComponent(title)
+  const v = viewOf(title)
+  let u = String(origin || '').replace(/\/+$/, '') + '/?' +
+    (v ? VIEW_PARAM + '=' + v : POPOUT_PARAM + '=' + encodeURIComponent(title))
   for (const k of Object.keys(extra || {})) u += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(extra[k])
   return u
 }
 
 // The OS window title (taskbar, alt-tab, macOS Window menu).
 function windowTitle (title, dev) {
-  return title + ' — MindFlock' + (dev ? ' (dev)' : '')
+  return displayName(title) + ' — MindFlock' + (dev ? ' (dev)' : '')
 }
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) =>
@@ -56,7 +81,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) =>
 // the diagnostics (offline.html); this one only says it is waiting, and is
 // draggable by its top strip — the shell's – □ ✕ are injected over it.
 function offlinePage (title) {
-  const t = escapeHtml(title)
+  const t = escapeHtml(displayName(title))
   return '<!doctype html><html><head><meta charset="utf-8"><title>' + t + ' — MindFlock</title>' +
     '<style>html,body{margin:0;height:100%;background:#0f1117;color:#d7dae3;' +
     'font:14px system-ui,"Segoe UI",sans-serif}' +
@@ -76,7 +101,7 @@ function offlinePage (title) {
 // (`mfdiag.action('retry-load')`); main also probes in the background and
 // loads it by itself once the server answers properly.
 function errorPage (title, info) {
-  const t = escapeHtml(title)
+  const t = escapeHtml(displayName(title))
   const i = info || {}
   const status = escapeHtml(String(i.status || '') + (i.text ? ' ' + i.text : ''))
   const said = i.said ? '<pre id="said">' + escapeHtml(i.said) + '</pre>' : ''
@@ -168,12 +193,39 @@ function onSomeDisplay (b, displays) {
   })
 }
 
-// Where a saved pop-out comes back: its own place while that is still on a
-// connected display, else onto the display nearest it (its own may have been
-// unplugged). Returns { bounds, maximized }.
-function restorePlacement (entry, displays, workAreaAt) {
+// A display's id as window-state.json keeps it (Electron's are numbers).
+function cleanDisplayId (id) {
+  return (typeof id === 'number' && Number.isFinite(id)) || (typeof id === 'string' && id !== '' && id.length <= 64)
+    ? id
+    : null
+}
+
+// The work area of the display with `id`, when it is connected.
+function workAreaOf (id, displays) {
+  if (id == null) return null
+  const d = (displays || []).find((x) => x && x.id === id)
+  return d ? (d.workArea || d.bounds || null) : null
+}
+
+// `b` moved onto `wa` keeping its size: where it was relative to the display it
+// left would be a guess, so it is centred (a window lost off the edge of a
+// re-arranged display comes back whole).
+function centredOn (b, wa) {
+  return clampToWorkArea({ width: b.width, height: b.height }, wa)
+}
+
+// Where a saved pop-out comes back. In order:
+//   1. its own place, while enough of that is on a connected display;
+//   2. the display it was on (`displayId`), when that is still connected but
+//      its place is no longer on it (the displays were re-arranged, or the
+//      resolution changed): centred there;
+//   3. the PRIMARY display (`primary`, its work area): its display is gone.
+// Without `primary` (an older caller) the display nearest its centre stands
+// in. Returns { bounds, maximized }.
+function restorePlacement (entry, displays, workAreaAt, primary) {
   const b = entry && entry.bounds
   const maximized = !!(entry && entry.maximized)
+  const own = cleanDisplayId(entry && entry.displayId)
   if (b && [b.x, b.y, b.width, b.height].every(finite)) {
     const sized = {
       x: Math.round(b.x),
@@ -182,10 +234,23 @@ function restorePlacement (entry, displays, workAreaAt) {
       height: Math.max(MIN_SIZE.height, Math.round(b.height)),
     }
     if (onSomeDisplay(sized, displays)) return { bounds: sized, maximized }
+    const ownWa = workAreaOf(own, displays)
+    if (ownWa) return { bounds: centredOn(sized, ownWa), maximized }
+    if (primary) return { bounds: centredOn(sized, primary), maximized }
     const centre = { x: Math.round(sized.x + sized.width / 2), y: Math.round(sized.y + sized.height / 2) }
     return { bounds: clampToWorkArea(sized, workAreaAt(centre)), maximized }
   }
-  return { bounds: clampToWorkArea({}, workAreaAt({ x: 0, y: 0 })), maximized }
+  const wa = workAreaOf(own, displays) || primary || workAreaAt({ x: 0, y: 0 })
+  return { bounds: clampToWorkArea({}, wa), maximized }
+}
+
+// A display was unplugged while pop-outs are open: the new bounds for one at
+// `b` that is no longer on any display — centred on the primary one — or null
+// when it is still reachable (the OS left it on a connected display).
+function rescuePlacement (b, displays, primary) {
+  if (!b || ![b.x, b.y, b.width, b.height].every(finite) || !primary) return null
+  if (onSomeDisplay(b, displays)) return null
+  return centredOn(b, primary)
 }
 
 // --- the saved list ----------------------------------------------------------
@@ -196,6 +261,14 @@ function cleanBounds (b) {
   return Object.values(r).every(finite) ? r : null
 }
 
+// One saved entry. `displayId` (the display it was on) only when known.
+function entryOf (title, bounds, maximized, displayId) {
+  const e = { title, bounds: cleanBounds(bounds), maximized: !!maximized }
+  const id = cleanDisplayId(displayId)
+  if (id != null) e.displayId = id
+  return e
+}
+
 // What window-state.json's `popouts` holds, made safe to act on: entries with
 // a title, one per title, at most MAX_SAVED.
 function savedPopouts (raw) {
@@ -204,7 +277,7 @@ function savedPopouts (raw) {
   for (const e of Array.isArray(raw) ? raw : []) {
     if (!e || !isTitle(e.title) || seen.has(e.title)) continue
     seen.add(e.title)
-    out.push({ title: e.title, bounds: cleanBounds(e.bounds), maximized: !!e.maximized })
+    out.push(entryOf(e.title, e.bounds, e.maximized, e.displayId))
     if (out.length >= MAX_SAVED) break
   }
   return out
@@ -232,7 +305,7 @@ function renameSaved (list, from, to) {
 
 // deps:
 //   create(title, { bounds, maximized, restored }) -> window   build + wire one
-//   boundsOf(window) -> { bounds, maximized } | null           its place now
+//   boundsOf(window) -> { bounds, maximized, displayId? } | null its place now
 //   write(savedList)                                           persist it
 //   changed(titles)                                            tell every window
 //   retitle(window, title)                                     the OS title
@@ -260,7 +333,9 @@ function createRegistry (deps) {
       if (!live(w)) continue
       let at = null
       try { at = deps.boundsOf(w) } catch (e) { at = null }
-      if (at && at.bounds) saved = upsertSaved(saved, { title: t, bounds: cleanBounds(at.bounds), maximized: !!at.maximized })
+      if (at && at.bounds) {
+        saved = upsertSaved(saved, entryOf(t, at.bounds, at.maximized, at.displayId))
+      }
     }
     try { deps.write(saved.map((e) => Object.assign({}, e))) } catch (e) { /* best effort */ }
   }
@@ -324,7 +399,7 @@ function createRegistry (deps) {
       } catch (e) {
         return false
       }
-      saved = upsertSaved(saved, { title, bounds: cleanBounds(bounds), maximized: false })
+      saved = upsertSaved(saved, entryOf(title, bounds, false))
       saveNow()
       announce()
       return true
@@ -394,6 +469,10 @@ function createRegistry (deps) {
 
     // Write any pending move now.
     flush () { if (saveTimer) saveNow() },
+
+    // Every open pop-out window, with its key (a display went away: main.js
+    // moves the ones left off-screen).
+    windows: () => [...wins.entries()].filter(([, w]) => live(w)).map(([title, w]) => ({ title, win: w })),
   }
 }
 
@@ -401,9 +480,14 @@ module.exports = {
   DEFAULT_SIZE,
   MIN_SIZE,
   POPOUT_PARAM,
+  VIEW_PARAM,
+  VIEW_PREFIX,
+  VIEWS,
   MAX_SAVED,
   SAVE_DEBOUNCE_MS,
   isTitle,
+  viewOf,
+  displayName,
   popoutUrl,
   windowTitle,
   offlinePage,
@@ -411,6 +495,7 @@ module.exports = {
   clampToWorkArea,
   placeNew,
   restorePlacement,
+  rescuePlacement,
   savedPopouts,
   upsertSaved,
   removeSaved,

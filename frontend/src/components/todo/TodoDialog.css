@@ -396,3 +396,21 @@
   }
 
 }
+
+/* To-do in a window of its own (popout/ViewApp, `TodoDialogBody windowed`):
+   the card fills the window under its bar — no modal, no shadow, no rounded
+   frame floating over nothing. */
+#todo-dialog.todo-window {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  --dlg-max-h: 100%;
+}
+#todo-dialog.todo-window #todo-card {
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}

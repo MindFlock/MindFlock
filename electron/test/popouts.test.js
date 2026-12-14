@@ -417,3 +417,115 @@ test('preload exposes mfwin with the WinBridge methods, on the channels main han
 test('the packaged app ships popouts.js', () => {
   assert.ok(pkg.build.files.includes('popouts.js'))
 })
+
+// --- whole views, and which display a window was on --------------------------
+
+const SKY = pop.VIEW_PREFIX + 'sky'
+const TODO = pop.VIEW_PREFIX + 'todo'
+
+test('a view\'s key loads ?popview=<view> and is named for the view', () => {
+  assert.equal(pop.viewOf(SKY), 'sky')
+  assert.equal(pop.viewOf(TODO), 'todo')
+  assert.equal(pop.viewOf(pop.VIEW_PREFIX + 'nope'), null, 'only the page\'s own views')
+  assert.equal(pop.viewOf('sky'), null, 'a session titled "sky" is a session')
+  assert.ok(pop.isTitle(SKY))
+  assert.equal(pop.popoutUrl('http://h:1', SKY), 'http://h:1/?popview=sky')
+  assert.equal(pop.popoutUrl('http://h:1', TODO, { token: 't' }), 'http://h:1/?popview=todo&token=t')
+  assert.equal(pop.popoutUrl('http://h:1', 'sky'), 'http://h:1/?popout=sky')
+  assert.equal(pop.windowTitle(SKY), 'Sky — MindFlock')
+  assert.equal(pop.windowTitle(TODO, true), 'To-do — MindFlock (dev)')
+  assert.ok(pop.offlinePage(TODO).includes('>To-do</div>'))
+  assert.ok(!pop.offlinePage(TODO).includes('\u0001'))
+  assert.ok(pop.errorPage(SKY, {}).includes('>Sky</div>'))
+})
+
+const LEFT = { x: -1280, y: 0, width: 1280, height: 1000 }
+const D_MAIN = { id: 1, workArea: WA }
+const D_RIGHT = { id: 2, workArea: RIGHT }
+
+test('the saved list keeps the display each one was on (and only a real id)', () => {
+  const raw = [
+    { title: 'a', bounds: B0, maximized: false, displayId: 2 },
+    { title: 'b', bounds: B0, displayId: { bad: true } },
+    { title: 'c', bounds: B0, displayId: 'x'.repeat(65) },
+    { title: 'd', bounds: B0, displayId: NaN },
+  ]
+  const out = pop.savedPopouts(raw)
+  assert.equal(out[0].displayId, 2)
+  for (const e of out.slice(1)) assert.ok(!('displayId' in e), e.title)
+})
+
+const B0 = { x: 2000, y: 100, width: 700, height: 500 }
+
+test('its own place while that is on a display, whatever displayId says', () => {
+  const e = { title: 'a', bounds: B0, maximized: false, displayId: 1 }
+  assert.deepEqual(pop.restorePlacement(e, [D_MAIN, D_RIGHT], at(WA), WA),
+    { bounds: B0, maximized: false })
+})
+
+test('its display still there but moved: centred on THAT display', () => {
+  // The right-hand screen is now on the left (re-arranged in the OS).
+  const e = { title: 'a', bounds: B0, maximized: true, displayId: 2 }
+  const moved = { id: 2, workArea: LEFT }
+  const r = pop.restorePlacement(e, [D_MAIN, moved], () => { throw new Error('not asked') }, WA)
+  assert.deepEqual(r, { bounds: { x: -1280 + 290, y: 250, width: 700, height: 500 }, maximized: true })
+})
+
+test('its display gone: it lands on the PRIMARY display, whole and centred', () => {
+  const e = { title: 'a', bounds: B0, maximized: false, displayId: 2 }
+  // The nearest display would be RIGHT's neighbour; the primary is asked for.
+  const primary = { x: 0, y: 40, width: 1600, height: 900 }
+  const r = pop.restorePlacement(e, [{ id: 7, workArea: { x: 5000, y: 0, width: 800, height: 600 } }],
+    () => { throw new Error('nearest is not used when the primary is known') }, primary)
+  assert.deepEqual(r, { bounds: { x: 450, y: 240, width: 700, height: 500 }, maximized: false })
+})
+
+test('no saved bounds: the default size on its display, else the primary', () => {
+  assert.deepEqual(pop.restorePlacement({ title: 'a', bounds: null, displayId: 2 }, [D_MAIN, D_RIGHT], at(WA), WA),
+    { bounds: { x: 1920 + 190, y: 180, width: 900, height: 640 }, maximized: false })
+  assert.deepEqual(pop.restorePlacement({ title: 'a', bounds: null, displayId: 9 }, [D_MAIN], at(RIGHT), WA),
+    { bounds: { x: 510, y: 200, width: 900, height: 640 }, maximized: false })
+})
+
+test('a display unplugged while it is open: rescued onto the primary, or left alone', () => {
+  assert.equal(pop.rescuePlacement(B0, [D_MAIN, D_RIGHT], WA), null, 'still on a display')
+  assert.deepEqual(pop.rescuePlacement(B0, [D_MAIN], WA), { x: 610, y: 270, width: 700, height: 500 })
+  assert.equal(pop.rescuePlacement(B0, [D_MAIN], null), null, 'no primary known: nothing to do')
+  assert.equal(pop.rescuePlacement({ x: NaN, y: 0, width: 1, height: 1 }, [D_MAIN], WA), null)
+})
+
+test('the registry saves the display each window is on as it moves', () => {
+  const r = makeReg()
+  const reg2 = pop.createRegistry({
+    create: (title, place) => { const w = new FakeWin(title, place); w.displayId = 2; return w },
+    boundsOf: (w) => ({ bounds: w.bounds, maximized: w.max, displayId: w.displayId }),
+    write: (list) => r.writes.push(list),
+    changed: () => {},
+    retitle: () => {},
+    timers: fakeTimers(),
+  })
+  reg2.open('b', B1)
+  assert.deepEqual(r.last(), [{ title: 'b', bounds: B1, maximized: false, displayId: 2 }])
+  assert.deepEqual(reg2.windows().map((x) => x.title), ['b'])
+})
+
+test('a view opens through the same registry as a session', () => {
+  const r = makeReg()
+  assert.equal(r.reg.open(SKY, B1), true)
+  assert.deepEqual(r.reg.list(), [SKY])
+  assert.equal(r.reg.close(SKY), true)
+  assert.deepEqual(r.reg.list(), [])
+})
+
+test('main.js: saves the display, restores onto the primary, rescues on unplug', () => {
+  assert.match(mainJs, /displayId: displayIdOf\(bounds\)/)
+  assert.match(block(mainJs, 'function displayIdOf('), /getDisplayMatching\(bounds\)\.id/)
+  assert.match(block(mainJs, 'function primaryWorkArea('), /getPrimaryDisplay\(\)\.workArea/)
+  assert.match(block(mainJs, 'function restorePopouts('), /pop\.restorePlacement\(entry, displays, workAreaAt, primary\)/)
+  assert.match(block(mainJs, 'function rescuePopouts('), /pop\.rescuePlacement\(pw\.getBounds\(\), displays, primary\)/)
+  assert.match(mainJs, /screen\.on\('display-removed', \(\) => setTimeout\(rescuePopouts, 300\)\)/)
+})
+
+test('preload says this shell opens whole views', () => {
+  assert.match(block(preloadJs, "contextBridge.exposeInMainWorld('mfwin'"), /views: true,/)
+})

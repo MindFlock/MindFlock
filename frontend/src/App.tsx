@@ -8,16 +8,19 @@ import { useCallback, useEffect, useMemo } from "react";
 import { api } from "./api/client";
 import { setWheelDamping } from "./lib/terminals";
 import { installAliasSync } from "./lib/aliasSync";
-import { installPopoutRegistry } from "./lib/popout";
+import { installPopoutRegistry, usePoppedViews } from "./lib/popout";
+import { installMainLink } from "./lib/windowLink";
+import { TearOffEdge } from "./components/grid/TearOffEdge";
+import { installViewDockTarget } from "./components/grid/viewTear";
 
 /** How often a guest's page re-says which session it is on (the server
  * forgets a focus after 90 s: core.guests.FOCUS_TTL_S). */
 export const GUEST_FOCUS_HEARTBEAT_MS = 30_000;
 import { useConfig, useExtensions, useInstances, useIntakeWarm } from "./state/queries";
-import { useUi, type SpecialKind } from "./state/store";
+import { useUi, type DialogName, type SpecialKind } from "./state/store";
 import { followAutopilot, noteActivity, reconcileLoopReset } from "./lib/stage";
 import { installKeymap, type KeymapHost } from "./lib/keymap";
-import { selectRailKey } from "./lib/sessionActions";
+import { dockView, selectRailKey, selectSession } from "./lib/sessionActions";
 import { syncExtensions } from "./extensions/host";
 import { ExtensionDialog } from "./extensions/ExtensionDialog";
 import { TopBar } from "./components/TopBar";
@@ -124,6 +127,23 @@ export default function App() {
   // their own current — the grid, the rail and selection read it. Once; the
   // pop-out window itself never renders <App/>.
   useEffect(() => installPopoutRegistry(), []);
+  // A view's window grip dropped on this window gives the view back.
+  useEffect(() => installViewDockTarget(), []);
+  // What the pop-outs ask of this window (lib/windowLink): a session up in
+  // the grid (To-do's "Open session"), a dialog only this window has, and
+  // where the Sky stands (its window starts there).
+  useEffect(
+    () =>
+      installMainLink({
+        select: (t) => selectSession(t),
+        dialog: (name, target) => useUi.getState().openDialogFor(name as DialogName, target),
+        sky: () => ({ focus: useUi.getState().focused, mode: useUi.getState().skyMode }),
+        dockView: (v) => {
+          if (v === "sky" || v === "todo") dockView(v);
+        },
+      }),
+    []
+  );
 
   // A guest's page tells the owner where it is: the session it has selected,
   // on every change and every 30 s while open (core.guests.note_focus) — the
@@ -327,6 +347,8 @@ export default function App() {
   // Grid ⇄ sky: each session's pane flies to its line and back (lib/viewMode).
   useEffect(() => installViewFlip(), []);
   const view = useUi((s) => s.view);
+  // The Sky in a window of its own (lib/popout): this window keeps the grid.
+  const skyOut = usePoppedViews().has("sky");
 
   return (
     <>
@@ -337,7 +359,9 @@ export default function App() {
       <Sidebar onOpenChat={() => toggleSpecial("chat")} />
       {/* The main area: the grid of panes, or the sky — the same sessions,
           the same focused one, drawn as lines (lib/viewMode.ts). */}
-      {view === "sky" ? <SkyView /> : <TerminalGrid specialPanes={specialPanes} />}
+      {view === "sky" && !skyOut ? <SkyView /> : <TerminalGrid specialPanes={specialPanes} />}
+      {/* While a session or a view is dragged: "drop to open in a new window". */}
+      <TearOffEdge />
 
       {/* Dialogs (each renders null unless open) */}
       <NewSessionDialog />

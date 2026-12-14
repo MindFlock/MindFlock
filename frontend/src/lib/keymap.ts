@@ -21,7 +21,7 @@
  * "?" cheat-sheet, so the sheet can't drift from the real bindings; alias
  * entries leave help unset. */
 
-import { selectRailKey, undoLastClose } from "./sessionActions";
+import { popOutCurrent, selectRailKey, undoLastClose } from "./sessionActions";
 import { CHORD_ACTIONS, chordDesc, runChordAction, sessionAction, type SessionActionId } from "./sessionActionTable";
 import { ASK_WORKERS_KEYS, FLOCK_KEYS } from "./workersRequest";
 import { toast } from "./toast";
@@ -32,7 +32,8 @@ import { jumpToNeedsYou } from "./needsYou";
 import { openTodo } from "./todoHub";
 import { newSession, toggleView } from "./viewMode";
 import { useHubUi } from "./hub";
-import { closeThisPopout, focusMainWindow, isPopoutWindow } from "./popout";
+import { closeThisPopout, focusMainWindow, isPopoutWindow, popoutView } from "./popout";
+import { postLink } from "./windowLink";
 import { openSessionFinder } from "./sessionFinder";
 
 /** One key combination as matched by the dispatcher and stored in the
@@ -571,6 +572,16 @@ export function workersKeyAllowed(): boolean {
   return terminalFocused() || !isEditingTarget(document.activeElement);
 }
 
+/** Alt+O, "Open in new window": allowed from a terminal (that is where you
+ * are when you want it on another screen) or anywhere outside a text field;
+ * behind a dialog only To-do's own (it is what goes out then). */
+export function popoutKeyAllowed(): boolean {
+  const ui = useUi.getState();
+  if (ui.openDialog && ui.openDialog !== "todo") return false;
+  if (!ui.openDialog && overlayOpen()) return false;
+  return terminalFocused() || !isEditingTarget(document.activeElement);
+}
+
 /** Ctrl+W / Delete: the table's Close, on the focused session. */
 function closeFocused() {
   const f = useUi.getState().focused;
@@ -580,6 +591,10 @@ function closeFocused() {
 /** Ctrl+W in a pop-out window: its "Back to main window" — the session goes
  * back to the grid, still running. Never Close: that ends the session. */
 export function backToMainWindow() {
+  // A view's window gives the view back: the main window shows it again
+  // (lib/windowLink "dock-view").
+  const v = popoutView();
+  if (v) postLink({ t: "dock-view", view: v });
   focusMainWindow();
   closeThisPopout();
 }
@@ -676,6 +691,20 @@ export const KEYMAP: KeymapEntry[] = [
     help: ["Navigation", "Alt+T", "To-do — agents blocked on you, work to check, your own list"],
     when: () => !isEditingTarget(document.activeElement),
     run: () => openTodo(),
+  },
+  {
+    // Open in new window (lib/popout): whatever is in front goes into a
+    // window of its own — To-do while its dialog is open, else the Sky when
+    // that is the view, else the focused session (lib/sessionActions
+    // popOutCurrent). Alt like Alt+I / S / T; free since "outbox" retired it
+    // (RETIRED_KEY_IDS). Option+O types ø on a Mac and M-o is unbound in
+    // readline, both prevented here. Main window only.
+    key: "o",
+    alt: true,
+    id: "popout",
+    help: ["Navigation", "Alt+O", "Open in new window — the focused session, the Sky or To-do, in a window of its own"],
+    when: () => popoutKeyAllowed(),
+    run: () => popOutCurrent(),
   },
   {
     // Shared files (components/hub): open or close the drawer. Guarded like

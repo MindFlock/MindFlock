@@ -27874,6 +27874,7 @@ function onFullScreenChanged(cb) {
 //#endregion
 //#region src/lib/popout.ts
 var POPOUT_PARAM = "popout";
+var VIEW_PARAM = "popview";
 var CHANNEL = "mf-popouts";
 var HEARTBEAT_MS$1 = 2e3;
 var EXPIRE_MS = 6500;
@@ -27886,6 +27887,20 @@ var MIN_SIZE = {
 	height: 520
 };
 var MIN_MAIN_WIDTH = 760;
+var POP_VIEWS = ["sky", "todo"];
+var VIEW_LABEL = {
+	sky: "Sky",
+	todo: "To-do"
+};
+var VIEW_KEY_PREFIX = "view:";
+function viewKey(v) {
+	return VIEW_KEY_PREFIX + v;
+}
+function keyView(key) {
+	if (!key || !key.startsWith(VIEW_KEY_PREFIX)) return null;
+	const v = key.slice(6);
+	return POP_VIEWS.includes(v) ? v : null;
+}
 function bridge$1() {
 	if (typeof window === "undefined") return void 0;
 	return window.mfwin;
@@ -27899,11 +27914,36 @@ function popoutTitle(search) {
 		return null;
 	}
 }
+function popoutView(search) {
+	const s = search ?? (typeof location !== "undefined" ? location.search : "");
+	try {
+		const v = new URLSearchParams(s).get(VIEW_PARAM);
+		return v && POP_VIEWS.includes(v) ? v : null;
+	} catch {
+		return null;
+	}
+}
 function isPopoutWindow() {
-	return popoutTitle() !== null;
+	return popoutTitle() !== null || popoutView() !== null;
+}
+function isViewWindow() {
+	return popoutTitle() === null && popoutView() !== null;
+}
+function thisWindowKey() {
+	const t = popoutTitle();
+	if (t !== null) return t;
+	const v = popoutView();
+	return v ? viewKey(v) : null;
 }
 function popoutUrl(title, origin) {
-	return `${origin ?? (typeof location !== "undefined" ? location.origin : "")}/?${POPOUT_PARAM}=${encodeURIComponent(title)}`;
+	const base = origin ?? (typeof location !== "undefined" ? location.origin : "");
+	const v = keyView(title);
+	if (v) return `${base}/?${VIEW_PARAM}=${v}`;
+	return `${base}/?${POPOUT_PARAM}=${encodeURIComponent(title)}`;
+}
+function popoutMayWrite(key) {
+	if (!isPopoutWindow()) return true;
+	return popoutView() === "sky" && popoutTitle() === null && key.startsWith("mf_sky_");
 }
 function popoutSupported() {
 	if (typeof window === "undefined" || isPopoutWindow()) return false;
@@ -27911,10 +27951,42 @@ function popoutSupported() {
 	if (typeof BroadcastChannel === "undefined") return false;
 	return (window.innerWidth || 0) > MIN_MAIN_WIDTH;
 }
-var usePopouts = create((set) => ({
+function viewPopoutSupported() {
+	if (!popoutSupported()) return false;
+	return !inShell() || !!bridge$1()?.views;
+}
+function splitKeys$1(keys) {
+	const titles = /* @__PURE__ */ new Set();
+	const views = /* @__PURE__ */ new Set();
+	for (const k of keys) {
+		if (!k) continue;
+		const v = keyView(k);
+		if (v) views.add(v);
+		else if (!k.startsWith(VIEW_KEY_PREFIX)) titles.add(k);
+	}
+	return {
+		titles,
+		views
+	};
+}
+var usePopouts = create((set, get) => ({
 	titles: /* @__PURE__ */ new Set(),
-	set: (titles) => set({ titles: new Set(titles) })
+	views: /* @__PURE__ */ new Set(),
+	set: (keys) => set(splitKeys$1(keys)),
+	drop: (key) => set(splitKeys$1(allKeys(get()).filter((k) => k !== key)))
 }));
+function allKeys(s) {
+	return [...s.titles, ...[...s.views].map(viewKey)];
+}
+function poppedKeys() {
+	return allKeys(usePopouts.getState());
+}
+function usePoppedViews() {
+	return usePopouts((s) => s.views);
+}
+function isViewPoppedOut(v) {
+	return usePopouts.getState().views.has(v);
+}
 function usePoppedOut() {
 	return usePopouts((s) => s.titles);
 }
@@ -27924,32 +27996,36 @@ function poppedOut() {
 function isPoppedOut(title) {
 	return poppedOut().has(title);
 }
+function isKeyOut(key) {
+	const v = keyView(key);
+	return v ? isViewPoppedOut(v) : isPoppedOut(key);
+}
 var heard$1 = /* @__PURE__ */ new Map();
-var channel = null;
+var channel$1 = null;
 var sweep = null;
-function chan() {
-	if (channel || typeof BroadcastChannel === "undefined") return channel;
+function chan$1() {
+	if (channel$1 || typeof BroadcastChannel === "undefined") return channel$1;
 	try {
-		channel = new BroadcastChannel(CHANNEL);
+		channel$1 = new BroadcastChannel(CHANNEL);
 	} catch {
-		channel = null;
+		channel$1 = null;
 	}
-	return channel;
+	return channel$1;
 }
 function post$2(m) {
 	try {
-		chan()?.postMessage(m);
+		chan$1()?.postMessage(m);
 	} catch {}
 }
 function publishHeard(now = Date.now()) {
 	for (const [t, at] of heard$1) if (now - at > EXPIRE_MS) heard$1.delete(t);
 	const next = [...heard$1.keys()].sort();
-	const cur = [...poppedOut()].sort();
+	const cur = poppedKeys().sort();
 	if (next.join("\0") !== cur.join("\0")) usePopouts.getState().set(next);
 }
 var registryInstalled = false;
 function installPopoutRegistry() {
-	if (registryInstalled || isPopoutWindow() || typeof window === "undefined") return () => {};
+	if (registryInstalled || popoutTitle() !== null || typeof window === "undefined") return () => {};
 	registryInstalled = true;
 	const b = bridge$1();
 	if (b) {
@@ -27960,7 +28036,7 @@ function installPopoutRegistry() {
 			registryInstalled = false;
 		};
 	}
-	const c = chan();
+	const c = chan$1();
 	if (!c) return () => {};
 	const onMsg = (e) => {
 		const m = e.data;
@@ -27985,6 +28061,13 @@ function installPopoutRegistry() {
 }
 async function openPopout(title, at = {}) {
 	if (!title || !popoutSupported()) return false;
+	return openKey(title, at);
+}
+async function openViewPopout(v, at = {}) {
+	if (!viewPopoutSupported()) return false;
+	return openKey(viewKey(v), at);
+}
+async function openKey(title, at) {
 	const width = Math.round(Math.max(at.width || DEFAULT_SIZE.width, MIN_SIZE.width));
 	const height = Math.round(Math.max(at.height || DEFAULT_SIZE.height, MIN_SIZE.height));
 	const b = bridge$1();
@@ -28018,7 +28101,7 @@ async function openPopout(title, at = {}) {
 	return true;
 }
 function focusPopout(title) {
-	if (!isPoppedOut(title)) return false;
+	if (!isKeyOut(title)) return false;
 	const b = bridge$1();
 	if (b) {
 		b.focus(title).catch(() => {});
@@ -28045,6 +28128,13 @@ function closePopout(title) {
 	});
 	heard$1.delete(title);
 	publishHeard();
+}
+function focusViewPopout(v) {
+	return focusPopout(viewKey(v));
+}
+function closeViewPopout(v) {
+	closePopout(viewKey(v));
+	usePopouts.getState().drop(viewKey(v));
 }
 function renamePopout(from, to) {
 	if (!from || !to || from === to) return;
@@ -28074,7 +28164,7 @@ function popoutName(title) {
 }
 function announcePopout(getTitle, h = {}) {
 	if (bridge$1()) return () => {};
-	const c = chan();
+	const c = chan$1();
 	if (!c) return () => {};
 	const here = () => post$2({
 		t: "here",
@@ -28107,7 +28197,7 @@ function announcePopout(getTitle, h = {}) {
 	};
 }
 function closeThisPopout() {
-	const title = popoutTitle();
+	const title = thisWindowKey();
 	const b = bridge$1();
 	if (b && title) {
 		b.close(title).catch(() => window.close());
@@ -28120,6 +28210,95 @@ function closeThisPopout() {
 	window.close();
 }
 var SESSION_DRAG_MIME = "application/x-mf-session";
+//#endregion
+//#region src/lib/windowLink.ts
+var LINK_CHANNEL = "mf-window-link";
+var channel = null;
+function chan() {
+	if (channel || typeof BroadcastChannel === "undefined") return channel;
+	try {
+		channel = new BroadcastChannel(LINK_CHANNEL);
+	} catch {
+		channel = null;
+	}
+	return channel;
+}
+function postLink(m) {
+	try {
+		chan()?.postMessage(m);
+	} catch {}
+}
+function isLinkMsg(m) {
+	if (!m || typeof m !== "object") return false;
+	switch (m.t) {
+		case "held": return Array.isArray(m.titles);
+		case "select": return typeof m.title === "string" && !!m.title;
+		case "dialog": return typeof m.name === "string" && !!m.name;
+		case "dock-view": return typeof m.view === "string";
+		case "held?":
+		case "sky?":
+		case "sky":
+		case "todo": return true;
+		default: return false;
+	}
+}
+function onLink(cb) {
+	const c = chan();
+	if (!c) return () => {};
+	const h = (e) => {
+		if (isLinkMsg(e.data)) cb(e.data);
+	};
+	c.addEventListener("message", h);
+	return () => c.removeEventListener("message", h);
+}
+var useHeld = create((set) => ({
+	held: /* @__PURE__ */ new Set(),
+	setHeld: (titles) => set({ held: new Set(titles) })
+}));
+function useHeldByMain(title) {
+	return useHeld((s) => s.held.has(title));
+}
+var lastHeld = [];
+function sameTitles(a, b) {
+	if (a.length !== b.length) return false;
+	const sa = [...a].sort();
+	const sb = [...b].sort();
+	return sa.every((t, i) => t === sb[i]);
+}
+function publishHeld(titles) {
+	if (sameTitles(lastHeld, titles)) return;
+	lastHeld = [...titles];
+	postLink({
+		t: "held",
+		titles: lastHeld
+	});
+}
+function installMainLink(h) {
+	return onLink((m) => {
+		if (m.t === "held?") postLink({
+			t: "held",
+			titles: lastHeld
+		});
+		else if (m.t === "select") h.select(m.title);
+		else if (m.t === "dialog") h.dialog(m.name, m.target ?? null);
+		else if (m.t === "sky?" && h.sky) postLink({
+			t: "sky",
+			...h.sky(),
+			raise: false
+		});
+		else if (m.t === "dock-view") h.dockView?.(m.view);
+	});
+}
+function installPopoutLink(h = {}) {
+	const off = onLink((m) => {
+		if (m.t === "held") useHeld.getState().setHeld(m.titles.filter((t) => typeof t === "string"));
+		else if (m.t === "sky") h.sky?.(m.focus ?? null, m.mode ?? null, !!m.raise);
+		else if (m.t === "todo") h.todo?.(m.target ?? null);
+	});
+	postLink({ t: "held?" });
+	if (h.sky) postLink({ t: "sky?" });
+	return off;
+}
 //#endregion
 //#region src/lib/paneHeader.ts
 var PANE_TABS = [
@@ -28749,7 +28928,7 @@ function firstRun(key) {
 	}
 }
 function save(key, value, stringify = true) {
-	if (isPopoutWindow()) return;
+	if (!popoutMayWrite(key)) return;
 	try {
 		localStorage.setItem(key, stringify ? JSON.stringify(value) : String(value));
 	} catch {}
@@ -28776,7 +28955,7 @@ var useUi = create((set, get) => ({
 	prevFocused: null,
 	railPulse: null,
 	viewMode: load$1("cs_viewmode", "auto", false),
-	view: load$1("mf_view", "grid", false) === "sky" ? "sky" : "grid",
+	view: popoutView() === "sky" || load$1("mf_view", "grid", false) === "sky" ? "sky" : "grid",
 	skyMode: loadSkyMode(),
 	skyShelf: null,
 	gridRows: load$1("cs_gridrows", []),
@@ -28860,6 +29039,29 @@ var useUi = create((set, get) => ({
 		set({ viewMode: v });
 	},
 	setView: (v) => {
+		if (v === "sky" && !isPopoutWindow() && isViewPoppedOut("sky")) {
+			postLink({
+				t: "sky",
+				focus: get().focused,
+				mode: get().skyMode,
+				raise: true
+			});
+			focusViewPopout("sky");
+			if (get().view === "sky") {
+				save("mf_view", "grid", false);
+				set({ view: "grid" });
+			}
+			return;
+		}
+		if (popoutView() === "sky") {
+			const f = get().focused;
+			if (v === "grid" && f) postLink({
+				t: "select",
+				title: f
+			});
+			if (v === "grid") focusMainWindow();
+			return;
+		}
 		if (v === get().view) return;
 		save("mf_view", v, false);
 		set({ view: v });
@@ -29199,6 +29401,14 @@ var useUi = create((set, get) => ({
 		set({ lastTab });
 	},
 	openDialogFor: (name, target = null) => {
+		if (name === "todo" && !isPopoutWindow() && isViewPoppedOut("todo")) {
+			postLink({
+				t: "todo",
+				target
+			});
+			focusViewPopout("todo");
+			return;
+		}
 		if (name !== "flights") {
 			set({
 				openDialog: name === "templates" ? "schedule" : name,
@@ -33191,7 +33401,7 @@ function makeTerm(title, wsPath, interactive) {
 		},
 		connect() {
 			const proto = location.protocol === "https:" ? "wss" : "ws";
-			const path = "/api/instances/" + encodeURIComponent(title) + wsPath;
+			const path = "/api/instances/" + encodeURIComponent(title) + wsPath + sizeQuery(fit);
 			const sock = new WebSocket(proto + "://" + location.host + path);
 			sock.binaryType = "arraybuffer";
 			ws = sock;
@@ -33385,6 +33595,16 @@ function getTerm(title, kind) {
 	}
 	return h;
 }
+function sizeQuery(fit) {
+	let d;
+	try {
+		d = fit.proposeDimensions();
+	} catch {
+		d = void 0;
+	}
+	if (!d || !Number.isFinite(d.rows) || !Number.isFinite(d.cols) || d.rows < 4 || d.cols < 10) return "";
+	return "?rows=" + Math.floor(d.rows) + "&cols=" + Math.floor(d.cols);
+}
 function peekTerm(title, kind) {
 	return registry.get(title)?.[kind];
 }
@@ -33401,6 +33621,11 @@ function releaseTerm(title, kind) {
 }
 function releaseTerms(title) {
 	unpark(title);
+	const h = handoffs.get(title);
+	if (h) {
+		clearTimeout(h);
+		handoffs.delete(title);
+	}
 	const entry = registry.get(title);
 	if (!entry) return;
 	entry.agent?.dispose();
@@ -33419,8 +33644,45 @@ function parkPlan(order, title, max = PARKED_MAX) {
 	};
 }
 function leaveGridAction(title, s) {
-	if (!s.live.has(title) || s.hidden.has(title) || s.popped.has(title)) return "release";
+	if (!s.live.has(title) || s.hidden.has(title)) return "release";
+	if (s.popped.has(title)) return "handoff";
 	return "park";
+}
+var HANDOFF_MS = 8e3;
+var handoffs = /* @__PURE__ */ new Map();
+function handOffTerms(title, stillAway, ms = HANDOFF_MS) {
+	if (!registry.has(title) || handoffs.has(title)) return;
+	unpark(title);
+	handoffs.set(title, setTimeout(() => {
+		handoffs.delete(title);
+		if (stillAway()) releaseTerms(title);
+	}, ms));
+}
+var LEASE_GRACE_MS = 1500;
+var leases = /* @__PURE__ */ new Map();
+var leaseTimers = /* @__PURE__ */ new Map();
+function leaseTerms(title, graceMs = LEASE_GRACE_MS) {
+	leases.set(title, (leases.get(title) || 0) + 1);
+	const pending = leaseTimers.get(title);
+	if (pending) {
+		clearTimeout(pending);
+		leaseTimers.delete(title);
+	}
+	let done = false;
+	return () => {
+		if (done) return;
+		done = true;
+		const n = (leases.get(title) || 1) - 1;
+		if (n > 0) {
+			leases.set(title, n);
+			return;
+		}
+		leases.delete(title);
+		leaseTimers.set(title, setTimeout(() => {
+			leaseTimers.delete(title);
+			if (!leases.has(title)) releaseTerms(title);
+		}, graceMs));
+	};
 }
 function unpark(title) {
 	const i = parked.indexOf(title);
@@ -33500,6 +33762,7 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	deletedToastText: () => deletedToastText,
 	divergedPush: () => divergedPush,
 	dockSession: () => dockSession,
+	dockView: () => dockView,
 	failPendingSession: () => failPendingSession,
 	folderInUse: () => folderInUse,
 	folderInUseText: () => folderInUseText,
@@ -33520,7 +33783,9 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	offerUrl: () => offerUrl,
 	openMoveSession: () => openMoveSession,
 	pauseSession: () => pauseSession,
+	popOutCurrent: () => popOutCurrent,
 	popOutSession: () => popOutSession,
+	popOutView: () => popOutView,
 	pushSession: () => pushSession,
 	rebaseRemoteAndPush: () => rebaseRemoteAndPush,
 	redZoneBreaches: () => redZoneBreaches,
@@ -33558,6 +33823,14 @@ function selectSession(title, opts) {
 	const ui = useUi.getState();
 	if (title === null) {
 		ui.setFocused(null);
+		return;
+	}
+	if (popoutView() === "todo") {
+		postLink({
+			t: "select",
+			title
+		});
+		focusMainWindow();
 		return;
 	}
 	if (isPoppedOut(title)) {
@@ -33611,6 +33884,66 @@ function popOutSession(title, at) {
 		});
 	});
 }
+function popOutView(v, at) {
+	if (isViewPoppedOut(v)) {
+		focusViewPopout(v);
+		return;
+	}
+	if (!viewPopoutSupported()) return;
+	const place = at ?? viewScreenRect(v);
+	const after = () => {
+		const ui = useUi.getState();
+		if (v === "sky" && ui.view === "sky") ui.setView("grid");
+		if (v === "todo" && ui.openDialog === "todo") ui.closeDialog();
+	};
+	openViewPopout(v, place).then((ok) => {
+		if (ok) {
+			after();
+			return;
+		}
+		toast("Your browser blocked the new window", {
+			duration: 8e3,
+			action: {
+				label: "Open in new window",
+				ariaLabel: "Open " + VIEW_LABEL[v] + " in a new window",
+				onClick: () => void openViewPopout(v, place).then((again) => {
+					if (again) after();
+					else errorPop("Couldn’t open a new window", "Allow pop-ups for this site, then try again.");
+				})
+			}
+		});
+	});
+}
+function dockView(v) {
+	closeViewPopout(v);
+	focusMainWindow();
+	const ui = useUi.getState();
+	if (v === "sky") ui.setView("sky");
+	else ui.openDialogFor("todo");
+}
+function popOutCurrent() {
+	const ui = useUi.getState();
+	if (ui.openDialog === "todo") return popOutView("todo");
+	if (ui.openDialog) return;
+	if (ui.view === "sky") return popOutView("sky");
+	if (ui.focused) popOutSession(ui.focused);
+}
+function viewScreenRect(v) {
+	if (typeof document === "undefined") return {};
+	const el = document.querySelector(v === "todo" ? "#todo-card" : "#sky-view");
+	return el ? screenRectOf(el) : {};
+}
+function screenRectOf(el) {
+	const r = el.getBoundingClientRect();
+	if (!r.width || !r.height) return {};
+	const chromeY = Math.max(0, window.outerHeight - window.innerHeight);
+	return {
+		x: window.screenX + r.left,
+		y: window.screenY + chromeY + r.top,
+		width: r.width,
+		height: r.height
+	};
+}
 function paneScreenRect(title) {
 	if (typeof document === "undefined") return {};
 	const pane = [...document.querySelectorAll("#grid .pane[data-title]")].find((el) => el.dataset.title === title);
@@ -33627,7 +33960,7 @@ function paneScreenRect(title) {
 function dockSession(title, place) {
 	if (!title) return;
 	closePopout(title);
-	if (isPoppedOut(title)) usePopouts.getState().set([...poppedOut()].filter((t) => t !== title));
+	if (isPoppedOut(title)) usePopouts.getState().drop(title);
 	const ui = useUi.getState();
 	if (place?.target && place.target !== title) ui.setGridRows(placeInGrid(ui.gridRows, title, place.target, place.side));
 	focusMainWindow();
@@ -36516,7 +36849,8 @@ var SESSION_ACTIONS = {
 		run: (t) => hideSession(t)
 	},
 	popout: {
-		label: "Move to new window",
+		label: "Open in new window",
+		keys: "Alt+O",
 		note: "a window of its own; drag it back to dock",
 		enabled: (c) => !c.popped && !!c.inst && !c.inst.pending && popoutSupported(),
 		run: (t) => popOutSession(t)
@@ -37993,7 +38327,7 @@ function estimateLine(base, stored) {
 		h
 	};
 }
-var SKY_MODES = [
+var SKY_MODES$1 = [
 	{
 		id: "one",
 		label: "This session",
@@ -42288,11 +42622,22 @@ function workersKeyAllowed() {
 	if (overlayOpen()) return false;
 	return terminalFocused() || !isEditingTarget(document.activeElement);
 }
+function popoutKeyAllowed() {
+	const ui = useUi.getState();
+	if (ui.openDialog && ui.openDialog !== "todo") return false;
+	if (!ui.openDialog && overlayOpen()) return false;
+	return terminalFocused() || !isEditingTarget(document.activeElement);
+}
 function closeFocused() {
 	const f = useUi.getState().focused;
 	if (f) sessionAction("close").run(f);
 }
 function backToMainWindow() {
+	const v = popoutView();
+	if (v) postLink({
+		t: "dock-view",
+		view: v
+	});
 	focusMainWindow();
 	closeThisPopout();
 }
@@ -42396,6 +42741,18 @@ var KEYMAP = [
 		],
 		when: () => !isEditingTarget(document.activeElement),
 		run: () => openTodo()
+	},
+	{
+		key: "o",
+		alt: true,
+		id: "popout",
+		help: [
+			"Navigation",
+			"Alt+O",
+			"Open in new window — the focused session, the Sky or To-do, in a window of its own"
+		],
+		when: () => popoutKeyAllowed(),
+		run: () => popOutCurrent()
 	},
 	{
 		key: "h",
@@ -44433,6 +44790,188 @@ function onSessionRenamedEvent(env, replay = false) {
 	pullAliases().catch(() => {});
 }
 //#endregion
+//#region src/components/grid/tearOff.ts
+var useTearDrag = create((set) => ({
+	active: null,
+	set: (active) => set({ active })
+}));
+var NO_TRAIL = {
+	left: false,
+	lastX: null,
+	lastY: null
+};
+function dragEndedOutside(end, win, trail = NO_TRAIL) {
+	if (end.dropEffect !== "none") return null;
+	const zero = !end.screenX && !end.screenY;
+	const x = zero ? trail.lastX : end.screenX;
+	const y = zero ? trail.lastY : end.screenY;
+	const known = x != null && y != null;
+	if (known && (x < win.screenX || y < win.screenY || x >= win.screenX + win.outerWidth || y >= win.screenY + win.outerHeight)) return {
+		x,
+		y
+	};
+	if (zero && trail.left) return known ? {
+		x,
+		y
+	} : {};
+	return null;
+}
+function trackDrag(edge) {
+	if (edge) useTearDrag.getState().set(edge);
+	const trail = {
+		left: false,
+		lastX: null,
+		lastY: null
+	};
+	const at = (ev) => {
+		if (ev.screenX || ev.screenY) {
+			trail.lastX = ev.screenX;
+			trail.lastY = ev.screenY;
+		}
+	};
+	const onDrag = (ev) => at(ev);
+	const onOver = (ev) => {
+		trail.left = false;
+		at(ev);
+	};
+	const onLeave = (ev) => {
+		if (!ev.relatedTarget) trail.left = true;
+	};
+	document.addEventListener("drag", onDrag, true);
+	document.addEventListener("dragover", onOver, true);
+	document.addEventListener("dragleave", onLeave, true);
+	let done = false;
+	return { end(ev) {
+		if (!done) {
+			done = true;
+			if (edge && useTearDrag.getState().active === edge) useTearDrag.getState().set(null);
+			document.removeEventListener("drag", onDrag, true);
+			document.removeEventListener("dragover", onOver, true);
+			document.removeEventListener("dragleave", onLeave, true);
+		}
+		return dragEndedOutside(ev, window, trail);
+	} };
+}
+function tearOffPlacement(pt, grabX, size) {
+	const at = {};
+	if (pt.x != null && pt.y != null) {
+		at.x = Math.round(pt.x - Math.max(0, grabX));
+		at.y = Math.round(pt.y - 12);
+	}
+	if (size && size.width > 0 && size.height > 0) {
+		at.width = Math.round(size.width);
+		at.height = Math.round(size.height);
+	}
+	return at;
+}
+//#endregion
+//#region src/components/grid/TearOffEdge.tsx
+function TearOffEdge() {
+	const active = useTearDrag((s) => s.active);
+	const [over, setOver] = (0, import_react.useState)(false);
+	if (!active) return null;
+	const accept = (ev) => {
+		ev.preventDefault();
+		ev.dataTransfer.dropEffect = "move";
+		if (!over) setOver(true);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "tear-off-edge",
+		className: over ? "is-over" : void 0,
+		role: "region",
+		"aria-label": "Drop to open " + active.label + " in a new window",
+		onDragEnter: accept,
+		onDragOver: accept,
+		onDragLeave: (ev) => {
+			if (!ev.currentTarget.contains(ev.relatedTarget)) setOver(false);
+		},
+		onDrop: (ev) => {
+			ev.preventDefault();
+			ev.stopPropagation();
+			setOver(false);
+			const t = useTearDrag.getState().active;
+			useTearDrag.getState().set(null);
+			t?.drop({
+				x: ev.screenX,
+				y: ev.screenY
+			});
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "tear-off-glyph",
+			"aria-hidden": "true",
+			children: "⧉"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "tear-off-words",
+			children: [
+				"Drop to open ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: active.label }),
+				" in a new window"
+			]
+		})]
+	});
+}
+//#endregion
+//#region src/components/grid/viewTear.ts
+var VIEW_DRAG_MIME = "application/x-mf-view";
+var tear$1 = null;
+function viewTearProps(v) {
+	if (!viewPopoutSupported() || isViewPoppedOut(v)) return {};
+	return {
+		draggable: true,
+		onDragStart: (ev) => {
+			ev.dataTransfer.setData(VIEW_DRAG_MIME, v);
+			ev.dataTransfer.setData("text/plain", VIEW_LABEL[v]);
+			ev.dataTransfer.effectAllowed = "move";
+			const r = ev.currentTarget.getBoundingClientRect();
+			const grabX = Math.min(Math.max(0, ev.clientX - r.left), 80);
+			tear$1 = {
+				v,
+				track: trackDrag({
+					label: VIEW_LABEL[v],
+					drop: (pt) => popOutView(v, tearOffPlacement(pt, grabX))
+				}),
+				grabX
+			};
+		},
+		onDragEnd: (ev) => {
+			const t = tear$1;
+			tear$1 = null;
+			if (!t || t.v !== v) return;
+			const out = t.track.end({
+				dropEffect: ev.dataTransfer.dropEffect,
+				screenX: ev.screenX,
+				screenY: ev.screenY
+			});
+			if (out) popOutView(v, tearOffPlacement(out, t.grabX));
+		}
+	};
+}
+function droppedView(data) {
+	const v = keyView(data) || data;
+	return v === "sky" || v === "todo" ? v : null;
+}
+function installViewDockTarget() {
+	if (typeof window === "undefined") return () => {};
+	const foreign = (e) => !!e.dataTransfer?.types?.includes(VIEW_DRAG_MIME) && !useTearDrag.getState().active;
+	const over = (e) => {
+		if (!foreign(e)) return;
+		e.preventDefault();
+		if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+	};
+	const drop = (e) => {
+		if (!foreign(e)) return;
+		e.preventDefault();
+		const v = droppedView(e.dataTransfer?.getData(VIEW_DRAG_MIME) || "");
+		if (v && isViewPoppedOut(v)) dockView(v);
+	};
+	window.addEventListener("dragover", over);
+	window.addEventListener("drop", drop);
+	return () => {
+		window.removeEventListener("dragover", over);
+		window.removeEventListener("drop", drop);
+	};
+}
+//#endregion
 //#region src/components/Modal.tsx
 var stack$1 = [];
 var MODAL_OPEN_EVENT = "mf:modal-open";
@@ -45157,6 +45696,131 @@ function StopIcon({ kind, size = 15 }) {
 			cy: "12",
 			r: "6"
 		})
+	});
+}
+//#endregion
+//#region src/components/PoppedOutMenu.tsx
+function poppedOutEntries(titles, views, nameOf) {
+	const out = [];
+	for (const v of POP_VIEWS) {
+		if (!views.has(v)) continue;
+		out.push({
+			key: "v:" + v,
+			name: VIEW_LABEL[v],
+			kind: "view",
+			show: () => void focusViewPopout(v),
+			back: () => dockView(v)
+		});
+	}
+	const sessions = [...titles].map((t) => ({
+		t,
+		name: nameOf(t)
+	})).sort((a, b) => a.name.localeCompare(b.name));
+	for (const { t, name } of sessions) out.push({
+		key: "s:" + t,
+		name,
+		kind: "session",
+		show: () => void focusPopout(t),
+		back: () => dockSession(t)
+	});
+	return out;
+}
+function PoppedOutMenu() {
+	const titles = usePopouts((s) => s.titles);
+	const views = usePopouts((s) => s.views);
+	const aliases = useUi((s) => s.aliases);
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const ref = (0, import_react.useRef)(null);
+	const entries = poppedOutEntries(titles, views, (t) => aliases[t] || t);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		const onDown = (e) => {
+			if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+		};
+		const onKey = (e) => {
+			if (e.key !== "Escape") return;
+			e.stopPropagation();
+			setOpen(false);
+		};
+		document.addEventListener("mousedown", onDown);
+		window.addEventListener("keydown", onKey, true);
+		return () => {
+			document.removeEventListener("mousedown", onDown);
+			window.removeEventListener("keydown", onKey, true);
+		};
+	}, [open]);
+	(0, import_react.useEffect)(() => {
+		if (!entries.length && open) setOpen(false);
+	}, [entries.length, open]);
+	if (!entries.length) return null;
+	const n = entries.length;
+	const words = n === 1 ? "1 window of its own" : n + " windows of their own";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "tb-popped",
+		ref,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			type: "button",
+			id: "popped-btn",
+			className: "tb-item" + (open ? " active" : ""),
+			"aria-haspopup": "true",
+			"aria-expanded": open,
+			title: "In " + words + " — show one, or bring it back",
+			onClick: () => setOpen((o) => !o),
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "tb-popped-glyph",
+				"aria-hidden": "true",
+				children: "⧉"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "tb-count is-quiet",
+				children: n
+			})]
+		}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "tb-popped-menu",
+			role: "menu",
+			"aria-label": "Windows of their own",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "tb-popped-head",
+					children: "In windows of their own"
+				}),
+				entries.map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "tb-popped-row",
+					role: "none",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						role: "menuitem",
+						className: "tb-popped-name",
+						title: "Bring " + e.name + "’s window to the front",
+						onClick: () => {
+							setOpen(false);
+							e.show();
+						},
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "tb-popped-kind kind-" + e.kind,
+							"aria-hidden": "true",
+							children: e.kind === "view" ? "▦" : "⧉"
+						}), e.name]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						role: "menuitem",
+						className: "tb-popped-back",
+						title: e.kind === "view" ? "Close its window and show it here" : "Close its window; back in the grid",
+						onClick: () => e.back(),
+						children: "Back"
+					})]
+				}, e.key)),
+				n > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					role: "menuitem",
+					className: "tb-popped-all",
+					onClick: () => {
+						setOpen(false);
+						for (const e of entries) e.back();
+					},
+					children: "Bring all back"
+				})
+			]
+		})]
 	});
 }
 //#endregion
@@ -56044,6 +56708,19 @@ function buildPaletteActions({ config, host, extensions }) {
 		keywords: "view sky canvas routes chains lines bird board flock map flights",
 		run: () => setView("sky")
 	});
+	if (viewPopoutSupported() || isViewPoppedOut("sky") || isViewPoppedOut("todo")) for (const v of ["sky", "todo"]) {
+		const name = v === "sky" ? "the Sky" : "To-do";
+		acts.push(isViewPoppedOut(v) ? {
+			label: "Bring " + name + " back to the main window",
+			keywords: "dock pop in window screen monitor",
+			run: () => dockView(v)
+		} : {
+			label: "Open " + name + " in new window",
+			hint: "Alt+O while it shows",
+			keywords: "pop out tear off detach separate window screen monitor second display",
+			run: () => popOutView(v)
+		});
+	}
 	acts.push({
 		label: "Saved routes…",
 		hint: "on the Sky's shelf",
@@ -63662,7 +64339,7 @@ function assistantPrefs() {
 			if (on === ui().sidebarHidden) ui().toggleSidebar();
 		}),
 		select$1("view", "Main view (grid of panes or the Sky)", ["grid", "sky"], () => ui().view, (v) => ui().setView(v)),
-		select$1("sky_mode", "Sky shows (" + SKY_MODES.map((m) => m.id + " = " + m.label).join(", ") + ")", SKY_MODES.map((m) => m.id), () => ui().skyMode, (m) => ui().setSkyMode(m)),
+		select$1("sky_mode", "Sky shows (" + SKY_MODES$1.map((m) => m.id + " = " + m.label).join(", ") + ")", SKY_MODES$1.map((m) => m.id), () => ui().skyMode, (m) => ui().setSkyMode(m)),
 		select$1("grid_panes", "Panes in the grid", [
 			"auto",
 			"2",
@@ -63744,7 +64421,7 @@ function coercePref(p, value) {
 	const s = String(value ?? "").trim().toLowerCase();
 	const hit = (p.options || []).find((o) => o.toLowerCase() === s);
 	if (hit) return hit;
-	if (p.key === "sky_mode") return SKY_MODES.find((m) => m.label.toLowerCase() === s)?.id;
+	if (p.key === "sky_mode") return SKY_MODES$1.find((m) => m.label.toLowerCase() === s)?.id;
 	if (p.key === "read_replies" && s === "everything") return "all";
 	if (p.key === "push_to_talk" && (s === "click" || s === "press")) return "toggle";
 }
@@ -63880,7 +64557,7 @@ function resolveSession(name, titles, nameOf = displayName) {
 	const want = normLabel(name);
 	return titles.find((t) => normLabel(t) === want) || titles.find((t) => normLabel(nameOf(t)) === want) || null;
 }
-var NO_HOST$1 = {
+var NO_HOST$2 = {
 	togglePalette: () => useUi.getState().openDialogFor("palette"),
 	toggleShortcuts: () => useUi.getState().openDialogFor("shortcuts"),
 	cycleWindow: () => {},
@@ -63891,7 +64568,7 @@ function paletteCommands() {
 	try {
 		const acts = buildPaletteActions({
 			config: queryClient.getQueryData(["config"]),
-			host: keymapHost() || NO_HOST$1,
+			host: keymapHost() || NO_HOST$2,
 			extensions: extensionsNow()
 		});
 		const seen = /* @__PURE__ */ new Set();
@@ -69050,6 +69727,7 @@ function TopBar() {
 	const scheduleTitle = "Schedule — everything that starts by itself on a timer: templates and saved routes" + keys("schedule") + (schedFailing > 0 ? "\n" + (schedFailing === 1 ? "1 scheduled template's last run failed" : schedFailing + " scheduled templates' last runs failed") : "");
 	const barViews = ui.narrow;
 	const otherView = ui.view === "sky" ? "grid" : "sky";
+	const outViews = usePoppedViews();
 	const perchLine = perch.count > 0 ? "\n" + needYouWords(perch.count) : "";
 	const foldable = [
 		barViews && {
@@ -69291,8 +69969,9 @@ function TopBar() {
 								className: "tb-item tb-view" + (ui.view === v ? " active" : ""),
 								"aria-pressed": ui.view === v,
 								"data-tour": v === "sky" ? "view-sky" : void 0,
-								title: viewLabel(v) + " — " + VIEW_BLURB[v] + keys("view"),
+								title: viewLabel(v) + (v === "sky" && outViews.has("sky") ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keys("view"),
 								onClick: () => setView(v),
+								...v === "sky" ? viewTearProps("sky") : {},
 								children: [
 									v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
 										size: 12,
@@ -69322,9 +70001,10 @@ function TopBar() {
 							id: "todo-btn",
 							className: "tb-item",
 							type: "button",
-							title: todoTitle(todo, keys("todo")),
+							title: todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : ""),
 							"aria-label": todoCount ? "To-do, " + todoCount.label : "To-do",
 							onClick: () => openTodo(),
+							...viewTearProps("todo"),
 							children: ["To-do", todoCount && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "tb-count tb-count-todo " + (todoCount.tone === "need" ? NEED_YOU_COUNT_CLASS : "is-quiet"),
 								"aria-hidden": "true",
@@ -69343,6 +70023,7 @@ function TopBar() {
 								children: schedFailing
 							})]
 						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PoppedOutMenu, {}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							id: "settings-btn",
 							className: "tb-item" + (isFolded("settings") ? " tb-folded" : ""),
@@ -70658,75 +71339,6 @@ function withHubDrop(title, dnd, enabled = true) {
 	};
 }
 //#endregion
-//#region src/components/grid/tearOff.ts
-var NO_TRAIL = {
-	left: false,
-	lastX: null,
-	lastY: null
-};
-function dragEndedOutside(end, win, trail = NO_TRAIL) {
-	if (end.dropEffect !== "none") return null;
-	const zero = !end.screenX && !end.screenY;
-	const x = zero ? trail.lastX : end.screenX;
-	const y = zero ? trail.lastY : end.screenY;
-	const known = x != null && y != null;
-	if (known && (x < win.screenX || y < win.screenY || x >= win.screenX + win.outerWidth || y >= win.screenY + win.outerHeight)) return {
-		x,
-		y
-	};
-	if (zero && trail.left) return known ? {
-		x,
-		y
-	} : {};
-	return null;
-}
-function trackDrag() {
-	const trail = {
-		left: false,
-		lastX: null,
-		lastY: null
-	};
-	const at = (ev) => {
-		if (ev.screenX || ev.screenY) {
-			trail.lastX = ev.screenX;
-			trail.lastY = ev.screenY;
-		}
-	};
-	const onDrag = (ev) => at(ev);
-	const onOver = (ev) => {
-		trail.left = false;
-		at(ev);
-	};
-	const onLeave = (ev) => {
-		if (!ev.relatedTarget) trail.left = true;
-	};
-	document.addEventListener("drag", onDrag, true);
-	document.addEventListener("dragover", onOver, true);
-	document.addEventListener("dragleave", onLeave, true);
-	let done = false;
-	return { end(ev) {
-		if (!done) {
-			done = true;
-			document.removeEventListener("drag", onDrag, true);
-			document.removeEventListener("dragover", onOver, true);
-			document.removeEventListener("dragleave", onLeave, true);
-		}
-		return dragEndedOutside(ev, window, trail);
-	} };
-}
-function tearOffPlacement(pt, grabX, size) {
-	const at = {};
-	if (pt.x != null && pt.y != null) {
-		at.x = Math.round(pt.x - Math.max(0, grabX));
-		at.y = Math.round(pt.y - 12);
-	}
-	if (size && size.width > 0 && size.height > 0) {
-		at.width = Math.round(size.width);
-		at.height = Math.round(size.height);
-	}
-	return at;
-}
-//#endregion
 //#region src/components/sidebar/rowDnd.ts
 var ROW_MIME$1 = "application/x-mf-row";
 var tear = null;
@@ -70741,10 +71353,15 @@ function rowDndProps(key, cbs, draggable = true) {
 			tear = null;
 			if (cbs.onTearOff) {
 				const rect = ev.currentTarget.getBoundingClientRect();
+				const grabX = Math.min(ev.clientX - rect.left, 80);
+				const tearOff = cbs.onTearOff;
 				tear = {
 					key,
-					track: trackDrag(),
-					grabX: Math.min(ev.clientX - rect.left, 80)
+					track: trackDrag({
+						label: cbs.tearLabel || key,
+						drop: (pt) => tearOff(pt, grabX)
+					}),
+					grabX
 				};
 			}
 		},
@@ -75234,7 +75851,8 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 				onDragState,
 				onDropCue,
 				onDropRow,
-				onTearOff: !pending && !offlinePeer && !missing && !popped && popoutSupported() ? (pt, grabX) => popOutSession(title, tearOffPlacement(pt, grabX)) : void 0
+				onTearOff: !pending && !offlinePeer && !missing && !popped && popoutSupported() ? (pt, grabX) => popOutSession(title, tearOffPlacement(pt, grabX)) : void 0,
+				tearLabel: shown
 			}, !editing), !pending && !offlinePeer),
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "inst-row" + (wideTask ? " has-wide-task" : ""),
@@ -80395,6 +81013,7 @@ function ViewRow({ calm }) {
 		setViewMode: s.setViewMode
 	})));
 	const perch = needsYouBadge(useNeedsYou());
+	const skyOut = usePoppedViews().has("sky");
 	(0, import_react.useSyncExternalStore)(subscribeKeymap, keymapVersion, keymapVersion);
 	const k = usableShortcuts("view");
 	const keys = k.length ? " (" + k.join(" / ") + ")" : "";
@@ -80431,8 +81050,9 @@ function ViewRow({ calm }) {
 					"aria-label": viewLabel(v) + (v === "sky" && perch.count > 0 ? ", " + perch.count + " need you" : ""),
 					"data-view": v,
 					"data-tour": v === "sky" ? "view-sky" : void 0,
-					title: viewLabel(v) + " — " + VIEW_BLURB[v] + keys + (v === "sky" ? perchLine : ""),
+					title: viewLabel(v) + (v === "sky" && skyOut ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keys + (v === "sky" ? perchLine : ""),
 					onClick: () => setView(v),
+					...v === "sky" ? viewTearProps("sky") : {},
 					children: [
 						v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
 							size: 12,
@@ -80441,6 +81061,11 @@ function ViewRow({ calm }) {
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "vt-word",
 							children: viewLabel(v)
+						}),
+						v === "sky" && skyOut && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "vt-out",
+							"aria-label": "in its own window",
+							children: "⧉"
 						}),
 						v === "sky" && perch.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "vt-count " + NEED_YOU_COUNT_CLASS,
@@ -119305,6 +119930,20 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }) {
 	const [live, setLive] = (0, import_react.useState)(null);
 	const cur = live || clampPane(w, h);
 	const popped = usePopouts((s) => s.titles.has(inst.title));
+	const viewWin = isViewWindow();
+	const heldByMain = useHeldByMain(inst.title) && viewWin && !popped;
+	const elsewhere = popped || heldByMain;
+	(0, import_react.useEffect)(() => {
+		if (heldByMain) releaseTerms(inst.title);
+	}, [heldByMain, inst.title]);
+	(0, import_react.useEffect)(() => {
+		if (!viewWin || elsewhere) return;
+		return leaseTerms(inst.title);
+	}, [
+		viewWin,
+		elsewhere,
+		inst.title
+	]);
 	const z = zoom || 1;
 	const down = (e) => {
 		if (e.button !== 0) return;
@@ -119338,7 +119977,7 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }) {
 		"data-no-drag": true,
 		style: {
 			width: cur.w,
-			height: popped ? void 0 : cur.h + CARD_HEAD_H
+			height: elsewhere ? void 0 : cur.h + CARD_HEAD_H
 		},
 		onDoubleClick: (e) => {
 			const t = e.target;
@@ -119363,7 +120002,7 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }) {
 					children: "▣"
 				})]
 			}),
-			popped ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			elsewhere ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "skl-card-popped",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -119372,13 +120011,23 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "skl-card-popped-words",
-						children: "In its own window"
+						children: popped ? "In its own window" : "On the main window"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "btn btn-secondary btn-sm",
-						onClick: () => focusPopout(inst.title),
-						title: "Bring its window to the front",
+						onClick: () => {
+							if (popped) {
+								focusPopout(inst.title);
+								return;
+							}
+							postLink({
+								t: "select",
+								title: inst.title
+							});
+							focusMainWindow();
+						},
+						title: popped ? "Bring its window to the front" : "Bring the main window to the front, on this session",
 						children: "Show"
 					})
 				]
@@ -119390,7 +120039,7 @@ function PaneCard({ inst, w, h, zoom, onSize, onClose }) {
 					embedded: true
 				}, inst.title)
 			}),
-			!popped && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			!elsewhere && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "skl-resize",
 				role: "separator",
 				tabIndex: 0,
@@ -121744,13 +122393,18 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 			tear.current = null;
 			if (!missing && !inst.pending && popoutSupported() && paneRef.current) {
 				const r = paneRef.current.getBoundingClientRect();
+				const grabX = ev.clientX - r.left;
+				const size = {
+					width: r.width,
+					height: r.height
+				};
 				tear.current = {
-					track: trackDrag(),
-					grabX: ev.clientX - r.left,
-					size: {
-						width: r.width,
-						height: r.height
-					}
+					track: trackDrag({
+						label: displayName,
+						drop: (pt) => popOutSession(title, tearOffPlacement(pt, grabX, size))
+					}),
+					grabX,
+					size
 				};
 			}
 		},
@@ -123418,14 +124072,22 @@ function TerminalGrid({ specialPanes }) {
 			hidden: ui.hidden,
 			popped
 		};
+		const leave = (t, a) => {
+			if (a === "park") parkTerms(t);
+			else if (a === "handoff") handOffTerms(t, () => isPoppedOut(t));
+			else releaseTerms(t);
+		};
 		for (const t of prevVisible.current) {
 			if (now.has(t)) continue;
-			if (leaveGridAction(t, why) === "park") parkTerms(t);
-			else releaseTerms(t);
+			leave(t, leaveGridAction(t, why));
 		}
-		for (const t of parkedTitles()) if (!now.has(t) && leaveGridAction(t, why) === "release") releaseTerms(t);
+		for (const t of parkedTitles()) {
+			const a = leaveGridAction(t, why);
+			if (!now.has(t) && a !== "park") leave(t, a);
+		}
 		for (const t of prevVisible.current) if (!live.has(t)) dropActivity(t);
 		prevVisible.current = now;
+		publishHeld([...now]);
 	}, [
 		visible,
 		instances,
@@ -168610,7 +169272,7 @@ function SkyView() {
 				className: "sky-modes",
 				label: "Which routes",
 				value: mode,
-				options: SKY_MODES.map((m) => ({
+				options: SKY_MODES$1.map((m) => ({
 					value: m.id,
 					label: m.label,
 					title: m.title
@@ -168689,6 +169351,16 @@ function SkyView() {
 						children: "Fit"
 					})
 				]
+			}),
+			!narrow && viewPopoutSupported() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: "sky-popout",
+				className: "sky-zoom-btn sky-popout",
+				"aria-label": "Open the Sky in a new window",
+				title: "Open the Sky in a window of its own, to keep it on another screen beside the grid (Alt+O)",
+				onClick: () => popOutView("sky"),
+				...viewTearProps("sky"),
+				children: "⧉"
 			}),
 			!narrow && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverflowMenu, {
 				label: "More",
@@ -174218,8 +174890,8 @@ function TodoDialog() {
 	if (!open) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoDialogBody, { target });
 }
-function TodoDialogBody({ target }) {
-	const close = () => useUi.getState().closeDialog();
+function TodoDialogBody({ target, windowed = false }) {
+	const close = windowed ? () => {} : () => useUi.getState().closeDialog();
 	const needs = useNeedsYou();
 	const rows = (0, import_react.useMemo)(() => blockingRows(needs), [needs]);
 	const { cards } = useReviewCards();
@@ -174319,126 +174991,142 @@ function TodoDialogBody({ target }) {
 		}
 	];
 	const counts = todoHeadCounts(tallyOf);
+	const card = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "todo-card",
+		role: windowed ? "region" : "dialog",
+		"aria-labelledby": "todo-title",
+		"data-view": view,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
+				className: "todo-head",
+				title: "To-do",
+				titleId: "todo-title",
+				help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
+					id: "todo-help",
+					children: TODO_HELP
+				}),
+				meta: counts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "todo-tally",
+					id: "todo-tally",
+					children: counts.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "todo-tally-part" + (c.tone ? " tone-" + c.tone : ""),
+						children: [i > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "todo-tally-sep",
+							children: " · "
+						}), c.text]
+					}, c.key))
+				}),
+				actions: windowed ? void 0 : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [viewPopoutSupported() && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					id: "todo-popout",
+					title: "Open To-do in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)",
+					onClick: () => popOutView("todo"),
+					...viewTearProps("todo"),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						"aria-hidden": "true",
+						children: "⧉ "
+					}), "New window"]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					id: "todo-pin",
+					disabled: !extOn,
+					title: extOn ? "Open To-do as a pane in the grid from now on (the pane's “Open as dialog” brings this back)" : "The pane is the To-do extension's — it is turned off",
+					onClick: pinTodoAsPane,
+					children: "Pin as pane"
+				})] }),
+				onClose: windowed ? void 0 : close,
+				closeId: "todo-close"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTabs, {
+				tabs,
+				value: view,
+				onChange: (k) => setView(k),
+				label: "To-do views",
+				idPrefix: "todo",
+				id: "todo-tabs"
+			}),
+			view === "couldnt" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: close }) : view === "leftovers" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { onLeave: close }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-body",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "todo-list",
+					"aria-label": "To-do",
+					children: [
+						view === "todo" && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+							className: "todo-group todo-blocking",
+							id: "todo-group-blocking",
+							"aria-labelledby": "todo-group-blocking-h",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+								className: "todo-group-head mf-section-label",
+								id: "todo-group-blocking-h",
+								children: ["Need you", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "todo-count " + NEED_YOU_COUNT_CLASS,
+									children: needsYouCount(rows)
+								})]
+							}), rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoRow, {
+								it: r,
+								selected: shown?.group === "blocking" && shown.key === r.key,
+								flashing: flash === r.key,
+								onSelect: () => pickHere({
+									group: "blocking",
+									key: r.key
+								}),
+								leave: close
+							}, r.key))]
+						}),
+						view === "todo" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckGroup, {
+							selectedId: shown?.group === "ready" ? shown.id : null,
+							onSelect: (id) => pickHere({
+								group: "ready",
+								id
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+							className: "todo-group todo-yours",
+							id: "todo-group-yours",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoListEmbed, {
+								tab: listTab,
+								onClose: close,
+								pane: {
+									host: listHost,
+									onPick: onListPick,
+									onControls: setListCtl
+								}
+							})
+						})
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "todo-detail-pane",
+					"aria-live": "polite",
+					children: [selRow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingDetail, {
+						it: selRow,
+						leave: close
+					}) : shown?.group === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardDetail, {
+						id: shown.id,
+						onClose: () => setPick(null)
+					}) : shown?.group === "yours" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "todo-detail-empty muted",
+						id: "todo-detail-empty",
+						children: empty && !hist ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "todo-ext-detail",
+						id: "todo-ext-detail",
+						ref: setListHost,
+						hidden: shown?.group !== "yours"
+					})]
+				})]
+			})
+		]
+	});
+	if (windowed) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		id: "todo-dialog",
+		className: "todo-window",
+		children: card
+	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
 		id: "todo-dialog",
 		className: "top-dialog",
 		onClose: close,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "todo-card",
-			role: "dialog",
-			"aria-labelledby": "todo-title",
-			"data-view": view,
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-					className: "todo-head",
-					title: "To-do",
-					titleId: "todo-title",
-					help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
-						id: "todo-help",
-						children: TODO_HELP
-					}),
-					meta: counts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "todo-tally",
-						id: "todo-tally",
-						children: counts.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "todo-tally-part" + (c.tone ? " tone-" + c.tone : ""),
-							children: [i > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "todo-tally-sep",
-								children: " · "
-							}), c.text]
-						}, c.key))
-					}),
-					actions: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						id: "todo-pin",
-						disabled: !extOn,
-						title: extOn ? "Open To-do as a pane in the grid from now on (the pane's “Open as dialog” brings this back)" : "The pane is the To-do extension's — it is turned off",
-						onClick: pinTodoAsPane,
-						children: "Pin as pane"
-					}),
-					onClose: close,
-					closeId: "todo-close"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTabs, {
-					tabs,
-					value: view,
-					onChange: (k) => setView(k),
-					label: "To-do views",
-					idPrefix: "todo",
-					id: "todo-tabs"
-				}),
-				view === "couldnt" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: close }) : view === "leftovers" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { onLeave: close }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "todo-body",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "todo-list",
-						"aria-label": "To-do",
-						children: [
-							view === "todo" && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-								className: "todo-group todo-blocking",
-								id: "todo-group-blocking",
-								"aria-labelledby": "todo-group-blocking-h",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-									className: "todo-group-head mf-section-label",
-									id: "todo-group-blocking-h",
-									children: ["Need you", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "todo-count " + NEED_YOU_COUNT_CLASS,
-										children: needsYouCount(rows)
-									})]
-								}), rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoRow, {
-									it: r,
-									selected: shown?.group === "blocking" && shown.key === r.key,
-									flashing: flash === r.key,
-									onSelect: () => pickHere({
-										group: "blocking",
-										key: r.key
-									}),
-									leave: close
-								}, r.key))]
-							}),
-							view === "todo" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckGroup, {
-								selectedId: shown?.group === "ready" ? shown.id : null,
-								onSelect: (id) => pickHere({
-									group: "ready",
-									id
-								})
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
-								className: "todo-group todo-yours",
-								id: "todo-group-yours",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoListEmbed, {
-									tab: listTab,
-									onClose: close,
-									pane: {
-										host: listHost,
-										onPick: onListPick,
-										onControls: setListCtl
-									}
-								})
-							})
-						]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "todo-detail-pane",
-						"aria-live": "polite",
-						children: [selRow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingDetail, {
-							it: selRow,
-							leave: close
-						}) : shown?.group === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardDetail, {
-							id: shown.id,
-							onClose: () => setPick(null)
-						}) : shown?.group === "yours" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "todo-detail-empty muted",
-							id: "todo-detail-empty",
-							children: empty && !hist ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "todo-ext-detail",
-							id: "todo-ext-detail",
-							ref: setListHost,
-							hidden: shown?.group !== "yours"
-						})]
-					})]
-				})
-			]
-		})
+		children: card
 	});
 }
 //#endregion
@@ -174463,6 +175151,18 @@ function App() {
 		installAliasSync(isGuest);
 	}, [isGuest]);
 	(0, import_react.useEffect)(() => installPopoutRegistry(), []);
+	(0, import_react.useEffect)(() => installViewDockTarget(), []);
+	(0, import_react.useEffect)(() => installMainLink({
+		select: (t) => selectSession(t),
+		dialog: (name, target) => useUi.getState().openDialogFor(name, target),
+		sky: () => ({
+			focus: useUi.getState().focused,
+			mode: useUi.getState().skyMode
+		}),
+		dockView: (v) => {
+			if (v === "sky" || v === "todo") dockView(v);
+		}
+	}), []);
 	const focusedTitle = focused || "";
 	const guestNamed = !!config?.guest?.name;
 	(0, import_react.useEffect)(() => {
@@ -174581,13 +175281,15 @@ function App() {
 	(0, import_react.useEffect)(() => installVerifyRedirect(), []);
 	(0, import_react.useEffect)(() => installViewFlip(), []);
 	const view = useUi((s) => s.view);
+	const skyOut = usePoppedViews().has("sky");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnBanner, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryNotice, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateNotice, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBar, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sidebar, { onOpenChat: () => toggleSpecial("chat") }),
-		view === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TerminalGrid, { specialPanes }),
+		view === "sky" && !skyOut ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TerminalGrid, { specialPanes }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TearOffEdge, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewSessionDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsDialog, { onOpenSysLogsPane: () => toggleSpecial("syslogs") }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IntakeDialog, {}),
@@ -174635,7 +175337,7 @@ var POPOUT_DIALOGS = /* @__PURE__ */ new Set([
 	"make-pr",
 	"move"
 ]);
-var NO_HOST = {
+var NO_HOST$1 = {
 	togglePalette: () => {},
 	toggleShortcuts: () => {},
 	cycleWindow: () => {},
@@ -174652,10 +175354,63 @@ function shownName(title, inst, alias) {
 	if (!inst) return title;
 	return sessionLabel(inst.display_title || inst.title, inst.branch || "").text || title;
 }
-function onHandleDragStart(e, title) {
-	e.dataTransfer.setData(SESSION_DRAG_MIME, title);
+function onHandleDragStart(e, title, mime = SESSION_DRAG_MIME) {
+	e.dataTransfer.setData(mime, title);
 	e.dataTransfer.setData("text/plain", title);
 	e.dataTransfer.effectAllowed = "move";
+}
+function useWindowChrome() {
+	const [mac] = (0, import_react.useState)(hasNativeWindowControls);
+	const [shellButtons] = (0, import_react.useState)(() => inShell() && !hasNativeWindowControls());
+	const [fullScreen, setFullScreen] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		if (!mac) return;
+		let live = true;
+		isFullScreen().then((f) => {
+			if (live) setFullScreen(f);
+		});
+		const off = onFullScreenChanged(setFullScreen);
+		return () => {
+			live = false;
+			off();
+		};
+	}, [mac]);
+	return {
+		macLights: mac && !fullScreen,
+		shellButtons
+	};
+}
+function useOwnTitle(want) {
+	(0, import_react.useEffect)(() => {
+		const put = () => {
+			if (document.title !== want) document.title = want;
+		};
+		put();
+		const el = document.querySelector("title");
+		if (!el || typeof MutationObserver === "undefined") return;
+		const mo = new MutationObserver(put);
+		mo.observe(el, {
+			childList: true,
+			characterData: true,
+			subtree: true
+		});
+		return () => mo.disconnect();
+	}, [want]);
+}
+function useForwardDialogs(mounted) {
+	(0, import_react.useEffect)(() => useUi.subscribe((s, prev) => {
+		const d = s.openDialog;
+		if (!d || d === prev.openDialog || mounted.has(d)) return;
+		const target = s.dialogTarget ?? null;
+		useUi.getState().closeDialog();
+		postLink({
+			t: "dialog",
+			name: d,
+			target
+		});
+		focusMainWindow();
+		toast("Opened in the main window");
+	}), [mounted]);
 }
 function StatusDot({ inst }) {
 	const { data: setup } = useSetup();
@@ -174667,7 +175422,7 @@ function StatusDot({ inst }) {
 		"aria-label": ss.label
 	});
 }
-function PopoutBar({ title, name, inst, macLights = false, shellButtons = false, onBack }) {
+function PopoutBar({ title, name, inst, macLights = false, shellButtons = false, onBack, dragMime, children }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "popout-bar",
 		"data-mac-lights": macLights ? "" : void 0,
@@ -174678,7 +175433,7 @@ function PopoutBar({ title, name, inst, macLights = false, shellButtons = false,
 				draggable: true,
 				title: "Drag onto the main window to put it back",
 				"aria-label": "Drag back to the main window",
-				onDragStart: (e) => onHandleDragStart(e, title),
+				onDragStart: (e) => onHandleDragStart(e, title, dragMime),
 				children: "⠿"
 			}),
 			inst && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusDot, { inst }),
@@ -174688,6 +175443,7 @@ function PopoutBar({ title, name, inst, macLights = false, shellButtons = false,
 				children: name
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "popout-drag" }),
+			children,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
 				className: "popout-back",
@@ -174730,21 +175486,7 @@ function PopoutApp() {
 	const inst = instances?.find((i) => i.title === title);
 	const name = shownName(title, inst, useUi((s) => s.aliases[title]));
 	const gone = !!instances && !inst;
-	const [mac] = (0, import_react.useState)(hasNativeWindowControls);
-	const [shellButtons] = (0, import_react.useState)(() => inShell() && !hasNativeWindowControls());
-	const [fullScreen, setFullScreen] = (0, import_react.useState)(false);
-	(0, import_react.useEffect)(() => {
-		if (!mac) return;
-		let live = true;
-		isFullScreen().then((f) => {
-			if (live) setFullScreen(f);
-		});
-		const off = onFullScreenChanged(setFullScreen);
-		return () => {
-			live = false;
-			off();
-		};
-	}, [mac]);
+	const { macLights, shellButtons } = useWindowChrome();
 	const rename = (0, import_react.useRef)((to) => {
 		if (!to || to === titleRef.current) return;
 		titleRef.current = to;
@@ -174786,26 +175528,11 @@ function PopoutApp() {
 	(0, import_react.useEffect)(() => {
 		if (inst) noteActivity(inst);
 	}, [inst]);
-	(0, import_react.useEffect)(() => {
-		const want = (name || title) + " — MindFlock";
-		const put = () => {
-			if (document.title !== want) document.title = want;
-		};
-		put();
-		const el = document.querySelector("title");
-		if (!el || typeof MutationObserver === "undefined") return;
-		const mo = new MutationObserver(put);
-		mo.observe(el, {
-			childList: true,
-			characterData: true,
-			subtree: true
-		});
-		return () => mo.disconnect();
-	}, [name, title]);
+	useOwnTitle((name || title) + " — MindFlock");
 	(0, import_react.useEffect)(() => {
 		useUi.getState().setFocused(title || null);
 	}, [title]);
-	(0, import_react.useEffect)(() => installKeymap(NO_HOST), []);
+	(0, import_react.useEffect)(() => installKeymap(NO_HOST$1), []);
 	const hasInst = !!inst;
 	(0, import_react.useEffect)(() => {
 		if (!hasInst) return;
@@ -174827,12 +175554,7 @@ function PopoutApp() {
 		const t = setTimeout(() => closeThisPopout(), GONE_CLOSE_MS);
 		return () => clearTimeout(t);
 	}, [gone]);
-	(0, import_react.useEffect)(() => useUi.subscribe((s, prev) => {
-		const d = s.openDialog;
-		if (!d || d === prev.openDialog || POPOUT_DIALOGS.has(d)) return;
-		useUi.getState().closeDialog();
-		toast("That’s in the main window");
-	}), []);
+	useForwardDialogs(POPOUT_DIALOGS);
 	(0, import_react.useEffect)(() => {
 		const ours = (e) => !!e.dataTransfer?.types?.includes(SESSION_DRAG_MIME);
 		const over = (e) => {
@@ -174857,7 +175579,7 @@ function PopoutApp() {
 		name,
 		inst,
 		gone,
-		macLights: mac && !fullScreen,
+		macLights,
 		shellButtons
 	});
 }
@@ -174897,6 +175619,124 @@ function PopoutView({ title, name, inst, gone, macLights = false, shellButtons =
 	});
 }
 //#endregion
+//#region src/popout/ViewApp.tsx
+var VIEW_DIALOGS = /* @__PURE__ */ new Set([
+	"commit",
+	"make-pr",
+	"move",
+	"couldnt-do"
+]);
+var NO_HOST = {
+	togglePalette: () => {},
+	toggleShortcuts: () => {},
+	cycleWindow: () => {},
+	rowAt: () => null,
+	openDoctor: () => {}
+};
+var SKY_MODES = [
+	"all",
+	"mine",
+	"perched",
+	"one"
+];
+function ViewApp({ view }) {
+	const { macLights, shellButtons } = useWindowChrome();
+	const label = VIEW_LABEL[view];
+	useOwnTitle(label + " — MindFlock");
+	const [todoTarget, setTodoTarget] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => announcePopout(() => viewKey(view), { onClose: () => closeThisPopout() }), [view]);
+	(0, import_react.useEffect)(() => installPopoutRegistry(), []);
+	(0, import_react.useEffect)(() => installPopoutLink({
+		sky: view === "sky" ? (focus, mode, raise) => {
+			const ui = useUi.getState();
+			if (mode && SKY_MODES.includes(mode)) ui.setSkyMode(mode);
+			if (focus) ui.setFocused(focus);
+			if (raise) raiseThisWindow();
+		} : void 0,
+		todo: view === "todo" ? (target) => {
+			setTodoTarget(target);
+			raiseThisWindow();
+		} : void 0
+	}), [view]);
+	(0, import_react.useEffect)(() => installKeymap(NO_HOST), []);
+	useForwardDialogs(VIEW_DIALOGS);
+	const ext = useExtensions();
+	const [extReady, setExtReady] = (0, import_react.useState)(view !== "todo");
+	(0, import_react.useEffect)(() => {
+		if (view !== "todo") return;
+		if (ext.isSuccess && ext.data) {
+			syncExtensions(ext.data);
+			setExtReady(true);
+		} else if (ext.isError) setExtReady(true);
+	}, [
+		view,
+		ext.isSuccess,
+		ext.isError,
+		ext.data
+	]);
+	(0, import_react.useEffect)(() => {
+		const ev = window.mindflock?.events;
+		if (!ev) return;
+		const offs = [
+			ev.subscribe("session.activity_changed", (env) => {
+				if (env.session) forceActivity(env.session, env.new || "idle");
+				refreshInstances();
+			}),
+			ev.subscribe("session.renamed", () => refreshInstances()),
+			ev.subscribe("session.deleted", () => refreshInstances()),
+			ev.subscribe("session.created", () => refreshInstances())
+		];
+		return () => offs.forEach((off) => off());
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ViewWindow, {
+		view,
+		ready: extReady,
+		todoTarget,
+		macLights,
+		shellButtons
+	});
+}
+function raiseThisWindow() {
+	try {
+		window.focus();
+	} catch {}
+}
+function ViewWindow({ view, ready = true, todoTarget = null, macLights = false, shellButtons = false }) {
+	const label = VIEW_LABEL[view];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "popout-root",
+		className: "view-window view-" + view,
+		"data-view": view,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PopoutBar, {
+				title: viewKey(view),
+				name: label,
+				macLights,
+				shellButtons,
+				onBack: backToMainWindow,
+				dragMime: VIEW_DRAG_MIME
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "popout-body view-body",
+				children: !ready ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "popout-loading",
+					children: "Loading…"
+				}) : view === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoDialogBody, {
+					target: todoTarget,
+					windowed: true
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CommitDialog, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MakePrDialog, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryConfirm, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPickerWindow, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteStartMenu, {})
+		]
+	});
+}
+//#endregion
 //#region src/main.tsx
 Object.assign(window, {
 	Terminal: Dl,
@@ -174910,9 +175750,10 @@ applyStoredAppearance();
 installRepaintTriggers(window, document);
 var popout = isPopoutWindow();
 if (popout) installPopoutWindow();
+var view = popoutTitle() === null ? popoutView() : null;
 (0, import_client.createRoot)(document.getElementById("root")).render(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.StrictMode, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(QueryClientProvider, {
 	client: queryClient,
-	children: popout ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PopoutApp, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(App, {})
+	children: view ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ViewApp, { view }) : popout ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PopoutApp, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(App, {})
 }) }));
 if (!popout) requestAnimationFrame(() => {
 	const s = document.createElement("script");

@@ -315,7 +315,7 @@ describe("following the main window's prefs (storage events)", () => {
 
   it("main.tsx: a pop-out boots PopoutApp and skips the main window's wiring", () => {
     const src = code("main.tsx");
-    expect(src).toContain("{popout ? <PopoutApp /> : <App />}");
+    expect(src).toContain("{view ? <ViewApp view={view} /> : popout ? <PopoutApp /> : <App />}");
     expect(src).toContain("if (!popout) requestAnimationFrame(() => installPrefsSync());");
     expect(src).toContain("if (!popout) requestAnimationFrame(() => installJoinLink());");
     expect(src).toMatch(/if \(!popout\) requestAnimationFrame\(\(\) => \{\s+const s = document\.createElement\("script"\);/);
@@ -400,7 +400,8 @@ describe("PopoutApp (server-rendered)", () => {
 
   it("the drag handle carries the session to the main window's drop target", () => {
     const src = code("popout/PopoutApp.tsx");
-    expect(src).toContain("e.dataTransfer.setData(SESSION_DRAG_MIME, title);");
+    expect(src).toContain("function onHandleDragStart(e: DragEvent, title: string, mime: string = SESSION_DRAG_MIME)");
+    expect(src).toContain("e.dataTransfer.setData(mime, title);");
     expect(src).toContain('e.dataTransfer.setData("text/plain", title);');
     expect(src).toContain('e.dataTransfer.effectAllowed = "move";');
   });

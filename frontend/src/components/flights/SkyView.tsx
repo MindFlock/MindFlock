@@ -151,7 +151,9 @@ import { effectiveViewMode, useUi } from "../../state/store";
 import { useOutbox } from "../../state/runs";
 import { needsYouTitles, useNeedsYou, type FlightWaiting } from "../../lib/needsYou";
 import { MINIMAP_H, MINIMAP_W } from "../../lib/minimap";
-import { selectSession } from "../../lib/sessionActions";
+import { popOutView, selectSession } from "../../lib/sessionActions";
+import { viewPopoutSupported } from "../../lib/popout";
+import { viewTearProps } from "../grid/viewTear";
 import { overlayOpen } from "../../lib/keymap";
 import { layoutDiagram, sessionDiagram, type Diagram, type DiagramNode } from "../../lib/flightDiagram";
 import { STOP_MIME, isShown, newStep, type Flight, type FlightPlan, type FlightRow, type FlightStep, type IntakeSourceRef, type StepKindDef } from "../../lib/flights";
@@ -2733,6 +2735,21 @@ export function SkyView() {
             Fit
           </button>
         </span>
+      )}
+      {/* The Sky in a window of its own (lib/popout), to keep it on another
+          screen beside the grid: here, Alt+O, or drag the Sky button out. */}
+      {!narrow && viewPopoutSupported() && (
+        <button
+          type="button"
+          id="sky-popout"
+          className="sky-zoom-btn sky-popout"
+          aria-label="Open the Sky in a new window"
+          title="Open the Sky in a window of its own, to keep it on another screen beside the grid (Alt+O)"
+          onClick={() => popOutView("sky")}
+          {...viewTearProps("sky")}
+        >
+          ⧉
+        </button>
       )}
       {!narrow && (
         <OverflowMenu

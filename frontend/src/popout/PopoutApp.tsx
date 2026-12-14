@@ -12,7 +12,7 @@
  * (state/store.ts `save`). The keymap keeps only the shortcuts that act on
  * this pane; Ctrl+W here is "Back to main window", never Close. */
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { Instance } from "../api/types";
 import { queryClient, refreshInstances, useInstances, type EventEnvelope } from "../state/queries";
 import { useUi, type DialogName } from "../state/store";
@@ -20,9 +20,11 @@ import {
   SESSION_DRAG_MIME,
   announcePopout,
   closeThisPopout,
+  focusMainWindow,
   popoutTitle,
   POPOUT_PARAM,
 } from "../lib/popout";
+import { postLink } from "../lib/windowLink";
 import { backToMainWindow, installKeymap, type KeymapHost } from "../lib/keymap";
 import { hasNativeWindowControls, inShell, isFullScreen, onFullScreenChanged } from "../lib/shell";
 import { forceActivity, noteActivity } from "../lib/stage";
@@ -83,11 +85,70 @@ function shownName(title: string, inst: Instance | undefined, alias: string | un
 }
 
 /** Start dragging the session back: the main window's drop target reads
- * {@link SESSION_DRAG_MIME} and docks it. */
-function onHandleDragStart(e: DragEvent, title: string) {
-  e.dataTransfer.setData(SESSION_DRAG_MIME, title);
+ * {@link SESSION_DRAG_MIME} and docks it (a view's window drags its own MIME
+ * — `dragMime` — and the main window docks the view). */
+function onHandleDragStart(e: DragEvent, title: string, mime: string = SESSION_DRAG_MIME) {
+  e.dataTransfer.setData(mime, title);
   e.dataTransfer.setData("text/plain", title);
   e.dataTransfer.effectAllowed = "move";
+}
+
+/** The window's own chrome: room for the macOS traffic lights (not in
+ * fullscreen), or the desktop shell's – □ ✕. */
+export function useWindowChrome(): { macLights: boolean; shellButtons: boolean } {
+  // Evaluated once, as the top bar does: the shell can't grow or lose its
+  // title bar mid-run.
+  const [mac] = useState(hasNativeWindowControls);
+  const [shellButtons] = useState(() => inShell() && !hasNativeWindowControls());
+  const [fullScreen, setFullScreen] = useState(false);
+  useEffect(() => {
+    if (!mac) return;
+    let live = true;
+    void isFullScreen().then((f) => {
+      if (live) setFullScreen(f);
+    });
+    const off = onFullScreenChanged(setFullScreen);
+    return () => {
+      live = false;
+      off();
+    };
+  }, [mac]);
+  return { macLights: mac && !fullScreen, shellButtons };
+}
+
+/** The document title is this window's own (`want`): lib/titleBadge (the main
+ * window's "● (n) MindFlock") loads with the bundle and rewrites it when its
+ * favicon logo arrives. */
+export function useOwnTitle(want: string) {
+  useEffect(() => {
+    const put = () => {
+      if (document.title !== want) document.title = want;
+    };
+    put();
+    const el = document.querySelector("title");
+    if (!el || typeof MutationObserver === "undefined") return;
+    const mo = new MutationObserver(put);
+    mo.observe(el, { childList: true, characterData: true, subtree: true });
+    return () => mo.disconnect();
+  }, [want]);
+}
+
+/** A dialog this window does not mount opens in the main window instead
+ * (lib/windowLink "dialog"), which comes forward — never behind nothing. */
+export function useForwardDialogs(mounted: ReadonlySet<DialogName>) {
+  useEffect(
+    () =>
+      useUi.subscribe((s, prev) => {
+        const d = s.openDialog;
+        if (!d || d === prev.openDialog || mounted.has(d)) return;
+        const target = s.dialogTarget ?? null;
+        useUi.getState().closeDialog();
+        postLink({ t: "dialog", name: d, target });
+        focusMainWindow();
+        toast("Opened in the main window");
+      }),
+    [mounted]
+  );
 }
 
 function StatusDot({ inst }: { inst: Instance }) {
@@ -106,6 +167,8 @@ export function PopoutBar({
   macLights = false,
   shellButtons = false,
   onBack,
+  dragMime,
+  children,
 }: {
   title: string;
   name: string;
@@ -113,6 +176,10 @@ export function PopoutBar({
   macLights?: boolean;
   shellButtons?: boolean;
   onBack: () => void;
+  /** What the grip drags (a view's window: its own MIME). */
+  dragMime?: string;
+  /** More controls, before Back (a view's window). */
+  children?: ReactNode;
 }) {
   return (
     <div
@@ -125,7 +192,7 @@ export function PopoutBar({
         draggable
         title="Drag onto the main window to put it back"
         aria-label="Drag back to the main window"
-        onDragStart={(e) => onHandleDragStart(e, title)}
+        onDragStart={(e) => onHandleDragStart(e, title, dragMime)}
       >
         ⠿
       </span>
@@ -134,6 +201,7 @@ export function PopoutBar({
         {name}
       </span>
       <span className="popout-drag" />
+      {children}
       <button type="button" className="popout-back" title="Back to main window (Ctrl+W)" onClick={onBack}>
         Back to main window
       </button>
@@ -168,23 +236,7 @@ export function PopoutApp() {
   // not a session closing).
   const gone = !!instances && !inst;
 
-  // Evaluated once, as the top bar does: the shell can't grow or lose its
-  // title bar mid-run.
-  const [mac] = useState(hasNativeWindowControls);
-  const [shellButtons] = useState(() => inShell() && !hasNativeWindowControls());
-  const [fullScreen, setFullScreen] = useState(false);
-  useEffect(() => {
-    if (!mac) return;
-    let live = true;
-    void isFullScreen().then((f) => {
-      if (live) setFullScreen(f);
-    });
-    const off = onFullScreenChanged(setFullScreen);
-    return () => {
-      live = false;
-      off();
-    };
-  }, [mac]);
+  const { macLights, shellButtons } = useWindowChrome();
 
   // A rename (the event bus; the main window's message on the browser path):
   // show the new name, and make a reload come back to it.
@@ -242,21 +294,7 @@ export function PopoutApp() {
     if (inst) noteActivity(inst);
   }, [inst]);
 
-  useEffect(() => {
-    const want = (name || title) + " — MindFlock";
-    const put = () => {
-      if (document.title !== want) document.title = want;
-    };
-    put();
-    // lib/titleBadge (the main window's "● (n) MindFlock") loads with the
-    // bundle and rewrites the title when its favicon logo arrives: this
-    // window keeps its own.
-    const el = document.querySelector("title");
-    if (!el || typeof MutationObserver === "undefined") return;
-    const mo = new MutationObserver(put);
-    mo.observe(el, { childList: true, characterData: true, subtree: true });
-    return () => mo.disconnect();
-  }, [name, title]);
+  useOwnTitle((name || title) + " — MindFlock");
 
   // The pane draws focused, and the keymap's focused-session shortcuts
   // (Ctrl+K chords, Alt+G) act on it.
@@ -291,17 +329,8 @@ export function PopoutApp() {
     return () => clearTimeout(t);
   }, [gone]);
 
-  // A dialog only the main window has: don't open it behind nothing.
-  useEffect(
-    () =>
-      useUi.subscribe((s, prev) => {
-        const d = s.openDialog;
-        if (!d || d === prev.openDialog || POPOUT_DIALOGS.has(d)) return;
-        useUi.getState().closeDialog();
-        toast("That’s in the main window");
-      }),
-    []
-  );
+  // A dialog only the main window has: it opens there, not behind nothing.
+  useForwardDialogs(POPOUT_DIALOGS);
 
   // Our own handle dropped back onto this window is not a paste of the title
   // into the terminal.
@@ -331,7 +360,7 @@ export function PopoutApp() {
       name={name}
       inst={inst}
       gone={gone}
-      macLights={mac && !fullScreen}
+      macLights={macLights}
       shellButtons={shellButtons}
     />
   );
