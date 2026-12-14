@@ -5,21 +5,22 @@
  * over the same `SessionState`, cut to its head word by `railChipWords`, so
  * the tile and the rail can never name one session two ways.
  *
- * The tone follows the shared rules (UX unity, pass 1):
- *   needs you, amber kinds (Question, Permission, Your step, Paused)  attention
- *   needs you, red kinds (Halted, a verify that failed)               failed
- *   Offline (crashed or not running)                                  failed
- *   anything else                                                     none
- * An Offline session is red but does NOT need you: it gets the red band and
- * no "!" marker. `needsYou` is the marker.
+ * The band's tone is the shared table's (lib/stateWords `chipOf`):
+ *   Permission, Question, Your step, Paused   attention (amber)
+ *   Halted, Offline                           failed (red)
+ *   Working, Idle, Ready to check, the rest   no band
+ * A rarer needs-you state without a word of its own (Setup failed, Not
+ * signed in, a failed verify) takes its folded tone. An Offline session is
+ * red but does NOT need you: it gets the red band and no "!" marker.
+ * `needsYou` is the marker: the table's own flag, else the state.
  *
- * Pure. Kept here, not in lib/, until the shared state-words table lands; the
- * integrator points `tileState` at it then. */
+ * Pure. */
 
 import type { Instance } from "../../api/types";
 import { chipState } from "../../lib/stage";
 import { railChipWords } from "../../lib/railChip";
 import type { SessionState } from "../../lib/sessionState";
+import { STATE_WORDS, chipOf } from "../../lib/stateWords";
 
 export type TileTone = "attention" | "failed" | "";
 
@@ -32,10 +33,12 @@ export interface TileState {
   needsYou: boolean;
 }
 
-export function tileTone(ss: Pick<SessionState, "state" | "tone">): TileTone {
-  if (ss.state === "needs_you") return ss.tone === "broken" ? "failed" : "attention";
-  if (ss.state === "offline" && ss.tone === "broken") return "failed";
-  return "";
+export function tileTone(
+  ss: Pick<SessionState, "state" | "reason" | "label" | "tone" | "end">,
+  inst?: Partial<Instance> | null,
+): TileTone {
+  const t = chipOf(ss, inst).tone;
+  return t === "attention" || t === "failed" ? t : "";
 }
 
 export function tileState(inst: Partial<Instance>, ss: SessionState): TileState {
@@ -49,5 +52,7 @@ export function tileState(inst: Partial<Instance>, ss: SessionState): TileState 
           label: words.chip,
           title: full.title.includes(words.detail) ? full.title : words.detail + "\n" + full.title,
         };
-  return { chip, tone: tileTone(ss), needsYou: ss.state === "needs_you" };
+  const key = chipOf(ss, inst).key;
+  const needsYou = key ? STATE_WORDS[key].needsYou : ss.state === "needs_you";
+  return { chip, tone: tileTone(ss, inst), needsYou };
 }

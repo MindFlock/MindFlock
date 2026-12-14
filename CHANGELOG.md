@@ -152,7 +152,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with the rail's own state chip, in place of the grey "Task:" row. Tiles
   that need you get an amber band and border and one round "!" (question,
   permission, your step, paused); halted and Offline tiles are red, and
-  Offline gets no "!". The route strip wraps instead of cutting a word, its
+  Offline gets no "!" and its pane offers Restart. The tile reads its tone
+  from the shared state-words table (`lib/stateWords`). The route strip wraps instead of cutting a word, its
   checkboxes and Done button stay legible, and MindFlock's own tmux sessions
   no longer draw tmux's status line.
 - **The phone's Home is calmer.** To-do and Ready to check fold into one line

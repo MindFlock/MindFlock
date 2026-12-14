@@ -23,6 +23,7 @@ import { agentName } from "../../lib/agentNames";
 import { startSession } from "../../lib/revive";
 import { heldLine } from "../../lib/heldOffline";
 import { agentMissing } from "../../lib/sessionState";
+import { ACTION_WORDS } from "../../lib/stateWords";
 import { queryClient } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { openAgentSettings } from "../settings/screens/CodingCli";
@@ -104,7 +105,7 @@ export function HeldBody({
               className="paused-resume held-start"
               type="button"
               disabled={busy}
-              title="Start the agent again in the same worktree, resuming its conversation"
+              title="Restart the agent in the same worktree, resuming its conversation"
               onClick={(e) => {
                 e.stopPropagation();
                 setBusy(true);
@@ -116,7 +117,7 @@ export function HeldBody({
                 });
               }}
             >
-              {busy ? "Starting…" : "▶ Start"}
+              {busy ? "Restarting…" : "▶ " + ACTION_WORDS.restart}
             </button>
           </>
         )}

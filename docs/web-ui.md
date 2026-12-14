@@ -1707,7 +1707,8 @@ top-right corner when its buttons wrap.
 Under the header, the **second line** says what the session is for: the
 same state chip the rail row shows (*Working*, *Question*, *Halted*,
 *Offline*…, `components/grid/tileState.ts`, built on `chipState` and
-`railChipWords`), then the session's **purpose** — the one plain sentence on
+`railChipWords`; the band's tone and the **!** come from the shared table,
+`lib/stateWords` `chipOf`), then the session's **purpose** — the one plain sentence on
 the instance row (`purpose` on `/api/instances`), at body size. Without a
 purpose yet it shows the newest prompt from the agent's transcript, or, until
 there is one (or for an agent MindFlock can't read a transcript of), the task
@@ -1723,7 +1724,8 @@ question, a permission, your step on a route, a pause — has an amber
 second line and border and a round **!** after its name, the same on every
 such tile. A halted route or an Offline session is red instead (border and
 second line; a halted route's strip is red too); Offline does not need you,
-so it has no **!**. The route strip under the header wraps rather than
+so it has no **!**; its pane offers **▶ Restart** (the shared action word,
+`ACTION_WORDS.restart`). The route strip under the header wraps rather than
 ending in "…", and a step's checklist boxes and its **Done** button stay
 legible before every box is ticked (Done is outlined until then, not greyed
 out). Session terminals have no tmux status line: MindFlock turns it off for
