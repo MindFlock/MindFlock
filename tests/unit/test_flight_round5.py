@@ -5,7 +5,7 @@ side of the owner's ten decisions (the Sky's own: frontend
 * the kinds carry ``can_fail`` (a Wait for me and a Wait cannot fail) and
   ``needs_session`` (Retry on a closed session's stop only where it works),
   over HTTP and in ``describe_flight``;
-* a session at a Wait for me stop reads "Your step: <stop>" on the phone
+* a session at a Wait for me stop reads "Your turn: <stop>" on the phone
   and the Sky (voice still says "needs you: <stop>"), one at a halt point
   "Paused before <stop>" (needs you), a person's pause "Paused by you";
 * the phone leads with Let the agent fix it on a test / CI / Verify failure,
