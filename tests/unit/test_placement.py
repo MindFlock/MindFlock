@@ -1057,9 +1057,10 @@ class TestPlaceCreate:
         ]
         # The REAL advise (its asked-here rule included), over these devices.
         monkeypatch.setattr(P, "candidates", lambda: cands)
-        monkeypatch.setattr(
-            P, "task_for", lambda payload, cands: task(payload.get("prompt", ""))
-        )
+        # The REAL task_for, with the checkout's repo key faked (no git here).
+        from backend.web.core import placement_store as S
+
+        monkeypatch.setattr(S, "repo_key_for_path", lambda path: "github.com/acme/api")
         monkeypatch.setattr(
             A,
             "_device",
@@ -1155,6 +1156,33 @@ class TestPlaceCreate:
         assert d["kept_here"] and not [c for c in calls if c[0] == "POST"]
         for k, v in asked.items():
             assert payload[k] == v  # still asked for, here
+
+    def test_every_path_keeps_it_here_the_decide_route_and_task_for(self, monkeypatch):
+        """Review #6: the rule lives in task_for → decide, so the New dialog's
+        line and spawn_session(device="auto") (POST /api/placement/decide)
+        say what the create will do."""
+        from fastapi.testclient import TestClient
+
+        from backend.web import server
+
+        self._world(monkeypatch)
+        needs = P.task_for(
+            {"prompt": "run the full test suite", "repo_path": "/x", "only": ["src/"]},
+            P.candidates(),
+        )
+        assert "fence" in needs["kept_here"]
+        d = P.decide(needs, P.candidates())
+        assert d["here"] and d["reason"] == "Auto → this device: " + needs["kept_here"]
+        rig = next(c for c in d["candidates"] if c["device"] == "rig")
+        assert rig["excluded"].startswith("can't take it:")
+        c = TestClient(server.app)
+        body = {"prompt": "run the full test suite", "repo_path": "/x"}
+        free = c.post("/api/placement/decide", json=body).json()
+        assert free["device"] == "rig", free
+        kept = c.post(
+            "/api/placement/decide", json=dict(body, profile_id="work")
+        ).json()
+        assert kept["here"] and "account" in kept["reason"], kept
 
     def test_falls_back_here_when_the_device_does_not_answer(self, monkeypatch):
         A, _calls = self._world(monkeypatch, refuse=True)

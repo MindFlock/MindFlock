@@ -739,6 +739,40 @@ class TestMcp:
         assert seen[0]["repo_path"] == "/home/rig/tripwire"
         assert seen[0]["origin"] == {"session": "orch", "by": "agent"}
 
+    def test_spawn_auto_asks_with_its_fence_account_model_and_flags(self):
+        """Review #6: what the spawn asks for travels with the question, so
+        placement can keep it here (a fence holds only on this device)."""
+        box, api, clock = _mcp()
+        self._rig(api)
+        asked = []
+        api.top_routes[("POST", "/api/placement/decide")] = lambda payload, q: (
+            asked.append(payload)
+            or {
+                "active": True,
+                "here": True,
+                "device": "",
+                "reason": "Auto → this device: x",
+            }
+        )
+        box._place_spawn(
+            {
+                "device": "auto",
+                "repo_path": "/r",
+                "prompt": "x",
+                "only": ["src/"],
+                "keep_out": ["secrets/"],
+                "account": "work",
+                "model": "opus",
+                "launch_args": ["--x"],
+                "in_place": True,
+            },
+            box.flock(),
+        )
+        a = asked[0]
+        assert a["only"] == ["src/"] and a["keep_out"] == ["secrets/"]
+        assert a["profile_id"] == "work" and a["profile_model"] == "opus"
+        assert a["launch_args"] == ["--x"] and a["in_place"] is True
+
     def test_spawn_auto_without_a_checkout_there_stays_here(self):
         box, api, clock = _mcp()
         self._rig(api)

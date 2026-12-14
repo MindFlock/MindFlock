@@ -42,7 +42,8 @@ import {
   deviceLabel,
   startableDevices,
 } from "../../lib/devices";
-import { AUTO, autoLine, autoTaskText, placementApi, type PlacementDecision } from "../../lib/placement";
+import { AUTO, askedHereBody, autoLine, autoTaskText, placementApi, type PlacementDecision } from "../../lib/placement";
+import { tokenize } from "./FlagChips";
 import {
   forgetNewSessionProfile,
   lastNewSessionChoice,
@@ -488,7 +489,22 @@ export function NewSessionDialog() {
     setDeciding(true);
     const t = setTimeout(() => {
       placementApi
-        .decide({ prompt: autoTaskText(prompt, describe), repo_path: general ? "" : repoPath, general, program })
+        .decide({
+          prompt: autoTaskText(prompt, describe),
+          repo_path: general ? "" : repoPath,
+          general,
+          program,
+          ...askedHereBody({
+            launchArgs: tokenize(launchArgs),
+            profileId,
+            profileModel,
+            general,
+            provision,
+            inPlace,
+            initRepo,
+            baseBranch,
+          }),
+        })
         .then((d) => live && setDecision(d))
         .catch(() => live && setDecision(null))
         .finally(() => live && setDeciding(false));
@@ -497,7 +513,7 @@ export function NewSessionDialog() {
       live = false;
       clearTimeout(t);
     };
-  }, [open, auto, prompt, describe, repoPath, general, program]);
+  }, [open, auto, prompt, describe, repoPath, general, program, launchArgs, profileId, profileModel, provision, inPlace, initRepo, baseBranch]);
   const loadedDevice = useRef<string | null>(null);
 
   /** Which agents this device has installed and signed in to, asked again.

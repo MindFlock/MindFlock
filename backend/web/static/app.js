@@ -67335,6 +67335,21 @@ var AUTO = ":auto";
 function autoTaskText(prompt, describe) {
 	return prompt.trim() ? prompt : describe;
 }
+function askedHereBody(p) {
+	const out = {};
+	if (p.launchArgs.length) out.launch_args = p.launchArgs;
+	if (p.profileId) out.profile_id = p.profileId;
+	if (p.profileModel.trim()) out.profile_model = p.profileModel.trim();
+	if (p.general) return out;
+	if (p.provision) {
+		out.provisioned = true;
+		return out;
+	}
+	if (p.inPlace) out.in_place = true;
+	if (p.initRepo) out.init_repo = true;
+	if (p.baseBranch.trim() && !p.inPlace) out.base_branch = p.baseBranch.trim();
+	return out;
+}
 function autoLine(d, pending = false) {
 	if (pending && !d) return "Auto — choosing…";
 	if (!d) return "Auto — picks the best device when you press Create";
@@ -128998,7 +129013,17 @@ function NewSessionDialog() {
 				prompt: autoTaskText(prompt, describe),
 				repo_path: general ? "" : repoPath,
 				general,
-				program
+				program,
+				...askedHereBody({
+					launchArgs: tokenize(launchArgs),
+					profileId,
+					profileModel,
+					general,
+					provision,
+					inPlace,
+					initRepo,
+					baseBranch
+				})
 			}).then((d) => live && setDecision(d)).catch(() => live && setDecision(null)).finally(() => live && setDeciding(false));
 		}, 500);
 		return () => {
@@ -129012,7 +129037,14 @@ function NewSessionDialog() {
 		describe,
 		repoPath,
 		general,
-		program
+		program,
+		launchArgs,
+		profileId,
+		profileModel,
+		provision,
+		inPlace,
+		initRepo,
+		baseBranch
 	]);
 	const loadedDevice = (0, import_react.useRef)(null);
 	const refreshAgentState = () => {

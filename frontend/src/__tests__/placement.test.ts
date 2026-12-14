@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  askedHereBody,
   autoLine,
   capsHeadline,
   credChips,
@@ -103,5 +104,35 @@ describe("device cards", () => {
       headroom: { cpu: { level: "busy", free_cores: 1 }, memory: { free_mb: 6 * 1024 } },
     } as unknown as CapabilityReport;
     expect(capsHeadline(r)).toBe("8 cores · 25 GB · CPU busy · 6 GB free");
+  });
+});
+
+describe("askedHereBody (review #6: the dialog's line names the device Create uses)", () => {
+  const plain = {
+    launchArgs: [] as string[],
+    profileId: "",
+    profileModel: "",
+    general: false,
+    provision: false,
+    inPlace: false,
+    initRepo: false,
+    baseBranch: "",
+  };
+  it("asks for nothing when nothing was picked (an empty flag list included)", () => {
+    expect(askedHereBody(plain)).toEqual({});
+  });
+  it("carries every pick only this device can honour", () => {
+    expect(askedHereBody({ ...plain, launchArgs: ["--x"] })).toEqual({ launch_args: ["--x"] });
+    expect(askedHereBody({ ...plain, profileId: "work" })).toEqual({ profile_id: "work" });
+    expect(askedHereBody({ ...plain, profileModel: " opus " })).toEqual({ profile_model: "opus" });
+    expect(askedHereBody({ ...plain, inPlace: true })).toEqual({ in_place: true });
+    expect(askedHereBody({ ...plain, initRepo: true })).toEqual({ init_repo: true });
+    expect(askedHereBody({ ...plain, baseBranch: "origin/feature" })).toEqual({ base_branch: "origin/feature" });
+    expect(askedHereBody({ ...plain, provision: true, inPlace: true })).toEqual({ provisioned: true });
+  });
+  it("a general session has no folder picks", () => {
+    expect(askedHereBody({ ...plain, general: true, inPlace: true, baseBranch: "x", profileId: "w" })).toEqual({
+      profile_id: "w",
+    });
   });
 });

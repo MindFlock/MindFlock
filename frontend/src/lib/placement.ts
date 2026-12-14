@@ -156,6 +156,36 @@ export function autoTaskText(prompt: string, describe: string): string {
   return prompt.trim() ? prompt : describe;
 }
 
+/** What the create will ask for that only this device can honour (its
+ * flags, account, model, folder, base branch, provisioning), sent with the
+ * New dialog's question: the server keeps such a start here and says why,
+ * so the line names the device Create will really use. Mirrors what
+ * newSessionSubmit's body carries (an empty flag list asks for nothing). */
+export function askedHereBody(p: {
+  launchArgs: string[];
+  profileId: string;
+  profileModel: string;
+  general: boolean;
+  provision: boolean;
+  inPlace: boolean;
+  initRepo: boolean;
+  baseBranch: string;
+}): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (p.launchArgs.length) out.launch_args = p.launchArgs;
+  if (p.profileId) out.profile_id = p.profileId;
+  if (p.profileModel.trim()) out.profile_model = p.profileModel.trim();
+  if (p.general) return out;
+  if (p.provision) {
+    out.provisioned = true;
+    return out;
+  }
+  if (p.inPlace) out.in_place = true;
+  if (p.initRepo) out.init_repo = true;
+  if (p.baseBranch.trim() && !p.inPlace) out.base_branch = p.baseBranch.trim();
+  return out;
+}
+
 export function autoLine(d: PlacementDecision | null, pending = false): string {
   if (pending && !d) return "Auto — choosing…";
   if (!d) return "Auto — picks the best device when you press Create";

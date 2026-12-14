@@ -222,6 +222,9 @@ def constraints(task: Dict[str, Any], c: Dict[str, Any], stays_owner: str = "") 
     if not here:
         if not c.get("linked", True):
             return "is not one of your linked devices"
+        kept = str(task.get("kept_here") or "")
+        if kept:
+            return "can't take it: %s" % kept
         if not c.get("supported", True):
             return "runs an older MindFlock without capability reports"
         if c.get("stale"):
@@ -422,8 +425,11 @@ def decide(task: Dict[str, Any], cands: List[Dict[str, Any]]) -> Dict[str, Any]:
                 if why
                 else here_row["excluded"]
             )
+    kept = str(task.get("kept_here") or "")
+    if kept and not blocked and win.get("here"):
+        why = kept  # the one reason that decided it
     label = "this device" if win.get("here") else win["label"]
-    return {
+    out = {
         "device": "" if win.get("here") else win["device"],
         "here": bool(win.get("here")),
         "label": win["label"],
@@ -433,6 +439,9 @@ def decide(task: Dict[str, Any], cands: List[Dict[str, Any]]) -> Dict[str, Any]:
         "candidates": rows,
         "blocked": blocked,
     }
+    if kept:
+        out["kept_here"] = kept
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -516,7 +525,7 @@ def task_for(
         if isinstance(payload.get("placement_hints"), dict)
         else {}
     )
-    return infer_needs(
+    needs = infer_needs(
         str(payload.get("prompt") or ""),
         repo=repo,
         repo_name=name,
@@ -527,6 +536,13 @@ def task_for(
         rule=repo_rule_for(repo, cands),
         hints=hints,
     )
+    # Every path that decides goes through here (the create, the New
+    # dialog's line, spawn_session(device="auto"), the gate): what the
+    # create asked for that only this device can honour keeps it here.
+    kept = asked_here(payload)
+    if kept:
+        needs["kept_here"] = kept
+    return needs
 
 
 #: What a create asked for that only THIS device can honour (its branches,
@@ -540,6 +556,8 @@ _ASKED_HERE = (
     ("init_repo", "it makes a new repository here"),
     ("provisioned", "it is a provisioned session"),
     ("fence", "it has a fence (red zones) set here"),
+    ("only", "it has a fence (red zones) set here"),
+    ("keep_out", "it has a fence (red zones) set here"),
     ("playbook", "it runs a playbook from here"),
     ("launch_args", "it has launch flags for this device"),
     ("extra_launch_args", "it has launch flags for this device"),
@@ -573,17 +591,6 @@ def advise(task: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if reachable_count(cands) < 2:
             return None
         is_needs = "heavy" in task and "creds" in task
-        why = "" if is_needs else asked_here(task)
-        if why:
-            return {
-                "device": "",
-                "label": "this device",
-                "here": True,
-                "blocked": False,
-                "reason": "Auto → this device: %s" % why,
-                "kept_here": why,
-                "candidates": [],
-            }
         needs = task if is_needs else task_for(task, cands)
         return decide(needs, cands)
     except Exception:  # noqa: BLE001 — placement never blocks a start

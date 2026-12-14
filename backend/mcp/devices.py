@@ -244,6 +244,19 @@ class DeviceTools:
             "spawned": True,
             "resolve": True,
         }
+        # What the spawn asks for that only THIS device can honour (a fence,
+        # an account, a model, launch flags, its own folder): placement keeps
+        # it here and says why, rather than start it elsewhere without them.
+        for theirs, ours in (
+            ("only", "only"),
+            ("keep_out", "keep_out"),
+            ("account", "profile_id"),
+            ("model", "profile_model"),
+            ("launch_args", "launch_args"),
+            ("in_place", "in_place"),
+        ):
+            if args.get(theirs) not in (None, "", False, [], {}):
+                body[ours] = args.get(theirs)
         if not body["repo_path"] and not body["general"]:
             me = flock.self_title
             row = flock.local.get(me) if me else None
