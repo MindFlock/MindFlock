@@ -98,9 +98,9 @@ worktree can change `.mindflock.toml`. So `setup_commands` and
 `check_command` from the file (and a provisioned workspace's
 `auto_fix_precommit_hook.py`, in both provisioning paths — a session's and
 unattended ticket intake's) run only when the SHA-256 of their exact text
-is one you approved for that repository (`backend/web/core/setup_trust.py`,
-an idea taken from Orca). Every earlier approval is remembered, so going back
-to a branch with an approved version never asks again. Until you approve:
+is one you approved for that repository (`backend/web/core/setup_trust.py`).
+Every earlier approval is remembered, so going back to a branch with an
+approved version never asks again. Until you approve:
 
 - the worktree is made and the automatic preparation runs, but nothing of the
   repository's runs: the setup status reads `state: "approval"` with the text
