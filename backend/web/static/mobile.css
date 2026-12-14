@@ -3617,8 +3617,8 @@ html.light {
      the chip's fill: tests/unit/test_mobile_unity.py measures it). */
   --tone-attention: #c48a00;
   --tone-attention-text: #6b4700;
-  --tone-attention-fill: #ffe7a0;
-  --tone-attention-wash: #fff6dc;
+  --tone-attention-fill: #ffe08a;
+  --tone-attention-wash: #fff4d6;
   --tone-working-text: #146a37;
   --tone-broken-text: #a8320f;
   --tone-neutral: #70747c;
