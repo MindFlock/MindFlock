@@ -1485,3 +1485,63 @@ button.sky-held-start:disabled {
 .skl[data-lod="far"] .skl-uncommitted-act {
   display: none;
 }
+
+/* --- UX unity pass 2: the card's subtitle, its device, the bird's lane ------
+   (judge M7, M8; docs/flights.md "Reading the Sky at a glance").
+
+   The subtitle is the session's purpose (common.md "Purpose"), one line
+   under the bar. Its row is a fixed 24px at every zoom (a card never
+   changes size with the zoom, SkyChain.css "Glance"); its type is
+   counter-scaled to read ~11px on screen down to the Fit floor (62 %), and
+   it contributes no width (`width: 0; min-width: 100%`), so a long purpose
+   is cut with an ellipsis instead of widening the card. The bar's bottom
+   margin moves under it, and 10px more: the lane the head's bird perches in,
+   between the words and the agent tile. */
+.skl-chainline.skl-frame > .skl-bar.skl-frame-bar:has(~ .skl-purpose) {
+  margin-bottom: 0;
+}
+
+.skl-purpose {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  height: 24px;
+  margin: 0 0 22px;
+  padding: 0 2px;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--text) 74%, var(--muted));
+  font-size: clamp(12px, calc(11.5px / var(--sky-z, 1)), 21px);
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Another of your devices runs this route (M7): its name on the bar, right
+   of the session's — a quiet tag with a house glyph, counter-scaled like
+   the name so it reads at the All view's fit. */
+.skl-frame-bar .skl-device {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 12em;
+  padding: 0 7px;
+  border: calc(1px / var(--sky-z, 1)) solid color-mix(in srgb, var(--tone-waiting) 45%, var(--border));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tone-waiting) 12%, transparent);
+  color: var(--text);
+  font-size: clamp(11px, calc(10.5px / var(--sky-z, 1)), 18px);
+  font-weight: 500;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skl-frame-bar .skl-device-icon {
+  flex: none;
+  color: var(--tone-waiting);
+}

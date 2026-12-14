@@ -859,10 +859,17 @@
   font-weight: 600;
 }
 
-/* A working / asking sub-session's own bird, perched on its tile. */
+/* A working / asking sub-session's own bird: on its frame's top edge, at
+   the right end (SkyChain `SUB_BIRD_INSET`) — its own lane above the bar,
+   never over the name (judge M8: "p̶ush-certs"). */
 .sky-kid-bird {
   position: absolute;
   pointer-events: none;
+}
+
+/* The bar's name keeps clear of the corner the bird stands on. */
+.sky-subframe:has(> .sky-kid-bird) > .sky-subframe-bar {
+  padding-right: 30px;
 }
 
 /* The empty socket on a stops-only chain's first block: only while a wire is
