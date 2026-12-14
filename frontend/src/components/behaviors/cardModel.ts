@@ -94,7 +94,7 @@ export const CHIP_WORDS: Record<CheckState, string> = {
   pass: "Passed",
   fail: "Failed",
   cant: "Blocked",
-  yours: "Needs you",
+  yours: "Your step",
   pending: "Not done",
 };
 

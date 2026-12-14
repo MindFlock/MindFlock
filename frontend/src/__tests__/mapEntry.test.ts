@@ -72,7 +72,8 @@ describe("the Map tab is on by default", () => {
 
   it("the pane passes it the Map's state and draws a tablist", () => {
     const pane = code("components/grid/Pane.tsx");
-    expect(pane).toContain("mapBusy: mapHasState(inst, rzChip),");
+    expect(pane).toContain("const mapBusy = mapHasState(inst, rzChip);");
+    expect(pane).toMatch(/headerItems\(paneHeader, \{[\s\S]{0,400}\bmapBusy,/);
     expect(pane).toContain('role="tablist"');
     for (const t of ["agent", "shell", "diff", "queue", "map", "thread"])
       expect(pane, t).toContain(`data-tab="${t}"\n        role="tab"\n        aria-selected={tab === "${t}"}`);

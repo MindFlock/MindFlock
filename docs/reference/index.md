@@ -37,7 +37,7 @@ behind the code).
 | Doc | Contents |
 |---|---|
 | [first-session.md](../first-session.md) | A ten-minute first session: exact commands and what you should see |
-| [coming-from.md](../coming-from.md) | Coming from Conductor, Claude Squad or Orca: how the concepts map, opening the worktrees you already have |
+| [coming-from.md](../coming-from.md) | Coming from Conductor or Claude Squad: how the concepts map, opening the worktrees you already have |
 | [overview.md](overview.md) | What MindFlock is, and the full feature list |
 | [install.md](install.md) | Every way to install, requirements, updating, uninstalling |
 | [usage.md](usage.md) | Running the server, the terminal commands, intake, notifications, extensions, files on disk |

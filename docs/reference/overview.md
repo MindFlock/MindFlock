@@ -98,10 +98,10 @@ only picks up review comments on *your own* PRs.
   model. Shared hook-based activity detection (working / idle / needs-input) and
   token & cost tracking apply to all of them.
   <sub>Update 2026-12-09: 44 CLIs are bundled now: those seven, GitHub Copilot,
-  and 36 added as data (Gemini, Cursor, Kiro, Grok, Devin, Amp, Crush and the
-  rest of Orca's catalog). The 36 have not been run in a live session yet and
-  do not have their screens read, so their activity comes from pane movement
-  and their dialogs show no answer buttons; see
+  and 36 added as data (Gemini, Cursor, Kiro, Grok, Devin, Amp, Crush and
+  more from a public agent catalog). The 36 have not been run in a live
+  session yet and do not have their screens read, so their activity comes
+  from pane movement and their dialogs show no answer buttons; see
   [providers.md](../providers.md#more-agent-clis-bundled-as-data).</sub>
 - 🔒 **Local models — no subscription, nothing leaves the machine** — point
   sessions at a model you serve yourself (**Ollama**, **LM Studio**, or any

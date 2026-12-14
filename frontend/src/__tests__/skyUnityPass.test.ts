@@ -79,10 +79,11 @@ describe("one state, one attention colour", () => {
 });
 
 describe("room on the screen", () => {
-  it("the off-screen gutters paint no band over the routes", () => {
-    const g = cssRule(css("components/flights/Minimap.css"), ".sky-offscreen .sky-offscreen-gutter");
-    expect(g).toContain("background: transparent;");
+  it("the off-screen chips paint nothing over the routes: they ride the band under the sky (M9)", () => {
+    const g = cssRule(css("components/flights/Minimap.css"), ".sky-offscreen");
+    expect(g).not.toContain("position: absolute");
     expect(g).not.toContain("--sky-bg");
+    expect(cssRule(css("components/flights/Sky.css"), ".sky-band")).toContain("background: var(--sky-bg);");
   });
 
   it("the route strip's ⋯ holds the top-right corner when its row wraps", () => {

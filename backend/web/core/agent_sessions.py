@@ -289,6 +289,8 @@ def _ensure_shell_session(title: str, wt: str):
         ("history-limit", "100000"),
         ("window-size", "latest"),
         ("alternate-screen", "off"),
+        # no tmux status bar: the pane head already says what it is
+        ("status", "off"),
     ):
         _proc.run_capped(
             ["tmux", "set-option", "-t", exact_pane_target(name), opt, val],
@@ -561,6 +563,8 @@ def _ensure_agent_session(inst, title: str):
         ("history-limit", "10000"),
         ("window-size", "latest"),
         ("alternate-screen", "off"),
+        # no tmux status bar: the pane head already says what it is
+        ("status", "off"),
     ):
         _proc.run_capped(
             ["tmux", "set-option", "-t", exact_pane_target(name), opt, val],

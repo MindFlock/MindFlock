@@ -37,27 +37,7 @@
 }
 
 .hub-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
   padding: 12px 14px 6px;
-}
-
-.hub-title {
-  flex: 1;
-  min-width: 0;
-}
-
-.hub-title h2 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.hub-sub {
-  margin: 3px 0 0;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--muted);
 }
 
 #hub-panel code,
@@ -67,24 +47,6 @@
   padding: 0 3px;
   border-radius: var(--radius-sm);
   background: var(--panel-2);
-}
-
-.hub-x {
-  flex: none;
-  background: none;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 14px;
-  width: 28px;
-  height: 28px;
-}
-
-.hub-x:hover,
-.hub-x:focus-visible {
-  color: var(--text);
-  border-color: var(--border);
 }
 
 .hub-add {

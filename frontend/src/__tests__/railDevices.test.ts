@@ -37,11 +37,18 @@ describe("the rail uses it", () => {
   it("groups by the rule, this device first, each header with its needs-you count", () => {
     const src = sidebarSrc as string;
     expect(src).toContain("const grouped = showDeviceHeaders({");
-    expect(src).toContain("needs={needsCount(localRows.map((i) => i.title), needsSet)}");
+    // This device's header: its sessions plus a route with no session
+    // (lib/needsYou needsYouByDevice's ""), so the headers add up to the count.
+    expect(src).toContain("needs={localNeeds}");
+    expect(src).toContain("needsCount(localRows.map((i) => i.title), needsSet) + needsRows.filter((r) => !r.title).length");
     expect(src).toContain("needs={needsCount(devRows.map((i) => i.title), needsSet)}");
     expect(src).toContain("needs={needsCount(g.rows.map((i) => i.title), needsSet)}");
-    expect(src).toContain('{props.self && <span className="dev-member dev-self">this device</span>}');
+    // Pass-1 M7: "This device", or another device's host in Title case.
+    expect(src).toContain('label={deviceTitle(devices?.self?.host || "", true)}');
+    expect(src).toContain("label={deviceTitle(host, false)}");
     // This device's header comes before the other devices' sections.
-    expect(src.indexOf('label={devices?.self?.host || "This device"}')).toBeLessThan(src.indexOf("{remoteDevs.map((dev, di) =>"));
+    expect(src.indexOf('label={deviceTitle(devices?.self?.host || "", true)}')).toBeLessThan(
+      src.indexOf("remoteDevs.map((dev, di) =>")
+    );
   });
 });

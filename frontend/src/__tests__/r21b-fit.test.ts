@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { code, css, cssRule } from "./sourceText";
 
-import { boundsOf, fitCamera, firstFit, type Rect } from "../lib/skyLayout";
+import { LOD_MID, boundsOf, fitCamera, firstFit, type Rect } from "../lib/skyLayout";
+import { FIT_MIN_Z, legibleFit } from "../components/flights/glance";
 import { OffscreenHints, edgeChips, type MinimapRect } from "../components/flights/Minimap";
 import { CARD_PAD, cardCamera, phoneRouteZoom, scrollToShow } from "../lib/skyCamera";
 
@@ -27,16 +28,33 @@ describe("finding 1: 0, Shift+1, the zoom menu's Fit all and the Fit button are 
   const VW = 1143;
   const VH = 780;
 
-  it("the whole fit holds everything; the legible first picture would not (that is why Fit all drops its floor)", () => {
+  it("the bare fit holds everything; the legible first picture would not", () => {
     const b = boundsOf(rects);
     expect(allOnScreen(rects, fitCamera(b, VW, VH, 1), VW, VH)).toBe(true);
     expect(allOnScreen(rects, firstFit(b, VW, VH, 1), VW, VH)).toBe(false);
   });
 
-  it("fitAll is fitCamera over every line, the lane, the right column and the notes — no floor, no `whole` flag", () => {
+  it("M8: Fit all stops at the legible floor (titles ≥ 11 px) and scrolls from the top-left; above it, it is the bare fit", () => {
+    expect(FIT_MIN_Z).toBe(LOD_MID);
+    const b = boundsOf(rects)!;
+    // Too tall for the floor: the floor, the bounds' top-left at the pad.
+    const cam = legibleFit(b, VW, VH, 1, 56);
+    expect(fitCamera(b, VW, VH, 1, 56).z).toBeLessThan(FIT_MIN_Z);
+    expect(cam.z).toBe(FIT_MIN_Z);
+    expect(b.x * cam.z + cam.x).toBeCloseTo(b.w * cam.z + 112 <= VW ? (VW - b.w * cam.z) / 2 : 56);
+    expect(b.y * cam.z + cam.y).toBeCloseTo(56);
+    // A stop title (12.5 px at 1) counter-scaled by --sky-g reads ≥ 11 px there.
+    expect(12.5 * Math.max(1, 0.9 / cam.z) * cam.z).toBeGreaterThanOrEqual(11);
+    // Room enough: the bare fit, unchanged.
+    const small = { x: 0, y: 0, w: 600, h: 300 };
+    expect(legibleFit(small, VW, VH)).toEqual(fitCamera(small, VW, VH));
+    expect(legibleFit(null, VW, VH)).toEqual(fitCamera(null, VW, VH));
+  });
+
+  it("fitAll is legibleFit over every line, the lane, the right column and the notes — no `whole` flag", () => {
     const fit = sky.match(/const fitAll = useCallback\(\(instant = false\) => \{[\s\S]*?\n {2}\}, \[/);
     expect(fit).not.toBeNull();
-    expect(fit![0]).toContain("goTo(fitCamera(boundsOf(everyRect()), vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
+    expect(fit![0]).toContain("goTo(legibleFit(boundsOf(everyRect()), vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
     expect(fit![0]).not.toContain("firstFit");
     expect(sky).not.toMatch(/fitAll\((true|false)/);
     const every = sky.match(/const everyRect = useCallback\(\(\): Rect\[\] => \{[\s\S]*?\n {2}\}, \[/);
@@ -81,34 +99,38 @@ describe("finding 2: the edge chips stack in a gutter inside the visible sky", (
     expect(kept[0]).toMatchObject({ id: "far-pay", needs: true });
   });
 
-  it("an open drawer over the sky narrows what is visible: a route under it gets its chip, the gutter keeps left of it", () => {
+  it("an open drawer over the sky narrows what is visible: a route under it gets its chip", () => {
     const rects = [line("under", 750, 100, 200, true)];
     expect(edgeChips(rects, cam, VIEW)).toEqual([]);
     expect(edgeChips(rects, cam, { w: 700, h: 700 })).toEqual([{ id: "under", edge: "right", needs: true }]);
     const html = renderToStaticMarkup(createElement(OffscreenHints, { rects, cam, viewport: VIEW, inset: { right: 300 }, onJump: () => {} }));
-    expect(html).toMatch(/class="sky-offscreen"[^>]*style="right:300px;bottom:0"/);
+    expect(html).toContain('data-id="under"');
+    // M9: the row lives in the band under the sky, never placed over it.
+    expect(html).not.toMatch(/class="sky-offscreen"[^>]*style=/);
   });
 
-  it("OffscreenHints draws one gutter per edge, the chips inside it in stack order, no per-chip coordinates", () => {
+  it("OffscreenHints draws one flat row: the ones that need you first, then the rest, each with its arrow, no coordinates", () => {
     const rects = [line("b", 1100, 500), line("pay", 1100, 600, 400, true), line("down", 300, 900)];
     const html = renderToStaticMarkup(createElement(OffscreenHints, { rects, cam, viewport: VIEW, onJump: () => {} }));
-    const right = html.slice(html.indexOf('class="sky-offscreen-gutter edge-right"'), html.indexOf('class="sky-offscreen-gutter edge-bottom"'));
-    expect(right.indexOf('data-id="pay"')).toBeGreaterThan(-1);
-    expect(right.indexOf('data-id="pay"')).toBeLessThan(right.indexOf('data-id="b"'));
-    expect(html).toContain('class="sky-offscreen-gutter edge-bottom"');
+    const at = (id: string) => html.indexOf('data-id="' + id + '"');
+    expect(at("pay")).toBeGreaterThan(-1);
+    expect(at("pay")).toBeLessThan(at("b"));
+    expect(at("b")).toBeLessThan(at("down"));
+    expect(html).toContain("Needs you →");
+    expect(html).toContain('<span class="sky-offscreen-arrow" aria-hidden="true">↓</span>');
+    expect(html).not.toContain("sky-offscreen-gutter");
     expect(html).not.toMatch(/sky-offscreen-chip[^>]*style="[^"]*(left|top|right|bottom):/);
   });
 
-  it("Minimap.css: a grid of edge gutters, chips 4 px apart in flow, the ones that need you on top", () => {
+  it("Minimap.css: one row, chips 4 px apart in flow; a chip that does not fit wraps out of sight whole", () => {
     const text = css("components/flights/Minimap.css");
-    expect(cssRule(text, ".sky-offscreen")).toMatch(/display:\s*grid/);
-    expect(cssRule(text, ".sky-offscreen")).toContain('"left mid right"');
-    expect(cssRule(text, ".sky-offscreen .sky-offscreen-gutter")).toMatch(/gap:\s*4px/);
-    expect(cssRule(text, ".sky-offscreen .sky-offscreen-gutter.edge-right")).toMatch(/grid-area:\s*right/);
-    expect(cssRule(text, ".sky-offscreen .sky-offscreen-gutter.edge-bottom")).toMatch(/grid-area:\s*bottom/);
-    expect(cssRule(text, ".sky-offscreen .sky-offscreen-chip")).toMatch(/position:\s*relative/);
+    const row = cssRule(text, ".sky-offscreen");
+    expect(row).toMatch(/display:\s*flex/);
+    expect(row).toMatch(/gap:\s*4px/);
+    expect(row).toMatch(/flex-wrap:\s*wrap/);
+    expect(row).toMatch(/height:\s*24px/);
+    expect(row).toMatch(/overflow:\s*hidden/);
     expect(text).not.toMatch(/sky-offscreen-chip\.edge-(left|right|top|bottom)\s*\{[^}]*transform/);
-    expect(cssRule(text, ".sky-offscreen .sky-offscreen-chip.is-needs")).toMatch(/z-index:\s*1/);
   });
 });
 

@@ -1,10 +1,10 @@
-# Coming from Conductor, Claude Squad or Orca
+# Coming from Conductor or Claude Squad
 
-All four tools start from the same idea: one task gets its own git worktree on
-its own branch, with an agent working in it. So moving to MindFlock is mostly
-a matter of names, plus three things MindFlock adds: tickets assigned to you
-start sessions by themselves, a **route** carries each piece of work toward
-merge, and agents can talk to each other.
+All three tools start from the same idea: one task gets its own git worktree
+on its own branch, with an agent working in it. So moving to MindFlock is
+mostly a matter of names, plus three things MindFlock adds: tickets assigned
+to you start sessions by themselves, a **route** carries each piece of work
+toward merge, and agents can talk to each other.
 
 Facts about the other tools come from their own docs and READMEs, read
 2026-12-09; they change often. A "—" means we found nothing for it in that
@@ -13,25 +13,25 @@ please [open an issue](https://github.com/MindFlock/MindFlock/issues).
 
 ## How the concepts map
 
-| You know it as… | Conductor | Claude Squad | Orca | In MindFlock |
-|---|---|---|---|---|
-| one task | workspace (a worktree and branch) | session/instance (tmux + worktree) | worktree | **session**: a git worktree + an agent CLI in tmux (ConPTY on native Windows) |
-| start one | new workspace | `n`, or `N` with a prompt | new worktree | **+ New**, or `mindflock new [folder] -p "…"` |
-| pick the agent | in the app | `-p "codex"`, `profiles` in `~/.claude-squad/config.json` | agent picker | the agent picker in New, `--program`; any other CLI is a [TOML file](providers.md#adding-a-cli-with-a-toml-file--no-python) |
-| setup script | Settings → Scripts → setup | — | `scripts.setup` in `orca.yaml` | `setup_commands` in a committed `.mindflock.toml`, or your own per-repo recipe in settings ([below](#setup-scripts-ports-and-variables)) |
-| copy `.env` in | in the setup script | — | `.worktreeinclude` | `copy_untracked = [".env"]` |
-| run / dev server | Run button, `CONDUCTOR_PORT` (10 ports) | — | Quick Commands | `$PORT` from a 10-port block per session, and **Open preview ↗** in the sidebar |
-| check after each change | — | — | — | `check_command`, run after each commit; until it passes, Push asks before going ahead |
-| look inside | the workspace view | attach (`↵`/`o`), detach `ctrl-q` | terminal tabs | click the session (its live terminal), or `mindflock attach <title>` (detach `Ctrl-b d`) |
-| review | diff view | `tab` to the diff | diff viewer | the session's **Diff** tab |
-| ship | commit, PR and checks in the app | `s` commits and pushes the branch | commit & push, PR | **Commit… → Push → Open PR → Merge**, one click each; or let a route do it (**Goes as far as**) |
-| pause | — | `c` commits and pauses, `r` resumes | — | **Pause** / `mindflock pause`, `resume`; **Sleep** frees memory, opening it wakes it |
-| put it away | archive (an archive script runs first) | `D` deletes it | delete the worktree | **Close** keeps the worktree and branch (Recently closed, reopen later); **Delete** removes both. There is no archive script |
-| auto-accept prompts | — | `-y` / `--autoyes` (experimental) | — | the agent's own flag as a launch flag (New → Launch flags, e.g. `--dangerously-skip-permissions`), shown with a warning |
-| tickets | — | — | GitHub and Linear tasks; bots reached from Slack, Linear or GitHub need an Orca account | **Intake**: tickets assigned to you in Jira, Linear, GitHub Issues, Shortcut or Asana start sessions with nothing typed; no account |
-| agents working together | — | — | orchestration | the [MindFlock MCP](mcp.md): read, message and spawn other sessions |
-| from your phone | — | — | native iOS and Android apps | the phone page at `/m` in your phone's browser, over your tailnet (no app store app) |
-| away from your laptop | Conductor Cloud | — | remote server, SSH hosts, cloud VMs | no MindFlock cloud; run MindFlock on another computer you own and send sessions there ([devices.md](devices.md)) |
+| You know it as… | Conductor | Claude Squad | In MindFlock |
+|---|---|---|---|
+| one task | workspace (a worktree and branch) | session/instance (tmux + worktree) | **session**: a git worktree + an agent CLI in tmux (ConPTY on native Windows) |
+| start one | new workspace | `n`, or `N` with a prompt | **+ New**, or `mindflock new [folder] -p "…"` |
+| pick the agent | in the app | `-p "codex"`, `profiles` in `~/.claude-squad/config.json` | the agent picker in New, `--program`; any other CLI is a [TOML file](providers.md#adding-a-cli-with-a-toml-file--no-python) |
+| setup script | Settings → Scripts → setup | — | `setup_commands` in a committed `.mindflock.toml`, or your own per-repo recipe in settings ([below](#setup-scripts-ports-and-variables)) |
+| copy `.env` in | in the setup script | — | `copy_untracked = [".env"]` |
+| run / dev server | Run button, `CONDUCTOR_PORT` (10 ports) | — | `$PORT` from a 10-port block per session, and **Open preview ↗** in the sidebar |
+| check after each change | — | — | `check_command`, run after each commit; until it passes, Push asks before going ahead |
+| look inside | the workspace view | attach (`↵`/`o`), detach `ctrl-q` | click the session (its live terminal), or `mindflock attach <title>` (detach `Ctrl-b d`) |
+| review | diff view | `tab` to the diff | the session's **Diff** tab |
+| ship | commit, PR and checks in the app | `s` commits and pushes the branch | **Commit… → Push → Open PR → Merge**, one click each; or let a route do it (**Goes as far as**) |
+| pause | — | `c` commits and pauses, `r` resumes | **Pause** / `mindflock pause`, `resume`; **Sleep** frees memory, opening it wakes it |
+| put it away | archive (an archive script runs first) | `D` deletes it | **Close** keeps the worktree and branch (Recently closed, reopen later); **Delete** removes both. There is no archive script |
+| auto-accept prompts | — | `-y` / `--autoyes` (experimental) | the agent's own flag as a launch flag (New → Launch flags, e.g. `--dangerously-skip-permissions`), shown with a warning |
+| tickets | — | — | **Intake**: tickets assigned to you in Jira, Linear, GitHub Issues, Shortcut or Asana start sessions with nothing typed; no account |
+| agents working together | — | — | the [MindFlock MCP](mcp.md): read, message and spawn other sessions |
+| from your phone | — | — | the phone page at `/m` in your phone's browser, over your tailnet (no app store app) |
+| away from your laptop | Conductor Cloud | — | no MindFlock cloud; run MindFlock on another computer you own and send sessions there ([devices.md](devices.md)) |
 
 What MindFlock does not have: a chat view of the agent (sessions are the
 agent's own terminal), a built-in editor (`mindflock open <title>` opens your
@@ -82,9 +82,9 @@ another worktree of the same repository, and names the folder.
 
 ## Setup scripts, ports and variables
 
-A setup step that ran in each new Conductor workspace (or Orca worktree) goes
-in a `.mindflock.toml` at the repository root, committed so your team shares
-it ([configuration.md](configuration.md)):
+A setup step that ran in each new Conductor workspace goes in a
+`.mindflock.toml` at the repository root, committed so your team shares it
+([configuration.md](configuration.md)):
 
 ```toml
 [workspace]
@@ -121,7 +121,7 @@ and see:
 | `MINDFLOCK_AGENT_SERVER_PORT` | the MindFlock server's own port | — |
 
 The `CONDUCTOR_*` names (and GhostX's `GHOSTX_ROOT_PATH`) carry the same
-values as MindFlock's own, so a setup script written for Conductor or Orca
+values as MindFlock's own, so a setup script written for Conductor
 runs unchanged, except one that reads `CONDUCTOR_PORT`
 ([configuration.md](configuration.md)).
 

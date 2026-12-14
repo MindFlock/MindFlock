@@ -140,7 +140,6 @@ export function resolveSession(name: string, titles: readonly string[], nameOf: 
 const NO_HOST: KeymapHost = {
   togglePalette: () => useUi.getState().openDialogFor("palette"),
   toggleShortcuts: () => useUi.getState().openDialogFor("shortcuts"),
-  focusFilter: () => {},
   cycleWindow: () => {},
   rowAt: () => null,
   openDoctor: () => openSettings("doctor"),

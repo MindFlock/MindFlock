@@ -52,7 +52,7 @@ JSON and settings keys, event names and MCP tool names keep their older names
 | Several sessions started together and shipped by MindFlock | **team run** |
 | The git steps | **Commit**, **Push**, **Open PR**, **Merge** (an existing PR's link is **View PR ↗**) |
 | Leaving a session | **Close** (keeps the worktree), **Delete** (removes it) |
-| Waiting on the person | **Needs you**, with its reason: Question, Pre-commit failed, Checks failing, Setup failed |
+| Stopped until the person acts — the one thing every "need you" count counts (`lib/needsYou.ts`) | **Needs you**; its chip says why: **Permission** (a tool-approval prompt), **Question** (asked in words), **Your step** (a route stop waiting on you), **Paused** (a route paused before a step), **Halted** (red). **Offline** (red, remedy **Restart**) is not "needs you" |
 | The stop kind that waits for you | **Wait for me** |
 | The stop that waits for CI | **CI checks** |
 | Sessions a session starts | **workers** ("Let it split into up to N workers") |
@@ -68,12 +68,44 @@ longer does.
 Internal names keep them: `/api/flights/*`, the `#flyways` deep link and the hook
 URL `/api/hooks/flyway/`.
 
+## One need-you count
+
+Every number labelled "need you" — the top bar's To-do badge, the bell's
+*N need you → To-do* line, the Sky toggle, the rail's device and group
+headers, the To-do dialog's head, `Ctrl+K N`'s *2 of 6 that need you* — is
+`lib/needsYou.ts`'s `needsYouCount`, so they are the same number. Something
+counts when it is **stopped until you act**: a **Permission** prompt or a
+**Question**, an approval or a plan waiting for Go, a route stop waiting on
+you (**Your step**), a route **Paused** before a step at its halt point, or a
+**Halted** route. Each session — on this device or another, a worker of an
+orchestrator alike — or sessionless route counts once. An **Offline** session
+does not: its chip is red and its remedy is **Restart**. Failing checks, a
+failed setup and work ready to check stay on their session's chip.
+
+The chip words and their tones are one table, the phone's too
+(`lib/stateWords.ts`; colours in `styles/tones.css`):
+
+| State | Chip | Tone |
+|---|---|---|
+| tool-approval prompt | Permission | attention (yellow) |
+| question in words | Question | attention |
+| route stop waiting on you | Your step | attention |
+| route paused before a step | Paused | attention |
+| halted or failed | Halted | failed (red) |
+| crashed or not running | Offline | failed |
+| working | Working | working (green) |
+| idle | Idle | quiet |
+| finished, unreviewed | Ready to check | quiet |
+
+Every need-you count badge wears the attention fill (`.mf-count-need-you`),
+a halted route included: the count is one idea.
+
 ## Layout
 
 **Top bar** — on the left: the brand logo, the sidebar toggle (`Ctrl+B` / `⌘B`),
 the theme toggle 🌙, the notifications 🔔 bell — a feed of what happened,
-whose badge counts only the unread rows that need you (see
-[Notifications](#notifications-)) — and the
+whose badge counts the unread **alerts** and says so (*Notifications, 3 new
+alerts*; never "need you" — see [Notifications](#notifications-)) — and the
 mic right after it (below: talk to the focused session). Then the menu,
 which carries only the daily loop — **New**, the **Grid · Sky** toggle
 (`Ctrl+Y`; see [Two views](#two-views-the-grid-and-the-sky) — on the bar only
@@ -87,13 +119,16 @@ monochrome magnifier icon (`#palette-btn`, tooltip *Command palette — Ctrl+P /
 because both are about starting sessions — one from scratch, one from what came
 in; **To-do** sits right after **Intake** because it is the other end of the
 same arc — Intake is work coming in, To-do is work coming back to you. To-do
-carries **one** count (`lib/todoHub` `todoTally` / `todoPill`): **red** = what
-needs you now — agents blocked on you (its Blocking group) + your own to-dos
-that need you (`needs_you` from `GET /api/todo/badge`); with nothing needing
-you, the work ready to check (`ready`) as a quiet outlined count instead;
-nothing at all, no count. Never two pills side by side. Its tooltip says the
-breakdown — *3 need you · 5 to check · 12 open*, then how many agents are
-blocked — and the To-do dialog's head shows the same line. An older server
+carries **one** count (`lib/todoHub` `todoTally` / `todoPill`): in the
+**attention** yellow, what needs you now — exactly the
+[one need-you count](#one-need-you-count) the rail, the Sky and the phone
+show; with nothing needing you, your to-dos marked for you (`needs_you` from
+`GET /api/todo/badge`) plus the work ready to check (`ready`) as a quiet
+outlined count, named for what it is (*5 in To-do: 2 to-dos marked for you,
+3 to check*); nothing at all, no count. Never two pills side by side. Its
+name and tooltip say what the number counts, then the breakdown — *6 need
+you · 3 to check · 2 open to-dos, 2 marked for you* — and the To-do dialog's
+head shows the same line. An older server
 that sends only `count` reads as open to-dos. Like New and Intake it never folds into ⋯ on a narrow window. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
@@ -152,7 +187,8 @@ working. It refreshes on `template.run_started` / `template.run_failed`
 **The Grid · Sky toggle**'s Sky half wears the count of flights **perched on
 you** (parked on a *you* stop, or halted until someone retries or skips; a
 flight parked on a Verify stop is Verify's count, not this one) — nothing at
-zero, red when one halted (`lib/needsYou.ts` `needsYouBadge`). The toggle's home
+zero, in the attention tone even when one is halted — its tooltip adds *a
+route is halted* (`lib/needsYou.ts` `needsYouBadge`). The toggle's home
 is the sidebar View row, whose Sky half carries the count; the bar wears the
 toggle (and its folded ⋯ row the same count) only on a phone-narrow window
 (see [Switching](#switching)). A desktop window with the sidebar hidden shows
@@ -803,22 +839,61 @@ its workers start **folded** under it (see [Fold a family
 away](#agent-teams-mindflock-mcp)). The chip says the state in a word or two —
 the same words the phone's rows and the bell use (`docs/vocabulary.md`) — so it
 is never cut at the rail's default width: a route parked on you reads
-**Needs you**, one at its halt point **Paused**, and the stop it waits at
-(**Needs you: Approve the merge**, **Paused before Push**) goes on the row's
+**Needs you**, one at its halt point **Paused**; the stop it waits at
+(**Needs you: Approve the merge**, **Paused before Push**), a limit's resume
+time and other long words are in the chip's tooltip (`lib/railChip.ts`) — the
+row's second line never repeats the status. **Offline**'s remedy (**↻ Restart**, **· Start**)
+**Your step**, one at its halt point **Paused**, and the stop it waits at
+(**Your step: Approve the merge**, **Paused before Push**) goes on the row's
 second line; a limit's resume time and other long words are in the chip's
-tooltip (`lib/railChip.ts`). **Offline**'s remedy (**↻ Restart**, **· Start**)
+tooltip (`lib/railChip.ts`). **Offline**'s remedy (**↻ Restart**, **· Restart**)
 joins its chip while the row is hovered or has keyboard focus, so a resting
 rail leaves the session's name the room. The second line under the name is the
 session's **description**: its `purpose` when the server sends one (a summary
 a model wrote from your prompts — the tooltip says so, then shows the prompt —
 or your own prompt as typed), else its task headline, else its newest prompt.
+It spans the row's width and may take two lines. A worker nested under its
+parent shows its purpose too: the indent says whose worker it is.
 
 **Sessions on other devices.** Sessions from another of your devices (titles
 `<device>::<name>`) and a peer's shared ones ride on the rail too. Once the
 rail's rows come from two or more devices, it groups them under a small header
+per device — **This device** first, then your other devices by host name
+(Title case, never cut: *Ethans-mac-mini*), then each peer — each reading
+*15 · 5 need you*: its session count and, in the attention tone, how many of
+them need you in words (this device's count includes a route with no
+session, so the headers add up to the Sky's count). Click a header to fold it (remembered, `cs_devcollapse`). A
+header's **⋯** holds what is about that device: *Not one of your devices yet*
+with **Add to my devices…** (a dot on ⋯ says there is something to do),
+**Connect…**, and **Disconnect…** (which asks first). A rail whose rows are
+all on this device shows no headers; one whose only rows are on a single other
+device keeps that device's header, so nothing reads as local that isn't
+(`lib/railDevices.ts`).
+
+**What needs you is on top** (`components/sidebar/railPin.ts`). In each
+device's section the sessions that need you — a question or a permission
+prompt, a route stop waiting on you, a route paused or halted, a plan to
+approve — are drawn first, in rail order, and numbered first. No fold ever
+hides one: not a folded device (its needing rows stay under the header), not a
+folded team run, not a folded family, not the quiet fold. On a long section
+(8 rows or more) three or more idle sessions fold behind a **+N quiet** line
+at the section's end; click it to show them (**Fold N quiet** folds them
+again; remembered per browser, `mf_quietopen`). Only a quiet (**Idle**) chip
+folds: an **Offline** row stays in sight with its Restart. The focused
+session, a team run's members and a family never fold that way. A team run's
+header counts its members that need you with the same rule.
+
+Above the list: **+ New**, then one row — **▸ Tools 5** beside **Find a
+session** — that holds the **customizable bars** (see below) folded: closed,
+it is one line, and the tooltip names the bars in it; open (remembered,
+`mf_toolsopen`), the bars are drawn under it as before. The **Usage** and
+**Memory** gauges are not in it: they are quiet lines at the foot of the
+rail, above **View**, each still a switch in Customize → Sidebar. The bars:
+the **Assistant** bar
 per device — **this device first** (its host name and *this device*), then
 your other devices, then each peer — each with its session count and, in
-gold, how many of them need you; click a header to fold it (remembered,
+the attention tone, how many of them need you (`needsYouByDevice`: the headers add up to
+the [one need-you count](#one-need-you-count)); click a header to fold it (remembered,
 `cs_devcollapse`). A rail whose rows are all on this device shows no headers;
 one whose only rows are on a single other device keeps that device's header,
 so nothing reads as local that isn't (`lib/railDevices.ts`). Above the list:
@@ -833,7 +908,8 @@ agent only. If the file can't be read the editor says *Couldn't load the
 instructions.* with a **Retry**, and Save stays off until it loads, so an empty
 box never overwrites the real file; a failed restart is reported, and a click
 outside never drops unsaved edits. The to-do list that used to sit here is the **To-do** bar now —
-see [To-do](#to-do)), the **Shared files** row (**Open** · **Add**, right
+off by default, since the top bar's **To-do** opens the same list; turn it on in Customize →
+Sidebar; see [To-do](#to-do)), the **Shared files** row (**Open** · **Add**, right
 under To-do — or under the Assistant when To-do is off; see
 [Shared files](#shared-files)), the **Prompts** bar (your saved prompts, one click from any
 session — see [Saved prompts](#saved-prompts)), the **Tickets** bar (pipeline on/off switch and state dot;
@@ -1022,8 +1098,8 @@ drag order) unless you switch it to **Needs you first** — the ⇅ button besid
 **Find a session** above the list, or Customize → Session list (kept in this browser,
 `mf_rail_sort`, beside the drag order). Rows then fall in five classes, read
 from the [one session state](#one-session-state) and the Needs-you list
-(`lib/needsYou.ts`): **needs you** (any reason on the list but *ready for
-PR*), **done and checking** (its verify running or just passed, the
+(`lib/needsYou.ts`): **needs you** (on the [one need-you
+count](#one-need-you-count)), **done and checking** (its verify running or just passed, the
 verification check running, pushed and ready for a PR), **working** (also
 starting and waiting on a limit), **idle** (and every window row), and
 **resting** (offline but out of the bell — held after a crash, which the
@@ -1460,7 +1536,8 @@ read-only and offer no Restart.
 offline** (`held_offline` on its row — see
 [session-engine.md](session-engine.md#held-offline-the-default-after-a-crash)):
 nothing starts it by itself, so it uses no memory. Its Offline chip reads
-*Offline · Start* (tooltip: `held_reason`) and its pane shows a placeholder
+*Offline · Restart* (tooltip: `held_reason`; on the rail and the Sky alike,
+the word every Offline chip uses) and its pane shows a placeholder
 instead of a terminal — *Offline since <held_reason>. It won't start by
 itself, so it uses no memory.* — with a **Start** button; both call
 `POST /api/instances/{title}/revive` (showing its `memory_warning` if any),
@@ -1469,10 +1546,10 @@ for a held session and is never retried on its own. A prompt sent to it is
 queued (409 `held: true`), toasting *Queued — <name> is offline; press Start
 to send it.* While at least one session is held, a calm, dismissible one-line
 notice says *3 sessions stayed offline after a crash, so they use no memory.
-Start the ones you need.* with **Start all**.
+Start the ones you need.* with **Restart all**.
 
-**Start all.** From two Offline rows up, a strip above the list reads *N
-agents offline · Start all*: `POST /api/server/revive-all` with exactly
+**Restart all.** From two Offline rows up, a strip above the list reads *N
+agents offline · Restart all*: `POST /api/server/revive-all` with exactly
 those titles — two at a time, waiting for memory between launches — and a toast
 of what happened (*Restarted 4 agents — 2 told to continue where they left off;
 1 held back: memory is low*). The toast counts only the rows the strip offered,
@@ -1601,7 +1678,14 @@ Left to right: the ⠿ grip, the session's name, the tabs, then the buttons,
 then **▶ Resume** (only on a paused session) and **⋯**, always the last thing
 in the row. Which tabs and buttons show, and in what order, is yours to
 choose in [Customize → Pane header](#customize) (`lib/paneHeader.ts`). Out of
-the box: **Agent · Terminal · Diff · Queue · Map**, then ⏩
+the box: **Agent · Terminal · Diff**, plus **Queue**, **Map** and **Route**
+only while that session has something in them (prompts queued, files changed
+or a zone, a route armed) or you have that tab open; otherwise they wait in
+⋯ (*Queue prompt…*, *Code map*, *Add a stop…*). A customized header draws
+exactly your choice. Every tab is drawn as its icon, at every width, with its
+name on hover; the open tab adds its word beside the icon while the header
+has room, and a header too narrow for that word drops it too (measured, never
+cut mid-word). Then ⏩
 [Fast-track](#fast-track-) and **Copy all** (copy entire history), and the
 session's **memory** number once the server sends one (see *The memory
 number* below). Switched
@@ -1620,12 +1704,35 @@ changed-file count goes (its tooltip still says it) and Copy all goes (it is
 in the ⋯ too), so the name keeps room for about a dozen characters; the full
 name is on hover. A route's strip under the header keeps its ⋯ in the
 top-right corner when its buttons wrap.
-Under the header, a one-line **Task:** bar
-names what the session was asked to do — its newest prompt from the agent's
-transcript, or, until there is one (or for an agent MindFlock can't read a
-transcript of), the task it was created with (`task` on `/api/instances`:
-`Instance.Task`, the create prompt, set once and persisted in `state.json`);
-the ❯ arrow drops the whole prompt over the terminal. The sidebar row's
+Under the header, the **second line** says what the session is for: the
+same state chip the rail row shows (*Working*, *Question*, *Halted*,
+*Offline*…, `components/grid/tileState.ts`, built on `chipState` and
+`railChipWords`; the band's tone and the **!** come from the shared table,
+`lib/stateWords` `chipOf`), then the session's **purpose** — the one plain sentence on
+the instance row (`purpose` on `/api/instances`), at body size. Without a
+purpose yet it shows the newest prompt from the agent's transcript, or, until
+there is one (or for an agent MindFlock can't read a transcript of), the task
+it was created with (`task` on `/api/instances`: `Instance.Task`, the create
+prompt, set once and persisted in `state.json`). Hover it for the latest
+prompt as typed; the ❯ arrow drops the whole prompt over the terminal; a
+chip on a session with a PR opens the PR. The old grey **Task:** bar is gone
+— a pinned prompt row now shows only while you are scrolled back through the
+terminal's history.
+
+**Needs you, at a glance.** A tile whose session is stopped on you — a
+question, a permission, your step on a route, a pause — has an amber
+second line and border and a round **!** after its name, the same on every
+such tile. A halted route or an Offline session is red instead (border and
+second line; a halted route's strip is red too); Offline does not need you,
+so it has no **!**; its pane offers **▶ Restart** (the shared action word,
+`ACTION_WORDS.restart`). The route strip under the header wraps rather than
+ending in "…", and a step's checklist boxes and its **Done** button stay
+legible before every box is ticked (Done is outlined until then, not greyed
+out). Session terminals have no tmux status line: MindFlock turns it off for
+the sessions it starts (`set-option -t <session> status off`, never `-g`, so
+your own tmux keeps its bar).
+
+The sidebar row's
 muted sub-line names the same task, condensed to a short verb phrase — the
 **task headline** (`task_headline` on `/api/instances`): "ok so can you please
 fix the bug where the pin bar draws below the terminal" reads **Fix pin bar
@@ -1639,8 +1746,7 @@ hand-off ("This session is being continued from a previous conversation…") is
 read through: the headline comes from the request its summary records (the
 user's quoted words, latest first), and still never replaces a remembered one.
 Hover the line for the prompt
-that headline came from, as typed. This bar does not condense: it shows the
-newest thing you actually asked.
+that headline came from, as typed.
 
 - **⋯ is the session's one menu, and nothing switched off is lost** — the
   same model as the sidebar row's ⋮ (see
@@ -2204,10 +2310,11 @@ What it looks like in the app:
 - **Workers start folded.** An orchestrator's roll-up line starts with
   **▸ 3 workers**: its workers (and their workers) are off the rail until you
   click it (**▾ 3 workers**; click again to fold them). While folded, a gold
-  **1 needs you** beside it counts the hidden workers on the Needs you list —
-  the same list the bell and To-do read, so a worker that asks is never out
-  of sight: the bell and To-do still list it, and a click on the mark opens
-  it. The rest of the roll-up stays (**1 failed · 2 of 3 reported**). Folded
+  **1 needs you** beside it counts the workers on the Needs you list — the
+  same list the bell and To-do read — and a worker that needs you is never
+  folded away: it is drawn at the top of its device's section with the other
+  rows that need you, and a click on the mark opens it. Workers on another
+  of your devices fold under their orchestrator the same way. The rest of the roll-up stays (**1 failed · 2 of 3 reported**). Folded
   rows leave the numbering too (Alt+N skips them, as with a folded team run),
   and the session you are focused on is never hidden — opening a worker from
   the bell, the finder or its pane draws it under its parent. The families
@@ -3547,6 +3654,10 @@ name was "the Hub": the code, the API (`/api/hub`), the MCP tool (`hub`), the
 `mindflock hub` command, the `hub.*` settings, `hub.json` and the `hub/`
 folder a copy lands in keep that name, so nothing stored or scripted breaks.)
 
+**The drawer's head** is the shared dialog title row: *Shared files*, a **?**
+(`#hub-help`: what it is, and that sessions reach a file by its `file:` id)
+and **Close** (`#hub-close`), like every dialog.
+
 * **Opening it**: the sidebar's **Shared files** row — **Open** (the drawer,
   as Alt+H does; pressed while it is open) or **Add** (the drawer, straight
   into its **Add files…** picker) — Alt+H, or the palette's "Shared files…"
@@ -3835,7 +3946,8 @@ Authentication section. If the token leaks, regenerate it from Settings →
   ranks above a branch, a task and a device. With nothing typed, the sessions
   that need you come first, in the bell's order. `↑`/`↓` pick, `Enter` opens
   it (unfolding its family or device if needed), `Esc` closes. Each row shows
-  its state and *device · branch · task*. The sidebar itself never narrows —
+  its state and *device · branch · task*; once sessions come from more than
+  one device every row names its own, *This device* included. The sidebar itself never narrows —
   there is no filter box any more (`lib/sessionFinder.ts`). Customize →
   *Session list* shows or hides the **Find a session** row (shown by
   default); hidden, `/` still opens the finder. `Ctrl/Cmd+K` is not a way in:
@@ -4576,8 +4688,8 @@ text box — and the full form is page 2. The box is the widest of the three way
 to fill the form in (a sentence, a template chip, or by hand), and **nothing in
 it is submitted**: it wears the same card as the Templates and folder-suggestion
 strips rather than looking like a second form stacked on the first. Under it,
-ONE line says what **Start** does: *Name the project and Start begins right
-away; otherwise Claude Code picks the folder and **you check it first.*** (the
+ONE line says what **Start** does: *Name the repo and it starts at once.
+Otherwise Claude Code picks a folder and **asks you first.*** (the
 agent named is the one the form holds). **Page 1 shows no folder** — the
 sentence names it, or the agent picks it. It used to carry a *Runs in [📦 repo ▾] · on a new branch*
 picker, which read as where the session runs (it runs in its own worktree on a
@@ -4772,32 +4884,47 @@ To-do*, the due reminder's **Open the To-do list** and the sidebar To-do bar's
 the `#todo` address). A wide top-bar dialog, at the same top edge as Intake and
 Schedule.
 
-- **Head:** *To-do*, the top bar's count said in full (`#todo-tally`, *3 need
-  you · 5 to check · 12 open*, zeros left out), a one-line intro, **Left
-  over** (with its count; [below](#tidy-up-left-over-sessions)), **Couldn't do** (with its count;
-  [below](#couldnt-do)), **History** (the list's History tab, in place —
-  **Back to the list** returns), **Pin as pane**, **Close**.
+- **Frame.** The shared dialog title row (`DialogHead` in
+  `components/Modal.tsx`, used by To-do, Intake, Settings, New and the Shared
+  files drawer): the title, a **?** (`HelpTip`, `#todo-help`: what each tab
+  holds — the text the head used to cut off), the head counts, a spacer, the
+  primary action (**Pin as pane**) and **Close**. Under it the views are tabs
+  (`DialogTabs`, the Intake look, `#todo-tabs`): **To-do** (its Blocking count,
+  in the attention tone), **Left over** (`#todo-leftovers`;
+  [below](#tidy-up-left-over-sessions) — finished agent sessions you can tidy
+  up), **Couldn't do** (`#todo-couldnt`; [below](#couldnt-do)) and **History**
+  (`#todo-history`, the list's History tab in place; off while the extension
+  is off). Arrow keys, Home and End move between tabs.
+- **Head counts** (`#todo-tally`, `todoHeadCounts` in
+  `components/todo/todoWords.ts`): *6 need you · 1 to check · 2 on your list*,
+  zeros left out. **N need you** is the Blocking rows — the same number as
+  every needs-you count (`blockingRows(useNeedsYou())`) — in the attention
+  tone; your own to-dos are **on your list**, not "need you".
 - **Left, a list in groups** (a group with nothing in it is not drawn):
-  1. **Blocking an agent** (red count) — the Needs-you rows of the kinds an
+  1. **Blocking an agent** (its count wears the shared need-you fill,
+     `NEED_YOU_COUNT_CLASS` from `lib/stateWords`) — the Needs-you rows of the kinds an
      agent or a route is stopped on: *asking*, *approval*, *wait_for_me*,
-     *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`). Each is the row the
-     bell used to draw, with its action right in the row: the answer strip
-     (a question in plain words: **Reply**), **Done** / **Skip** at a Wait for
-     me stop, **Retry** / **Let the agent fix it** / **Skip** on a halted
-     route, **Carry on** at a halt point, an approval's **Commit** / **Open
-     the PR**, a plan's **Review & Go**. Pressing the row itself selects it.
-  2. **Ready to check** — check cards for work with commits that haven't
-     shipped (`components/todo/review`).
-  3. **Your list** and 4. **Watching** — the To-do extension's own list
-     (below), mounted in the dialog with `ctx.embedded = true`; the
-     follow-ups are part of it. With the extension off the dialog still opens
-     (Blocking and Ready to check work without it) and says where to turn it
-     on (Settings → Extensions); History and Pin as pane are off then.
-- **Right, the selected item's detail.** A Blocking row: what it is (*Asking
-  you*, *Waiting for you*, *Halted — retry or skip*…), the session, why, the
-  question; for a route its stop with the Sky's own buttons (a Wait for me
-  checklist with Done / Skip, Retry / Skip, Carry on); then **Answer…**,
-  **Review the plan**, **Open session**, **Show its route**. A check card: its
+     *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`). Every one is the same
+     row (`components/todo/TodoRow.tsx`): the session's name (sans), ONE chip
+     — **Permission** / **Question** / **Your step** / **Paused** in the
+     attention tone, **Halted** in the failed tone — its purpose as the
+     subtitle (never a status), what exactly it asks (a prompt's command in
+     mono and its question, read from `GET /api/instances/<title>/dialog` as
+     the phone does; the stop a route waits at; why it halted), then its
+     buttons. A permission prompt shows the agent's own choices as buttons
+     (**1 Yes**, **2 Yes, and don't ask again…**, **3 No…**) — never a
+     free-text box; a question in words, or a prompt whose choices couldn't
+     be read from the screen, gets **Answer** (the ask pop-up). A Wait for
+     me stop: **Done** / **Skip**; a halted route: its remedy (**Retry**,
+     **Let the agent fix it**, **Run again**) and **Skip**; a halt point:
+     **Carry on** / **Skip**; a plan: **Open** (the Map's plan). Every row
+     has **Open**. Pressing the row itself selects it.
+- **Right, the selected item's detail.** A Blocking row: its chip, name,
+  purpose; for a prompt the prompt itself — the command in a code block, the
+  question, the choices as full-width buttons (or **Answer**); for a route
+  its stop with the Sky's own buttons (a Wait for me checklist with Done /
+  Skip, Retry / Skip, Carry on); a team run's approval, its whole card; then
+  **Open the plan**, **Open session**, **Show its route**. A check card: its
   claims with their proof, the check-it-yourself steps and the verdict bar.
   One of your to-dos: a click on its row (or its chevron) picks it — the row
   is marked, it never opens in place — and its card fills the pane: the done
@@ -4831,8 +4958,10 @@ unmerged commits, uncommitted changes, a background job still alive, more
 given after its report — used to pile up for the person to close one at a
 time, with no view of what was left or why.
 
-- **Where it shows.** To-do's **Left over** button (with its count) swaps the
-  window to the list; **Back to To-do** returns. While the count is above
+- **Where it shows.** To-do's **Left over** tab (with its count; one name
+  everywhere — the help calls it *finished agent sessions you can tidy up*).
+  With nothing left over it says so and the footer actions are not drawn, so
+  the window shrinks to the message. While the count is above
   zero a narrow window's ⋯ has a **Left over — tidy up** row (dialog target
   `leftovers`).
 - **What is listed.** A sub-session (agent-spawned, under a parent or
@@ -5227,7 +5356,8 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
   **Sign in** (installed, no login found) → **Test** (everything else; it
   answers in words: *Found at /usr/bin/claude · signed in as … · answered in
   0.4 s*, or *… · installed, not signed in yet*). The
-  default agent's card on Connections adds a quiet **Change agent** link to
+  default agent's card on Connections adds a **Change agent** button (the
+  same button as Test and Docs — Connections has no links) to
   Settings → Agents; nothing points at another screen for the same thing. A
   finished install says *✓ Claude Code installed — Next: Sign in*.
 - **Hints** (`onboarding/Hint.tsx`) — small dismissible 💡 inline callouts that
@@ -5969,6 +6099,27 @@ and is not a Wait for me says what it waits for ("2 steps for you to check,
 then confirm"), its settings moving to its tooltip. The pane's Route strip
 reads the same way.
 
+**What it is for, what it is on, where it runs** (UX unity pass 2,
+2026-12). Under the bar, a card's subtitle is the session's **purpose** (the
+rail's second line, `taskLineOf`), never a status. The agent tile names the
+**step** the agent is on — the current agent stop's title, "Fixing Run the
+tests" in a fix loop, else Working on it / Asking you / Asking permission /
+Waiting for a prompt / Asleep / Not running — with the CLI's name on hover,
+not "Claude" on every card. A sub-session's tile reads its purpose; its bird
+sits at the right end of its bar, never over the name. A route from another
+of your devices wears that device's name on its bar (⌂ *Ethan's Mac mini*),
+and the Sky lays this device's routes out first, then each other device's
+routes together.
+
+**Nothing floats over the cards.** A 32 px band under the canvas holds the
+off-screen chips (one row: the ones that need you first, "Needs you →", then
+the rest with an arrow the way they lie; a chip that does not fit drops out
+whole) and the minimap's glyph; the shelf's Stops tabs ride its left end. The
+open minimap still folds itself while it would cover a route. The right
+edge's **Needs you** tab reads across, its count under the words. **Fit**
+fits everything only while card titles stay at least 11 px on screen (62 %);
+past that it stops at 62 %, anchored top-left, and you scroll to the rest.
+
 **Sizes.** A line is **compact**, **normal** or **wide** (its bar's size
 control cycles them) — bigger shows more of each box's text — and an opened
 box has its own width and height. The auto-layout places lines at the size
@@ -5984,7 +6135,8 @@ one. All of it — spot, pin, size, open box — is remembered on this device
 `mf_sky_pos` positions are read once, as pinned lines).
 
 **Keys in the sky** (while nothing that takes keys has the focus): arrows
-pan (Shift: further), **+** / **−** zoom, **0** fits every line, **1** the
+pan (Shift: further), **+** / **−** zoom, **0** fits every line (no smaller
+than 62 %), **1** the
 focused one, **T** tidies, **Enter** opens the focused line's box, **Esc**
 closes it (first folding a new-session or flyway card away), Space+drag pans.
 A terminal in an opened box keeps every key it gets.
@@ -6150,8 +6302,10 @@ it opens upward, above the shelf, and at the right edge leftward
 
 **Round 5: the owner's ten decisions** (2026-11-21). One state reads the
 same on the Sky, the rail, the bell, the phone and in voice:
-- A session at a **Wait for me** stop reads **Needs you: <stop>** (the stop
-  keeps its kind's name on the Sky and the shelf).
+- A session at a **Wait for me** stop reads **Your step: <stop>** (the stop
+  keeps its kind's name on the Sky and the shelf). Until the shared words
+  table (2026-12) it read *Needs you: <stop>*; "needs you" is now only the
+  count of everything stopped on you.
 - A route at a **halt point** needs you: an amber chip "Paused before <stop>",
   in the bell, as the frame already said. A pause you made is calm, "Paused
   by you"; one the server made, "Paused route".
@@ -6189,7 +6343,9 @@ list). Ctrl/Alt+N opens the New dialog there.
 
 ## Intake
 
-**Where your sessions come from.** Ticketing, PR review and issue handling used
+**Where your sessions come from.** (The dialog's head is the shared title row —
+*Intake*, the tour **?**, **+ Add source**, **Close** — and the tab strip under
+it is the same `DialogTabs` To-do uses.) Ticketing, PR review and issue handling used
 to be three screens in Settings, and they never belonged there: Settings is
 set-and-forget, while these three are somewhere you *visit* — to see what came
 in, start something by hand, or pause a queue. They now have their own top-bar
@@ -6467,10 +6623,15 @@ an inline three-step flow at the **foot** of the tab that owns the kind
 (`AddFlowShell`, which scrolls itself into view) — the tab grows downward, where
 the new source's group will appear, and nothing already on screen moves: **What** (tiles: every tracker in the catalog, and
 **Repository**) → **Connect** → **What it does**. Each tile carries one line
-saying whose work it brings in (`trackerKinds` / `REPO_KIND` in `kit.tsx`) —
-above all so **GitHub Issues** the tracker (*Issues assigned to you, as
-tickets*) never reads as **Repository** (*Every PR or new issue in a repo*,
-the GitHub issues / PRs tabs). On Tickets (and Auto-start) the tiles start with
+saying whose work it brings in (`trackerKinds` / `REPO_KIND` in `kit.tsx`).
+**GitHub issues live in one place: the GitHub issues tab.** They come in as a
+**Repository** with *New issues* ticked; the catalog's *GitHub Issues* tracker
+is no tile (`HIDDEN_TRACKER_TILES`), because a second, look-alike tile in the
+same row put the same issues under Tickets instead and made people choose
+between two doors to one thing. A GitHub Issues source someone already has
+keeps working and stays editable on its card in Tickets. While the add flow
+is open the head's **+ Add source** is not drawn (the flow is already that
+door), and a disabled **Continue ›** reads disabled in dark as in light. On Tickets (and Auto-start) the tiles start with
 **nothing picked** and **Continue** disabled under a one-line *Pick your
 tracker* hint: a tile only marks the choice, Continue makes the draft, and the
 title stays *Add a source* until then — it becomes *Add Jira* once Jira is
@@ -7905,6 +8066,13 @@ is running it**.
 
 **It reopens where you were.** Settings comes back on the screen you last had open — people usually return to the setting they were on — for as long as the page lives (`lib/settingsLastScreen.ts`); a deep link to a screen still wins, a screen that no longer exists (the other mode, a retired key) falls back to General, and a reload or restart forgets it on purpose.
 
+**The frame.** The shared dialog title row (*Settings*, the tour **?**,
+**Close**) at the same top edge as To-do and Intake, a fixed 760 px tall
+(capped by the window); the left nav stays. A screen does not open with a
+paragraph that repeats its subtitle; Voice keeps its own-model-server
+settings under an **Advanced: your own model server** fold; Connections uses
+one pill style (*Connected*, *Off*, …) and buttons, not links.
+
 **Set-and-forget configuration and diagnostics**, from the top bar's
 **Settings**. With no screen named (the top bar, the palette's **Open
 Settings**) it opens on **Connections** — the status of everything MindFlock
@@ -9272,7 +9440,11 @@ waiting dots, a line of text, a line of secondary text, an accent button). It
 names no colours: the element carries `class="theme-preview"`,
 `data-surface` and `data-mode`, which tokens.css and every theme.css block also
 match, so it is painted by the real palette in the current mode, wearing the
-current accent. An accent swatch's dot names its own accent
+current accent. In light mode the window shows the set's page colour
+(`--bg`) behind its ink, and each quiet set says under its name what sets it
+apart (`SURFACE_NOTES`: *Cool blue-grey*, *Pure black ink*, *Neutral silver*,
+*Grey page, no white*, *Cream paper*, *Strongest contrast*) — six white
+panels with only a top bar between them read as one theme. An accent swatch's dot names its own accent
 (`data-accent-preview`). A preset key is never retired outright — a stored
 name must keep resolving, so an old key stays as an extra selector on the
 block that replaced it.
@@ -9841,8 +10013,10 @@ yellow **• N needs you** mark. The fold rules are `fold()`, `hidden()` and
 session that needs you inside each fold and checks it is still on top.
 
 - **The summary line**, first: To-do and Ready to check folded into one line,
-  *3 to check · 2 to-dos* with **• 1 needs you** at its end when a to-do needs
-  you. A tap opens both lists under it, and a tap again folds them. No line
+  *3 to check · 2 to-dos* with *1 to-do waits on you* at its end when a to-do
+  is yours to do. It says "to-do" on purpose: "needs you" is only ever the
+  count of sessions stopped on you (below), so one screen never shows two
+  numbers for one word. A tap opens both lists under it, and a tap again folds them. No line
   when there is nothing to check and nothing to do.
   - **Ready to check** (`mobile-review.js`): check cards for finished work
     that hasn't shipped, with **Looks good**, **Send back** and **Have an
@@ -9854,21 +10028,32 @@ session that needs you inside each fold and checks it is still on top.
     a high-priority one says *high* in strong text.
   Drop either script line and its list goes; the line counts what is left.
 - **Needs you.** Every session that needs you, on every device, never folded
-  behind **Show N more**. Each card has a question, a route stop waiting on
-  you, a halt, an offline agent, a plan to approve, or work ready to ship.
-  Only the first card's pill is filled; the rest are outlined. With sessions
-  on more than one device, a card of another device's session names it
-  (*ethans-mac-mini*). The pill names the action:
+  behind **Show N more**. Each card has a question or permission, a route stop
+  waiting on you, a route paused at its halt point, a halt, a plan to approve,
+  or work ready to ship. **An offline agent is not one**: it is listed with
+  its device, red, with **Restart** on its row, and no count counts it. The
+  header (*6 need you*), this list's count, the device headers and the ‹
+  badge are one number (`fold()`, `columns()` and `home()` count the same
+  rows). Only the first card's pill is filled; the rest are outlined. With
+  sessions on more than one device, a card of another device's session names
+  it (*ethans-mac-mini*) right after its name. The chip and the pill use the
+  words the desktop uses (`words()` in `mobile-flock.js`): **Permission**,
+  **Question**, **Your step**, **Paused** (yellow), **Halted**, **Offline**
+  (red). The pill names the action:
   - A **permission** with a plain yes/no shows the command it would run and
     **Yes** / **No…** on the card: Yes answers in one tap (`POST
     /api/instances/<t>/answer`, the dialog's id read once per ask from `GET
     …/dialog?quiet=1`); No… opens the ask sheet (a reason, "don't ask
     again").
   - **Answer** opens the ask sheet over Home for any other ask.
-  - **Mark done…**, **Carry on…**, **Retry…**, **Restart…** and **Fix…** open a
-    short ⋯ with only that stop's choices (Done / Skip, Retry, Restart), then
-    **Open the session** and **All actions**. The "…" means a choice follows;
-    the words are the same at every width.
+  - **Done** (a route stop that waits on you), **Carry on** (a route paused at
+    its halt point), **Retry** (a halted stop) and **Restart** (an offline
+    agent) do just that, in one tap, from Home. A Verify stop's pill is
+    **Open**: it is answered in the session. Skip and the rest are in the
+    card's ⋯ (a long press).
+  - **Fix…** opens a short ⋯ with only that session's choices, then **Open
+    the session** and **All actions**. An ellipsis means a further choice
+    opens; a button that acts at once has none.
   - **Ship** opens the session.
 - **Working**, then **Quiet**, when every session is on this device. A quiet
   session that changed after you last had it on screen is marked **New**
@@ -9893,10 +10078,12 @@ Workers of workers fold under the topmost listed session; a worker whose
 parent is gone stands on its own.
 
 The first Needs-you card is a full card: the question, the command it would
-run and **Yes** / **No…** for a permission. The other Needs-you sessions,
-and Working and Quiet, are compact rows: the name and state word on one line,
-then one line (cut with …) of what it is on, its route and its change count;
-a Needs-you row keeps its pill. Working, Quiet and each device fold after
+run and **Yes** / **No…** for a permission. The other Needs-you sessions are
+compact: the name, its device, its state word and a small pill on one row,
+and what it waits on (the question, the command, the stop) on the whole width
+below, up to two lines, so you can read what you would approve. Working and
+Quiet are compact rows: the name and state word on one line, then one line
+(cut with …) of what it is on, its route and its change count. Working, Quiet and each device fold after
 five behind **Show N more**; Needs you never does. A session whose
 work is ready says what for (*Ready for a PR*), and its pill is the header's
 next step (**Open PR**), which it runs.
@@ -9923,6 +10110,32 @@ disables their pills and says *Couldn't reach MindFlock… Showing what was
 true 2m ago.*; an ask sheet opened then says it can't reach MindFlock rather
 than that the prompt is gone.
 
+**Turned sideways: a column per device.** On a screen wider than it is tall
+and at least 560 px wide (`layout()` in `mobile-flock.js`: width and
+orientation decide, never height alone, so 844×390 and 844×600 look the
+same), Home is one column per device, **This device** first, each headed by
+its name, its session count and **• N need you**. Each session is one row:
+its name, its chip and its purpose. A session that needs you stays in its own
+device's column, at the top, lit in the attention (or failed) tone, with a
+second line for what it waits on and its button(s) on that line (**Yes** /
+**No…**, **Answer**, **Done**, **Carry on**, **Retry**). An Offline row is red
+with **Restart**. Workers stay folded under their parent (*3 workers · • 1
+needs you*); a worker that needs you is also a row of its own in its column,
+so no fold hides it (`columns()` and `hidden()`;
+`tests/unit/test_mobile_landscape.py`). There is no expanded first card. The
+summary line moves into the header beside the counts, and the box that starts
+a session is behind the header's **+**. A device with more sessions gets the
+wider column, which splits its rows into two when there is room. Turning the
+phone redraws Home in the other layout.
+
+**Light and dark.** The phone follows the desktop's theme: `html.light` when
+the server's `prefs.theme` (Settings → Appearance, on any of your devices) is
+*light*, or when it is unset and the phone's own setting is light. The choice
+is cached as `cs_theme` so the first paint is already right (`mobile.html`),
+and it is read again whenever the page comes back to the front. The light
+tokens are the desktop's (`tokens.css` `.light`), and the terminal takes the
+desktop's light ANSI palette.
+
 **A session's screen** has:
 
 - the header: ‹ (with a badge of how many *other* sessions need you), the name
@@ -9934,7 +10147,7 @@ than that the prompt is gone.
   - offline, held offline after a crash, or asleep: it is **Restart**,
     **Start** or **Wake**, and one tap does it (below);
   - when the session needs you otherwise, it is the card's verb (*Answer*,
-    *Mark done*, *Retry*…);
+    *Done*, *Retry*…);
   - otherwise it is the **next git step**: *Commit 3 files*, *Push*, *Open PR*
     or *Merge*. It is hidden when there is nothing to ship, while the agent is
     still working, and for a clean tree.
@@ -9955,7 +10168,11 @@ than that the prompt is gone.
   Its terminal closed again…*. A low-memory ask comes first when memory is
   low, as for any start. A peer's shared session has no Restart: it is
   theirs.
-- the tabs: **Chat · Agent · Terminal · Diff**, the desktop pane's names.
+- the tabs: **Chat · Agent · Terminal · Diff**. Agent, Terminal and Diff are
+  the desktop tile's tabs and mean the same there: **Agent** is the agent
+  CLI's live screen, **Terminal** a shell in its worktree. **Chat** is the
+  phone's extra: the same conversation as Agent, set as text to read. Each
+  tab's title (a long press) says which is which.
   - Chat is the reader below, as the session's own view. Read from the screen
     (no transcript), your prompts sit apart in tinted blocks, the agent's words
     are plain prose, and the CLI's banner, its status bar and its keyboard

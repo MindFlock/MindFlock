@@ -114,14 +114,18 @@ describe("the sidebar's View row: Auto 1 2 4 9 │ Grid Sky", () => {
     expect(sky).toContain('class="vt active"');
   });
 
-  it("the Sky half wears the perch count — nothing at zero, red when one halted", () => {
+  it("the Sky half wears the need-you count — nothing at zero, the attention tone even when one halted", () => {
     expect(render(createElement(ViewRow, { calm: false }))).not.toContain("vt-count");
     const two = render(createElement(ViewRow, { calm: false }), [perched("a"), perched("b")]);
-    expect(two).toMatch(/<span class="vt-word">Sky<\/span><span class="vt-count">2<\/span><\/button>/);
+    expect(two).toMatch(/<span class="vt-word">Sky<\/span><span class="vt-count mf-count-need-you">2<\/span><\/button>/);
     expect(two).toMatch(/aria-label="Sky, 2 need you"/);
     expect(two).toMatch(/title="Sky — [^"]*\n2 need you"/);
     const halted = render(createElement(ViewRow, { calm: false }), [perched("a", "halted")]);
-    expect(halted).toContain('<span class="vt-count is-failing">1</span>');
+    // One idea, one tone (common.md): a halted route is still counted in
+    // the attention tone; its tooltip says one is halted.
+    expect(halted).toContain('<span class="vt-count mf-count-need-you">1</span>');
+    expect(halted).not.toContain("is-failing");
+    expect(halted).toMatch(/title="Sky — [^"]*\n1 need you — a route is halted"/);
   });
 
   it("the calm first hour hides the numbers, never the toggle", () => {

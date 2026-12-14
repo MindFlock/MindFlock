@@ -72,7 +72,6 @@ function seed() {
     gridRows: [["old", "a"], ["b"]],
     railOrder: ["a", "old", "b"],
     hidden: new Set(["old"]),
-    collapsedFamilies: new Set(["old"]),
     verifyPanes: [],
     bulkSelected: new Set(["old", "a"]),
     bulkAnchor: "old",
@@ -112,7 +111,6 @@ describe("the title-keyed state inventory", () => {
         "cs_order",
         "mf_aliases",
         "mf_codemap_seen",
-        "mf_familycollapse",
         "mf_familyopen",
         "mf_hidden",
         "mf_sky_layout",
@@ -138,7 +136,6 @@ describe("moveSessionTitle", () => {
     expect(s.gridRows).toEqual([["Login fix", "a"], ["b"]]);
     expect(s.railOrder).toEqual(["a", "Login fix", "b"]);
     expect([...s.hidden]).toEqual(["Login fix"]);
-    expect([...s.collapsedFamilies]).toEqual(["Login fix"]);
     expect([...s.bulkSelected].sort()).toEqual(["Login fix", "a"]);
     expect(s.bulkAnchor).toBe("Login fix");
     expect(s.aliases).toEqual({ a: "Alpha" });
@@ -154,7 +151,6 @@ describe("moveSessionTitle", () => {
     expect(json("cs_mru")).toEqual(s.mru);
     expect(json("cs_gridrows")).toEqual(s.gridRows);
     expect(json("mf_hidden")).toEqual(["Login fix"]);
-    expect(json("mf_familycollapse")).toEqual(["Login fix"]);
     expect(json("mf_aliases")).toEqual({ a: "Alpha" });
     expect(json("cs_lasttab")).toEqual(s.lastTab);
     expect(json("mf_thread_seen")).toEqual({ "Login fix": 123 });

@@ -200,7 +200,9 @@ def test_session_state_reads_like_the_rail():
     assert out["idle"][:2] == ["Idle", "neutral"] and out["idle"][3] == 9
     assert out["limit"][:2] == ["Waiting on limit", "waiting"]
     # Offline is the one with Restart, and it is in the bell (ranked).
-    assert out["offline"][:4] == ["Offline", "broken", True, 1]
+    # Offline is red and restartable but NOT needs-you, so it is not ranked
+    # with what needs you (Home lifts it just below: mobile.js flockRank).
+    assert out["offline"][:4] == ["Offline", "broken", True, 9]
     # Outside the table, as on the rail.
     assert out["paused"][:3] == ["Paused", "muted", False]
     assert out["missing"][:3] == ["Missing", "broken", False]

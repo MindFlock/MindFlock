@@ -89,7 +89,7 @@ SETUP_STATUS = ".mindflock_setup.json"
 CHECK_LOG = ".mindflock_check.log"
 CHECK_STATUS = ".mindflock_check.json"
 
-#: A ``secrets`` entry: an environment variable NAME (Orca's limits).
+#: A ``secrets`` entry: an environment variable NAME.
 SECRET_NAME_RE = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")
 MAX_SECRETS = 100
 
@@ -394,7 +394,7 @@ def _head_sha(wt_path: str) -> str:
 def workspace_env(root: str, wt_path: str) -> dict:
     """The workspace variables every setup/check command sees: MindFlock's
     own names, plus the same values under the names other worktree tools
-    set (Conductor's ``CONDUCTOR_*``, which Orca also passes; GhostX's root),
+    set (Conductor's ``CONDUCTOR_*``; GhostX's root),
     so a repository's scripts written for those run unchanged."""
     root = root or wt_path
     name = os.path.basename(os.path.normpath(wt_path)) if wt_path else ""

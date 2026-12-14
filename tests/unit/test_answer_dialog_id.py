@@ -45,6 +45,9 @@ class _Tmux:
         self.alive = True
         self.screen = _screen("claude_bash")
         self.capture_rc = 0
+        # What ``-S -<n>`` returns: the scrollback above the screen plus the
+        # screen. None = the same as the screen (nothing scrolled off).
+        self.with_back = None
 
     def __call__(self, args, *, timeout, **kw):
         self.calls.append(list(args))
@@ -52,9 +55,11 @@ class _Tmux:
         if sub == "has-session":
             return subprocess.CompletedProcess(args, 0 if self.alive else 1)
         if sub == "capture-pane":
-            assert "-S" not in args  # the visible screen only
+            out = self.screen
+            if "-S" in args and self.with_back is not None:
+                out = self.with_back
             return subprocess.CompletedProcess(
-                args, self.capture_rc, self.screen, "boom" if self.capture_rc else ""
+                args, self.capture_rc, out, "boom" if self.capture_rc else ""
             )
         if sub == "send-keys":
             return subprocess.CompletedProcess(args, 0)
@@ -118,6 +123,34 @@ def test_dialog_codex_uses_the_codex_parser(env):
     body = _dialog("cx").json()
     assert body["parsed"] is True and body["command"] == "uv add redis"
     assert body["options"][0]["label"] == "Yes, just this once"
+
+
+def _cut_top(screen: str) -> str:
+    """The screen of a short pane: the dialog's rule and heading scrolled off."""
+    lines = screen.splitlines()
+    i = next(k for k, ln in enumerate(lines) if ln.strip().startswith("Do you want"))
+    return "\n".join(lines[i:]) + "\n"
+
+
+def test_a_dialog_whose_top_scrolled_off_is_read_from_the_scrollback(env):
+    full = _screen("claude_bash")
+    env.tm.screen, env.tm.with_back = _cut_top(full), full
+    body = _dialog("w").json()
+    assert body["parsed"] is True
+    assert body["command"] == "uv add redis"
+    assert [o["key"] for o in body["options"]] == ["1", "2", "3"]
+    assert any("-S" in c for c in env.tm.calls if c[1] == "capture-pane")
+
+
+def test_an_old_dialog_in_the_scrollback_is_never_read_as_the_current_one(env):
+    # The screen shows no options (the dialog was answered); an older dialog
+    # sits in the scrollback. It must not come back as the current one.
+    full = _screen("claude_bash")
+    env.tm.screen = "● Added redis.\n\n❯ \n"
+    env.tm.with_back = full + "● Added redis.\n\n❯ \n"
+    r = _dialog("w")
+    assert r.status_code != 200 or r.json().get("parsed") is not True
+    assert not any("-S" in c for c in env.tm.calls if c[1] == "capture-pane")
 
 
 def test_dialog_unparsed_falls_back_to_the_question_line(env):

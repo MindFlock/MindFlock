@@ -78,7 +78,10 @@ def error_page() -> bytes:
 
 def dashboard() -> bytes:
     """A dashboard with a chart — what an agent's UI test saved."""
-    bars = [(60 + i * 46, 300 - hgt, 30, hgt, (88, 140, 230)) for i, hgt in enumerate((80, 140, 110, 190, 160, 220, 170, 240))]
+    bars = [
+        (60 + i * 46, 300 - hgt, 30, hgt, (88, 140, 230))
+        for i, hgt in enumerate((80, 140, 110, 190, 160, 220, 170, 240))
+    ]
     return png(
         640,
         400,
@@ -123,18 +126,21 @@ PDF = (
     b"trailer<</Root 1 0 R>>\n%%EOF\n"
 )
 
-LOG = "\n".join(
-    [
-        "2026-11-22 14:31:58 INFO  POST /api/login 200 41ms",
-        "2026-11-22 14:32:03 INFO  POST /api/login 200 38ms",
-        "2026-11-22 14:32:05 ERROR POST /api/login 500 1203ms",
-        "Traceback (most recent call last):",
-        '  File "app/auth.py", line 2, in login',
-        "    return user.check(password)",
-        "AttributeError: 'NoneType' object has no attribute 'check'",
-        "2026-11-22 14:32:09 WARN  rate limiter: 12 failed logins from 10.0.4.7",
-    ]
-) + "\n"
+LOG = (
+    "\n".join(
+        [
+            "2026-11-22 14:31:58 INFO  POST /api/login 200 41ms",
+            "2026-11-22 14:32:03 INFO  POST /api/login 200 38ms",
+            "2026-11-22 14:32:05 ERROR POST /api/login 500 1203ms",
+            "Traceback (most recent call last):",
+            '  File "app/auth.py", line 2, in login',
+            "    return user.check(password)",
+            "AttributeError: 'NoneType' object has no attribute 'check'",
+            "2026-11-22 14:32:09 WARN  rate limiter: 12 failed logins from 10.0.4.7",
+        ]
+    )
+    + "\n"
+)
 
 SQL = (
     "SELECT i.id, i.number, a.name, i.total_cents\n"
@@ -177,7 +183,9 @@ def _session_key(sb: Sandbox, title: str) -> str:
     return session_key.key_for(title)
 
 
-def seed_hub(sb: Sandbox, sessions: List[str], log: List[str], full: bool = False) -> List[str]:
+def seed_hub(
+    sb: Sandbox, sessions: List[str], log: List[str], full: bool = False
+) -> List[str]:
     """Add the sample items; returns their references (oldest first)."""
     refs: List[str] = []
 
@@ -195,17 +203,25 @@ def seed_hub(sb: Sandbox, sessions: List[str], log: List[str], full: bool = Fals
         sb.base_url,
         "POST",
         "/api/hub/text",
-        {"text": SQL, "name": "recent invoices.sql", "note": "the slow query from the billing page"},
+        {
+            "text": SQL,
+            "name": "recent invoices.sql",
+            "note": "the slow query from the billing page",
+        },
     )
     done("snippet", st, body)
     st, body = upload(sb, "IMG_2041.PNG", phone_shot(), source="phone")
     done("phone photo", st, body)
-    agent = next((t for t in ("api-auth", "docs-refresh", "billing-export") if t in sessions), "")
+    agent = next(
+        (t for t in ("api-auth", "docs-refresh", "billing-export") if t in sessions), ""
+    )
     if agent:
         folder = _folder(sb, agent)
         if folder and os.path.isdir(folder):
             os.makedirs(os.path.join(folder, "test-output"), exist_ok=True)
-            with open(os.path.join(folder, "test-output", "dashboard-after.png"), "wb") as f:
+            with open(
+                os.path.join(folder, "test-output", "dashboard-after.png"), "wb"
+            ) as f:
                 f.write(dashboard())
             st, body = call(
                 sb.base_url,
@@ -229,7 +245,10 @@ def seed_hub(sb: Sandbox, sessions: List[str], log: List[str], full: bool = Fals
                 sb.base_url,
                 "POST",
                 "/api/hub/text",
-                {"text": "Note %d: retry the export with a smaller page size (%d rows).\n" % (i + 1, 500 + i * 50)},
+                {
+                    "text": "Note %d: retry the export with a smaller page size (%d rows).\n"
+                    % (i + 1, 500 + i * 50)
+                },
             )
             done("filler %d" % i, st, body)
     return refs

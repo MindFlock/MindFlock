@@ -661,7 +661,7 @@ off with Later unless `--keep-popups`.
 - `claude` is a stub (`scripts/mfpreview/stub_agent.py`) that plays a
   scripted screen per session — working, idle, a permission question, a
   crash — no login, no tokens; it reacts to a key or a typed line;
-- one preview at a time (a lock in `$XDG_RUNTIME_DIR/mindflock-preview`);
+- one preview at a time per checkout (a lock in `$XDG_RUNTIME_DIR/mindflock-preview-<checkout>`, so worktrees never share one);
   every process it starts carries `MFPREVIEW_ID`, and teardown — on `down`,
   Ctrl-C, SIGTERM, or the next start after a crash — kills the server's
   process group, the scratch tmux server and any tagged straggler, then

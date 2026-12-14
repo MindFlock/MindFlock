@@ -6,7 +6,7 @@
  *
  * The words and the small decisions every surface shares live here: the
  * pane's placeholder (components/grid/HeldBody), the rail chip and the Sky
- * tile's chip ("Offline · Start"), the rail notice + Start all
+ * tile's chip ("Offline · Restart"), the rail notice + Restart all
  * (components/sidebar/OfflineBar) and the send paths' "Queued" toast. The
  * Start itself is lib/revive's `startSession` (POST
  * /api/instances/{title}/revive), which releases the hold on the server. */
@@ -15,7 +15,7 @@ import { ApiError } from "../api/client";
 import type { Instance } from "../api/types";
 
 /** The chip's words for a held session: the state, then the remedy. */
-export const HELD_CHIP = "Offline · Start";
+export const HELD_CHIP = "Offline · Restart";
 
 /** The second sentence of the pane's placeholder. */
 export const HELD_TEXT = "It won't start by itself, so it uses no memory.";
@@ -65,7 +65,7 @@ export function heldWasQueued(err: unknown): boolean {
 
 /** The toast for a send to a held session (`queued`: the server kept it). */
 export function heldQueuedText(name: string, queued = true): string {
-  return queued ? "Queued — " + name + " is offline; press Start to send it." : name + " is offline since a crash — press Start, then send it again.";
+  return queued ? "Queued — " + name + " is offline; press Restart to send it." : name + " is offline since a crash — press Restart, then send it again.";
 }
 
 /** The rows the rail's notice counts (this device's held sessions).

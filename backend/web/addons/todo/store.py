@@ -931,8 +931,12 @@ def badge() -> dict:
         return dict(out, title="Nothing to do")
     parts = []
     if c["needs_you"]:
+        # These are TO-DOS a session marked for you, not "need you": that
+        # phrase is the sessions-and-routes count (frontend lib/needsYou), and
+        # the two numbers differ.
         parts.append(
-            "%d %s you" % (c["needs_you"], "needs" if c["needs_you"] == 1 else "need")
+            "%d %s marked for you"
+            % (c["needs_you"], "to-do" if c["needs_you"] == 1 else "to-dos")
         )
     if c["open"]:
         parts.append("%d open" % c["open"])

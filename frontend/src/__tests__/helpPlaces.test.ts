@@ -46,13 +46,17 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * literal in the same file — a value from a registry, `data-screen={s.key}`). */
 function hookExists(h: { kind: "id" | "class" | "attr"; name: string; value?: string }): boolean {
   if (h.kind === "id") {
-    // id="x", or a built one: id={"intake-tab-" + t.key} with the rest a literal
+    // id="x", or a built one: id={"intake-tab-" + t.key} (or, for a tab of
+    // DialogTabs, id: "intake-tab-" + t.key) with the rest a literal
     const cut = h.name.split("-");
     const built = cut.slice(1).map((_, i) => [cut.slice(0, i + 1).join("-") + "-", cut.slice(i + 1).join("-")]);
     return ALL_SRC.some(
       (s) =>
         new RegExp(`id=["{]*"${esc(h.name)}"`).test(s) ||
-        built.some(([pre, rest]) => s.includes(`id={"${pre}" +`) && new RegExp(`["']${esc(rest)}["']`).test(s))
+        built.some(
+          ([pre, rest]) =>
+            (s.includes(`id={"${pre}" +`) || s.includes(`id: "${pre}" +`)) && new RegExp(`["']${esc(rest)}["']`).test(s)
+        )
     );
   }
   if (h.kind === "class") return ALL_SRC.some((s) => new RegExp(`["'\\s]${esc(h.name)}["'\\s]`).test(s));

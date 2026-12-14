@@ -80,3 +80,104 @@
   --dlg-title-size: 16px;
   --dlg-screen-size: 18px;
 }
+
+/* THE DIALOG FRAME's title row (DialogHead, Modal.tsx): title · ? · counts ·
+   spacer · primary action · Close, in that order in every dialog. Settings,
+   Intake, New, To-do and the Shared files drawer draw it; a sentence about
+   the dialog lives in its "?", never in this row, so nothing in it is ever
+   cut off. */
+.dlg-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.dlg-head > h2 {
+  flex: none;
+  margin: 0;
+  font-size: var(--dlg-title-size, 16px);
+  white-space: nowrap;
+}
+
+.dlg-head > .dlg-head-sp {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+.dlg-head > button,
+.dlg-head > .btn-primary {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The views under the title (DialogTabs): Intake's tabs, shared. */
+.dlg-tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dlg-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  padding: var(--ctl-pad);
+  min-height: var(--ctl-h);
+  margin-bottom: -1px;
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dlg-tab:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.dlg-tab.active {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+.dlg-tab:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dlg-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.dlg-tab-count {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-pill);
+  padding: 1px 7px;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* Something needs you: the attention tone, every count of it (common.md). */
+.dlg-tab-count.tone-attention {
+  color: var(--tone-attention-ink);
+  background: var(--tone-attention);
+  border-color: var(--tone-attention);
+}
+
+.dlg-tab-count.tone-failed {
+  color: var(--tone-broken-ink);
+  background: var(--tone-broken);
+  border-color: var(--tone-broken);
+}

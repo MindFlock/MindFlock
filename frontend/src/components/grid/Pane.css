@@ -527,6 +527,13 @@
   display: flex;
   gap: 2px;
   margin-left: 10px;
+  /* Never squeezed: a shrunk tab row cut its last tab mid-word. The name
+     yields instead (and the header scrolls as a last resort). */
+  flex: none;
+}
+
+.pane-head .tabs button:not(.active) {
+  position: relative;
 }
 
 .pane-head .tabs button {
@@ -543,11 +550,32 @@
   white-space: nowrap;
 }
 
-/* Words by default; a head too narrow for them draws icons (the query below
-   the narrow-head rules). */
+/* One tab style in every tile and at every width (UX unity, pass 1): each
+   tab is its icon, named by its tooltip; the tab you are on adds its word
+   while the header has room (not .head-icons). Words for every tab gave a
+   grid two styles — text tabs in roomy tiles, icons in tight ones, and a
+   "Rout" cut mid-word in between. */
 .pane-head .tabs .tab-icon {
-  display: none;
+  display: block;
   flex: none;
+}
+
+.pane-head .tabs button {
+  gap: 4px;
+  padding: 4px 5px;
+}
+
+.pane-head:not(.head-icons) .tabs button.active {
+  padding: 4px 8px 4px 6px;
+}
+
+.pane-head .tabs button:not(.active) .tab-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .pane-head .tabs button:hover {
@@ -1492,4 +1520,128 @@
 .pane-embedded .pane-head,
 .pane-embedded .pane-head:active {
   cursor: default;
+}
+
+/* --- The tile's state (UX unity, pass 1) --------------------------------------
+   Pane.tsx reads it from ./tileState: the rail's own chip and a tone —
+   attention (amber: Question, Permission, your step, Paused) or failed (red:
+   Halted, Offline). The tone colours the border, the purpose line (the
+   attention band) and the route strip under it; the "!" marks every tile
+   that needs you, the same mark on each. */
+.pane.tile-attention:not(.focused) {
+  border-color: var(--tone-attention);
+}
+
+.pane.tile-failed:not(.focused) {
+  border-color: var(--tone-broken);
+}
+
+.pane-head .tile-needs-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--tone-attention);
+  color: var(--tone-attention-ink);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: default;
+}
+
+/* The header's second line: chip, then the purpose sentence at body size. */
+.pane-purpose {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.pane-purpose.tone-attention {
+  background: color-mix(in srgb, var(--tone-attention) 14%, var(--panel-2));
+  box-shadow: inset 3px 0 0 var(--tone-attention);
+}
+
+.pane-purpose.tone-failed {
+  background: color-mix(in srgb, var(--tone-broken) 14%, var(--panel-2));
+  box-shadow: inset 3px 0 0 var(--tone-broken);
+}
+
+.pane-purpose .stagechip {
+  font-size: 11px;
+  padding: 1px 8px;
+  max-width: 14em;
+}
+
+/* Two lines at most, broken between words (never mid-word); the whole
+   sentence and the latest prompt are in the tooltip. */
+.pane-purpose-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+
+.pane-purpose-mark {
+  position: relative;
+  flex: none;
+  background: none;
+  border: none;
+  padding: 0 2px;
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 11px;
+  line-height: inherit;
+  transition: transform 0.12s ease;
+}
+
+.pane-purpose-mark::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.pane-purpose.is-open .pane-purpose-mark {
+  transform: rotate(90deg);
+}
+
+/* The whole latest prompt, OVER the terminal (never in flow: opening it must
+   not resize the terminal). Under file-drop (5) and the budget lock (6). */
+.pane-purpose.is-open {
+  z-index: 4;
+}
+
+.pane-purpose-body {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 6px 12px 8px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  cursor: text;
 }

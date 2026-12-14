@@ -333,7 +333,7 @@ export function ThreadTab({ title, active }: { title: string; active: boolean })
         (said.length ? "queued" : "Queued") +
           " — " +
           names(held) +
-          (held.length === 1 ? " is offline; press Start to send it" : " are offline; press Start to send them")
+          (held.length === 1 ? " is offline; press Restart to send it" : " are offline; press Restart to send them")
       );
     toast(said.join("; ") + (failed.length ? ". Failed: " + failed.join("; ") : ""), {
       duration: failed.length ? 6000 : 3000,

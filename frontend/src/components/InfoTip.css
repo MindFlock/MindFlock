@@ -42,6 +42,31 @@ button.infotip-btn:focus-visible {
   outline-offset: 1px;
 }
 
+/* A dialog's "?" (HelpTip, in DialogHead's title row): the round outlined
+   "?" a tour's button draws there (.tour-btn, CoachTour.css), so a dialog
+   with help text and one with a tour read the same. */
+button.infotip-btn.infotip-help {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font: 600 12px/1 inherit;
+  vertical-align: middle;
+  opacity: 1;
+}
+
+button.infotip-btn.infotip-help:hover,
+button.infotip-btn.infotip-help.open {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
 /* The in-place copy of the text: the button's description for a screen
    reader, never drawn. */
 .infotip-sr {

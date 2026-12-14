@@ -2,29 +2,33 @@
  * rules behind the top bar's To-do item, its one count and the doors that
  * open it — split out so vitest covers them in node.
  *
- *  - Blocking an agent = the Needs-you rows (lib/needsYou) of the kinds an
- *    agent or a route is stopped on: asking, approval, wait_for_me, halted,
- *    plan. `broken`, `checks`, `behaviors` and `ready` stay on the sessions
- *    (their chips, the Sky) and are not To-do items.
+ *  - Blocking an agent = the Needs-you rows (lib/needsYou `useNeedsYou`):
+ *    asking, approval, wait_for_me, halted, plan — the kinds the one rule
+ *    counts (`COUNTED_KINDS`). Offline, `checks`, `behaviors` and `ready`
+ *    stay on the sessions (their chips, the Sky) and are not To-do items.
  *  - The top bar's ONE count (`todoTally` → `todoPill`): what needs you now
- *    = Blocking rows + your own to-dos that need you, in red. With nothing
- *    needing you, the work to check is a quiet outlined count instead;
- *    nothing at all, no count. Never two pills: the breakdown ("3 need you ·
- *    5 to check · 12 open") is the tooltip's and the dialog head's. The to-do
- *    numbers come from `GET /api/todo/badge` (`needs_you`, `ready`, `open`,
- *    read defensively: an older server answers only `{count, title}`).
+ *    = exactly lib/needsYou's count, in the attention tone — the same number
+ *    the rail, the Sky and the phone show. Your own to-dos are not in it
+ *    (they are not an agent stopped on you): with nothing needing you, the
+ *    to-dos marked for you plus the work to check are a quiet outlined
+ *    count instead, labelled for what it is ("5 in To-do"), never "need
+ *    you"; nothing at all, no count. Never two pills: the breakdown ("6 need
+ *    you · 3 to check · 2 open to-dos, 2 marked for you") is the tooltip's
+ *    and the dialog head's. The to-do numbers come from `GET /api/todo/badge`
+ *    (`needs_you`, `ready`, `open`, read defensively: an older server
+ *    answers only `{count, title}`).
  *  - Pin as pane: the person can keep the old To-do grid pane instead of the
  *    dialog; every door (the top bar, Alt+T, voice, the due reminder, the
  *    sidebar's To-do bar) honours it. */
 
 import { useUi } from "../state/store";
 import { extensionEnabled } from "../extensions/host";
-import type { NeedsYouKind, NeedsYouRow } from "./needsYou";
+import { COUNTED_KINDS, type NeedsYouKind, type NeedsYouRow } from "./needsYou";
 import { openTodoList } from "./todoExt";
 
 /** The Needs-you kinds that block an agent — the dialog's first group and
- * the red count. In the Needs-you list's own order. */
-export const BLOCKING_KINDS: readonly NeedsYouKind[] = ["asking", "approval", "wait_for_me", "halted", "plan"];
+ * the count. lib/needsYou's counted kinds, by definition the same. */
+export const BLOCKING_KINDS: readonly NeedsYouKind[] = COUNTED_KINDS;
 
 /** The Blocking group: the Needs-you rows an agent is stopped on, list order. */
 export function blockingRows<T extends Pick<NeedsYouRow, "kind">>(rows: readonly T[]): T[] {
@@ -45,11 +49,13 @@ function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : typeof v === "number" ? 0 : null;
 }
 
-/** What To-do holds, counted: `needYou` = agents blocked on you
- * (`blocked`) + your own to-dos that need you (`mine`); `toCheck` = work
- * ready to check; `open` = your open to-dos. An answer without `needs_you`
- * (an older server) has no to-dos that need you and its `count` as `open`;
- * one without `ready` has no check cards. Anything malformed is 0. */
+/** What To-do holds, counted: `needYou` = agents blocked on you — exactly
+ * lib/needsYou's count (`blocked`, the same number); `mine` = your open
+ * to-dos marked for you (kind needs_you / manual_test); `toCheck` = work
+ * ready to check; `open` = your open to-dos (`mine` among them). An answer
+ * without `needs_you` (an older server) has no to-dos marked for you and its
+ * `count` as `open`; one without `ready` has no check cards. Anything
+ * malformed is 0. */
 export interface TodoTally {
   needYou: number;
   blocked: number;
@@ -62,40 +68,59 @@ export function todoTally(blocked: number, resp: unknown): TodoTally {
   const r = (resp && typeof resp === "object" ? resp : {}) as TodoBadgeResp;
   const b = Math.max(0, Math.floor(Number(blocked) || 0));
   const mine = num(r.needs_you) ?? 0;
-  return { needYou: b + mine, blocked: b, mine, toCheck: num(r.ready) ?? 0, open: num(r.open) ?? num(r.count) ?? 0 };
+  return { needYou: b, blocked: b, mine, toCheck: num(r.ready) ?? 0, open: num(r.open) ?? num(r.count) ?? 0 };
 }
 
-/** The top bar item's one count: what needs you now, in red; else the
- * work to check, quiet; else nothing. */
-export function todoPill(t: TodoTally): { n: number; tone: "need" | "check" } | null {
-  if (t.needYou > 0) return { n: t.needYou, tone: "need" };
-  if (t.toCheck > 0) return { n: t.toCheck, tone: "check" };
-  return null;
+/** The top bar item's one count, with what it counts in words (its
+ * aria-label): what needs you now ("6 need you", attention tone — the
+ * selector's number); else your to-dos marked for you plus the work to check
+ * ("5 in To-do: 2 to-dos marked for you, 3 to check", quiet); else nothing. */
+export function todoPill(t: TodoTally): { n: number; tone: "need" | "check"; label: string } | null {
+  if (t.needYou > 0) return { n: t.needYou, tone: "need", label: needYouWords(t.needYou) };
+  const n = t.mine + t.toCheck;
+  if (n <= 0) return null;
+  const what: string[] = [];
+  if (t.mine > 0) what.push(t.mine + (t.mine === 1 ? " to-do marked for you" : " to-dos marked for you"));
+  if (t.toCheck > 0) what.push(t.toCheck + " to check");
+  return { n, tone: "check", label: n + " in To-do: " + what.join(", ") };
 }
 
-/** The breakdown in one line, zeros left out: "3 need you · 5 to check ·
- * 12 open" ("" when To-do is empty). The tooltip's and the dialog head's. */
+/** "1 needs you" / "6 need you": the words of THE count (lib/needsYou). */
+export function needYouWords(n: number): string {
+  return n + (n === 1 ? " needs you" : " need you");
+}
+
+/** The breakdown in one line, zeros left out: "6 need you · 3 to check ·
+ * 2 open to-dos, 2 marked for you" ("" when To-do is empty). The tooltip's
+ * and the dialog head's. Only the first part says "need you", and it is
+ * lib/needsYou's count. */
 export function todoTallyLine(t: TodoTally): string {
   const parts: string[] = [];
-  if (t.needYou > 0) parts.push(t.needYou + (t.needYou === 1 ? " needs you" : " need you"));
+  if (t.needYou > 0) parts.push(needYouWords(t.needYou));
   if (t.toCheck > 0) parts.push(t.toCheck + " to check");
-  if (t.open > 0) parts.push(t.open + " open");
+  if (t.open > 0)
+    parts.push(
+      t.open + (t.open === 1 ? " open to-do" : " open to-dos") + (t.mine > 0 ? ", " + t.mine + " marked for you" : "")
+    );
+  else if (t.mine > 0) parts.push(t.mine + (t.mine === 1 ? " to-do marked for you" : " to-dos marked for you"));
   return parts.join(" · ");
 }
 
-/** The top bar item's tooltip: what it is, the breakdown, then who is
- * blocked when an agent is. */
+/** The top bar item's tooltip: what it is, what its number counts, then the
+ * breakdown. */
 export function todoTitle(t: TodoTally, keys = ""): string {
   const lines = ["To-do — what waits on you: agents blocked on you, work to check, your own list" + keys];
+  const pill = todoPill(t);
+  if (pill) lines.push("The number: " + (pill.tone === "need" ? pill.label + " (sessions and routes stopped until you act)" : pill.label));
   const line = todoTallyLine(t);
   if (line) lines.push(line);
-  if (t.blocked > 0) lines.push(t.blocked + (t.blocked === 1 ? " agent is blocked on you" : " agents are blocked on you"));
   return lines.join("\n");
 }
 
-/** The bell's one line pointing here: "3 waiting on you → To-do". */
+/** The bell's one line pointing here: "3 need you → To-do" — n is
+ * lib/needsYou's count. */
 export function waitingLine(n: number): string {
-  return n + " waiting on you → To-do";
+  return needYouWords(n) + " → To-do";
 }
 
 // --- Pin as pane --------------------------------------------------------- //

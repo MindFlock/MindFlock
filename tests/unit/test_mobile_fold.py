@@ -245,21 +245,24 @@ def test_hidden_catches_a_fold_that_drops_one():
 
 
 def test_the_summary_line_counts_and_marks_what_needs_you():
-    # Planted: a to-do that needs you is inside the folded line: the line
-    # carries the needs-you mark.
+    # Planted: a to-do that waits on you is inside the folded line: the line
+    # carries a mark, in words that say it is a TO-DO. It is never "N need
+    # you": that is the count of sessions stopped on you, and one screen
+    # showing "1 needs you" over "NEEDS YOU 7" was two numbers for one word.
     assert run("F.digest({you: 3, check: 5, todo: 12})") == {
         "parts": [
             {"key": "check", "n": 5, "text": "5 to check"},
             {"key": "todo", "n": 12, "text": "12 to-dos"},
         ],
         "you": 3,
-        "mark": "3 need you",
+        "mark": "3 to-dos wait on you",
     }
     assert run("F.digest({you: 1, todo: 1})") == {
         "parts": [{"key": "todo", "n": 1, "text": "1 to-do"}],
         "you": 1,
-        "mark": "1 needs you",
+        "mark": "1 to-do waits on you",
     }
+    assert "need" not in run("F.digest({you: 2, todo: 2})")["mark"]
     # Control: nothing needs you, no mark.
     assert run("F.digest({check: 2, todo: 3})")["mark"] == ""
     empty = {"parts": [], "you": 0, "mark": ""}

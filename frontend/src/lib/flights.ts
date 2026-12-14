@@ -11,6 +11,7 @@
 
 import type { Instance } from "../api/types";
 import { relTime } from "./format";
+import { STATE_WORDS } from "./stateWords";
 import { capSourceDepth, sourceRungLabel, type Lane } from "./autopilot";
 // Type only: lib/behaviorsFocus reads the store, which reads this module.
 import type { BehaviorsTarget } from "./behaviorsFocus";
@@ -353,12 +354,13 @@ export function perchLabel(title: string | null | undefined): string {
   return t ? "Wait for me: " + t : "Wait for me";
 }
 
-/** The bell's words for a flight perched on you: "Perched on you: <stop>". */
+/** A flight perched on you, as every surface says it: "Your step: <stop>"
+ * (lib/stateWords — the phone says the same). */
 export function perchedOnYou(stepTitle: string | null | undefined): string {
   const t = String(stepTitle || "")
     .trim()
-    .replace(/^(you|perch|wait for me):\s*/i, "");
-  return "Needs you" + (t ? ": " + t : "");
+    .replace(/^(you|perch|wait for me|your step|needs you):\s*/i, "");
+  return STATE_WORDS.your_step.label + (t ? ": " + t : "");
 }
 
 /** A step's chip glyph: done ✓ · current ● · pending ○ · failed ✗ · skipped –. */
@@ -481,7 +483,8 @@ function waitsFor(f: Flight | FlightRow, title: string, max = 48): string {
 
 /** The pane strip's line in parts, so a narrow pane cuts the right things:
  * `plan` (shrinks first, down to nothing), `dots` (never cut mid-way: the
- * strip drops them whole), `state` ("Needs you" / "Halted" — never cut),
+ * strip drops them whole), `state` ("Your step" / "Halted", lib/stateWords —
+ * never cut),
  * `what` — why it is parked, in full (it shrinks next; the tooltip has it
  * whole) — and `stop` ("Approve the merge (5m)" — never cut). A route not
  * parked: everything in `plan`, the other parts "". `whole` is the line
@@ -509,7 +512,7 @@ export function stripParts(f: Flight | FlightRow, now = Date.now()): StripParts 
   const out = {
     plan: f.plan_name || "",
     dots: stripDots(f),
-    state: f.state === "halted" ? "Halted" : "Needs you",
+    state: f.state === "halted" ? STATE_WORDS.halted.label : STATE_WORDS.your_step.label,
     what,
     stop: title + (elapsed ? " (" + elapsed + ")" : ""),
   };
@@ -518,20 +521,20 @@ export function stripParts(f: Flight | FlightRow, now = Date.now()): StripParts 
 
 /** The pane strip's line: `Ticket to merge · ●●●○○○ · Reviews settle (4m)`
  * (the strip draws the bird glyph before it), led by why it is parked:
- * `Halted · <what failed> · CI checks`, `Needs you · <what> · Approve`,
+ * `Halted · <what failed> · CI checks`, `Your step · <what> · Approve`,
  * `Paused · Push`. A full flight carries the step's `since`; a session row
  * does not, so its line has no elapsed. */
 export function stripLabel(f: Flight | FlightRow, now = Date.now()): string {
   const title = "steps" in f ? f.steps[f.cursor]?.title || "" : f.step?.title || "";
   const elapsed = "steps" in f ? currentElapsed(f, now) : "";
   let lead = "";
-  if (f.state === "paused") lead = "Paused · ";
+  if (f.state === "paused") lead = STATE_WORDS.paused.label + " · ";
   else if (f.state === "halted") {
     const why = short(haltedWhy(title, String((f as { reason?: unknown }).reason ?? "")));
-    lead = "Halted · " + (why ? why + " · " : "");
+    lead = STATE_WORDS.halted.label + " · " + (why ? why + " · " : "");
   } else if (f.state === "waiting_you") {
     const what = waitsFor(f, title);
-    lead = "Needs you · " + (what ? what + " · " : "");
+    lead = STATE_WORDS.your_step.label + " · " + (what ? what + " · " : "");
   }
   const tail = f.state === "done" ? "Finished" : f.state === "cancelled" ? "Cancelled" : lead + title + (elapsed ? " (" + elapsed + ")" : "");
   return [f.plan_name, stripDots(f), tail].filter((x) => x.trim()).join(" · ");

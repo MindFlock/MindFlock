@@ -10,6 +10,9 @@
  *   fold(rows, opts)  Home's folds: Needs you on top (never folded), then each
  *                     device's sessions, workers under their parent; hidden()
  *                     and digest() go with it
+ *   columns(rows)     landscape Home: one column per device, needs-you rows
+ *                     lit at the top of their own device's column; layout()
+ *                     picks it, words() is the chip and button table
  *   shipStep(inst, a) the one "next step" button: Commit N files / Push / Open PR / Merge
  *   nav(state, act)   the screen: Home or one session, which tab, and where
  *                     the socket and anything you type are allowed to go
@@ -432,9 +435,13 @@ var MindFlockFlock = (function () {
 
   // The titles that need you and are missing from fold()'s Needs you list:
   // the rule above says this is always [].
+  // f: fold()'s result, or columns()'s (each col's entries are on screen).
   function hidden(rows, f) {
     var on = {};
     ((f && f.needs) || []).forEach(function (e) { on[e.row.title] = true; });
+    ((f && f.cols) || []).forEach(function (c) {
+      c.entries.forEach(function (e) { if (e.row.needs) on[e.row.title] = true; });
+    });
     var miss = [];
     (rows || []).forEach(function (r) {
       if (r && r.title && r.needs && !on[r.title] && miss.indexOf(r.title) < 0) miss.push(r.title);
@@ -457,17 +464,71 @@ var MindFlockFlock = (function () {
   }
 
   // counts: { check, todo, you } — open check cards, open to-dos, and how
-  // many of those to-dos need you → the summary line: { parts: [{ key:
-  // "check" | "todo", n, text }], you: n, mark: "1 needs you" | "" }. The
-  // mark is the same needs-you mark a folded device or parent shows. No
-  // parts when there is nothing to check and nothing to do.
+  // many of those to-dos are yours to do → the summary line: { parts: [{ key:
+  // "check" | "todo", n, text }], you: n, mark: "1 to-do waits on you" | "" }.
+  // The mark names what it counts: it is NOT the "need you" count (sessions
+  // stopped until you act), so it never says "needs you" beside that number.
+  // No parts when there is nothing to check and nothing to do.
   function digest(counts) {
     var c = counts || {};
     var check = n(c.check), todo = n(c.todo), you = Math.min(n(c.you), todo);
     var parts = [];
     if (check) parts.push({ key: "check", n: check, text: check + " to check" });
     if (todo) parts.push({ key: "todo", n: todo, text: plural(todo, "to-do", "to-dos") });
-    return { parts: parts, you: you, mark: you ? needWords(you) : "" };
+    return { parts: parts, you: you, mark: you ? (you === 1 ? "1 to-do waits on you" : you + " to-dos wait on you") : "" };
+  }
+
+  // ---- the words ---------------------------------------------------------
+  // One table for a session's chip and its one button, the same on the desktop
+  // and here (.100x common rules): Permission / Question / Your step / Paused
+  // in the attention tone, Halted / Offline in the failed one; the buttons
+  // Answer, Done, Carry on, Retry, Restart, Open. An ellipsis only on a button
+  // that opens a further choice, so none of these has one: each does its
+  // thing in one tap (Answer opens the answer sheet, which IS the answer).
+  // s: { needs: "" | kind, reason: sessionState reason, dialog: bool (a
+  //      tool-approval prompt), offline: bool, verifyStop: bool (the route
+  //      stop is a Verify, answered in the session) }
+  // → { chip, tone: "attention" | "failed", act, verb } or null: not one of
+  //   the table's states, the caller keeps its own words.
+  function words(s) {
+    s = s || {};
+    if (s.needs === "asking") return { chip: s.dialog ? "Permission" : "Question", tone: "attention", act: "answer", verb: "Answer" };
+    if (s.reason === "flight_paused") return { chip: "Paused", tone: "attention", act: "carry_on", verb: "Carry on" };
+    if (s.needs === "wait_for_me")
+      return s.verifyStop ? { chip: "Your step", tone: "attention", act: "open", verb: "Open" }
+                          : { chip: "Your step", tone: "attention", act: "done", verb: "Done" };
+    if (s.needs === "halted") return { chip: "Halted", tone: "failed", act: "retry", verb: "Retry" };
+    // Offline is NOT needs-you: red, with its Restart, but never counted.
+    if (s.offline) return { chip: "Offline", tone: "failed", act: "restart", verb: "Restart" };
+    return null;
+  }
+
+  // ---- landscape: a column per device ------------------------------------
+  // Which Home layout a screen gets: "columns" (one column per device, a
+  // one-line row per session) on a screen wider than it is tall and wide
+  // enough for two columns, else "list". Width and orientation decide, never
+  // height alone: an 844-wide phone is columns at 390 tall and at 600 tall.
+  var COLUMNS_MIN_W = 560;
+  function layout(w, h) {
+    w = Number(w) || 0; h = Number(h) || 0;
+    return w > h && w >= COLUMNS_MIN_W ? "columns" : "list";
+  }
+
+  // rows, opts: as fold(). → { cols: [col], count, total } — one col per
+  // device, this one first (one col when every session is on this device):
+  //   col: { key, label, total, needs, entries: [entry] }
+  // A col's entries are its sessions that need you first (lit, in attention
+  // order), then the rest as fold() orders them (busy first). Workers stay
+  // folded under their parent (entry.kids, "3 workers · 1 needs you"); a
+  // worker that needs you is ALSO its own entry in its device's column, so no
+  // fold hides it. count and total are fold()'s, so every number agrees.
+  function columns(rows, opts) {
+    var f = fold(rows, { open: (opts && opts.open) || {} });
+    var cols = f.sections.map(function (s) {
+      var mine = f.needs.filter(function (e) { return devKey(e.row) === s.key; });
+      return { key: s.key, label: s.label, total: s.total, needs: s.needs, entries: mine.concat(s.entries) };
+    });
+    return { cols: cols, count: f.count, total: f.total };
   }
 
   // Where text typed in the box goes: on Home it starts a new session
@@ -483,6 +544,7 @@ var MindFlockFlock = (function () {
     start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
     chatLines: chatLines,
     fold: fold, hidden: hidden, deviceWords: deviceWords, kidsWords: kidsWords, digest: digest,
+    words: words, layout: layout, columns: columns,
   };
 })();
 

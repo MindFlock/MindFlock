@@ -39,7 +39,6 @@ export const TITLE_KEYED_STORAGE: Readonly<Record<string, string>> = {
   cs_mru: "list of titles (+ sentinels): most recently used",
   cs_gridrows: "rows of titles: the grid layout",
   mf_hidden: "list of titles hidden from the grid",
-  mf_familycollapse: "list of parent titles whose sub-sessions are folded (before workers folded by default)",
   mf_familyopen: "list of parent titles whose workers are open on the rail (lib/familyFold)",
   mf_aliases: "{title: label} — the old renames: the renamed title's is dropped",
   cs_lasttab: "{title: tab} — a pane's last tab",
@@ -154,11 +153,6 @@ export function moveSessionTitle(from: string, to: string): void {
     const hidden = new Set(swap([...s.hidden]));
     patch.hidden = hidden;
     persist("mf_hidden", [...hidden]);
-  }
-  if (s.collapsedFamilies.has(from)) {
-    const fam = new Set(swap([...s.collapsedFamilies]));
-    patch.collapsedFamilies = fam;
-    persist("mf_familycollapse", [...fam]);
   }
   // Workers fold by default; a family the person opened stays open.
   useFamilyOpen.getState().rename(from, to);

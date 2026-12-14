@@ -119,11 +119,11 @@ describe("the first picture", () => {
     const sky = code("components/flights/SkyView.tsx");
     // Round 17: through the eased camera (`goTo`), instant only for the first picture.
     expect(sky).toContain("goTo(firstFit(boundsOf(everyRect()), vp.w, vp.h, mode === \"one\" ? 1.5 : 1), true);");
-    expect(sky).toContain("goTo(fitCamera(boundsOf(everyRect()), vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
+    expect(sky).toContain("goTo(legibleFit(boundsOf(everyRect()), vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
     expect(sky).toContain('else if (mode !== "one") firstPicture();');
     expect(sky).toContain("onClick={() => fitAll()}");
     expect(sky).toMatch(/k === "0"\) \{\s*handled\(\);\s*fitAll\(\);/);
-    expect(sky).toMatch(/title="Fit all: every route and note in the window, however small/);
+    expect(sky).toMatch(/title="Fit all: every route and note in the window, scrolling once they would read under 11 px/);
   });
 });
 
@@ -250,8 +250,9 @@ describe("a line at three zooms", () => {
     const line = code("components/flights/SkyLine.tsx");
     expect(line).toContain("const lod = lodFor(p.zoom || 1);");
     expect(line).toContain("data-lod={lod}");
-    // The session tile says what the session is on (its sub), at every level.
-    expect(line).toContain('firstLine(row.task_headline || row.task || "")');
+    // The card says what the session is for (its purpose), at every level.
+    expect(line).toContain("const purpose = row ? taskLineOf(row) : { text: \"\", title: \"\" };");
+    expect(line).toContain('className="skl-purpose"');
   });
 
   it("counter-scales the type: legible far, informative near", () => {
