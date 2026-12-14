@@ -30616,7 +30616,7 @@ function planProgress$1(plan) {
 		agent_done: done
 	} });
 }
-function tallyLine(plan) {
+function tallyLine$1(plan) {
 	const t = checkTally(plan);
 	return [
 		t.passed ? t.passed + " passed" : "",
@@ -33249,6 +33249,7 @@ function getTerm(title, kind) {
 		entry = {};
 		registry.set(title, entry);
 	}
+	unpark(title);
 	let h = entry[kind];
 	if (h && (h.state === "paused" || h.state === "held")) {
 		h.dispose();
@@ -33276,12 +33277,40 @@ function releaseTerm(title, kind) {
 	notifyTermStates();
 }
 function releaseTerms(title) {
+	unpark(title);
 	const entry = registry.get(title);
 	if (!entry) return;
 	entry.agent?.dispose();
 	entry.shell?.dispose();
 	registry.delete(title);
 	notifyTermStates();
+}
+var PARKED_MAX = 6;
+var parked = [];
+function parkPlan(order, title, max = PARKED_MAX) {
+	const next = order.filter((t) => t !== title).concat(title);
+	const over = Math.max(0, next.length - Math.max(0, max));
+	return {
+		order: next.slice(over),
+		evict: next.slice(0, over)
+	};
+}
+function leaveGridAction(title, s) {
+	if (!s.live.has(title) || s.hidden.has(title) || s.popped.has(title)) return "release";
+	return "park";
+}
+function unpark(title) {
+	const i = parked.indexOf(title);
+	if (i >= 0) parked.splice(i, 1);
+}
+function parkTerms(title) {
+	if (!registry.has(title)) return;
+	const { order, evict } = parkPlan(parked, title);
+	parked.splice(0, parked.length, ...order);
+	for (const t of evict) releaseTerms(t);
+}
+function parkedTitles() {
+	return parked.slice();
 }
 function resyncAll() {
 	for (const entry of registry.values()) {
@@ -49252,7 +49281,7 @@ function whatsNewCovers(releases, to, from) {
 //#region src/lib/updateRestart.ts
 var EXPECT_MAX_MS = 27e5;
 var BACK_WAIT_MS = 18e4;
-var POLL_MS$9 = 2e3;
+var POLL_MS$10 = 2e3;
 var expected = null;
 var dropped = false;
 var listeners$7 = /* @__PURE__ */ new Set();
@@ -49311,7 +49340,7 @@ function watchForNewBuild() {
 		if (restartLanded(c)) return reload();
 		if (c.state === "failed" || c.state === "rolled_back") return clearUpdateRestart();
 		stopPoll();
-	}, POLL_MS$9);
+	}, POLL_MS$10);
 }
 function installUpdateRecovery(ev) {
 	return ev.onStatus((s) => {
@@ -49397,7 +49426,7 @@ function followOldServerRun() {
 			clearUpdateRestart();
 			toast(runFailText(st), { error: true });
 		}
-	}, POLL_MS$9);
+	}, POLL_MS$10);
 }
 //#endregion
 //#region src/whatsNew/releases.ts
@@ -54972,7 +55001,7 @@ function WhatsNew() {
 }
 //#endregion
 //#region src/lib/feedback.ts
-var KIND_LABEL = {
+var KIND_LABEL$1 = {
 	bug: "Something is broken",
 	idea: "An idea",
 	feedback: "Other feedback"
@@ -55330,7 +55359,7 @@ function searchStatusText(st) {
 	if (st.error) parts.push("last pass failed: " + st.error);
 	return parts.join(" · ");
 }
-function ageText$1(iso, now = Date.now()) {
+function ageText$2(iso, now = Date.now()) {
 	if (!iso) return "";
 	const t = Date.parse(iso);
 	if (!Number.isFinite(t)) return "";
@@ -55352,7 +55381,7 @@ var STATE_WORD$2 = {
 function hitHint(h, now = Date.now()) {
 	return [
 		h.repo,
-		ageText$1(h.updated_at, now),
+		ageText$2(h.updated_at, now),
 		STATE_WORD$2[h.state] || ""
 	].filter(Boolean).join(" · ");
 }
@@ -55529,7 +55558,7 @@ function PastSessionDialog() {
 						hit?.repo || (src?.repo ? src.repo.split("/").filter(Boolean).pop() : ""),
 						hit?.branch || src?.branch,
 						hit?.provider || src?.provider,
-						hit ? ageText$1(hit.updated_at) : ""
+						hit ? ageText$2(hit.updated_at) : ""
 					].filter(Boolean).join(" · ")
 				}),
 				hit && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
@@ -57300,7 +57329,7 @@ function slowLevel(prev, level, dtMs) {
 }
 var HEARING_HOLD_MS = 700;
 var STALE_MS = 250;
-var POLL_MS$8 = 85;
+var POLL_MS$9 = 85;
 function noiseFloor(floor, rms) {
 	return floor === 0 ? rms : Math.min(rms, floor * 1.05 + .001);
 }
@@ -57354,7 +57383,7 @@ function paint$2() {
 function frame(t) {
 	raf = 0;
 	const now = Date.now();
-	if (poll && now - lastPoll >= POLL_MS$8) {
+	if (poll && now - lastPoll >= POLL_MS$9) {
 		lastPoll = now;
 		meterFeed(poll(), now);
 	}
@@ -68670,6 +68699,132 @@ function FeatureTips() {
 	}), document.body);
 }
 //#endregion
+//#region src/components/tidy/useLeftovers.ts
+var LEFTOVERS_KEY = ["leftovers"];
+var POLL_MS$8 = 6e4;
+var EMPTY$2 = {
+	items: [],
+	count: 0,
+	safe: 0
+};
+async function fetchList$1() {
+	try {
+		const r = await api("/api/leftovers");
+		return r && Array.isArray(r.items) ? r : EMPTY$2;
+	} catch (e) {
+		if (e && typeof e === "object" && "status" in e && [404, 405].includes(e.status)) return EMPTY$2;
+		throw e;
+	}
+}
+function useLeftovers() {
+	return useQuery({
+		queryKey: LEFTOVERS_KEY,
+		queryFn: fetchList$1,
+		refetchInterval: POLL_MS$8
+	});
+}
+async function refreshLeftovers() {
+	const fresh = await fetchFresh();
+	queryClient.setQueryData(LEFTOVERS_KEY, fresh);
+}
+async function fetchFresh() {
+	const r = await api("/api/leftovers?fresh=true");
+	return r && Array.isArray(r.items) ? r : EMPTY$2;
+}
+async function closeLeftovers(titles) {
+	const r = await api("/api/leftovers/close", { json: { titles } });
+	refreshLeftovers().catch(() => void 0);
+	return {
+		closed: r?.closed ?? [],
+		refused: r?.refused ?? {},
+		left: r?.left ?? []
+	};
+}
+//#endregion
+//#region src/components/tidy/tidyModel.ts
+var TIDY_TODO_TARGET = "leftovers";
+var KIND_LABEL = {
+	finished: "finished",
+	ticket_done: "ticket done",
+	unmerged: "unmerged commits",
+	pushed_orphan: "pushed, parent gone",
+	dirty: "uncommitted changes",
+	job: "background job"
+};
+var ACTION_LABEL = {
+	close: "Safe to close",
+	close_keep_branch: "Close, keep branch",
+	open: "Needs a look"
+};
+function groupByParent(items) {
+	const by = /* @__PURE__ */ new Map();
+	for (const it of items) {
+		const key = (it.parent_gone ? "gone:" : "live:") + (it.parent || "");
+		let g = by.get(key);
+		if (!g) {
+			g = {
+				parent: it.parent || "",
+				gone: !!it.parent_gone,
+				items: []
+			};
+			by.set(key, g);
+		}
+		g.items.push(it);
+	}
+	const groups = Array.from(by.values());
+	for (const g of groups) g.items.sort((a, b) => a.since - b.since || a.title.localeCompare(b.title));
+	const oldest = (g) => Math.min(...g.items.map((i) => i.since));
+	groups.sort((a, b) => Number(a.gone) - Number(b.gone) || oldest(a) - oldest(b) || a.parent.localeCompare(b.parent));
+	return groups;
+}
+function groupLabel(g) {
+	if (!g.parent) return "No parent";
+	return g.gone ? `${g.parent} (parent gone)` : `Under ${g.parent}`;
+}
+function tickable(it) {
+	return it.action === "close" || it.action === "close_keep_branch";
+}
+function selectAllSafe(items, keepBranch) {
+	return new Set(items.filter((i) => i.action === "close" || keepBranch && i.action === "close_keep_branch").map((i) => i.title));
+}
+function toggle(sel, it) {
+	const next = new Set(sel);
+	if (next.has(it.title)) next.delete(it.title);
+	else if (tickable(it)) next.add(it.title);
+	return next;
+}
+function toClose(items, sel) {
+	return items.filter((i) => sel.has(i.title) && tickable(i)).map((i) => i.title);
+}
+function closeLabel(n) {
+	if (n <= 0) return "Close finished sessions";
+	return `Close ${n} finished session${n === 1 ? "" : "s"}`;
+}
+function tallyLine(items) {
+	const safe = items.filter((i) => i.action === "close").length;
+	const keep = items.filter((i) => i.action === "close_keep_branch").length;
+	const look = items.filter((i) => i.action === "open").length;
+	return [
+		safe ? `${safe} can close safely` : "",
+		keep ? `${keep} hold${keep === 1 ? "s" : ""} unmerged work` : "",
+		look ? `${look} need${look === 1 ? "s" : ""} a look` : ""
+	].filter(Boolean).join(" · ");
+}
+function ageText$1(s) {
+	return relTime(0, {
+		suffix: "",
+		now: Math.max(0, s || 0)
+	});
+}
+function resultLine(r) {
+	const parts = [];
+	if (r.closed.length) parts.push(`Closed ${r.closed.length} — reopen any from Recently closed.`);
+	const refused = Object.entries(r.refused || {});
+	if (refused.length) parts.push("Not closed: " + refused.map(([t, why]) => `${t} (${why})`).join("; "));
+	if (!parts.length) parts.push("Nothing was closed.");
+	return parts.join(" ");
+}
+//#endregion
 //#region src/components/TopBar.tsx
 function engineVersion(raw) {
 	const v = (raw || "").trim();
@@ -68779,6 +68934,17 @@ function TopBar() {
 		shown: Infinity
 	});
 	const folded = foldable.slice(fit.shown);
+	const leftovers = useLeftovers().data?.count ?? 0;
+	const tidyItem = leftovers > 0 ? {
+		key: "leftovers",
+		label: "Left over — tidy up",
+		title: leftovers + (leftovers === 1 ? " finished session" : " finished sessions") + " an agent started, still open — close them in one go",
+		count: leftovers,
+		failing: false,
+		open: () => useUi.getState().openDialogFor("todo", TIDY_TODO_TARGET)
+	} : null;
+	const hasFolded = folded.length > 0;
+	const menuItems = hasFolded && tidyItem ? [...folded, tidyItem] : folded;
 	const isFolded = (key) => folded.some((f) => f.key === key);
 	const barRef = (0, import_react.useRef)(null);
 	const startRef = (0, import_react.useRef)(null);
@@ -68833,7 +68999,6 @@ function TopBar() {
 	const [moreOpen, setMoreOpen] = (0, import_react.useState)(false);
 	const moreRef = (0, import_react.useRef)(null);
 	const moreBtn = (0, import_react.useRef)(null);
-	const hasFolded = folded.length > 0;
 	(0, import_react.useEffect)(() => {
 		if (!hasFolded) setMoreOpen(false);
 	}, [hasFolded]);
@@ -68864,8 +69029,8 @@ function TopBar() {
 			document.removeEventListener("keydown", onKey, true);
 		};
 	}, [moreOpen]);
-	const foldedCount = folded.reduce((n, f) => n + f.count, 0);
-	const foldedFailing = folded.some((f) => f.count > 0 && f.failing);
+	const foldedCount = menuItems.reduce((n, f) => n + f.count, 0);
+	const foldedFailing = menuItems.some((f) => f.count > 0 && f.failing);
 	const logo = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		id: "brand-logo",
 		"aria-hidden": "true"
@@ -69032,7 +69197,7 @@ function TopBar() {
 								ref: moreBtn,
 								className: "tb-item",
 								type: "button",
-								title: "More — " + folded.map((f) => f.label).join(", "),
+								title: "More — " + menuItems.map((f) => f.label).join(", "),
 								"aria-label": "More actions",
 								"aria-haspopup": "menu",
 								"aria-expanded": moreOpen,
@@ -69068,7 +69233,7 @@ function TopBar() {
 								className: "tb-more-menu",
 								role: "menu",
 								"aria-label": "More actions",
-								children: folded.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								children: menuItems.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									role: "menuitem",
 									className: "tb-more-item",
@@ -104872,7 +105037,7 @@ function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, onFixInSe
 	const verify = session ? verifyOf(session) : null;
 	const s = verifyCardView(plan, behaviorSummary(plan), verify, session?.title || "");
 	const steps = plan.steps || [];
-	const tally = tallyLine(plan);
+	const tally = tallyLine$1(plan);
 	const running = plan.state === "running";
 	const watch = watchSessionOf(plan);
 	const { data: flights } = useFlights(!!flightStep);
@@ -117139,13 +117304,25 @@ function TerminalGrid({ specialPanes }) {
 		if (!isSuccess) return;
 		const now = new Set(visible.map((i) => i.title));
 		const live = new Set((instances || []).map((i) => i.title));
-		for (const t of prevVisible.current) if (!now.has(t)) releaseTerms(t);
+		const why = {
+			live,
+			hidden: ui.hidden,
+			popped
+		};
+		for (const t of prevVisible.current) {
+			if (now.has(t)) continue;
+			if (leaveGridAction(t, why) === "park") parkTerms(t);
+			else releaseTerms(t);
+		}
+		for (const t of parkedTitles()) if (!now.has(t) && leaveGridAction(t, why) === "release") releaseTerms(t);
 		for (const t of prevVisible.current) if (!live.has(t)) dropActivity(t);
 		prevVisible.current = now;
 	}, [
 		visible,
 		instances,
-		isSuccess
+		isSuccess,
+		ui.hidden,
+		popped
 	]);
 	(0, import_react.useEffect)(() => {
 		if (!isSuccess) return;
@@ -162263,6 +162440,9 @@ function ChainPanels({ graph, anchor, anchorPos, children }) {
 	});
 }
 //#endregion
+//#region src/components/flights/glance.ts
+var atGlance = (z) => (z || 1) < .899999999;
+//#endregion
 //#region src/components/flights/SkyLine.tsx
 var NO_KINDS$1 = [];
 function pushCloseUndo(titles) {
@@ -162544,6 +162724,7 @@ function SkyLine(p) {
 	const measureRef = (0, import_react.useRef)(p.onMeasure);
 	measureRef.current = p.onMeasure;
 	const lod = lodFor(p.zoom || 1);
+	const glance = atGlance(p.zoom);
 	(0, import_react.useEffect)(() => {
 		const el = rootRef.current;
 		if (!el || typeof ResizeObserver === "undefined") return;
@@ -162947,12 +163128,18 @@ function SkyLine(p) {
 			onClose: () => foldKid(t)
 		}, t);
 	};
+	const stateChip = row ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyStateChip, {
+		ss,
+		title: row.title,
+		className: "skl-chip fl-box-chip skl-state-chip tone-" + ss.tone
+	}) : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		ref: rootRef,
 		className: "skl skl-chainline skl-frame" + (p.focused ? " is-focused" : "") + (p.selected ? " is-selected" : "") + (p.layout.open ? " is-open" : "") + (p.dropFlyway ? " is-drop" : "") + (p.mergeTarget ? " is-merge-target" : "") + (line.editing ? " is-editing" : "") + (behaviors.frameClass ? " " + behaviors.frameClass : ""),
 		"data-line": p.title,
 		"data-frame": frame,
 		"data-lod": lod,
+		"data-glance": glance ? "" : void 0,
 		"data-age": age || void 0,
 		style: {
 			"--sky-z": p.zoom || 1,
@@ -163019,35 +163206,51 @@ function SkyLine(p) {
 							}
 						}
 					}),
-					row?.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "skl-branch",
-						title: "Branch " + row.branch,
-						children: row.branch
-					}),
-					row && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyStateChip, {
-						ss,
-						title: row.title,
-						className: "skl-chip fl-box-chip skl-state-chip tone-" + ss.tone
-					}),
-					behaviors.mark?.tone === "you" && ss.tone !== "attention" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "skl-chip fl-box-chip skl-state-chip tone-attention skl-bh-needs",
-						title: "A behavior waits on you — open the Behaviors stop to answer it",
-						children: "Needs you"
-					}),
-					row && ss.uncommitted && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UncommittedNote, {
-						title: row.title,
-						u: ss.uncommitted,
-						local: !row.device
-					}),
-					barWhere && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "skl-where",
-						title: where,
-						children: barWhere
-					}),
-					clock && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "skl-where skl-clock",
-						title: clock.title,
-						children: barWhere ? "· " + clock.text : clock.text
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "skl-bar-mid",
+						children: [
+							row?.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "skl-branch",
+								title: "Branch " + row.branch,
+								children: row.branch
+							}),
+							stateChip,
+							behaviors.mark?.tone === "you" && ss.tone !== "attention" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "skl-chip fl-box-chip skl-state-chip tone-attention skl-bh-needs",
+								title: "A behavior waits on you — open the Behaviors stop to answer it",
+								children: "Needs you"
+							}),
+							row && ss.uncommitted && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UncommittedNote, {
+								title: row.title,
+								u: ss.uncommitted,
+								local: !row.device
+							}),
+							barWhere && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "skl-where",
+								title: where,
+								children: barWhere
+							}),
+							clock && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "skl-where skl-clock",
+								title: clock.title,
+								children: barWhere ? "· " + clock.text : clock.text
+							}),
+							glance && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "skl-glance-line",
+								children: [
+									stateChip,
+									behaviors.mark?.tone === "you" && ss.tone !== "attention" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "skl-chip fl-box-chip skl-state-chip tone-attention skl-bh-needs",
+										children: "Needs you"
+									}),
+									barWhere && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "skl-where",
+										title: where,
+										children: barWhere
+									})
+								]
+							})
+						]
 					}),
 					line.flight && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwedNote, {
 						note: owedNoteOf(line.flight),
@@ -163867,6 +164070,7 @@ function GroundedLine(p) {
 		"data-flight": flight.id,
 		"data-edits-default": ed ? ed.kind + ":" + ed.target : void 0,
 		"data-lod": lod,
+		"data-glance": atGlance(p.zoom) ? "" : void 0,
 		style: {
 			"--sky-z": p.zoom || 1,
 			"--sky-lines": nearLines(p.zoom || 1)
@@ -167752,17 +167956,6 @@ function SkyView() {
 				})),
 				onChange: setMode
 			}),
-			!narrow && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-				className: "sky-modes sky-tools",
-				field: { "data-tour": "sky-tool" },
-				label: "Tool",
-				value: tool,
-				options: SKY_TOOLS.map((t) => ({
-					value: t,
-					...TOOL_CHIPS[t]
-				})),
-				onChange: setTool
-			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "sky-search",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, {
@@ -167773,12 +167966,16 @@ function SkyView() {
 					onEnter: () => titles[0] && focusOn(titles[0])
 				})
 			}),
-			!narrow && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			!narrow && tool === "click" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 				type: "button",
-				className: "fl-btn sky-tidy",
-				title: "Put every route back in its organized spot (T)",
-				onClick: tidy,
-				children: "Tidy"
+				className: "fl-btn sky-tool-on",
+				"data-tour": "sky-tool",
+				title: TOOL_CHIPS.click.title + " — press for Select (V)",
+				onClick: () => setTool("drag"),
+				children: [TOOL_CHIPS.click.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					"aria-hidden": "true",
+					children: " ×"
+				})]
 			}),
 			flightsNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "fl-note error sky-flights-note",
@@ -167824,34 +168021,31 @@ function SkyView() {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "sky-zoom-btn sky-fit-one",
-						"aria-label": "Fit the focused route",
-						title: "Fit the focused route — the grid's 1 (1)",
-						disabled: !focusLine && !oneLine,
-						onClick: () => fitFocused(),
-						children: "1"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
 						className: "sky-zoom-btn sky-fit",
 						"aria-label": "Fit all routes",
 						title: "Fit all: every route and note in the window, however small (0, Shift+1)",
 						onClick: () => fitAll(),
 						children: "Fit"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "sky-zoom-btn sky-zoom-100",
-						"aria-label": "Zoom to 100%",
-						title: "Back to 100% (Shift+0)",
-						onClick: () => zoomTo(1),
-						children: "100%"
 					})
 				]
 			}),
 			!narrow && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverflowMenu, {
 				label: "More",
 				items: [
+					...SKY_TOOLS.map((t) => ({
+						key: "tool-" + t,
+						label: (tool === t ? "✓ " : "") + TOOL_CHIPS[t].label,
+						title: TOOL_CHIPS[t].title,
+						className: "sky-tool-item",
+						onSelect: () => setTool(t)
+					})),
+					{
+						key: "tidy",
+						label: "Tidy (T)",
+						title: "Put every route back in its organized spot (T)",
+						className: "sky-tidy",
+						onSelect: tidy
+					},
 					{
 						key: "note",
 						label: "Add a note",
@@ -170425,14 +170619,14 @@ function Box({ want, onClose }) {
 					className: "feedback-kinds",
 					role: "radiogroup",
 					"aria-label": "What kind of report",
-					children: Object.keys(KIND_LABEL).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					children: Object.keys(KIND_LABEL$1).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 						className: "feedback-kind" + (k === kind ? " on" : ""),
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 							type: "radio",
 							name: "feedback-kind",
 							checked: k === kind,
 							onChange: () => edit(setKind)(k)
-						}), KIND_LABEL[k]]
+						}), KIND_LABEL$1[k]]
 					}, k))
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -172666,6 +172860,233 @@ function outcomeWord(o) {
 	return "started";
 }
 //#endregion
+//#region src/components/tidy/TidyView.tsx
+var TIDY_INTRO = "Sessions agents started that are finished but still open. Closing keeps the folder and branch; reopen any from Recently closed.";
+function TidyView({ onLeave }) {
+	const q = useLeftovers();
+	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
+	const groups = (0, import_react.useMemo)(() => groupByParent(items), [items]);
+	const [keepBranch, setKeepBranch] = (0, import_react.useState)(false);
+	const [sel, setSel] = (0, import_react.useState)(/* @__PURE__ */ new Set());
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [result, setResult] = (0, import_react.useState)("");
+	const seeded = (0, import_react.useRef)(false);
+	(0, import_react.useEffect)(() => {
+		if (seeded.current || !q.data) return;
+		seeded.current = true;
+		setSel(selectAllSafe(items, false));
+	}, [q.data, items]);
+	const sending = toClose(items, sel);
+	const tally = tallyLine(items);
+	const onKeepBranch = (on) => {
+		setKeepBranch(on);
+		setSel((prev) => {
+			const next = new Set(prev);
+			for (const it of items) if (it.action === "close_keep_branch") on ? next.add(it.title) : next.delete(it.title);
+			return next;
+		});
+	};
+	const doClose = async () => {
+		if (!sending.length || busy) return;
+		setBusy(true);
+		setResult("");
+		try {
+			const r = await closeLeftovers(sending);
+			setResult(resultLine(r));
+			setSel((prev) => {
+				const next = new Set(prev);
+				for (const c of r.closed) next.delete(c.title);
+				return next;
+			});
+		} catch (err) {
+			setResult("Couldn’t close: " + errMsg(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+	const open = (title) => {
+		openSession$1(title);
+		onLeave();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "tidy-body",
+		id: "tidy-view",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tidy-head",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+					className: "todo-group-head",
+					children: ["Left over", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-count",
+						children: items.length
+					})]
+				}), tally && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "tidy-tally",
+					id: "tidy-tally",
+					children: tally
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tidy-list",
+				"aria-label": "Left over sessions",
+				children: q.isLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "tidy-empty muted",
+					children: "Loading…"
+				}) : q.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "tidy-empty muted",
+					children: ["Couldn’t load the list: ", errMsg(q.error)]
+				}) : !items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "tidy-empty muted",
+					id: "tidy-empty",
+					children: "Nothing left over. Sessions agents start close by themselves once their work is merged; the ones that can’t (unmerged commits, uncommitted changes, a job still running) show up here when their work stops."
+				}) : groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "tidy-group" + (g.gone ? " is-gone" : ""),
+					"aria-label": groupLabel(g),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h4", {
+						className: "tidy-group-head",
+						children: [g.parent ? g.gone ? g.parent : displayName(g.parent) : "", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "muted",
+							children: [
+								g.gone ? " · parent gone" : g.parent ? "" : "No parent",
+								" · ",
+								g.items.length
+							]
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "tidy-rows",
+						children: g.items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyRow, {
+							it,
+							ticked: sel.has(it.title),
+							onTick: () => setSel((s) => toggle(s, it)),
+							onOpen: () => open(it.title)
+						}) }, it.title))
+					})]
+				}, (g.gone ? "gone:" : "live:") + g.parent))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tidy-foot",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						id: "tidy-select-safe",
+						disabled: !items.length,
+						title: "Tick every row with nothing to lose",
+						onClick: () => setSel(selectAllSafe(items, keepBranch)),
+						children: "Select all safe"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "tidy-keep",
+						title: "Also close sessions whose commits are not merged — their branch stays in git",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: keepBranch,
+							onChange: (e) => onKeepBranch(e.target.checked)
+						}), "Include unmerged work (keep branch)"]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "tidy-result muted",
+						id: "tidy-result",
+						"aria-live": "polite",
+						children: result
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn-primary",
+						id: "tidy-close",
+						disabled: !sending.length || busy,
+						onClick: doClose,
+						children: busy ? "Closing…" : closeLabel(sending.length)
+					})
+				]
+			})
+		]
+	});
+}
+function TidyRow({ it, ticked, onTick, onOpen }) {
+	const can = tickable(it);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "tidy-row tidy-" + it.action + (ticked ? " is-ticked" : ""),
+		"data-leftover": it.title,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				className: "tidy-tick",
+				checked: can && ticked,
+				disabled: !can,
+				title: can ? ACTION_LABEL[it.action] : "Never closed from here — open it",
+				"aria-label": (can ? "Close " : "Can’t close ") + displayName(it.title),
+				onChange: onTick
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tidy-main",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "tidy-top",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tidy-title",
+								children: displayName(it.title)
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tidy-chip tidy-chip-" + it.kind,
+								children: KIND_LABEL[it.kind]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "tidy-age muted",
+								title: it.asleep ? "Asleep" : "Idle",
+								children: ["quiet ", ageText$1(it.age_s)]
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "tidy-reason",
+						children: it.reason
+					}),
+					(it.branch || it.report) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "tidy-meta muted",
+						children: [it.branch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+							className: "tidy-branch",
+							children: it.branch
+						}), it.report && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "tidy-report",
+							children: [
+								" ",
+								"· reported ",
+								it.report.status,
+								it.report.summary ? ": " + it.report.summary : ""
+							]
+						})]
+					}),
+					it.kind === "job" && it.jobs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "tidy-jobs",
+						children: it.jobs.map((j) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+							className: "muted",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: (j.command.split("\n")[0] || "").slice(0, 100) }),
+								j.state ? ` · ${j.state}` : "",
+								j.age_s != null ? ` · started ${ageText$1(j.age_s)} ago` : ""
+							]
+						}, j.id || j.command))
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tidy-acts",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "tidy-action tidy-action-" + it.action,
+					children: ACTION_LABEL[it.action]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "tidy-open",
+					onClick: onOpen,
+					title: "Open " + displayName(it.title),
+					children: "Open"
+				})]
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/todo/TodoDialog.tsx
 function rowForTarget(rows, target) {
 	const t = String(target || "");
@@ -172690,6 +173111,11 @@ function settlePick(pick, rows, cards) {
 }
 var TODO_INTRO = "What waits on you: agents blocked on you, work to check, and your own list.";
 var COULDNT_DO_INTRO = "Tasks an agent couldn’t finish, and why — to try again later.";
+function viewForTarget(target) {
+	if (target === COULDNT_DO_TODO_TARGET) return "couldnt";
+	if (target === TIDY_TODO_TARGET) return "leftovers";
+	return null;
+}
 function TodoDialog() {
 	const open = useUi((s) => s.openDialog === "todo");
 	const target = useUi((s) => s.openDialog === "todo" ? s.dialogTarget : null);
@@ -172704,11 +173130,13 @@ function TodoDialogBody({ target }) {
 	const tally = todoTallyLine(todoTally(rows.length, useTodoBadge()));
 	const extOn = extensionEnabled(TODO_EXT_ID);
 	const [listTab, setListTab] = (0, import_react.useState)("todo");
-	const [view, setView] = (0, import_react.useState)(target === COULDNT_DO_TODO_TARGET ? "couldnt" : "todo");
+	const [view, setView] = (0, import_react.useState)(viewForTarget(target) ?? "todo");
 	(0, import_react.useEffect)(() => {
-		if (target === COULDNT_DO_TODO_TARGET) setView("couldnt");
+		const v = viewForTarget(target);
+		if (v) setView(v);
 	}, [target]);
 	const couldntCount = useCouldntDo().data?.open ?? 0;
+	const leftoverCount = useLeftovers().data?.count ?? 0;
 	const [flash, setFlash] = (0, import_react.useState)(null);
 	const [pick, setPick] = (0, import_react.useState)(() => {
 		const hit = rowForTarget(rows, target);
@@ -172784,7 +173212,18 @@ function TodoDialogBody({ target }) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "todo-intro muted",
-						children: view === "couldnt" ? COULDNT_DO_INTRO : TODO_INTRO
+						children: view === "couldnt" ? COULDNT_DO_INTRO : view === "leftovers" ? TIDY_INTRO : TODO_INTRO
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						id: "todo-leftovers",
+						"aria-pressed": view === "leftovers",
+						title: "Sessions agents started that are finished but still open — close them in one go",
+						onClick: () => setView((v) => v === "leftovers" ? "todo" : "leftovers"),
+						children: [view === "leftovers" ? "Back to To-do" : "Left over", view !== "leftovers" && leftoverCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "todo-count todo-leftover-count",
+							children: leftoverCount
+						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
@@ -172804,7 +173243,7 @@ function TodoDialogBody({ target }) {
 						disabled: !extOn,
 						title: extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off",
 						onClick: () => {
-							if (view === "couldnt") {
+							if (view !== "todo") {
 								setView("todo");
 								setListTab("history");
 								return;
@@ -172828,7 +173267,7 @@ function TodoDialogBody({ target }) {
 						children: "Close"
 					})
 				]
-			}), view === "couldnt" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: close }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			}), view === "couldnt" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: close }) : view === "leftovers" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { onLeave: close }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "todo-body",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "todo-list",
