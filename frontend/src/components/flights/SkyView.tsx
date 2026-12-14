@@ -317,8 +317,10 @@ const TIDY_MS = 350;
 const MINIMAP_KEY = "mf_sky_minimap";
 /** The Finished strip shown ("1"); hidden unless turned on, per device. */
 const FINISHED_KEY = "mf_sky_finished";
-/** The toolbar's two tools, in words — named for what a drag does, with the
- * key that picks each (V / H, SkyView's keydown). */
+/** The two tools, in words — named for what a drag does, with the key that
+ * picks each (V / H, SkyView's keydown). UX unity pass: they live in the
+ * toolbar's ⋯ (the keys and Space-to-pan are how they are used), the one in
+ * use ticked; Pan on shows a "Pan (H)" chip on the toolbar that goes back. */
 export const TOOL_CHIPS: Record<SkyTool, { label: string; title: string }> = {
   drag: { label: "Select (V)", title: "Select (V): a drag on empty sky selects, a route moves by its bar — hold Space to pan" },
   click: { label: "Pan (H)", title: "Pan (H): a drag anywhere pans, a click focuses a route or selects a stop — Shift+drag selects" },
@@ -2649,23 +2651,15 @@ export function SkyView() {
         options={SKY_MODES.map((m) => ({ value: m.id, label: m.label, title: m.title }))}
         onChange={setMode}
       />
-      {!narrow && (
-        // The tool: Select (a line moves by its bar) · Pan (a drag pans).
-        <ChipRow<SkyTool>
-          className="sky-modes sky-tools"
-          field={{ "data-tour": "sky-tool" }}
-          label="Tool"
-          value={tool}
-          options={SKY_TOOLS.map((t) => ({ value: t, ...TOOL_CHIPS[t] }))}
-          onChange={setTool}
-        />
-      )}
       <span className="sky-search">
         <TextField value={query} onChange={setQuery} label="Find a route" placeholder="Find a route…" onEnter={() => titles[0] && focusOn(titles[0])} />
       </span>
-      {!narrow && (
-        <button type="button" className="fl-btn sky-tidy" title="Put every route back in its organized spot (T)" onClick={tidy}>
-          Tidy
+      {!narrow && tool === "click" && (
+        // Pan is the odd one out (a drag pans): say so where the eye is, one
+        // press back to Select. Select, the usual tool, shows nothing.
+        <button type="button" className="fl-btn sky-tool-on" data-tour="sky-tool" title={TOOL_CHIPS.click.title + " — press for Select (V)"} onClick={() => setTool("drag")}>
+          {TOOL_CHIPS.click.label}
+          <span aria-hidden="true"> ×</span>
         </button>
       )}
       {flightsNote && (
@@ -2695,9 +2689,6 @@ export function SkyView() {
           <button type="button" className="sky-zoom-btn" aria-label="Zoom in" title="Zoom in (+)" disabled={cam.z >= ZOOM_MAX - 0.001} onClick={() => zoomBy(1.2)}>
             +
           </button>
-          <button type="button" className="sky-zoom-btn sky-fit-one" aria-label="Fit the focused route" title="Fit the focused route — the grid's 1 (1)" disabled={!focusLine && !oneLine} onClick={() => fitFocused()}>
-            1
-          </button>
           <button
             type="button"
             className="sky-zoom-btn sky-fit"
@@ -2707,15 +2698,22 @@ export function SkyView() {
           >
             Fit
           </button>
-          <button type="button" className="sky-zoom-btn sky-zoom-100" aria-label="Zoom to 100%" title="Back to 100% (Shift+0)" onClick={() => zoomTo(1)}>
-            100%
-          </button>
         </span>
       )}
       {!narrow && (
         <OverflowMenu
           label="More"
           items={[
+            // The tools (V / H) and Tidy (T): used by key more than by eye,
+            // so they wait here rather than on the toolbar (UX unity pass).
+            ...SKY_TOOLS.map((t) => ({
+              key: "tool-" + t,
+              label: (tool === t ? "✓ " : "") + TOOL_CHIPS[t].label,
+              title: TOOL_CHIPS[t].title,
+              className: "sky-tool-item",
+              onSelect: () => setTool(t),
+            })),
+            { key: "tidy", label: "Tidy (T)", title: "Put every route back in its organized spot (T)", className: "sky-tidy", onSelect: tidy },
             { key: "note", label: "Add a note", title: "A sticky note in the middle of the view", onSelect: () => addNote(middle()) },
             { key: "keys", label: "Keyboard shortcuts…", title: "Every key the sky knows (?)", onSelect: () => setShortcutsOpen(true) },
             {

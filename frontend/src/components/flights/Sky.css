@@ -70,8 +70,10 @@ body.view-switch #sky-view {
   --sky-dot: color-mix(in srgb, var(--text) 13%, transparent);
 }
 
-/* One slim row (≤ 36px): the views, Find, + New session, Tidy, the zoom
-   group. Nothing wraps on a desktop: Find gives up width first. */
+/* One slim row (≤ 36px): the views, Find, the zoom group, ⋯ and ?. The
+   tools (Select V / Pan H) and Tidy (T) wait in the ⋯ (UX unity pass: they
+   are used by key more than by eye); Pan on shows its chip. Nothing wraps
+   on a desktop: Find gives up width first. */
 .sky-toolbar {
   display: flex;
   align-items: center;
@@ -104,9 +106,9 @@ body.view-switch #sky-view {
    - Which lines (All / Mine / Perched on you / This session) is the top bar's
      Grid · Sky pair (.tb-views): one bordered group, the keys bare and muted,
      the chosen one filled panel-2 with a border, like a pressed key.
-   - Tidy is the secondary tier (.test-btn): panel-2, the border, the accent
-     border under the pointer.
-   - Zoom is a segmented control in the secondary tier: Tidy's fill, border and
+   - Pan's chip (Pan on) is the secondary tier (.test-btn): panel-2, the
+     border, the accent border under the pointer.
+   - Zoom is a segmented control in the secondary tier: that fill, border and
      radius around the whole group, a 1px divider between the keys. */
 .sky-modes.fl-chiprow {
   flex-wrap: nowrap;
@@ -166,7 +168,7 @@ body.view-switch #sky-view {
   font-size: 13px;
 }
 
-.sky-toolbar .fl-btn.sky-tidy {
+.sky-toolbar .fl-btn.sky-tool-on {
   display: inline-flex;
   align-items: center;
   height: var(--fl-ctl-h);
@@ -182,11 +184,11 @@ body.view-switch #sky-view {
   cursor: pointer;
 }
 
-.sky-toolbar .fl-btn.sky-tidy:hover {
+.sky-toolbar .fl-btn.sky-tool-on:hover {
   border-color: var(--accent);
 }
 
-.sky-toolbar .fl-btn.sky-tidy:focus-visible {
+.sky-toolbar .fl-btn.sky-tool-on:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -855,10 +857,8 @@ details.fl-group-waiting > summary {
 
 /* Beside the rail and the drawer's tab the main area can be ~700px on a
    1000px window: the row sheds what it can spare before anything wraps —
-   the 100% button (the readout still says it) and the tour's ? — and
-   tightens. */
+   the tour's ? — and tightens. */
 @container sky (max-width: 860px) {
-  .sky-zoom-100,
   .sky-toolbar > .tour-btn {
     display: none;
   }
@@ -866,7 +866,7 @@ details.fl-group-waiting > summary {
     padding: var(--ctl-pad-sm);
     min-height: var(--ctl-h-sm);
   }
-  .sky-tidy {
+  .sky-tool-on {
     padding: var(--ctl-pad-sm);
     min-height: var(--ctl-h-sm);
   }

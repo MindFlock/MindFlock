@@ -20,7 +20,10 @@
   --sky-fam-work: var(--accent);
   --sky-fam-ship: var(--tone-waiting);
   --sky-fam-outside: color-mix(in srgb, var(--tone-working) 62%, var(--tone-waiting));
-  --sky-fam-people: var(--gold, var(--tone-attention));
+  /* UX unity pass: amber is the ONE attention colour on the Sky, so a Wait
+     for me stop that is not waiting on you yet draws in the route's ink; it
+     turns amber when it is (`.st-perched` below), as its tile does. */
+  --sky-fam-people: var(--sky-head-ink);
   --sky-fam-flow: color-mix(in srgb, var(--accent) 55%, var(--tone-broken));
   --sky-risk-remote: var(--tone-waiting);
   --sky-risk-irreversible: var(--red, var(--tone-broken));
@@ -181,6 +184,9 @@
 }
 .sky-fam-people .sky-tile-icon {
   color: var(--sky-fam-people);
+}
+.sky-node.st-perched.sky-fam-people .sky-tile-icon {
+  color: var(--gold, var(--tone-attention));
 }
 .sky-fam-flow .sky-tile-icon {
   color: var(--sky-fam-flow);
@@ -1364,5 +1370,112 @@
 }
 .skl[data-lod="far"] .sky-node-by,
 [data-lod="far"] .sky-node-by {
+  display: none;
+}
+
+/* --- Glance: under 90 % a card drops detail instead of shrinking it --------
+   (components/flights/glance.ts, `data-glance` on SkyLine / GroundedLine;
+   docs/flights.md "Reading the Sky at a glance"). At the All view's first fit
+   (62 %) the plane's 11px labels came out at 6.8px on screen. At a glance a
+   card keeps: the name and ONE state chip on its bar (with where the route
+   is), each stop's icon and name, and a stop's own buttons (Retry · Skip,
+   Carry on, Done) — those counter-scaled by --sky-g to read ≥ ~10px. It
+   drops: a stop's summary and reason (the bar says where it failed),
+   timers, the return wires' words, a perch's checklist and Let the agent fix
+   it (one zoom step in, or the pane).
+   A card keeps the SIZE it had: a route is placed once, at the size it
+   first measured (SkyView `assignSpots`, persisted), so a card that drew
+   narrower at a glance would overlap its neighbour once zoomed in, and one
+   that drew wider would overlap the spots routes already have. So the bar's
+   middle (`.skl-bar-mid`: branch, chip, where, clock) keeps its parts at
+   their own size, unseen, and `.skl-glance-line` draws the chip and where
+   over exactly that room, legible, cut with an ellipsis; what goes from
+   the ruler keeps its height. */
+.skl[data-glance] {
+  --sky-g: clamp(1, calc(0.9 / var(--sky-z, 1)), 1.6);
+}
+
+.skl[data-glance] .skl-ruler-total {
+  visibility: hidden;
+}
+
+.skl[data-glance] :is(
+    .sky-node-sub,
+    .sky-node-reason,
+    .sky-node-left,
+    .sky-node-by,
+    .sky-ret-label,
+    .sky-node .fl-you-tile .fl-you-items,
+    .sky-node .fl-you-tile .fl-fix,
+    .sky-node .fl-you-tile .fl-owed
+  ) {
+  display: none;
+}
+
+.skl[data-glance] .sky-node-title {
+  font-size: calc(12.5px * var(--sky-g));
+  line-height: calc(16px * var(--sky-g));
+}
+
+.skl[data-glance] .sky-head-chip {
+  font-size: calc(10.5px * var(--sky-g));
+  line-height: calc(15px * var(--sky-g));
+}
+
+.skl[data-glance] .sky-subframe-bar {
+  font-size: calc(11.5px * var(--sky-g));
+}
+
+.skl[data-glance] .sky-node .fl-you-tile .fl-you-acts {
+  zoom: var(--sky-g);
+}
+
+.skl-bar-mid {
+  display: contents;
+}
+
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar > .skl-bar-mid {
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  align-self: stretch;
+}
+
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar > .skl-bar-mid > :not(.skl-glance-line) {
+  visibility: hidden;
+}
+
+.skl-glance-line {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  visibility: visible;
+}
+
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .skl-state-chip {
+  flex: none;
+  padding: 0 7px;
+  font-size: calc(10.5px * var(--sky-g));
+  line-height: calc(15px * var(--sky-g));
+}
+
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .skl-where {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+  font-size: calc(11.5px * var(--sky-g));
+}
+
+/* One state per card: the bar's chip says the session's state, so the
+   agent tile under it does not say it again (a worker's own tile, in a
+   sub-frame with no chip on its bar, keeps its chip). */
+.skl-frame:has(> .skl-frame-bar .skl-state-chip) > .skl-chain-wrap > .sky-chain > .sky-head > .sky-head-extra > .sky-head-chip {
   display: none;
 }

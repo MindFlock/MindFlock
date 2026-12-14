@@ -101,6 +101,7 @@ import { HEAD, useChainEntry, useNodeMoves, useTourHooks, type ChainEntry } from
 import { nodeIndexes, usePromoteStops, useSessionLine, type LineSource } from "./useSessionLine";
 import { OwedNote } from "./PerchAsks";
 import { owedGroups, owedNoteOf } from "../../lib/stopAsks";
+import { atGlance } from "./glance";
 import "./SkyLine.css";
 import "./SkyVisibility.css";
 
@@ -555,6 +556,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
   measureRef.current = p.onMeasure;
   // What the tiles show at this zoom (far / mid / near).
   const lod = lodFor(p.zoom || 1);
+  const glance = atGlance(p.zoom);
 
   // The host lays the lines out from what each one measures (plane px: the
   // zoom is a transform, offset sizes don't see it) — the chain's graph box,
@@ -875,6 +877,8 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
       data-line={p.title}
       data-frame={frame}
       data-lod={lod}
+      // At a glance (under 90 %): detail drops, what stays reads ≥ ~10px.
+      data-glance={glance ? "" : undefined}
       data-age={age || undefined}
       // The sky's zoom, for CSS that counter-scales (a pill, the level of
       // detail a tile shows): `--sky-z` on every line.
@@ -932,6 +936,11 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
             }}
           />
         )}
+        {/* The bar's middle: as is (display: contents) — but at a glance its
+            parts keep their room, unseen, and `.skl-glance-line` draws the
+            state chip and where over that room at a size that reads. The
+            card's size never changes with the zoom (SkyChain.css "Glance"). */}
+        <span className="skl-bar-mid">
         {row?.branch && (
           <span className="skl-branch" title={"Branch " + row.branch}>
             {row.branch}
@@ -959,6 +968,18 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
             {barWhere ? "· " + clock.text : clock.text}
           </span>
         )}
+        {glance && (
+          <span className="skl-glance-line">
+            {row && <SkyStateChip ss={ss} title={row.title} className={"skl-chip fl-box-chip skl-state-chip tone-" + ss.tone} />}
+            {behaviors.mark?.tone === "you" && ss.tone !== "attention" && <span className="skl-chip fl-box-chip skl-state-chip tone-attention skl-bh-needs">Needs you</span>}
+            {barWhere && (
+              <span className="skl-where" title={where}>
+                {barWhere}
+              </span>
+            )}
+          </span>
+        )}
+        </span>
         {line.flight && <OwedNote note={owedNoteOf(line.flight)} groups={owedGroups(line.flight.owed)} place="above" />}
         {still && (
           <span className="skl-age" title={"Nothing has happened on this session for " + still.replace(/ still$/, "")}>

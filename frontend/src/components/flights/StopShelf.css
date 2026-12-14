@@ -6,7 +6,7 @@
 .sky-shelf {
   flex: none;
   position: relative;
-  padding: 6px 12px 8px;
+  padding: 4px 12px 5px;
   border-top: 1px solid var(--border);
   background: var(--panel);
 }
@@ -81,7 +81,7 @@
 
 .sky-stops-hint {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
   white-space: nowrap;
 }
@@ -112,29 +112,31 @@
   flex: none;
   padding-right: 2px;
   color: var(--fl-ink-muted, var(--muted));
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
-/* Every chip on the shelf is the secondary tier (.test-btn): panel-2, the
-   border, the accent border under the pointer — and the toolbar's height.
-   Round 17: a chip's radius is 999px (lines 10, boxes 8, chips round). The
-   Session chip is tinted with the primary's accent (it makes a session); a
-   perch is gold, with a round icon, as everywhere. */
+/* Every chip on the shelf is the QUIET tier (UX unity pass: nine bordered
+   chips in a full-width bar outweighed the routes above them): no border or
+   fill at rest, panel-2 and the border under the pointer, the accent border
+   on focus. Round 17: a chip's radius is 999px (lines 10, boxes 8, chips
+   round). The Session chip keeps the primary's accent tint (it makes a
+   session); a perch has its round icon, in the route's ink — amber is the
+   Sky's one attention colour, kept for what needs you. */
 .sky-stop-chip {
   display: inline-flex;
   align-items: center;
   flex: none;
   gap: 5px;
-  height: var(--fl-ctl-h, 28px);
+  height: 26px;
   box-sizing: border-box;
-  padding: 0 11px 0 5px;
-  border: 1px solid var(--border);
+  padding: 0 10px 0 4px;
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
-  background: var(--panel-2);
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 12px;
@@ -143,7 +145,11 @@
   user-select: none;
 }
 
-.sky-stop-chip:hover,
+.sky-stop-chip:hover {
+  border-color: var(--border);
+  background: var(--panel-2);
+}
+
 .sky-stop-chip:focus-visible {
   border-color: var(--accent);
 }
@@ -167,21 +173,11 @@
   background: rgba(var(--accent-rgb), 0.14);
 }
 
-/* A perch: the gold perch tone, rounder, as in the stop palette. */
-.sky-stop-chip.perch {
-  border-radius: var(--radius-pill);
-  border-color: color-mix(in srgb, var(--tone-attention) 60%, var(--border));
-}
-
-.sky-stop-chip.perch:hover,
-.sky-stop-chip.perch:focus-visible {
-  border-color: var(--tone-attention);
-}
-
+/* A perch: its round icon in the text's ink (no amber: see above). */
 .sky-stop-chip.perch .sky-stop-icon {
   border-radius: 50%;
-  color: var(--tone-attention);
-  background: color-mix(in srgb, var(--tone-attention) 16%, transparent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
 }
 
 .sky-stops-divider {
