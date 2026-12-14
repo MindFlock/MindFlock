@@ -31,6 +31,26 @@ export interface UsagePopoverProps {
   className?: string;
 }
 
+/** Where a popover opens against its row: below when it fits, else on the
+ * side with more room — above for a row at the window's foot (the Memory and
+ * Usage rows), which used to open DOWN and fall off the screen. When neither
+ * side fits it whole, it takes the bigger one and scrolls inside
+ * (`maxHeight`); 0 means "no cap". */
+export function placePop(
+  r: { top: number; bottom: number },
+  h: number,
+  vh: number,
+  gap = 4,
+  margin = 8,
+): { top: number; maxHeight: number } {
+  const below = vh - margin - (r.bottom + gap);
+  const above = r.top - gap - margin;
+  if (h <= below) return { top: r.bottom + gap, maxHeight: 0 };
+  if (h <= above) return { top: r.top - gap - h, maxHeight: 0 };
+  if (above > below) return { top: margin, maxHeight: Math.max(0, above) };
+  return { top: r.bottom + gap, maxHeight: Math.max(0, below) };
+}
+
 export function UsagePopover({ anchor, onClose, children, className }: UsagePopoverProps) {
   const popRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -58,13 +78,10 @@ export function UsagePopover({ anchor, onClose, children, className }: UsagePopo
     const pop = popRef.current;
     if (!pop) return;
     const r = anchor.getBoundingClientRect();
-    let top = r.bottom + 4;
-    const h = pop.offsetHeight;
-    // Below if room, else above (still clamped to the viewport top).
-    if (top + h > window.innerHeight - 8 && r.top - 4 - h >= 8) {
-      top = r.top - 4 - h;
-    }
-    pop.style.top = top + "px";
+    pop.style.maxHeight = "";
+    const place = placePop(r, pop.scrollHeight, window.innerHeight);
+    pop.style.top = place.top + "px";
+    pop.style.maxHeight = place.maxHeight ? place.maxHeight + "px" : "";
     let left = r.right - pop.offsetWidth;
     const maxLeft = window.innerWidth - pop.offsetWidth - 8;
     if (left > maxLeft) left = maxLeft;

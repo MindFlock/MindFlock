@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Memory and Usage popovers open upward from the foot of the rail.** A long list used to open down and fall off the screen. It now opens on the side with more room and scrolls inside when it can't fit.
+
 ## [0.17.3] - 2026-12-14
 
 ### Added

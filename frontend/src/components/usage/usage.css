@@ -85,6 +85,9 @@
   padding: 8px 10px;
   font-size: 12px;
   color: var(--text);
+  /* placePop caps the height when neither side of the row fits it whole. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* The Memory popover opened from the low-memory notice (MemoryNotice) when

@@ -70443,6 +70443,26 @@ function escapeRefocus(active, pop, anchor) {
 	if (pop && pop.contains(active)) return true;
 	return active.tagName === "BODY";
 }
+function placePop(r, h, vh, gap = 4, margin = 8) {
+	const below = vh - margin - (r.bottom + gap);
+	const above = r.top - gap - margin;
+	if (h <= below) return {
+		top: r.bottom + gap,
+		maxHeight: 0
+	};
+	if (h <= above) return {
+		top: r.top - gap - h,
+		maxHeight: 0
+	};
+	if (above > below) return {
+		top: margin,
+		maxHeight: Math.max(0, above)
+	};
+	return {
+		top: r.bottom + gap,
+		maxHeight: Math.max(0, below)
+	};
+}
 function UsagePopover({ anchor, onClose, children, className }) {
 	const popRef = (0, import_react.useRef)(null);
 	const onCloseRef = (0, import_react.useRef)(onClose);
@@ -70463,10 +70483,10 @@ function UsagePopover({ anchor, onClose, children, className }) {
 		const pop = popRef.current;
 		if (!pop) return;
 		const r = anchor.getBoundingClientRect();
-		let top = r.bottom + 4;
-		const h = pop.offsetHeight;
-		if (top + h > window.innerHeight - 8 && r.top - 4 - h >= 8) top = r.top - 4 - h;
-		pop.style.top = top + "px";
+		pop.style.maxHeight = "";
+		const place = placePop(r, pop.scrollHeight, window.innerHeight);
+		pop.style.top = place.top + "px";
+		pop.style.maxHeight = place.maxHeight ? place.maxHeight + "px" : "";
 		let left = r.right - pop.offsetWidth;
 		const maxLeft = window.innerWidth - pop.offsetWidth - 8;
 		if (left > maxLeft) left = maxLeft;
