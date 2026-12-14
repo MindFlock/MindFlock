@@ -185,10 +185,10 @@ function LongCommandRow() {
     <label
       className="set-row"
       id="general-long-command"
-      title="0 turns this off. Empty = 5 minutes. Dev servers, watchers and jobs the agent said would take long are never counted."
+      title="0 turns this off. Empty = 10 minutes. You are told only while the CPU is busy; otherwise the session's row shows a quiet ⏱. Dev servers, watchers and jobs the agent said would take long are never counted."
     >
       <span className="set-label">Tell me when an agent's command runs longer than (minutes, 0 = never)</span>
-      <SettingField group="general" field="long_command_minutes" type="number" placeholder="5" />
+      <SettingField group="general" field="long_command_minutes" type="number" placeholder="10" />
       <span className="set-hint">
         A command an agent started that is still using CPU or disk after this long — a search over your whole
         home folder, say — shows on its session's row and in a card, where you can stop it or leave it.

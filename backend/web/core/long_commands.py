@@ -33,7 +33,7 @@ shell is gone. Everything below a root is part of it: its CPU and I/O are
 the tree's, and Stop ends the tree.
 
 **Long, and busy.** A root counts once it has run :func:`threshold_s`
-(``general.long_command_minutes``, default 5; 0 turns this off) AND, over
+(``general.long_command_minutes``, default 10; 0 turns this off) AND, over
 the last tick (:data:`TICK_SECONDS`), its tree used :data:`ACTIVE_CPU` of a
 core, or read/wrote :data:`ACTIVE_IO_BYTES_S`, or sat blocked on I/O
 (state ``D``) on two ticks running — the ``find`` over 9p spends its life
@@ -111,8 +111,9 @@ __all__ = [
 
 #: How often the watch looks (and the window "busy" is measured over).
 TICK_SECONDS = 30.0
-#: ``general.long_command_minutes`` when unset.
-DEFAULT_MINUTES = 5
+#: ``general.long_command_minutes`` when unset. 10, not 5: agents' real work
+#: (an eval loop, an experiment run) passes 5 minutes all the time.
+DEFAULT_MINUTES = 10
 #: A tree using this share of one core over the last tick is busy.
 ACTIVE_CPU = 0.10
 #: …or reading/writing this many bytes a second (``rchar + wchar``).
@@ -214,7 +215,7 @@ _SETTING = {"at": -1e18, "val": DEFAULT_MINUTES}
 
 
 def threshold_s() -> float:
-    """``general.long_command_minutes`` in seconds (unset: 5 min); 0 = off.
+    """``general.long_command_minutes`` in seconds (unset: 10 min); 0 = off.
     Read at most every 30 s; never raises."""
     now = time.monotonic()
     if now - float(_SETTING["at"]) >= 30.0:
@@ -1135,6 +1136,18 @@ def stopped_note(row: dict) -> str:
     )
 
 
+def machine_strained() -> bool:
+    """Whether the CPU reads busy or overloaded now (backend.cpu_pressure).
+    Where there is no reading (native Windows) nothing is announced: the
+    rows still carry their chip."""
+    try:
+        from backend import cpu_pressure
+
+        return cpu_pressure.level() in ("busy", "overloaded")
+    except Exception:  # noqa: BLE001
+        return False
+
+
 async def run_loop(
     srv, emit: Callable[[dict], None], quiet: Callable[[], bool]
 ) -> None:
@@ -1147,7 +1160,12 @@ async def run_loop(
         try:
             sessions = await asyncio.to_thread(sessions_from_server, srv)
             found = await asyncio.to_thread(WATCH.tick, sessions)
-            if found and not quiet():
+            # Speak up only while the machine is struggling: a long command
+            # on a calm machine is just work (its row keeps the quiet ⏱
+            # chip). Not marked announced, so it is still announced if the
+            # machine gets busy later (owner, 2026-12-14: "popping up too
+            # much").
+            if found and not quiet() and machine_strained():
                 for row in await asyncio.to_thread(WATCH.to_announce, found):
                     try:
                         emit(row)

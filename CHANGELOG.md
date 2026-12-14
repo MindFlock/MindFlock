@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The long-command warning speaks up only when it matters.** The card, toast and bell now appear only while the CPU reads busy or overloaded. On a calm machine a long command is just work, so its session's row shows only the ⏱ chip, still with Stop it and Leave it. The default threshold is now 10 minutes, up from 5.
+
 ### Added
 
 - **Decisions: everything waiting on you, one card at a time.** A new view

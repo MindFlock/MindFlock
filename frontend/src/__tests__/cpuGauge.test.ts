@@ -117,3 +117,14 @@ describe("CPU use beside Memory (owner, 2026-12-14: 'I want to see cpu utilizati
     expect(mac?.share).toBeNull();
   });
 });
+
+describe("the long-command card speaks only under strain (owner, 2026-12-14)", () => {
+  it("shows while busy or overloaded, never on a calm machine", async () => {
+    const { cardShows } = await import("../components/LongCommandNotice");
+    expect(cardShows("busy")).toBe(true);
+    expect(cardShows("overloaded")).toBe(true);
+    expect(cardShows("ok")).toBe(false);
+    expect(cardShows("unknown")).toBe(false);
+    expect(cardShows(undefined)).toBe(false);
+  });
+});
