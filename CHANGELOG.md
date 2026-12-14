@@ -293,6 +293,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Disk cleanup never removes an agent's leftover on macOS or Windows.** Those systems have no `/proc`, so the scan saw no running programs and could call a folder in use "safe". Now it keeps every leftover there and says it can't see which programs are running.
 - **Disk cleanup rows stay inside the card.** A long line such as "… · 386 MB on disk · frees 180 MB · used today" no longer pushes Ignore and Remove past the card's edge or scrolls the name off the left. The facts wrap under the name instead.
 - **An open dialog covers the rail.** The rail's Tools row and its finder bar drew over the New dialog's corner. Every dialog's backdrop now has a level above the app and below the top bar.
 - **The top bar shows the running version again**, small and muted beside "MindFlock", dev builds included. It opens What's new.
