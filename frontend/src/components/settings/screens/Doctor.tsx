@@ -9,7 +9,6 @@ export function Doctor(_: ScreenProps) {
   const [checking, setChecking] = useState(false);
   return (
     <>
-      <h3 className="set-section-title">Dependency doctor</h3>
       <div id="settings-doctor">
         <DoctorList reprobeKey={reprobeKey} onChecking={setChecking} />
       </div>

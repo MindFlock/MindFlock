@@ -826,7 +826,12 @@ export function NotificationsBell() {
                 {newsRows.map(renderRow)}
               </div>
             ) : (
-              <div className="notif-empty muted">No notifications yet.</div>
+              // An empty state says what will land here, not just that
+              // nothing has.
+              <div className="notif-empty muted">
+                All caught up. A finished turn, a question or a pull request that changes shows up
+                here.
+              </div>
             )}
           </div>,
           document.body

@@ -34,7 +34,7 @@
 #customize-panel .ws-head h2,
 #prompts-dialog-panel .ws-head h2 {
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #customize-body {

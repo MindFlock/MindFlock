@@ -55,6 +55,7 @@ import {
 } from "../../../lib/cleanup";
 import { HubCleanup } from "../../hub/HubCleanup";
 import "./cleanup.css";
+import { InfoTip } from "../../InfoTip";
 
 export function Cleanup({ active }: ScreenProps) {
   const [rep, setRep] = useState<CleanupReport | null>(null);
@@ -239,12 +240,17 @@ export function CleanupView(p: {
   if (ignored.length) groups.push({ key: "ignored", title: "Ignored by you (until they change)", items: ignored });
   return (
     <>
-      <h3 className="set-section-title">Disk cleanup</h3>
+      {/* The screen's name for where it is drawn on its own; inside Settings
+          the screen head says it (set-screen-own-title, SettingsDialog.css). */}
+      <h3 className="set-section-title set-screen-own-title">Disk cleanup</h3>
       <p className="set-hint">
-        Agents leave worktrees behind. A worktree is removed only when no session, route or run uses it, nothing in it
-        is uncommitted, every commit is in the base branch or on a remote (squash merges count), and nobody has used it
-        for {rep?.settings?.after_days || 14} days. Its branch goes too only when it is merged. Everything else stays,
-        with the reason.
+        Only worktrees that are safe to lose go; everything else stays, with the reason.
+        <InfoTip>
+          A worktree is removed only when no session, route or run uses it, nothing in it is
+          uncommitted, every commit is in the base branch or on a remote (squash merges count), and
+          nobody has used it for {rep?.settings?.after_days || 14} days. Its branch goes too only
+          when it is merged.
+        </InfoTip>
       </p>
       <div className="set-row" id="cleanup-mode-row">
         <span className="set-label" id="cleanup-mode-label">

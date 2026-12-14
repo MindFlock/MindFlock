@@ -7830,6 +7830,25 @@ Settings**) it opens on **Connections** — the status of everything MindFlock
 talks to, and the first-hour screen (`DEFAULT_SETTINGS_SCREEN` in
 `lib/openSettings.ts`).
 
+**Every screen opens the same way.** Above each screen the dialog draws its
+head (`ScreenHead` in SettingsDialog.tsx, `.set-screen-head`): the screen's
+name as its title, one plain sentence on what it is for (the `lede` in the
+screen list), and the screen's own tour **?** beside the name where it has one
+(People). Screens no longer repeat their name as a small capitals label; a
+screen drawn outside Settings keeps its own name, hidden under the head
+(`.set-screen-own-title`). Long help is one line with the rest behind an
+info tip (Notifications' two question switches, Accounts, Disk cleanup,
+Security's access token, System logs, Local model). A switch row is always
+name and help on the left, stacked, switch on the right; rows written as
+name, switch, help in a line (Your devices' **Make reachable** and **Reach my
+devices from anywhere**) are laid out that way too instead of three cramped
+columns.
+
+**Dialog heads.** Every dialog's title is one size (16px, `--dlg-title-size`
+in Modal.css, which lists the whole heading scale); the tour's **?** sits
+beside the title and **Close** at the far right (`.dlg-close`) in New,
+Intake and Settings.
+
 **Basic first, advanced on request.** Out of the box the nav lists only the
 seven screens a new user needs to point MindFlock at a repo and a tracker,
 run agents and talk to them — **General**, **Connections**, **Notifications**,
@@ -7925,8 +7944,8 @@ A few screens got quieter:
   and shows the QR without leaving the screen. A number field refuses a value it
   can't take (below 0) with the reason under it — *Enter a number, 0 or more,
   or leave it blank for no limit.* — instead of saving `-2` as "no limit".
-- **Search…** heads the nav (`#settings-search`, placeholder *Search…
-  ( Ctrl+F )*: `Ctrl+F` / `⌘+F` anywhere in Settings jumps to it instead of
+- **Search settings…** heads the nav (`#settings-search`, placeholder *Search
+  settings… ( Ctrl+F )*: `Ctrl+F` / `⌘+F` anywhere in Settings jumps to it instead of
   opening the browser's find bar, as the list dialogs' filters do; on the command
   palette's own index, `palette/settingsSearch.ts`, synonyms included): the
   matches list under the box as you type, each with the same one-line

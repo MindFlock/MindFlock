@@ -393,6 +393,8 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
         <div id="intake-panel">
           <div className="ws-head">
             {!embedded && <h2>Intake</h2>}
+            {/* "?" beside the title, as in every dialog head. */}
+            <TourButton tour="intake" />
             <span className="ik-subtitle">Where your sessions come from</span>
             {/* ONE door for every kind of source — a tracker, or a repository
                 with its uses as ticks. It replaced four "+ Add" buttons at the
@@ -410,9 +412,8 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
             >
               + Add source
             </button>
-            <TourButton tour="intake" />
             {!embedded && (
-              <button type="button" id="intake-close" onClick={closeDialog}>
+              <button type="button" id="intake-close" className="dlg-close" onClick={closeDialog}>
                 Close
               </button>
             )}

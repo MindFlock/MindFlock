@@ -13,7 +13,7 @@
 
 #commit-form h2 {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #commit-form label {
@@ -165,7 +165,7 @@
 #guest-name-form h2,
 #rename-form h2 {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #guest-name-form > .set-hint {
@@ -226,7 +226,7 @@
 
 #make-pr-form h2 {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #make-pr-form label {
@@ -323,7 +323,7 @@
 
 .ws-head h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 .ws-head button {
@@ -339,6 +339,12 @@
 
 .ws-head button:hover {
   border-color: var(--accent);
+}
+
+/* Close sits at the far right of every dialog head, whatever else the head
+   carries; the tour's "?" sits beside the title. */
+.ws-head > .dlg-close {
+  margin-left: auto;
 }
 
 /* Ctrl+F filter row for the list dialogs (Recently closed / Workspaces on

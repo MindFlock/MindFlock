@@ -158,7 +158,6 @@ function WorktreeHome() {
 export function Workspace({ gotoScreen }: ScreenProps) {
   return (
     <>
-      <h3 className="set-section-title">Workspace</h3>
       <div className="caps-gate" data-caps-gate="git">
         <p>
           Install <strong>Git</strong> to get access to these features — isolated worktree

@@ -185,7 +185,6 @@ export function Mobile(p: ScreenProps) {
 
   return (
     <>
-      <h3 className="set-section-title">Your phone</h3>
       <p className="set-hint set-block-hint">
         Your phone reaches this computer over Tailscale, a private network between your own devices.
       </p>

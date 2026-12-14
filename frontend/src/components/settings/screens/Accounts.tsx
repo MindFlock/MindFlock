@@ -20,6 +20,7 @@ import { AccountHome } from "../../accounts/AccountHome";
 import { LIMIT_SWAP_LABELS } from "../../accounts/accountHome";
 import { toast } from "../../../lib/toast";
 import { flashSaved } from "../savedCue";
+import { InfoTip } from "../../InfoTip";
 import { agentName } from "../../../lib/agentNames";
 import { refreshAuthProfiles, useAuthProfiles } from "../../../state/queries";
 import { AgentSignIn } from "../../dialogs/AgentSignIn";
@@ -219,14 +220,14 @@ export function Accounts(_: ScreenProps) {
 
   return (
     <>
-      <h3 className="set-section-title">Accounts</h3>
       <p className="set-hint set-block-hint">
-        Run different sessions as different identities — a personal Claude
-        subscription next to a work one, or an OpenRouter key with its own model —
-        without logging any CLI out. Pick one per session in the New dialog or the
-        pane header's account chip; swapping a live session just restarts its agent
-        under the new identity. Each Claude account's usage is tracked separately in
-        the cost panel.
+        A personal Claude subscription next to a work one, or an OpenRouter key with its own
+        model, without logging any CLI out.
+        <InfoTip>
+          Pick one per session in the New dialog or the pane header's account chip; swapping a
+          live session just restarts its agent under the new identity. Each Claude account's
+          usage is tracked separately in the cost panel.
+        </InfoTip>
       </p>
 
       <label className="set-row">
