@@ -49,7 +49,9 @@ describe("L5 → keymap era: palette on Ctrl+P, Ctrl+K chords", () => {
 
   it("the footer button advertises the always-global binding", () => {
     // Read from the live keymap (rebinds included), so it can't drift.
-    expect(code("components/TopBar.tsx")).toContain('"Command palette" + keys("palette")');
+    // Pass-2 m12: the magnifier is the session finder; its tooltip still
+    // names the palette's binding.
+    expect(code("components/TopBar.tsx")).toContain('" — every command: the palette" + keys("palette")');
     expect(shortcutLabels("palette")).toContain("Ctrl+P");
   });
 });

@@ -43,7 +43,7 @@ describe("the rail uses it", () => {
     expect(src).toContain("needsCount(localRows.map((i) => i.title), needsSet) + needsRows.filter((r) => !r.title).length");
     expect(src).toContain("needs={needsCount(devRows.map((i) => i.title), needsSet)}");
     expect(src).toContain("needs={needsCount(g.rows.map((i) => i.title), needsSet)}");
-    // Pass-1 M7: "This device", or another device's host in Title case.
+    // "This device", or another device's host exactly as it reports it (pass-2 m6).
     expect(src).toContain('label={deviceTitle(devices?.self?.host || "", true)}');
     expect(src).toContain("label={deviceTitle(host, false)}");
     // This device's header comes before the other devices' sections.

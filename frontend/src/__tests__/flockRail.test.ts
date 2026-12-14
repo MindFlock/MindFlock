@@ -388,13 +388,15 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     ];
     const r = renderRail(list);
     // w2 is asking: no fold hides a row that needs you (pass-1 B3) — it is
-    // pinned to the top, and the folded parent still counts it.
+    // pinned to the top WITH its family (pass-2 m4): its parent first, w2
+    // nested under it, listed once — and the folded parent still counts it.
     expect(r.map((x) => [x.title, x.idx])).toEqual([
-      ["w2", "1"],
-      ["api", "2"],
+      ["api", "1"],
+      ["w2", "2"],
       ["other", "3"],
     ]);
-    const api = r[1].html;
+    expect(r[1].cls).toContain("nest-1");
+    const api = r[0].html;
     expect(api).toMatch(/<button type="button" class="fold-kids" aria-expanded="false"[^>]*>.*▸.*2 workers<\/button>/);
     // The parent carries the needs-you mark for its folded family.
     expect(api).toMatch(/<button type="button" class="fold-needs mf-chip mf-chip-sm mf-tone-attention"[^>]*>1 needs you<\/button>/);
@@ -544,14 +546,14 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     expect(html([inst("api"), inst("web")])).not.toContain('class="device-group');
     // Two devices: this one first, then the laptop with its gold needs-you count.
     const two = html([inst("api"), remote("docs"), remote("ask", { activity: "clarify" })]);
-    // "This device", then the other's host in Title case; each with
-    // "N · M need you" in words (pass-1 M7).
+    // "This device", then the other's host exactly as it reports it (never
+    // re-cased, pass-2 m6); each with "N · M need you" in words (pass-1 M7).
     const self = two.indexOf('<span class="dev-name">This device</span>');
-    const lap = two.indexOf('<span class="dev-name">Laptop</span>');
+    const lap = two.indexOf('<span class="dev-name">laptop</span>');
     expect(self).toBeGreaterThan(-1);
     expect(lap).toBeGreaterThan(self);
     expect(two.slice(lap)).toMatch(/<span class="dev-count">2<\/span><span class="dev-sep">·<\/span><span class="dev-needs mf-count-need-you">1 needs you<\/span>/);
-    expect(two).toContain('aria-label="Laptop, 2 sessions, 1 needs you"');
+    expect(two).toContain('aria-label="laptop, 2 sessions, 1 needs you"');
     expect(two.slice(self, lap)).not.toContain("dev-needs");
   });
 
