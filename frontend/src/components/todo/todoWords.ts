@@ -16,7 +16,6 @@
 
 import type { Dialog, Instance } from "../../api/types";
 import { FLIGHT_PAUSED, type NeedsYouRow } from "../../lib/needsYou";
-import type { TodoTally } from "../../lib/todoHub";
 import { STATE_WORDS } from "../../lib/stateWords";
 
 export type ChipTone = "attention" | "failed";
@@ -101,16 +100,4 @@ export function rowAsk(
     return { code: "", text: step };
   }
   return { code: "", text: String(w?.reason || w?.text || "").trim() };
-}
-
-/** The head's counts, zeros left out. "N need you" is the agents and routes
- * stopped until you act — the Blocking rows, the same number every needs-you
- * count shows — in the attention tone. Your own to-dos are counted as your
- * list ("open"), not as needing you. */
-export function todoHeadCounts(t: Pick<TodoTally, "blocked" | "toCheck" | "open">): { key: string; text: string; tone?: ChipTone }[] {
-  const out: { key: string; text: string; tone?: ChipTone }[] = [];
-  if (t.blocked > 0) out.push({ key: "need", text: t.blocked + (t.blocked === 1 ? " needs you" : " need you"), tone: "attention" });
-  if (t.toCheck > 0) out.push({ key: "check", text: t.toCheck + " to check" });
-  if (t.open > 0) out.push({ key: "open", text: t.open + " on your list" });
-  return out;
 }

@@ -111,6 +111,14 @@ def _open_blocking(page):
     return group
 
 
+def _show_more(row):
+    """A To-do row shows ONE action; its ⋯ ("More actions") shows the rest
+    in place. Open it unless it is open already."""
+    more = row.locator(".todo-more")
+    if more.get_attribute("aria-expanded") != "true":
+        more.click()
+
+
 def _is_retry(entry: dict) -> bool:
     """A history line a Retry press wrote (``op_retry``: resumed / retry)."""
     return entry.get("event") == "resumed" and entry.get("note") == "retry"
@@ -226,6 +234,9 @@ def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open
     row = _open_blocking(page).locator(".todo-row[data-attn='%s']" % title)
     expect(row).to_be_visible(timeout=10_000)
     expect(row.get_by_role("button", name="Retry")).to_be_visible()
+    # Calm row: Retry is its one action; Skip waits behind ⋯.
+    expect(row.get_by_role("button", name="Skip")).to_be_hidden()
+    _show_more(row)
     expect(row.get_by_role("button", name="Skip")).to_be_visible()
 
     retries_before = _retries(halted)
@@ -257,6 +268,7 @@ def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open
     assert int(f.get("cursor") or 0) == 0
     expect(badge).to_have_text("1", timeout=15_000)
 
+    _show_more(row)
     expect(row.get_by_role("button", name="Skip")).to_be_visible(timeout=15_000)
     row.get_by_role("button", name="Skip").click()
     deadline = time.time() + ROUTE_TIMEOUT_S

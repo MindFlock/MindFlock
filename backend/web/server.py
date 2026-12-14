@@ -6954,7 +6954,7 @@ def _announce_long_command(row: dict) -> None:
 @app.get("/api/long-commands")
 def get_long_commands() -> JSONResponse:
     """Every long command now: a command an agent started that has run past
-    ``general.long_command_minutes`` (default 5) while still using CPU or
+    ``general.long_command_minutes`` (default 10) while still using CPU or
     disk (core.long_commands; the ones you chose to leave are not listed).
     → ``{"threshold_s", "commands": [{"key", "pid", "start", "title",
     "how", "command", "started", "elapsed_s", "cpu_pct", "io_mb_s",

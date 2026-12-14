@@ -42159,20 +42159,20 @@ function waitingLine(n) {
 }
 var TODO_PANE_KEY = "todo:list";
 var TODO_PINNED_KEY = "mf_todo_pinned";
-function todoPinned(kv = safeStorage()) {
+function todoPinned(kv = safeStorage$1()) {
 	try {
 		return kv?.getItem(TODO_PINNED_KEY) === "1";
 	} catch {
 		return false;
 	}
 }
-function setTodoPinned(on, kv = safeStorage()) {
+function setTodoPinned(on, kv = safeStorage$1()) {
 	try {
 		if (on) kv?.setItem(TODO_PINNED_KEY, "1");
 		else kv?.removeItem(TODO_PINNED_KEY);
 	} catch {}
 }
-function safeStorage() {
+function safeStorage$1() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -71696,10 +71696,13 @@ function Row$1({ c }) {
 		]
 	});
 }
+function cardShows(level) {
+	return level === "busy" || level === "overloaded";
+}
 function LongCommandNotice() {
 	const { data, isError } = useMemory();
 	const list = !isError && Array.isArray(data?.long_commands) ? data.long_commands : [];
-	if (!list.length) return null;
+	if (!list.length || !cardShows(data?.cpu?.level)) return null;
 	const hot = data?.cpu?.level === "overloaded";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "long-command-notice",
@@ -80033,7 +80036,10 @@ function quietText(n, open) {
 	return open ? "Fold " + n + " quiet" : "+" + n + " quiet";
 }
 function deviceTitle(host, self) {
-	if (self) return "This device";
+	if (self) {
+		const h = String(host || "").trim();
+		return h ? "This device (" + h + ")" : "This device";
+	}
 	return String(host || "").trim() || "Another device";
 }
 function deviceCounts(total, needs) {
@@ -138003,7 +138009,7 @@ function ResumeOnUsageResetRow() {
 	});
 }
 var REVIVE_LABEL = "Bring agents back by themselves after a shutdown or crash";
-var REVIVE_NOTE = "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash they stay Offline until you press Start, so a crash can't refill memory.";
+var REVIVE_NOTE = "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory.";
 function ReviveOnStartRow() {
 	const s = useSettings();
 	const on = s.get("general", "revive_on_start") === true;
@@ -138058,7 +138064,7 @@ function LongCommandRow() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 		className: "set-row",
 		id: "general-long-command",
-		title: "0 turns this off. Empty = 5 minutes. Dev servers, watchers and jobs the agent said would take long are never counted.",
+		title: "0 turns this off. Empty = 10 minutes. You are told only while the CPU is busy; otherwise the session's row shows a quiet ⏱. Dev servers, watchers and jobs the agent said would take long are never counted.",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-label",
@@ -138068,7 +138074,7 @@ function LongCommandRow() {
 				group: "general",
 				field: "long_command_minutes",
 				type: "number",
-				placeholder: "5"
+				placeholder: "10"
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint",
@@ -176149,23 +176155,6 @@ function rowAsk(r, inst, dialog) {
 		text: String(w?.reason || w?.text || "").trim()
 	};
 }
-function todoHeadCounts(t) {
-	const out = [];
-	if (t.blocked > 0) out.push({
-		key: "need",
-		text: t.blocked + (t.blocked === 1 ? " needs you" : " need you"),
-		tone: "attention"
-	});
-	if (t.toCheck > 0) out.push({
-		key: "check",
-		text: t.toCheck + " to check"
-	});
-	if (t.open > 0) out.push({
-		key: "open",
-		text: t.open + " on your list"
-	});
-	return out;
-}
 //#endregion
 //#region src/components/todo/TodoRow.tsx
 function useRowInstance(it) {
@@ -176219,12 +176208,12 @@ function rowKey(e) {
 	e.currentTarget.click();
 }
 function TodoRow({ it, onSelect, leave, selected, flashing }) {
+	const [more, setMore] = (0, import_react.useState)(false);
 	const inst = useRowInstance(it);
 	useUi((s) => s.aliases);
 	const strip = useRowPrompt(it, inst);
 	const d = strip.state.dialog;
 	const chip = rowChip(it, inst, d);
-	const purpose = rowPurpose(it, inst);
 	const ask = rowAsk(it, inst, d);
 	const name = blockingName(it);
 	const device = inst?.device ? String(inst.device) : "";
@@ -176260,10 +176249,6 @@ function TodoRow({ it, onSelect, leave, selected, flashing }) {
 					})
 				]
 			}),
-			purpose && purpose !== name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "todo-row-purpose",
-				children: purpose
-			}),
 			(ask.code || ask.text) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "todo-row-ask",
 				title: [ask.code, ask.text].filter(Boolean).join(" — "),
@@ -176273,15 +176258,23 @@ function TodoRow({ it, onSelect, leave, selected, flashing }) {
 					ask.text
 				]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "todo-row-acts",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-row-acts" + (more ? " is-open" : ""),
 				onClick: (e) => e.stopPropagation(),
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowActions, {
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowActions, {
 					it,
 					inst,
 					strip,
 					leave
-				})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: btnClass("secondary", "sm") + " todo-more",
+					"aria-expanded": more,
+					"aria-label": more ? "Fewer actions" : "More actions",
+					title: more ? "Fewer actions" : "More actions: the other choices, Skip, Open",
+					onClick: () => setMore((m) => !m),
+					children: more ? "‹" : "⋯"
+				})]
 			})
 		]
 	});
@@ -176611,11 +176604,12 @@ function BlockingDetail({ it, leave }) {
 }
 //#endregion
 //#region src/components/todo/TodoListEmbed.tsx
-function embedCtx(tab, pane) {
+function embedCtx(tab, pane, calm = false) {
 	const base = tab === "history" ? {
 		embedded: true,
 		tab: "history"
 	} : { embedded: true };
+	if (calm) base.calm = true;
 	if (!pane) return base;
 	if (pane.host) base.detailHost = pane.host;
 	base.onPick = pane.onPick;
@@ -176640,7 +176634,7 @@ function TodoExtOff() {
 		]
 	});
 }
-function TodoListEmbed({ tab, onClose, pane }) {
+function TodoListEmbed({ tab, onClose, pane, calm = false }) {
 	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
 	const mountRef = (0, import_react.useRef)(null);
 	const [key, setKey] = (0, import_react.useState)("");
@@ -176658,7 +176652,7 @@ function TodoListEmbed({ tab, onClose, pane }) {
 			host: p.host,
 			onPick: (id) => paneRef.current?.onPick(id),
 			onControls: (c) => paneRef.current?.onControls(c)
-		} : null), () => closeRef.current());
+		} : null, calm), () => closeRef.current());
 		setKey(m.key);
 		return () => {
 			m.dispose();
@@ -176668,7 +176662,8 @@ function TodoListEmbed({ tab, onClose, pane }) {
 	}, [
 		tab,
 		on,
-		paneHost
+		paneHost,
+		calm
 	]);
 	if (!on) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoExtOff, {});
 	const view = key ? extEmbedView(key) : null;
@@ -176724,76 +176719,30 @@ function StatusChip({ card }) {
 }
 function ReadyToCheckList({ cards, selectedId, onSelect }) {
 	if (!cards.length) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-		className: "rv-group",
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+		className: "rv-rows",
+		role: "listbox",
 		"aria-label": "Ready to check",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "rv-group-head",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "rv-group-title",
-					children: "Ready to check"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "rv-count",
-					children: cards.length
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "rv-group-sub",
-					children: "· the agent says it's finished"
+		children: cards.map((c) => {
+			const sel = c.id === selectedId;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+				role: "option",
+				"aria-selected": sel,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "rv-row" + (sel ? " selected" : ""),
+					title: (c.title || c.session) + " — " + cardStatus(c).label + ", " + filesLabel(c.diff?.files || 0),
+					onClick: () => onSelect(c.id),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rv-row-title",
+						children: c.title || c.session
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rv-dim rv-row-sess",
+						children: c.session
+					})]
 				})
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-			className: "rv-rows",
-			role: "listbox",
-			"aria-label": "Ready to check",
-			children: cards.map((c) => {
-				const sel = c.id === selectedId;
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-					role: "option",
-					"aria-selected": sel,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "rv-row" + (sel ? " selected" : ""),
-						onClick: () => onSelect(c.id),
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "rv-row-top",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "rv-row-title",
-								children: c.title || c.session
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusChip, { card: c })]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "rv-row-meta",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessChip, { session: c.session }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "rv-stat",
-									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-											className: "rv-add",
-											children: ["+", c.diff?.added || 0]
-										}),
-										" ",
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "rv-del",
-											children: "−" + (c.diff?.removed || 0)
-										})
-									]
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "rv-dim",
-									children: filesLabel(c.diff?.files || 0)
-								}),
-								c.pr ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "rv-dim",
-									children: ["PR #", c.pr.number]
-								}) : null
-							]
-						})]
-					})
-				}, c.id);
-			})
-		})]
+			}, c.id);
+		})
 	});
 }
 //#endregion
@@ -177632,6 +177581,83 @@ function TidyRow({ it, ticked, onTick, onOpen }) {
 	});
 }
 //#endregion
+//#region src/lib/todoLayout.ts
+var TODO_LAYOUT_KEY = "mf_todo_layout";
+function todoLayout(kv = safeStorage()) {
+	try {
+		return kv?.getItem(TODO_LAYOUT_KEY) === "focus" ? "focus" : "list";
+	} catch {
+		return "list";
+	}
+}
+function setTodoLayout(v, kv = safeStorage()) {
+	try {
+		if (v === "focus") kv?.setItem(TODO_LAYOUT_KEY, "focus");
+		else kv?.removeItem(TODO_LAYOUT_KEY);
+	} catch {}
+}
+function safeStorage() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+function urgencyRank(r) {
+	if (r.kind === "asking") return 0;
+	if (r.kind === "halted") return 2;
+	if (r.kind === "wait_for_me" && r.waiting?.kind === FLIGHT_PAUSED) return 3;
+	return 1;
+}
+function byUrgency(rows) {
+	return rows.map((r, i) => [r, i]).sort((a, b) => urgencyRank(a[0]) - urgencyRank(b[0]) || a[1] - b[1]).map(([r]) => r);
+}
+function focusLead(at, total) {
+	const of = total > 1 && at >= 0 ? at + 1 + " of " + total + " that need you" : "";
+	return {
+		label: at <= 0 ? "Start here" : "Needs you",
+		of
+	};
+}
+//#endregion
+//#region src/components/todo/TodoFold.tsx
+function TodoFold({ id, label, count, tone = "quiet", open, onToggle, children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "todo-fold" + (open ? " is-open" : ""),
+		id,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "todo-fold-line",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "todo-fold-head",
+				"aria-expanded": open,
+				"aria-controls": id + "-body",
+				onClick: onToggle,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-fold-chev",
+						"aria-hidden": "true",
+						children: open ? "▾" : "▸"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-fold-label",
+						children: label
+					}),
+					count !== void 0 && count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-count" + (tone === "need" ? " mf-count-need-you" : " is-quiet"),
+						children: count
+					})
+				]
+			})
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "todo-fold-body",
+			id: id + "-body",
+			hidden: !open,
+			children
+		})]
+	});
+}
+//#endregion
 //#region src/components/todo/TodoDialog.tsx
 function rowForTarget(rows, target) {
 	const t = String(target || "");
@@ -177672,7 +177698,12 @@ function TodoDialog() {
 function TodoDialogBody({ target, windowed = false }) {
 	const close = windowed ? () => {} : () => useUi.getState().closeDialog();
 	const needs = useNeedsYou();
-	const rows = (0, import_react.useMemo)(() => blockingRows(needs), [needs]);
+	const [layout, setLayoutState] = (0, import_react.useState)(() => todoLayout());
+	const chooseLayout = (v) => {
+		setTodoLayout(v);
+		setLayoutState(v);
+	};
+	const rows = (0, import_react.useMemo)(() => byUrgency(blockingRows(needs)), [needs]);
 	const { cards } = useReviewCards();
 	const tallyOf = todoTally(rows.length, useTodoBadge());
 	const extOn = extensionEnabled(TODO_EXT_ID);
@@ -177685,6 +177716,11 @@ function TodoDialogBody({ target, windowed = false }) {
 	const couldntCount = useCouldntDo().data?.open ?? 0;
 	const leftoverCount = useLeftovers().data?.count ?? 0;
 	const [flash, setFlash] = (0, import_react.useState)(null);
+	const [folds, setFolds] = (0, import_react.useState)({
+		need: null,
+		ready: null,
+		yours: null
+	});
 	const [pick, setPick] = (0, import_react.useState)(() => {
 		const hit = rowForTarget(rows, target);
 		return hit ? {
@@ -177726,6 +177762,15 @@ function TodoDialogBody({ target, windowed = false }) {
 		listTab,
 		listCtl
 	]);
+	const menuRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		const away = (e) => {
+			const m = menuRef.current;
+			if (m?.open && !m.contains(e.target)) m.open = false;
+		};
+		document.addEventListener("pointerdown", away, true);
+		return () => document.removeEventListener("pointerdown", away, true);
+	}, []);
 	(0, import_react.useEffect)(() => {
 		const hit = rowForTarget(rows, target);
 		if (!hit) return;
@@ -177739,6 +177784,15 @@ function TodoDialogBody({ target, windowed = false }) {
 	}, [target]);
 	const selRow = shown?.group === "blocking" ? rows.find((r) => r.key === shown.key) : void 0;
 	const empty = rows.length === 0 && !cards.some((c) => !c.verdict || c.verdict.state === "open");
+	const foldOpen = (k) => {
+		const v = folds[k];
+		if (v !== null && v !== void 0) return v;
+		return k === "yours" ? empty : false;
+	};
+	const setFold = (k, on) => setFolds((f) => ({
+		...f,
+		[k]: on ?? !foldOpen(k)
+	}));
 	const tabs = [
 		{
 			key: "todo",
@@ -177769,12 +177823,230 @@ function TodoDialogBody({ target, windowed = false }) {
 			title: extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off"
 		}
 	];
-	const counts = todoHeadCounts(tallyOf);
+	const openCards = cards.filter((c) => !c.verdict || c.verdict.state === "open");
+	const yourList = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoListEmbed, {
+		tab: listTab,
+		onClose: close,
+		pane: {
+			host: listHost,
+			onPick: onListPick,
+			onControls: setListCtl
+		},
+		calm: true
+	});
+	const extDetail = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "todo-ext-detail",
+		id: "todo-ext-detail",
+		ref: setListHost,
+		hidden: shown?.group !== "yours"
+	});
+	const at = selRow ? rows.indexOf(selRow) : -1;
+	const lead = selRow ? focusLead(at, rows.length) : null;
+	const detailBody = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		lead && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "todo-focus-lead",
+			id: "todo-focus-lead",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "todo-focus-label",
+				children: lead.label
+			}), lead.of && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "muted",
+				children: lead.of
+			})]
+		}),
+		selRow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingDetail, {
+			it: selRow,
+			leave: close
+		}) : shown?.group === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardDetail, {
+			id: shown.id,
+			onClose: () => setPick(null)
+		}) : shown?.group === "yours" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "todo-detail-empty muted",
+			id: "todo-detail-empty",
+			children: empty && !hist ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."
+		}),
+		extDetail
+	] });
+	const blockingList = rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoRow, {
+		it: r,
+		selected: shown?.group === "blocking" && shown.key === r.key,
+		flashing: flash === r.key,
+		onSelect: () => pickHere({
+			group: "blocking",
+			key: r.key
+		}),
+		leave: close
+	}, r.key));
+	const readyList = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckGroup, {
+		selectedId: shown?.group === "ready" ? shown.id : null,
+		onSelect: (id) => pickHere({
+			group: "ready",
+			id
+		})
+	});
+	const addToList = () => {
+		if (view !== "todo") setView("todo");
+		setFold("yours", true);
+		setTimeout(() => {
+			const box = document.querySelector("#todo-card .mfx-todo-add input");
+			box?.scrollIntoView({ block: "nearest" });
+			box?.focus();
+		}, 30);
+	};
+	const focus = layout === "focus";
+	let body;
+	if (focus) body = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-body is-focus",
+		"data-layout": "focus",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "todo-focus",
+			"aria-live": "polite",
+			id: "todo-focus",
+			children: detailBody
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "todo-folds",
+			children: [
+				view === "todo" && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoFold, {
+					id: "todo-group-blocking",
+					label: "Need you",
+					count: rows.length,
+					tone: "need",
+					open: foldOpen("need"),
+					onToggle: () => setFold("need"),
+					children: blockingList
+				}),
+				view === "todo" && openCards.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoFold, {
+					id: "todo-group-ready",
+					label: "Ready to check",
+					count: openCards.length,
+					open: foldOpen("ready"),
+					onToggle: () => setFold("ready"),
+					children: readyList
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoFold, {
+					id: "todo-group-yours",
+					label: hist ? "History" : "Your list",
+					count: hist ? void 0 : tallyOf.open,
+					open: foldOpen("yours"),
+					onToggle: () => setFold("yours"),
+					children: yourList
+				})
+			]
+		})]
+	});
+	else body = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-body",
+		"data-layout": "list",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "todo-list",
+			"aria-label": "To-do",
+			children: [
+				view === "todo" && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "todo-group todo-blocking",
+					id: "todo-group-blocking",
+					"aria-labelledby": "todo-group-blocking-h",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+						className: "todo-group-head mf-section-label",
+						id: "todo-group-blocking-h",
+						children: ["Need you", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "todo-count " + NEED_YOU_COUNT_CLASS,
+							children: needsYouCount(rows)
+						})]
+					}), blockingList]
+				}),
+				view === "todo" && openCards.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "todo-group",
+					id: "todo-group-ready",
+					"aria-labelledby": "todo-group-ready-h",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+						className: "todo-group-head mf-section-label",
+						id: "todo-group-ready-h",
+						children: ["Ready to check", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "todo-count is-quiet",
+							children: openCards.length
+						})]
+					}), readyList]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+					className: "todo-group todo-yours",
+					id: "todo-group-yours",
+					children: yourList
+				})
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "todo-detail-pane",
+			"aria-live": "polite",
+			children: detailBody
+		})]
+	});
+	const addDoor = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: btnClass("secondary", "md") + " todo-add-door",
+		id: "todo-add-door",
+		disabled: !extOn,
+		title: extOn ? "Add a to-do or a note for later — it goes on your list" : "Your list is the To-do extension's — it is turned off",
+		onClick: addToList,
+		children: "+ Add"
+	});
+	const more = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+		className: "todo-menu",
+		id: "todo-menu",
+		ref: menuRef,
+		onKeyDown: (e) => {
+			if (e.key === "Escape" && menuRef.current?.open) {
+				e.stopPropagation();
+				menuRef.current.open = false;
+			}
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", {
+			className: btnClass("ghost", "md"),
+			title: "More: one thing at a time, a window of its own, pin as a pane",
+			"aria-label": "More To-do options",
+			children: "⋯"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "todo-menu-pop",
+			role: "group",
+			"aria-label": "More To-do options",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					id: "todo-layout-focus",
+					className: btnClass("secondary", "md"),
+					"aria-pressed": focus,
+					title: focus ? "Back to the list: everything waiting, most urgent first, the picked one on the right" : "Show the most urgent thing whole, with everything else folded under it (remembered in this browser)",
+					onClick: () => chooseLayout(focus ? "list" : "focus"),
+					children: (focus ? "✓ " : "") + "One thing at a time"
+				}),
+				!windowed && viewPopoutSupported() && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					id: "todo-popout",
+					className: btnClass("secondary", "md"),
+					title: "Open To-do in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)",
+					onClick: () => popOutView("todo"),
+					...viewTearProps("todo"),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						"aria-hidden": "true",
+						children: "⧉ "
+					}), "New window"]
+				}),
+				!windowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					id: "todo-pin",
+					className: btnClass("secondary", "md"),
+					disabled: !extOn,
+					title: extOn ? "Open To-do as a pane in Terminals from now on (the pane’s “Open as dialog” brings this back)" : "The pane is the To-do extension's — it is turned off",
+					onClick: pinTodoAsPane,
+					children: "Pin as pane"
+				})
+			]
+		})]
+	});
 	const card = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "todo-card",
 		role: windowed ? "region" : "dialog",
 		"aria-labelledby": "todo-title",
 		"data-view": view,
+		"data-layout": layout,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
 				className: "todo-head",
@@ -177784,35 +178056,7 @@ function TodoDialogBody({ target, windowed = false }) {
 					id: "todo-help",
 					children: TODO_HELP
 				}),
-				meta: counts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "todo-tally",
-					id: "todo-tally",
-					children: counts.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "todo-tally-part" + (c.tone ? " tone-" + c.tone : ""),
-						children: [i > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "todo-tally-sep",
-							children: " · "
-						}), c.text]
-					}, c.key))
-				}),
-				actions: windowed ? void 0 : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [viewPopoutSupported() && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					id: "todo-popout",
-					title: "Open To-do in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)",
-					onClick: () => popOutView("todo"),
-					...viewTearProps("todo"),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						"aria-hidden": "true",
-						children: "⧉ "
-					}), "New window"]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					id: "todo-pin",
-					disabled: !extOn,
-					title: extOn ? "Open To-do as a pane in Terminals from now on (the pane's “Open as dialog” brings this back)" : "The pane is the To-do extension's — it is turned off",
-					onClick: pinTodoAsPane,
-					children: "Pin as pane"
-				})] }),
+				actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [addDoor, more] }),
 				onClose: windowed ? void 0 : close,
 				closeId: "todo-close"
 			}),
@@ -177824,76 +178068,7 @@ function TodoDialogBody({ target, windowed = false }) {
 				idPrefix: "todo",
 				id: "todo-tabs"
 			}),
-			view === "couldnt" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: close }) : view === "leftovers" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { onLeave: close }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "todo-body",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "todo-list",
-					"aria-label": "To-do",
-					children: [
-						view === "todo" && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-							className: "todo-group todo-blocking",
-							id: "todo-group-blocking",
-							"aria-labelledby": "todo-group-blocking-h",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-								className: "todo-group-head mf-section-label",
-								id: "todo-group-blocking-h",
-								children: ["Need you", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "todo-count " + NEED_YOU_COUNT_CLASS,
-									children: needsYouCount(rows)
-								})]
-							}), rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoRow, {
-								it: r,
-								selected: shown?.group === "blocking" && shown.key === r.key,
-								flashing: flash === r.key,
-								onSelect: () => pickHere({
-									group: "blocking",
-									key: r.key
-								}),
-								leave: close
-							}, r.key))]
-						}),
-						view === "todo" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckGroup, {
-							selectedId: shown?.group === "ready" ? shown.id : null,
-							onSelect: (id) => pickHere({
-								group: "ready",
-								id
-							})
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
-							className: "todo-group todo-yours",
-							id: "todo-group-yours",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoListEmbed, {
-								tab: listTab,
-								onClose: close,
-								pane: {
-									host: listHost,
-									onPick: onListPick,
-									onControls: setListCtl
-								}
-							})
-						})
-					]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "todo-detail-pane",
-					"aria-live": "polite",
-					children: [selRow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingDetail, {
-						it: selRow,
-						leave: close
-					}) : shown?.group === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardDetail, {
-						id: shown.id,
-						onClose: () => setPick(null)
-					}) : shown?.group === "yours" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "todo-detail-empty muted",
-						id: "todo-detail-empty",
-						children: empty && !hist ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "todo-ext-detail",
-						id: "todo-ext-detail",
-						ref: setListHost,
-						hidden: shown?.group !== "yours"
-					})]
-				})]
-			})
+			view === "couldnt" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: close }) : view === "leftovers" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { onLeave: close }) : body
 		]
 	});
 	if (windowed) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {

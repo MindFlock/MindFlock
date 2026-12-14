@@ -1,12 +1,11 @@
-/** THE row of To-do's "Blocking an agent" group — one component for every
- * kind of stop, so the list reads as one list (it mixed the bell's bare dot
- * rows with the Intake kit's bordered cards in purple monospace before).
+/** THE row of To-do's "Need you" group — one component for every kind of
+ * stop, so the list reads as one list. Calm: one line each, one action.
  *
- *   name  [chip]                      (device)
- *   purpose — the session's one line
- *   what it asks: `uv add redis` — Do you want to proceed?
- *   [1 Yes] [2 Always] [3 No…]  [Open]
+ *   name  [chip]                                       (device)
+ *   what it asks, one line: `uv add redis` — Do you want to proceed?
+ *   [1 Yes] [⋯]          ⋯ shows the rest in place: [2 Always] [3 No…] [Open]
  *
+ * (The purpose and the whole prompt are on the right, BlockingDetail.)
  * The buttons are the stop's own (common.md's words): a permission prompt's
  * own choices, read from the agent's screen (GET /dialog — never a free-text
  * box for a yes/no); Answer for a question in words (the ask pop-up); Done /
@@ -34,7 +33,7 @@ import { FLIGHT_PAUSED, type NeedsYouRow, type FlightWaiting } from "../../lib/n
 import { optionLabel, primaryIndex, useAnswerStrip, type StripState } from "../AnswerStrip";
 import { skipPausedStop } from "../outbox/WaitingRow";
 import { blockingName } from "./BlockingRow";
-import { isQuestion, rowAsk, rowChip, rowPurpose } from "./todoWords";
+import { isQuestion, rowAsk, rowChip } from "./todoWords";
 import { ACTION_WORDS } from "../../lib/stateWords";
 
 /** The session behind a row (undefined: a route or a team-run item with no
@@ -116,13 +115,13 @@ export interface TodoRowProps {
 }
 
 export function TodoRow({ it, onSelect, leave, selected, flashing }: TodoRowProps) {
+  const [more, setMore] = useState(false);
   const inst = useRowInstance(it);
   // Rows are named by windowName, which reads renames from the store.
   useUi((s) => s.aliases);
   const strip = useRowPrompt(it, inst);
   const d = strip.state.dialog;
   const chip = rowChip(it, inst, d);
-  const purpose = rowPurpose(it, inst);
   const ask = rowAsk(it, inst, d);
   const name = blockingName(it);
   const device = inst?.device ? String(inst.device) : "";
@@ -148,7 +147,6 @@ export function TodoRow({ it, onSelect, leave, selected, flashing }: TodoRowProp
           </span>
         )}
       </div>
-      {purpose && purpose !== name && <div className="todo-row-purpose">{purpose}</div>}
       {(ask.code || ask.text) && (
         <div className="todo-row-ask" title={[ask.code, ask.text].filter(Boolean).join(" — ")}>
           {ask.code && <code>{ask.code}</code>}
@@ -157,8 +155,23 @@ export function TodoRow({ it, onSelect, leave, selected, flashing }: TodoRowProp
         </div>
       )}
       {/* Its buttons act; they never also select the row. */}
-      <div className="todo-row-acts" onClick={(e) => e.stopPropagation()}>
+      <div
+        className={"todo-row-acts" + (more ? " is-open" : "")}
+        onClick={(e) => e.stopPropagation()}
+      >
         <RowActions it={it} inst={inst} strip={strip} leave={leave} />
+        {/* The first action shows; ⋯ shows the others in place (CSS hides
+            it when there are none). */}
+        <button
+          type="button"
+          className={btnClass("secondary", "sm") + " todo-more"}
+          aria-expanded={more}
+          aria-label={more ? "Fewer actions" : "More actions"}
+          title={more ? "Fewer actions" : "More actions: the other choices, Skip, Open"}
+          onClick={() => setMore((m) => !m)}
+        >
+          {more ? "‹" : "⋯"}
+        </button>
       </div>
     </div>
   );

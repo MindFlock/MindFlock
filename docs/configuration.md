@@ -1509,7 +1509,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   clears another device's value. Otherwise sync stays off (logged once) until
   the device joins your others again.
 - **Bring agents back by themselves after a shutdown or crash**
-  (`general.revive_on_start`; Settings → General, note: "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash they stay Offline until you press Start, so a crash can't refill memory."). Unset = **off**
+  (`general.revive_on_start`; Settings → General, note: "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory."). Unset = **off**
   (since 2026-11-04): a session whose agent died in a crash — killed by the
   OOM killer, crashed, or (found at a server restart) its machine went down
   with memory in distress — is **held offline**
