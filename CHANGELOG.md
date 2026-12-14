@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shared words (plus **Ready to check** for each session the *N to check*
   counts), every first action a filled pill, and the light theme's amber is
   clean and reads at AA.
+- **One design system for the desktop UI.** A session's state chip is now
+  one `StateChip` on the rail, the grid tile and every To-do row: one shape
+  and corner, with a tinted fill and the tone's own text. Buttons come in
+  one family (primary, secondary, ghost, danger, plus a small size), and a
+  row that needs you always leads with a primary. Text uses five sizes and
+  one spacing scale, and section labels are sentence case (*Blocking an
+  agent*). In the light theme the attention amber is a clean warm tint, not
+  khaki, and its text, chips and the failed and working tones all hold AA
+  contrast. The rail's ✕ shows on hover or keyboard focus only. A worker
+  fold now says *1 halted* in a red chip. See docs/web-ui.md, "Design
+  system".
 
 - **One dialog frame, and a To-do you can answer from.** To-do, Intake,
   Settings, New and the Shared files drawer share one title row — title,

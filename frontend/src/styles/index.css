@@ -107,6 +107,10 @@
 @import "./tones.css" layer(components); /* 360 — the shared state tones
    (lib/stateWords): last of the components, so an equal-specificity tone
    class wins over a sheet's own colour */
+@import "./system.css" layer(components); /* 370 — the design system's chip,
+   buttons and section label (components/ui): after tones.css, whose
+   .mf-tone-* variables the chip reads, and after every component sheet, so
+   their shared look wins over a sheet's older one at equal specificity */
 
 @import "./regions.css" layer(theme);
 @import "./theme-light.css" layer(theme); /* 190 */

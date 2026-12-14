@@ -17,6 +17,7 @@ import { windowName } from "../../lib/windowName";
 import { childrenByParent, inFamily, workerOf } from "../../lib/agentMessages";
 import { openThread } from "../../lib/flockActions";
 import { openAsk } from "../../lib/ask";
+import { btnClass } from "../ui/Button";
 // The bell's Needs-you parts, in the order the bell imported them (the bell
 // imports this file where it imported them: the bundle's CSS order follows
 // the import graph).
@@ -153,7 +154,8 @@ export function BlockingRow({ it, onSelect, leave, selected, flashing }: Blockin
         <span className="attn-reason">Plan ready</span>
         <button
           type="button"
-          className="test-btn todo-row-act"
+          // The row's one action: primary (a row that needs you leads with it).
+          className={btnClass("primary", "sm") + " todo-row-act"}
           onClick={(e) => {
             e.stopPropagation();
             leave();

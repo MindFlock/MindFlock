@@ -19,6 +19,8 @@ import type { BackgroundJob, Instance } from "../../api/types";
 import { queryClient, useConfig } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { chipState, checkChip, effectiveActivity } from "../../lib/stage";
+import { chipOf, STATE_WORDS } from "../../lib/stateWords";
+import { StateChip, stateChipClass } from "../ui/StateChip";
 import {
   agentBlocked,
   agentBlockedLine,
@@ -166,6 +168,13 @@ interface Props {
   runTask?: ShipTask | null;
   /** The group this session LEADS (a split, or one-for-all), when it does. */
   leadRun?: RunInfo | null;
+}
+
+/** A roll-up count's words on its chip: the table's word for a worker that
+ * stopped on a failure is Halted (lib/stateWords), so "1 failed" reads
+ * "1 halted" in the red chip. */
+export function rollChipWords(text: string): string {
+  return text.replace(/\bfailed$/, STATE_WORDS.halted.label.toLowerCase());
 }
 
 /** The row ✕'s double-click guard: after a ✕, the next row slides up under
@@ -342,6 +351,12 @@ export const SidebarRow = memo(function SidebarRow({
           label: chipWords.chip,
           title: chipFull.title.includes(chipWords.detail) ? chipFull.title : chipWords.detail + "\n" + chipFull.title,
         };
+  // The chip is the design system's StateChip (components/ui/StateChip):
+  // its shape always, and the shared table's tone when it names the
+  // session's state. A ship stage (Committed, Pushed, PR open) has no tone-*
+  // class and keeps its own colour: the shape alone.
+  const chipTone = /\btone-/.test(chipFull.cls) ? chipOf(ss, inst).tone : null;
+  const chipCls = stateChipClass(chipTone, "sm");
   const check = checkChip(inst);
   const num = numbered && idx < 9 ? String(idx + 1) : "";
   // Ticket/PR/issue sessions read as "(tix) add-dark-mode/sc-12345" instead of
@@ -408,7 +423,7 @@ export const SidebarRow = memo(function SidebarRow({
         {foldNeeds.length > 0 && (
           <button
             type="button"
-            className="fold-needs"
+            className={"fold-needs " + stateChipClass("attention", "sm")}
             title={foldNeeds.map((t) => nameOf(t)).join("\n") + "\nClick to open " + nameOf(foldNeeds[0])}
             aria-label={needsText(foldNeeds.length) + " — open " + nameOf(foldNeeds[0])}
             onMouseDown={(e) => e.stopPropagation()}
@@ -683,12 +698,22 @@ export const SidebarRow = memo(function SidebarRow({
             openThread(title);
           }}
         >
-          {rollParts.map((p, i) => (
-            <span key={i}>
-              {i > 0 && " · "}
-              <span className={p.cls || undefined}>{p.text}</span>
-            </span>
-          ))}
+          {rollParts.map((p, i) => {
+            // A count that needs you, or of workers that halted, is a
+            // StateChip in the table's tone (pass-2 M6): the fold says
+            // "1 needs you" and "1 halted" the way every chip does.
+            const tone = p.cls === "needs" ? "attention" : p.cls === "bad" ? "failed" : null;
+            return (
+              <span key={i}>
+                {i > 0 && !tone && " · "}
+                {tone ? (
+                  <StateChip label={rollChipWords(p.text)} tone={tone} className="roll-chip" />
+                ) : (
+                  <span className={p.cls || undefined}>{p.text}</span>
+                )}
+              </span>
+            );
+          })}
         </span>
         )}
       </span>
@@ -1033,7 +1058,7 @@ export const SidebarRow = memo(function SidebarRow({
             <>
               <button
                 type="button"
-                className={"stagechip chip-restart chip-waitmem " + chip.cls}
+                className={"stagechip chip-restart chip-waitmem " + chip.cls + " " + chipCls}
                 title={chip.title}
                 aria-label={chip.label + " — start it anyway"}
                 onClick={(e) => act(() => void startWaiting(title), e)}
@@ -1082,14 +1107,14 @@ export const SidebarRow = memo(function SidebarRow({
               {pchip.label}
             </span>
           ) : noAgent ? (
-            <AgentBlockedChip block={noAgent} title={title} className={"stagechip chip-restart " + chip.cls} hint={ss.hint} />
+            <AgentBlockedChip block={noAgent} title={title} className={"stagechip chip-restart " + chip.cls + " " + chipCls} hint={ss.hint} />
           ) : ss.startFailed && !pending ? (
             // An automatic start that waited and then failed: red, never a
             // calm "Starting" or a plain "Offline". Its remedies are the
             // row's own menu (Start, Close…), so the chip opens it.
             <button
               type="button"
-              className={"stagechip chip-needs chip-startfail " + chip.cls}
+              className={"stagechip chip-needs chip-startfail " + chip.cls + " " + chipCls}
               title={chip.title}
               aria-label={"Couldn't start — open its actions"}
               onClick={(e) => act(() => openAtKebab(e.detail === 0), e)}
@@ -1104,7 +1129,7 @@ export const SidebarRow = memo(function SidebarRow({
             // press is startSession, which releases the hold.
             <button
               type="button"
-              className={"stagechip chip-restart chip-held " + chip.cls}
+              className={"stagechip chip-restart chip-held " + chip.cls + " " + chipCls}
               title={chip.title}
               aria-label={"Offline since a crash — restart the agent"}
               onClick={(e) => act(() => void startSession(title), e)}
@@ -1123,7 +1148,7 @@ export const SidebarRow = memo(function SidebarRow({
             // lazy revive a terminal attach or a sent prompt does).
             <button
               type="button"
-              className={"stagechip chip-restart " + chip.cls}
+              className={"stagechip chip-restart " + chip.cls + " " + chipCls}
               title={chip.title}
               aria-label={"Offline — restart the agent"}
               onClick={(e) => act(() => void reviveSession(title), e)}
@@ -1139,7 +1164,7 @@ export const SidebarRow = memo(function SidebarRow({
             // hover. Clicking the row wakes it too (opening its terminal does).
             <button
               type="button"
-              className={"stagechip chip-restart chip-wake " + chip.cls}
+              className={"stagechip chip-restart chip-wake " + chip.cls + " " + chipCls}
               title={chip.title}
               aria-label={"Sleeping — wake the agent"}
               onClick={(e) => act(() => void wakeSession(title), e)}
@@ -1158,7 +1183,7 @@ export const SidebarRow = memo(function SidebarRow({
             <button
               type="button"
               ref={leftChipRef}
-              className={"stagechip chip-uncommitted s-idle tone-" + ss.tone}
+              className={"stagechip chip-uncommitted s-idle tone-" + ss.tone + " " + stateChipClass("quiet", "sm")}
               title={ss.hint + "\nClick for Commit… or Carry on"}
               aria-label={idleUncommittedText(ss.uncommitted) + " — Commit or tell the agent to carry on"}
               aria-haspopup="menu"
@@ -1177,7 +1202,7 @@ export const SidebarRow = memo(function SidebarRow({
             </button>
           ) : ss.uncommitted ? (
             // Another device's row: the words, its actions are on that device.
-            <span className={"stagechip chip-uncommitted s-idle tone-" + ss.tone} title={ss.hint}>
+            <span className={"stagechip chip-uncommitted s-idle tone-" + ss.tone + " " + stateChipClass("quiet", "sm")} title={ss.hint}>
               {uncommittedWhat(ss.uncommitted)}
             </span>
           ) : needsAct && !pending && !paused && !missing ? (
@@ -1186,7 +1211,7 @@ export const SidebarRow = memo(function SidebarRow({
             // re-run, the PR.
             <button
               type="button"
-              className={"stagechip chip-needs " + chip.cls}
+              className={"stagechip chip-needs " + chip.cls + " " + chipCls}
               title={chip.title + "\n" + needsAct.aria.replace(/^[^—]*— /, "Click to ")}
               aria-label={needsAct.aria}
               onClick={(e) => act(() => runNeedsAct(needsAct.act), e)}
@@ -1195,7 +1220,7 @@ export const SidebarRow = memo(function SidebarRow({
               {chip.label}
             </button>
           ) : (
-            <span className={"stagechip " + chip.cls} title={chip.title}>{chip.label}</span>
+            <StateChip label={chip.label} tone={chipTone} title={chip.title} className={"stagechip " + chip.cls} />
           )}
           {/* Who else is on this session (lib/presence): drawn only once
               someone besides you watches or drives it. */}

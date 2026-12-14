@@ -25,15 +25,15 @@
    line; "need you" in the attention tone, as every needs-you count. */
 .todo-head .todo-tally {
   flex: none;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 
 .todo-head .todo-tally-part.tone-attention {
-  color: var(--tone-attention);
+  color: var(--tone-attention-text);
 }
 
 .todo-head .todo-tally-sep {
@@ -68,15 +68,18 @@
   padding-right: 4px;
 }
 
+/* A group's label is the section label (styles/system.css
+   .mf-section-label, pass-2 m8): sentence case, semibold, muted — the same
+   rules restated here so a host without the class matches. */
 .todo-group-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0 0 4px;
-  font-size: 10.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--muted);
 }
 
@@ -85,10 +88,10 @@
   height: 15px;
   padding: 0 4px;
   border-radius: var(--radius);
-  font-size: 9.5px;
+  font-size: var(--fs-xs);
   line-height: 15px;
   text-align: center;
-  font-weight: 700;
+  font-weight: var(--fw-semibold);
   letter-spacing: 0;
   background: rgba(var(--accent-rgb), 0.85);
   color: #fff;
@@ -103,8 +106,8 @@
 /* A need-you count: the shared fill (styles/tones.css .mf-count-need-you),
    restated here because .todo-count sets its own background. */
 .todo-count.mf-count-need-you {
-  background: var(--tone-attention);
-  color: var(--tone-attention-ink);
+  background: var(--tone-attention-count);
+  color: var(--tone-attention-count-ink);
 }
 
 /* --- THE row (TodoRow.tsx) ------------------------------------------------
@@ -113,8 +116,8 @@
 .todo-row {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 8px 10px 9px;
+  gap: var(--sp-2);
+  padding: var(--sp-4) var(--sp-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--panel);
@@ -123,7 +126,7 @@
 }
 
 .todo-row + .todo-row {
-  margin-top: 6px;
+  margin-top: var(--sp-4);
 }
 
 .todo-row:hover {
@@ -149,50 +152,34 @@
 .todo-detail-top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-4);
   min-width: 0;
 }
 
 .todo-row-name {
   min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The chip: common.md's word and tone — attention (yellow) for what waits
-   on you, failed (red) for a halt. The phone draws the same words. */
+/* The chip is the StateChip (components/ui/StateChip; its look is
+   styles/system.css): common.md's word and tone, the rail's own chip. */
 .todo-chip {
   flex: none;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  padding: 3px 7px;
-  border-radius: var(--radius-pill);
-  white-space: nowrap;
-}
-
-.todo-chip.tone-attention {
-  background: var(--tone-attention);
-  color: var(--tone-attention-ink);
-}
-
-.todo-chip.tone-failed {
-  background: var(--tone-broken);
-  color: var(--tone-broken-ink);
 }
 
 .todo-row-device {
   margin-left: auto;
   flex: none;
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 .todo-row-purpose {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text);
   opacity: 0.85;
   overflow: hidden;
@@ -202,7 +189,7 @@
 
 /* What it asks: the command in mono, the question in the app's sans. */
 .todo-row-ask {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -223,26 +210,23 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 5px;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
   cursor: default;
 }
 
-.todo-row-acts button {
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  font-size: 12px;
-}
+/* A row's buttons are the button family at .btn-sm (components/ui/Button):
+   no size or colour of their own here. */
 
 /* A prompt's choice: its key, then its words. */
 .todo-choice {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-3);
 }
 
 .todo-choice-key {
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   opacity: 0.7;
 }
@@ -253,7 +237,7 @@
 }
 
 .todo-choice-state {
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 /* --- The right side ----------------------------------------------------- */
@@ -267,7 +251,7 @@
 .todo-detail-empty {
   padding: 40px 12px;
   text-align: center;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .todo-detail {
@@ -277,10 +261,8 @@
 }
 
 .todo-detail-kind {
-  font-size: 10.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
 }
 
@@ -290,16 +272,17 @@
 
 .todo-detail-title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
 }
 
 .todo-detail-sub {
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 .todo-detail-purpose {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text);
   opacity: 0.85;
 }
@@ -312,16 +295,14 @@
   margin-top: 4px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-left: 3px solid var(--tone-attention);
+  border-left: 3px solid var(--tone-attention-edge);
   border-radius: var(--radius-md);
   background: var(--panel-2);
 }
 
 .todo-prompt-heading {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
 }
 
@@ -337,7 +318,7 @@
 
 .todo-prompt-q {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.5;
   white-space: pre-wrap;
 }
@@ -348,7 +329,7 @@
 
 .todo-prompt-note {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .todo-detail-card .ob-item {
@@ -357,7 +338,7 @@
 
 .todo-detail-reason {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .todo-detail-question {
@@ -367,7 +348,7 @@
   background: var(--panel-2);
   border-radius: 0 var(--radius) var(--radius) 0;
   white-space: pre-wrap;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 
 .todo-detail-stop {
@@ -380,7 +361,7 @@
 }
 
 .todo-detail-label {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--muted);
 }
 
@@ -394,12 +375,12 @@
 /* --- Your list (the To-do extension, embedded) ---------------------------- */
 .todo-ext-off {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .todo-ext-embed .ext-surface-status {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 /* A narrow window: one column, the detail under the list. */

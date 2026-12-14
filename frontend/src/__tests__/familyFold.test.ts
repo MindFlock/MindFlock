@@ -162,7 +162,8 @@ describe("the rail and the row use it", () => {
     expect(row).toContain('{folded ? "▸" : "▾"}');
     expect(row).toContain("{workersText(kids.length)}");
     expect(row).toContain("useFamilyOpen.getState().toggle(title)");
-    expect(row).toContain('className="fold-needs"');
+    // An attention StateChip (components/ui/StateChip), a button.
+    expect(row).toContain('className={"fold-needs " + stateChipClass("attention", "sm")}');
     expect(row).toContain("selectSession(foldNeeds[0])");
     expect(row).toContain("{needsText(foldNeeds.length)}");
   });

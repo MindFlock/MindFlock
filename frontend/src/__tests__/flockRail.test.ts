@@ -397,7 +397,7 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     const api = r[1].html;
     expect(api).toMatch(/<button type="button" class="fold-kids" aria-expanded="false"[^>]*>.*▸.*2 workers<\/button>/);
     // The parent carries the needs-you mark for its folded family.
-    expect(api).toMatch(/<button type="button" class="fold-needs"[^>]*>1 needs you<\/button>/);
+    expect(api).toMatch(/<button type="button" class="fold-needs mf-chip mf-chip-sm mf-tone-attention"[^>]*>1 needs you<\/button>/);
     // Nobody asking: no mark.
     const calm = renderRail(list.map((i) => (i.title === "w2" ? { ...i, activity: "working" } : i)));
     expect(calm.map((x) => x.title)).toEqual(["api", "other"]);
