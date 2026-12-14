@@ -283,6 +283,8 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
         # How long THIS machine lets an agent's command run busy before it
         # says so (core.long_commands): its cores, its disks.
         "long_command_minutes",
+        # Whether THIS machine weighs its sessions' CPU (core.fair_share).
+        "fair_share",
         # The launch gate's live-agent cap and per-agent warm-up size are
         # THIS machine's RAM too (core.launch_gate).
         "max_live_agents",

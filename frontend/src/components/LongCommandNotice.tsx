@@ -8,14 +8,19 @@
  * One line per command — its session (a click shows it), the command, how
  * long and how hard — with **Stop it** (SIGTERM to it and its children,
  * SIGKILL after 5 s; the agent is told why) and **Leave it** (it is not
- * mentioned again). Sits above the memory notice in the bottom-right stack. */
+ * mentioned again). Sits above the memory notice in the bottom-right stack.
+ *
+ * When the fair-share scheduler (backend core/fair_share.py) has slowed the
+ * command's session to make room, the row says so (the reason in its
+ * tooltip) and offers **Full speed**. */
 
 import { useState } from "react";
-import { useMemory } from "../state/queries";
+import { useInstances, useMemory } from "../state/queries";
 import { displayName } from "../state/store";
 import { selectSession } from "../lib/sessionActions";
 import { leaveLongCommand, stopLongCommand } from "../lib/longCommands";
 import { longSpan, longUse } from "../lib/longCommandWords";
+import { fairShareOf, giveFullSpeed } from "../lib/fairShare";
 import type { LongCommand } from "../api/types";
 
 /** The card's heading. Exported for tests. */
@@ -25,6 +30,9 @@ export function longHead(n: number): string {
 
 function Row({ c }: { c: LongCommand }) {
   const [busy, setBusy] = useState(false);
+  const { data: rows } = useInstances();
+  const fair = fairShareOf((rows || []).find((i) => i.title === c.title));
+  const slowed = fair?.slowed ? fair : null;
   const cmd = (c.command || "").replace(/\s+/g, " ").trim();
   return (
     <li className="lc-row">
@@ -34,6 +42,12 @@ function Row({ c }: { c: LongCommand }) {
         </button>
         <span className="lc-numbers">
           {longSpan(c.elapsed_s)} · {longUse(c)}
+          {slowed && (
+            <span className="lc-slowed" title={slowed.why}>
+              {" "}
+              · slowed to make room
+            </span>
+          )}
         </span>
       </div>
       <code className="lc-cmd" title={cmd}>
@@ -66,6 +80,21 @@ function Row({ c }: { c: LongCommand }) {
         >
           Leave it
         </button>
+        {slowed && (
+          <button
+            type="button"
+            className="lc-btn"
+            disabled={busy}
+            title="Stop slowing this session to make room for other work, for this run of its agent"
+            onClick={async () => {
+              setBusy(true);
+              await giveFullSpeed(c.title);
+              setBusy(false);
+            }}
+          >
+            Full speed
+          </button>
+        )}
       </div>
     </li>
   );

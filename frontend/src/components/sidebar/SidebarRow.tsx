@@ -42,7 +42,8 @@ import { cancelWaiting, startWaiting } from "../../lib/launchGate";
 import { backgroundChip, backgroundJobs } from "../../lib/backgroundJobs";
 import { longChip, longCommandsOf, longLine } from "../../lib/longCommandWords";
 import { leaveLongCommand, stopLongCommand } from "../../lib/longCommands";
-import type { LongCommand } from "../../api/types";
+import { fairShareOf, giveFullSpeed, pinFairShare, SLOWED_LABEL, slowedNote, slowedTitle } from "../../lib/fairShare";
+import type { FairShare, LongCommand } from "../../api/types";
 import { expectBackgroundJob, stopBackgroundJob } from "../../lib/stopBackgroundJob";
 import { EXPECT_PRESETS, expectOf, formatSpan, parseDuration } from "../../lib/jobExpectation";
 import { sessionLabel } from "../../lib/sessionLabel";
@@ -282,6 +283,11 @@ export const SidebarRow = memo(function SidebarRow({
   const [longMenuAt, setLongMenuAt] = useState<RowMenuOpen | null>(null);
   const longChipRef = useRef<HTMLButtonElement | null>(null);
   const longMenuId = useId();
+  // The "slowed to make room" marker's menu (Give it full speed / Never slow
+  // it down), under the marker. backend core/fair_share.py.
+  const [slowMenuAt, setSlowMenuAt] = useState<RowMenuOpen | null>(null);
+  const slowChipRef = useRef<HTMLButtonElement | null>(null);
+  const slowMenuId = useId();
   // The uncommitted chip's menu (Commit…, Carry on), under the chip.
   const [leftMenuAt, setLeftMenuAt] = useState<RowMenuOpen | null>(null);
   const leftChipRef = useRef<HTMLButtonElement | null>(null);
@@ -586,6 +592,10 @@ export const SidebarRow = memo(function SidebarRow({
   // A command the agent started that has run long and still burns CPU or
   // disk (lib/longCommandWords; backend core/long_commands.py).
   const long = pending ? null : longChip(inst);
+  // Its CPU weight lowered so new and small work gets room (lib/fairShare;
+  // backend core/fair_share.py). Nothing stopped, nothing capped.
+  const fair = pending ? null : fairShareOf(inst);
+  const slowed = fair?.slowed ? fair : null;
 
   const act = async (fn: () => void | Promise<void>, e?: MouseEvent) => {
     e?.stopPropagation();
@@ -1290,8 +1300,8 @@ export const SidebarRow = memo(function SidebarRow({
               type="button"
               ref={longChipRef}
               className="stagechip bgchip bg-long"
-              title={long.title}
-              aria-label={long.title}
+              title={long.title + (slowed ? ". " + slowedNote(inst) : "")}
+              aria-label={long.title + (slowed ? ". " + slowedNote(inst) : "")}
               aria-haspopup="menu"
               aria-expanded={!!longMenuAt}
               aria-controls={longMenuAt ? longMenuId : undefined}
@@ -1305,6 +1315,29 @@ export const SidebarRow = memo(function SidebarRow({
               onDoubleClick={(e) => e.stopPropagation()}
             >
               {long.label}
+            </button>
+          )}
+          {slowed && (
+            <button
+              type="button"
+              ref={slowChipRef}
+              className="stagechip bgchip bg-slowed"
+              data-testid="slowed-chip"
+              title={slowedTitle(slowed)}
+              aria-label={slowedTitle(slowed)}
+              aria-haspopup="menu"
+              aria-expanded={!!slowMenuAt}
+              aria-controls={slowMenuAt ? slowMenuId : undefined}
+              onClick={(e) =>
+                act(() => {
+                  if (slowMenuAt) return setSlowMenuAt(null);
+                  const b = slowChipRef.current?.getBoundingClientRect();
+                  if (b) setSlowMenuAt({ x: b.left, y: b.bottom + 4, flipY: b.top - 4, align: "start", keyboard: e.detail === 0 });
+                }, e)
+              }
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              {SLOWED_LABEL}
             </button>
           )}
           {peer && (
@@ -1518,7 +1551,21 @@ export const SidebarRow = memo(function SidebarRow({
             if (refocus) longChipRef.current?.focus();
           }}
         >
-          <LongCommandMenu title={title} cmds={longCommandsOf(inst)} onDone={() => setLongMenuAt(null)} />
+          <LongCommandMenu title={title} cmds={longCommandsOf(inst)} fair={slowed} onDone={() => setLongMenuAt(null)} />
+        </RowMenu>
+      )}
+      {slowMenuAt && slowed && (
+        <RowMenu
+          id={slowMenuId}
+          at={slowMenuAt}
+          label={"Slowed to make room: " + shown}
+          opener={slowChipRef.current}
+          onClose={(refocus) => {
+            setSlowMenuAt(null);
+            if (refocus) slowChipRef.current?.focus();
+          }}
+        >
+          <SlowedMenu title={title} fair={slowed} onDone={() => setSlowMenuAt(null)} />
         </RowMenu>
       )}
       {leftMenuAt && ss.uncommitted && (
@@ -1715,10 +1762,11 @@ export function JobMenu({
 
 /** The long-command chip's menu: each command with Stop it / Leave it.
  * Drawn with SessionMenu's look (.session-menu). */
-export function LongCommandMenu({ title, cmds, onDone }: { title: string; cmds: LongCommand[]; onDone(): void }) {
+export function LongCommandMenu({ title, cmds, fair, onDone }: { title: string; cmds: LongCommand[]; fair?: FairShare | null; onDone(): void }) {
   return (
     <div className="session-menu job-menu">
       <div className="sm-head">{cmds.length > 1 ? "Long commands" : "Long command"}</div>
+      {fair?.slowed && <FullSpeedItem title={title} onDone={onDone} />}
       {cmds.map((c) => (
         <div key={c.key}>
           <div className="job-menu-cmd" title={c.command}>
@@ -1755,6 +1803,53 @@ export function LongCommandMenu({ title, cmds, onDone }: { title: string; cmds: 
           </button>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** "Give it full speed": the session's agent back to the default CPU weight
+ * until it restarts (backend core/fair_share.py). */
+function FullSpeedItem({ title, onDone }: { title: string; onDone(): void }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      data-menu="full-speed"
+      onClick={() => {
+        onDone();
+        void giveFullSpeed(title);
+      }}
+    >
+      <span className="sm-verb">
+        <span className="sm-label">Give it full speed</span>
+      </span>
+      <span className="end-sub">Stop slowing it to make room, for this run</span>
+    </button>
+  );
+}
+
+/** The "slowed" marker's menu: why, then Give it full speed and Never slow
+ * this session down. Drawn with SessionMenu's look. */
+export function SlowedMenu({ title, fair, onDone }: { title: string; fair: FairShare; onDone(): void }) {
+  return (
+    <div className="session-menu job-menu slowed-menu">
+      <div className="sm-head">Slowed to make room</div>
+      <div className="job-menu-cmd slowed-why">{fair.why}</div>
+      <FullSpeedItem title={title} onDone={onDone} />
+      <button
+        type="button"
+        role="menuitem"
+        data-menu="never-slow"
+        onClick={() => {
+          onDone();
+          void pinFairShare(title, true);
+        }}
+      >
+        <span className="sm-verb">
+          <span className="sm-label">Never slow this session down</span>
+        </span>
+        <span className="end-sub">Kept until you allow it in Settings</span>
+      </button>
     </div>
   );
 }

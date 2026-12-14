@@ -1421,6 +1421,14 @@ class GeneralSettings:
     Stop (:mod:`backend.web.core.long_commands`). ``None`` = 5; ``0`` turns
     the watch off.
 
+    ``fair_share`` ("Make room for new work when the CPU is busy"): while
+    the CPU reads busy, a session whose commands kept the CPU busy for
+    minutes gets a lower CPU weight (a share, never a cap: it still uses
+    every idle cycle) and new or small work gets room
+    (:mod:`backend.web.core.fair_share`, docs/scheduling.md). ``None``
+    (never set) reads as ON; ``False`` turns it off and puts every weight
+    back. ``MINDFLOCK_FAIR_SHARE=0`` wins. Per device.
+
     ``max_live_agents`` / ``agent_warmup_mb``: the launch gate
     (:mod:`backend.web.core.launch_gate`). The first is the most live agents
     that automatic starts (an agent's spawned worker, a queued prompt, a
@@ -1522,6 +1530,7 @@ class GeneralSettings:
     memory_low_pct: Optional[int] = None  # None = 8 (see docstring)
     memory_critical_pct: Optional[int] = None  # None = 4 (see docstring)
     long_command_minutes: Optional[int] = None  # None = 10; 0 = off (see docstring)
+    fair_share: Optional[bool] = None  # None = on (see docstring)
     max_live_agents: Optional[int] = None  # None = RAM / 1.2 GB; 0 = no cap
     agent_warmup_mb: Optional[int] = None  # None = 700 (see docstring)
     agent_mcp: Optional[bool] = None  # None = on (see docstring)
@@ -1590,6 +1599,8 @@ class GeneralSettings:
             d["auto_close_children"] = self.auto_close_children
         if self.model_downshift is not None:
             d["model_downshift"] = self.model_downshift
+        if self.fair_share is not None:
+            d["fair_share"] = self.fair_share
         for key in (
             "auto_close_grace_minutes",
             "memory_sleep_minutes",
@@ -1664,6 +1675,7 @@ class GeneralSettings:
             memory_low_pct=_opt_pct(d.get("memory_low_pct")),
             memory_critical_pct=_opt_pct(d.get("memory_critical_pct")),
             long_command_minutes=_opt_nonneg_int(d.get("long_command_minutes")),
+            fair_share=_opt_bool(d.get("fair_share")),
             max_live_agents=_opt_nonneg_int(d.get("max_live_agents")),
             agent_warmup_mb=_opt_nonneg_int(d.get("agent_warmup_mb")),
             agent_mcp=_opt_bool(d.get("agent_mcp")),

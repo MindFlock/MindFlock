@@ -477,6 +477,7 @@ from backend.web.core import auto_close as _auto_close
 from backend.web.core import memory_watch as _memory_watch
 from backend.web.core import long_commands as _long_commands
 from backend.web.core import agent_cgroups as _agent_cgroups
+from backend.web.core import fair_share as _fair_share
 from backend.web.core import loop_watchdog as _loop_watchdog
 from backend.web.core import self_update as _self_update
 from backend.web.core import spoken as _spoken
@@ -767,6 +768,7 @@ from backend.web.routes import speech as _speech_routes
 from backend.web.routes import voice as _voice_routes
 from backend.web.routes import memory as _memory_routes
 from backend.web.routes import cleanup as _cleanup_routes
+from backend.web.routes import fair_share as _fair_share_routes
 from backend.web.routes import hub as _hub_routes
 from backend.web.routes import feedback as _feedback_routes
 from backend.web.routes import help as _help_routes
@@ -1156,6 +1158,12 @@ async def lifespan(app: FastAPI):
     # the jobs rather than every agent. Linux only; off under pytest.
     if _agent_cgroups.enabled():
         _register_task(_agent_cgroups.run_loop())
+    # Fair share of the CPU (core.fair_share): heavy sessions step back
+    # (CPUWeight, never a cap) while the CPU is busy, new ones get room;
+    # cleared at start and stop. Linux only; off under pytest;
+    # general.fair_share turns it off.
+    if _fair_share.enabled():
+        _register_task(_fair_share.run_loop(sys.modules[__name__]))
     # Activity markers of sessions long gone (core.marker_sweep): the reply
     # watch rescans that directory on every hook write. Rare, bounded, on the
     # ticks' pool. Off under pytest (ENGINE is the real state there).
@@ -2240,6 +2248,7 @@ def _session_snapshot(i, queues: dict) -> dict:
     d["merge_state"] = None
     d["memory"] = _memory_watch.row(i.Title)  # the sampler's last reading
     d["long_commands"] = _long_commands.for_session(i.Title)  # a list read
+    d["fair_share"] = _fair_share.for_session(i.Title)  # None = nothing to show
     if d.get("stage") == "pr":
         try:
             _wt_ms = i.GetWorktreePath()
@@ -2415,6 +2424,7 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["merge_state"] = None
     d["memory"] = _memory_watch.row(i.Title)  # a dict read, fresh on both paths
     d["long_commands"] = _long_commands.for_session(i.Title)  # a list read
+    d["fair_share"] = _fair_share.for_session(i.Title)  # None = nothing to show
     d["queue"] = _queue_summary(i.Title, queues)
     d["autopilot"] = _autopilot_dto(i.Title)
     d["flight"] = _flight_dto(i.Title, i)
@@ -7198,6 +7208,95 @@ async def instance_revive(title: str, request: Request) -> JSONResponse:
     )
 
 
+def _agent_down(title: str) -> bool:
+    """No agent to type into: held offline, or no live agent tmux (offline,
+    crashed, quit). Blocking (one tmux read)."""
+    if _held_down(title):
+        return True
+    return _live_session_name(tmux.to_mindflock_tmux_name(title)) is None
+
+
+@app.post("/api/instances/{title}/revive-send")
+async def instance_revive_send(title: str, request: Request) -> JSONResponse:
+    """Steer a session whatever state it is in (the Decisions deck's Steer,
+    docs/web-ui.md "Steer never dead-ends"): bring its agent back the way
+    its own button would, then leave ``text`` on its prompt queue. The drain
+    types it once the agent is idle at its prompt, so nothing races the
+    CLI's start.
+
+    ``{"text"?, "start_anyway"?}`` → ``{"title", "how", "queued"}``, where
+    ``how`` is ``up`` (already running: only queued), ``resumed`` (paused:
+    ``/resume``), ``woke`` (asleep: ``/wake``), ``restarted`` (offline,
+    crashed or held: ``/revive``) or ``reopened`` (not here but in Recently
+    closed with its folder: that entry's reopen; ``title`` is then the
+    reopened session's). No ``text``: brought back, nothing queued.
+
+    **404** ``{"code": "gone"}`` when it is not here and Recently closed
+    cannot bring it back (no entry, or its folder was deleted): start a new
+    session instead. A start's refusal (the memory confirm 409, a workspace
+    that is gone) is passed through, with nothing queued."""
+    body = await _body_dict(request)
+    text = str(body.get("text") or "")
+    inst = ENGINE.instances.get(title)
+    how = "up"
+    if inst is None:
+        from backend.web.core import recently_closed as _rc
+
+        hit = _rc.closed_hint(title)
+        if hit is None:
+            return JSONResponse(
+                {"error": "%s is gone — start a new session" % title, "code": "gone"},
+                status_code=404,
+            )
+        refusal = await _person_memory_refusal(body)
+        if refusal is not None:
+            return refusal
+        resp = await _reopen_closed_entry(hit["id"])
+        if resp.status_code in (404, 410):
+            return JSONResponse(
+                {
+                    "error": "%s is gone — its folder was deleted; start a new session"
+                    % title,
+                    "code": "gone",
+                },
+                status_code=404,
+            )
+        if resp.status_code >= 300:
+            return resp
+        try:
+            title = str(json.loads(bytes(resp.body).decode("utf-8")).get("title") or "")
+        except Exception:  # noqa: BLE001
+            title = ""
+        if not title:
+            return JSONResponse(
+                {"error": "reopened, but no title came back"}, status_code=500
+            )
+        how = "reopened"
+    else:
+        busy = _driven_elsewhere(request, title, body)
+        if busy is not None:
+            return busy
+        if getattr(inst, "Status", None) == Paused:
+            resp, how = await instance_resume(title, request), "resumed"
+        elif _sleep.is_sleeping(title):
+            resp, how = await instance_wake(title, request), "woke"
+        elif await asyncio.to_thread(_agent_down, title):
+            resp, how = await instance_revive(title, request), "restarted"
+        else:
+            resp = None
+        if resp is not None and resp.status_code >= 300:
+            return resp
+    if not text.strip():
+        return JSONResponse({"title": title, "how": how, "queued": False})
+    try:
+        _prompt_queue.enqueue(title, text)
+    except ValueError as err:
+        return JSONResponse({"error": str(err)}, status_code=400)
+    _prompt_queue.set_flags(title, enabled=True, held=False)
+    _emit_queue_changed(title)
+    return JSONResponse({"title": title, "how": how, "queued": True})
+
+
 @app.post("/api/instances/{title}/sleep")
 async def instance_sleep(title: str) -> JSONResponse:
     """Put the session's agent to sleep now (:mod:`backend.web.core.sleep`):
@@ -11127,12 +11226,25 @@ def recently_closed() -> JSONResponse:
     out = []
     for e in _load_recently_closed():
         folder = e.get("folder") or ""
+        data = e.get("data") if isinstance(e.get("data"), dict) else {}
+        wt = data.get("worktree") if isinstance(data.get("worktree"), dict) else {}
+        general = bool(data.get("general"))
         out.append(
             {
                 "id": e.get("id"),
                 "title": e.get("title"),
                 "branch": e.get("branch"),
                 "folder": folder,
+                # Where it worked and with which agent: what a new session in
+                # its place needs once its own folder is gone (the Decisions
+                # deck's "Start a new session with this").
+                "repo": (
+                    ""
+                    if general
+                    else str(wt.get("repo_path") or data.get("path") or "")
+                ),
+                "program": str(data.get("program") or ""),
+                "general": general,
                 "in_place": bool(e.get("in_place")),
                 "provisioned": bool(e.get("provisioned")),
                 "closed_at": e.get("closed_at"),
@@ -12675,6 +12787,7 @@ app.include_router(_memory_routes.router)
 
 # --- Disk cleanup (the worktree garbage collector): routes/cleanup.py ---------
 app.include_router(_cleanup_routes.router)
+app.include_router(_fair_share_routes.router)
 
 # --- The hub (shared files, images and snippets): routes/hub.py -------------
 app.include_router(_hub_routes.router)

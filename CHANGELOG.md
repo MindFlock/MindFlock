@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Fair share: heavy work steps back, new work gets room.** While the CPU is
+  busy, a session whose commands have kept it busy for minutes gets a lower
+  CPU weight. The one that started first keeps more. A session in its first
+  five minutes gets more. Weights are shares, never caps, so a slowed session
+  still uses every cycle nobody else wants, and nothing is stopped. On a
+  two-CPU test, the probe standing in for the heavy session's own agent went
+  from 18.3 to 5.7 ms (p50) and a new session's from 9.6 to 6.1 ms, with the
+  same work done. Each agent's CLI now comes before its own jobs inside its
+  scope. When memory runs short, the biggest slowed or idle sessions get a
+  soft memory cap: the kernel moves their cold pages to swap and kills
+  nothing. The cap is lifted when memory recovers. A slowed session's row
+  shows a **slowed** chip with the reason. Click it for **Give it full
+  speed** or **Never slow this session down**. Its long-command chip and card
+  say so too. Settings → General: **Make room for new work when the CPU is
+  busy** (on by default, Linux). On an idle CPU with room, a burst of
+  automatic starts now goes at once instead of 5 s apart. Everything is
+  undone when the CPU calms down, when the setting is turned off and when
+  MindFlock starts after a crash. New: `GET /api/fair-share`,
+  `GET /api/scheduler/headroom`, `GET /api/scheduler/decisions`,
+  `POST /api/instances/{title}/fair-share/full-speed` and `…/pin`;
+  docs/scheduling.md.
 - **One thing at a time in To-do.** In To-do's **⋯**, **One thing at a
   time** shows the most urgent item whole at the top. Need you, Ready to
   check and Your list are folded under it, each showing only its count. To-do
@@ -29,6 +50,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one, Looks good or Send back on a Ready to check card. A card that can't
   do an action shows it disabled and says why. With nothing waiting it says
   **Nothing needs you** and shows what the agents are working on.
+- **Decision cards have a look, and steering never dead-ends.** Each card
+  type has its own coloured band and icon (permission, question, ready to
+  check, route stop, ship, plan, team run), with the session's colour dot,
+  repo · branch, how long it has waited, the command in a tinted code block,
+  a small diff bar with the top files, a check card's claims as a checklist,
+  a question's answers as tap-to-send chips and the agent's own words as a
+  quote. A strip over the deck shows how far through you are, and an empty
+  deck shows the flock. Steer on an offline, paused, asleep or closed
+  session brings it back first and your note goes in once it is ready
+  ("Restarting api…, your note goes in when it's ready", via the new `POST
+  /api/instances/{title}/revive-send`). A deleted session's card offers
+  **Start a new session with this**, in the same repo with what it was doing,
+  its last words and your note, or **Dismiss**. A session on a device that
+  doesn't answer says so and links to it.
 
 ### Changed
 

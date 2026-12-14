@@ -6648,18 +6648,34 @@ window, open it from the sidebar drawer's View row. On the phone page (`/m`),
 the home ⋯ menu has a **Decisions** row that opens it. Ctrl+Y from Decisions
 goes back to the Terminals view.
 
-**On each card.** A card shows:
+**On each card.** A card has a look per type: a coloured band across its top
+and a line-drawn icon (`components/decisions/DecisionIcons.tsx`) beside the
+type's name: **Permission**, **Question**, **Ready to check**, **Route stop**,
+**Route stopped**, **Ship**, **Plan** and **Team run** (`FAMILY_OF`,
+`FAMILY_WORDS` in `lib/decisions.ts`; no emoji). The colours are the design
+system's state tones, so light and dark both follow the theme. A card shows:
 
-- the session and its state chip (`StateChip`, the words from
-  `lib/stateWords`), and the device when the session is on another one;
+- the type, how long it has waited ("waiting 12 min"), and the state chip
+  (`StateChip`, the words from `lib/stateWords`) unless it would only repeat
+  the type;
+- the session's colour dot (the same colour the Sky gives it,
+  `lib/skyGraph` `chainColor`), its name, **repo · branch** and the device
+  when the session is on another one;
 - one line about what the agent wants;
-- the agent's own words, when it left some: the end of its last turn
-  (`last_turn`) or its report's summary;
-- the work it prepared: the command it wants to run, the commit message, a
-  group's plan (one line per worker), a check card's claims, and a compact
-  diff summary ("3 files +120 −8");
+- the agent's own words as a quote, signed with the agent's name ("— Claude
+  Code"): the end of its last turn (`last_turn`) or its report's summary;
+- the work it prepared: the command it wants to run in a code block with a
+  light shell tint (`shellTokens`), a question's answers as tappable chips
+  (`questionChips`: its listed options, "A or B", or Yes/No; a tap sends the
+  words), the commit message, a group's plan (numbered, one line per worker),
+  a check card's claims as a checklist (ticked, crossed or open, from the
+  report's evidence), and a mini diff bar with the file count, the line
+  counts and the top three files;
 - under **Details**: what each of the three actions does, the steps a person
   should try, and **Show the diff** (`GET /api/instances/{t}/diff`).
+
+A progress strip runs over the deck: one segment per card, coloured by its
+type, the decided ones filled; the head says "1 of N".
 
 A disabled action says why, in words, under the buttons. While Decisions
 shows, the ask pop-up doesn't open by itself (`askSuppressed` → `"deck"`),
@@ -6689,7 +6705,8 @@ completely: nothing was sent. The next decision, leaving the view or closing
 the page sends a waiting decision at once. A decided card stays out of the
 deck while the server catches up (up to 20 s). If the server still lists it
 after that, it comes back. A decision that fails brings its card back at
-once, with the error. The counter in the head says how many are left.
+once, with the error. The counter in the head says which card you are on
+("3 of 10").
 
 **What becomes a card.** Decisions adds no detector of its own. It reads the
 same rows every "needs you" surface reads (`lib/needsYou`
@@ -6736,8 +6753,45 @@ session's last turn (`last_turn`, which the provider already reads from its
 own transcript), cut to about 180 characters from the end, where an agent
 says what it wants.
 
-**Nothing needs you.** With an empty deck, the view says **Nothing needs
-you** and lists the sessions that are working, with what each is working on.
+**Steer never dead-ends.** A card whose session isn't up still takes every
+action it can. Its presence (`presenceOf` in `lib/decisions.ts`) is one of:
+
+| Presence | What it means | The card says | Steer | Approve / Reject |
+|---|---|---|---|---|
+| up | the agent is running | — | as in the table above | as above |
+| down | offline, crashed, paused, held or asleep | "*name* is offline. Steer restarts it — your note goes in when it's ready." | `POST /api/instances/{t}/revive-send` with your words | a permission's Yes/No go as words through the same route; a check card's verdict goes after the restart; a route's own buttons work as they are |
+| closed | in **Recently closed** with its folder still there | "*name* was closed. Steer reopens it…" | the same route reopens it, then queues your words | as for down |
+| gone | deleted, or its folder is gone | "*name* is gone — it was deleted. Start a new session in *repo* with what it was doing, or dismiss this card." | **Start a new session with this** | **Start fresh** · **Dismiss** |
+| away | on another device that isn't answering | "*device* isn't answering — open it on *device*", with a link | off | off |
+
+`POST /api/instances/{title}/revive-send` (`{text?, start_anyway?}` →
+`{title, how, queued}`) brings a session back the way its own surface would:
+a paused one is resumed, a sleeping one woken, an offline or held one
+restarted (`instance_revive`), a closed one reopened from Recently closed
+(the newest entry with that title). Then it puts the words on the session's
+prompt queue and turns the queue on, so the queue's drain types them once the
+agent is ready. A running agent just gets the words queued. A refused start
+(the memory gate's 409, the start-anyway confirm) comes back as it is and
+queues nothing. No way back answers 404 `{"code": "gone"}`, and the card
+turns into a gone card. While a session comes back, a line under the card
+says "Restarting *name*…, your note goes in when it's ready" until the agent
+works again.
+
+**Start a new session with this** creates a session through `POST
+/api/instances` in the card's repo (or as a General session when it had none,
+on its device for a remote card). Its first prompt is `freshPrompt`: what the
+old session was doing, its branch, the command or question or claims on the
+card, the agent's last words, and your note. **Dismiss** hides the card for
+good (a Ready to check card gets the **dismiss** verdict; others are kept in
+`localStorage` `mf.decisions.dismissed`).
+
+A remote card's actions go through the device forwarding
+(`/api/instances/<device>::<title>/…`), the same as the rest of the UI.
+
+**Nothing needs you.** With an empty deck, the view shows a small flock (the
+site's bird, `static/bird.png`, gliding; still under reduced motion), says
+**Nothing needs you** and lists the sessions that are working, with what each
+is working on.
 
 **Where the code is.** `lib/decisions.ts` (pure: cards, actions, order,
 keys, swipes), `lib/decisionsRun.ts` (runs an action),
@@ -6745,9 +6799,13 @@ keys, swipes), `lib/decisionsRun.ts` (runs an action),
 `lib/viewMode` `VIEWS`, `state/store` `MainView`, `lib/surfaceHash`
 (`#decisions`), `App.tsx`, the View row's glyph (`ViewGlyphs`
 `DecisionsGlyph`), the keymap (`decisions`, Alt+J), the palette and the
-phone's home menu. Tests: `__tests__/decisions.test.ts` and
-`__tests__/decisionsView.test.ts`. Preview: `scripts/preview.py shot
---scenario decisions --view decisions` (and `decisions-empty`).
+phone's home menu. Tests: `__tests__/decisions.test.ts`,
+`__tests__/decisionsView.test.ts`, `__tests__/decisionsSteer.test.ts` (the
+rich card and every offline, closed, gone and remote path) and
+`tests/unit/test_revive_send_route.py`. Preview: `scripts/preview.py shot
+--scenario decisions --view decisions` (it has an offline, a closed and a
+deleted session with cards), `decisions-steer` (only those three) and
+`decisions-empty`.
 
 ## Incoming work
 

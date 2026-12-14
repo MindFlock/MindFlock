@@ -261,7 +261,7 @@ describe("each source becomes a card", () => {
     expect(c.steer.op).toEqual({ op: "send" });
   });
 
-  it("Ready to check: Looks good · Send back · Send back with a note; a closed session can't take it back", () => {
+  it("Ready to check: Looks good · Send back · Send back with a note; a gone session's card never dead-ends", () => {
     const card: ReviewCard = {
       id: "c1",
       session: "web",
@@ -285,9 +285,13 @@ describe("each source becomes a card", () => {
     expect(c.steer).toMatchObject({ label: "Send back with a note", op: { op: "verdict", verdict: "send_back" } });
     expect(c.prep.steps).toEqual([{ text: "Sign in", expect: "you land on the dashboard" }]);
     expect(c.prep.diff).toEqual({ files: 3, add: 12, del: 1 });
+    // Its session gone for good: Looks good still marks it; Send back can't
+    // reach anyone, so it is Dismiss; Steer starts a new session with it.
     const [gone] = decisionCards({ instances: [], reviews: [card] });
-    expect(gone.reject.op).toBeNull();
-    expect(gone.reject.why).toMatch(/closed/);
+    expect(gone.presence).toBe("gone");
+    expect(gone.approve.op).toEqual({ op: "verdict", verdict: "looks_good" });
+    expect(gone.reject).toMatchObject({ label: "Dismiss", op: { op: "dismiss" } });
+    expect(gone.steer).toMatchObject({ label: "Start a new session with this", op: { op: "fresh" } });
     // A verdict in: no card.
     expect(decisionCards({ instances: [], reviews: [{ ...card, verdict: { state: "looks_good" } }] })).toEqual([]);
   });
