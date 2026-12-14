@@ -1,7 +1,8 @@
 /* MindFlock phone page — the To-do section of the Flock Home (mobile.js FLOCK).
  *
  * The open items of the To-do list (GET /api/todo, the todo addon) as one
- * group on Home, after Needs you: what a person has to do by hand — a manual
+ * group on Home, inside the summary line at the top (mobile.js
+ * flockDigestPaint reads counts()): what a person has to do by hand — a manual
  * test, a decision, a route's stop, a follow-up's verdict. A ✓ ticks one off
  * (PATCH /api/todo/items/<id> {done: true}); the session name opens it.
  *
@@ -138,6 +139,7 @@ var MindFlockHomeTodo = (function () {
     var list = sorted(state.items);
     host.textContent = "";
     host.classList.toggle("hidden", !list.length);
+    if (state.hooks && state.hooks.changed) state.hooks.changed();
     if (!list.length) return;
     var head = document.createElement("h2");
     head.className = "fl-head";
@@ -166,9 +168,15 @@ var MindFlockHomeTodo = (function () {
   }
 
   return {
-    // hooks: { has(title) → bool, name(title) → string, open(title) }
+    // hooks: { has(title) → bool, name(title) → string, open(title),
+    //          changed() — optional: the list was drawn again (Home's summary line) }
     mount: function (host, hooks) { state.host = host; state.hooks = hooks; render(); fetchNow(true); },
     refresh: function () { fetchNow(false); },
+    // { open, you }: the open items, and how many of them are kind needs_you.
+    counts: function () {
+      var list = sorted(state.items);
+      return { open: list.length, you: list.filter(function (t) { return t.kind === "needs_you"; }).length };
+    },
     render: render,
     _sorted: sorted,
   };

@@ -1965,38 +1965,6 @@ min-height: var(--ctl-h-lg); }
   padding: 0 max(12px, env(safe-area-inset-right)) 16px max(12px, env(safe-area-inset-left));
 }
 .fl-group { margin: 6px 0 14px; }
-/* Home's first row: the split of sessions by device (mobile.js flockDevices).
-   One line that scrolls sideways; a chip is a 40px target. */
-.fl-devs {
-  display: flex;
-  gap: 8px;
-  margin: 2px 0 10px;
-  padding: 2px 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-.fl-devs::-webkit-scrollbar { display: none; }
-.fl-dev {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  max-width: 62vw;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-}
-.fl-dev-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fl-dev-n { color: var(--muted); font-variant-numeric: tabular-nums; }
-.fl-dev-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone-attention); }
-.fl-dev.on { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.18); }
-.fl-dev.on .fl-dev-n { color: var(--text); }
 .fl-head {
   display: flex;
   align-items: center;
@@ -2646,10 +2614,8 @@ min-height: var(--ctl-h-lg); }
   border: 0; border-radius: 22px; background: transparent; color: var(--accent); font: inherit; font-weight: 650;
 }
 
-/* Landscape phone: Home is a column, not a 844 px stretch. */
-@media (orientation: landscape) and (max-height: 520px) {
-  #home-bar, #home-note, #home-list > * { width: 100%; max-width: 600px; margin-left: auto; margin-right: auto; }
-}
+/* Landscape phone: Home uses the width, two columns of cards (the block
+   "Home's folds" at the end of this file). */
 
 /* The new-session sheet's buttons are pills like every other primary. */
 #app.flock #new-go, #app.flock #new-cancel, #app.flock #new-start, #app.flock #new-back { border-radius: 22px; min-height: 44px; padding: 0 18px; }
@@ -3150,3 +3116,172 @@ min-height: var(--ctl-h-lg); }
   overflow-wrap: anywhere;
 }
 .setup-card .act { min-height: 44px; }
+
+/* ==========================================================================
+   Home's folds (mobile.js flockHome, mobile-flock.js fold): the summary line
+   that holds To-do and Ready to check, a header per device, workers folded
+   under the session that started them, one-line rows, and two columns on a
+   landscape phone. A session that needs you is never inside a fold: it is a
+   card in Needs you, and a fold that holds one shows .fl-need-mark.
+   ========================================================================== */
+.fl-chev {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin: 0 5px 2px 1px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  opacity: 0.75;
+  transition: transform 150ms var(--fl-ease);
+}
+[aria-expanded="true"] > .fl-chev { transform: rotate(45deg); margin-bottom: 4px; }
+.fl-need-mark {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tone-attention);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+.fl-need-mark::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tone-attention); }
+
+/* The summary line: "1 needs you · 2 to check · 3 to-dos"; a tap opens both lists. */
+.fl-digest { margin: 2px 0 10px; }
+.fl-digest.hidden, .fl-digest-body.hidden { display: none; }
+.fl-digest-btn {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--fl-r);
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  touch-action: manipulation;
+}
+.fl-digest-btn > span:not(.fl-chev):not(.fl-need-mark) { margin: 0 3px; }
+.fl-digest-btn .fl-digest-check, .fl-digest-btn .fl-digest-todo { color: var(--text); font-weight: 550; }
+.fl-digest-btn .fl-need-mark { margin-left: auto; }
+.fl-digest-btn:active { background: var(--panel-2, var(--panel)); }
+.fl-digest-body { padding: 2px 0 4px; }
+.fl-digest-body > .fl-group { margin: 6px 0 8px; }
+
+/* A device's header: name, sessions, needs you. Folded, it is a card of its own. */
+.fl-dev-group { margin: 2px 0 12px; }
+.fl-dev-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin: 2px 0 6px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--fl-r);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  touch-action: manipulation;
+}
+.fl-dev-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-dev-head .fl-need-mark { margin-left: auto; }
+.fl-shut .fl-dev-head { padding: 0 12px; border-color: var(--border); background: var(--panel); }
+.fl-dev-empty { margin: 0 6px 8px; color: var(--muted); font-size: 13px; }
+/* On a Needs you card when sessions are on several devices: which one. */
+.fl-dev-tag {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46%;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fl-top .fl-dev-tag { margin-left: auto; }
+.fl-line .fl-dev-tag { display: inline-block; max-width: 60%; margin-right: 6px; padding: 0 7px; vertical-align: 1px; line-height: 1.35; }
+
+/* Workers: "3 workers · 1 needs you" under the card opens them. */
+.fl-family { margin: 0 0 8px; }
+.fl-family > .fl-card:first-child { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.fl-kids {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px 0 18px;
+  border: 1px solid var(--border);
+  border-top: 1px dashed var(--border);
+  border-radius: 0 0 var(--fl-r) var(--fl-r);
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 550;
+  text-align: left;
+  touch-action: manipulation;
+}
+.fl-kids .fl-need-mark { margin-left: auto; }
+.fl-kids-needs > .fl-kids { background: color-mix(in srgb, var(--tone-attention) 7%, var(--panel)); }
+.fl-kids:active { background: var(--panel-2, var(--panel)); }
+.fl-kids-list { margin: 6px 0 0 14px; padding-left: 10px; border-left: 2px solid var(--border); }
+.fl-kids-list > .fl-card { margin-bottom: 6px; }
+.fl-kids-list > .fl-card:last-child { margin-bottom: 0; }
+.fl-g-needs > .fl-family:has(.fl-first) > .fl-kids { border-color: color-mix(in srgb, var(--tone-attention) 45%, var(--border)); }
+
+/* One colour for needs you: in To-do, the ring of an item that needs you is
+   the attention colour; a high-priority one is marked in plain strong text. */
+#home-list .fl-todo-you .fl-todo-check::after { border-color: var(--tone-attention); }
+#home-list .fl-todo-high:not(.fl-todo-you) .fl-todo-check::after { border-color: var(--text); }
+#home-list .fl-todo-high .fl-todo-meta { color: var(--text); font-weight: 600; }
+
+/* One-line rows: a compact card's text never wraps and its pill sets the
+   height, so more cards fit above the fold. */
+#app.flock .fl-compact .fl-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app.flock .fl-card.fl-needs.fl-compact { padding-top: 2px; padding-bottom: 2px; }
+
+/* Landscape phone: two columns of cards; headings, the summary line and a
+   group's "Show more" span both. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #home-list .fl-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 10px;
+    align-items: start;
+  }
+  #home-list .fl-group > .fl-card, #home-list .fl-group > .fl-family { margin-bottom: 8px; }
+  #home-list .fl-group > .fl-head,
+  #home-list .fl-group > .fl-more,
+  #home-list .fl-group > .fl-dev-head,
+  #home-list .fl-group > .fl-dev-empty,
+  #home-list .fl-g-review > *,
+  #home-list .fl-g-todo > * { grid-column: 1 / -1; }
+  #home-list .fl-digest-body > .fl-group { display: block; }
+  #home-list .fl-shut { display: block; }
+  #home-list .fl-head { margin: 4px 4px 6px; }
+  #home-list .fl-digest { margin: 0 0 4px; }
+  #home-list .fl-digest-btn { min-height: 40px; }
+  /* The one to do now is the tall card: the next ones stack beside it. */
+  #home-list .fl-g-needs > .fl-card.fl-first,
+  #home-list .fl-g-needs > .fl-family:has(.fl-first) { grid-row: span 3; }
+}

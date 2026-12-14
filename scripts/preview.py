@@ -18,7 +18,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
+from mfpreview import scenarios  # noqa: E402
 from mfpreview.cli import main  # noqa: E402
+from preview_scenarios import register  # noqa: E402
+
+# Scenarios kept outside mfpreview (scripts/preview_scenarios/): "fleet".
+register(scenarios)
 
 if __name__ == "__main__":
     sys.exit(main())
