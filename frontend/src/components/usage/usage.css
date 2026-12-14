@@ -447,7 +447,8 @@
   border-bottom: 1px solid var(--border);
   color: var(--muted);
   font-size: 11px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  /* The UI font, like the Usage and Memory sentences above it. */
+  font-family: inherit;
   opacity: 0.75;
   /* Wraps rather than cuts: "CPU overloaded: 34 jobs on 8 cores" is wider
      than the default rail, and the cut-off part is the number. */
