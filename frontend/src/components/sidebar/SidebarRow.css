@@ -566,28 +566,12 @@
    the rail's narrow width to the buttons. A nested row that is ITSELF an
    orchestrator has its own connector dropping from its dot, so its strip
    clears that one instead. */
-.inst.nest-1 .flock-answer.fa-rail {
+.inst[class*="nest-"] .flock-answer.fa-rail {
   margin-left: 47px;
 }
 
-.inst.nest-2 .flock-answer.fa-rail {
-  margin-left: 61px;
-}
-
-.inst.nest-3 .flock-answer.fa-rail {
-  margin-left: 75px;
-}
-
-.inst.nest-1.has-stem .flock-answer.fa-rail {
+.inst[class*="nest-"].has-stem .flock-answer.fa-rail {
   margin-left: 54px;
-}
-
-.inst.nest-2.has-stem .flock-answer.fa-rail {
-  margin-left: 68px;
-}
-
-.inst.nest-3.has-stem .flock-answer.fa-rail {
-  margin-left: 82px;
 }
 
 /* Every row is focusable (Tab to the list, ↑/↓ between rows; a row carrying

@@ -58,7 +58,7 @@ export const FEATURE_TIPS: readonly FeatureTip[] = [
   {
     id: "palette",
     feature: "Command palette",
-    text: "The command palette finds any action, setting or session by name.",
+    text: "The magnifier finds a session; the command palette (its shortcut) finds any action or setting by name.",
     anchor: "#palette-btn",
     keys: "palette",
     tryLabel: "Open it",
