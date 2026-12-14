@@ -1862,6 +1862,22 @@
   background: transparent;
 }
 
+/* ctx.calm: the dialog's own History tab replaces the list's tab strip. */
+.mfx-todo.mfx-todo-root.is-calm .mfx-todo-head .mfx-todo-tabs {
+  display: none;
+}
+
+/* …the Add box comes first (a note for later is the list's first job), the
+   filter under it, full width. */
+.mfx-todo.mfx-todo-root.is-calm .mfx-todo-add {
+  order: -1;
+}
+
+.mfx-todo.mfx-todo-root.is-calm .mfx-todo-filter {
+  max-width: none;
+  margin-left: 0;
+}
+
 .mfx-todo .mfx-todo-section.is-yours,
 .mfx-todo .mfx-todo-section.is-watching {
   margin-bottom: 10px;

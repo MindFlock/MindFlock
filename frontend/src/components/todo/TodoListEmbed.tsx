@@ -34,15 +34,20 @@ export type TodoListPane = {
 /** What the dialog hands the surface (`host.ctx`). */
 export function embedCtx(
   tab: "todo" | "history",
-  pane?: TodoListPane | null
+  pane?: TodoListPane | null,
+  calm = false
 ): {
   embedded: true;
+  calm?: true;
   tab?: "history";
   detailHost?: HTMLElement;
   onPick?: (id: string | null) => void;
   onControls?: (c: TodoListControls) => void;
 } {
   const base: ReturnType<typeof embedCtx> = tab === "history" ? { embedded: true, tab: "history" } : { embedded: true };
+  // The dialog's calm layout: the list drops its own To do / History tabs
+  // (the dialog has a History tab) and calls its asks "For you".
+  if (calm) base.calm = true;
   if (!pane) return base;
   if (pane.host) base.detailHost = pane.host;
   base.onPick = pane.onPick;
@@ -62,7 +67,17 @@ export function TodoExtOff() {
   );
 }
 
-export function TodoListEmbed({ tab, onClose, pane }: { tab: "todo" | "history"; onClose(): void; pane?: TodoListPane }) {
+export function TodoListEmbed({
+  tab,
+  onClose,
+  pane,
+  calm = false,
+}: {
+  tab: "todo" | "history";
+  onClose(): void;
+  pane?: TodoListPane;
+  calm?: boolean;
+}) {
   useSyncExternalStore(subscribeHost, hostVersion, hostVersion);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [key, setKey] = useState("");
@@ -89,7 +104,8 @@ export function TodoListEmbed({ tab, onClose, pane }: { tab: "todo" | "history";
             onPick: (id) => paneRef.current?.onPick(id),
             onControls: (c) => paneRef.current?.onControls(c),
           }
-        : null
+        : null,
+      calm
     );
     const m = mountExtEmbed(TODO_EXT_ID, "list", el, ctx, () => closeRef.current());
     setKey(m.key);
@@ -98,7 +114,7 @@ export function TodoListEmbed({ tab, onClose, pane }: { tab: "todo" | "history";
       paneRef.current?.onControls(null);
       setKey("");
     };
-  }, [tab, on, paneHost]);
+  }, [tab, on, paneHost, calm]);
 
   if (!on) return <TodoExtOff />;
   const view = key ? extEmbedView(key) : null;
