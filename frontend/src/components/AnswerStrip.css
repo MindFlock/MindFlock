@@ -178,6 +178,11 @@
   border: 1px solid rgba(255, 215, 0, 0.28);
 }
 
+/* "1 Yes, once · 2 Yes, don't ask again · 3 No, say why…" wraps, never cut. */
+.flock-answer.fa-bell .fa-btns {
+  flex-wrap: wrap;
+}
+
 /* --- thread: room for full labels and a wrapping question ----------------- */
 .flock-answer.fa-thread {
   padding: 8px 10px;

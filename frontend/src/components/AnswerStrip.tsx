@@ -38,7 +38,7 @@ import { useInstances } from "../state/queries";
 import { displayName } from "../state/store";
 import { errMsg } from "../lib/format";
 import { answerFresh, fetchDialog } from "../lib/flockActions";
-import { openAsk } from "../lib/ask";
+import { askKindLabel, openAsk } from "../lib/ask";
 import { isSelect, selectStage } from "../lib/askSelect";
 import { pollWhileVisible } from "./grid/visiblePoll";
 
@@ -182,13 +182,47 @@ export function primaryIndex(options: DialogOption[]): number {
   return options.length && options[0].kind !== "always" ? 0 : -1;
 }
 
-/** A button's label. The rail and the bell are narrow, so they say it in one
- * word by kind; the Thread row has room for the meaning of "always". The
- * dialog's full wording always rides in the tooltip. */
-export function optionLabel(o: DialogOption, variant: AnswerVariant): string {
-  if (o.kind === "yes") return "Yes";
-  if (o.kind === "always") return variant === "thread" ? "Yes, don't ask again" : "Always";
-  if (o.kind === "no") return "No…";
+/** The CLI's own "don't ask again" option (Claude's "Yes, and don't ask
+ * again for uv add commands in …", Codex's "…for these files"). A broader
+ * standing option ("allow all edits during this session", "Allow always",
+ * aider's "All") is not this. */
+const DONT_ASK_AGAIN = /\b(don't|do not) ask again\b/i;
+/** A "no" that hands the turn back for what to do instead ("No, and tell
+ * Claude what to do differently", "No, suggest changes") — not one that
+ * exits, cancels or just refuses. */
+const NO_SAY_WHY = /\b(tell|differently|instead|suggest|feedback)\b/i;
+
+/** A permission prompt whose standing option is the CLI's own "don't ask
+ * again": the agent wants to run or edit something. Its buttons say what
+ * each one grants, in every host. A trust, plan or other prompt — or one
+ * whose standing option is broader — keeps the short words. */
+export function grantsPair(d?: Pick<Dialog, "question" | "command" | "options" | "kind"> | null): boolean {
+  if (!d) return false;
+  return (
+    askKindLabel("dialog", d) === "Permission" &&
+    d.options.some((o) => o.kind === "yes") &&
+    d.options.some((o) => o.kind === "always" && DONT_ASK_AGAIN.test(o.label.replace(/’/g, "'")))
+  );
+}
+
+/** A button's label. On a `grantsPair` prompt the buttons say what each
+ * grants, each true to the CLI's own option: "Yes, once", "Yes, don't ask
+ * again", and "No, say why…" when the CLI's no asks what to do instead
+ * (else "No…") — in a simulated A/B (Orla A/B, 20 personas) that beat
+ * "Yes / Always / No…" for every one of them. Elsewhere the rail and the
+ * bell are narrow, so they say it in one word by kind; the Thread row has
+ * room for the meaning of "always". The dialog's full wording always rides
+ * in the tooltip. */
+export function optionLabel(
+  o: DialogOption,
+  variant: AnswerVariant,
+  d?: Pick<Dialog, "question" | "command" | "options" | "kind"> | null
+): string {
+  const grants = grantsPair(d);
+  if (o.kind === "yes") return grants ? "Yes, once" : "Yes";
+  if (o.kind === "always")
+    return (grants && DONT_ASK_AGAIN.test(o.label.replace(/’/g, "'"))) || variant === "thread" ? "Yes, don't ask again" : "Always";
+  if (o.kind === "no") return grants && NO_SAY_WHY.test(o.label) ? "No, say why…" : "No…";
   const words = o.label.replace(/\s*\(esc\)\s*$/i, "").trim();
   const max = variant === "thread" ? 28 : 10;
   return words.length > max ? words.slice(0, max - 1).trimEnd() + "…" : words;
@@ -269,7 +303,7 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
                 onClick={() => onPick(o.key)}
               >
                 <span className="k">{o.key}</span>
-                {optionLabel(o, variant)}
+                {optionLabel(o, variant, d)}
               </button>
             ))}
           {state.phase === "answered" && <span className="fa-state">answered</span>}
