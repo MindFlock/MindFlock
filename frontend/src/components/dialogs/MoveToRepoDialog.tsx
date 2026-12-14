@@ -16,7 +16,7 @@ import type { Instance } from "../../api/types";
 import { api } from "../../api/client";
 import { useUi } from "../../state/store";
 import { useInstances } from "../../state/queries";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
 import { PathField } from "../PathField";
 import { MOVE_MID_TURN, moveToRepoSession } from "../../lib/sessionActions";
 import { windowName } from "../../lib/windowName";
@@ -98,7 +98,7 @@ function MoveRepoForm({ title, inst, onClose }: { title: string; inst: Instance 
           void submit();
         }}
       >
-        <h2>Move “{name}” to a repo</h2>
+        <DialogHead title={"Move “" + name + "” to a repo"} onClose={onClose} closeId="move-repo-close" />
         <div className="move-now">
           <span className="move-now-label">Now in</span>
           <code className="move-now-path" title={inst?.path || ""}>

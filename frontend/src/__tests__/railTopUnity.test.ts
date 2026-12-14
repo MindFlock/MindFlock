@@ -70,11 +70,11 @@ describe("one session finder (m12)", () => {
   });
 });
 
-describe("the version's home (m13)", () => {
-  it("is the logo's tooltip and Help → What's new, not the bar's centre", () => {
+describe("the version's home", () => {
+  it("is beside the wordmark (the owner wants it seen, 2026-12-14), the logo's tooltip and Help → What's new", () => {
     const top = code("components/TopBar.tsx");
     const brand = top.slice(top.indexOf('className={"tb-brand"'), top.indexOf('<div className="tb-drag"'));
-    expect(brand).not.toContain("version");
+    expect(brand).toContain("v{version}");
     expect(top).toContain('"MindFlock" + (version ? " v" + version : "") + " — What\'s new"');
     const help = code("components/sidebar/HelpMenu.tsx");
     expect(help).toContain('aside: version ? { text: "v" + version');

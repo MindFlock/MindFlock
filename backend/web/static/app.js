@@ -157352,11 +157352,11 @@ function MoveRepoForm({ title, inst, onClose }) {
 				submit();
 			},
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
-					"Move “",
-					name,
-					"” to a repo"
-				] }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
+					title: "Move “" + name + "” to a repo",
+					onClose,
+					closeId: "move-repo-close"
+				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "move-now",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {

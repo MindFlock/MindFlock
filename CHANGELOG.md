@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-14
+
 ### Added
 
 - **Disk cleanup now covers what agents leave behind.** Settings → Disk
@@ -167,8 +169,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Settings → Appearance theme, kept on the server), or the phone's own setting
   when you have not chosen; the terminal turns light too.
 
-### Changed
-
 - **The phone counts what needs you the way the desktop does.** An offline
   agent no longer counts as needing you: it is listed with its device, red,
   with **Restart**. The header, the Needs you list, the device headers and
@@ -184,7 +184,118 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sits on the name's row and the question or command gets the whole width
   below, up to two lines; another device's name follows the session's name.
 
+- **Grid tiles read like the rail.** One tab style: every tab is its icon
+  with its name on hover, and the open tab adds its word while it fits;
+  Queue, Map and Route sit in ⋯ unless the session has something in them.
+  The header's second line is the session's purpose sentence at body size
+  with the rail's own state chip, in place of the grey "Task:" row. Tiles
+  that need you get an amber band and border and one round "!" (question,
+  permission, your step, paused); halted and Offline tiles are red, and
+  Offline gets no "!" and its pane offers Restart. The tile reads its tone
+  from the shared state-words table (`lib/stateWords`). The route strip wraps instead of cutting a word, its
+  checkboxes and Done button stay legible, and MindFlock's own tmux sessions
+  no longer draw tmux's status line.
+- **The phone's Home is calmer.** To-do and Ready to check fold into one line
+  at the top (*3 to check · 2 to-dos • 1 needs you*); a tap opens both lists.
+  The sessions that need you stay full cards at the top, and every one of them
+  shows, never behind **Show more**. The other rows are one line each, so more
+  sessions fit on the screen.
+- **The phone shows which device each session is on.** With sessions on more
+  than one device, Home lists them under a header per device, **This device**
+  first: its name, how many sessions, and how many need you. A tap folds a
+  header, and it still shows those counts. A needs-you card from another
+  device names that device. The chips above the list are gone.
+- **Workers are folded under their session on the phone.** A session's card
+  ends in *3 workers*, with **• 1 needs you** when one of them does; a tap
+  shows them. A worker that needs you is also a card at the top, so folding
+  never hides it. The phone remembers each fold.
+- **The phone uses the width in landscape.** Home shows two columns of cards
+  instead of a narrow strip down the middle.
+- **A session card shows what the session is for** when the server sends it
+  (`purpose`), else its task as before.
+- **Yellow means "needs you" in the phone's To-do.** A to-do that needs you has
+  a yellow ring. A high-priority to-do is now marked in bold text instead of
+  yellow.
+- **Tables read as tables on the phone.** A markdown table in what the agent
+  said is now drawn in Chat as a real table: a header row, lines between rows,
+  columns aligned as the table says, `code` and **bold** in cells. A wide table
+  scrolls sideways in its own box with its first column held in place. Anything
+  that only looks like a table stays plain monospace text, as before.
+- **The phone's session header says what the session is for and where it
+  runs.** Under the name: the state word, *on mac-mini* when the session is on
+  another of your devices, and the session's purpose when the server sends one.
+
+- **Find a session with `/`.** The sidebar's "Filter by name or branch…" box
+  is gone. Press `/` anywhere outside a text field or terminal, or click
+  **Find a session** above the list, and a quick switcher lists every session
+  on every device. Type part of a name, branch, task or device, use the arrow
+  keys and press Enter to open it; Esc closes it. With nothing typed, the
+  sessions that need you come first. The sidebar itself no longer narrows.
+- **Workers start folded under their parent.** A parent's row shows
+  **▸ 3 workers**; click it to show them, click again to fold them. While
+  folded, a gold **1 needs you** counts the workers that need you; click it to
+  open the first one. They also stay in the bell and To-do. The sidebar
+  remembers which families you opened.
+- **Sessions are grouped by device when they come from more than one.** Each
+  device gets a small header with its name, its session count and how many
+  of its sessions need you. This device comes first, and every header folds.
+  If all your sessions are on this device, there are no headers.
+- **Shorter status words on the sidebar.** "Needs you: Look at the
+  screenshots" was cut to "Needs you: Loo…". The chip now says **Needs you**
+  or **Paused**, the same words the phone uses, and the full line ("Needs
+  you: Look at the screenshots", "Paused before Push") goes under the name.
+  **Offline** shows **↻ Restart** only while you point at the row, so the
+  session's name keeps its room.
+- **A session's description.** When the server sends a summary of what a
+  session is for, the line under its name shows it. The tooltip says whether
+  a model wrote it from your prompts or whether it is your own prompt.
+
+- **Every Settings screen opens the same way.** Its name as a title and one
+  plain line on what it is for, instead of a small label that repeated the
+  menu, a status line, or straight into a field. The box at the top of the
+  menu now says *Search settings…*, and the Settings window is a little wider.
+- **Less to read in Settings.** Long explanations on Notifications, Accounts,
+  Security, Disk cleanup, System logs and Local model are now one line, with
+  the rest behind the small (i).
+- **Dialog titles match.** New, Intake, Settings, Verify, Schedule, Customize
+  and the smaller dialogs use one title size, and the **?** that replays a
+  dialog's tour sits next to its title, with **Close** at the far right.
+- **Empty lists say what to do.** The bell with nothing in it says what will
+  show up there; Red zones and Extensions say how to add the first one.
+
+- **Ticket sessions close once their PR is merged or closed.** A ticket, PR
+  or issue session an agent started used to stay open for good, asleep for
+  hours after its PR merged. It now closes itself like other finished
+  workers once its PR is merged or closed, its folder is clean and nothing
+  was committed after the PR. While the PR is open it stays.
+
+- **The Sky reads at a glance.** Zoomed out under 90 % (the All view usually
+  opens at 62 %), a route card no longer shrinks its labels to 6–7 px. It
+  leaves out the detail (a stop's summary and failure reason, timers, the
+  loop's words) and shows what is left at a readable size: each stop's
+  name, the route's state and where it is, and a stop's own buttons (Retry,
+  Skip, Carry on, Done). Cards keep their size, so nothing moves.
+- **One state per route card.** The state chip on a card's title bar uses
+  the same words and colours as the session list. The agent's stop under it
+  no longer says the state a second time.
+- **Amber means "needs you".** A Wait for me stop is amber only while it is
+  waiting on you, and the stop shelf's Wait for me chip is no longer amber.
+- **A calmer Sky toolbar.** Select / Pan and Tidy are now in the toolbar's ⋯
+  menu (V, H and T still work). "Fit the focused route" and 100 % are in the
+  zoom menu (keys 1 and Shift+0 still work). While Pan is on, a "Pan (H) ×"
+  chip shows on the toolbar.
+- **A quieter stop shelf.** The chips at the foot of the Sky have no border
+  until you point at them, and the shelf is shorter.
+- **Pane names fit three across.** In a narrow pane header the drag grip, the
+  Map tab's file count and Copy all (still in ⋯) make room for the session's
+  name. The route strip's ⋯ stays at the top right instead of wrapping onto
+  a line of its own.
+
 ### Fixed
+
+- **Disk cleanup rows stay inside the card.** A long line such as "… · 386 MB on disk · frees 180 MB · used today" no longer pushes Ignore and Remove past the card's edge or scrolls the name off the left. The facts wrap under the name instead.
+- **An open dialog covers the rail.** The rail's Tools row and its finder bar drew over the New dialog's corner. Every dialog's backdrop now has a level above the app and below the top bar.
+- **The top bar shows the running version again**, small and muted beside "MindFlock", dev builds included. It opens What's new.
 
 - **A crashed agent reads Offline at once, and finished work reads Ready to
   check.** An agent whose process exited or crashed used to read *Idle* —
@@ -250,51 +361,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ("You are the MindFlock marketing engine…") reads *Run the MindFlock
   marketing engine* instead of its first step.
 
-### Changed
-
-- **Grid tiles read like the rail.** One tab style: every tab is its icon
-  with its name on hover, and the open tab adds its word while it fits;
-  Queue, Map and Route sit in ⋯ unless the session has something in them.
-  The header's second line is the session's purpose sentence at body size
-  with the rail's own state chip, in place of the grey "Task:" row. Tiles
-  that need you get an amber band and border and one round "!" (question,
-  permission, your step, paused); halted and Offline tiles are red, and
-  Offline gets no "!" and its pane offers Restart. The tile reads its tone
-  from the shared state-words table (`lib/stateWords`). The route strip wraps instead of cutting a word, its
-  checkboxes and Done button stay legible, and MindFlock's own tmux sessions
-  no longer draw tmux's status line.
-- **The phone's Home is calmer.** To-do and Ready to check fold into one line
-  at the top (*3 to check · 2 to-dos • 1 needs you*); a tap opens both lists.
-  The sessions that need you stay full cards at the top, and every one of them
-  shows, never behind **Show more**. The other rows are one line each, so more
-  sessions fit on the screen.
-- **The phone shows which device each session is on.** With sessions on more
-  than one device, Home lists them under a header per device, **This device**
-  first: its name, how many sessions, and how many need you. A tap folds a
-  header, and it still shows those counts. A needs-you card from another
-  device names that device. The chips above the list are gone.
-- **Workers are folded under their session on the phone.** A session's card
-  ends in *3 workers*, with **• 1 needs you** when one of them does; a tap
-  shows them. A worker that needs you is also a card at the top, so folding
-  never hides it. The phone remembers each fold.
-- **The phone uses the width in landscape.** Home shows two columns of cards
-  instead of a narrow strip down the middle.
-- **A session card shows what the session is for** when the server sends it
-  (`purpose`), else its task as before.
-- **Yellow means "needs you" in the phone's To-do.** A to-do that needs you has
-  a yellow ring. A high-priority to-do is now marked in bold text instead of
-  yellow.
-- **Tables read as tables on the phone.** A markdown table in what the agent
-  said is now drawn in Chat as a real table: a header row, lines between rows,
-  columns aligned as the table says, `code` and **bold** in cells. A wide table
-  scrolls sideways in its own box with its first column held in place. Anything
-  that only looks like a table stays plain monospace text, as before.
-- **The phone's session header says what the session is for and where it
-  runs.** Under the name: the state word, *on mac-mini* when the session is on
-  another of your devices, and the session's purpose when the server sends one.
-
-### Fixed
-
 - **Restart works from the phone's session view.** An offline session shows
   **Restart** in its header (**Start** after a crash, **Wake** when asleep), one
   tap, also in ⋯. It now works for a session on another of your devices too,
@@ -304,48 +370,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   allow remote control.
 - **More of the terminal on a phone in landscape.** The agent's keys and the key
   bar take less height, so the Agent tab keeps more lines on screen.
-### Changed
-
-- **Find a session with `/`.** The sidebar's "Filter by name or branch…" box
-  is gone. Press `/` anywhere outside a text field or terminal, or click
-  **Find a session** above the list, and a quick switcher lists every session
-  on every device. Type part of a name, branch, task or device, use the arrow
-  keys and press Enter to open it; Esc closes it. With nothing typed, the
-  sessions that need you come first. The sidebar itself no longer narrows.
-- **Workers start folded under their parent.** A parent's row shows
-  **▸ 3 workers**; click it to show them, click again to fold them. While
-  folded, a gold **1 needs you** counts the workers that need you; click it to
-  open the first one. They also stay in the bell and To-do. The sidebar
-  remembers which families you opened.
-- **Sessions are grouped by device when they come from more than one.** Each
-  device gets a small header with its name, its session count and how many
-  of its sessions need you. This device comes first, and every header folds.
-  If all your sessions are on this device, there are no headers.
-- **Shorter status words on the sidebar.** "Needs you: Look at the
-  screenshots" was cut to "Needs you: Loo…". The chip now says **Needs you**
-  or **Paused**, the same words the phone uses, and the full line ("Needs
-  you: Look at the screenshots", "Paused before Push") goes under the name.
-  **Offline** shows **↻ Restart** only while you point at the row, so the
-  session's name keeps its room.
-- **A session's description.** When the server sends a summary of what a
-  session is for, the line under its name shows it. The tooltip says whether
-  a model wrote it from your prompts or whether it is your own prompt.
-### Changed
-
-- **Every Settings screen opens the same way.** Its name as a title and one
-  plain line on what it is for, instead of a small label that repeated the
-  menu, a status line, or straight into a field. The box at the top of the
-  menu now says *Search settings…*, and the Settings window is a little wider.
-- **Less to read in Settings.** Long explanations on Notifications, Accounts,
-  Security, Disk cleanup, System logs and Local model are now one line, with
-  the rest behind the small (i).
-- **Dialog titles match.** New, Intake, Settings, Verify, Schedule, Customize
-  and the smaller dialogs use one title size, and the **?** that replays a
-  dialog's tour sits next to its title, with **Close** at the far right.
-- **Empty lists say what to do.** The bell with nothing in it says what will
-  show up there; Red zones and Extensions say how to add the first one.
-
-### Fixed
 
 - **Your devices: Make reachable and Reach my devices from anywhere** no
   longer squeeze their names into a narrow column with the help text on the
@@ -366,39 +390,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Agents can tidy their own workers.** An agent that started workers can
   call `kill_session(mode="tidy")` when its work is done: its finished
   workers close with the same rules, and you get the usual toast with Undo.
-
-### Changed
-
-- **Ticket sessions close once their PR is merged or closed.** A ticket, PR
-  or issue session an agent started used to stay open for good, asleep for
-  hours after its PR merged. It now closes itself like other finished
-  workers once its PR is merged or closed, its folder is clean and nothing
-  was committed after the PR. While the PR is open it stays.
-### Changed
-
-- **The Sky reads at a glance.** Zoomed out under 90 % (the All view usually
-  opens at 62 %), a route card no longer shrinks its labels to 6–7 px. It
-  leaves out the detail (a stop's summary and failure reason, timers, the
-  loop's words) and shows what is left at a readable size: each stop's
-  name, the route's state and where it is, and a stop's own buttons (Retry,
-  Skip, Carry on, Done). Cards keep their size, so nothing moves.
-- **One state per route card.** The state chip on a card's title bar uses
-  the same words and colours as the session list. The agent's stop under it
-  no longer says the state a second time.
-- **Amber means "needs you".** A Wait for me stop is amber only while it is
-  waiting on you, and the stop shelf's Wait for me chip is no longer amber.
-- **A calmer Sky toolbar.** Select / Pan and Tidy are now in the toolbar's ⋯
-  menu (V, H and T still work). "Fit the focused route" and 100 % are in the
-  zoom menu (keys 1 and Shift+0 still work). While Pan is on, a "Pan (H) ×"
-  chip shows on the toolbar.
-- **A quieter stop shelf.** The chips at the foot of the Sky have no border
-  until you point at them, and the shelf is shorter.
-- **Pane names fit three across.** In a narrow pane header the drag grip, the
-  Map tab's file count and Copy all (still in ⋯) make room for the session's
-  name. The route strip's ⋯ stays at the top right instead of wrapping onto
-  a line of its own.
-
-### Fixed
 
 - The off-screen route hints on the Sky no longer draw a solid band over
   the routes at the window's edge. At 1280 px it hid about 200 px of the
@@ -9074,7 +9065,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.2...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.3...HEAD
+[0.17.3]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.3
 [0.17.2]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.2
 [0.17.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.1
 [0.17.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.0
