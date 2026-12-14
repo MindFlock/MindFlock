@@ -14,7 +14,7 @@ A session is closed when ALL of these hold (:func:`judge`):
 1. **It is a sub-session.** Spawned by an agent (``Instance.Spawned``) and
    still under a live parent, or orphaned by one (below). Never a session the
    person started (an adopted one — ``set_parent`` — is theirs too), an
-   intake session (``pending.session_kind``), an in-place or peer-shared
+   in-place or peer-shared
    session, a feature's hidden helper (a Verify run), a member of a running
    team run, a session on a running route or the branch of a parent's running
    route, a worker with open workers of its own, nor a remote row (only this
@@ -52,6 +52,13 @@ A session is closed when ALL of these hold (:func:`judge`):
    kept, and its row says "parent closed — review or close"
    (``auto_close.orphan_of``) — a handed-off orphan too: its PR waits on
    someone and nobody is left to carry it (``R_ORPHAN_PUSHED``).
+   An **intake session** (a ticket / PR / issue session an agent started,
+   ``pending.session_kind``) is finished only by its own PR: merged or
+   closed, its tree clean and no commit past the PR's head
+   (:func:`intake_finished`); a report or a merge into its parent does not
+   end it. Its PR open, or no PR yet: kept (``R_INTAKE``). Earlier releases
+   kept every intake session for good, so ticket sessions sat asleep for
+   hours after their PR merged.
 4. **The grace window passed** (``general.auto_close_grace_minutes``, 10 by
    default) since it finished — its report, or its last turn ending, whichever
    is later — so the parent can still ``read_output`` / ``get_diff``. A merge
@@ -128,6 +135,8 @@ __all__ = [
     "row_field",
     "judge",
     "work_accounted",
+    "intake_finished",
+    "quiet_reason",
     "tick",
     "watch_prs",
     "announce_pr",
@@ -171,7 +180,9 @@ ORPHAN = "orphan"  # parent gone and work not accounted for: kept, flagged
 # Reasons (stable strings: the log, the row's note and the tests name them).
 R_NOT_SUB = "not a sub-session"
 R_PARENT_ELSEWHERE = "its parent is not on this server"
-R_INTAKE = "an intake session"
+#: An intake (ticket / PR / issue) session whose PR is not merged or closed:
+#: its work is the person's ticket, so only its PR ends it.
+R_INTAKE = "an intake session, its PR not merged or closed"
 R_IN_PLACE = "in place"
 R_PEER = "peer-shared"
 R_HIDDEN = "a feature's helper session"
@@ -738,6 +749,44 @@ def work_accounted(
     return None, R_UNKNOWN_GIT
 
 
+def intake_finished(srv, inst, row: Mapping) -> Tuple[Optional[bool], str]:
+    """Whether an intake (ticket / PR / issue) session's work is over →
+    ``(True, W_PR_MERGED | W_PR_CLOSED)``, or ``(False | None, why not)``.
+    Its PR — asked through the row's cached ``_pr_info`` — must be merged or
+    closed (else :data:`R_INTAKE`), its tree clean (:data:`R_DIRTY`), and
+    no commit of its branch may be past the PR's head (:data:`R_UNMERGED`:
+    work done after the merge is the person's). Never raises."""
+    g = _git()
+    try:
+        wt = inst.GetWorktreePath() or ""
+    except Exception:  # noqa: BLE001
+        wt = ""
+    branch = str(row.get("branch") or getattr(inst, "Branch", "") or "")
+    try:
+        info = srv._pr_info(wt, branch) if branch else None
+    except Exception:  # noqa: BLE001
+        info = None
+    state = str((info or {}).get("state") or "").upper()
+    if state not in ("MERGED", "CLOSED"):
+        if row.get("pr_merged"):
+            state = "MERGED"  # the row saw it merged at exactly this head
+        else:
+            return False, R_INTAKE
+    if not wt or not os.path.isdir(wt):
+        return None, R_WORKSPACE
+    dirty = g.is_dirty(wt)
+    if dirty is None:
+        return None, R_UNKNOWN_GIT
+    if dirty:
+        return False, R_DIRTY
+    pr_head = str((info or {}).get("head") or "")
+    head = g.head_sha(wt) or ""
+    if pr_head and head and pr_head != head:
+        if g.commits_between(wt, pr_head, "HEAD", limit=1) != []:
+            return False, R_UNMERGED
+    return True, (W_PR_MERGED if state == "MERGED" else W_PR_CLOSED)
+
+
 def _pending_timers(inst, title: str) -> list:
     """Timers the worker's CLI armed inside itself (a ``/loop`` wakeup, a
     cron job — ``providers.claude_timers``): they read idle with no process
@@ -850,6 +899,52 @@ def _route_waits_on(flight: Mapping, title: str, created: Optional[float]) -> bo
         return True
 
 
+def quiet_reason(srv, inst, title: str, row: Mapping, instances=None) -> Optional[str]:
+    """Why ``title``'s agent is not done for now (rule 2's second half), or
+    None when it is quiet: idle or gone (asleep counts), no question or
+    dialog up, no background job, no wakeup armed inside its CLI, no prompt
+    queued, no mail waiting, not shipping by itself, no open workers of its
+    own. Also used by :mod:`core.leftovers` for a worker the report rules
+    held. Unknown reads as not quiet."""
+    if instances is None:
+        instances = srv.ENGINE.instances
+    asleep = bool(row.get("sleeping"))
+    activity = str(row.get("activity") or "")
+    if not asleep and activity not in ("idle", "offline"):
+        return R_BUSY
+    since = float(row.get("activity_since") or 0.0)
+    if not asleep and since <= 0:
+        return R_BUSY  # not read yet: never "idle for ages"
+    if row.get("asking"):
+        return R_ASKING
+    if row.get("background"):
+        return R_BACKGROUND
+    if _pending_timers(inst, title):
+        return R_TIMER
+    try:
+        from backend.web.core import prompt_queue as _prompt_queue
+
+        if _prompt_queue.get_state(title)["items"]:
+            return R_QUEUE
+    except Exception:  # noqa: BLE001
+        return R_QUEUE
+    try:
+        from backend.web.core import mailbox as _mailbox
+
+        if _mailbox.next_pending(title) is not None:
+            return R_MAIL
+    except Exception:  # noqa: BLE001
+        return R_MAIL
+    try:
+        if srv._autopilot_running(title):
+            return R_AUTOPILOT
+    except Exception:  # noqa: BLE001
+        return R_AUTOPILOT
+    if _has_live_children(instances, title):
+        return R_WORKERS
+    return None
+
+
 def judge(
     srv,
     inst,
@@ -900,8 +995,9 @@ def judge(
         return KEEP, R_NOT_SUB, None
     from backend.web.core import pending as _pending
 
-    if _pending.session_kind(title, str(getattr(inst, "Branch", "") or "")):
-        return KEEP, R_INTAKE, None
+    # A ticket / PR / issue session (the intake's): finished when ITS PR
+    # merged or was closed — not on a report or a merge into a parent.
+    intake = bool(_pending.session_kind(title, str(getattr(inst, "Branch", "") or "")))
     if getattr(inst, "InPlace", False):
         return KEEP, R_IN_PLACE, None
     if getattr(inst, "PeerShare", "") or "":
@@ -956,72 +1052,49 @@ def judge(
         rep_ts = float(rep.get("ts") or 0.0)
         if _last_poke(srv, title) > rep_ts:
             return _stay(R_NEW_WORK)
+    quiet = quiet_reason(srv, inst, title, row, instances)
+    if quiet:
+        return _stay(quiet)
     asleep = bool(row.get("sleeping"))
-    activity = str(row.get("activity") or "")
-    if not asleep and activity not in ("idle", "offline"):
-        return _stay(R_BUSY)
     since = float(row.get("activity_since") or 0.0)
-    if not asleep and since <= 0:
-        return _stay(R_BUSY)  # not read yet: never "idle for ages"
-    if row.get("asking"):
-        return _stay(R_ASKING)
-    if row.get("background"):
-        return _stay(R_BACKGROUND)
-    if _pending_timers(inst, title):
-        return _stay(R_TIMER)
-    try:
-        from backend.web.core import prompt_queue as _prompt_queue
-
-        if _prompt_queue.get_state(title)["items"]:
-            return _stay(R_QUEUE)
-    except Exception:  # noqa: BLE001
-        return _stay(R_QUEUE)
-    try:
-        from backend.web.core import mailbox as _mailbox
-
-        if _mailbox.next_pending(title) is not None:
-            return _stay(R_MAIL)
-    except Exception:  # noqa: BLE001
-        return _stay(R_MAIL)
-    try:
-        if srv._autopilot_running(title):
-            return _stay(R_AUTOPILOT)
-    except Exception:  # noqa: BLE001
-        return _stay(R_AUTOPILOT)
-    if _has_live_children(instances, title):
-        return _stay(R_WORKERS)
 
     # --- 3. accounted for (git) ------------------------------------------- #
-    ok, how = work_accounted(srv, inst, title, row, parent, orphan)
-    if not ok:
-        return _stay(how)
-    if how in _HANDED_OFF and adrift:
-        # Its PR waits on someone and its parent, who would have carried it,
-        # is gone: the row is the only place that still holds it.
-        return ORPHAN, R_ORPHAN_PUSHED, None
-    if unreported:
-        # Merged means "had commits, all landed" only against a known fork
-        # point (without one, a commitless worker reads as merged too).
-        if how not in (W_MERGED, W_MERGED_HOME, W_PR_MERGED) or not _base_sha(inst):
-            return _stay(R_NO_REPORT)  # nothing merged says it is done
-        if parent and _parent_busy(srv, parent):
-            # The parent merged it mid-turn and may still be using it.
+    route_done = False
+    if intake:
+        ok, how = intake_finished(srv, inst, row)
+        if not ok:
+            return _stay(how)
+    else:
+        ok, how = work_accounted(srv, inst, title, row, parent, orphan)
+        if not ok:
+            return _stay(how)
+        if how in _HANDED_OFF and adrift:
+            # Its PR waits on someone and its parent, who would have carried it,
+            # is gone: the row is the only place that still holds it.
+            return ORPHAN, R_ORPHAN_PUSHED, None
+        if unreported:
+            # Merged means "had commits, all landed" only against a known fork
+            # point (without one, a commitless worker reads as merged too).
+            if how not in (W_MERGED, W_MERGED_HOME, W_PR_MERGED) or not _base_sha(inst):
+                return _stay(R_NO_REPORT)  # nothing merged says it is done
+            if parent and _parent_busy(srv, parent):
+                # The parent merged it mid-turn and may still be using it.
+                return WAIT, R_PARENT_BUSY, None
+        # A reported, commitless worker of a session on a route (a reviewer, as a
+        # rule) answers to the ROUTE, which has moved past its stop (rule 1 let
+        # it through): the parent's agent being mid-turn, or parked on a
+        # question for hours, is no reason to keep it.
+        route_done = how == W_NO_COMMITS and not unreported and _on_route(parent)
+        if (
+            (how == W_NO_COMMITS or how in _HANDED_OFF)
+            and parent
+            and not route_done
+            and _parent_busy(srv, parent)
+        ):
+            # Nothing to merge (or a PR the parent now carries) is not "nothing
+            # left to do with it": its parent, still mid-turn, may be about to
+            # send it, read its folder or ship_session it.
             return WAIT, R_PARENT_BUSY, None
-    # A reported, commitless worker of a session on a route (a reviewer, as a
-    # rule) answers to the ROUTE, which has moved past its stop (rule 1 let
-    # it through): the parent's agent being mid-turn, or parked on a
-    # question for hours, is no reason to keep it.
-    route_done = how == W_NO_COMMITS and not unreported and _on_route(parent)
-    if (
-        (how == W_NO_COMMITS or how in _HANDED_OFF)
-        and parent
-        and not route_done
-        and _parent_busy(srv, parent)
-    ):
-        # Nothing to merge (or a PR the parent now carries) is not "nothing
-        # left to do with it": its parent, still mid-turn, may be about to
-        # send it, read its folder or ship_session it.
-        return WAIT, R_PARENT_BUSY, None
 
     # --- 4. the grace window, and nobody looking -------------------------- #
     if route_done:

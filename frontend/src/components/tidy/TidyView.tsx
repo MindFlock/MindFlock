@@ -1,0 +1,236 @@
+/** Tidy up — the To-do window's "Left over" view (backend core/leftovers.py).
+ *
+ * Every session an agent started that is finished but still open, grouped by
+ * the session that started it (or "parent gone"), oldest pile first. Each
+ * row says why it is still open, how long it has been quiet, its branch,
+ * and the safe action:
+ *  - Close: nothing to lose (ticked by default);
+ *  - Close, keep branch: unmerged commits — the branch stays in git; ticked
+ *    only with "Include unmerged work" or by hand;
+ *  - Needs a look: uncommitted changes or a live background job — never
+ *    ticked, never closed from here; Open it.
+ * One button closes the ticked rows; the server re-judges each and refuses
+ * what is no longer safe, and says why. Closing is the session's own ✕:
+ * folder and branch stay, Recently closed reopens it. */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { displayName } from "../../state/store";
+import { errMsg } from "../../lib/format";
+import { openSession } from "../../lib/quietSession";
+import {
+  ACTION_LABEL,
+  KIND_LABEL,
+  ageText,
+  closeLabel,
+  groupByParent,
+  groupLabel,
+  resultLine,
+  selectAllSafe,
+  tallyLine,
+  tickable,
+  toClose,
+  toggle,
+  type Leftover,
+} from "./tidyModel";
+import { closeLeftovers, useLeftovers } from "./useLeftovers";
+import "./TidyView.css";
+
+export const TIDY_INTRO =
+  "Sessions agents started that are finished but still open. Closing keeps the folder and branch; reopen any from Recently closed.";
+
+export function TidyView({ onLeave }: { onLeave(): void }) {
+  const q = useLeftovers();
+  const items = useMemo(() => q.data?.items ?? [], [q.data]);
+  const groups = useMemo(() => groupByParent(items), [items]);
+  const [keepBranch, setKeepBranch] = useState(false);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string>("");
+  // The safe rows start ticked once, when the list first arrives; after
+  // that the person's ticks stand (a row that leaves the list drops out of
+  // what is sent: toClose).
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || !q.data) return;
+    seeded.current = true;
+    setSel(selectAllSafe(items, false));
+  }, [q.data, items]);
+
+  const sending = toClose(items, sel);
+  const tally = tallyLine(items);
+
+  const onKeepBranch = (on: boolean) => {
+    setKeepBranch(on);
+    setSel((prev) => {
+      const next = new Set(prev);
+      for (const it of items) if (it.action === "close_keep_branch") on ? next.add(it.title) : next.delete(it.title);
+      return next;
+    });
+  };
+
+  const doClose = async () => {
+    if (!sending.length || busy) return;
+    setBusy(true);
+    setResult("");
+    try {
+      const r = await closeLeftovers(sending);
+      setResult(resultLine(r));
+      setSel((prev) => {
+        const next = new Set(prev);
+        for (const c of r.closed) next.delete(c.title);
+        return next;
+      });
+    } catch (err) {
+      setResult("Couldn’t close: " + errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const open = (title: string) => {
+    openSession(title);
+    onLeave();
+  };
+
+  return (
+    <div className="tidy-body" id="tidy-view">
+      <div className="tidy-head">
+        <h3 className="todo-group-head">
+          Left over
+          <span className="todo-count">{items.length}</span>
+        </h3>
+        {tally && (
+          <p className="tidy-tally" id="tidy-tally">
+            {tally}
+          </p>
+        )}
+      </div>
+      <div className="tidy-list" aria-label="Left over sessions">
+        {q.isLoading ? (
+          <p className="tidy-empty muted">Loading…</p>
+        ) : q.error ? (
+          <p className="tidy-empty muted">Couldn’t load the list: {errMsg(q.error)}</p>
+        ) : !items.length ? (
+          <p className="tidy-empty muted" id="tidy-empty">
+            Nothing left over. Sessions agents start close by themselves once their work is merged; the ones that
+            can’t (unmerged commits, uncommitted changes, a job still running) show up here when their work stops.
+          </p>
+        ) : (
+          groups.map((g) => (
+            <section
+              className={"tidy-group" + (g.gone ? " is-gone" : "")}
+              key={(g.gone ? "gone:" : "live:") + g.parent}
+              aria-label={groupLabel(g)}
+            >
+              <h4 className="tidy-group-head">
+                {g.parent ? (g.gone ? g.parent : displayName(g.parent)) : ""}
+                <span className="muted">
+                  {g.gone ? " · parent gone" : g.parent ? "" : "No parent"} · {g.items.length}
+                </span>
+              </h4>
+              <ul className="tidy-rows">
+                {g.items.map((it) => (
+                  <li key={it.title}>
+                    <TidyRow
+                      it={it}
+                      ticked={sel.has(it.title)}
+                      onTick={() => setSel((s) => toggle(s, it))}
+                      onOpen={() => open(it.title)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+      </div>
+      <div className="tidy-foot">
+        <button
+          type="button"
+          id="tidy-select-safe"
+          disabled={!items.length}
+          title="Tick every row with nothing to lose"
+          onClick={() => setSel(selectAllSafe(items, keepBranch))}
+        >
+          Select all safe
+        </button>
+        <label className="tidy-keep" title="Also close sessions whose commits are not merged — their branch stays in git">
+          <input type="checkbox" checked={keepBranch} onChange={(e) => onKeepBranch(e.target.checked)} />
+          Include unmerged work (keep branch)
+        </label>
+        <span className="tidy-result muted" id="tidy-result" aria-live="polite">
+          {result}
+        </span>
+        <button type="button" className="btn-primary" id="tidy-close" disabled={!sending.length || busy} onClick={doClose}>
+          {busy ? "Closing…" : closeLabel(sending.length)}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TidyRow({
+  it,
+  ticked,
+  onTick,
+  onOpen,
+}: {
+  it: Leftover;
+  ticked: boolean;
+  onTick(): void;
+  onOpen(): void;
+}) {
+  const can = tickable(it);
+  return (
+    <div className={"tidy-row tidy-" + it.action + (ticked ? " is-ticked" : "")} data-leftover={it.title}>
+      <input
+        type="checkbox"
+        className="tidy-tick"
+        checked={can && ticked}
+        disabled={!can}
+        title={can ? ACTION_LABEL[it.action] : "Never closed from here — open it"}
+        aria-label={(can ? "Close " : "Can’t close ") + displayName(it.title)}
+        onChange={onTick}
+      />
+      <div className="tidy-main">
+        <div className="tidy-top">
+          <span className="tidy-title">{displayName(it.title)}</span>
+          <span className={"tidy-chip tidy-chip-" + it.kind}>{KIND_LABEL[it.kind]}</span>
+          <span className="tidy-age muted" title={it.asleep ? "Asleep" : "Idle"}>
+            quiet {ageText(it.age_s)}
+          </span>
+        </div>
+        <div className="tidy-reason">{it.reason}</div>
+        {(it.branch || it.report) && (
+          <div className="tidy-meta muted">
+            {it.branch && <code className="tidy-branch">{it.branch}</code>}
+            {it.report && (
+              <span className="tidy-report">
+                {" "}
+                · reported {it.report.status}
+                {it.report.summary ? ": " + it.report.summary : ""}
+              </span>
+            )}
+          </div>
+        )}
+        {it.kind === "job" && it.jobs.length > 0 && (
+          <ul className="tidy-jobs">
+            {it.jobs.map((j) => (
+              <li key={j.id || j.command} className="muted">
+                <code>{(j.command.split("\n")[0] || "").slice(0, 100)}</code>
+                {j.state ? ` · ${j.state}` : ""}
+                {j.age_s != null ? ` · started ${ageText(j.age_s)} ago` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="tidy-acts">
+        <span className={"tidy-action tidy-action-" + it.action}>{ACTION_LABEL[it.action]}</span>
+        <button type="button" className="tidy-open" onClick={onOpen} title={"Open " + displayName(it.title)}>
+          Open
+        </button>
+      </div>
+    </div>
+  );
+}

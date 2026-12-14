@@ -10575,6 +10575,66 @@ async def post_auto_close_undo(request: Request) -> JSONResponse:
     return JSONResponse(await _auto_close.undo(ids))
 
 
+# --- Left over (core.leftovers): the Tidy up window and the MCP tidy -------- #
+@app.get("/api/leftovers")
+async def get_leftovers(fresh: bool = False) -> JSONResponse:
+    """Every finished sub-session auto-close keeps (core.leftovers), oldest
+    first per parent: ``{"items": [{title, parent, parent_gone, kind,
+    action, safe, reason, branch, repo, folder, age_s, since, asleep,
+    report, commits, jobs, intake, held_by}], "count", "safe"}``. Cached
+    ~20 s unless ``?fresh=1``."""
+    from backend.web.core import leftovers as _leftovers
+
+    items = await asyncio.to_thread(_leftovers.scan, None, None, fresh=fresh)
+    return JSONResponse(
+        {
+            "items": items,
+            "count": len(items),
+            "safe": sum(1 for i in items if i.get("safe")),
+        }
+    )
+
+
+@app.post("/api/leftovers/close")
+async def post_leftovers_close(request: Request) -> JSONResponse:
+    """Close leftovers the way ✕ does (worktree + branch kept, Recently
+    closed). Body ``{"titles": [...]}`` (the Tidy window's ticked rows) or
+    ``{"parent": "<title>", "keep_branch": bool}`` (the MCP tidy: every
+    finished session under that parent; unmerged ones only with
+    keep_branch). Each is re-judged now; anything no longer safe — and
+    anything with uncommitted changes, always — is refused with why. →
+    ``{"closed": [{title, id, kind}], "refused": {title: why}, "left":
+    [items]}``; **400** for a bad body, **404** for an unknown parent."""
+    from backend.web.core import leftovers as _leftovers
+
+    body = await _body_dict(request)
+    titles = body.get("titles")
+    parent = body.get("parent") or ""
+    if not isinstance(parent, str):
+        return JSONResponse({"error": "parent must be a string"}, status_code=400)
+    if parent:
+        if parent not in ENGINE.instances:
+            return _session_gone(parent)
+        titles = None
+    elif (
+        not isinstance(titles, list)
+        or not titles
+        or not all(isinstance(t, str) and t for t in titles)
+    ):
+        return JSONResponse(
+            {"error": "titles must be a non-empty list (or give parent)"},
+            status_code=400,
+        )
+    result = await asyncio.to_thread(
+        _leftovers.close,
+        titles,
+        parent=parent,
+        keep_branch=bool(body.get("keep_branch")),
+        by="agent" if parent else "you",
+    )
+    return JSONResponse(result)
+
+
 @app.post("/api/instances/{title}/copy")
 async def copy_instance(title: str, request: Request) -> JSONResponse:
     """Open a NEW agent session sharing the source session's worktree.

@@ -1029,8 +1029,9 @@ your user.
 ### `kill_session`
 
 **Close or delete a session** (the name is historical; it stays so existing
-prompts keep working). `title`, `mode` (`close` default, or `delete`), `force`
-(default false). Only for sessions you manage, never your own.
+prompts keep working). `title`, `mode` (`close` default, `delete`, or
+`tidy`), `force` (default false), `keep_branch` (tidy only, default false).
+Only for sessions you manage, never your own (except `tidy`, below).
 
 - `close` stops the agent and **keeps** the worktree and branch. The user can
   reopen it from Recently closed.
@@ -1042,13 +1043,34 @@ prompts keep working). `title`, `mode` (`close` default, or `delete`), `force`
   (worktree already removed) the branch is checked in the canonical repo. If
   the work can't be inspected locally, it is refused unless `force`.
 
-→ `{ok, title, mode, worktree}`.
+- `tidy` — **the end of your work**: closes your finished workers at once
+  (every finished session under `title`, which defaults to you; a descendant
+  of yours tidies its own). Same rules as the person's **Tidy up** window
+  ([web-ui.md](web-ui.md#tidy-up-left-over-sessions), `core/leftovers.py`),
+  each worker re-judged now through `POST /api/leftovers/close {parent}`:
+  a worker that is finished (reported, or quiet) and has nothing to lose
+  closes — no commits, merged, pushed or its PR open/merged/closed — even
+  inside its grace window or while you are mid-turn (you are saying you are
+  done with it). One with **unmerged commits** closes only with
+  `keep_branch: true` (its branch stays in git; merge it first if you want
+  the work). One with **uncommitted changes** or a background job still
+  alive is never closed: it comes back under `left` with why, for you to
+  merge, commit or tell the user about. A worker that is working, asking,
+  blocked, queued or mailed is not touched and not listed. The person gets
+  the usual *Closed N finished workers of …* toast with Undo.
+  → `{ok, mode: "tidy", parent, closed: [titles], left: [{title, kind,
+  why}], refused: {title: why}, hint?}`.
+
+→ `{ok, title, mode, worktree}` (close / delete).
 
 You rarely need it for a finished worker: **finished workers close
 themselves** once merged, pushed or in an open PR (see [Finished workers close themselves](#finished-workers-close-themselves));
 a pushed or PR'd worker's PR is then yours to carry.
 `kill_session` still works — to close one before its grace window ends, or
-to delete it outright.
+to delete it outright — and `kill_session(mode="tidy")` at the end of your
+work closes every finished worker the sweep keeps for you to decide on. The
+server instructions say so (*Workers auto-close; done:
+kill_session(mode="tidy")*).
 
 ### `set_parent`
 
@@ -3114,8 +3136,7 @@ a manual ✕, never deleted — when all of these hold:
 
 1. **It is a sub-session.** `spawned: true` and under a live parent (or
    orphaned by one, below). Never a session the person started (one an agent
-   adopted with `set_parent` stays theirs), a favorite (★, `core/favorites.py`), an intake session (`pr-…`,
-   `issue-…`, a ticket branch), an in-place or peer-shared session, a feature's
+   adopted with `set_parent` stays theirs), a favorite (★, `core/favorites.py`), an in-place or peer-shared session, a feature's
    hidden helper (a Verify run), a member of a running team run, a session on
    a running route of its own, a worker a stop of its parent's running route
    still waits on (one that stop names among its workers or reviewers, or the
@@ -3136,6 +3157,13 @@ a manual ✕, never deleted — when all of these hold:
    that it is done. Without a report, "no commits" alone never closes it,
    and neither does "pushed" or "its PR is open": a push or a PR is the
    worker's own act, often mid-task, and leaves its parent no summary.
+   An **intake session** an agent started (`spawn_ticket_session`: `pr-…`,
+   `issue-…`, a ticket branch) is finished only by **its own PR**: merged or
+   closed, its tree clean, and no commit past the PR's head
+   (`auto_close.intake_finished`). A report or a merge into its parent does
+   not end it; its PR open, or no PR yet, keeps it (*an intake session, its
+   PR not merged or closed*). Before, intake sessions were never closed, so
+   ticket sessions sat asleep for hours after their PR merged.
 3. **Its work is accounted for.** A clean worktree, and either no commits
    beyond its fork point, or every commit reachable from its parent's HEAD
    (the same check `kill_session` `delete` makes) or from the HEAD of its own
@@ -3191,6 +3219,12 @@ Undo*; Undo reopens them and marks them Keep open. With two servers on one
 config dir the sweep runs in one of them (the `auto-close` lease in
 `sweep.leases`), and "gone" is judged by `state.json` tombstones, never by a
 server's own registry. `MINDFLOCK_AUTO_CLOSE=0` starts a server without it.
+
+What the sweep keeps — unmerged commits, uncommitted changes, a job still
+running, more given after the report — is listed for the person in To-do →
+**Left over** ([web-ui.md](web-ui.md#tidy-up-left-over-sessions)) once the
+worker is finished and its parent idle or gone, and you can clear your own
+with `kill_session(mode="tidy")` above.
 
 ## Troubleshooting
 

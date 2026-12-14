@@ -1735,6 +1735,31 @@ can be recovered by hand — plus a log line. The adopt loop's and merge-on-save
 own dead-instance culls (entries written by *another* process) do not record:
 they run every few seconds and were never this server's sessions.
 
+## Finished sub-sessions: auto-close and leftovers
+
+A session an agent spawned closes itself once it is finished and its work is
+accounted for (`backend/web/core/auto_close.py`; the rules in
+[mcp.md](mcp.md#finished-workers-close-themselves)). Closing is the person's
+own ✕ (`session_end.end_session(wipe=False)`): the agent stops, the worktree
+and branch stay, Recently closed reopens it.
+
+**Ticket, PR and issue sessions** an agent started (`spawn_ticket_session`;
+`pending.session_kind`: a `pr-…` / `issue-…` title or a `feature/<title>/…`
+branch) close by their own PR: once it is **merged or closed** (the row's
+cached `_pr_info`, or `pr_merged`), the tree is clean and no commit is past
+the PR's head (`auto_close.intake_finished`), and the session is idle with
+nothing queued, asking or running, it closes after the grace window like any
+worker. Its PR open, or no PR yet, keeps it (*an intake session, its PR not
+merged or closed*). Everything else about intake is unchanged; a ticket
+session the person started (not `Spawned`) is never swept.
+
+What the sweep keeps but is done — unmerged commits, uncommitted changes, a
+background job, more given after a report — is a **leftover**
+(`backend/web/core/leftovers.py`): listed in To-do → Left over with the safe
+action for each, and closable in bulk there or by the parent agent
+(`kill_session(mode="tidy")`), always re-judged at close time and never when
+the folder has uncommitted changes.
+
 ## Known quirks
 
 - `config.toml`'s engine section must be `[mindflock]`; sections under older
