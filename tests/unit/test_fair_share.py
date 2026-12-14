@@ -940,3 +940,14 @@ def test_a_waiting_ticket_start_stands_down_when_placed(monkeypatch):
     with pytest.raises(RuntimeError, match="another device"):
         asyncio.run(ts._await_turn("a", threading.Event()))
     assert ts._gate_cancelled("a")  # not kept as a failure here
+
+
+def test_a_rename_moves_the_pin_and_the_scope(tmp_path):
+    box = Box(tmp_path)
+    h = box.scope("h")
+    s = box.sched()
+    box.drive(s, {"h": "old"}, 5, level="ok")
+    s.set_pinned("old", True)
+    s.rename("old", "new")
+    assert s.pins() == ["new"] and box.sched().pins() == ["new"]
+    assert s.units[h].title == "new"

@@ -285,6 +285,14 @@ def _favorites(old: str, new: str) -> None:
     m.rename(old, new)
 
 
+def _fair_share(old: str, new: str) -> None:
+    """A "never slow this session down" pin and the scheduler's view of the
+    session's scope follow the rename (core.fair_share)."""
+    from backend.web.core import fair_share as m
+
+    m.SCHED.rename(old, new)
+
+
 def _remote_origin(old: str, new: str) -> None:
     """Where a session another device started came from (and its turn /
     report bookkeeping) follows the rename."""
@@ -634,6 +642,7 @@ def install() -> None:
     )
     register("ownership", _ownership, files=("session_owner.json",))
     register("sleep", _sleep, files=("sleeping.json",))
+    register("fair_share", _fair_share, files=("fair_share.json",))
     register("pr_watch", _pr_watch, files=("pr_watch.json",))
     register("review notes", _review_notes, files=("review_notes.json",))
     register("setup_trust", _setup_trust, files=("setup_trust.json",))
