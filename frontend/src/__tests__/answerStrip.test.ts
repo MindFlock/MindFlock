@@ -258,10 +258,12 @@ describe("AnswerStripView", () => {
     onOpen?: () => void
   ) => renderToStaticMarkup(createElement(AnswerStripView, { state, variant, onPick() {}, onOpen }));
 
-  it("shows the question with the command, the dialog's own buttons and ↗", () => {
+  it("shows the command (the question in its tooltip), the dialog's own buttons and ↗", () => {
     const html = render(undefined, "rail", () => {});
     expect(html).toContain('class="flock-answer fa-rail"');
-    expect(html).toContain("<code>uv add redis</code> — proceed?");
+    // The rail is narrow: the command alone, never "… — Bas…" (pass-2 m5).
+    expect(html).toContain("<code>uv add redis</code></div>");
+    expect(html).not.toContain("<code>uv add redis</code> — ");
     expect(html.match(/class="fa-opt[^"]*"/g)).toEqual(['class="fa-opt primary"', 'class="fa-opt"', 'class="fa-opt"']);
     expect(html).toContain('data-key="3" data-kind="no"');
     expect(html).toContain("↗");
