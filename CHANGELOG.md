@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.4] - 2026-12-14
+
+### Added
+
+- **CPU use beside Memory.** The rail's foot shows "CPU 43%" with a meter under the Memory row, both meters larger than before. Its level (busy, overloaded) still comes from how long programs wait for a processor, and the job count is in its tooltip.
+- **The gauge shows the CPU too.** Under the sidebar's Memory row, a second
+  line says how busy the machine's processors are: "CPU 2.1 jobs on 8 cores"
+  in small grey type while things are fine, "CPU busy: 12 jobs on 8 cores" in
+  amber, and "CPU overloaded: 34 jobs on 8 cores" in red once processes have
+  waited for a CPU 40 % / 70 % of the last minute. On 2026-12-14 a laptop
+  crawled at load 34 while the gauge read a calm "8.1 / 25.4 GB"; now it says
+  so. macOS uses the load average; native Windows shows no CPU line.
+- **A command an agent leaves running for minutes is named, and one click
+  stops it.** When a command an agent started has run more than 5 minutes and
+  is still using CPU or disk (a `grep -r` over your whole home folder, a
+  `find /` crawling a network drive), MindFlock tells you once: which
+  session, the command, how long and how hard. A card at the bottom right and
+  an amber clock chip ("⏱ 21m") on the session's row offer **Stop it** (ends
+  the command and what it started, and tells the agent why) and **Leave it**.
+  It finds the command even when the shell that started it is gone. Dev
+  servers, watchers, MCP servers and jobs the agent said would take long are
+  never counted. Change the 5 minutes, or turn it off with 0, in Settings →
+  General. Also over the HTTP API: `GET /api/long-commands`, `POST
+  /api/instances/{title}/long-commands/{pid}/stop` and `…/leave`.
+
+### Changed
+
+- **Agents that start by themselves space out while the CPU is overloaded.**
+  They keep the full 20-second gap between starts instead of the short one.
+  Nothing is held back for CPU, and your own starts are never asked.
+
+### Fixed
+
+- **The Memory popover scrolls instead of closing.** Scrolling its list closed it on the first wheel tick; now only a scroll outside it closes it.
+- **The long-command watcher loads on native Windows.** It asked for a user id that Windows doesn't have, so the server failed to start there.
+- **The Memory and Usage popovers open upward from the foot of the rail.** A long list used to open down and fall off the screen. It now opens on the side with more room and scrolls inside when it can't fit.
+- **A new workspace on a Mac no longer inherits the source checkout's tool caches.** When a worktree reuses the source's `node_modules`, the APFS clone (and a `cp --reflink` clone on btrfs/XFS) carried `node_modules/.cache`, `.vite` and the other tool caches along, built for the source's paths. They are now left behind whatever the clone method, as they already were for a hard-link clone.
+
 ## [0.17.3] - 2026-12-14
 
 ### Added
@@ -9066,7 +9104,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.3...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.4...HEAD
+[0.17.4]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.4
 [0.17.3]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.3
 [0.17.2]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.2
 [0.17.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.1

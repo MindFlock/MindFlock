@@ -183,6 +183,28 @@ def test_reuse_clones_as_hard_links_and_unshares_metadata(source, tmp_path):
     assert (s_nm / js).read_text() == "module.exports = 1\n"
 
 
+def test_a_copy_on_write_clone_leaves_tool_caches_behind_too(
+    source, tmp_path, monkeypatch
+):
+    """APFS ``clonefile`` (every Mac) and ``cp --reflink`` share no inode, but
+    a clone still carries the source's tool caches: they are dropped whatever
+    the method. (A real copy stands in for the copy-on-write clone here.)"""
+    src, wt = source
+
+    def cow(s, d, timeout=600):
+        shutil.copytree(s, d, symlinks=True)
+        return "clonefile"
+
+    monkeypatch.setattr(prep, "clone_tree", cow)
+    log = open(tmp_path / "log", "w+")
+    res = prep.run_dependency_step(_npm_step(), str(src), str(wt), "auto", log)
+    assert res["state"] == "ok" and res["how"] == "clonefile"
+    s_nm, w_nm = src / "frontend" / "node_modules", wt / "frontend" / "node_modules"
+    assert (w_nm / "pkg" / "lib" / "index.js").read_text() == "module.exports = 1\n"
+    assert not (w_nm / ".cache").exists()
+    assert (s_nm / ".cache" / "babel" / "x.json").exists()
+
+
 def test_reuse_refused_when_lockfile_differs(source, tmp_path, monkeypatch):
     src, wt = source
     (wt / "frontend" / "package-lock.json").write_text('{"lockfileVersion": 3, "x": 1}')

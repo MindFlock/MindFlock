@@ -1586,6 +1586,18 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   that model resets, every new launch on the same account starts on the next
   one down (`--model opus`; kept in `~/.mindflock/model-spent.json`). Unset
   reads as ON; `false` turns it off. Synced.
+- **Long commands** (`general.long_command_minutes`; Settings → General "Tell
+  me when an agent's command runs longer than"; JSON / `PUT /api/settings`):
+  a command an agent started that is still using CPU or disk after this many
+  minutes is named on its session's row and in a card at the bottom right,
+  with **Stop it** / **Leave it**, and announced once (the notify rule
+  `long_command`). Unset = 5; `0` turns the watch off. Dev servers, watchers,
+  MCP servers, the agent itself and commands declared long
+  (`MINDFLOCK_EXPECT=6h …`, `expect_background_job`) are never counted. Per
+  device (not synced): it is about this machine's cores and disks.
+  `MINDFLOCK_LONG_COMMANDS=0` turns the watch off for one server;
+  `MINDFLOCK_CPU_GUARD=0` blanks the CPU line; `MINDFLOCK_CPU_PROC_ROOT=<dir>`
+  reads a fake `/proc` (`pressure/cpu`, `loadavg`) instead, for previews.
 - **Memory thresholds** (`general.memory_low_pct`, `general.memory_critical_pct`,
   `general.memory_sleep_minutes`; JSON / `PUT /api/settings`): when this
   machine counts as short of memory — the share of RAM the kernel reports

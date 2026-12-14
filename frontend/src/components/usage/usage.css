@@ -85,6 +85,9 @@
   padding: 8px 10px;
   font-size: 12px;
   color: var(--text);
+  /* placePop caps the height when neither side of the row fits it whole. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* The Memory popover opened from the low-memory notice (MemoryNotice) when
@@ -281,9 +284,10 @@
 
 /* A thin used/total meter between the text and the caret — the row keeps
    the Usage row's height and type. */
-.overall-memory .mem-meter {
-  flex: 0 0 44px;
-  height: 4px;
+.overall-memory .mem-meter,
+.overall-cpu .mem-meter {
+  flex: 0 0 64px;
+  height: 6px;
   border-radius: var(--radius-sm);
   background: var(--panel-2);
   border: 1px solid var(--border);
@@ -291,6 +295,7 @@
 }
 
 .overall-memory .mem-meter > span,
+.overall-cpu .mem-meter > span,
 .mem-pop-bar > span {
   display: block;
   height: 100%;
@@ -428,4 +433,63 @@
 /* The breakdown's first line names the device it is about. */
 .usage-pop-head.usage-pop-device {
   color: var(--accent);
+}
+
+/* --- The CPU line (OverallMemory, cpuModel) ---------------------------------
+   Under the Memory row, inside the same slot: muted and small while the
+   machine is fine, amber when busy, red and bold when overloaded. The
+   Memory row gives its bottom border to it. */
+.overall-memory.has-cpu {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.overall-cpu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  /* The UI font, like the Usage and Memory sentences above it. */
+  font-family: inherit;
+  opacity: 0.75;
+  /* Wraps rather than cuts: "CPU overloaded: 34 jobs on 8 cores" is wider
+     than the default rail, and the cut-off part is the number. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+
+.overall-cpu.cpu-warn {
+  color: var(--gold);
+  opacity: 1;
+}
+
+.overall-cpu.cpu-crit {
+  color: var(--red);
+  font-weight: 600;
+  opacity: 1;
+}
+
+/* The text takes the room; the meter lines up under Memory's. Room for the
+   caret Memory's row has, so the two meters share a right edge. */
+.overall-cpu .cpu-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.overall-cpu .mem-meter {
+  margin-right: 18px;
+}
+
+.overall-cpu.cpu-warn .mem-meter > span {
+  background: var(--gold);
+  opacity: 1;
+}
+
+.overall-cpu.cpu-crit .mem-meter > span {
+  background: var(--red);
+  opacity: 1;
 }

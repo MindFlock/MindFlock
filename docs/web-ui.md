@@ -1059,6 +1059,33 @@ order (Prompts — `LATE_BARS`) appears just above the session list rather than
 below it, Memory (`FOLLOWS`) lands directly under Usage wherever Usage sits, and
 a hidden set saved before either existed leaves it visible.
 
+**CPU line** (under the Memory row, same slot; model in `usage/cpuModel.ts`) —
+the machine's CPU in plain words from `cpu` of `GET /api/system/memory`
+(`backend/cpu_pressure.py`): **CPU 2.1 jobs on 8 cores**, small and muted
+while things are fine; **CPU busy: 12 jobs on 8 cores** in amber and **CPU
+overloaded: 34 jobs on 8 cores** in red and bold once the kernel says
+processes have waited for a CPU 40 % / 70 % of the last minute. "Jobs" is the
+one-minute load average. The tooltip has the wait share and the 1/5/15-minute
+loads. Without PSI (macOS) the load per core sets the colour; where neither
+can be read (native Windows) there is no line. A machine whose memory cannot
+be read (macOS) still shows the CPU line on its own. While a session on
+another of your devices is focused, the line reads that device's CPU and is
+named for it, like the Memory row.
+
+**Long commands** (`LongCommandNotice.tsx`, words in `lib/longCommandWords.ts`,
+actions in `lib/longCommands.ts`) — a command an agent started that has run
+past `general.long_command_minutes` (default 5) while still using CPU or disk
+(`backend/web/core/long_commands.py`). Three places say so: a card at the
+bottom right, stacked above the memory notice (`#machine-notices`), with one
+line per command — its session (click to show it), the command, how long and
+what it uses ("21 min · 98% CPU", "waiting on disk") — and **Stop it** /
+**Leave it**; an amber clock chip on the session's rail row (**⏱ 21m**, or
+the count when there are several; the words are in its tooltip) whose menu
+holds the same two; and a toast plus a bell row (`session.long_command`,
+classed *needs you*), once per process. Stop ends the command and what it
+started (SIGTERM, SIGKILL after 5 s) and leaves the agent a MindFlock note
+saying what was stopped and why; Leave stops mentioning that process.
+
 **Memory row** (`usage/OverallMemory.tsx`, model in `usage/memoryModel.ts`) —
 the Usage row's twin, same button and same popover shell: **Memory 9.8 / 19.5 GB**
 (in use = total − available, binary GB) with a thin used/total meter before the

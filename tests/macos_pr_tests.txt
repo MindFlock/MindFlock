@@ -27,6 +27,7 @@
 #   uv run pytest -n 4 $(sed 's/#.*//' tests/macos_pr_tests.txt | sort)
 
 # Integration: real servers and MCP stdio.
+tests/integration/test_engine_update_sim.py  # failed on macOS alone before
 tests/integration/test_fleet_e2e.py
 tests/integration/test_mcp_stdio.py  # failed on macOS alone before
 tests/integration/test_mobile_smoke.py
@@ -58,7 +59,9 @@ tests/unit/test_tmux_naming.py
 tests/unit/test_tmux_session.py
 tests/unit/test_worktree_base_ref.py
 tests/unit/test_worktree_git_mixin.py
+tests/unit/test_worktree_gc_landed.py  # failed on macOS alone before
 tests/unit/test_worktree_ops.py
+tests/unit/test_worktree_prepare.py  # failed on macOS alone before
 tests/unit/test_worktree_reclaim.py
 tests/unit/test_worktree_setup.py
 
@@ -67,6 +70,7 @@ tests/unit/test_agent_sessions.py  # failed on macOS alone before
 tests/unit/test_claude_background.py
 tests/unit/test_claude_usage_api.py
 tests/unit/test_dialog_detect_fast.py  # failed on macOS alone before
+tests/unit/test_disk_ledger.py  # failed on macOS alone before
 tests/unit/test_doctor.py
 tests/unit/test_fleet_update.py  # failed on macOS alone before
 tests/unit/test_guest_links.py
@@ -86,7 +90,9 @@ tests/unit/test_pane_find.py
 tests/unit/test_pane_scroll_find.py
 tests/unit/test_pause_sticks.py
 tests/unit/test_prefs.py  # failed on macOS alone before
+tests/unit/test_profile_home.py  # failed on macOS alone before
 tests/unit/test_repo_picker.py
+tests/unit/test_sleep.py  # failed on macOS alone before
 tests/unit/test_self_update.py
 tests/unit/test_slot.py
 tests/unit/test_speech.py

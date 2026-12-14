@@ -370,7 +370,7 @@ def test_only_clients_from_outside_this_server_count_as_watching(monkeypatch):
         assert _REAL_OUTSIDE_CLIENTS("mindflock_a") == n, said
 
 
-def test_a_sleeping_workers_gone_tmux_session_is_not_open_in_a_terminal(tmp_path):
+def test_a_sleeping_workers_gone_tmux_session_is_not_open_in_a_terminal():
     """Real tmux on a scratch socket: a session that does not exist has no
     clients (an agent put to sleep), so a finished worker is not held open
     as "open in a terminal" forever."""
@@ -378,9 +378,16 @@ def test_a_sleeping_workers_gone_tmux_session_is_not_open_in_a_terminal(tmp_path
     import shutil
     import subprocess
 
+    import tempfile
+
     if not shutil.which("tmux"):
         pytest.skip("no tmux")
-    sock = str(tmp_path / "tmux.sock")
+    # A short dir under /tmp: macOS's pytest tmp_path (/private/var/folders/…)
+    # is longer than a unix socket path may be (104 bytes), so tmux answers
+    # "File name too long" — an unknown error, read as 1 — instead of "no
+    # server running".
+    short = tempfile.mkdtemp(prefix="mfsl", dir="/tmp")
+    sock = os.path.join(short, "t.sock")
     env = {k: v for k, v in os.environ.items() if k != "TMUX"}
 
     def run(args, **kw):
@@ -403,6 +410,7 @@ def test_a_sleeping_workers_gone_tmux_session_is_not_open_in_a_terminal(tmp_path
     finally:
         proc_mod.run_capped = real
         subprocess.run(["tmux", "-S", sock, "kill-server"], env=env)
+        shutil.rmtree(short, ignore_errors=True)
 
 
 def test_typing_through_a_raw_tmux_client_vetoes():

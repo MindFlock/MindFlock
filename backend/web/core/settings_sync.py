@@ -280,6 +280,9 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
         "memory_sleep_minutes",
         "memory_low_pct",
         "memory_critical_pct",
+        # How long THIS machine lets an agent's command run busy before it
+        # says so (core.long_commands): its cores, its disks.
+        "long_command_minutes",
         # The launch gate's live-agent cap and per-agent warm-up size are
         # THIS machine's RAM too (core.launch_gate).
         "max_live_agents",
