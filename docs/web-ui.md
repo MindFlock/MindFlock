@@ -4871,9 +4871,10 @@ time, with no view of what was left or why.
   toast with Undo.
 - **Claude Code's own leftovers.** Sessions an agent starts through the
   MindFlock MCP are listed here like any worker. Claude Code's in-process
-  subagents (its Agent tool) are not sessions, and their worktrees
-  (`<repo>/.claude/worktrees/…`) are not MindFlock's: Settings → Disk cleanup
-  lists them as not ours and never removes them by itself. A background
+  subagents (its Agent tool) are not sessions; their worktrees
+  (`<repo>/.claude/worktrees/…`) are an agent's leftovers: Settings → Disk
+  cleanup lists them under the session they belong to and collects one only
+  once its branch is merged, clean, and no process runs in it. A background
   shell a Claude session left running is that session's *background job*
   row here.
 
@@ -8107,8 +8108,8 @@ A few screens got quieter:
   kept (`GET /api/cleanup`, docs/web-api.md *Disk cleanup*). The header line
   says "MindFlock made *N* of these: *X GB*. *M* can go safely, freeing *Y
   GB*." (plus how many other worktrees of the same repos are listed, and
-  their size, kept out of both numbers) with **Remove *M* safe
-  (*Y GB*)** (`#cleanup-collect`, `POST /api/cleanup/collect`, no confirm —
+  their size, kept out of both numbers, and "Agents left *K* more (*Z*)")
+  with **Clean now: remove *M* safe (*Y GB*)** (`#cleanup-collect`, `POST /api/cleanup/collect`, no confirm —
   safe means nothing can be lost: merged or pushed, nothing uncommitted, no
   session/route/run on it, unused long enough) and **Check again**. A scan
   shows the list as soon as the items are classified, with the sizes the
@@ -8152,11 +8153,31 @@ A few screens got quieter:
   **Off**; **Unused for *N* days** is `cleanup.after_days` (14). The palette
   finds it under "disk space", "cleanup", "old worktrees", "reclaim". The
   older **Recently closed → Remove unused worktrees** sweep is unchanged.
+  **Agent leftovers** (`LedgerPanel`, `#cleanup-ledger`, above the list;
+  the disk ledger, `core/disk_ledger.py`) shows what sessions' agents leave
+  behind and what happens to it: a **Clean now** button
+  (`#cleanup-clean-now`, the same collection as the pass), the next pass
+  per mode ("Next pass in 3 hours removes 5 leftovers (2.3 GB)." / "Next
+  check in …: … nothing is removed until you press Clean now." / "Background
+  cleanup is off…", `#cleanup-next-pass`), what needs a person in red ("2
+  need you (1.1 GB): uncommitted or unpushed work, never deleted."), two
+  tables — **By kind** (Session worktrees, Agents' worktrees, Claude temp
+  folders, Preview sandboxes, Throwaway clones, Orphaned code indexes…, then
+  node_modules copies, pytest caches and GitNexus indexes *inside the
+  above*) and **By session** (with "Not tied to a session") — each row with
+  its count, its size (every file once, hard links included) and "2 go next
+  pass (800 MB) · 1 needs you · 1 in use", and **Removed lately** (the log:
+  name, kind, session, space back, when, by the pass or by you, and the total
+  back). Rows of the list name their kind and session ("Claude temp folder ·
+  fix-bug · 40 MB"); an agent's leftover that holds work has no **Remove**
+  (the server refuses it), one only changed recently asks first and is
+  deleted for good.
   **Explains itself** (`worktree_gc.py`): each row carries its reasons as
   closed codes too — `blockers` (index for index with the plain `kept`:
   `in_use`, `uncommitted`, `untracked`, `unpushed_commits`, `stash`,
   `recent`, `not_ours`, `locked`, `nested`, `missing`, `unchecked`,
-  `status_unreadable`, `unknown`, `ignored_files`, `dismissed`) and
+  `status_unreadable`, `unknown`, `ignored_files`, `dismissed`,
+  `not_merged`) and
   `reasons` for what speaks for removing it (`merged`, `squash_merged`,
   `rebase_merged`, `content_in_base`, `pr_merged`, `pushed`, `clean`,
   `idle`), on the `<li>` as `data-blockers` / `data-reasons`. A row whose

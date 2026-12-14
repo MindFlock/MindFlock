@@ -281,6 +281,16 @@ def render_summary(rep: dict, show_all: bool = False, no_size: bool = False) -> 
             "MindFlock made %d of these: %s on disk."
             % (s.get("count", 0), human(s.get("bytes", 0)))
         )
+    if s.get("agent_count"):
+        size = s.get("agent_bytes")
+        out.append(
+            "Sessions' agents left %d more (their worktrees, temp and preview "
+            "folders, throwaway clones, orphaned indexes): %s."
+            % (
+                s["agent_count"],
+                human(size) if size is not None else "not fully measured",
+            )
+        )
     if s.get("other_count"):
         size = s.get("other_bytes")
         out.append(
@@ -722,7 +732,11 @@ def cmd_clean(args: argparse.Namespace) -> int:
             fetch=not args.no_fetch,
             size=not args.no_size,
             # What the listing hides is not worth the walk (--all, --json: all).
-            measure_only=None if show_all else (lambda it: bool(it.get("ours"))),
+            measure_only=(
+                None
+                if show_all
+                else (lambda it: bool(it.get("ours") or it.get("agent")))
+            ),
             on_listed=on_listed,
             progress=prog,
         )

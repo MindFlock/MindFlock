@@ -289,10 +289,10 @@ def test_in_use_is_kept_and_never_removed_even_on_request(env):
 
 
 def test_a_worktree_mindflock_did_not_make_is_listed_never_collected(env, tmp_path):
-    mine = tmp_path / "repo" / ".claude" / "worktrees" / "agent-x"
-    git(env["repo"], "worktree", "add", "-q", "-b", "agent-x", str(mine))
-    it = items(env)["agent-x"]
-    assert it["state"] == gc.NOT_OURS and not it["safe"]
+    mine = tmp_path / "by-hand" / "x"
+    git(env["repo"], "worktree", "add", "-q", "-b", "by-hand", str(mine))
+    it = items(env)["x"]
+    assert it["state"] == gc.NOT_OURS and not it["safe"] and not it["agent"]
     assert "not created by MindFlock" in it["kept"]
     gc.collect([dict(it, safe=True)], recheck_with(env), root=env["root"])
     assert mine.is_dir()

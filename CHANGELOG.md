@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Disk cleanup now covers what agents leave behind.** Settings → Disk
+  cleanup keeps a ledger of the folders sessions' agents create outside
+  MindFlock's own: Claude Code's temp folders and scratchpads, crashed UI
+  preview sandboxes, throwaway clones in the temp dir, worktrees an agent made
+  (`.claude/worktrees`, `git worktree add`) and GitNexus indexes of checkouts
+  that are gone. Each is tied to the session that left it and measured
+  without counting hard links twice. The regular pass (the same Automatic ·
+  Ask me · Off setting) removes the ones that are provably safe: no process
+  uses them, nothing uncommitted or unpushed inside, an agent's worktree only
+  once merged. Anything holding work is never deleted and is listed for you.
+  A new **Agent leftovers** panel shows disk used by kind and by session,
+  what the next pass removes, what needs you, a **Clean now** button and a
+  log of what was removed and how much space came back.
+
 - **Each session says what it is for.** Session rows have a new `purpose`:
   one plain sentence, written in the background by the cheapest model of the
   agent CLI you already use (Claude's Haiku), from what the session was asked

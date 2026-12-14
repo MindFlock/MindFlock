@@ -18,7 +18,14 @@
  * and keep it when they can't be), carries its reasons as closed codes
  * (`blockers`, `reasons`), and has "Ignore": the row stops being offered or
  * collected until it changes (POST /api/cleanup/dismiss, keyed by a
- * fingerprint of its state), listed under "Ignored by you". */
+ * fingerprint of its state), listed under "Ignored by you".
+ *
+ * Above the list, "Agent leftovers" (LedgerPanel) is the disk ledger's view
+ * (backend core/disk_ledger.py): disk used by kind and by session (every
+ * file once, hard links included), what the next pass removes, what needs a
+ * person, the folders inside checkouts (node_modules, pytest caches, code
+ * indexes), and what was removed lately with the space it gave back. "Clean
+ * now" runs the same collection as the background pass. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../../api/client";
@@ -27,7 +34,16 @@ import { InlineConfirm } from "../../InlineConfirm";
 import type { ScreenProps } from "../SettingsDialog";
 import {
   CLEANUP_MODES,
+  KIND_ONE,
+  agoText,
   atRiskLine,
+  collectedText,
+  kindLabel,
+  ledgerRowFacts,
+  logLine,
+  needsPersonText,
+  nextPassText,
+  sessionLabel,
   canRemove,
   failSentence,
   groupFreesText,
@@ -51,6 +67,7 @@ import {
   type CleanupReport,
   type InspectFacts,
   type InspectResult,
+  type LedgerView,
   type RemoveResult,
 } from "../../../lib/cleanup";
 import { HubCleanup } from "../../hub/HubCleanup";
@@ -101,12 +118,7 @@ export function Cleanup({ active }: ScreenProps) {
       const r = await api<{ removed: unknown[]; freed_bytes: number; skipped: unknown[] }>("/api/cleanup/collect", {
         json: {},
       });
-      const n = r.removed.length;
-      toast(
-        n
-          ? "Removed " + n + (n === 1 ? " worktree" : " worktrees") + ", " + humanBytes(r.freed_bytes) + " freed."
-          : "Nothing was removed: everything left holds work or is in use.",
-      );
+      toast(collectedText(r));
     } catch (err) {
       toast(failSentence("Couldn't clean up", err));
     } finally {
@@ -244,12 +256,15 @@ export function CleanupView(p: {
           the screen head says it (set-screen-own-title, SettingsDialog.css). */}
       <h3 className="set-section-title set-screen-own-title">Disk cleanup</h3>
       <p className="set-hint">
-        Only worktrees that are safe to lose go; everything else stays, with the reason.
+        Only what is safe to lose goes: worktrees, and the temp folders, previews and clones agents leave behind.
+        Everything else stays, with the reason.
         <InfoTip>
           A worktree is removed only when no session, route or run uses it, nothing in it is
           uncommitted, every commit is in the base branch or on a remote (squash merges count), and
           nobody has used it for {rep?.settings?.after_days || 14} days. Its branch goes too only
-          when it is merged.
+          when it is merged. An agent's own worktree goes only once its branch is merged. An agent's temp
+          folder, preview or clone goes when no process uses it, no checkout inside it holds uncommitted
+          files, unpushed commits or a stash, and it hasn't changed for the same days (a preview: an hour).
         </InfoTip>
       </p>
       <div className="set-row" id="cleanup-mode-row">
@@ -286,9 +301,13 @@ export function CleanupView(p: {
             onChange={(e) => p.onDays(e.currentTarget.value)}
             onBlur={p.onSaveDays}
           />{" "}
-          days before a worktree counts as safe
+          days before a worktree or temp folder counts as safe
         </span>
       </div>
+
+      {rep?.ledger && (
+        <LedgerPanel ledger={rep.ledger} mode={mode} busy={p.busy} canCollect={!!s?.safe_count} onCollect={p.onCollect} />
+      )}
 
       <div className="set-row cleanup-head">
         <span className="cleanup-summary" id="cleanup-summary">
@@ -306,7 +325,7 @@ export function CleanupView(p: {
             {p.busy === "collect"
               ? "Removing…"
               : s?.safe_count
-                ? "Remove " + s.safe_count + " safe (frees " + humanBytes(s.safe_bytes) + ")"
+                ? "Clean now: remove " + s.safe_count + " safe (frees " + humanBytes(s.safe_bytes) + ")"
                 : "Nothing safe to remove"}
           </button>
           <button type="button" className="test-btn" disabled={!!rep?.scanning} onClick={p.onRefresh}>
@@ -340,6 +359,8 @@ export function CleanupView(p: {
                   </span>
                   <span className="cleanup-badge">{STATE_LABEL[it.state] || it.state}</span>
                   <span className="cleanup-meta">
+                    {it.agent || it.category ? (KIND_ONE[it.category || it.kind] || it.kind) + " · " : ""}
+                    {it.session ? it.session + " · " : ""}
                     {sizeText(it)}
                     {it.last_used ? " · " + usedAgo(it.last_used) : ""}
                   </span>
@@ -419,6 +440,125 @@ export function CleanupView(p: {
         removes the safe set, <code>mindflock clean --inspect ITEM</code> looks inside a folder that can't be checked.
       </p>
     </>
+  );
+}
+
+/** "Agent leftovers": the disk ledger's breakdown over the list (pure
+ * props, so the vitest suite renders it). */
+export function LedgerPanel(p: {
+  ledger: LedgerView;
+  mode: CleanupMode;
+  busy: string;
+  canCollect: boolean;
+  onCollect(): void;
+  now?: number;
+}) {
+  const { ledger: l } = p;
+  const now = p.now ?? Date.now() / 1000;
+  if (l.error) return <p className="set-hint cleanup-error">Couldn't build the breakdown: {l.error}</p>;
+  const person = needsPersonText(l);
+  return (
+    <section className="cleanup-ledger" id="cleanup-ledger" aria-labelledby="cleanup-ledger-title">
+      <div className="cleanup-head cleanup-ledger-head">
+        <span className="cleanup-ledger-title" id="cleanup-ledger-title">
+          Agent leftovers
+        </span>
+        <button
+          type="button"
+          className="test-btn"
+          id="cleanup-clean-now"
+          disabled={!p.canCollect || !!p.busy}
+          onClick={p.onCollect}
+        >
+          {p.busy === "collect" ? "Cleaning…" : "Clean now"}
+        </button>
+      </div>
+      <p className="cleanup-ledger-line" id="cleanup-next-pass">
+        {nextPassText(l, p.mode, now)}
+      </p>
+      {person && (
+        <p className="cleanup-ledger-line cleanup-ledger-person" id="cleanup-needs-person">
+          {person}
+        </p>
+      )}
+      <div className="cleanup-ledger-tables">
+        <LedgerTable
+          id="cleanup-by-kind"
+          head="By kind"
+          rows={l.by_kind.map((r) => ({ key: r.key, name: kindLabel(r.key), bytes: r.bytes, count: r.count, facts: ledgerRowFacts(r) }))}
+          extra={l.inside.map((r) => ({
+            key: "inside-" + r.key,
+            name: kindLabel(r.key) + " (inside the above)",
+            bytes: r.bytes,
+            count: r.count,
+            facts: "",
+          }))}
+        />
+        <LedgerTable
+          id="cleanup-by-session"
+          head="By session"
+          rows={l.by_session.map((r) => ({
+            key: r.key || "-",
+            name: sessionLabel(r.key),
+            bytes: r.bytes,
+            count: r.count,
+            facts: ledgerRowFacts(r),
+          }))}
+        />
+      </div>
+      {l.log.length > 0 && (
+        <details className="cleanup-group cleanup-log" id="cleanup-log">
+          <summary>
+            Removed lately <span className="cleanup-count">{l.log.length}</span>
+            <span className="cleanup-size">{humanBytes(l.freed_total)} back in all</span>
+          </summary>
+          <ul className="cleanup-list">
+            {l.log.map((e) => (
+              <li key={e.path + e.at} className="cleanup-item cleanup-why" title={e.path}>
+                {logLine(e, now)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {l.log.length === 0 && l.freed_total === 0 && (
+        <p className="cleanup-ledger-line cleanup-ledger-muted">Nothing removed yet{p.mode === "off" ? "" : "; the log starts with the first pass"}.</p>
+      )}
+      {l.log.length > 0 && (
+        <p className="cleanup-ledger-line cleanup-ledger-muted">Last removal {agoText(l.log[0].at, now)}.</p>
+      )}
+    </section>
+  );
+}
+
+function LedgerTable(p: {
+  id: string;
+  head: string;
+  rows: { key: string; name: string; bytes: number | null; count: number; facts: string }[];
+  extra?: { key: string; name: string; bytes: number | null; count: number; facts: string }[];
+}) {
+  return (
+    <table className="cleanup-ledger-table" id={p.id}>
+      <caption>{p.head}</caption>
+      <tbody>
+        {p.rows.map((r) => (
+          <tr key={r.key}>
+            <th scope="row">{r.name}</th>
+            <td className="cleanup-ledger-num">{r.count}</td>
+            <td className="cleanup-ledger-num">{humanBytes(r.bytes)}</td>
+            <td className="cleanup-ledger-facts">{r.facts}</td>
+          </tr>
+        ))}
+        {(p.extra || []).map((r) => (
+          <tr key={r.key} className="cleanup-ledger-inside">
+            <th scope="row">{r.name}</th>
+            <td className="cleanup-ledger-num">{r.count}</td>
+            <td className="cleanup-ledger-num">{humanBytes(r.bytes)}</td>
+            <td className="cleanup-ledger-facts" />
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

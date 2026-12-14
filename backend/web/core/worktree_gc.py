@@ -29,8 +29,15 @@ side — who uses what, the report cache, the loop, the setting — is
 
 An item is MindFlock's own (``ours``) when it lies under the worktrees root
 or the workspace dir, or a creation record (``backend/session/git/created.py``)
-names it; anything else (an agent's ``.claude/worktrees/…``, one made by
-hand) is listed with its state and never removed automatically.
+names it. An **agent's worktree** (``agent``) is one a session's agent made:
+under a ``.claude/worktrees/`` folder (Claude Code's Agent tool), or one the
+disk ledger saw appear while only one session ran (``Usage.agent_made``,
+:mod:`backend.web.core.disk_ledger`). It is collected by the same rules plus
+one: its branch must be merged (pushed is not enough, it was never the
+person's branch to keep). Anything else (one made by hand) is listed with its
+state and never removed automatically. A live process with its working
+directory, an argument, an open file or an environment path inside an item
+(``Usage.procs``) keeps it, like a session does.
 
 **Classifier** (:func:`classify`), cheap git plumbing, never on the event
 loop: in use (the ``Usage`` the caller builds: a session — running, paused,
@@ -164,6 +171,8 @@ B_IGNORED_FILES = "ignored_files"
 #: The person said "ignore this one" and it hasn't changed since
 #: (``worktree_gc_driver.dismiss``).
 B_DISMISSED = "dismissed"
+#: An agent's worktree whose branch isn't merged (pushed is not enough).
+B_NOT_MERGED = "not_merged"
 BLOCKERS = (
     B_NOT_OURS,
     B_IN_USE,
@@ -180,6 +189,7 @@ BLOCKERS = (
     B_RECENT,
     B_IGNORED_FILES,
     B_DISMISSED,
+    B_NOT_MERGED,
 )
 
 #: Why a safe item may go, as closed codes (``item["reasons"]``).
@@ -1706,6 +1716,12 @@ class Usage:
     * ``clone_roots`` — the provisioning workspace dirs (session clones).
     * ``pr_merged`` — ``(item) -> bool``: is this branch's PR merged at this
       HEAD. Asked only about an item nothing else keeps; None = never asked.
+    * ``procs`` — ``(path) -> str``: why a live process uses the folder ("" =
+      none), :class:`backend.web.core.disk_ledger.Procs`; None = not asked.
+    * ``agent_made`` — normalized paths of worktrees a session's agent made
+      (the disk ledger's attribution); ``.claude/worktrees/…`` count anyway.
+    * ``live_titles`` / ``folders`` — the sessions alive now, and each
+      session's folder by title (the disk ledger's attribution).
     """
 
     def __init__(
@@ -1727,6 +1743,35 @@ class Usage:
         self.branch_info = {norm(k): v for k, v in (branch_info or {}).items() if k}
         self.clone_roots = [norm(r) for r in (clone_roots or ()) if r]
         self.pr_merged = pr_merged
+        self.procs: Optional[Callable[[str], str]] = None
+        self.proc_index = None  # the disk ledger's Procs behind ``procs``
+        self.agent_made: Set[str] = set()
+        self.live_titles: Set[str] = set()
+        self.folders: Dict[str, str] = {}
+
+    def using(self, path: str, inherit: bool = False) -> str:
+        """Why ``path`` is in use: named itself, a live process in it, or
+        (``inherit``: an agent's leftover) inside a folder a session uses —
+        never the home folder or ``/``, which a session run in place there
+        would otherwise lock wholesale. "" = nothing."""
+        p = norm(path)
+        why = self.in_use.get(p, "")
+        if why:
+            return why
+        if inherit:
+            home = norm(os.path.expanduser("~"))
+            parent = os.path.dirname(p)
+            while parent and parent != os.path.dirname(parent) and parent != home:
+                outer = self.in_use.get(parent)
+                if outer:
+                    return "inside a folder in use: " + outer
+                parent = os.path.dirname(parent)
+        if self.procs is not None:
+            try:
+                return self.procs(p) or ""
+            except Exception:  # noqa: BLE001 — unknown is "not seen"
+                return ""
+        return ""
 
     def use(self, path: str, why: str) -> None:
         if path and why:
@@ -1906,6 +1951,20 @@ def _plural(n: int, word: str) -> str:
     return "%d %s%s" % (n, word, "" if n == 1 else "s")
 
 
+AGENT_WORKTREES_DIR = os.path.join(".claude", "worktrees")
+
+
+def is_agent_worktree(path: str, usage: Optional[Usage] = None) -> bool:
+    """A worktree a session's agent made: under a ``.claude/worktrees/``
+    folder (Claude Code's Agent tool), or one the disk ledger tied to a
+    session (``usage.agent_made``)."""
+    p = norm(path)
+    marker = os.sep + AGENT_WORKTREES_DIR + os.sep
+    if marker in p + os.sep and not p.endswith(os.sep + AGENT_WORKTREES_DIR):
+        return True
+    return bool(usage is not None and p in usage.agent_made)
+
+
 def is_ours(path: str, root: str, usage: Usage, records: Dict[str, dict]) -> bool:
     p = norm(path)
     return (
@@ -1969,6 +2028,7 @@ def _classify(
     created = records.get(path) or {}
     info = usage.branch_info.get(path) or {}
     ours = is_ours(path, root, usage, records)
+    agent = not ours and kind == KIND_WORKTREE and is_agent_worktree(path, usage)
     item = dict(rec)
     item.update(
         id=item_id(path),
@@ -1978,7 +2038,8 @@ def _classify(
             else os.path.basename(path)
         ),
         ours=ours,
-        in_use=usage.in_use.get(path, ""),
+        agent=agent,
+        in_use=usage.using(path, inherit=agent),
         session=info.get("title") or created.get("title") or "",
         tracked_changes=0,
         untracked_files=0,
@@ -2010,7 +2071,7 @@ def _classify(
         kept.append(text)
         blockers.append(code)
 
-    if not ours:
+    if not ours and not agent:
         keep(B_NOT_OURS, "not created by MindFlock")
     if item["in_use"]:
         keep(B_IN_USE, item["in_use"])
@@ -2043,7 +2104,7 @@ def _classify(
     def _state(holds: bool, recent: bool) -> str:
         if item["in_use"]:
             return IN_USE
-        if not ours:
+        if not ours and not agent:
             return NOT_OURS
         if holds or rec.get("locked"):
             return HOLDS_WORK
@@ -2141,6 +2202,16 @@ def _classify(
                     item["base_stale"] = bool(note)
                     keep(B_UNPUSHED, why + (" (" + note + ")" if note else ""))
                     holds = True
+                elif agent:
+                    # Pushed but not merged: an agent's branch nobody chose
+                    # to keep goes only once merged. The landed and PR rungs
+                    # below may still find it merged (squash, rebase).
+                    unsaved_at = len(kept)
+                    keep(
+                        B_NOT_MERGED,
+                        "an agent's worktree goes only once its branch is merged",
+                    )
+                    holds = True
 
     recent = bool(last) and now - last < after_days * DAY
     if recent:
@@ -2216,7 +2287,7 @@ def _classify(
         )
         holds = True
 
-    item["safe"] = not kept and ours and kind in (KIND_WORKTREE, KIND_CLONE)
+    item["safe"] = not kept and (ours or agent) and kind in (KIND_WORKTREE, KIND_CLONE)
     item["state"] = _state(holds, recent)
     item["safe_reason"] = safe_reason(item) if item["safe"] else ""
     item["reasons"] = reason_codes(item, recent)
@@ -2260,8 +2331,8 @@ def reason_codes(item: dict, recent: bool = False) -> List[str]:
 # ------------------------------------------------- gitignored files at risk
 #
 # Removing a worktree deletes its gitignored files too, and some exist
-# nowhere else: a ``.env`` written by hand, a local config. Orca names these
-# "at-risk local files"; here they are counted per item, listed (``.env*``
+# nowhere else: a ``.env`` written by hand, a local config ("at-risk local
+# files"). They are counted per item, listed (``.env*``
 # first), and copied into the kept-work folder before the folder goes. What
 # is rebuilt by a tool (dependencies, caches, build output, code indexes)
 # and MindFlock's own scratch files never count, and neither does a file the
@@ -2676,7 +2747,8 @@ def measure_totals(
 
     return {
         "bytes": total(lambda i: i.get("ours")),
-        "other_bytes": total(lambda i: not i.get("ours")),
+        "agent_bytes": total(lambda i: i.get("agent") and not i.get("ours")),
+        "other_bytes": total(lambda i: not i.get("ours") and not i.get("agent")),
     }
 
 
@@ -2705,7 +2777,8 @@ def summarize(items: Sequence[dict], totals: Optional[dict] = None) -> dict:
         totals = measure_totals(items)
     safe = [i for i in items if i.get("safe")]
     ours = [i for i in items if i.get("ours")]
-    others = [i for i in items if not i.get("ours")]
+    agents = [i for i in items if i.get("agent") and not i.get("ours")]
+    others = [i for i in items if not i.get("ours") and not i.get("agent")]
     unchecked = [i for i in items if i.get("state") == UNCHECKED]
     by_state: Dict[str, int] = {}
     for i in items:
@@ -2717,6 +2790,11 @@ def summarize(items: Sequence[dict], totals: Optional[dict] = None) -> dict:
     out = {
         "count": len(ours),
         "bytes": totals.get("bytes"),
+        # What sessions' agents left (their own worktrees, scratch and
+        # preview folders, throwaway clones, orphaned indexes): collected by
+        # the same pass, under the rules of core.disk_ledger.
+        "agent_count": len(agents),
+        "agent_bytes": totals.get("agent_bytes"),
         "other_count": len(others),
         "other_bytes": totals.get("other_bytes"),
         "safe_count": len(safe),
@@ -2729,7 +2807,7 @@ def summarize(items: Sequence[dict], totals: Optional[dict] = None) -> dict:
         "unchecked_bytes": freed(unchecked),
         "by_state": by_state,
     }
-    for k in ("bytes", "other_bytes", "safe_bytes", "unchecked_bytes"):
+    for k in ("bytes", "agent_bytes", "other_bytes", "safe_bytes", "unchecked_bytes"):
         if out[k] is not None:
             out[k] = int(out[k])
     return out
