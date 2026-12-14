@@ -2159,6 +2159,42 @@ border under the pointer, a shorter shelf, the Session chip still accent-tinted.
 gutter's band was as wide as its widest chip and the Sky's whole height (at
 1280px it hid ~200px of routes). Each chip is its own panel with a shadow.
 
+### UX unity pass 2 on the Sky (2026-12)
+
+- **Purpose under the bar.** `.skl-purpose` (SkyLine) is the session's
+  `purpose` (`taskLineOf`: purpose → task headline → last prompt → task),
+  at least 12 px on screen at any zoom. The agent tile's own sub line keeps
+  only where a session came from (`origin.label`).
+- **The agent tile names its step** (`agentStep` in SkyChain): a current
+  agent/task stop's title; "Fixing <stop>" while a return wire fixes it;
+  otherwise the agent's activity in words. A stop that is not the agent's
+  (Push, a Wait for me) is never repeated on the agent tile. The CLI's name
+  is the tile's hover title (`agentName`). The pane's Flight tab does the
+  same. A sub-frame's tile reads its sub-session's purpose.
+- **The bird's lane.** A sub-session's bird sits at the right end of its
+  frame's bar (`SUB_BIRD_INSET`), the bar padded clear of it, so it never
+  strikes through the name.
+- **Devices.** A remote route's bar carries `.skl-device` (its
+  `device_label`, else its key). `groupByDevice` (skyDevices.ts) orders the
+  titles handed to the layout: this device's first, then each other
+  device's together. A real device lane (a labelled group frame per device
+  in `placeLines`) needs `lib/skyLayout.ts`.
+- **The band.** `.sky-band` (32 px, under `.sky-viewport`, inside
+  `.sky-stage`) holds `OffscreenHints` (one flex row, needs-you first; a
+  chip that does not fit wraps to a hidden second row) and the minimap host
+  (glyph in the band; the open map rises over the sky's bottom-right corner
+  and still folds while it covers a route). Nothing else is absolutely placed
+  over the plane. The band has no z-index, so the shelf's Stops tabs paint
+  over its left end.
+- **Fit has a floor.** `legibleFit` (glance.ts) is `fitCamera` while that
+  stays at or above `FIT_MIN_Z` (= `LOD_MID`, 0.62: stop titles ≈ 11.3 px,
+  names 12 px); below it, it holds 0.62, centring an axis that fits and
+  anchoring one that doesn't at the pad. Fit, `0`, Shift+1 and the zoom
+  menu's Fit all use it.
+- **Readable small text.** The right-edge **Needs you** tab is horizontal
+  (56 px wide, count under the words); the Intake card's "No sources yet"
+  is at least 12 px on screen.
+
 ### The first picture
 
 `firstFit(bounds, vw, vh, maxZ = 1, pad = FIT_PAD)`: if fitting everything
@@ -2169,9 +2205,8 @@ or scrolls down to the rest. It drives the automatic fit (a first visit, a
 new view, the lines changing shape until the owner moves the camera) and the
 `0` key.
 
-The toolbar's **Fit** is the true fit (`fitCamera`): everything in the
-window, however small. Its tooltip says so, and says that `0` is the legible
-fit.
+The toolbar's **Fit** fits everything (`legibleFit`) down to 62 %, then
+scrolls: see "UX unity pass 2 on the Sky" above.
 
 ## Halt points
 

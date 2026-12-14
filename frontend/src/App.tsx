@@ -300,12 +300,9 @@ export default function App() {
     return {
       togglePalette: () => toggleDialog("palette"),
       toggleShortcuts: () => toggleDialog("shortcuts"),
-      focusFilter: () => {
-        const box = document.getElementById("session-filter") as HTMLInputElement | null;
-        // Hidden by Customize: summon it — it mounts focused (SessionFilter).
-        if (box) box.focus();
-        else useUi.getState().setFilterPeek(true);
-      },
+      // The rail's filter box is gone ("/" opens the session finder in the
+      // keymap itself); KeymapHost still names the hook, so it stays a no-op.
+      focusFilter: () => {},
       cycleWindow: (dir) => {
         const keys = stableKeys();
         if (!keys.length) return;

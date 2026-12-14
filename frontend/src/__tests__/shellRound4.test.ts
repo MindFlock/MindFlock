@@ -323,11 +323,12 @@ describe("shortcut text matches the real keymap", () => {
 describe("a quieter main screen", () => {
   it("drops the row's duplicate status dot (the chip says it)", () => {
     const row = code("components/sidebar/SidebarRow.tsx");
-    expect(row).toContain('(disconnected || nested || nest.stem || lchip || pchip ? "" : " dot-quiet")');
+    expect(row).toContain("const dotShown = !!(disconnected || nested || nest.stem || lchip || pchip);");
+    expect(row).toContain('(dotShown ? "" : " dot-quiet")');
   });
 
-  it("the Setup chip goes neutral once the required steps are done", () => {
-    expect(code("components/sidebar/Sidebar.tsx")).toContain('"setup-chip-slot" + (setupReqDone ? " req-done" : "")');
+  it("the Setup chip goes once the required steps are done (pass-1 m8)", () => {
+    expect(code("components/sidebar/Sidebar.tsx")).toContain("{!setupReqDone && (");
   });
 
   it("Verify's ways in say Behaviors, one way", () => {

@@ -315,6 +315,21 @@ def test_the_prompt_skips_machine_text():
         assert sp._th.task_text(machine) == "", machine
 
 
+def test_the_prompt_asks_for_a_verb_and_its_named_object_and_no_bookkeeping():
+    """Pass-1 judge m9: purposes like "Split it across workers" or "Colours
+    as design tokens", and ones ending "stop 2 of 3: Let CI settle · +4 −0".
+    The rules say the shape, ban the pronoun and the bookkeeping."""
+    text = sp.build_prompt(sp.Inputs(title="t", task="export invoices as csv"))
+    rules = text.split("Created to:")[0]
+    assert "a verb, then the concrete thing it acts on" in rules
+    assert "never 'it', 'them', 'this', 'that' or 'things'" in rules
+    assert "no route stop or step numbers ('stop 2 of 3')" in rules
+    assert "no diff stats ('+4 -0')" in rules
+    assert "Reply with the sentence only." in rules
+    assert "at most %d characters" % sp.MAX_CHARS in rules
+    assert "Created to: export invoices as csv" in text
+
+
 def test_nothing_but_machine_text_asks_nothing(model):
     sp.row_fields("sp-m", "Continue", sp.Inputs(title="sp-m", latest="continue"))
     assert sp.wait_idle() and model.calls == 0
@@ -335,6 +350,27 @@ def test_nothing_but_machine_text_asks_nothing(model):
         ("What is this session for?", ""),
         ('Session name is "followups", so the goal is', ""),
         ("", ""),
+        # Bookkeeping off the end (pass-1 judge m9): route stop numbers and
+        # diff stats belong to the session view, not the purpose.
+        (
+            "Fix the flaky login test · stop 2 of 3: Let CI settle · +4 −0",
+            "Fix the flaky login test",
+        ),
+        ("Draft the 1.4 release notes · +2 −0", "Draft the 1.4 release notes"),
+        ("Draft the 1.4 release notes (+12 -3)", "Draft the 1.4 release notes"),
+        ("Stop 2 of 3: Let CI settle", ""),
+        # A bare pronoun says nothing in a list of 40.
+        ("Split it across workers", ""),
+        ("Move them to the new schema", ""),
+        (
+            "Split the billing export across three workers",
+            "Split the billing export across three workers",
+        ),
+        # "it" inside a word is not the pronoun.
+        (
+            "Edit the item list on the settings page",
+            "Edit the item list on the settings page",
+        ),
     ],
 )
 def test_clean_purpose(raw, want):

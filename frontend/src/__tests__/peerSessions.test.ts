@@ -215,7 +215,7 @@ describe("the wiring", () => {
     expect(SIDEBAR).toContain("installPeerFocus(");
     expect(SIDEBAR).toMatch(/className="dev-peer"/);
     // A peer's rows are numbered with the rest (published rail order).
-    expect(SIDEBAR).toMatch(/\.\.\.peerRails\.map/);
+    expect(SIDEBAR).toContain("devRails.concat(peerRails)");
   });
 
   it("a peer row's chip names the peer, not 'Shared with'", () => {

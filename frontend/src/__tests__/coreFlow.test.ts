@@ -84,19 +84,22 @@ describe("Open PR and Merge say what they did", () => {
 });
 
 describe("Ctrl+K N: the next session that needs you", () => {
-  it("walks the bell's order: an answer before a broken session before failing checks", () => {
+  it("walks only what is stopped on you, in the list's order — not a broken session, not failing checks", () => {
     const rows = [
       inst("checks", { check: { state: "failed", rc: 1 } } as Partial<Instance>),
       inst("broken", { stage: "interrupt" }),
       inst("asks", { activity: "clarify" }),
+      inst("asks-too", { activity: "clarify" }),
       inst("calm"),
     ];
+    // "N of M that need you": M is lib/needsYou's count, so a broken session
+    // and failing checks (on their chips) are not in the walk.
     const order = needsYouTitles(rows, []);
-    expect(order).toEqual(["asks", "broken", "checks"]);
+    expect(order).toEqual(["asks", "asks-too"]);
     expect(nextNeedsYou(order, null)).toBe("asks");
     expect(nextNeedsYou(order, "calm")).toBe("asks");
-    expect(nextNeedsYou(order, "asks")).toBe("broken");
-    expect(nextNeedsYou(order, "checks")).toBe("asks"); // wraps
+    expect(nextNeedsYou(order, "asks")).toBe("asks-too");
+    expect(nextNeedsYou(order, "asks-too")).toBe("asks"); // wraps
     expect(nextNeedsYou([], "asks")).toBeNull();
   });
 
@@ -169,9 +172,10 @@ describe("the bell, for a screen reader and a keyboard", () => {
   it("says the count its badge shows", async () => {
     const { bellLabel } = await import("../components/NotificationsBell");
     // The bell is a feed (what blocks an agent is To-do's): its badge and its
-    // name say the unread rows that need you only (lib/notifClass).
-    expect(bellLabel(2)).toBe("Notifications, 2 need you");
-    expect(bellLabel(1)).toBe("Notifications, 1 needs you");
+    // name count unread alerts (lib/notifClass) — and say so, never "need
+    // you", which is lib/needsYou's count alone.
+    expect(bellLabel(2)).toBe("Notifications, 2 new alerts");
+    expect(bellLabel(1)).toBe("Notifications, 1 new alert");
     expect(bellLabel(0)).toBe("Notifications");
   });
 
@@ -189,12 +193,13 @@ describe("the bell, for a screen reader and a keyboard", () => {
 });
 
 describe("a device group's header", () => {
-  it("is a button with aria-expanded, and its ✕ asks before forgetting the token", () => {
+  it("is a button with aria-expanded, and its ⋯ menu's Disconnect asks before forgetting the token", () => {
     const head = fn("components/sidebar/Sidebar.tsx", "DeviceHeader");
-    expect(has(head, 'className="dev-toggle" aria-expanded={!props.collapsed} onClick={props.onToggle}')).toBe(true);
+    expect(has(head, 'className="dev-toggle" aria-expanded={!props.collapsed}')).toBe(true);
+    expect(has(head, "onClick={props.onToggle}")).toBe(true);
     expect(head).not.toMatch(/<li className="device-group"[^>]*onClick/);
-    // The ✕ only arms the strip; the POST is the strip's Disconnect.
-    expect(has(head, "setArmed(!armed);")).toBe(true);
+    // "Disconnect…" in the ⋯ menu only arms the strip; the POST is the strip's Disconnect.
+    expect(has(head, "setArmed(true);")).toBe(true);
     expect(has(head, 'className="danger" onClick={() => void disconnect()}')).toBe(true);
     expect(head.indexOf("/disconnect")).toBeLessThan(head.indexOf("<li"));
   });

@@ -259,58 +259,66 @@ export interface OffscreenHintsProps {
   cam: SkyCamera;
   viewport: { w: number; h: number };
   /** What covers the viewport's edges (screen px): an open drawer drawn over
-   * its right side. The chips keep inside the visible sky. */
+   * its right side. A route under it counts as off screen. */
   inset?: { right?: number; bottom?: number };
   onJump(id: string): void;
 }
 
-/** Edge markers for routes off screen (a bird-coloured chip with the name,
- * like a game's off-screen HUD): `edgeChips` picks them. Each edge's chips
- * stack in a gutter just inside the visible sky's edge (Minimap.css: 4 px
- * apart, the ones that need you first and on top), never strewn over the
- * routes. None at lod far — everything is on screen then anyway — except
- * for a route that needs you, whose chip says "Needs you →" (round 21). */
+/** The arrow toward the edge a route lies past. */
+export function edgeArrow(edge: HintEdge): string {
+  return edge === "right" ? "→" : edge === "left" ? "←" : edge === "top" ? "↑" : "↓";
+}
+
+/** Markers for routes off screen (a bird-coloured chip with the name, like a
+ * game's off-screen HUD): `edgeChips` picks them. UX unity pass 2 (judge
+ * M9): they no longer sit inside the sky's edges, where they covered the
+ * cards there — the sky keeps a band of its own under the canvas
+ * (`.sky-band`, SkyView) and the chips line up in it, one row, the ones that
+ * need you first, then each edge's in order; each says which way its route
+ * lies (↑ → ↓ ←). The band never covers the plane. None at lod far —
+ * everything is on screen then anyway — except for a route that needs you,
+ * whose chip says "Needs you →" (round 21). */
 export function OffscreenHints({ rects, cam, viewport, inset, onJump }: OffscreenHintsProps): ReactElement | null {
   const lines = rects.filter((r) => LINE_KINDS.has(r.kind));
   const far = lodFor(cam.z) === "far";
   const right = Math.max(0, inset?.right || 0);
   const bottom = Math.max(0, inset?.bottom || 0);
   const view = { w: viewport.w - right, h: viewport.h - bottom };
-  const chips = edgeChips(far ? lines.filter((r) => r.needsYou) : lines, cam, view);
-  if (!chips.length) return null;
+  const found = edgeChips(far ? lines.filter((r) => r.needsYou) : lines, cam, view);
+  if (!found.length) return null;
+  // One row: the ones that need you lead (in edge order), then the rest.
+  const chips = [...found.filter((c) => c.needs), ...found.filter((c) => !c.needs)];
   const byId = new Map(lines.map((r) => [r.id, r]));
   return (
-    <div className="sky-offscreen" data-no-drag="" style={right || bottom ? { right, bottom } : undefined}>
-      {EDGES.map((edge) => {
-        const on = chips.filter((c) => c.edge === edge);
-        if (!on.length) return null;
+    <div className="sky-offscreen" data-no-drag="" role="group" aria-label="Routes off screen">
+      {chips.map((h) => {
+        const r = byId.get(h.id);
+        const name = r?.label || h.id;
+        const needs = h.needs;
         return (
-          <div key={edge} className={"sky-offscreen-gutter edge-" + edge}>
-            {on.map((h) => {
-              const r = byId.get(h.id);
-              const name = r?.label || h.id;
-              const needs = h.needs;
-              return (
-                <button
-                  key={h.id}
-                  type="button"
-                  className={"sky-offscreen-chip fl-pick edge-" + h.edge + (needs ? " is-needs" : "")}
-                  style={{ "--mm-tone": toneVar(r?.tone) } as CSSProperties}
-                  title={"Go to " + name + (needs ? " — it needs you" : "")}
-                  aria-label={"Go to " + name + (needs ? " — it needs you" : "")}
-                  data-id={h.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onJump(h.id);
-                  }}
-                >
-                  <span className="sky-offscreen-dot" aria-hidden="true" />
-                  {needs ? <span className="sky-offscreen-needs">{needsYouWord(h.edge)}</span> : null}
-                  <span className="sky-offscreen-name">{shortLabel(name, needs ? 9 : 14)}</span>
-                </button>
-              );
-            })}
-          </div>
+          <button
+            key={h.id}
+            type="button"
+            className={"sky-offscreen-chip fl-pick edge-" + h.edge + (needs ? " is-needs" : "")}
+            style={{ "--mm-tone": toneVar(r?.tone) } as CSSProperties}
+            title={"Go to " + name + (needs ? " — it needs you" : "")}
+            aria-label={"Go to " + name + (needs ? " — it needs you" : "")}
+            data-id={h.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              onJump(h.id);
+            }}
+          >
+            <span className="sky-offscreen-dot" aria-hidden="true" />
+            {needs ? (
+              <span className="sky-offscreen-needs">{needsYouWord(h.edge)}</span>
+            ) : (
+              <span className="sky-offscreen-arrow" aria-hidden="true">
+                {edgeArrow(h.edge)}
+              </span>
+            )}
+            <span className="sky-offscreen-name">{shortLabel(name, needs ? 12 : 16)}</span>
+          </button>
         );
       })}
     </div>

@@ -429,7 +429,7 @@ export const SidebarRow = memo(function SidebarRow({
   // "wrap up" is a one-click paste into this session: never offered as one
   // when it can't take a paste (no tools this launch) — the fork button's rule.
   const pchip =
-    kids.length && !pending && !missing && !isLead
+    kids.length && !pending && !missing && !isLead && !inst.device
       ? parentChip(inst, kids, nameOf, effectiveActivity, forkBlockReason(inst))
       : null;
   // Ship lanes: how far MindFlock carries this session ("→ PR · working 12m",
@@ -498,16 +498,30 @@ export const SidebarRow = memo(function SidebarRow({
   // Started by an agent on another device, done and idle: it closes by
   // itself — "closes in 9 min · Keep" (lib/autoClose closingLine).
   const closing = closingLine(inst);
-  // The chip's full words when they are something you act on ("Needs you:
-  // Approve the merge", "Paused before Push"): under the name, in the task
-  // line's slot — the chip itself says only the head word (lib/railChip).
-  const chipLine = chipWords.line && !pending && !paused && !missing ? chipWords.detail : "";
-  const taskLine =
-    !noAgent && !ship && !lline && !wline && !lineage && !waitText && !failText && !orphan && !chipLine && !!task;
+  // The subtitle is ALWAYS the session's purpose (TaskLine: its `purpose`,
+  // else its task line) — the chip carries the state, so no status ever takes
+  // the purpose's place (pass-1 M5: the yellow "Needs you: Look…" / "Paused
+  // before Push" line under the name only repeated the chip; the chip's
+  // tooltip keeps those full words). The other lines (a ship lane, a worker's
+  // report, why it can't start…) say something the chip doesn't and ride
+  // with it.
+  const taskLine = !!task;
+  // A top-level row draws its purpose on a line of its own under the whole
+  // row — under the chips too — so it reads whole ("Add password reset flow
+  // to the auth API", wrapping to two lines at most) instead of "Add
+  // password rese…". A nested worker keeps it under its name, where its
+  // connector lines expect it.
+  const wideTask = taskLine && !editing && nest.depth === 0;
+  // A top-level parent's "▸ 3 workers · 1 needs you" goes on a line of its
+  // own too (under the purpose), so its count is never cut to "1 need".
+  const wideRoll = !!roll && !editing && nest.depth === 0;
+  // A worker drawn right under its family needs no "↳ parent" line: the
+  // connector says it (the name's tooltip still does).
+  const lineageLine = !ship && !lline && !wline && !!lineage && !nested;
   // Editing, the only sub-line is a refused rename's reason.
   const subline = editing
     ? !!renameTaken
-    : !!(ship || wline || roll || lline || lineage || closing || taskLine || chipLine || !!noAgent || !!waitText || !!failText);
+    : !!(ship || wline || (roll && !wideRoll) || lline || lineageLine || closing || (taskLine && !wideTask) || !!noAgent || !!waitText || !!failText);
   // "working · 6m" counts up by itself: a busy worker's row data can sit
   // unchanged between polls, and memo would freeze the minutes.
   useNow(wline?.state === "working" || ship?.state === "working" ? 30_000 : false);
@@ -522,6 +536,8 @@ export const SidebarRow = memo(function SidebarRow({
     useCallback(() => peekTerm(title, "agent")?.state, [title])
   );
   const disconnected = inst.status === "running" && onScreenHere && agentWs === "disconnected";
+  // The status dot draws only where it says something the chip doesn't.
+  const dotShown = !!(disconnected || nested || nest.stem || lchip || pchip);
   // Red-zone chip: breaches / an unseen block (red), a guard that isn't holding
   // (amber), or a shield while it is. "Unseen" is against when this browser last
   // had the Map open for the session — subscribed, so opening the Map clears it
@@ -645,6 +661,39 @@ export const SidebarRow = memo(function SidebarRow({
     (menuAt ? " menu-open" : "") +
     (dropCue ? ` drop-${dropCue}` : "");
 
+  // The roll-up line (see wideRoll).
+  const rollEl = roll ? (
+      <span className="roll-line">
+        {foldBtn}
+        {rollParts.length > 0 && (
+        <span
+          className="lineage workers"
+          title={roll.title}
+          // Keyboard-reachable like a button (Tab, then Enter/Space):
+          // it opens the family's Thread.
+          role="button"
+          tabIndex={0}
+          aria-label={rollParts.map((p) => p.text).join(" · ") + " — open the Thread"}
+          onClick={(e) => act(() => openThread(title), e)}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" && e.key !== " ") return;
+            e.preventDefault();
+            e.stopPropagation();
+            openThread(title);
+          }}
+        >
+          {rollParts.map((p, i) => (
+            <span key={i}>
+              {i > 0 && " · "}
+              <span className={p.cls || undefined}>{p.text}</span>
+            </span>
+          ))}
+        </span>
+        )}
+      </span>
+  ) : null;
+
   return (
     <>
       <li
@@ -716,7 +765,7 @@ export const SidebarRow = memo(function SidebarRow({
         )}
       >
         <div
-          className="inst-row"
+          className={"inst-row" + (wideTask ? " has-wide-task" : "")}
           onMouseDown={(e) => {
             // Shift-click picks a range; don't let it select text on the way.
             if (e.shiftKey) e.preventDefault();
@@ -757,7 +806,7 @@ export const SidebarRow = memo(function SidebarRow({
               ss.state +
               (ss.end ? " end-" + ss.end : "") +
               (disconnected ? " disconnected" : "") +
-              (disconnected || nested || nest.stem || lchip || pchip ? "" : " dot-quiet")
+              (dotShown ? "" : " dot-quiet")
             }
             title={disconnected ? "Terminal socket lost — reconnecting" : ss.label}
           />
@@ -846,6 +895,7 @@ export const SidebarRow = memo(function SidebarRow({
                 {renameTakenText(renameTaken)}
               </span>
             )}
+            {!editing && taskLine && !wideTask && <TaskLine inst={inst} />}
             {!editing && ship && (
               <span
                 className={"lineage ship-line " + ship.cls + (shipOpensBell ? " opens-bell" : "")}
@@ -960,13 +1010,7 @@ export const SidebarRow = memo(function SidebarRow({
                 </button>
               </span>
             )}
-            {!editing && chipLine && (
-              <span className="lineage chip-line" title={chip.title}>
-                {chipLine}
-              </span>
-            )}
-            {!editing && taskLine && <TaskLine inst={inst} />}
-            {!editing && !ship && !lline && !wline && lineage && (
+            {!editing && lineageLine && lineage && (
               <span
                 className={"lineage" + (lineage.spawned ? " spawned" : "")}
                 title={lineage.title}
@@ -974,37 +1018,7 @@ export const SidebarRow = memo(function SidebarRow({
                 {lineage.text}
               </span>
             )}
-            {!editing && roll && (
-              <span className="roll-line">
-                {foldBtn}
-                {rollParts.length > 0 && (
-                <span
-                  className="lineage workers"
-                  title={roll.title}
-                  // Keyboard-reachable like a button (Tab, then Enter/Space):
-                  // it opens the family's Thread.
-                  role="button"
-                  tabIndex={0}
-                  aria-label={rollParts.map((p) => p.text).join(" · ") + " — open the Thread"}
-                  onClick={(e) => act(() => openThread(title), e)}
-                  onDoubleClick={(e) => e.stopPropagation()}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter" && e.key !== " ") return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    openThread(title);
-                  }}
-                >
-                  {rollParts.map((p, i) => (
-                    <span key={i}>
-                      {i > 0 && " · "}
-                      <span className={p.cls || undefined}>{p.text}</span>
-                    </span>
-                  ))}
-                </span>
-                )}
-              </span>
-            )}
+            {!editing && roll && !wideRoll && rollEl}
           </span>
           {ending ? (
             // Close / Delete in flight (Delete can take seconds): say so, and
@@ -1325,6 +1339,12 @@ export const SidebarRow = memo(function SidebarRow({
             >
               {missing ? "Delete" : "✕"}
             </button>
+          )}
+          {wideRoll && rollEl}
+          {wideTask && (
+            // Lined up under the name: past the number, and past the status
+            // dot when the row draws one.
+            <TaskLine inst={inst} wide indent={dotShown ? 30 : 16} />
           )}
         </div>
         {/* Everything that hangs under the row. flow-root so the strip's margins

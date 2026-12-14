@@ -18,7 +18,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model, or with it turned off (`PUT /api/session-purposes/settings`, or
   `MINDFLOCK_SESSION_PURPOSES=0`), the purpose is the short task line.
 
+### Changed
+
+- **The desktop rail puts sessions first, and what needs you on top.** The
+  tool bars (Assistant, Shared files, Database…) fold into one **▸ Tools N**
+  row beside **Find a session**; Usage and Memory are quiet lines at the
+  rail's foot. In each device's section the sessions that need you are drawn
+  first, and a long section folds its idle sessions behind **+N quiet**. No
+  fold hides a session that needs you: a folded family, team run, device or
+  the quiet fold all leave it on top. A row's second line is always its
+  purpose, never its status again. Device headers read *This device* or the
+  host name, then *15 · 5 need you*; "Not one of your devices yet / Add to my
+  devices…" moved into the header's ⋯ menu. Another device's workers fold
+  under their orchestrator the same way. **Recently closed** sits right under
+  the list, the Setup pill goes once required setup is done, and the rail's
+  To-do bar is off by default (the top bar's To-do opens the same list).
+
 ### Fixed
+
+- **The Sky reads at Fit and keeps its overlays off the cards.** Each card's
+  subtitle is the session's purpose; the agent tile names the step it is on
+  instead of "Claude" on every card. Fit stops at 62 % (titles stay at least
+  11 px) and scrolls past that, instead of shrinking 21 sessions to 6 px
+  text. The off-screen chips and the minimap button moved to a band under
+  the canvas, so nothing covers a card at 1440×900 or 1280×800. A bird no
+  longer strikes through a worker's name. A route from another device shows
+  that device's name, and each device's routes sit together. The Needs-you
+  tab reads across, and the Intake card's empty line is readable.
+- **One "need you" number everywhere.** The top bar's To-do badge, the bell,
+  the Sky toggle, the rail's device headers and `Ctrl+K N` used to disagree
+  (8, 7, 6, 5 + 1 for the same sessions): To-do added your own to-dos, the
+  phone and the rail counted an Offline session, the bell's badge counted
+  unread alerts under the same words. Now one rule (`lib/needsYou.ts`) counts
+  what is stopped until you act — a permission, a question, your step on a
+  route, a route paused before a step or halted — once per session, on every
+  device; Offline is not counted (its remedy is Restart). The bell's badge
+  says *new alerts*, To-do's quiet count says what it holds, and every
+  need-you count is the same yellow.
+- **The same state words on every surface.** A tool-approval prompt is
+  **Permission**, a question in words **Question**, a route stop waiting on
+  you **Your step** (it said *Needs you*), from one table
+  (`lib/stateWords.ts`) with one tone each.
+- **Session purposes name the thing.** The purpose prompt asks for a verb
+  and its concrete object, with no "it" or "them", no route stop numbers and
+  no diff stats; an answer that still carries them is trimmed, or replaced by
+  the task line.
 
 - **Switching sessions no longer scrolls a session up.** At view 1, 2 or 4,
   picking another session used to close the old one's terminal; its window

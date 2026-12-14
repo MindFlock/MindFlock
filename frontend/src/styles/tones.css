@@ -1,0 +1,52 @@
+/* The four state tones (lib/stateWords.ts), one variable and one class each,
+   for every surface that names a session's state or counts what needs you —
+   the rail chip, the grid band, the Sky card, the To-do rows, the badges.
+
+     attention  yellow  stopped until you act: Permission, Question,
+                        Your step, Paused — and EVERY "need you" count
+     failed     red     Halted, Offline
+     working    green   Working
+     quiet      grey    Idle, Ready to check, everything that asks nothing
+
+   The colours are the session-state tones in tokens.css (--tone-attention,
+   --tone-broken, …), renamed here to the table's names; tokens.css's
+   light block re-tunes them, and these follow (declared on :root only).
+
+   A badge for a need-you count wears `.mf-count-need-you`
+   (lib/stateWords NEED_YOU_COUNT_CLASS). A surface whose own count rule is
+   more specific (an id selector) restates the two properties there, as
+   TopBar.css does. */
+
+:root,
+.theme-preview {
+  --tone-failed: var(--tone-broken);
+  --tone-failed-ink: var(--tone-broken-ink);
+  --tone-quiet: var(--tone-neutral);
+  --tone-quiet-ink: var(--tone-neutral-ink);
+  /* --tone-attention(-ink) and --tone-working(-ink) are tokens.css's own. */
+}
+
+/* Text and edge colour of a chip, band or marker in a tone. */
+.mf-tone-attention {
+  --mf-tone: var(--tone-attention);
+  --mf-tone-ink: var(--tone-attention-ink);
+}
+.mf-tone-failed {
+  --mf-tone: var(--tone-failed);
+  --mf-tone-ink: var(--tone-failed-ink);
+}
+.mf-tone-working {
+  --mf-tone: var(--tone-working);
+  --mf-tone-ink: var(--tone-working-ink);
+}
+.mf-tone-quiet {
+  --mf-tone: var(--tone-quiet);
+  --mf-tone-ink: var(--tone-quiet-ink);
+}
+
+/* Every count badge of what needs you: the attention fill, whatever the
+   reasons behind it (a halted route included — the count is one idea). */
+.mf-count-need-you {
+  background: var(--tone-attention);
+  color: var(--tone-attention-ink);
+}

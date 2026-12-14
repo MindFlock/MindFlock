@@ -206,7 +206,7 @@ describe("a Review out of fix rounds with findings still open", () => {
 
   it("the bell's row: Give it another round and Carry on, the findings in its drawer", () => {
     const f = unresolved();
-    const w: OutboxWaiting = { key: "flight:f_r", title: "lead", kind: "flight_you", reason: "Needs you: Second opinion", text: "Ticket to merge", actions: ["done", "skip", "open"] } as OutboxWaiting;
+    const w: OutboxWaiting = { key: "flight:f_r", title: "lead", kind: "flight_you", reason: "Your step: Second opinion", text: "Ticket to merge", actions: ["done", "skip", "open"] } as OutboxWaiting;
     const row = { title: "lead", flight: { id: "f_r", plan_name: "Ticket to merge", cursor: 1, total: 3, state: "waiting_you", step: { id: "s2", kind: "review", title: "Second opinion", state: "waiting_you", actor: "robot" } } } as unknown as Instance;
     const html = withClient(createElement(WaitingRow, { w, row, shown: (t: string) => t, group: "" }), (c) => c.setQueryData(["flights"], [f]));
     // The session's name, then the two answers (no Skip, no lone Done), then Open ↗.
@@ -327,13 +327,13 @@ describe("follow-up: what the screenshot pass found", () => {
     expect(rowWaitsOnYou(reviewRow)).toBe(true);
     expect(rowWaitsOnYou({ ...reviewRow, state: "running" })).toBe(false);
     const ss = deriveSessionState({ title: "lead", status: "running", activity: "idle", flight: reviewRow } as unknown as Instance);
-    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Needs you: Second opinion", inBell: true });
+    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Your step: Second opinion", inBell: true });
     expect(ss.hint).toContain("2 findings still open after 3 rounds");
-    expect(needsYouAction(ss)?.aria).toBe("Needs you: Second opinion — answer it in the bell");
+    expect(needsYouAction(ss)?.aria).toBe("Your step: Second opinion — answer it in the bell");
     // A Wait for me stop reads the same (round 5), its remedy Done.
     const perch = deriveSessionState({ title: "lead", status: "running", activity: "idle", flight: { ...reviewRow, step: { ...reviewRow.step, kind: "you", title: "Approve", actor: "you" } } } as unknown as Instance);
-    expect(perch.label).toBe("Needs you: Approve");
-    expect(needsYouAction(perch)?.aria).toBe("Needs you: Approve — press Done in the bell");
+    expect(perch.label).toBe("Your step: Approve");
+    expect(needsYouAction(perch)?.aria).toBe("Your step: Approve — press Done in the bell");
   });
 
   it("2. the owed note is muted over button.linklike's accent (a more specific rule)", () => {
@@ -365,10 +365,10 @@ describe("follow-up: what the screenshot pass found", () => {
     expect(cssRule(sky, ".sky-node:has(.fl-you-unresolved) > .sky-node-reason")).toContain("white-space: normal");
   });
 
-  it("5. the pane strip keeps \"Needs you\" and the stop's name; the plan name, then the sentence, take the cut; the dots go whole", () => {
+  it("5. the pane strip keeps \"Your step\" and the stop's name; the plan name, then the sentence, take the cut; the dots go whole", () => {
     const p = stripParts(unresolved(), 0);
-    expect(p).toMatchObject({ plan: "Ticket to merge", dots: "●●○", state: "Needs you", what: "2 findings still open after 3 rounds", stop: expect.stringMatching(/^Second opinion/) });
-    expect(p.whole).toMatch(/^Ticket to merge · ●●○ · Needs you · 2 findings still open after 3 rounds · Second opinion/);
+    expect(p).toMatchObject({ plan: "Ticket to merge", dots: "●●○", state: "Your step", what: "2 findings still open after 3 rounds", stop: expect.stringMatching(/^Second opinion/) });
+    expect(p.whole).toMatch(/^Ticket to merge · ●●○ · Your step · 2 findings still open after 3 rounds · Second opinion/);
     const long = "Before this route merges: 2 checks for you — open the page and check the banner, then run the Slack command";
     const o = stripParts(owedPerch({ step_states: { ...owedPerch().step_states, s4: rec("waiting_you", long, { ask: "owed", owed: OWED }) }, steps: [...owedPerch().steps.slice(0, 3), step("s4", "you", "Your checks")] }), 0);
     expect(o.what).toBe(long);
@@ -382,7 +382,7 @@ describe("follow-up: what the screenshot pass found", () => {
     expect(cssRule(css, ".fl-strip-dots")).toMatch(/flex-wrap: wrap;[\s\S]*height: 1lh;[\s\S]*overflow: hidden/);
     expect(cssRule(css, ".fl-strip-dots-in")).toContain("white-space: nowrap");
     const html = withClient(createElement(PaneFlightStrip, { inst: { title: "lead", flight: { id: "f_r", plan_name: "Ticket to merge", cursor: 1, total: 3, state: "waiting_you", step: { id: "s2", kind: "review", title: "Second opinion", state: "waiting_you", actor: "robot" } } as unknown as FlightRow } }), (c) => c.setQueryData(["flights"], [unresolved()]));
-    expect(html).toMatch(/<span class="fl-strip-plan">Ticket to merge<\/span><span class="fl-strip-dots"><span class="fl-strip-dots-in">●●○<\/span><\/span><span class="fl-strip-state">Needs you<\/span><span class="fl-strip-what">2 findings still open after 3 rounds<\/span><span class="fl-strip-stop">Second opinion/);
+    expect(html).toMatch(/<span class="fl-strip-plan">Ticket to merge<\/span><span class="fl-strip-dots"><span class="fl-strip-dots-in">●●○<\/span><\/span><span class="fl-strip-state">Your step<\/span><span class="fl-strip-what">2 findings still open after 3 rounds<\/span><span class="fl-strip-stop">Second opinion/);
   });
 
   it("6. This one didn't work is a secondary button of its own; the pane strip reaches the list", () => {

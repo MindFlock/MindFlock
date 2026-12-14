@@ -16,10 +16,12 @@ const MOBILE_JS_RAW = import.meta.glob<string>("../../../backend/web/static/mobi
 const mobileSrc: string = Object.values(MOBILE_JS_RAW)[0] ?? "";
 
 describe("railChipWords", () => {
-  it("a route parked on you: Needs you, the stop on the second line", () => {
+  it("a route parked on you: Your step, the stop on the second line", () => {
     const label = flightYouLabel("Look at the screenshots");
-    expect(label).toBe("Needs you: Look at the screenshots");
-    expect(railChipWords(label)).toEqual({ chip: "Needs you", detail: label, line: true });
+    expect(label).toBe("Your step: Look at the screenshots");
+    expect(railChipWords(label)).toEqual({ chip: "Your step", detail: label, line: true });
+    // A row cached with the old words reads the same.
+    expect(railChipWords("Needs you: Look at the screenshots")).toEqual({ chip: "Your step", detail: label, line: true });
   });
 
   it("a route at its halt point: Paused, the stop on the second line", () => {
@@ -72,9 +74,12 @@ describe("desktop and phone say the same words", () => {
 });
 
 describe("the row uses it", () => {
-  it("shortens the chip and puts the full words on the second line", () => {
+  it("shortens the chip; the second line is the purpose, never the status again", () => {
     const row = rowSrc as string;
     expect(row).toContain("const chipWords = railChipWords(chipFull.label);");
-    expect(row).toContain('<span className="lineage chip-line" title={chip.title}>');
+    // Pass-1 M5: the yellow status subtitle that repeated the chip is gone —
+    // the full words stay in the chip's tooltip.
+    expect(row).not.toContain("chip-line");
+    expect(row).toContain("const taskLine = !!task;");
   });
 });

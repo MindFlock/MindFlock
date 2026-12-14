@@ -1,0 +1,107 @@
+/** ONE table of state words and tones (pass-1 judge M1, M2): lib/stateWords
+ * is the table of .100x common.md, and the chip code reads it. */
+
+import { describe, expect, it } from "vitest";
+import { code, css } from "./sourceText";
+import { ACTION_WORDS, NEED_YOU_COUNT_CLASS, STATE_WORDS, askWordKey, chipOf, toneClass, toneOf } from "../lib/stateWords";
+import { REASON_LABEL, STATE_LABEL, flightYouLabel } from "../lib/sessionState";
+
+describe("the words table", () => {
+  it("is common.md's table, word for word", () => {
+    const table = Object.fromEntries(Object.entries(STATE_WORDS).map(([k, v]) => [k, [v.label, v.tone, v.needsYou]]));
+    expect(table).toEqual({
+      permission: ["Permission", "attention", true],
+      question: ["Question", "attention", true],
+      your_step: ["Your step", "attention", true],
+      paused: ["Paused", "attention", true],
+      halted: ["Halted", "failed", true],
+      offline: ["Offline", "failed", false],
+      working: ["Working", "working", false],
+      idle: ["Idle", "quiet", false],
+      ready_to_check: ["Ready to check", "quiet", false],
+    });
+    expect(Object.values(ACTION_WORDS)).toEqual(["Answer", "Done", "Carry on", "Retry", "Skip", "Restart", "Open"]);
+    // No action word carries an ellipsis: that is the call site's, when the
+    // button opens a further choice.
+    for (const w of Object.values(ACTION_WORDS)) expect(w).not.toMatch(/…|\.\.\./);
+  });
+
+  it("is where sessionState's words come from", () => {
+    expect(REASON_LABEL.question).toBe(STATE_WORDS.question.label);
+    // The chip of a stop waiting on you (REASON_LABEL.flight_you is the
+    // phone's mirror word, never shown as is).
+    expect(flightYouLabel("Try it")).toBe(STATE_WORDS.your_step.label + ": Try it");
+    expect(flightYouLabel("")).toBe(STATE_WORDS.your_step.label);
+    expect(REASON_LABEL.flight_halted).toBe(STATE_WORDS.halted.label);
+    expect(STATE_LABEL.offline).toBe(STATE_WORDS.offline.label);
+    expect(STATE_LABEL.working).toBe(STATE_WORDS.working.label);
+    expect(STATE_LABEL.idle).toBe(STATE_WORDS.idle.label);
+  });
+
+  it("tells a permission from a question by the dialog, as the phone does", () => {
+    expect(askWordKey({ asking: { kind: "dialog" } })).toBe("permission");
+    expect(askWordKey({ asking: { kind: "question" } })).toBe("question");
+    expect(askWordKey({ asking: null })).toBe("question");
+    expect(askWordKey(null)).toBe("question");
+  });
+
+  it("folds sessionState's finer tones into four", () => {
+    expect(toneOf("attention")).toBe("attention");
+    expect(toneOf("broken")).toBe("failed");
+    expect(toneOf("working")).toBe("working");
+    expect(toneOf("verifying")).toBe("working");
+    for (const t of ["muted", "neutral", "waiting", "verified", "writing", undefined] as const) expect(toneOf(t)).toBe("quiet");
+  });
+
+  it("keeps a rarer state's own words, in its folded tone", () => {
+    expect(chipOf({ state: "needs_you", reason: "setup_failed", label: "Setup failed", tone: "attention" })).toEqual({
+      key: null,
+      label: "Setup failed",
+      tone: "attention",
+    });
+    expect(chipOf({ state: "limit", label: "Waiting on limit", tone: "waiting" })).toMatchObject({ key: null, tone: "quiet" });
+    expect(chipOf({ state: "idle", label: "Stopped by you", tone: "neutral", end: "stopped" })).toMatchObject({ key: null });
+  });
+});
+
+describe("the tones in CSS", () => {
+  const tones = css("styles/tones.css");
+
+  it("one class per tone, and the need-you count's attention fill", () => {
+    for (const t of ["attention", "failed", "working", "quiet"] as const) expect(tones).toContain("." + toneClass(t) + " {");
+    expect(tones).toMatch(new RegExp("\\." + NEED_YOU_COUNT_CLASS + " \\{[^}]*background: var\\(--tone-attention\\);[^}]*color: var\\(--tone-attention-ink\\);"));
+    expect(tones).toContain("--tone-failed: var(--tone-broken);");
+  });
+
+  it("is loaded, last of the components", () => {
+    const idx = css("styles/index.css");
+    expect(idx).toContain('@import "./tones.css" layer(components);');
+    expect(idx.indexOf("tones.css")).toBeGreaterThan(idx.lastIndexOf("layer(components); /* 350"));
+  });
+
+  it("the top bar's need-you counts wear it; the bell's alert badge does not", () => {
+    expect(css("components/TopBar.css")).toMatch(/#topbar \.tb-count\.mf-count-need-you \{[^}]*background: var\(--tone-attention\);/);
+    const bar = code("components/TopBar.tsx");
+    expect(bar).toContain('className={"tb-count " + NEED_YOU_COUNT_CLASS}');
+    expect(css("components/NotificationsBell.css")).toMatch(/\.notif-waiting-dot \{[^}]*background: var\(--tone-attention\);/);
+  });
+});
+
+describe("the bell's feed says the same word as the chip", () => {
+  it("Permission for a dialog, Question for words or before the row is known — the chip's word", async () => {
+    const { queryClient } = await import("../state/queries");
+    const { notifFromEvent } = await import("../components/NotificationsBell");
+    queryClient.setQueryData(["instances"], [
+      { title: "dlg", activity: "clarify", asking: { kind: "dialog" } },
+      { title: "words", activity: "clarify", asking: { kind: "question" } },
+    ]);
+    const ev = (session: string) => ({ event: "session.activity_changed", session, new: "clarify", ts: 1, data: {} }) as never;
+    expect(notifFromEvent(ev("dlg"))?.text).toBe("Permission");
+    expect(notifFromEvent(ev("words"))?.text).toBe("Question");
+    expect(notifFromEvent(ev("unknown"))?.text).toBe("Question");
+    const { desktopNoteFor } = await import("../lib/desktopNotify");
+    expect(desktopNoteFor("session.activity_changed", {}, { session: "dlg", new: "clarify" })?.title).toMatch(/needs you: Permission$/);
+    expect(desktopNoteFor("session.activity_changed", {}, { session: "words", new: "clarify" })?.title).toMatch(/needs you: Question$/);
+    queryClient.setQueryData(["instances"], []);
+  });
+});

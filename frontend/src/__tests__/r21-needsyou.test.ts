@@ -11,7 +11,7 @@ import { code, css, fn, has } from "./sourceText";
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
-const { needsYouRows, needsYouBadge, needsYouTitles, withFlightRows, NEEDS_YOU_KINDS } = await import("../lib/needsYou");
+const { needsYouRows, attentionRows, needsYouBadge, needsYouTitles, withFlightRows, NEEDS_YOU_KINDS } = await import("../lib/needsYou");
 
 const NOW = Date.now() / 1000;
 const inst = (title: string, extra: Partial<Instance> = {}) =>
@@ -141,10 +141,10 @@ describe("the one Needs-you list", () => {
 describe("a session's own verify is one bell row", () => {
   it("drops the Behaviors row for a plan its session row already shows", () => {
     const plan = { id: "p1", title: "Login", state: "due", steps: [{ id: "1", text: "Log in" }] } as unknown as TestPlan;
-    const base = needsYouRows({ instances: INSTANCES, waiting: [], flights: FLIGHTS, testPlans: [plan] });
+    const base = attentionRows({ instances: INSTANCES, waiting: [], flights: FLIGHTS, testPlans: [plan] });
     expect(base.some((r) => r.kind === "behaviors")).toBe(true);
     const withVerify = [...INSTANCES, { ...inst("v1"), verify: { state: "failed", plan: "p1" } } as unknown as Instance];
-    const rows = needsYouRows({ instances: withVerify, waiting: [], flights: FLIGHTS, testPlans: [plan] });
+    const rows = attentionRows({ instances: withVerify, waiting: [], flights: FLIGHTS, testPlans: [plan] });
     expect(rows.some((r) => r.kind === "behaviors")).toBe(false);
   });
 });
@@ -176,7 +176,7 @@ describe("a verify nobody is left to ask about", () => {
       ...extra,
     }) as unknown as TestPlan;
   const count = (instances: Instance[], plan: TestPlan) =>
-    needsYouRows({ instances, waiting: [], flights: [], testPlans: [plan] }).filter((r) => r.kind === "behaviors").length;
+    attentionRows({ instances, waiting: [], flights: [], testPlans: [plan] }).filter((r) => r.kind === "behaviors").length;
 
   it("is not a row once its session and its walker are both closed", () => {
     expect(count([inst("other")], blocked("sc-1", "sc-1"))).toBe(0);

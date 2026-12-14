@@ -124,7 +124,9 @@ describe("opening it", () => {
 describe("the rail no longer filters", () => {
   it("mounts the Find row, not a filter box", () => {
     const src = sidebarSrc as string;
-    expect(src).toContain("{findVisible && <RailFind />}");
+    // On the Tools row when there are tools above the list, else on its own.
+    expect(src).toContain("side={findVisible ? <RailFind /> : undefined}");
+    expect(src).toContain("{findVisible && !toolsAbove.length && <RailFind />}");
     expect(src).not.toContain("SessionFilter");
     expect(src).not.toContain("matchesFilter");
     expect(src).not.toContain("ui.filter");

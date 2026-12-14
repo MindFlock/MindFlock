@@ -387,16 +387,20 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
       inst("other"),
     ];
     const r = renderRail(list);
+    // w2 is asking: no fold hides a row that needs you (pass-1 B3) — it is
+    // pinned to the top, and the folded parent still counts it.
     expect(r.map((x) => [x.title, x.idx])).toEqual([
-      ["api", "1"],
-      ["other", "2"],
+      ["w2", "1"],
+      ["api", "2"],
+      ["other", "3"],
     ]);
-    const api = r[0].html;
+    const api = r[1].html;
     expect(api).toMatch(/<button type="button" class="fold-kids" aria-expanded="false"[^>]*>.*▸.*2 workers<\/button>/);
-    // The asking worker is hidden, so the parent carries the needs-you mark.
+    // The parent carries the needs-you mark for its folded family.
     expect(api).toMatch(/<button type="button" class="fold-needs"[^>]*>1 needs you<\/button>/);
     // Nobody asking: no mark.
     const calm = renderRail(list.map((i) => (i.title === "w2" ? { ...i, activity: "working" } : i)));
+    expect(calm.map((x) => x.title)).toEqual(["api", "other"]);
     expect(calm[0].html).not.toContain("fold-needs");
     expect(calm[0].html).toContain("2 workers");
   });
@@ -492,7 +496,7 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
   // rail reads that box's sessions through remote control, titled
   // "<device>::<title>", and a worker's parent arrived bare ("orch"), so no
   // row matched it — and placement only ever ran over local rows.
-  it("nests another device's worker under its parent and names it", () => {
+  it("nests another device's worker under its parent", () => {
     useUi.setState({ order: [] });
     const dev = { device: "wsl", host: "wsl", os: "linux", reachable: true, remote_control: true, connected: true };
     const remoteRow = (title: string, extra: Partial<Instance> = {}) =>
@@ -505,12 +509,20 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
         remoteRow("other"),
         remoteRow("w1", { parent, spawned: true }),
       ];
+      // Another device's family folds the same way as this one's (pass-1 M6).
+      useFamilyOpen.setState({ opened: new Set() });
+      const folded = renderRail(list, [dev]);
+      expect(folded.filter((x) => x.title.startsWith("wsl::")).map((x) => x.title)).toEqual(["wsl::orch", "wsl::other"]);
+      expect(folded.find((x) => x.title === "wsl::orch")!.html).toContain("1 worker");
+      useFamilyOpen.setState({ opened: new Set(["wsl::orch"]) });
       const r = renderRail(list, [dev]);
       const remote = r.filter((x) => x.title.startsWith("wsl::"));
       expect(remote.map((x) => x.title)).toEqual(["wsl::orch", "wsl::w1", "wsl::other"]);
       const w1 = remote[1];
       expect(w1.cls).toContain("nest-1");
-      expect(w1.html).toContain("↳ orch");
+      // The indent says whose worker it is: the subtitle stays its purpose
+      // (pass-1 M5), not a "↳ orch" line.
+      expect(w1.html).not.toContain("↳ orch");
       expect(r.find((x) => x.title === "orch")!.cls).not.toContain("nest-");
     }
   });
@@ -532,12 +544,14 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     expect(html([inst("api"), inst("web")])).not.toContain('class="device-group');
     // Two devices: this one first, then the laptop with its gold needs-you count.
     const two = html([inst("api"), remote("docs"), remote("ask", { activity: "clarify" })]);
-    const self = two.indexOf('<span class="dev-name">rig</span>');
-    const lap = two.indexOf('<span class="dev-name">laptop</span>');
+    // "This device", then the other's host in Title case; each with
+    // "N · M need you" in words (pass-1 M7).
+    const self = two.indexOf('<span class="dev-name">This device</span>');
+    const lap = two.indexOf('<span class="dev-name">Laptop</span>');
     expect(self).toBeGreaterThan(-1);
     expect(lap).toBeGreaterThan(self);
-    expect(two).toContain('<span class="dev-member dev-self">this device</span>');
-    expect(two.slice(lap)).toMatch(/class="dev-badge dev-needs" title="1 needs you"[^>]*>1<\/span>/);
+    expect(two.slice(lap)).toMatch(/<span class="dev-count">2<\/span><span class="dev-sep">·<\/span><span class="dev-needs">1 needs you<\/span>/);
+    expect(two).toContain('aria-label="Laptop, 2 sessions, 1 needs you"');
     expect(two.slice(self, lap)).not.toContain("dev-needs");
   });
 
