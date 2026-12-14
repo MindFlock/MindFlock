@@ -11,7 +11,9 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../../../api/client";
-import type { KeepAwakeStatus } from "../../../api/types";
+import type { FairShareStatus, KeepAwakeStatus } from "../../../api/types";
+import { pinFairShare } from "../../../lib/fairShare";
+import { displayName } from "../../../state/store";
 import { setWheelDamping } from "../../../lib/terminals";
 import { toast } from "../../../lib/toast";
 import { useUi } from "../../../state/store";
@@ -51,6 +53,7 @@ export function General(_: ScreenProps) {
         <ReviveOnStartRow />
         <SleepIdleRow />
         <LongCommandRow />
+        <FairShareRow />
         <SaveScrollbackRow />
         <KeepAwakeRow />
         <label className="set-row">
@@ -194,6 +197,78 @@ function LongCommandRow() {
         home folder, say — shows on its session's row and in a card, where you can stop it or leave it.
       </span>
     </label>
+  );
+}
+
+/** Fair share of the CPU (backend/web/core/fair_share.py): while the CPU is
+ * busy, a session whose commands kept it busy for minutes steps back (a
+ * lower CPU weight, never a cap) so new and small work gets room. Unset reads
+ * as ON (see settings.GeneralSettings). Lists the sessions marked "never slow
+ * this session down", each with Allow. */
+export const FAIR_SHARE_LABEL = "Make room for new work when the CPU is busy";
+export const FAIR_SHARE_NOTE =
+  "A session whose commands have kept the CPU busy for minutes steps back while the machine is busy, so a new or small job gets the CPU first. Nothing is stopped or capped: it still uses every idle cycle.";
+
+function FairShareRow() {
+  const s = useSettings();
+  const stored = s.get("general", "fair_share");
+  const on = stored !== false && stored !== "false" && stored !== "0";
+  const [st, setSt] = useState<FairShareStatus | null>(null);
+  const load = () =>
+    api<FairShareStatus>("/api/fair-share")
+      .then(setSt)
+      .catch(() => setSt(null));
+  useEffect(() => {
+    void load();
+  }, [on]);
+  const pinned = st?.pinned ?? [];
+  return (
+    <div className="set-row set-switch-row" id="general-fair-share">
+      <span className="notif-rule-text">
+        <span className="set-label">{FAIR_SHARE_LABEL}</span>
+        <span className="set-hint notif-rule-desc">
+          {FAIR_SHARE_NOTE}
+          {st?.mode === "unavailable" ? " Not available on this computer (it needs Linux with systemd user scopes)." : ""}
+          {pinned.length > 0 && (
+            <span className="fair-share-pins">
+              {" "}Never slowed:{" "}
+              {pinned.map((t) => (
+                <span key={t} className="fair-share-pin">
+                  {displayName(t)}{" "}
+                  <button
+                    type="button"
+                    className="linklike"
+                    title={"Let MindFlock slow " + displayName(t) + " again to make room"}
+                    onClick={async () => {
+                      await pinFairShare(t, false);
+                      void load();
+                    }}
+                  >
+                    allow
+                  </button>{" "}
+                </span>
+              ))}
+            </span>
+          )}
+          <InfoTip>
+            On Linux each session runs in its own systemd scope; MindFlock lowers a heavy session's CPU weight
+            (the one that started first keeps more) and gives a new session a higher one for its first minutes.
+            Weights come back once the CPU has been calm for a minute, when you turn this off, and whenever
+            MindFlock restarts. The slowed session's row says so; click it to give it full speed.
+          </InfoTip>
+        </span>
+      </span>
+      <label className="ca-switch">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => {
+            s.saveField("general", "fair_share", e.target.checked);
+          }}
+        />
+        <span className="ca-slider" />
+      </label>
+    </div>
   );
 }
 

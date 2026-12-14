@@ -711,7 +711,9 @@ def _gate_cancelled(title: str) -> bool:
     waiting): its failure is the person's choice, not one to keep."""
     from backend.web.core import launch_gate as _gate
 
-    return (_gate.last_outcome(title) or {}).get("error") == "cancelled"
+    # "placed": device placement started it on another device — not a
+    # failure to keep here either (core.fair_share.ask_placement).
+    return (_gate.last_outcome(title) or {}).get("error") in ("cancelled", "placed")
 
 
 def _ticket_preview(source: str, ticket_id: str, story=None, extra: str = "") -> str:
@@ -832,6 +834,9 @@ async def _await_turn(title: str, ev) -> None:
             last = _gate.last_outcome(title) or {}
             if last.get("error") == "cancelled":
                 raise RuntimeError("cancelled while waiting for memory")
+            if last.get("error") == "placed":
+                # device placement started it on another device (core.fair_share)
+                raise RuntimeError("started on another device")
         await asyncio.sleep(_TURN_POLL_SECONDS)
 
 

@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from backend import memory_pressure
+from backend import cpu_pressure, memory_pressure
 from backend.web.core import launch_gate as gate
 
 GiB = 1024**3
@@ -30,6 +30,17 @@ def _clean(monkeypatch):
     ):
         monkeypatch.delenv(k, raising=False)
     gate.set_probe(lambda: [])
+    # A busy-but-ok CPU, whatever the machine running the suite reads: an
+    # IDLE CPU drops the stagger to 0 (gate.spacing_for, cpu_idle), which
+    # the spacing tests here are not about.
+    monkeypatch.setattr(
+        cpu_pressure,
+        "snapshot",
+        lambda fresh=False, proc_root=None: {
+            "level": "ok",
+            "psi": {"some_avg60": 30.0},
+        },
+    )
     yield
     gate.set_probe(None)
     gate._reset_for_tests()

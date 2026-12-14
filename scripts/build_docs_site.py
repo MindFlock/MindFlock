@@ -103,6 +103,7 @@ SUMMARIES: Dict[str, str] = {
     "pr-review-rounds.md": "Design notes: how PR intake handles further rounds of review comments on your own PRs.",
     "providers.md": "Providers: how each agent CLI is launched, resumed and read, the 19 bundled CLIs, and adding one with a TOML file.",
     "queue-waits-on-workers.md": "Design notes: the prompt queue waits while an orchestrator's workers run.",
+    "scheduling.md": "Scheduling on one machine: fair CPU share between sessions (heavy work steps back, new work gets room), soft memory caps, admission that follows measured headroom, and the seam with device placement.",
     "session-engine.md": "The session engine: lifecycle, git worktrees, tmux and PTY, provisioned workspaces, the launch gate.",
     "team-runs.md": "Team runs: several tickets or task lines at once, each carried as far as you choose (commit, push, PR, merge).",
     "vocabulary.md": "The words the UI, docs, voice and CLI use for people (session, route, stop, Needs you, Goes as far as).",
