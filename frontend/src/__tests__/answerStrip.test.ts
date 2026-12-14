@@ -38,6 +38,7 @@ const {
   STRIP_INITIAL,
   answerKey,
   optionLabel,
+  grantsPair,
   primaryIndex,
   questionText,
   stripReducer,
@@ -179,12 +180,101 @@ describe("wording", () => {
 
   it("labels by kind, with room for 'always' in the Thread", () => {
     const [yes, always, no] = DIALOG.options;
+    // Without the dialog (or on a prompt with no once / don't-ask-again pair):
+    // the short words.
     expect([yes, always, no].map((o) => optionLabel(o, "rail"))).toEqual(["Yes", "Always", "No…"]);
     expect(optionLabel(always, "thread")).toBe("Yes, don't ask again");
     expect(optionLabel({ key: "4", label: "Show the diff first (esc)", kind: "other" }, "rail")).toBe("Show the…");
     expect(optionLabel({ key: "4", label: "Show the diff first (esc)", kind: "other" }, "thread")).toBe(
       "Show the diff first"
     );
+  });
+
+  it("says what each answer grants on a permission with a once / don't-ask-again pair", () => {
+    const [yes, always, no] = DIALOG.options;
+    expect(grantsPair(DIALOG)).toBe(true);
+    for (const v of ["rail", "bell", "thread"] as AnswerVariant[]) {
+      expect([yes, always, no].map((o) => optionLabel(o, v, DIALOG))).toEqual([
+        "Yes, once",
+        "Yes, don't ask again",
+        "No, say why…",
+      ]);
+    }
+    // A "no" that exits or cancels never promises a reply box.
+    const exit = { key: "3", label: "No, exit (esc)", kind: "no" };
+    expect(optionLabel(exit, "rail", { ...DIALOG, options: [yes, always, exit] })).toBe("No…");
+    // Codex words it its own way; each label still names its own option.
+    const codex: Dialog = {
+      id: "c",
+      parsed: true,
+      question: "Would you like to run the following command?",
+      command: "uv add redis",
+      options: [
+        { key: "1", label: "Yes, just this once", kind: "yes" },
+        { key: "2", label: "Yes, and don't ask again for commands that start with `uv add`", kind: "always" },
+        { key: "3", label: "No, and tell Codex what to do differently (esc)", kind: "no" },
+      ],
+    };
+    expect(codex.options.map((o) => optionLabel(o, "bell", codex))).toEqual([
+      "Yes, once",
+      "Yes, don't ask again",
+      "No, say why…",
+    ]);
+  });
+
+  it("keeps the short words when the standing option is broader than don't-ask-again", () => {
+    // Claude's edit prompt: "allow all edits during this session" is not
+    // "don't ask again for this command" — no label may claim it is.
+    const edit: Dialog = {
+      ...DIALOG,
+      command: "",
+      options: [
+        { key: "1", label: "Yes", kind: "yes" },
+        { key: "2", label: "Yes, allow all edits during this session (shift+tab)", kind: "always" },
+        { key: "3", label: "No, and tell Claude what to do differently (esc)", kind: "no" },
+      ],
+    };
+    expect(grantsPair(edit)).toBe(false);
+    expect(edit.options.map((o) => optionLabel(o, "rail", edit))).toEqual(["Yes", "Always", "No…"]);
+    const opencode: Dialog = {
+      ...DIALOG,
+      options: [
+        { key: "1", label: "Allow once", kind: "yes" },
+        { key: "2", label: "Allow always", kind: "always" },
+        { key: "3", label: "Reject", kind: "no" },
+      ],
+    };
+    expect(grantsPair(opencode)).toBe(false);
+    expect(opencode.options.map((o) => optionLabel(o, "bell", opencode))).toEqual(["Yes", "Always", "No…"]);
+  });
+
+  it("keeps the short words on a trust, plan or yes/no prompt", () => {
+    const trust: Dialog = {
+      id: "t",
+      parsed: true,
+      question: "Do you trust the files in this folder?",
+      command: "",
+      options: [
+        { key: "1", label: "Yes, proceed", kind: "yes" },
+        { key: "2", label: "No, exit", kind: "no" },
+      ],
+    };
+    expect(grantsPair(trust)).toBe(false);
+    expect(trust.options.map((o) => optionLabel(o, "bell", trust))).toEqual(["Yes", "No…"]);
+    const plan: Dialog = {
+      id: "p",
+      parsed: true,
+      question: "Would you like to proceed with this plan?",
+      command: "",
+      options: [
+        { key: "1", label: "Yes, and auto-accept edits", kind: "always" },
+        { key: "2", label: "Yes, and manually approve edits", kind: "yes" },
+        { key: "3", label: "No, keep planning", kind: "no" },
+      ],
+    };
+    expect(grantsPair(plan)).toBe(false);
+    expect(plan.options.map((o) => optionLabel(o, "rail", plan))).toEqual(["Always", "Yes", "No…"]);
+    expect(grantsPair(null)).toBe(false);
   });
 
   it("drops the 'Do you want to' preamble on the rail only", () => {

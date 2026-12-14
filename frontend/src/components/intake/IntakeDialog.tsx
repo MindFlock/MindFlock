@@ -297,6 +297,12 @@ function AutoStartOn() {
   return <AutoStartCount on={p.onKinds.length > 0} />;
 }
 
+/** The line under Intake's title: what it is for, in plain words. In a
+ * simulated A/B (Orla A/B, 20 personas; experiment E04 in the ux-lab report)
+ * the name with this line beat the bare name for 19 of 20 personas. */
+export const INTAKE_LEDE =
+  "Intake brings work in from your tracker or GitHub. Connect a source, then start agents on items yourself or let them start automatically.";
+
 /** `embedded`: drawn inside another dialog — no Modal of its own, no Close,
  * and its deep link comes in as `target` rather than from the store. Nothing
  * embeds it today: the top bar's Intake (Alt+I) opens it standalone on the
@@ -381,8 +387,8 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
       <AddFlowOpenCtx.Provider value={onWizard}>
         <div id="intake-panel">
           {/* The dialog frame's title row (Modal.tsx DialogHead): title, "?",
-              then the primary "+ Add source" and Close. The "?" is the tour;
-              what Intake is for is its first step, not a subtitle. */}
+              then the primary "+ Add source" and Close. Under it, one line
+              says what Intake is for (INTAKE_LEDE); the "?" tour goes deeper. */}
           <DialogHead
             title={embedded ? null : "Intake"}
             help={<TourButton tour="intake" />}
@@ -408,6 +414,11 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
             onClose={embedded ? undefined : closeDialog}
             closeId="intake-close"
           />
+          {!embedded && (
+            <p className="ik-lede muted" id="intake-lede">
+              {INTAKE_LEDE}
+            </p>
+          )}
           <AutoStartLine ticketSources={savedSources.length} gotoTab={switchTab} />
           <DialogTabs
             id="intake-tabs"

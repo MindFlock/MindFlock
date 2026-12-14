@@ -76,7 +76,7 @@ URL `/api/hooks/flyway/`.
 
 Every number labelled "need you" — the top bar's To-do badge, the bell's
 *N need you → To-do* line, the Sky toggle, the rail's device and group
-headers, the To-do dialog's head, `Ctrl+K N`'s *2 of 6 that need you* — is
+headers, the To-do dialog's tab and its Need you group, `Ctrl+K N`'s *2 of 6 that need you* — is
 `lib/needsYou.ts`'s `needsYouCount`, so they are the same number. Something
 counts when it is **stopped until you act**: a **Permission** prompt or a
 **Question**, an approval or a plan waiting for Go, a route stop waiting on
@@ -188,8 +188,7 @@ show; with nothing needing you, your to-dos marked for you (`needs_you` from
 outlined count, named for what it is (*5 in To-do: 2 to-dos marked for you,
 3 to check*); nothing at all, no count. Never two pills side by side. Its
 name and tooltip say what the number counts, then the breakdown — *6 need
-you · 3 to check · 2 open to-dos, 2 marked for you* — and the To-do dialog's
-head shows the same line. An older server
+you · 3 to check · 2 open to-dos, 2 marked for you*. An older server
 that sends only `count` reads as open to-dos. Like New and Intake it never folds into ⋯ on a narrow window. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
@@ -2533,7 +2532,14 @@ What it looks like in the app:
   **wrap up** is a plain label with the reason in its tooltip.
 - **Answer a blocked worker from the rail.** When an orchestrator or a
   worker stops on a permission prompt, its row shows the prompt and that
-  prompt's own buttons (**1 Yes**, **2 Always**, **3 No…**). A session
+  prompt's own buttons (**1 Yes, once**, **2 Yes, don't ask again**, **3 No,
+  say why…** when the agent's own options are Claude's or Codex's "Yes / Yes,
+  and don't ask again for … / No, and tell it what to do differently"; any
+  other prompt — a broader standing option such as "allow all edits during
+  this session" or "Allow always", a plan, a trust folder — keeps **1 Yes**,
+  **2 Always**, **3 No…**; `optionLabel` / `grantsPair` in
+  `components/AnswerStrip.tsx`, the same in the bell, To-do and the ask
+  pop-up). A session
   created with **Split across workers** counts as an orchestrator from its
   first prompt (the row's `playbook`), so its first `spawn_session` prompt
   gets the strip before any worker exists. A prompt raised by one of Claude's
@@ -3229,7 +3235,7 @@ edit" notification rule is off by default, the other two are on.
 [To-do](#to-do-dialog)'s: the bell used to carry a **Needs you** section, and
 its rows that block an agent (a question, an approval or escalation, a route
 at a Wait for me stop, halted or paused at its halt point, a plan waiting for
-Go) are To-do's **Blocking an agent** group now; a broken session, failing
+Go) are To-do's **Need you** group now; a broken session, failing
 checks, behaviors and *ready for PR* stay on the sessions (their chips, the
 Sky's Needs you strip). Its panel (*Notifications — what happened while you
 were away*, about 400px wide) starts with one line while that group isn't
@@ -5080,6 +5086,13 @@ To-do*, the due reminder's **Open the To-do list** and the sidebar To-do bar's
 the `#todo` address). A wide top-bar dialog, at the same top edge as Intake and
 Schedule.
 
+**Calm by default.** Everything waiting is listed **most urgent first**, and
+each waiting item is one line of what it asks with **one** button; the rest
+are a press away, never gone. This layout came out of a simulated A/B of four
+layouts with 20 personas (`~/MindFlock/ux-lab/orla-ab/TODO-REPORT.md`). The
+list won overall and with programmers. *One thing at a time* won with
+non-programmers, so it is a choice in **⋯**, not a second default.
+
 - **Frame.** The shared dialog title row (`DialogHead` in
   `components/Modal.tsx`, used by every dialog with a Close — To-do, Intake,
   Settings, New, Schedule, the Shared files drawer, Prompts, Recently closed,
@@ -5087,41 +5100,59 @@ Schedule.
   GitHub; `dialogFrame.test.ts` lists every `<Modal>` and which kind of head
   it has). The five top-bar cards use one 16px top inset, so their titles sit
   at one height under the shared top edge: the title, a **?** (`HelpTip`, `#todo-help`: what each tab
-  holds — the text the head used to cut off), the head counts, a spacer, the
-  primary action (**Pin as pane**) and **Close**. Under it the views are tabs
-  (`DialogTabs`, the Intake look, `#todo-tabs`): **To-do** (its Blocking count,
+  holds), a spacer, **+ Add** (`#todo-add-door`: straight to your list's Add
+  box, unfolding your list if it is folded), **⋯** (`#todo-menu`: **One thing
+  at a time**, **New window**, **Pin as pane**; it closes on a press outside
+  or Escape) and **Close**. The head has no counts: each number is said once,
+  by its tab or its group. Under it the views are tabs
+  (`DialogTabs`, the Intake look, `#todo-tabs`): **To-do** (its Need-you count,
   in the attention tone), **Left over** (`#todo-leftovers`;
   [below](#tidy-up-left-over-sessions) — finished agent sessions you can tidy
   up), **Couldn't do** (`#todo-couldnt`; [below](#couldnt-do)) and **History**
   (`#todo-history`, the list's History tab in place; off while the extension
   is off). Arrow keys, Home and End move between tabs.
-- **Head counts** (`#todo-tally`, `todoHeadCounts` in
-  `components/todo/todoWords.ts`): *6 need you · 1 to check · 2 on your list*,
-  zeros left out. **N need you** is the Blocking rows — the same number as
-  every needs-you count (`blockingRows(useNeedsYou())`) — in the attention
-  tone; your own to-dos are **on your list**, not "need you".
 - **Left, a list in groups** (a group with nothing in it is not drawn):
-  1. **Blocking an agent** (its count wears the shared need-you fill,
-     `NEED_YOU_COUNT_CLASS` from `lib/stateWords`) — the Needs-you rows of the kinds an
-     agent or a route is stopped on: *asking*, *approval*, *wait_for_me*,
-     *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`). Every one is the same
+  1. **Need you** (`#todo-group-blocking`; its count wears the shared need-you
+     fill, `NEED_YOU_COUNT_CLASS` from `lib/stateWords`) — the Needs-you rows
+     of the kinds an agent or a route is stopped on: *asking*, *approval*,
+     *wait_for_me*, *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`), **most
+     urgent first** (`lib/todoLayout` `byUrgency`): a prompt or question (one
+     press frees the agent), then your steps (a Wait for me stop, a plan's
+     Go, a team run's approval), then a halted route, then a route paused at
+     its own halt point; ties keep their order. Every one is the same calm
      row (`components/todo/TodoRow.tsx`): the session's name (sans), ONE chip
      — **Permission** / **Question** / **Your step** / **Paused** in the
-     attention tone, **Halted** in the failed tone — its purpose as the
-     subtitle (never a status), what exactly it asks (a prompt's command in
-     mono and its question, read from `GET /api/instances/<title>/dialog` as
-     the phone does; the stop a route waits at; why it halted), then its
-     buttons. A permission prompt shows the agent's own choices as buttons
-     (**1 Yes**, **2 Yes, and don't ask again…**, **3 No…**) — never a
-     free-text box; a question in words, or a prompt whose choices couldn't
-     be read from the screen, gets **Answer** (the ask pop-up). A Wait for
-     me stop: **Done** / **Skip**; a halted route: its remedy (**Retry**,
-     **Let the agent fix it**, **Run again**) and **Skip**; a halt point:
-     **Carry on** / **Skip**; a plan: **Open** (the Map's plan). Every row
-     has **Open**. Pressing the row itself selects it.
-- **Right, the selected item's detail.** A Blocking row: its chip, name,
+     attention tone, **Halted** in the failed tone — one line of what exactly
+     it asks (a prompt's command in mono and its question, read from
+     `GET /api/instances/<title>/dialog` as the phone does; the stop a route
+     waits at; why it halted), then **one** button, the stop's own first:
+     **1 Yes, once** on a permission prompt (**1 Yes** where the agent's own
+     standing option isn't "don't ask again"; its own first choice, never a
+     free-text box), **Answer** for a question in words or a prompt whose
+     choices couldn't be read (the ask pop-up), **Done** at a Wait for me
+     stop, **Carry on** at a halt point, the remedy that leads on a halted
+     route (**Retry**, **Ask agent to fix**, **Run again**), **Open** for a
+     plan, a Verify or a team run. **⋯** (`.todo-more`, *More actions*) shows
+     the rest in the row, in place: the prompt's other choices (**2 Yes, don't
+     ask again**, **3 No, say why…**; **2 Always**, **3 No…** on the CLIs
+     that word them so), **Skip**, **Open**; **‹** folds them again. A row with
+     nothing more has no ⋯. Pressing the row itself picks it; its buttons
+     never do.
+  2. **Ready to check** (`#todo-group-ready`) — the check cards, one line
+     each: the work's title and its session. The proof status, the diff
+     and the PR are on the card (the right side, and the row's tooltip).
+  3. **Your list** — the To-do extension's own list, mounted calm
+     (`ctx.calm`, `view.js` `isCalm`): its **Add a to-do…** box first, then
+     the filter (no To do / History switch of its own: History is the
+     dialog's tab), then its groups. The to-dos an agent asked of you are
+     headed **For you**, not *Needs you*: *Need you* is the dialog's word for
+     agents stopped on you (a plain ask drops its *Needs you* chip there;
+     *Manual test* keeps its chip).
+- **Right, the picked item, whole.** Over a Blocking row: **Start here** ·
+  *1 of 6 that need you* on the first (the most urgent), *3 of 6 that need
+  you* on another (`lib/todoLayout` `focusLead`). Then its chip, name,
   purpose; for a prompt the prompt itself — the command in a code block, the
-  question, the choices as full-width buttons (or **Answer**); for a route
+  question, every choice as a full-width button (or **Answer**); for a route
   its stop with the Sky's own buttons (a Wait for me checklist with Done /
   Skip, Retry / Skip, Carry on); a team run's approval, its whole card; then
   **Open the plan**, **Open session**, **Show its route**. A check card: its
@@ -5136,11 +5167,20 @@ Schedule.
   code`, `[text](url)` and bare URLs as links (http, https and mailto only;
   they open in a new window), fenced code with Copy; the to-do's own text
   shows its inline code and links in the row and the pane title.
-  The first Blocking row is selected on open (else the first card, else your
-  first to-do — the pane is never left empty while there is something); a dialog
+  The most urgent Blocking row is picked on open (else the first card, else
+  your first to-do — the pane is never left empty while there is something); a dialog
   target (a row key or session title — the bell's line, `mf-open-bell`)
-  selects and flashes that row.
-- **Pin as pane** closes the dialog, opens the To-do extension's grid window
+  picks and flashes that row. A narrow window stacks the two: the list, then
+  the picked item.
+- **One thing at a time** (⋯; `#todo-layout-focus`, pressed while on;
+  remembered in this browser as `mf_todo_layout = focus`, `lib/todoLayout`).
+  One column: the picked item whole on top (`#todo-focus`, under the same
+  *Start here* line), then the three groups **folded**, each a line with its
+  name and count (`TodoFold`: **Need you**, **Ready to check**, **Your
+  list**). A press unfolds a group; picking an item in it shows it whole on
+  top. With nothing waiting, Your list is unfolded. Pressing it again goes
+  back to the list.
+- **Pin as pane** (in ⋯) closes the dialog, opens the To-do extension's grid window
   and remembers it in this browser (`mf_todo_pinned`): from then on every door
   opens the pane. The pane's head has **Open as dialog**, which un-pins and
   brings the dialog back.
@@ -5252,7 +5292,7 @@ something an agent asked of you (a manual test, a decision), a note to self —
 each entry saying which session it came from, one click from going back to it.
 What an agent is **blocked** on right now (a Verify step waiting on you, a
 route at a Wait-for-me stop, a team-run escalation) is not copied into the
-list any more: the To-do dialog's *Blocking an agent* group shows the real
+list any more: the To-do dialog's *Need you* group shows the real
 thing, live, with its own buttons (one item per thing). Old copies of those
 are closed by the server (marked `auto_closed`) and stay in **History**; the
 to-dos agents and people added are never touched. It is the built-in **To-do extension**
@@ -5352,7 +5392,7 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     `backend/web/core/quiet_sessions.py`): it gets no pane in the grid (in any
     layout, Auto included), no line on the Sky, no row in the sidebar's
     session list and no window number — the to-do's chat is where you follow
-    it. It still shows in the To-do dialog's **Blocking an agent** group when
+    it. It still shows in the To-do dialog's **Need you** group when
     it asks something or waits for an approval, and that row's **Open** (and
     the detail's **Open session**) opens it as an ordinary session first
     (`POST /api/instances/{title}/unquiet`, `lib/quietSession.ts`
@@ -6580,18 +6620,34 @@ window, open it from the sidebar drawer's View row. On the phone page (`/m`),
 the home ⋯ menu has a **Decisions** row that opens it. Ctrl+Y from Decisions
 goes back to the grid.
 
-**On each card.** A card shows:
+**On each card.** A card has a look per type: a coloured band across its top
+and a line-drawn icon (`components/decisions/DecisionIcons.tsx`) beside the
+type's name: **Permission**, **Question**, **Ready to check**, **Route stop**,
+**Route stopped**, **Ship**, **Plan** and **Team run** (`FAMILY_OF`,
+`FAMILY_WORDS` in `lib/decisions.ts`; no emoji). The colours are the design
+system's state tones, so light and dark both follow the theme. A card shows:
 
-- the session and its state chip (`StateChip`, the words from
-  `lib/stateWords`), and the device when the session is on another one;
+- the type, how long it has waited ("waiting 12 min"), and the state chip
+  (`StateChip`, the words from `lib/stateWords`) unless it would only repeat
+  the type;
+- the session's colour dot (the same colour the Sky gives it,
+  `lib/skyGraph` `chainColor`), its name, **repo · branch** and the device
+  when the session is on another one;
 - one line about what the agent wants;
-- the agent's own words, when it left some: the end of its last turn
-  (`last_turn`) or its report's summary;
-- the work it prepared: the command it wants to run, the commit message, a
-  group's plan (one line per worker), a check card's claims, and a compact
-  diff summary ("3 files +120 −8");
+- the agent's own words as a quote, signed with the agent's name ("— Claude
+  Code"): the end of its last turn (`last_turn`) or its report's summary;
+- the work it prepared: the command it wants to run in a code block with a
+  light shell tint (`shellTokens`), a question's answers as tappable chips
+  (`questionChips`: its listed options, "A or B", or Yes/No; a tap sends the
+  words), the commit message, a group's plan (numbered, one line per worker),
+  a check card's claims as a checklist (ticked, crossed or open, from the
+  report's evidence), and a mini diff bar with the file count, the line
+  counts and the top three files;
 - under **Details**: what each of the three actions does, the steps a person
   should try, and **Show the diff** (`GET /api/instances/{t}/diff`).
+
+A progress strip runs over the deck: one segment per card, coloured by its
+type, the decided ones filled; the head says "1 of N".
 
 A disabled action says why, in words, under the buttons. While Decisions
 shows, the ask pop-up doesn't open by itself (`askSuppressed` → `"deck"`),
@@ -6621,7 +6677,8 @@ completely: nothing was sent. The next decision, leaving the view or closing
 the page sends a waiting decision at once. A decided card stays out of the
 deck while the server catches up (up to 20 s). If the server still lists it
 after that, it comes back. A decision that fails brings its card back at
-once, with the error. The counter in the head says how many are left.
+once, with the error. The counter in the head says which card you are on
+("3 of 10").
 
 **What becomes a card.** Decisions adds no detector of its own. It reads the
 same rows every "needs you" surface reads (`lib/needsYou`
@@ -6668,8 +6725,45 @@ session's last turn (`last_turn`, which the provider already reads from its
 own transcript), cut to about 180 characters from the end, where an agent
 says what it wants.
 
-**Nothing needs you.** With an empty deck, the view says **Nothing needs
-you** and lists the sessions that are working, with what each is working on.
+**Steer never dead-ends.** A card whose session isn't up still takes every
+action it can. Its presence (`presenceOf` in `lib/decisions.ts`) is one of:
+
+| Presence | What it means | The card says | Steer | Approve / Reject |
+|---|---|---|---|---|
+| up | the agent is running | — | as in the table above | as above |
+| down | offline, crashed, paused, held or asleep | "*name* is offline. Steer restarts it — your note goes in when it's ready." | `POST /api/instances/{t}/revive-send` with your words | a permission's Yes/No go as words through the same route; a check card's verdict goes after the restart; a route's own buttons work as they are |
+| closed | in **Recently closed** with its folder still there | "*name* was closed. Steer reopens it…" | the same route reopens it, then queues your words | as for down |
+| gone | deleted, or its folder is gone | "*name* is gone — it was deleted. Start a new session in *repo* with what it was doing, or dismiss this card." | **Start a new session with this** | **Start fresh** · **Dismiss** |
+| away | on another device that isn't answering | "*device* isn't answering — open it on *device*", with a link | off | off |
+
+`POST /api/instances/{title}/revive-send` (`{text?, start_anyway?}` →
+`{title, how, queued}`) brings a session back the way its own surface would:
+a paused one is resumed, a sleeping one woken, an offline or held one
+restarted (`instance_revive`), a closed one reopened from Recently closed
+(the newest entry with that title). Then it puts the words on the session's
+prompt queue and turns the queue on, so the queue's drain types them once the
+agent is ready. A running agent just gets the words queued. A refused start
+(the memory gate's 409, the start-anyway confirm) comes back as it is and
+queues nothing. No way back answers 404 `{"code": "gone"}`, and the card
+turns into a gone card. While a session comes back, a line under the card
+says "Restarting *name*…, your note goes in when it's ready" until the agent
+works again.
+
+**Start a new session with this** creates a session through `POST
+/api/instances` in the card's repo (or as a General session when it had none,
+on its device for a remote card). Its first prompt is `freshPrompt`: what the
+old session was doing, its branch, the command or question or claims on the
+card, the agent's last words, and your note. **Dismiss** hides the card for
+good (a Ready to check card gets the **dismiss** verdict; others are kept in
+`localStorage` `mf.decisions.dismissed`).
+
+A remote card's actions go through the device forwarding
+(`/api/instances/<device>::<title>/…`), the same as the rest of the UI.
+
+**Nothing needs you.** With an empty deck, the view shows a small flock (the
+site's bird, `static/bird.png`, gliding; still under reduced motion), says
+**Nothing needs you** and lists the sessions that are working, with what each
+is working on.
 
 **Where the code is.** `lib/decisions.ts` (pure: cards, actions, order,
 keys, swipes), `lib/decisionsRun.ts` (runs an action),
@@ -6677,15 +6771,22 @@ keys, swipes), `lib/decisionsRun.ts` (runs an action),
 `lib/viewMode` `VIEWS`, `state/store` `MainView`, `lib/surfaceHash`
 (`#decisions`), `App.tsx`, the View row's glyph (`ViewGlyphs`
 `DecisionsGlyph`), the keymap (`decisions`, Alt+J), the palette and the
-phone's home menu. Tests: `__tests__/decisions.test.ts` and
-`__tests__/decisionsView.test.ts`. Preview: `scripts/preview.py shot
---scenario decisions --view decisions` (and `decisions-empty`).
+phone's home menu. Tests: `__tests__/decisions.test.ts`,
+`__tests__/decisionsView.test.ts`, `__tests__/decisionsSteer.test.ts` (the
+rich card and every offline, closed, gone and remote path) and
+`tests/unit/test_revive_send_route.py`. Preview: `scripts/preview.py shot
+--scenario decisions --view decisions` (it has an offline, a closed and a
+deleted session with cards), `decisions-steer` (only those three) and
+`decisions-empty`.
 
 ## Intake
 
 **Where your sessions come from.** (The dialog's head is the shared title row —
-*Intake*, the tour **?**, **+ Add source**, **Close** — and the tab strip under
-it is the same `DialogTabs` To-do uses.) Ticketing, PR review and issue handling used
+*Intake*, the tour **?**, **+ Add source**, **Close** — then one line saying
+what it is for, *Intake brings work in from your tracker or GitHub. Connect a
+source, then start agents on items yourself or let them start automatically.*
+(`INTAKE_LEDE`, `#intake-lede`; not when Intake is drawn inside another
+dialog), and the tab strip under it is the same `DialogTabs` To-do uses.) Ticketing, PR review and issue handling used
 to be three screens in Settings, and they never belonged there: Settings is
 set-and-forget, while these three are somewhere you *visit* — to see what came
 in, start something by hand, or pause a queue. They now have their own top-bar

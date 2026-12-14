@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { DialogHead, DialogTabs, tabKeyTarget } from "../components/Modal";
 import { HelpTip } from "../components/InfoTip";
-import { isQuestion, rowAsk, rowChip, rowPurpose, todoHeadCounts } from "../components/todo/todoWords";
+import { isQuestion, rowAsk, rowChip, rowPurpose } from "../components/todo/todoWords";
 import { SURFACE_NOTES } from "../components/settings/screens/Appearance";
 import type { NeedsYouRow } from "../lib/needsYou";
 import { code, css, SRC } from "./sourceText";
@@ -246,14 +246,11 @@ describe("one To-do row, its words", () => {
     expect(rowPurpose(row("halted", { flight: { plan_name: "Ship it" } as never }))).toBe("Ship it");
   });
 
-  it("the head counts: need-you is the Blocking rows, in the attention tone; zeros left out", () => {
-    expect(todoHeadCounts({ blocked: 6, toCheck: 1, open: 2 })).toEqual([
-      { key: "need", text: "6 need you", tone: "attention" },
-      { key: "check", text: "1 to check" },
-      { key: "open", text: "2 on your list" },
-    ]);
-    expect(todoHeadCounts({ blocked: 1, toCheck: 0, open: 0 })).toEqual([{ key: "need", text: "1 needs you", tone: "attention" }]);
-    expect(todoHeadCounts({ blocked: 0, toCheck: 0, open: 0 })).toEqual([]);
+  it("the head says no counts: each is said once, by its tab or its group", () => {
+    const dlg = code("components/todo/TodoDialog.tsx");
+    expect(dlg).not.toContain("todo-tally");
+    expect(dlg).not.toContain("todoHeadCounts");
+    expect(code("components/todo/todoWords.ts")).not.toContain("todoHeadCounts");
   });
 });
 
