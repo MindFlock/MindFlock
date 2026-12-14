@@ -97,6 +97,21 @@ The chip words and their tones are one table, the phone's too
 | idle | Idle | quiet |
 | finished, unreviewed | Ready to check | quiet |
 
+**Where Offline and Ready to check come from.** *Offline* is the row's
+`activity: "offline"` (or `held_offline`): the server reads it the moment the
+agent's process is known to have ended — the launch wrapper's exit marker,
+a pane the agent quit to leaving only a shell behind (the provisioned
+launcher's `bash -i`), or its tmux session gone with that exit marker on
+record — never *Idle* first. A crash during the server's run is held at
+once, even one no tick saw live, so an open pane can't relaunch it into a
+crash loop. The chip says **Offline** and nothing more; **Restart** is the
+button (on a pane left to a shell, Restart closes that shell and starts the
+agent again). *Ready to check* is an idle row whose `ready_to_check`
+(`{card, since}`, `backend/web/core/ready_to_check.py`) names an open check
+card — the cards To-do's *Ready to check* lists and "N to check" counts. It
+replaces the git stage's old **Committed** chip: an idle committed branch
+without a card reads **Idle**, with *Committed* in the tooltip.
+
 Every need-you count badge wears the attention fill (`.mf-count-need-you`),
 a halted route included: the count is one idea.
 
@@ -1452,7 +1467,8 @@ painted red.
 | Starting | grey, pulsing | nobody | no | **Starting** (provisioning, or the worktree setup running) |
 | Working | green | the agent | no | **Working** |
 | Needs you | gold | you | yes | the reason: **Question**, **Pre-commit failed**, **Checks failing**, **Setup failed** — on the rail the chip is a button to where you act: the bell at its row (Question), its **Terminal** tab (Pre-commit failed; Checks failing with no PR yet), a worktree-setup re-run (Setup failed), the PR (Checks failing) |
-| Idle | neutral | nobody | no | **Idle** — the ship-stage chip (`Committed`, `Pushed`, `PR open`) shows beside it |
+| Idle | neutral | nobody | no | **Idle** — on a pushed branch or an open PR the ship-stage chip (`Pushed`, `PR open`) says that instead; a committed one keeps **Idle**, *Committed* in its tooltip |
+| Ready to check | neutral | nobody | no | **Ready to check** — finished, with an open check card (`ready_to_check`) |
 | Idle, uncommitted | neutral | nobody | no — a fact, not a request | 20 min idle on uncommitted changes: the rail's chip reads **3 files uncommitted** (or **+120 −4 uncommitted** from a server that sends no file count), calm, and opens a small menu — **Commit…** (the Commit dialog) and **Carry on** (types *Carry on with your task — you stopped with uncommitted changes…* to the agent). The Sky's frame stays neutral and its bar carries a quiet note, *3 files uncommitted · idle 25m* · **Commit…** · **Carry on** ([below](#idle-on-uncommitted-changes)) |
 | Writing… | gold tint | you | no — a reminder, not a request | **Writing…** — you typed into the agent's prompt box, did not send it, and left it alone for 5 s while you are in another session (the row's `draft`; Claude Code only — other agents never show it). The tooltip says *Unsent text in the prompt box*. The session you are in keeps its usual chip; sending or clearing the text brings it back at once. The phone says the same for every session but the one open there |
 | Waiting on limit | blue | nobody | no | **Waiting on limit, resumes HH:MM** when the window is known |
@@ -1535,9 +1551,9 @@ read-only and offer no Restart.
 **Held offline: Start.** A session whose agent died in a crash is **held
 offline** (`held_offline` on its row — see
 [session-engine.md](session-engine.md#held-offline-the-default-after-a-crash)):
-nothing starts it by itself, so it uses no memory. Its Offline chip reads
-*Offline · Restart* (tooltip: `held_reason`; on the rail and the Sky alike,
-the word every Offline chip uses) and its pane shows a placeholder
+nothing starts it by itself, so it uses no memory. Its chip reads
+*Offline* (tooltip: `held_reason`; the word every Offline chip uses —
+**Restart** is the button beside it, never part of the chip) and its pane shows a placeholder
 instead of a terminal — *Offline since <held_reason>. It won't start by
 itself, so it uses no memory.* — with a **Start** button; both call
 `POST /api/instances/{title}/revive` (showing its `memory_warning` if any),
@@ -10034,12 +10050,16 @@ session that needs you inside each fold and checks it is still on top.
   its device, red, with **Restart** on its row, and no count counts it. The
   header (*6 need you*), this list's count, the device headers and the ‹
   badge are one number (`fold()`, `columns()` and `home()` count the same
-  rows). Only the first card's pill is filled; the rest are outlined. With
+  rows). Every card's first action is a filled pill (the primary), a second
+  one (**No…**) outlined; every Home button has the same pill radius. With
   sessions on more than one device, a card of another device's session names
-  it (*ethans-mac-mini*) right after its name. The chip and the pill use the
-  words the desktop uses (`words()` in `mobile-flock.js`): **Permission**,
-  **Question**, **Your step**, **Paused** (yellow), **Halted**, **Offline**
-  (red). The pill names the action:
+  it whole (*ethans-mac-mini*) on a line of its own at the end. The chip is
+  one shape everywhere on Home, a pill tinted in its tone with the tone's
+  words, and uses the words the desktop uses (`words()` in
+  `mobile-flock.js`): **Permission**, **Question**, **Your step**, **Paused**
+  (yellow), **Halted**, **Offline** (red), and **Ready to check** (quiet) for
+  a finished session with an open check card, so each of the summary line's
+  *N to check* is findable on Home. The pill names the action:
   - A **permission** with a plain yes/no shows the command it would run and
     **Yes** / **No…** on the card: Yes answers in one tap (`POST
     /api/instances/<t>/answer`, the dialog's id read once per ask from `GET
@@ -10077,13 +10097,15 @@ needs you is also a card in Needs you, so a folded parent never hides it.
 Workers of workers fold under the topmost listed session; a worker whose
 parent is gone stands on its own.
 
-The first Needs-you card is a full card: the question, the command it would
-run and **Yes** / **No…** for a permission. The other Needs-you sessions are
-compact: the name, its device, its state word and a small pill on one row,
-and what it waits on (the question, the command, the stop) on the whole width
-below, up to two lines, so you can read what you would approve. Working and
-Quiet are compact rows: the name and state word on one line, then one line
-(cut with …) of what it is on, its route and its change count. Working, Quiet and each device fold after
+Every Needs-you card says, in order: its name and chip; what the session is
+for (its `purpose`, up to two lines; `lines()` in `mobile-flock.js`); what it
+waits on (the question, the stop, why it halted); and, on another device,
+which device. The first is a full card that adds the command it would run and
+**Yes** / **No…** for a permission. The others are compact, with a small pill
+on the name's row and what it waits on up to two lines. Working and Quiet are
+compact rows: the name and chip on one line, then one line (cut with …) of
+what it is for and its change count (no route: the session's screen says
+where its route is). Working, Quiet and each device fold after
 five behind **Show N more**; Needs you never does. A session whose
 work is ready says what for (*Ready for a PR*), and its pill is the header's
 next step (**Open PR**), which it runs.
@@ -10115,18 +10137,24 @@ and at least 560 px wide (`layout()` in `mobile-flock.js`: width and
 orientation decide, never height alone, so 844×390 and 844×600 look the
 same), Home is one column per device, **This device** first, each headed by
 its name, its session count and **• N need you**. Each session is one row:
-its name, its chip and its purpose. A session that needs you stays in its own
-device's column, at the top, lit in the attention (or failed) tone, with a
-second line for what it waits on and its button(s) on that line (**Yes** /
-**No…**, **Answer**, **Done**, **Carry on**, **Retry**). An Offline row is red
-with **Restart**. Workers stay folded under their parent (*3 workers · • 1
+its name, its chip and its purpose, which takes all the room the name and
+chip leave. A session that needs you stays in its own device's column, at the
+top, lit in the attention (or failed) tone, and reads in three lines: its
+name, chip and button(s) (**Yes** / **No…**, **Answer**, **Done**, **Carry
+on**, **Retry**); its purpose, the full width, up to two lines; what it waits
+on (the command in mono, the question, the stop). An Offline row is red with
+**Restart** on its name line and its purpose under it. The purpose is never
+the part that is cut. Workers stay folded under their parent (*3 workers · • 1
 needs you*); a worker that needs you is also a row of its own in its column,
 so no fold hides it (`columns()` and `hidden()`;
 `tests/unit/test_mobile_landscape.py`). There is no expanded first card. The
 summary line moves into the header beside the counts, and the box that starts
 a session is behind the header's **+**. A device with more sessions gets the
-wider column, which splits its rows into two when there is room. Turning the
-phone redraws Home in the other layout.
+wider column, at most 5:3 to a device with few (`colWeight()`), and splits its
+rows into two only where each is still 340 px wide, so on a phone every
+column is one list. The list ends with a row's height of room and fades at
+the bottom edge while more is below, so the last row is never cut by the
+screen. Turning the phone redraws Home in the other layout.
 
 **Light and dark.** The phone follows the desktop's theme: `html.light` when
 the server's `prefs.theme` (Settings → Appearance, on any of your devices) is
@@ -10134,7 +10162,10 @@ the server's `prefs.theme` (Settings → Appearance, on any of your devices) is
 is cached as `cs_theme` so the first paint is already right (`mobile.html`),
 and it is read again whenever the page comes back to the front. The light
 tokens are the desktop's (`tokens.css` `.light`), and the terminal takes the
-desktop's light ANSI palette.
+desktop's light ANSI palette. The light attention amber is a clean amber edge
+(`#c48a00`), and as words it is a deep amber (`--tone-attention-text`) that
+reads at 4.5:1 or better on white, on a lit row and on its chip's fill
+(`tests/unit/test_mobile_unity.py`).
 
 **A session's screen** has:
 

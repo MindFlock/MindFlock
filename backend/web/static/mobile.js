@@ -15896,7 +15896,15 @@
       dialog: !!(inst && inst.asking && inst.asking.kind === "dialog"),
       offline: ss.state === "offline" && !inst.workspace_missing,
       verifyStop: !!(fl && fl.step && fl.step.kind === "verify"),
+      checkable: !!(inst && flockToCheck()[inst.title]), state: ss.state,
     });
+  }
+  // The sessions an open check card is about (mobile-review.js sessions):
+  // each one's chip reads "Ready to check", the summary line's "N to check".
+  function flockToCheck() {
+    var R = window.MindFlockHomeReview, out = {};
+    if (R && R.sessions) R.sessions().forEach(function (t) { out[t] = true; });
+    return out;
   }
   // The verb for what a session needs, the same on its card and its header.
   function flockVerb(inst, needs, ss) {
@@ -16007,7 +16015,9 @@
     if (ago && ago !== "now" && !compact) bits.push(ago + " ago");   // "just now" on every card says nothing
     var routeSaid = (needs === "wait_for_me" || needs === "halted") && fl && fl.id;
     if (routeSaid) bits.push(flockRouteWhere(inst));
-    if (fl && fl.id && fl.state !== "done" && !routeSaid) {
+    // A one-line row is its purpose: a route glued on after it is noise (the
+    // session's own screen says where its route is).
+    if (fl && fl.id && fl.state !== "done" && !routeSaid && !compact) {
       var stepName = fl.step && fl.step.title ? String(fl.step.title) : "";
       bits.push(flockRouteWhere(inst) + (stepName ? ": " + stepName : ""));
     }
@@ -16057,20 +16067,34 @@
     name.textContent = rowName(inst);
     top.appendChild(name);
     body.appendChild(top);
+    // The chip on the name's line, on every card (one chip, the words table).
     var state = document.createElement("span");
     state.className = "fl-state";
     state.textContent = flockLabel(r);
+    top.appendChild(state);
     if (isNew) {
       var nw = document.createElement("span");
       nw.className = "fl-new";
       nw.textContent = compact ? "New" : "New since you looked";
-      state.appendChild(nw);
+      top.appendChild(nw);
     }
-    if (compact) top.appendChild(state); else body.appendChild(state);
-    var line = flockClip(flockLine(r), r.needs && compact ? 110 : compact ? 44 : 120);
+    // A needs-you card: what the session is for (its purpose), then what it
+    // waits on (the question, the stop, why it halted), then on another
+    // device which one (flockDeviceTag). Working and Quiet: one short line.
+    var line;
+    if (r.needs) {
+      var said = FL.lines({ needs: r.needs, offline: r.offline, purpose: flockPurpose(inst), headline: inst.task_headline, why: flockLine(r) });
+      if (said.purpose) {
+        var pp = document.createElement("span");
+        pp.className = "fl-purpose";
+        pp.textContent = flockClip(said.purpose, 140);
+        body.appendChild(pp);
+      }
+      line = flockClip(said.why, compact ? 110 : 200);
+    } else line = flockClip(flockLine(r), 44);
     if (line) {
       var l = document.createElement("span");
-      l.className = "fl-line" + (r.needs === "asking" ? " fl-ask" : "");
+      l.className = "fl-line" + (r.needs ? " fl-why" : "") + (r.needs === "asking" ? " fl-ask" : "");
       l.textContent = line;
       body.appendChild(l);
     }
@@ -16261,7 +16285,7 @@
     if (window.MindFlockHomeTodo) window.MindFlockHomeTodo.refresh();
     if (window.MindFlockHomeReview) window.MindFlockHomeReview.refresh();
     var sig = rows.map(function (r) {
-      return [r.title, r.needs, r.ss.label, flockLine(r), flockMeta(r.inst, r.needs), rowName(r.inst),
+      return [r.title, r.needs, r.ss.label, flockLabel(r), flockLine(r), flockMeta(r.inst, r.needs), rowName(r.inst),
               flockAgo(Number(r.inst.activity_since) || 0), r.parent, r.device, r.deviceLabel,
               FL.fresh(r, Number(r.inst.activity_since) || 0, seen[r.title]),
               flockDialogs[r.title] && flockDialogs[r.title].d ? "d" : ""].join("\u0001");
@@ -16398,8 +16422,9 @@
       var sec = document.createElement("section");
       sec.className = "fl-col" + (col.needs ? " fl-dev-needs" : "");
       sec.setAttribute("data-device", col.key);
-      // A device with more sessions gets the wider column.
-      sec.style.setProperty("--fl-n", String(Math.max(3, col.entries.length)));
+      // A device with more sessions gets the wider column (mobile-flock.js
+      // colWeight: at most 5:3 to a small one, so every purpose reads).
+      sec.style.setProperty("--fl-n", String(col.weight));
       var head = document.createElement("h2");
       head.className = "fl-col-head";
       var name = document.createElement("span");
@@ -16436,14 +16461,23 @@
     });
     list.appendChild(wrap);
   }
-  // Landscape's row: name, chip, purpose on one line. A needs-you row adds
-  // what it waits on (the command you would approve, the question, the
-  // stop) on a second line, and its button(s) at the end of the row.
+  // Landscape's row. Quiet (no button): name, chip and purpose on one line,
+  // the purpose taking whatever the name and chip leave. Lit (it needs you,
+  // or it is Offline: mobile-flock.js lines): name, chip and its button(s)
+  // on the first line; the purpose on a line of its own, the full width, up
+  // to two lines; then what it waits on (the command you would approve, the
+  // question, the stop) on a third. The plain sentence is never the part cut.
   function flockLineRow(r, seen) {
     var inst = r.inst, ss = r.ss;
+    // Another device's prompt is answered in its sheet (Answer), as in portrait.
+    var yn = r.needs === "asking" && !inst.device && !isPeerRow(inst) ? flockYesNo(flockDialogFor(inst)) : null;
+    var cmd = yn && yn.d.command ? String(yn.d.command) : "";
+    var said = FL.lines({ needs: r.needs, offline: r.offline, purpose: flockPurpose(inst), headline: inst.task_headline,
+                          why: cmd || (r.needs ? flockLine(r) : "") });
     var card = document.createElement("div");
     card.className = "fl-card fl-row tone-" + ss.tone + (r.needs ? " fl-needs" : "") + (r.offline ? " fl-off" : "") +
-      (isPeerRow(inst) ? " fl-peer" : "") + (FL.fresh(r, Number(inst.activity_since) || 0, seen && seen[inst.title]) ? " fl-fresh" : "");
+      (said.lit ? " fl-lit" : "") + (isPeerRow(inst) ? " fl-peer" : "") +
+      (FL.fresh(r, Number(inst.activity_since) || 0, seen && seen[inst.title]) ? " fl-fresh" : "");
     card.setAttribute("data-title", inst.title);
     var main = document.createElement("button");
     main.type = "button";
@@ -16460,28 +16494,22 @@
     state.className = "fl-state";
     state.textContent = flockLabel(r);
     top.appendChild(state);
-    var purpose = flockPurpose(inst) || inst.task_headline || "";
-    if (purpose) {
+    body.appendChild(top);
+    if (said.purpose) {
       var p = document.createElement("span");
       p.className = "fl-purpose";
-      p.textContent = purpose;
-      top.appendChild(p);
+      p.textContent = said.purpose;
+      (said.lit ? body : top).appendChild(p);
     }
-    body.appendChild(top);
-    // Another device's prompt is answered in its sheet (Answer), as in portrait.
-    var yn = r.needs === "asking" && !inst.device && !isPeerRow(inst) ? flockYesNo(flockDialogFor(inst)) : null;
     if (yn) card.classList.add("fl-acts2");
-    if (r.needs) {
-      var why = yn && yn.d.command ? String(yn.d.command) : flockLine(r);
-      if (why && why !== purpose) {
-        var l = document.createElement(yn && yn.d.command ? "code" : "span");
-        l.className = "fl-line fl-why" + (yn && yn.d.command ? " fl-cmd-line" : "");
-        l.textContent = flockClip(why, 160);
-        body.appendChild(l);
-      }
+    if (said.why) {
+      var l = document.createElement(cmd ? "code" : "span");
+      l.className = "fl-line fl-why" + (cmd ? " fl-cmd-line" : "");
+      l.textContent = flockClip(said.why, 160);
+      body.appendChild(l);
     }
     main.appendChild(body);
-    main.setAttribute("aria-label", rowName(inst) + ", " + flockLabel(r) + (purpose ? ", " + purpose : ""));
+    main.setAttribute("aria-label", rowName(inst) + ", " + flockLabel(r) + (said.purpose ? ", " + said.purpose : "") + (said.why ? ", " + said.why : ""));
     card.appendChild(main);
     if (yn) {
       var acts = document.createElement("span");
@@ -16508,6 +16536,7 @@
       var verb = flockVerb(inst, r.needs, ss);
       go.textContent = verb;
       go.setAttribute("aria-label", verb.replace("\u2026", "") + " " + rowName(inst));
+      if (said.why) go.title = said.why;
       go.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
       card.appendChild(go);
     }
@@ -16654,8 +16683,14 @@
     var tag = document.createElement("span");
     tag.className = "fl-dev-tag";
     tag.textContent = r.deviceLabel || r.device;
-    var name = card.querySelector(".fl-top .fl-name");
-    if (name) name.parentNode.insertBefore(tag, name.nextSibling);
+    // Its own line, last before the meta, and whole: the name of the device
+    // is how you know where to go, so it is never cut to "ethans-ma…".
+    var body = card.querySelector(".fl-body");
+    if (!body) return;
+    var line = document.createElement("span");
+    line.className = "fl-dev-line";
+    line.appendChild(tag);
+    body.insertBefore(line, body.querySelector(".fl-meta"));
   }
   // The summary line: "2 to check · 3 to-dos  • 1 needs you". A tap opens the
   // To-do and Ready to check lists under it. Painted whenever either list
@@ -16955,7 +16990,9 @@
         has: function (t) { return !!instByTitle(t); },
         name: function (t) { return nameOf(t); },
         open: function (t) { select(t); },
-        changed: flockDigestPaint,
+        // The list changed: the summary line's count, and each row's "Ready
+        // to check" chip (flockHome redraws only if a row changed).
+        changed: function () { flockDigestPaint(); flockHome(); },
       });
     }
     // The To-do group (mobile-todo.js): a seam — no script, no group.
@@ -16967,7 +17004,9 @@
         has: function (t) { return !!instByTitle(t); },
         name: function (t) { return nameOf(t); },
         open: function (t) { select(t); },
-        changed: flockDigestPaint,
+        // The list changed: the summary line's count, and each row's "Ready
+        // to check" chip (flockHome redraws only if a row changed).
+        changed: function () { flockDigestPaint(); flockHome(); },
       });
     }
     flockPaint();

@@ -329,9 +329,11 @@ def test_portrait_needs_you_cards_put_the_button_on_the_name_row():
         "-webkit-line-clamp: 2;"
         in css.split("#app.flock .fl-card.fl-why2 .fl-line {")[1].split("}")[0]
     )
-    # The device chip goes right after the name.
+    # The device is a whole line of its own under what the card waits on
+    # (never squeezed beside the name and cut to "ethans-ma…").
     tag = js.split("  function flockDeviceTag(card, r) {")[1].split("\n  }\n")[0]
-    assert "name.parentNode.insertBefore(tag, name.nextSibling);" in tag
+    assert 'line.className = "fl-dev-line";' in tag
+    assert 'body.insertBefore(line, body.querySelector(".fl-meta"));' in tag
 
 
 def test_light_theme_follows_the_desktops_rule():
@@ -347,7 +349,7 @@ def test_light_theme_follows_the_desktops_rule():
         "--bg: #f4f5f8;",
         "--panel: #ffffff;",
         "--text: #1b2030;",
-        "--tone-attention: #a57900;",
+        "--tone-attention: #c48a00;",
         "--tone-broken: #c73c15;",
     ):
         assert tok in light

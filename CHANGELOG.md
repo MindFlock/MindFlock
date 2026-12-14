@@ -10,6 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Done after Skip lands on the right stop.** A To-do row for a route now acts on the route's current stop, read live, not the stop its waiting snapshot named. Pressing Skip on a halted stop and then Done used to send Done to the skipped stop, and the server refused it (409).
+- **The phone sideways reads every row.** On a landscape phone (/m), a row
+  that needs you now gives its purpose a line of its own, the full width, with
+  its button on the name's line and the command or question below, so it is
+  never cut to "Export in…"; quiet rows stay one line with the purpose taking
+  the rest, a device column is never too narrow for that, and the last row is
+  never cut by the screen's edge. In portrait every Needs-you card says its
+  purpose, then what it waits on, then its device whole; one-line rows drop
+  the route glued after the purpose. Every chip is one tinted pill in the
+  shared words (plus **Ready to check** for each session the *N to check*
+  counts), every first action a filled pill, and the light theme's amber is
+  clean and reads at AA.
+
 - **One dialog frame, and a To-do you can answer from.** To-do, Intake,
   Settings, New and the Shared files drawer share one title row — title,
   **?**, the primary action, **Close** — at one top edge, and To-do and
@@ -91,6 +103,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   below, up to two lines; another device's name follows the session's name.
 
 ### Fixed
+
+- **A crashed agent reads Offline at once, and finished work reads Ready to
+  check.** An agent whose process exited or crashed used to read *Idle* —
+  for minutes in the fleet preview, where the open pane kept relaunching it
+  into the same crash — and fold into "+N quiet". The server now reads it
+  *Offline* the moment it knows (an exit marker, a pane left to a shell, a
+  vanished tmux with its exit marker on record), holds a crash even when no
+  tick saw it live, and Restart on a pane left to a shell starts the agent
+  again. The chip says *Offline*; Restart is the button. Sessions with an
+  open check card (the "N to check" count) carry `ready_to_check` and say
+  *Ready to check*; the *Committed* chip is gone (it stays in the tooltip),
+  and the finder gets the table's words (`finderState`).
 
 - **To-do shows a permission prompt's choices in a short pane too.** When a
   grid tile or phone was too short to show the dialog's top, its command and

@@ -44,6 +44,9 @@
   --tone-neutral: #a8acb3;
   --tone-waiting: #3fa0e8;
   --tone-broken: #de613e;
+  /* As words on its own tint (a Halted or Offline chip): the red, lighter,
+     for 4.5:1 (tests/unit/test_mobile_unity.py). */
+  --tone-broken-text: #ff8a6a;
   /* Verify's two (sessionState.ts tone "verifying" / "verified"): the
      desktop's violet while the agent checks its own work, and a calm green —
      no glow, unlike Working — once it passed. */
@@ -438,7 +441,7 @@ html, body {
   line-height: 15px;
 }
 .rz-chip.rz-ok { background: rgba(81, 189, 115, 0.14); color: var(--tone-working); }
-.rz-chip.rz-warn { background: rgba(255, 215, 0, 0.16); color: var(--tone-attention); font-weight: 700; }
+.rz-chip.rz-warn { background: rgba(255, 215, 0, 0.16); color: var(--tone-attention-text, var(--tone-attention)); font-weight: 700; }
 .rz-chip.rz-breach { background: rgba(222, 97, 62, 0.2); color: var(--tone-broken); font-weight: 700; }
 
 /* --- commit-message sheet (bottom sheet over the whole app) --- */
@@ -1661,7 +1664,7 @@ min-height: var(--ctl-h-lg); }
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: var(--tone-attention);
+  color: var(--tone-attention-text, var(--tone-attention));
   margin-bottom: 6px;
 }
 .asking-kind .asking-source { color: var(--muted); font-weight: 400; text-transform: none; letter-spacing: 0; }
@@ -2032,7 +2035,7 @@ min-height: var(--ctl-h-lg); }
   text-transform: uppercase;
   color: var(--muted);
 }
-.fl-g-needs .fl-head { color: var(--tone-attention); }
+.fl-g-needs .fl-head { color: var(--tone-attention-text, var(--tone-attention)); }
 .fl-count {
   min-width: 22px;
   height: 20px;
@@ -2364,7 +2367,7 @@ min-height: var(--ctl-h-lg); }
 .fl-todo-body { flex: 1 1 auto; min-width: 0; }
 .fl-todo-text { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
 .fl-todo-meta { margin-top: 3px; font-size: 12px; color: var(--muted); }
-.fl-todo-high .fl-todo-meta { color: var(--tone-attention); }
+.fl-todo-high .fl-todo-meta { color: var(--tone-attention-text, var(--tone-attention)); }
 #app .fl-todo-session {
   border: 0;
   background: none;
@@ -2643,7 +2646,7 @@ min-height: var(--ctl-h-lg); }
 /* Offline: the cards are what was true when the server last answered. */
 #app.flock.fl-offline .fl-card { opacity: 0.5; filter: saturate(0.25); }
 #app.flock.fl-offline .fl-go { pointer-events: none; }
-#app.flock.fl-offline #home-note { color: var(--tone-attention); }
+#app.flock.fl-offline #home-note { color: var(--tone-attention-text, var(--tone-attention)); }
 
 /* The box is the way to start; + is a quiet second door. */
 #app.flock #home-new { background: transparent; border-color: var(--border); color: var(--accent); }
@@ -3247,12 +3250,12 @@ min-height: var(--ctl-h-lg); }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--tone-attention);
   font-size: 13px;
   font-weight: 650;
   letter-spacing: 0;
   text-transform: none;
   white-space: nowrap;
+  color: var(--tone-attention-text, var(--tone-attention));
 }
 .fl-need-mark::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tone-attention); }
 
@@ -3463,45 +3466,131 @@ min-height: var(--ctl-h-lg); }
 .fl-col-head .fl-count { height: 18px; }
 .fl-col-head .fl-dev-label { flex: 0 1 auto; }
 .fl-col-head .fl-need-mark { margin-left: auto; }
+/* A second sub-column only where each still has room for a row's purpose
+   (340 px: a name, a chip and a sentence); a phone's column is one list. */
 .fl-col-rows {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   gap: 4px 6px;
   align-items: start;
 }
 .fl-col-rows > .fl-family { margin: 0; }
-/* The row: name, chip, purpose on one line; a needs-you row's second line is
-   what it waits on; its button(s) at the end. */
+/* The row: name, chip, purpose on one line. A lit row (needs you, or
+   Offline: mobile-flock.js lines) is three: name, chip and button(s); the
+   purpose, the full width; what it waits on. */
 #app.flock .fl-card.fl-row { margin: 0; padding-right: 6px; gap: 6px; }
 #app.flock .fl-row .fl-main { padding: 3px 4px 3px 12px; align-items: center; min-height: 30px; }
 #app.flock .fl-row .fl-top { line-height: 20px; }
 #app.flock .fl-row .fl-body { gap: 1px; }
 #app.flock .fl-row .fl-top { align-items: baseline; gap: 7px; min-width: 0; white-space: nowrap; }
-/* The name is who the row is: it is never what gives way. The purpose is. */
-#app.flock .fl-row .fl-name { flex: 0 0 auto; max-width: 72%; min-width: 0; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#app.flock .fl-row .fl-state { flex: 0 0 auto; font-size: 12px; }
+/* The name is who the row is, the purpose what it does: on a quiet row the
+   purpose takes all the chip does not need, and a long name gives way first. */
+#app.flock .fl-row .fl-name { flex: 0 1 auto; max-width: 48%; min-width: 0; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #app.flock .fl-row .fl-purpose { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 13px; }
-/* A needs-you row: its first line is the whole width (name, chip, purpose);
-   its button(s) sit at the end of the second, beside what it waits on. */
-#app.flock .fl-card.fl-row.fl-needs { display: block; padding-right: 0; }
-#app.flock .fl-row.fl-needs .fl-main { width: 100%; padding-right: 10px; }
-#app.flock .fl-row.fl-needs .fl-why { min-height: 27px; line-height: 27px; padding-right: 92px; }
-#app.flock .fl-row.fl-needs.fl-acts2 .fl-why { padding-right: 118px; }
-#app.flock .fl-row.fl-needs > .fl-go, #app.flock .fl-row.fl-needs > .fl-row-acts { position: absolute; right: 6px; bottom: 3px; }
-#app.flock .fl-row.fl-needs .fl-go { min-height: 27px; }
-#app.flock .fl-row .fl-why { font-size: 13px; line-height: 1.35; color: var(--text); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#app.flock .fl-row code.fl-why { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+/* A lit row: the button(s) on the name's line, top right; the purpose below
+   it, the whole width, up to two lines; what it waits on on a third. */
+#app.flock .fl-card.fl-row.fl-lit { display: block; padding-right: 0; }
+#app.flock .fl-row.fl-lit .fl-main { width: 100%; padding: 4px 10px 6px 12px; align-items: flex-start; }
+#app.flock .fl-row.fl-lit .fl-top { min-height: 28px; align-items: center; padding-right: 92px; }
+#app.flock .fl-row.fl-lit.fl-acts2 .fl-top { padding-right: 120px; }
+#app.flock .fl-row.fl-lit > .fl-go, #app.flock .fl-row.fl-lit > .fl-row-acts { position: absolute; top: 4px; right: 6px; }
+#app.flock .fl-row.fl-lit .fl-go { min-height: 28px; }
+#app.flock .fl-row.fl-lit .fl-name { max-width: none; }
+#app.flock .fl-row.fl-lit .fl-purpose {
+  flex: 0 0 auto;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+#app.flock .fl-row .fl-why { font-size: 12.5px; line-height: 1.4; color: var(--muted); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#app.flock .fl-row code.fl-why { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--text); opacity: 0.85; }
 #app.flock .fl-row .fl-go { min-height: 26px; padding: 0 12px; font-size: 13.5px; }
 .fl-row-acts { flex: 0 0 auto; display: flex; gap: 6px; }
-#app.flock .fl-row .fl-row-acts .fl-yes { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
 /* Lit: the attention (or failed) tone as a wash and a frame, not just the edge. */
 #app.flock .fl-card.fl-row.fl-needs {
   border-color: color-mix(in srgb, var(--tone, var(--tone-attention)) 55%, var(--border));
-  background: color-mix(in srgb, var(--tone, var(--tone-attention)) 10%, var(--panel));
+  background: var(--tone-wash, color-mix(in srgb, var(--tone, var(--tone-attention)) 10%, var(--panel)));
+}
+/* The last row is never cut by the screen's edge: room for one more row
+   under it, and the bottom edge fades while more is below. */
+#app.fl-wide #home-list {
+  padding-bottom: calc(44px + env(safe-area-inset-bottom));
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
 #app.flock .fl-col .fl-kids { min-height: 26px; font-size: 13px; padding-top: 0; padding-bottom: 0; }
 #app.flock .fl-col .fl-kids-list { margin: 4px 0 0 8px; padding-left: 8px; }
 #app.flock .fl-col .fl-kids-list > .fl-card { margin-bottom: 4px; }
+
+/* ==========================================================================
+   One chip, one button family (pass-2 M6/M7; the desktop's StateChip and
+   .btn-primary/.btn-secondary). Every Home chip is a pill: a tint of its
+   tone, in the tone's words. Every button has the pill radius; the first
+   action of a row that needs you (and an Offline row's Restart) is filled,
+   a second one (No…) outlined.
+   ========================================================================== */
+.tone-attention, .tone-writing {
+  --tone-text: var(--tone-attention-text, var(--tone-attention));
+  --tone-fill: var(--tone-attention-fill, color-mix(in srgb, var(--tone-attention) 16%, transparent));
+  --tone-wash: var(--tone-attention-wash, color-mix(in srgb, var(--tone-attention) 10%, var(--panel)));
+}
+.tone-working { --tone-text: var(--tone-working-text, var(--tone-working)); }
+.tone-broken  { --tone-text: var(--tone-broken-text, var(--tone-broken)); }
+.tone-neutral, .tone-muted { --tone-text: var(--muted); }
+#app.flock .fl-card .fl-state {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--tone-fill, color-mix(in srgb, var(--tone, var(--tone-neutral)) 16%, transparent));
+  color: var(--tone-text, var(--tone, var(--muted)));
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.fl-go { border-radius: var(--radius-pill); }
+#app.flock .fl-card .fl-go {
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+#app.flock .fl-card .fl-go.fl-no {
+  background: transparent;
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+html.light #app.flock .fl-card .fl-go.fl-no { color: var(--accent-deep, var(--accent)); }
+#app.flock .fl-card.fl-leaving .fl-go { background: var(--tone-working); color: #0f1117; }
+
+/* A needs-you card in portrait (mobile.js flockCard): name and chip, then
+   its purpose (what it is for), then what it waits on, then — on another
+   device — which one, whole. */
+#app.flock .fl-card:not(.fl-row) .fl-purpose {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.35;
+}
+#app.flock .fl-card:not(.fl-row) .fl-line.fl-why { color: var(--muted); opacity: 1; font-size: 14px; }
+#app.flock .fl-card:not(.fl-row) .fl-line.fl-why.fl-ask { color: var(--text); opacity: 0.85; }
+#app.flock .fl-card:not(.fl-row) .fl-top { align-items: center; }
+#app.flock .fl-card:not(.fl-row) .fl-top .fl-name { flex: 0 1 auto; }
+.fl-dev-line { display: flex; min-width: 0; margin-top: 2px; }
+#app.flock .fl-dev-line .fl-dev-tag { max-width: 100%; margin: 0; }
 
 /* ==========================================================================
    Light: the desktop's light tokens (frontend/src/styles/tokens.css .light),
@@ -3523,7 +3612,15 @@ html.light {
   --term-fg: #1b2030;
   --tone-muted: #6a6f81;
   --tone-working: #1c7f43;
-  --tone-attention: #a57900;
+  /* Attention, light (pass-2 M10): a clean amber edge, not olive; as words it
+     is the deep amber text token (>= 4.5:1 on white, on the lit wash and on
+     the chip's fill: tests/unit/test_mobile_unity.py measures it). */
+  --tone-attention: #c48a00;
+  --tone-attention-text: #6b4700;
+  --tone-attention-fill: #ffe7a0;
+  --tone-attention-wash: #fff6dc;
+  --tone-working-text: #146a37;
+  --tone-broken-text: #a8320f;
   --tone-neutral: #70747c;
   --tone-waiting: #1a6db8;
   --tone-broken: #c73c15;
