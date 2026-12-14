@@ -53,6 +53,7 @@ import { VoiceWordsBlock } from "./VoiceWords";
 import { PronounceBlock } from "./Pronounce";
 import type { ScreenProps } from "../SettingsDialog";
 import { SECRET_MASK, SettingField, useSettings, type SettingsModel } from "../useSettings";
+import { AdvancedFold } from "../settingsMode";
 import "./voice.css";
 
 /** GET /api/voice: where the phone page runs speech, the server's verdict on
@@ -485,19 +486,24 @@ export function VoiceSectionView({
   // is a shared .set-section, which spaces its own the same way.
   return (
     <section id="voice-screen">
+      {/* The screen's head already says what Voice is for; this starts where
+          it stops. */}
       <p className="set-hint set-block-hint" id="voice-intro">
-        Talk to your sessions and hear them answer. The desktop app's mic (in the top bar) always uses this
-        computer's engines; the phone page uses the phone's own unless you choose otherwise below. Out of the
+        The desktop app's mic (in the top bar) always uses this computer's engines; the phone page uses the phone's own unless you choose otherwise below. Out of the
         box this computer uses its built-in engine, so there is nothing to download; pick local models or a
         hosted service only if you want them.
       </p>
-      <p className="set-hint set-block-hint" id="voice-own-models">
-        <strong>Bring your own models.</strong> Any model server that speaks the OpenAI shape plugs in as
-        <em> Your own model server</em> — your own cloned voices in Voice Lab, Kokoro-FastAPI or
-        openedai-speech for the voice, a local whisper server for recognition, or a hosted service. Give it
-        the server's URL; a server on this computer or your network needs no API key. Swap models any time
-        by changing the Model and Voice name fields.
-      </p>
+      {/* Model servers by name are for whoever runs one: folded, in basic
+          mode too, so the screen opens on the engines, not on a wall of names. */}
+      <AdvancedFold id="voice-advanced" summary="Advanced: your own model server" basic defaultOpen={false}>
+        <p className="set-hint set-block-hint" id="voice-own-models">
+          <strong>Bring your own models.</strong> Any model server that speaks the OpenAI shape plugs in as
+          <em> Your own model server</em> — your own cloned voices in Voice Lab, Kokoro-FastAPI or
+          openedai-speech for the voice, a local whisper server for recognition, or a hosted service. Give it
+          the server's URL; a server on this computer or your network needs no API key. Swap models any time
+          by changing the Model and Voice name fields.
+        </p>
+      </AdvancedFold>
       <div className="set-section" id="voice-engines">
         <VoiceKindBlock kind="stt" title="Recognition" model={model} view={view} onClearKey={onClearKey} install={install} />
         <LiveWordsRow model={model} view={view} fast={fast} />

@@ -24,7 +24,7 @@ vi.mock("react", async (orig) => {
 
 const { queryClient } = await import("../state/queries");
 const { TicketsTab } = await import("../components/intake/TicketsTab");
-const { AddFlowShell, REPO_KIND, trackerKinds } = await import("../components/intake/kit");
+const { AddFlowShell, HIDDEN_TRACKER_TILES, REPO_KIND, trackerKinds } = await import("../components/intake/kit");
 
 const CATALOG = [
   { id: "github_issues", label: "GitHub Issues", blurb: "", fields: [] },
@@ -66,7 +66,13 @@ describe("a fresh user's add flow picks nothing", () => {
   const flow = addFlowOf(freshTicketsTab());
 
   it("offers every tracker and Repository, with none of them picked", () => {
-    for (const p of CATALOG) expect(flow).toContain('data-kind="' + p.id + '"');
+    for (const p of CATALOG) {
+      if (HIDDEN_TRACKER_TILES.has(p.id)) continue;
+      expect(flow).toContain('data-kind="' + p.id + '"');
+    }
+    // GitHub issues come in through Repository (the GitHub issues tab), not a
+    // second look-alike tracker tile beside it.
+    expect(flow).not.toContain('data-kind="github_issues"');
     expect(flow).toContain('data-kind="repo"');
     expect(flow).not.toContain('aria-checked="true"');
     expect(flow).not.toMatch(/class="ik-kind picked"/);
@@ -134,9 +140,9 @@ describe("GitHub Issues the tracker vs a watched Repository", () => {
 
   it("every tile says, in one line, whose work it brings in", () => {
     for (const k of kinds) expect(k.sub, k.key).toBeTruthy();
-    expect(sub("github_issues")).toBe("Issues assigned to you, as tickets");
     expect(sub("repo")).toBe("Every PR or new issue in a repo");
-    expect(sub("github_issues")).not.toBe(sub("repo"));
+    // One home for GitHub issues: the Repository tile; no GitHub Issues tracker tile.
+    expect(kinds.map((k) => k.key)).not.toContain("github_issues");
   });
 
   it("an unknown tracker still gets a line", () => {

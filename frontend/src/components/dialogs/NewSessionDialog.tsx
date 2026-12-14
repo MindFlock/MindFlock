@@ -153,6 +153,7 @@ import { LaunchFold } from "./newSession/LaunchFold";
 import { FooterActions, SaveTemplateRow } from "./newSession/FooterActions";
 import { folderErrorText } from "./newSession/folderErrors";
 import { TourButton } from "../onboarding/TourButton";
+import { DialogHead } from "../Modal";
 import { useAutoTour } from "../onboarding/useAutoTour";
 
 // The pure half (reducers, gates, the fast path's Enter rule) lives in
@@ -2115,29 +2116,34 @@ function NewHead({
   onTab(t: NewTab): void;
   onClose(): void;
 }) {
+  // The dialog frame's title row (Modal.tsx DialogHead): title, "?", then
+  // what is being made (Session / Ticket), Close at the far right.
   return (
-    <div className="ws-head nf-head">
-      <h2 id="new-dialog-title">New</h2>
-      {tabs && (
-      <nav className="nf-tabs" aria-label="New">
-        {NEW_TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            className={"nf-tab" + (tab === t.key ? " active" : "")}
-            data-new-tab={t.key}
-            aria-current={tab === t.key ? "page" : undefined}
-            onClick={() => onTab(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
-      )}
-      <TourButton tour="new" />
-      <button type="button" id="new-close" title="Close (Esc)" onClick={onClose}>
-        Close
-      </button>
-    </div>
+    <DialogHead
+      className="nf-head"
+      title="New"
+      titleId="new-dialog-title"
+      help={<TourButton tour="new" />}
+      meta={
+        tabs && (
+          <nav className="nf-tabs" aria-label="New">
+            {NEW_TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                className={"nf-tab" + (tab === t.key ? " active" : "")}
+                data-new-tab={t.key}
+                aria-current={tab === t.key ? "page" : undefined}
+                onClick={() => onTab(t.key)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        )
+      }
+      onClose={onClose}
+      closeId="new-close"
+    />
   );
 }

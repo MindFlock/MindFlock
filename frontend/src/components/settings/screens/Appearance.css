@@ -64,6 +64,15 @@
   line-height: 1.25;
 }
 
+/* What sets a quiet set apart (SURFACE_NOTES), under its name. */
+.surface-swatch .sw-note {
+  margin-top: -4px;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--muted);
+}
+
 /* The preview. Every colour comes from the element's own custom properties,
    which tokens.css + theme.css declare on .theme-preview[data-surface][data-mode]
    — so this sheet only lays the window out; it never names a colour. The
@@ -119,13 +128,16 @@
   background: var(--tone-waiting);
 }
 
+/* The window shows the set's PAGE (--bg) with its ink on it: in light mode
+   the quiet sets share a white panel, and it is the page's tint — blue-grey,
+   silver, grey, cream — and the ink that tell them apart. */
 .theme-preview .tp-win {
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: 4px;
   padding: 0 7px;
-  background: var(--panel);
+  background: var(--bg);
 }
 
 .theme-preview .tp-text {

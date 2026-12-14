@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **One dialog frame, and a To-do you can answer from.** To-do, Intake,
+  Settings, New and the Shared files drawer share one title row — title,
+  **?**, the primary action, **Close** — at one top edge, and To-do and
+  Intake put their views in tabs under it (To-do / Left over / Couldn't do /
+  History). Every item blocking an agent is now one row: its name, one chip
+  (*Permission*, *Question*, *Your step*, *Paused*, *Halted*), its purpose,
+  what it asks, and its own buttons — a permission prompt shows its command
+  and the agent's own choices (*1 Yes · 2 Always · 3 No…*), never an empty
+  text box. "N need you" in To-do's head is the same number as every
+  needs-you count. Also: GitHub issues are added in one place (the GitHub
+  issues tab), an empty Left over drops its footer, New's help line and
+  *Runs on* select, a disabled **Continue ›** that looks disabled in dark,
+  Voice's model-server settings under **Advanced**, Connections with buttons
+  and one pill style, and light theme previews that show what sets each apart.
+
 - **Each session says what it is for.** Session rows have a new `purpose`:
   one plain sentence, written in the background by the cheapest model of the
   agent CLI you already use (Claude's Haiku), from what the session was asked

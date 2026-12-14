@@ -7,7 +7,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Instance, OutboxWaiting, TestPlan } from "../api/types";
 import type { Flight, FlightRow } from "../lib/flights";
-import { code, css, fn, has } from "./sourceText";
+import { code, fn, has } from "./sourceText";
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
@@ -239,9 +239,13 @@ describe("every surface reads it", () => {
     expect(has(w, "stepRetry(fl.id, fl.step.id)")).toBe(true);
   });
 
-  it("an answer strip with nothing to say draws no empty box in To-do's Blocking rows", () => {
-    expect(css("components/todo/TodoDialog.css")).toContain(
-      ".todo-blocking .flock-answer.is-unparsed:not(:has(.fa-q, .fa-opt, .fa-note, .fa-hint, .fa-state))"
-    );
+  it("a prompt with nothing to press draws no empty box in To-do's Blocking rows", () => {
+    // The row draws the prompt's own choices only when there are some to
+    // press; otherwise it offers Answer… (the ask pop-up) — never an empty
+    // strip or a free-text box for a permission prompt.
+    const row = code("components/todo/TodoRow.tsx");
+    expect(row).toContain("return !!d && d.parsed && d.options.length > 0");
+    expect(row).not.toContain("<AnswerStrip");
+    expect(code("components/todo/BlockingDetail.tsx")).not.toContain("<AnswerStrip");
   });
 });

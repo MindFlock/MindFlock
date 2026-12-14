@@ -24,8 +24,17 @@ vi.mock("../state/queries", async (orig) => ({
 }));
 vi.mock("../state/runs", async (orig) => ({ ...((await orig()) as object), useRuns: () => ({ data: [] }) }));
 // The answer strip reads the session's live dialog; its own tests cover it.
-vi.mock("../components/AnswerStrip", () => ({
+// The To-do row reads the session's live dialog through useAnswerStrip; here
+// nothing has been read yet (dialog null), so a row falls back to Answer….
+vi.mock("../components/AnswerStrip", async (orig) => ({
+  ...((await orig()) as object),
   AnswerStrip: (p: { title: string }) => createElement("div", { className: "flock-answer", "data-strip": p.title }),
+  useAnswerStrip: () => ({
+    state: { dialog: null, phase: "loading", picked: null, note: "" },
+    pick: () => {},
+    root: { current: null },
+    reload: () => {},
+  }),
 }));
 
 const { useUi } = await import("../state/store");
@@ -272,16 +281,20 @@ describe("the dialog", () => {
     ];
     const html = render();
     expect(html).toContain('id="todo-group-blocking"');
-    expect(html).toMatch(/Blocking an agent<span class="todo-count is-red">2<\/span>/);
-    // The asking row carries the answer strip; the plan row its Review & Go.
-    expect(html).toContain('data-strip="fix-login"');
-    expect(html).toContain("Review &amp; Go");
+    // Its count wears the attention tone, like every need-you count.
+    expect(html).toMatch(/Blocking an agent<span class="todo-count tone-attention">2<\/span>/);
+    // One row component for every item: name, chip, then its own action —
+    // a question in words gets Answer…, the plan its Open.
+    expect(html.match(/class="todo-row[ "]/g)?.length).toBe(2);
+    expect(html).toContain('<span class="todo-row-name">fix-login</span><span class="todo-chip tone-attention"');
+    expect(html).toContain(">Question</span>");
+    expect(html).toContain('title="Read the plan on the session&#x27;s Map and press Go">Open</button>');
     // The groups in order: Blocking, (Ready to check), your list.
     expect(html.indexOf("todo-group-blocking")).toBeLessThan(html.indexOf("todo-group-yours"));
     // The first row is selected; the right side is its detail.
-    expect(html).toMatch(/data-needs="fix-login" aria-current="true"/);
+    expect(html).toMatch(/aria-current="true" data-needs="fix-login"/);
     expect(html).toContain('class="todo-detail todo-blocking-detail"');
-    expect(html).toContain("Asking you");
+    expect(html).toContain('class="todo-prompt"');
     expect(html).toContain("Which branch?");
     expect(html).toContain(">Answer…<");
     expect(html).toContain(">Open session<");
@@ -290,8 +303,8 @@ describe("the dialog", () => {
   it("opens on the row its target names", () => {
     rows = [row("asking", "fix-login", { attn: { p: 0, title: "fix-login", reason: "Question" } }), row("plan", "docs", { plan: 1 })];
     const html = render("docs");
-    expect(html).toMatch(/data-needs="docs" aria-current="true"/);
-    expect(html).toContain(">Review the plan<");
+    expect(html).toMatch(/aria-current="true" data-needs="docs"/);
+    expect(html).toContain(">Open the plan<");
   });
 
   it("builds the Ready to check group and its detail from the review module's interface", () => {

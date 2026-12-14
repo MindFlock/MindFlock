@@ -3547,6 +3547,10 @@ name was "the Hub": the code, the API (`/api/hub`), the MCP tool (`hub`), the
 `mindflock hub` command, the `hub.*` settings, `hub.json` and the `hub/`
 folder a copy lands in keep that name, so nothing stored or scripted breaks.)
 
+**The drawer's head** is the shared dialog title row: *Shared files*, a **?**
+(`#hub-help`: what it is, and that sessions reach a file by its `file:` id)
+and **Close** (`#hub-close`), like every dialog.
+
 * **Opening it**: the sidebar's **Shared files** row — **Open** (the drawer,
   as Alt+H does; pressed while it is open) or **Add** (the drawer, straight
   into its **Add files…** picker) — Alt+H, or the palette's "Shared files…"
@@ -4576,8 +4580,8 @@ text box — and the full form is page 2. The box is the widest of the three way
 to fill the form in (a sentence, a template chip, or by hand), and **nothing in
 it is submitted**: it wears the same card as the Templates and folder-suggestion
 strips rather than looking like a second form stacked on the first. Under it,
-ONE line says what **Start** does: *Name the project and Start begins right
-away; otherwise Claude Code picks the folder and **you check it first.*** (the
+ONE line says what **Start** does: *Name the repo and it starts at once.
+Otherwise Claude Code picks a folder and **asks you first.*** (the
 agent named is the one the form holds). **Page 1 shows no folder** — the
 sentence names it, or the agent picks it. It used to carry a *Runs in [📦 repo ▾] · on a new branch*
 picker, which read as where the session runs (it runs in its own worktree on a
@@ -4772,32 +4776,46 @@ To-do*, the due reminder's **Open the To-do list** and the sidebar To-do bar's
 the `#todo` address). A wide top-bar dialog, at the same top edge as Intake and
 Schedule.
 
-- **Head:** *To-do*, the top bar's count said in full (`#todo-tally`, *3 need
-  you · 5 to check · 12 open*, zeros left out), a one-line intro, **Left
-  over** (with its count; [below](#tidy-up-left-over-sessions)), **Couldn't do** (with its count;
-  [below](#couldnt-do)), **History** (the list's History tab, in place —
-  **Back to the list** returns), **Pin as pane**, **Close**.
+- **Frame.** The shared dialog title row (`DialogHead` in
+  `components/Modal.tsx`, used by To-do, Intake, Settings, New and the Shared
+  files drawer): the title, a **?** (`HelpTip`, `#todo-help`: what each tab
+  holds — the text the head used to cut off), the head counts, a spacer, the
+  primary action (**Pin as pane**) and **Close**. Under it the views are tabs
+  (`DialogTabs`, the Intake look, `#todo-tabs`): **To-do** (its Blocking count,
+  in the attention tone), **Left over** (`#todo-leftovers`;
+  [below](#tidy-up-left-over-sessions) — finished agent sessions you can tidy
+  up), **Couldn't do** (`#todo-couldnt`; [below](#couldnt-do)) and **History**
+  (`#todo-history`, the list's History tab in place; off while the extension
+  is off). Arrow keys, Home and End move between tabs.
+- **Head counts** (`#todo-tally`, `todoHeadCounts` in
+  `components/todo/todoWords.ts`): *6 need you · 1 to check · 2 on your list*,
+  zeros left out. **N need you** is the Blocking rows — the same number as
+  every needs-you count (`blockingRows(useNeedsYou())`) — in the attention
+  tone; your own to-dos are **on your list**, not "need you".
 - **Left, a list in groups** (a group with nothing in it is not drawn):
-  1. **Blocking an agent** (red count) — the Needs-you rows of the kinds an
+  1. **Blocking an agent** (attention count) — the Needs-you rows of the kinds an
      agent or a route is stopped on: *asking*, *approval*, *wait_for_me*,
-     *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`). Each is the row the
-     bell used to draw, with its action right in the row: the answer strip
-     (a question in plain words: **Reply**), **Done** / **Skip** at a Wait for
-     me stop, **Retry** / **Let the agent fix it** / **Skip** on a halted
-     route, **Carry on** at a halt point, an approval's **Commit** / **Open
-     the PR**, a plan's **Review & Go**. Pressing the row itself selects it.
-  2. **Ready to check** — check cards for work with commits that haven't
-     shipped (`components/todo/review`).
-  3. **Your list** and 4. **Watching** — the To-do extension's own list
-     (below), mounted in the dialog with `ctx.embedded = true`; the
-     follow-ups are part of it. With the extension off the dialog still opens
-     (Blocking and Ready to check work without it) and says where to turn it
-     on (Settings → Extensions); History and Pin as pane are off then.
-- **Right, the selected item's detail.** A Blocking row: what it is (*Asking
-  you*, *Waiting for you*, *Halted — retry or skip*…), the session, why, the
-  question; for a route its stop with the Sky's own buttons (a Wait for me
-  checklist with Done / Skip, Retry / Skip, Carry on); then **Answer…**,
-  **Review the plan**, **Open session**, **Show its route**. A check card: its
+     *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`). Every one is the same
+     row (`components/todo/TodoRow.tsx`): the session's name (sans), ONE chip
+     — **Permission** / **Question** / **Your step** / **Paused** in the
+     attention tone, **Halted** in the failed tone — its purpose as the
+     subtitle (never a status), what exactly it asks (a prompt's command in
+     mono and its question, read from `GET /api/instances/<title>/dialog` as
+     the phone does; the stop a route waits at; why it halted), then its
+     buttons. A permission prompt shows the agent's own choices as buttons
+     (**1 Yes**, **2 Yes, and don't ask again…**, **3 No…**) — never a
+     free-text box; a question in words, or a prompt whose choices couldn't
+     be read from the screen, gets **Answer…** (the ask pop-up). A Wait for
+     me stop: **Done** / **Skip**; a halted route: its remedy (**Retry**,
+     **Let the agent fix it**, **Run again**) and **Skip**; a halt point:
+     **Carry on** / **Skip**; a plan: **Open** (the Map's plan). Every row
+     has **Open**. Pressing the row itself selects it.
+- **Right, the selected item's detail.** A Blocking row: its chip, name,
+  purpose; for a prompt the prompt itself — the command in a code block, the
+  question, the choices as full-width buttons (or **Answer…**); for a route
+  its stop with the Sky's own buttons (a Wait for me checklist with Done /
+  Skip, Retry / Skip, Carry on); a team run's approval, its whole card; then
+  **Open the plan**, **Open session**, **Show its route**. A check card: its
   claims with their proof, the check-it-yourself steps and the verdict bar.
   One of your to-dos: a click on its row (or its chevron) picks it — the row
   is marked, it never opens in place — and its card fills the pane: the done
@@ -4831,8 +4849,10 @@ unmerged commits, uncommitted changes, a background job still alive, more
 given after its report — used to pile up for the person to close one at a
 time, with no view of what was left or why.
 
-- **Where it shows.** To-do's **Left over** button (with its count) swaps the
-  window to the list; **Back to To-do** returns. While the count is above
+- **Where it shows.** To-do's **Left over** tab (with its count; one name
+  everywhere — the help calls it *finished agent sessions you can tidy up*).
+  With nothing left over it says so and the footer actions are not drawn, so
+  the window shrinks to the message. While the count is above
   zero a narrow window's ⋯ has a **Left over — tidy up** row (dialog target
   `leftovers`).
 - **What is listed.** A sub-session (agent-spawned, under a parent or
@@ -5227,7 +5247,8 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
   **Sign in** (installed, no login found) → **Test** (everything else; it
   answers in words: *Found at /usr/bin/claude · signed in as … · answered in
   0.4 s*, or *… · installed, not signed in yet*). The
-  default agent's card on Connections adds a quiet **Change agent** link to
+  default agent's card on Connections adds a **Change agent** button (the
+  same button as Test and Docs — Connections has no links) to
   Settings → Agents; nothing points at another screen for the same thing. A
   finished install says *✓ Claude Code installed — Next: Sign in*.
 - **Hints** (`onboarding/Hint.tsx`) — small dismissible 💡 inline callouts that
@@ -6189,7 +6210,9 @@ list). Ctrl/Alt+N opens the New dialog there.
 
 ## Intake
 
-**Where your sessions come from.** Ticketing, PR review and issue handling used
+**Where your sessions come from.** (The dialog's head is the shared title row —
+*Intake*, the tour **?**, **+ Add source**, **Close** — and the tab strip under
+it is the same `DialogTabs` To-do uses.) Ticketing, PR review and issue handling used
 to be three screens in Settings, and they never belonged there: Settings is
 set-and-forget, while these three are somewhere you *visit* — to see what came
 in, start something by hand, or pause a queue. They now have their own top-bar
@@ -6467,10 +6490,15 @@ an inline three-step flow at the **foot** of the tab that owns the kind
 (`AddFlowShell`, which scrolls itself into view) — the tab grows downward, where
 the new source's group will appear, and nothing already on screen moves: **What** (tiles: every tracker in the catalog, and
 **Repository**) → **Connect** → **What it does**. Each tile carries one line
-saying whose work it brings in (`trackerKinds` / `REPO_KIND` in `kit.tsx`) —
-above all so **GitHub Issues** the tracker (*Issues assigned to you, as
-tickets*) never reads as **Repository** (*Every PR or new issue in a repo*,
-the GitHub issues / PRs tabs). On Tickets (and Auto-start) the tiles start with
+saying whose work it brings in (`trackerKinds` / `REPO_KIND` in `kit.tsx`).
+**GitHub issues live in one place: the GitHub issues tab.** They come in as a
+**Repository** with *New issues* ticked; the catalog's *GitHub Issues* tracker
+is no tile (`HIDDEN_TRACKER_TILES`), because a second, look-alike tile in the
+same row put the same issues under Tickets instead and made people choose
+between two doors to one thing. A GitHub Issues source someone already has
+keeps working and stays editable on its card in Tickets. While the add flow
+is open the head's **+ Add source** is not drawn (the flow is already that
+door), and a disabled **Continue ›** reads disabled in dark as in light. On Tickets (and Auto-start) the tiles start with
 **nothing picked** and **Continue** disabled under a one-line *Pick your
 tracker* hint: a tile only marks the choice, Continue makes the draft, and the
 title stays *Add a source* until then — it becomes *Add Jira* once Jira is
@@ -7905,6 +7933,13 @@ is running it**.
 
 **It reopens where you were.** Settings comes back on the screen you last had open — people usually return to the setting they were on — for as long as the page lives (`lib/settingsLastScreen.ts`); a deep link to a screen still wins, a screen that no longer exists (the other mode, a retired key) falls back to General, and a reload or restart forgets it on purpose.
 
+**The frame.** The shared dialog title row (*Settings*, the tour **?**,
+**Close**) at the same top edge as To-do and Intake, a fixed 760 px tall
+(capped by the window); the left nav stays. A screen does not open with a
+paragraph that repeats its subtitle; Voice keeps its own-model-server
+settings under an **Advanced: your own model server** fold; Connections uses
+one pill style (*Connected*, *Off*, …) and buttons, not links.
+
 **Set-and-forget configuration and diagnostics**, from the top bar's
 **Settings**. With no screen named (the top bar, the palette's **Open
 Settings**) it opens on **Connections** — the status of everything MindFlock
@@ -9272,7 +9307,11 @@ waiting dots, a line of text, a line of secondary text, an accent button). It
 names no colours: the element carries `class="theme-preview"`,
 `data-surface` and `data-mode`, which tokens.css and every theme.css block also
 match, so it is painted by the real palette in the current mode, wearing the
-current accent. An accent swatch's dot names its own accent
+current accent. In light mode the window shows the set's page colour
+(`--bg`) behind its ink, and each quiet set says under its name what sets it
+apart (`SURFACE_NOTES`: *Cool blue-grey*, *Pure black ink*, *Neutral silver*,
+*Grey page, no white*, *Cream paper*, *Strongest contrast*) — six white
+panels with only a top bar between them read as one theme. An accent swatch's dot names its own accent
 (`data-accent-preview`). A preset key is never retired outright — a stored
 name must keep resolving, so an old key stays as an extra selector on the
 block that replaced it.
