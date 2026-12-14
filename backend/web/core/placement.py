@@ -581,7 +581,9 @@ def where(task: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             return None
         if title and _time.time() - _GATE_DECLINED.get(title, 0.0) < 3600:
             return None
-        decision = advise(payload)
+        # The gate only asks about AUTOMATIC starts: nobody is typing into
+        # it, so it is scored as unattended work (link speed matters less).
+        decision = advise(dict(payload, spawned=True))
         if not decision or decision.get("here") or decision.get("blocked"):
             return None
         from backend.web.core import placement_apply as _apply

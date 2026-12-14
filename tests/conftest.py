@@ -249,6 +249,10 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_PLACEMENT_LOG", str(tmp_path / "mindflock" / "placement_log.jsonl")
     )
+    # The decision log fair share and placement share (core.fair_share).
+    monkeypatch.setenv(
+        "MINDFLOCK_SCHEDULER_LOG", str(tmp_path / "mindflock" / "scheduler.jsonl")
+    )
     # The held-offline records (``~/.mindflock/held.json``, core.held): every
     # row reads them and _ensure_agent_session REFUSES a session they name.
     monkeypatch.setenv("MINDFLOCK_HELD_FILE", str(tmp_path / "mindflock" / "held.json"))

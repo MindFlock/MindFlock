@@ -238,7 +238,10 @@ class TestHeadroomAdapter:
             "heavy": [{"title": "a", "background": True, "turn_idle": True}],
             "at": 5,
         }
+        import backend.web.core as core
+
         monkeypatch.setitem(sys.modules, "backend.web.core.fair_share", mod)
+        monkeypatch.setattr(core, "fair_share", mod, raising=False)
         h = H.headroom()
         assert h["source"] == "fair_share" and h["cpu"]["level"] == "overloaded"
         assert h["room_for"] == 0 and h["heavy"][0]["title"] == "a"
@@ -246,7 +249,10 @@ class TestHeadroomAdapter:
     def test_falls_back_to_the_gauges(self, monkeypatch):
         import sys
 
+        import backend.web.core as core
+
         monkeypatch.setitem(sys.modules, "backend.web.core.fair_share", None)
+        monkeypatch.setattr(core, "fair_share", None, raising=False)
         h = H.headroom()
         assert h["source"] in ("gauges", "none")
         assert set(h) >= {"cpu", "memory", "room_for", "heavy", "at"}
@@ -732,6 +738,70 @@ class TestLog:
 # --------------------------------------------------------------------------- #
 # fair-share's gate entry: where()
 # --------------------------------------------------------------------------- #
+class TestRealSeam:
+    """Both sides merged: the REAL core.fair_share asks the real
+    placement.where, and both write the one decision log."""
+
+    def test_fair_share_asks_where_and_placement_takes_the_start(
+        self, monkeypatch, tmp_path
+    ):
+        from backend.web.core import fair_share as FS
+        from backend.web.core import placement_apply as A
+
+        monkeypatch.setenv("MINDFLOCK_SCHEDULER_LOG", str(tmp_path / "sched.jsonl"))
+        monkeypatch.setitem(L.FAIR_SHARE, "mod", None)  # the real module
+        monkeypatch.setitem(FS._PLACEMENT, "hook", None)
+        TestGateWhere()._two_devices(monkeypatch)
+        launched = []
+        monkeypatch.setattr(
+            A,
+            "launch_elsewhere",
+            lambda payload, d, on_fail=None: launched.append(d["device"]) or True,
+        )
+        # A ticket start (ticket_start.launch kwargs) stays queued here: its
+        # route is flown by THIS device (docs/placement.md, "What is left").
+        ticket = {
+            "title": "sc-12",
+            "kind": "ticket",
+            "creates": True,
+            "args": {"launch": {"ticket_id": "sc-12", "repo_path": "/r/api"}},
+        }
+        assert FS.ask_placement(ticket) is None and launched == []
+        # A start that carries its create payload as data is taken.
+        got = FS.ask_placement(
+            {
+                "title": "suite",
+                "kind": "spawn",
+                "creates": True,
+                "payload": {
+                    "prompt": "run the full test suite",
+                    "repo": "github.com/acme/api",
+                    "program": "claude",
+                },
+            }
+        )
+        assert got and got["device"] == "rig" and launched == ["rig"]
+        rows = FS.read_decisions(10)
+        assert any(
+            r["source"] == "fair_share"
+            and r["action"] == "placed_ask"
+            and r.get("device") == "rig"
+            for r in rows
+        )
+
+    def test_placement_lines_go_to_the_shared_log(self, monkeypatch, tmp_path):
+        from backend.web.core import fair_share as FS
+
+        monkeypatch.setenv("MINDFLOCK_SCHEDULER_LOG", str(tmp_path / "sched.jsonl"))
+        monkeypatch.setitem(L.FAIR_SHARE, "mod", None)
+        L.record("move.done", "suite", "rig", "moved to ML-Rig-2023")
+        raw = FS.read_decisions(10)
+        assert raw[-1]["source"] == "placement" and raw[-1]["title"] == "suite"
+        mine = L.rows()
+        assert any(r["kind"] == "move.done" and r["session"] == "suite" for r in mine)
+        assert not (tmp_path / "placement_log.jsonl").exists()
+
+
 class TestGateWhere:
     def _two_devices(self, monkeypatch, *, seat=True):
         _fake_probes(
@@ -783,6 +853,40 @@ class TestGateWhere:
         )
         assert got["device"] == "rig" and got["reason"].startswith("Auto → ML-Rig-2023")
         assert launched and launched[0][1] == "rig"
+
+    def test_gate_starts_are_scored_as_unattended(self, monkeypatch):
+        """Nobody types into a start the gate holds: a slow link to a free
+        device does not keep light work on the busy machine you sit at."""
+        from backend.web.core import placement_apply as A
+
+        _fake_probes(
+            monkeypatch,
+            seat=lambda mode: {"here": True, "why": ""},
+            power=lambda: {"battery": True, "on_battery": False, "percent": 90},
+        )
+        X._set_for_tests(
+            "rig",
+            {
+                "ok": True,
+                "fetched_at": 9e12,
+                "rtt_ms": 1500,
+                "supported": True,
+                "report": X.sanitize(
+                    rep(host="ML-Rig-2023", free_cores=4, free_mb=8000)
+                ),
+            },
+        )
+        light = {"prompt": "fix the typo in the README", "repo": "github.com/acme/api"}
+        assert P.advise(dict(light))["here"]  # a person typing: stays close
+        launched = []
+        monkeypatch.setattr(
+            A,
+            "launch_elsewhere",
+            lambda payload, d, on_fail=None: launched.append(payload) or True,
+        )
+        got = P.where({"title": "w", "creates": dict(light)})
+        assert got and got["device"] == "rig"
+        assert "spawned" not in launched[0]  # the forwarded create is untouched
 
     def test_keeps_workers_and_payloadless_tasks_here(self, monkeypatch):
         self._two_devices(monkeypatch)

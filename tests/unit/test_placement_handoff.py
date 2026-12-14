@@ -287,6 +287,20 @@ class TestMove:
         w = _World(tmp_path, monkeypatch, refresh_fails=True)
         res = w.move()
         assert res["state"] == "done" and w.rolled_back == []
+        # A failure AFTER the close here (the log's disk is full): the session
+        # lives there now — rolling that back would leave it nowhere.
+        w = _World(tmp_path / "again", monkeypatch)
+        real = L.record
+
+        def record(kind, *a, **kw):
+            if kind == "move.done":
+                raise OSError("No space left on device")
+            return real(kind, *a, **kw)
+
+        monkeypatch.setattr(L, "record", record)
+        res = w.move()
+        assert res["state"] == "done" and "No space" in res["warning"], res
+        assert w.rolled_back == [] and w.closed_here == [("build", False)]
 
     def test_mid_turn_watched_and_pinned_are_refused(self, tmp_path, monkeypatch):
         w = _World(tmp_path, monkeypatch)

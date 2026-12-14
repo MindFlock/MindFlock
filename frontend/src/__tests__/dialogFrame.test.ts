@@ -95,6 +95,7 @@ const FORM = [
   "components/dialogs/CouldntDoDialog.tsx",
   "components/dialogs/GuestNameDialog.tsx",
   "components/dialogs/MakePrDialog.tsx",
+  "components/dialogs/MoveDeviceDialog.tsx",
   "components/dialogs/MoveSessionDialog.tsx",
   "components/dialogs/RenameDialog.tsx",
   "components/dialogs/TodoReminder.tsx",
