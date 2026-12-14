@@ -98,6 +98,7 @@ SUMMARIES: Dict[str, str] = {
     "ingestion-pipeline.md": "The ticket and PR intake pipeline: polling the trackers, filters, dedup state, provisioning, the test-cache refresher.",
     "mcp.md": "The MindFlock MCP server: 49 tools that let agents list, read, message and spawn other sessions, with scopes and a worked example.",
     "peer-link.md": "Peer links: pair-coding with another MindFlock user through a one-time code and a sandboxed shared folder.",
+    "placement.md": "Placement: which of your devices runs a session — the capability report, scoring with a reason, Auto for every start, moving a running session, and the seam with fair-share.",
     "people.md": "People: who is behind a MindFlock server's credentials, and what each person may do.",
     "pr-review-rounds.md": "Design notes: how PR intake handles further rounds of review comments on your own PRs.",
     "providers.md": "Providers: how each agent CLI is launched, resumed and read, the 19 bundled CLIs, and adding one with a TOML file.",
@@ -106,7 +107,7 @@ SUMMARIES: Dict[str, str] = {
     "team-runs.md": "Team runs: several tickets or task lines at once, each carried as far as you choose (commit, push, PR, merge).",
     "vocabulary.md": "The words the UI, docs, voice and CLI use for people (session, route, stop, Needs you, Goes as far as).",
     "voice-assistant.md": "The voice assistant: talk to MindFlock itself to open screens, switch sessions and start work.",
-    "voice-wake.md": "The wake word: the desktop app and phone page listening for \"MindFlock\".",
+    "voice-wake.md": 'The wake word: the desktop app and phone page listening for "MindFlock".',
     "web-api.md": "The HTTP and WebSocket API reference.",
     "web-ui.md": "The web UI guide: the Grid and the Sky, panes and tabs, Intake, Verify, Settings, the phone page and voice.",
     "windows.md": "MindFlock on native Windows: no WSL or tmux, ConPTY sessions and Git for Windows.",
@@ -179,7 +180,11 @@ def llms_txt() -> str:
     texts = {rel: (DOCS / rel).read_text(encoding="utf-8") for rel in pages}
 
     def line(rel: str) -> str:
-        return "- [%s](%s): %s" % (page_title(texts[rel], rel), rel, summary(rel, texts[rel]))
+        return "- [%s](%s): %s" % (
+            page_title(texts[rel], rel),
+            rel,
+            summary(rel, texts[rel]),
+        )
 
     start = [r for r in START_HERE if r in texts]
     optional = [r for r in OPTIONAL if r in texts]
@@ -213,11 +218,11 @@ def llms_txt() -> str:
 # Markdown → HTML (the subset these docs use)
 # --------------------------------------------------------------------------- #
 
-_INLINE_TAGS = (
-    "a|b|br|code|del|details|div|em|i|img|ins|kbd|mark|p|picture|s|small|source|span|strong|sub|summary|sup|u"
-)
+_INLINE_TAGS = "a|b|br|code|del|details|div|em|i|img|ins|kbd|mark|p|picture|s|small|source|span|strong|sub|summary|sup|u"
 _TAG_RE = re.compile(r"</?(?:%s)\b[^<>]*>" % _INLINE_TAGS, re.IGNORECASE)
-_BLOCK_HTML = re.compile(r"^\s*</?(?:div|picture|details|summary|p|table|img|source|br|sub)\b", re.IGNORECASE)
+_BLOCK_HTML = re.compile(
+    r"^\s*</?(?:div|picture|details|summary|p|table|img|source|br|sub)\b", re.IGNORECASE
+)
 
 
 def slugify(text: str, seen: Dict[str, int]) -> str:
@@ -244,7 +249,11 @@ class Renderer:
 
     # -- links ---------------------------------------------------------- #
     def href(self, url: str) -> str:
-        if re.match(r"^[a-z][a-z0-9+.-]*:", url) or url.startswith("#") or url.startswith("//"):
+        if (
+            re.match(r"^[a-z][a-z0-9+.-]*:", url)
+            or url.startswith("#")
+            or url.startswith("//")
+        ):
             return url
         path, _, frag = url.partition("#")
         # Resolve against the source file's folder, relative to the repo root.
@@ -265,7 +274,11 @@ class Renderer:
             site_target = target[5:-3] + ".html"
         elif target.startswith("docs/") and target.rstrip("/") == "docs/schemas":
             return REPO_URL + target + frag  # the folder has no page of its own
-        elif target.startswith("docs/") and (DOCS / target[5:]).is_file() and not target.endswith(".md"):
+        elif (
+            target.startswith("docs/")
+            and (DOCS / target[5:]).is_file()
+            and not target.endswith(".md")
+        ):
             site_target = target[5:]  # an image or other asset copied into the site
         else:
             return REPO_URL + target + frag  # outside the site: the file on GitHub
@@ -294,18 +307,30 @@ class Renderer:
         text = _TAG_RE.sub(lambda m: keep(self._html_tag(m.group(0))), text)
         text = re.sub(
             r"!\[([^\]]*)\]\(([^)\s]+)\)",
-            lambda m: keep('<img alt="%s" src="%s">' % (html.escape(m.group(1)), html.escape(self.href(m.group(2))))),
+            lambda m: keep(
+                '<img alt="%s" src="%s">'
+                % (html.escape(m.group(1)), html.escape(self.href(m.group(2))))
+            ),
             text,
         )
         text = re.sub(
             r"\[([^\]]+)\]\(([^)\s]+)\)",
-            lambda m: keep('<a href="%s">%s</a>' % (html.escape(self.href(m.group(2))), self._inline_text(m.group(1)))),
+            lambda m: keep(
+                '<a href="%s">%s</a>'
+                % (html.escape(self.href(m.group(2))), self._inline_text(m.group(1)))
+            ),
             text,
         )
-        text = re.sub(r"<(https?://[^>\s]+)>", lambda m: keep('<a href="%s">%s</a>' % (m.group(1), m.group(1))), text)
+        text = re.sub(
+            r"<(https?://[^>\s]+)>",
+            lambda m: keep('<a href="%s">%s</a>' % (m.group(1), m.group(1))),
+            text,
+        )
         text = html.escape(text, quote=False)
         text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
-        text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", text)
+        text = re.sub(
+            r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", text
+        )
         text = re.sub(r"(?<![\w_])_(?!\s)(.+?)(?<!\s)_(?![\w_])", r"<em>\1</em>", text)
         text = re.sub(r"~~(.+?)~~", r"<del>\1</del>", text)
         while "\x00" in text:
@@ -340,25 +365,39 @@ class Renderer:
                 body: List[str] = []
                 i += 1
                 while i < n and not lines[i].strip().startswith(marker):
-                    body.append(lines[i][len(fence.group(1)) :] if lines[i].startswith(fence.group(1)) else lines[i])
+                    body.append(
+                        lines[i][len(fence.group(1)) :]
+                        if lines[i].startswith(fence.group(1))
+                        else lines[i]
+                    )
                     i += 1
                 i += 1
                 cls = ' class="language-%s"' % lang if lang else ""
-                out.append("<pre><code%s>%s</code></pre>" % (cls, html.escape("\n".join(body), quote=False)))
+                out.append(
+                    "<pre><code%s>%s</code></pre>"
+                    % (cls, html.escape("\n".join(body), quote=False))
+                )
                 continue
             h = re.match(r"^(#{1,6})\s+(.*?)\s*#*\s*$", line)
             if h:
                 level = len(h.group(1))
                 anchor = slugify(h.group(2), self.seen)
                 self.headings.append((level, anchor, strip_inline(h.group(2))))
-                out.append('<h%d id="%s">%s</h%d>' % (level, anchor, self.inline(h.group(2)), level))
+                out.append(
+                    '<h%d id="%s">%s</h%d>'
+                    % (level, anchor, self.inline(h.group(2)), level)
+                )
                 i += 1
                 continue
             if re.match(r"^\s*([-*_])(\s*\1){2,}\s*$", line):
                 out.append("<hr>")
                 i += 1
                 continue
-            if s.startswith("|") and i + 1 < n and re.match(r"^\s*\|?\s*:?-{2,}", lines[i + 1]):
+            if (
+                s.startswith("|")
+                and i + 1 < n
+                and re.match(r"^\s*\|?\s*:?-{2,}", lines[i + 1])
+            ):
                 rows = [line]
                 i += 2
                 while i < n and lines[i].strip().startswith("|"):
@@ -397,7 +436,11 @@ class Renderer:
         """An HTML block: tags pass through, text between them is Markdown."""
         parts = re.split(r"(<[^<>]+>)", chunk)
         return "".join(
-            self._html_tag(p) if p.startswith("<") and _TAG_RE.fullmatch(p) else self.inline(p) if p.strip() else p
+            (
+                self._html_tag(p)
+                if p.startswith("<") and _TAG_RE.fullmatch(p)
+                else self.inline(p) if p.strip() else p
+            )
             for p in parts
         )
 
@@ -409,7 +452,11 @@ class Renderer:
             or re.match(r"^\s*(`{3,}|~{3,})", line)
             or s.startswith(">")
             or re.match(r"^\s*([-*+]|\d+[.)])\s+", line)
-            or (s.startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|?\s*:?-{2,}", lines[i + 1]))
+            or (
+                s.startswith("|")
+                and i + 1 < len(lines)
+                and re.match(r"^\s*\|?\s*:?-{2,}", lines[i + 1])
+            )
             or _BLOCK_HTML.match(line)
         )
 
@@ -431,7 +478,11 @@ class Renderer:
                     if not nxt.strip():
                         # A blank line ends the item unless the next line is indented under it.
                         j = i + 1
-                        if j < n and lines[j].strip() and len(lines[j]) - len(lines[j].lstrip()) >= content_indent:
+                        if (
+                            j < n
+                            and lines[j].strip()
+                            and len(lines[j]) - len(lines[j].lstrip()) >= content_indent
+                        ):
                             item.append("")
                             i += 1
                             continue
@@ -439,7 +490,9 @@ class Renderer:
                     ind = len(nxt) - len(nxt.lstrip())
                     if ind >= content_indent:
                         item.append(nxt[content_indent:])
-                    elif re.match(r"^\s*([-*+]|\d+[.)])\s+", nxt) or self._starts_block(lines, i):
+                    elif re.match(r"^\s*([-*+]|\d+[.)])\s+", nxt) or self._starts_block(
+                        lines, i
+                    ):
                         break
                     else:
                         item.append(nxt.strip())  # lazy continuation
@@ -492,8 +545,14 @@ class Renderer:
             return out
 
         head = "".join("<th>%s</th>" % self.inline(c) for c in cells(rows[0]))
-        body = "\n".join("<tr>%s</tr>" % "".join("<td>%s</td>" % self.inline(c) for c in cells(r)) for r in rows[1:])
-        return "<table>\n<thead><tr>%s</tr></thead>\n<tbody>\n%s\n</tbody>\n</table>" % (head, body)
+        body = "\n".join(
+            "<tr>%s</tr>" % "".join("<td>%s</td>" % self.inline(c) for c in cells(r))
+            for r in rows[1:]
+        )
+        return (
+            "<table>\n<thead><tr>%s</tr></thead>\n<tbody>\n%s\n</tbody>\n</table>"
+            % (head, body)
+        )
 
 
 def relpath(target: str, from_page: str) -> str:
@@ -516,8 +575,18 @@ def build(out: Path) -> List[Path]:
     out.mkdir(parents=True)
     written: List[Path] = []
     texts = {rel: (DOCS / rel).read_text(encoding="utf-8") for rel in pages}
-    entries = [("index.md", "README.md", (ROOT / "README.md").read_text(encoding="utf-8"), "")]
-    entries += [(rel, "docs/" + rel, texts[rel], "docs/" + rel.rsplit("/", 1)[0] if "/" in rel else "docs") for rel in pages]
+    entries = [
+        ("index.md", "README.md", (ROOT / "README.md").read_text(encoding="utf-8"), "")
+    ]
+    entries += [
+        (
+            rel,
+            "docs/" + rel,
+            texts[rel],
+            "docs/" + rel.rsplit("/", 1)[0] if "/" in rel else "docs",
+        )
+        for rel in pages
+    ]
 
     def nav(current: str) -> str:
         groups = [
@@ -531,14 +600,21 @@ def build(out: Path) -> List[Path]:
             for r in rels:
                 title = "MindFlock" if r == "index.md" else page_title(texts[r], r)
                 cur = ' aria-current="page"' if r == current else ""
-                items.append('<li><a href="%s"%s>%s</a></li>' % (relpath(r[:-3] + ".html", current), cur, html.escape(title)))
+                items.append(
+                    '<li><a href="%s"%s>%s</a></li>'
+                    % (relpath(r[:-3] + ".html", current), cur, html.escape(title))
+                )
             parts.append("<h2>%s</h2>\n<ul>\n%s\n</ul>" % (name, "\n".join(items)))
         return "\n".join(parts)
 
     for rel, src, text, src_dir in entries:
         r = Renderer(rel, src_dir if rel != "index.md" else "", site_pages)
         body = r.render(text)
-        title = "MindFlock" if rel == "index.md" else page_title(text, rel) + " · MindFlock docs"
+        title = (
+            "MindFlock"
+            if rel == "index.md"
+            else page_title(text, rel) + " · MindFlock docs"
+        )
         raw_name = rel.rsplit("/", 1)[-1]
         page = (
             template.replace("{{title}}", html.escape(title))
@@ -557,7 +633,12 @@ def build(out: Path) -> List[Path]:
     # Images and other assets the pages point at.
     for asset in DOCS.rglob("*"):
         rel_a = asset.relative_to(DOCS)
-        if asset.is_file() and asset.suffix.lower() in (".png", ".gif", ".jpg", ".jpeg", ".svg", ".webp") and rel_a.parts[0] not in SKIP_DIRS:
+        if (
+            asset.is_file()
+            and asset.suffix.lower()
+            in (".png", ".gif", ".jpg", ".jpeg", ".svg", ".webp")
+            and rel_a.parts[0] not in SKIP_DIRS
+        ):
             dest = out / rel_a
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(asset, dest)
@@ -571,15 +652,27 @@ def build(out: Path) -> List[Path]:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description="Build MindFlock's docs as static HTML (stdlib only).")
-    ap.add_argument("--out", type=Path, default=DEFAULT_OUT, help="build directory (default: build/docs-site)")
+    ap = argparse.ArgumentParser(
+        description="Build MindFlock's docs as static HTML (stdlib only)."
+    )
+    ap.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_OUT,
+        help="build directory (default: build/docs-site)",
+    )
     ap.add_argument("--llms", action="store_true", help="only rewrite docs/llms.txt")
-    ap.add_argument("--check", action="store_true", help="exit 1 if docs/llms.txt is stale")
+    ap.add_argument(
+        "--check", action="store_true", help="exit 1 if docs/llms.txt is stale"
+    )
     args = ap.parse_args(argv)
     text = llms_txt()
     if args.check:
         if not LLMS.exists() or LLMS.read_text(encoding="utf-8") != text:
-            print("docs/llms.txt is stale: run `uv run python scripts/build_docs_site.py --llms`", file=sys.stderr)
+            print(
+                "docs/llms.txt is stale: run `uv run python scripts/build_docs_site.py --llms`",
+                file=sys.stderr,
+            )
             return 1
         return 0
     if LLMS.read_text(encoding="utf-8") != text if LLMS.exists() else True:

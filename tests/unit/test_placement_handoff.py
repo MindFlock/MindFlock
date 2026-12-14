@@ -354,13 +354,117 @@ class TestRoutes:
         r = c.post("/api/instances/moved/handoff", json={"device": "laptop"})
         assert r.status_code == 202 and started == ["laptop"]
 
-    def test_undo_is_this_devices_own(self, client, monkeypatch):
+    def test_proposals_and_undo_are_this_devices_own(self, client, monkeypatch):
         from backend.web.core import remote
 
         c, _inst = client
         monkeypatch.setattr(remote, "from_remote", lambda request: True)
         for path in (
             "/api/placement/moves/x/undo",
+            "/api/placement/proposals/x/accept",
+            "/api/placement/proposals/x/dismiss",
         ):
             r = c.post(path)
             assert r.status_code == 403 and r.json()["code"] == "remote", path
+
+
+# --------------------------------------------------------------------------- #
+# Offload: fair-share's candidates → off / ask (one click) / on (with Undo)
+# --------------------------------------------------------------------------- #
+class TestOffload:
+    @pytest.fixture
+    def world(self, monkeypatch):
+        from backend.web.core import events
+        from backend.web.core import placement as P
+        from backend.web.core import placement_offload as O
+
+        O._reset_for_tests()
+        rows = [
+            {"title": "suite", "activity": "idle", "path": "/r", "program": "claude"}
+        ]
+        monkeypatch.setattr(O, "_rows", lambda: [dict(r) for r in rows])
+        monkeypatch.setattr(
+            P,
+            "advise",
+            lambda task: {
+                "device": "rig",
+                "label": "ML-Rig-2023",
+                "here": False,
+                "blocked": False,
+                "reason": "Auto → ML-Rig-2023: 12 free cores",
+            },
+        )
+        moved, emitted = [], []
+        monkeypatch.setattr(
+            Hd,
+            "start_background",
+            lambda t, d, **kw: moved.append((t, d, kw)) or {"state": "running"},
+        )
+        monkeypatch.setattr(
+            events.BUS, "emit", lambda ev, **kw: emitted.append((ev, kw))
+        )
+        yield SimpleNamespace(O=O, P=P, rows=rows, moved=moved, emitted=emitted)
+        O._reset_for_tests()
+
+    # fair-share's offload shape (docs/scheduling.md "Placement seam").
+    CAND = [
+        {
+            "title": "suite",
+            "cores": 3.1,
+            "weight": 20,
+            "since": 0,
+            "background": True,
+            "turn_idle": True,
+            "why": "heavy and slowed for 180 s",
+        }
+    ]
+
+    def test_ask_proposes_once_and_a_click_moves(self, world):
+        made = world.P.offer_offload(self.CAND)
+        assert made and made[0]["mode"] == "ask" and world.moved == []
+        assert any(ev == "placement.move_proposed" for ev, _ in world.emitted)
+        assert world.P.offer_offload(self.CAND) == []  # not asked twice
+        pid = world.O.proposals()[0]["id"]
+        world.O.accept(pid)
+        assert world.moved and world.moved[0][:2] == ("suite", "rig")
+        assert world.moved[0][2]["auto"] is False  # a person confirmed it
+
+    def test_on_moves_it_with_undo(self, world, monkeypatch):
+        made = world.O.consider(self.CAND, mode="on")
+        assert made[0]["mode"] == "on"
+        assert world.moved[0][2]["auto"] is True
+
+    def test_off_only_logs(self, world):
+        assert world.O.consider(self.CAND, mode="off") == []
+        assert world.moved == [] and L.rows()[0]["kind"] == "offload.skipped"
+
+    def test_watched_or_mid_turn_or_foreground_never_moves(self, world):
+        world.rows[0]["viewers"] = [{"id": "me"}]
+        assert world.O.consider(self.CAND, mode="on") == []
+        world.rows[0].pop("viewers")
+        busy = [dict(self.CAND[0], turn_idle=False)]
+        assert world.O.consider(busy, mode="on") == []
+        fg = [dict(self.CAND[0], background=False)]
+        assert world.O.consider(fg, mode="on") == []
+        assert world.moved == []
+
+    def test_own_watch_stands_down_when_fair_share_watches(self, world, monkeypatch):
+        """Fair share calls offer_offload itself: the overload watch here must
+        not act too, or a session could be proposed (or moved) twice."""
+        from backend.web.core import placement_headroom as H
+
+        hot = {
+            "cpu": {"level": "overloaded", "free_cores": 0},
+            "memory": {"level": "ok"},
+            "heavy": self.CAND,
+        }
+        monkeypatch.setattr(H, "headroom", lambda: hot)
+        monkeypatch.setattr(world.O, "_fair_share_drives", lambda: True)
+        for t in (0, world.O.SUSTAIN + 1, world.O.SUSTAIN * 3):
+            assert world.O.tick(now=1000.0 + t) == []
+        assert world.moved == [] and world.O.proposals() == []
+        # …and without fair share the same sustained overload proposes.
+        monkeypatch.setattr(world.O, "_fair_share_drives", lambda: False)
+        world.O.tick(now=5000.0)
+        made = world.O.tick(now=5000.0 + world.O.SUSTAIN + 1)
+        assert made and world.O.proposals()

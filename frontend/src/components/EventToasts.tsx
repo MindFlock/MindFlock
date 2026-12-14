@@ -55,6 +55,7 @@ import {
 import { openWhatsNew } from "./whatsNew/open";
 import { RELEASES } from "../whatsNew/releases";
 import { api } from "../api/client";
+import { movedToast, placementApi, proposalToast } from "../lib/placement";
 import type { Config } from "../api/types";
 import { desktopNotify, installDesktopNotifyClicks } from "../lib/desktopNotify";
 import { pushFailedNote } from "../lib/onboarding";
@@ -708,6 +709,58 @@ function MainWindowToasts() {
         notifyOnce("*cleanup", "system.cleanup_available", cleanupNoticeText(env.data), {
           action: { label: "Review", onClick: () => openSettings("cleanup") },
           duration: 12000,
+        });
+      })
+    );
+    // Placement (docs/placement.md): a move done (with Move it back), a move
+    // proposed for an overloaded machine (one click), and a move that failed
+    // and rolled back (the session is still here, untouched). Live only.
+    unsubs.push(
+      ev.subscribe("placement.moved", (env) => {
+        if (isReplay(env)) return;
+        const d = (env.data || {}) as { id?: string; title?: string; device?: string; auto?: boolean; reason?: string };
+        const n = movedToast(d);
+        toast(n, {
+          duration: 15000,
+          action: d.id
+            ? {
+                label: "Move it back",
+                onClick: () =>
+                  void placementApi
+                    .undo(String(d.id))
+                    .then(() => toast("Moving it back…"))
+                    .catch((e) => toast("Couldn't move it back: " + errMsg(e))),
+              }
+            : undefined,
+        });
+      })
+    );
+    unsubs.push(
+      ev.subscribe("placement.move_proposed", (env) => {
+        if (isReplay(env)) return;
+        const d = (env.data || {}) as { id?: string; title?: string; label?: string; device?: string; reason?: string };
+        if (!d.id) return;
+        notifyOnce(String(d.title || ""), "placement.move_proposed", proposalToast(d), {
+          duration: 30000,
+          action: {
+            label: "Move it",
+            onClick: () =>
+              void placementApi
+                .accept(String(d.id))
+                .then(() => toast("Moving " + (d.title || "it") + "…"))
+                .catch((e) => toast("Couldn't move it: " + errMsg(e))),
+          },
+        });
+      })
+    );
+    unsubs.push(
+      ev.subscribe("placement.decision", (env) => {
+        if (isReplay(env)) return;
+        const d = (env.data || {}) as { kind?: string; session?: string; reason?: string };
+        if (d.kind !== "move.rolled_back") return;
+        toast("Move of " + (d.session || "a session") + " didn't finish — it is still here, untouched. " + (d.reason || ""), {
+          duration: 12000,
+          error: true,
         });
       })
     );

@@ -67323,6 +67323,100 @@ function TopBarMic() {
 	] });
 }
 //#endregion
+//#region src/lib/placement.ts
+var AUTO = ":auto";
+function autoLine(d, pending = false) {
+	if (pending && !d) return "Auto — choosing…";
+	if (!d) return "Auto — picks the best device when you press Create";
+	const r = (d.reason || "").trim();
+	if (r) return r;
+	return d.here ? "Auto → this device" : `Auto → ${d.label || d.device}`;
+}
+function placedToast(p) {
+	if (!p) return "";
+	if (p.fell_back) return p.reason.replace(/^Auto → /, "Started here: ");
+	if (p.here) return "";
+	return p.reason.replace(/^Auto → /, "Started on ");
+}
+function movedToast(d) {
+	const where = d.label || d.device || "another device";
+	const why = (d.reason || "").replace(/^Auto → [^:]*: ?/, "").trim();
+	const head = "Moved " + (d.title || "the session") + " to " + where + (d.auto ? " (this computer was overloaded)" : "");
+	return why && why !== "moved by hand" ? head + " — " + why : head;
+}
+function proposalToast(d) {
+	const where = d.label || d.device || "another device";
+	const why = (d.reason || "").replace(/^Auto → [^:]*: ?/, "").trim();
+	return "This computer is overloaded. Move " + (d.title || "a session") + " to " + where + "?" + (why ? " " + why : "");
+}
+function capsHeadline(r) {
+	if (!r) return "no report yet";
+	const bits = [];
+	if (r.cpu?.cores) bits.push(`${r.cpu.cores} cores`);
+	if (r.ram_mb) bits.push(`${Math.round(r.ram_mb / 1024)} GB`);
+	const lvl = r.headroom?.cpu?.level;
+	if (lvl && lvl !== "unknown") bits.push(lvl === "ok" ? "CPU calm" : `CPU ${lvl}`);
+	const free = r.headroom?.memory?.free_mb;
+	if (typeof free === "number") bits.push(`${Math.round(free / 1024)} GB free`);
+	return bits.join(" · ");
+}
+function gpuLine(g) {
+	if (!g || !g.present) return "no GPU";
+	if (g.on === false) return "GPU switched off";
+	return "GPU: " + (g.why || g.kind || "yes");
+}
+function powerLine(p) {
+	if (!p || !p.battery) return "";
+	if (p.on_battery) return p.percent != null ? `on battery (${p.percent}%)` : "on battery";
+	return "plugged in";
+}
+function credChips(c) {
+	if (!c) return [];
+	const out = [];
+	for (const p of c.aws_profiles || []) out.push(`aws:${p}`);
+	if (c.gh) out.push("gh");
+	if (c.docker_running) out.push("docker");
+	else if (c.docker) out.push("docker (not running)");
+	for (const g of c.gcloud || []) out.push(`gcloud:${g}`);
+	if (c.azure) out.push("azure");
+	if (c.kube) out.push("kube");
+	return out;
+}
+function logLine(r) {
+	const head = {
+		place: "Placed",
+		"place.received": "Arrived",
+		"move.started": "Moving",
+		"move.done": "Moved",
+		"move.rolled_back": "Move rolled back",
+		"move.refused": "Move refused",
+		"move.proposed": "Proposed a move",
+		"move.dismissed": "Move dismissed",
+		"move.undone": "Moved back",
+		"move.undo_failed": "Move back failed",
+		"offload.skipped": "Offload skipped"
+	}[r.kind] || r.kind;
+	const who = [r.session, r.device ? `→ ${r.device}` : ""].filter(Boolean).join(" ");
+	return `${head}${who ? " " + who : ""}: ${r.reason}`;
+}
+var placementApi = {
+	devices: () => api("/api/placement/devices"),
+	refresh: () => api("/api/placement/refresh", { method: "POST" }),
+	decide: (body) => api("/api/placement/decide", { json: body }),
+	settings: () => api("/api/placement/settings"),
+	saveSettings: (patch) => api("/api/placement/settings", {
+		method: "PUT",
+		json: patch
+	}),
+	log: (limit = 50) => api(`/api/placement/log?limit=${limit}`),
+	proposals: () => api("/api/placement/proposals"),
+	accept: (id) => api(`/api/placement/proposals/${encodeURIComponent(id)}/accept`, { method: "POST" }),
+	dismiss: (id) => api(`/api/placement/proposals/${encodeURIComponent(id)}/dismiss`, { method: "POST" }),
+	undo: (id) => api(`/api/placement/moves/${encodeURIComponent(id)}/undo`, { method: "POST" }),
+	repoKey: (path) => api(`/api/placement/repo-key?path=${encodeURIComponent(path)}`),
+	handoff: (title, device) => api(`/api/instances/${encodeURIComponent(title)}/handoff`, { json: { device } })
+};
+//#endregion
 //#region src/lib/desktopNotify.ts
 function bridge() {
 	if (typeof window === "undefined") return null;
@@ -68617,6 +68711,38 @@ function MainWindowToasts() {
 					onClick: () => openSettings("cleanup")
 				},
 				duration: 12e3
+			});
+		}));
+		unsubs.push(ev.subscribe("placement.moved", (env) => {
+			if (isReplay(env)) return;
+			const d = env.data || {};
+			toast(movedToast(d), {
+				duration: 15e3,
+				action: d.id ? {
+					label: "Move it back",
+					onClick: () => void placementApi.undo(String(d.id)).then(() => toast("Moving it back…")).catch((e) => toast("Couldn't move it back: " + errMsg(e)))
+				} : void 0
+			});
+		}));
+		unsubs.push(ev.subscribe("placement.move_proposed", (env) => {
+			if (isReplay(env)) return;
+			const d = env.data || {};
+			if (!d.id) return;
+			notifyOnce(String(d.title || ""), "placement.move_proposed", proposalToast(d), {
+				duration: 3e4,
+				action: {
+					label: "Move it",
+					onClick: () => void placementApi.accept(String(d.id)).then(() => toast("Moving " + (d.title || "it") + "…")).catch((e) => toast("Couldn't move it: " + errMsg(e)))
+				}
+			});
+		}));
+		unsubs.push(ev.subscribe("placement.decision", (env) => {
+			if (isReplay(env)) return;
+			const d = env.data || {};
+			if (d.kind !== "move.rolled_back") return;
+			toast("Move of " + (d.session || "a session") + " didn't finish — it is still here, untouched. " + (d.reason || ""), {
+				duration: 12e3,
+				error: true
 			});
 		}));
 		unsubs.push(installUpdateRecovery(ev));
@@ -124832,89 +124958,6 @@ var ALL_OUT = "Your sessions are in windows of their own. Drag one back here, or
 function sentinel(kind, ref = "") {
 	return windowKey(kind, ref);
 }
-//#endregion
-//#region src/lib/placement.ts
-var AUTO = ":auto";
-function autoLine(d, pending = false) {
-	if (pending && !d) return "Auto — choosing…";
-	if (!d) return "Auto — picks the best device when you press Create";
-	const r = (d.reason || "").trim();
-	if (r) return r;
-	return d.here ? "Auto → this device" : `Auto → ${d.label || d.device}`;
-}
-function placedToast(p) {
-	if (!p) return "";
-	if (p.fell_back) return p.reason.replace(/^Auto → /, "Started here: ");
-	if (p.here) return "";
-	return p.reason.replace(/^Auto → /, "Started on ");
-}
-function capsHeadline(r) {
-	if (!r) return "no report yet";
-	const bits = [];
-	if (r.cpu?.cores) bits.push(`${r.cpu.cores} cores`);
-	if (r.ram_mb) bits.push(`${Math.round(r.ram_mb / 1024)} GB`);
-	const lvl = r.headroom?.cpu?.level;
-	if (lvl && lvl !== "unknown") bits.push(lvl === "ok" ? "CPU calm" : `CPU ${lvl}`);
-	const free = r.headroom?.memory?.free_mb;
-	if (typeof free === "number") bits.push(`${Math.round(free / 1024)} GB free`);
-	return bits.join(" · ");
-}
-function gpuLine(g) {
-	if (!g || !g.present) return "no GPU";
-	if (g.on === false) return "GPU switched off";
-	return "GPU: " + (g.why || g.kind || "yes");
-}
-function powerLine(p) {
-	if (!p || !p.battery) return "";
-	if (p.on_battery) return p.percent != null ? `on battery (${p.percent}%)` : "on battery";
-	return "plugged in";
-}
-function credChips(c) {
-	if (!c) return [];
-	const out = [];
-	for (const p of c.aws_profiles || []) out.push(`aws:${p}`);
-	if (c.gh) out.push("gh");
-	if (c.docker_running) out.push("docker");
-	else if (c.docker) out.push("docker (not running)");
-	for (const g of c.gcloud || []) out.push(`gcloud:${g}`);
-	if (c.azure) out.push("azure");
-	if (c.kube) out.push("kube");
-	return out;
-}
-function logLine(r) {
-	const head = {
-		place: "Placed",
-		"place.received": "Arrived",
-		"move.started": "Moving",
-		"move.done": "Moved",
-		"move.rolled_back": "Move rolled back",
-		"move.refused": "Move refused",
-		"move.proposed": "Proposed a move",
-		"move.dismissed": "Move dismissed",
-		"move.undone": "Moved back",
-		"move.undo_failed": "Move back failed",
-		"offload.skipped": "Offload skipped"
-	}[r.kind] || r.kind;
-	const who = [r.session, r.device ? `→ ${r.device}` : ""].filter(Boolean).join(" ");
-	return `${head}${who ? " " + who : ""}: ${r.reason}`;
-}
-var placementApi = {
-	devices: () => api("/api/placement/devices"),
-	refresh: () => api("/api/placement/refresh", { method: "POST" }),
-	decide: (body) => api("/api/placement/decide", { json: body }),
-	settings: () => api("/api/placement/settings"),
-	saveSettings: (patch) => api("/api/placement/settings", {
-		method: "PUT",
-		json: patch
-	}),
-	log: (limit = 50) => api(`/api/placement/log?limit=${limit}`),
-	proposals: () => api("/api/placement/proposals"),
-	accept: (id) => api(`/api/placement/proposals/${encodeURIComponent(id)}/accept`, { method: "POST" }),
-	dismiss: (id) => api(`/api/placement/proposals/${encodeURIComponent(id)}/dismiss`, { method: "POST" }),
-	undo: (id) => api(`/api/placement/moves/${encodeURIComponent(id)}/undo`, { method: "POST" }),
-	repoKey: (path) => api(`/api/placement/repo-key?path=${encodeURIComponent(path)}`),
-	handoff: (title, device) => api(`/api/instances/${encodeURIComponent(title)}/handoff`, { json: { device } })
-};
 //#endregion
 //#region src/components/onboarding/TourButton.tsx
 function TourButton({ tour }) {

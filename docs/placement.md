@@ -1,0 +1,361 @@
+# Placement: which device runs a session
+
+You have more than one computer: a laptop you work on, a Mac mini that is
+usually idle, a rig with a GPU. Placement starts each new session on the
+device that fits it best. It can also move a running session to another
+device when this one is overloaded. Each pick comes with one sentence saying
+why. You can always override it, and every automatic move can be undone.
+
+This page covers:
+
+1. what already existed (the map);
+2. the design;
+3. the seam with fair-share, which schedules within ONE machine;
+4. what ships, and what is still missing.
+
+## 1. The map: what exists across devices
+
+### Discovery, and what a device reports
+
+`backend/web/core/remote.py` discovers devices.
+
+- It reads `tailscale status --json`. A test can point `STATUS_FILE_ENV` at a
+  fake file instead.
+- It probes `/api/remote/hello` on each peer's tailnet IP, on this server's
+  own port.
+- A device is **connected** when it answers, has remote control on, and
+  either holds a credential (its token or the fleet key) or is one of your
+  paired devices.
+- `GET /api/devices` lists, for each device: host, device key, whether it
+  answers, whether it is paired (`member`, `same_fleet`), whether it holds a
+  token, and whether it is connected.
+
+Before placement, a device reported nothing about its capacity: no cores, RAM
+or GPU, no agents signed in, no repos. The sidebar's Memory and Usage rows
+could read another device's gauges only while one of its sessions was in
+focus (`_FWD_ALLOWED_GAUGES`).
+
+### Starting and moving sessions across devices
+
+- **Forwarded create.** `/api/devices/<dev>/fwd/<path>` relays a short
+  allow-list (`_FWD_ALLOWED`) to another device: the New dialog's folder and
+  agent probes, and `POST /api/instances`. The session starts THERE, in that
+  device's folders, with its agents and accounts. It is one hop only: a
+  forwarded request is never forwarded again.
+- **Mirror.** Each device's sessions appear in `GET /api/instances` as
+  `<device>::<title>`. `RemoteProxyMiddleware` proxies
+  `/api/instances/<device>::<title>/…` over HTTP and WebSocket. So the rail,
+  the terminal, Decisions and the phone already drive a remote session the
+  same way as a local one, as a person.
+- **Send to device** (`send_session.py`, `POST
+  /api/instances/{title}/send-to-device`; MCP `send_session`):
+  - it refused a dirty tree;
+  - it pushes the branch (git), or sends a bundle when there is no shared
+    remote;
+  - it starts a new session there with a brief;
+  - only git objects and text travel, never logins or transcripts.
+- **Send files** (`send_files.py`, `inbox.py`): files land in the receiver's
+  `inbox/<from-device>/<id>/`, checked by sha256, with secrets refused
+  (`classify`).
+- **Agents.** `spawn_session(device=…)` starts a session on another device
+  as the caller's own. It reports back and closes itself there when done.
+
+### What was read-only remotely
+
+`remote_origin.py` lets only the agent session that STARTED a remote session
+message it, ask its status or close it (`/api/origin-control`). For any other
+agent, a session on another device was read-only. A person could already
+steer it through the proxy.
+
+### Accounts per device
+
+- Agent sign-ins and auth profiles are per device: `settings.auth_profiles`,
+  `setup_steps.provider_logins()`.
+- Logins are never copied: Claude's refresh token rotates, so a copied login
+  signs out the original.
+- A session on another device runs under THAT device's accounts.
+
+### Gaps before this work
+
+- There was no capacity report, so nothing could choose a device.
+- Nothing balanced load: a laggy laptop stayed laggy while the Mac mini sat
+  idle.
+- A session could not move with uncommitted work: send-to-device refused a
+  dirty tree and did not close the source.
+- Agents could steer only remote sessions they had started themselves.
+- Nothing knew that a GPU was present but switched off, or that the laptop
+  was on battery.
+
+## 2. The design
+
+### The capability report
+
+Each device publishes `GET /api/placement/capabilities`, built by
+`core/placement_caps.py`. The static parts are cached for 10 min and the
+dynamic parts for 20 s. It reports:
+
+| Field | What | From |
+|---|---|---|
+| `cpu`, `ram_mb` | cores, total memory | os |
+| `headroom` | CPU level and free cores, free memory, room for N sessions, heavy sessions | fair-share's `headroom()`, else the CPU and memory gauges (`placement_headroom.py`) |
+| `gpu` | present, **on**, kind, VRAM | `nvidia-smi` (also WSL's `/usr/lib/wsl/lib`), Metal on a Mac. "Driver present but no GPU answering" counts as **switched off** |
+| `power` | battery, on battery, percent | sysfs, pmset, or Win32_Battery from WSL |
+| `seat` | whether you are sitting at it | its own window polled the server in the last 10 min, or the setting |
+| `agents`, `accounts` | installed and signed in; auth profile labels | `setup_steps`, settings (labels only) |
+| `usage` | Claude usage percent | the cached usage file |
+| `repos` | repo **keys** (`github.com/owner/repo`), never paths | the repo picker |
+| `creds` | **names only**: AWS profile headers, `gh` signed in (exit code), docker, gcloud config names, azure, kube | config file headers and CLI presence; never a value |
+| `rules` | this device's "stays here" repos and hints | `placement.json` |
+| `sessions` | count per repo key | the engine |
+
+The exchange (`placement_exchange.py`) pulls every connected device's report
+every 30 s.
+
+- Each report is sanitized: bounded and typed, unknown keys and `path:` repos
+  dropped.
+- The link's round trip is measured.
+- A report is stale after 120 s. A device that stops answering is marked with
+  `offline_since`; a disconnected device is forgotten after 30 min.
+
+### Task needs
+
+`placement.infer_needs` reads the prompt, the repo and the per-repo rules,
+plain and explainable:
+
+- **gpu**: "train", "fine-tune", CUDA, PyTorch, JAX;
+- **heavy**: a full build, the test suite, docker images;
+- **creds**: `aws:<profile>` from `--profile x` or `AWS_PROFILE=x`, `gh`,
+  docker, gcloud, azure, kube;
+- the repo key, the agent, and whether the session is interactive.
+
+### Scoring
+
+`placement.decide`:
+
+1. **Hard constraints** rule a device out, each with a reason the UI shows:
+   - the device is unsupported or stale, or Auto is off there;
+   - a pin, or "stays on device X";
+   - no checkout of the repo;
+   - the agent is not installed or not signed in;
+   - a needed credential name is missing;
+   - no GPU for a GPU task.
+2. **Score** the rest. The weights live in `placement.py`, one constant
+   each:
+   - headroom: free cores and free GB, capped;
+   - CPU busy or overloaded, no room;
+   - **the sitting-here penalty**: heavy or background work stays off the
+     device you are using when another can take it;
+   - **topic grouping**: the device already running sessions of this repo;
+   - **battery**: on battery, and low battery;
+   - **GPU on** vs **GPU switched off**;
+   - a "prefer" hint;
+   - slow or very slow link;
+   - Claude usage at 90% or more;
+   - a small bonus for staying here (no transfer).
+3. A device must beat this one by `MARGIN` to win, so close calls stay here.
+4. **The reason**: `Auto → ML-Rig-2023: has a GPU (24 GB), keeps heavy work
+   off dev, where you are`. Distinguishing factors come first (a GPU, sessions
+   of this repo, a preference), then plain headroom.
+
+### Zero friction: every start path
+
+| Path | How Auto applies |
+|---|---|
+| New dialog | "Runs on" defaults to **Auto** while more than one device answers. A live line under it gives the pick and why. Create sends `place: "auto"`, and a toast says where it started. |
+| Phone (`/m`) | The same Auto option in its "Runs on". The status line says where and why. |
+| Agents (`spawn_session`) | `device="auto"` asks placement. The task either becomes a child here, or starts on the picked device in that device's own checkout, with all of `spawn_session(device=)`'s rules (no fence, no red zones, your own program, the ship lane). A worker with a parent stays with its lead by default, because its branch is merged there. |
+| Automatic starts (queue, sleep, worker order, tickets) | fair-share's `launch_gate.gate_auto` asks `placement.where(task)` only when the start would otherwise **queue** here for lack of room. Placement takes it only if it can launch it elsewhere; if that later fails, the start runs here and is never offered again. |
+| Routes and Intake | **Not yet.** A route is flown by THIS device's flight driver, so its session must be local. See the gaps. |
+
+A forwarded create (`placement_apply.forward`):
+
+- translates the repo to the target's own checkout
+  (`/api/repos/find?url=https://<key>` there);
+- strips everything local: `profile_id`, `launch_args`, the account, fences,
+  the playbook;
+- falls back to starting HERE on any error, and says so.
+
+### Per-repo pins and hints
+
+These live in `placement.json`, in this device's config directory.
+`settings.json` is not used because settings sync would copy it to every
+device. Each rule has:
+
+- `pin`: "here" or a device key;
+- `stays`: the data never leaves this device;
+- `gpu` and `heavy` hints;
+- `creds`: extra credential names (`vpn:corp` matches a device tag);
+- `prefer`: a device key.
+
+Other devices learn a device's "stays" rules and hints through its report.
+Edit the rules in Settings → Your devices → Placement.
+
+### Steering remote sessions
+
+- **A person**: the proxy already makes a remote session as steerable as a
+  local one in the rail, Decisions and the phone.
+- **Agents**, `send_message` and `get_session` to `<device>::<title>`:
+  - a session started by an agent: as before, only its origin may act on it;
+  - **new**: a session that placement **put there**, by Auto or a move,
+    accepts **status and message** from any session on the device that
+    placed it, as it did before it moved.
+- **Close** stays with a person, or with the origin agent.
+
+How the grant is checked:
+
+- The receiving device records the placer from the **link's** identity
+  (`remote_origin.note_placed`, via a context variable), never from the
+  payload.
+- The record is pinned to the session's creation time, so a later session
+  with the same title inherits nothing.
+- Verified over the tailnet means steered only over the tailnet.
+- The sender checks `placed_out`.
+
+### Moving a running session (live handoff)
+
+`placement_handoff.move` runs these steps:
+
+1. **Checks.** It must be at a turn boundary: not mid-turn, not asking, no
+   queued prompts, no running background job. It must not be flying a route
+   or pinned. An automatic move also needs that nobody is looking at it.
+2. **Snapshot** the working tree without touching it: a dangling commit of
+   tracked and untracked files, not ignored ones. Secret files (`.env`, keys)
+   are **left here**.
+3. **Patch** (`git diff --binary HEAD snap`) sent as a file transfer, sha256
+   checked.
+4. **Branch.** Pushed to the shared remote, or sent as a bundle.
+5. **Start** on the target with `handoff {transfer, tree}`:
+   - the target applies the patch when its worktree is ready, before the
+     agent launches;
+   - the patch is looked up **by transfer id** in its inbox, never by a path
+     the request names;
+   - it reports `GET /api/placement/handoff/<title>` as ok or failed, with
+     the tree hash.
+6. **Proof.** The target's tree hash must equal the snapshot's.
+7. **Re-check here.** If the tree or HEAD changed during the move (you typed),
+   the move stops and the session stays here.
+8. **Close here.** The worktree is kept. Then log `move.done` and emit
+   `placement.moved`.
+
+Any failure before step 8 closes the half-made session on the target and
+leaves this one untouched (`move.rolled_back`, "nothing lost"). After step 8
+nothing is rolled back, because that would leave the session nowhere.
+
+The conversation does not travel. Transcripts are agent-private and logins
+never move. The agent there gets a **brief**: the task, the last reply, what
+changed, and which files were left here.
+
+"Move it back" (Undo) is the same protocol in the other direction. The
+target accepts it over the link only to send the session back to the device
+that placed it there.
+
+### Overload: automatic moves
+
+fair-share calls `placement.offer_offload(candidates)` when the CPU has read
+overloaded for 180 s despite demotion. Candidates are heavy, slowed,
+background sessions at a turn boundary. Placement then:
+
+- skips any session someone has open, any recently considered one (30 min
+  cooldown), and any with no better device;
+- acts on Settings → Placement → "When this computer stays overloaded":
+  - **ask** (default): one proposal, a toast with "Move it";
+  - **on**: moves at most one session per 5 min, announced with "Move it
+    back";
+  - **off**: logged only.
+
+Moving a running session is the one thing here that could surprise you, so
+the default is **ask**: one click, never silent.
+
+### Failure and trust
+
+- **Offline device**: the stale report rules it out ("not answering since …").
+  A forward that fails starts the session here.
+- **Slow link**: penalised above 300 ms, more above 1 s. Verification polls
+  give up after 8 misses or 180 s, and roll back.
+- **Pins**: "stays on this device" is a hard constraint, both for new
+  sessions and for moves.
+- **The audit line**: every decision is logged with its reason:
+  - `place`, `place.received`;
+  - `move.started` / `done` / `rolled_back` / `refused` / `proposed` /
+    `dismissed`;
+  - `offload.skipped`.
+
+  The log is shown in Settings → Your devices → Placement. When fair-share is
+  present it is ONE log with its decisions (`fair_share.log_decision`;
+  `GET /api/placement/log` shows both).
+- **Never transmitted**: secrets, tokens, logins, file paths (repo keys only)
+  and credential values. Only names travel.
+
+## 3. The seam with fair-share
+
+fair-share (`docs/scheduling.md`) owns ONE machine: priorities, cgroups and
+the launch gate. Placement owns which device. The agreed contract:
+
+| Direction | Call | Shape |
+|---|---|---|
+| fair-share → placement (data) | `fair_share.headroom()` / `GET /api/scheduler/headroom` | `{cpu:{level, cores, free_cores, psi_some_avg60}, memory:{level, free_mb, reserve_mb, available_mb}, room_for, session_mb, heavy:[…], offload:[…], scheduler:{…}, at}`. Placement embeds it in its report and does not measure again. |
+| fair-share → placement (admission) | `placement.where(task)` from `launch_gate.gate_auto`, only when an automatic start would queue here, outside the gate's lock, never for a person's start | `None` = queue here. `{device, reason}` = placement took the start and launches it there. |
+| fair-share → placement (offload) | `placement.offer_offload(candidates)`, at most once per 60 s | candidates `{title, cores, weight, since, background, turn_idle, why}` → the proposals and moves made |
+| both → one log | `fair_share.log_decision(source, action, title, reason, **extra)` | placement writes `source="placement"` through `placement_log.record` |
+
+File ownership:
+
+- placement: `core/placement*.py`, `routes/placement*.py`, the devices code,
+  `lib/placement.ts`, this page;
+- fair-share: `fair_share.py`, `launch_gate.py` (its hook call),
+  `routes/fair_share.py`, `docs/scheduling.md`.
+
+Each side lazy-imports the other inside try/except, so either side works
+alone. Without fair-share, placement falls back to the CPU and memory gauges,
+and to its own log file.
+
+## 4. What ships, and what is left
+
+Ships:
+
+- the capability report and its exchange, shown in Settings → Your devices;
+- scoring with reasons;
+- Auto in the New dialog, on the phone, in `spawn_session(device="auto")`
+  and at fair-share's gate;
+- per-repo pins and hints;
+- agent steering of placed sessions;
+- live handoff: by hand with "Move to device…", automatically under
+  sustained overload (ask, or on with Undo), and Move it back;
+- GPU-aware placement, including a GPU that is switched off;
+- offline and slow-link handling;
+- the audit log.
+
+Left, honestly:
+
+- **Routes and Intake** don't place across devices yet: their sessions are
+  flown by this device's flight driver. That needs a forwarded flight start
+  (the target's driver flies it).
+- **The conversation** doesn't move. The agent continues from a brief. Copying
+  Claude's transcript (a jsonl file) so `--resume` works there is possible
+  but is an owner decision.
+- **Rules don't sync** between devices. Each device's report carries its
+  own, and placement on another device honours them.
+- **Seat detection** is a heuristic: this device's own window polled lately.
+  The setting overrides it.
+- **Turning a switched-off GPU on** (the laptop's RTX that is usually
+  disabled) is not done. Placement only knows that it is off and prefers a
+  device whose GPU is on.
+
+## API
+
+| Route | What |
+|---|---|
+| `GET /api/placement/capabilities` | this device's report |
+| `GET /api/placement/devices` | this device plus the peers' reports; `active` = Auto is on and more than one device answers |
+| `POST /api/placement/refresh` | re-pull every peer's report now |
+| `POST /api/placement/decide` | `{prompt, repo_path, general, program, spawned?, resolve?}` → the decision (`resolve` adds `target_repo_path`) |
+| `GET/PUT /api/placement/settings` | `{auto, auto_move, seat, label, tags, repos:{key: rule}}`; PUT is configure-gated |
+| `GET /api/placement/repo-key?path=` | a folder's repo key |
+| `GET /api/placement/log?limit=&session=&kind=` | the decision log, newest first |
+| `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?}` → 202 move started (200 with `wait`) |
+| `GET /api/placement/handoff/{title}` | (receiver) whether the handed-over work was restored |
+| `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back |
+| `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals |
+
+Events: `placement.decision` (every log row), `placement.moved`,
+`placement.move_proposed`.

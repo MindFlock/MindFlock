@@ -1,5 +1,6 @@
-"""Moving running sessions between your devices: the handoff route and the
-moves (docs/placement.md "Moving a running session").
+"""Moving running sessions between your devices: the handoff route, the
+moves, the offload proposals (docs/placement.md "Moving a running
+session", "Offload").
 
 * ``POST /api/instances/{title}/handoff`` — ``{device | "auto", reason?,
   note?, wait?}``: move the session (core.placement_handoff). 202 with the
@@ -7,21 +8,40 @@ moves (docs/placement.md "Moving a running session").
 * ``GET  /api/placement/handoff/{title}`` — (receiving side) whether a
   session handed over here restored its work.
 * ``GET  /api/placement/moves`` · ``POST /api/placement/moves/{id}/undo``.
+* ``GET  /api/placement/proposals`` · ``POST …/{id}/accept`` · ``…/dismiss``.
 
+Background (off under pytest): the overload watch (core.placement_offload).
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from backend.web.core import placement as _placement
 from backend.web.core import placement_handoff as _handoff
+from backend.web.core import placement_offload as _offload
 from backend.web.routes import _server
 
-router = APIRouter()
+
+@contextlib.asynccontextmanager
+async def _lifespan(_app):
+    from backend.web.core import restart as _restart
+
+    task = None
+    if not _restart._under_pytest():
+        task = asyncio.create_task(_offload.loop())
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+
+
+router = APIRouter(lifespan=_lifespan)
 
 
 def _refusal(request: Request, msg: str = "") -> "JSONResponse | None":
@@ -82,6 +102,32 @@ async def post_undo(mid: str, request: Request) -> JSONResponse:
         return refused
     res = await _handoff.undo(mid)
     return JSONResponse(res, status_code=200 if res.get("ok") else 409)
+
+
+@router.get("/api/placement/proposals")
+async def get_proposals() -> JSONResponse:
+    return JSONResponse({"proposals": _offload.proposals()})
+
+
+@router.post("/api/placement/proposals/{pid}/accept")
+async def post_accept(pid: str, request: Request) -> JSONResponse:
+    refused = _refusal(request)
+    if refused is not None:
+        return refused
+    res = _offload.accept(pid)
+    if res is None:
+        return JSONResponse(
+            {"error": "no such proposal (already handled?)"}, status_code=404
+        )
+    return JSONResponse(res, status_code=202)
+
+
+@router.post("/api/placement/proposals/{pid}/dismiss")
+async def post_dismiss(pid: str, request: Request) -> JSONResponse:
+    refused = _refusal(request)
+    if refused is not None:
+        return refused
+    return JSONResponse({"ok": _offload.dismiss(pid)})
 
 
 @router.get("/api/placement/handoff/{title}")
