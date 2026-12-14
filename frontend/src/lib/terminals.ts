@@ -990,6 +990,7 @@ export function getTerm(title: string, kind: TermKind): TermHandle {
     entry = {};
     registry.set(title, entry);
   }
+  unpark(title);
   let h = entry[kind];
   if (h && (h.state === "paused" || h.state === "held")) {
     // Refused while paused (or held offline): that socket is done. The
@@ -1028,12 +1029,82 @@ export function releaseTerm(title: string, kind: TermKind) {
 
 /** Dispose a session's terminals (pane closed / session killed). */
 export function releaseTerms(title: string) {
+  unpark(title);
   const entry = registry.get(title);
   if (!entry) return;
   entry.agent?.dispose();
   entry.shell?.dispose();
   registry.delete(title);
   notifyTermStates();
+}
+
+// ---------------------------------------------------------------------------
+// Parking: a session switched out of a capped grid keeps its terminals
+// ---------------------------------------------------------------------------
+//
+// At view "1" / "2" / "4", picking another session takes the old one's slot.
+// Disposing its terminals then closed its tmux client, and the session's
+// window fell back to the size of the clients still attached — the engine
+// keeps a 24x80 one (session/tmux/tmux.py restore), and sessions run
+// `window-size latest`. tmux reflowed the window to 80x23, the agent redrew
+// itself at 80 columns, any copy-mode scroll position was lost, and coming
+// back attached a brand-new client (spawned 24x80, then resized) that made it
+// all happen once more: the screen jumped and showed older output — "switching
+// sessions weirdly scrolls up". A parked terminal stays attached, off screen,
+// so the window keeps its size and tmux keeps the place you scrolled to; the
+// pane re-adopts the very same xterm when the session comes back.
+
+/** How many sessions switched out of the grid keep their terminals attached
+ * (the most recently shown ones). Each is up to two xterms and two sockets,
+ * so the list is short; the oldest is released when a new one is parked. */
+export const PARKED_MAX = 6;
+
+/** Parked session titles, oldest first. */
+const parked: string[] = [];
+
+/** The parked list after `title` leaves the grid: it goes to the end (newest),
+ * and the oldest beyond `max` are evicted. Pure, for the node tests. */
+export function parkPlan(
+  order: readonly string[],
+  title: string,
+  max: number = PARKED_MAX
+): { order: string[]; evict: string[] } {
+  const next = order.filter((t) => t !== title).concat(title);
+  const over = Math.max(0, next.length - Math.max(0, max));
+  return { order: next.slice(over), evict: next.slice(0, over) };
+}
+
+/** What happens to a session's terminals when its pane leaves the grid:
+ * "park" when it was only switched out of a capped view (it is still live,
+ * not hidden on purpose, not moved to a window of its own); "release"
+ * otherwise. Pure, for the node tests. */
+export function leaveGridAction(
+  title: string,
+  s: { live: ReadonlySet<string>; hidden: ReadonlySet<string>; popped: ReadonlySet<string> }
+): "park" | "release" {
+  if (!s.live.has(title) || s.hidden.has(title) || s.popped.has(title)) return "release";
+  return "park";
+}
+
+function unpark(title: string) {
+  const i = parked.indexOf(title);
+  if (i >= 0) parked.splice(i, 1);
+}
+
+/** Keep a session's terminals attached while its pane is off the grid (see
+ * above); releases the oldest parked session past PARKED_MAX. A session with
+ * no terminals is not parked. */
+export function parkTerms(title: string) {
+  if (!registry.has(title)) return;
+  const { order, evict } = parkPlan(parked, title);
+  parked.splice(0, parked.length, ...order);
+  for (const t of evict) releaseTerms(t);
+}
+
+/** The parked sessions, oldest first (a gone or popped-out one is released
+ * by the grid). */
+export function parkedTitles(): readonly string[] {
+  return parked.slice();
 }
 
 export function fitAll() {

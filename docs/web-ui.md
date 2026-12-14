@@ -1091,7 +1091,12 @@ choice is back.
 
 **Grid** — terminal panes in a draggable grid (grip `⠿` to rearrange; layout is
 persisted). The view mode caps how many panes are visible; the most recently used
-sessions win a slot and the rest keep running hidden. A session still
+sessions win a slot and the rest keep running hidden. A session that loses its slot
+keeps its terminals connected off screen (the six most recent; `parkTerms` in
+`lib/terminals.ts`): closing them let its tmux window fall back to the
+engine's 80x24 client, so the agent redrew and the scroll place was lost —
+switching back showed older output. A hidden, gone or popped-out session's
+terminals are closed as before. A session still
 provisioning shows a placeholder pane ("the first provisioned run clones the
 base repo…") until its terminal is live.
 
@@ -9839,6 +9844,9 @@ than that the prompt is gone.
     monospace text, as before. The parser is `parseTable` in
     `mobile-reader.js`. Both readers use it: the rows from the structured
     transcript and the flattened text.
+  - Switching sessions keeps each session's place in Chat: one you left
+    scrolled up opens at the same rows, one you left at the bottom opens at
+    the newest line (`keepPlace` / `openPlace` in `mobile-reader.js`).
   - Results of Commit, Push, Open PR and Merge (and any other status line) float
     as a toast under the header, over whichever tab is up. A failure stays until
     you tap it, in plain words (*Couldn't push: this folder has no remote.*).

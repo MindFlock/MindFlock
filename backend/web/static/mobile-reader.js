@@ -452,11 +452,36 @@ var MindFlockReader = (function () {
     });
   }
 
+  // ---- Where the reader opens again (switching sessions) ----
+  // The Chat tab's reader is closed and opened again on every switch, and it
+  // used to open at the newest line every time: reading higher up in one
+  // session, switching away and back, threw your place away. Now a session
+  // you left scrolled up opens where you left it (the same window of rows,
+  // `from` / `back`, and the same scroll offset into it — rows only ever
+  // arrive below, so that offset still points at the same row); one you left
+  // at the bottom opens at the newest line, following it as before. Pure:
+  // `places` is the caller's plain object, keyed by placeKey().
+  var PLACES_MAX = 40;
+  function placeKey(title, pane) { return (pane || "agent") + "\u0000" + (title || ""); }
+  function keepPlace(places, key, p) {
+    delete places[key];   // re-added last: the newest place is kept longest
+    if (!p || p.atBottom || !(p.top > 0)) return places;
+    places[key] = { from: p.from, back: p.back || 0, top: p.top };
+    var keys = Object.keys(places);
+    for (var i = 0; i < keys.length - PLACES_MAX; i++) delete places[keys[i]];
+    return places;
+  }
+  function openPlace(places, key) {
+    var p = places && places[key];
+    return p ? { from: p.from, back: p.back, top: p.top } : null;
+  }
+
   return {
     start: start, merge: merge, turns: turns, rows: rows, workItems: workItems,
     workSummary: workSummary, diffLines: diffLines, diffCounts: diffCounts,
     splitRow: splitRow, tableAt: tableAt, parseTable: parseTable,
     render: render, renderTable: renderTable,
+    placeKey: placeKey, keepPlace: keepPlace, openPlace: openPlace,
   };
 })();
 

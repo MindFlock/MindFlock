@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useConfig, useInstances } from "../../state/queries";
 import { useShallow } from "zustand/react/shallow";
 import { effectiveViewMode, windowKey, useUi } from "../../state/store";
-import { releaseTerms } from "../../lib/terminals";
+import { leaveGridAction, parkedTitles, parkTerms, releaseTerms } from "../../lib/terminals";
 import { dropActivity } from "../../lib/stage";
 import { SESSION_DRAG_MIME, usePoppedOut } from "../../lib/popout";
 import { dockSession } from "../../lib/sessionActions";
@@ -140,21 +140,31 @@ export function TerminalGrid({ specialPanes }: { specialPanes: SpecialPaneDesc[]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, isSuccess]);
 
-  // Dispose terminals + activity state for sessions that left the visible set
-  // (hidden or gone) — matches vanilla removePane semantics.
+  // Terminals + activity state for sessions that left the visible set: one
+  // hidden, gone or popped out is disposed (vanilla removePane semantics); one
+  // only switched out of a capped view is PARKED — kept attached off screen
+  // (lib/terminals parkTerms), so its tmux window keeps its size and scroll
+  // place instead of reflowing to the engine's 80x24 client ("switching
+  // sessions scrolls up").
   const prevVisible = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!isSuccess) return;
     const now = new Set(visible.map((i) => i.title));
     const live = new Set((instances || []).map((i) => i.title));
+    const why = { live, hidden: ui.hidden, popped };
     for (const t of prevVisible.current) {
-      if (!now.has(t)) releaseTerms(t);
+      if (now.has(t)) continue;
+      if (leaveGridAction(t, why) === "park") parkTerms(t);
+      else releaseTerms(t);
+    }
+    for (const t of parkedTitles()) {
+      if (!now.has(t) && leaveGridAction(t, why) === "release") releaseTerms(t);
     }
     for (const t of prevVisible.current) {
       if (!live.has(t)) dropActivity(t);
     }
     prevVisible.current = now;
-  }, [visible, instances, isSuccess]);
+  }, [visible, instances, isSuccess, ui.hidden, popped]);
 
   // Focus fell out of the capped view -> focus the first visible pane
   // (logical focus only; never steal the keyboard from an input).
