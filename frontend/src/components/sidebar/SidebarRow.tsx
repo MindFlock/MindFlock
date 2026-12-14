@@ -40,6 +40,9 @@ import { reviveSession, startSession } from "../../lib/revive";
 import { wakeSession } from "../../lib/wake";
 import { cancelWaiting, startWaiting } from "../../lib/launchGate";
 import { backgroundChip, backgroundJobs } from "../../lib/backgroundJobs";
+import { longChip, longCommandsOf, longLine } from "../../lib/longCommandWords";
+import { leaveLongCommand, stopLongCommand } from "../../lib/longCommands";
+import type { LongCommand } from "../../api/types";
 import { expectBackgroundJob, stopBackgroundJob } from "../../lib/stopBackgroundJob";
 import { EXPECT_PRESETS, expectOf, formatSpan, parseDuration } from "../../lib/jobExpectation";
 import { sessionLabel } from "../../lib/sessionLabel";
@@ -274,6 +277,10 @@ export const SidebarRow = memo(function SidebarRow({
   const [jobMenuAt, setJobMenuAt] = useState<RowMenuOpen | null>(null);
   const jobChipRef = useRef<HTMLButtonElement | null>(null);
   const jobMenuId = useId();
+  // The long-command chip's menu (Stop it / Leave it), under the chip.
+  const [longMenuAt, setLongMenuAt] = useState<RowMenuOpen | null>(null);
+  const longChipRef = useRef<HTMLButtonElement | null>(null);
+  const longMenuId = useId();
   // The uncommitted chip's menu (Commit…, Carry on), under the chip.
   const [leftMenuAt, setLeftMenuAt] = useState<RowMenuOpen | null>(null);
   const leftChipRef = useRef<HTMLButtonElement | null>(null);
@@ -575,6 +582,9 @@ export const SidebarRow = memo(function SidebarRow({
   // A job the agent backgrounded and left behind: waiting (will wake it) or
   // stuck (never will; the chip stops it). lib/backgroundJobs.
   const bg = pending ? null : backgroundChip(inst);
+  // A command the agent started that has run long and still burns CPU or
+  // disk (lib/longCommandWords; backend core/long_commands.py).
+  const long = pending ? null : longChip(inst);
 
   const act = async (fn: () => void | Promise<void>, e?: MouseEvent) => {
     e?.stopPropagation();
@@ -1274,6 +1284,28 @@ export const SidebarRow = memo(function SidebarRow({
                 {bg.label}
               </span>
             ))}
+          {long && (
+            <button
+              type="button"
+              ref={longChipRef}
+              className="stagechip bgchip bg-long"
+              title={long.title}
+              aria-label={long.title}
+              aria-haspopup="menu"
+              aria-expanded={!!longMenuAt}
+              aria-controls={longMenuAt ? longMenuId : undefined}
+              onClick={(e) =>
+                act(() => {
+                  if (longMenuAt) return setLongMenuAt(null);
+                  const b = longChipRef.current?.getBoundingClientRect();
+                  if (b) setLongMenuAt({ x: b.left, y: b.bottom + 4, flipY: b.top - 4, align: "start", keyboard: e.detail === 0 });
+                }, e)
+              }
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              {long.label}
+            </button>
+          )}
           {peer && (
             // Rank 2 of the peer-link UX scan: a shared-folder session says so
             // HERE, on the rail row (a pane-head chip renders 0x0 — see
@@ -1474,6 +1506,20 @@ export const SidebarRow = memo(function SidebarRow({
           <JobMenu title={title} job={bg.job} stopPid={bg.stopPid} onDone={() => setJobMenuAt(null)} />
         </RowMenu>
       )}
+      {longMenuAt && long && (
+        <RowMenu
+          id={longMenuId}
+          at={longMenuAt}
+          label={"Long commands in " + shown}
+          opener={longChipRef.current}
+          onClose={(refocus) => {
+            setLongMenuAt(null);
+            if (refocus) longChipRef.current?.focus();
+          }}
+        >
+          <LongCommandMenu title={title} cmds={longCommandsOf(inst)} onDone={() => setLongMenuAt(null)} />
+        </RowMenu>
+      )}
       {leftMenuAt && ss.uncommitted && (
         <RowMenu
           id={leftMenuId}
@@ -1662,6 +1708,52 @@ export function JobMenu({
           </span>
         </button>
       )}
+    </div>
+  );
+}
+
+/** The long-command chip's menu: each command with Stop it / Leave it.
+ * Drawn with SessionMenu's look (.session-menu). */
+export function LongCommandMenu({ title, cmds, onDone }: { title: string; cmds: LongCommand[]; onDone(): void }) {
+  return (
+    <div className="session-menu job-menu">
+      <div className="sm-head">{cmds.length > 1 ? "Long commands" : "Long command"}</div>
+      {cmds.map((c) => (
+        <div key={c.key}>
+          <div className="job-menu-cmd" title={c.command}>
+            {longLine(c, 60)}
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            className="danger"
+            data-menu="stop-long"
+            onClick={() => {
+              onDone();
+              void stopLongCommand(title, c.pid);
+            }}
+          >
+            <span className="sm-verb">
+              <span className="sm-label">Stop it</span>
+            </span>
+            <span className="end-sub">It and what it started; the agent is told why</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-menu="leave-long"
+            onClick={() => {
+              onDone();
+              void leaveLongCommand(title, c.pid);
+            }}
+          >
+            <span className="sm-verb">
+              <span className="sm-label">Leave it</span>
+            </span>
+            <span className="end-sub">Let it run; don't mention it again</span>
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

@@ -282,13 +282,21 @@ def spacing_for(a: dict) -> float:
     :data:`FAST_SPACING_ROOM` or more (that room already counts what the
     warming agents still have to grow) and both the level and the projected
     level read ok; the full :func:`auto_spacing` otherwise (room for 1-2,
-    memory not measured, anything not ok)."""
+    memory not measured, anything not ok), and while the CPU reads
+    ``overloaded`` (:mod:`backend.cpu_pressure`). CPU never HOLDS a start:
+    an agent CLI costs ~0.1 core while it starts and 0.3-9% of one after
+    (measured 2026-12-14 on 11 live agents), so holding starts frees almost
+    nothing, and CPU starvation slows everything but kills nothing — the
+    fix for a machine at load 34 is stopping what loads it
+    (core.long_commands). The full stagger only keeps a burst of starts
+    from piling onto a box that is already choking."""
     room = (a.get("budget") or {}).get("room")
     if (
         isinstance(room, int)
         and room >= FAST_SPACING_ROOM
         and a.get("level") == "ok"
         and a.get("projected_level") == "ok"
+        and a.get("cpu") != "overloaded"
     ):
         return fast_spacing()
     return auto_spacing()
@@ -932,6 +940,7 @@ def assess(*, fresh: bool = False, now: Optional[float] = None) -> dict:
     """The numbers behind a decision::
 
         {"memory": <memory_pressure.snapshot()>, "level": str,
+         "cpu": <cpu_pressure.level()>,
          "live": int | None, "warming": int, "cap": int,
          "warmup_bytes": int, "projected_available": bytes | None,
          "projected_level": "ok"|"low"|"critical"|"unknown",
@@ -970,7 +979,14 @@ def assess(*, fresh: bool = False, now: Optional[float] = None) -> dict:
         for cur in warming_mb
     )
     cap = live_cap(total)
+    try:
+        from backend import cpu_pressure
+
+        cpu = cpu_pressure.level(fresh=fresh)
+    except Exception:  # noqa: BLE001 — CPU is a hint, never a failure
+        cpu = "unknown"
     out = {
+        "cpu": cpu,
         "memory": snap,
         "level": str(snap.get("level") or "unknown"),
         "live": live,
@@ -1119,6 +1135,8 @@ def decide(
         )
         if spacing < auto_spacing():
             reason += " while there is room for %d more" % a["budget"]["room"]
+        elif a.get("cpu") == "overloaded":
+            reason += " while the CPU is overloaded"
         out.update(decision="wait", why="spacing", reason=reason)
     return out
 

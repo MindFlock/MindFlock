@@ -71,7 +71,16 @@ SYSTEM_PATH = (
 )
 
 #: Caller variables that may pass through (locale and terminal only).
-PASSTHROUGH_ENV = ("LANG", "LANGUAGE", "TZ", "USER", "LOGNAME")
+PASSTHROUGH_ENV = (
+    "LANG",
+    "LANGUAGE",
+    "TZ",
+    "USER",
+    "LOGNAME",
+    # A fake /proc for the CPU line (backend.cpu_pressure): shoot the busy /
+    # overloaded colours on a calm machine.
+    "MINDFLOCK_CPU_PROC_ROOT",
+)
 
 #: Machine-global tools the server could reach for: each becomes a stub that
 #: fails, so nothing reaches the tailnet, GitHub, systemd, an editor or Windows.
@@ -509,6 +518,11 @@ class Sandbox:
             if k.startswith("LC_"):
                 env[k] = v
         env.update(SWITCHES)
+        # ``MFPREVIEW_MEMORY_GUARD=1``: keep the memory guard on, so the
+        # sidebar's Memory row (and the CPU line under it) is drawn. It reads
+        # the real machine's memory; nothing is written.
+        if os.environ.get("MFPREVIEW_MEMORY_GUARD") == "1":
+            env["MINDFLOCK_MEMORY_GUARD"] = "1"
         s = self.scratch
         env.update(
             {

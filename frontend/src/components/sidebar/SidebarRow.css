@@ -1067,6 +1067,14 @@
   background: color-mix(in srgb, var(--muted) 18%, transparent);
   color: var(--muted);
 }
+/* A command the agent started that has run long and still burns CPU or
+   disk (lib/longCommandWords): amber, a clock before it. */
+.stagechip.bgchip.bg-long {
+  background: color-mix(in srgb, var(--gold) 20%, transparent);
+}
+.stagechip.bgchip.bg-long::before {
+  content: "⏱ ";
+}
 .stagechip.bgchip.bg-stuck {
   background: color-mix(in srgb, var(--red) 18%, transparent);
 }

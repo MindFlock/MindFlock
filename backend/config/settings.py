@@ -1416,6 +1416,11 @@ class GeneralSettings:
     still 3.9 GB a new agent can have); ``0`` drops that signal (the absolute
     floors and the other signals still count).
 
+    ``long_command_minutes``: how long a command an agent started may run,
+    while it keeps using CPU or disk, before the owner is told and offered
+    Stop (:mod:`backend.web.core.long_commands`). ``None`` = 5; ``0`` turns
+    the watch off.
+
     ``max_live_agents`` / ``agent_warmup_mb``: the launch gate
     (:mod:`backend.web.core.launch_gate`). The first is the most live agents
     that automatic starts (an agent's spawned worker, a queued prompt, a
@@ -1516,6 +1521,7 @@ class GeneralSettings:
     model_downshift: Optional[bool] = None  # None = on (see docstring)
     memory_low_pct: Optional[int] = None  # None = 8 (see docstring)
     memory_critical_pct: Optional[int] = None  # None = 4 (see docstring)
+    long_command_minutes: Optional[int] = None  # None = 5; 0 = off (see docstring)
     max_live_agents: Optional[int] = None  # None = RAM / 1.2 GB; 0 = no cap
     agent_warmup_mb: Optional[int] = None  # None = 700 (see docstring)
     agent_mcp: Optional[bool] = None  # None = on (see docstring)
@@ -1589,6 +1595,7 @@ class GeneralSettings:
             "memory_sleep_minutes",
             "memory_low_pct",
             "memory_critical_pct",
+            "long_command_minutes",
             "max_live_agents",
             "agent_warmup_mb",
         ):
@@ -1656,6 +1663,7 @@ class GeneralSettings:
             model_downshift=_opt_bool(d.get("model_downshift")),
             memory_low_pct=_opt_pct(d.get("memory_low_pct")),
             memory_critical_pct=_opt_pct(d.get("memory_critical_pct")),
+            long_command_minutes=_opt_nonneg_int(d.get("long_command_minutes")),
             max_live_agents=_opt_nonneg_int(d.get("max_live_agents")),
             agent_warmup_mb=_opt_nonneg_int(d.get("agent_warmup_mb")),
             agent_mcp=_opt_bool(d.get("agent_mcp")),

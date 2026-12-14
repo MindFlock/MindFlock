@@ -469,6 +469,10 @@ export interface Instance {
   /** Jobs the agent backgrounded and left running after its turn ended
    * (lib/backgroundJobs). Optional: an older server doesn't send it. */
   background?: BackgroundJob[] | null;
+  /** Commands the agent started that have run long while still busy
+   * (backend core/long_commands.py; lib/longCommands). Optional: an older
+   * server doesn't send it. */
+  long_commands?: LongCommand[] | null;
   last_turn: string | null;
   /** First line of the newest USER prompt (≤120 chars) — pinned above the
    * agent terminal so you always see what the session was asked to do.
@@ -2819,6 +2823,53 @@ export interface MemoryReading {
   guest_level?: "ok" | "low" | "critical" | "unknown";
   /** The launch gate: what waits for memory (absent on an older server). */
   gate?: LaunchGateStatus;
+  /** The machine's CPU (backend/cpu_pressure.py): the gauge's second line.
+   * Absent on an older server. */
+  cpu?: CpuReading | null;
+  /** Every long command now (backend core/long_commands.py), for the
+   * app's card. Absent on an older server. */
+  long_commands?: LongCommand[] | null;
+}
+
+/** `cpu` of GET /api/system/memory. `level` from PSI (`/proc/pressure/cpu`
+ * some avg60: busy at 40%, overloaded at 70%), or the load per core where
+ * PSI is missing (busy at 2, overloaded at 4); "unknown" where neither can
+ * be read (native Windows). */
+export interface CpuReading {
+  level: "ok" | "busy" | "overloaded" | "unknown";
+  source?: "psi" | "load" | "";
+  psi?: { some_avg10?: number; some_avg60?: number; some_avg300?: number } | null;
+  /** 1 / 5 / 15-minute load averages. */
+  load?: number[] | null;
+  cores?: number;
+  per_core?: number | null;
+  /** The signals behind a busy / overloaded level, in plain words. */
+  why?: string[];
+  /** The server's own line ("CPU busy: 34 jobs on 8 cores"). */
+  words?: string;
+  at?: number;
+}
+
+/** A command an agent started that has run past the long-command threshold
+ * (general.long_command_minutes, default 5) while still using CPU or disk. */
+export interface LongCommand {
+  /** `pid:start` — one process, never a reused pid. */
+  key: string;
+  pid: number;
+  start?: number;
+  title: string;
+  /** How it was tied to its session: its systemd scope, the pane's process
+   * tree, or its environment (a reparented command). */
+  how?: "scope" | "pane" | "env";
+  command: string;
+  started?: number;
+  elapsed_s: number;
+  /** Percent of one core over the last ~30 s (can pass 100). */
+  cpu_pct: number;
+  io_mb_s?: number | null;
+  /** Waiting on disk / a network drive (state D) on two looks running. */
+  blocked?: boolean;
+  procs?: number;
 }
 
 /** One holder or waiter of a heavy-job slot (`mindflock slot`). */

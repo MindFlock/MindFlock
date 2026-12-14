@@ -70,6 +70,7 @@ export { redrawFavicon } from "../lib/titleBadge";
 import { openSettings } from "../lib/openSettings";
 import { cleanupNoticeText } from "../lib/cleanup";
 import { jobPastExpectedNote } from "../lib/jobExpectation";
+import { longCommandNote } from "../lib/longCommandWords";
 import { allowPath } from "../lib/codemapApi";
 import { allowableBlock, baseName, redZoneEventFocus, type RedZoneEventData } from "../lib/mapEntry";
 import { errMsg } from "../lib/format";
@@ -355,6 +356,20 @@ function MainWindowToasts() {
         notifyOnce(env.session, "jobpast:" + String(d.job_id || ""), jobPastExpectedNote(namedSlot(env.session), Number(d.expect_s) || 0), {
           onClick: () => selectSession(env.session),
           duration: 8000,
+        });
+      })
+    );
+    unsubs.push(
+      // A command an agent started has run long and still burns CPU or disk
+      // (backend core/long_commands.py): said once per process; the click
+      // shows its session, whose row chip and the bottom-right card hold
+      // Stop it / Leave it.
+      ev.subscribe("session.long_command", (env) => {
+        if (isReplay(env)) return;
+        const d = (env.data || {}) as { pid?: number; command?: string; elapsed_s?: number; cpu_pct?: number; io_mb_s?: number | null; blocked?: boolean };
+        notifyOnce(env.session, "long:" + String(d.pid || ""), longCommandNote(namedSlot(env.session), d), {
+          onClick: () => selectSession(env.session),
+          duration: 10000,
         });
       })
     );

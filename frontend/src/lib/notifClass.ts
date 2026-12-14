@@ -54,6 +54,9 @@ export const NOTIF_CLASS: Readonly<Record<string, Rule>> = {
   "session.turn_ended": "info",
   // A background job past its expected time is a heads-up, not stuck yet.
   "session.job_past_expected": "info",
+  // A command an agent started runs long and still burns CPU or disk: the
+  // machine may be crawling because of it — Stop it / Leave it waits on you.
+  "session.long_command": "needs_you",
   // committed / pushed / opened a PR / merged / running hooks are news; a
   // pre-commit hook that FAILED ("interrupt") stops the commit.
   "session.stage_changed": (e) => need(e.new === "interrupt"),

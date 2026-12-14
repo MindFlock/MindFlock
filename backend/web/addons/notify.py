@@ -463,6 +463,23 @@ NOTIFY_RULES: List[dict] = [
         "tags": ["warning"],
     },
     {
+        # A command an agent started has run past the long-command threshold
+        # while still busy (core.long_commands): the machine may be crawling
+        # because of it. Default-on, said once per process; the app's card
+        # and the row's chip hold Stop / Leave.
+        "id": "long_command",
+        "label": "A command an agent started runs long",
+        "description": "It has run for minutes and still uses CPU or disk.",
+        "event": "session.long_command",
+        "old": None,
+        "new": None,
+        "title": "{session}: a command has run long",
+        "body": "{detail}.",
+        "default_enabled": True,
+        "priority": 3,
+        "tags": ["hourglass"],
+    },
+    {
         # Zones: the guard DID its job — the agent tried to edit a red-zone
         # path, or (green mode) a path outside its green scope, and was
         # refused (`data.kind` says which; `detail` names it). Opt-in: a block is the system working, and a
