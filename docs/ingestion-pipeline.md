@@ -67,10 +67,6 @@ another person's or another agent's message on one cleaned line, with an
 [mcp.md](mcp.md)). A quote is still only a label: the agent reads it, so the
 limits above still apply.
 
-The fence follows Orca's `quoted-text-fence.ts` and
-`linked-work-item-context.ts` (MIT License, Copyright (c) 2026 Lovecast
-Inc.). It is a Python reimplementation.
-
 ## Providers
 
 The ticket source is an interchangeable **`TicketProvider`** adapter

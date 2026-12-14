@@ -355,13 +355,16 @@ describe("OffscreenHints", () => {
     ...Array.from({ length: 10 }, (_, i) => line("x" + i, 2000 + i * 500, 100)),
   ];
 
-  it("a chip per off-screen line (never objects), at most 8, title cut at 14", () => {
+  it("a chip per off-screen line (never objects), at most 8, title cut at 16 (12 for one that needs you)", () => {
     const html = renderToStaticMarkup(createElement(OffscreenHints, { rects: far, cam: { x: 0, y: 0, z: 1 }, viewport: VIEW, onJump: () => {} }));
     expect(html.match(/class="sky-offscreen-chip/g)).toHaveLength(8);
     expect(html).not.toContain('data-id="note-off"');
     expect(html).not.toContain('data-id="on-screen"');
     expect(html).toContain('data-id="near-one"');
-    expect(html).toContain("a very long s…");
+    expect(html).toContain("a very long ses…");
+    // One flat row in the band: each chip points the way with its own arrow.
+    expect(html).toContain('<span class="sky-offscreen-arrow" aria-hidden="true">→</span>');
+    expect(html).not.toContain("sky-offscreen-gutter");
     expect(html).toContain('title="Go to a very long session name indeed"');
     expect(html).toContain("--mm-tone:var(--tone-attention)");
     expect(html).toContain("edge-right");

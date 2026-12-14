@@ -51,7 +51,7 @@ __all__ = [
     "fenced_spans",
 ]
 
-#: The default cap on one fenced block's text, in characters (Orca's figure).
+#: The default cap on one fenced block's text, in characters.
 MAX_CHARS = 12_000
 #: The default cap on :func:`inline` text.
 INLINE_MAX_CHARS = 200

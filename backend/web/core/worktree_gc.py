@@ -2331,9 +2331,9 @@ def reason_codes(item: dict, recent: bool = False) -> List[str]:
 # ------------------------------------------------- gitignored files at risk
 #
 # Removing a worktree deletes its gitignored files too, and some exist
-# nowhere else: a ``.env`` written by hand, a local config ("at-risk local
-# files"). They are counted per item, listed (``.env*``
-# first), and copied into the kept-work folder before the folder goes. What
+# nowhere else: a ``.env`` written by hand, a local config. These "at-risk
+# local files" are counted per item, listed (``.env*`` first), and copied
+# into the kept-work folder before the folder goes. What
 # is rebuilt by a tool (dependencies, caches, build output, code indexes)
 # and MindFlock's own scratch files never count, and neither does a file the
 # repository's main checkout has byte for byte (``copy_untracked`` and the

@@ -88,11 +88,15 @@ export interface RailSplit<E extends RailEntry = RailEntry> {
  *
  * `runs` may be empty (an older server, or the first fetch still in flight): a
  * row's own `run` field then still groups it, named from the row. `act` is the
- * live activity (`effectiveActivity` in the app). */
+ * live activity (`effectiveActivity` in the app). `needs`: the titles that
+ * need you (lib/needsYou — `useNeedsYou()` rows' titles); given, a group's
+ * "N need you" counts its members on it (a question, a permission, a route
+ * stop waiting on you, paused or halted — the one rule), else only those
+ * that ask. */
 export function splitRail<E extends RailEntry>(
   entries: E[],
   runs: RunInfo[],
-  opts: { collapsed?: Set<string>; act?: (inst: Instance) => string; filtering?: boolean } = {}
+  opts: { collapsed?: Set<string>; act?: (inst: Instance) => string; filtering?: boolean; needs?: ReadonlySet<string> } = {}
 ): RailSplit<E> {
   const act = opts.act || ((i: Instance) => String(i.activity || "idle"));
   const byId = new Map(runs.map((r) => [r.id, r]));
@@ -135,7 +139,7 @@ export function splitRail<E extends RailEntry>(
     let limited = false;
     for (const e of mine) {
       const a = act(e.inst!);
-      if (a === "clarify") needsTitles.add(e.key);
+      if (opts.needs ? opts.needs.has(e.inst!.title) : a === "clarify") needsTitles.add(e.key);
       if (a === "limit") limited = true;
     }
     for (const t of tasks) if (t.state === "needs_you") needsTitles.add(t.title || t.id);

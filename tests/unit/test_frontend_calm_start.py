@@ -67,7 +67,9 @@ class TestNewDialog:
         code = _code(_new())
         assert "const ticketingOk = !!config?.caps?.ticketing;" in code
         assert 'const shownTab: NewTab = ticketingOk ? tab : "session";' in code
-        assert "{tabs && (" in code
+        # The strip only draws when there is a tracker (the title row's
+        # tab slot is fed ``tabs && (…)``).
+        assert re.search(r"\btabs\s*&&\s*\(", code)
         assert "tabs={ticketingOk}" in code
 
     def test_page_one_start_reads_for_one_session_and_starts_a_list(self):

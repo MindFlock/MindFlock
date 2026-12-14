@@ -329,7 +329,7 @@ def parser() -> argparse.ArgumentParser:
     common.add_argument(
         "--run-dir",
         help="where the lock + state file live (default: "
-        "$XDG_RUNTIME_DIR/mindflock-preview)",
+        "$XDG_RUNTIME_DIR/mindflock-preview-<checkout>)",
     )
     common.add_argument("--json", action="store_true", help="machine-readable output")
     boot_opts = argparse.ArgumentParser(add_help=False)

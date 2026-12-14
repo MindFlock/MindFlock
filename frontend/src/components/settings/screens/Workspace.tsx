@@ -172,9 +172,6 @@ export function Workspace({ gotoScreen }: ScreenProps) {
           </button>
         </p>
       </div>
-      <p className="set-hint set-block-hint">
-        Where sessions keep their copy of your repo, and which branches they start from.
-      </p>
       <WorktreeHome />
       <label className="set-row">
         <span className="set-label">Default base branch</span>

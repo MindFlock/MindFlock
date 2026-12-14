@@ -14,6 +14,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Instance } from "../api/types";
 import { code } from "./sourceText";
+import { ACTION_WORDS } from "../lib/stateWords";
 
 vi.mock("../lib/revive", () => ({
   reviveSession: vi.fn(() => Promise.resolve(true)),
@@ -82,7 +83,7 @@ describe("the words", () => {
       "Offline since the agent crashed. It won't start by itself, so it uses no memory."
     );
     expect(heldHint("the agent crashed")).toContain("Press Start");
-    expect(HELD_CHIP).toBe("Offline · Start");
+    expect(HELD_CHIP).toBe("Offline · Restart");
   });
 
   it("counts the notice in plain words", () => {
@@ -91,17 +92,22 @@ describe("the words", () => {
   });
 
   it("toasts a send to a held session as queued, not failed", () => {
-    expect(heldQueuedText("fix-auth")).toBe("Queued — fix-auth is offline; press Start to send it.");
+    expect(heldQueuedText("fix-auth")).toBe("Queued — fix-auth is offline; press Restart to send it.");
   });
 
-  it("never says revive or restart on a held surface", () => {
+  it("never says revive on a held surface; the pane's button is the shared Restart", () => {
     const said = [HELD_CHIP, HELD_TEXT, heldLine("x"), heldHint("x"), heldNoticeText(2), heldQueuedText("n"), REVIVE_LABEL, REVIVE_NOTE];
-    for (const s of said) expect(s).not.toMatch(/revive|restart/i);
-    for (const f of ["components/grid/HeldBody.tsx", "lib/heldOffline.ts"]) {
-      // Every string literal but the import paths ("../../lib/revive").
-      const strings = (code(f).replace(/^import .*$/gm, "").match(/"[^"]*"/g) || []);
-      for (const s of strings) expect(s).not.toMatch(/revive|restart/i);
-    }
+    // UX unity: an Offline session's action is Restart everywhere
+    // (lib/stateWords ACTION_WORDS); "revive" is engine talk, never shown.
+    for (const s of said) expect(s).not.toMatch(/revive/i);
+    expect(HELD_CHIP).toBe("Offline · " + ACTION_WORDS.restart);
+    // Every string literal but the import paths ("../../lib/revive").
+    const strings = (f: string) => code(f).replace(/^import .*$/gm, "").match(/"[^"]*"/g) || [];
+    for (const s of strings("lib/heldOffline.ts")) expect(s).not.toMatch(/revive/i);
+    // The Offline pane's action is the shared word (UX unity: an Offline
+    // session's action is Restart, lib/stateWords ACTION_WORDS), never revive.
+    for (const s of strings("components/grid/HeldBody.tsx")) expect(s).not.toMatch(/revive/i);
+    expect(code("components/grid/HeldBody.tsx")).toContain('{busy ? "Restarting…" : "▶ " + ACTION_WORDS.restart}');
   });
 });
 
@@ -190,10 +196,10 @@ describe("the session state", () => {
 });
 
 describe("HeldBody", () => {
-  it("says why and offers Start, with no terminal", () => {
+  it("says why and offers Restart (the shared action word), with no terminal", () => {
     const html = renderToStaticMarkup(createElement(HeldBody, { title: "s", reason: "out of memory (killed)", hidden: false }));
     expect(html).toContain("Offline since out of memory (killed). It won&#x27;t start by itself, so it uses no memory.");
-    expect(html).toContain("▶ Start");
+    expect(html).toContain("▶ Restart");
     expect(html).not.toContain("term-container");
     expect(html).not.toContain(" hidden");
   });
@@ -215,15 +221,15 @@ describe("HeldBody", () => {
       let html = renderToStaticMarkup(createElement(HeldBody, { title: "s", reason: "the agent crashed", hidden: false }));
       expect(html).toContain("Codex isn&#x27;t installed on this computer");
       expect(html).toContain("Install Codex…");
-      expect(html).not.toContain("▶ Start");
+      expect(html).not.toContain("▶ Restart");
       expect(html).not.toContain("crashed");
-      // Installed since (Setup re-read): Start is back.
+      // Installed since (Setup re-read): Restart is back.
       queryClient.setQueryData(["setup"], {
         default_provider: "claude",
         logins: [{ name: "codex", installed: true, logged_in: true, login_cmd: "", default: false }],
       });
       html = renderToStaticMarkup(createElement(HeldBody, { title: "s", reason: "the agent crashed", hidden: false }));
-      expect(html).toContain("▶ Start");
+      expect(html).toContain("▶ Restart");
       expect(html).not.toContain("Install Codex");
     } finally {
       queryClient.removeQueries({ queryKey: ["instances"] });
@@ -256,23 +262,24 @@ describe("Pane", () => {
 });
 
 describe("the rail and the Sky", () => {
-  it("the rail chip says Offline · Start and starts it", () => {
+  it("the rail chip says Offline · Restart and starts it", () => {
     const src = code("components/sidebar/SidebarRow.tsx");
     expect(src).toContain(") : ss.held && !paused ? (");
     expect(src).toContain("startSession(title)");
   });
 
-  it("the Sky tile's state chip is the Start button for a held session", () => {
+  it("the Sky tile's state chip is the Restart button for a held session (common.md: Offline · Restart)", () => {
     const src = code("components/flights/SkyLine.tsx");
     expect(src).toContain("export function SkyStateChip(");
-    expect(src).toContain("{busy ? \"Starting…\" : HELD_CHIP}");
+    expect(src).toContain("{busy ? \"Restarting…\" : OFFLINE_RESTART_CHIP}");
+    expect(src).toContain("startSession(title)");
     expect((src.match(/<SkyStateChip /g) || []).length).toBe(2);
   });
 
-  it("the offline bar says Start all, never Restart all", () => {
+  it("the offline bar says Restart all, never Start all (common.md: Offline's action is Restart)", () => {
     const src = code("components/sidebar/OfflineBar.tsx");
-    expect(src).toContain("▶ Start all");
-    expect(src).not.toContain("Restart all");
+    expect(src).toContain("▶ Restart all");
+    expect(src).not.toContain("▶ Start all");
     expect(src).toContain("heldNoticeText(held.length)");
   });
 });

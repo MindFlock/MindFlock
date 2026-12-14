@@ -282,10 +282,16 @@
 }
 
 /* A disabled primary must LOOK unavailable (e.g. the add flow's Continue
-   before a tracker is picked), not like a live accent button. */
+   before a tracker is picked), not like a live accent button — in BOTH
+   themes. A faded accent did that on white and not on the dark panel, where
+   45% of a bright violet still read as a button to press; the quiet panel
+   fill, border and muted text read "not yet" on either. */
 .btn-primary:disabled {
   cursor: not-allowed;
-  opacity: 0.45;
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--muted);
+  opacity: 1;
   filter: none;
 }
 

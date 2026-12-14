@@ -18,8 +18,7 @@ token, nothing new is asked for. Reading a job log needs the token's
 ``actions: read`` (a classic token's ``repo`` scope has it); without it the
 row says so and the prompt falls back to the check's own summary.
 
-Limits, and why (Orca's are 5 checks × 150 lines, from a 256 KiB scan —
-``src/shared/source-control/checks/pr-checks-fix-prompt.ts``):
+Limits, and why:
 
 * :data:`FIX_MAX_CHECKS` = 5 failed checks per prompt. Past five the cause
   is almost always shared (a broken build fails every job after it), and the
@@ -804,7 +803,7 @@ def next_step(session: Mapping[str, Any]) -> dict:
       which outranks ``merge_state.checks``,
     * ``comments`` — the number of unresolved review threads (None: unknown).
 
-    Order (Orca's): conflicts → a blocked commit → commit → remote / pull /
+    Order: conflicts → a blocked commit → commit → remote / pull /
     push → open PR → PR conflicts → fix checks → resolve comments → wait for
     checks → update branch → merge → merged.
     """

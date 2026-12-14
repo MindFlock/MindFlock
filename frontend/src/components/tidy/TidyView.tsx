@@ -1,4 +1,5 @@
-/** Tidy up — the To-do window's "Left over" view (backend core/leftovers.py).
+/** The To-do window's "Left over" tab — finished agent sessions you can tidy
+ * up (one name for it everywhere: the tab, its help, the docs) (backend core/leftovers.py).
  *
  * Every session an agent started that is finished but still open, grouped by
  * the session that started it (or "parent gone"), oldest pile first. Each
@@ -36,7 +37,7 @@ import { closeLeftovers, useLeftovers } from "./useLeftovers";
 import "./TidyView.css";
 
 export const TIDY_INTRO =
-  "Sessions agents started that are finished but still open. Closing keeps the folder and branch; reopen any from Recently closed.";
+  "Finished agent sessions you can tidy up. Closing keeps the folder and branch; reopen any from Recently closed.";
 
 export function TidyView({ onLeave }: { onLeave(): void }) {
   const q = useLeftovers();
@@ -94,17 +95,17 @@ export function TidyView({ onLeave }: { onLeave(): void }) {
 
   return (
     <div className="tidy-body" id="tidy-view">
-      <div className="tidy-head">
-        <h3 className="todo-group-head">
-          Left over
-          <span className="todo-count">{items.length}</span>
-        </h3>
-        {tally && (
-          <p className="tidy-tally" id="tidy-tally">
-            {tally}
-          </p>
-        )}
-      </div>
+      {/* The tab says "Left over" and its count; this says what they are. */}
+      {items.length > 0 && (
+        <div className="tidy-head">
+          <p className="tidy-intro muted">{TIDY_INTRO}</p>
+          {tally && (
+            <p className="tidy-tally" id="tidy-tally">
+              {tally}
+            </p>
+          )}
+        </div>
+      )}
       <div className="tidy-list" aria-label="Left over sessions">
         {q.isLoading ? (
           <p className="tidy-empty muted">Loading…</p>
@@ -144,11 +145,13 @@ export function TidyView({ onLeave }: { onLeave(): void }) {
           ))
         )}
       </div>
+      {/* Nothing left over: nothing to select or close — no footer of
+          live-looking controls under the one sentence. */}
+      {items.length > 0 && (
       <div className="tidy-foot">
         <button
           type="button"
           id="tidy-select-safe"
-          disabled={!items.length}
           title="Tick every row with nothing to lose"
           onClick={() => setSel(selectAllSafe(items, keepBranch))}
         >
@@ -165,6 +168,7 @@ export function TidyView({ onLeave }: { onLeave(): void }) {
           {busy ? "Closing…" : closeLabel(sending.length)}
         </button>
       </div>
+      )}
     </div>
   );
 }

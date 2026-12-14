@@ -323,9 +323,12 @@
   color: var(--muted);
 }
 
-/* "No sources yet." straight under the bar. */
+/* "No sources yet." straight under the bar. UX unity pass 2 (judge m6): at
+   the All view's fit it came out at ~7px, so it is counter-scaled with the
+   sky's zoom to read ≥ 11px on screen down to the Fit floor (62 %). */
 .sky-lane-head + .sky-lane-empty {
   padding: 6px 4px 2px;
+  font-size: clamp(12px, calc(11px / var(--sky-z, 1)), 18px);
 }
 
 /* --- Waiting items: one inset list, a hairline between rows --------------- */

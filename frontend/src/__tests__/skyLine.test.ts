@@ -163,7 +163,7 @@ describe("the line", () => {
     expect(html).toContain('aria-label="Actions for me"');
     const src = code("components/flights/SkyLine.tsx");
     expect(src).toContain('const head: ChainHead = useMemo(');
-    expect(src).toContain('kind: "session", title: agent, sub: headSub, session: p.title, color: chainColor(p.title), node: sessionNode');
+    expect(src).toContain('kind: "session", title: step, sub: headSub, session: p.title, color: chainColor(p.title), node: sessionNode');
     expect(src).toContain("chainGraph(hangFromAgent(moves.diagram), { head, key: p.title, flightId: line.flight?.id || \"\", big })");
     // No pane until a box is opened.
     expect(html).not.toContain("pane-embedded");
@@ -195,11 +195,13 @@ describe("the line", () => {
     expect(presetPatch("wide")).toEqual({ size: "wide", boxW: 330, boxH: 120 });
   });
 
-  it("the agent tile says what the agent is doing; where the flight is goes on the frame's bar", () => {
+  it("the agent tile names its step; the purpose is the card's subtitle; where the flight is goes on the frame's bar", () => {
     const src = code("components/flights/SkyLine.tsx");
-    expect(src).toContain('const doing = row ? firstLine(row.task_headline || row.task || "") || firstLine(row.last_prompt || "") : "";');
-    // A session another device started says where from, before what it does.
-    expect(src).toContain('const headSub = [row?.origin?.label || "", doing].filter(Boolean).join(" · ");');
+    // M8: the tile says the step the agent is on, not the CLI's name.
+    expect(src).toContain("const step = agentStep(row, moves.diagram.nodes, agentSs.label);");
+    // A session another device started says where from under the step.
+    expect(src).toContain('const headSub = row?.origin?.label || "";');
+    expect(src).toContain('<div className="skl-purpose" title={purpose.title}');
     expect(src).toContain('<span className="skl-where" title={where}>');
     expect(src).toContain('<span className="skl-where skl-clock" title={clock.title}>');
     // The agent tile's chip is the agent's own state, never the route's wait.

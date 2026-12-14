@@ -301,7 +301,7 @@ const STATE_WORD: Partial<Record<DiagramNode["state"], string>> = {
   failed: "failed",
   halted: "halted",
   current: "under way",
-  perched: "needs you",
+  perched: "your step",
   paused: "paused here",
   pending: "still to come",
 };
@@ -1459,12 +1459,12 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
             x={birdDrag?.live ? birdDrag.x : perch.x + pad + perch.w / 2}
             y={birdDrag?.live ? birdDrag.y : perch.y + top}
             hand={birdHand}
-            label={"The bird: " + (p.bird!.tone === "you" ? "needs you at " : p.bird!.tone === "halted" ? "halted at " : p.bird!.tone === "paused" ? "paused at " : "flying ") + perch.node.title}
+            label={"The bird: " + (p.bird!.tone === "you" ? "your step at " : p.bird!.tone === "halted" ? "halted at " : p.bird!.tone === "paused" ? "paused at " : "flying ") + perch.node.title}
           />
         )}
         {branchBirds.map(({ perch: bp, box }) => {
           const n = box.node;
-          const doing = bp.tone === "you" ? "needs you" : "working";
+          const doing = bp.tone === "you" ? "your step" : "working";
           const open = () => p.onOpen?.(n);
           const inV = leaderAt && bp.formation ? formationAt(leaderAt, bp.formation, 18, vertical) : null;
           return (

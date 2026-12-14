@@ -1,4 +1,4 @@
-"""How the first prompt reaches a CLI, made reliable (Orca sweep gap E5).
+"""How the first prompt reaches a CLI, made reliable.
 
 opencode and cline now take it as an argument; aider, which has no
 interactive prompt flag, has it typed in only once its input line shows.

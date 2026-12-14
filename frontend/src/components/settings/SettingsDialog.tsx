@@ -45,7 +45,7 @@ import { DEFAULT_SETTINGS_SCREEN } from "../../lib/openSettings";
 import { openingScreen, rememberSettingsScreen } from "../../lib/settingsLastScreen";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useUi } from "../../state/store";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
 import { SettingsCtx, useSettingsModel } from "./useSettings";
 import { LEGACY_SCREEN_TABS } from "../intake/IntakeDialog";
 import { resolveScreenKey } from "./screenKeys";
@@ -247,17 +247,18 @@ export function SettingsDialog({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () =
   return (
     <SettingsCtx.Provider value={model}>
       <SettingsModeCtx.Provider value={advanced}>
-      <Modal id="settings-dialog" onClose={closeDialog}>
+      {/* The top-bar dialogs' one top edge (Modal.css .top-dialog) and the
+          dialog frame's title row (DialogHead): "?" beside the title, Close
+          at the far right, as in New, Intake, To-do and Schedule. */}
+      <Modal id="settings-dialog" className="top-dialog" onClose={closeDialog}>
         <div id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-          <div className="ws-head">
-            <h2 id="settings-title">Settings</h2>
-            {/* "?" beside the title and Close at the far right, in every
-                dialog head (New, Intake, Schedule, Settings). */}
-            <TourButton tour="settings" />
-            <button type="button" id="settings-close" className="dlg-close" onClick={closeDialog}>
-              Close
-            </button>
-          </div>
+          <DialogHead
+            title="Settings"
+            titleId="settings-title"
+            help={<TourButton tour="settings" />}
+            onClose={closeDialog}
+            closeId="settings-close"
+          />
           <div id="settings-body">
             <nav
               id="settings-nav"

@@ -84,13 +84,13 @@ describe("the Intake dialog shell", () => {
       expect(DIALOG, label).toContain(label);
     expect(DIALOG).toContain('{ key: "autostart", label: "Auto-start"');
     expect(DIALOG).toContain('className="ik-tab-count"');
-    // A real tablist: tabs say which is selected and which panel they drive,
-    // and arrow keys move along the strip.
-    expect(DIALOG).toContain('role="tablist"');
-    expect(DIALOG).toContain('role="tab"');
-    expect(DIALOG).toContain("aria-selected={tab === t.key}");
+    // A real tablist — the shared DialogTabs (Modal.tsx), which To-do uses
+    // too: tabs say which is selected and which panel they drive, and arrow
+    // keys move along the strip.
+    expect(DIALOG).toMatch(/<DialogTabs\s+id="intake-tabs"/);
+    expect(DIALOG).toContain("controls: panelId(t)");
     expect(DIALOG).toContain('role="tabpanel"');
-    expect(DIALOG).toContain('e.key === "ArrowRight"');
+    expect(DIALOG).toContain('aria-labelledby={"intake-tab-" + t.key}');
   });
 
   it("the legacy Settings screen keys still route", () => {

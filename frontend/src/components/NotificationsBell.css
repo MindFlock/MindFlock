@@ -237,7 +237,9 @@
   height: 7px;
   border-radius: 50%;
   flex: none;
-  background: var(--red);
+  /* "N need you → To-do": a need-you count, so the attention tone
+     (styles/tones.css). */
+  background: var(--tone-attention);
 }
 
 /* The Needs-you row look (.attn-*): To-do's Blocking rows wear it

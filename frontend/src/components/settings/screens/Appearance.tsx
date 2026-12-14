@@ -59,6 +59,18 @@ const SURFACES: Array<[key: string, label: string]> = [
   ["flamingo", "Flamingo"],
 ];
 
+/** What sets each quiet set apart, under its name. The coloured sets wear
+ * their hue in the preview; the quiet ones differ by a page tint and the
+ * ink, which in light mode a 54px swatch barely shows — so it is said. */
+export const SURFACE_NOTES: Record<string, string> = {
+  "": "Cool blue-grey",
+  raven: "Pure black ink",
+  heron: "Neutral silver",
+  owl: "Grey page, no white",
+  wren: "Cream paper",
+  magpie: "Strongest contrast",
+};
+
 /** A surface set as a tiny window — top bar, sidebar with four session dots
  * (working, needs you, failed, waiting), a line of text, a line of secondary
  * text and an accent button. Every part is painted with the set's own CSS
@@ -194,6 +206,7 @@ export function Appearance(_: ScreenProps) {
     >
       <ThemePreview surface={name} light={themeLight} />
       <span className="sw-label">{label}</span>
+      {SURFACE_NOTES[name] && <span className="sw-note">{SURFACE_NOTES[name]}</span>}
     </button>
   );
 

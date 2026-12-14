@@ -14,6 +14,7 @@
  * say. */
 
 import { useEffect } from "react";
+import { STATE_WORDS } from "./stateWords";
 import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
 import { ApiError, api, apiRaw, instApi } from "../api/client";
@@ -454,12 +455,12 @@ export function newCount(items: Pick<HubItem, "by" | "added">[], seen = hubSeen(
 /** A session's state in a word, for the Send dialog's list. */
 export function stateWord(activity: string | undefined): string {
   const a = String(activity || "");
-  if (a === "working") return "Working";
-  if (a === "clarify" || a === "ask" || a === "question") return "Question";
+  if (a === "working") return STATE_WORDS.working.label;
+  if (a === "clarify" || a === "ask" || a === "question") return STATE_WORDS.question.label;
   if (a === "limit") return "Waiting on limit";
-  if (a === "offline") return "Offline";
+  if (a === "offline") return STATE_WORDS.offline.label;
   if (a === "starting" || a === "loading") return "Starting";
-  return "Idle";
+  return STATE_WORDS.idle.label;
 }
 
 // --------------------------------------------------------------------------

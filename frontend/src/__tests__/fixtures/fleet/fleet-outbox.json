@@ -1,0 +1,58 @@
+[
+ {
+  "actions": [
+   "answer",
+   "open"
+  ],
+  "key": "acme-api::you/billing-export",
+  "kind": "prompt",
+  "preview": null,
+  "reason": "its agent is asking",
+  "run": null,
+  "since": 1797215462.051726,
+  "text": null,
+  "title": "billing-export"
+ },
+ {
+  "actions": [
+   "answer",
+   "open"
+  ],
+  "key": "acme-web::you/worker-charts",
+  "kind": "prompt",
+  "preview": null,
+  "reason": "its agent is asking",
+  "run": null,
+  "since": 1797215470.5785792,
+  "text": null,
+  "title": "worker-charts"
+ },
+ {
+  "actions": [
+   "done",
+   "skip",
+   "open"
+  ],
+  "branch": "you/docs-refresh",
+  "flight": {
+   "id": "f_1b7cc5",
+   "items": [
+    "Install",
+    "Run",
+    "Deploy"
+   ],
+   "kind": "you",
+   "plan_name": "Docs review",
+   "step": "s1",
+   "step_title": "Look over the new guide"
+  },
+  "key": "flight::f_1b7cc5::s1",
+  "kind": "flight_you",
+  "preview": null,
+  "reason": "Read docs/getting-started.md",
+  "run": null,
+  "since": 1797215467.7788937,
+  "text": "Read docs/getting-started.md",
+  "title": "docs-refresh"
+ }
+]

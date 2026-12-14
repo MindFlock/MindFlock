@@ -481,7 +481,9 @@ export function ConnectionRowView({
         {handler && (
           <button
             type="button"
-            className={stage && a!.kind === "screen" ? "linklike conn-configure conn-link" : "test-btn conn-configure"}
+            // A button like Test beside it, never a link: one control type for
+            // every action on this screen.
+            className="test-btn conn-configure"
             data-tour={tourNext ? "setup-next" : githubOnButton ? "settings-github" : undefined}
             onClick={handler}
           >
@@ -494,8 +496,8 @@ export function ConnectionRowView({
           </button>
         )}
         {c.docs && status !== "connected" && (
-          <a className="conn-docs" href={c.docs} target="_blank" rel="noopener noreferrer">
-            Docs
+          <a className="test-btn conn-docs" href={c.docs} target="_blank" rel="noopener noreferrer">
+            Docs ↗
           </a>
         )}
       </div>

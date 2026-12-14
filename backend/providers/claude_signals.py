@@ -60,7 +60,7 @@ STATUSLINE_TAG = "# mindflock-statusline"
 FAILURE_SUFFIX = ".stopfail.json"
 LIMITS_SUFFIX = ".limits.json"
 
-#: The statusline drop is rewritten at most this often per session (Orca's
+#: The statusline drop is rewritten at most this often per session (a
 #: per-pane throttle), except when a window reaches 100 %.
 STATUSLINE_MIN_WRITE_S = 15
 

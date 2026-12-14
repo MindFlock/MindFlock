@@ -1,0 +1,52 @@
+/* The route strip in a grid tile (flights/FlightStrip PaneFlightStrip).
+   Its own look is Flights.css, which FlightStrip.tsx imports — unlayered —
+   so these tile rules are unlayered too (Pane.tsx imports this file): in
+   Pane.css (@layer components) no specificity could beat them.
+
+   UX unity, pass 1: the line gets a full row and wraps between its parts, so
+   "Needs you · Read … · Look over…" no longer cuts words, and the actions
+   go on the row under it; a halted route is red like its chip; the tick
+   boxes and Done are readable on the band. */
+
+.pane > .fl-strip .fl-strip-line {
+  flex-basis: 100%;
+}
+
+.pane > .fl-strip .fl-strip-text {
+  white-space: normal;
+  overflow: visible;
+}
+
+.pane > .fl-strip .fl-strip-parts {
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
+
+.pane > .fl-strip .fl-strip-parts > .fl-strip-plan,
+.pane > .fl-strip .fl-strip-parts > .fl-strip-what {
+  flex-shrink: 1;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* A halted route is red, like its chip (amber is for what waits on you). */
+.pane > .fl-strip.fl-state-halted {
+  background: color-mix(in srgb, var(--tone-broken) 14%, var(--panel-2));
+  box-shadow: inset 3px 0 0 var(--tone-broken);
+}
+
+/* Tick boxes and Done readable on the band: an outlined box on the panel,
+   not a black square, and a Done that is outlined, not faded, until every
+   item is ticked (its tooltip says "Tick every item first"). */
+.pane > .fl-strip .fl-tick input[type="checkbox"]:not(:checked) {
+  background: var(--panel);
+  border-color: color-mix(in srgb, var(--text) 60%, transparent);
+}
+
+.pane > .fl-strip .fl-btn.fl-done:disabled {
+  opacity: 1;
+  background: transparent;
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--text) 45%, transparent);
+}

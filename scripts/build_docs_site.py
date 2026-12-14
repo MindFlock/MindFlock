@@ -69,7 +69,7 @@ OPTIONAL = [
 #: without an entry here gets the first sentence of its first paragraph.
 SUMMARIES: Dict[str, str] = {
     "first-session.md": "A ten-minute first session: install, start one agent session, read its diff, commit, clean up.",
-    "coming-from.md": "Coming from Conductor, Claude Squad or Orca: how the concepts map and how to open the worktrees you already have.",
+    "coming-from.md": "Coming from Conductor or Claude Squad: how the concepts map and how to open the worktrees you already have.",
     "ui-rules.md": "Short rules for anyone (person or agent) changing MindFlock's UI: feedback by duration, honest copy, quiet Cancel, a review rubric.",
     "reference/overview.md": "What MindFlock is and the full feature list (moved from the README).",
     "reference/install.md": "Download buttons, first launch, Windows/macOS/Linux notes, every install route, requirements, updating, uninstalling, building from source.",

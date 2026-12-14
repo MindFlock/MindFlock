@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import errno
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -193,14 +194,25 @@ def _inside(path: str, root: str) -> bool:
 
 def default_run_dir() -> Path:
     """Where the lock + state file live: ``$MFPREVIEW_RUN_DIR``, else
-    ``$XDG_RUNTIME_DIR/mindflock-preview``, else ``/tmp/mindflock-preview-<uid>``."""
+    ``$XDG_RUNTIME_DIR/mindflock-preview-<checkout>``, else
+    ``/tmp/mindflock-preview-<uid>-<checkout>``.
+
+    ``<checkout>`` is a short hash of this checkout's folder, so agents in
+    different worktrees each get their own preview: a shared default let
+    one worktree's ``shot`` reuse another's server, which serves the OTHER
+    worktree's bundle."""
     override = os.environ.get("MFPREVIEW_RUN_DIR", "").strip()
     if override:
         return Path(override)
+    tag = hashlib.sha1(str(Path(__file__).resolve().parents[2]).encode()).hexdigest()[
+        :8
+    ]
     xdg = os.environ.get("XDG_RUNTIME_DIR", "").strip()
     if xdg and os.path.isdir(xdg) and not any(_inside(xdg, h) for h in real_homes()):
-        return Path(xdg) / "mindflock-preview"
-    return Path(tempfile.gettempdir()) / ("mindflock-preview-%d" % os.getuid())
+        return Path(xdg) / ("mindflock-preview-%s" % tag)
+    return Path(tempfile.gettempdir()) / (
+        "mindflock-preview-%d-%s" % (os.getuid(), tag)
+    )
 
 
 def real_tmux() -> str:

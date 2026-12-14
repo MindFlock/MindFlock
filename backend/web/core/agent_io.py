@@ -118,7 +118,7 @@ def tail(text: str, max_chars: int) -> Tuple[str, bool]:
 
 
 def capture_screen(
-    name: str, colors: bool = False
+    name: str, colors: bool = False, back: int = 0
 ) -> Tuple[Optional[str], Optional[str]]:
     """The visible screen of tmux session ``name`` → ``(text, error)``.
 
@@ -126,8 +126,11 @@ def capture_screen(
     scrollback), wrapped lines joined. Trailing blank rows are dropped.
     ``colors`` adds ``-e`` (the colour escapes): what a dialog parser needs
     to see a selection drawn by colour alone (opencode's buttons).
+    ``back`` > 0 also takes that many scrollback rows above the screen.
     """
     flags = ["-p", "-e", "-J"] if colors else ["-p", "-J"]
+    if back > 0:
+        flags += ["-S", "-%d" % back]
     out = _proc.run_capped(
         ["tmux", "capture-pane", *flags, "-t", exact_pane_target(name)],
         capture_output=True,
@@ -316,6 +319,44 @@ def note_answered(title: str, dialog_id: str) -> None:
     _ANSWERED[title] = (dialog_id, time.monotonic())
 
 
+#: Scrollback rows :func:`current_dialog` reads above the screen when the
+#: dialog's top has scrolled off it.
+DIALOG_BACK_ROWS = 40
+
+
+_FIRST_OPTION = re.compile(r"^\s*(?:[❯›>]\s*)?1[.)]\s", re.M)
+
+
+def _options_on_screen(screen: str) -> bool:
+    """A numbered first option is on the visible screen: only then is a
+    dialog whose top scrolled away worth reading from the scrollback."""
+    from backend.providers import dialogs
+
+    return bool(_FIRST_OPTION.search(dialogs.strip_ansi(screen or "")))
+
+
+def _labels_visible(parsed: dict, screen: str) -> bool:
+    """Every option the scrollback parse found is on the visible screen, so
+    it is the dialog now showing, never an older answered one above it."""
+    from backend.providers import dialogs
+
+    flat = " ".join(dialogs.strip_ansi(screen or "").split())
+    opts = parsed.get("options") or []
+    return bool(opts) and all(
+        " ".join(str(o.get("label") or "").split())[:12] in flat for o in opts
+    )
+
+
+def _parse_dialog(program: str, screen: str) -> Optional[dict]:
+    from backend import providers
+
+    try:
+        parsed = providers.resolve(program or "").parse_dialog(screen)
+    except Exception:  # noqa: BLE001 — a parser bug reads as "unparsed"
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def current_dialog(name: str, program: str) -> Tuple[Optional[dict], Optional[str]]:
     """The dialog on tmux session ``name``'s visible screen as the ``/dialog``
     body (see :func:`backend.providers.dialogs.describe`) → ``(body, error)``.
@@ -331,12 +372,16 @@ def current_dialog(name: str, program: str) -> Tuple[Optional[dict], Optional[st
     screen, err = capture_screen(name, colors=True)
     if err is not None:
         return None, err
-    try:
-        parsed = providers.resolve(program or "").parse_dialog(screen)
-    except Exception:  # noqa: BLE001 — a parser bug reads as "unparsed"
-        parsed = None
-    if not isinstance(parsed, dict):
-        parsed = None
+    parsed = _parse_dialog(program, screen)
+    if parsed is None and _options_on_screen(screen):
+        # A short pane (a grid tile, a phone) can scroll the dialog's top
+        # rule and heading off the screen while its options are still on
+        # it: read again with a few rows of scrollback above.
+        more, err2 = capture_screen(name, colors=True, back=DIALOG_BACK_ROWS)
+        if err2 is None and more:
+            again = _parse_dialog(program, more)
+            if again is not None and _labels_visible(again, screen):
+                parsed, screen = again, more
     body = dialogs.describe(parsed, screen)
     if body.get("multi"):
         if len(_TOGGLE_IDS) >= _ANSWERED_MAX:

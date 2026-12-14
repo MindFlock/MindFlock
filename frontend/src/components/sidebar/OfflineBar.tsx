@@ -1,4 +1,4 @@
-/** "N agents offline · Start all" — the Offline chip's Restart / Start, for
+/** "N agents offline · Restart all" — the Offline chip's Restart, for
  * every row that offers it. After the OOM killer (or a crash) takes several
  * agents down at once, clicking each chip in turn is the chore this removes.
  *
@@ -13,7 +13,7 @@
  * Sessions HELD offline after a crash (lib/heldOffline, backend
  * core/held.py) turn the bar into a calm notice from ONE row up: "3 sessions
  * stayed offline after a crash, so they use no memory. Start the ones you
- * need." [Start all] [×]. Its × hides it until a session it was not about is
+ * need." [Restart all] [×]. Its × hides it until a session it was not about is
  * held (a later crash); the plain bar comes back underneath when two or more
  * are still offline. */
 
@@ -150,13 +150,13 @@ export function OfflineBar() {
       className="ob-btn"
       disabled={busy || !titles.length}
       title={
-        "Start every offline agent, two at a time, resuming its conversation; " +
+        "Restart every offline agent, two at a time, resuming its conversation; " +
         "an agent that died mid-task is told to continue where it left off." +
         (low ? " Memory is low: it asks first, and starts that can't fit yet wait for memory." : "")
       }
       onClick={() => void run()}
     >
-      ▶ Start all
+      ▶ Restart all
     </button>
   );
   const lowLine = low ? (
@@ -168,7 +168,7 @@ export function OfflineBar() {
   if (notice)
     return (
       <div id="offline-bar" className="ob-held" role="status" aria-label="Sessions offline after a crash">
-        <span className="ob-text">{busy ? "Starting offline agents…" : heldNoticeText(held.length)}</span>
+        <span className="ob-text">{busy ? "Restarting offline agents…" : heldNoticeText(held.length)}</span>
         {lowLine}
         <span className="ob-acts">
           {startAll}
@@ -190,7 +190,7 @@ export function OfflineBar() {
 
   return (
     <div id="offline-bar" role="group" aria-label="Offline agents">
-      <span className="ob-count">{busy ? "Starting offline agents…" : offline.length + " agents offline"}</span>
+      <span className="ob-count">{busy ? "Restarting offline agents…" : offline.length + " agents offline"}</span>
       {lowLine}
       {startAll}
     </div>

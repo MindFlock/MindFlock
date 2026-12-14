@@ -30,16 +30,8 @@
 /* Compact on purpose: with the tab strip naming the surface and each tab's own
    heading gone, the title block is orientation, not content — it should not eat
    a fifth of the panel before the first row. */
-#intake-panel .ws-head {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-}
-
-#intake-panel .ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
+/* The head and the tabs are the dialog frame's (Modal.tsx DialogHead,
+   DialogTabs; Modal.css). */
 
 /* The one-line "what is this" that a top-bar surface needs and a settings
    screen didn't — flex:1 also pushes Close to the right edge. */
@@ -47,39 +39,6 @@
   flex: 1;
   font-size: 11.5px;
   color: var(--muted);
-}
-
-#intake-tabs {
-  display: flex;
-  gap: 4px;
-  flex: none;
-  border-bottom: 1px solid var(--border);
-}
-
-.ik-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  color: var(--muted);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  margin-bottom: -1px;
-  font-size: 13px;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.ik-tab:hover {
-  color: var(--text);
-}
-
-.ik-tab.active {
-  color: var(--text);
-  font-weight: 600;
-  border-bottom-color: var(--accent);
 }
 
 /* How much is waiting, without opening the tab. Accent-tinted rather than a
@@ -94,7 +53,7 @@
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
-.ik-tab.active .ik-tab-count {
+.dlg-tab.active .ik-tab-count {
   color: var(--accent-ink);
   background: var(--accent);
   border-color: var(--accent);
@@ -1083,7 +1042,7 @@
 /* A badge for rows that will NOT start on their own (auto-start off): grey,
    so the accent stays reserved for "this needs you / this will happen". */
 .ik-tab-count.muted,
-.ik-tab.active .ik-tab-count.muted {
+.dlg-tab.active .ik-tab-count.muted {
   color: var(--muted);
   background: transparent;
   border-color: var(--border);
@@ -1200,8 +1159,7 @@
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .ik-tab {
-    white-space: nowrap;
+  #intake-tabs .dlg-tab {
     flex: none;
   }
   #intake-panel .pr-open-item {

@@ -408,9 +408,18 @@ def build_prompt(inputs: Inputs, first: str = "", last: str = "") -> str:
     lines = [
         "You label coding-agent sessions in a list of 20-40 sessions. Write "
         "what THIS session is for, as one plain sentence: at most %d "
-        "characters, sentence case, starting with a verb, no trailing period, "
-        "no quotes, no session name, no 'This session'. Say the goal, not the "
-        "latest step. Reply with the sentence only." % MAX_CHARS,
+        "characters, sentence case, no trailing period, no quotes, no session "
+        "name, no 'This session'. Say the goal, not the latest step." % MAX_CHARS,
+        "Shape: a verb, then the concrete thing it acts on, then where — e.g. "
+        "'Add a password reset flow to the auth service', 'Export invoices "
+        "as CSV files'. Name the thing itself: never 'it', 'them', 'this', "
+        "'that' or 'things' in place of it; spell out what a short name "
+        "means ('Turn the brand colours into design tokens', not 'Colours "
+        "as design tokens').",
+        "Leave out progress and bookkeeping: no route stop or step numbers "
+        "('stop 2 of 3'), no diff stats ('+4 -0'), no branch, ticket or "
+        "status words.",
+        "Reply with the sentence only.",
         "",
     ]
     for label, value in (
@@ -433,6 +442,17 @@ _REFUSAL = re.compile(
 )
 
 
+#: Bookkeeping a model sometimes copies from the list it is shown: a route's
+#: "stop 2 of 3: Let CI settle" (to the end of the line) and a diff stat
+#: "· +4 −0". The sentence is the goal; these live in the session view.
+_STOP_NUMBER = re.compile(r"\s*[·•|,;:\-–—(]?\s*\bstop \d+ of \d+\b.*$", re.I)
+_DIFF_STAT = re.compile(r"\s*[·•|,;:(]?\s*\+\d+\s*[−–-]\s*\d+\)?\s*$")
+
+#: A sentence whose object is a bare pronoun ("Split it across workers")
+#: says nothing in a list of 40: a failure, so the rule headline stands in.
+_PRONOUN_OBJECT = re.compile(r"\b(?:it|them)\b", re.I)
+
+
 _DANGLING = re.compile(
     r"[\s,;:]+(?:and|or|but|the|a|an|of|to|for|with|by|in|on|at|from|that|"
     r"so|as|into)$",
@@ -442,9 +462,10 @@ _DANGLING = re.compile(
 
 def clean_purpose(raw: str) -> str:
     """The model's answer as a row line, or "" when it is not one: first
-    non-empty line, labels/quotes/bullets/trailing period gone, sentence
-    case, cut at a word to :data:`MAX_CHARS`. A refusal, a question or a
-    chatty preamble is "" (a failure, which backs off)."""
+    non-empty line, labels/quotes/bullets/trailing period gone, route stop
+    numbers and diff stats gone, sentence case, cut at a word to
+    :data:`MAX_CHARS`. A refusal, a question, a chatty preamble or a sentence
+    about "it" / "them" is "" (a failure, which backs off)."""
     text = ""
     for line in str(raw or "").splitlines():
         if line.strip():
@@ -453,8 +474,14 @@ def clean_purpose(raw: str) -> str:
     text = re.sub(r"^\s*(?:[-*•]\s+|\d+[.)]\s+)", "", text)
     text = re.sub(r"^(?:purpose|sentence|answer|label)\s*:\s*", "", text, flags=re.I)
     text = text.strip().strip("\"'`“”‘’*_ ").strip()
-    text = re.sub(r"[.\s]+$", "", text)
     text = re.sub(r"\s+", " ", text)
+    # Bookkeeping off the end: "… · stop 2 of 3: Let CI settle · +4 −0".
+    for _ in range(3):
+        bare = _DIFF_STAT.sub("", _STOP_NUMBER.sub("", text)).strip()
+        if bare == text:
+            break
+        text = bare
+    text = re.sub(r"[.\s·•|,;:\-–—]+$", "", text)
     if not text or "?" in text or _REFUSAL.match(text) or len(text) > 3 * MAX_CHARS:
         return ""
     if len(text) > MAX_CHARS:
@@ -466,6 +493,8 @@ def clean_purpose(raw: str) -> str:
             if short == text or len(short) < 20:
                 break
             text = short
+    if _PRONOUN_OBJECT.search(text):
+        return ""
     return text[:1].upper() + text[1:]
 
 

@@ -81,7 +81,8 @@ import {
   type HubItem,
 } from "../../lib/hub";
 import type { Instance } from "../../api/types";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
+import { HelpTip } from "../InfoTip";
 import { HubSendStep, hubTargets } from "./HubSendStep";
 import { RowMenu, type RowMenuOpen } from "../sidebar/RowMenu";
 import "./HubPanel.css";
@@ -445,19 +446,21 @@ function HubDrawer() {
         void add(Array.from(e.dataTransfer.files || []));
       }}
     >
+      {/* The dialog frame's title row (Modal.tsx DialogHead): title, "?",
+          Close — the same row every dialog has, Close a word, not an ✕. */}
       <header className="hub-head">
-        <div className="hub-title">
-          <h2>Shared files</h2>
-          {!sending && (
-            <p className="hub-sub">
+        <DialogHead
+          title="Shared files"
+          help={
+            <HelpTip id="hub-help" label="About Shared files">
               Files and text every session can use. Each item has a code like <code>file:k7m2</code> — put it in any prompt
               and the agent gets the file.
-            </p>
-          )}
-        </div>
-        <button type="button" className="hub-x" aria-label="Close Shared files" title="Close (Esc)" onClick={() => setOpen(false)}>
-          ✕
-        </button>
+            </HelpTip>
+          }
+          onClose={() => setOpen(false)}
+          closeId="hub-close"
+          closeLabel="Close Shared files"
+        />
       </header>
 
       {sending ? (

@@ -28,7 +28,7 @@ import { chainColor, chainGraph, wireIntent, HEAD_ID, type ChainHead, type Graph
 import { windowName } from "../../lib/windowName";
 import type { StepKindDef } from "../../lib/flights";
 import { ReadyHead } from "./ReadyHead";
-import { SkyChain, agentDoing, agentTitle, hangFromAgent, subFrameBoxes, subFramesOf } from "./SkyChain";
+import { SkyChain, agentDoing, agentStep, agentTitle, hangFromAgent, subFrameBoxes, subFramesOf } from "./SkyChain";
 import { agentMenuItems, pillAimer, useAgentMenu, useChainMenu } from "./useChainMenu";
 import { useFlights, useInstances } from "../../state/queries";
 import { selectSession } from "../../lib/sessionActions";
@@ -53,11 +53,14 @@ export function FlightChain({ title, line, kinds, label }: { title: string; line
   const clock = row ? routeClock(line.flight || line.landed) : null;
   const shownWhere = withClock(whereBesideChip(where, ss), clock);
   // While ready, ReadyHead says so; the sub never repeats it.
+  // The agent tile names the step it is on, as on the Sky (`agentStep`);
+  // the CLI's name is its hover.
   const agent = agentTitle(row?.provider || row?.program, row?.program);
+  const step = agentStep(row, moves.diagram.nodes, deriveSessionState({ ...(row || {}), flight: null }).label);
   const headSub = agentDoing(row);
   const head: ChainHead = useMemo(
-    () => ({ kind: "session", title: agent, sub: headSub, session: title, color: chainColor(title), node: sessionNode }),
-    [agent, title, headSub, sessionNode]
+    () => ({ kind: "session", title: step, sub: headSub, session: title, color: chainColor(title), node: sessionNode }),
+    [step, title, headSub, sessionNode]
   );
   // Sub-sessions draw as small frames, as on the Sky.
   const rows = useInstances().data;
@@ -285,6 +288,7 @@ export function FlightChain({ title, line, kinds, label }: { title: string; line
             onPillDown={onPillDown}
             onMenu={onMenu}
             subFrames={subFrames}
+            agentName={agent}
             onNodeMove={moves.move}
             onPortDown={onPortDown}
             onPlus={(after) => (after && after.id !== HEAD_ID ? line.paletteAfter(after.node, null) : line.togglePalette(true))}
