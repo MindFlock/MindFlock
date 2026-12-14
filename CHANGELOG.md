@@ -7,10 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+## [0.17.4] - 2026-12-14
 
-- **The Memory and Usage popovers open upward from the foot of the rail.** A long list used to open down and fall off the screen. It now opens on the side with more room and scrolls inside when it can't fit.
-- **A new workspace on a Mac no longer inherits the source checkout's tool caches.** When a worktree reuses the source's `node_modules`, the APFS clone (and a `cp --reflink` clone on btrfs/XFS) carried `node_modules/.cache`, `.vite` and the other tool caches along, built for the source's paths. They are now left behind whatever the clone method, as they already were for a hard-link clone.
 ### Added
 
 - **The gauge shows the CPU too.** Under the sidebar's Memory row, a second
@@ -38,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Agents that start by themselves space out while the CPU is overloaded.**
   They keep the full 20-second gap between starts instead of the short one.
   Nothing is held back for CPU, and your own starts are never asked.
+
+### Fixed
+
+- **The Memory and Usage popovers open upward from the foot of the rail.** A long list used to open down and fall off the screen. It now opens on the side with more room and scrolls inside when it can't fit.
+- **A new workspace on a Mac no longer inherits the source checkout's tool caches.** When a worktree reuses the source's `node_modules`, the APFS clone (and a `cp --reflink` clone on btrfs/XFS) carried `node_modules/.cache`, `.vite` and the other tool caches along, built for the source's paths. They are now left behind whatever the clone method, as they already were for a hard-link clone.
 
 ## [0.17.3] - 2026-12-14
 
@@ -9098,7 +9101,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.3...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.4...HEAD
+[0.17.4]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.4
 [0.17.3]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.3
 [0.17.2]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.2
 [0.17.1]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.1
