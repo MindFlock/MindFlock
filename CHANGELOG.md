@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A new workspace on a Mac no longer inherits the source checkout's tool caches.** When a worktree reuses the source's `node_modules`, the APFS clone (and a `cp --reflink` clone on btrfs/XFS) carried `node_modules/.cache`, `.vite` and the other tool caches along, built for the source's paths. They are now left behind whatever the clone method, as they already were for a hard-link clone.
+
 ## [0.17.3] - 2026-12-14
 
 ### Added

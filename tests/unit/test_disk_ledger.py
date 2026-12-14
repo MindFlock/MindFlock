@@ -741,7 +741,21 @@ def test_find_inside_lists_dependency_copies_and_caches(env, tmp_path):
 # ------------------------------------------------------------------ the pass
 
 
-def test_the_pass_reports_removes_the_safe_and_logs_space_back(env):
+@pytest.fixture
+def readable_procs(tmp_path, monkeypatch):
+    """The pass tests are about the report, the removal and the log, not
+    about reading processes. Where there is no ``/proc`` (macOS), the scan is
+    blind and keeps every leftover by design
+    (test_with_no_proc_to_read_nothing_reads_as_safe); there, stand in an
+    empty but READABLE process table. A host with ``/proc`` reads the real
+    one, which holds none of these folders."""
+    if not os.path.isdir("/proc"):
+        empty = tmp_path / "empty-proc"
+        empty.mkdir()
+        monkeypatch.setattr(dl, "PROC_ROOT", str(empty))
+
+
+def test_the_pass_reports_removes_the_safe_and_logs_space_back(env, readable_procs):
     keep = env.claude / "s" / "work"
     clone(env, keep / "proj", push=False)
     gone = env.claude / "s" / "junk"
@@ -790,7 +804,7 @@ def test_a_person_can_never_remove_a_leftover_that_holds_work(env):
     assert (pad / "proj" / "a.txt").read_text() == "edited\n"
 
 
-def test_a_recent_leftover_goes_on_request_only_after_a_yes(env):
+def test_a_recent_leftover_goes_on_request_only_after_a_yes(env, readable_procs):
     pad = env.claude / "s" / "fresh"
     write(pad / "f")
     rep = drv.scan(_srv(), fetch=False)
