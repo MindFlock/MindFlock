@@ -482,6 +482,13 @@ export interface Instance {
    * one, or the create task) — the task line's hover, so a later "continue"
    * never stands in for it. Optional: an older server doesn't send it. */
   task_headline_prompt?: string | null;
+  /** What the session is for, in one plain sentence — the description the
+   * rail's task line and the session finder show before the task headline.
+   * Optional: an older server doesn't send it. */
+  purpose?: string | null;
+  /** Where `purpose` came from: "model" — a summary a model wrote from your
+   * prompts; "prompt" — your own prompt, as typed. Optional, like `purpose`. */
+  purpose_source?: "model" | "prompt" | null;
   /** What the session was asked to do when it was created (the create
    * prompt, trimmed; first line is what the UI shows) — the pane's "Task:"
    * line until the transcript names a newer prompt. Null when it was started

@@ -35,7 +35,7 @@ describe("the rail: railOrder stays the numbering authority", () => {
     // and a folded device or a folded group must drop out of it the same way.
     const sidebar = fn(SIDEBAR, "Sidebar");
     expectAll(sidebar, [
-      "const localSplit = splitRail(localRail, runs, { collapsed: ui.collapsedRuns, act: effectiveActivity, filtering: !!ui.filter });",
+      "const localSplit = splitRail(localRail, runs, { collapsed: ui.collapsedRuns, act: effectiveActivity });",
       '(ui.collapsedDevices.has("__self") ? [] : splitKeys(localSplit))',
       ": splitKeys(localSplit);",
       "useUi.getState().setRailOrder(displayedKeys);",

@@ -4,9 +4,9 @@
  * Whitespace-separated tokens, ALL of which must appear somewhere in the row —
  * "shortcut 210" finds `shortcut-21018` without the user having to remember
  * whether the separator was a dash, a slash, or a space. A single-token query
- * is therefore just the sidebar's substring match (see matchesFilter in
- * components/sidebar/ordering.ts), so the two searches behave the same for the
- * way people actually type. */
+ * is a plain substring match; the session finder (lib/sessionFinder) splits
+ * the same way, so the searches behave the same for the way people actually
+ * type. */
 
 /** Split a raw query into lowercased tokens; empty means "match everything". */
 export function searchTokens(query: string): string[] {

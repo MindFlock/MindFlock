@@ -793,7 +793,30 @@ report `diff_stat`; the tooltip splits out the uncommitted slice); the same
 line appears in the pane header while the pane is wide enough. A session
 another session's agent spawned or adopted (see
 [Agent teams](#agent-teams-mindflock-mcp)) nests under its parent and carries
-a status line under its name; the parent carries a roll-up of its workers. Above the list:
+a status line under its name; the parent carries a roll-up of its workers, and
+its workers start **folded** under it (see [Fold a family
+away](#agent-teams-mindflock-mcp)). The chip says the state in a word or two —
+the same words the phone's rows and the bell use (`docs/vocabulary.md`) — so it
+is never cut at the rail's default width: a route parked on you reads
+**Needs you**, one at its halt point **Paused**, and the stop it waits at
+(**Needs you: Approve the merge**, **Paused before Push**) goes on the row's
+second line; a limit's resume time and other long words are in the chip's
+tooltip (`lib/railChip.ts`). **Offline**'s remedy (**↻ Restart**, **· Start**)
+joins its chip while the row is hovered or has keyboard focus, so a resting
+rail leaves the session's name the room. The second line under the name is the
+session's **description**: its `purpose` when the server sends one (a summary
+a model wrote from your prompts — the tooltip says so, then shows the prompt —
+or your own prompt as typed), else its task headline, else its newest prompt.
+
+**Sessions on other devices.** Sessions from another of your devices (titles
+`<device>::<name>`) and a peer's shared ones ride on the rail too. Once the
+rail's rows come from two or more devices, it groups them under a small header
+per device — **this device first** (its host name and *this device*), then
+your other devices, then each peer — each with its session count and, in
+gold, how many of them need you; click a header to fold it (remembered,
+`cs_devcollapse`). A rail whose rows are all on this device shows no headers;
+one whose only rows are on a single other device keeps that device's header,
+so nothing reads as local that isn't (`lib/railDevices.ts`). Above the list:
 **+ New** and a stack of **customizable bars** (see below) — the token/cost
 **Usage** readout (hidden while there are no sessions), its twin the
 **Memory** row (see below), the **Assistant** bar
@@ -837,7 +860,7 @@ sees only what the first hour needs: the sessions, **+ New** and **Setup**.
 The usage strip, the **Memory** row, the **Assistant** bar, the **Shared files** row and every extension's bar (Database,
 Usage optimizer…) join the *default* hidden set; the **View** row's pane
 counts (never its Grid · Sky toggle), the
-filter box (`/` still summons it), the "more bars" 💡 hint and the rows'
+**Find a session** row (`/` still opens the finder), the "more bars" 💡 hint and the rows'
 Alt+N numbers wait too; and pane headers are calm unless you customized them (see
 [The pane header](#the-pane-header)). Three sessions, or a week, brings the
 full screen back by itself. A choice the person made always wins: bars set in
@@ -957,7 +980,7 @@ database table) gets a row IN the session list (`sidebar/WindowList.tsx`),
 a first-class member of the rail: it carries the same `Ctrl/Alt+1…9` number
 badge, drags to reorder among the sessions (one saved order holds both — a
 never-dragged window still starts below the sessions), is toured by
-`Ctrl+Tab`, and narrows under the sidebar filter by its title. Clicking a row
+`Ctrl+Tab`, and is found by the finder by its title. Clicking a row
 selects the window (top of the MRU, so a capped view brings it on screen) and
 its ✕ closes the window — the same ✕ every non-session pane head carries at its
 top right. A **session** pane's head carries **−** there instead: it hides the
@@ -985,13 +1008,13 @@ the rail row and a chip added to a header would render invisibly.
 
 A drop **merges into** the saved order rather than replacing it: the browser
 only ever sees the rows it currently has, so replacing would drop everything it
-cannot see — the sessions of a sleeping remote device, a filtered-out row —
+cannot see — the sessions of a sleeping remote device, a folded worker —
 and reordering two rows would silently shuffle rows that were not on screen.
 Merging keeps the absent ones where they were.
 
 **Order: Manual or Needs you first.** The rail's order is **Manual** (your
 drag order) unless you switch it to **Needs you first** — the ⇅ button beside
-the filter box, or Customize → Session list (kept in this browser,
+**Find a session** above the list, or Customize → Session list (kept in this browser,
 `mf_rail_sort`, beside the drag order). Rows then fall in five classes, read
 from the [one session state](#one-session-state) and the Needs-you list
 (`lib/needsYou.ts`): **needs you** (any reason on the list but *ready for
@@ -2162,14 +2185,18 @@ What it looks like in the app:
   family, and the row numbers, Alt+N, Ctrl+Tab and drag-and-drop follow that
   same order. Drag the orchestrator and its workers move with it; drag a
   worker and it only reorders among its siblings.
-- **Fold a family away.** The orchestrator's roll-up line ends in a small
-  **hide**; click it and every session below it (workers, their workers)
-  leaves the rail, and it reads **show 3**. The roll-up stays, so a folded
-  family still says **1 needs you**. Folded rows leave the numbering too
-  (Alt+N skips them, as with a folded team run), a search shows every match
-  regardless, and the session you are focused on is never hidden. Remembered
-  per browser (`mf_familycollapse`). It is a word, not a chevron: a chevron
-  reads as "expand", and the row's actions are its ⋮.
+- **Workers start folded.** An orchestrator's roll-up line starts with
+  **▸ 3 workers**: its workers (and their workers) are off the rail until you
+  click it (**▾ 3 workers**; click again to fold them). While folded, a gold
+  **1 needs you** beside it counts the hidden workers on the Needs you list —
+  the same list the bell and To-do read, so a worker that asks is never out
+  of sight: the bell and To-do still list it, and a click on the mark opens
+  it. The rest of the roll-up stays (**1 failed · 2 of 3 reported**). Folded
+  rows leave the numbering too (Alt+N skips them, as with a folded team run),
+  and the session you are focused on is never hidden — opening a worker from
+  the bell, the finder or its pane draws it under its parent. The families
+  you opened are remembered per browser (`mf_familyopen`; renaming a parent
+  keeps it open). The rule and its marks are `lib/familyFold.ts`.
 - **The orchestrator's Thread shows progress and finished workers.** A bar
   under its header counts every worker, live and finished — **3 of 5 done**,
   in runs of done, failed or blocked, needs you, working and idle — and each
@@ -3783,12 +3810,20 @@ Authentication section. If the token leaks, regenerate it from Settings →
 
 ## Finding, renaming & attention
 
-- **Filter** — a filter box above the sidebar list (`/` focuses it, Esc
-  clears). It matches title, alias, branch, and repo, each typed word on its
-  own (*fix bug* finds `fix-login-bug`, as Recently closed does), and only narrows the
-  sidebar — the grid is untouched. Customize → *Session list* → **Filter box**
-  shows or hides it (shown by default); hidden, `/` still opens it for one
-  search.
+- **Find a session** — press `/` anywhere outside a text field or a
+  terminal (or click **Find a session** above the sidebar list, or pick
+  **Find a session…** in the palette): the command palette opens listing only
+  your live sessions, on every device. Type part of a session's name, branch,
+  task (its description) or device — each typed word on its own, all of them
+  must match (*laptop api* finds the api session on the laptop); a name match
+  ranks above a branch, a task and a device. With nothing typed, the sessions
+  that need you come first, in the bell's order. `↑`/`↓` pick, `Enter` opens
+  it (unfolding its family or device if needed), `Esc` closes. Each row shows
+  its state and *device · branch · task*. The sidebar itself never narrows —
+  there is no filter box any more (`lib/sessionFinder.ts`). Customize →
+  *Session list* shows or hides the **Find a session** row (shown by
+  default); hidden, `/` still opens the finder. `Ctrl/Cmd+K` is not a way in:
+  it is the git chord prefix (`Ctrl+K C` commit…).
 - **Rename** — row menu → *Rename…*, the palette, double-click the row's
   name, or `F2` on a focused row. (A click on the row that is already
   selected selects it again — back to its terminal, and a narrow window's
@@ -3906,7 +3941,7 @@ built-in alias.
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` (also `Ctrl+PgDn` / `Ctrl+PgUp`) | Next / previous window — sessions and open windows (assistant, logs, extension panes), one list |
 | `Ctrl+1…9` / `Alt+1…9` | Focus the Nth sidebar row — a session or a window, matching the number badges |
-| `/` | Focus the sidebar session filter, or bring it back for one search when Customize hides it |
+| `/` | Find a session — the palette, sessions only, by name, branch, task or device (not from a text field, a terminal or a Map tab, nor behind a dialog) |
 | `?` | Keyboard-shortcut cheat-sheet |
 | `Ctrl+R` | Reload the app — only while no terminal is focused; in a terminal it stays shell reverse-i-search |
 | `Ctrl+K C` | Commit… (chord: `Ctrl+K`, then `C`) |

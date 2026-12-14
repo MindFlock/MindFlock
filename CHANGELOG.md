@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Find a session with `/`.** The sidebar's "Filter by name or branch…" box
+  is gone. Press `/` anywhere outside a text field or terminal, or click
+  **Find a session** above the list, and a quick switcher lists every session
+  on every device. Type part of a name, branch, task or device, use the arrow
+  keys and press Enter to open it; Esc closes it. With nothing typed, the
+  sessions that need you come first. The sidebar itself no longer narrows.
+- **Workers start folded under their parent.** A parent's row shows
+  **▸ 3 workers**; click it to show them, click again to fold them. While
+  folded, a gold **1 needs you** counts the workers that need you; click it to
+  open the first one. They also stay in the bell and To-do. The sidebar
+  remembers which families you opened.
+- **Sessions are grouped by device when they come from more than one.** Each
+  device gets a small header with its name, its session count and how many
+  of its sessions need you. This device comes first, and every header folds.
+  If all your sessions are on this device, there are no headers.
+- **Shorter status words on the sidebar.** "Needs you: Look at the
+  screenshots" was cut to "Needs you: Loo…". The chip now says **Needs you**
+  or **Paused**, the same words the phone uses, and the full line ("Needs
+  you: Look at the screenshots", "Paused before Push") goes under the name.
+  **Offline** shows **↻ Restart** only while you point at the row, so the
+  session's name keeps its room.
+- **A session's description.** When the server sends a summary of what a
+  session is for, the line under its name shows it. The tooltip says whether
+  a model wrote it from your prompts or whether it is your own prompt.
+
 ## [0.17.2] - 2026-12-11
 
 ### Changed
