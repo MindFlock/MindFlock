@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Tidy up what agents left behind.** To-do has a new **Left over** view:
+  every session an agent started that is finished but still open, grouped by
+  the session that started it, with why it is still open (unmerged commits,
+  uncommitted changes, a background job still running, more work given after
+  its report), how long it has been quiet, its branch, and what is safe to
+  do. **Close N finished sessions** closes the ones with nothing to lose in
+  one go; tick *Include unmerged work* to close those too (their branch
+  stays in git). A session with uncommitted changes is never closed from
+  there: open it instead. Every close is checked again at that moment and
+  can be reopened from Recently closed.
+- **Agents can tidy their own workers.** An agent that started workers can
+  call `kill_session(mode="tidy")` when its work is done: its finished
+  workers close with the same rules, and you get the usual toast with Undo.
+
+### Changed
+
+- **Ticket sessions close once their PR is merged or closed.** A ticket, PR
+  or issue session an agent started used to stay open for good, asleep for
+  hours after its PR merged. It now closes itself like other finished
+  workers once its PR is merged or closed, its folder is clean and nothing
+  was committed after the PR. While the PR is open it stays.
+
 ## [0.17.2] - 2026-12-11
 
 ### Changed

@@ -46,6 +46,8 @@ import { topBarQuiet } from "../lib/calm";
 import { VIEWS, VIEW_BLURB, newSession, setView, toggleView, viewLabel } from "../lib/viewMode";
 import { openWhatsNew } from "./whatsNew/WhatsNew";
 import { FeatureTips } from "./tips/FeatureTips";
+import { useLeftovers } from "./tidy/useLeftovers";
+import { TIDY_TODO_TARGET } from "./tidy/tidyModel";
 
 /* The wordmark carries the RUNNING ENGINE's version (GET /api/doctor), not the
  * desktop shell's: this frontend ships inside the engine wheel, so that string
@@ -244,6 +246,27 @@ export function TopBar() {
   ].filter((f) => !!f);
   const [fit, setFit] = useState<BarFit>({ brand: true, shown: Infinity });
   const folded = foldable.slice(fit.shown);
+  // Left over (components/tidy): finished sessions agents started that are
+  // still open. No button of its own on this crowded bar, and the ⋯ stays
+  // only the fold: a row in the ⋯ menu while the ⋯ is there and there is
+  // something to tidy (at full width: To-do → Left over).
+  const leftovers = useLeftovers().data?.count ?? 0;
+  const tidyItem =
+    leftovers > 0
+      ? {
+          key: "leftovers",
+          label: "Left over — tidy up",
+          title:
+            leftovers +
+            (leftovers === 1 ? " finished session" : " finished sessions") +
+            " an agent started, still open — close them in one go",
+          count: leftovers,
+          failing: false,
+          open: () => useUi.getState().openDialogFor("todo", TIDY_TODO_TARGET),
+        }
+      : null;
+  const hasFolded = folded.length > 0;
+  const menuItems = hasFolded && tidyItem ? [...folded, tidyItem] : folded;
   const isFolded = (key: string) => folded.some((f) => f.key === key);
   const barRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLDivElement>(null);
@@ -313,7 +336,6 @@ export function TopBar() {
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const moreBtn = useRef<HTMLButtonElement>(null);
-  const hasFolded = folded.length > 0;
   useEffect(() => {
     if (!hasFolded) setMoreOpen(false);
   }, [hasFolded]);
@@ -347,8 +369,8 @@ export function TopBar() {
       document.removeEventListener("keydown", onKey, true);
     };
   }, [moreOpen]);
-  const foldedCount = folded.reduce((n, f) => n + f.count, 0);
-  const foldedFailing = folded.some((f) => f.count > 0 && f.failing);
+  const foldedCount = menuItems.reduce((n, f) => n + f.count, 0);
+  const foldedFailing = menuItems.some((f) => f.count > 0 && f.failing);
 
   // The cluster that swaps sides on macOS. Defined once and rendered in exactly
   // one place, so the two layouts can't drift apart.
@@ -516,8 +538,10 @@ export function TopBar() {
           {/* What a narrow window folded (fitTopBar): one ⋯ where the folded
               items stood, carrying their counts, so a red badge is never lost
               with its word. The ids above stay on the (hidden) bar buttons.
-              Nothing else lives here: at full width there is no ⋯ (Shared
-              files is a sidebar row, Feedback is in the sidebar's ? Help). */}
+              One more row joins them while it has a count: Left over
+              (finished agent-started sessions to tidy). At full width there
+              is no ⋯ (Shared files is a sidebar row, Feedback is in the
+              sidebar's ? Help; Left over is To-do's). */}
           {hasFolded && (
             <div className="tb-more" ref={moreRef}>
               <button
@@ -525,7 +549,7 @@ export function TopBar() {
                 ref={moreBtn}
                 className="tb-item"
                 type="button"
-                title={"More — " + folded.map((f) => f.label).join(", ")}
+                title={"More — " + menuItems.map((f) => f.label).join(", ")}
                 aria-label="More actions"
                 aria-haspopup="menu"
                 aria-expanded={moreOpen}
@@ -542,7 +566,7 @@ export function TopBar() {
               </button>
               {moreOpen && (
                 <div className="tb-more-menu" role="menu" aria-label="More actions">
-                  {folded.map((f) => (
+                  {menuItems.map((f) => (
                     <button
                       key={f.key}
                       type="button"

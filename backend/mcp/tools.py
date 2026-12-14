@@ -106,7 +106,7 @@ ORCHESTRATOR:
 3. wait_for_session(titles=[…]) or end turn; don't poll list_sessions.
 4. get_diff: stat then files=[…]
 5. git merge <branch> or ship_session(depth="pr"); set_autopilot ships at turn end. Merge PRs only if asked: confirm_merge.
-6. Merged/pushed workers auto-close; kill_session now
+6. Workers auto-close; done: kill_session(mode="tidy")
 needs_input: read_output(view=screen), answer_prompt/ask user.
 TEAM RUN: start_team_run; wait_for_run/get_run/list_runs/control_run. Split lead: propose_run_plan; report_integrated on conflict.
 Routes: describe_flight → start_flight (dry_run first); flight_status, control_flight, edit_flight/save_flight_plan/run_pr_review.
@@ -420,7 +420,12 @@ _D_KILL = (
     "idle and its work is merged, pushed or in an open PR. A pushed or PR'd "
     "worker's PR is then YOURS to carry (CI, review comments, merge): use "
     "git/gh in your own folder or run_pr_review(pr_url=), or reopen it "
-    "(mindflock reopen <title>) to ship_session or message it."
+    "(mindflock reopen <title>) to ship_session or message it. "
+    'mode "tidy" (end of your work): closes YOUR finished workers at once '
+    "(title defaults to you; a descendant tidies its own), each re-judged: "
+    "nothing to lose closes; unmerged commits only with keep_branch=true "
+    "(the branch stays); uncommitted changes or a live job never — they come "
+    "back under left with why."
 )
 _D_PARENT = (
     "Make a session your child (adopt it), move it under one of your "
@@ -807,11 +812,23 @@ _S_ANSWER = _obj(
 )
 _S_KILL = _obj(
     {
-        "title": dict(_TITLE, description="session title"),
-        "mode": {"type": "string", "enum": ["close", "delete"], "default": "close"},
+        "title": dict(
+            _TITLE, description="session title (tidy: whose workers; default you)"
+        ),
+        "mode": {
+            "type": "string",
+            "enum": ["close", "delete", "tidy"],
+            "default": "close",
+        },
         "force": {"type": "boolean", "default": False},
+        "keep_branch": {
+            "type": "boolean",
+            "default": False,
+            "description": "tidy: also close workers with unmerged commits "
+            "(their branch stays in git)",
+        },
     },
-    ("title",),
+    (),
 )
 _S_PARENT = _obj(
     {
@@ -3029,7 +3046,11 @@ class Toolbox(
 
     def kill_session(self, args: dict, ctx: ToolContext) -> dict:
         flock = self.flock()
-        title = args["title"]
+        if (args.get("mode") or "close") == "tidy":
+            return self._tidy_children(flock, args)
+        title = args.get("title") or ""
+        if not title:
+            raise ToolError('title is required (only mode "tidy" defaults to you)')
         if is_device_row(flock.row(title), title) and flock.row(title) is not None:
             # On another device: only a session THIS one started there, only
             # closed (its folder stays; the device checks who asks).
@@ -3065,6 +3086,57 @@ class Toolbox(
         self.policy.spawned_by_me.discard(title)
         self.dispatched.pop(title, None)
         return {"ok": True, "title": title, "mode": mode, "worktree": worktree}
+
+    def _tidy_children(self, flock: Flock, args: dict) -> dict:
+        """kill_session(mode="tidy"): close the finished sessions under
+        ``title`` (default: you) with the Tidy window's rules
+        (``core.leftovers``, ``POST /api/leftovers/close {parent}``)."""
+        title = args.get("title") or flock.self_title or ""
+        if not title:
+            raise ToolError(
+                'mode "tidy" needs title: this MCP server has no session '
+                "identity, so name the session whose workers to tidy"
+            )
+        if flock.self_title and title == flock.self_title:
+            self.policy.require_write(flock, "kill_session")
+        else:
+            self.policy.require_managed(flock, title, "kill_session")
+        try:
+            resp = self.api.post(
+                "/api/leftovers/close",
+                {"parent": title, "keep_branch": bool(args.get("keep_branch"))},
+                timeout=120.0,
+            )
+        except client.ApiError as err:
+            raise self._api_error(err, "kill_session(tidy %s)" % title) from None
+        resp = resp if isinstance(resp, dict) else {}
+        closed = [str(c.get("title")) for c in resp.get("closed") or []]
+        for t in closed:
+            self.policy.spawned_by_me.discard(t)
+            self.dispatched.pop(t, None)
+        left = [
+            {
+                "title": str(i.get("title") or ""),
+                "kind": str(i.get("kind") or ""),
+                "why": str(i.get("reason") or ""),
+            }
+            for i in resp.get("left") or []
+        ]
+        out: Dict[str, Any] = {
+            "ok": True,
+            "mode": "tidy",
+            "parent": title,
+            "closed": closed,
+            "left": left,
+            "refused": dict(resp.get("refused") or {}),
+            "worktree": "kept (reopen from Recently closed)",
+        }
+        if any(i["kind"] == "unmerged" for i in left):
+            out["hint"] = (
+                "merge those branches into yours, or call again with "
+                "keep_branch=true to close them (the branch stays)"
+            )
+        return out
 
     def _delete_guard(self, flock: Flock, row: dict, force: bool) -> None:
         title = str(row.get("title"))

@@ -816,6 +816,46 @@ class TestSteering:
         with pytest.raises(ToolError, match="descendants"):
             box.kill_session({"title": "root"}, _ctx(clock))
 
+    def test_kill_tidy_closes_my_finished_workers(self):
+        """kill_session(mode="tidy"): the end-of-work sweep of one's own
+        finished workers, through POST /api/leftovers/close {parent}."""
+        box, api, clock = make_box(_tree())
+        box.policy.spawned_by_me.update({"w1", "w2"})
+        api.top_routes[("POST", "/api/leftovers/close")] = lambda body, q: {
+            "closed": [{"title": "w2", "id": "e1", "kind": "finished"}],
+            "refused": {},
+            "left": [
+                {"title": "w1", "kind": "unmerged", "reason": "2 commits on mf/w1"},
+                {"title": "w1a", "kind": "dirty", "reason": "Uncommitted changes"},
+            ],
+        }
+        out = box.kill_session({"mode": "tidy"}, _ctx(clock))
+        assert api.calls[-1] == (
+            "POST",
+            "/api/leftovers/close",
+            {"parent": "orch", "keep_branch": False},
+        )
+        assert out["closed"] == ["w2"] and out["parent"] == "orch"
+        assert [i["kind"] for i in out["left"]] == ["unmerged", "dirty"]
+        assert "keep_branch=true" in out["hint"]
+        assert "w2" not in box.policy.spawned_by_me
+        assert "w1" in box.policy.spawned_by_me
+        # A descendant's workers, with keep_branch.
+        box.kill_session(
+            {"mode": "tidy", "title": "w1", "keep_branch": True}, _ctx(clock)
+        )
+        assert api.calls[-1][2] == {"parent": "w1", "keep_branch": True}
+
+    def test_kill_tidy_refusals(self):
+        box, _, clock = make_box(_tree())
+        with pytest.raises(ToolError, match="descendants"):
+            box.kill_session({"mode": "tidy", "title": "root"}, _ctx(clock))
+        with pytest.raises(ToolError, match="title is required"):
+            box.kill_session({"mode": "close"}, _ctx(clock))
+        ext, _, clock = make_box(_tree(), me=None)
+        with pytest.raises(ToolError, match="needs title"):
+            ext.kill_session({"mode": "tidy"}, _ctx(clock))
+
     def test_external_kills_only_what_it_spawned(self):
         box, api, clock = make_box(_tree(), me=None)
         with pytest.raises(ToolError, match="spawned"):
