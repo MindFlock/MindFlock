@@ -6543,8 +6543,11 @@ list). Ctrl/Alt+N opens the New dialog there.
 ## Intake
 
 **Where your sessions come from.** (The dialog's head is the shared title row —
-*Intake*, the tour **?**, **+ Add source**, **Close** — and the tab strip under
-it is the same `DialogTabs` To-do uses.) Ticketing, PR review and issue handling used
+*Intake*, the tour **?**, **+ Add source**, **Close** — then one line saying
+what it is for, *Intake brings work in from your tracker or GitHub. Connect a
+source, then start agents on items yourself or let them start automatically.*
+(`INTAKE_LEDE`, `#intake-lede`; not when Intake is drawn inside another
+dialog), and the tab strip under it is the same `DialogTabs` To-do uses.) Ticketing, PR review and issue handling used
 to be three screens in Settings, and they never belonged there: Settings is
 set-and-forget, while these three are somewhere you *visit* — to see what came
 in, start something by hand, or pause a queue. They now have their own top-bar

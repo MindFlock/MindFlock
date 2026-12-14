@@ -136917,6 +136917,7 @@ function AutoStartOn() {
 	const p = useIntakeSwitches((useTicketingSources(true).data || []).length);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartCount, { on: p.onKinds.length > 0 });
 }
+var INTAKE_LEDE = "Intake brings work in from your tracker or GitHub. Connect a source, then start agents on items yourself or let them start automatically.";
 function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) {
 	const storeOpen = useUi((s) => s.openDialog === "intake");
 	const open = embedded || storeOpen;
@@ -137001,6 +137002,11 @@ function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) 
 					}) : null,
 					onClose: embedded ? void 0 : closeDialog,
 					closeId: "intake-close"
+				}),
+				!embedded && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "ik-lede muted",
+					id: "intake-lede",
+					children: INTAKE_LEDE
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartLine, {
 					ticketSources: savedSources.length,

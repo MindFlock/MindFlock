@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Intake says what it is for.** The Intake dialog has one line under its
+  title: *Intake brings work in from your tracker or GitHub. Connect a source,
+  then start agents on items yourself or let them start automatically.* In a
+  simulated A/B (Orla A/B, 20 personas played by Claude Sonnet) the name with
+  this line beat the bare name for 19 of 20 personas.
+
 - **Permission buttons say what each one grants.** Where an agent's
   permission prompt offers its own "don't ask again" option (Claude Code,
   Codex), the buttons in the sidebar, the bell, To-do and the ask pop-up now

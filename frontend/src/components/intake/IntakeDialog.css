@@ -1023,6 +1023,14 @@
 /* ---- Round 2 (fresh-eyes pass) ------------------------------------------- */
 
 /* One line above the tabs saying what auto-starts right now (AutoStartLine). */
+/* What Intake is for, under the title (INTAKE_LEDE). */
+.ik-lede {
+  flex: none;
+  margin: -4px 0 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
 .ik-autostart-line {
   display: flex;
   align-items: center;
