@@ -76,6 +76,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **To-do shows a permission prompt's choices in a short pane too.** When a
+  grid tile or phone was too short to show the dialog's top, its command and
+  Yes / Always / No choices could not be read, so To-do offered only
+  "Answer". MindFlock now reads a few lines above the screen. It does that
+  only while the choices are on screen, so an older, answered dialog is never
+  read as the current one.
 - **The Sky reads at Fit and keeps its overlays off the cards.** Each card's
   subtitle is the session's purpose; the agent tile names the step it is on
   instead of "Claude" on every card. Fit stops at 62 % (titles stay at least
