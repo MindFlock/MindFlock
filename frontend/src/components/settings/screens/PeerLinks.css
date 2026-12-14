@@ -486,7 +486,7 @@
 }
 #peer-guests-pick-form h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 #peer-guests-pick-form > .set-hint {
   margin: 0;
@@ -588,7 +588,7 @@
 }
 #peer-sessions-share-form h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 #peer-sessions-share-form > .set-hint {
   margin: 0;
@@ -617,7 +617,7 @@
 }
 #peer-invite-pick-form h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 #peer-invite-pick-form > .set-hint {
   margin: 0;
@@ -656,4 +656,10 @@
 }
 #peer-sessions-theirs {
   margin-top: 6px;
+}
+
+/* The screen head (SettingsDialog.tsx ScreenHead) names People and carries
+   its tour button now; the screen's own title row would say it twice. */
+#settings-screens .set-screen-head ~ .peer-head {
+  display: none;
 }

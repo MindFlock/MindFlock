@@ -38,7 +38,7 @@
 
 #intake-panel .ws-head h2 {
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 /* The one-line "what is this" that a top-bar surface needs and a settings

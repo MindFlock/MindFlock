@@ -78,7 +78,6 @@ export function Ide(_: ScreenProps) {
 
   return (
     <>
-      <h3 className="set-section-title">IDE</h3>
       {loadFailed && (
         <p className="set-hint" id="ide-load-state" role="alert">
           Couldn't load IDE settings.{" "}

@@ -7,6 +7,7 @@ import { copyText } from "../../../lib/clipboard";
 import { toast } from "../../../lib/toast";
 import type { ScreenProps } from "../SettingsDialog";
 import { useSetup } from "../../setup/useSetup";
+import { InfoTip } from "../../InfoTip";
 
 /** Reveal-in-file-manager bridge — present only inside the desktop shell. */
 function shellShowItem(): ((p: string) => Promise<{ ok?: boolean }>) | undefined {
@@ -120,12 +121,12 @@ export function SystemLogs({ onOpenSysLogsPane }: ScreenProps) {
 
   return (
     <>
-      <h3 className="set-section-title">System logs</h3>
       <p className="set-hint">
-        The server's log plus the ingestion pipeline's, newest last (up to 256 KB each). Handy
-        when something misbehaves — <strong>please paste the relevant tail into a GitHub issue
-        when reporting a bug</strong> (Ingestion pipeline is the one to grab for PR-review or
-        ticket problems).
+        Reporting a bug? <strong>Paste the relevant tail into the GitHub issue.</strong>
+        <InfoTip>
+          The server's log plus the ingestion pipeline's, newest last (up to 256 KB each). The
+          ingestion pipeline's is the one to grab for PR-review or ticket problems.
+        </InfoTip>
       </p>
       <div className="logs-toolbar">
         <select

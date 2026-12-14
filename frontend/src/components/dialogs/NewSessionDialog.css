@@ -376,7 +376,7 @@
 
 #new-form h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 :is(#new-form, .tpl-editor) label,
@@ -1668,7 +1668,7 @@
 
 .tpl-head h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #templates-close,

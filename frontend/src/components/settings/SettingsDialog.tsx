@@ -84,7 +84,7 @@ import { Extensions } from "./screens/Extensions";
 import { Traffic } from "./screens/Traffic";
 import { TourButton } from "../onboarding/TourButton";
 import { useAutoTour } from "../onboarding/useAutoTour";
-import { TOURS } from "../../lib/tours";
+import { TOURS, type TourId } from "../../lib/tours";
 
 export interface ScreenProps {
   active: boolean;
@@ -109,41 +109,63 @@ interface ScreenDef {
   label: string;
   group?: string;
   advanced?: boolean;
+  /** One plain sentence under the screen's title: what the screen is for.
+   * The screen's own intro (if any) follows it with the detail. */
+  lede?: string;
+  /** A guided tour of this one screen: its "?" sits beside the title. */
+  tour?: TourId;
   el: (p: ScreenProps) => React.ReactNode;
 }
 
 const SCREENS = [
-  { key: "general", label: "General", el: (p) => <General {...p} /> },
-  { key: "connections", label: "Connections", el: (p) => <Connections {...p} /> },
-  { key: "notifications", label: "Notifications", el: (p) => <Notifications {...p} /> },
-  { key: "coding", label: "Agents", group: "Agents", el: (p) => <CodingCli {...p} /> },
-  { key: "providers", label: "Custom agents", group: "Agents", advanced: true, el: (p) => <Providers {...p} /> },
-  { key: "accounts", label: "Accounts", group: "Agents", advanced: true, el: (p) => <Accounts {...p} /> },
-  { key: "localmodel", label: "Local model", group: "Agents", advanced: true, el: (p) => <LocalModel {...p} /> },
-  { key: "orchestration", label: "Agent orchestration", group: "Agents", advanced: true, el: (p) => <AgentOrchestration {...p} /> },
-  { key: "workspace", label: "Workspace", group: "Code", el: (p) => <Workspace {...p} /> },
-  { key: "ide", label: "IDE", group: "Code", advanced: true, el: (p) => <Ide {...p} /> },
-  { key: "cleanup", label: "Disk cleanup", group: "Code", advanced: true, el: (p) => <Cleanup {...p} /> },
-  { key: "security", label: "Security", group: "This device", advanced: true, el: (p) => <Security {...p} /> },
-  { key: "appearance", label: "Appearance", group: "This device", el: (p) => <Appearance {...p} /> },
+  { key: "general", label: "General", lede: "How sessions behave day to day, and the guided tours.", el: (p) => <General {...p} /> },
+  { key: "connections", label: "Connections", lede: "What MindFlock talks to: your agent, GitHub and your ticket tracker.", el: (p) => <Connections {...p} /> },
+  { key: "notifications", label: "Notifications", lede: "Where alerts reach you, and which events send one.", el: (p) => <Notifications {...p} /> },
+  { key: "coding", label: "Agents", group: "Agents", lede: "The agent new sessions start with, and how many run at once.", el: (p) => <CodingCli {...p} /> },
+  { key: "providers", label: "Custom agents", group: "Agents", advanced: true, lede: "Every agent MindFlock knows, and where each one runs from.", el: (p) => <Providers {...p} /> },
+  { key: "accounts", label: "Accounts", group: "Agents", advanced: true, lede: "Run sessions under different logins or API keys, side by side.", el: (p) => <Accounts {...p} /> },
+  { key: "localmodel", label: "Local model", group: "Agents", advanced: true, lede: "Run an agent on a model on this computer: no key, nothing leaves it.", el: (p) => <LocalModel {...p} /> },
+  { key: "orchestration", label: "Agent orchestration", group: "Agents", advanced: true, lede: "Let agents see each other, send messages and start workers.", el: (p) => <AgentOrchestration {...p} /> },
+  { key: "workspace", label: "Workspace", group: "Code", lede: "Where sessions keep their code: folders, branches and shipping.", el: (p) => <Workspace {...p} /> },
+  { key: "ide", label: "IDE", group: "Code", advanced: true, lede: "The editor that opens a session's folder.", el: (p) => <Ide {...p} /> },
+  { key: "cleanup", label: "Disk cleanup", group: "Code", advanced: true, lede: "Remove the worktrees agents leave behind, only when it is safe.", el: (p) => <Cleanup {...p} /> },
+  { key: "security", label: "Security", group: "This device", advanced: true, lede: "The access token, and who may open MindFlock in a browser.", el: (p) => <Security {...p} /> },
+  { key: "appearance", label: "Appearance", group: "This device", lede: "Light or dark, theme, accent, and motion.", el: (p) => <Appearance {...p} /> },
   // Other machines and other people. Keys stay "devices" / "mobile" / "peer"
   // (old deep links, the palette, docs) — screenKeys.ts maps the new names.
-  { key: "devices", label: "Your devices", group: "Devices and people", advanced: true, el: (p) => <Devices {...p} /> },
-  { key: "mobile", label: "Your phone", group: "Devices and people", advanced: true, el: (p) => <Mobile {...p} /> },
+  { key: "devices", label: "Your devices", group: "Devices and people", advanced: true, lede: "Your other computers: pair them, reach them, share settings.", el: (p) => <Devices {...p} /> },
+  { key: "mobile", label: "Your phone", group: "Devices and people", advanced: true, lede: "Use MindFlock from your phone.", el: (p) => <Mobile {...p} /> },
   // Voice is basic: the desktop mic and the phone page both use it, and a
   // fresh install's built-in engine needs a newcomer to find "Try it".
-  { key: "voice", label: "Voice", group: "Devices and people", el: (p) => <Voice {...p} /> },
-  { key: "peer", label: "People", group: "Devices and people", advanced: true, el: (p) => <PeerLinks {...p} /> },
+  { key: "voice", label: "Voice", group: "Devices and people", lede: "Talk to your sessions and hear them answer, here and on your phone.", el: (p) => <Voice {...p} /> },
+  { key: "peer", label: "People", group: "Devices and people", advanced: true, lede: "Work with another person's MindFlock.", tour: "people", el: (p) => <PeerLinks {...p} /> },
   // Extensions are a thing you add, not a fault to chase: their own group.
-  { key: "extensions", label: "Extensions", group: "Extensions", advanced: true, el: (p) => <Extensions {...p} /> },
-  { key: "doctor", label: "Doctor", group: "Troubleshooting", advanced: true, el: (p) => <Doctor {...p} /> },
-  { key: "logs", label: "System logs", group: "Troubleshooting", advanced: true, el: (p) => <SystemLogs {...p} /> },
-  { key: "advanced", label: "Engine & updates", group: "Troubleshooting", advanced: true, el: (p) => <Advanced {...p} /> },
+  { key: "extensions", label: "Extensions", group: "Extensions", advanced: true, lede: "Add-ons that bring their own sidebar bar, dialogs and windows.", el: (p) => <Extensions {...p} /> },
+  { key: "doctor", label: "Doctor", group: "Troubleshooting", advanced: true, lede: "Check the tools MindFlock needs, and install what is missing.", el: (p) => <Doctor {...p} /> },
+  { key: "logs", label: "System logs", group: "Troubleshooting", advanced: true, lede: "The server's logs, for when something misbehaves.", el: (p) => <SystemLogs {...p} /> },
+  { key: "advanced", label: "Engine & updates", group: "Troubleshooting", advanced: true, lede: "The engine, the server, updates and uninstalling.", el: (p) => <Advanced {...p} /> },
   // Maintainer-only: MindFlock's own reach (stars, downloads, tracked-link
   // clicks), not something an end user's build needs — filtered out below
   // unless this is a --mindflock-dev shell.
-  { key: "traffic", label: "Site traffic", group: "Troubleshooting", advanced: true, el: (p) => <Traffic {...p} /> },
+  { key: "traffic", label: "Site traffic", group: "Troubleshooting", advanced: true, lede: "MindFlock's own reach: stars, downloads and link clicks.", el: (p) => <Traffic {...p} /> },
 ] as const satisfies readonly ScreenDef[];
+
+/** The head every screen opens with: the nav label as the screen's title
+ * and one line saying what the screen is for. Screens used to open on
+ * whatever came first — a small capitals section label that repeated the nav
+ * ("ACCOUNTS"), a status line, or straight into a field (General) — so no
+ * two screens started the same way. */
+export function ScreenHead({ label, lede, tour }: { label: string; lede?: string; tour?: TourId }) {
+  return (
+    <header className="set-screen-head">
+      <div className="set-screen-title-row">
+        <h3 className="set-screen-title">{label}</h3>
+        {tour ? <TourButton tour={tour} /> : null}
+      </div>
+      {lede ? <p className="set-screen-lede">{lede}</p> : null}
+    </header>
+  );
+}
 
 /** A Settings screen key, derived from SCREENS: open one with
  * lib/openSettings, where a typo'd key fails tsc. */
@@ -317,7 +339,14 @@ export function SettingsDialog({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () =
                     data-screen={s.key}
                     data-caps-need={s.key === "workspace" ? "git" : undefined}
                   >
-                    {screen === s.key && s.el(props)}
+                    {screen === s.key && (
+                      <>
+                        {/* Every screen opens the same way: its name and
+                            one line on what it is for (ScreenHead). */}
+                        <ScreenHead label={s.label} lede={s.lede} tour={s.tour} />
+                        {s.el(props)}
+                      </>
+                    )}
                   </section>
                 ))}
             </div>

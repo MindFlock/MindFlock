@@ -16,7 +16,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 24px;
-  width: 780px;
+  width: 860px;
   max-width: calc(100vw - 32px);
   box-sizing: border-box;
   height: 84vh;
@@ -34,7 +34,7 @@
 
 #settings-panel .ws-head h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
   flex: 1;
 }
 
@@ -324,4 +324,44 @@ p.set-hint {
 
 .mcp-share-caution {
   color: var(--warn, #d9a33b);
+}
+
+/* Every screen opens with the same head (SettingsDialog.tsx ScreenHead):
+   its name, then one line on what it is for. The screen's own sections
+   follow at the usual rhythm; the head pulls the first one up a little so
+   the name reads as belonging to it. */
+.set-screen-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 12px;
+  margin-bottom: -8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.set-screen-title {
+  margin: 0;
+  font-size: var(--dlg-screen-size, 18px);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.set-screen-lede {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.set-screen-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* A screen that names itself for use outside Settings: the screen head
+   already says it, so it is not said twice. */
+#settings-screens .set-screen-head ~ .set-screen-own-title {
+  display: none;
 }

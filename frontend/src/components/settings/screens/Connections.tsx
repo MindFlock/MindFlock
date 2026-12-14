@@ -579,12 +579,12 @@ export function Connections({ gotoScreen }: ScreenProps) {
   return (
     <>
       <h3 className="set-section-title" data-tour="settings-status">
-        Connections{" "}
+        Status{" "}
         <span id="settings-connections-summary" className="muted">
           {counted ? summaryLine(counted) : ""}
         </span>
       </h3>
-      <p className="set-hint">What MindFlock talks to. Connect sets one up; Test checks it now.</p>
+      <p className="set-hint">Connect sets one up; Test checks it now.</p>
       <div id="settings-connections-list" className="conn-list">
         {error ? (
           <p className="error">{error}</p>

@@ -320,7 +320,6 @@ export function Devices(p: ScreenProps) {
   if (!st) {
     return (
       <>
-        <h3 className="set-section-title">Your devices</h3>
         <p className="set-hint">{loadErr ? "Couldn't load your devices: " + loadErr : "Loading…"}</p>
       </>
     );
@@ -673,7 +672,6 @@ export function Devices(p: ScreenProps) {
       )}
 
       {/* 2. The roster. */}
-      <h3 className="set-section-title">Your devices</h3>
       {st.in_fleet ? (
         <ul className="devices-list" id="devices-members">
           {st.members.map((m) => {

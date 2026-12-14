@@ -122,7 +122,8 @@ describe("the nav and the palette use the new names", () => {
   it("Voice sits right after Your phone, in the basic nav (no `advanced`)", () => {
     const i = (key: string) => LIVE_KEYS.indexOf(key);
     expect(i("voice")).toBe(i("mobile") + 1);
-    expect(NAV).toMatch(/\{ key: "voice", label: "Voice", group: "Devices and people", el: /);
+    // No `advanced` between the group and the screen's lede / element.
+    expect(NAV).toMatch(/\{ key: "voice", label: "Voice", group: "Devices and people", (lede: "[^"]*", )?el: /);
     expect(resolveScreenKey("mobile-voice", LIVE_KEYS)).toBe("voice");
     // Your phone no longer renders the voice settings, only the pointer.
     expect(SRC.mobile).not.toContain('id="voice-engines"');

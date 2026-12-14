@@ -83,7 +83,6 @@ export function Extensions(_: ScreenProps) {
 
   return (
     <>
-      <h3 className="set-section-title">Extensions</h3>
       <p className="set-hint">
         Each extension adds one sidebar bar whose buttons run its commands, and opens its own
         dialogs and grid windows. Its bar drags and hides like the built-in ones (
