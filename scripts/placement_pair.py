@@ -148,7 +148,13 @@ class Device(Sandbox):
         self.proc = subprocess.Popen(
             [sys.executable, "-c", code],
             cwd=str(self.scratch / "cwd"),
-            env=self.env,
+            # run.py exports the port; served directly, say it here, or the
+            # server tells its agents the DEFAULT port (a real server's).
+            env=dict(
+                self.env,
+                UVICORN_PORT=str(self.port),
+                MINDFLOCK_SERVER_PORT=str(self.port),
+            ),
             stdin=subprocess.DEVNULL,
             stdout=self._log,
             stderr=subprocess.STDOUT,
@@ -282,6 +288,83 @@ def same_files(path: str, files: Dict[str, str], *, secret_here: bool) -> List[s
 
 
 # --------------------------------------------------------------------------- #
+def shoot(dev: "Device", folder: Path) -> None:
+    """Screenshots of ``dev``'s UI with a real second device answering:
+    best effort (a missing browser never fails the run)."""
+    try:
+        from mfpreview import shots
+    except Exception as e:  # noqa: BLE001
+        print("      (no screenshots: %s)" % e)
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    heavy = "run the full test suite in demo and fix the flaky ones"
+    # What the New dialog asks as the prompt is typed (no folder picked yet).
+    st, d = dev.api(
+        "POST",
+        "/api/placement/decide",
+        {"prompt": heavy, "repo_path": "", "general": False, "program": "claude"},
+    )
+    print("      dialog decide: %s %s" % (st, (d or {}).get("reason")))
+    for c in (d or {}).get("candidates") or []:
+        print(
+            "        %s score=%s blocked=%s %s"
+            % (
+                c.get("device"),
+                c.get("score"),
+                c.get("why") or c.get("blocked"),
+                [w for _, w in c.get("factors") or []],
+            )
+        )
+    for view, name, clicks, fills in (
+        ("new", "new-session-auto.png", (), (("#new-describe-text", heavy),)),
+        ("settings/devices", "devices-placement.png", ("#devices-placement h3",), ()),
+        ("sky", "sessions-with-the-remote-one.png", (), ()),
+    ):
+        try:
+            got = shots.take(
+                dev.base_url,
+                view,
+                folder / name,
+                settle=4.0,
+                clicks=clicks,
+                fills=fills,
+            )
+            print(
+                "      shot %s -> %s%s"
+                % (
+                    view,
+                    ", ".join(g.get("file", "") for g in got),
+                    "".join(" [%s]" % e for g in got for e in g.get("errors") or []),
+                )
+            )
+        except Exception as e:  # noqa: BLE001
+            print("      (shot %s failed: %s)" % (view, e))
+
+
+def real_ports_seen(devs: List["Device"]) -> List[str]:
+    """Processes of these sandboxes told to reach a REAL server's port."""
+    homes = [str(d.home).encode() for d in devs]
+    bad = []
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            env = open("/proc/%s/environ" % pid, "rb").read().split(b"\0")
+        except OSError:
+            continue
+        if not any(e.startswith(b"HOME=" + h) for e in env for h in homes):
+            continue
+        for e in env:
+            k, _, v = e.partition(b"=")
+            if k in (
+                b"MINDFLOCK_AGENT_SERVER_PORT",
+                b"MINDFLOCK_SERVER_PORT",
+                b"UVICORN_PORT",
+            ) and v in (b"8765", b"9000"):
+                bad.append("%s %s=%s" % (pid, k.decode(), v.decode()))
+    return bad
+
+
 class Run:
     def __init__(self) -> None:
         self.steps: List[dict] = []
@@ -307,6 +390,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--keep", action="store_true", help="leave both servers running at the end"
     )
     ap.add_argument("--json", help="write the transcript here")
+    ap.add_argument(
+        "--shots",
+        help="also screenshot the laptop's New dialog (Auto), its Devices "
+        "screen and the session list into this folder (needs Playwright)",
+    )
     a = ap.parse_args(argv)
     run_dir = Path(a.run_dir).resolve()
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -443,6 +531,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             row_status=(listed or {}).get("status"),
         )
 
+        if a.shots:
+            shoot(laptop, Path(a.shots))
+
         # 3. steering it --------------------------------------------------------
         make_session(laptop, "lead", "Coordinate the release")
         st_m, msg = laptop.api(
@@ -556,6 +647,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             and not Path(wt_home or "/nonexistent", ".env").exists(),
             first_worktree=wt1,
             worktree_home_again=wt_home,
+        )
+
+        bad = real_ports_seen([laptop, mini])
+        r.step(
+            "4d. no server, agent or session here was pointed at a real server's port",
+            not bad,
+            offenders=bad,
         )
 
         # 5. the target dies mid-handoff --------------------------------------

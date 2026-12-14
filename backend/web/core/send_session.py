@@ -357,7 +357,27 @@ def _task_text(inst) -> str:
     cut = task.find(_FOOTER_MARK)
     if cut >= 0:
         task = task[:cut]
-    return task.strip()
+    return _unwrap_brief(task).strip()
+
+
+_BRIEF_MARK = "[Handoff from MindFlock:"
+_BRIEF_TASK = "\n\nWhat it was for:\n"
+
+
+def _unwrap_brief(task: str) -> str:
+    """A session that arrived by a send or a move has the BRIEF as its task;
+    sent on again (or moved back), what it was for is the task inside it,
+    not the whole brief nested once more."""
+    while task.lstrip().startswith(_BRIEF_MARK):
+        i = task.find(_BRIEF_TASK)
+        if i < 0:
+            break
+        rest = task[i + len(_BRIEF_TASK) :]
+        j = rest.find("\n\nWhat was done")
+        if j < 0:
+            j = rest.find("\n\n")
+        task = rest[:j] if j >= 0 else rest
+    return task
 
 
 def _tail(text: str, limit: int) -> str:

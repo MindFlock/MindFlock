@@ -4,6 +4,7 @@ import {
   capsHeadline,
   credChips,
   gpuLine,
+  autoTaskText,
   placedToast,
   type CapabilityReport,
   type GpuInfo,
@@ -63,11 +64,22 @@ describe("the toast after Create", () => {
   });
 });
 
+describe("what Auto weighs", () => {
+  it("is the page-1 box until the full form has a prompt", () => {
+    // Page 1 is where most tasks are typed: the line must follow it.
+    expect(autoTaskText("", "run the full test suite")).toBe("run the full test suite");
+    expect(autoTaskText("  ", "run the full test suite")).toBe("run the full test suite");
+    expect(autoTaskText("train the model", "old words")).toBe("train the model");
+  });
+});
+
 describe("device cards", () => {
   it("names a GPU that is there but switched off", () => {
     const off = { present: true, on: false, kind: "nvidia", devices: [], why: "driver loaded, no GPU answering" } as GpuInfo;
-    expect(gpuLine(off)).toBe("GPU switched off");
-    expect(gpuLine({ ...off, present: false, on: false })).toBe("no GPU");
+    expect(gpuLine(off)).toBe("switched off");
+    expect(gpuLine({ ...off, present: false, on: false })).toBe("none");
+    // It sits beside a "GPU" label: the model, never "GPU: GPU …".
+    expect(gpuLine({ ...off, on: true, why: "GPU: NVIDIA RTX 5070, 8 GB" })).toBe("NVIDIA RTX 5070, 8 GB");
   });
 
   it("lists credential NAMES only", () => {

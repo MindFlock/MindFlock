@@ -149,6 +149,13 @@ export const AUTO = ":auto";
 
 /** What the Runs on line under the picker says for a decision. `pending`:
  * still asking. Pure — the vitest pins it. */
+/** The task text Auto weighs: the full form's prompt once it has one, else
+ * what is typed in page 1's "What do you want to work on?" box (which is
+ * where most tasks are typed). */
+export function autoTaskText(prompt: string, describe: string): string {
+  return prompt.trim() ? prompt : describe;
+}
+
 export function autoLine(d: PlacementDecision | null, pending = false): string {
   if (pending && !d) return "Auto — choosing…";
   if (!d) return "Auto — picks the best device when you press Create";
@@ -194,11 +201,12 @@ export function capsHeadline(r: CapabilityReport | null | undefined): string {
   return bits.join(" · ");
 }
 
-/** "GPU: RTX 4090, 24 GB" / "GPU switched off" / "no GPU". */
+/** The value beside a card's "GPU" label: "RTX 4090, 24 GB" /
+ * "switched off" / "none". */
 export function gpuLine(g: GpuInfo | null | undefined): string {
-  if (!g || !g.present) return "no GPU";
-  if (g.on === false) return "GPU switched off";
-  return "GPU: " + (g.why || g.kind || "yes");
+  if (!g || !g.present) return "none";
+  if (g.on === false) return "switched off";
+  return (g.why || g.kind || "yes").replace(/^GPU:\s*/i, "");
 }
 
 /** "on battery (41%)" / "plugged in" / "" (no battery). */

@@ -67325,6 +67325,9 @@ function TopBarMic() {
 //#endregion
 //#region src/lib/placement.ts
 var AUTO = ":auto";
+function autoTaskText(prompt, describe) {
+	return prompt.trim() ? prompt : describe;
+}
 function autoLine(d, pending = false) {
 	if (pending && !d) return "Auto — choosing…";
 	if (!d) return "Auto — picks the best device when you press Create";
@@ -67361,9 +67364,9 @@ function capsHeadline(r) {
 	return bits.join(" · ");
 }
 function gpuLine(g) {
-	if (!g || !g.present) return "no GPU";
-	if (g.on === false) return "GPU switched off";
-	return "GPU: " + (g.why || g.kind || "yes");
+	if (!g || !g.present) return "none";
+	if (g.on === false) return "switched off";
+	return (g.why || g.kind || "yes").replace(/^GPU:\s*/i, "");
 }
 function powerLine(p) {
 	if (!p || !p.battery) return "";
@@ -128979,7 +128982,7 @@ function NewSessionDialog() {
 		setDeciding(true);
 		const t = setTimeout(() => {
 			placementApi.decide({
-				prompt,
+				prompt: autoTaskText(prompt, describe),
 				repo_path: general ? "" : repoPath,
 				general,
 				program
@@ -128993,6 +128996,7 @@ function NewSessionDialog() {
 		open,
 		auto,
 		prompt,
+		describe,
 		repoPath,
 		general,
 		program
