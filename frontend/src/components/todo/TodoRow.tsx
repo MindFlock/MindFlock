@@ -20,6 +20,8 @@ import type { Dialog, DialogOption, Instance } from "../../api/types";
 import { useFlightKinds, useFlights, useInstances } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { openSession } from "../../lib/quietSession";
+import { StateChip } from "../ui/StateChip";
+import { btnClass } from "../ui/Button";
 import { windowName } from "../../lib/windowName";
 import { openAsk } from "../../lib/ask";
 import { isSelect, selectStage } from "../../lib/askSelect";
@@ -61,6 +63,8 @@ export function pressable(d: Dialog | null | undefined): d is Dialog {
  * is never the primary. */
 export function PromptChoices({ state, pick, wide }: { state: StripState; pick(key: string): boolean; wide?: boolean }) {
   const d = state.dialog;
+  // A row's buttons are the small size; the detail pane's, the default.
+  const size = wide ? "md" : "sm";
   if (!pressable(d)) return null;
   const busy = state.phase === "sending" || state.phase === "answered";
   const prim = primaryIndex(d.options);
@@ -70,7 +74,7 @@ export function PromptChoices({ state, pick, wide }: { state: StripState; pick(k
         <button
           key={o.key}
           type="button"
-          className={(i === prim ? "btn-primary" : "test-btn") + " todo-choice" + (state.picked === o.key ? " picked" : "")}
+          className={btnClass(i === prim ? "primary" : "secondary", size) + " todo-choice" + (state.picked === o.key ? " picked" : "")}
           data-key={o.key}
           data-kind={o.kind}
           disabled={busy}
@@ -137,9 +141,7 @@ export function TodoRow({ it, onSelect, leave, selected, flashing }: TodoRowProp
     >
       <div className="todo-row-top">
         <span className="todo-row-name">{name}</span>
-        <span className={"todo-chip tone-" + chip.tone} title={ask.text || undefined}>
-          {chip.label}
-        </span>
+        <StateChip label={chip.label} tone={chip.tone} title={ask.text || undefined} className="todo-chip" />
         {device && (
           <span className="todo-row-device muted" title={"Runs on " + device}>
             {device}
@@ -176,20 +178,25 @@ function RowActions({
   strip: Strip;
   leave(): void;
 }) {
-  const open = inst ? (
-    <button
-      type="button"
-      className="test-btn todo-open"
-      title={"Open " + windowName(it.title)}
-      onClick={() => {
-        leave();
-        // A quiet session (an agent check) is un-quieted first.
-        openSession(it.title);
-      }}
-    >
-      Open
-    </button>
-  ) : null;
+  // Open: secondary beside a row's own action, primary when it is the row's
+  // first and only one — in a row that needs you the first action is always
+  // primary (components/ui/Button).
+  const openBtn = (lead: boolean) =>
+    inst ? (
+      <button
+        type="button"
+        className={btnClass(lead ? "primary" : "secondary", "sm") + " todo-open"}
+        title={"Open " + windowName(it.title)}
+        onClick={() => {
+          leave();
+          // A quiet session (an agent check) is un-quieted first.
+          openSession(it.title);
+        }}
+      >
+        Open
+      </button>
+    ) : null;
+  const open = openBtn(false);
 
   if (it.kind === "asking") {
     const d = strip.state.dialog;
@@ -206,7 +213,7 @@ function RowActions({
       <>
         <button
           type="button"
-          className="btn-primary"
+          className={btnClass("primary", "sm")}
           onClick={() => {
             leave();
             openAsk(it.title);
@@ -218,13 +225,13 @@ function RowActions({
       </>
     );
   }
-  if (it.kind === "wait_for_me" || it.kind === "halted") return <RouteActions it={it} inst={inst} open={open} />;
+  if (it.kind === "wait_for_me" || it.kind === "halted") return <RouteActions it={it} inst={inst} open={open} openLead={openBtn(true)} />;
   if (it.plan)
     return (
       <>
         <button
           type="button"
-          className="btn-primary"
+          className={btnClass("primary", "sm")}
           title="Read the plan on the session's Map and press Go"
           onClick={() => {
             leave();
@@ -242,7 +249,7 @@ function RowActions({
       <>
         <button
           type="button"
-          className="btn-primary"
+          className={btnClass("primary", "sm")}
           title="See its Verify steps and confirm them"
           onClick={() => {
             leave();
@@ -255,7 +262,7 @@ function RowActions({
     );
   // A team run's approval or escalation: its buttons and preview are on the
   // right (the whole waiting card); Open the session from here.
-  return open;
+  return openBtn(true);
 }
 
 /** A route parked on you: the stop's own buttons. */
@@ -263,10 +270,14 @@ function RouteActions({
   it,
   inst,
   open,
+  openLead,
 }: {
   it: NeedsYouRow;
   inst: Instance | undefined;
+  /** Open as a secondary, beside the stop's own action. */
   open: ReactNode;
+  /** Open as the row's primary, when it is the only action. */
+  openLead: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const flights = useFlights().data;
@@ -287,9 +298,9 @@ function RouteActions({
       setBusy(false);
     }
   };
-  if (!id || !stepId) return <>{open}</>;
+  if (!id || !stepId) return <>{openLead}</>;
   const skip = (fn: () => Promise<unknown>, title: string) => (
-    <button type="button" className="test-btn" disabled={busy} title={title} onClick={() => void run(fn)}>
+    <button type="button" className={btnClass("secondary", "sm")} disabled={busy} title={title} onClick={() => void run(fn)}>
       Skip
     </button>
   );
@@ -307,15 +318,15 @@ function RouteActions({
     return (
       <>
         {lead === "again" ? (
-          <button type="button" className="btn-primary" disabled={busy} title="Run the route again — its session reopens" onClick={() => void run(() => flyAgain(id))}>
+          <button type="button" className={btnClass("primary", "sm")} disabled={busy} title="Run the route again — its session reopens" onClick={() => void run(() => flyAgain(id))}>
             Run again
           </button>
         ) : lead === "fix" ? (
-          <button type="button" className="btn-primary" disabled={busy} title={"Hand the failure to the agent — “" + (at || "this stop") + "” runs again after its fix"} onClick={() => void run(() => stepFix(id, stepId))}>
+          <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Hand the failure to the agent — “" + (at || "this stop") + "” runs again after its fix"} onClick={() => void run(() => stepFix(id, stepId))}>
             Let the agent fix it
           </button>
         ) : (
-          <button type="button" className="btn-primary" disabled={busy} title={"Run “" + (at || "this stop") + "” again"} onClick={() => void run(() => stepRetry(id, stepId))}>
+          <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Run “" + (at || "this stop") + "” again"} onClick={() => void run(() => stepRetry(id, stepId))}>
             Retry
           </button>
         )}
@@ -328,7 +339,7 @@ function RouteActions({
   if (paused)
     return (
       <>
-        <button type="button" className="btn-primary" disabled={busy} title={"Carry on — “" + (at || "this stop") + "” runs and the route goes on"} onClick={() => void run(() => controlFlight(id, "resume"))}>
+        <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Carry on — “" + (at || "this stop") + "” runs and the route goes on"} onClick={() => void run(() => controlFlight(id, "resume"))}>
           Carry on
         </button>
         {/* A skip alone leaves a paused route paused at the next stop: carry
@@ -344,17 +355,17 @@ function RouteActions({
   if (step?.kind === "verify")
     return (
       <>
-        <button type="button" className="btn-primary" title={"Open the Verify of “" + at + "” — the route goes on once you confirm it"} onClick={() => openBehaviors({ title: it.title })}>
+        <button type="button" className={btnClass("primary", "sm")} title={"Open the Verify of “" + at + "” — the route goes on once you confirm it"} onClick={() => openBehaviors({ title: it.title })}>
           Open
         </button>
         {skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it")}
       </>
     );
   // Its answers (and what they answer) are on the right, with the stop.
-  if (askOffers(ask)) return <>{open}</>;
+  if (askOffers(ask)) return <>{openLead}</>;
   return (
     <>
-      <button type="button" className="btn-primary" disabled={busy} title={"Mark “" + (at || "this stop") + "” done — the route goes on"} onClick={() => void run(() => stepDone(id, stepId))}>
+      <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Mark “" + (at || "this stop") + "” done — the route goes on"} onClick={() => void run(() => stepDone(id, stepId))}>
         Done
       </button>
       {skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it")}
