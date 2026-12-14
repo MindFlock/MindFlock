@@ -24303,7 +24303,7 @@ function firstLine$3(text) {
 //#region src/lib/stateWords.ts
 var STATE_WORDS = {
 	permission: {
-		label: "Permission",
+		label: "Asks permission",
 		tone: "attention",
 		needsYou: true
 	},
@@ -24313,7 +24313,7 @@ var STATE_WORDS = {
 		needsYou: true
 	},
 	your_step: {
-		label: "Your step",
+		label: "Your turn",
 		tone: "attention",
 		needsYou: true
 	},
@@ -24323,12 +24323,12 @@ var STATE_WORDS = {
 		needsYou: true
 	},
 	halted: {
-		label: "Halted",
+		label: "Step failed",
 		tone: "failed",
 		needsYou: true
 	},
 	offline: {
-		label: "Offline",
+		label: "Agent closed",
 		tone: "failed",
 		needsYou: false
 	},
@@ -24338,7 +24338,7 @@ var STATE_WORDS = {
 		needsYou: false
 	},
 	idle: {
-		label: "Idle",
+		label: "Awaiting task",
 		tone: "quiet",
 		needsYou: false
 	},
@@ -24539,7 +24539,7 @@ function perchLabel(title) {
 	return t ? "Wait for me: " + t : "Wait for me";
 }
 function perchedOnYou(stepTitle) {
-	const t = String(stepTitle || "").trim().replace(/^(you|perch|wait for me|your step|needs you):\s*/i, "");
+	const t = String(stepTitle || "").trim().replace(/^(you|perch|wait for me|your step|your turn|needs you):\s*/i, "");
 	return STATE_WORDS.your_step.label + (t ? ": " + t : "");
 }
 function stepStateOf(f, step, index) {
@@ -25845,15 +25845,15 @@ var UNCOMMITTED_IDLE_S = 1200;
 var STATE_LABEL$1 = {
 	starting: "Starting",
 	working: "Working",
-	idle: "Idle",
+	idle: "Awaiting task",
 	limit: "Waiting on limit",
-	offline: "Offline"
+	offline: "Agent closed"
 };
 var REASON_LABEL$1 = {
 	question: "Question",
-	flight_you: "Your step",
+	flight_you: "Your turn",
 	flight_paused: "Paused before its halt point",
-	flight_halted: "Halted",
+	flight_halted: "Step failed",
 	precommit_failed: "Pre-commit failed",
 	checks_failing: "Checks failing",
 	setup_failed: "Setup failed",
@@ -25949,7 +25949,7 @@ function haltPointLabel(stepTitle) {
 function haltedHint(fl) {
 	const at = String(fl.step?.title || "").trim();
 	const why = haltedWhy(at, fl.reason);
-	return "Halted" + (at ? " at " + at : "") + (why ? " — " + why : "") + "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Sky or the bell";
+	return REASON_LABEL$1.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") + "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell";
 }
 function haltedState(fl) {
 	return {
@@ -26220,13 +26220,13 @@ function deriveSessionState(inst, extras) {
 		const why = String(fl.step.note ?? "").trim();
 		return {
 			perch,
-			...needsYou("flight_you", label + " — route “" + fl.plan_name + "” needs you" + (!perch && why ? ": " + why : "") + (perch ? "; press Done on its strip, the Sky or the bell" : "; answer it on its strip, the Sky or the bell")),
+			...needsYou("flight_you", label + " — route “" + fl.plan_name + "” needs you" + (!perch && why ? ": " + why : "") + (perch ? "; press Done on its strip, the Overview or the bell" : "; answer it on its strip, the Overview or the bell")),
 			label
 		};
 	}
 	if (fl && fl.id && fl.state === "halted" && !askedInWords(inst)) return haltedState(fl);
 	if (fl && fl.id && fl.state === "paused" && fl.reason === "halt point" && !askedInWords(inst)) return {
-		...needsYou("flight_paused", "Route “" + fl.plan_name + "” reached its halt point before " + (fl.step?.title || "its next stop") + " — Carry on from its strip, its stop on the Sky or the bell"),
+		...needsYou("flight_paused", "Route “" + fl.plan_name + "” reached its halt point before " + (fl.step?.title || "its next stop") + " — Carry on from its strip, its stop on the Overview or the bell"),
 		label: haltPointLabel(fl.step?.title)
 	};
 	const bgHint = backgroundHint(inst);
@@ -26305,7 +26305,7 @@ function deriveSessionState(inst, extras) {
 			tone: "neutral",
 			inBell: false,
 			restartable: false,
-			hint: "Route “" + inst.flight.plan_name + "” " + (why ? "is paused at " : "was paused by you at ") + (inst.flight.step?.title || "its current stop") + (why ? " (" + why + ")" : "") + " — Carry on from its strip or its stop on the Sky"
+			hint: "Route “" + inst.flight.plan_name + "” " + (why ? "is paused at " : "was paused by you at ") + (inst.flight.step?.title || "its current stop") + (why ? " (" + why + ")" : "") + " — Carry on from its strip or its stop on the Overview"
 		};
 	}
 	if (verify?.state === "passed") return {
@@ -27338,7 +27338,7 @@ function setCalmBarDefaults(keys) {
 	return true;
 }
 var DEFAULT_HIDDEN_EXT_BARS = ["ext:todo"];
-var FOOTER_BARS = ["usage", "memory"];
+var GAUGE_BARS = ["usage", "memory"];
 function defaultHiddenBars() {
 	const visible = new Set(DEFAULT_VISIBLE_BARS);
 	const out = SIDEBAR_BARS.map((b) => b.key).filter((k) => !visible.has(k));
@@ -27889,7 +27889,7 @@ var MIN_SIZE = {
 var MIN_MAIN_WIDTH = 760;
 var POP_VIEWS = ["sky", "todo"];
 var VIEW_LABEL = {
-	sky: "Sky",
+	sky: "Overview",
 	todo: "To-do"
 };
 var VIEW_KEY_PREFIX = "view:";
@@ -28693,20 +28693,20 @@ var FEATURE_TIPS = [
 	},
 	{
 		id: "sky",
-		feature: "The Sky",
-		text: "The Sky shows every session's route at once, and which ones wait on you.",
+		feature: "The Overview",
+		text: "The Overview shows every session's route at once, and which ones wait on you.",
 		anchor: "#view-sky-btn",
 		keys: "view",
-		tryLabel: "Show the Sky",
+		tryLabel: "Show the Overview",
 		used: (w) => w.view === "sky"
 	},
 	{
 		id: "intake",
-		feature: "Intake",
-		text: "Intake lists your tickets, pull requests and issues, and starts a session from any of them.",
+		feature: "Incoming work",
+		text: "Incoming work lists your tickets, pull requests and issues, and starts a session from any of them.",
 		anchor: "#intake-btn",
 		keys: "intake",
-		tryLabel: "Open Intake",
+		tryLabel: "Open Incoming work",
 		used: (w) => w.openDialog === "intake"
 	},
 	{
@@ -31287,7 +31287,7 @@ function activityChip(act) {
 	}, { activity: act }));
 }
 function chipState(inst, ss = deriveSessionState(inst)) {
-	if (ss.state !== "idle" || ss.label !== "Idle") return stateChip(ss);
+	if (ss.state !== "idle" || ss.label !== STATE_LABEL$1.idle) return stateChip(ss);
 	const stage = guidedStage(inst);
 	if (stage === "agent" || stage === "interrupt") return stateChip(ss);
 	const m = stageMeta(stage);
@@ -31677,7 +31677,7 @@ function withVerifyVerdict(menu, inst, plan = cachedPlanFor(inst)) {
 					key: "verify",
 					label: "Verify",
 					note: note.replace(/^Verify /, ""),
-					title: "See the steps its agent checked, and where they stand — on its route in the Sky",
+					title: "See the steps its agent checked, and where they stand — on its route in the Overview",
 					run: show
 				}] : [];
 				if ((item.key === "pr" || item.key === "merge") && !item.disabled && note) return [{
@@ -35637,7 +35637,7 @@ function bridgeTestPlanEvents() {
 		const n = Number(d.steps) || 0;
 		return (d.refreshed ? "Rewrote the behaviors for " : "New behaviors for ") + String(d.plan || "a session") + " — " + n + (n === 1 ? " behavior" : " behaviors");
 	}));
-	ev.subscribe("session.test_plan_due", (env) => say(env, (d) => String(d.title || d.plan || "A change") + " shipped to " + String(d.live_branch || "the live branch") + " — its behaviors are ready on its route in the Sky"));
+	ev.subscribe("session.test_plan_due", (env) => say(env, (d) => String(d.title || d.plan || "A change") + " shipped to " + String(d.live_branch || "the live branch") + " — its behaviors are ready on its route in the Overview"));
 	ev.subscribe("session.test_plan_failed", (env) => say(env, (d) => "Couldn't write the behaviors for " + String(d.plan || "a session") + ": " + String(d.error || "no reason recorded")));
 	ev.subscribe("session.create_failed", (env) => {
 		if (typeof ev.isReplay === "function" && ev.isReplay(env)) return;
@@ -36332,20 +36332,20 @@ function SkyBirdsRow() {
 			className: "notif-rule-text",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-label",
-				children: "Birds in the Sky"
+				children: "Birds in the Overview"
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint notif-rule-desc",
-				children: "A flock drifting across the Sky's background. Off by default; the birds on your routes always stay."
+				children: "A flock drifting across the Overview's background. Off by default; the birds on your routes always stay."
 			})]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 			className: "ca-switch",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 				type: "checkbox",
-				"aria-label": "Birds in the Sky",
+				"aria-label": "Birds in the Overview",
 				checked: on,
 				onChange: (e) => {
 					setOn(e.target.checked);
-					if (!flashSaved(e.target)) toast(e.target.checked ? "Birds in the Sky on" : "Birds in the Sky off");
+					if (!flashSaved(e.target)) toast(e.target.checked ? "Birds in the Overview on" : "Birds in the Overview off");
 				}
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
 		})]
@@ -36899,7 +36899,7 @@ var SESSION_ACTIONS = {
 	},
 	dock: {
 		label: "Back to main window",
-		note: "closes its window; back in the grid",
+		note: "closes its window; back in Terminals",
 		enabled: (c) => c.popped,
 		run: (t) => dockSession(t)
 	},
@@ -38373,7 +38373,7 @@ var SKY_MODES$1 = [
 	{
 		id: "one",
 		label: "This session",
-		title: "The session you're on: its route, filling the sky"
+		title: "The session you're on: its route, filling the Overview"
 	},
 	{
 		id: "all",
@@ -41164,7 +41164,7 @@ function flightRow(kind, title, f) {
 		key: "flight:" + f.id,
 		title,
 		kind,
-		reason: kind === "flight_you" ? perchedOnYou(stepTitle) : f.reason || "Halted" + (stepTitle ? " at " + stepTitle : ""),
+		reason: kind === "flight_you" ? perchedOnYou(stepTitle) : f.reason || STATE_WORDS.halted.label + (stepTitle ? " at " + stepTitle : ""),
 		text: f.plan_name,
 		actions: kind === "flight_you" ? [
 			"done",
@@ -42141,9 +42141,15 @@ function todoTallyLine(t) {
 	return parts.join(" · ");
 }
 function todoTitle(t, keys = "") {
-	const lines = ["To-do — what waits on you: agents blocked on you, work to check, your own list" + keys];
 	const pill = todoPill(t);
-	if (pill) lines.push("The number: " + (pill.tone === "need" ? pill.label + " (sessions and routes stopped until you act)" : pill.label));
+	const lines = [];
+	if (pill?.tone === "need") {
+		lines.push("To-do — what's waiting on you. " + pill.label + ": agents stopped until you answer or approve. Also here: finished work to check, and your own list." + keys);
+		lines.push("Counted: sessions and routes stopped until you act.");
+	} else {
+		lines.push("To-do — what's waiting on you: agents stopped until you answer or approve, finished work to check, and your own list." + keys);
+		if (pill) lines.push("The number: " + pill.label);
+	}
 	const line = todoTallyLine(t);
 	if (line) lines.push(line);
 	return lines.join("\n");
@@ -42196,10 +42202,16 @@ var VIEWS = [
 	"sky",
 	"decisions"
 ];
-var viewLabel = (v) => v === "sky" ? "Sky" : v === "decisions" ? "Decisions" : "Grid";
+var viewLabel = (v) => v === "sky" ? "Overview" : v === "decisions" ? "Decisions" : "Terminals";
+var VIEW_WAS = {
+	sky: "Sky",
+	grid: "Grid"
+};
+var viewTitleName = (v) => viewLabel(v) + (VIEW_WAS[v] ? " (was " + VIEW_WAS[v] + ")" : "");
+var viewPhrase = (v) => v === "sky" ? "the Overview" : viewLabel(v);
 var VIEW_BLURB = {
-	grid: "Every session as a pane — the terminal, its tabs, side by side",
-	sky: "Every session as a line on one canvas — where each one is, and what is next",
+	grid: "Every agent's terminal and tabs, side by side, to talk to it directly",
+	sky: "Every task as a line on one map: where each one is, and what comes next",
 	decisions: "One card at a time: everything waiting on you — approve, reject or steer"
 };
 function setView(v) {
@@ -42724,7 +42736,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Ctrl+N / Alt+N",
-			"New session — in the sky, a new-session card in the middle of the view"
+			"New session — in the Overview, a new-session card in the middle of the view"
 		],
 		run: () => newSession()
 	},
@@ -42741,7 +42753,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+I",
-			"Intake — tickets, PRs and issues"
+			"Incoming work — tickets, PRs and issues"
 		],
 		when: () => !isEditingTarget(document.activeElement),
 		run: () => useUi.getState().openDialogFor("intake")
@@ -42753,7 +42765,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Ctrl+Y",
-			"Switch views — the grid of panes ⇄ the sky of lines (the same sessions, the same focus)"
+			"Switch views — Terminals (panes) ⇄ the Overview (lines) (the same sessions, the same focus)"
 		],
 		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
 		run: () => toggleView()
@@ -42813,7 +42825,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+O",
-			"Open in new window — the focused session, the Sky or To-do, in a window of its own"
+			"Open in new window — the focused session, the Overview or To-do, in a window of its own"
 		],
 		when: () => popoutKeyAllowed(),
 		run: () => popOutCurrent()
@@ -45868,7 +45880,7 @@ function PoppedOutMenu() {
 						type: "button",
 						role: "menuitem",
 						className: "tb-popped-back",
-						title: e.kind === "view" ? "Close its window and show it here" : "Close its window; back in the grid",
+						title: e.kind === "view" ? "Close its window and show it here" : "Close its window; back in Terminals",
 						onClick: () => e.back(),
 						children: "Back"
 					})]
@@ -49012,7 +49024,7 @@ function FlightHaltedRow({ w, row, shown }) {
 		}
 	};
 	const at = fl?.step?.title || "";
-	const chip = "Halted" + (at ? " at " + at : "");
+	const chip = STATE_WORDS.halted.label + (at ? " at " + at : "");
 	const kind = fl?.step?.kind || (full ? full.steps[full.cursor]?.kind : "") || "";
 	const remedies = haltedRemedies({
 		kind,
@@ -52862,7 +52874,7 @@ function whereBesideHeadChip(where, chip) {
 	const verb = /^(paused|halted|needs you) (?=at |before )/i.exec(w)?.[1]?.toLowerCase();
 	if (!verb) return w;
 	const c = String(chip || "").toLowerCase();
-	return (verb === "needs you" ? c === STATE_WORDS.your_step.label.toLowerCase() : c.startsWith(verb)) ? w.slice(verb.length + 1) : w;
+	return (verb === "needs you" ? c === STATE_WORDS.your_step.label.toLowerCase() : verb === "halted" ? c === STATE_WORDS.halted.label.toLowerCase() : c.startsWith(verb)) ? w.slice(verb.length + 1) : w;
 }
 function flightChip(f) {
 	const key = f?.state === "waiting_you" ? "your_step" : f?.state === "paused" ? "paused" : f?.state === "halted" ? "halted" : f?.state === "running" ? "working" : null;
@@ -52897,7 +52909,7 @@ var SYNONYMS = [
 	["Open Doctor", "install fix health check dependencies missing tools"],
 	["Open Settings", "preferences options config configure"],
 	["Recently closed", "undo reopen restore closed"],
-	["Open Intake", "tickets inbox jira linear shortcut github issues"],
+	["Incoming work", "intake tickets inbox jira linear shortcut asana github issues pull requests"],
 	["Verify", "checklist test qa check"],
 	["Toggle sidebar", "hide show panel"],
 	["Customize", "bars sidebar layout"],
@@ -53250,7 +53262,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "coding",
 		label: "Agents → Sessions running at once",
-		sub: "How many run together; the ticket-session limit is set in Intake",
+		sub: "How many run together; the ticket-session limit is set in Incoming work",
 		terms: [
 			"parallel",
 			"concurrency",
@@ -53392,7 +53404,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "workspace",
 		label: "Workspace → Worktree or clone",
-		sub: "How ticket sessions copy the repo — set in Intake",
+		sub: "How ticket sessions copy the repo — set in Incoming work",
 		terms: [
 			"worktree mode",
 			"clone",
@@ -53419,7 +53431,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "ide",
 		label: "IDE → Open IDE when a ticket starts",
-		sub: "Open each new ticket session in your editor — set in Intake",
+		sub: "Open each new ticket session in your editor — set in Incoming work",
 		terms: [
 			"open ide when a ticket starts",
 			"open ide",
@@ -53656,7 +53668,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "advanced",
 		label: "Engine & updates → Ticket sessions in MindFlock",
-		sub: "Tickets as MindFlock sessions or a bare tmux session — set in Intake",
+		sub: "Tickets as MindFlock sessions or a bare tmux session — set in Incoming work",
 		terms: [
 			"ticket sessions in mindflock",
 			"tmux",
@@ -53744,7 +53756,7 @@ var WELCOME_TOUR = {
 		{
 			target: "[data-tour=\"setup-step-repo\"], .setup-step[data-step=\"repo\"]",
 			title: "③ Start your first agent",
-			body: "Pick a repo and say what to do — that is a session: the agent works on its own branch, and the Sky shows its route."
+			body: "Pick a repo and say what to do — that is a session: the agent works on its own branch, and the Overview shows its route."
 		}
 	]
 };
@@ -53780,12 +53792,12 @@ var NEW_TOUR = {
 //#region src/lib/tours/intake.ts
 var INTAKE_TOUR = {
 	id: "intake",
-	title: "Intake",
+	title: "Incoming work",
 	steps: [
 		{
 			target: "[data-tour=\"intake-tiles\"], #intake-panel:not(:has([data-tour=\"intake-tiles\"])) #intake-add-source",
 			title: "Pick where your work lives",
-			body: "Intake is where work arrives by itself — tickets, pull requests, issues; pick your tracker, or Repository for a GitHub repo."
+			body: "Work arrives here by itself — tickets, pull requests, issues; pick your tracker, or Repository for a GitHub repo."
 		},
 		{
 			target: "[data-tour=\"intake-token\"]",
@@ -53800,7 +53812,7 @@ var INTAKE_TOUR = {
 		{
 			target: "[data-tour=\"intake-start\"]",
 			title: "Start one by hand first",
-			body: "Start opens a ticket as a session — its route shows in the Sky — and Open session › takes you to it."
+			body: "Start opens a ticket as a session — its route shows in the Overview — and Open session › takes you to it."
 		},
 		{
 			target: "[data-tour=\"intake-autostart\"], #intake-panel:not(:has([data-tour=\"intake-autostart\"])) #intake-tab-autostart",
@@ -53828,7 +53840,7 @@ var VERIFY_TOUR = {
 		{
 			target: "[data-tour=\"behaviors-board\"], .sky-bh",
 			title: "The Behaviors board",
-			body: "Behaviors with no session in the Sky wait on this board, and Alt+V flies to the next one that needs you."
+			body: "Behaviors with no session in the Overview wait on this board, and Alt+V flies to the next one that needs you."
 		}
 	]
 };
@@ -54479,17 +54491,17 @@ var TOURS = {
 	new: NEW_TOUR,
 	sky: {
 		id: "sky",
-		title: "Sky",
+		title: "Overview",
 		steps: [
 			{
 				target: "",
-				title: "What the Sky is for",
+				title: "What the Overview is for",
 				body: "Air traffic control for your agents — every piece of work in flight, the route it's cleared to fly, and the ones that need you."
 			},
 			{
 				target: "[data-tour=\"sky-session-box\"], .sky-head",
 				title: "Each session's route",
-				body: "The agent comes first, then the stops its work goes through until it is merged; Ctrl+Y shows the same sessions in the Grid."
+				body: "The agent comes first, then the stops its work goes through until it is merged; Ctrl+Y shows the same sessions in Terminals."
 			},
 			{
 				target: ".sky-plus, [data-tour=\"sky-shelf\"]",
@@ -54504,7 +54516,7 @@ var TOURS = {
 			{
 				target: "#notif-btn",
 				title: "Needs you",
-				body: "A stop that waits for your OK, or a route that halts, lands under Needs you on the bell; the sky's ? has the full guide."
+				body: "A stop that waits for your OK, or a route that halts, lands under Needs you on the bell; the Overview's ? has the full guide."
 			}
 		]
 	},
@@ -54560,14 +54572,17 @@ function replayTour(id) {
 //#endregion
 //#region src/lib/onboarding.ts
 var VISION_BREATH = [
-	"MindFlock runs your coding agents side by side.",
-	"Each session is one agent working on its own branch.",
-	"Its route is the stops the work goes through until it is merged — the agent, its checks, your OK, the PR.",
-	"The Sky shows every route at once, and what needs you."
+	"MindFlock runs AI agents for you, several at once, side by side.",
+	"Each session is one agent on one task, on its own branch (its own copy of the code).",
+	"Its route is the steps the work goes through until it is merged — the agent, its checks, your OK, the pull request (PR).",
+	"The Overview shows every route at once, and what needs you."
 ];
 var SKY_LINE = "Air traffic control for your agents — every piece of work in flight, the route it's cleared to fly, and the ones that need you.";
 var GRID_LINE = "Inside the work — your sessions side by side, talk to the agents.";
-var VIEWS_LINE = "Same sessions, two views: Ctrl+Y switches between the Grid and the Sky.";
+var OVERVIEW_EMPTY_LEAD = "This is where you'll see every task your agents are working on, the steps each one goes through, and which ones need you.";
+var OVERVIEW_EMPTY_ACTION = "Start a session — tell an agent what to do — or connect your tracker so new tickets arrive by themselves.";
+var OVERVIEW_EMPTY_DETAIL = "Each session is one agent on its own branch; its route is the agent, its checks, your OK, the PR.";
+var VIEWS_LINE = "Same sessions, two views: Ctrl+Y switches between Terminals and the Overview.";
 var STOP_TEST = "A stop moves the work, checks the work, or asks you.";
 var VISION_PARTS = [
 	{
@@ -54578,7 +54593,7 @@ var VISION_PARTS = [
 	{
 		id: "route",
 		title: "Route",
-		line: "the stops until it is merged"
+		line: "the steps until it is merged"
 	},
 	{
 		id: "needs",
@@ -54646,7 +54661,7 @@ var SKY_GUIDE_SECTIONS = [
 	},
 	{
 		id: "what",
-		title: "What the Sky is for"
+		title: "What the Overview is for"
 	},
 	{
 		id: "lines",
@@ -54678,7 +54693,7 @@ var SKY_GUIDE_SECTIONS = [
 	},
 	{
 		id: "intake",
-		title: "The Intake lane"
+		title: "The Incoming work lane"
 	},
 	{
 		id: "saved",
@@ -54696,8 +54711,8 @@ var useSkyGuide = create((set) => ({
 var openSkyGuide = (section) => useSkyGuide.getState().open(section);
 var closeSkyGuide = () => useSkyGuide.getState().close();
 var SKY_GUIDE_KEYS = [
-	["V", "Select tool: routes move by their bars, a drag on empty sky selects"],
-	["H", "Pan tool: any drag pans the sky, a click selects"],
+	["V", "Select tool: routes move by their bars, a drag on empty space selects"],
+	["H", "Pan tool: any drag pans the Overview, a click selects"],
 	["Space (held)", "Pan with the mouse, in either tool"],
 	["0", "Fit every route, titles still readable"],
 	["1", "Fit the focused route to the window"],
@@ -54708,8 +54723,8 @@ var SKY_GUIDE_KEYS = [
 	["Esc", "Clear the selection, fold an open session, cancel a pick"],
 	["Ctrl+A", "Select every route"],
 	["Enter", "Open the focused route's session; on a stop, its dialog"],
-	["Ctrl+Y", "Switch between the grid and the sky"],
-	["Ctrl/Alt+N", "A new session on the sky (double-click empty sky does too)"]
+	["Ctrl+Y", "Switch between Terminals and the Overview"],
+	["Ctrl/Alt+N", "A new session on the Overview (double-click empty space does too)"]
 ];
 function Box$1({ x, y, w = 44, h = 26, cls = "" }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
@@ -54910,7 +54925,7 @@ var SKETCHES = {
 		]
 	}),
 	stops: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Sketch, {
-		label: "A saved route on the sky: one group holding three stops, and its chip on the shelf with a dot per stop",
+		label: "A saved route on the Overview: one group holding three stops, and its chip on the shelf with a dot per stop",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Box$1, {
 				x: 12,
@@ -55163,7 +55178,7 @@ var SKETCHES = {
 		]
 	}),
 	intake: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Sketch, {
-		label: "The Intake lane folded to a row of sources, and expanded to show each waiting item with Run",
+		label: "The Incoming work lane folded to a row of sources, and expanded to show each waiting item with Run",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bar, {
 				x: 12,
@@ -55314,7 +55329,7 @@ var WORDS = {
 			]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-			"The Sky is ",
+			"The Overview is ",
 			SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1),
 			" The test for every stop: ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: STOP_TEST.charAt(0).toLowerCase() + STOP_TEST.slice(1) })
@@ -55339,7 +55354,7 @@ var WORDS = {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Wait" }),
 					" or ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Loop" }),
-					" up from the shelf. Double-click empty sky for a new session."
+					" up from the shelf. Double-click empty space for a new session."
 				] }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Wire it." }), " Drag from a stop's round port onto another stop to move it there. Double-click a stop to edit it."] }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
@@ -55356,7 +55371,7 @@ var WORDS = {
 				] }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Help." }),
-					" The sky's ",
+					" The Overview's ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "?" }),
 					" replays the tour or opens this guide; the ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "?" }),
@@ -55365,12 +55380,12 @@ var WORDS = {
 			]
 		})
 	] }),
-	what: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "The Sky is the main area's second view, for seeing where all the work is. Every session shows as its route — the same sessions as the grid, with the same selection and the same open tabs; only the drawing changes. The Grid is for inside the work: talking to the agents." }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+	what: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "The Overview is the main area's second view, for seeing where all the work is. Every session shows as its route — the same sessions as Terminals, with the same selection and the same open tabs; only the drawing changes. Terminals is for inside the work: talking to the agents." }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
 		"Switch with ",
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Grid · Sky" }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Terminals · Overview" }),
 		" on the top bar, or ",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Ctrl+Y" }),
-		". The chips on the sky's toolbar choose which routes show, and the find field jumps to one by name."
+		". The chips on the Overview's toolbar choose which routes show, and the find field jumps to one by name."
 	] })] }),
 	lines: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
@@ -55380,7 +55395,7 @@ var WORDS = {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "bar" }),
 			" carries the session's name, its branch, its state and a ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "⋯" }),
-			" menu (open it here, open it in the grid, show only this route, add a stop, close the session); a double-click on the bar renames it."
+			" menu (open it here, open it in Terminals, show only this route, add a stop, close the session); a double-click on the bar renames it."
 		] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
 			"Inside, the first stop is the session's ",
@@ -55413,9 +55428,9 @@ var WORDS = {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "in port" }),
 			" (the square on its left) and an ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "out port" }),
-			" (the circle on its right). Drag from an out port: onto a later stop of the same route to move that stop right after this one, onto an earlier one (or itself) to loop back to it, onto another route to give it these stops, or onto empty sky to pick a new stop there. The ",
+			" (the circle on its right). Drag from an out port: onto a later stop of the same route to move that stop right after this one, onto an earlier one (or itself) to loop back to it, onto another route to give it these stops, or onto empty space to pick a new stop there. The ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "+" }),
-			" after the last stop does the same — or just click it. Grab a wire by a stop's in port and pull it onto empty sky to split that stop and the ones after it off into a route of their own."
+			" after the last stop does the same — or just click it. Grab a wire by a stop's in port and pull it onto empty space to split that stop and the ones after it off into a route of their own."
 		] })
 	] }),
 	stops: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
@@ -55460,7 +55475,7 @@ var WORDS = {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "saved route" }),
 			" is a named route kept on the shelf — ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: "Ticket to merge" }),
-			", say — that you drag on whole. On the sky it arrives as a ",
+			", say — that you drag on whole. On the Overview it arrives as a ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "group" }),
 			": one stop with its stops inside, run one by one, reading ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: "2 of 3" }),
@@ -55471,7 +55486,7 @@ var WORDS = {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "All stops…" }),
 			") and pick ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Edit its stops" }),
-			": a copy opens on the sky; change its stops, then ",
+			": a copy opens on the Overview; change its stops, then ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Save" }),
 			" writes them back (routes already running keep their own copy). The same menu renames, resets or deletes it, or picks what starts it."
 		] })
@@ -55530,7 +55545,7 @@ var WORDS = {
 	] }),
 	grounded: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-			"Drop a stop or a saved route on empty sky and it waits there as a route of its own, with ",
+			"Drop a stop or a saved route on empty space and it waits there as a route of its own, with ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "no session" }),
 			": no outline and no agent, just its stops and an empty socket on the first one — ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: "wire a session's out port here to run it" }),
@@ -55560,7 +55575,7 @@ var WORDS = {
 		] })
 	] }),
 	select: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-		"Drag across empty sky to draw a marquee — everything it touches is selected, routes and stops both (in the Pan tool, Shift+drag). ",
+		"Drag across empty space to draw a marquee — everything it touches is selected, routes and stops both (in the Pan tool, Shift+drag). ",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Ctrl+A" }),
 		" selects every route; ",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Esc" }),
@@ -55579,7 +55594,7 @@ var WORDS = {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Select" }),
 		" (",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "V" }),
-		"): routes move by their bars and a drag on empty sky selects. ",
+		"): routes move by their bars and a drag on empty space selects. ",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Pan" }),
 		" (",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "H" }),
@@ -55588,16 +55603,16 @@ var WORDS = {
 		" to pan in either; the wheel and the middle button pan too."
 	] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Keys, {})] }),
 	intake: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "The Intake lane, top left, holds work arriving by itself that hasn't started yet: one card per source — tickets, pull requests, issues — with the items in it. Each source says which route its items take." }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "The Incoming work lane, top left, holds work arriving by itself that hasn't started yet: one card per source — tickets, pull requests, issues — with the items in it. Each source says which route its items take." }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
 			"Folded it is a row of sources; expand it (▸ on its head, or double-click the head) to see every item with its ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Run" }),
-			" button. Run starts a session on that item, and its route appears in the sky."
+			" button. Run starts a session on that item, and its route appears in the Overview."
 		] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Drag the lane by its head like a route; Tidy puts it back." })
 	] }),
 	saved: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "The layout" }), " — where each route sits, its sizes, the Intake lane's spot, the tool — is kept per device, in this browser."] }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "The layout" }), " — where each route sits, its sizes, the Incoming work lane's spot, the tool — is kept per device, in this browser."] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Saved routes" }), " live on the server and are synced across your devices, like templates."] }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Running routes" }), " — the stops a session is running and where the bird is — stay on the machine that runs them, never synced."] })
 	] })
@@ -55646,7 +55661,7 @@ function SkyGuideBody({ start, onClose, portal }) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 						id: "sky-guide-title",
-						children: "Learn the Sky"
+						children: "Learn the Overview"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -56884,10 +56899,10 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => usePaletteScope.setState({ scope: "sessions" })
 	});
 	acts.push({
-		label: "Intake…",
+		label: "Incoming work…",
 		hint: "Alt+I",
 		top: TOP.intake,
-		keywords: "sources tickets pull requests issues waiting to fly",
+		keywords: "intake sources tickets pull requests issues waiting to fly jira linear shortcut asana github",
 		run: () => ui.openDialogFor("intake")
 	});
 	acts.push({
@@ -56898,20 +56913,24 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => openTodo()
 	});
 	acts.push({
-		label: "Intake: Tickets",
+		label: "Incoming work: Tickets",
+		keywords: "intake",
 		run: () => ui.openDialogFor("intake", "tickets")
 	});
 	acts.push({
-		label: "Intake: GitHub PRs",
+		label: "Incoming work: GitHub PRs",
+		keywords: "intake",
 		run: () => ui.openDialogFor("intake", "prs")
 	});
 	acts.push({
-		label: "Intake: GitHub issues",
+		label: "Incoming work: GitHub issues",
+		keywords: "intake",
 		run: () => ui.openDialogFor("intake", "issues")
 	});
 	acts.push({
-		label: "Intake: Auto-start",
+		label: "Incoming work: Auto-start",
 		hint: "what starts on its own",
+		keywords: "intake",
 		run: () => ui.openDialogFor("intake", "autostart")
 	});
 	acts.push({
@@ -56940,20 +56959,20 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => ui.openDialogFor("schedule")
 	});
 	acts.push(ui.view === "sky" ? {
-		label: "Switch to the grid",
+		label: "Switch to Terminals",
 		hint: "Ctrl+Y",
-		keywords: "view panes terminals grid",
+		keywords: "view panes terminals grid tabs talk",
 		run: () => setView("grid")
 	} : {
-		label: "Switch to the Sky",
+		label: "Switch to the Overview",
 		hint: "Ctrl+Y",
-		keywords: "view sky canvas routes chains lines bird board flock map flights",
+		keywords: "view overview sky canvas routes chains lines bird board flock map flights",
 		run: () => setView("sky")
 	});
 	acts.push(ui.view === "decisions" ? {
-		label: "Leave Decisions (back to the grid)",
+		label: "Leave Decisions (back to Terminals)",
 		hint: "Alt+J",
-		keywords: "view decisions cards deck",
+		keywords: "view decisions cards deck terminals grid",
 		run: () => setView("grid")
 	} : {
 		label: "Decisions — one card at a time",
@@ -56962,26 +56981,26 @@ function buildPaletteActions({ config, host, extensions }) {
 		run: () => setView("decisions")
 	});
 	if (viewPopoutSupported() || isViewPoppedOut("sky") || isViewPoppedOut("todo")) for (const v of ["sky", "todo"]) {
-		const name = v === "sky" ? "the Sky" : "To-do";
+		const name = v === "sky" ? "the Overview" : "To-do";
 		acts.push(isViewPoppedOut(v) ? {
 			label: "Bring " + name + " back to the main window",
-			keywords: "dock pop in window screen monitor",
+			keywords: "dock pop in window screen monitor" + (v === "sky" ? " sky" : ""),
 			run: () => dockView(v)
 		} : {
 			label: "Open " + name + " in new window",
 			hint: "Alt+O while it shows",
-			keywords: "pop out tear off detach separate window screen monitor second display",
+			keywords: "pop out tear off detach separate window screen monitor second display" + (v === "sky" ? " sky" : ""),
 			run: () => popOutView(v)
 		});
 	}
 	acts.push({
 		label: "Saved routes…",
-		hint: "on the Sky's shelf",
-		keywords: "saved routes route saved chains chain stops shelf canvas new flights saved stops plan",
+		hint: "on the Overview's shelf",
+		keywords: "saved routes route saved chains chain stops shelf canvas new flights saved stops plan sky",
 		run: () => ui.showFlyways()
 	});
 	acts.push({
-		label: "Learn the Sky",
+		label: "Learn the Overview",
 		hint: "the guide",
 		keywords: "help how guide tutorial sky routes chains stops saved routes saved chains wait for me needs you bird keys",
 		run: () => {
@@ -64587,13 +64606,13 @@ var voice = (patch) => saveVoicePrefs({
 });
 function assistantPrefs() {
 	return [
-		bool("sky_birds", "Birds in the Sky", () => ui().skyBirds, (on) => ui().setSkyBirds(on)),
+		bool("sky_birds", "Birds in the Overview", () => ui().skyBirds, (on) => ui().setSkyBirds(on)),
 		bool("sidebar", "Sidebar shown", () => !ui().sidebarHidden, (on) => {
 			if (on === ui().sidebarHidden) ui().toggleSidebar();
 		}),
-		select$1("view", "Main view (grid of panes or the Sky)", ["grid", "sky"], () => ui().view, (v) => ui().setView(v)),
-		select$1("sky_mode", "Sky shows (" + SKY_MODES$1.map((m) => m.id + " = " + m.label).join(", ") + ")", SKY_MODES$1.map((m) => m.id), () => ui().skyMode, (m) => ui().setSkyMode(m)),
-		select$1("grid_panes", "Panes in the grid", [
+		select$1("view", "Main view (grid of panes or the Overview)", ["grid", "sky"], () => ui().view, (v) => ui().setView(v)),
+		select$1("sky_mode", "Overview shows (" + SKY_MODES$1.map((m) => m.id + " = " + m.label).join(", ") + ")", SKY_MODES$1.map((m) => m.id), () => ui().skyMode, (m) => ui().setSkyMode(m)),
+		select$1("grid_panes", "Panes in Terminals", [
 			"auto",
 			"2",
 			"4",
@@ -64749,7 +64768,7 @@ function openingScreen(target, keys) {
 var ASSISTANT_DIALOGS = {
 	"new-session": "New session",
 	settings: "Settings",
-	intake: "Intake",
+	intake: "Incoming work",
 	todo: "To-do",
 	customize: "Customize",
 	verify: "Verify",
@@ -65086,7 +65105,7 @@ function execUiAction(a, env = realEnv) {
 				env.setView(a.mode);
 				return {
 					ok: true,
-					text: a.mode === "sky" ? "Showing the Sky" : "Showing the grid"
+					text: a.mode === "sky" ? "Showing the Overview" : "Showing Terminals"
 				};
 			case "focus": {
 				const title = resolveSession(a.session, env.titles(), env.name);
@@ -67348,8 +67367,9 @@ function desktopNoteFor(event, data, env) {
 			const title = String(env?.session || "");
 			if (env?.new !== "clarify" || !title) return null;
 			const text = String(d.question || d.text || "").trim();
+			const word = askWordKey(cachedRow(title));
 			return {
-				title: slotted(title) + " needs you: " + STATE_WORDS[askWordKey(cachedRow(title))].label,
+				title: slotted(title) + (word === "permission" ? " " + STATE_WORDS.permission.label.toLowerCase() : " needs you: " + STATE_WORDS[word].label),
 				body: text ? clip$3(text) : "It's waiting on a dialog — answer it in MindFlock",
 				target: SESSION_TARGET + title
 			};
@@ -69107,6 +69127,102 @@ function useCalm() {
 	return undecidedCalm(readCalmHint());
 }
 //#endregion
+//#region src/components/intake/vocab.ts
+var INTAKE_TITLE = "Incoming work (was Intake) — tickets, pull requests and issues from your tracker or GitHub; can start an agent on each one";
+function friendlySourceError(name, raw, onCard = false) {
+	if (onCard) return friendlySourceError(name, raw).replace(/ — (press Fix on its heading|check its permissions with Fix on its heading|check it with Fix on its heading|finish it with Fix on its heading)/, "");
+	const text = String(raw || "").trim();
+	const status = text.match(/\b(?:HTTP\s*)?(401|403|404|429|5\d\d)\b/i)?.[1] || "";
+	if (status === "401" || /unauthori[sz]ed|invalid token|bad credentials/i.test(text)) return name + " rejected the token — press Fix on its heading.";
+	if (status === "403" || /forbidden/i.test(text)) return name + " refused access with this token — check its permissions with Fix on its heading.";
+	if (status === "404") return name + " couldn't find what this source points at — check it with Fix on its heading.";
+	if (status === "429") return name + " is rate-limiting requests — try Refresh in a minute.";
+	if (status.startsWith("5")) return name + " is having trouble (server error) — try Refresh later.";
+	if (/timed? ?out|timeout|connection|resolve|network|unreachable|ssl/i.test(text)) return name + " can't be reached — check your network, then Refresh.";
+	if (/missing|required/i.test(text)) return name + " isn't set up yet — finish it with Fix on its heading.";
+	const clean = text.replace(/[:\s]*[{[].*$/s, "").trim();
+	return name + " can't be listed" + (clean ? " — " + clean : "") + ".";
+}
+var TOKEN_URLS = {
+	jira: "https://id.atlassian.com/manage-profile/security/api-tokens",
+	shortcut: "https://app.shortcut.com/settings/account/api-tokens",
+	linear: "https://linear.app/settings/account/security",
+	asana: "https://app.asana.com/0/my-apps"
+};
+function siteHost(url) {
+	const raw = String(url || "").trim();
+	if (!raw) return "";
+	try {
+		return new URL(/^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw).host;
+	} catch {
+		return "";
+	}
+}
+function friendlyTestError(provider, raw, baseUrl) {
+	const text = String(raw || "").trim();
+	if (provider !== "jira") return text;
+	const host = siteHost(baseUrl) || "that address";
+	const status = text.match(/\bHTTP\s*(\d{3})\b/i)?.[1] || text.match(/\breturned (\d{3})\b/i)?.[1] || "";
+	if (status === "404") return "No Jira site at " + host + " — check the Site URL";
+	if (status === "401" || status === "403" || /rejected the credentials/i.test(text)) return "Jira rejected the email + token pair";
+	if (/network error|reaching jira|timed? ?out|resolve|connect/i.test(text)) return "Can't reach " + host + " from this machine";
+	return text;
+}
+function friendlyStartError(name, raw) {
+	const text = String(raw || "").trim();
+	const status = text.match(/\bAPI returned (\d{3})\b/i)?.[1] || "";
+	if (status === "401" || !!status && /unauthori[sz]ed|bad credentials/i.test(text)) return name + " rejected the API token. Fix it in Incoming work → Tickets — press Fix on the source's heading.";
+	if (status === "403") return name + " refused access with this token. Check its permissions in Incoming work → Tickets.";
+	if (status === "404") return name + " couldn't find this ticket — it may have been deleted or moved.";
+	if (status === "429") return name + " is rate-limiting requests — try again in a minute.";
+	if (status.startsWith("5")) return name + " is having trouble (server error) — try again later.";
+	return text.replace(/[:\s]*[{[].*$/s, "").trim() || "the server gave no reason";
+}
+function savedFilter(source) {
+	return String(source && source.workflow_state || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+function savedLabels(source) {
+	return String(source && source.ingest_labels || "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+function stateName(id, ...lists) {
+	for (const list of lists) {
+		const st = (list || []).find((s) => String(s.id) === String(id));
+		if (st && st.name) return st.name;
+	}
+	return null;
+}
+function listNames(names) {
+	if (names.length <= 2) return names.join(" and ");
+	if (names.length === 3) return names[0] + ", " + names[1] + " and " + names[2];
+	return names.slice(0, 2).join(", ") + " and " + (names.length - 2) + " more";
+}
+function filterSummary(opts) {
+	const { ids, names, labels } = opts;
+	if (ids.length) {
+		const named = names.length >= ids.length;
+		return {
+			kind: "states",
+			text: named ? listNames(names) : ids.length + (ids.length === 1 ? " saved state" : " saved states"),
+			named
+		};
+	}
+	if (labels.length) return {
+		kind: "labels",
+		text: "label " + listNames(labels),
+		named: true
+	};
+	if (opts.waiting) return {
+		kind: "waiting",
+		text: "nothing yet",
+		named: true
+	};
+	return {
+		kind: "none",
+		text: "every state",
+		named: true
+	};
+}
+//#endregion
 //#region src/components/sidebar/engineVersion.ts
 function engineVersion(raw) {
 	const v = (raw || "").trim();
@@ -69789,795 +69905,6 @@ function FeatureTips() {
 	}), document.body);
 }
 //#endregion
-//#region src/components/tidy/useLeftovers.ts
-var LEFTOVERS_KEY = ["leftovers"];
-var POLL_MS$8 = 6e4;
-var EMPTY$2 = {
-	items: [],
-	count: 0,
-	safe: 0
-};
-async function fetchList$1() {
-	try {
-		const r = await api("/api/leftovers");
-		return r && Array.isArray(r.items) ? r : EMPTY$2;
-	} catch (e) {
-		if (e && typeof e === "object" && "status" in e && [404, 405].includes(e.status)) return EMPTY$2;
-		throw e;
-	}
-}
-function useLeftovers() {
-	return useQuery({
-		queryKey: LEFTOVERS_KEY,
-		queryFn: fetchList$1,
-		refetchInterval: POLL_MS$8
-	});
-}
-async function refreshLeftovers() {
-	const fresh = await fetchFresh();
-	queryClient.setQueryData(LEFTOVERS_KEY, fresh);
-}
-async function fetchFresh() {
-	const r = await api("/api/leftovers?fresh=true");
-	return r && Array.isArray(r.items) ? r : EMPTY$2;
-}
-async function closeLeftovers(titles) {
-	const r = await api("/api/leftovers/close", { json: { titles } });
-	refreshLeftovers().catch(() => void 0);
-	return {
-		closed: r?.closed ?? [],
-		refused: r?.refused ?? {},
-		left: r?.left ?? []
-	};
-}
-//#endregion
-//#region src/components/tidy/tidyModel.ts
-var TIDY_TODO_TARGET = "leftovers";
-var KIND_LABEL = {
-	finished: "finished",
-	ticket_done: "ticket done",
-	unmerged: "unmerged commits",
-	pushed_orphan: "pushed, parent gone",
-	dirty: "uncommitted changes",
-	job: "background job"
-};
-var ACTION_LABEL = {
-	close: "Safe to close",
-	close_keep_branch: "Close, keep branch",
-	open: "Needs a look"
-};
-function groupByParent(items) {
-	const by = /* @__PURE__ */ new Map();
-	for (const it of items) {
-		const key = (it.parent_gone ? "gone:" : "live:") + (it.parent || "");
-		let g = by.get(key);
-		if (!g) {
-			g = {
-				parent: it.parent || "",
-				gone: !!it.parent_gone,
-				items: []
-			};
-			by.set(key, g);
-		}
-		g.items.push(it);
-	}
-	const groups = Array.from(by.values());
-	for (const g of groups) g.items.sort((a, b) => a.since - b.since || a.title.localeCompare(b.title));
-	const oldest = (g) => Math.min(...g.items.map((i) => i.since));
-	groups.sort((a, b) => Number(a.gone) - Number(b.gone) || oldest(a) - oldest(b) || a.parent.localeCompare(b.parent));
-	return groups;
-}
-function groupLabel(g) {
-	if (!g.parent) return "No parent";
-	return g.gone ? `${g.parent} (parent gone)` : `Under ${g.parent}`;
-}
-function tickable(it) {
-	return it.action === "close" || it.action === "close_keep_branch";
-}
-function selectAllSafe(items, keepBranch) {
-	return new Set(items.filter((i) => i.action === "close" || keepBranch && i.action === "close_keep_branch").map((i) => i.title));
-}
-function toggle(sel, it) {
-	const next = new Set(sel);
-	if (next.has(it.title)) next.delete(it.title);
-	else if (tickable(it)) next.add(it.title);
-	return next;
-}
-function toClose(items, sel) {
-	return items.filter((i) => sel.has(i.title) && tickable(i)).map((i) => i.title);
-}
-function closeLabel(n) {
-	if (n <= 0) return "Close finished sessions";
-	return `Close ${n} finished session${n === 1 ? "" : "s"}`;
-}
-function tallyLine(items) {
-	const safe = items.filter((i) => i.action === "close").length;
-	const keep = items.filter((i) => i.action === "close_keep_branch").length;
-	const look = items.filter((i) => i.action === "open").length;
-	return [
-		safe ? `${safe} can close safely` : "",
-		keep ? `${keep} hold${keep === 1 ? "s" : ""} unmerged work` : "",
-		look ? `${look} need${look === 1 ? "s" : ""} a look` : ""
-	].filter(Boolean).join(" · ");
-}
-function ageText$1(s) {
-	return relTime(0, {
-		suffix: "",
-		now: Math.max(0, s || 0)
-	});
-}
-function resultLine(r) {
-	const parts = [];
-	if (r.closed.length) parts.push(`Closed ${r.closed.length} — reopen any from Recently closed.`);
-	const refused = Object.entries(r.refused || {});
-	if (refused.length) parts.push("Not closed: " + refused.map(([t, why]) => `${t} (${why})`).join("; "));
-	if (!parts.length) parts.push("Nothing was closed.");
-	return parts.join(" ");
-}
-//#endregion
-//#region src/components/TopBar.tsx
-function fitTopBar({ room, fixed, brand, items, more }) {
-	const fits = (w) => w <= room + .5;
-	const upTo = (n) => items.slice(0, n).reduce((a, b) => a + b, fixed);
-	if (fits(upTo(items.length) + brand)) return {
-		brand: true,
-		shown: items.length
-	};
-	if (fits(upTo(items.length))) return {
-		brand: false,
-		shown: items.length
-	};
-	let shown = items.length - 1;
-	while (shown > 0 && !fits(upTo(shown) + more)) shown--;
-	return {
-		brand: false,
-		shown
-	};
-}
-function TopBar() {
-	const ui = useUi(useShallow((s) => ({
-		narrow: s.narrow,
-		view: s.view,
-		sidebarHidden: s.sidebarHidden,
-		toggleSidebar: s.toggleSidebar,
-		openDialogFor: s.openDialogFor
-	})));
-	const light = useUi((s) => s.themeLight);
-	const version = engineVersion(useDoctor().data?.version);
-	useTestPlans();
-	const sched = useScheduleStatus();
-	const schedFailing = failingSchedules(sched.templates, sched.status).length;
-	const needs = useNeedsYou();
-	const perch = needsYouBadge(needs);
-	const todo = todoTally(needsYouCount(needs), useTodoBadge());
-	const todoCount = todoPill(todo);
-	const quiet = topBarQuiet({
-		calm: useCalm(),
-		templates: sched.templates.length
-	});
-	const [mac] = (0, import_react.useState)(hasNativeWindowControls);
-	const [fullScreen, setFullScreen] = (0, import_react.useState)(false);
-	(0, import_react.useEffect)(() => {
-		const onTheme = () => {
-			rethemeAll();
-			redrawFavicon();
-		};
-		document.addEventListener(THEME_CHANGED, onTheme);
-		return () => document.removeEventListener(THEME_CHANGED, onTheme);
-	}, []);
-	(0, import_react.useEffect)(() => {
-		if (!mac) return;
-		let live = true;
-		isFullScreen().then((f) => {
-			if (live) setFullScreen(f);
-		});
-		const off = onFullScreenChanged(setFullScreen);
-		return () => {
-			live = false;
-			off();
-		};
-	}, [mac]);
-	const toggleTheme = () => setTheme(!light);
-	const [, setKeysVer] = (0, import_react.useState)(keymapVersion());
-	(0, import_react.useEffect)(() => subscribeKeymap(() => setKeysVer(keymapVersion())), []);
-	const tab = !inShell();
-	const keys = (id) => {
-		const k = usableShortcuts(id, tab);
-		return k.length ? " (" + k.join(" / ") + ")" : "";
-	};
-	const scheduleTitle = "Schedule — everything that starts by itself on a timer: templates and saved routes" + keys("schedule") + (schedFailing > 0 ? "\n" + (schedFailing === 1 ? "1 scheduled template's last run failed" : schedFailing + " scheduled templates' last runs failed") : "");
-	const barViews = ui.narrow;
-	const otherView = ui.view === "grid" ? "sky" : "grid";
-	const outViews = usePoppedViews();
-	const perchLine = perch.count > 0 ? "\n" + needYouWords(perch.count) : "";
-	const foldable = [
-		barViews && {
-			key: "view",
-			label: "Switch to the " + viewLabel(otherView),
-			title: viewLabel(otherView) + " — " + VIEW_BLURB[otherView] + keys("view") + perchLine,
-			count: perch.count,
-			failing: false,
-			need: true,
-			open: () => toggleView()
-		},
-		{
-			key: "schedule",
-			label: "Schedule",
-			title: scheduleTitle,
-			count: schedFailing,
-			failing: true,
-			need: false,
-			open: () => ui.openDialogFor("schedule")
-		},
-		{
-			key: "settings",
-			label: "Settings",
-			title: "Settings",
-			count: 0,
-			failing: false,
-			need: false,
-			open: () => openSettings()
-		}
-	].filter((f) => !!f);
-	const [fit, setFit] = (0, import_react.useState)({
-		brand: true,
-		shown: Infinity
-	});
-	const folded = foldable.slice(fit.shown);
-	const leftovers = useLeftovers().data?.count ?? 0;
-	const tidyItem = leftovers > 0 ? {
-		key: "leftovers",
-		label: "Left over — tidy up",
-		title: leftovers + (leftovers === 1 ? " finished session" : " finished sessions") + " an agent started, still open — close them in one go",
-		count: leftovers,
-		failing: false,
-		need: false,
-		open: () => useUi.getState().openDialogFor("todo", TIDY_TODO_TARGET)
-	} : null;
-	const hasFolded = folded.length > 0;
-	const menuItems = hasFolded && tidyItem ? [...folded, tidyItem] : folded;
-	const isFolded = (key) => folded.some((f) => f.key === key);
-	const barRef = (0, import_react.useRef)(null);
-	const startRef = (0, import_react.useRef)(null);
-	const menuRef = (0, import_react.useRef)(null);
-	const brandRef = (0, import_react.useRef)(null);
-	const widths = (0, import_react.useRef)({});
-	const measure = (0, import_react.useRef)(() => {});
-	measure.current = () => {
-		const bar = barRef.current;
-		const start = startRef.current;
-		const menu = menuRef.current;
-		if (!bar || !start || !menu) return;
-		const w = (el) => el ? el.getBoundingClientRect().width : 0;
-		const gap = (el) => parseFloat(getComputedStyle(el).columnGap) || 0;
-		const seen = widths.current;
-		const menuGap = gap(menu);
-		let fixed = 0;
-		for (const el of Array.from(menu.children)) {
-			const key = el.dataset.fold || (el.classList.contains("tb-more") ? "more" : "");
-			const width = w(el);
-			if (!key) fixed += width + menuGap;
-			else if (width > 0) seen[key] = width;
-		}
-		const brandW = w(brandRef.current);
-		if (brandW > 0) seen.brand = brandW;
-		const cs = getComputedStyle(bar);
-		const barGap = gap(bar);
-		const end = bar.querySelector(".tb-end");
-		const winctl = document.getElementById("mf-winctl");
-		const next = fitTopBar({
-			room: bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - w(winctl),
-			fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + (end ? barGap + w(end) : 0),
-			brand: (seen.brand || 0) + barGap,
-			items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
-			more: (seen.more || w(document.getElementById("palette-btn"))) + menuGap
-		});
-		setFit((prev) => {
-			if (prev.brand === next.brand && prev.shown === next.shown) return prev;
-			return next;
-		});
-	};
-	(0, import_react.useLayoutEffect)(() => measure.current());
-	(0, import_react.useEffect)(() => {
-		const bar = barRef.current;
-		if (!bar || typeof ResizeObserver === "undefined") return;
-		const ro = new ResizeObserver(() => (0, import_react_dom.flushSync)(() => measure.current()));
-		ro.observe(bar);
-		if (menuRef.current) ro.observe(menuRef.current);
-		if (startRef.current?.firstElementChild) ro.observe(startRef.current.firstElementChild);
-		return () => ro.disconnect();
-	}, []);
-	const [moreOpen, setMoreOpen] = (0, import_react.useState)(false);
-	const moreRef = (0, import_react.useRef)(null);
-	const moreBtn = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => {
-		if (!hasFolded) setMoreOpen(false);
-	}, [hasFolded]);
-	(0, import_react.useEffect)(() => {
-		if (!moreOpen) return;
-		moreRef.current?.querySelector("[role=\"menuitem\"]")?.focus();
-		const onDown = (e) => {
-			if (!moreRef.current?.contains(e.target)) setMoreOpen(false);
-		};
-		const onKey = (e) => {
-			if (e.key === "Escape") {
-				e.stopPropagation();
-				e.preventDefault();
-				setMoreOpen(false);
-				moreBtn.current?.focus();
-				return;
-			}
-			if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-			const rows = Array.from(moreRef.current?.querySelectorAll("[role=\"menuitem\"]") || []);
-			if (!rows.length) return;
-			e.preventDefault();
-			rows[(rows.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length].focus();
-		};
-		document.addEventListener("mousedown", onDown);
-		document.addEventListener("keydown", onKey, true);
-		return () => {
-			document.removeEventListener("mousedown", onDown);
-			document.removeEventListener("keydown", onKey, true);
-		};
-	}, [moreOpen]);
-	const foldedCount = menuItems.reduce((n, f) => n + f.count, 0);
-	const foldedFailing = menuItems.some((f) => f.count > 0 && f.failing);
-	const aboutLine = "MindFlock" + (version ? " v" + version : "") + " — What's new";
-	const logo = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		id: "brand-logo-btn",
-		className: "tb-version",
-		title: aboutLine,
-		"aria-label": aboutLine,
-		onClick: openWhatsNew,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			id: "brand-logo",
-			"aria-hidden": "true"
-		})
-	});
-	const themeToggle = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		id: "theme-btn",
-		type: "button",
-		title: light ? "Switch to dark mode" : "Switch to light mode",
-		"aria-label": "Toggle light / dark mode",
-		onClick: toggleTheme,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-			viewBox: "0 0 24 24",
-			width: "15",
-			height: "15",
-			"aria-hidden": "true",
-			children: light ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
-				fill: "none",
-				stroke: "currentColor",
-				strokeWidth: "2",
-				strokeLinecap: "round",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-					cx: "12",
-					cy: "12",
-					r: "4.2"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7" })]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
-				fill: "currentColor",
-				d: "M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8a8.6 8.6 0 1 0 10.8 10.8z"
-			})
-		})
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "topbar",
-		ref: barRef,
-		"data-mac": mac ? "" : void 0,
-		"data-mac-lights": mac && !fullScreen ? "" : void 0,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tb-start",
-				ref: startRef,
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "tb-left",
-					children: [
-						!mac && logo,
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							id: "sidebar-toggle",
-							type: "button",
-							title: (ui.sidebarHidden ? "Show" : "Hide") + " sidebar" + keys("sidebar"),
-							"aria-label": "Toggle sidebar",
-							onClick: () => ui.toggleSidebar(),
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-								viewBox: "0 0 24 24",
-								width: "16",
-								height: "16",
-								fill: "none",
-								stroke: "currentColor",
-								strokeWidth: "2",
-								strokeLinejoin: "round",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-									x: "3",
-									y: "4",
-									width: "18",
-									height: "16",
-									rx: "2.5"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-									x1: "9",
-									y1: "4",
-									x2: "9",
-									y2: "20"
-								})]
-							})
-						}),
-						!mac && themeToggle,
-						!mac && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationsBell, {}),
-						!mac && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBarMic, {})
-					]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
-					className: "tb-menu",
-					ref: menuRef,
-					"aria-label": "Main actions",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							id: "new-btn",
-							className: "tb-new",
-							title: "New session" + keys("new"),
-							onClick: () => newSession(),
-							children: "New"
-						}),
-						barViews && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "tb-views" + (isFolded("view") ? " tb-folded" : ""),
-							"data-fold": "view",
-							role: "group",
-							"aria-label": "View",
-							children: VIEWS.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								id: "view-" + v + "-btn",
-								type: "button",
-								className: "tb-item tb-view" + (ui.view === v ? " active" : ""),
-								"aria-pressed": ui.view === v,
-								"data-tour": v === "sky" ? "view-sky" : void 0,
-								title: viewLabel(v) + (v === "sky" && outViews.has("sky") ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keys(v === "decisions" ? "decisions" : "view"),
-								onClick: () => setView(v),
-								...v === "sky" ? viewTearProps("sky") : {},
-								children: [
-									v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
-										size: 12,
-										className: "tb-view-icon"
-									}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsGlyph, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, {}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "tb-view-word",
-										children: viewLabel(v)
-									}),
-									v === "sky" && perch.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "tb-count " + NEED_YOU_COUNT_CLASS,
-										"aria-label": needYouWords(perch.count),
-										children: perch.count
-									})
-								]
-							}, v))
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							id: "intake-btn",
-							className: "tb-item",
-							type: "button",
-							title: "Intake — tickets, pull requests and issues; starts sessions when work arrives" + keys("intake"),
-							onClick: () => ui.openDialogFor("intake"),
-							children: "Intake"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							id: "todo-btn",
-							className: "tb-item",
-							type: "button",
-							title: todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : ""),
-							"aria-label": todoCount ? "To-do, " + todoCount.label : "To-do",
-							onClick: () => openTodo(),
-							...viewTearProps("todo"),
-							children: ["To-do", todoCount && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "tb-count tb-count-todo " + (todoCount.tone === "need" ? NEED_YOU_COUNT_CLASS : "is-quiet"),
-								"aria-hidden": "true",
-								children: todoCount.n
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							id: "schedule-btn",
-							className: "tb-item" + (quiet.schedule ? " tb-quiet" : "") + (isFolded("schedule") ? " tb-folded" : ""),
-							"data-fold": "schedule",
-							type: "button",
-							title: scheduleTitle,
-							onClick: () => ui.openDialogFor("schedule"),
-							children: ["Schedule", schedFailing > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "tb-count is-failing",
-								children: schedFailing
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PoppedOutMenu, {}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							id: "settings-btn",
-							className: "tb-item" + (isFolded("settings") ? " tb-folded" : ""),
-							"data-fold": "settings",
-							type: "button",
-							title: "Settings",
-							"aria-label": "Open Settings",
-							onClick: () => openSettings(),
-							children: "Settings"
-						}),
-						hasFolded && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "tb-more",
-							ref: moreRef,
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								id: "more-btn",
-								ref: moreBtn,
-								className: "tb-item",
-								type: "button",
-								title: "More — " + menuItems.map((f) => f.label).join(", "),
-								"aria-label": "More actions",
-								"aria-haspopup": "menu",
-								"aria-expanded": moreOpen,
-								onClick: () => setMoreOpen((v) => !v),
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-									viewBox: "0 0 24 24",
-									width: "15",
-									height: "15",
-									"aria-hidden": "true",
-									fill: "currentColor",
-									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-											cx: "5",
-											cy: "12",
-											r: "1.9"
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-											cx: "12",
-											cy: "12",
-											r: "1.9"
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-											cx: "19",
-											cy: "12",
-											r: "1.9"
-										})
-									]
-								}), foldedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "tb-count" + (foldedFailing ? " is-failing" : ""),
-									children: foldedCount
-								})]
-							}), moreOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "tb-more-menu",
-								role: "menu",
-								"aria-label": "More actions",
-								children: menuItems.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									role: "menuitem",
-									className: "tb-more-item",
-									"data-fold-item": f.key,
-									title: f.title,
-									onClick: () => {
-										setMoreOpen(false);
-										f.open();
-									},
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: f.label }), f.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "tb-count" + (f.need ? " " + NEED_YOU_COUNT_CLASS : f.failing ? " is-failing" : ""),
-										children: f.count
-									})]
-								}, f.key))
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							id: "palette-btn",
-							className: "tb-item",
-							type: "button",
-							title: "Find a session by name, branch, task or device" + keys("filter") + " — every command: the palette" + keys("palette"),
-							"aria-label": "Find a session",
-							onClick: () => openSessionFinder(),
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-								viewBox: "0 0 24 24",
-								width: "15",
-								height: "15",
-								"aria-hidden": "true",
-								fill: "none",
-								stroke: "currentColor",
-								strokeWidth: "2.2",
-								strokeLinecap: "round",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-									cx: "10.5",
-									cy: "10.5",
-									r: "6"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M15 15l5 5" })]
-							})
-						})
-					]
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "tb-brand" + (fit.brand ? "" : " tb-folded"),
-				ref: brandRef,
-				children: [
-					"MindFlock",
-					window.mfshell?.dev && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						style: {
-							color: "var(--red)",
-							fontWeight: 700
-						},
-						children: "-DEV"
-					}),
-					version && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						id: "tb-version-word",
-						className: "tb-version-word",
-						title: "What's new",
-						onClick: openWhatsNew,
-						children: ["v", version]
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "tb-drag" }),
-			mac && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tb-end",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBarMic, {}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationsBell, {}),
-					themeToggle,
-					logo
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureTips, {})
-		]
-	});
-}
-//#endregion
-//#region src/lib/useNow.ts
-function useNow(ms) {
-	const [, tick] = (0, import_react.useReducer)((n) => n + 1, 0);
-	(0, import_react.useEffect)(() => {
-		if (!ms) return;
-		const t = setInterval(tick, ms);
-		return () => clearInterval(t);
-	}, [ms]);
-	return Date.now();
-}
-//#endregion
-//#region src/lib/memorySlow.ts
-var SLOW_SESSIONS_LINE = "Sessions may be slow to show what you type and their new output until memory recovers.";
-var FREE_MEMORY_HINT = "Putting idle agents to sleep or closing sessions frees memory fastest.";
-function memoryIsShort(level) {
-	return level === "low" || level === "critical";
-}
-function memoryConnText(level, pollFailing) {
-	if (!memoryIsShort(level)) return null;
-	return {
-		head: "MindFlock is slow to respond: memory is " + (level === "critical" ? "critically low" : "low"),
-		text: pollFailing ? "The server is slow to answer because this computer is short of memory. It usually catches up on its own. " + FREE_MEMORY_HINT : "Live updates are lagging because this computer is short of memory, and sessions may be slow to respond. " + FREE_MEMORY_HINT
-	};
-}
-//#endregion
-//#region src/components/ConnBanner.tsx
-var SLOW_MAX_MS = 3e5;
-function updateRestartText(version) {
-	return {
-		head: "Updating MindFlock",
-		text: "The server is restarting onto " + (vLabel(version) || "the new version") + ". Your sessions keep running, and this window reconnects on its own."
-	};
-}
-function pollFailText(err) {
-	const status = err instanceof ApiError ? err.status : 0;
-	return status > 0 ? "The server is reachable but answering with errors (HTTP " + status + "). It may recover on its own; if not, check the server logs." : "The server isn’t answering — it may have stopped or be restarting. Reconnecting automatically.";
-}
-function ConnBanner() {
-	const [pollFails, setPollFails] = (0, import_react.useState)(0);
-	const [lastErr, setLastErr] = (0, import_react.useState)(null);
-	const [evtDropped, setEvtDropped] = (0, import_react.useState)(false);
-	const [diag, setDiag] = (0, import_react.useState)(null);
-	const [lostAt, setLostAt] = (0, import_react.useState)(0);
-	const [fixArmed, setFixArmed] = (0, import_react.useState)(false);
-	const [fixBusy, setFixBusy] = (0, import_react.useState)(false);
-	const everConnected = (0, import_react.useRef)(false);
-	const updating = useUpdateRestart();
-	(0, import_react.useEffect)(() => {
-		return queryClient.getQueryCache().subscribe((event) => {
-			if (event.query.queryKey[0] !== "instances") return;
-			if (event.type === "updated") {
-				const action = event.action;
-				if (action?.type === "success") setPollFails(0);
-				else if (action?.type === "error") {
-					setPollFails((n) => n + 1);
-					setLastErr(action.error ?? null);
-				}
-			}
-		});
-	}, []);
-	(0, import_react.useEffect)(() => {
-		const ev = window.mindflock?.events;
-		if (!ev) return;
-		return ev.onStatus((status) => {
-			if (status === "connected") {
-				everConnected.current = true;
-				setEvtDropped(false);
-			} else if (everConnected.current) setEvtDropped(true);
-		});
-	}, []);
-	const lost = pollFails >= 2 || evtDropped;
-	const now = useNow(lost ? 1e3 : false);
-	(0, import_react.useEffect)(() => {
-		document.body.classList.toggle("conn-lost", lost);
-		if (!lost) {
-			setLostAt(0);
-			setDiag(null);
-			setFixArmed(false);
-			return;
-		}
-		setLostAt((t) => t || Date.now());
-	}, [lost]);
-	(0, import_react.useEffect)(() => {
-		if (!(lost && pollFails >= 2) || !window.mfdiag?.get) return;
-		let live = true;
-		window.mfdiag.get().then((d) => {
-			if (live && d) setDiag(d);
-		}).catch(() => {});
-		return () => {
-			live = false;
-		};
-	}, [lost, pollFails]);
-	if (!lost) return null;
-	let text;
-	let head = "⚠ Connection to MindFlock lost";
-	let fixLabel;
-	const memLevel = queryClient.getQueryData(["system-memory"])?.level;
-	const wslState = !!diag && [
-		"wsl-down",
-		"wsl-missing",
-		"not-installed",
-		"starting"
-	].includes(diag.state || "");
-	const slow = wslState || lostAt && now - lostAt > SLOW_MAX_MS ? null : memoryConnText(memLevel, pollFails >= 2);
-	if (updating && !wslState && !(lastErr instanceof ApiError && lastErr.status > 0)) ({head, text} = updateRestartText(updating.version));
-	else if (slow && !(lastErr instanceof ApiError && lastErr.status > 0)) {
-		head = slow.head;
-		text = slow.text;
-	} else if (diag && pollFails >= 2 && diag.state === "wsl-down") {
-		text = "WSL (" + (diag.distro || "Ubuntu") + ") isn’t responding, so the server can’t run. Restarting WSL usually fixes this.";
-		fixLabel = "Restart WSL";
-	} else if (diag && pollFails >= 2 && diag.state === "wsl-missing") text = "WSL isn’t installed on this computer. Run “wsl --install” in PowerShell, restart, then reopen MindFlock.";
-	else if (diag && pollFails >= 2 && diag.state === "not-installed") text = "WSL is up, but MindFlock isn’t installed in it anymore. Reinstall it to continue.";
-	else if (diag && pollFails >= 2 && diag.state === "starting") text = "The server is starting back up — this connects on its own, usually within a few seconds.";
-	else if (pollFails >= 2) text = pollFailText(lastErr);
-	else text = "The live update stream dropped — the page may lag a few seconds behind. Reconnecting automatically.";
-	const s = Math.max(0, Math.round((now - lostAt) / 1e3));
-	const elapsed = "Retrying… (" + (s < 90 ? s + "s" : Math.floor(s / 60) + "m " + s % 60 + "s") + ")";
-	const canFix = !!(fixLabel && window.mfdiag?.restartWsl);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "conn-banner",
-		role: updating ? "status" : "alert",
-		"data-updating": updating ? "" : void 0,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "conn-head",
-				children: head
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "conn-detail",
-				id: "conn-detail",
-				children: text
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "conn-foot",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					id: "conn-elapsed",
-					children: elapsed
-				}), canFix && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					id: "conn-fix",
-					type: "button",
-					disabled: fixBusy,
-					onClick: () => {
-						if (fixBusy) return;
-						if (!fixArmed) {
-							setFixArmed(true);
-							return;
-						}
-						setFixBusy(true);
-						setFixArmed(false);
-						Promise.resolve(window.mfdiag.restartWsl()).catch(() => {}).then(() => setFixBusy(false));
-					},
-					children: fixBusy ? "Restarting WSL…" : fixArmed ? "Really restart? (closes WSL apps)" : fixLabel
-				})]
-			})
-		]
-	});
-}
-//#endregion
 //#region src/components/usage/UsagePopover.tsx
 var closeCurrent = null;
 function escapeRefocus(active, pop, anchor) {
@@ -70841,6 +70168,17 @@ function memoryRowText(m, ctx = {}, where) {
 		share
 	};
 }
+function memoryGauge(m, ctx = {}, where) {
+	const { title, share } = memoryRowText(m, ctx, where);
+	const pair = fmtUsedOfTotal(m.usedMb, m.totalMb);
+	return {
+		label: "Mem",
+		share,
+		value: pair ? pair.replace(" / ", "/") : "—",
+		tone: memoryRowTone(m.level),
+		title
+	};
+}
 function shortCmd(cmd, max = 40) {
 	const t = (cmd || "").replace(/\s+/g, " ").trim().split(" ").map((w) => /^\/\S+\/[^/]+$/.test(w) ? w.slice(w.lastIndexOf("/") + 1) : w).join(" ");
 	return t.length <= max ? t : t.slice(0, max - 1) + "…";
@@ -70944,6 +70282,16 @@ function fmtJobs(load1) {
 	const t = load1.toFixed(1);
 	return t.endsWith(".0") && t !== "0.0" ? t.slice(0, -2) : t;
 }
+function cpuGauge(line) {
+	const value = line.share != null ? Math.round(line.share * 100) + "%" : line.tone === "crit" ? "overloaded" : line.tone === "warn" ? "busy" : "ok";
+	return {
+		label: "CPU",
+		share: line.share,
+		value,
+		tone: line.tone,
+		title: line.title
+	};
+}
 function cpuLine(cpu, where) {
 	if (!cpu || cpu.level !== "ok" && cpu.level !== "busy" && cpu.level !== "overloaded") return null;
 	const load = Array.isArray(cpu.load) ? cpu.load : [];
@@ -70970,6 +70318,53 @@ function cpuLine(cpu, where) {
 		tone: cpu.level === "overloaded" ? "crit" : cpu.level === "busy" ? "warn" : "",
 		share: util != null ? util / 100 : null
 	};
+}
+//#endregion
+//#region src/components/usage/Gauge.tsx
+function meterWidth(share) {
+	return Math.round(Math.max(0, Math.min(1, share)) * 100) + "%";
+}
+function Gauge({ id, view, className = "", device, btnRef, onClick }) {
+	const cls = "tb-gauge" + (view.tone ? " tg-" + view.tone : "") + (className ? " " + className : "");
+	const inner = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "tg-dot",
+			"aria-hidden": "true"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "tg-label",
+			children: view.label
+		}),
+		view.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "tg-meter",
+			"aria-hidden": "true",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: meterWidth(view.share) } })
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "tg-num",
+			children: view.value
+		})
+	] });
+	if (!onClick) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		id,
+		className: cls,
+		"data-device": device,
+		title: view.title,
+		role: "status",
+		"aria-label": view.title,
+		children: inner
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		id,
+		ref: btnRef,
+		type: "button",
+		className: cls,
+		"data-device": device,
+		title: view.title,
+		"aria-label": view.title,
+		onClick,
+		children: inner
+	});
 }
 //#endregion
 //#region src/lib/devices.ts
@@ -71207,8 +70602,8 @@ function MemoryPopBody({ model, spark, onPick, where }) {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: model.machineOnly ? "This server reports the machine only — update MindFlock to see what each session holds." : "Each session counts its whole process tree (agent, MCP servers, tests), sampled every 15 s." })
 	] });
 }
-function memoryRowShown(sidebarHidden, row) {
-	return !sidebarHidden && !!row && row.offsetParent !== null && !row.getAttribute("data-device");
+function memoryRowShown(row) {
+	return !!row && row.offsetParent !== null && !row.getAttribute("data-device");
 }
 function MemoryPopAt({ anchor, className, onClose }) {
 	const { model, spark } = useMemoryPopData(true, true);
@@ -71228,121 +70623,1406 @@ function MemoryPopAt({ anchor, className, onClose }) {
 	});
 }
 function OverallMemory() {
-	const sidebarHidden = useUi((s) => s.sidebarHidden);
 	const btnRef = (0, import_react.useRef)(null);
-	const [open, setOpen] = (0, import_react.useState)(false);
+	const cpuRef = (0, import_react.useRef)(null);
+	const [anchor, setAnchor] = (0, import_react.useState)(null);
+	const open = anchor != null;
 	const device = useGaugeDevice();
-	const { detailQ, machine, ctx, model, spark, failed, reading } = useMemoryPopData(open, !sidebarHidden, device);
+	const { detailQ, machine, ctx, model, spark, failed, reading } = useMemoryPopData(open, true, device);
 	const where = device?.label;
-	const { head, title, share } = memoryRowText(machine, ctx, where);
-	const tone = memoryRowTone(machine.level);
+	const mem = memoryGauge(machine, ctx, where);
 	const cpu = cpuLine(reading?.cpu, where);
 	const shownKey = device?.key ?? "";
 	const lastKey = (0, import_react.useRef)(shownKey);
 	(0, import_react.useEffect)(() => {
 		if (lastKey.current === shownKey) return;
 		lastKey.current = shownKey;
-		setOpen(false);
+		setAnchor(null);
 	}, [shownKey]);
 	const ask = useUi((s) => s.memoryPopAsk);
 	const seenAsk = (0, import_react.useRef)(ask);
 	(0, import_react.useEffect)(() => {
 		if (ask === seenAsk.current) return;
 		seenAsk.current = ask;
-		setOpen(true);
-		if (!sidebarHidden) detailQ.refetch();
+		if (!btnRef.current) return;
+		setAnchor(btnRef.current);
+		detailQ.refetch();
 	}, [ask]);
+	const toggleFrom = (el) => {
+		if (!el) return;
+		if (anchor === el) return setAnchor(null);
+		if (!anchor) detailQ.refetch();
+		setAnchor(el);
+	};
 	if (device && failed) {
 		const cant = cantReadText(device.label, "memory");
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
 			id: "overall-memory",
-			className: "overall-usage overall-memory device-cant-read",
-			type: "button",
-			"data-device": device.key,
-			title: cant.title,
+			className: "device-cant-read",
+			device: device.key,
+			view: {
+				label: "Mem",
+				share: null,
+				value: "—",
+				tone: "",
+				title: cant.title
+			},
 			onClick: (ev) => {
 				ev.stopPropagation();
 				detailQ.refetch();
-			},
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "usage-head",
-				children: cant.head
-			})
+			}
 		});
 	}
-	if (machine.totalMb == null && !device) return cpu ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+	if (machine.totalMb == null && !device) return cpu ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
 		id: "overall-cpu",
-		className: "overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : ""),
-		title: cpu.title,
-		role: "status",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "cpu-text",
-			children: cpu.text
-		}), cpu.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "mem-meter",
-			"aria-hidden": "true",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(cpu.share * 100) + "%" } })
-		})]
+		view: cpuGauge(cpu)
 	}) : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-			id: "overall-memory",
-			ref: btnRef,
-			className: "overall-usage overall-memory" + (tone ? " mem-" + tone : "") + (cpu ? " has-cpu" : ""),
-			type: "button",
-			"data-device": device?.key,
-			title,
+		cpu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
+			id: "overall-cpu",
+			btnRef: cpuRef,
+			device: device?.key,
+			view: cpuGauge(cpu),
 			onClick: (ev) => {
 				ev.stopPropagation();
-				setOpen((o) => {
-					if (!o && !sidebarHidden) detailQ.refetch();
-					return !o;
-				});
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "usage-head",
-					children: head
-				}),
-				share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "mem-meter",
-					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(share * 100) + "%" } })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "caret",
-					children: "▾"
-				})
-			]
+				toggleFrom(cpuRef.current);
+			}
 		}),
-		cpu && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "overall-cpu",
-			className: "overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : ""),
-			title: cpu.title,
-			role: "status",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "cpu-text",
-				children: cpu.text
-			}), cpu.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mem-meter",
-				"aria-hidden": "true",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(cpu.share * 100) + "%" } })
-			})]
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
+			id: "overall-memory",
+			btnRef,
+			device: device?.key,
+			view: mem,
+			onClick: (ev) => {
+				ev.stopPropagation();
+				toggleFrom(btnRef.current);
+			}
 		}),
-		open && btnRef.current && model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
-			anchor: btnRef.current,
-			onClose: () => setOpen(false),
+		open && anchor && model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
+			anchor,
+			onClose: () => setAnchor(null),
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
 				model,
 				spark,
 				where,
 				onPick: (t) => {
 					pickSession(t);
-					setOpen(false);
+					setAnchor(null);
 				}
 			})
 		})
 	] });
+}
+//#endregion
+//#region src/lib/useNow.ts
+function useNow(ms) {
+	const [, tick] = (0, import_react.useReducer)((n) => n + 1, 0);
+	(0, import_react.useEffect)(() => {
+		if (!ms) return;
+		const t = setInterval(tick, ms);
+		return () => clearInterval(t);
+	}, [ms]);
+	return Date.now();
+}
+//#endregion
+//#region src/components/usage/usageModel.ts
+function asUsageWindows(data) {
+	return data ? data : null;
+}
+var USAGE_NOTE = "Totals are cumulative across every turn — each turn re-reads the whole context, so cache-read dwarfs real input. Cost is estimated from daily feed prices.";
+var USAGE_WINDOW_NOTE = {
+	day: "Rolling last 24 hours across all sessions. Cost estimated from daily feed prices.",
+	week: "Rolling last 7 days across all sessions. Cost estimated from daily feed prices.",
+	month: "Rolling last 30 days across all sessions. Cost estimated from daily feed prices.",
+	year: "Rolling last 365 days across all sessions. Cost estimated from daily feed prices."
+};
+var USAGE_NOTE_PLAN = "You're on a subscription plan — dollar figures are API-equivalent estimates of what this usage would cost pay-per-token, not billed spend. Window % is estimated against your budget in Settings; the provider's real server-side meter may differ.";
+function yearEstimateNote(period, estimatedBefore) {
+	if (period !== "year" || !estimatedBefore) return null;
+	return "Includes estimates before " + estimatedBefore + ".";
+}
+var USAGE_PERIODS = [
+	["session", "Session"],
+	["day", "Day"],
+	["week", "Week"],
+	["month", "Month"],
+	["year", "Year"]
+];
+var ZERO_AGG = {
+	cost: 0,
+	in: 0,
+	out: 0,
+	cache_read: 0,
+	cache_write: 0
+};
+function usageHeadParts(info) {
+	const win = info.tokens_ctx_window || 0;
+	return {
+		prov: provLabel(info.provider),
+		cost: "~" + fmtUsd(info.tokens_cost || 0),
+		ctx: win ? fmtTokens(info.tokens_ctx || 0) + "/" + fmtTokens(win) : ""
+	};
+}
+function usageHeadline(info) {
+	const { prov, cost, ctx } = usageHeadParts(info);
+	return [
+		prov,
+		cost,
+		ctx
+	].filter(Boolean).join(" · ");
+}
+function usageRows(info, plan = false) {
+	const rows = [[plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(info.tokens_cost || 0)]];
+	const win = info.tokens_ctx_window || 0;
+	if (win) {
+		const used = info.tokens_ctx || 0;
+		rows.push(["Context", fmtTokens(used) + " / " + fmtTokens(win) + " (" + Math.round(100 * used / win) + "%)"]);
+	}
+	rows.push(["Input", (info.tokens_in || 0).toLocaleString()]);
+	rows.push(["Output", (info.tokens || 0).toLocaleString()]);
+	rows.push(["Cache read", (info.tokens_cache_read || 0).toLocaleString()]);
+	rows.push(["Cache write", (info.tokens_cache_write || 0).toLocaleString()]);
+	if (info.tokens_model) rows.push(["Model", info.tokens_model]);
+	return rows;
+}
+function fmtResetIn(endEpochSec) {
+	const ms = endEpochSec * 1e3 - Date.now();
+	return ms <= 0 ? "now" : fmtDurationShort(ms);
+}
+function isPlanMode(usage) {
+	return usageProviders(usage).some((p) => p.mode === "windowed");
+}
+function usageProviders(usage) {
+	return usage && Array.isArray(usage.providers) ? usage.providers : [];
+}
+function isWeekly(w) {
+	return !!w && w.window_kind === "weekly";
+}
+function fmtResetInDays(endEpochSec) {
+	const ms = endEpochSec * 1e3 - Date.now();
+	if (ms < 864e5) return fmtResetIn(endEpochSec);
+	const h = Math.round(ms / 36e5);
+	return Math.floor(h / 24) + "d " + h % 24 + "h";
+}
+function fmtWeeklyReset(endEpochSec) {
+	return (/* @__PURE__ */ new Date(endEpochSec * 1e3)).toLocaleString([], {
+		weekday: "short",
+		hour: "numeric",
+		minute: "2-digit"
+	});
+}
+function staleLabel(w, nowMs = Date.now()) {
+	if (!w || !w.stale || !w.fetched_at) return null;
+	const min = Math.max(1, Math.round((nowMs - w.fetched_at * 1e3) / 6e4));
+	if (min < 90) return "as of " + min + " min ago";
+	return "as of " + Math.round(min / 60) + " h ago";
+}
+function credits(w) {
+	if (w.percent_used != null && w.percent_used >= 99.5 && w.extra && w.extra.limit) return "on credits ($" + w.extra.used.toFixed(0) + ")";
+	return null;
+}
+function windowPillText(w) {
+	if (!w) return null;
+	const onCredits = credits(w);
+	if (isWeekly(w)) {
+		if (!w.end && w.percent_used == null) return null;
+		const head = onCredits || (w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "This week");
+		return w.end ? head + " · resets " + fmtWeeklyReset(w.end) : head;
+	}
+	if (!w.end) return null;
+	if (onCredits) return onCredits + " · resets " + fmtResetIn(w.end);
+	return (w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left · " : "") + "resets " + fmtResetIn(w.end);
+}
+function windowGauge(w) {
+	if (!w) return {
+		share: null,
+		value: "—",
+		tone: ""
+	};
+	if (credits(w)) return {
+		share: 1,
+		value: "credits",
+		tone: "crit"
+	};
+	const pu = w.percent_used;
+	if (pu == null) return {
+		share: null,
+		value: "—",
+		tone: ""
+	};
+	const used = Math.max(0, Math.min(100, pu));
+	return {
+		share: used / 100,
+		value: Math.round(used) + "%",
+		tone: used >= 95 ? "crit" : used >= 80 ? "warn" : ""
+	};
+}
+function planHeadLabel(w) {
+	return isWeekly(w) ? "weekly limit" : "plan window";
+}
+function meterValue(m, weekday) {
+	let v = m.percent_used != null ? m.percent_used.toFixed(0) + "% used" : "active";
+	if (m.end) v += " · resets " + (weekday ? (/* @__PURE__ */ new Date(m.end * 1e3)).toLocaleDateString([], { weekday: "short" }) : fmtWeeklyReset(m.end));
+	return v;
+}
+function modelRows(w, weekday) {
+	return (w.weekly_models || []).filter((m) => m && m.label && (m.percent_used != null || m.end)).map((m) => ["Weekly (" + m.label + ")", meterValue(m, weekday)]);
+}
+function planStripRows(w) {
+	const rows = [];
+	const live = !!w && w.source === "live";
+	if (w && isWeekly(w)) {
+		if (w.percent_used != null) rows.push(["Weekly limit used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
+		else rows.push([
+			"Weekly limit used",
+			"not known yet — the live meter is unavailable",
+			"wrap"
+		]);
+		if (w.end) rows.push(["Week resets", fmtWeeklyReset(w.end) + " (in " + fmtResetInDays(w.end) + ")"]);
+		if (w.cost != null) rows.push(["Week cost (≈API)", "~" + fmtUsd(w.cost)]);
+		if (w.weekly_opus && (w.weekly_opus.percent_used != null || w.weekly_opus.end)) rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, false)]);
+		modelRows(w, false).forEach((r) => rows.push(r));
+	} else if (w && w.end) {
+		if (w.groups && w.groups.length) w.groups.forEach((g) => {
+			if (g.percent_used == null && !g.end) return;
+			let v = g.percent_used != null ? g.percent_used.toFixed(0) + "% used" : "active";
+			if (g.end) v += " · resets " + fmtResetIn(g.end);
+			rows.push([g.label || "Quota", v]);
+		});
+		else if (w.percent_used != null) rows.push(["Plan window used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
+		if (!(w.groups && w.groups.length)) {
+			const at = (/* @__PURE__ */ new Date(w.end * 1e3)).toLocaleTimeString([], {
+				hour: "numeric",
+				minute: "2-digit"
+			});
+			rows.push(["Window resets", at + " (in " + fmtResetIn(w.end) + ")"]);
+		}
+		if (w.cost != null) rows.push(["Window cost (≈API)", "~" + fmtUsd(w.cost)]);
+		if (w.weekly && w.weekly.percent_used != null) rows.push(["Weekly cap", meterValue(w.weekly, true)]);
+		if (w.weekly_opus && w.weekly_opus.percent_used != null) rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, true)]);
+		modelRows(w, true).forEach((r) => rows.push(r));
+	} else {
+		rows.push([
+			"Plan window",
+			"fresh — your next message starts a new one",
+			"wrap"
+		]);
+		return rows;
+	}
+	if (w.extra && w.extra.limit) rows.push(["Extra usage (billed)", "$" + w.extra.used.toFixed(0) + " / $" + w.extra.limit.toFixed(0) + " this month"]);
+	const stale = staleLabel(w);
+	if (stale) rows.push(["Live reading", stale]);
+	return rows;
+}
+function periodRows(sessionAgg, periods, period, plan) {
+	const t = period === "session" ? sessionAgg : periods && periods[period];
+	if (!t) return [["—", "no data yet"]];
+	return [
+		[plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(t.cost || 0)],
+		["Input", (t.in || 0).toLocaleString()],
+		["Output", (t.out || 0).toLocaleString()],
+		["Cache read", (t.cache_read || 0).toLocaleString()],
+		["Cache write", (t.cache_write || 0).toLocaleString()]
+	];
+}
+function providerSummaryRow(p) {
+	if (p.mode === "windowed") {
+		const w = p.window;
+		if (w && isWeekly(w) && (w.end || w.percent_used != null)) {
+			const left = w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "this week";
+			return [p.label, w.end ? left + " · resets " + fmtWeeklyReset(w.end) : left];
+		}
+		if (w && w.end) {
+			const left = w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left" : "active";
+			return [p.label, left + " · resets " + fmtResetIn(w.end)];
+		}
+		return [p.label, "fresh window"];
+	}
+	return [p.label, "metered (own API key)"];
+}
+function loadUsagePeriod() {
+	try {
+		const raw = localStorage.getItem("mindflock.usagePeriod") || "session";
+		return USAGE_PERIODS.some(([k]) => k === raw) ? raw : "session";
+	} catch {
+		return "session";
+	}
+}
+function saveUsagePeriod(key) {
+	try {
+		localStorage.setItem("mindflock.usagePeriod", key);
+	} catch {}
+}
+function loadUsageTab() {
+	try {
+		return localStorage.getItem("mindflock.usageTab") || "combined";
+	} catch {
+		return "combined";
+	}
+}
+function saveUsageTab(key) {
+	try {
+		localStorage.setItem("mindflock.usageTab", key);
+	} catch {}
+}
+//#endregion
+//#region src/components/usage/OverallUsage.tsx
+function aggregate(instances) {
+	const agg = {
+		cost: 0,
+		in: 0,
+		out: 0,
+		cache_read: 0,
+		cache_write: 0
+	};
+	const aggByProvider = {};
+	instances.forEach((i) => {
+		const k = i.provider || i.program || "generic";
+		const a = aggByProvider[k] || (aggByProvider[k] = {
+			cost: 0,
+			in: 0,
+			out: 0,
+			cache_read: 0,
+			cache_write: 0
+		});
+		const cost = i.tokens_cost || 0;
+		const tin = i.tokens_in || 0;
+		const tout = i.tokens || 0;
+		const cr = i.tokens_cache_read || 0;
+		const cw = i.tokens_cache_write || 0;
+		a.cost += cost;
+		a.in += tin;
+		a.out += tout;
+		a.cache_read += cr;
+		a.cache_write += cw;
+		agg.cost += cost;
+		agg.in += tin;
+		agg.out += tout;
+		agg.cache_read += cr;
+		agg.cache_write += cw;
+	});
+	return {
+		agg,
+		aggByProvider
+	};
+}
+function pillText(usage, provs, instances, focused, agg, aggByProvider) {
+	let head = "Usage  ~" + fmtUsd(agg.cost);
+	let title = "Total estimated cost & token usage across all sessions — click for the breakdown";
+	let gauge = {
+		label: "Usage",
+		share: null,
+		value: "~" + fmtUsd(agg.cost),
+		tone: ""
+	};
+	const focusedInst = instances.find((i) => i.title === focused);
+	const focusedProv = focusedInst ? focusedInst.provider || focusedInst.program : null;
+	let target = focusedProv ? provs.find((p) => p.name === focusedProv) || null : null;
+	if (!target && usage && usage.default) target = provs.find((p) => p.name === usage.default) || null;
+	if (target) {
+		const tag = target.label + " usage: ";
+		if (target.mode === "windowed") {
+			const w = target.window;
+			const text = windowPillText(w);
+			if (w && text) {
+				head = tag + text;
+				gauge = {
+					label: target.label,
+					...windowGauge(w)
+				};
+				const stale = staleLabel(w);
+				title = target.label + (isWeekly(w) ? " weekly limit: " : " plan window: ") + text + (focusedProv ? " (focused session)" : " (default)") + (stale ? " — " + stale : "") + " — click for the breakdown";
+			} else {
+				head = tag + "none yet this window";
+				gauge = {
+					label: target.label,
+					share: null,
+					value: "—",
+					tone: ""
+				};
+				title = "No active " + target.label + " window — your next message starts one. Click for the breakdown";
+			}
+		} else {
+			const c = (aggByProvider[target.name] || ZERO_AGG).cost || 0;
+			head = target.label + " ~" + fmtUsd(c);
+			gauge = {
+				label: target.label,
+				share: null,
+				value: "~" + fmtUsd(c),
+				tone: ""
+			};
+			title = target.label + " runs on your own API key — real marginal spend. Click for the breakdown";
+		}
+	}
+	return {
+		head,
+		title,
+		gauge
+	};
+}
+function OverallUsage() {
+	const { data: instancesData } = useInstances();
+	const allRows = (0, import_react.useMemo)(() => instancesData ?? [], [instancesData]);
+	const device = useGaugeDevice();
+	const dk = device?.key ?? null;
+	const { data: localUsage } = useUsage(allRows.length > 0 && !dk);
+	const deviceQ = useDeviceUsage(dk);
+	const usage = asUsageWindows(dk ? deviceQ.data : localUsage);
+	const failed = !!dk && deviceQ.isError;
+	const instances = (0, import_react.useMemo)(() => dk ? rowsOnDevice(allRows, dk) : allRows, [allRows, dk]);
+	const focused = useUi((s) => s.focused);
+	const btnRef = (0, import_react.useRef)(null);
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const [period, setPeriodState] = (0, import_react.useState)(loadUsagePeriod);
+	const [tab, setTabState] = (0, import_react.useState)(loadUsageTab);
+	useNow(3e4);
+	(0, import_react.useEffect)(() => {
+		if (!allRows.length) setOpen(false);
+	}, [allRows.length]);
+	const lastKey = (0, import_react.useRef)(dk);
+	(0, import_react.useEffect)(() => {
+		if (lastKey.current === dk) return;
+		lastKey.current = dk;
+		setOpen(false);
+	}, [dk]);
+	const { agg, aggByProvider } = (0, import_react.useMemo)(() => aggregate(instances), [instances]);
+	const provs = usageProviders(usage);
+	const pill = pillText(usage, provs, instances, focused, agg, aggByProvider);
+	let { head, title } = pill;
+	let gauge = pill.gauge;
+	if (device && failed) {
+		({head, title} = cantReadText(device.label, "usage"));
+		gauge = {
+			...gauge,
+			share: null,
+			value: "—",
+			tone: ""
+		};
+	} else if (device) {
+		head = device.label + " · " + head;
+		title = device.label + ": " + title + " (focus one of this machine's sessions for its own)";
+	}
+	const setPeriod = (key) => {
+		saveUsagePeriod(key);
+		setPeriodState(key);
+	};
+	const setTab = (key) => {
+		saveUsageTab(key);
+		setTabState(key);
+	};
+	let active = null;
+	if (tab.indexOf("p:") === 0) {
+		const nm = tab.slice(2);
+		active = provs.find((p) => p.name === nm) || null;
+	}
+	const plan = isPlanMode(usage);
+	const activeYearNote = yearEstimateNote(period, active?.estimated_before);
+	const combinedYearNote = yearEstimateNote(period, usage?.year_estimated_before);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [allRows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
+		id: "overall-usage",
+		btnRef,
+		className: failed ? "device-cant-read" : "",
+		device: dk ?? void 0,
+		view: {
+			...gauge,
+			title: head + " — " + title
+		},
+		onClick: (ev) => {
+			ev.stopPropagation();
+			if (failed) {
+				deviceQ.refetch();
+				return;
+			}
+			setOpen((o) => {
+				if (!o) {
+					if (dk) deviceQ.refetch();
+					else refreshUsage();
+				}
+				return !o;
+			});
+		}
+	}), open && !failed && btnRef.current && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(UsagePopover, {
+		anchor: btnRef.current,
+		onClose: () => setOpen(false),
+		children: [
+			device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "usage-pop-head usage-pop-device",
+				children: device.label
+			}),
+			provs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "usage-tabs",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "usage-tab" + (tab === "combined" ? " active" : ""),
+					onClick: (ev) => {
+						ev.stopPropagation();
+						setTab("combined");
+					},
+					children: "Combined"
+				}), provs.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "usage-tab" + (tab === "p:" + p.name ? " active" : ""),
+					onClick: (ev) => {
+						ev.stopPropagation();
+						setTab("p:" + p.name);
+					},
+					children: p.label
+				}, p.name))]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "usage-periods",
+				children: USAGE_PERIODS.map(([key, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "usage-period" + (key === period ? " active" : ""),
+					onClick: (ev) => {
+						ev.stopPropagation();
+						setPeriod(key);
+					},
+					children: label
+				}, key))
+			}),
+			active ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "usage-pop-head",
+					children: active.label + (active.mode === "windowed" ? " · " + planHeadLabel(active.window) : " · metered")
+				}),
+				active.mode === "windowed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: planStripRows(active.window) }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: periodRows(aggByProvider[active.name] || ZERO_AGG, active.periods, period, active.mode === "windowed") }),
+				activeYearNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: activeYearNote }),
+				period !== "session" && (active.accounts?.length || 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "usage-pop-head",
+						children: "By account"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: (active.accounts || []).map((a) => {
+						const t = a.periods && a.periods[period];
+						return [a.label || a.id, t ? "~" + fmtUsd(t.cost || 0) : "—"];
+					}) }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: "Split from the day accounts were configured; earlier days count in the total only." })
+				] }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: period === "session" ? USAGE_NOTE : USAGE_WINDOW_NOTE[period] }),
+				active.mode === "windowed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [active.window_note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note }) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_PLAN })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note || "Runs on your own API key — the model API's rate limits apply; no MindFlock-managed window." })
+			] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				provs.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: provs.map(providerSummaryRow) }) : null,
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: periodRows(agg, usage, period, plan) }),
+				combinedYearNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: combinedYearNote }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: period === "session" ? USAGE_NOTE : USAGE_WINDOW_NOTE[period] }),
+				plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_PLAN })
+			] })
+		]
+	})] });
+}
+//#endregion
+//#region src/components/usage/TopGauges.tsx
+function gaugeOn(key, o) {
+	return !o.hidden.has(key) && !(o.calm && !o.explicit && calmHidesBar(key));
+}
+var TopGauges = (0, import_react.forwardRef)(function TopGauges(_props, ref) {
+	const hidden = useUi((s) => s.hiddenBars);
+	const explicit = useUi((s) => s.barsExplicit);
+	const calm = useCalm();
+	const on = (k) => gaugeOn(k, {
+		hidden,
+		calm,
+		explicit
+	});
+	const usage = on("usage");
+	const memory = on("memory");
+	if (!usage && !memory) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "tb-gauges",
+		id: "tb-gauges",
+		ref,
+		role: "group",
+		"aria-label": "Usage, CPU and memory",
+		children: [usage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverallUsage, {}), memory && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverallMemory, {})]
+	});
+});
+//#endregion
+//#region src/components/tidy/useLeftovers.ts
+var LEFTOVERS_KEY = ["leftovers"];
+var POLL_MS$8 = 6e4;
+var EMPTY$2 = {
+	items: [],
+	count: 0,
+	safe: 0
+};
+async function fetchList$1() {
+	try {
+		const r = await api("/api/leftovers");
+		return r && Array.isArray(r.items) ? r : EMPTY$2;
+	} catch (e) {
+		if (e && typeof e === "object" && "status" in e && [404, 405].includes(e.status)) return EMPTY$2;
+		throw e;
+	}
+}
+function useLeftovers() {
+	return useQuery({
+		queryKey: LEFTOVERS_KEY,
+		queryFn: fetchList$1,
+		refetchInterval: POLL_MS$8
+	});
+}
+async function refreshLeftovers() {
+	const fresh = await fetchFresh();
+	queryClient.setQueryData(LEFTOVERS_KEY, fresh);
+}
+async function fetchFresh() {
+	const r = await api("/api/leftovers?fresh=true");
+	return r && Array.isArray(r.items) ? r : EMPTY$2;
+}
+async function closeLeftovers(titles) {
+	const r = await api("/api/leftovers/close", { json: { titles } });
+	refreshLeftovers().catch(() => void 0);
+	return {
+		closed: r?.closed ?? [],
+		refused: r?.refused ?? {},
+		left: r?.left ?? []
+	};
+}
+//#endregion
+//#region src/components/tidy/tidyModel.ts
+var TIDY_TODO_TARGET = "leftovers";
+var KIND_LABEL = {
+	finished: "finished",
+	ticket_done: "ticket done",
+	unmerged: "unmerged commits",
+	pushed_orphan: "pushed, parent gone",
+	dirty: "uncommitted changes",
+	job: "background job"
+};
+var ACTION_LABEL = {
+	close: "Safe to close",
+	close_keep_branch: "Close, keep branch",
+	open: "Needs a look"
+};
+function groupByParent(items) {
+	const by = /* @__PURE__ */ new Map();
+	for (const it of items) {
+		const key = (it.parent_gone ? "gone:" : "live:") + (it.parent || "");
+		let g = by.get(key);
+		if (!g) {
+			g = {
+				parent: it.parent || "",
+				gone: !!it.parent_gone,
+				items: []
+			};
+			by.set(key, g);
+		}
+		g.items.push(it);
+	}
+	const groups = Array.from(by.values());
+	for (const g of groups) g.items.sort((a, b) => a.since - b.since || a.title.localeCompare(b.title));
+	const oldest = (g) => Math.min(...g.items.map((i) => i.since));
+	groups.sort((a, b) => Number(a.gone) - Number(b.gone) || oldest(a) - oldest(b) || a.parent.localeCompare(b.parent));
+	return groups;
+}
+function groupLabel(g) {
+	if (!g.parent) return "No parent";
+	return g.gone ? `${g.parent} (parent gone)` : `Under ${g.parent}`;
+}
+function tickable(it) {
+	return it.action === "close" || it.action === "close_keep_branch";
+}
+function selectAllSafe(items, keepBranch) {
+	return new Set(items.filter((i) => i.action === "close" || keepBranch && i.action === "close_keep_branch").map((i) => i.title));
+}
+function toggle(sel, it) {
+	const next = new Set(sel);
+	if (next.has(it.title)) next.delete(it.title);
+	else if (tickable(it)) next.add(it.title);
+	return next;
+}
+function toClose(items, sel) {
+	return items.filter((i) => sel.has(i.title) && tickable(i)).map((i) => i.title);
+}
+function closeLabel(n) {
+	if (n <= 0) return "Close finished sessions";
+	return `Close ${n} finished session${n === 1 ? "" : "s"}`;
+}
+function tallyLine(items) {
+	const safe = items.filter((i) => i.action === "close").length;
+	const keep = items.filter((i) => i.action === "close_keep_branch").length;
+	const look = items.filter((i) => i.action === "open").length;
+	return [
+		safe ? `${safe} can close safely` : "",
+		keep ? `${keep} hold${keep === 1 ? "s" : ""} unmerged work` : "",
+		look ? `${look} need${look === 1 ? "s" : ""} a look` : ""
+	].filter(Boolean).join(" · ");
+}
+function ageText$1(s) {
+	return relTime(0, {
+		suffix: "",
+		now: Math.max(0, s || 0)
+	});
+}
+function resultLine(r) {
+	const parts = [];
+	if (r.closed.length) parts.push(`Closed ${r.closed.length} — reopen any from Recently closed.`);
+	const refused = Object.entries(r.refused || {});
+	if (refused.length) parts.push("Not closed: " + refused.map(([t, why]) => `${t} (${why})`).join("; "));
+	if (!parts.length) parts.push("Nothing was closed.");
+	return parts.join(" ");
+}
+//#endregion
+//#region src/components/TopBar.tsx
+function fitTopBar({ room, fixed, brand, items, more }) {
+	const fits = (w) => w <= room + .5;
+	const upTo = (n) => items.slice(0, n).reduce((a, b) => a + b, fixed);
+	if (fits(upTo(items.length) + brand)) return {
+		brand: true,
+		shown: items.length
+	};
+	if (fits(upTo(items.length))) return {
+		brand: false,
+		shown: items.length
+	};
+	let shown = items.length - 1;
+	while (shown > 0 && !fits(upTo(shown) + more)) shown--;
+	return {
+		brand: false,
+		shown
+	};
+}
+function TopBar() {
+	const ui = useUi(useShallow((s) => ({
+		narrow: s.narrow,
+		view: s.view,
+		sidebarHidden: s.sidebarHidden,
+		toggleSidebar: s.toggleSidebar,
+		openDialogFor: s.openDialogFor
+	})));
+	const light = useUi((s) => s.themeLight);
+	const version = engineVersion(useDoctor().data?.version);
+	useTestPlans();
+	const sched = useScheduleStatus();
+	const schedFailing = failingSchedules(sched.templates, sched.status).length;
+	const needs = useNeedsYou();
+	const perch = needsYouBadge(needs);
+	const todo = todoTally(needsYouCount(needs), useTodoBadge());
+	const todoCount = todoPill(todo);
+	const quiet = topBarQuiet({
+		calm: useCalm(),
+		templates: sched.templates.length
+	});
+	const [mac] = (0, import_react.useState)(hasNativeWindowControls);
+	const [fullScreen, setFullScreen] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		const onTheme = () => {
+			rethemeAll();
+			redrawFavicon();
+		};
+		document.addEventListener(THEME_CHANGED, onTheme);
+		return () => document.removeEventListener(THEME_CHANGED, onTheme);
+	}, []);
+	(0, import_react.useEffect)(() => {
+		if (!mac) return;
+		let live = true;
+		isFullScreen().then((f) => {
+			if (live) setFullScreen(f);
+		});
+		const off = onFullScreenChanged(setFullScreen);
+		return () => {
+			live = false;
+			off();
+		};
+	}, [mac]);
+	const toggleTheme = () => setTheme(!light);
+	const [, setKeysVer] = (0, import_react.useState)(keymapVersion());
+	(0, import_react.useEffect)(() => subscribeKeymap(() => setKeysVer(keymapVersion())), []);
+	const tab = !inShell();
+	const keys = (id) => {
+		const k = usableShortcuts(id, tab);
+		return k.length ? " (" + k.join(" / ") + ")" : "";
+	};
+	const scheduleTitle = "Schedule — everything that starts by itself on a timer: templates and saved routes" + keys("schedule") + (schedFailing > 0 ? "\n" + (schedFailing === 1 ? "1 scheduled template's last run failed" : schedFailing + " scheduled templates' last runs failed") : "");
+	const barViews = ui.narrow;
+	const otherView = ui.view === "grid" ? "sky" : "grid";
+	const outViews = usePoppedViews();
+	const perchLine = perch.count > 0 ? "\n" + needYouWords(perch.count) : "";
+	const foldable = [
+		barViews && {
+			key: "view",
+			label: "Switch to " + viewPhrase(otherView),
+			title: viewTitleName(otherView) + " — " + VIEW_BLURB[otherView] + keys("view") + perchLine,
+			count: perch.count,
+			failing: false,
+			need: true,
+			open: () => toggleView()
+		},
+		{
+			key: "schedule",
+			label: "Schedule",
+			title: scheduleTitle,
+			count: schedFailing,
+			failing: true,
+			need: false,
+			open: () => ui.openDialogFor("schedule")
+		},
+		{
+			key: "settings",
+			label: "Settings",
+			title: "Settings",
+			count: 0,
+			failing: false,
+			need: false,
+			open: () => openSettings()
+		}
+	].filter((f) => !!f);
+	const [fit, setFit] = (0, import_react.useState)({
+		brand: true,
+		shown: Infinity
+	});
+	const folded = foldable.slice(fit.shown);
+	const leftovers = useLeftovers().data?.count ?? 0;
+	const tidyItem = leftovers > 0 ? {
+		key: "leftovers",
+		label: "Left over — tidy up",
+		title: leftovers + (leftovers === 1 ? " finished session" : " finished sessions") + " an agent started, still open — close them in one go",
+		count: leftovers,
+		failing: false,
+		need: false,
+		open: () => useUi.getState().openDialogFor("todo", TIDY_TODO_TARGET)
+	} : null;
+	const hasFolded = folded.length > 0;
+	const menuItems = hasFolded && tidyItem ? [...folded, tidyItem] : folded;
+	const isFolded = (key) => folded.some((f) => f.key === key);
+	const barRef = (0, import_react.useRef)(null);
+	const startRef = (0, import_react.useRef)(null);
+	const menuRef = (0, import_react.useRef)(null);
+	const brandRef = (0, import_react.useRef)(null);
+	const gaugesRef = (0, import_react.useRef)(null);
+	const widths = (0, import_react.useRef)({});
+	const measure = (0, import_react.useRef)(() => {});
+	measure.current = () => {
+		const bar = barRef.current;
+		const start = startRef.current;
+		const menu = menuRef.current;
+		if (!bar || !start || !menu) return;
+		const w = (el) => el ? el.getBoundingClientRect().width : 0;
+		const gap = (el) => parseFloat(getComputedStyle(el).columnGap) || 0;
+		const seen = widths.current;
+		const menuGap = gap(menu);
+		let fixed = 0;
+		for (const el of Array.from(menu.children)) {
+			const key = el.dataset.fold || (el.classList.contains("tb-more") ? "more" : "");
+			const width = w(el);
+			if (!key) fixed += width + menuGap;
+			else if (width > 0) seen[key] = width;
+		}
+		const brandW = w(brandRef.current);
+		if (brandW > 0) seen.brand = brandW;
+		const cs = getComputedStyle(bar);
+		const barGap = gap(bar);
+		const end = bar.querySelector(".tb-end");
+		const winctlW = w(document.getElementById("mf-winctl"));
+		const winctlVar = winctlW > 0 ? Math.ceil(winctlW) + "px" : "";
+		if (bar.style.getPropertyValue("--winctl-w") !== winctlVar) bar.style.setProperty("--winctl-w", winctlVar);
+		const next = fitTopBar({
+			room: bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW,
+			fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + w(gaugesRef.current) + (end ? barGap + w(end) : 0),
+			brand: (seen.brand || 0) + barGap,
+			items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
+			more: (seen.more || w(document.getElementById("palette-btn"))) + menuGap
+		});
+		setFit((prev) => {
+			if (prev.brand === next.brand && prev.shown === next.shown) return prev;
+			return next;
+		});
+	};
+	(0, import_react.useLayoutEffect)(() => measure.current());
+	(0, import_react.useEffect)(() => {
+		const bar = barRef.current;
+		if (!bar || typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver(() => (0, import_react_dom.flushSync)(() => measure.current()));
+		ro.observe(bar);
+		if (menuRef.current) ro.observe(menuRef.current);
+		if (startRef.current?.firstElementChild) ro.observe(startRef.current.firstElementChild);
+		if (gaugesRef.current) ro.observe(gaugesRef.current);
+		return () => ro.disconnect();
+	}, []);
+	const [moreOpen, setMoreOpen] = (0, import_react.useState)(false);
+	const moreRef = (0, import_react.useRef)(null);
+	const moreBtn = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		if (!hasFolded) setMoreOpen(false);
+	}, [hasFolded]);
+	(0, import_react.useEffect)(() => {
+		if (!moreOpen) return;
+		moreRef.current?.querySelector("[role=\"menuitem\"]")?.focus();
+		const onDown = (e) => {
+			if (!moreRef.current?.contains(e.target)) setMoreOpen(false);
+		};
+		const onKey = (e) => {
+			if (e.key === "Escape") {
+				e.stopPropagation();
+				e.preventDefault();
+				setMoreOpen(false);
+				moreBtn.current?.focus();
+				return;
+			}
+			if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+			const rows = Array.from(moreRef.current?.querySelectorAll("[role=\"menuitem\"]") || []);
+			if (!rows.length) return;
+			e.preventDefault();
+			rows[(rows.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length].focus();
+		};
+		document.addEventListener("mousedown", onDown);
+		document.addEventListener("keydown", onKey, true);
+		return () => {
+			document.removeEventListener("mousedown", onDown);
+			document.removeEventListener("keydown", onKey, true);
+		};
+	}, [moreOpen]);
+	const foldedCount = menuItems.reduce((n, f) => n + f.count, 0);
+	const foldedFailing = menuItems.some((f) => f.count > 0 && f.failing);
+	const aboutLine = "MindFlock" + (version ? " v" + version : "") + " — What's new";
+	const logo = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		id: "brand-logo-btn",
+		className: "tb-version",
+		title: aboutLine,
+		"aria-label": aboutLine,
+		onClick: openWhatsNew,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			id: "brand-logo",
+			"aria-hidden": "true"
+		})
+	});
+	const themeToggle = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		id: "theme-btn",
+		type: "button",
+		title: light ? "Switch to dark mode" : "Switch to light mode",
+		"aria-label": "Toggle light / dark mode",
+		onClick: toggleTheme,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+			viewBox: "0 0 24 24",
+			width: "15",
+			height: "15",
+			"aria-hidden": "true",
+			children: light ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("g", {
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: "2",
+				strokeLinecap: "round",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+					cx: "12",
+					cy: "12",
+					r: "4.2"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7" })]
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+				fill: "currentColor",
+				d: "M20.2 14.6A8.6 8.6 0 0 1 9.4 3.8a8.6 8.6 0 1 0 10.8 10.8z"
+			})
+		})
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "topbar",
+		ref: barRef,
+		"data-mac": mac ? "" : void 0,
+		"data-mac-lights": mac && !fullScreen ? "" : void 0,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tb-start",
+				ref: startRef,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "tb-left",
+					children: [
+						!mac && logo,
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							id: "sidebar-toggle",
+							type: "button",
+							title: (ui.sidebarHidden ? "Show" : "Hide") + " sidebar" + keys("sidebar"),
+							"aria-label": "Toggle sidebar",
+							onClick: () => ui.toggleSidebar(),
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+								viewBox: "0 0 24 24",
+								width: "16",
+								height: "16",
+								fill: "none",
+								stroke: "currentColor",
+								strokeWidth: "2",
+								strokeLinejoin: "round",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+									x: "3",
+									y: "4",
+									width: "18",
+									height: "16",
+									rx: "2.5"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+									x1: "9",
+									y1: "4",
+									x2: "9",
+									y2: "20"
+								})]
+							})
+						}),
+						!mac && themeToggle,
+						!mac && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationsBell, {}),
+						!mac && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBarMic, {})
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
+					className: "tb-menu",
+					ref: menuRef,
+					"aria-label": "Main actions",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							id: "new-btn",
+							className: "tb-new",
+							title: "New session" + keys("new"),
+							onClick: () => newSession(),
+							children: "New"
+						}),
+						barViews && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "tb-views" + (isFolded("view") ? " tb-folded" : ""),
+							"data-fold": "view",
+							role: "group",
+							"aria-label": "View",
+							children: VIEWS.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								id: "view-" + v + "-btn",
+								type: "button",
+								className: "tb-item tb-view" + (ui.view === v ? " active" : ""),
+								"aria-pressed": ui.view === v,
+								"data-tour": v === "sky" ? "view-sky" : void 0,
+								title: viewTitleName(v) + (v === "sky" && outViews.has("sky") ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keys(v === "decisions" ? "decisions" : "view"),
+								onClick: () => setView(v),
+								...v === "sky" ? viewTearProps("sky") : {},
+								children: [
+									v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
+										size: 12,
+										className: "tb-view-icon"
+									}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsGlyph, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, {}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "tb-view-word",
+										children: viewLabel(v)
+									}),
+									v === "sky" && perch.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "tb-count " + NEED_YOU_COUNT_CLASS,
+										"aria-label": needYouWords(perch.count),
+										children: perch.count
+									})
+								]
+							}, v))
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							id: "intake-btn",
+							className: "tb-item",
+							type: "button",
+							title: INTAKE_TITLE + keys("intake"),
+							"aria-label": ui.narrow ? "Incoming work" : void 0,
+							onClick: () => ui.openDialogFor("intake"),
+							children: ui.narrow ? "Incoming" : "Incoming work"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							id: "todo-btn",
+							className: "tb-item",
+							type: "button",
+							title: todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : ""),
+							"aria-label": todoCount ? "To-do, " + todoCount.label : "To-do",
+							onClick: () => openTodo(),
+							...viewTearProps("todo"),
+							children: ["To-do", todoCount && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tb-count tb-count-todo " + (todoCount.tone === "need" ? NEED_YOU_COUNT_CLASS : "is-quiet"),
+								"aria-hidden": "true",
+								children: todoCount.n
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							id: "schedule-btn",
+							className: "tb-item" + (quiet.schedule ? " tb-quiet" : "") + (isFolded("schedule") ? " tb-folded" : ""),
+							"data-fold": "schedule",
+							type: "button",
+							title: scheduleTitle,
+							onClick: () => ui.openDialogFor("schedule"),
+							children: ["Schedule", schedFailing > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tb-count is-failing",
+								children: schedFailing
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PoppedOutMenu, {}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							id: "settings-btn",
+							className: "tb-item" + (isFolded("settings") ? " tb-folded" : ""),
+							"data-fold": "settings",
+							type: "button",
+							title: "Settings",
+							"aria-label": "Open Settings",
+							onClick: () => openSettings(),
+							children: "Settings"
+						}),
+						hasFolded && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "tb-more",
+							ref: moreRef,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								id: "more-btn",
+								ref: moreBtn,
+								className: "tb-item",
+								type: "button",
+								title: "More — " + menuItems.map((f) => f.label).join(", "),
+								"aria-label": "More actions",
+								"aria-haspopup": "menu",
+								"aria-expanded": moreOpen,
+								onClick: () => setMoreOpen((v) => !v),
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+									viewBox: "0 0 24 24",
+									width: "15",
+									height: "15",
+									"aria-hidden": "true",
+									fill: "currentColor",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+											cx: "5",
+											cy: "12",
+											r: "1.9"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+											cx: "12",
+											cy: "12",
+											r: "1.9"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+											cx: "19",
+											cy: "12",
+											r: "1.9"
+										})
+									]
+								}), foldedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "tb-count" + (foldedFailing ? " is-failing" : ""),
+									children: foldedCount
+								})]
+							}), moreOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "tb-more-menu",
+								role: "menu",
+								"aria-label": "More actions",
+								children: menuItems.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									role: "menuitem",
+									className: "tb-more-item",
+									"data-fold-item": f.key,
+									title: f.title,
+									onClick: () => {
+										setMoreOpen(false);
+										f.open();
+									},
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: f.label }), f.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "tb-count" + (f.need ? " " + NEED_YOU_COUNT_CLASS : f.failing ? " is-failing" : ""),
+										children: f.count
+									})]
+								}, f.key))
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							id: "palette-btn",
+							className: "tb-item",
+							type: "button",
+							title: "Find a session by name, branch, task or device" + keys("filter") + " — every command: the palette" + keys("palette"),
+							"aria-label": "Find a session",
+							onClick: () => openSessionFinder(),
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+								viewBox: "0 0 24 24",
+								width: "15",
+								height: "15",
+								"aria-hidden": "true",
+								fill: "none",
+								stroke: "currentColor",
+								strokeWidth: "2.2",
+								strokeLinecap: "round",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+									cx: "10.5",
+									cy: "10.5",
+									r: "6"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M15 15l5 5" })]
+							})
+						})
+					]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "tb-brand" + (fit.brand ? "" : " tb-folded"),
+				ref: brandRef,
+				children: [
+					"MindFlock",
+					window.mfshell?.dev && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						style: {
+							color: "var(--red)",
+							fontWeight: 700
+						},
+						children: "-DEV"
+					}),
+					version && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						id: "tb-version-word",
+						className: "tb-version-word",
+						title: "What's new",
+						onClick: openWhatsNew,
+						children: ["v", version]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tb-drag",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopGauges, { ref: gaugesRef })
+			}),
+			mac && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tb-end",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBarMic, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationsBell, {}),
+					themeToggle,
+					logo
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureTips, {})
+		]
+	});
+}
+//#endregion
+//#region src/lib/memorySlow.ts
+var SLOW_SESSIONS_LINE = "Sessions may be slow to show what you type and their new output until memory recovers.";
+var FREE_MEMORY_HINT = "Putting idle agents to sleep or closing sessions frees memory fastest.";
+function memoryIsShort(level) {
+	return level === "low" || level === "critical";
+}
+function memoryConnText(level, pollFailing) {
+	if (!memoryIsShort(level)) return null;
+	return {
+		head: "MindFlock is slow to respond: memory is " + (level === "critical" ? "critically low" : "low"),
+		text: pollFailing ? "The server is slow to answer because this computer is short of memory. It usually catches up on its own. " + FREE_MEMORY_HINT : "Live updates are lagging because this computer is short of memory, and sessions may be slow to respond. " + FREE_MEMORY_HINT
+	};
+}
+//#endregion
+//#region src/components/ConnBanner.tsx
+var SLOW_MAX_MS = 3e5;
+function updateRestartText(version) {
+	return {
+		head: "Updating MindFlock",
+		text: "The server is restarting onto " + (vLabel(version) || "the new version") + ". Your sessions keep running, and this window reconnects on its own."
+	};
+}
+function pollFailText(err) {
+	const status = err instanceof ApiError ? err.status : 0;
+	return status > 0 ? "The server is reachable but answering with errors (HTTP " + status + "). It may recover on its own; if not, check the server logs." : "The server isn’t answering — it may have stopped or be restarting. Reconnecting automatically.";
+}
+function ConnBanner() {
+	const [pollFails, setPollFails] = (0, import_react.useState)(0);
+	const [lastErr, setLastErr] = (0, import_react.useState)(null);
+	const [evtDropped, setEvtDropped] = (0, import_react.useState)(false);
+	const [diag, setDiag] = (0, import_react.useState)(null);
+	const [lostAt, setLostAt] = (0, import_react.useState)(0);
+	const [fixArmed, setFixArmed] = (0, import_react.useState)(false);
+	const [fixBusy, setFixBusy] = (0, import_react.useState)(false);
+	const everConnected = (0, import_react.useRef)(false);
+	const updating = useUpdateRestart();
+	(0, import_react.useEffect)(() => {
+		return queryClient.getQueryCache().subscribe((event) => {
+			if (event.query.queryKey[0] !== "instances") return;
+			if (event.type === "updated") {
+				const action = event.action;
+				if (action?.type === "success") setPollFails(0);
+				else if (action?.type === "error") {
+					setPollFails((n) => n + 1);
+					setLastErr(action.error ?? null);
+				}
+			}
+		});
+	}, []);
+	(0, import_react.useEffect)(() => {
+		const ev = window.mindflock?.events;
+		if (!ev) return;
+		return ev.onStatus((status) => {
+			if (status === "connected") {
+				everConnected.current = true;
+				setEvtDropped(false);
+			} else if (everConnected.current) setEvtDropped(true);
+		});
+	}, []);
+	const lost = pollFails >= 2 || evtDropped;
+	const now = useNow(lost ? 1e3 : false);
+	(0, import_react.useEffect)(() => {
+		document.body.classList.toggle("conn-lost", lost);
+		if (!lost) {
+			setLostAt(0);
+			setDiag(null);
+			setFixArmed(false);
+			return;
+		}
+		setLostAt((t) => t || Date.now());
+	}, [lost]);
+	(0, import_react.useEffect)(() => {
+		if (!(lost && pollFails >= 2) || !window.mfdiag?.get) return;
+		let live = true;
+		window.mfdiag.get().then((d) => {
+			if (live && d) setDiag(d);
+		}).catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [lost, pollFails]);
+	if (!lost) return null;
+	let text;
+	let head = "⚠ Connection to MindFlock lost";
+	let fixLabel;
+	const memLevel = queryClient.getQueryData(["system-memory"])?.level;
+	const wslState = !!diag && [
+		"wsl-down",
+		"wsl-missing",
+		"not-installed",
+		"starting"
+	].includes(diag.state || "");
+	const slow = wslState || lostAt && now - lostAt > SLOW_MAX_MS ? null : memoryConnText(memLevel, pollFails >= 2);
+	if (updating && !wslState && !(lastErr instanceof ApiError && lastErr.status > 0)) ({head, text} = updateRestartText(updating.version));
+	else if (slow && !(lastErr instanceof ApiError && lastErr.status > 0)) {
+		head = slow.head;
+		text = slow.text;
+	} else if (diag && pollFails >= 2 && diag.state === "wsl-down") {
+		text = "WSL (" + (diag.distro || "Ubuntu") + ") isn’t responding, so the server can’t run. Restarting WSL usually fixes this.";
+		fixLabel = "Restart WSL";
+	} else if (diag && pollFails >= 2 && diag.state === "wsl-missing") text = "WSL isn’t installed on this computer. Run “wsl --install” in PowerShell, restart, then reopen MindFlock.";
+	else if (diag && pollFails >= 2 && diag.state === "not-installed") text = "WSL is up, but MindFlock isn’t installed in it anymore. Reinstall it to continue.";
+	else if (diag && pollFails >= 2 && diag.state === "starting") text = "The server is starting back up — this connects on its own, usually within a few seconds.";
+	else if (pollFails >= 2) text = pollFailText(lastErr);
+	else text = "The live update stream dropped — the page may lag a few seconds behind. Reconnecting automatically.";
+	const s = Math.max(0, Math.round((now - lostAt) / 1e3));
+	const elapsed = "Retrying… (" + (s < 90 ? s + "s" : Math.floor(s / 60) + "m " + s % 60 + "s") + ")";
+	const canFix = !!(fixLabel && window.mfdiag?.restartWsl);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "conn-banner",
+		role: updating ? "status" : "alert",
+		"data-updating": updating ? "" : void 0,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "conn-head",
+				children: head
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "conn-detail",
+				id: "conn-detail",
+				children: text
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "conn-foot",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					id: "conn-elapsed",
+					children: elapsed
+				}), canFix && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					id: "conn-fix",
+					type: "button",
+					disabled: fixBusy,
+					onClick: () => {
+						if (fixBusy) return;
+						if (!fixArmed) {
+							setFixArmed(true);
+							return;
+						}
+						setFixBusy(true);
+						setFixArmed(false);
+						Promise.resolve(window.mfdiag.restartWsl()).catch(() => {}).then(() => setFixBusy(false));
+					},
+					children: fixBusy ? "Restarting WSL…" : fixArmed ? "Really restart? (closes WSL apps)" : fixLabel
+				})]
+			})
+		]
+	});
 }
 //#endregion
 //#region src/components/MemoryNotice.tsx
@@ -71468,7 +72148,7 @@ function MemoryNotice() {
 					onClick: (ev) => {
 						ev.stopPropagation();
 						const ui = useUi.getState();
-						if (memoryRowShown(ui.sidebarHidden, document.getElementById("overall-memory"))) ui.askMemoryPop();
+						if (memoryRowShown(document.getElementById("overall-memory"))) ui.askMemoryPop();
 						else setPopHere((o) => !o);
 					},
 					children: "See what's using it"
@@ -72752,51 +73432,68 @@ function Connections({ gotoScreen }) {
 			children: g.label
 		}), g.rows.map(renderRow)]
 	}, g.kind);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-		className: "set-hint conn-summary",
-		"data-tour": "settings-status",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			id: "settings-connections-summary",
-			children: counted ? summaryLine(counted) : ""
-		})
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		id: "settings-connections-list",
-		className: "conn-list",
-		children: error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "error",
-			children: error
-		}) : conns === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "set-hint conn-summary",
+			"data-tour": "settings-status",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				id: "settings-connections-summary",
+				children: counted ? summaryLine(counted) : ""
+			})
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 			className: "set-hint",
-			children: "Checking…"
-		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			core.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-				className: "conn-group",
-				"data-kind": "core",
-				id: "connections-core",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-					className: "conn-group-title",
-					children: "What you use"
-				}), core.map(renderRow)]
-			}) : null,
-			otherAgents.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-				className: "pr-advanced set-adv-fold",
-				id: "connections-other-agents",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: `Other agents on this computer (${otherAgents.length})` }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "pr-advanced-body set-adv-fold-body",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "set-hint",
-						children: "Only if you want to try another agent. Nothing here needs fixing."
-					}), otherAgents.map(renderRow)]
-				})]
-			}) : null,
-			more.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdvancedFold, {
-				id: "connections-advanced",
-				summary: "More connections",
-				defaultOpen: false,
-				children: more.map(renderGroup)
-			}) : null
-		] })
-	})] });
+			id: "connections-incoming-door",
+			children: [
+				"Tickets, PRs and issues come in through Incoming work —",
+				" ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "linklike",
+					onClick: () => deps.openDialogFor("intake", "tickets"),
+					children: "Connect a tracker ›"
+				})
+			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			id: "settings-connections-list",
+			className: "conn-list",
+			children: error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error",
+				children: error
+			}) : conns === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint",
+				children: "Checking…"
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				core.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "conn-group",
+					"data-kind": "core",
+					id: "connections-core",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+						className: "conn-group-title",
+						children: "What you use"
+					}), core.map(renderRow)]
+				}) : null,
+				otherAgents.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+					className: "pr-advanced set-adv-fold",
+					id: "connections-other-agents",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: `Other agents on this computer (${otherAgents.length})` }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "pr-advanced-body set-adv-fold-body",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "set-hint",
+							children: "Only if you want to try another agent. Nothing here needs fixing."
+						}), otherAgents.map(renderRow)]
+					})]
+				}) : null,
+				more.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdvancedFold, {
+					id: "connections-advanced",
+					summary: "More connections",
+					defaultOpen: false,
+					children: more.map(renderGroup)
+				}) : null
+			] })
+		})
+	] });
 }
 //#endregion
 //#region src/components/dialogs/AgentSignIn.tsx
@@ -73297,9 +73994,9 @@ function SetInIntake({ id, label, hint, tab = "autostart", selector }) {
 					type: "button",
 					className: "linklike",
 					"data-open-intake": tab,
-					title: "Ticket settings live in Intake, next to the auto-start switches",
+					title: "Ticket settings live in Incoming work, next to the auto-start switches",
 					onClick: () => openIntakeAt(tab, selector),
-					children: "Set in Intake ›"
+					children: "Set in Incoming work ›"
 				})
 			]
 		})]
@@ -74457,7 +75154,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			title: inst.general ? "Give it a repo: a new branch there, the conversation carried where the agent can resume it" : "A fresh worktree in another repo — for a session that started in the wrong one"
 		}),
 		fromTable("popout", { title: "Opens it in a window of its own (or drag its header out of this window)" }),
-		fromTable("dock", { title: "Closes its own window; it comes back to its place in the grid" }),
+		fromTable("dock", { title: "Closes its own window; it comes back to its place in Terminals" }),
 		fromTable("showWindow", { title: "Brings its own window to the front" }),
 		fromTable("resume", { note: actionNote("resume", ctx) }),
 		fromTable("workers", {
@@ -74505,8 +75202,8 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		},
 		!remote && !peer && !inst.pending && {
 			key: "sky",
-			label: "Show in the Sky",
-			title: "Switch to the sky on this session's line alone, with the bird where it is",
+			label: "Show in the Overview",
+			title: "Switch to the Overview on this session's line alone, with the bird where it is",
 			run: () => showInSky(title)
 		},
 		fromTable("thread", { note: actionNote("thread", ctx) }),
@@ -76066,7 +76763,7 @@ var FLAT = {
 };
 var NO_KIDS = [];
 function rollChipWords(text) {
-	return text.replace(/\bfailed$/, STATE_WORDS.halted.label.toLowerCase());
+	return text.replace(/\bhalted$/, "failed");
 }
 var CLOSE_GUARD_MS = 400;
 var lastCloseClick = 0;
@@ -76707,7 +77404,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						type: "button",
 						className: "stagechip chip-restart chip-held " + chip.cls + " " + chipCls,
 						title: chip.title,
-						"aria-label": "Offline since a crash — restart the agent",
+						"aria-label": STATE_WORDS.offline.label + " since a crash — restart it",
 						onClick: (e) => act(() => void startSession(title), e),
 						onDoubleClick: (e) => e.stopPropagation(),
 						children: [
@@ -76727,7 +77424,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						type: "button",
 						className: "stagechip chip-restart " + chip.cls + " " + chipCls,
 						title: chip.title,
-						"aria-label": "Offline — restart the agent",
+						"aria-label": STATE_WORDS.offline.label + " — restart it",
 						onClick: (e) => act(() => void reviveSession(title), e),
 						onDoubleClick: (e) => e.stopPropagation(),
 						children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -78695,443 +79392,6 @@ function ExtensionBar({ extId }) {
 	});
 }
 //#endregion
-//#region src/components/usage/usageModel.ts
-function asUsageWindows(data) {
-	return data ? data : null;
-}
-var USAGE_NOTE = "Totals are cumulative across every turn — each turn re-reads the whole context, so cache-read dwarfs real input. Cost is estimated from daily feed prices.";
-var USAGE_WINDOW_NOTE = {
-	day: "Rolling last 24 hours across all sessions. Cost estimated from daily feed prices.",
-	week: "Rolling last 7 days across all sessions. Cost estimated from daily feed prices.",
-	month: "Rolling last 30 days across all sessions. Cost estimated from daily feed prices.",
-	year: "Rolling last 365 days across all sessions. Cost estimated from daily feed prices."
-};
-var USAGE_NOTE_PLAN = "You're on a subscription plan — dollar figures are API-equivalent estimates of what this usage would cost pay-per-token, not billed spend. Window % is estimated against your budget in Settings; the provider's real server-side meter may differ.";
-function yearEstimateNote(period, estimatedBefore) {
-	if (period !== "year" || !estimatedBefore) return null;
-	return "Includes estimates before " + estimatedBefore + ".";
-}
-var USAGE_PERIODS = [
-	["session", "Session"],
-	["day", "Day"],
-	["week", "Week"],
-	["month", "Month"],
-	["year", "Year"]
-];
-var ZERO_AGG = {
-	cost: 0,
-	in: 0,
-	out: 0,
-	cache_read: 0,
-	cache_write: 0
-};
-function usageHeadParts(info) {
-	const win = info.tokens_ctx_window || 0;
-	return {
-		prov: provLabel(info.provider),
-		cost: "~" + fmtUsd(info.tokens_cost || 0),
-		ctx: win ? fmtTokens(info.tokens_ctx || 0) + "/" + fmtTokens(win) : ""
-	};
-}
-function usageHeadline(info) {
-	const { prov, cost, ctx } = usageHeadParts(info);
-	return [
-		prov,
-		cost,
-		ctx
-	].filter(Boolean).join(" · ");
-}
-function usageRows(info, plan = false) {
-	const rows = [[plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(info.tokens_cost || 0)]];
-	const win = info.tokens_ctx_window || 0;
-	if (win) {
-		const used = info.tokens_ctx || 0;
-		rows.push(["Context", fmtTokens(used) + " / " + fmtTokens(win) + " (" + Math.round(100 * used / win) + "%)"]);
-	}
-	rows.push(["Input", (info.tokens_in || 0).toLocaleString()]);
-	rows.push(["Output", (info.tokens || 0).toLocaleString()]);
-	rows.push(["Cache read", (info.tokens_cache_read || 0).toLocaleString()]);
-	rows.push(["Cache write", (info.tokens_cache_write || 0).toLocaleString()]);
-	if (info.tokens_model) rows.push(["Model", info.tokens_model]);
-	return rows;
-}
-function fmtResetIn(endEpochSec) {
-	const ms = endEpochSec * 1e3 - Date.now();
-	return ms <= 0 ? "now" : fmtDurationShort(ms);
-}
-function isPlanMode(usage) {
-	return usageProviders(usage).some((p) => p.mode === "windowed");
-}
-function usageProviders(usage) {
-	return usage && Array.isArray(usage.providers) ? usage.providers : [];
-}
-function isWeekly(w) {
-	return !!w && w.window_kind === "weekly";
-}
-function fmtResetInDays(endEpochSec) {
-	const ms = endEpochSec * 1e3 - Date.now();
-	if (ms < 864e5) return fmtResetIn(endEpochSec);
-	const h = Math.round(ms / 36e5);
-	return Math.floor(h / 24) + "d " + h % 24 + "h";
-}
-function fmtWeeklyReset(endEpochSec) {
-	return (/* @__PURE__ */ new Date(endEpochSec * 1e3)).toLocaleString([], {
-		weekday: "short",
-		hour: "numeric",
-		minute: "2-digit"
-	});
-}
-function staleLabel(w, nowMs = Date.now()) {
-	if (!w || !w.stale || !w.fetched_at) return null;
-	const min = Math.max(1, Math.round((nowMs - w.fetched_at * 1e3) / 6e4));
-	if (min < 90) return "as of " + min + " min ago";
-	return "as of " + Math.round(min / 60) + " h ago";
-}
-function credits(w) {
-	if (w.percent_used != null && w.percent_used >= 99.5 && w.extra && w.extra.limit) return "on credits ($" + w.extra.used.toFixed(0) + ")";
-	return null;
-}
-function windowPillText(w) {
-	if (!w) return null;
-	const onCredits = credits(w);
-	if (isWeekly(w)) {
-		if (!w.end && w.percent_used == null) return null;
-		const head = onCredits || (w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "This week");
-		return w.end ? head + " · resets " + fmtWeeklyReset(w.end) : head;
-	}
-	if (!w.end) return null;
-	if (onCredits) return onCredits + " · resets " + fmtResetIn(w.end);
-	return (w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left · " : "") + "resets " + fmtResetIn(w.end);
-}
-function planHeadLabel(w) {
-	return isWeekly(w) ? "weekly limit" : "plan window";
-}
-function meterValue(m, weekday) {
-	let v = m.percent_used != null ? m.percent_used.toFixed(0) + "% used" : "active";
-	if (m.end) v += " · resets " + (weekday ? (/* @__PURE__ */ new Date(m.end * 1e3)).toLocaleDateString([], { weekday: "short" }) : fmtWeeklyReset(m.end));
-	return v;
-}
-function modelRows(w, weekday) {
-	return (w.weekly_models || []).filter((m) => m && m.label && (m.percent_used != null || m.end)).map((m) => ["Weekly (" + m.label + ")", meterValue(m, weekday)]);
-}
-function planStripRows(w) {
-	const rows = [];
-	const live = !!w && w.source === "live";
-	if (w && isWeekly(w)) {
-		if (w.percent_used != null) rows.push(["Weekly limit used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
-		else rows.push([
-			"Weekly limit used",
-			"not known yet — the live meter is unavailable",
-			"wrap"
-		]);
-		if (w.end) rows.push(["Week resets", fmtWeeklyReset(w.end) + " (in " + fmtResetInDays(w.end) + ")"]);
-		if (w.cost != null) rows.push(["Week cost (≈API)", "~" + fmtUsd(w.cost)]);
-		if (w.weekly_opus && (w.weekly_opus.percent_used != null || w.weekly_opus.end)) rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, false)]);
-		modelRows(w, false).forEach((r) => rows.push(r));
-	} else if (w && w.end) {
-		if (w.groups && w.groups.length) w.groups.forEach((g) => {
-			if (g.percent_used == null && !g.end) return;
-			let v = g.percent_used != null ? g.percent_used.toFixed(0) + "% used" : "active";
-			if (g.end) v += " · resets " + fmtResetIn(g.end);
-			rows.push([g.label || "Quota", v]);
-		});
-		else if (w.percent_used != null) rows.push(["Plan window used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
-		if (!(w.groups && w.groups.length)) {
-			const at = (/* @__PURE__ */ new Date(w.end * 1e3)).toLocaleTimeString([], {
-				hour: "numeric",
-				minute: "2-digit"
-			});
-			rows.push(["Window resets", at + " (in " + fmtResetIn(w.end) + ")"]);
-		}
-		if (w.cost != null) rows.push(["Window cost (≈API)", "~" + fmtUsd(w.cost)]);
-		if (w.weekly && w.weekly.percent_used != null) rows.push(["Weekly cap", meterValue(w.weekly, true)]);
-		if (w.weekly_opus && w.weekly_opus.percent_used != null) rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, true)]);
-		modelRows(w, true).forEach((r) => rows.push(r));
-	} else {
-		rows.push([
-			"Plan window",
-			"fresh — your next message starts a new one",
-			"wrap"
-		]);
-		return rows;
-	}
-	if (w.extra && w.extra.limit) rows.push(["Extra usage (billed)", "$" + w.extra.used.toFixed(0) + " / $" + w.extra.limit.toFixed(0) + " this month"]);
-	const stale = staleLabel(w);
-	if (stale) rows.push(["Live reading", stale]);
-	return rows;
-}
-function periodRows(sessionAgg, periods, period, plan) {
-	const t = period === "session" ? sessionAgg : periods && periods[period];
-	if (!t) return [["—", "no data yet"]];
-	return [
-		[plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(t.cost || 0)],
-		["Input", (t.in || 0).toLocaleString()],
-		["Output", (t.out || 0).toLocaleString()],
-		["Cache read", (t.cache_read || 0).toLocaleString()],
-		["Cache write", (t.cache_write || 0).toLocaleString()]
-	];
-}
-function providerSummaryRow(p) {
-	if (p.mode === "windowed") {
-		const w = p.window;
-		if (w && isWeekly(w) && (w.end || w.percent_used != null)) {
-			const left = w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "this week";
-			return [p.label, w.end ? left + " · resets " + fmtWeeklyReset(w.end) : left];
-		}
-		if (w && w.end) {
-			const left = w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left" : "active";
-			return [p.label, left + " · resets " + fmtResetIn(w.end)];
-		}
-		return [p.label, "fresh window"];
-	}
-	return [p.label, "metered (own API key)"];
-}
-function loadUsagePeriod() {
-	try {
-		const raw = localStorage.getItem("mindflock.usagePeriod") || "session";
-		return USAGE_PERIODS.some(([k]) => k === raw) ? raw : "session";
-	} catch {
-		return "session";
-	}
-}
-function saveUsagePeriod(key) {
-	try {
-		localStorage.setItem("mindflock.usagePeriod", key);
-	} catch {}
-}
-function loadUsageTab() {
-	try {
-		return localStorage.getItem("mindflock.usageTab") || "combined";
-	} catch {
-		return "combined";
-	}
-}
-function saveUsageTab(key) {
-	try {
-		localStorage.setItem("mindflock.usageTab", key);
-	} catch {}
-}
-//#endregion
-//#region src/components/usage/OverallUsage.tsx
-function aggregate(instances) {
-	const agg = {
-		cost: 0,
-		in: 0,
-		out: 0,
-		cache_read: 0,
-		cache_write: 0
-	};
-	const aggByProvider = {};
-	instances.forEach((i) => {
-		const k = i.provider || i.program || "generic";
-		const a = aggByProvider[k] || (aggByProvider[k] = {
-			cost: 0,
-			in: 0,
-			out: 0,
-			cache_read: 0,
-			cache_write: 0
-		});
-		const cost = i.tokens_cost || 0;
-		const tin = i.tokens_in || 0;
-		const tout = i.tokens || 0;
-		const cr = i.tokens_cache_read || 0;
-		const cw = i.tokens_cache_write || 0;
-		a.cost += cost;
-		a.in += tin;
-		a.out += tout;
-		a.cache_read += cr;
-		a.cache_write += cw;
-		agg.cost += cost;
-		agg.in += tin;
-		agg.out += tout;
-		agg.cache_read += cr;
-		agg.cache_write += cw;
-	});
-	return {
-		agg,
-		aggByProvider
-	};
-}
-function pillText(usage, provs, instances, focused, agg, aggByProvider) {
-	let head = "Usage  ~" + fmtUsd(agg.cost);
-	let title = "Total estimated cost & token usage across all sessions — click for the breakdown";
-	const focusedInst = instances.find((i) => i.title === focused);
-	const focusedProv = focusedInst ? focusedInst.provider || focusedInst.program : null;
-	let target = focusedProv ? provs.find((p) => p.name === focusedProv) || null : null;
-	if (!target && usage && usage.default) target = provs.find((p) => p.name === usage.default) || null;
-	if (target) {
-		const tag = target.label + " usage: ";
-		if (target.mode === "windowed") {
-			const w = target.window;
-			const text = windowPillText(w);
-			if (w && text) {
-				head = tag + text;
-				const stale = staleLabel(w);
-				title = target.label + (isWeekly(w) ? " weekly limit: " : " plan window: ") + text + (focusedProv ? " (focused session)" : " (default)") + (stale ? " — " + stale : "") + " — click for the breakdown";
-			} else {
-				head = tag + "none yet this window";
-				title = "No active " + target.label + " window — your next message starts one. Click for the breakdown";
-			}
-		} else {
-			const c = (aggByProvider[target.name] || ZERO_AGG).cost || 0;
-			head = target.label + " ~" + fmtUsd(c);
-			title = target.label + " runs on your own API key — real marginal spend. Click for the breakdown";
-		}
-	}
-	return {
-		head,
-		title
-	};
-}
-function OverallUsage() {
-	const { data: instancesData } = useInstances();
-	const allRows = (0, import_react.useMemo)(() => instancesData ?? [], [instancesData]);
-	const device = useGaugeDevice();
-	const dk = device?.key ?? null;
-	const { data: localUsage } = useUsage(allRows.length > 0 && !dk);
-	const deviceQ = useDeviceUsage(dk);
-	const usage = asUsageWindows(dk ? deviceQ.data : localUsage);
-	const failed = !!dk && deviceQ.isError;
-	const instances = (0, import_react.useMemo)(() => dk ? rowsOnDevice(allRows, dk) : allRows, [allRows, dk]);
-	const focused = useUi((s) => s.focused);
-	const btnRef = (0, import_react.useRef)(null);
-	const [open, setOpen] = (0, import_react.useState)(false);
-	const [period, setPeriodState] = (0, import_react.useState)(loadUsagePeriod);
-	const [tab, setTabState] = (0, import_react.useState)(loadUsageTab);
-	useNow(3e4);
-	(0, import_react.useEffect)(() => {
-		if (!allRows.length) setOpen(false);
-	}, [allRows.length]);
-	const lastKey = (0, import_react.useRef)(dk);
-	(0, import_react.useEffect)(() => {
-		if (lastKey.current === dk) return;
-		lastKey.current = dk;
-		setOpen(false);
-	}, [dk]);
-	const { agg, aggByProvider } = (0, import_react.useMemo)(() => aggregate(instances), [instances]);
-	const provs = usageProviders(usage);
-	let { head, title } = pillText(usage, provs, instances, focused, agg, aggByProvider);
-	if (device && failed) ({head, title} = cantReadText(device.label, "usage"));
-	else if (device) {
-		head = device.label + " · " + head;
-		title = device.label + ": " + title + " (focus one of this machine's sessions for its own)";
-	}
-	const setPeriod = (key) => {
-		saveUsagePeriod(key);
-		setPeriodState(key);
-	};
-	const setTab = (key) => {
-		saveUsageTab(key);
-		setTabState(key);
-	};
-	let active = null;
-	if (tab.indexOf("p:") === 0) {
-		const nm = tab.slice(2);
-		active = provs.find((p) => p.name === nm) || null;
-	}
-	const plan = isPlanMode(usage);
-	const activeYearNote = yearEstimateNote(period, active?.estimated_before);
-	const combinedYearNote = yearEstimateNote(period, usage?.year_estimated_before);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		id: "overall-usage",
-		ref: btnRef,
-		className: "overall-usage" + (allRows.length ? "" : " hidden") + (failed ? " device-cant-read" : ""),
-		type: "button",
-		"data-device": dk ?? void 0,
-		title,
-		onClick: (ev) => {
-			ev.stopPropagation();
-			if (failed) {
-				deviceQ.refetch();
-				return;
-			}
-			setOpen((o) => {
-				if (!o) {
-					if (dk) deviceQ.refetch();
-					else refreshUsage();
-				}
-				return !o;
-			});
-		},
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "usage-head",
-			children: head
-		}), !failed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "caret",
-			children: "▾"
-		})]
-	}), open && !failed && btnRef.current && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(UsagePopover, {
-		anchor: btnRef.current,
-		onClose: () => setOpen(false),
-		children: [
-			device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "usage-pop-head usage-pop-device",
-				children: device.label
-			}),
-			provs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "usage-tabs",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "usage-tab" + (tab === "combined" ? " active" : ""),
-					onClick: (ev) => {
-						ev.stopPropagation();
-						setTab("combined");
-					},
-					children: "Combined"
-				}), provs.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "usage-tab" + (tab === "p:" + p.name ? " active" : ""),
-					onClick: (ev) => {
-						ev.stopPropagation();
-						setTab("p:" + p.name);
-					},
-					children: p.label
-				}, p.name))]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "usage-periods",
-				children: USAGE_PERIODS.map(([key, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "usage-period" + (key === period ? " active" : ""),
-					onClick: (ev) => {
-						ev.stopPropagation();
-						setPeriod(key);
-					},
-					children: label
-				}, key))
-			}),
-			active ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "usage-pop-head",
-					children: active.label + (active.mode === "windowed" ? " · " + planHeadLabel(active.window) : " · metered")
-				}),
-				active.mode === "windowed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: planStripRows(active.window) }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: periodRows(aggByProvider[active.name] || ZERO_AGG, active.periods, period, active.mode === "windowed") }),
-				activeYearNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: activeYearNote }),
-				period !== "session" && (active.accounts?.length || 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "usage-pop-head",
-						children: "By account"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: (active.accounts || []).map((a) => {
-						const t = a.periods && a.periods[period];
-						return [a.label || a.id, t ? "~" + fmtUsd(t.cost || 0) : "—"];
-					}) }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: "Split from the day accounts were configured; earlier days count in the total only." })
-				] }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: period === "session" ? USAGE_NOTE : USAGE_WINDOW_NOTE[period] }),
-				active.mode === "windowed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [active.window_note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note }) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_PLAN })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note || "Runs on your own API key — the model API's rate limits apply; no MindFlock-managed window." })
-			] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				provs.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: provs.map(providerSummaryRow) }) : null,
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: periodRows(agg, usage, period, plan) }),
-				combinedYearNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: combinedYearNote }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: period === "session" ? USAGE_NOTE : USAGE_WINDOW_NOTE[period] }),
-				plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_PLAN })
-			] })
-		]
-	})] });
-}
-//#endregion
 //#region src/components/sidebar/AutomationBar.tsx
 function subscribeOnline$1(cb) {
 	window.addEventListener("online", cb);
@@ -79183,7 +79443,7 @@ function AutomationBar() {
 				id: "mindflock-tickets-btn",
 				type: "button",
 				className: "dc-label dc-open",
-				title: "Open Intake → Tickets",
+				title: "Open Incoming work → Tickets",
 				onClick: () => openDialogFor("intake", "tickets"),
 				children: "Tickets"
 			}),
@@ -79194,7 +79454,7 @@ function AutomationBar() {
 					children: "Auto-start"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 					className: "dc-switch",
-					title: "Auto-start tickets — checks for new tickets on its own. Same switch as Intake → Auto-start.",
+					title: "Auto-start tickets — checks for new tickets on its own. Same switch as Incoming work → Auto-start.",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 						type: "checkbox",
 						id: "mindflock-toggle",
@@ -79301,7 +79561,7 @@ function GitIssueBar() {
 				id: "git-issue-repos-btn",
 				type: "button",
 				className: "dc-label dc-open",
-				title: "Open Intake → GitHub issues",
+				title: "Open Incoming work → GitHub issues",
 				onClick: () => openDialogFor("intake", "issues"),
 				children: "GitHub issues"
 			}),
@@ -79312,7 +79572,7 @@ function GitIssueBar() {
 					children: "Auto-start"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 					className: "dc-switch",
-					title: "Auto-start new issues — the same switch as Intake → GitHub issues (your repositories are kept either way)",
+					title: "Auto-start new issues — the same switch as Incoming work → GitHub issues (your repositories are kept either way)",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 						type: "checkbox",
 						id: "git-issue-toggle",
@@ -79410,7 +79670,7 @@ function PrReviewBar() {
 				id: "pr-review-prs-btn",
 				type: "button",
 				className: "dc-label dc-open",
-				title: "Open Intake → GitHub PRs",
+				title: "Open Incoming work → GitHub PRs",
 				onClick: () => openDialogFor("intake", "prs"),
 				children: "GitHub PRs"
 			}),
@@ -79421,7 +79681,7 @@ function PrReviewBar() {
 					children: "Auto-address"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 					className: "dc-switch",
-					title: "Auto-address review comments — the same switch as Intake → GitHub PRs (your repositories are kept either way)",
+					title: "Auto-address review comments — the same switch as Incoming work → GitHub PRs (your repositories are kept either way)",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 						type: "checkbox",
 						id: "pr-review-toggle",
@@ -79749,8 +80009,6 @@ var SECTION_MIME = "application/x-mf-section";
 function barContent(key, cbs) {
 	if (key.startsWith(EXT_BAR_PREFIX)) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExtensionBar, { extId: key.slice(EXT_BAR_PREFIX.length) });
 	switch (key) {
-		case "usage": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverallUsage, {});
-		case "memory": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverallMemory, {});
 		case "ingestion": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutomationBar, {});
 		case "pr-review": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PrReviewBar, {});
 		case "issue-handling": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GitIssueBar, {});
@@ -81471,7 +81729,7 @@ function SetupChecklist$1() {
 							})]
 						})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "muted setup-hint",
-							children: "Pick a repo folder and say what to do. That is a session: one agent on its own branch, its route in the Sky."
+							children: "Pick a repo folder and say what to do. That is a session: one agent on its own branch, its route in the Overview."
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "setup-actions",
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Action, {
@@ -81517,7 +81775,7 @@ function SetupChecklist$1() {
 						next,
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "muted setup-hint",
-							children: "Let work arrive by itself in Intake: tickets from Jira, Linear, Shortcut, Asana or GitHub Issues start as sessions."
+							children: "Let work arrive by itself in Incoming work: tickets from Jira, Linear, Shortcut, Asana or GitHub Issues start as sessions."
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "setup-actions",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Action, {
@@ -81797,65 +82055,59 @@ function ViewRow({ calm }) {
 	const dk = usableShortcuts("decisions");
 	const keysOf = (v) => v === "decisions" ? dk.length ? " (" + dk.join(" / ") + ")" : "" : keys;
 	const perchLine = perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
+	const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "view-modes",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "vm-label",
-				children: "View"
-			}),
-			(!calm || ui.viewMode !== "auto") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "vm-nums",
-				title: "Grid view — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots.",
-				children: VIEW_MODES.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "vm" + (ui.view === "grid" && ui.viewMode === v ? " active" : ""),
-					"data-view": v,
-					onClick: () => {
-						ui.setViewMode(v);
-						setView("grid");
-					},
-					children: v === "auto" ? "Auto" : v
-				}, v))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "vt-pair",
-				role: "group",
-				"aria-label": "Grid or Sky",
-				children: VIEWS.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "vt" + (ui.view === v ? " active" : ""),
-					"aria-pressed": ui.view === v,
-					"aria-label": viewLabel(v) + (v === "sky" && perch.count > 0 ? ", " + perch.count + " need you" : ""),
-					"data-view": v,
-					"data-tour": v === "sky" ? "view-sky" : void 0,
-					title: viewLabel(v) + (v === "sky" && skyOut ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keysOf(v) + (v === "sky" || v === "decisions" ? perchLine : ""),
-					onClick: () => setView(v),
-					...v === "sky" ? viewTearProps("sky") : {},
-					children: [
-						v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
-							size: 12,
-							className: "vt-icon"
-						}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsGlyph, { className: "vt-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, { className: "vt-icon" }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "vt-word",
-							children: viewLabel(v)
-						}),
-						v === "sky" && skyOut && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "vt-out",
-							"aria-label": "in its own window",
-							children: "⧉"
-						}),
-						v === "sky" && perch.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "vt-count " + NEED_YOU_COUNT_CLASS,
-							children: perch.count
-						})
-					]
-				}, v))
-			})
-		]
+		children: [showNums ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "vm-nums",
+			role: "group",
+			"aria-label": "Terminals layout",
+			title: LAYOUT_TITLE,
+			children: VIEW_MODES.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "vm" + (ui.viewMode === v ? " active" : ""),
+				"aria-pressed": ui.viewMode === v,
+				"data-view": v,
+				onClick: () => ui.setViewMode(v),
+				children: v === "auto" ? "Auto" : v
+			}, v))
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "vm-label",
+			children: "View"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "vt-seg",
+			role: "group",
+			"aria-label": "View",
+			children: VIEWS.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "vt" + (ui.view === v ? " active" : ""),
+				"aria-pressed": ui.view === v,
+				"aria-label": viewLabel(v) + (v === "sky" && perch.count > 0 ? ", " + perch.count + " need you" : ""),
+				"data-view": v,
+				"data-tour": v === "sky" ? "view-sky" : void 0,
+				title: viewTitleName(v) + (v === "sky" && skyOut ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keysOf(v) + (v === "sky" || v === "decisions" ? perchLine : ""),
+				onClick: () => setView(v),
+				...v === "sky" ? viewTearProps("sky") : {},
+				children: [
+					v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
+						size: 12,
+						className: "vt-icon"
+					}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsGlyph, { className: "vt-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, { className: "vt-icon" }),
+					v === "sky" && skyOut && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "vt-out",
+						"aria-label": "in its own window",
+						children: "⧉"
+					}),
+					v === "sky" && perch.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "vt-count " + NEED_YOU_COUNT_CLASS,
+						children: perch.count
+					})
+				]
+			}, v))
+		})]
 	});
 }
+var LAYOUT_TITLE = "Terminals layout — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots.";
 function closeDrawerForModal() {
 	const ui = useUi.getState();
 	if (!ui.narrow || ui.sidebarHidden) return false;
@@ -82345,10 +82597,9 @@ function Sidebar({ onOpenChat }) {
 	const barOn = (key) => !ui.hiddenBars.has(key) && !(calm && !ui.barsExplicit && calmHidesBar(key));
 	const sections = orderedSections(ui.barOrder, extKeys);
 	const anchorAt = sections.indexOf(SESSIONS_KEY);
-	const isTool = (key) => key !== SESSIONS_KEY && !FOOTER_BARS.includes(key) && barOn(key);
+	const isTool = (key) => key !== SESSIONS_KEY && !GAUGE_BARS.includes(key) && barOn(key);
 	const toolsAbove = sections.slice(0, anchorAt).filter(isTool);
 	const toolsBelow = sections.slice(anchorAt + 1).filter(isTool);
-	const gauges = FOOTER_BARS.filter(barOn);
 	const barLabel = (key) => SIDEBAR_BARS.find((b) => b.key === key)?.label || extBars.find((b) => b.key === key)?.label || "";
 	const barSlot = (key) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarSlot, {
 		barKey: key,
@@ -82539,14 +82790,6 @@ function Sidebar({ onOpenChat }) {
 							className: "setup-chip-slot",
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetupChip, {})
 						})]
-					}),
-					gauges.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "foot-gauges",
-						children: gauges.map((key) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "foot-gauge",
-							"data-bar": key,
-							children: barContent(key, { onOpenChat })
-						}, key))
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ViewRow, { calm }),
 					!calm && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Hint, {
@@ -85425,7 +85668,7 @@ function HeldBody({ title, reason, hidden, onStarted }) {
 			role: "status",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "paused-head",
-				children: "Offline"
+				children: STATE_WORDS.offline.label
 			}), missing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "paused-text",
 				children: heldMissingLine(missing.name)
@@ -105832,7 +106075,7 @@ function FastTrackMenu({ title, anchor, onClose }) {
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "ft-check",
 						"aria-hidden": "true"
-					}), e.kind === "stops" ? "Edit its stops" : "Open in the Sky"]
+					}), e.kind === "stops" ? "Edit its stops" : "Open in the Overview"]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "pb-key",
@@ -105840,7 +106083,7 @@ function FastTrackMenu({ title, anchor, onClose }) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "pb-desc",
-					children: e.kind === "stops" ? "Its Route tab: add, remove or move its stops" : "Its route on the Sky"
+					children: e.kind === "stops" ? "Its Route tab: add, remove or move its stops" : "Its route on the Overview"
 				})
 			]
 		}, e.kind);
@@ -106675,7 +106918,7 @@ function cardMenuItems(plan, ctx) {
 		items.push({
 			key: "session",
 			label: "Open the work session",
-			title: "Show " + ctx.session.title + " in the Sky"
+			title: "Show " + ctx.session.title + " in the Overview"
 		});
 		items.push({
 			key: "diff",
@@ -106837,7 +107080,7 @@ function verifyStopStand(flight, stepId) {
 	return "";
 }
 function haltedLine(failed) {
-	return (failed > 0 ? "Failed · " + failed + " — halted" : "Halted") + ". The route waits here until you Retry, Skip or let the agent fix it.";
+	return (failed > 0 ? "Failed · " + failed + " — halted" : STATE_WORDS.halted.label) + ". The route waits here until you Retry, Skip or let the agent fix it.";
 }
 //#endregion
 //#region src/components/behaviors/BehaviorRow.tsx
@@ -108822,7 +109065,7 @@ function VerifyStopActions({ flight, compact = false }) {
 			children: [plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
 				className: "btn btn-primary btn-sm fl-btn fl-behaviors",
-				title: "Its verify steps and their results, on the session's frame in the Sky",
+				title: "Its verify steps and their results, on the session's frame in the Overview",
 				onClick: () => openBehaviors({ planId: plan.id }),
 				children: "Verify"
 			}), skip]
@@ -110682,7 +110925,7 @@ function buildingRoute(focusKey, flights) {
 	return f && f.state === "grounded" ? f : null;
 }
 function addedToRouteText(stop, route) {
-	return "Added “" + stop + "” to the end of “" + route + "” — click empty sky first to start another route";
+	return "Added “" + stop + "” to the end of “" + route + "” — click empty space first to start another route";
 }
 var isFreeRun = (f) => !!f.free && !f.session && isLive(f);
 function groundedFlights(flights) {
@@ -110919,9 +111162,9 @@ function runChip(f) {
 	if (f.state === "halted") {
 		const why = haltedWhy(step?.title, f.reason);
 		return {
-			label: "Halted",
+			label: STATE_WORDS.halted.label,
 			tone: "broken",
-			title: "Halted" + (step ? " at “" + step.title + "”" : "") + (why ? " — " + why : "") + ". Retry or Skip it on the stop."
+			title: STATE_WORDS.halted.label + (step ? " at “" + step.title + "”" : "") + (why ? " — " + why : "") + ". Retry or Skip it on the stop."
 		};
 	}
 	if (f.state === "waiting_you") {
@@ -111535,7 +111778,7 @@ function WherePicker({ label, value, envs, failed, readOnly, onChange }) {
 var WHERE_TYPED_HINT = "“branch” = this branch's own code; any other name must match an environment in this repo's Verify settings";
 function whereHint(value, envs, unknown) {
 	if (value === WHERE_BRANCH) return "A fresh checkout of this branch — nothing deployed. Pick an environment to check a deployed copy instead.";
-	if (unknown) return "“" + value + "” is not an environment of any watched repo — pick one above, or add it on the repo's Verify card (Intake). The stop fails while it is unknown.";
+	if (unknown) return "“" + value + "” is not an environment of any watched repo — pick one above, or add it on the repo's Verify card (Incoming work). The stop fails while it is unknown.";
 	const t = envTitle(value, envs);
 	return t ? "The deployed copy: " + t : "";
 }
@@ -111844,7 +112087,7 @@ function chainChoices(flights, plans) {
 	for (const f of groundedFlights(flights)) out.push({
 		value: "flight:" + f.id,
 		label: f.plan_name || "Route",
-		group: "On the Sky"
+		group: "On the Overview"
 	});
 	for (const p of plans || []) out.push({
 		value: "plan:" + p.id,
@@ -112027,20 +112270,20 @@ function BoardChoiceField({ label, kind, value, choices, onChange, readOnly }) {
 		group: "",
 		items: [{
 			value,
-			label: kind === "chains" ? "a route no longer on the Sky" : value
+			label: kind === "chains" ? "a route no longer on the Overview" : value
 		}]
 	});
 	const pick = (x) => !readOnly && onChange(x);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlField, {
 		label,
 		wide: true,
-		hint: kind === "chains" ? "A route on the Sky takes off (it leaves the Sky); a saved route starts a fresh copy each time." : "Where the route runs: a new session forks from this one.",
+		hint: kind === "chains" ? "A route on the Overview takes off (it leaves the Overview); a saved route starts a fresh copy each time." : "Where the route runs: a new session forks from this one.",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "fl-stops-before fl-board-choice",
 			"data-dynamic": kind,
 			children: [!choices.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "fl-note muted",
-				children: kind === "chains" ? "No route on the Sky yet — drop some stops on empty sky first." : "No session yet."
+				children: kind === "chains" ? "No route on the Overview yet — drop some stops on empty space first." : "No session yet."
 			}), runs.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "fl-stops-before-run" + (r.group ? " fl-stops-before-group" : ""),
 				children: [r.group && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -116035,7 +116278,7 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 			children: on ? "★" : "☆"
 		});
 	};
-	const how = onAdd ? place ? "Drag onto a route or the sky, or click to put it on the Sky" : "Drag onto a route or the sky, or click to add it to the focused route" : "Drag onto a route or the sky";
+	const how = onAdd ? place ? "Drag onto a route or the Overview, or click to put it on the Overview" : "Drag onto a route or the Overview, or click to add it to the focused route" : "Drag onto a route or the Overview";
 	const card = (c, n) => {
 		const plan = c.section === "multi" ? c.plan : null;
 		const def = c.section === "blocks" ? c.def : null;
@@ -116119,7 +116362,7 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 				}),
 				asking && plan ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 					title: "Delete “" + plan.name + "”?",
-					body: "It leaves the catalog and the shelf. Stops already on the Sky stay.",
+					body: "It leaves the catalog and the shelf. Stops already on the Overview stay.",
 					confirmLabel: "Delete",
 					busy,
 					onConfirm: () => void remove(plan),
@@ -116155,7 +116398,7 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 		},
 		onKeyDown: onFilterKey
 	});
-	const what = place ? "puts it on the Sky" : "adds it to the focused route";
+	const what = place ? "puts it on the Overview" : "adds it to the focused route";
 	let i = -1;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		head(filter),
@@ -116204,11 +116447,11 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 				}),
 				rows.length + leads === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-catalog-empty muted",
-					children: query.trim() ? "Nothing matches “" + query.trim() + "”." : "No stops yet — this server may be too old for the Sky."
+					children: query.trim() ? "Nothing matches “" + query.trim() + "”." : "No stops yet — this server may be too old for the Overview."
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-catalog-hint muted",
-					children: onAdd ? "Drag a stop onto a route or the sky · a click or a double-click " + what + " · the arrows pick, Enter " + what : "Drag a stop onto a route or the sky"
+					children: onAdd ? "Drag a stop onto a route or the Overview · a click or a double-click " + what + " · the arrows pick, Enter " + what : "Drag a stop onto a route or the Overview"
 				})
 			]
 		}),
@@ -116288,12 +116531,12 @@ function onStopDrag(e, def) {
 	for (const [type, value] of stopDragData(def)) e.dataTransfer.setData(type, value);
 	e.dataTransfer.effectAllowed = "copy";
 }
-var PLACE_HOW = "Click to put it on the Sky, or drag it onto a route or the sky";
-var clickHow = (click, place, tack) => !click ? "Drag onto a route or the sky" : place ? PLACE_HOW : tack;
+var PLACE_HOW = "Click to put it on the Overview, or drag it onto a route or the Overview";
+var clickHow = (click, place, tack) => !click ? "Drag onto a route or the Overview" : place ? PLACE_HOW : tack;
 function StopChip({ def, onClick, place = false, onMenu }) {
 	const name = kindName(def);
 	const perch = def.actor === "you";
-	const how = clickHow(!!onClick, place, "Click to tack it onto the focused route, or drag it onto a route or the sky");
+	const how = clickHow(!!onClick, place, "Click to tack it onto the focused route, or drag it onto a route or the Overview");
 	const cd = useClickOrDouble(onClick && (() => onClick(def.kind)));
 	const props = {
 		className: "sky-stop-chip" + (perch ? " perch" : "") + (onClick ? "" : " drag-only"),
@@ -116325,7 +116568,7 @@ function StopChip({ def, onClick, place = false, onMenu }) {
 		children: onClick ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
 			...props,
-			"aria-label": place ? "Put “" + name + "” on the Sky" : "Tack “" + name + "” onto the focused route",
+			"aria-label": place ? "Put “" + name + "” on the Overview" : "Tack “" + name + "” onto the focused route",
 			onClick: cd.onClick,
 			onDoubleClick: cd.onDoubleClick,
 			children: body
@@ -116341,7 +116584,7 @@ function SessionChip({ onSession }) {
 		className: "sky-stop-chip sky-session-chip" + (onSession ? "" : " drag-only"),
 		"data-tour": "flights-newblock",
 		draggable: true,
-		title: "A new session: drag it onto the sky (or onto stops with no session yet), or click — Ctrl+N, or double-click the sky",
+		title: "A new session: drag it onto the Overview (or onto stops with no session yet), or click — Ctrl+N, or double-click the Overview",
 		onDragStart: (e) => {
 			cd.cancel();
 			carry(e, sessionDragData());
@@ -116481,7 +116724,7 @@ function SavedChip({ plan, plans, kinds, renaming, onClick, place = false, onMen
 			children: ["+", more]
 		})]
 	})] });
-	const how = clickHow(!!onClick, place, "Click to add it to the focused route, or drag it onto a route or the sky");
+	const how = clickHow(!!onClick, place, "Click to add it to the focused route, or drag it onto a route or the Overview");
 	const props = {
 		className: "sky-stop-chip sky-saved-chip" + (plan.builtin ? " builtin" : "") + (onClick ? "" : " drag-only") + (renaming ? " is-renaming" : ""),
 		"data-plan": plan.id,
@@ -116500,7 +116743,7 @@ function SavedChip({ plan, plans, kinds, renaming, onClick, place = false, onMen
 		children: onClick && !renaming ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
 			...props,
-			"aria-label": place ? "Put “" + plan.name + "” on the Sky" : "Add “" + plan.name + "” to the focused route",
+			"aria-label": place ? "Put “" + plan.name + "” on the Overview" : "Add “" + plan.name + "” to the focused route",
 			onClick: cd.onClick,
 			onDoubleClick: cd.onDoubleClick,
 			children: body
@@ -116591,7 +116834,7 @@ function useSavedActions(changeShelf, opts = {}) {
 		}),
 		confirm: deleting ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InlineConfirm, {
 			title: "Delete “" + deleting.name + "”?",
-			body: "It leaves the shelf. Stops already on the Sky stay.",
+			body: "It leaves the shelf. Stops already on the Overview stay.",
 			confirmLabel: "Delete",
 			busy,
 			onConfirm: () => void remove(),
@@ -116682,7 +116925,7 @@ function SaveRouteAsk({ initial, plans, busy, onSave, onCancel }) {
 		})
 	});
 }
-var NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Sky, then ⋯ Save as a route.";
+var NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Overview, then ⋯ Save as a route.";
 function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPlace, onFloat, onCatalog, onEditPlan }) {
 	const kinds = useFlightKinds().data;
 	const plans = useFlightPlans().data;
@@ -116723,7 +116966,7 @@ function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPl
 					type: "button",
 					className: "sky-shelf-fold sky-shelf-float",
 					"aria-label": "Float the stops",
-					title: "Float the stops — a palette on the Sky you can move and size",
+					title: "Float the stops — a palette on the Overview you can move and size",
 					onClick: onFloat,
 					children: "⤢"
 				})]
@@ -116740,7 +116983,7 @@ function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPl
 					})
 				}), kinds !== void 0 && !kinds?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-stops-empty muted",
-					children: "The stop list didn't load — this server may be too old for the Sky."
+					children: "The stop list didn't load — this server may be too old for the Overview."
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "sky-stops-chips",
 					children: [
@@ -116831,7 +117074,7 @@ function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPl
 							"data-tour": "sky-catalog",
 							"aria-haspopup": onCatalog ? void 0 : "dialog",
 							"aria-expanded": onCatalog ? void 0 : catalog,
-							title: onCatalog ? "Every stop and saved route, in a palette on the Sky you can filter and drag from" : "Every stop and every saved route, in a list you can filter",
+							title: onCatalog ? "Every stop and saved route, in a palette on the Overview you can filter and drag from" : "Every stop and every saved route, in a list you can filter",
 							onClick: () => onCatalog ? onCatalog() : setCatalog(true),
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "sky-stop-icon",
@@ -117834,7 +118077,7 @@ function SkyChain(p) {
 		const live = side === "in" ? n.inPort : n.outPort;
 		if (!live && !wired) return null;
 		const cls = "sky-port sky-port-" + side + (live ? "" : " sky-port-off");
-		const title = side === "in" ? "Drag from here to pull this stop and the ones after it off into a route of their own" : n.id === HEAD_ID ? "Drag from here to wire it to a stop, another route or empty sky" : "Drag from here: drop on an earlier stop or the agent to loop, on empty sky to add a stop";
+		const title = side === "in" ? "Drag from here to pull this stop and the ones after it off into a route of their own" : n.id === HEAD_ID ? "Drag from here to wire it to a stop, another route or empty space" : "Drag from here: drop on an earlier stop or the agent to loop, on empty space to add a stop";
 		return live ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: cls,
 			"data-port": side,
@@ -118681,7 +118924,7 @@ function intentHint(intent) {
 }
 function dragHint(src, targets) {
 	if ("sky" in src) return "";
-	if (src.side === "in") return "Drop on empty sky to split it off";
+	if (src.side === "in") return "Drop on empty space to split it off";
 	const own = targets.get(src.chain.key);
 	const g = src.chain;
 	const agent = !!own?.has(HEAD) && src.node.id !== HEAD && g.head.kind === "session";
@@ -118690,7 +118933,7 @@ function dragHint(src, targets) {
 	if (agent && earlier) return "Drop on an earlier stop or the agent to loop";
 	if (agent) return "Drop on the agent to loop";
 	if (earlier) return "Drop on an earlier stop to loop";
-	return "Drop on empty sky to add a stop";
+	return "Drop on empty space to add a stop";
 }
 function useSkyWiring(opts) {
 	const optsRef = (0, import_react.useRef)(opts);
@@ -119300,9 +119543,9 @@ var STOP_STATE_WORD = {
 	done: "Done",
 	skipped: "Skipped",
 	failed: "Failed",
-	halted: "Halted",
+	halted: STATE_WORDS.halted.label,
 	current: "Under way",
-	perched: "Your step",
+	perched: STATE_WORDS.your_step.label,
 	paused: "Paused here",
 	pending: "Still to come",
 	edit: "Not run yet"
@@ -121181,8 +121424,8 @@ function SkyLine(p) {
 		},
 		{
 			key: "grid",
-			label: "Open in the grid",
-			title: "Switch to the grid with this session selected",
+			label: "Open in Terminals",
+			title: "Switch to Terminals with this session selected",
 			onSelect: () => {
 				selectSession(p.title);
 				setView("grid");
@@ -121191,7 +121434,7 @@ function SkyLine(p) {
 		{
 			key: "only",
 			label: "Show only this route",
-			title: "This session: one route, filling the sky",
+			title: "This session: one route, filling the Overview",
 			onSelect: () => showInSky(p.title)
 		},
 		...folds ? [{
@@ -121255,8 +121498,8 @@ function SkyLine(p) {
 		});
 		if (!own) return [...mine, {
 			key: "agent-go",
-			label: "Open in the grid",
-			title: "Switch to the grid with " + windowName(t) + " selected",
+			label: "Open in Terminals",
+			title: "Switch to Terminals with " + windowName(t) + " selected",
 			onSelect: () => (selectSession(t), setView("grid"))
 		}];
 		const session = items.filter((i) => i.key !== "open").map((i) => ({
@@ -121492,7 +121735,7 @@ function SkyLine(p) {
 					}),
 					p.layout.pinned && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "skl-pin",
-						title: "Pinned: the sky's layout leaves this route where you put it",
+						title: "Pinned: the Overview's layout leaves this route where you put it",
 						"aria-label": "Pinned",
 						children: "📌"
 					}),
@@ -121966,7 +122209,7 @@ function SkySelectionBar(p) {
 						plural$2(groundedLines.length, "route"),
 						" with no session ",
 						groundedLines.length === 1 ? "leaves" : "leave",
-						" the Sky (",
+						" the Overview (",
 						names(groundedLines),
 						"). A saved route on the shelf stays."
 					]
@@ -122470,9 +122713,9 @@ function SessionFlight({ inst, active = true }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "linklike fl-open-sky",
-						title: "Switch to the Sky on this session's route, with the bird where it is",
+						title: "Switch to the Overview on this session's route, with the bird where it is",
 						onClick: () => showInSky(title),
-						children: "Open in the Sky"
+						children: "Open in the Overview"
 					})
 				]
 			}),
@@ -124526,7 +124769,7 @@ function VerifyBody({ desc, headDrag }) {
 				className: "actions",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					className: "act verify-pane-back",
-					title: "Back to this Verify on the route, in the Sky (Alt+V: the next that needs you)",
+					title: "Back to this Verify on the route, in the Overview (Alt+V: the next that needs you)",
 					onClick: (e) => {
 						e.stopPropagation();
 						openBehaviors(planId ? { planId } : { next: true });
@@ -125065,7 +125308,7 @@ function SkyTourButton() {
 			"aria-label": "Show me around",
 			"aria-haspopup": "menu",
 			"aria-expanded": open,
-			title: "The Sky tour and guide",
+			title: "The Overview tour and guide",
 			"data-tour-id": "sky",
 			onClick: () => setOpen((o) => !o),
 			children: "?"
@@ -126592,7 +126835,7 @@ function NewTicketPane() {
 	const openDialogFor = useUi((s) => s.openDialogFor);
 	const [sources, setSources] = (0, import_react.useState)(null);
 	const { data: status } = useMindflockStatus();
-	const autoNote = !status?.available ? "" : status.desired ?? status.running ? "Auto-start is on for tickets: once this ticket is in one of its source's auto-start states, a session starts on its own." : "Auto-start is off for tickets. Start it from Intake → Tickets.";
+	const autoNote = !status?.available ? "" : status.desired ?? status.running ? "Auto-start is on for tickets: once this ticket is in one of its source's auto-start states, a session starts on its own." : "Auto-start is off for tickets. Start it from Incoming work → Tickets.";
 	const [sourcesError, setSourcesError] = (0, import_react.useState)("");
 	const [source, setSource] = (0, import_react.useState)("");
 	const [brief, setBrief] = (0, import_react.useState)("");
@@ -126701,7 +126944,7 @@ function NewTicketPane() {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: () => openDialogFor("intake", "tickets"),
-						children: "Open Intake"
+						children: "Open Incoming work"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -126716,13 +126959,13 @@ function NewTicketPane() {
 		className: "nt-pane nt-empty",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "nt-note",
-			children: "No ticketing source is connected, so there is nowhere to file a ticket. Connect one under Intake → Tickets and this tab will use it."
+			children: "No ticketing source is connected, so there is nowhere to file a ticket. Connect one under Incoming work → Tickets and this tab will use it."
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "modal-actions",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
 				onClick: () => openDialogFor("intake", "tickets"),
-				children: "Open Intake"
+				children: "Open Incoming work"
 			})
 		})]
 	});
@@ -128422,9 +128665,9 @@ function DescribeSection({ batch, describe, setDescribe, describing, describeRef
 				className: "nf-describe-help",
 				id: "new-describe-help",
 				children: [
-					"Name the repo and it starts at once. Otherwise ",
+					"Name a project (repo) and it starts there now, on a new branch. Otherwise ",
 					agentLabel,
-					" picks a folder and ",
+					" suggests a folder and ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "asks you first." })
 				]
 			}), !batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
@@ -128437,7 +128680,7 @@ function DescribeSection({ batch, describe, setDescribe, describing, describeRef
 						type: "button",
 						className: "linklike",
 						onClick: () => useUi.getState().openDialogFor("intake"),
-						children: "Open Intake"
+						children: "Open Incoming work"
 					})
 				]
 			})] }),
@@ -129753,7 +129996,7 @@ function NewSessionDialog() {
 								children: GENERAL_SAYS
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "nf-general-door-says muted",
-								children: "General — no repo, no folder to pick. Type what you want and go."
+								children: "General — no project needed: no repo, no git. Type what you want and go."
 							})]
 						}),
 						!batch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TemplatesStrip, {
@@ -130926,7 +131169,7 @@ function WorkItemRow({ reference, url, title, meta, tooltip, hasSession, session
 	const routeInMeta = hasSession || !!elsewhere;
 	const routeTitle = route?.method === ONLY_REPO ? "The repo this starts in — this source's only repo. Add more with Edit on its heading." : (route?.method === "pending" || !(route?.repos || []).length ? "Nothing on the ticket names one of this source's repos, so the agent reads the ticket and picks when it starts." : "The repo this starts in, and why.") + (canPickRepo ? " To start it in another repo, pick one under Options." : " To send it elsewhere, give the ticket a label that matches another repo's name or hint (on the source card).");
 	const openLabel = "Open session ›";
-	const openTitle = "Close Intake and go to this session";
+	const openTitle = "Close Incoming work and go to this session";
 	const willAutoStart = !!eligible && eligibleOn && !hasSession;
 	const housekeepingBlock = housekeeping ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "ik-item-housekeeping",
@@ -131492,7 +131735,7 @@ function stopsWords(flyway) {
 function stopsTip(block, editing = false) {
 	const words = stopsWords(block.flyway);
 	const now = block.flyway.own ? "its own: " + block.flyway.name : words === SOURCE_OFF_LABEL ? "stops after the agent" : "goes as far as " + words;
-	return editing ? "Editing on the Sky — go to the editor for " + block.name + " (" + now + ")" : "Edit the default route for " + block.name + " (" + now + ")";
+	return editing ? "Editing on the Overview — go to the editor for " + block.name + " (" + now + ")" : "Edit the default route for " + block.name + " (" + now + ")";
 }
 function nameParts(name) {
 	return name.split(/(?<=\/)/);
@@ -131615,7 +131858,7 @@ function useWaiting(fetch = true) {
 }
 //#endregion
 //#region src/components/flights/IntakeLane.tsx
-var LANE_AUTO_FOLDED = "Intake folded to make room on a narrow Sky";
+var LANE_AUTO_FOLDED = "Incoming work folded to make room on a narrow Overview";
 var COLLAPSED_LS_KEY = "mf_sky_lane_collapsed";
 function loadCollapsed() {
 	try {
@@ -131735,8 +131978,8 @@ function Block({ block, onFly, open, editing, onEditDefault }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "sky-lane-more",
-						"aria-label": "Open " + block.label + " in Intake",
-						title: "Open this source in Intake",
+						"aria-label": "Open " + block.label + " in Incoming work",
+						title: "Open this source in Incoming work",
 						onClick: () => useUi.getState().openDialogFor("intake", block.target),
 						children: "⋯"
 					})
@@ -131908,7 +132151,7 @@ function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, onResiz
 	if (collapsed) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
 		ref: rootRef,
 		className: "sky-lane sky-lane-rail",
-		"aria-label": "Intake",
+		"aria-label": "Incoming work",
 		"data-collapsed": "true",
 		"data-auto": autoFolded ? "" : void 0,
 		title: [autoFolded ? LANE_AUTO_FOLDED : "", moveHint].filter(Boolean).join(" · ") || void 0,
@@ -131935,7 +132178,7 @@ function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, onResiz
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
 		ref: rootRef,
 		className: "sky-lane",
-		"aria-label": "Intake",
+		"aria-label": "Incoming work",
 		"data-open": open ? "" : void 0,
 		style: {
 			width: frameNow.w,
@@ -131955,7 +132198,7 @@ function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, onResiz
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "sky-lane-title",
-						children: "Intake"
+						children: "Incoming work"
 					}),
 					total > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "fl-count",
@@ -131989,7 +132232,7 @@ function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, onResiz
 						type: "button",
 						className: "linklike",
 						onClick: () => useUi.getState().openDialogFor("intake"),
-						children: "Intake ›"
+						children: "Incoming work ›"
 					})
 				]
 			}) : blocks.map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Block, {
@@ -132057,7 +132300,7 @@ function PlanSelect({ kind, target, depth, plan, onChange, className, field }) {
 			target
 		}, flights);
 		useUi.getState().showSky();
-		if (f) toast("“" + (f.plan_name || "Default stops") + "” is on the Sky. Save as default there to change where this source goes.", { duration: 6e3 });
+		if (f) toast("“" + (f.plan_name || "Default stops") + "” is on the Overview. Save as default there to change where this source goes.", { duration: 6e3 });
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "set-row fl-source-reach" + (className ? " " + className : ""),
@@ -132116,9 +132359,9 @@ function PlanSelect({ kind, target, depth, plan, onChange, className, field }) {
 					type: "button",
 					className: "linklike fl-reach-edit",
 					disabled: !target,
-					title: target ? "Edit this source's default stops in the Sky" : "Save the source first",
+					title: target ? "Edit this source's default stops in the Overview" : "Save the source first",
 					onClick: () => void editInSky(),
-					children: "Edit in the Sky…"
+					children: "Edit in the Overview…"
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -132143,101 +132386,6 @@ function startablePicks(picked, listed, key) {
 		if (t && canPick(t)) out.push(t);
 	}
 	return out;
-}
-//#endregion
-//#region src/components/intake/vocab.ts
-function friendlySourceError(name, raw, onCard = false) {
-	if (onCard) return friendlySourceError(name, raw).replace(/ — (press Fix on its heading|check its permissions with Fix on its heading|check it with Fix on its heading|finish it with Fix on its heading)/, "");
-	const text = String(raw || "").trim();
-	const status = text.match(/\b(?:HTTP\s*)?(401|403|404|429|5\d\d)\b/i)?.[1] || "";
-	if (status === "401" || /unauthori[sz]ed|invalid token|bad credentials/i.test(text)) return name + " rejected the token — press Fix on its heading.";
-	if (status === "403" || /forbidden/i.test(text)) return name + " refused access with this token — check its permissions with Fix on its heading.";
-	if (status === "404") return name + " couldn't find what this source points at — check it with Fix on its heading.";
-	if (status === "429") return name + " is rate-limiting requests — try Refresh in a minute.";
-	if (status.startsWith("5")) return name + " is having trouble (server error) — try Refresh later.";
-	if (/timed? ?out|timeout|connection|resolve|network|unreachable|ssl/i.test(text)) return name + " can't be reached — check your network, then Refresh.";
-	if (/missing|required/i.test(text)) return name + " isn't set up yet — finish it with Fix on its heading.";
-	const clean = text.replace(/[:\s]*[{[].*$/s, "").trim();
-	return name + " can't be listed" + (clean ? " — " + clean : "") + ".";
-}
-var TOKEN_URLS = {
-	jira: "https://id.atlassian.com/manage-profile/security/api-tokens",
-	shortcut: "https://app.shortcut.com/settings/account/api-tokens",
-	linear: "https://linear.app/settings/account/security",
-	asana: "https://app.asana.com/0/my-apps"
-};
-function siteHost(url) {
-	const raw = String(url || "").trim();
-	if (!raw) return "";
-	try {
-		return new URL(/^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw).host;
-	} catch {
-		return "";
-	}
-}
-function friendlyTestError(provider, raw, baseUrl) {
-	const text = String(raw || "").trim();
-	if (provider !== "jira") return text;
-	const host = siteHost(baseUrl) || "that address";
-	const status = text.match(/\bHTTP\s*(\d{3})\b/i)?.[1] || text.match(/\breturned (\d{3})\b/i)?.[1] || "";
-	if (status === "404") return "No Jira site at " + host + " — check the Site URL";
-	if (status === "401" || status === "403" || /rejected the credentials/i.test(text)) return "Jira rejected the email + token pair";
-	if (/network error|reaching jira|timed? ?out|resolve|connect/i.test(text)) return "Can't reach " + host + " from this machine";
-	return text;
-}
-function friendlyStartError(name, raw) {
-	const text = String(raw || "").trim();
-	const status = text.match(/\bAPI returned (\d{3})\b/i)?.[1] || "";
-	if (status === "401" || !!status && /unauthori[sz]ed|bad credentials/i.test(text)) return name + " rejected the API token. Fix it in Intake → Tickets — press Fix on the source's heading.";
-	if (status === "403") return name + " refused access with this token. Check its permissions in Intake → Tickets.";
-	if (status === "404") return name + " couldn't find this ticket — it may have been deleted or moved.";
-	if (status === "429") return name + " is rate-limiting requests — try again in a minute.";
-	if (status.startsWith("5")) return name + " is having trouble (server error) — try again later.";
-	return text.replace(/[:\s]*[{[].*$/s, "").trim() || "the server gave no reason";
-}
-function savedFilter(source) {
-	return String(source && source.workflow_state || "").split(",").map((s) => s.trim()).filter(Boolean);
-}
-function savedLabels(source) {
-	return String(source && source.ingest_labels || "").split(",").map((s) => s.trim()).filter(Boolean);
-}
-function stateName(id, ...lists) {
-	for (const list of lists) {
-		const st = (list || []).find((s) => String(s.id) === String(id));
-		if (st && st.name) return st.name;
-	}
-	return null;
-}
-function listNames(names) {
-	if (names.length <= 2) return names.join(" and ");
-	if (names.length === 3) return names[0] + ", " + names[1] + " and " + names[2];
-	return names.slice(0, 2).join(", ") + " and " + (names.length - 2) + " more";
-}
-function filterSummary(opts) {
-	const { ids, names, labels } = opts;
-	if (ids.length) {
-		const named = names.length >= ids.length;
-		return {
-			kind: "states",
-			text: named ? listNames(names) : ids.length + (ids.length === 1 ? " saved state" : " saved states"),
-			named
-		};
-	}
-	if (labels.length) return {
-		kind: "labels",
-		text: "label " + listNames(labels),
-		named: true
-	};
-	if (opts.waiting) return {
-		kind: "waiting",
-		text: "nothing yet",
-		named: true
-	};
-	return {
-		kind: "none",
-		text: "every state",
-		named: true
-	};
 }
 //#endregion
 //#region src/components/intake/addDraft.ts
@@ -136187,7 +136335,7 @@ function EpicItem({ e, busy, onStart }) {
 				children: e.has_session ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: "btn-primary pr-review-btn ik-open-session",
-					title: "Close Intake and go to the epic's lead session",
+					title: "Close Incoming work and go to the epic's lead session",
 					onClick: () => openSessionFromIntake(e.title),
 					children: "Open lead ›"
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -137554,7 +137702,7 @@ function AutoStartOn() {
 	const p = useIntakeSwitches((useTicketingSources(true).data || []).length);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartCount, { on: p.onKinds.length > 0 });
 }
-var INTAKE_LEDE = "Intake brings work in from your tracker or GitHub. Connect a source, then start agents on items yourself or let them start automatically.";
+var INTAKE_LEDE = "Connect where your tasks live (Jira, Linear, Shortcut, Asana or GitHub). New items can start an agent by themselves, or you start them by hand.";
 function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) {
 	const storeOpen = useUi((s) => s.openDialog === "intake");
 	const open = embedded || storeOpen;
@@ -137624,7 +137772,7 @@ function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) 
 			id: "intake-panel",
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
-					title: embedded ? null : "Intake",
+					title: embedded ? null : "Incoming work",
 					help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "intake" }),
 					actions: !adding && wizards === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -137651,7 +137799,7 @@ function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) 
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTabs, {
 					id: "intake-tabs",
-					label: "Intake",
+					label: "Incoming work",
 					idPrefix: "intake",
 					value: tab,
 					onChange: (k) => switchTab(k),
@@ -137979,12 +138127,12 @@ function HowItWorks(p) {
 					className: "hiw-views",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Sky" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Overview" }),
 							": ",
 							SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)
 						] }),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Grid" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Terminals" }),
 							": ",
 							GRID_LINE.charAt(0).toLowerCase() + GRID_LINE.slice(1)
 						] }),
@@ -138156,7 +138304,7 @@ function ResumeOnUsageResetRow() {
 	});
 }
 var REVIVE_LABEL = "Bring agents back by themselves after a shutdown or crash";
-var REVIVE_NOTE = "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash they stay Offline until you press Start, so a crash can't refill memory.";
+var REVIVE_NOTE = "Off: after the computer was turned off, sessions come back asleep and wake when you open them; after a crash their agent stays closed until you press Start, so a crash can't refill memory.";
 function ReviveOnStartRow() {
 	const s = useSettings();
 	const on = s.get("general", "revive_on_start") === true;
@@ -138426,7 +138574,7 @@ function Tours() {
 						children: HOW_IT_WORKS_TITLE
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "set-hint",
-						children: "Sessions, routes, the Sky and what needs you, in one picture."
+						children: "Sessions, routes, the Overview and what needs you, in one picture."
 					})]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
@@ -138515,7 +138663,7 @@ function Tours() {
 var TOUR_HINT = {
 	welcome: "The three steps to your first session.",
 	new: "Starting a session: the task, the repo, Start.",
-	sky: "What the Sky is for: each session's route, + to add a stop, the bird, Needs you.",
+	sky: "What the Overview is for: each session's route, + to add a stop, the bird, Needs you.",
 	intake: "Where work arrives by itself: tickets, pull requests and issues.",
 	verify: "Checking that a change actually works.",
 	schedule: "Templates, and sessions that start by themselves.",
@@ -147469,7 +147617,7 @@ function Workspace({ gotoScreen }) {
 							children: [
 								"The branch that means ",
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: "shipped" }),
-								". Verify asks you to check a change once it lands here. A repository can set its own in Intake. Blank = the PR base branch, then the default base branch."
+								". Verify asks you to check a change once it lands here. A repository can set its own in Incoming work. Blank = the PR base branch, then the default base branch."
 							]
 						})
 					]
@@ -147516,11 +147664,11 @@ function Workspace({ gotoScreen }) {
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "⏩" }),
 								" button.",
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
-									"A batch is a list in the New dialog or Intake's ",
+									"A batch is a list in the New dialog or Incoming work's ",
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: "Start together" }),
 									". MindFlock waits for the agent to finish, then commits, pushes and carries on to this step. A ticket source keeps its own ",
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: "Goes as far as" }),
-									" (Intake), which never merges."
+									" (Incoming work), which never merges."
 								] })
 							]
 						})
@@ -154524,7 +154672,8 @@ var SCREENS = [
 	{
 		key: "connections",
 		label: "Connections",
-		lede: "What MindFlock talks to: your agent, GitHub and your ticket tracker.",
+		lede: "GitHub, your ticket tracker and your agent: what MindFlock talks to.",
+		term: "GitHub & trackers",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Connections, { ...p })
 	},
 	{
@@ -154577,6 +154726,7 @@ var SCREENS = [
 		label: "Workspace",
 		group: "Code",
 		lede: "Folders, branches and shipping.",
+		term: "Projects & git",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Workspace, { ...p })
 	},
 	{
@@ -154592,7 +154742,8 @@ var SCREENS = [
 		label: "Disk cleanup",
 		group: "Code",
 		advanced: true,
-		lede: "Remove the worktrees agents leave behind, only when it is safe.",
+		lede: "Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost.",
+		term: "git worktrees",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cleanup, { ...p })
 	},
 	{
@@ -154683,6 +154834,11 @@ var SCREENS = [
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Traffic, { ...p })
 	}
 ];
+function navTitle(s) {
+	const head = s.term ? s.label + " (" + s.term + ")" : "";
+	if (!s.lede) return head || void 0;
+	return head ? head + " — " + s.lede : s.lede;
+}
 function ScreenHead({ label, lede, tour }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
 		className: "set-screen-head",
@@ -154811,6 +154967,7 @@ function SettingsDialog({ onOpenSysLogsPane }) {
 										className: "set-nav-item" + (screen === s.key ? " active" : ""),
 										"data-screen": s.key,
 										"data-advanced": s.advanced ? "" : void 0,
+										title: navTitle(s),
 										onClick: () => setScreen(s.key),
 										children: s.label
 									})] }, s.key);
@@ -154951,12 +155108,12 @@ function CustomizeRow({ id, list, label, note, on, locked, lockedWhy, onToggle, 
 //#endregion
 //#region src/components/customize/SidebarBarsPicker.tsx
 var NOTES = {
-	usage: { text: "What your sessions cost — one quiet line at the foot of the rail" },
-	memory: { text: "How full this machine's memory is, and what holds it — at the foot of the rail" },
+	usage: { text: "Your agent's usage window, or what your sessions cost — in the top bar" },
+	memory: { text: "This machine's CPU and memory, and what holds it — in the top bar" },
 	ingestion: {
 		text: "Appears once a ticket source is connected",
 		link: {
-			label: "Intake → Tickets",
+			label: "Incoming work → Tickets",
 			dialog: "intake",
 			target: "tickets"
 		}
@@ -154964,7 +155121,7 @@ var NOTES = {
 	"pr-review": {
 		text: "Appears once a repository is added",
 		link: {
-			label: "Intake → GitHub PRs",
+			label: "Incoming work → GitHub PRs",
 			dialog: "intake",
 			target: "prs"
 		}
@@ -154972,7 +155129,7 @@ var NOTES = {
 	"issue-handling": {
 		text: "Appears once a repository is added",
 		link: {
-			label: "Intake → GitHub issues",
+			label: "Incoming work → GitHub issues",
 			dialog: "intake",
 			target: "issues"
 		}
@@ -162431,7 +162588,7 @@ var BEHAVIORS_MAX = {
 	w: 900,
 	h: 1600
 };
-var BEHAVIORS_EXPLAIN = "Behaviors with no session in the Sky — a closed session, another branch, a watched repo's push";
+var BEHAVIORS_EXPLAIN = "Behaviors with no session in the Overview — a closed session, another branch, a watched repo's push";
 var VERIFIED_TODAY_S = 86400;
 var REVEAL_AFTER_MS = 320;
 var FLY_GIVE_UP_MS = 3e3;
@@ -162742,7 +162899,7 @@ function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, height, zoom
 				className: "sky-bh-rows sky-own-scroll",
 				children: !groups.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-bh-empty",
-					children: "Nothing here: every session's behaviors are on its frame in the Sky."
+					children: "Nothing here: every session's behaviors are on its frame in the Overview."
 				}) : groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "sky-bh-group is-" + g.tone,
 					"aria-label": g.label,
@@ -163180,7 +163337,7 @@ function LandingStrip({ data, error = "", width, height, zoom = 1, open = false,
 					children: "Looking at the repos…"
 				}) : !(data.repos || []).length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-landing-empty",
-					children: "No repo in the sky yet."
+					children: "No repo in the Overview yet."
 				}) : data.repos.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RepoRow, {
 					repo: r,
 					open,
@@ -163626,7 +163783,7 @@ function SessionCard({ onSession }) {
 		className: "sky-catalog-card sky-catalog-session" + (onSession ? "" : " drag-only"),
 		"data-tour": "flights-newblock",
 		draggable: true,
-		title: "A new session: drag it onto the sky (or onto stops with no session yet)" + (onSession ? ", or click" : ""),
+		title: "A new session: drag it onto the Overview (or onto stops with no session yet)" + (onSession ? ", or click" : ""),
 		onDragStart: (e) => {
 			cd.cancel();
 			for (const [type, value] of sessionDragData()) e.dataTransfer.setData(type, value);
@@ -163772,7 +163929,7 @@ function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = true, onR
 						items: [{
 							key: "dock",
 							label: "Dock at the bottom",
-							title: "Put the stops back in the shelf at the sky's foot",
+							title: "Put the stops back in the shelf at the Overview's foot",
 							onSelect: onDock
 						}]
 					}),
@@ -165388,7 +165545,7 @@ function PerchRow({ flight, kinds, onFocus, onFocusFlight }) {
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
 				className: "sky-perch-name",
-				title: flight.session ? "Show " + windowName(flight.session) + "'s route" : "Show this route on the Sky",
+				title: flight.session ? "Show " + windowName(flight.session) + "'s route" : "Show this route on the Overview",
 				onClick: go,
 				children: head
 			}),
@@ -165617,7 +165774,7 @@ function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }) {
 								type: "button",
 								className: "linklike",
 								onClick: () => openDialogFor("intake"),
-								children: "Intake ›"
+								children: "Incoming work ›"
 							}),
 							" ",
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -166090,7 +166247,7 @@ function LiveWeatherWord() {
 function WeatherLabel({ weather }) {
 	if (!weather.word) return null;
 	const cloudy = weather.clouds > 0;
-	const title = cloudy ? `The plan window is ${weather.word.slice(6)} used — clouds over the Sky` + (weather.night ? " (and it is quiet hours)" : "") : "Notification quiet hours — the Sky dims";
+	const title = cloudy ? `The plan window is ${weather.word.slice(6)} used — clouds over the Overview` + (weather.night ? " (and it is quiet hours)" : "") : "Notification quiet hours — the Overview dims";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "sky-weather-word" + (weather.clouds === 2 ? " is-storm" : cloudy ? " is-cloudy" : " is-night"),
 		title,
@@ -166636,7 +166793,7 @@ function GroundedLine(p) {
 						...edits_default ? { edits_default } : {}
 					})
 				});
-				toast("Removed “" + name + "”", { action: undoAction(entry, "Undo: put “" + name + "” back on the Sky") });
+				toast("Removed “" + name + "”", { action: undoAction(entry, "Undo: put “" + name + "” back on the Overview") });
 			}
 		} finally {
 			setBusy(false);
@@ -166681,14 +166838,14 @@ function GroundedLine(p) {
 			label: "Discard",
 			danger: true,
 			className: "skl-mi-group",
-			title: "Take this editor off the Sky — the default stops stay as they are (Ctrl+Z puts it back)",
+			title: "Take this editor off the Overview — the default stops stay as they are (Ctrl+Z puts it back)",
 			onSelect: () => void remove()
 		} : {
 			key: "remove",
 			label: "Remove",
 			danger: true,
 			className: "skl-mi-group",
-			title: "Take these stops off the Sky (Ctrl+Z puts them back)",
+			title: "Take these stops off the Overview (Ctrl+Z puts them back)",
 			onSelect: () => void remove()
 		}
 	];
@@ -166924,7 +167081,7 @@ function GroundedLine(p) {
 								className: "fl-icon-btn skl-default-discard",
 								disabled: busy,
 								"aria-label": "Discard this edit",
-								title: "Discard — take this editor off the Sky; the default stops stay as they are (Ctrl+Z puts it back)",
+								title: "Discard — take this editor off the Overview; the default stops stay as they are (Ctrl+Z puts it back)",
 								onClick: () => void remove(),
 								children: "×"
 							})
@@ -167110,7 +167267,7 @@ function Minimap({ rects, cam, viewport, onCamera, onJump, open, onToggle }) {
 			children: [
 				empty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "sky-minimap-empty",
-					children: "Nothing on the sky yet"
+					children: "Nothing on the Overview yet"
 				}) : null,
 				blocks.map((b) => {
 					const r = byId.get(b.id);
@@ -167534,11 +167691,11 @@ var SKY_SHORTCUT_GROUPS = [
 		items: [
 			{
 				keys: ["V"],
-				what: "Select tool: a drag on empty sky selects"
+				what: "Select tool: a drag on empty space selects"
 			},
 			{
 				keys: ["drag"],
-				what: "Select what the marquee touches (on empty sky)"
+				what: "Select what the marquee touches (on empty space)"
 			},
 			{
 				keys: ["Shift", "drag"],
@@ -167628,15 +167785,15 @@ var SKY_SHORTCUT_GROUPS = [
 			},
 			{
 				keys: ["Ctrl", "N"],
-				what: "A new session on the sky (Alt+N in a browser tab)"
+				what: "A new session on the Overview (Alt+N in a browser tab)"
 			},
 			{
 				keys: ["double-click"],
-				what: "On empty sky: a new session there"
+				what: "On empty space: a new session there"
 			},
 			{
 				keys: ["Ctrl", "Y"],
-				what: "Switch between the grid and the sky"
+				what: "Switch between Terminals and the Overview"
 			},
 			{
 				keys: [
@@ -167661,7 +167818,7 @@ var SKY_SHORTCUT_GROUPS = [
 			},
 			{
 				keys: ["click"],
-				what: "Place a stop on the sky"
+				what: "Place a stop on the Overview"
 			},
 			{
 				keys: ["drag"],
@@ -168239,7 +168396,7 @@ function scrollToShow(scroll, width, left, right, pad = 12) {
 function skyEmptyShows(o) {
 	return o.blank && o.waiting === 0;
 }
-var SKY_EMPTY_TITLE = "Nothing in the Sky yet";
+var SKY_EMPTY_TITLE = "Nothing in the Overview yet";
 var ADD_TICKET_SOURCE = "Add a ticket source";
 function SkyEmpty({ blank, className, children, newSession = false }) {
 	const { waiting } = useWaiting(false);
@@ -168272,14 +168429,16 @@ function SkyEmpty({ blank, className, children, newSession = false }) {
 		"data-tour": "sky-empty",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: SKY_EMPTY_TITLE }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: SKY_LINE }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "sky-empty-lead",
+				children: OVERVIEW_EMPTY_LEAD
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisionPicture, { compact: true }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-				VISION_BREATH[1],
-				" ",
-				VISION_BREATH[2],
-				" Start one, or let work arrive by itself from your tracker."
-			] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: OVERVIEW_EMPTY_ACTION }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "sky-empty-detail",
+				children: OVERVIEW_EMPTY_DETAIL
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "empty-actions",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -168309,7 +168468,7 @@ var FINISHED_KEY = "mf_sky_finished";
 var TOOL_CHIPS = {
 	drag: {
 		label: "Select (V)",
-		title: "Select (V): a drag on empty sky selects, a route moves by its bar — hold Space to pan"
+		title: "Select (V): a drag on empty space selects, a route moves by its bar — hold Space to pan"
 	},
 	click: {
 		label: "Pan (H)",
@@ -169582,7 +169741,7 @@ function SkyView() {
 	const groundedLanded = (f) => {
 		const how = groundedLanding(useUi.getState().skyMode, instQ.data?.length === 0);
 		if (how === "switch") setSkyMode("all");
-		else if (how === "say") toast("“" + groundedName(f) + "” is on the Sky — All or Mine shows it", { action: {
+		else if (how === "say") toast("“" + groundedName(f) + "” is on the Overview — All or Mine shows it", { action: {
 			label: "Show all",
 			onClick: () => setSkyMode("all")
 		} });
@@ -169773,7 +169932,7 @@ function SkyView() {
 			},
 			redo: () => deleteFlight(cur)
 		});
-		toast("Removed “" + shown + "”", { action: undoAction(entry, "Undo: put “" + shown + "” back on the Sky") });
+		toast("Removed “" + shown + "”", { action: undoAction(entry, "Undo: put “" + shown + "” back on the Overview") });
 	};
 	const mergeGrounded = async (key, title, was, at) => {
 		const f = flights?.find((x) => x.id === groundedIdOf(key));
@@ -169803,7 +169962,7 @@ function SkyView() {
 				return g;
 			},
 			redo: async () => cur ? deleteFlight(cur) : false
-		}), "Undo: put “" + (name || "the stops") + "” back on the Sky") });
+		}), "Undo: put “" + (name || "the stops") + "” back on the Overview") });
 	};
 	const onShelfDragEnd = () => {
 		dragged.current = null;
@@ -170399,7 +170558,7 @@ function SkyView() {
 			...r,
 			kind: o.def.kind,
 			tone: "",
-			label: o.key === INTAKE_KEY ? "Intake" : o.key,
+			label: o.key === INTAKE_KEY ? "Incoming work" : o.key,
 			selected: sel.lines.has(o.key)
 		}] : [];
 	})];
@@ -170681,12 +170840,12 @@ function SkyView() {
 	}, [narrow]);
 	const noSessions = instQ.data !== void 0 && instQ.data.length === 0;
 	const groundedHidden = mode === "one" && groundedIds.size > 0;
-	const empty = lines.length > 0 ? "" : groundedHidden && noSessions && !focused && !query ? GROUNDED_HIDDEN_LINE : mode === "one" && focused ? "“" + windowName(focused) + "” isn't in the sky right now." : mode === "one" && !noSessions ? instQ.data === void 0 ? "" : narrow ? "Pick a session in the list to show its route here." : "Pick a session on the left to show its route here." : query ? "No route matches “" + query + "”." : mode === "perched" ? "Nothing needs you." : instQ.data === void 0 ? "" : "No sessions in the sky yet — a route is the stops a session's work goes through, from the agent to the PR. Double-click anywhere, or press the Session chip in the shelf below, to start one.";
+	const empty = lines.length > 0 ? "" : groundedHidden && noSessions && !focused && !query ? GROUNDED_HIDDEN_LINE : mode === "one" && focused ? "“" + windowName(focused) + "” isn't in the Overview right now." : mode === "one" && !noSessions ? instQ.data === void 0 ? "" : narrow ? "Pick a session in the list to show its route here." : "Pick a session on the left to show its route here." : query ? "No route matches “" + query + "”." : mode === "perched" ? "Nothing needs you." : instQ.data === void 0 ? "" : "No sessions in the Overview yet — a route is the stops a session's work goes through, from the agent to the PR. Double-click anywhere, or press the Session chip in the shelf below, to start one.";
 	const blank = lines.length === 0 && !query && mode !== "perched" && noSessions && !(mode === "one" && focused) && !groundedHidden;
 	const toolbar = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "sky-toolbar",
 		role: "toolbar",
-		"aria-label": "The sky",
+		"aria-label": "The Overview",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
 				className: "sky-modes",
@@ -170776,8 +170935,8 @@ function SkyView() {
 				type: "button",
 				id: "sky-popout",
 				className: "sky-zoom-btn sky-popout",
-				"aria-label": "Open the Sky in a new window",
-				title: "Open the Sky in a window of its own, to keep it on another screen beside the grid (Alt+O)",
+				"aria-label": "Open the Overview in a new window",
+				title: "Open the Overview in a window of its own, to keep it on another screen beside Terminals (Alt+O)",
 				onClick: () => popOutView("sky"),
 				...viewTearProps("sky"),
 				children: "⧉"
@@ -170808,7 +170967,7 @@ function SkyView() {
 					{
 						key: "keys",
 						label: "Keyboard shortcuts…",
-						title: "Every key the sky knows (?)",
+						title: "Every key the Overview knows (?)",
 						onSelect: () => setShortcutsOpen(true)
 					},
 					{
@@ -170821,7 +170980,7 @@ function SkyView() {
 					{
 						key: "behaviors",
 						label: (behaviors.on ? "✓ " : "") + "Show the Behaviors board",
-						title: "Behaviors with no session in the Sky — a closed session, another branch, a watched repo's push — in a board right of the routes",
+						title: "Behaviors with no session in the Overview — a closed session, another branch, a watched repo's push — in a board right of the routes",
 						className: "sky-behaviors-toggle",
 						onSelect: behaviors.toggle
 					}
@@ -171047,7 +171206,7 @@ function SkyView() {
 		y: selY(selScreen),
 		ask: selAsk,
 		setAsk: setSelAsk,
-		nameOf: (id) => id === INTAKE_KEY ? "Intake" : lines.find((l) => l.id === id)?.name || windowName(id),
+		nameOf: (id) => id === INTAKE_KEY ? "Incoming work" : lines.find((l) => l.id === id)?.name || windowName(id),
 		flightOf: (id) => lines.find((l) => l.id === id)?.flight || liveFlightOf(id),
 		kinds,
 		onTidy: tidyThese,
@@ -171248,7 +171407,7 @@ function SkyView() {
 							tabIndex: -1,
 							role: "application",
 							"aria-roledescription": "sky",
-							"aria-label": "The sky: every session as a route — " + (liveTool === "click" ? "drag anywhere to pan, Shift+drag to select" : "drag empty space to select, the wheel or the arrows to pan") + ", Ctrl+wheel or + / − to zoom, double-click for a new session, Tab for the stops, ? for every key",
+							"aria-label": "The Overview: every session as a route — " + (liveTool === "click" ? "drag anywhere to pan, Shift+drag to select" : "drag empty space to select, the wheel or the arrows to pan") + ", Ctrl+wheel or + / − to zoom, double-click for a new session, Tab for the stops, ? for every key",
 							style: {
 								backgroundSize: `${GRID * cam.z}px ${GRID * cam.z}px`,
 								backgroundPosition: `${cam.x}px ${cam.y}px`
@@ -172006,7 +172165,7 @@ function routeCard(r, inst) {
 			verify
 		} : void 0
 	};
-	const can = (label, op, why) => remote ? off(label, remoteRoute(title)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Sky") : {
+	const can = (label, op, why) => remote ? off(label, remoteRoute(title)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : {
 		label,
 		op,
 		why
@@ -176328,7 +176487,7 @@ var UI_PLACES = [
 	},
 	{
 		id: "topbar.intake",
-		label: "Intake (top bar)",
+		label: "Incoming work (top bar)",
 		caption: "Tickets, pull requests and issues waiting to become sessions, and what starts on its own.",
 		keywords: [
 			"intake",
@@ -176347,11 +176506,11 @@ var UI_PLACES = [
 		],
 		target: "#intake-btn, #more-btn",
 		reach: { kind: "none" },
-		how: "Click Intake in the top bar (in a narrow window it is under ⋯), or press Alt+I."
+		how: "Click Incoming work in the top bar (in a narrow window it is under ⋯), or press Alt+I."
 	},
 	{
 		id: "intake.sources",
-		label: "Intake → add a source",
+		label: "Incoming work → add a source",
 		caption: "Connect a ticket tracker or GitHub here, then pick the repo its work lands in.",
 		keywords: [
 			"add source",
@@ -176370,11 +176529,11 @@ var UI_PLACES = [
 			kind: "dialog",
 			dialog: "intake"
 		},
-		how: "Open Intake from the top bar; the sources are at the top."
+		how: "Open Incoming work from the top bar; the sources are at the top."
 	},
 	{
 		id: "intake.autostart",
-		label: "Intake → Auto-start",
+		label: "Incoming work → Auto-start",
 		caption: "What starts sessions on its own: new tickets, review comments, new issues.",
 		keywords: [
 			"auto-start",
@@ -176391,7 +176550,7 @@ var UI_PLACES = [
 			dialog: "intake",
 			tab: "autostart"
 		},
-		how: "Open Intake from the top bar and pick the Auto-start tab."
+		how: "Open Incoming work from the top bar and pick the Auto-start tab."
 	},
 	{
 		id: "topbar.schedule",
@@ -176605,8 +176764,8 @@ var UI_PLACES = [
 	},
 	{
 		id: "sidebar.views",
-		label: "Grid or Sky (sidebar foot)",
-		caption: "Shows every session as panes (Grid) or as routes on one canvas (Sky); Ctrl+Y switches.",
+		label: "Terminals or Overview (sidebar foot)",
+		caption: "Shows every session as panes (Terminals) or as routes on one canvas (Overview); Ctrl+Y switches.",
 		keywords: [
 			"grid",
 			"sky",
@@ -176620,7 +176779,7 @@ var UI_PLACES = [
 		],
 		target: "#view-modes",
 		reach: { kind: "sidebar" },
-		how: "Show the sidebar (Ctrl+B); Grid and Sky are at its foot. Ctrl+Y switches too."
+		how: "Show the sidebar (Ctrl+B); Terminals and Overview are at its foot. Ctrl+Y switches too."
 	},
 	{
 		id: "sidebar.help",
@@ -176696,7 +176855,7 @@ var UI_PLACES = [
 	},
 	{
 		id: "pane.menu",
-		label: "A pane's menu (Grid)",
+		label: "A pane's menu (Terminals)",
 		caption: "Each pane's tabs and ⋯ menu: the agent, a terminal, the diff, and what to do with the work.",
 		keywords: [
 			"pane",
@@ -176713,11 +176872,11 @@ var UI_PLACES = [
 			kind: "view",
 			view: "grid"
 		},
-		how: "Switch to the Grid (Ctrl+Y) and look at the top of a session's pane."
+		how: "Switch to Terminals (Ctrl+Y) and look at the top of a session's pane."
 	},
 	{
 		id: "sky.shelf",
-		label: "Saved routes (the Sky's shelf)",
+		label: "Saved routes (the Overview's shelf)",
 		caption: "Routes you saved, ready to fly again; + adds a stop to a session's route.",
 		keywords: [
 			"route",
@@ -176736,11 +176895,11 @@ var UI_PLACES = [
 			kind: "view",
 			view: "sky"
 		},
-		how: "Switch to the Sky (Ctrl+Y); the shelf is along its edge."
+		how: "Switch to the Overview (Ctrl+Y); the shelf is along its edge."
 	},
 	{
 		id: "sky.bird",
-		label: "The bird (Sky)",
+		label: "The bird (Overview)",
 		caption: "Where a session is on its route: the stop it is flying now.",
 		keywords: [
 			"bird",
@@ -176754,7 +176913,7 @@ var UI_PLACES = [
 			kind: "view",
 			view: "sky"
 		},
-		how: "Switch to the Sky (Ctrl+Y) and look along a session's route."
+		how: "Switch to the Overview (Ctrl+Y) and look along a session's route."
 	},
 	{
 		id: "hub.panel",
@@ -177278,19 +177437,19 @@ function isQuestion(r, inst, dialog) {
 }
 function rowChip(r, inst, dialog) {
 	if (r.kind === "halted") return {
-		label: "Halted",
+		label: STATE_WORDS.halted.label,
 		tone: "failed"
 	};
 	if (r.kind === "asking") return {
-		label: isQuestion(r, inst, dialog) ? "Question" : "Permission",
+		label: isQuestion(r, inst, dialog) ? STATE_WORDS.question.label : STATE_WORDS.permission.label,
 		tone: "attention"
 	};
 	if (r.kind === "wait_for_me" && (r.waiting ? r.waiting.kind === FLIGHT_PAUSED : inst?.flight?.state === "paused")) return {
-		label: "Paused",
+		label: STATE_WORDS.paused.label,
 		tone: "attention"
 	};
 	return {
-		label: "Your step",
+		label: STATE_WORDS.your_step.label,
 		tone: "attention"
 	};
 }
@@ -179229,7 +179388,7 @@ function TodoDialogBody({ target, windowed = false }) {
 					id: "todo-pin",
 					className: btnClass("secondary", "md"),
 					disabled: !extOn,
-					title: extOn ? "Open To-do as a pane in the grid from now on (the pane’s “Open as dialog” brings this back)" : "The pane is the To-do extension's — it is turned off",
+					title: extOn ? "Open To-do as a pane in Terminals from now on (the pane’s “Open as dialog” brings this back)" : "The pane is the To-do extension's — it is turned off",
 					onClick: pinTodoAsPane,
 					children: "Pin as pane"
 				})

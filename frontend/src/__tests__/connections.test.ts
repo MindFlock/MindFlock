@@ -152,7 +152,7 @@ describe("actions and fixes", () => {
     expect(deps.openDialogFor).toHaveBeenCalledWith("intake", "tickets");
     // A source's own row lands on its heading, its editor open.
     actionHandler(
-      { label: "Open in Intake", kind: "dialog", target: "intake", tab: "tickets", source_id: "jira" },
+      { label: "Open in Incoming work", kind: "dialog", target: "intake", tab: "tickets", source_id: "jira" },
       deps
     )!();
     expect(deps.openDialogFor).toHaveBeenCalledWith("intake", "tickets:jira");

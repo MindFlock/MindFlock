@@ -62,7 +62,7 @@ describe("the state chip's tooltip", () => {
 
   it("idle names the job it is waiting on, without the click text", () => {
     const ss = deriveSessionState({ ...base, background: [job("stuck")] }, { activity: "idle" });
-    expect(ss.label).toBe("Idle");
+    expect(ss.label).toBe("Awaiting task");
     expect(ss.hint).toContain("Background job stuck (no CPU or output for 37m)");
     expect(ss.hint).not.toContain("click");
   });

@@ -123,7 +123,7 @@ re-check matches a configured state against `state_id` or the state name,
 case-folded, and fails open when the ticket reports neither.
 
 **`github_issues` is the zero-config on-ramp** and therefore leads both the
-registry and the UI catalog (it is the first tile of Intake → Tickets → **Add
+registry and the UI catalog (it is the first tile of Incoming work (formerly Intake) → Tickets → **Add
 source**; nothing is picked for you — the flow starts on "Pick your tracker").
 It is the only source that needs **no fields at all**:
 
@@ -154,7 +154,7 @@ neither table can be read as the adapters' whole write story.
 
 The merge half is four methods —
 `append_description`, `add_comment`, `carry_attachments`, `delete_ticket` — used
-by `backend.web.core.ticket_merge`, behind Intake → Tickets → **Merge into…**.
+by `backend.web.core.ticket_merge`, behind Incoming work → Tickets → **Merge into…**.
 `add_comment` has one other caller: the opt-in start comment
 (`ticket_ingestion/start_state.py::_announce`, gated by `comments_on_start()`).
 Duplicate tickets are a tracker problem, so the fix has to land in the tracker
@@ -278,13 +278,13 @@ change still launches on the CLI configured now.
 
 PR review and issue handling have no ticketing source of their own, so they
 resolve their own chain — `PipelineConfig.pr_agent(repo)` /
-`issue_agent(repo)`: that repo's own setting (its editor in Intake) → `[github].agent` /
+`issue_agent(repo)`: that repo's own setting (its editor in Incoming work) → `[github].agent` /
 `[github].issue_agent` → `[mindflock].agent` → `""`. Issue handling deliberately
 does **not** fall back to `[github].agent`: the two are separately configured
 features with separate repo lists and toggles, so inheriting the review CLI
 would surprise anyone who set one and not the other.
 
-A start clicked by hand in Intake outranks all of it for that one
+A start clicked by hand in Incoming work outranks all of it for that one
 launch: every work row has an Agent CLI picker beside its Begin/Start button,
 and `POST /api/tickets/start`, `/api/github/prs/review` and
 `/api/github/issues/start` each take an optional `agent` that wins over the
@@ -333,12 +333,12 @@ Shortcut, an ingest label), because `ingests_any_assignee` would otherwise
 quietly fall back to assigned-to-me. A source is **connected only after a live
 test**: the test route with `record: true` stamps `last_test` on the stored
 source, the PUT keeps that verdict only while the provider's catalog fields are
-unchanged, and both Connections and the Intake editor read *connected* as "passed
+unchanged, and both Connections and the Incoming work editor read *connected* as "passed
 within the last 24 h, nothing left for Test to fill in" — see
 [web-api.md](web-api.md#config-providers-usage-settings).
 
 Optionally an adapter also implements **`search_assigned_all()`** (`base.py`),
-which backs Intake → Tickets → *Assigned tickets*: every ticket assigned to you
+which backs Incoming work → Tickets → *Assigned tickets*: every ticket assigned to you
 with no age cutoff and no workflow-state filter, each annotated with its state.
 Shortcut, Jira, Linear and Asana override it; GitHub Issues keeps the base
 implementation (an epoch-anchored `search_assigned`) because it exposes no
@@ -354,7 +354,7 @@ Shortcut stand-in, which the panel searched with an empty token on every open).
 
 Shortcut's `search_assigned_all()` applies the **same archived story + archived
 epic filter** as its poll (on both the owner-scoped and the any-assignee
-branch), so the Intake panel matches what you see in Shortcut instead of listing
+branch), so the Incoming work panel matches what you see in Shortcut instead of listing
 rows you cannot find there. That filtering is **Shortcut-only** — Jira, Linear,
 GitHub Issues and Asana have no equivalent — so two sources in the same panel
 are filtered by different rules.
@@ -362,7 +362,7 @@ are filtered by different rules.
 **Multiple sources.** You can configure more than one source at once — different
 providers *and* several of the same provider with different credentials (two Jira
 sites, two GitHub repos, …) — via an array of `[[ticketing.source]]` entries (or
-the Intake → Tickets "Add source" list). The orchestrator runs one poller per
+the Incoming work → Tickets "Add source" list). The orchestrator runs one poller per
 source, each on its own cadence and its own `last_run_timestamps` checkpoint, all
 feeding the one processing queue. Each source has a stable `id` that becomes its
 slug/branch prefix, so tickets from different sources never collide.
@@ -429,7 +429,7 @@ never restarted by this server.
 **It follows your settings.** Sources, the GitHub token / repos / switches and
 which device runs the GitHub halves are read once at boot, so the web server
 restarts the pipeline it owns whenever one of them changes — saved locally in
-Intake / Settings or synced in from another device — 2 s after the last change
+Incoming work / Settings or synced in from another device — 2 s after the last change
 of a burst (one restart per form, not per field), logging the changed keys
 (`github`, `ticketing.<id>`, `automation`; never values). This holds across a
 server re-exec too: the re-adopted pipeline is restarted like a fresh one
@@ -465,7 +465,7 @@ enabled), and one cache refresher per refresh-enabled `[[workspace.cache]]`
 entry.
 
 **API-call budget.** A Shortcut source costs one extra `GET /epics` per poll
-tick (default every 20 s) and one per Intake panel listing, whenever any result
+tick (default every 20 s) and one per Incoming work panel listing, whenever any result
 row carries an `epic_id`. `/epics` is an unpaginated whole-workspace listing, so
 the response grows with the workspace's age, and it counts against Shortcut's
 per-token rate budget. It is deliberately **not cached** on the adapter: the
@@ -534,7 +534,7 @@ Shortcut search ──► dedup ──► validate ──┬─ valid ──► 
    rate-limit budget when a large burst drains). Only the filter decision uses
    that fresh read: the session still launches from the queued snapshot, so
    description and acceptance-criteria edits made while the ticket waited are
-   not picked up. Force-starts (Intake's **Start now**,
+   not picked up. Force-starts (Incoming work's **Start now**,
    `POST /api/tickets/start`) bypass this path, so a manual start of a ticket
    outside the ingest state still launches, by design.
    On a source with several repos (see [A source spanning several
@@ -610,7 +610,7 @@ Shortcut search ──► dedup ──► validate ──┬─ valid ──► 
      And a create that failed because the session went live meanwhile
      (typically "branch … is already checked out" at that session's worktree)
      is "launched elsewhere": logged, nothing cancelled, the story recorded
-     `skipped`, not `failed`. The server's forced starts (Intake → Tickets,
+     `skipped`, not `failed`. The server's forced starts (Incoming work → Tickets,
      Issues, PR review) follow the same rule. Underneath both rules,
      `session_runner._cancel_flight` never cancels a route while a session
      of that title is in MindFlock's `state.json` (read from disk: the
@@ -623,7 +623,7 @@ Shortcut search ──► dedup ──► validate ──┬─ valid ──► 
    live, so the board stops showing work an agent is already doing as untouched.
    Shortcut and Linear write the state directly; Jira executes the transition
    whose destination is the configured status. This runs on **both** launch
-   paths — the pipeline above and a force-start from Intake → Tickets — through
+   paths — the pipeline above and a force-start from Incoming work → Tickets — through
    one helper (`ticket_ingestion/start_state.py`), and it is strictly
    best-effort: a tracker that is down, or a Jira status with no transition into
    it from where the issue sits, logs a warning and leaves the session running.
@@ -661,14 +661,14 @@ Shortcut search ──► dedup ──► validate ──┬─ valid ──► 
 ### Which route a started item takes
 
 Every start — the pipeline's auto-start (`SessionRunner.run` / `run_pr`) and
-the three Intake force-starts (`POST /api/tickets/start`,
+the three Incoming work force-starts (`POST /api/tickets/start`,
 `/api/github/prs/review`, `/api/github/issues/start`) — decides, **before the
 session exists**, how far the item carries itself. That is a **saved route** (a *plan*
 on the wire; [flights.md](flights.md)) resolved in this order (`server._intake_plan`; the
 pipeline's `SessionRunner._plan_for` is the same chain minus the per-start
 picks, which an auto-start never has):
 
-1. the start's explicit `plan` (a plan id; the Sky's saved-route picker,
+1. the start's explicit `plan` (a plan id; the Overview's saved-route picker,
    or an API caller) — an unknown id is a **400**;
 2. a per-start `depth` (the row's Goes as far as pick, a team run's `"off"`, an
    agent's `spawn_ticket_session(autopilot=…)`): the built-in plan for that
@@ -704,7 +704,7 @@ settings cache is per-process, so the pipeline drops it first).
 ### A source spanning several repos
 
 A ticketing source can point at a SET of repos instead of one — a board whose
-tickets land in a backend, a frontend and a scanner. In Intake → Tickets the
+tickets land in a backend, a frontend and a scanner. In Incoming work → Tickets the
 source editor's **Repo URL** becomes a list with **+ Add repo**; each repo can
 carry an optional **hint** (comma-separated words like `frontend, ui`). Stored
 as `repos: [{url, hint?}]` with `repo_url` mirroring the first (see
@@ -715,7 +715,7 @@ With two or more, each ticket is **routed** before it launches
 (`backend/ticket_ingestion/repo_routing.py`), on the pipeline path
 (`PipelineOrchestrator._route_story`, right after the claim checks) and on a
 forced start alike (`ticket_start.route_story`, before the prompt is built). A
-repo **picked on the Intake row** (Options → **Repo**, sent as `repo` on
+repo **picked on the Incoming work row** (Options → **Repo**, sent as `repo` on
 `POST /api/tickets/start`) skips routing for that start and is recorded as
 `{repos: [repo], reason: "picked on the row", method: "manual"}`; a recorded
 manual pick then outranks everything below, on both paths, while the repo is
@@ -775,7 +775,7 @@ unknown identity (no `member_id` and the token won't say) claims nothing.
   nothing is recorded, so it is picked up again once the claim goes.
 - **Begin work** (and the MCP's `spawn_ticket_session`, team runs) answers 409
   `{error, title, claimed_by: {kind: "tracker", name, why: "label"|"started"},
-  override: "override_claim"}`. Intake shows **"<name> is on this"** as the
+  override: "override_claim"}`. Incoming work shows **"<name> is on this"** as the
   row's first reason, and the Begin-work failure card carries **Override**,
   which re-POSTs `override_claim: true` — the owner's call only (never an
   agent's start; 403 without what owner settings need). An override neither
@@ -798,7 +798,7 @@ that repo's `base_branch` **authored by the authenticated GitHub user**, at
 least its `min_age_minutes` old, and not yet in `state.json`'s `processed_prs`.
 
 **Every one of those filters is resolved per repo.** Each watched repository has
-its own settings — **Edit** on its heading in Intake → GitHub PRs — with its own
+its own settings — **Edit** on its heading in Incoming work → GitHub PRs — with its own
 base branch, min age, skip authors and agent CLI stored under
 `github.repo_settings["owner/name"]`; a field left blank inherits the tab-wide value (the flat `[github]` keys, which
 the tab keeps under *Advanced options*). Nothing reads a flat field directly —
@@ -823,7 +823,7 @@ provisioning.
 - **Engine path** — one consolidated session per PR (`pr-<n>` →
   `mindflock_pr-<n>`): the PR's head is checked out via `refs/pull/<n>/head` (fork
   PRs work) into `workspaces/pr-<n>`, provisioned, and adopted by the engine.
-  (A review started from the web server — Intake → Pull requests' **Begin
+  (A review started from the web server — Incoming work → Pull requests' **Begin
   review**, `POST /api/pr-review`, a flight — instead fetches the head into the
   repo's shared `_base_<repo>` clone and starts a worktree off it, like a ticket.
   It uses the per-PR clone only as a fallback; see
@@ -856,7 +856,7 @@ startup, ignored from the next release). The pipeline carries the raw
 that last rung is really last, and it re-resolves on every poll with a 60 s
 memo instead of caching for the life of the process — a token pasted into
 Connect GitHub reaches the loops within a minute, restart or not. The token
-has one home, **Settings → Connections → GitHub → Connect** (the Intake tabs
+has one home, **Settings → Connections → GitHub → Connect** (the Incoming work tabs
 only offer the button that opens it); its **Test** does a real `GET /user`
 plus one repo check, and a repository's **Test access** checks that the
 resolved credential reaches that particular repo
@@ -885,10 +885,10 @@ comments) and run through the same engine launch path as a story, on a fresh
 branch (`gh-<n>`). Its `(repo, number)` is then recorded so it isn't
 re-ingested.
 
-The **Intake → GitHub issues** tab surfaces this live (`/api/github/issues`), and
+The **Incoming work → GitHub issues** tab surfaces this live (`/api/github/issues`), and
 **Start work** (`/api/github/issues/start`) force-starts one issue against
 the running server's engine — bypassing the age / already-handled filters — so
-the session shows up in the grid without a reload. That start takes the row's
+the session shows up in the Terminals view (formerly the Grid) without a reload. That start takes the row's
 own Agent CLI picker if one was used, then the repository's own, then
 `issue_agent`'s chain above. Its body is `core.issue_start.launch` (also run
 by `POST /api/flights/start` with an `issue` subject), and the route it takes
@@ -903,8 +903,8 @@ issue's URL) — an issue is worked like a ticket, so its built-in is
 The three panel routes annotate every row with `eligible` by running the *same*
 skip filters the three flows above use (`ticket_start.skip_reasons`,
 `pr_review`, `issue_start`), so eligibility is never a second opinion about what
-the pipeline will do. **Intake → Auto-start**
-([web-ui.md](web-ui.md#intake)) rolls those scattered chips up into one
+the pipeline will do. **Incoming work → Auto-start**
+([web-ui.md](web-ui.md#incoming-work)) rolls those scattered chips up into one
 oldest-first list — the order the flows themselves draw in — across all three
 sources.
 
@@ -993,7 +993,7 @@ hand-editing `state.json`.
 - **The Shortcut archived filter is unconditional.** No `config.toml` key or UI
   setting turns it off, so a workspace that deliberately tracks archived stories
   has no opt-out. `fetch(ticket_id)` does **not** apply it either — a
-  force-start by id (Intake's **Start now**, `POST /api/tickets/start`) will
+  force-start by id (Incoming work's **Start now**, `POST /api/tickets/start`) will
   still launch an archived story. And a failed or non-200 `/epics` call degrades
   silently to no epic filtering: if archived rows reappear, grep the log for
   `Could not resolve archived Shortcut epics`.
@@ -1002,7 +1002,7 @@ hand-editing `state.json`.
   workspace change, pending markers are dropped at the next restart (logged
   `Dropped pending ticket … no longer exists`) rather than retried, and those
   tickets come back only once they are updated again.
-- **The Intake panel's skip reasons use their own state comparison.** A pending
+- **The Incoming work panel's skip reasons use their own state comparison.** A pending
   ticket moved out of the ingest state still reads *already queued to
   start* there, although the pipeline will drop it at dequeue or restart
   rather than launch it.

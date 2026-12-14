@@ -340,7 +340,7 @@ export const SESSION_ACTIONS = {
   },
   dock: {
     label: "Back to main window",
-    note: "closes its window; back in the grid",
+    note: "closes its window; back in Terminals",
     enabled: (c) => c.popped,
     run: (t) => dockSession(t),
   },

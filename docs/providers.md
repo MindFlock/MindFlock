@@ -761,7 +761,7 @@ publishes each CLI's real rungs so the picker can disable the control, and
 `codex`'s `minimal` is deliberately off the ladder (the API refuses it while
 codex's default web_search tool is on).
 
-Requests come from the per-item **Effort** picker on the Intake work rows; the
+Requests come from the per-item **Effort** picker on the Incoming work (formerly Intake) work rows; the
 resolved flags become the session's launch args, so a relaunch or a
 reboot-resume keeps the effort.
 

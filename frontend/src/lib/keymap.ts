@@ -620,7 +620,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "n",
     mod: true,
     id: "new",
-    help: ["Navigation", "Ctrl+N / Alt+N", "New session — in the sky, a new-session card in the middle of the view"],
+    help: ["Navigation", "Ctrl+N / Alt+N", "New session — in the Overview, a new-session card in the middle of the view"],
     run: () => newSession(),
   },
   // browser-safe alias
@@ -632,7 +632,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "i",
     alt: true,
     id: "intake",
-    help: ["Navigation", "Alt+I", "Intake — tickets, PRs and issues"],
+    help: ["Navigation", "Alt+I", "Incoming work — tickets, PRs and issues"],
     // Guarded unlike Alt+N: on macOS Option+I types a dead-key accent, and a
     // surface you open a few times an hour is not worth eating a keystroke
     // someone meant for a text field or a terminal.
@@ -649,7 +649,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "y",
     mod: true,
     id: "view",
-    help: ["Navigation", "Ctrl+Y", "Switch views — the grid of panes ⇄ the sky of lines (the same sessions, the same focus)"],
+    help: ["Navigation", "Ctrl+Y", "Switch views — Terminals (panes) ⇄ the Overview (lines) (the same sessions, the same focus)"],
     when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
     run: () => toggleView(),
   },
@@ -716,7 +716,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "o",
     alt: true,
     id: "popout",
-    help: ["Navigation", "Alt+O", "Open in new window — the focused session, the Sky or To-do, in a window of its own"],
+    help: ["Navigation", "Alt+O", "Open in new window — the focused session, the Overview or To-do, in a window of its own"],
     when: () => popoutKeyAllowed(),
     run: () => popOutCurrent(),
   },

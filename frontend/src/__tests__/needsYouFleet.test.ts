@@ -80,15 +80,15 @@ describe("the fleet scenario (the judge's B2 screen)", () => {
 
   it("chips say the table's words, in its tones", () => {
     const want: Record<string, [string, string]> = {
-      "billing-export": ["Permission", "attention"],
-      "worker-charts": ["Permission", "attention"],
-      "ethans-mac-mini::android-release": ["Permission", "attention"],
-      "docs-refresh": ["Your step", "attention"],
+      "billing-export": ["Asks permission", "attention"],
+      "worker-charts": ["Asks permission", "attention"],
+      "ethans-mac-mini::android-release": ["Asks permission", "attention"],
+      "docs-refresh": ["Your turn", "attention"],
       "search-index": ["Paused", "attention"],
-      "flaky-ci": ["Halted", "failed"],
-      "db-migration": ["Offline", "failed"],
+      "flaky-ci": ["Step failed", "failed"],
+      "db-migration": ["Agent closed", "failed"],
       "api-auth": ["Working", "working"],
-      "release-notes": ["Idle", "quiet"],
+      "release-notes": ["Awaiting task", "quiet"],
     };
     for (const [t, [label, tone]] of Object.entries(want)) expect([chip(byTitle(t)).label, chip(byTitle(t)).tone], t).toEqual([label, tone]);
   });
@@ -122,14 +122,14 @@ describe("what counts as needing you", () => {
   it("a permission prompt (a tool-approval dialog): Permission, counted", () => {
     const i = inst("p", { activity: "clarify", ...ask("dialog") });
     expect(count(i)).toBe(1);
-    expect(chip(i)).toMatchObject({ key: "permission", label: "Permission", tone: "attention" });
+    expect(chip(i)).toMatchObject({ key: "permission", label: "Asks permission", tone: "attention" });
   });
 
   it("a route stop waiting on you: Your step, counted", () => {
     const i = inst("y", { flight: flight("waiting_you") });
     expect(count(i)).toBe(1);
-    expect(chip(i)).toMatchObject({ key: "your_step", label: "Your step", tone: "attention" });
-    expect(deriveSessionState(i, { activity: "idle" }).label).toBe("Your step: Try it on staging");
+    expect(chip(i)).toMatchObject({ key: "your_step", label: "Your turn", tone: "attention" });
+    expect(deriveSessionState(i, { activity: "idle" }).label).toBe("Your turn: Try it on staging");
   });
 
   it("a route paused before a step at its halt point: Paused, counted; a pause a person made is not", () => {
@@ -143,13 +143,13 @@ describe("what counts as needing you", () => {
   it("a halted route: Halted (red), counted", () => {
     const i = inst("x", { flight: flight("halted", { reason: "exited 1" } as Partial<FlightRow>) });
     expect(count(i)).toBe(1);
-    expect(chip(i)).toMatchObject({ key: "halted", label: "Halted", tone: "failed" });
+    expect(chip(i)).toMatchObject({ key: "halted", label: "Step failed", tone: "failed" });
   });
 
   it("an offline session: Offline (red), NOT counted — its action is Restart", () => {
     const i = inst("off", { activity: "offline" });
     expect(count(i)).toBe(0);
-    expect(chip(i)).toMatchObject({ key: "offline", label: "Offline", tone: "failed" });
+    expect(chip(i)).toMatchObject({ key: "offline", label: "Agent closed", tone: "failed" });
     expect(attentionRows({ instances: [i], waiting: [], flights: [] }).map((r) => r.kind)).toEqual(["broken"]);
   });
 

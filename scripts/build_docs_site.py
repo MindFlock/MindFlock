@@ -80,7 +80,7 @@ SUMMARIES: Dict[str, str] = {
     "reference/index.md": "Index of every doc page, and where each README section moved.",
     "accounts.md": "Auth profiles: several logins for one agent CLI, which one a session runs under, hot-swap and per-account usage.",
     "architecture.md": "System overview: a session is a git worktree plus a tmux session running an agent CLI; components, data flow, files on disk.",
-    "behaviors.md": "Design contract (2026-11-03) for showing Verify on the Sky; superseded in parts by Verify's own agent.",
+    "behaviors.md": "Design contract (2026-11-03) for showing Verify on the Overview (formerly the Sky); superseded in parts by Verify's own agent.",
     "cli.md": "The mindflock command: serve, init, doctor, update, uninstall, devices, and the session commands (new, ls, attach, msg, close, delete).",
     "configuration.md": "Where settings live (settings.json, config.toml, environment variables) and every key and variable.",
     "desktop-update-test.md": "A manual, about ten-minute check that the packaged desktop app updates itself.",
@@ -90,7 +90,7 @@ SUMMARIES: Dict[str, str] = {
     "devices.md": "Your devices, your phone and other people: the two kinds of trust and where each is set.",
     "epics.md": "Starting a Shortcut epic with one lead agent that splits it into workers.",
     "extensions.md": "Extension seams: shell hooks, the /api/events WebSocket, in-process Python addons, and extensions with their own UI (Addon API v3).",
-    "flights-loop-agent-sky.md": "Design notes: looping a route back to the agent, and easier loop wires on the Sky.",
+    "flights-loop-agent-sky.md": "Design notes: looping a route back to the agent, and easier loop wires on the Overview.",
     "flights-loop-agent.md": "Design notes: a Loop stop that goes back to the session's agent.",
     "flights-reopen.md": "Design notes: what happens to a session's route when the session is closed and reopened.",
     "flights.md": "Routes: the stops a piece of work goes through until it is merged; using them, saved routes, and the contract the code is built on.",
@@ -109,7 +109,7 @@ SUMMARIES: Dict[str, str] = {
     "voice-assistant.md": "The voice assistant: talk to MindFlock itself to open screens, switch sessions and start work.",
     "voice-wake.md": "The wake word: the desktop app and phone page listening for \"MindFlock\".",
     "web-api.md": "The HTTP and WebSocket API reference.",
-    "web-ui.md": "The web UI guide: the Grid and the Sky, panes and tabs, Intake, Verify, Settings, the phone page and voice.",
+    "web-ui.md": "The web UI guide: Terminals and the Overview, panes and tabs, Incoming work, Verify, Settings, the phone page and voice.",
     "windows.md": "MindFlock on native Windows: no WSL or tmux, ConPTY sessions and Git for Windows.",
 }
 

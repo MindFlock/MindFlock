@@ -215,7 +215,7 @@ describe("held offline AND asleep", () => {
   it("reads Offline with Restart with its reason, not Sleeping", () => {
     const inst = row({ activity: "offline", sleeping: asleep, held_offline: true, held_reason: "the server restarted" });
     const ss = deriveSessionState(inst, { now: NOW });
-    expect(ss.label).toBe("Offline");
+    expect(ss.label).toBe("Agent closed");
     expect(ss.held).toBe(true);
     expect(ss.hint).toContain("the server restarted");
     expect(ss.hint).not.toContain("wakes it");

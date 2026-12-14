@@ -120,8 +120,8 @@ existed when this was written: it is pinned by text pairs
 
 The same family of forms (`voice_words.wake_like`: the known forms, the
 sound shape, two letters off) now also starts a request **while
-listening**: "Mine flock, open intake", "Mindful, I'll open settings",
-"mindfulout open intake" route as "MindFlock, …" when a request follows
+listening**: "Mine flock, open incoming work", "Mindful, I'll open settings",
+"mindfulout open incoming work" route as "MindFlock, …" when a request follows
 (`wake_asks`), and stay words otherwise ("mindful of the deadline…").
 
 While standby is on, each client holds a listening lease (`POST

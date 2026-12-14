@@ -114,7 +114,7 @@ describe("select: the one-line-stops rule", () => {
     expect(s.stops.size).toBe(0);
   });
 
-  it("empty sky → nothing; nodes that aren't stops never count", () => {
+  it("empty space → nothing; nodes that aren't stops never count", () => {
     expect(selectionEmpty(select({ x: 700, y: 0, w: 50, h: 50 }, items))).toBe(true);
     expect(isStopNode("session:x")).toBe(false);
     expect(isStopNode("add")).toBe(false);
@@ -217,7 +217,7 @@ describe("the bar", () => {
     expect(html).toContain('role="alertdialog"');
     expect(html).toContain('aria-label="Remove 2 routes? line me is working."');
     expect(html).toContain("1 session closes (line me): its agent stops and it moves to Recently closed.");
-    expect(html).toContain("1 route with no session leaves the Sky (line flight:f1)");
+    expect(html).toContain("1 route with no session leaves the Overview (line flight:f1)");
     const asking = render({ selection: selectLines(["me", "you"]), ask: "remove", rowOf: () => ({ activity: "clarify" }) });
     expect(asking).toContain('aria-label="Remove 2 routes? line me, line you are running."');
     // Idle sessions and grounded lines: no question (they go at once, with Undo).
@@ -261,7 +261,7 @@ describe("the bar", () => {
 describe("the wiring", () => {
   const sky = code("components/flights/SkyView.tsx");
 
-  it("a left drag on empty sky is the marquee; touch and the middle button pan; Space+drag still pans anywhere", () => {
+  it("a left drag on empty space is the marquee; touch and the middle button pan; Space+drag still pans anywhere", () => {
     expect(sky).toContain('const g = e.button === 0 ? gestureFor(liveTool, "ground", { shift: e.shiftKey, touch: e.pointerType === "touch" }) : "pan";');
     expect(sky).toContain('if (g === "marquee") startMarquee(e);\n    else startPan(e);');
     expect(sky).toContain("onPointerDownCapture={onDownCapture}");
@@ -314,7 +314,7 @@ describe("the wiring", () => {
   });
 });
 
-describe("Delete on the sky (round 12): deleteFor", () => {
+describe("Delete on the Overview (round 12): deleteFor", () => {
   const stops = { lines: new Set<string>(), stops: new Map([["a", new Set(["stop:s1"])]]) };
   const box = (line: string, node: string) => ({ line, node });
 
@@ -341,7 +341,7 @@ describe("Delete on the sky (round 12): deleteFor", () => {
     expect(deleteFor(NO_SELECTION, box("intake", ""), null)).toEqual({ kind: "swallow" });
   });
 
-  it("on the sky's empty space: the focused line's selected box, else the keymap's Delete as before", () => {
+  it("on the Overview's empty space: the focused line's selected box, else the keymap's Delete as before", () => {
     expect(deleteFor(NO_SELECTION, null, box("a", "stop:s3"))).toEqual({ kind: "box", line: "a", node: "stop:s3" });
     expect(deleteFor(NO_SELECTION, null, null)).toEqual({ kind: "keymap" });
     // The keyboard on a box wins over the line's selected one.

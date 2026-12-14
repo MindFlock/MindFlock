@@ -68,7 +68,7 @@ function SkyTourButton() {
         aria-label="Show me around"
         aria-haspopup="menu"
         aria-expanded={open}
-        title="The Sky tour and guide"
+        title="The Overview tour and guide"
         data-tour-id="sky"
         onClick={() => setOpen((o) => !o)}
       >

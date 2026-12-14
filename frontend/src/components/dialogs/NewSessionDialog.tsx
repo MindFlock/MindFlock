@@ -1817,7 +1817,7 @@ export function NewSessionDialog() {
                 <button type="button" id="new-general-door" className="nf-general-door" onClick={openGeneral}>
                   <span className="nf-general-door-title">{GENERAL_SAYS}</span>
                   <span className="nf-general-door-says muted">
-                    General — no repo, no folder to pick. Type what you want and go.
+                    General — no project needed: no repo, no git. Type what you want and go.
                   </span>
                 </button>
               )}

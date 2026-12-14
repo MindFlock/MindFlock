@@ -110,7 +110,7 @@ describe("the safe default (M2): a new source starts nothing until a state is pi
 
 describe("one truth for auto-start (M4, M5)", () => {
   // "Pause intake" (and its server-side record) is gone — intakeNoPause.test.
-  it("the Intake header says what auto-starts, and leads to the switches", () => {
+  it("the Incoming work header says what auto-starts, and leads to the switches", () => {
     // Round 5: its link goes to the Auto-start tab's switches, whatever is on.
     // Pass 5: "Turn on ›" only switched tabs — the link names where it goes.
     expect(DIALOG).toContain("Auto-start switches ›");
@@ -128,7 +128,7 @@ describe("one truth for auto-start (M4, M5)", () => {
     expect(TICKETS).not.toContain("paused={");
   });
 
-  it("New → Ticket reads the same switch Intake does, and never says 'ingestion'", () => {
+  it("New → Ticket reads the same switch Incoming work does, and never says 'ingestion'", () => {
     const pane = code(NEW_TICKET_RAW);
     expect(pane).toContain("useMindflockStatus()");
     expect(pane).not.toMatch(/[Ii]ngestion is on/);
@@ -176,7 +176,7 @@ describe("a failed Start is one sentence (m6)", () => {
   it("a rejected token names where to fix it, without JSON", () => {
     const raw = 'Shortcut API returned 401 for story 4101: {"message":"Unauthorized","tag":"unauthorized"}';
     const out = friendlyStartError("Shortcut", raw);
-    expect(out).toBe("Shortcut rejected the API token. Fix it in Intake → Tickets — press Fix on the source's heading.");
+    expect(out).toBe("Shortcut rejected the API token. Fix it in Incoming work → Tickets — press Fix on the source's heading.");
     expect(out).not.toContain("{");
   });
 

@@ -340,7 +340,7 @@ export const boardDynamic = (f: Pick<StepKindField, "dynamic">): BoardDynamic | 
  * copy). */
 export function chainChoices(flights: readonly Flight[] | null | undefined, plans: readonly FlightPlan[] | null | undefined): StopChoice[] {
   const out: StopChoice[] = [];
-  for (const f of groundedFlights(flights)) out.push({ value: "flight:" + f.id, label: f.plan_name || "Route", group: "On the Sky" });
+  for (const f of groundedFlights(flights)) out.push({ value: "flight:" + f.id, label: f.plan_name || "Route", group: "On the Overview" });
   for (const p of plans || []) out.push({ value: "plan:" + p.id, label: p.name, group: "Saved routes — a fresh copy each time" });
   return out;
 }
@@ -519,13 +519,13 @@ export function BoardChoiceField({
     if (last && last.group === g) last.items.push(c);
     else runs.push({ group: g, items: [c] });
   }
-  if (value && !choices.some((c) => c.value === value)) runs.push({ group: "", items: [{ value, label: kind === "chains" ? "a route no longer on the Sky" : value }] });
+  if (value && !choices.some((c) => c.value === value)) runs.push({ group: "", items: [{ value, label: kind === "chains" ? "a route no longer on the Overview" : value }] });
   const pick = (x: string) => !readOnly && onChange(x);
-  const hint = kind === "chains" ? "A route on the Sky takes off (it leaves the Sky); a saved route starts a fresh copy each time." : "Where the route runs: a new session forks from this one.";
+  const hint = kind === "chains" ? "A route on the Overview takes off (it leaves the Overview); a saved route starts a fresh copy each time." : "Where the route runs: a new session forks from this one.";
   return (
     <FlField label={label} wide hint={hint}>
       <div className="fl-stops-before fl-board-choice" data-dynamic={kind}>
-        {!choices.length && <p className="fl-note muted">{kind === "chains" ? "No route on the Sky yet — drop some stops on empty sky first." : "No session yet."}</p>}
+        {!choices.length && <p className="fl-note muted">{kind === "chains" ? "No route on the Overview yet — drop some stops on empty space first." : "No session yet."}</p>}
         {runs.map((r, i) => (
           <div key={i} className={"fl-stops-before-run" + (r.group ? " fl-stops-before-group" : "")}>
             {r.group && <span className="fl-stops-before-name">{r.group}</span>}

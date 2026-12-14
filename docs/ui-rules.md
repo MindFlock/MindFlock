@@ -16,7 +16,7 @@ linked pages only when your change touches their topic.
 Every label, tooltip, toast, empty state, notification, voice line and error
 uses the words in [vocabulary.md](vocabulary.md): **session**, **agent**,
 **route**, **stop**, **Needs you**, **Goes as far as**, **workers**,
-**Intake**. Rename copy, never code: ids, API paths and store keys keep
+**Incoming work**. Rename copy, never code: ids, API paths and store keys keep
 their names. Many tests pin copy; grep `frontend/src/__tests__` and
 `tests/unit` for a string before you change it, and update the pins on
 purpose.

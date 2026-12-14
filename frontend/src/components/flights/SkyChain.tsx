@@ -569,8 +569,8 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
       side === "in"
         ? "Drag from here to pull this stop and the ones after it off into a route of their own"
         : n.id === HEAD_ID
-          ? "Drag from here to wire it to a stop, another route or empty sky"
-          : "Drag from here: drop on an earlier stop or the agent to loop, on empty sky to add a stop";
+          ? "Drag from here to wire it to a stop, another route or empty space"
+          : "Drag from here: drop on an earlier stop or the agent to loop, on empty space to add a stop";
     return live ? (
       <span className={cls} data-port={side} data-node={n.id} title={title} onPointerDown={(e) => portDown(e, n, side)} />
     ) : (

@@ -753,7 +753,7 @@ async def _start(run_id: str, task_id: str, now: float) -> None:
                         tk,
                         "skipped",
                         "",
-                        "started elsewhere meanwhile (Intake or ticket ingestion) — "
+                        "started elsewhere meanwhile (Incoming work or ticket ingestion) — "
                         "left out of the team run; it keeps its own Goes as far as",
                         finished_at=now,
                     ),

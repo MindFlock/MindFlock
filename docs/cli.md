@@ -1009,13 +1009,13 @@ feature's internal word, *flight*.)
   own session, the session that holds its branch, or its closed session
   reopened. `ROUTE` may be the session's title: its newest route.
 * `flight done ROUTE [--note TEXT]` / `flight skip ROUTE` — tick off (or
-  skip) the stop the route is at, the Sky's **Done** / **Skip**: a Wait for me
+  skip) the stop the route is at, the Overview's **Done** / **Skip**: a Wait for me
   stop; on a Verify stop waiting for your confirm, Done is **Confirm
   verified**, and on one parked because its check couldn't finish or start it
   checks again. Done never passes a Verify stop's open steps (the server's
   sentence says to Retry or Skip). `flight cancel ROUTE` stops the route
   (**Stop the route**); its session stays open.
-* `flight retry ROUTE` — run the halted (failed) stop again, the Sky's
+* `flight retry ROUTE` — run the halted (failed) stop again, the Overview's
   **Retry**; it also re-runs a Verify stop parked because its check couldn't
   finish.
 * `flight resume ROUTE` — **Carry on**: a paused route goes on where it was

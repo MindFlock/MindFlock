@@ -1153,13 +1153,13 @@
   //   needs_you  attention  Question · Needs you: <stop> (a flight perched on
   //                         you at a Wait for me stop, docs/flights.md) ·
   //                         Paused before <stop> (a route at its halt point) ·
-  //                         Halted (a route halted until you Retry or Skip —
+  //                         Step failed (a route halted until you Retry or Skip —
   //                         in the broken tone, red) · Pre-commit failed ·
   //                         Checks failing · Setup failed
-  //   idle       neutral    Idle
+  //   idle       neutral    Awaiting task
   //   idle       writing    Writing… (a prompt typed and left unsent, `draft`)
   //   limit      waiting    Waiting on limit[, resumes HH:MM]
-  //   offline    broken     Offline (actions: Restart)
+  //   offline    broken     Agent closed (actions: Restart)
   //
   // Three rows sit outside the table, as on the rail: "Paused", "Missing" and
   // "Sleeping" (an agent stopped on purpose, idle, to free memory — opening
@@ -1169,17 +1169,17 @@
     starting:  { tone: "muted",     label: "Starting" },
     working:   { tone: "working",   label: "Working" },
     needs_you: { tone: "attention", label: "Question" },
-    idle:      { tone: "neutral",   label: "Idle" },
+    idle:      { tone: "neutral",   label: "Awaiting task" },
     limit:     { tone: "waiting",   label: "Waiting on limit" },
-    offline:   { tone: "broken",    label: "Offline" },
+    offline:   { tone: "broken",    label: "Agent closed" },
   };
   var REASON_LABEL = {
     question: "Question",
     // A session's words, never the stop kind's ("Wait for me"): lib/sessionState.ts.
-    // The shared words table: Your step (desktop and phone alike).
-    flight_you: "Your step",
+    // The shared words table: Your turn (desktop and phone alike).
+    flight_you: "Your turn",
     flight_paused: "Paused before its halt point",
-    flight_halted: "Halted",
+    flight_halted: "Step failed",
     precommit_failed: "Pre-commit failed",
     checks_failing: "Checks failing",
     setup_failed: "Setup failed",
@@ -1378,7 +1378,7 @@
       var hfl = inst.flight, at = hfl.step ? String(hfl.step.title || "").trim() : "";
       var why = haltedWhy(at, hfl.reason);
       return st("needs_you", { reason: "flight_halted", label: REASON_LABEL.flight_halted, tone: "broken", inBell: true,
-                               hint: "Halted" + (at ? " at " + at : "") + (why ? " — " + why : "") +
+                               hint: REASON_LABEL.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") +
                                      " — route “" + (hfl.plan_name || "") + "” waits for Retry or Skip under ⋯" });
     }
     // The agent checking its own work: its own pill, mid-turn or between
@@ -1524,11 +1524,11 @@
     var at = fl && fl.step ? String(fl.step.title || "").trim() : "";
     return at ? "Paused before " + at + " — Carry on" : "Paused at its halt point — Carry on";
   }
-  // "Halted at CI checks" — what a halted route's row says beside its state.
+  // "Step failed at CI checks" — what a halted route's row says beside its state.
   function haltedWords(inst) {
     var fl = rowFlight(inst);
     var at = fl && fl.step ? String(fl.step.title || "") : "";
-    return "Halted" + (at ? " at " + at : "");
+    return REASON_LABEL.flight_halted + (at ? " at " + at : "");
   }
   // Kinds that wait on the session's agent (lib/flightDiagram.ts AGENT_STOP_KINDS).
   var AGENT_STOP_KINDS = { agent: true, reviews: true, verify: true };
@@ -8086,15 +8086,18 @@
   }
   // sessionState's label as a voice says it ("Question" is a chip, not a sentence).
   function voiceStateWord(ss) {
+    // A chip word that reads badly after "is" (voice_router.py _SPOKEN_LABEL).
+    var says = { "Awaiting task": "awaiting a task", "Agent closed": "closed", "Step failed": "stopped on a failed step" };
     if (ss.reason === "question") return "waiting on a question";
     if (ss.reason === "flight_you") {
-      var yt = String(ss.label || "").replace(/^(needs you|wait for me|you)(:\s*|$)/i, "");
+      var yt = String(ss.label || "").replace(/^(needs you|wait for me|your turn|your step|you)(:\s*|$)/i, "");
       return "needs you" + (yt ? ": " + yt : "");
     }
     if (ss.reason === "flight_paused") return "p" + String(ss.label || "").slice(1) + ", at your halt point";
     if (ss.reason === "precommit_failed") return "stuck on a failed pre-commit";
     if (ss.reason === "checks_failing") return "waiting on failing checks";
     if (ss.reason === "setup_failed") return "stuck on a failed setup";
+    if (says[ss.label]) return says[ss.label];
     return String(ss.label || "").toLowerCase();
   }
   // "<name> is <state word>", or a Verify state's own sentence: its pills
@@ -16301,8 +16304,14 @@
     if (flockEls.lastCount != null && all.count < flockEls.lastCount) flockPop(flockEls.sub);
     flockEls.lastCount = listLoaded ? all.count : null;
     flockWideSync();
+    // "N quiet" keeps its word (E08); a tap on the line, or its tooltip,
+    // breaks it down by each session's own word for experts.
+    var quietWhy = listLoaded && all.quiet.length && FL.quietBreakdown ? FL.quietBreakdown(all.quiet) : "";
+    if (!quietWhy) flock.quietOpen = false;
+    flockEls.sub.title = quietWhy ? all.quiet.length + " quiet: " + quietWhy + " (tap to show)" : "";
     flockEls.sub.textContent = !listLoaded ? "Loading sessions…"
       : !all.total ? "No sessions yet"
+      : flock.quietOpen ? all.quiet.length + " quiet: " + quietWhy
       : [all.count ? all.count + " need" + (all.count === 1 ? "s" : "") + " you" : "",
          all.working.length ? all.working.length + " working" : "",
          all.quiet.length ? all.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && all.count ? 1 : 3).join(" · ");
@@ -16922,6 +16931,11 @@
     flockEls.home = document.getElementById("home");
     flockEls.list = document.getElementById("home-list");
     flockEls.sub = document.getElementById("home-sub");
+    flockEls.sub.addEventListener("click", function () {
+      if (!flock.quietOpen && !flockEls.sub.title) return;
+      flock.quietOpen = !flock.quietOpen;
+      flockHome(true);
+    });
     flockEls.note = document.getElementById("home-note");
     flockEls.ship = document.getElementById("ship-btn");
     flockEls.badge = document.getElementById("back-badge");

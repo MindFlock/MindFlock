@@ -21,7 +21,7 @@ deterministically; an agent only does the work.
 
 **Goes as far as** is your answer to "when it's done, what then?" — the one
 name every screen uses (the session's route, the New and Commit dialogs,
-Settings, Intake); it IS the last ship stop of the session's route. The API
+Settings, Incoming work); it IS the last ship stop of the session's route. The API
 calls its target a `lane` (`POST /api/instances/{t}/lane`, the row's `lane`,
 the MCP's `lane` parameters); this page says Goes as far as and keeps `lane`
 only where it names a field.
@@ -97,15 +97,15 @@ From your own Claude (the MindFlock MCP): `start_team_run(items=["PAY-412",
 "PAY-415", "Per-user rate limit on /webhooks"], lane="pr", concurrency=3)`,
 then `wait_for_run(until="needs_you")`. See [mcp.md](mcp.md#start_team_run).
 
-Over HTTP (batches only — Intake's Start together, MCP `start_team_run`; New's
+Over HTTP (batches only — Incoming work's Start together, MCP `start_team_run`; New's
 typed box is never parsed into a list): `POST /api/runs/preview {text}` parses (one thing per line; a line
 of only ticket IDs is that many tickets), resolves each ticket against the
-Intake ticket list and then each configured source, and says which items
+Incoming work (formerly Intake) ticket list and then each configured source, and says which items
 already have a session. A ticket that resolves nowhere is an error on its row
 — never silently turned into a task. `POST /api/runs` starts it. See
 [web-api.md](web-api.md#team-runs).
 
-- **Tickets** start exactly like Intake's Begin work (`ticket_start.launch`):
+- **Tickets** start exactly like Incoming work's Begin work (`ticket_start.launch`):
   a provisioned session on the ticket's own branch, its source's agent CLI.
   They are **reserved** in the ingestion ledger when they are *queued*
   (`in_flight`, tagged `reserved_by: "run:<id>"`), so the pipeline never also
@@ -498,7 +498,7 @@ agent session **in the lead's own folder** (in place, like a copy session,
   Two pieces touching one file cannot happen (the plan's disjoint-paths rule).
 
 **The lead's repository is its worktree's**, never its `Path`. A ticket
-session (the ingestion pipeline, Intake *Begin work*) is created with
+session (the ingestion pipeline, Incoming work *Begin work*) is created with
 `path="."` — its `Path` is the server's cwd — and its worktree is a
 provisioned one. So the pieces' repository is read from the lead's worktree
 (`git rev-parse --git-common-dir`, `git_merge.repo_of`): MindFlock's

@@ -585,6 +585,15 @@ export function Connections({ gotoScreen }: ScreenProps) {
       <p className="set-hint conn-summary" data-tour="settings-status">
         <span id="settings-connections-summary">{counted ? summaryLine(counted) : ""}</span>
       </p>
+      {/* Where most non-programmers looked first for "connect our Jira" (the
+          usability study, U1): the tracker's sources and auto-start live in
+          Incoming work, so say so here and open it. */}
+      <p className="set-hint" id="connections-incoming-door">
+        Tickets, PRs and issues come in through Incoming work —{" "}
+        <button type="button" className="linklike" onClick={() => deps.openDialogFor("intake", "tickets")}>
+          Connect a tracker ›
+        </button>
+      </p>
       <div id="settings-connections-list" className="conn-list">
         {error ? (
           <p className="error">{error}</p>

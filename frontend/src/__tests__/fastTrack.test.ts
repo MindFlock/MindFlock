@@ -317,13 +317,13 @@ describe("the ⏩ picker while the session's stops decide", () => {
     expect(L.flightReach(row("ready", ""), undefined)).toEqual({ lane: "", head: "This session's stops decide how far it goes", desc: "Its stops decide how far it goes — edit them to change it." });
   });
 
-  it("the picker swaps its rungs for the stops' reach and two doors: its Flight tab and the Sky", () => {
+  it("the picker swaps its rungs for the stops' reach and two doors: its Flight tab and the Overview", () => {
     const menu = SRC["components/grid/FastTrackMenu.tsx"];
     expect(menu).toContain("const flightRow = inst && flightDecides(inst.flight) ? inst.flight : null;");
     expect(menu).toContain('? [{ kind: "stops" as const }, { kind: "sky" as const }]');
     expect(menu).toContain('if (e.kind === "stops") ui.setLastTab(title, "flight");');
     expect(menu).toContain("else ui.showSky(title);");
-    expect(menu).toContain('{e.kind === "stops" ? "Edit its stops" : "Open in the Sky"}');
+    expect(menu).toContain('{e.kind === "stops" ? "Edit its stops" : "Open in the Overview"}');
     expect(menu).toContain('<div className="ft-flight-head">{reach.head}</div>');
   });
 });

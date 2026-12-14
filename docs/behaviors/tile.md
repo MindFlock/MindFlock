@@ -23,8 +23,8 @@ docs/behaviors.md §1 and the frontend half of §5. Notes for the integrator.
 - **Where it's applied**: `useSessionLine` — the one hook both homes use —
   returns `graphDiagram = behaviors.apply(line)` and `behaviors` (the
   `BehaviorsTile`). The line's own handlers keep speaking the raw `line`;
-  `useNodeMoves`, `hangFromAgent`, `chainGraph` see the tile. So the Sky
-  (SkyLine) and the grid's Flight tab (FlightChain) draw it with no
+  `useNodeMoves`, `hangFromAgent`, `chainGraph` see the tile. So the Overview (formerly the Sky)
+  (SkyLine) and the Terminals view's Flight tab (FlightChain) draw it with no
   extra plumbing.
 - **Face** (`SkyChain.tsx` `tile()`): a node with `behaviors` gets the
   ✓-shield (`TileIcon kind="behaviors"`, StopIcons.tsx, family `people`),
@@ -52,13 +52,13 @@ docs/behaviors.md §1 and the frontend half of §5. Notes for the integrator.
   "Fold the behaviors back", "Delete these behaviors". Delete asks in the
   tile's place (InlineConfirm: Delete these behaviors / Keep them), then
   `removePlan` (lib/verifyActions).
-- `listen` (the Sky only: `useSessionLine(..., { listenBehaviors: true })` in
+- `listen` (the Overview only: `useSessionLine(..., { listenBehaviors: true })` in
   SkyLine): reacts to each new `useBehaviorsFocus().request.n` that names
   this plan — `findPlan` (plan id, title, branch), Alt+V's `next` through
   `nextNeedingYou`, or the session's own title (`requestNamesPlan`). It never
   calls `take()`.
 - The frame: `frameClass` is `is-bh-bad` (a thin red top edge,
-  screen-thin via `--sky-z`) or `is-bh-you`; on the Sky's frame bar and the
+  screen-thin via `--sky-z`) or `is-bh-you`; on the Overview's frame bar and the
   Flight tab's, a "Needs you" chip (the existing `tone-attention` state chip)
   shows when a behavior waits on you and the session's own chip doesn't
   already say so.
@@ -79,11 +79,11 @@ docs/behaviors.md §1 and the frontend half of §5. Notes for the integrator.
   tile. The Board card / drawer (`FlightCard`, SkyDrawer) still expand it,
   with room for the card (320 × base + 220, the card scrolls).
 - `lib/needsYou.ts` `needsYouBadge`: a flight parked on a Verify stop now counts
-  in the Sky's Needs-you badge.
+  in the Overview's Needs-you badge.
 - `lib/flights.ts` `legacyFlightsRoute("checklists[/<b>]")` →
   `{ to: "sky", focus: "", behaviors: { branch: b } | { board: true } }`.
   The `to: "sky"` shape keeps store.ts / surfaceHash.ts compiling and
-  landing on the Sky; `behaviors` is the target to hand to `openBehaviors`.
+  landing on the Overview; `behaviors` is the target to hand to `openBehaviors`.
   (Imported as a TYPE only: lib/behaviorsFocus reads the store, which reads
   lib/flights.)
 
@@ -102,7 +102,7 @@ Connected by behaviors-connect (2026-11-03):
    `openBehaviors`) and stays the address until the view moves. An old
    `#verify…` link is still the Verify dialog's (see docs/behaviors.md, "Still
    to connect").
-3. `flatTopBar.test.ts` pins both: `[null, null]` dialog, the Sky, the
+3. `flatTopBar.test.ts` pins both: `[null, null]` dialog, the Overview, the
    behaviors request (`{ board: true }` / `{ branch: "feature/x" }`), the
    rewritten address, and a new case for the `#behaviors` links.
 4. `behaviorsCardBox` now sizes a row at 100 px (measured 89–108 at

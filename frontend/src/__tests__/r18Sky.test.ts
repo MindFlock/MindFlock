@@ -331,7 +331,7 @@ describe("the Handoff dialog's board-filled selects", () => {
   it("routes: the board's stops-only routes, then the saved stops; sessions: a new one, then each", () => {
     const plans = [{ id: "p_1", name: "Ticket to merge" }] as never;
     expect(SP.chainChoices([FA, FB], plans)).toEqual([
-      { value: "flight:f_b", label: "Release", group: "On the Sky" },
+      { value: "flight:f_b", label: "Release", group: "On the Overview" },
       { value: "plan:p_1", label: "Ticket to merge", group: "Saved routes — a fresh copy each time" },
     ]);
     expect(SP.sessionChoices([{ title: "sc-1" }], (t) => t + "!")).toEqual([
@@ -342,12 +342,12 @@ describe("the Handoff dialog's board-filled selects", () => {
     expect(SP.boardDynamic({ dynamic: "stops_before" })).toBe("");
   });
 
-  it("draws as chips; a value no longer on the Sky stays visible", () => {
+  it("draws as chips; a value no longer on the Overview stays visible", () => {
     const f = KINDS[2].fields[0];
     const html = renderToStaticMarkup(createElement(SP.StopField, { f, value: "flight:f_gone", onChange() {}, choices: SP.chainChoices([FB], []) }));
     expect(html).toContain('data-dynamic="chains"');
     expect(html).toContain(">Release<");
-    expect(html).toContain("a route no longer on the Sky");
+    expect(html).toContain("a route no longer on the Overview");
     const s = renderToStaticMarkup(createElement(SP.StopField, { f: KINDS[2].fields[1], value: "new", onChange() {}, choices: SP.sessionChoices([]) }));
     expect(s).toContain('data-dynamic="sessions"');
     expect(s).toContain(">a new session<");
@@ -356,7 +356,7 @@ describe("the Handoff dialog's board-filled selects", () => {
 
 // --- The host's wiring, pinned in the source ------------------------------------------------
 
-describe("the sky wires it", () => {
+describe("the Overview wires it", () => {
   const sky = code("components/flights/SkyView.tsx");
   const line = code("components/flights/SkyLine.tsx");
   const grounded = code("components/flights/GroundedLine.tsx");

@@ -1,4 +1,4 @@
-# Loop back to the agent, and easier loop wires (the Sky)
+# Loop back to the agent, and easier loop wires (the Overview)
 
 The owner's feedback: *"i was not able to loop well"*. Two causes:
 
@@ -61,7 +61,7 @@ instead**.
 from the last stop before the Loop to the session box. The Loop itself
 rides the edge as `via` and draws no tile. With nothing before the Loop, the
 edge runs from the session box round to itself. On a chain with no session,
-the Loop draws no wire and stays a box. In the Sky's graph (`chainGraph`) the
+the Loop draws no wire and stays a box. In the Overview's graph (`chainGraph`) the
 session box is the head, so the wire ends at the agent tile's left side and
 carries the usual pill ("↻ ×3", "↻ until …", "2 / 3").
 

@@ -219,6 +219,16 @@
   line-height: 1.55;
 }
 
+/* Two layers (SkyEmpty): the plain line reads first, in the text colour; the
+   one precise sentence sits last, a step smaller. */
+.sky-empty-card .sky-empty-lead {
+  color: var(--text);
+}
+
+.sky-empty-card .sky-empty-detail {
+  font-size: 12px;
+}
+
 .sky-empty-card .vision-picture {
   margin: 10px 0 6px;
 }

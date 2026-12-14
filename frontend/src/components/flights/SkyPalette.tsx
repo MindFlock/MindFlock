@@ -93,7 +93,7 @@ function SessionCard({ onSession }: { onSession?(): void }) {
       className={"sky-catalog-card sky-catalog-session" + (onSession ? "" : " drag-only")}
       data-tour="flights-newblock"
       draggable
-      title={"A new session: drag it onto the sky (or onto stops with no session yet)" + (onSession ? ", or click" : "")}
+      title={"A new session: drag it onto the Overview (or onto stops with no session yet)" + (onSession ? ", or click" : "")}
       onDragStart={(e: DragEvent) => {
         cd.cancel();
         for (const [type, value] of sessionDragData()) e.dataTransfer.setData(type, value);
@@ -210,7 +210,7 @@ export function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = tr
               {count}
             </span>
             {filter}
-            {onDock && <OverflowMenu label="The stops palette — more" items={[{ key: "dock", label: "Dock at the bottom", title: "Put the stops back in the shelf at the sky's foot", onSelect: onDock }]} />}
+            {onDock && <OverflowMenu label="The stops palette — more" items={[{ key: "dock", label: "Dock at the bottom", title: "Put the stops back in the shelf at the Overview's foot", onSelect: onDock }]} />}
             {onClose && (
               <button type="button" className="fl-icon-btn sky-palette-close" aria-label="Close the stops palette" title="Close — back to the shelf" onClick={onClose}>
                 ×

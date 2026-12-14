@@ -23,7 +23,7 @@ import "./SkyGuide.css";
 
 export const SKY_GUIDE_SECTIONS = [
   { id: "start", title: "Start here" },
-  { id: "what", title: "What the Sky is for" },
+  { id: "what", title: "What the Overview is for" },
   { id: "lines", title: "Routes, stops and wires" },
   { id: "stops", title: "Stops and saved routes" },
   { id: "bird", title: "The bird" },
@@ -31,7 +31,7 @@ export const SKY_GUIDE_SECTIONS = [
   { id: "grounded", title: "Routes on their own, and handoffs" },
   { id: "select", title: "Selection" },
   { id: "keys", title: "Tools and the keyboard" },
-  { id: "intake", title: "The Intake lane" },
+  { id: "intake", title: "The Incoming work lane" },
   { id: "saved", title: "Where things are saved" },
 ] as const;
 
@@ -59,8 +59,8 @@ export const closeSkyGuide = () => useSkyGuide.getState().close();
 
 /** The keyboard table (Tools and the keyboard), exported for the test. */
 export const SKY_GUIDE_KEYS: readonly (readonly [string, string])[] = [
-  ["V", "Select tool: routes move by their bars, a drag on empty sky selects"],
-  ["H", "Pan tool: any drag pans the sky, a click selects"],
+  ["V", "Select tool: routes move by their bars, a drag on empty space selects"],
+  ["H", "Pan tool: any drag pans the Overview, a click selects"],
   ["Space (held)", "Pan with the mouse, in either tool"],
   ["0", "Fit every route, titles still readable"],
   ["1", "Fit the focused route to the window"],
@@ -71,8 +71,8 @@ export const SKY_GUIDE_KEYS: readonly (readonly [string, string])[] = [
   ["Esc", "Clear the selection, fold an open session, cancel a pick"],
   ["Ctrl+A", "Select every route"],
   ["Enter", "Open the focused route's session; on a stop, its dialog"],
-  ["Ctrl+Y", "Switch between the grid and the sky"],
-  ["Ctrl/Alt+N", "A new session on the sky (double-click empty sky does too)"],
+  ["Ctrl+Y", "Switch between Terminals and the Overview"],
+  ["Ctrl/Alt+N", "A new session on the Overview (double-click empty space does too)"],
 ];
 
 // --- The sketches ----------------------------------------------------------
@@ -148,7 +148,7 @@ const SKETCHES: Record<SkyGuideSection, ReactNode> = {
     </Sketch>
   ),
   stops: (
-    <Sketch label="A saved route on the sky: one group holding three stops, and its chip on the shelf with a dot per stop">
+    <Sketch label="A saved route on the Overview: one group holding three stops, and its chip on the shelf with a dot per stop">
       <Box x={12} y={24} w={150} h={56} cls="sg-group" />
       <text className="sg-text" x={20} y={38}>Ticket to merge · 2 of 3</text>
       <Box x={20} y={46} w={40} h={24} cls="sg-done" />
@@ -208,7 +208,7 @@ const SKETCHES: Record<SkyGuideSection, ReactNode> = {
     </Sketch>
   ),
   intake: (
-    <Sketch label="The Intake lane folded to a row of sources, and expanded to show each waiting item with Run">
+    <Sketch label="The Incoming work lane folded to a row of sources, and expanded to show each waiting item with Run">
       <Bar x={12} y={12} w={120} />
       <Box x={12} y={26} w={56} cls="sg-group" />
       <Box x={76} y={26} w={56} cls="sg-group" />
@@ -267,37 +267,37 @@ const WORDS: Record<SkyGuideSection, ReactNode> = {
         <b>{VISION_BREATH[0]}</b> {VISION_BREATH.slice(1).join(" ")}
       </p>
       <p>
-        The Sky is {SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)} The test for every stop: <b>{STOP_TEST.charAt(0).toLowerCase() + STOP_TEST.slice(1)}</b>
+        The Overview is {SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)} The test for every stop: <b>{STOP_TEST.charAt(0).toLowerCase() + STOP_TEST.slice(1)}</b>
       </p>
       <ol className="sky-guide-start">
         <li><b>Each session has a route.</b> Its agent comes first; the stops after it run left to right, along the wires, once the agent's turn ends.</li>
-        <li><b>+ adds a stop.</b> Click the <b>+</b> after the last stop, or drag <b>Agent</b>, <b>Wait for me</b>, <b>Ship</b>, <b>Verify</b>, <b>Wait</b> or <b>Loop</b> up from the shelf. Double-click empty sky for a new session.</li>
+        <li><b>+ adds a stop.</b> Click the <b>+</b> after the last stop, or drag <b>Agent</b>, <b>Wait for me</b>, <b>Ship</b>, <b>Verify</b>, <b>Wait</b> or <b>Loop</b> up from the shelf. Double-click empty space for a new session.</li>
         <li><b>Wire it.</b> Drag from a stop's round port onto another stop to move it there. Double-click a stop to edit it.</li>
         <li><b>The bird shows where the work is.</b> <b>▶ Run</b> (or your next prompt) sets the route going and the bird moves along it. A <b>Wait for me</b> stop holds the route and shows under <b>Needs you</b> on the bell: press <b>Done</b> and it carries on.</li>
-        <li><b>Help.</b> The sky's <b>?</b> replays the tour or opens this guide; the <kbd>?</kbd> key lists every shortcut.</li>
+        <li><b>Help.</b> The Overview's <b>?</b> replays the tour or opens this guide; the <kbd>?</kbd> key lists every shortcut.</li>
       </ol>
     </>
   ),
   what: (
     <>
-      <p>The Sky is the main area's second view, for seeing where all the work is. Every session shows as its route — the same sessions as the grid, with the same selection and the same open tabs; only the drawing changes. The Grid is for inside the work: talking to the agents.</p>
-      <p>Switch with <b>Grid · Sky</b> on the top bar, or <kbd>Ctrl+Y</kbd>. The chips on the sky's toolbar choose which routes show, and the find field jumps to one by name.</p>
+      <p>The Overview is the main area's second view, for seeing where all the work is. Every session shows as its route — the same sessions as Terminals, with the same selection and the same open tabs; only the drawing changes. Terminals is for inside the work: talking to the agents.</p>
+      <p>Switch with <b>Terminals · Overview</b> on the top bar, or <kbd>Ctrl+Y</kbd>. The chips on the Overview's toolbar choose which routes show, and the find field jumps to one by name.</p>
     </>
   ),
   lines: (
     <>
-      <p>Each session draws as a soft outline in its own colour round its <b>route</b>. The outline's <b>bar</b> carries the session's name, its branch, its state and a <b>⋯</b> menu (open it here, open it in the grid, show only this route, add a stop, close the session); a double-click on the bar renames it.</p>
+      <p>Each session draws as a soft outline in its own colour round its <b>route</b>. The outline's <b>bar</b> carries the session's name, its branch, its state and a <b>⋯</b> menu (open it here, open it in Terminals, show only this route, add a stop, close the session); a double-click on the bar renames it.</p>
       <p>Inside, the first stop is the session's <b>agent</b> ("Claude", "Codex"…): what it is doing now, its state and the bird. A click opens its real terminal in its place (a double-click on its top folds it back); a right-click offers <b>Open terminal</b>, <b>Send a prompt…</b> and <b>Stop</b>, then the session's own menu. Its out port starts the route: its <b>stops</b> follow, free-floating, joined by <b>wires</b>. A <b>worker</b> — a session this session started — is a small outline of its own under its parent's agent: its own agent, its state, and its own route when it runs one; click its agent to open it in place.</p>
       <p>Drag a session by its bar (or its agent) to put it anywhere — it stays there. Drag a single stop to move just that stop: order is the wires, never where a stop sits. <b>Tidy</b> (<kbd>T</kbd>) puts every route back in its place and minimises every open window; the ⋯'s <b>Tidy</b> does one.</p>
-      <p>Every stop has an <b>in port</b> (the square on its left) and an <b>out port</b> (the circle on its right). Drag from an out port: onto a later stop of the same route to move that stop right after this one, onto an earlier one (or itself) to loop back to it, onto another route to give it these stops, or onto empty sky to pick a new stop there. The <b>+</b> after the last stop does the same — or just click it. Grab a wire by a stop's in port and pull it onto empty sky to split that stop and the ones after it off into a route of their own.</p>
+      <p>Every stop has an <b>in port</b> (the square on its left) and an <b>out port</b> (the circle on its right). Drag from an out port: onto a later stop of the same route to move that stop right after this one, onto an earlier one (or itself) to loop back to it, onto another route to give it these stops, or onto empty space to pick a new stop there. The <b>+</b> after the last stop does the same — or just click it. Grab a wire by a stop's in port and pull it onto empty space to split that stop and the ones after it off into a route of their own.</p>
     </>
   ),
   stops: (
     <>
       <p>A <b>stop</b> moves the work, checks the work, or asks you: <b>Agent</b> gives the session's agent a prompt and waits for its turn to settle, <b>Wait for me</b> holds the route until you press Done (it shows under <b>Needs you</b> meanwhile), <b>Ship</b> commits, pushes, opens or merges the PR, <b>Verify</b> has the session's own agent check its work — it comes up with its steps, runs them and shows evidence for each, and the route waits on you for what only a person can confirm, <b>Wait</b> waits a while or until a time of day, <b>Loop</b> sends the route back to an earlier stop, a number of times, every so often. <b>All stops…</b> on the shelf lists the rest, each with what it does.</p>
       <p>Open a stop and its form reads back what the route will do there, in one sentence, as you change it; each option says what it does, its default and its range. <b>If it fails</b> picks what a failure does: <b>Halt</b> stops the route there, red, for you to Retry or Skip; <b>Let the agent fix it</b> hands the failure to the agent and runs the stop again (up to {FIX_ROUNDS} rounds, then it halts); <b>Skip</b> goes on as if the stop was not there; <b>Ask me</b> waits on you, showing the failure.</p>
-      <p>A <b>saved route</b> is a named route kept on the shelf — <i>Ticket to merge</i>, say — that you drag on whole. On the sky it arrives as a <b>group</b>: one stop with its stops inside, run one by one, reading <i>2 of 3</i> while it does. Double-click it to see and change each of its stops.</p>
-      <p>To change a saved route, right-click its chip on the shelf (or open its ⋯ in <b>All stops…</b>) and pick <b>Edit its stops</b>: a copy opens on the sky; change its stops, then <b>Save</b> writes them back (routes already running keep their own copy). The same menu renames, resets or deletes it, or picks what starts it.</p>
+      <p>A <b>saved route</b> is a named route kept on the shelf — <i>Ticket to merge</i>, say — that you drag on whole. On the Overview it arrives as a <b>group</b>: one stop with its stops inside, run one by one, reading <i>2 of 3</i> while it does. Double-click it to see and change each of its stops.</p>
+      <p>To change a saved route, right-click its chip on the shelf (or open its ⋯ in <b>All stops…</b>) and pick <b>Edit its stops</b>: a copy opens on the Overview; change its stops, then <b>Save</b> writes them back (routes already running keep their own copy). The same menu renames, resets or deletes it, or picks what starts it.</p>
     </>
   ),
   bird: (
@@ -316,33 +316,33 @@ const WORDS: Record<SkyGuideSection, ReactNode> = {
   ),
   grounded: (
     <>
-      <p>Drop a stop or a saved route on empty sky and it waits there as a route of its own, with <b>no session</b>: no outline and no agent, just its stops and an empty socket on the first one — <i>wire a session's out port here to run it</i>. Nothing runs until it has a session.</p>
+      <p>Drop a stop or a saved route on empty space and it waits there as a route of its own, with <b>no session</b>: no outline and no agent, just its stops and an empty socket on the first one — <i>wire a session's out port here to run it</i>. Nothing runs until it has a session.</p>
       <p>Give it one by wiring an agent's out port (or its +) to that socket, by dragging the route into a session's outline, by dropping the shelf's <b>Session</b> chip on it (a new session is made and the stops run there), or with its ⋯ → <b>Run on a session…</b>. The same ⋯ offers <b>Save as a route…</b> and <b>Remove</b>.</p>
       <p>One route can <b>start another</b>: hold <kbd>Shift</kbd> while you drop a wire from a stop onto a route with no session, and a <b>Start a route</b> stop goes in there. The other route then shows a trigger stop — <i>When &lt;route&gt; reaches &lt;stop&gt;</i> — and a dashed wire in the first session's colour; when the first route gets there, the other one takes off on a new session (or the one its dialog names), and the wire follows it there.</p>
     </>
   ),
   select: (
     <>
-      <p>Drag across empty sky to draw a marquee — everything it touches is selected, routes and stops both (in the Pan tool, Shift+drag). <kbd>Ctrl+A</kbd> selects every route; <kbd>Esc</kbd> clears.</p>
+      <p>Drag across empty space to draw a marquee — everything it touches is selected, routes and stops both (in the Pan tool, Shift+drag). <kbd>Ctrl+A</kbd> selects every route; <kbd>Esc</kbd> clears.</p>
       <p>The selection bar then offers: drag any selected route's bar and they all move; <b>Remove…</b> (it asks first: a session's route closes its session, a route with no session goes); and for stops of one route, <b>Group into a stop</b> and <b>Save as a route…</b>.</p>
     </>
   ),
   keys: (
     <>
-      <p>The toolbar's toggle picks how a drag behaves. <b>Select</b> (<kbd>V</kbd>): routes move by their bars and a drag on empty sky selects. <b>Pan</b> (<kbd>H</kbd>): nothing moves by dragging — any drag pans, a click focuses a route or selects a stop. Hold <kbd>Space</kbd> to pan in either; the wheel and the middle button pan too.</p>
+      <p>The toolbar's toggle picks how a drag behaves. <b>Select</b> (<kbd>V</kbd>): routes move by their bars and a drag on empty space selects. <b>Pan</b> (<kbd>H</kbd>): nothing moves by dragging — any drag pans, a click focuses a route or selects a stop. Hold <kbd>Space</kbd> to pan in either; the wheel and the middle button pan too.</p>
       <Keys />
     </>
   ),
   intake: (
     <>
-      <p>The Intake lane, top left, holds work arriving by itself that hasn't started yet: one card per source — tickets, pull requests, issues — with the items in it. Each source says which route its items take.</p>
-      <p>Folded it is a row of sources; expand it (▸ on its head, or double-click the head) to see every item with its <b>Run</b> button. Run starts a session on that item, and its route appears in the sky.</p>
+      <p>The Incoming work lane, top left, holds work arriving by itself that hasn't started yet: one card per source — tickets, pull requests, issues — with the items in it. Each source says which route its items take.</p>
+      <p>Folded it is a row of sources; expand it (▸ on its head, or double-click the head) to see every item with its <b>Run</b> button. Run starts a session on that item, and its route appears in the Overview.</p>
       <p>Drag the lane by its head like a route; Tidy puts it back.</p>
     </>
   ),
   saved: (
     <>
-      <p><b>The layout</b> — where each route sits, its sizes, the Intake lane's spot, the tool — is kept per device, in this browser.</p>
+      <p><b>The layout</b> — where each route sits, its sizes, the Incoming work lane's spot, the tool — is kept per device, in this browser.</p>
       <p><b>Saved routes</b> live on the server and are synced across your devices, like templates.</p>
       <p><b>Running routes</b> — the stops a session is running and where the bird is — stay on the machine that runs them, never synced.</p>
     </>
@@ -389,7 +389,7 @@ function SkyGuideBody({ start, onClose, portal }: { start: SkyGuideSection; onCl
     <Modal id="sky-guide" className="sky-guide-modal" onClose={onClose} portal={portal} role="dialog" aria-modal="true" aria-labelledby="sky-guide-title">
       <div className="sky-guide">
         <header className="sky-guide-head">
-          <h2 id="sky-guide-title">Learn the Sky</h2>
+          <h2 id="sky-guide-title">Learn the Overview</h2>
           <button type="button" className="test-btn" onClick={replay}>
             Replay the tour
           </button>

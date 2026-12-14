@@ -32,6 +32,15 @@ export function fmtJobs(load1: number): string {
   return t.endsWith(".0") && t !== "0.0" ? t.slice(0, -2) : t;
 }
 
+/** The top-bar gauge of a CPU line: "CPU" + a meter + "31%" (or the level's
+ * word where there is no use percentage, macOS: "ok", "busy",
+ * "overloaded"), the line's tone and tooltip. */
+export function cpuGauge(line: CpuLine): { label: string; share: number | null; value: string; tone: CpuLine["tone"]; title: string } {
+  const value =
+    line.share != null ? Math.round(line.share * 100) + "%" : line.tone === "crit" ? "overloaded" : line.tone === "warn" ? "busy" : "ok";
+  return { label: "CPU", share: line.share, value, tone: line.tone, title: line.title };
+}
+
 /** The line, or null when there is nothing to show. */
 export function cpuLine(cpu: CpuReading | null | undefined, where?: string): CpuLine | null {
   if (!cpu || (cpu.level !== "ok" && cpu.level !== "busy" && cpu.level !== "overloaded")) return null;

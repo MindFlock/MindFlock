@@ -204,10 +204,10 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   // have in mind, and typing "issues" should land on it directly rather than
   // on a dialog you then have to navigate.
   acts.push({
-    label: "Intake…",
+    label: "Incoming work…",
     hint: "Alt+I",
     top: TOP.intake,
-    keywords: "sources tickets pull requests issues waiting to fly",
+    keywords: "intake sources tickets pull requests issues waiting to fly jira linear shortcut asana github",
     run: () => ui.openDialogFor("intake"),
   });
   // To-do: the other end of the same arc — work coming back to you.
@@ -218,12 +218,13 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     keywords: "todo to do needs you blocked waiting approve answer check review ready follow-ups watching list",
     run: () => openTodo(),
   });
-  acts.push({ label: "Intake: Tickets", run: () => ui.openDialogFor("intake", "tickets") });
-  acts.push({ label: "Intake: GitHub PRs", run: () => ui.openDialogFor("intake", "prs") });
-  acts.push({ label: "Intake: GitHub issues", run: () => ui.openDialogFor("intake", "issues") });
+  acts.push({ label: "Incoming work: Tickets", keywords: "intake", run: () => ui.openDialogFor("intake", "tickets") });
+  acts.push({ label: "Incoming work: GitHub PRs", keywords: "intake", run: () => ui.openDialogFor("intake", "prs") });
+  acts.push({ label: "Incoming work: GitHub issues", keywords: "intake", run: () => ui.openDialogFor("intake", "issues") });
   acts.push({
-    label: "Intake: Auto-start",
+    label: "Incoming work: Auto-start",
     hint: "what starts on its own",
+    keywords: "intake",
     run: () => ui.openDialogFor("intake", "autostart"),
   });
   // Shared files: files, pictures and snippets every session can use
@@ -264,13 +265,13 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   // made, edited and flown.
   acts.push(
     ui.view === "sky"
-      ? { label: "Switch to the grid", hint: "Ctrl+Y", keywords: "view panes terminals grid", run: () => setView("grid") }
-      : { label: "Switch to the Sky", hint: "Ctrl+Y", keywords: "view sky canvas routes chains lines bird board flock map flights", run: () => setView("sky") }
+      ? { label: "Switch to Terminals", hint: "Ctrl+Y", keywords: "view panes terminals grid tabs talk", run: () => setView("grid") }
+      : { label: "Switch to the Overview", hint: "Ctrl+Y", keywords: "view overview sky canvas routes chains lines bird board flock map flights", run: () => setView("sky") }
   );
   // Decisions (lib/decisions): everything waiting on you, one card at a time.
   acts.push(
     ui.view === "decisions"
-      ? { label: "Leave Decisions (back to the grid)", hint: "Alt+J", keywords: "view decisions cards deck", run: () => setView("grid") }
+      ? { label: "Leave Decisions (back to Terminals)", hint: "Alt+J", keywords: "view decisions cards deck terminals grid", run: () => setView("grid") }
       : {
           label: "Decisions — one card at a time",
           hint: "Alt+J",
@@ -282,14 +283,14 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   // (once out) back.
   if (viewPopoutSupported() || isViewPoppedOut("sky") || isViewPoppedOut("todo")) {
     for (const v of ["sky", "todo"] as const) {
-      const name = v === "sky" ? "the Sky" : "To-do";
+      const name = v === "sky" ? "the Overview" : "To-do";
       acts.push(
         isViewPoppedOut(v)
-          ? { label: "Bring " + name + " back to the main window", keywords: "dock pop in window screen monitor", run: () => dockView(v) }
+          ? { label: "Bring " + name + " back to the main window", keywords: "dock pop in window screen monitor" + (v === "sky" ? " sky" : ""), run: () => dockView(v) }
           : {
               label: "Open " + name + " in new window",
               hint: "Alt+O while it shows",
-              keywords: "pop out tear off detach separate window screen monitor second display",
+              keywords: "pop out tear off detach separate window screen monitor second display" + (v === "sky" ? " sky" : ""),
               run: () => popOutView(v),
             }
       );
@@ -297,14 +298,14 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   }
   acts.push({
     label: "Saved routes…",
-    hint: "on the Sky's shelf",
-    keywords: "saved routes route saved chains chain stops shelf canvas new flights saved stops plan",
+    hint: "on the Overview's shelf",
+    keywords: "saved routes route saved chains chain stops shelf canvas new flights saved stops plan sky",
     run: () => ui.showFlyways(),
   });
   // The Sky's long-form guide (flights/SkyGuide): the sky shows it, so show
   // the sky first.
   acts.push({
-    label: "Learn the Sky",
+    label: "Learn the Overview",
     hint: "the guide",
     keywords: "help how guide tutorial sky routes chains stops saved routes saved chains wait for me needs you bird keys",
     run: () => {

@@ -515,7 +515,7 @@ function routeCard(r: NeedsYouRow, inst: Instance | undefined): DecisionCard | n
     flight: fl ? { id: fl.id, step_id: fl.step_id, verify } : undefined,
   };
   const can = (label: string, op: DecisionOp, why?: string): DecisionAction =>
-    remote ? off(label, remoteRoute(title)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Sky") : { label, op, why };
+    remote ? off(label, remoteRoute(title)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : { label, op, why };
   if (halted) {
     return {
       ...base,

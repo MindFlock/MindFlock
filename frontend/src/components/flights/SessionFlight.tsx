@@ -151,10 +151,10 @@ export function SessionFlight({ inst, active = true }: { inst: Pick<Instance, "t
         <button
           type="button"
           className="linklike fl-open-sky"
-          title="Switch to the Sky on this session's route, with the bird where it is"
+          title="Switch to the Overview on this session's route, with the bird where it is"
           onClick={() => showInSky(title)}
         >
-          Open in the Sky
+          Open in the Overview
         </button>
       </div>
       {cancel.node}

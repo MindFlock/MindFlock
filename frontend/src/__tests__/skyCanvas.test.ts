@@ -31,7 +31,7 @@ describe("fit selection (Shift+2)", () => {
     expect(two.z).toBeGreaterThanOrEqual(ZOOM_MIN);
   });
 
-  it("the sky binds Shift+1 (fit all), Shift+2 (fit selection), Shift+0 (100 %) by key position, keeping 0 and 1", () => {
+  it("the Overview binds Shift+1 (fit all), Shift+2 (fit selection), Shift+0 (100 %) by key position, keeping 0 and 1", () => {
     expect(v).toContain('const digit = (n: string) => e.code === "Digit" + n || e.code === "Numpad" + n;');
     expect(v).toMatch(/e\.shiftKey && \(digit\("1"\) \|\| k === "!"\)\) \{\s*handled\(\);\s*fitAll\(\);/);
     expect(v).toMatch(/e\.shiftKey && \(digit\("2"\) \|\| k === "@"\)\) \{\s*handled\(\);\s*fitSel\(\);/);
@@ -146,7 +146,7 @@ describe("redo (lib/skyUndo)", () => {
     expect(redoCount()).toBe(0);
   });
 
-  it("the sky binds Ctrl+Shift+Z / ⌘⇧Z and says Redid: …; the grounded delete, the merge and the note delete carry redo()", () => {
+  it("the Overview binds Ctrl+Shift+Z / ⌘⇧Z and says Redid: …; the grounded delete, the merge and the note delete carry redo()", () => {
     expect(v).toContain("if (redoKey(e)) return undoNow(e, true);");
     expect(v).toContain('const redoKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && e.shiftKey && (e.key === "z" || e.key === "Z");');
     expect(v).toMatch(/const again = popRedo\(\);\s*if \(!again\?\.redo\) \{\s*toast\("Nothing to redo"\);\s*return;\s*\}\s*toast\("Redid: " \+ again\.label\);\s*void again\.redo\(\);/);
@@ -159,7 +159,7 @@ describe("redo (lib/skyUndo)", () => {
 });
 
 describe("Tab → the palette; double-click → a new session", () => {
-  it("Tab floats the palette with its filter focused, a second Tab (in the filter) docks it; a double-click on empty sky opens the new-session block (what the guide and shelf say)", () => {
+  it("Tab floats the palette with its filter focused, a second Tab (in the filter) docks it; a double-click on empty space opens the new-session block (what the guide and shelf say)", () => {
     expect(v).toMatch(/k === "Tab" && !e\.shiftKey && !narrow\) \{\s*handled\(\);\s*if \(paletteOn\) setPaletteMode\("shelf"\);\s*else floatPaletteAt\(paletteSpot\(\)\);/);
     expect(v).toContain('if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && paletteOn && typing(el) && el?.closest(".sky-palette-slot")) {');
     expect(v).toMatch(/const floatPaletteAt = \(at: Pos\) => \{\s*setFilterFocus\(true\);\s*onLayout\(PALETTE_KEY, \{ x: Math\.round\(at\.x\), y: Math\.round\(at\.y\), pinned: true \}\);\s*setPaletteMode\("float"\);/);
@@ -234,6 +234,6 @@ describe("the seams are mounted", () => {
     expect(v).toContain("<SkyShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} groups={SKY_SHORTCUT_GROUPS} />");
     expect(src("components/flights/SkyView.tsx")).not.toContain("TODO(zoom-shortcuts)");
     // The ⋯ menu names the sheet too, for the mouse.
-    expect(v).toContain('{ key: "keys", label: "Keyboard shortcuts…", title: "Every key the sky knows (?)", onSelect: () => setShortcutsOpen(true) },');
+    expect(v).toContain('{ key: "keys", label: "Keyboard shortcuts…", title: "Every key the Overview knows (?)", onSelect: () => setShortcutsOpen(true) },');
   });
 });

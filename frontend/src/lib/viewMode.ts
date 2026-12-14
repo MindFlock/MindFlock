@@ -1,5 +1,5 @@
 /** The main area's two views — the grid and the sky — and every way between
- * them (docs/web-ui.md "Two views: the grid and the sky").
+ * them (docs/web-ui.md "Two views: Terminals and Overview").
  *
  * The sky is the grid drawn another way: the same sessions, the same focused
  * one (`useUi.focused` is the only selection either view has), the same open
@@ -25,12 +25,28 @@ import { useUi, type MainView } from "../state/store";
 
 export const VIEWS: readonly MainView[] = ["grid", "sky", "decisions"];
 
-export const viewLabel = (v: MainView) => (v === "sky" ? "Sky" : v === "decisions" ? "Decisions" : "Grid");
+/** A view's name on screen. Labels only: the ids ("grid", "sky"), the hash
+ * routes and the saved `view` setting keep their old names, so links and
+ * saved layouts don't break. */
+export const viewLabel = (v: MainView) => (v === "sky" ? "Overview" : v === "decisions" ? "Decisions" : "Terminals");
+
+/** The name a view had before the rename (usability study E05: Sky | Grid →
+ * Overview | Terminals), said once in its tooltip so people who learned the
+ * old word still find it; the palette and the voice catalog keep it as a
+ * search word. */
+export const VIEW_WAS: Partial<Record<MainView, string>> = { sky: "Sky", grid: "Grid" };
+
+/** A view's name for a tooltip's head: "Overview (was Sky)". */
+export const viewTitleName = (v: MainView) => viewLabel(v) + (VIEW_WAS[v] ? " (was " + VIEW_WAS[v] + ")" : "");
+
+/** A view's name inside a sentence: "Switch to the Overview", "Switch to
+ * Terminals". */
+export const viewPhrase = (v: MainView) => (v === "sky" ? "the Overview" : viewLabel(v));
 
 /** The toggle's and the palette's words for a view. */
 export const VIEW_BLURB: Record<MainView, string> = {
-  grid: "Every session as a pane — the terminal, its tabs, side by side",
-  sky: "Every session as a line on one canvas — where each one is, and what is next",
+  grid: "Every agent's terminal and tabs, side by side, to talk to it directly",
+  sky: "Every task as a line on one map: where each one is, and what comes next",
   decisions: "One card at a time: everything waiting on you — approve, reject or steer",
 };
 

@@ -10,14 +10,14 @@ describe("the words table", () => {
   it("is common.md's table, word for word", () => {
     const table = Object.fromEntries(Object.entries(STATE_WORDS).map(([k, v]) => [k, [v.label, v.tone, v.needsYou]]));
     expect(table).toEqual({
-      permission: ["Permission", "attention", true],
+      permission: ["Asks permission", "attention", true],
       question: ["Question", "attention", true],
-      your_step: ["Your step", "attention", true],
+      your_step: ["Your turn", "attention", true],
       paused: ["Paused", "attention", true],
-      halted: ["Halted", "failed", true],
-      offline: ["Offline", "failed", false],
+      halted: ["Step failed", "failed", true],
+      offline: ["Agent closed", "failed", false],
       working: ["Working", "working", false],
-      idle: ["Idle", "quiet", false],
+      idle: ["Awaiting task", "quiet", false],
       ready_to_check: ["Ready to check", "quiet", false],
     });
     expect(Object.values(ACTION_WORDS)).toEqual(["Answer", "Done", "Carry on", "Retry", "Skip", "Restart", "Open"]);
@@ -98,11 +98,11 @@ describe("the bell's feed says the same word as the chip", () => {
       { title: "words", activity: "clarify", asking: { kind: "question" } },
     ]);
     const ev = (session: string) => ({ event: "session.activity_changed", session, new: "clarify", ts: 1, data: {} }) as never;
-    expect(notifFromEvent(ev("dlg"))?.text).toBe("Permission");
+    expect(notifFromEvent(ev("dlg"))?.text).toBe("Asks permission");
     expect(notifFromEvent(ev("words"))?.text).toBe("Question");
     expect(notifFromEvent(ev("unknown"))?.text).toBe("Question");
     const { desktopNoteFor } = await import("../lib/desktopNotify");
-    expect(desktopNoteFor("session.activity_changed", {}, { session: "dlg", new: "clarify" })?.title).toMatch(/needs you: Permission$/);
+    expect(desktopNoteFor("session.activity_changed", {}, { session: "dlg", new: "clarify" })?.title).toMatch(/ asks permission$/);
     expect(desktopNoteFor("session.activity_changed", {}, { session: "words", new: "clarify" })?.title).toMatch(/needs you: Question$/);
     queryClient.setQueryData(["instances"], []);
   });

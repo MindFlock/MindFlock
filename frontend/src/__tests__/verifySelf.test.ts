@@ -143,7 +143,7 @@ describe("the verify pill", () => {
       expect(ss({ verify: v }, "working")).toEqual(ss({}, "working"));
       expect(ss({ verify: v, check: { state: "failed" } as Instance["check"] })).toEqual(ss({ check: { state: "failed" } as Instance["check"] }));
     }
-    expect(ss({}).label).toBe("Idle");
+    expect(ss({}).label).toBe("Awaiting task");
     expect(ss({}, "working").label).toBe("Working");
     expect(S.verifyOf({ verify: { nope: 1 } } as unknown as Instance)).toBeNull();
   });

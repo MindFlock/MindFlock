@@ -95,7 +95,7 @@ describe("the rail row of a held session", () => {
     const c = chip(html)!;
     expect(c[1]).toBe("button");
     expect(c[2]).toContain("chip-held");
-    expect(c[3].replace(/<[^>]+>/g, "")).toBe("Offline·Restart");
+    expect(c[3].replace(/<[^>]+>/g, "")).toBe("Agent closed·Restart");
     expect(html).toContain("Offline since out of memory (killed).");
     expect(html).not.toContain("↻ Restart");
   });

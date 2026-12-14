@@ -1234,7 +1234,7 @@ class TicketIngestionAddon(Addon):
                 return JSONResponse(
                     {
                         "error": "No repo to ingest into — add a Repo URL to a "
-                        "ticketing source (Intake → Tickets)"
+                        "ticketing source (Incoming work → Tickets)"
                     },
                     status_code=400,
                 )

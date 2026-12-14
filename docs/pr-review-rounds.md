@@ -1,6 +1,6 @@
 # PR review rounds
 
-PR intake (Intake → Pull requests, "auto review") handles **your** open PRs:
+PR intake (Incoming work (formerly Intake) → Pull requests, "auto review") handles **your** open PRs:
 the first time one has review comments, a session addresses them. Before this,
 that was the end of it — a reviewer's second pass went unnoticed.
 
@@ -99,7 +99,7 @@ It writes the triage as a table first.
 
 ## Per repo: "When changes are requested"
 
-On each PR repo's card (Intake → Pull requests):
+On each PR repo's card (Incoming work → Pull requests):
 
 | Choice | `github.repo_settings[repo].changes_requested` | Then |
 |---|---|---|

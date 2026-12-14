@@ -234,6 +234,9 @@ def test_parse_line(line, want):
         ),
         ({"do": "close"}, {"do": "close"}, False),
         ({"do": "view", "mode": "Sky"}, {"do": "view", "mode": "sky"}, False),
+        # The views' new names (Overview, Terminals) and the old ones both work.
+        ({"do": "view", "mode": "Overview"}, {"do": "view", "mode": "sky"}, False),
+        ({"do": "view", "mode": "terminals"}, {"do": "view", "mode": "grid"}, False),
         (
             {"do": "focus", "session": "sitecheck"},
             {"do": "focus", "session": "sitecheck-bot7-login"},
@@ -411,6 +414,13 @@ def test_validate_send_without_session_needs_a_focus():
         ("switch to the sky", {"do": "view", "mode": "sky"}),
         ("grid view", {"do": "view", "mode": "grid"}),
         ("back to the grid", {"do": "view", "mode": "grid"}),
+        # Renamed: Sky → Overview, Grid → Terminals, Intake → Incoming work;
+        # the old words keep working.
+        ("switch to the overview", {"do": "view", "mode": "sky"}),
+        ("show terminals", {"do": "view", "mode": "grid"}),
+        ("terminals view", {"do": "view", "mode": "grid"}),
+        ("open incoming work", {"do": "open", "target": "intake"}),
+        ("open intake", {"do": "open", "target": "intake"}),
         ("close this", {"do": "close"}),
         ("close", {"do": "close"}),
         ("run toggle theme", {"do": "command", "label": "Toggle theme"}),
@@ -561,7 +571,8 @@ def test_talk_level_shapes_the_system_prompt(monkeypatch, level, rule):
     prompt = va.build_system_prompt(va.talk_level(), [])
     assert "Talk level %s" % rule in prompt
     assert "ACT {json}" in prompt and "CONFIRM" in prompt
-    assert "intake (Intake" in prompt
+    assert "intake (Incoming work" in prompt
+    assert "the Overview (mode sky, once the" in prompt
     assert "voice (Voice)" in prompt
     assert "delete (Delete)" in prompt
     assert "traffic" not in prompt

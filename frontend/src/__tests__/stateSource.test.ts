@@ -1,7 +1,7 @@
 /** Where a session's state comes from (pass-2 judge M1, M2, M3).
  *
  * M1: an agent that died reads Offline — never Idle — and never folds as
- *     quiet. Its chip is the word "Offline"; Restart is the button.
+ *     quiet. Its chip is the word "Agent closed"; Restart is the button.
  * M2: finished work with an open check card (the row's `ready_to_check`,
  *     the cards "N to check" counts) reads "Ready to check"; "Committed" is
  *     no chip word.
@@ -35,22 +35,22 @@ describe("M1: an agent that died reads Offline, at once", () => {
       const ss = deriveSessionState(r, { activity: "offline" });
       const c = chipOf(ss, r);
       expect(ss.state).toBe("offline");
-      expect(c.label).toBe("Offline");
+      expect(c.label).toBe("Agent closed");
       expect(c.tone).toBe("failed");
       expect(c.tone).not.toBe("quiet"); // the rail's quiet fold takes only "quiet" (railPin foldQuiet)
       expect(c.label).not.toBe(STATE_WORDS.idle.label);
       expect(ss.restartable).toBe(true);
-      expect(chipState(r, ss).label).toBe("Offline");
+      expect(chipState(r, ss).label).toBe("Agent closed");
       expect(tileState(r, ss).tone).toBe("failed");
       expect(STATE_WORDS[c.key!].needsYou).toBe(false); // red, but not "need you"
     }
   });
 
   it("the chip carries the state alone: Restart is the button, never the chip's words", () => {
-    expect(HELD_CHIP).toBe("Offline");
+    expect(HELD_CHIP).toBe("Agent closed");
     const r = row({ activity: "offline", held_offline: true } as Partial<Instance>);
-    expect(chipState(r).label).toBe("Offline");
-    expect(railChipWords(chipState(r).label).chip).toBe("Offline");
+    expect(chipState(r).label).toBe("Agent closed");
+    expect(railChipWords(chipState(r).label).chip).toBe("Agent closed");
   });
 
   it("an offline poll is shown at once, not after a second poll that may never re-render", () => {
@@ -88,7 +88,7 @@ describe("M2: finished work with an open check card reads Ready to check", () =>
     expect(chipOf(ss, r)).toEqual({ key: "ready_to_check", label: "Ready to check", tone: STATE_WORDS.ready_to_check.tone });
     expect(chipState(r, ss).label).toBe("Ready to check"); // rail + grid: not "Committed"
     expect(tileState(r, ss).chip.label).toBe("Ready to check");
-    expect(finderState(ss, r).label).toBe("Ready to check"); // the finder said "Idle"
+    expect(finderState(ss, r).label).toBe("Ready to check"); // the finder said "Awaiting task"
     expect(STATE_WORDS.ready_to_check.needsYou).toBe(false); // calm: it asks nothing
   });
 
@@ -96,17 +96,17 @@ describe("M2: finished work with an open check card reads Ready to check", () =>
     const base = { ready_to_check: ready } as Partial<Instance>;
     expect(deriveSessionState(row({ ...base, activity: "working" }), { activity: "working" }).label).toBe("Working");
     expect(deriveSessionState(row({ ...base, activity: "clarify" }), { activity: "clarify" }).label).toBe("Question");
-    expect(deriveSessionState(row({ ...base, activity: "offline" }), { activity: "offline" }).label).toBe("Offline");
+    expect(deriveSessionState(row({ ...base, activity: "offline" }), { activity: "offline" }).label).toBe("Agent closed");
   });
 
   it('"Committed" is no chip word: an idle committed branch without a card reads Idle', () => {
     const r = row({ title: "c1", activity: "idle", stage: "committed" });
     const c = chipState(r, deriveSessionState(r, { activity: "idle" }));
-    expect(c.label).toBe("Idle");
+    expect(c.label).toBe("Awaiting task");
     expect(c.title).toContain("Committed");
     // The rail's run-piece override still says "Committed": the rail cuts
     // it to the table's word, the fact in the tooltip.
-    expect(railChipWords("Committed")).toEqual({ chip: "Idle", detail: "Committed", line: false });
+    expect(railChipWords("Committed")).toEqual({ chip: "Awaiting task", detail: "Committed", line: false });
   });
 });
 
@@ -122,11 +122,11 @@ describe("M3: the finder speaks the table", () => {
       row({ activity: "idle", flight: { id: "f2", state: "waiting_you", plan_name: "Docs", step: { title: "Look over the new guide", actor: "you" } } } as unknown as Partial<Instance>),
       { activity: "idle" }
     );
-    expect(finderState(step)).toEqual({ label: "Your step", tone: "attention" });
+    expect(finderState(step)).toEqual({ label: "Your turn", tone: "attention" });
     const off = deriveSessionState(row({ activity: "offline" }), { activity: "offline" });
-    expect(finderState(off)).toEqual({ label: "Offline", tone: "broken" });
+    expect(finderState(off)).toEqual({ label: "Agent closed", tone: "broken" });
     const idle = deriveSessionState(row({ activity: "idle" }), { activity: "idle" });
-    expect(finderState(idle).label).toBe("Idle");
+    expect(finderState(idle).label).toBe("Awaiting task");
   });
 
   it("a rarer state keeps its own label and fine tone", () => {

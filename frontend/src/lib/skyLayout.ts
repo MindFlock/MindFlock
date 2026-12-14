@@ -1,5 +1,5 @@
 /** The Sky's geometry and its lines — pure, so the sky view (components/
- * flights/SkyView.tsx) and the tests read one rule (docs/flights.md "The Sky").
+ * flights/SkyView.tsx) and the tests read one rule (docs/flights.md "The Overview").
  *
  * The sky is one plane, panned and zoomed as a whole: a point on it maps to
  * the screen as `plane * z + (x, y)` (one `translate(x, y) scale(z)` on one
@@ -893,7 +893,7 @@ export function estimateLine(base: { w: number; h: number }, stored: StoredLine 
 export type SkyMode = "all" | "mine" | "perched" | "one";
 
 export const SKY_MODES: ReadonlyArray<{ id: SkyMode; label: string; title: string }> = [
-  { id: "one", label: "This session", title: "The session you're on: its route, filling the sky" },
+  { id: "one", label: "This session", title: "The session you're on: its route, filling the Overview" },
   { id: "all", label: "All", title: "Every session — a worker inside its lead's route" },
   { id: "mine", label: "Mine", title: "Your top-level sessions, their workers folded into their route" },
   { id: "perched", label: "Needs you", title: "Only the routes that need you" },

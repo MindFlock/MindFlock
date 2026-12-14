@@ -55,7 +55,7 @@ export function Advanced(_: ScreenProps) {
     <>
       <h3 className="set-section-title">Engine</h3>
       {/* Ticket sessions in MindFlock (engine.enabled) and worktree vs clone
-          (engine.mode) moved to Intake › Auto-start's "Ticket sessions" fold,
+          (engine.mode) moved to Incoming work › Auto-start's "Ticket sessions" fold,
           with the rest of ticket setup. */}
       <SetInIntake
         id="engine-ticket-sessions"

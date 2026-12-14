@@ -77,6 +77,7 @@ import { HALT_POINT_REASON } from "./flightDiagram";
 import { planForSession } from "./behaviors";
 import { useUi } from "../state/store";
 import { inRailOrder } from "./railSort";
+import { STATE_WORDS } from "./stateWords";
 
 /** The kinds of the one list, in its order. mobile.js `NEEDS_YOU_KINDS`
  * names the same kinds in the same order. */
@@ -198,7 +199,7 @@ function flightRow(kind: "flight_you" | "flight_halted", title: string, f: {
     key: "flight:" + f.id,
     title,
     kind,
-    reason: kind === "flight_you" ? perchedOnYou(stepTitle) : f.reason || "Halted" + (stepTitle ? " at " + stepTitle : ""),
+    reason: kind === "flight_you" ? perchedOnYou(stepTitle) : f.reason || STATE_WORDS.halted.label + (stepTitle ? " at " + stepTitle : ""),
     text: f.plan_name,
     actions: kind === "flight_you" ? ["done", "skip", "open"] : ["retry", "skip", "open"],
     flight: { id: f.id, step_id: f.step?.id || "", step_title: stepTitle },

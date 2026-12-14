@@ -178,7 +178,7 @@ export function intentHint(intent: WireIntent): string {
  * (`wireTargetsOf`). */
 export function dragHint(src: WireEnd, targets: ReadonlyMap<string, ReadonlySet<string>>): string {
   if ("sky" in src) return "";
-  if (src.side === "in") return "Drop on empty sky to split it off";
+  if (src.side === "in") return "Drop on empty space to split it off";
   const own = targets.get(src.chain.key);
   const g = src.chain;
   const agent = !!own?.has(HEAD) && src.node.id !== HEAD && g.head.kind === "session";
@@ -188,7 +188,7 @@ export function dragHint(src: WireEnd, targets: ReadonlyMap<string, ReadonlySet<
   if (agent && earlier) return "Drop on an earlier stop or the agent to loop";
   if (agent) return "Drop on the agent to loop";
   if (earlier) return "Drop on an earlier stop to loop";
-  return "Drop on empty sky to add a stop";
+  return "Drop on empty space to add a stop";
 }
 
 export interface SkyWiringOpts {

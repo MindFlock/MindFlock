@@ -106,7 +106,7 @@ D_START = (
     "stop waits for it to end). Work still ahead? at='s1' (the agent "
     "stop's prompt is queued to that session and sent when its turn ends), or "
     "start_on='prompt' (takes off with your user's next prompt) / 'run' "
-    "(waits for Run). grounded=true puts the stops on your user's Sky with no "
+    "(waits for Run). grounded=true puts the stops on your user's Overview with no "
     "session. name: the route's name. A stop that can't be undone (ship lane "
     "merge, a kind whose risk is irreversible) needs confirm_merge=true. One "
     "route per session: 409 in_flight means it has one (flight_status). A "
@@ -149,7 +149,7 @@ D_CONTROL = (
     "on a stop your user should judge unless they said so."
 )
 D_EDIT = (
-    "Fix a route's stops (the Sky does the rest): add [steps] (inserted at "
+    "Fix a route's stops (the Overview does the rest): add [steps] (inserted at "
     "index at, else appended; only after the current stop), remove [step ids] "
     "(a stop ahead just goes; removing the running stop pauses the route "
     "right before the next; the last stop stays), edit [{step, title?, "
@@ -180,7 +180,7 @@ D_PR_REVIEW = (
     "open PR — also one a session is already working on. session: the "
     "session that has the PR (you or a descendant; default you when no "
     "pr_url), and/or pr_url: the PR (its session is found — the one on its "
-    "branch — or made as Intake's PRs tab makes one). plan: a saved route's "
+    "branch — or made as Incoming work's PRs tab makes one). plan: a saved route's "
     "id or name (default: your user's Settings flights.pr_review_plan). No "
     "route on the session: it starts at the route's first stop (the work is "
     "already done). A route already flying: the stops are inserted after the "
@@ -454,10 +454,10 @@ def cookbook_view(dto: dict, budget: int = DESCRIBE_BUDGET) -> dict:
 
 
 #: What to do when a session may not merge itself (scope children): the same
-#: stops, grounded — they wait on the user's Sky and the user's attach is the OK.
+#: stops, grounded — they wait on the user's Overview and the user's attach is the OK.
 GROUNDED_WAY = (
     "Start the same steps with grounded=true (and confirm_merge=true, a name) "
-    "instead — no need to ask again: they wait on your user's Sky until they "
+    "instead — no need to ask again: they wait on your user's Overview until they "
     "attach this session, and that attach is their OK for the merge"
 )
 
@@ -1191,7 +1191,7 @@ class FlightTools:
             )
         if grounded:
             out["note"] = (
-                "grounded: the stops sit on your user's Sky until they attach a "
+                "grounded: the stops sit on your user's Overview until they attach a "
                 "session"
             )
         elif f.get("state") == "ready":
@@ -1319,7 +1319,7 @@ class FlightTools:
                     out["merge_blocked"] = "%s. %s" % (err, GROUNDED_WAY)
                     nxt = (
                         "read the sentence back and say it will wait on their "
-                        "Sky for them to attach this session; on their OK call "
+                        "Overview for them to attach this session; on their OK call "
                         "start_flight with grounded=true, the same steps, "
                         "confirm_merge=true and a name"
                     )

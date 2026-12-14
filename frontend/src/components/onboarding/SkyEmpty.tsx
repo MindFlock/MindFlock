@@ -1,6 +1,7 @@
-/** The empty Sky: no sessions, no routes on their own, nothing arriving from
- * Intake — instead of a blank canvas, a calm centred card that says what the
- * Sky is FOR (the Sky in one line, docs/vocabulary.md), the three-part picture
+/** The empty Overview: no sessions, no routes on their own, nothing arriving
+ * from Incoming work — instead of a blank canvas, a calm centred card that
+ * says what the Overview is FOR in plain words, then the precise model in one
+ * sentence (two layers, lib/onboarding OVERVIEW_EMPTY_*), the three-part picture
  * (session → route → Needs you), and the two ways work gets here: New session
  * and Add a ticket source (Intake on its Tickets tab — the setup checklist's
  * own words and door for the same step; a bare Intake open would land on
@@ -19,7 +20,7 @@
 import type { ReactNode } from "react";
 import { useUi } from "../../state/store";
 import { useWaiting } from "../flights/useWaiting";
-import { SKY_LINE, VISION_BREATH } from "../../lib/onboarding";
+import { OVERVIEW_EMPTY_ACTION, OVERVIEW_EMPTY_DETAIL, OVERVIEW_EMPTY_LEAD } from "../../lib/onboarding";
 import { VisionPicture } from "./VisionPicture";
 
 /** Whether the calm card shows (pure, for the test): an empty, unfiltered
@@ -28,7 +29,7 @@ export function skyEmptyShows(o: { blank: boolean; waiting: number }): boolean {
   return o.blank && o.waiting === 0;
 }
 
-export const SKY_EMPTY_TITLE = "Nothing in the Sky yet";
+export const SKY_EMPTY_TITLE = "Nothing in the Overview yet";
 
 /** The ticket-source button: the setup checklist's ⑤ says the same. */
 export const ADD_TICKET_SOURCE = "Add a ticket source";
@@ -58,11 +59,12 @@ export function SkyEmpty({ blank, className, children, newSession = false }: { b
   return (
     <div className="sky-empty-card" data-no-drag="" role="status" data-tour="sky-empty">
       <h2>{SKY_EMPTY_TITLE}</h2>
-      <p>{SKY_LINE}</p>
+      {/* Two layers: the plain line and the way in, then the precise model
+          (lib/onboarding OVERVIEW_EMPTY_*, the usability study's E09). */}
+      <p className="sky-empty-lead">{OVERVIEW_EMPTY_LEAD}</p>
       <VisionPicture compact />
-      <p>
-        {VISION_BREATH[1]} {VISION_BREATH[2]} Start one, or let work arrive by itself from your tracker.
-      </p>
+      <p>{OVERVIEW_EMPTY_ACTION}</p>
+      <p className="sky-empty-detail">{OVERVIEW_EMPTY_DETAIL}</p>
       <div className="empty-actions">
         <button type="button" className="btn-primary sky-empty-new" onClick={() => open("new-session")}>
           New session

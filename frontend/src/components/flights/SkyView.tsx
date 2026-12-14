@@ -1,5 +1,5 @@
 /** The sky — the main area's second view, beside the grid (docs/web-ui.md
- * "Two views: the grid and the sky", docs/flights.md "The Sky"). The same
+ * "Two views: Terminals and Overview", docs/flights.md "The Overview"). The same
  * sessions as the grid, drawn as lines on one open canvas: the rail, the top
  * bar, the bell and every dialog stay; only the main area changes
  * (App renders this in the grid's place while `useUi.view === "sky"`).
@@ -327,7 +327,7 @@ const FINISHED_KEY = "mf_sky_finished";
  * toolbar's ⋯ (the keys and Space-to-pan are how they are used), the one in
  * use ticked; Pan on shows a "Pan (H)" chip on the toolbar that goes back. */
 export const TOOL_CHIPS: Record<SkyTool, { label: string; title: string }> = {
-  drag: { label: "Select (V)", title: "Select (V): a drag on empty sky selects, a route moves by its bar — hold Space to pan" },
+  drag: { label: "Select (V)", title: "Select (V): a drag on empty space selects, a route moves by its bar — hold Space to pan" },
   click: { label: "Pan (H)", title: "Pan (H): a drag anywhere pans, a click focuses a route or selects a stop — Shift+drag selects" },
 };
 /** What on the sky takes a press itself, whatever the tool: a control, a
@@ -1558,7 +1558,7 @@ export function SkyView() {
     const how = groundedLanding(useUi.getState().skyMode, instQ.data?.length === 0);
     if (how === "switch") setSkyMode("all");
     else if (how === "say")
-      toast("“" + groundedName(f) + "” is on the Sky — All or Mine shows it", { action: { label: "Show all", onClick: () => setSkyMode("all") } });
+      toast("“" + groundedName(f) + "” is on the Overview — All or Mine shows it", { action: { label: "Show all", onClick: () => setSkyMode("all") } });
   };
   /** Where a palette click puts its block (lib/skyLayout `spotNear`): the free
    * spot nearest just above the shelf's middle, or right of the floating
@@ -1733,7 +1733,7 @@ export function SkyView() {
       },
       redo: () => deleteFlight(cur),
     });
-    toast("Removed “" + shown + "”", { action: undoAction(entry, "Undo: put “" + shown + "” back on the Sky") });
+    toast("Removed “" + shown + "”", { action: undoAction(entry, "Undo: put “" + shown + "” back on the Overview") });
   };
   /** A grounded line dropped on a session's line: its stops go onto that
    * session — `attachGrounded` when it has no flight, else tacked on as one
@@ -1774,7 +1774,7 @@ export function SkyView() {
       },
       redo: async () => (cur ? deleteFlight(cur) : false),
     });
-    toast(msg, { action: undoAction(entry, "Undo: put “" + (name || "the stops") + "” back on the Sky") });
+    toast(msg, { action: undoAction(entry, "Undo: put “" + (name || "the stops") + "” back on the Overview") });
   };
   const onShelfDragEnd = () => {
     dragged.current = null;
@@ -2331,7 +2331,7 @@ export function SkyView() {
     }),
     ...objects.flatMap((o): MinimapRect[] => {
       const r = rectOf(o.key);
-      return r ? [{ id: o.key, ...r, kind: o.def.kind as MinimapRect["kind"], tone: "", label: o.key === INTAKE_KEY ? "Intake" : o.key, selected: sel.lines.has(o.key) }] : [];
+      return r ? [{ id: o.key, ...r, kind: o.def.kind as MinimapRect["kind"], tone: "", label: o.key === INTAKE_KEY ? "Incoming work" : o.key, selected: sel.lines.has(o.key) }] : [];
     }),
   ];
   // Round 21: the open minimap folds to its glyph while it would sit over a
@@ -2660,7 +2660,7 @@ export function SkyView() {
       : groundedHidden && noSessions && !focused && !query
         ? GROUNDED_HIDDEN_LINE
       : mode === "one" && focused
-        ? "“" + windowName(focused) + "” isn't in the sky right now."
+        ? "“" + windowName(focused) + "” isn't in the Overview right now."
         : mode === "one" && !noSessions
           ? instQ.data === undefined
             ? ""
@@ -2673,13 +2673,13 @@ export function SkyView() {
               ? "Nothing needs you."
               : instQ.data === undefined
                 ? ""
-                : "No sessions in the sky yet — a route is the stops a session's work goes through, from the agent to the PR. Double-click anywhere, or press the Session chip in the shelf below, to start one.";
+                : "No sessions in the Overview yet — a route is the stops a session's work goes through, from the agent to the PR. Double-click anywhere, or press the Session chip in the shelf below, to start one.";
 
   // Nothing at all on an unfiltered sky: SkyEmpty's calm card instead of the line.
   const blank = lines.length === 0 && !query && mode !== "perched" && noSessions && !(mode === "one" && focused) && !groundedHidden;
 
   const toolbar = (
-    <div className="sky-toolbar" role="toolbar" aria-label="The sky">
+    <div className="sky-toolbar" role="toolbar" aria-label="The Overview">
       <ChipRow<SkyMode>
         className="sky-modes"
         label="Which routes"
@@ -2737,14 +2737,14 @@ export function SkyView() {
         </span>
       )}
       {/* The Sky in a window of its own (lib/popout), to keep it on another
-          screen beside the grid: here, Alt+O, or drag the Sky button out. */}
+          screen beside Terminals: here, Alt+O, or drag the Overview button out. */}
       {!narrow && viewPopoutSupported() && (
         <button
           type="button"
           id="sky-popout"
           className="sky-zoom-btn sky-popout"
-          aria-label="Open the Sky in a new window"
-          title="Open the Sky in a window of its own, to keep it on another screen beside the grid (Alt+O)"
+          aria-label="Open the Overview in a new window"
+          title="Open the Overview in a window of its own, to keep it on another screen beside Terminals (Alt+O)"
           onClick={() => popOutView("sky")}
           {...viewTearProps("sky")}
         >
@@ -2766,7 +2766,7 @@ export function SkyView() {
             })),
             { key: "tidy", label: "Tidy (T)", title: "Put every route back in its organized spot (T)", className: "sky-tidy", onSelect: tidy },
             { key: "note", label: "Add a note", title: "A sticky note in the middle of the view", onSelect: () => addNote(middle()) },
-            { key: "keys", label: "Keyboard shortcuts…", title: "Every key the sky knows (?)", onSelect: () => setShortcutsOpen(true) },
+            { key: "keys", label: "Keyboard shortcuts…", title: "Every key the Overview knows (?)", onSelect: () => setShortcutsOpen(true) },
             {
               key: "finished",
               label: (finishedOn ? "✓ " : "") + "Show the Finished strip",
@@ -2777,7 +2777,7 @@ export function SkyView() {
             {
               key: "behaviors",
               label: (behaviors.on ? "✓ " : "") + "Show the Behaviors board",
-              title: "Behaviors with no session in the Sky — a closed session, another branch, a watched repo's push — in a board right of the routes",
+              title: "Behaviors with no session in the Overview — a closed session, another branch, a watched repo's push — in a board right of the routes",
               className: "sky-behaviors-toggle",
               onSelect: behaviors.toggle,
             },
@@ -3004,7 +3004,7 @@ export function SkyView() {
       y={selY(selScreen)}
       ask={selAsk}
       setAsk={setSelAsk}
-      nameOf={(id) => (id === INTAKE_KEY ? "Intake" : lines.find((l) => l.id === id)?.name || windowName(id))}
+      nameOf={(id) => (id === INTAKE_KEY ? "Incoming work" : lines.find((l) => l.id === id)?.name || windowName(id))}
       flightOf={(id) => lines.find((l) => l.id === id)?.flight || liveFlightOf(id)}
       kinds={kinds}
       onTidy={tidyThese}
@@ -3191,7 +3191,7 @@ export function SkyView() {
             role="application"
             aria-roledescription="sky"
             aria-label={
-              "The sky: every session as a route — " +
+              "The Overview: every session as a route — " +
               (liveTool === "click" ? "drag anywhere to pan, Shift+drag to select" : "drag empty space to select, the wheel or the arrows to pan") +
               ", Ctrl+wheel or + / − to zoom, double-click for a new session, Tab for the stops, ? for every key"
             }

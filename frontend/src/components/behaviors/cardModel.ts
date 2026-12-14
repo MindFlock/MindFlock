@@ -14,6 +14,7 @@ import { CHECK_MARK, isFailing, latestRun, stepCheck, stepIsYours, type CheckSta
 import type { BehaviorSummary } from "../../lib/behaviors";
 import type { Flight } from "../../lib/flights";
 import { VERIFIED_LABEL, VERIFYING_LABEL, REASON_LABEL, verifyProgress } from "../../lib/sessionState";
+import { STATE_WORDS } from "../../lib/stateWords";
 
 /** The ⋯ menu's keys. A Verify stop's "Skip this stop" is a head button,
  * not a menu item. */
@@ -65,7 +66,7 @@ export function cardMenuItems(plan: TestPlan, ctx: CardMenuCtx): CardMenuItem[] 
     items.push({ key: "watch", label: "Open the agent verifying", title: "Open " + watch + " as a pane — closing it doesn't stop Verify" });
   if (running) items.push({ key: "cancel", label: "Stop verifying", title: "Stop the agent — what it found so far is kept" });
   if (ctx.session) {
-    items.push({ key: "session", label: "Open the work session", title: "Show " + ctx.session.title + " in the Sky" });
+    items.push({ key: "session", label: "Open the work session", title: "Show " + ctx.session.title + " in the Overview" });
     items.push({ key: "diff", label: "View diff", title: "Show what changed on " + (plan.branch || "this branch") });
     items.push({ key: "risk", label: "What could break", title: "Open the map on what imports these changes" });
     if (ctx.session.pr_url) items.push({ key: "pr", label: "Open PR ↗", title: ctx.session.pr_url });
@@ -242,5 +243,5 @@ export function verifyStopStand(
 /** The halted Verify stop's line on its card: the failed count leads, as on
  * its face ("Failed · 2 — halted"). */
 export function haltedLine(failed: number): string {
-  return (failed > 0 ? "Failed · " + failed + " — halted" : "Halted") + ". The route waits here until you Retry, Skip or let the agent fix it.";
+  return (failed > 0 ? "Failed · " + failed + " — halted" : STATE_WORDS.halted.label) + ". The route waits here until you Retry, Skip or let the agent fix it.";
 }

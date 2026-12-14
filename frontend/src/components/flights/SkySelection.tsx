@@ -406,7 +406,7 @@ export function SkySelectionBar(p: SkySelectionProps): JSX.Element | null {
               )}
               {groundedLines.length > 0 && (
                 <span className="sky-selbar-says">
-                  {plural(groundedLines.length, "route")} with no session {groundedLines.length === 1 ? "leaves" : "leave"} the Sky ({names(groundedLines)}). A saved route on the shelf stays.
+                  {plural(groundedLines.length, "route")} with no session {groundedLines.length === 1 ? "leaves" : "leave"} the Overview ({names(groundedLines)}). A saved route on the shelf stays.
                 </span>
               )}
             </>

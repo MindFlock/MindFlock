@@ -106,7 +106,7 @@ describe("a view's window: its key, its URL, what kind of window this is", () =>
     expect(thisWindowKey()).toBeNull();
   });
 
-  it("writes: the main window any key, a session's pop-out none, the Sky's window its own prefs", () => {
+  it("writes: the main window any key, a session's pop-out none, the Overview's window its own prefs", () => {
     at("");
     expect(popoutMayWrite("cs_mru")).toBe(true);
     at("?popout=api");
@@ -153,7 +153,7 @@ describe("the popped-out set holds sessions and views apart", () => {
   it("the top bar's list: views first, then sessions by name, each with Show and Back", () => {
     const rows = poppedOutEntries(new Set(["zeta", "alpha"]), new Set(["todo", "sky"]), (t) => (t === "zeta" ? "Aardvark" : t));
     expect(rows.map((r) => [r.kind, r.name])).toEqual([
-      ["view", "Sky"],
+      ["view", "Overview"],
       ["view", "To-do"],
       ["session", "Aardvark"],
       ["session", "alpha"],
@@ -203,7 +203,7 @@ describe("the windows' link (lib/windowLink)", () => {
     expect(sameTitles(["x"], ["x", "x"])).toBe(false);
   });
 
-  it("the main window acts on what a pop-out asks: select, dialog, the Sky's state, dock a view", async () => {
+  it("the main window acts on what a pop-out asks: select, dialog, the Overview's state, dock a view", async () => {
     const other = otherWindow();
     const select = vi.fn();
     const dialog = vi.fn();
@@ -223,7 +223,7 @@ describe("the windows' link (lib/windowLink)", () => {
     other.close();
   });
 
-  it("a pop-out asks what the grid holds as it opens, then follows it", async () => {
+  it("a pop-out asks what Terminals holds as it opens, then follows it", async () => {
     const other = otherWindow();
     const sky = vi.fn();
     const off = installPopoutLink({ sky });
@@ -240,7 +240,7 @@ describe("the windows' link (lib/windowLink)", () => {
 });
 
 describe("the main window, while a view is out", () => {
-  it("asking for the Sky raises its window, on the focused session; this window keeps the grid", async () => {
+  it("asking for the Overview raises its window, on the focused session; this window keeps Terminals", async () => {
     at("");
     const other = otherWindow();
     useUi.setState({ view: "grid", focused: "api", openDialog: null });
@@ -252,7 +252,7 @@ describe("the main window, while a view is out", () => {
     other.close();
   });
 
-  it("the Sky's own view switches back to the grid when its window goes out from under it", () => {
+  it("the Overview's own view switches back to Terminals when its window goes out from under it", () => {
     at("");
     useUi.setState({ view: "sky" });
     usePopouts.getState().set([viewKey("sky")]);
@@ -277,7 +277,7 @@ describe("the main window, while a view is out", () => {
     other.close();
   });
 
-  it("Alt+O takes what is in front: To-do's dialog, else the Sky, else the focused session", () => {
+  it("Alt+O takes what is in front: To-do's dialog, else the Overview, else the focused session", () => {
     at("");
     const open = vi.fn((..._args: unknown[]) => ({}));
     g.window = { innerWidth: 1400, outerHeight: 900, innerHeight: 860, screenX: 0, screenY: 0, open };
@@ -308,7 +308,7 @@ describe("in a view's window", () => {
     other.close();
   });
 
-  it("the Sky's window is the Sky: 'the grid' brings the focused session up in the main window", async () => {
+  it("the Overview's window is the Overview: 'Terminals' brings the focused session up in the main window", async () => {
     at("?popview=sky");
     const other = otherWindow();
     useUi.setState({ view: "sky", focused: "web" });

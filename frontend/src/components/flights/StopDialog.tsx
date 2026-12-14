@@ -40,15 +40,16 @@ import { StopForm, formFieldNames, kindName } from "./StopParts";
 import { VerifyStopLive } from "./VerifyStopFields";
 import { ASK_FIX } from "./skyChip";
 import "./StopDialog.css";
+import { STATE_WORDS } from "../../lib/stateWords";
 
 /** A box's state in words, for the dialog's read-only line and its rows. */
 export const STOP_STATE_WORD: Partial<Record<DiagramNode["state"], string>> = {
   done: "Done",
   skipped: "Skipped",
   failed: "Failed",
-  halted: "Halted",
+  halted: STATE_WORDS.halted.label,
   current: "Under way",
-  perched: "Your step",
+  perched: STATE_WORDS.your_step.label,
   paused: "Paused here",
   pending: "Still to come",
   edit: "Not run yet",

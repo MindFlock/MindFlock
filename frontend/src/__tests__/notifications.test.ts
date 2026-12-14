@@ -29,7 +29,7 @@ describe("notifFromEvent", () => {
   it("ignores working; offline is a row, since it waits on you", () => {
     expect(notifFromEvent(env({ event: "session.activity_changed", new: "working" }))).toBeNull();
     // Offline is in the bell now (its chip offers Restart), so it IS a row.
-    expect(notifFromEvent(env({ event: "session.activity_changed", new: "offline" }))?.text).toBe("Offline");
+    expect(notifFromEvent(env({ event: "session.activity_changed", new: "offline" }))?.text).toBe("Agent closed");
   });
 
   it("keeps clarify — a question needs answering now", () => {

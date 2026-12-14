@@ -179,11 +179,11 @@ describe("one vocabulary across the pieces", () => {
     }
   });
 
-  it("the empty Sky says what a route is; Verify couldn't start.", async () => {
-    const { VISION_BREATH } = await import("../lib/onboarding");
+  it("the empty Overview says what a route is; Verify couldn't start.", async () => {
+    const { OVERVIEW_EMPTY_DETAIL } = await import("../lib/onboarding");
     const sky = (await import("../components/onboarding/SkyEmpty.tsx?raw")).default;
-    expect(sky).toContain("{VISION_BREATH[1]} {VISION_BREATH[2]}");
-    expect(VISION_BREATH[2]).toMatch(/route/);
+    expect(sky).toContain("{OVERVIEW_EMPTY_DETAIL}");
+    expect(OVERVIEW_EMPTY_DETAIL).toMatch(/route/);
     const q = (await import("../state/queries.ts?raw")).default;
     expect(q).toContain(`"Verify couldn't start."`);
     expect(q).not.toContain("verify session couldn't");

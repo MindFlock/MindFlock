@@ -111,7 +111,7 @@ describe("each source becomes a card", () => {
     expect(c.approve.op).toEqual({ op: "answer", key: "1" });
     expect(c.reject.op).toEqual({ op: "answer", key: "3" });
     expect(c.steer.op).toEqual({ op: "answer_then_send", key: "3" });
-    expect(c.chip.label).toBe("Permission");
+    expect(c.chip.label).toBe("Asks permission");
     expect(c.prep.diff).toEqual({ files: 2, add: 30, del: 4 });
     // A new prompt on the same session is a new card.
     const [again] = decisionCards({ instances: [asking("api")], dialogs: { api: { ...permission, id: "d2" } } });
@@ -230,7 +230,7 @@ describe("each source becomes a card", () => {
   it("a halted route: Retry / Skip; paused at a halt point: Carry on / Skip", () => {
     const [h] = decisionCards({ instances: [inst("r", { flight: flightRow("halted") })] });
     expect(h.kind).toBe("halted");
-    expect(h.chip).toEqual({ label: "Halted", tone: "failed" });
+    expect(h.chip).toEqual({ label: "Step failed", tone: "failed" });
     expect(h.approve.op).toEqual({ op: "flight", verb: "retry" });
     expect(h.reject.op).toEqual({ op: "flight", verb: "skip" });
     expect(h.steer.label).toBe("Ask agent to fix");

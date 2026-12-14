@@ -2,7 +2,7 @@
 
 Talk to **MindFlock itself** — not to a coding session — in plain words, and
 it does what you could do by hand: open a dialog or a Settings screen, switch
-between the grid and the sky, go to a session, start a new one, tell a session
+between the Terminals view (formerly the Grid) and the Overview (formerly the Sky), go to a session, start a new one, tell a session
 something, change a setting, run a session action, or answer a question about
 what your sessions are doing or how MindFlock works. It answers out loud, in a
 built-in voice, and only when there is something worth hearing.
@@ -16,7 +16,7 @@ anything destructive is asked about first.
 ## How to talk to it
 
 - **Address it**: start a phrase with **"MindFlock"**, **"Hey MindFlock"** or
-  **"Flock"** — "MindFlock, open intake", "Hey MindFlock, what needs me?",
+  **"Flock"** — "MindFlock, open incoming work", "Hey MindFlock, what needs me?",
   "Flock, turn on the question pop-up". The rest of the phrase goes to the
   assistant. "Flock" alone, the name in the middle of a sentence, "Flock mode
   …" and "MindFlock's …" are ordinary dictation.
@@ -35,8 +35,8 @@ mic's own words and the pane actions stay those commands.
 
 | Say | It does |
 |---|---|
-| "open intake", "show the schedule", "voice settings", "open the command palette" | Opens that dialog or Settings screen — instantly, no model |
-| "switch to the sky", "back to the grid", "close this" | Switches the view / closes the open dialog — instantly |
+| "open incoming work" (the old "open intake" still works), "show the schedule", "voice settings", "open the command palette" | Opens that dialog or Settings screen — instantly, no model |
+| "switch to the overview", "back to terminals" (the old "the sky" / "the grid" still work), "close this" | Switches the view / closes the open dialog — instantly |
 | "go to the parser session" | Focuses that session |
 | "start a session on sitecheck to add a README" | Creates the session in that project with that task, and focuses it |
 | "tell docs to also update the changelog" | Types and submits that prompt in the session (the voice send path: never into a dialog, never into a paused session) |
@@ -72,7 +72,7 @@ Settings → Voice → *Assistant talk* (`voice.assistant_talk`):
 | **Brief** (default) | also answers ("parser is asking about an edit") | what it did |
 | **Chatty** | also what it did on the server ("Started fix-login in sitecheck") | plain navigation |
 
-It never says back what you just asked it to do — no "Opening intake.", no
+It never says back what you just asked it to do — no "Opening incoming work.", no
 "Sent." A plain navigation is a chime and a caption, never words.
 
 Its voice is the built-in Kokoro voice (`voice.assistant_voice`, default
@@ -82,7 +82,7 @@ installed it uses your normal voice engine.
 ## Speed
 
 - **Instant path** — "open/show/go to <a dialog or Settings screen>",
-  "settings", "the grid / the sky", "close this", a command-palette label:
+  "settings", "the Terminals view / the Overview", "close this", a command-palette label:
   matched strictly on the server without a model, in about a millisecond.
 - **Everything else** goes to one warm model process the server keeps for the
   assistant (Claude Code's `claude -p --input-format stream-json`, model

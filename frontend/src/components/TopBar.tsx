@@ -1,7 +1,8 @@
 /** Top bar (port of the 030 partial + section 17's chrome wiring):
  * sidebar/theme cluster, notifications bell and mic, the main menu (New /
- * Grid · Sky / Intake / To-do / Schedule / Settings, then the command palette
- * as an icon), centered wordmark, and the Electron drag region.
+ * Terminals · Overview / Incoming work / To-do / Schedule / Settings, then the
+ * command palette as an icon), centered wordmark, the Electron drag region,
+ * and at its right end the gauges (usage, CPU, memory: usage/TopGauges).
  *
  * Only the daily loop is on the bar. Intake is work coming in; To-do, right
  * after it, is work coming back to you — everything that waits on you
@@ -47,18 +48,20 @@ import { useScheduleStatus } from "../lib/useScheduleStatus";
 import { failingSchedules } from "../lib/templates";
 import { useCalm } from "../lib/useCalm";
 import { topBarQuiet } from "../lib/calm";
-import { VIEWS, VIEW_BLURB, newSession, setView, toggleView, viewLabel } from "../lib/viewMode";
+import { VIEWS, VIEW_BLURB, newSession, setView, toggleView, viewLabel, viewPhrase, viewTitleName } from "../lib/viewMode";
 import { openWhatsNew } from "./whatsNew/WhatsNew";
+import { INTAKE_TITLE } from "./intake/vocab";
 import { openSessionFinder } from "../lib/sessionFinder";
 import { engineVersion } from "./sidebar/engineVersion";
 import { FeatureTips } from "./tips/FeatureTips";
+import { TopGauges } from "./usage/TopGauges";
 import { useLeftovers } from "./tidy/useLeftovers";
 import { TIDY_TODO_TARGET } from "./tidy/tidyModel";
 
 /** What a narrow bar gives up, in order: the wordmark first (it is a label,
  * not a control), then the foldable items from the RIGHT end (Settings, then
- * then Schedule — and last the Grid · Sky toggle) into one ⋯ that sits where they
- * were. New, Intake, To-do and the palette never fold. Every argument is a measured
+ * then Schedule — and last the Terminals · Overview toggle) into one ⋯ that sits where they
+ * were. New, Incoming work, To-do and the palette never fold. Every argument is a measured
  * width in px, gaps included:
  * `room` the bar's content box, `fixed` everything that always shows,
  * `brand` the wordmark, `items` the foldable items left to right, `more` the ⋯.
@@ -221,8 +224,8 @@ export function TopBar() {
   const foldable = [
     barViews && {
       key: "view",
-      label: "Switch to the " + viewLabel(otherView),
-      title: viewLabel(otherView) + " — " + VIEW_BLURB[otherView] + keys("view") + perchLine,
+      label: "Switch to " + viewPhrase(otherView),
+      title: viewTitleName(otherView) + " — " + VIEW_BLURB[otherView] + keys("view") + perchLine,
       count: perch.count,
       // A need-you count: the attention tone, never the failure red.
       failing: false,
@@ -269,6 +272,7 @@ export function TopBar() {
   const startRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLElement>(null);
   const brandRef = useRef<HTMLSpanElement>(null);
+  const gaugesRef = useRef<HTMLDivElement>(null);
   // A folded item (display:none, so the tours' target lookup skips it) has no
   // width to read: the last one it had stands in. Every item is on the bar at
   // first paint, so each is measured before it can ever be folded.
@@ -297,13 +301,19 @@ export function TopBar() {
     const end = bar.querySelector(".tb-end");
     // The desktop shell's – □ ✕ float over the drag tail (electron/main.js).
     const winctl = document.getElementById("mf-winctl");
+    // The gauges (TopGauges) end where those buttons begin.
+    const winctlW = w(winctl);
+    const winctlVar = winctlW > 0 ? Math.ceil(winctlW) + "px" : "";
+    if (bar.style.getPropertyValue("--winctl-w") !== winctlVar) bar.style.setProperty("--winctl-w", winctlVar);
     const room =
-      bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - w(winctl);
+      bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW;
     const next = fitTopBar({
       room,
       // the left cluster + the start zone's gap + the kept menu items, then
       // the gap to the drag tail and, on a Mac, the mirrored cluster.
-      fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + (end ? barGap + w(end) : 0),
+      // The gauges in the drag tail count too: the wordmark folds before
+      // the cluster could run into it.
+      fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + w(gaugesRef.current) + (end ? barGap + w(end) : 0),
       brand: (seen.brand || 0) + barGap,
       items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
       // Never measured yet: the palette icon's box, which ⋯ shares.
@@ -326,6 +336,8 @@ export function TopBar() {
     ro.observe(bar);
     if (menuRef.current) ro.observe(menuRef.current);
     if (startRef.current?.firstElementChild) ro.observe(startRef.current.firstElementChild);
+    // The gauges change width with their numbers, a device's name, a level.
+    if (gaugesRef.current) ro.observe(gaugesRef.current);
     return () => ro.disconnect();
   }, []);
 
@@ -454,12 +466,12 @@ export function TopBar() {
             New
           </button>
           {/* The main area's two views of the same sessions (lib/viewMode):
-              the grid of panes or the sky of lines. Only on a phone-narrow
+              Terminals (panes) or the Overview (lines). Only on a phone-narrow
               window, whose sidebar (the toggle's home) is an overlay and
               which has no Ctrl+Y — `barViews` above; never just because a
               desktop sidebar is hidden. Glyphs alone, and the last thing a
               narrow bar folds. The
-              Sky half wears the count of chains that need you — nothing at
+              Overview half wears the count of chains that need you — nothing at
               zero, the rule every count on this bar keeps. */}
           {barViews && (
           <span className={"tb-views" + (isFolded("view") ? " tb-folded" : "")} data-fold="view" role="group" aria-label="View">
@@ -472,7 +484,7 @@ export function TopBar() {
                 aria-pressed={ui.view === v}
                 data-tour={v === "sky" ? "view-sky" : undefined}
                 title={
-                  viewLabel(v) +
+                  viewTitleName(v) +
                   (v === "sky" && outViews.has("sky")
                     ? " — in its own window: click to show it"
                     : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) +
@@ -496,16 +508,22 @@ export function TopBar() {
             id="intake-btn"
             className="tb-item"
             type="button"
-            title={"Intake — tickets, pull requests and issues; starts sessions when work arrives" + keys("intake")}
-            /* No aria-label: the visible "Intake" IS the name. The old one still
-               said "Open work", the surface's name two renames ago, so a screen
-               reader announced a button nobody could see. */
+            // The old name once, so people who learned "Intake" still find it
+            // (usability study E04; the palette and voice keep it as a word).
+            title={INTAKE_TITLE + keys("intake")}
+            /* No aria-label on a wide bar: the visible "Incoming work" IS the
+               name (an old one still said "Open work", two renames ago, so a
+               screen reader announced a button nobody could see). A
+               phone-narrow bar says "Incoming" — New, Incoming work and To-do
+               never fold, and the two-word name pushed To-do off a 390 px
+               bar — so there the full name rides the aria-label. */
+            aria-label={ui.narrow ? "Incoming work" : undefined}
             onClick={() => ui.openDialogFor("intake")}
           >
-            Intake
+            {ui.narrow ? "Incoming" : "Incoming work"}
           </button>
           {/* To-do: work coming back to you — the other end of Intake's arc,
-              so it sits right after it, and like Intake it never folds. One
+              so it sits right after it, and like Incoming work it never folds. One
               count: attention fill = what needs you now (lib/needsYou's
               count, the same number everywhere), outlined = only your
               to-dos and work to check, labelled "N in To-do". Nothing at
@@ -542,7 +560,7 @@ export function TopBar() {
           >
             Schedule
             {/* Only a failure, in the failure red, and nothing at zero — the
-                rule the Intake counts keep. */}
+                rule the Incoming work counts keep. */}
             {schedFailing > 0 && <span className="tb-count is-failing">{schedFailing}</span>}
           </button>
           {/* What is in windows of its own (lib/popout): sessions and views,
@@ -616,7 +634,7 @@ export function TopBar() {
           {/* The magnifier last, as an icon: it opens the SAME session finder
               as the rail's "Find a session" and "/" (lib/sessionFinder) —
               one finder, however you reach it (pass-2 m12). The full command
-              palette stays on its key (Ctrl+P), named in the tooltip; Sky's
+              palette stays on its key (Ctrl+P), named in the tooltip; Overview's
               "Find a route…" searches routes, not sessions. Monochrome
               currentColor like #theme-btn — never an emoji. The id stays
               #palette-btn: tours and tips anchor on it. */}
@@ -666,7 +684,11 @@ export function TopBar() {
           </button>
         )}
       </span>
-      <div className="tb-drag" />
+      {/* The drag tail, and at its right end the gauges (usage, CPU, Mem):
+          always in sight, out of the rail. */}
+      <div className="tb-drag">
+        <TopGauges ref={gaugesRef} />
+      </div>
       {/* macOS: the mirror of .tb-left. Ordered so the logo anchors the far
           corner, the way it does on the left everywhere else. */}
       {mac && (

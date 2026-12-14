@@ -17,7 +17,7 @@ hook URL `/api/hooks/flyway/`.
 The sections after [Using Flights](#using-flights) record each round in the
 words of its day. Read them with this key: a *flyway*, *plan* or *saved chain*
 is a **saved route**; a *flight*, *line* or *chain* is a **route** (running on
-a session, or on the Sky with no session); a *block*, *tile* or *step* is a
+a session, or on the Overview (formerly the Sky) with no session); a *block*, *tile* or *step* is a
 **stop**; a *perch* is a **Wait for me** stop and *perched on you* is **Needs
 you**; *Fly* / *Take off* is **Run**; *Fast-track* (the control) is **Goes as
 far as**; a *checklist*, *test plan* or *behaviors* is the session's **Verify
@@ -30,7 +30,7 @@ steps** (its agent's own steps since 2026-11-10);
 MindFlock had three top-bar surfaces that were really one thing seen from
 three sides:
 
-- **Intake** — work *arrives* (tickets, pull requests, issues) and becomes a
+- **Incoming work** — work *arrives* (tickets, pull requests, issues) and becomes a
   session.
 - **Verify** — the session's own agent *checks its work*, and a person confirms
   what only a person can.
@@ -54,44 +54,44 @@ Ticket → Agent works → Commit → Push → Verify → Open PR → Reviews se
 | **stop** | one box on a route: a *robot* stop the server carries out by itself, or one that asks a person | a *step* |
 | **Wait for me** | a stop that waits on you: the route pings you and carries on when you press **Done** | a step of kind `you` |
 | **Needs you** | everything waiting on a person — the bell's word | step state `waiting_you` |
-| **Sky** | the open space where every route is drawn: the main area's second view beside the Grid (the same sessions), a pannable, zoomable plane | (UI only) |
+| **Overview** | the open space where every route is drawn: the main area's second view beside the Terminals view (the same sessions), a pannable, zoomable plane | (UI only) |
 
 The bird flavour stays where it explains itself: the small bird that moves
-along a route to show where the work is (never ✈), the Sky, and "takes off"
+along a route to show where the work is (never ✈), the Overview, and "takes off"
 as a verb in a sentence. Only the words changed: every field and route keeps
 its name (`plans`, `steps`, `/api/flights/...`).
 
 Every route that is running has exactly one session (a worktree + an agent),
-and the Sky draws every session with its route, a bird on the stop it is at.
+and the Overview draws every session with its route, a bird on the stop it is at.
 
 ### What stays, what folds in
 
-Nothing is deleted, and nothing is nested: Intake and Schedule stay the flat
+Nothing is deleted, and nothing is nested: Incoming work (formerly Intake) and Schedule stay the flat
 top-bar dialogs they always were, their stores untouched, and each carries its
-side of the journey. Routes are drawn in the Sky.
+side of the journey. Routes are drawn in the Overview.
 
 | Surface | Its part in a route | Store (unchanged) |
 |---|---|---|
-| Intake lists (tickets / PRs / issues ready to start) | **Sky → the intake lane and the drawer's waiting items**: each eligible item is a route that has not started, under its kind's heading with a kind badge, a **Run** button and the saved route as chips | pipeline `state.json`, settings sources |
-| Intake source cards + Auto-start switches | the **Intake** dialog, each source card saying which saved route its items take | settings |
-| Verify | a **Verify** stop on a route: the session's agent verifies its own work; steps only you can do make the route **Need you** until you confirm (the Sky's drawer lists it) | `test_plans.json` |
+| Incoming work lists (tickets / PRs / issues ready to start) | **Overview → the Incoming work lane and the drawer's waiting items**: each eligible item is a route that has not started, under its kind's heading with a kind badge, a **Run** button and the saved route as chips | pipeline `state.json`, settings sources |
+| Incoming work source cards + Auto-start switches | the **Incoming work** dialog, each source card saying which saved route its items take | settings |
+| Verify | a **Verify** stop on a route: the session's agent verifies its own work; steps only you can do make the route **Need you** until you confirm (the Overview's drawer lists it) | `test_plans.json` |
 | Schedule (templates) | the **Schedule** dialog; a saved route may carry its own schedule trigger, and Schedule lists those beside the templates | `session_templates.json` |
 | Goes as far as (Agent only · Commit · Push · Open PR · Merge when green) | the **ship** stops of a route; a per-source setting still works and maps to the plain ladder at that rung (the agent, then Commit → … → that rung — nothing else); an armed session's rungs are drawn as stops on its route ([The session diagram](#the-session-diagram)) | `autopilot.json` |
 
-The top bar is **New · Grid / Sky · Intake · Schedule · Settings** (the
-Grid / Sky toggle only on a phone-narrow window; on desktop it sits on the
+The top bar is **New · Terminals (formerly the Grid) / Overview · Incoming work · Schedule · Settings** (the
+Terminals / Overview toggle only on a phone-narrow window; on desktop it sits on the
 sidebar's View row): `Alt+I` / `Alt+S` open the dialogs, `Ctrl+Y` (⌘Y)
-switches to the Sky (the main area's other view). The Sky half of the toggle
+switches to the Overview (the main area's other view). The Overview half of the toggle
 counts the routes that need you. Saved routes are made, edited and run from
-the Sky's shelf. (Sky rounds 4–7 put Intake / Verify / Schedule behind one
+the Overview's shelf. (Overview rounds 4–7 put Incoming work / Verify / Schedule behind one
 Flights button as tabs of a Flights dialog; round 8 retired it — see
 [Round 8: flat again](#round-8-flat-again).)
 
 ## Using Flights
 
-### On the Sky: build, run, and a stop that fails
+### On the Overview: build, run, and a stop that fails
 
-- **Build a route from nothing.** Right-click empty sky and type in **Add a
+- **Build a route from nothing.** Right-click empty space and type in **Add a
   stop…** (Enter places it where you clicked), drag a chip from the
   **Stops** shelf at the bottom, or open **All stops…** for every kind and the
   **saved routes** (Ticket to merge, Nightly chores, …) at its foot. A route
@@ -102,8 +102,8 @@ Flights button as tabs of a Flights dialog; round 8 retired it — see
   route you are building (the focused route with no session — the one a click
   just placed, or one you clicked); with none focused it places a new route
   and focuses it, so the next click joins it. A toast says where it went;
-  click empty sky first to start another route. **Dragging** still places a
-  stop anywhere: on empty sky a new route, on a route onto that route. A route
+  click empty space first to start another route. **Dragging** still places a
+  stop anywhere: on empty space a new route, on a route onto that route. A route
   with no session shows its name and its **▶ Run** quietly at rest (full on
   hover), so it can be run without hunting for it.
 - **Know what a stop will do.** Open a stop (double-click) and its first
@@ -116,7 +116,7 @@ Flights button as tabs of a Flights dialog; round 8 retired it — see
   where the work is, and a stop with a ✓ is done.
 - **Wait for me** stops the route until you press **Done** (or **Skip**) on
   the stop or in the bell; the session then reads **Needs you: <stop>**
-  everywhere (the Sky, the rail, the bell, the phone, voice) — "Wait for me"
+  everywhere (the Overview, the rail, the bell, the phone, voice) — "Wait for me"
   is the stop's kind, never a session's state.
 - **The route's first Agent stop** ("Agent works the ticket") wears a task
   face — a clipboard and "gives the agent the ticket" — so it is not read as
@@ -127,7 +127,7 @@ Flights button as tabs of a Flights dialog; round 8 retired it — see
   offers **Retry**, **Skip** and **Let the agent fix it**. On a test, CI
   checks or Verify failure **Let the agent fix it** leads (re-running alone
   rarely mends those), Retry beside it; on any other kind Retry leads. The
-  stop, its dialog, its menu, the Sky's Needs you panel, the bell and the
+  stop, its dialog, its menu, the Overview's Needs you panel, the bell and the
   phone offer them in that order.
 - **Paused** is a person's hold: **Pause** (the stop's menu, the bird) stops
   the route where it is, and **Carry on** picks it up. A **halt point**
@@ -152,7 +152,7 @@ Flights button as tabs of a Flights dialog; round 8 retired it — see
   ago". The agent tile shows only what the agent is doing; the stop that
   waits shows why, with its buttons.
 - **When the agent itself is down** (Offline), the route waits at its stop;
-  the chip on the Sky says **Offline · Restart** — press it. The stop it waits
+  the chip on the Overview says **Offline · Restart** — press it. The stop it waits
   at is **held**: never the green "working" glow, but a still, dashed tile in
   the waiting tone reading "Held · agent offline" with **Restart** on it
   (**Start** for an agent held offline after a crash), or "Held · usage
@@ -173,7 +173,7 @@ Flights button as tabs of a Flights dialog; round 8 retired it — see
 Every way work arrives ends in the same start path, and every one of them can
 put the new session on a route:
 
-- **Intake / the Sky's waiting items** (its intake lane and drawer) — **Run**
+- **Incoming work / the Overview's waiting items** (its Incoming work lane and drawer) — **Run**
   on a ticket, pull request or issue (`POST /api/tickets/start`,
   `/api/github/prs/review`, `/api/github/issues/start`, or
   `POST /api/flights/start` with a `subject`, which runs the very same code).
@@ -188,7 +188,7 @@ Which saved route (`plan`), in order:
 2. a **Goes as far as picked for this start** (the row's pick, a team run's
    "off", an agent's `autopilot=`) — the built-in saved route cut at that
    rung;
-3. the **source's saved route** — Intake's source card
+3. the **source's saved route** — Incoming work's source card
    (`TicketingSource.plan`) or the repo card
    (`github.repo_settings[repo].plan` for PRs,
    `github.issue_repo_settings[repo].plan` for issues), while it exists;
@@ -199,10 +199,10 @@ Which saved route (`plan`), in order:
    Agent only starts its sessions exactly as it always did.
 
 The route is armed on the session's title **before the session exists** (an
-intake title is deterministic), so the item shows on its route in the Sky and
+intake title is deterministic), so the item shows on its route in the Overview and
 in the sidebar's provisioning row from the first second, and survives a server
 restart mid-launch. Its first agent stop is the session's first prompt — the
-ticket / PR / issue prompt Intake always built — with the stop's own text (if
+ticket / PR / issue prompt Incoming work always built — with the stop's own text (if
 any) appended. The route's ship stops arm Goes as far as themselves, so the
 source's setting is not armed beside it (unless the route has no ship stops).
 A start whose session can't be created stops its route with the reason.
@@ -222,7 +222,7 @@ saved routes fire from the **templates addon's schedule loop**
 stop with it: a server with that addon disabled fires neither.
 
 A run is **skipped** (and says so in the saved route's history, with a refetch
-of the Sky) while its previous route is still running or its session is
+of the Overview) while its previous route is still running or its session is
 working, asking a question or at a usage limit — a schedule never stacks
 routes. A run that can't start (no folder set, the agent not installed) is a
 failed run with the reason. The saved-route list (`GET /api/flights/plans`)
@@ -230,7 +230,7 @@ shows a scheduled one's next run, last run and history under `runs`; the
 record is `~/.mindflock/flights/schedule_runs.json`, on this device only (the
 saved routes themselves sync). The Schedule dialog lists templates and these
 saved routes — with that record (next run, last result, history), **Run now**,
-**Schedule…** (an unscheduled one) and **Edit** (opens it in the Sky).
+**Schedule…** (an unscheduled one) and **Edit** (opens it in the Overview).
 
 #### Check first, and spread
 
@@ -612,7 +612,7 @@ editor's palette and forms are driven by the server):
 | `join` | robot | `of`: `all` (every live child, default) \| `spawned` (only the workers the nearest `split` before it made); `on_failed`: `halt` (default: a worker whose report is `failed` fails the step with its summary) \| `continue` | every worker in the set has finished ([Fan-out and join](#fan-out-and-join)) |
 | `ship` | robot | `lane`: `commit` \| `push` \| `pr` \| `merge`; `ask_first` (bool); `message` (optional commit message hint) | the autopilot record armed with `source="flight"` reaches `done`; a `halted` record fails the step with its reason (the autopilot's own fix hand-off runs first). The `pr` lane's base is the repository's own answer (`backend/repo_base.py`, see [configuration](configuration.md) `repository.repo_branches`): a flat `pr_base_branch` the repository does not have is passed over and the receipt says so once — "PR #291 · Using main: this repository has no staging branch" — rather than the stop halting on `ambiguous argument 'origin/staging...'`; nothing resolving halts with a plain sentence naming the remedy |
 | `verify` | robot (+you) | `where` (`branch` or an environment's name, default branch); `ready`: `now` \| `on_branch` \| `after_prev` (default now); `ready_minutes` (0..1440, 0 = the environment's deploy minutes); `who`: `both` \| `agent` \| `you` (default both); `notes` (≤2000 chars); `post_to_pr` (bool, default false) — see [Verify stops](#verify-stops); a legacy `wait_live` true reads as `live` + `on_branch` | the session's self-verify `passed` (or a person confirmed it); `needs_you` parks the flight on you until confirmed, `failed` fails the stop, `blocked` parks on you (Retry / Skip) |
-| `you` | you | `text` (what to do), `items` (list of strings, optional checklist), `notify` (bool, default true) | you press **Done** (or **Skip**) in the Sky (its box, or the drawer), the pane strip, or the bell |
+| `you` | you | `text` (what to do), `items` (list of strings, optional checklist), `notify` (bool, default true) | you press **Done** (or **Skip**) in the Overview (its box, or the drawer), the pane strip, or the bell |
 | `wait` | robot | `minutes` (int) or `until` ("HH:MM" local) | the time has passed |
 | `reviews` | robot | `quiet_minutes` (default 10), `max_rounds` (default 5), `include_bots` (default true), `require_reviewer` (default empty), `reviewer_wait_minutes` (default 10), `reply_declined` (default false), `each_round` (default empty) | the PR has had no new unresolved review comments for `quiet_minutes` (with `require_reviewer`: counted from that reviewer's first post, which it waits for); each batch of new comments is sent to the agent (the pipeline's consolidated PR prompt) followed by an automatic push; `max_rounds` reached → fail "comments still open after N rounds — it needs a human review"; the required reviewer silent for `reviewer_wait_minutes` → fail "<reviewer> never reviewed this PR — it needs a human review" (see "Team PR rules as a route"); CodeRabbit on the PR (named or not) is waited for on each new head, and its clean review of a head the last round pushed, with every thread resolved, ends the stop at once (see "Reviews: done when clean"); `each_round` / `reply_declined` add to every round's prompt (see "Reviews: instructions for every round") |
 | `checks` | robot | `timeout_minutes` (default 60) | the PR's checks are all passing; a failing check → fail (so `on_fail: agent` hands the failing check names to the agent and re-waits); checks it can't read for 5 min in a row → fail, "can't read the CI checks: <why> — fix that and Retry, or Skip" (until then it waits saying why) |
@@ -718,7 +718,7 @@ No model installed → 409 `no_model`.
 | `GET /api/flights` | `?all=1` to include finished (default: unfinished + last 20 finished) | `{"flights": [Flight]}` |
 | `GET /api/flights/{id}` | | `{"flight": Flight}` |
 | `POST /api/flights/check` | the body of a start | 200 `{ok, steps, start, skipped, in_flight, problems, warnings, start_on, environments?, absorbed?}` — the start's answer without starting: nothing is created or written. `steps` are the stops strictly normalised with the ids the server gives them, `start` the stop it takes off at, `skipped` `[{id, title, reason}]` the stops before it and why, `in_flight` the session's current route, `problems` `[{field, detail, error?, session?}]` every refusal the start would answer plus the driver's pre-check, `environments` the repo's Verify environments. `ok` = no problems: the real start will be accepted |
-| `POST /api/flights/start` | `{"plan_id"?, "title"?: "<existing session to attach to>", "subject"?: {kind, source, id}, "repo_path"?, "prompt"?, "start_at"?: "<step id>", "steps"?: [Step], "absorb_fasttrack"?: bool}` | 202 `{"flight": Flight, "absorbed": [lane]}`. **`steps`** (1..40, validated like a plan's; 400 `bad_step` with `field`) draws the flight here: alone, the flight is `plan_id: "adhoc"`, `plan_name` = the subject's headline or "Flight on <title>", its steps numbered `s1..sN`; with `plan_id`, the plan's steps then the given ones (next free `sN`). An ad-hoc flight needs `title` or `repo_path` (400 `needs_title`). **`absorb_fasttrack`** (default true with `title`): the session's own fast-track run (autopilot record `running` or `halted`, `source != "flight"`) becomes the flight's leading `ship` steps — the rungs after the one the session's stage (`committed`/`pushed`/`pr`) proves, up to the run's lane, in `autopilot.DEPTH_ORDER` order — placed where the flight starts, and the record is disarmed so the ladder carries on under the flight; `absorbed` lists their lanes. A `done` run is left alone; a `halted` one is absorbed (its first step starts `pending`, the halt reason goes into the flight's history). Attaching to an existing session (`title`) starts at `start_at`, else past each **leading Agent stop with no prompt** (the session's own work counts as it; one `skipped` history line each — an Agent stop with a prompt is sent) — unless the session is still on its turn (working, loading, or its task waiting in its prompt queue) and the route opens with an `agent` step: that step then starts `running` on the work in progress (nothing is sent; history `started` "the session's work in progress") and ends when the turn settles. Without `title` the server creates the session from `plan.session` (+ `repo_path` / `prompt` overrides) through `session_create.create_result` — the same path as the New dialog. A ticket/PR/issue `subject` goes through the Intake start path (`ticket_start.launch` / the PR and issue force-start bodies) with `plan_id`, which arms the flight on the deterministic title before the session exists. **Before anything is created** the driver's pre-check (`flight_driver.preflight`) runs: a bad `start_at` or ad-hoc list, a Verify `where` the repo has no environment for (listing the ones it has), a branch a live session already holds ("<s> already has this branch — run the route on that session instead"), a Ship stop on a session sharing its folder or a copy window. Its first problem is the answer — 409 when it names a session, else 400 — `{error, detail, field, session?, problems}`. |
+| `POST /api/flights/start` | `{"plan_id"?, "title"?: "<existing session to attach to>", "subject"?: {kind, source, id}, "repo_path"?, "prompt"?, "start_at"?: "<step id>", "steps"?: [Step], "absorb_fasttrack"?: bool}` | 202 `{"flight": Flight, "absorbed": [lane]}`. **`steps`** (1..40, validated like a plan's; 400 `bad_step` with `field`) draws the flight here: alone, the flight is `plan_id: "adhoc"`, `plan_name` = the subject's headline or "Flight on <title>", its steps numbered `s1..sN`; with `plan_id`, the plan's steps then the given ones (next free `sN`). An ad-hoc flight needs `title` or `repo_path` (400 `needs_title`). **`absorb_fasttrack`** (default true with `title`): the session's own fast-track run (autopilot record `running` or `halted`, `source != "flight"`) becomes the flight's leading `ship` steps — the rungs after the one the session's stage (`committed`/`pushed`/`pr`) proves, up to the run's lane, in `autopilot.DEPTH_ORDER` order — placed where the flight starts, and the record is disarmed so the ladder carries on under the flight; `absorbed` lists their lanes. A `done` run is left alone; a `halted` one is absorbed (its first step starts `pending`, the halt reason goes into the flight's history). Attaching to an existing session (`title`) starts at `start_at`, else past each **leading Agent stop with no prompt** (the session's own work counts as it; one `skipped` history line each — an Agent stop with a prompt is sent) — unless the session is still on its turn (working, loading, or its task waiting in its prompt queue) and the route opens with an `agent` step: that step then starts `running` on the work in progress (nothing is sent; history `started` "the session's work in progress") and ends when the turn settles. Without `title` the server creates the session from `plan.session` (+ `repo_path` / `prompt` overrides) through `session_create.create_result` — the same path as the New dialog. A ticket/PR/issue `subject` goes through the Incoming work start path (`ticket_start.launch` / the PR and issue force-start bodies) with `plan_id`, which arms the flight on the deterministic title before the session exists. **Before anything is created** the driver's pre-check (`flight_driver.preflight`) runs: a bad `start_at` or ad-hoc list, a Verify `where` the repo has no environment for (listing the ones it has), a branch a live session already holds ("<s> already has this branch — run the route on that session instead"), a Ship stop on a session sharing its folder or a copy window. Its first problem is the answer — 409 when it names a session, else 400 — `{error, detail, field, session?, problems}`. |
 | `POST /api/flights/{id}/steps` | `{"step": Step, "at"?: int}` | `{"flight"}` — appended, or inserted at index `at`, which must be after the current step (409 `in_progress`); the flight must be `running`/`waiting_you`/`paused` (409 `finished`). The new step takes the next free `sN`. History `added`. |
 | `PATCH /api/flights/{id}/steps/{sid}` | `{title?, config?, on_fail?, when?, halt?}` | `{"flight"}` — a pending step after the current one, **or the current step** when it failed (halted on it, or its failure handed to you) or the route is paused before it with nothing of it run yet; else 409 `in_progress`. Validated strictly like a plan step (400 `{error, detail, field}`). An edited current step is reset, so the next Retry or Carry on runs it as edited (a failure that was waiting on you becomes a halt). `{halt}` alone may also mark / clear the **current** step ([Halt points](#halt-points)). History `edited`. |
 | `DELETE /api/flights/{id}/steps/{sid}` | | `{"flight"}` — only a pending step after the current one (409 `in_progress`). History `removed`. |
@@ -741,7 +741,7 @@ worker's row while its parent is in a flight: the parent's step during which it
 was spawned (the `split` that names it, else the step whose `since` ≤ the
 worker's creation < the next step's `since`, else the current step).
 
-Intake's start routes (`POST /api/tickets/start`, `/api/github/prs/review`,
+Incoming work's start routes (`POST /api/tickets/start`, `/api/github/prs/review`,
 `/api/github/issues/start`) accept an optional `plan` (plan id); the pipeline's
 auto-start reads a per-source `plan` setting (`TicketingSource.plan`,
 `github.repo_settings[repo].plan`, `issue_repo_settings[repo].plan`; empty =
@@ -757,15 +757,15 @@ source's `plan` (a team run's `"off"` must stay off) — the full order is in
 stop, perch; the glyph is a small bird (`components/flights/Bird.tsx`). The
 wire keeps its names; only what a person reads changed.
 
-**Top bar.** Flat: **New · Grid / Sky · Intake · Verify · Schedule ·
+**Top bar.** Flat: **New · Terminals / Overview · Incoming work · Verify · Schedule ·
 Settings**, each with its own badge, tooltip, calm-hour rule and shortcut
 (`Alt+I` / `Alt+V` / `Alt+S`, ids `intake` / `verify` / `schedule`). No
-Flights entry. The Grid / Sky toggle is on the bar only on a phone-narrow
+Flights entry. The Terminals view / Overview toggle is on the bar only on a phone-narrow
 window; on desktop it lives on the sidebar's View row (`Ctrl+Y` and the
-palette switch when the sidebar is hidden). Its Sky half carries the badge of flights
+palette switch when the sidebar is hidden). Its Overview half carries the badge of flights
 perched on you (a flight perched on a Verify stop is Verify's count, not this
-one; red when one halted — `needsYouBadge`). The palette has "Intake…",
-"Verify…", "Schedule…", "Switch to the Sky / grid" and "Flyways…" (the Sky
+one; red when one halted — `needsYouBadge`). The palette has "Incoming work…",
+"Verify…", "Schedule…", "Switch to the Overview / Terminals" and "Flyways…" (the Overview
 with its shelf open).
 
 **The flyway canvas** (`components/flights/FlywayCanvas.tsx`, model
@@ -792,13 +792,13 @@ chains (`paletteRows`). ↓ / ↑ walk the highlight (wrapping), Enter picks it
 (`bestRow`, the best match, until an arrow moves it; a disabled saved chain,
 while `busy`, is skipped silently), Esc clears the text and only a second Esc
 closes (`paletteKey`, pure; IME composition ignored). The field stops every
-key's propagation, the palette's own outer Esc handler included, so the Sky's
+key's propagation, the palette's own outer Esc handler included, so the Overview's
 keys (T tidies, arrows pan, Delete removes) never see what is typed. Nothing
 left → "No stop matches “…”", and a group with nothing left hides its head.
 Props: `saved?: PaletteSaved[]` (`id`, `name`, `title` — its stops joined
 with " → " — `disabled`, `onPick`), `savedHead`, `initialQuery`; `extra`
 still draws anything else under them, **unfiltered and off the arrow keys** —
-so a caller with saved chains passes them as `saved`. The Sky's grounded line
+so a caller with saved chains passes them as `saved`. The Overview's grounded line
 (`useGroundedLine`) does; the session diagram's **Fly a flyway** chips
 (`useSessionLine`) still come in through `extra`, so typing does not narrow
 them. Live: the same canvas draws a flight's
@@ -819,7 +819,7 @@ dialog's field look, a prompt its prompt box, a number a field with its unit
 **No dialog.** There is no Flights dialog (`DialogName "flights"` is only
 an alias the store routes, below). Where each part lives:
 
-1. **Flyways** — on the Sky's **flyway shelf** (`FlywayShelf`): every saved
+1. **Flyways** — on the Overview's **flyway shelf** (`FlywayShelf`): every saved
    flyway as a chip; a chip opens its **card** (`FlywayCard`): the flyway on
    the canvas, the stop palette, the inspector for the selected stop (its
    fields in the controls above, `on_fail` as chips), **Describe a stop…**
@@ -830,11 +830,11 @@ an alias the store routes, below). Where each part lives:
    Save & fly on… / Cancel; its ⋯ holds **Reset to default** (built-ins) and
    **Delete flyway…** (yours, asked inline). **+ New flyway** opens a fresh
    card; a chip's **Fly** or a drag onto a line flies it.
-2. **Sources** — the **Intake** dialog, each source card with its **Flyway**
+2. **Sources** — the **Incoming work** dialog, each source card with its **Flyway**
    chips (`PlanSelect`).
 3. **Scheduled flyways** — listed in the **Schedule** dialog under their own
    heading (name, schedule line, next run, last result, **Fly now**, **Edit in
-   the Sky** → the card).
+   the Overview** → the card).
 4. **Checklists** — the **Verify** dialog.
 
 **Addresses.** The retired dialog's links still land
@@ -844,16 +844,16 @@ URL in place):
 
 | Old link / target | Lands on |
 |---|---|
-| `#flights`, `sky`, `sky/<title>`, `board` | the Sky (`#sky`, `#sky/<title>`) |
-| `flyways[/<id>]`, `plans[/<id>]` | the Sky with the shelf open (and that flyway's card) — `useUi.showFlyways(id)` |
-| `sources[/<x>]` | Intake, target `<x>` (`#intake/<x>`) |
-| `checklists[/<branch>]` | the behaviors in the Sky (`openBehaviors`): the board (`#behaviors`), or that branch's frame (`#sky`) — docs/behaviors.md §4 |
+| `#flights`, `sky`, `sky/<title>`, `board` | the Overview (`#sky`, `#sky/<title>`) |
+| `flyways[/<id>]`, `plans[/<id>]` | the Overview with the shelf open (and that flyway's card) — `useUi.showFlyways(id)` |
+| `sources[/<x>]` | Incoming work, target `<x>` (`#intake/<x>`) |
+| `checklists[/<branch>]` | the behaviors in the Overview (`openBehaviors`): the board (`#behaviors`), or that branch's frame (`#sky`) — docs/behaviors.md §4 |
 | `schedule[/<x>]` | Schedule, target `<x>` (`#schedule`) |
-| anything else | the Sky |
+| anything else | the Overview |
 
-**The sky is a view, not a tab.** It is the main area's second view, beside
-the grid ([The Sky](#the-sky), docs/web-ui.md "Two views: the grid and the
-sky"); `#sky` / `#sky/<title>` are its addresses.
+**The Overview is a view, not a tab.** It is the main area's second view, beside
+the Terminals view ([The Overview](#the-overview), docs/web-ui.md "Two views: the Terminals view and the
+Overview"); `#sky` / `#sky/<title>` are its addresses.
 
 **Pane strip.** A session in a flight shows, above its pane body, a one-line
 strip: the bird · `Ticket to merge · ●●●○○○ · Reviews settle (4m)` — a button
@@ -867,8 +867,8 @@ Map (header item `flight`), drawing [the session diagram](#the-session-diagram)
 full width. It shows once the session has anything to draw (a flight, workers,
 a parent, an armed fast-track), badged **!** while perched on you or halted;
 the session ⋯ menu's **Fly a flyway…** opens it on any session, **Show in the
-Sky** switches to the sky on its line alone, and the tab's own **Open in the
-Sky** does the same (`showInSky`, `#sky/<title>`). The bird stands on the line's active box. With
+Overview** switches to the Overview on its line alone, and the tab's own **Open in the
+Overview** does the same (`showInSky`, `#sky/<title>`). The bird stands on the line's active box. With
 nothing on the line it also offers the flyways as cards (**Fly this flyway**,
 built-ins first, the stops as tiny boxes) and **Describe a flyway…** (describe
 `want=plan` → `POST /api/flights/plans` → `POST /api/flights/start` with this
@@ -887,45 +887,45 @@ soon as the row exists, the way `templateRun.ts` already does.
 `<flyway> · Perch: <stop>`, and **Done** / **Skip**.
 
 **Tours.** A short `sky` CoachTour (`lib/tours/sky.ts`; it was the `flights`
-tour): the Grid · Sky toggle (`data-tour="view-sky"` — the sidebar View
-row's Sky chip on desktop, the top bar's toggle on a phone-narrow window), a
+tour): the Terminals view · Overview toggle (`data-tour="view-sky"` — the sidebar View
+row's Overview chip on desktop, the top bar's toggle on a phone-narrow window), a
 line (`sky-line`), the bird (`flights-bird`), the shelf (`sky-shelf`). No
 step falls back to the toggle; a step whose element is not on screen
 (including the toggle step on a desktop with the sidebar hidden) centres its
-card (see [the tour table](#as-built-round-12-guide)). Its **?** ends the Sky's toolbar; it opens by
-itself the first time the Sky is shown in the calm first hour. The Intake,
+card (see [the tour table](#as-built-round-12-guide)). Its **?** ends the Overview's toolbar; it opens by
+itself the first time the Overview is shown in the calm first hour. The Incoming work,
 Verify and Schedule tours walk their own dialogs again.
 
-### The Sky
+### The Overview
 
-The main area's second view, beside the grid (`components/flights/SkyView.tsx`,
+The main area's second view, beside the Terminals view (`components/flights/SkyView.tsx`,
 the switch in `lib/viewMode.ts`, the pure rules in `lib/skyLayout.ts`): the
-same sessions as the grid, each drawn as a line on one open expanse. The rail,
-top bar, bell and dialogs stay; App renders it in the grid's place while
+same sessions as the Terminals view, each drawn as a line on one open expanse. The rail,
+top bar, bell and dialogs stay; App renders it in the Terminals view's place while
 `useUi.view === "sky"` (`mf_view`, per device).
 
-- **An isomorphism of the grid**: one selection (`useUi.focused`) — a press
+- **An isomorphism of the Terminals view**: one selection (`useUi.focused`) — a press
   on a line selects its session, a selection anywhere brings its line into
   view; a line's session box opens into the session's real `Pane`, which reads
-  the same `lastTab[title]` as the grid's; terminals come from the
-  `lib/terminals` registry, never re-attached; the grid's View 1 is the sky's
+  the same `lastTab[title]` as the Terminals view's; terminals come from the
+  `lib/terminals` registry, never re-attached; the Terminals view's View 1 is the Overview's
   "fit the focused line" and This session, 2 / 4 / 9 its Fit; the bell's
   needs-you rows are the drawer's Perched on you; New is a new-session card on
-  the sky. The full table is in docs/web-ui.md.
-- **Switch points**: the sidebar View row's **Sky** chip
-  (`data-tour="view-sky"`; a number returns to the grid), the top bar's
-  Grid · Sky toggle (phone-narrow only), `Ctrl+Y`,
+  the Overview. The full table is in docs/web-ui.md.
+- **Switch points**: the sidebar View row's **Overview** chip
+  (`data-tour="view-sky"`; a number returns to the Terminals view), the top bar's
+  Terminals · Overview toggle (phone-narrow only), `Ctrl+Y`,
   the palette, `#sky` / `#sky/<title>`. Switching keeps the selection, the
   camera, the drawer and the shelf; each pane's ghost flies to its line and
   back (~250 ms; none under `prefers-reduced-motion`).
 - **One plane**, panned and zoomed as a whole: one `translate(x, y)
-  scale(z)` container, no library. Drag on empty sky pans (mouse and touch),
+  scale(z)` container, no library. Drag on empty space pans (mouse and touch),
   the wheel scrolls, Ctrl/⌘+wheel and a pinch zoom (0.4×–2×) about the
   pointer, Space+drag pans from anywhere; keys: arrows pan, + / − zoom, 0
   fits all, 1 the focused line, T tidies, Enter opens the focused line's box,
   Esc closes it. A faint dot grid scales with it, in both themes, the flock
   (`SkyFlock {width, height, zoom, paused?, density?, birds?}`) drifting
-  behind when you turn it on (Settings → Appearance → **Birds in the Sky**,
+  behind when you turn it on (Settings → Appearance → **Birds in the Overview**,
   off by default; the weather's clouds and night tint show either way).
 - **Every session is a line** (`SkyLine {title, rows, plans, layout,
   onLayout, focused, onFocus, zoom, onDragStart?, onMeasure?, dropFlyway?}`):
@@ -952,12 +952,12 @@ top bar, bell and dialogs stay; App renders it in the grid's place while
   it idles with nothing armed. It bobs while working, sits gold and still
   perched on you, red halted, and hops (a left/top transition) to the next
   box.
-- **Build from the space**: a double-click on empty sky, **+ New session**
+- **Build from the space**: a double-click on empty space, **+ New session**
   or `Ctrl/Alt+N` opens a `NewSessionBlock` card there (`{x, y, plans,
   onCreated, onCancel}`) that creates the session through the New dialog's
   path, then — a flyway picked — `POST /api/flights/start {plan_id, title}`;
   the new line takes the card's spot, pinned.
-- **Flyways from the sky**: the folding shelf at the foot (`FlywayShelf
+- **Flyways from the Overview**: the folding shelf at the foot (`FlywayShelf
   {plans, onNew, onFly, onEdit}`, remembered as `mf_sky_shelf`). `onFly(plan,
   title?)` → `POST /api/flights/start {plan_id, title}` on that line, else the
   focused one, else a chip row to pick a line; a chip dragged onto a line
@@ -969,7 +969,7 @@ top bar, bell and dialogs stay; App renders it in the grid's place while
   lines), **Mine** (default: top-level sessions, workers folded into their
   parent's line), **Perched on you**, **This session** (the focused session's
   line alone, fit — `#sky/<title>`); a find field filters by name or task.
-- **The intake lane** (`IntakeLane {rows, plans, onFly, width?}`) pinned at
+- **The Incoming work lane** (`IntakeLane {rows, plans, onFly, width?}`) pinned at
   the plane's left edge: the sources as blocks with their waiting items and
   arrows to the lines they started.
 - **The drawer** (`SkyDrawer.tsx`) at the right edge, foldable: *Perched on
@@ -1025,17 +1025,17 @@ Toggling ⏩ fast-track on a session therefore shows up as rung boxes appearing
 on its line (the ⏩ code path itself is unchanged), and adding a ship stop
 through + when no fast-track is armed just works through the flight. The same
 diagram, compact and on one row (no family; the session box counts its
-workers), is each card under the Sky drawer's *Landed*.
+workers), is each card under the Overview drawer's *Landed*.
 
 ### Frontend notes (not contract: what the UI does where the contract is open)
 
-- **The sky's parts, as built in round 7.** The view host (`SkyView.tsx`)
+- **The Overview's parts, as built in round 7.** The view host (`SkyView.tsx`)
   imports `SkyLine`, `SkyFlock`, `FlywayShelf` and `FlywayCard` from one seam,
   `components/flights/skyContracts.tsx`, which carries their contracts as
-  placeholders (the line as the Sky drew it before, plus the opened box as the
+  placeholders (the line as the Overview drew it before, plus the opened box as the
   real `Pane`; no flock; no shelf; a card that only closes) until their own
   files land — then that module becomes four `export *` re-exports. The host
-  keeps the camera (across a trip to the grid), the layout store, the drag
+  keeps the camera (across a trip to the Terminals view), the layout store, the drag
   (`onDragStart` → window pointer listeners, a 4px threshold, a plain press
   selects), the fit, the keys and the flyway drop; `SkyLine` draws.
 
@@ -1068,7 +1068,7 @@ workers), is each card under the Sky drawer's *Landed*.
   `builtin:ticket`. A row's chips start on its source's `plan` when one is
   set; picking the default chip there then sends the built-in's id, since ""
   would mean the source's flyway.
-- **The source cards' Flyway chips** (Intake's source cards) write `plan` with the
+- **The source cards' Flyway chips** (Incoming work's source cards) write `plan` with the
   card's existing save: on the ticketing source via `PUT
   /api/settings/ticketing/sources`, under `github.repo_settings[repo]` /
   `github.issue_repo_settings[repo]` via `POST /api/settings`. The default chip
@@ -1084,7 +1084,7 @@ workers), is each card under the Sky drawer's *Landed*.
   "rounds"), a `textarea` the prompt box (a perch's `items` one per line,
   stored as a list), a `text` the field look.
 - **Badge.** A flight perched on a `verify` stop is counted once, by Verify's
-  badge as its due checklist, not again on the Sky toggle's perch count.
+  badge as its due checklist, not again on the Overview toggle's perch count.
 - **Bell.** Until the outbox lists a `flight_you` row for a session, the UI
   makes one from the session row's `flight` field (Done / Skip post the step
   routes with that row's `flight.id` / `flight.step.id`).
@@ -1302,10 +1302,10 @@ join only when they all are done. agents can spin up and down."*
 - **The split executor** builds `spawn_session`'s payload server-side
   (`flight_driver._split_base`): `parent` = the session, `spawned`, the
   session's CLI, `repo_path` = its canonical repo with `base_ref` = its HEAD
-  and `base_branch` — a provisioned session (Intake's tickets and PRs) too:
+  and `base_branch` — a provisioned session (Incoming work's tickets and PRs) too:
   its workers are plain worktrees of ITS clone (clone strategy) or `_base_`
   clone (worktree strategy), never provisioned twins (its `Path` is the
-  server's own folder when Intake cloned a URL, so a twin landed in the wrong
+  server's own folder when Incoming work cloned a URL, so a twin landed in the wrong
   repository, and a twin forks from the base branch, not the session's
   change); an unreadable checkout fails the stop rather than guess —
   `profile_model`, the fence (`fence_only` kept inside
@@ -1348,12 +1348,12 @@ join only when they all are done. agents can spin up and down."*
 - `POST /api/flights/start` with a ticket/PR/issue `subject` (`{kind, source,
   id}`) runs that kind's Intake start body (`ticket_start.launch` /
   `pr_review.launch` / `issue_start.launch`) with `plan` = `plan_id` and
-  answers 202 `{flight, title}`. The Intake routes' `plan` resolution lives in
+  answers 202 `{flight, title}`. The Incoming work routes' `plan` resolution lives in
   `server._intake_plan` / `_arm_intake` (the pipeline's twin is
   `SessionRunner._arm` / `_plan_for`).
 - `flight_driver.start` records whatever `subject` it is given (the 501
   `not_wired` branch is gone); routing a ticket/PR/issue subject through the
-  Intake start paths is the route's job.
+  Incoming work start paths is the route's job.
 
 ## Round 21: routes on rails (2026-11-12)
 
@@ -1475,7 +1475,7 @@ column and `flight_status` has `owed`.
   409 `not_flown`, `in_flight`, `session_gone` (the sentence says what to do),
   400 `unknown_step`, and a start's own pre-check. CLI `mindflock flight again
   ROUTE [--at STOP] [--title SESSION]`; MCP `control_flight op="again"`.
-- **An Intake start adopts work that is already there.** A ticket whose
+- **An Incoming work start adopts work that is already there.** A ticket whose
   branch is already checked out no longer dies with "the session could not be
   created". `flight_driver.carry_on_intake` moves the armed route onto the
   live session that works in that worktree, or reopens the closed session
@@ -1507,15 +1507,15 @@ and carries on at the resume point; an ended route offers **Run again**.
 | Driver loop, step executors, bus taps, events | `backend/web/core/flight_driver.py` |
 | Routes | `backend/web/routes/flights.py` |
 | Describe-a-step one-shot | `backend/web/core/flight_describe.py` |
-| Intake / schedule / verify hooks | `ticket_start.launch`, `pr_review.launch`, `issue_start.launch`, `server.py` (`_intake_plan`, `_arm_intake`, the result route's `session.test_plan_settled`), `ticket_ingestion/session_runner.py` (`_arm`), `template_schedule.py` (`tick_flights`), `pending.py` (the provisioning row's `flight`) |
-| Frontend | `frontend/src/components/flights/` (SkyView + SkyDrawer = the sky view, with SkyLine / SkyFlock / FlywayShelf / FlywayCard, IntakeLane, NewSessionBlock, FlywayCanvas, SessionFlight, useSessionLine, FlywayInspector = the card's trigger, StopParts, controls, Bird, useWaiting; CSS `Flights.css` + `FlywayInspector.css`), `frontend/src/lib/flights.ts`, `flightDiagram.ts` (the canvas's model, the session diagram and `birdPerch`), `skyLayout.ts` (the sky's placement, camera, views, layout store), `viewMode.ts` (grid ⇄ sky), `flightsApi.ts`, `tours/sky.ts`; Schedule's scheduled flyways in `components/dialogs/TemplatesDialog.tsx`; the pane's Flight tab in `components/grid/Pane.tsx` |
+| Incoming work / schedule / verify hooks | `ticket_start.launch`, `pr_review.launch`, `issue_start.launch`, `server.py` (`_intake_plan`, `_arm_intake`, the result route's `session.test_plan_settled`), `ticket_ingestion/session_runner.py` (`_arm`), `template_schedule.py` (`tick_flights`), `pending.py` (the provisioning row's `flight`) |
+| Frontend | `frontend/src/components/flights/` (SkyView + SkyDrawer = the Overview, with SkyLine / SkyFlock / FlywayShelf / FlywayCard, IntakeLane, NewSessionBlock, FlywayCanvas, SessionFlight, useSessionLine, FlywayInspector = the card's trigger, StopParts, controls, Bird, useWaiting; CSS `Flights.css` + `FlywayInspector.css`), `frontend/src/lib/flights.ts`, `flightDiagram.ts` (the canvas's model, the session diagram and `birdPerch`), `skyLayout.ts` (the Overview's placement, camera, views, layout store), `viewMode.ts` (Terminals ⇄ Overview), `flightsApi.ts`, `tours/sky.ts`; Schedule's scheduled flyways in `components/dialogs/TemplatesDialog.tsx`; the pane's Flight tab in `components/grid/Pane.tsx` |
 | Tests | `tests/unit/test_flights*.py`, `frontend/src/__tests__/flights*.test.ts`, `flightDiagram.test.ts` |
 | CLI | `mindflock flights` (list), `mindflock flight flyways` (alias `plans`), `mindflock flight start <flyway> [--repo …] [--title …]`, `mindflock flight done\|skip\|cancel <id>` (`backend/cli.py`) |
 
 
-## The Sky: the intake lane and the new-session block
+## The Overview: the Incoming work lane and the new-session block
 
-Two pieces of **the Sky**, the main area's canvas view where every session
+Two pieces of **the Overview**, the main area's canvas view where every session
 is a line and work starts from the white space. The owner's ask:
 
 > "I want to be able to see all agents/sessions that exist and be able to
@@ -1523,16 +1523,16 @@ is a line and work starts from the white space. The owner's ask:
 > ingestion is an example of this sort of flow already i just want it
 > formalized into the block diagram thing"
 
-- **The intake lane** (`components/flights/IntakeLane.tsx`) draws the ticket
-  ingestion pipeline as blocks, pinned to the sky's left edge.
+- **The Incoming work lane** (`components/flights/IntakeLane.tsx`) draws the ticket
+  ingestion pipeline as blocks, pinned to the Overview's left edge.
 - **The new-session block** (`components/flights/NewSessionBlock.tsx`) is the
-  card that opens where you double-click empty sky.
+  card that opens where you double-click empty space.
 
 Words as in [flights.md](flights.md): a *flyway* is a route, a *flight* is one
 run of it bound to a session, a *stop* is one box, a *perch* is a stop that
 waits on you.
 
-## The intake lane
+## The Incoming work lane
 
 ### The pipeline, as blocks
 
@@ -1546,7 +1546,7 @@ it is a **session**. The lane draws each stage where you can see it:
 | **Poll** — a ticket source, a PR repo monitor, an issue repo monitor | one **source block** each, with an auto-start chip saying whether it polls by itself and how often |
 | **Eligible** — the server's `eligible` (the pipeline's own skip filters) and no session yet | the block's **waiting items**: the same list as the Board's *Waiting to fly* (`useWaiting.ts`, `intake/queue.ts collectQueued`), oldest first |
 | **Fly** — `POST /api/tickets/start`, `/api/github/prs/review`, `/api/github/issues/start` | each waiting item's **Fly** button: the Board's own request (`flightsApi.flyRequest`), with the source's flyway |
-| **Session** — the started session | an **arrow stub** out of the block, labelled with the session; the Sky draws the arrow on to that session's line |
+| **Session** — the started session | an **arrow stub** out of the block, labelled with the session; the Overview draws the arrow on to that session's line |
 
 So a ticket moves left to right: it appears as a chip in its source's block,
 leaves the block when it takes off (by Fly or by the auto-start sweep), and
@@ -1570,7 +1570,7 @@ from then on hangs off the block as a stub pointing at its line.
 - **Waiting items** — up to six chips (reference + headline + **Fly**), then
   "n more". A source with nothing waiting says *Nothing waiting*. A refused
   Fly shows the server's sentence under its chip.
-- **⋯** — opens the source in Intake
+- **⋯** — opens the source in Incoming work
   (`openDialogFor("intake", "<kind>:<id>")`).
 
 An item from a source the settings document does not name (an older server,
@@ -1584,7 +1584,7 @@ waiting count; the fold is remembered per browser.
 
 Each started session is an `<li class="sky-lane-stub"
 data-lane-target="<title>">` at the right edge of its block. The lane draws
-only the stub; **the Sky** finds the stubs by that attribute and draws the
+only the stub; **the Overview** finds the stubs by that attribute and draws the
 arrow from each to the line of the session with that title. A block's
 started sessions are the live rows (`/api/instances`, not hidden by Verify,
 not a guest's locked row) that:
@@ -1611,7 +1611,7 @@ matches under its bare title and keeps its `<device>::` title on the stub.
 
 ## The new-session block
 
-Double-click empty sky and a card opens at that spot:
+Double-click empty space and a card opens at that spot:
 
 - **Repository** — the New dialog's suggestions (`/api/repos/suggest`,
   recent first) as chips, and a path field with **Browse…** (the shared
@@ -1633,7 +1633,7 @@ card; if the session was created but the flyway refused to take off, the card
 says so and its button becomes **Open session**.
 
 
-## A line in the Sky (SkyLine)
+## A line in the Overview (SkyLine)
 
 > Source notes from the round-9 worker:
 > `frontend/src/components/flights/SkyLine.tsx` (+ `SkyLine.css`), the
@@ -1643,7 +1643,7 @@ says so and its button becomes **Open session**.
 The owner's ask: "make boxes smaller and bigger to reveal more text … click
 on a box and see a claude code session there working or a terminal … an
 isomorphism really of the normal flow." A line is one session drawn as its
-diagram, and any session box on it opens into the very pane the grid shows.
+diagram, and any session box on it opens into the very pane the Terminals view shows.
 
 ## Anatomy
 
@@ -1657,7 +1657,7 @@ diagram, and any session box on it opens into the very pane the grid shows.
 - **Title bar** — the bird, the session's name, its state chip
   (`deriveSessionState`), 📌 when the line is pinned (`layout.pinned`: the
   host's auto-layout leaves it where it was put), **◧** the size control, and
-  **⋯**: Open session (`selectSession`; the host switches to the grid), Show
+  **⋯**: Open session (`selectSession`; the host switches to the Terminals view), Show
   only this line (`openDialogFor("flights", "sky/<title>")`), Fly a flyway…
   (opens the +'s palette), Close session. A press on the bar (not on a
   button) calls the host's `onDragStart`; the host moves the line.
@@ -1692,16 +1692,16 @@ canvas's `detailOf` (the line passes a session's `last_prompt`).
 Pressing the **session box** toggles `onLayout({open})`. Open, the box grows
 into a card of `layout.paneW × paneH` plane px (default **720 × 460**, floor
 **360 × 240**) under a slim head (the name, **▣** to fold it back into a
-box). Inside is the grid's own `Pane` for that title with `embedded`:
+box). Inside is the Terminals view's own `Pane` for that title with `embedded`:
 
 - dropped: the grip, the drag wiring, hide −; a press focuses the session
-  (`setFocused`) instead of `selectSession`, so the grid behind the sky is
+  (`setFocused`) instead of `selectSession`, so the Terminals view behind the Overview is
   not rearranged;
 - kept: the header with its tab strip (Agent · Terminal · Diff · Queue · Map ·
   Flight · Thread) and every tab body. The tab is the same per-title store key
-  (`lastTab[title]`) the grid uses, so switching views keeps it; the
-  terminals are the registry's (`getTerm`) — typing works as in the grid.
-- one pane per title holds the terminals: while a card is open, the grid's
+  (`lastTab[title]`) the Terminals view uses, so switching views keeps it; the
+  terminals are the registry's (`getTerm`) — typing works as in the Terminals view.
+- one pane per title holds the terminals: while a card is open, the Terminals view's
   pane for the same session leaves them alone (`holdTerms` in Pane.tsx — its
   ref re-runs every render and would otherwise pull them back), and adopts
   them again the moment the card closes. The card's Pane is keyed by the
@@ -1712,7 +1712,7 @@ drawn live, persisted once on release (`onLayout({paneW, paneH})`). The card
 is a node of variable size in `FlywayCanvas` (`openBox`): it starts at the
 size it asks for and is then measured (ResizeObserver, layout px), so the
 connectors and the boxes after it follow the card. Wheel inside the card
-scrolls the pane (`sky-own-scroll`), not the sky; clicks inside it never fold
+scrolls the pane (`sky-own-scroll`), not the Overview; clicks inside it never fold
 it (only the box itself, Enter on it, or ▣ do).
 
 ## Workers
@@ -1733,17 +1733,17 @@ changes: a size change, a card opening, closing or being resized.
 
 ## Known limits
 
-- xterm under the sky's CSS `scale()`: typing and scrolling work; a mouse
+- xterm under the Overview's CSS `scale()`: typing and scrolling work; a mouse
   selection in the terminal is off by the zoom factor away from 100%.
 - An open card's terminal is fitted to the card (tmux resizes); back in the
-  grid it refits to the grid's pane.
+  grid it refits to the Terminals view's pane.
 
 
-## The Sky: birds, the flyway shelf, flyways made on the sky
+## The Overview: birds, the flyway shelf, flyways made on the Overview
 
-Round 7 of the Sky (to fold into `docs/flights.md`). Owner's ask: the
+Round 7 of the Overview (to fold into `docs/flights.md`). Owner's ask: the
 MindFlock birds flying instead of a drawn one, no bird on the pane's Flight
-tab, and flyways made from the Sky itself.
+tab, and flyways made from the Overview itself.
 
 ## The birds
 
@@ -1756,7 +1756,7 @@ wherever it sits, exactly as the old stroke glyph did. No new assets, no
 canvas per glyph.
 
 - `Bird {size?, className?}` — the still glyph (~16px) for the top bar, the
-  pane strip, the Sky's line bars, the Flyways editor. Still an
+  pane strip, the Overview's line bars, the Flyways editor. Still an
   `<svg class="fl-bird">` element (callers and their CSS are unchanged); the
   mask is its inline style.
 - `BirdMarker {tone, x, y, label, size?}` — the bird standing on a line's
@@ -1775,33 +1775,33 @@ canvas per glyph.
   `prefersReducedMotion()`.
 
 **The ambient flock** — `SkyFlock {width, height, zoom, paused?, density?,
-birds?}` (`components/flights/SkyFlock.tsx`): a `<canvas>` the Sky mounts
-behind its plane with a few birds crossing the empty sky — ~8, times `density` (capped
+birds?}` (`components/flights/SkyFlock.tsx`): a `<canvas>` the Overview mounts
+behind its plane with a few birds crossing the empty space — ~8, times `density` (capped
 at 40). Same sprite (flock.ts's `tinted()`), same 12-species plumage (the dark
 column, the light one in the light theme), same wing beat and belly-up mirror
 as the app's flock. They flock casually, each heads for a wandering target,
-they **ease out of the middle of the sky** where the lines are, and they wrap
-at the edges so they cross the sky rather than turn back. Bird size follows
-the Sky's zoom a little (√zoom, 0.7–1.3).
+they **ease out of the middle of the Overview** where the lines are, and they wrap
+at the edges so they cross the Overview rather than turn back. Bird size follows
+the Overview's zoom a little (√zoom, 0.7–1.3).
 
 Cheap by construction: one rAF, at most 60 frames a second (a 120 Hz frame is
 skipped), no work while the tab is hidden, `paused` asks for no frame at all
 (the last one stays painted), DPR-aware (capped at 2). Under
 `prefers-reduced-motion` it flies no birds.
 
-**Off by default.** Settings → Appearance → **Birds in the Sky** turns the
+**Off by default.** Settings → Appearance → **Birds in the Overview** turns the
 flock on (`skyBirds` in the store, saved under `mf_sky_flock`; the old
 `mf_sky_birds` key, saved when the default was on, is deliberately never
 read, so everyone starts with it off). It is a per-browser `localStorage`
 pref — not in `settings.json` or the synced `ui.*` prefs — so it is turned on
 separately on each device, and in the desktop app apart from a browser tab.
-The Sky always mounts `SkyFlock` and passes `birds={skyBirds}`: with the birds off, none are seeded or stepped, but
+The Overview always mounts `SkyFlock` and passes `birds={skyBirds}`: with the birds off, none are seeded or stepped, but
 the weather stays — the canvas still exists while there are clouds, the rAF
-runs only while they drift, and the night tint still dims the sky. A clear,
-bird-less sky renders nothing and asks for no frame (`skyMotion`). The birds
+runs only while they drift, and the night tint still dims the Overview. A clear,
+bird-less Overview renders nothing and asks for no frame (`skyMotion`). The birds
 on your chains are not part of it and always stay. It is decoration:
 `pointer-events: none`, 0.55 opacity (0.32 in the light theme). The simulation
-(`flockSize`, `seedBirds`, `fitBirds`, `stepBirds`), what the sky draws
+(`flockSize`, `seedBirds`, `fitBirds`, `stepBirds`), what the Overview draws
 (`skyMotion`) and the frame loop (`skyLoop`) are pure and tested without a
 DOM (`__tests__/skyBirds.test.ts`, `skyFlockOptIn.test.ts`).
 
@@ -1811,7 +1811,7 @@ three stops joined by arrows, like the connectors — not a bird.
 ## The flyway shelf
 
 `FlywayShelf {plans, onNew, onFly, onEdit, collapsed?, onCollapse?}`: the saved
-flyways as a strip of chips along the bottom of the Sky, built-ins first. A
+flyways as a strip of chips along the bottom of the Overview, built-ins first. A
 chip shows the flyway's name and a tiny row of stop dots (a perch's dot gold;
 past ten, "+N").
 
@@ -1827,7 +1827,7 @@ past ten, "+N").
 ## The flyway card
 
 `FlywayCard {x, y, plans, initial?, onSaved, onCancel}`: a flyway made or
-edited on the sky, floating at (x, y) (in the list on a phone). Since round 8
+edited on the Overview, floating at (x, y) (in the list on a phone). Since round 8
 it is THE flyway editor (the Flights dialog's Flyways tab is retired):
 
 - the **name** (a fresh "New flyway", "New flyway 2"… that the shelf doesn't
@@ -1857,7 +1857,7 @@ andFly, onSaved)` is the card's save, exported for the tests.
 
 The host (`SkyView`) also opens the shelf — and a card — on request:
 `useUi.showFlyways(planId?)` sets `skyShelf {plan, n}` and switches to the
-sky; the sky opens the shelf, then (once the flyways have loaded) the card of
+Overview; the Overview opens the shelf, then (once the flyways have loaded) the card of
 `plan` (`"new"` = a fresh one) and clears the request (`takeSkyShelf`).
 
 ## Save as flyway
@@ -1876,37 +1876,37 @@ The owner, after round 7: *"i dont know how much i love sources (intake)
 schedule and verify tabs within the flight thing … menus within menus within
 menus can get very tricky very fast."* So:
 
-- **The top bar is flat**: New · Grid / Sky · Intake · Verify · Schedule ·
+- **The top bar is flat**: New · Terminals / Overview · Incoming work · Verify · Schedule ·
   Settings — the three buttons with their own badges, tooltips, calm-hour
   rule (`lib/calm.ts` `topBarShows`: Verify after the first checklist,
   Schedule after the first template), fold order (Settings, Schedule, Verify,
   then the toggle) and shortcuts (`Alt+I` / `Alt+V` / `Alt+S`, the old ids).
-  The Flights button is gone; the Sky toggle counts the flights perched on
+  The Flights button is gone; the Overview toggle counts the flights perched on
   you (`needsYouBadge`).
 - **The Flights dialog is retired** (`FlightsDialog.tsx`, `PlanEditor.tsx`,
   `FlightsDialog.css` deleted; the kit CSS lives on as `Flights.css`, the
   palette / inspector / trigger CSS as `FlywayInspector.css`). The store
-  opens Intake / Verify / Schedule directly again (`"templates"` →
+  opens Incoming work / Verify / Schedule directly again (`"templates"` →
   Schedule). `"flights"` stays in `DialogName` only as an alias the store
   routes (`legacyFlightsRoute`; the table under [Contract: the UI](#contract-the-ui))
   — `SkyLine`'s **Show only this line** still calls
   `openDialogFor("flights", "sky/<title>")`, which lands on `#sky/<title>`.
-- **Flyways live in the Sky**: the shelf lists, makes and flies them; the
+- **Flyways live in the Overview**: the shelf lists, makes and flies them; the
   card edits, resets and deletes them and carries the trigger and session
   defaults that were the Flyways tab's.
 - **Scheduled flyways show in Schedule** (`scheduledFlyways`,
   `flywayNextLine` in `TemplatesDialog.tsx`), with **Fly now** and **Edit in
-  the Sky**; nothing scheduled, no section.
+  the Overview**; nothing scheduled, no section.
 - **The drawer** keeps Perched on you / Waiting to fly / Landed; its
-  checklist rows open Verify, its *Intake ›* opens Intake. The intake lane's
-  ⋯ opens the source in Intake (`<kind>:<id>`, Intake's own deep link).
+  checklist rows open Verify, its *Incoming work ›* opens Incoming work. The Incoming work lane's
+  ⋯ opens the source in Incoming work (`<kind>:<id>`, Incoming work's own deep link).
 - **Tours**: `flights` became `sky` (toggle, a line, the bird, the shelf);
-  Intake / Verify / Schedule walk their dialogs.
+  Incoming work / Verify / Schedule walk their dialogs.
 
 
 ## Fan-out and join: branches on a session's line
 
-> Sky round 8. To be folded into `docs/flights.md` under "The session
+> Overview round 8. To be folded into `docs/flights.md` under "The session
 > diagram" (and its Frontend notes). Code: `frontend/src/lib/flightDiagram.ts`
 > (`sessionDiagram`, `birdPerch`, `layoutDiagram`),
 > `components/flights/FlywayCanvas.tsx/.css`, `SkyLine.tsx`,
@@ -2014,7 +2014,7 @@ step with `join`: the workers were spawned during it). That node gets
 - Reading and tab order: the stop, its branches, then the join point.
 - The canvas draws no "+" insert gap between a stop and its join point.
 
-## In the Sky (`SkyLine`)
+## In the Overview (`SkyLine`)
 
 Pressing a branch box opens it into the child's pane card, as a child box
 does (it uses the same `kids` state and the same `PaneCard`). Nothing else is
@@ -2053,7 +2053,7 @@ focused or selected. A branch whose worker leaves takes its card with it.
 ## Room and the semantic zoom
 
 > Source notes from the round-9 worker:
-> the grid and the sky"). Source: `lib/skyLayout.ts` (the rules),
+> the Terminals view and the Overview"). Source: `lib/skyLayout.ts` (the rules),
 > `components/flights/SkyView.tsx` (the camera, the toolbar, the drawer),
 > `SkyLine.tsx` + `SkyLine.css` (the level of detail),
 > `Sky.css`, `IntakeLane.css`; tests in `skyZoom.test.ts`.
@@ -2073,7 +2073,7 @@ focused or selected. A branch whose worker leaves takes its card with it.
   so and goes back to Select. Find gives up width first. When the main area
   is under 860px wide (a 1000px window beside the rail) the tour's ? goes
   and the chips tighten. Under 640px the row wraps.
-- **Spread out**: `SKY_GAP` 64 (was 36) between lines; the intake lane
+- **Spread out**: `SKY_GAP` 64 (was 36) between lines; the Incoming work lane
   `INTAKE_W` 240 (was 300) with a 48px gap before the first line (`LINES_LEFT
   = SKY_MARGIN + INTAKE_W + 48`); a fit keeps `FIT_PAD` 56 (was 40) round
   what it shows. `placeLines` still flows rows newest first; **Tidy** (T)
@@ -2106,7 +2106,7 @@ and the size of the type on screen.
   near. Until the canvas's `lod` prop lands, it goes through a cast spread.
   The CSS hides the far-only parts too, so the bands hold either way.
 - An open box (a card holding the session's pane) is never restyled.
-- The intake lane has the same far band (`.sky-intake[data-lod]`): its
+- The Incoming work lane has the same far band (`.sky-intake[data-lod]`): its
   sources' names and counts, counter-scaled; its item rows wait for mid. It
   keeps its 240px width.
 - **The ◧ size control** (compact / normal / wide) stays a manual override
@@ -2156,7 +2156,7 @@ amber either.
 border under the pointer, a shorter shelf, the Session chip still accent-tinted.
 
 **The off-screen hints** no longer paint a band behind them: the right
-gutter's band was as wide as its widest chip and the Sky's whole height (at
+gutter's band was as wide as its widest chip and the Overview's whole height (at
 1280px it hid ~200px of routes). Each chip is its own panel with a shadow.
 
 ### UX unity pass 2 on the Sky (2026-12)
@@ -2182,7 +2182,7 @@ gutter's band was as wide as its widest chip and the Sky's whole height (at
 - **The band.** `.sky-band` (32 px, under `.sky-viewport`, inside
   `.sky-stage`) holds `OffscreenHints` (one flex row, needs-you first; a
   chip that does not fit wraps to a hidden second row) and the minimap host
-  (glyph in the band; the open map rises over the sky's bottom-right corner
+  (glyph in the band; the open map rises over the Overview's bottom-right corner
   and still folds while it covers a route). Nothing else is absolutely placed
   over the plane. The band has no z-index, so the shelf's Stops tabs paint
   over its left end.
@@ -2192,7 +2192,7 @@ gutter's band was as wide as its widest chip and the Sky's whole height (at
   anchoring one that doesn't at the pad. Fit, `0`, Shift+1 and the zoom
   menu's Fit all use it.
 - **Readable small text.** The right-edge **Needs you** tab is horizontal
-  (56 px wide, count under the words); the Intake card's "No sources yet"
+  (56 px wide, count under the words); the Incoming work card's "No sources yet"
   is at least 12 px on screen.
 
 ### The first picture
@@ -2200,13 +2200,13 @@ gutter's band was as wide as its widest chip and the Sky's whole height (at
 `firstFit(bounds, vw, vh, maxZ = 1, pad = FIT_PAD)`: if fitting everything
 (`fitCamera`) is legible (zoom ≥ `LOD_MID`), it does that, centred. If not,
 it fits the drawn content's width at no less than 0.62, anchored at the top
-left: the intake lane and the newest lines are on screen, and the owner pans
+left: the Incoming work lane and the newest lines are on screen, and the owner pans
 or scrolls down to the rest. It drives the automatic fit (a first visit, a
 new view, the lines changing shape until the owner moves the camera) and the
 `0` key.
 
 The toolbar's **Fit** fits everything (`legibleFit`) down to 62 %, then
-scrolls: see "UX unity pass 2 on the Sky" above.
+scrolls: see "UX unity pass 2 on the Overview" above.
 
 ## Halt points
 
@@ -2271,10 +2271,10 @@ and its ⋯ reads Pause / Carry on / Cancel (see above).
 
 ## Editing stops on a line
 
-The owner: "In sky mode I can't drag in new boxes or delete boxes from flows …
+The owner: "In Overview mode I can't drag in new boxes or delete boxes from flows …
 boxes should be easier to delete or alter." The stops on a line now edit the
 way n8n's nodes do: no ports, no manual wiring, the order is still the
-sequence. Every gesture works on a session's line (a line in the Sky, the
+sequence. Every gesture works on a session's line (a line in the Overview, the
 pane's Flight tab: `useSessionLine`) and in the flyway editor (`FlywayCard`)
 through the same `FlywayCanvas` props. The rules are pure, in
 `frontend/src/lib/stopEditing.ts`, and tested in
@@ -2313,7 +2313,7 @@ disabled at the ends and next to a stop that can't change (`canShift`).
 - the trailing +: Add a stop; a session, parent, child or branch box:
   Open; a fast-track rung: a note that it moves as the session ships.
 
-In the Sky the line is zoomed with a transform. The toolbar, the menu and
+In the Overview the line is zoomed with a transform. The toolbar, the menu and
 the gap + buttons scale themselves back by the host's `--sky-z` (set on
 `.skl`; 1 everywhere else): `scale(calc(1 / var(--sky-z, 1)))`, so they stay
 screen-sized at 50% or 200%. With a toolbar to show (or the bird) the stage
@@ -2353,7 +2353,7 @@ change and a `to` ≥ `diagram.insertFrom`.
 
 ### The drop contract
 
-A stop chip on the Sky's shelf is dragged with `dataTransfer` type
+A stop chip on the Overview's shelf is dragged with `dataTransfer` type
 `STOP_MIME` (`"application/x-mindflock-stop"`, lib/flights.ts), its value the
 stop kind id (`"ship"`, `"you"`, …). The canvas takes it only when the host
 passes `onDropStop`:
@@ -2365,7 +2365,7 @@ passes `onDropStop`:
   point), the one nearest the pointer along the line, unless the end (the
   trailing +) is nearer, which gives `null`.
 - `drop`: `onDropStop(kind, at)` (`at` null = the end); the event stops
-  there, so the Sky's own flyway drop never sees it. `dragleave` / `drop`
+  there, so the Overview's own flyway drop never sees it. `dragleave` / `drop`
   clear the highlight.
 - During `dragover` a browser hides the dragged value, so the canvas can't
   read the kind's name: the host passes it as `dragStop` (the way it passes
@@ -2378,7 +2378,7 @@ passes `onDropStop`:
 ### Level of detail (`lod`)
 
 `FlywayCanvas` takes `lod?: "far" | "mid" | "near"` (default `"mid"`) for the
-Sky's semantic zoom and puts `fl-lod-<lod>` on `.fl-canvas`. It changes only
+Overview's semantic zoom and puts `fl-lod-<lod>` on `.fl-canvas`. It changes only
 what a box draws, never its geometry (sizes still come from `sizedBox` /
 `sizeOf`):
 
@@ -2388,13 +2388,13 @@ what a box draws, never its geometry (sizes still come from `sizedBox` /
 - `near`: the title, the summary, the detail line (`boxDetail(n) ||
   detailOf(n)`), the reason and the in-box parts, whatever the size.
 
-The type sizes per level live with the Sky (`.skl[data-lod=…]`).
+The type sizes per level live with the Overview (`.skl[data-lod=…]`).
 
 ### What the hosts pass
 
 - `SkyLine` and `SessionFlight` spread `useSessionLine`'s `canvas`, which now
   carries `onMove`, `onDuplicate` and `onDropStop`: nothing to change there.
-  For the end + to name the kind before the drop, the Sky passes the dragged
+  For the end + to name the kind before the drop, the Overview passes the dragged
   chip's name down: `dragStop={…}` on the line's `FlywayCanvas`.
 - `FlywayCard` (the flyway editor) already passes `onSelect`, `onMove`,
   `onRemove` and `onInsert`; for Duplicate and drops it adds
@@ -2407,7 +2407,7 @@ The type sizes per level live with the Sky (`.skl[data-lod=…]`).
 
 *(To be folded into `docs/flights.md` → "The flyway shelf".)*
 
-The shelf at the foot of the Sky (`FlywayShelf`) has two rows, their labels in one
+The shelf at the foot of the Overview (`FlywayShelf`) has two rows, their labels in one
 column:
 
 1. **Flyways**: the saved flyways as chips (unchanged; see "The flyway shelf").
@@ -2431,7 +2431,7 @@ A stop chip is `draggable`. On dragstart it sets (`stopDragData(def)`):
 | `application/x-mindflock-stop` (`STOP_MIME`, `lib/flights.ts`) | the kind id, e.g. `ship` |
 | `text/plain` | the name, e.g. `Ship` / `Perch` |
 
-and `effectAllowed = "copy"`. The drag image is the chip. The sky owns the drop: the gap
+and `effectAllowed = "copy"`. The drag image is the chip. The Overview owns the drop: the gap
 the stop lands in on a line lights up and the stop is tacked on there (at the end when it
 lands on the line but not in a gap).
 
@@ -2443,16 +2443,16 @@ onto the focused line. Without `onTack` a chip is drag-only: it is a plain span 
 button), its cursor is grab and its tooltip says "Drag onto a line". On a phone
 (`@media (hover: none)`) the "drag onto a line" hint under the row's label is hidden.
 
-## A still sky
+## A still Overview
 
 > Worker notes (round 10, `sky-stable`), to fold into docs/flights.md "The
-> Sky" and "Room and the semantic zoom" at merge. Source:
+> Overview" and "Room and the semantic zoom" at merge. Source:
 > `lib/skyLayout.ts` (`assignSpots`, `NEW_SESSION_MIME`),
 > `components/flights/SkyView.tsx`, `Sky.css`, `NewSessionBlock.tsx` +
 > `.css`; tests in `skyStable.test.ts`.
 
 The owner: "I DON'T like how the boxes move around. I also don't like that I
-can't drag in a new session block." **Nothing on the sky moves unless the
+can't drag in a new session block." **Nothing on the Overview moves unless the
 owner moves it.**
 
 ### Where a line sits
@@ -2460,14 +2460,14 @@ owner moves it.**
 - **A line gets a spot once.** When it first appears, after it has been drawn
   and measured (and the window, the sessions and the flights have loaded),
   `assignSpots(existing, newcomers, area)` gives it the first free place by
-  the old rule (rows from the intake lane rightwards, newest first, wrapping
-  at the sky's width), clear of every line already placed at that line's size
+  the old rule (rows from the Incoming work lane rightwards, newest first, wrapping
+  at the Overview's width), clear of every line already placed at that line's size
   now. That spot is kept in SkyView's `autoPos` and passed to the placement as
   saved, merged with the pins (`{ ...autoPos, ...pinnedPositions(layout) }`).
 - **It keeps that spot** while it grows or shrinks: a flight loading, a perch
   opening wide, the hover toolbar, its box opening into a pane card. A
   neighbour arriving or leaving doesn't move it either.
-- **Two lines may grow into each other.** The sky doesn't shove them apart.
+- **Two lines may grow into each other.** The Overview doesn't shove them apart.
   The focused or open line is lifted over the other (z-index), and the owner
   drags one away or presses Tidy.
 - **A line that leaves frees its spot**: the session is closed, or it becomes
@@ -2489,8 +2489,8 @@ owner moves it.**
 
 ### The camera fits once
 
-The automatic fit (`firstFit`, or the focused line when the grid was on "1")
-runs once, on the sky's first show, after the lines have their spots (drawn
+The automatic fit (`firstFit`, or the focused line when the Terminals view was on "1")
+runs once, on the Overview's first show, after the lines have their spots (drawn
 and measured, or 0.9 s after the sessions load, whichever comes first). It
 runs again only when the view changes (All / Mine / Perched / This session,
 or This session's line), and once after a toolbar Tidy / `T` (armed for 2 s,
@@ -2499,30 +2499,30 @@ effect's dependencies have no line sizes in them. A line growing, a new
 session arriving, or the window resizing never refits. A newcomer off screen
 is brought in by the rail's selection and the
 flash, as before. `Fit`, `0`, `1` and the zoom buttons work on demand. Back
-from the grid in the same view, the camera is where it was left.
+from the Terminals view in the same view, the camera is where it was left.
 
 ### Dragging a new-session block in
 
 - The toolbar's **+ New session** is draggable (`dataTransfer`
   `application/x-mindflock-new-session` = `"session"`, effect *copy*; tooltip
-  "Click, or drag onto the sky, …"). Over empty sky the viewport washes
+  "Click, or drag onto the Overview, …"). Over empty space the viewport washes
   softly (`.sky-viewport.is-new-over`) and takes the drop. Over a line it
   refuses. Dropped, the block opens at the drop point (plane coordinates
   through `toPlane`), as a double-click there would. A click, a double-click
   and Ctrl/Alt+N work as before.
-- **The block is a block on the sky**: a card with a line's bar (the bird,
+- **The block is a block on the Overview**: a card with a line's bar (the bird,
   "New session", × to cancel) and a dashed accent edge until it flies. In
-  light and dark. **Drag it by its bar** (`onMove(pos)` in plane px; the sky's
+  light and dark. **Drag it by its bar** (`onMove(pos)` in plane px; the Overview's
   `zoom` turns pointer px into plane px). The session it makes is pinned
   where the block sat. Its fields are unchanged: repository chips and the
   path field, the task, the flyway pick, the agent.
 
 ## Readability: sizes, flown stops, the menus
 
-### The Sky, readable
+### The Overview, readable
 
-> Sky round 10, the readability sweep. To be folded into `docs/flights.md`
-> under "The Sky" and "Room and the semantic zoom". Code:
+> Overview round 10, the readability sweep. To be folded into `docs/flights.md`
+> under "The Overview" and "Room and the semantic zoom". Code:
 > `frontend/src/lib/flightDiagram.ts` (`boxMetrics`, `sizedBoxFor`,
 > `collapseFlown`, `drawnIndexes`, `lineWhere`), `components/flights/SkyLine.tsx`
 > (+ `SkyLine.css`, `SkyVisibility.css`), `FlywayCanvas.css`, `IntakeLane.css`,
@@ -2530,16 +2530,16 @@ from the grid in the same view, the camera is where it was left.
 
 The owner: "Everything is still just too hard to read." At the first fit (62%)
 a stop's title was ~10px on screen and its summary ~7px; a 9-stop line was
-~2000 plane px wide, so the sky zoomed out to fit it. Two levers: bigger boxes
-and type in the sky, and shorter lines.
+~2000 plane px wide, so the Overview zoomed out to fit it. Two levers: bigger boxes
+and type in the Overview, and shorter lines.
 
 #### Sizes
 
-The sky asks the canvas for a **roomy** tier (`LayoutOpts.roomy`,
+The Overview asks the canvas for a **roomy** tier (`LayoutOpts.roomy`,
 `boxMetrics(compact, roomy)`). The pane's Flight tab and the flyway editor keep
 the base tier. The geometry still never depends on the zoom.
 
-| | base | roomy (the sky) |
+| | base | roomy (the Overview) |
 |---|---|---|
 | box | 178 × 76 | **236 × 100** |
 | + (add) | 148 × 40 | **180 × 48** |
@@ -2554,7 +2554,7 @@ the base tier. The geometry still never depends on the zoom.
 `FlywayCanvas`'s `sizedBox` used to hard-code. At the base tier it gives the
 same numbers.
 
-| Type in the sky | before | now |
+| Type in the Overview | before | now |
 |---|---|---|
 | box title | 12.5px | **15px / 600** (a stop's title may take two lines) |
 | summary, detail, halted reason | 11.5px | **13px** |
@@ -2564,7 +2564,7 @@ same numbers.
 | where the flight is (new, in the bar) | — | **13px**, muted ink |
 | ⋯ menu items | 12px, ~24px rows | **13.5px, 32px rows**, screen-sized at any zoom |
 | bird marker | 24px | ×1.35 |
-| intake lane cards | 11.5–12px | **13px**, the ticket id bold, Fly a 28px button, source heads 13px caps |
+| Incoming work lane cards | 11.5–12px | **13px**, the ticket id bold, Fly a 28px button, source heads 13px caps |
 | drawer perch card | 12–13px | **14px** body, 15px name, **36px** Done / Skip / Retry; "Waiting to fly" alike |
 | controls (ChipRow, Seg, Toggle, field labels) | 12–12.5px | **13px**, 28–30px tall (the toolbar's chips too) |
 
@@ -2634,7 +2634,7 @@ rows; the list scales itself back to screen size; the line whose menu is open
 is lifted over its neighbours):
 
 1. **Open session** (opens the card on the line; **Fold the session back**
-   when it is open) · **Open in the grid** (`selectSession` + `setView("grid")`)
+   when it is open) · **Open in Terminals** (`selectSession` + `setView("grid")`)
    · **Show only this line**
 2. **Compact boxes / Normal boxes / Wide boxes** (✓ on the current one) ·
    **Show every flown stop** (only when something is folded) · **Pin here**
@@ -2686,7 +2686,7 @@ luminance from the tokens in `styles/tokens.css`, with `color-mix` resolved
   `layoutDiagram`'s opts (`{ compact, vertical, sizeOf, roomy: !!p.roomy }`,
   and add it to the memo's deps), and make `sizedBox(size, n, base, detail,
   roomy)` return `sizedBoxFor(size, n, base, detail, roomy)`. SkyLine already
-  passes `roomy` through a cast spread. Until then the sky draws 15px type in
+  passes `roomy` through a cast spread. Until then the Overview draws 15px type in
   base-size boxes.
 - `SessionFlight.tsx` should use the same `flownCanvas(diagram, line.canvas)`
   wrapper and its own `expandFlown` toggle on a `flown` press, as SkyLine
@@ -2716,14 +2716,14 @@ concept is not really that clear. I think it should be drag and drop."
 ### The shelf
 
 `FlywayShelf {plans, onNew, onFly, onEdit(plan, stop?), collapsed?, onCollapse?,
-onTack?}` at the foot of the Sky, top to bottom:
+onTack?}` at the foot of the Overview, top to bottom:
 
 1. The head: the fold button (**▾ Flyways N**), one line that says what a flyway is —
    "**Flyways** — saved routes of stops. Drag one onto a line to fly it; drop stops
    into it to build it." — and **+ New flyway**.
 2. The flyways, one ROW each (`FlywayRow.tsx`), built-ins first (`rowOrder`,
    `lib/flywayEdit.ts`), then the **empty row**. The rows scroll inside the shelf
-   (`.sky-flyway-rows.sky-own-scroll`, so the Sky's wheel leaves them alone); the
+   (`.sky-flyway-rows.sky-own-scroll`, so the Overview's wheel leaves them alone); the
    whole shelf is capped at 40vh, so the head and the stops always show.
 3. The stops (`StopShelf.tsx`, unchanged but for its label): "**Stops** — drag onto a
    line, or into a flyway".
@@ -2732,7 +2732,7 @@ onTack?}` at the foot of the Sky, top to bottom:
 
 | Part | What it does |
 |---|---|
-| ⠿ + the name | **Click** the name: a text field (Enter or leaving it saves, Esc cancels). **Drag** the head onto a line: flies the flyway there — it carries `FLYWAY_MIME` = the plan id and its name as `text/plain` (`flywayDragData`); the Sky's existing drop handles it. |
+| ⠿ + the name | **Click** the name: a text field (Enter or leaving it saves, Esc cancels). **Drag** the head onto a line: flies the flyway there — it carries `FLYWAY_MIME` = the plan id and its name as `text/plain` (`flywayDragData`); the Overview's existing drop handles it. |
 | `built-in` | A small tag on a built-in. |
 | The stops | `FlywayCanvas` with `compact`, `lod="far"` (the head of each box alone), `vertical={false}`, 128×40 boxes (`rowBox`). All of the canvas's gestures: drop a stop chip in a gap, hover toolbar (✎ ⇤ ⇥ ⧉ 🗑), right-click menu, Delete / ← → on a selected stop, drag a stop along the row, the + between boxes and at the end (the stop palette, under the row). ✎ (or a click on a stop) → `onEdit(plan, index)`: the details card open on that stop. |
 | **Fly** | `onFly(plan)`; the host asks which line when none is focused. |
@@ -2907,9 +2907,9 @@ change).
 ### The board, the shelf, selection (frontend)
 
 - The shelf is ONE row, **Stops**: a **Session** chip first (drop it on empty
-  sky → the new-session block at that spot; drop it on a grounded line → a new
+  Overview → the new-session block at that spot; drop it on a grounded line → a new
   session is made and attached), then the kind chips, then the saved stops
-  (name + a row of dots, one per sub-step). Drop any chip on empty sky → a
+  (name + a row of dots, one per sub-step). Drop any chip on empty space → a
   grounded flight (one step, or the saved stop's group) pinned at that spot;
   drop it on a line → tacked on there (a saved stop as one group). The toolbar's
   "+ New session" button is gone (the Session chip, double-click, Ctrl/Alt+N
@@ -2930,7 +2930,7 @@ change).
 - A line's boxes resize by a corner handle on the line (stored `boxW`/`boxH`
   in `SkyLineLayout`, 140–420 × 60–220, clamped); the ◧ presets set the same
   two numbers.
-- Drag on empty sky = marquee selection (pan: wheel/trackpad, middle button,
+- Drag on empty space = marquee selection (pan: wheel/trackpad, middle button,
   Space+drag, arrows). The selection is lines and/or stop boxes; the selection
   bar offers Move (drag any selected line moves them all), Remove…
   (inline-confirmed; a session line closes its session, a grounded line is
@@ -3131,7 +3131,7 @@ next fetch. Now:
   The New dialog (`lib/newSessionSubmit.ts`) and the new-session block
   (`NewSessionBlock.tsx`) already add a pending row. Their guess is
   reconciled by the event or the poll, so they need no change.
-- One query feeds the grid, the rail and the Sky, so all three get the box at
+- One query feeds the Terminals view, the rail and the Overview, so all three get the box at
   the same moment. No surface reads `pending_create` specially.
 ### As built: round 11 stops
 
@@ -3141,7 +3141,7 @@ next fetch. Now:
 > `__tests__/stopDialog.test.ts` and `__tests__/stopGroups.test.ts`.
 
 **The dialog (`StopDialog`).** Every box on a session's line edits in a `Modal`
-(`#stop-dialog`, rendered into `document.body` so the Sky's zoom transform can't
+(`#stop-dialog`, rendered into `document.body` so the Overview's zoom transform can't
 carry the backdrop), never the inline inspector. `FlywayCanvas` gained
 `onEdit?(n)`: ✎ on the toolbar, Enter / Space on a focused box, a double-click
 and the menu's Edit call it, while a click only selects (`onSelect`). A host
@@ -3227,7 +3227,7 @@ with `drawnCanvas` (and stop using `flownCanvas`).
 at)` (`StopDrop`, lib/stopEditing). `isStopDrag` takes `STOP_MIME` (a kind chip)
 and `FLYWAY_MIME` (lib/skyLayout: a saved stop, its value the plan id);
 `stopDropOf(dataTransfer)` reads the payload (a kind first). The canvas stops a
-saved-stop drop on a line from reaching the Sky's own drop. `useSessionLine`
+saved-stop drop on a line from reaching the Overview's own drop. `useSessionLine`
 wires `{kind}` to `tackOne` as before and `{planId}` to `tackOnPlan(flightId,
 planId, at)`; on a line with **no flight** it takes off as that saved stop's
 flight (`takeOff({plan_id, title})`, the "Fly a flyway" path — the simplest that
@@ -3267,26 +3267,26 @@ and SessionFlight's label use it too.
   `onOpen` override for the pill can go (the hook unfolds).
 ### As built: round 11 board
 
-The word *flyway* has left the Sky's UI; the board is the only editor of a
+The word *flyway* has left the Overview's UI; the board is the only editor of a
 series of stops. Source: `components/flights/StopShelf.tsx` (+ `.css`),
 `GroundedLine.tsx` (+ `.css`), `useGroundedLine.tsx`, `TakeoffDialog.tsx`
 (+ `.css`), `SkyView.tsx`, `NewSessionBlock.tsx`, `lib/groundedLines.ts`;
 tests in `stopShelf.test.ts`, `stopShelfSaved.test.ts`, `grounded.test.ts`,
 `skyStable.test.ts`.
 
-**The shelf** (`StopShelf`) is one row along the sky's foot, shown unless
+**The shelf** (`StopShelf`) is one row along the Overview's foot, shown unless
 folded to its handle (**Stops ▾**, remembered per device as
 `mf_sky_stops_folded`; the old `mf_sky_shelf` folded-by-default is gone). It
 carries `data-tour="sky-shelf"`. Left to right:
 
-| Chip | Drag carries | Dropped on empty sky | Dropped on a line | Click |
+| Chip | Drag carries | Dropped on empty space | Dropped on a line | Click |
 |---|---|---|---|---|
-| **Session** (`data-tour="flights-newblock"`) | `NEW_SESSION_MIME` = `session` | the new-session block at that spot | a grounded line: a block that makes a session for its stops (`attachGrounded(id, {title})` once made); a session line refuses | the block in the sky's middle |
+| **Session** (`data-tour="flights-newblock"`) | `NEW_SESSION_MIME` = `session` | the new-session block at that spot | a grounded line: a block that makes a session for its stops (`attachGrounded(id, {title})` once made); a session line refuses | the block in the Overview's middle |
 | a stop kind | `STOP_MIME` = the kind | `startGrounded({steps: [defaultStepFor(kind)]})` | tacked on at the gap (the canvas), else at the end | tacked onto the focused line (or the line picker) |
 | a saved stop (name + a dot per step, a perch's gold, "+N" past ten) | `FLYWAY_MIME` = the plan id, `text/plain` = its name | `startGrounded({plan_id})` | tacked on as one group (`tackOnPlan`), or flown on a line with no flight (`startFlightOn`) | the same, on the focused line |
 
 A new grounded line is pinned where the chip fell. The toolbar's
-**+ New session** is gone; double-click on empty sky and Ctrl/Alt+N still
+**+ New session** is gone; double-click on empty space and Ctrl/Alt+N still
 open the block. Right-click a saved stop (or the context-menu key /
 Shift+F10): **Rename** (a field inside the chip — Enter saves, Esc cancels;
 `checkRename`: never empty, ≤ 120, not another saved stop's name),
@@ -3315,19 +3315,19 @@ canvas) or `{kind} | {planId}` (the round-11 canvas).
 Takes off (by hand / ticket / PR / issue / schedule), the schedule's days,
 time and cron with the server's preview, Paused, and the repository, agent
 and model its sessions start in; Save → `savePlan`, a refusal stays in the
-dialog. `useUi.showFlyways(id)` (Schedule's Edit in the Sky, the palette, an
+dialog. `useUi.showFlyways(id)` (Schedule's Edit in the Overview, the palette, an
 old `#flights/flyways/<id>` link) unfolds the shelf and opens this dialog
 for that saved stop.
 
-**A new session is on the sky at once.** Fly in the block writes the
+**A new session is on the Overview at once.** Fly in the block writes the
 optimistic `pending_create` row (`addPendingSession`) and calls
-`onPending(guess)`: the sky pins that row's line where the block sat and
+`onPending(guess)`: the Overview pins that row's line where the block sat and
 hides the block. The real title gets the same spot (the guess's entry is
 forgotten if the server picked another title); a refusal brings the block
 back with the error.
 
 **Names**: the line picker, SkyView's messages, the drawer's perch rows and
-the intake lane's started stubs show `windowName(title)`.
+the Incoming work lane's started stubs show `windowName(title)`.
 
 **Deleted**: `FlywayShelf.tsx/.css`, `FlywayCard.tsx/.css`,
 `FlywayRow.tsx/.css`, `FlywayInspector.tsx`, `lib/flywayEdit.ts`,
@@ -3343,12 +3343,12 @@ The still-needed helpers moved to `lib/groundedLines.ts` (`checkRename`,
 > `SkyLine.tsx` / `GroundedLine.tsx` (`selected`, `highlighted`),
 > `FlywayCanvas.tsx` (`highlighted`). Tests: `skySelect.test.ts`.
 
-**Pointer.** A left drag (mouse or pen) on empty sky draws the marquee
+**Pointer.** A left drag (mouse or pen) on empty space draws the marquee
 (`.sky-marquee`, viewport px, drawn after a 4px threshold, `MARQUEE_MIN`).
 Panning is the wheel / trackpad, the middle button, a touch drag (a pinch still
 zooms), Space+drag from anywhere and the arrows. A press on a line is the
 line's, as before. HTML5 drags from the shelf never send a pointerdown to the
-sky, so shelf drops are unchanged. A plain click on empty sky clears the
+Overview, so shelf drops are unchanged. A plain click on empty space clears the
 selection (Shift+click keeps it), and a double-click still opens the
 new-session block. On `sky-narrow` there is no viewport, so no marquee.
 
@@ -3369,7 +3369,7 @@ those stops (`stops: Map<line, Set<node id>>`). Anything else → lines (every
 whole line plus every line a touched stop sits on; stops dropped). Never both.
 Shift+drag adds under the same rule (`addSelection`: more stops of the same
 line stay stops, another line's turn it into lines). Shift+click on a line's bar
-toggles that line (`toggleLine`). Ctrl/⌘+A takes every line the sky shows (the
+toggles that line (`toggleLine`). Ctrl/⌘+A takes every line the Overview shows (the
 current view and Find filter). Esc clears the bar's question first, then the
 selection. A line that leaves the board drops out (`pruneSelection`).
 
@@ -3382,7 +3382,7 @@ once. A group selected with loose stops therefore groups as all their steps.
 **Showing it.** A selected line wears `.is-selected` (a dashed accent outline
 5px outside its border; the focus ring stays on the border). A selected box
 wears `.fl-box-selected` (FlywayCanvas's new `highlighted?: ReadonlySet<string>`
-prop, beside the single `selected`). The sky passes both only to lines drawn
+prop, beside the single `selected`). The Overview passes both only to lines drawn
 on the plane.
 
 **The bar** (`SkySelectionBar`, `.sky-selbar`, screen-sized, inside the
@@ -3414,12 +3414,12 @@ line's own bar. It is hidden while lines are dragged. No
 started on a selected line's bar carries every selected line, and on release
 each is pinned where it lands (`onLayout(id, {x, y, pinned: true})`).
 
-**Delete / Backspace** with a selection (focus on the sky, not a field, a box
-or a pane) asks the bar to remove. The sky takes the key in the WINDOW's
+**Delete / Backspace** with a selection (focus on the Overview, not a field, a box
+or a pane) asks the bar to remove. The Overview takes the key in the WINDOW's
 capture phase, ahead of the app keymap's document-capture dispatcher, where
 Delete is "close the focused session" (`lib/keymap.ts`). Without that,
 selecting stops and pressing Delete closed the session instead. With no
-selection, Delete on the sky still closes the focused session, as before.
+selection, Delete on the Overview still closes the focused session, as before.
 
 ### Selecting stops in a chain (Ctrl/⌘ and Shift clicks, moving them together)
 
@@ -3432,10 +3432,10 @@ selection, Delete on the sky still closes the focused session, as before.
 > pane's Route tab), `lib/keymap.ts` (`skyBoxFocused`). Tests:
 > `chainMultiSelect.test.ts`.
 
-The owner: "In route or sky I want to be able to control click or shift
+The owner: "In route or Overview I want to be able to control click or shift
 click items in a chain to select multiple so I can move them or delete them."
 Both places draw a chain with `SkyChain`, so both get the same gestures, on
-the Sky's selection model (`SkySelection`: the stops of ONE line).
+the Overview's selection model (`SkySelection`: the stops of ONE line).
 
 **Clicks on a stop or group tile.**
 
@@ -3447,7 +3447,7 @@ the Sky's selection model (`SkySelection`: the stops of ONE line).
 | Ctrl+Shift | that range added to what is selected |
 
 A tile of another line starts a new selection there (a stop selection is
-always one line's). In the Sky's click mode a Ctrl/⌘ or Shift press on a stop
+always one line's). In the Overview's click mode a Ctrl/⌘ or Shift press on a stop
 tile is the tile's click, not the marquee or a pan. Esc, or a click on empty
 space, lets the selection go. Selected tiles wear `.is-highlighted`: the
 accent ring, an accent edge and a faint wash.
@@ -3489,12 +3489,12 @@ they were. The bar says so ("Drag onto a stop to move") when they can move.
   wire onto another chain merges or hands off whole chains).
 
 **The Route tab** (a pane's `FlightChain`) keeps its own selection of this
-session's chain. The Sky's selection bar sits **docked** at the top of the
+session's chain. The Overview's selection bar sits **docked** at the top of the
 tab (`.sky-selbar.is-docked`, sticky): Group into a stop, Save to the shelf,
 Remove, Clear. Esc and Delete / Backspace are taken in the chain's capture
 phase, before a tile's own Delete (one stop). The app's keymap no longer
 closes the session on Delete from a Route tab's stop tile, or while its chain
-holds a selection (`skyBoxFocused` counts `.fl-chain-view` as the sky's).
+holds a selection (`skyBoxFocused` counts `.fl-chain-view` as the Overview's).
 
 ### As built: round 11 style
 
@@ -3526,13 +3526,13 @@ the **chip** (`.fl-pick`: pill, `var(--border)`, accent-mixed border on hover,
 so a dialog's buttons keep the dialog size and take the tier's colours.
 
 Tokens (FlywayCanvas.css, `:root` / `.light`): `--fl-btn-radius: 6px`,
-`--fl-ctl-h: 28px` (the Sky toolbar's controls), and `--fl-ink-accent`: the
+`--fl-ctl-h: 28px` (the Overview toolbar's controls), and `--fl-ink-accent`: the
 accent as TEXT, `color-mix(accent 62%, #fff)` on dark (≈6.7:1; the raw accent
 is 3.4–4:1 on the dark panels) and `var(--accent-deep)` on light (7.2:1).
 
 **What moved where:**
 
-- Sky toolbar (Sky.css; SkyView.tsx unchanged): Tidy = secondary at
+- Overview toolbar (Sky.css; SkyView.tsx unchanged): Tidy = secondary at
   `--fl-ctl-h`; the zoom group = a segmented secondary (Tidy's fill, border,
   radius and height around the group, 1px dividers, the readout a muted
   segment); All / Mine / Perched on you / This session = the `.tb-views` pair
@@ -3567,7 +3567,7 @@ is 3.4–4:1 on the dark panels) and `var(--accent-deep)` on light (7.2:1).
 - FlightStrip / SessionFlight / SkyDrawer: already `btn-primary` / `test-btn`
   (Done / Skip / Retry / Fly these stops / Fly); `.fl-btn`, `.fl-check-row`,
   `.fl-strip-line`, `.sky-perch-name` and the drawer tab gained the ring; the
-  flights' `linklike`s (Open in the Sky, Intake ›, Refresh) use
+  flights' `linklike`s (Open in the Overview, Incoming work ›, Refresh) use
   `--fl-ink-accent`.
 
 ## Round 12: the bird in hand, a movable intake, the shelf's catalog, tools, a guide, a fuller block, moving sessions (contract)
@@ -3576,9 +3576,9 @@ The owner, after round 11: stop a bird where it works, or pick it up and
 drag it to an earlier stop; pick up, drag around and expand the intake menu;
 the Stops shelf = the default blocks, then the multi-step blocks, the rest in
 a dialog listing every block; a toggle between drag mode and click mode in
-the sky; a big tutorial for the Sky; the sky's new-session block with the
-full capacity of the grid's New dialog, and "spawn from a session"; move a
-session to a new directory; and: click any box in the sky, hit Delete, it
+the Overview; a big tutorial for the Overview; the Overview's new-session block with the
+full capacity of the Terminals view's New dialog, and "spawn from a session"; move a
+session to a new directory; and: click any box in the Overview, hit Delete, it
 goes.
 
 ### The bird (frontend)
@@ -3594,9 +3594,9 @@ goes.
   current one is a no-op. Dropping elsewhere snaps the bird back. Pure rules
   in `lib/stopEditing.ts` (`canJumpTo`, `jumpTargets`), tested.
 
-### The intake lane (frontend)
+### The Incoming work lane (frontend)
 
-- The intake lane is a sky object like a line: layout key `"intake"` in
+- The Incoming work lane is an Overview object like a line: layout key `"intake"` in
   `mf_sky_layout` (x / y / pinned, `open` = expanded). Drag it by its head
   (same gesture as a line's bar; pins it). Tidy forgets its spot.
 - Folded (default) it is the block row it is today; **expanded** (▸/▾ on its
@@ -3617,37 +3617,37 @@ goes.
 - `skyTool: "drag" | "click"` kept in localStorage (`mf_sky_tool`), shown as a
   two-way toggle on the toolbar (✥ Drag · ☝ Click) with a key (V = drag, H =
   click, like design tools; Space held = temporary click/pan in either mode).
-- **Drag** (today): a line moves by its bar, empty-sky drag = marquee.
-- **Click**: nothing moves by dragging — a drag anywhere pans the sky; a click
+- **Drag** (today): a line moves by its bar, empty-space drag = marquee.
+- **Click**: nothing moves by dragging — a drag anywhere pans the Overview; a click
   on a line focuses it, on a box selects it (Enter / double-click opens it as
   today). Marquee is Shift+drag.
 - `.sky[data-tool]` carries it for CSS (grab cursor in click mode).
 
 ### Delete removes the selected box (frontend)
 
-Click any box in the sky and press Delete / Backspace: a stop or group → the
+Click any box in the Overview and press Delete / Backspace: a stop or group → the
 line's Remove (undoable toast); a grounded line's head → Remove the line
 (inline confirm); a session box → Close session (inline confirm, as today).
 The global keymap's Delete (`lib/keymap.ts`) must yield whenever the focus or
-the sky's selection is on a box that is not the session itself.
+the Overview's selection is on a box that is not the session itself.
 
-### The Sky guide (frontend)
+### The Overview guide (frontend)
 
-- The Sky tour (`lib/tours/sky.ts`) grows to walk every surface: the toggle,
+- The Overview tour (`lib/tours/sky.ts`) grows to walk every surface: the toggle,
   a line and its bar, the boxes and the bird, the hover toolbar, a dialog, the
-  shelf and its catalog, a grounded line, the intake lane, selection, the
+  shelf and its catalog, a grounded line, the Incoming work lane, selection, the
   tools, the zoom, the ⋯ menu — one plain sentence each, with targets that
-  exist on an empty sky too (`""` centres the card when a target is missing).
+  exist on an empty space too (`""` centres the card when a target is missing).
 - `SkyGuide` (a `Modal`, `components/flights/SkyGuide.tsx`): the long-form
-  tutorial — sections with a small inline SVG sketch each: What the sky is ·
+  tutorial — sections with a small inline SVG sketch each: What the Overview is ·
   Lines and boxes · Stops and saved stops · The bird · Halt points and Remove ·
-  Grounded stops · Selection · Tools and the keyboard · The intake lane ·
-  Where things are saved. Opened from the sky's ? (Replay the tour / Open the
-  guide) and the palette ("Learn the Sky").
+  Grounded stops · Selection · Tools and the keyboard · The Incoming work lane ·
+  Where things are saved. Opened from the Overview's ? (Replay the tour / Open the
+  guide) and the palette ("Learn the Overview").
 
 ### The new-session block (frontend)
 
-- `NewSessionBlock` gains a **More options** fold with everything the grid's
+- `NewSessionBlock` gains a **More options** fold with everything the Terminals view's
   New dialog offers — CLI and account, model, workspace (worktree / in place,
   base branch), template, launch arguments, device — built from the New
   dialog's own pieces (`components/dialogs/newSession/*`, `lib/newSessionSubmit`),
@@ -3692,7 +3692,7 @@ then the multi-step blocks, and additional blocks should be in some dialogue
 of a list of all the blocks." Source: `components/flights/StopShelf.tsx`
 (+ `.css`), `StopCatalog.tsx` (+ `.css`), `lib/stopCatalog.ts`; tests in
 `stopShelf.test.ts`, `stopShelfSaved.test.ts`, `stopCatalog.test.ts`, and the
-sky's shelf pin in `flightsUi.test.ts`.
+Overview's shelf pin in `flightsUi.test.ts`.
 
 **The shelf** is still one row (`Stops — drag onto the sky or a line`, the
 fold handle, `data-tour="sky-shelf"`), now in three regions, each a
@@ -3743,14 +3743,14 @@ interface StopCatalogProps {
   and under the pointer, always on a touch screen). The filter keeps the
   focus: ↑ / ↓ move the pick (`aria-activedescendant`, scrolled into view;
   the pointer picks too), Enter adds it. Esc or a press on the backdrop
-  closes; keys typed inside don't reach the sky (Escape still does, for the
+  closes; keys typed inside don't reach the Overview (Escape still does, for the
   Modal).
 - **The drag goes through the Modal.** Its backdrop is a full-window fixed
   layer, so a drop would land on it. The catalog stays a Modal (the Escape
   stack, the keymap's overlay guard, the focus hand-back) and, a tick after a
   row's dragstart (changing it inside dragstart can cancel the drag), turns
   `.is-dragging`: the backdrop transparent and `pointer-events: none`, the
-  card at 35% opacity, so the lines and the sky under it take the dragover and
+  card at 35% opacity, so the lines and the Overview under it take the dragover and
   the drop. Dragend clears it; a drop that landed (`dropEffect !== "none"`)
   closes the catalog. The row's dragstart / dragend bubble through the React
   tree (the portal too) to SkyView's `.sky-shelf-host`, which reads the drag
@@ -3815,8 +3815,8 @@ interface StopCatalogProps {
   *moving…*, where it is left out).
 ### As built: round 12 guide
 
-**The tour** (`lib/tours/sky.ts`, id `sky`, title "Sky") is fourteen steps,
-one plain sentence each, in the order a newcomer meets the sky:
+**The tour** (`lib/tours/sky.ts`, id `sky`, title "Overview") is fourteen steps,
+one plain sentence each, in the order a newcomer meets the Overview:
 
 | # | Step | Target (hook first, today's class on the same element second) |
 |---|---|---|
@@ -3831,18 +3831,18 @@ one plain sentence each, in the order a newcomer meets the sky:
 | 9 | Select an area (move, Group into a stop, Save to the shelf) | `[data-tour="sky-selbar"], .sky-selbar` |
 | 10 | Drag or Click (V / H / Space) | `[data-tour="sky-tool"]` |
 | 11 | Delete removes a box | `""` |
-| 12 | The intake lane (drag it, expand it) | `[data-tour="sky-intake"], .sky-intake` |
+| 12 | The Incoming work lane (drag it, expand it) | `[data-tour="sky-intake"], .sky-intake` |
 | 13 | Zoom and fit (0 / 1 / + / −) | `[data-tour="sky-zoom"], .sky-toolbar .sky-zoom` |
 | 14 | The guide | `[data-tour="sky-guide"], .sky-toolbar .tour-btn` |
 
 A selector list matches in **document order** and the top bar comes before
-the sky, so the old four-step tour's `…, [data-tour="view-sky"]` fallbacks always
+the Overview, so the old four-step tour's `…, [data-tour="view-sky"]` fallbacks always
 ringed the toggle, never the line or the bird. No step past the first names
-the toggle now: a missing element (an empty sky, no flight, nothing selected,
+the toggle now: a missing element (an empty space, no flight, nothing selected,
 a hook not added yet) centres the card. The one fallback, step 8's shelf,
 sits after every line in the page. `tours.test.ts` pins the fourteen first
 selectors and that no later step names `view-sky`; the tour-length rule
-allows the Sky up to fifteen.
+allows the Overview up to fifteen.
 
 **The guide** (`components/flights/SkyGuide.tsx` + `.css`): a wide `Modal`
 (`#sky-guide`, `.sky-guide-modal`, portalled) with the section list on the
@@ -3850,10 +3850,10 @@ left and the section on the right, each with an inline SVG sketch (built
 from three small parts — a box, a bar, the bird — in `currentColor` and the
 theme tokens). Exports:
 
-- `SKY_GUIDE_SECTIONS` — `{id, title}` × 10: `what` What the sky is ·
+- `SKY_GUIDE_SECTIONS` — `{id, title}` × 10: `what` What the Overview is ·
   `lines` Lines and boxes · `stops` Stops and saved stops · `bird` The bird ·
   `halt` Halt points and Remove · `grounded` Grounded stops · `select`
-  Selection · `keys` Tools and the keyboard · `intake` The intake lane ·
+  Selection · `keys` Tools and the keyboard · `intake` The Incoming work lane ·
   `saved` Where things are saved.
 - `SKY_GUIDE_KEYS` — the keyboard table: V, H, Space (held), 0, 1, + / −, T,
   Arrows, Delete, Esc, Ctrl+A, Enter, Ctrl+Y, Ctrl/Alt+N.
@@ -3867,23 +3867,23 @@ theme tokens). Exports:
   `replayTour("sky")` (onboarding.test.ts lists the files allowed to call
   `openCoachTour`).
 
-**Ways in.** The sky's **?** (`TourButton tour="sky"`, unchanged in
+**Ways in.** The Overview's **?** (`TourButton tour="sky"`, unchanged in
 SkyView) is now a two-item menu — *Replay the tour* · *Open the guide* —
 an inline DOM menu (`role="menu"`, Esc / a press elsewhere folds it; styles
 in `SkyGuide.css`); every other tour's ? is the one button it was. The
-palette's **Learn the Sky** runs `setView("sky")` then `openSkyGuide()`.
+palette's **Learn the Overview** runs `setView("sky")` then `openSkyGuide()`.
 
 **For the orchestrator — edits outside this worker's fence:**
 
 1. Mount the guide once in `SkyView.tsx`: `import { SkyGuide } from
    "./SkyGuide";` and `<SkyGuide />` inside both `<main id="sky-view">`
    returns (the narrow one too), e.g. right after `{toolbar}`. Without it the
-   ? menu's *Open the guide* and the palette's *Learn the Sky* set the store
+   ? menu's *Open the guide* and the palette's *Learn the Overview* set the store
    but nothing draws.
 2. The `data-tour` hooks the tour asks for (each on the element named, so
    the hook and today's class match the same node):
    - `sky-line-bar` — SkyLine.tsx's `.skl-bar` (session lines);
-   - `sky-session-box` — FlywayCanvas.tsx's `.fl-box-session` box (the sky's
+   - `sky-session-box` — FlywayCanvas.tsx's `.fl-box-session` box (the Overview's
      lines; harmless on the Flight tab);
    - `sky-stop` — FlywayCanvas.tsx, the first stop box that wears
      `.fl-has-tools` on a line (one per line is fine: the first visible wins);
@@ -3904,7 +3904,7 @@ palette's **Learn the Sky** runs `setView("sky")` then `openSkyGuide()`.
 
 The owner: "I want to be able to stop a bird where it is working or pick it
 up and drag it to an earlier stop." The bird (`.fl-bird-marker`) is in hand
-on any line that draws one on a live flight's stop (a line in the Sky, the
+on any line that draws one on a live flight's stop (a line in the Overview, the
 pane's Flight tab). **No new canvas prop**: `FlywayCanvas` calls the flight
 routes itself (`controlFlight`, `stepRetry`, `jumpFlight`, keyed by
 `diagram.flightId`), the way the current stop's toolbar and `pick` already
@@ -3915,7 +3915,7 @@ line has no bird).
 `hand` (`BirdHand`, Bird.tsx: its title and its handlers); with one it is a
 `role="button"`, `tabIndex=0` span (not a `<button>`, so flightsButtons'
 tier rule has nothing to pin), Enter / Space press it. Its `aria-label`
-stays what it was ("The bird: flying Push" — the Sky's tests pin it); what
+stays what it was ("The bird: flying Push" — the Overview's tests pin it); what
 a press does is its `title` and `aria-description`, from
 `birdAction(tone, onFlight)` in lib/stopEditing:
 
@@ -3933,11 +3933,11 @@ to another stop to jump there".
 **Drag = jump.** Pointer events with `setPointerCapture` on the marker (no
 HTML5 DnD, so the shelf's drops are untouched); pointerdown stops
 propagation, so a box's reorder drag, the stage's pan, the line's bar drag
-and the sky's marquee never start. A mouse lifts it after 4px; a touch after
+and the Overview's marquee never start. A mouse lifts it after 4px; a touch after
 a 380ms hold (`BIRD_HOLD_MS` — a tap still clicks; a touch that moves first
 lets go; the marker is `touch-action: none` and eats the long-press's
 context menu). In hand it wears `.fl-bird-dragging`: centred on the pointer
-(stage px through `stagePoint`, which undoes the Sky's zoom), scaled
+(stage px through `stagePoint`, which undoes the Overview's zoom), scaled
 `1.15 / --sky-z` so it stays screen-sized, no transition. The canvas wears
 `.fl-bird-carried`; every stop it can land on `.fl-jump-target` (a dashed
 accent outline), the one under the pointer (6px slack) `.fl-jump-over`.
@@ -3970,7 +3970,7 @@ flightsButtons unchanged and green.
 
 **Every child a parallel row, each with its own bird.** The owner:
 "subsessions should all be in the MindFlock block in parallel, each with
-their own bird if they are running." (The Sky draws a child's line only
+their own bird if they are running." (The Overview draws a child's line only
 inside its parent's.) In `sessionDiagram` every child that is not a worker
 spawned at a stop — the plain ones, one spawned at a stop not in this
 flight, one re-parented — now hangs the way workers do: a parallel row off
@@ -4134,7 +4134,7 @@ unchanged.
 > (new), `skySelect.test.ts`, `skyIntake.test.ts`, `intakeLane.test.ts`,
 > `keymap.test.ts`, `skyView.test.ts`.
 
-**The intake lane is a sky object.** Its layout entry is `"intake"` in
+**The Incoming work lane is an Overview object.** Its layout entry is `"intake"` in
 `mf_sky_layout`: `x` / `y` / `pinned` like a line's, and `open` = expanded
 (never a pane: `estimateLine` is not used for it; `intakeSize` is its measure,
 else 240 × 320 folded or 420 × 520 expanded). A session titled `intake` would
@@ -4149,7 +4149,7 @@ share the entry. That is a known edge, left alone because the contract names the
   the lines are placed around its real size. This session (one line) has no lane.
 - It drags by its head (`.sky-lane-head`, or the folded rail's background)
   through SkyView's `onDragStart(INTAKE_KEY, e)`: the line drag's own path,
-  generalised to "a sky object with a layout entry". It is pinned where it
+  generalised to "an Overview object with a layout entry". It is pinned where it
   is dropped. A click on its head focuses no session. Tidy and "Tidy these"
   forget its spot and keep `open`. It glides with the slots
   (`.sky-plane[data-tidying] .sky-intake`).
@@ -4183,11 +4183,11 @@ head or rail), `ground`.
 
 | press on | drag mode | click mode |
 |---|---|---|
-| empty sky | marquee (touch: pan) | pan; a still press clears the selection |
+| empty space | marquee (touch: pan) | pan; a still press clears the selection |
 | a line's bar / the lane's head | move it (and the other selected lines) | pan; a still press focuses the line |
 | a box | the box's own (its click selects it, its drag reorders) | pan; a still press is its own click: selected, and given the keyboard; Ctrl/⌘ or Shift on a stop box is the box's click (the selection's) |
 | a control | its own | its own |
-| Shift+drag | marquee on empty sky; Shift+click on a bar toggles the line | marquee from anywhere; Shift+click on a line toggles it |
+| Shift+drag | marquee on empty space; Shift+click on a bar toggles the line | marquee from anywhere; Shift+click on a line toggles it |
 | Space held | pan from anywhere | pan from anywhere |
 
 Click mode works in the viewport's CAPTURE phase. Every press but a
@@ -4206,16 +4206,16 @@ window's capture phase (ahead of the keymap) and routes it with
 
 | where the keyboard is | Delete |
 |---|---|
-| the sky holds a selection (focus on the sky, not on a box) | the bar's Remove, as in round 11 |
+| the Overview holds a selection (focus on the Overview, not on a box) | the bar's Remove, as in round 11 |
 | a stop or group box (focused) | that box leaves its line, through the canvas's own `onRemove`: the undoable toast |
 | a session box (`session:`), or a worker's / branch's (`child:` / `branch:`) | "Close “name”?" inline on the line (`.skl-close-confirm`), then `closeSession` with its Undo toast |
 | a session line's bar or the line itself | the same close question for the line's session |
 | a grounded line (its head, its bar, the line) | its own "Remove “name”?" inline confirm |
-| the +, a rung, the flown pill, the intake lane | taken; nothing happens (never the keymap's close) |
-| the sky's empty space or the page, with the focused line holding a selected box (`.fl-box.selected`) | as if that box were focused |
-| an open card's pane, a field, a menu, a question, outside the sky | not the sky's: the keymap as before |
+| the +, a rung, the flown pill, the Incoming work lane | taken; nothing happens (never the keymap's close) |
+| the Overview's empty space or the page, with the focused line holding a selected box (`.fl-box.selected`) | as if that box were focused |
+| an open card's pane, a field, a menu, a question, outside the Overview | not the Overview's: the keymap as before |
 
-How the sky reaches a line's box: each line registers a handle
+How the Overview reaches a line's box: each line registers a handle
 (`registerDelete(fn | null)`, `LineDelete = (node) => boolean`, `""` = the
 line itself) that SkyView keeps per line id (`registerFor`, stable per id). I
 chose this over lifting "the selected node per line" into SkyView, because the
@@ -4253,7 +4253,7 @@ still shows a worker's line alone. A folded worker's layout entry is simply
 unused. All and Mine now draw the same lines; `lineFamily` is gone (nothing
 read it).
 
-**Ctrl+Y switches views** (the owner: "I want Ctrl+Y to go to the sky instead
+**Ctrl+Y switches views** (the owner: "I want Ctrl+Y to go to the Overview instead
 of Alt+Y"). The keymap's `view` entry is `{key: "y", mod: true}`: Ctrl+Y, or ⌘Y
 on a Mac, like Ctrl+P / B / N. Alt+Y is gone. The guard is unchanged: it fires
 from a terminal, as Ctrl+P / B / N do, so it takes readline's C-y yank there.
@@ -4272,9 +4272,9 @@ A text field keeps it (redo), and nothing happens behind a dialog.
   block to begin with. Right-click any chip → **Take off the shelf**; every
   catalog row has a ★ / ☆ **On the shelf** toggle. The Multi-step region shows
   only when a saved stop is picked.
-- **The intake lane resizes by its corner** (`w`/`h` on its layout entry,
+- **The Incoming work lane resizes by its corner** (`w`/`h` on its layout entry,
   `intakeFrame` clamps 200–1200 × 160–1600; the handle is `.sky-lane-resize`,
-  the drag divided by the sky's zoom).
+  the drag divided by the Overview's zoom).
 - **Removing a flight's last stop cancels the flight** (`_last_ones`, reason
   "its last stop was removed") instead of 409 `last_step`: the box goes.
 - **A halted flight's steps can change** (`_editable` takes every UNFINISHED
@@ -4287,14 +4287,14 @@ A text field keeps it (redo), and nothing happens behind a dialog.
   output tail, and for a ship stop the fast-track's state / step / reason
   (`stopLog` in `useSessionLine.tsx`). Ship lanes run in the server, not in
   the terminal, so this is the place to look.
-- **Ctrl+Y** (⌘Y) switches Grid ⇄ Sky; **zoom** goes down to 10%.
+- **Ctrl+Y** (⌘Y) switches Terminals ⇄ Overview; **zoom** goes down to 10%.
 
 ## Round 13: a diagram tool's manners (contract)
 
 The owner, after round 12: delete and name the non-built-in blocks I made;
 adding a block must NOT land it in the selected session — it goes on the
 board and I drag it in (the line's own + is what adds straight in); no
-session selected at all in the sky; the All blocks menu larger; the blocks
+session selected at all in the Overview; the All blocks menu larger; the blocks
 as a block of their own I can size and drag from, with the bottom bar still
 an option. "This should be as simple as any diagram drawing software."
 
@@ -4306,12 +4306,12 @@ The principles, made explicit (every surface below follows them):
    +, a drag of a grounded line onto a session's line.
 2. **Direct manipulation.** Click selects. Double-click (or ✎ / Enter) edits.
    Drag moves. Delete deletes. Esc clears. Dragging one thing onto another
-   combines them. Dropping on empty sky places.
+   combines them. Dropping on empty space places.
 3. **Every object you made has a name and can go.** Saved stops: rename and
    delete anywhere they appear (built-ins: reset). Grounded lines: rename
    their title inline; Delete removes them. Groups: rename in their dialog.
-4. **Selection may be empty.** The sky never picks a session for you; a click
-   on empty sky, or Esc, leaves nothing focused. The pane strip, the drawer
+4. **Selection may be empty.** The Overview never picks a session for you; a click
+   on empty space, or Esc, leaves nothing focused. The pane strip, the drawer
    and the keyboard actions cope with "nothing".
 5. **Palettes dock or float, your choice.** The same blocks are reachable
    from the bottom shelf, from a floating resizable palette on the board, and
@@ -4335,18 +4335,18 @@ The principles, made explicit (every surface below follows them):
   their step boxes), a filter, keyboard as before. Each saved-stop card has a
   ⋯: **Rename** (inline), **Delete** (yours, inline confirm) or **Reset to
   default** (built-in), **On the shelf** (★/☆).
-- **Floating palette**: `SkyPalette` — the shelf's content as a sky object
+- **Floating palette**: `SkyPalette` — the shelf's content as an Overview object
   (layout key `"palette"`: x / y / pinned / w / h), a head to drag it by, a
   corner handle to size it, the regions flowing in a grid inside, every item
-  draggable onto lines or the sky exactly as a chip, a ⋯ with **Dock at the
+  draggable onto lines or the Overview exactly as a chip, a ⋯ with **Dock at the
   bottom**. The bottom shelf's ⋯ (or a ⤢ on its handle) offers **Float the
   blocks**. `mf_sky_palette: "shelf" | "float"` remembers the choice; the pick
   (`mf_sky_shelf`) is shared.
 
-### The sky (frontend: SkyView and the lines)
+### The Overview (frontend: SkyView and the lines)
 
-- **Nothing focused** is a state: entering the sky keeps whatever the grid
-  had but never picks a line itself; a click on empty sky, or Esc with no
+- **Nothing focused** is a state: entering the Overview keeps whatever the Terminals view
+  had but never picks a line itself; a click on empty space, or Esc with no
   selection and no dialog, calls `selectSession(null)`-equivalent (the store's
   `setFocused(null)`); no line wears `.is-focused`, the pane strip hides, the
   drawer shows the whole flock, Delete / Enter do nothing. "This session" mode
@@ -4363,7 +4363,7 @@ The principles, made explicit (every surface below follows them):
   just moves it.
 - **Grounded line rename**: a click on its name (or F2) edits inline →
   `renameFlight(id, name)`; Esc cancels.
-- The floating palette is a sky object like the intake lane (drag by head,
+- The floating palette is an Overview object like the Incoming work lane (drag by head,
   corner size, assignSpots, Tidy forgets its spot, marquee ignores it).
 
 ### As built: round 13 palette
@@ -4376,7 +4376,7 @@ Source: `components/flights/StopShelf.tsx` (+ `.css`), `StopCatalog.tsx`
 **What the host passes.** Nothing here changes a drop: every chip and card
 still drags with the round-12 MIMEs and SkyView reads them as before.
 
-| Surface | Props the sky passes | What they do |
+| Surface | Props the Overview passes | What they do |
 |---|---|---|
 | `StopShelf` | `onPlace(drop)`, `onFloat()` (new, optional), and as before `onTack` / `onTackPlan` / `onSession` / `folded` / `onFold` | With `onPlace`, a chip click and the catalog's Add / Enter / double-click call `onPlace({kind} \| {planId})` — never `onTack` / `onTackPlan` (those stay for the pane's Flight tab, which passes no `onPlace`). `onFloat` shows the ⤢ beside the fold handle. |
 | `SkyPalette` | `onPlace`, `onDock`, `onSession`, `onHeadDown` + `draggable`, `onResize(w, h)`, `onMeasure(w, h)`, `width` / `height` (the layout entry's), `zoom` | Exactly the placeholder's interface — no prop was added. Without `onPlace` its chips only drag; without `onDock` no ⋯; without `onResize` no handle. |
@@ -4389,7 +4389,7 @@ they are beyond `onMeasure` and the layout entry the host already keeps.
 
 **Click = place.** `StopChip` / `SavedChip` take `onClick` and `place`; with
 `place` the button's label is "Put “Ship” on the board" and its title "Click
-to put it on the board, or drag it onto a line or the sky" (a perch, a saved
+to put it on the board, or drag it onto a line or the Overview" (a perch, a saved
 stop alike). The shelf picks `clickKind = onPlace ? (kind) => onPlace({kind})
 : onTack` (and `clickPlan` likewise); its catalog `add` closes the catalog and
 returns `onPlace(d)` first.
@@ -4398,7 +4398,7 @@ returns `onPlace(d)` first.
 drag-through-the-Modal rule unchanged): `.sky-catalog` is `92vw × 86vh`
 (held 8px inside the window; a phone ≤ 640px gets the whole screen), the head
 is the title, the filter (focused) and ×; the list (`.sky-own-scroll`, so
-the sky's wheel leaves it alone) holds **Blocks** and **Multi-step**, each a
+the Overview's wheel leaves it alone) holds **Blocks** and **Multi-step**, each a
 `.sky-catalog-grid` (`repeat(auto-fill, minmax(230px, 1fr))`) of
 `.sky-catalog-card`s (`role="option"`, draggable, `data-kind` / `data-plan`):
 
@@ -4442,7 +4442,7 @@ on it), **All blocks…** (`test-btn`, opens the same catalog with
 picked kinds) and the Multi-step region (the picked saved stops), each a grid
 (`minmax(108px, 1fr)`; a saved stop spans two columns) of the shelf's own
 chips with `place`, right-click menus and Rename included, then a muted hint.
-The corner `.sky-palette-resize` is the intake lane's: pointer capture, the
+The corner `.sky-palette-resize` is the Incoming work lane's: pointer capture, the
 frame drawn live as `dragFrame(start, dx, dy, zoom)` (the delta over the
 zoom, clamped), `onResize(w, h)` on release; the arrow keys on the focused
 handle size it 20px a press. A ResizeObserver reports `onMeasure(w, h)`
@@ -4480,7 +4480,7 @@ click reaches a line. `placeGrounded` makes the grounded flight with
 
 - `want` is just above the shelf, centred in the view, or for the palette
   `PLACE_GAP` to the right of the floating palette, level with its top.
-- `taken` is every line, the intake lane and the palette.
+- `taken` is every line, the Incoming work lane and the palette.
 - `view` is the visible plane inset by 16 screen px.
 
 `spotNear` walks rings of `PLACE_GAP` (24 px) outward from `want`. It keeps
@@ -4488,7 +4488,7 @@ the nearest free spot inside the view, else the nearest free spot anywhere.
 The spot is computed with an estimate (`lineSize` + the head box). Once the
 new line is drawn and measured, `placing` places it once more at its real
 size, the same rule `assignSpots` follows. Nothing is selected or focused, and
-a drop on empty sky (`dropGrounded`) no longer focuses its line. In This
+a drop on empty space (`dropGrounded`) no longer focuses its line. In This
 session or Perched on you, where grounded lines aren't drawn, a toast says
 where the block went. The old fallbacks are gone: `onFly` / `onTack` without a
 title, `tackPick`, `flyPick` and their rows in the line picker. Both functions
@@ -4496,13 +4496,13 @@ now take a REQUIRED title and serve only a drop on a session's line. The picker
 keeps ⋯ Fly on a session….
 
 **Nothing focused.** `selectSession(null)` sets `focused` to null and returns.
-It leaves the MRU, the hidden set and the keyboard alone, and the grid's focus
+It leaves the MRU, the hidden set and the keyboard alone, and the Terminals view's focus
 clears too. SkyView's `unfocus()` clears the grounded focus and calls it, and
 these presses reach it:
 
-- a still press on empty sky: drag mode's marquee release, or click mode's
+- a still press on empty space: drag mode's marquee release, or click mode's
   `clickOn` with no object under it;
-- Esc, once the sky's cards, the selection and an open box have had their Esc,
+- Esc, once the Overview's cards, the selection and an open box have had their Esc,
   with no dialog and no marquee.
 
 Removed automatic picks:
@@ -4510,7 +4510,7 @@ Removed automatic picks:
 - `setMode` picking `titles[0]` for This session (it now shows "Pick a line to
   show it alone.");
 - the new-session block's `onCreated` focusing its session;
-- the intake lane's `onFly`, which focused the session it made and now only
+- the Incoming work lane's `onFly`, which focused the session it made and now only
   flashes its line (`flashLine`);
 - `dropGrounded`'s `setGroundFocus`.
 
@@ -4532,7 +4532,7 @@ from the rail brings it back into view.
 dragged ALONE (not as part of a selection) hit-tests the other lines' rects on
 every move: `mergeTargetAt(planeAt(pointer), others, id)`. The test takes the
 topmost session line containing the point, and never a `flight:` line, the
-intake lane, the palette or the dragged line itself. The target line wears
+Incoming work lane, the palette or the dragged line itself. The target line wears
 `.is-merge-target` (an accent ring and a tint). The dragged line wears
 `.is-merging` (see-through, accent edge). A release over a target does not pin
 the line. It calls `mergeGrounded`:
@@ -4544,7 +4544,7 @@ the line. It calls `mergeGrounded`:
    `startGrounded({steps, name})` and pins the new flight where the line
    started its drag.
 
-A release on a grounded line or on empty sky just moves the line.
+A release on a grounded line or on empty space just moves the line.
 
 **Rename a grounded line.** Its bar's name (`plan_name`, or "Stops") is a
 `.skl-name-edit` span. A click on it renames, unless the press had moved 4 px
@@ -4565,7 +4565,7 @@ in SkyView, default "shelf"; a phone always gets the shelf). When floating:
 - The slot carries the shelf's `onDragStart` / `onDragEnd`, so its blocks drag
   and drop exactly as the shelf's chips do.
 - Its layout entry is "palette". It is second in `assignSpots`, after the
-  intake lane, and keeps its spot at once, as the lane does. In This session it
+  Incoming work lane, and keeps its spot at once, as the lane does. In This session it
   sits under the one line unless pinned.
 - Tidy forgets its spot and keeps its `w` / `h`.
 - `objectFrame(stored, min, max)` is the generalised clamp. `intakeFrame` wraps
@@ -4573,7 +4573,7 @@ in SkyView, default "shelf"; a phone always gets the shelf). When floating:
   140–1200.
 - The marquee never takes it: `selectables` lists only the lines and the lane.
 - It is in `SKY_CONTROLS`, so a press on it is its own and never pans or draws
-  a marquee. Keyboard focus inside it is not the sky's for Delete
+  a marquee. Keyboard focus inside it is not the Overview's for Delete
   (`deleteFocus`).
 - A click on its head clears the selection and focuses nothing.
 
@@ -4581,7 +4581,7 @@ Checked in a browser (a scratch `vite build` of a copy of `frontend/` plus the
 demo mocks; in the copy, StopShelf routes a chip click to `onPlace`, as the
 palette worker's version will):
 
-- **Nothing focused:** a bar click focused its line, and a click on empty sky
+- **Nothing focused:** a bar click focused its line, and a click on empty space
   left none focused. Bar click then Esc left none focused. This session with
   nothing focused showed "Pick a line to show it alone." Delete and Enter with
   nothing focused sent nothing.
@@ -4610,13 +4610,13 @@ from it); a double-click on a block adds it to the map as well.
 
 - One sky-wide undo stack, `lib/skyUndo.ts`: `pushUndo({label, undo: () =>
   Promise<unknown>})` (≤ 20 entries, each good for 10 minutes), `popUndo()`,
-  `undoCount()`. Every removal in the sky pushes one — a stop or group taken
+  `undoCount()`. Every removal in the Overview pushes one — a stop or group taken
   off a line (the toast's Undo payload), a grounded line deleted (re-create
   from its steps and name, pinned where it was), a merge onto a session (the
   grounded line back), a closed session (reopen from Recently closed), a
   selection's Remove (one entry for the lot). The toasts keep their Undo
   button; it pops the same entry.
-- **Ctrl+Z / ⌘Z** in the sky, outside a text field and with no dialog open,
+- **Ctrl+Z / ⌘Z** in the Overview, outside a text field and with no dialog open,
   pops the stack (toast "Undid: <label>"); nothing to undo → a quiet toast.
   Redo is not offered (Ctrl+Y is the view toggle).
 
@@ -4661,7 +4661,7 @@ round-12 MIMEs (STOP_MIME / FLYWAY_MIME / NEW_SESSION_MIME).
 | Surface | New props | What they do |
 |---|---|---|
 | `StopShelf` | `onCatalog?()` | "All blocks…" calls it (the host floats the palette large) instead of opening a dialog; the chip then drops `aria-haspopup` / `aria-expanded` and says "in a palette on the board". Without it the shelf opens `StopCatalog` (a dialog), as before. |
-| `SkyPalette` | `onClose?()`, `focusFilter?` (the round-14 seams, now wired) | `onClose` draws the head's × (`fl-icon-btn sky-palette-close`, "Close — back to the shelf"); `focusFilter` focuses the filter on mount (`focus({preventScroll: true})`, so the sky never scrolls to it). Every round-13 prop is unchanged. |
+| `SkyPalette` | `onClose?()`, `focusFilter?` (the round-14 seams, now wired) | `onClose` draws the head's × (`fl-icon-btn sky-palette-close`, "Close — back to the shelf"); `focusFilter` focuses the filter on mount (`focus({preventScroll: true})`, so the Overview never scrolls to it). Every round-13 prop is unchanged. |
 
 **The palette is every block.** Its body is the catalog's, compact:
 `StopCatalogBody` with `compact`, `idPrefix="sky-palette"` (list
@@ -4671,7 +4671,7 @@ The **Session** card comes first (the body's `lead(query)` slot; it drops out
 when the filter doesn't match "Session" / "A new agent session"; it is no row,
 so the arrows skip it), then every kind (`catalogKinds`: the defaults first),
 then every saved stop (`savedStopOrder`: built-ins first) — whatever the pick.
-The grid is `repeat(auto-fill, minmax(132px, 1fr))`; a saved stop spans two
+The Terminals view is `repeat(auto-fill, minmax(132px, 1fr))`; a saved stop spans two
 columns; the frame (360 × 420 by default, or the host's) decides how many
 show and the list scrolls past it. A compact card: an icon tile, the name, one
 line (a kind's summary; a saved stop's step boxes, its path in the title), a
@@ -4697,7 +4697,7 @@ arrows' pick, Rename (`PlanNameField`), the delete question and **Takes off…**
 palette-only owner still reaches the TakeoffDialog). `onDrag(on, landed)` and
 `escRef` are the Modal's hooks; the arrows scroll only the list to the picked
 card (`reveal`, from the rects over the list's own scale — `scrollIntoView`
-would also scroll the sky the palette floats in).
+would also scroll the Overview the palette floats in).
 
 **`StopCatalog`** is now a thin Modal around the body (the shelf's fallback):
 `min(920px, 70vw) × min(680px, 72vh)` instead of 92vw × 86vh, so the board
@@ -4719,8 +4719,8 @@ by the palette's Session card. Seen in the browser (a scratch build, mocked
 API): a double-click on a palette card → one `POST /api/flights/start`, a
 click → one.
 
-**Seen, for the sky (not changed here).** With the palette hanging past the
-viewport's right edge, focusing its filter by a script scrolled the sky's
+**Seen, for the Overview (not changed here).** With the palette hanging past the
+viewport's right edge, focusing its filter by a script scrolled the Overview's
 viewport ~33px (the plane, intake and lines shifted with it): the viewport is
 `overflow: hidden` but still scrollable by focus. `focusFilter` uses
 `preventScroll`, so opening it is safe; a typed caret may still do it.
@@ -4757,12 +4757,12 @@ The entries:
 `useSessionLine` keeps the stop toast's literal shape (`action: {label:
 "Undo", …, onClick}`), since `stopDialog.test.ts` pins it. The `onClick` takes
 the entry. A closed session's own toast comes from `closeSession`
-(`lib/sessionActions`, not the sky's): its Undo reopens directly and cannot
-take the sky's entry. That entry's `valid()` is "still closed", so a session
+(`lib/sessionActions`, not the Overview's): its Undo reopens directly and cannot
+take the Overview's entry. That entry's `valid()` is "still closed", so a session
 reopened from that toast (or by Ctrl+Shift+T) drops out of the stack.
 `reopenClosed` skips a title that is open again. `undoLastClose` reopens the
-newest session closed in this page, so a session closed from the grid after
-the sky's close would come back first. That edge is left as is.
+newest session closed in this page, so a session closed from the Terminals view after
+the Overview's close would come back first. That edge is left as is.
 
 The selection's stop undo: `takenStops(nodes, steps)` gives each removed box's
 first index, its steps and a group's name, first index first.
@@ -4773,7 +4773,7 @@ another. If the flight went with its last stop, the stops come back as a new
 flight on the session (`tackOnNew`), or as a grounded line.
 
 The pane's Flight tab shares `useSessionLine`, so a removal there pushes an
-entry too. Ctrl+Z outside the sky is still the keymap's reopen.
+entry too. Ctrl+Z outside the Overview is still the keymap's reopen.
 
 **Ctrl+Z / ⌘Z.** SkyView's window-capture key handler (`undoKey`: Ctrl or ⌘,
 no Shift, no Alt) pops the stack ahead of the keymap's Ctrl+Z, which reopens
@@ -4800,7 +4800,7 @@ stays the view switch. A phone has no key handler.
 `{kind: "grounded"}` is always false. Where it is applied:
 
 - **GroundedLine**: its InlineConfirm is gone. ⋯ Remove, Delete on the line
-  and Delete from the sky call `remove()` at once. Through the host
+  and Delete from the Overview call `remove()` at once. Through the host
   (`onRemove={() => removeGrounded(id)}`) that means `deleteFlight`, a
   "Removed “name”" toast with Undo, and an entry. Alone, without a host, it
   deletes and pushes its own entry, without the pin.
@@ -4814,7 +4814,7 @@ stays the view switch. A phone has no key handler.
   question and removes at once, as before), the stop the running flight is
   at raises `removeAsk`. That is an inline "Remove “title”? The flight is at
   it right now…", drawn under the bar like the close question. Every other
-  stop goes at once. Delete from the sky now reaches the current stop too:
+  stop goes at once. Delete from the Overview now reaches the current stop too:
   SkyLine's `deleteBox` takes a non-editable box when it holds the flight's
   cursor. Before, Delete there did nothing, and only the 🗑 removed it.
 - **SkySelection**: `REMOVE_AT_ONCE` and the "past 3" question are gone.
@@ -4848,7 +4848,7 @@ palette gets these props:
 Esc docks it back to the shelf in either of these cases, after the cards and
 the selection have had their Esc and before "nothing focused":
 
-- the focus is on the sky;
+- the focus is on the Overview;
 - the focus is inside the palette but not in its filter field.
 
 Docking clears `catalogOpen`. It is the palette slot of round 13, not a modal:
@@ -4885,17 +4885,17 @@ the palette worker's will):
   board: `normalize_step(…, config_strict=False)` for grounded flights; its
   kind and shape are checked as always. `validate_for_takeoff` runs on
   attach and answers 400 `bad_step` with the field (`steps[i].config.prompts`).
-- **A session picked from outside the sky opens its box.** The sidebar row,
+- **A session picked from outside the Overview opens its box.** The sidebar row,
   Alt+N, the palette: the focus effect in SkyView sees the pick was not a
-  press on the sky (`pressedLine`) and opens the line on its pane, once per
+  press on the Overview (`pressedLine`) and opens the line on its pane, once per
   pick (`openedFor`), then pans it into view as before.
 ## Round 15: more kinds of block, and the manners of a dev tool (contract)
 
 The owner, after a brainstorm (2026-10-30): every robot stop today either
 runs the agent or waits on the outside world; nothing **judges**, nothing
-**undoes**, and the Sky says nothing about what a stop touches or what it
+**undoes**, and the Overview says nothing about what a stop touches or what it
 did. Round 15 adds the stops a dev reaches for every day, a `when` on every
-stop instead of a branching gate, the sky objects that complete the metaphor
+stop instead of a branching gate, the Overview objects that complete the metaphor
 (a landing strip on the right, people and devices to drop a line on, notes),
 and the looks that carry information (a risk stripe, receipts, time under a
 line, ageing, formation, weather). Five principles hold from round 13: nothing
@@ -5076,9 +5076,9 @@ sentence when the session works). Tests `stopRisk.test.ts`,
 **`objects`** (`SkyView.tsx`, new `LandingStrip.tsx/.css`, `PeopleBlocks.tsx`,
 `DeviceBlocks.tsx`, `StickyNote.tsx/.css`, `lib/skyObjects.ts`; backend
 `backend/web/core/landing.py` + `backend/web/routes/sky.py`, included from
-`server.py` next to the flights router): (1) the **landing strip**: a sky
+`server.py` next to the flights router): (1) the **landing strip**: an Overview
 object (layout key `landing`, placed right of every line, drags by its head,
-folds) showing the default branch of each repo in the sky: its name, the
+folds) showing the default branch of each repo in the Overview: its name, the
 checks of its head (green / red / none, from the GitHub helpers), the last
 merge's age, and **Landed today**: the flights finished `done` whose last
 ship was `merge` in the last 24 h (title, PR link) — `GET /api/sky/landing`
@@ -5091,7 +5091,7 @@ the session (the existing share op, with its SAS gate — the block says
 moves the session (the existing `POST /api/instances/{title}/move`, after
 the inline confirm since it pauses the session); (4) **sticky notes**: ⋯ →
 "Add a note" / the palette's Note chip places one at `spotNear`; a note is a
-sky object (key `note:<id>`, resizable, inline-edited, Delete removes it with
+Overview object (key `note:<id>`, resizable, inline-edited, Delete removes it with
 Undo) stored server-side in `<flights dir>/sky_notes.json` (`GET/PUT
 /api/sky/notes`, synced like layout is not — per server); a note dropped on
 a line attaches to it (`line` field) and moves with it. Registry
@@ -5103,9 +5103,9 @@ people, devices and notes (migrate intake + palette onto it). Tests
 **`weather`** (`SkyFlock.tsx/.css`, new `useWeather.ts`): the flock canvas
 reads `/api/usage` (the top bar's window estimate): clouds drift in as the
 plan window passes 60 %, thicken past 85 % (soft radial blobs behind the
-birds, the `prefers-reduced-motion` rule respected); the sky dims (a
+birds, the `prefers-reduced-motion` rule respected); the Overview dims (a
 night tint on the plane's background) during the notification quiet hours
-when they are set; a ☁ word in the Sky's title bar names the reason
+when they are set; a ☁ word in the Overview's title bar names the reason
 ("usage 87 %"). Nothing moves a box. Test `weather.test.ts` (pure
 `weatherFor(usage, hour, quiet)`).
 
@@ -5381,7 +5381,7 @@ once. The last stop leaves the cursor. Returns `{flight, sha}`.
   window is never night); `word` = "usage 87 %" (usage wins), else "quiet
   hours", else "". `drift` = clouds and not reduced motion. Readers:
   `windowUsagePct(usage)` (the FULLEST live `windowed` provider window in
-  `/api/usage`: the Sky has no focused pane), `quietHours(settings)`
+  `/api/usage`: the Overview has no focused pane), `quietHours(settings)`
   (`notifications.quiet_hours: {from, to}`, hours or "HH:MM"). Clouds:
   `cloudCount` (3 / 6), `seedClouds`, `fitClouds` (new ones wait off the left
   edge and drift in; surplus ones are marked `leaving` and drift off the
@@ -5395,10 +5395,10 @@ once. The last stop leaves the cursor. Returns `{flight, sha}`.
   all in clear weather; `paused` freezes the clouds too. Night = a
   `.sky-night` tint div before the canvas (`pointer-events: none`, a 4s dusk
   fade, none under reduced motion). Without a QueryClient (static renders,
-  tests) the sky flies in `CLEAR` weather. Exports `WeatherWord` (live) and
+  tests) the Overview flies in `CLEAR` weather. Exports `WeatherWord` (live) and
   `WeatherLabel({weather})` (pure): "☁ usage 87 %" (`is-cloudy`; `is-storm` =
   attention colour past 85 %) or "☾ quiet hours".
-- **Mount `<WeatherWord />` in the Sky's title bar in `SkyView.tsx`** (not done:
+- **Mount `<WeatherWord />` in the Overview's title bar in `SkyView.tsx`** (not done:
   SkyView belongs to another worker).
 - **Open: quiet hours do not exist in settings yet.** `NotificationSettings`
   (`backend/config/settings.py`) has no `quiet_hours` and its `from_dict` drops
@@ -5719,7 +5719,7 @@ the frontend yet (`when-ui`). Tests: `tests/unit/test_flight_when.py`,
 `tests/unit/test_flight_kind_judge.py`.
 ### As built: round 15 looks
 
-The `looks` task of round 15 (2026-10-30): the Sky's boxes and lines carry
+The `looks` task of round 15 (2026-10-30): the Overview's boxes and lines carry
 information. Files: `FlywayCanvas.tsx/.css`, `SkyLine.tsx/.css`, `Bird.tsx`,
 `StopMenu.tsx`, `useSessionLine.tsx` ("What it did"), `StopDialog.css`,
 `lib/flightDiagram.ts`, new `lib/stopRisk.ts` and `lib/lineTime.ts`. Tests
@@ -5837,7 +5837,7 @@ selected, dragging, target, onHeadDown, onResize, onMeasure, onLayout, view,
 data}` — where `view` is the view's own data and handlers (`SkyObjectView`:
 rows, plans, the landing data, the links, the devices, the notes, `dropped`
 / `answerDrop`, the note handlers, and `renderIntake` / `renderPalette`).
-The intake lane and the palette keep their JSX in SkyView (their props are
+The Incoming work lane and the palette keep their JSX in SkyView (their props are
 the round 12/13 closures, pinned by those tests); the registry's `render`
 for them calls back into the view. The others render through the registry
 (`createElement`) inside a `.sky-object[data-object=<key>]` wrapper placed
@@ -5855,7 +5855,7 @@ then the people blocks. Its spot is kept like a line's (`fresh` → `autoPos`
 once measured), so a line that grows or arrives later never shoves it; Tidy
 forgets it and it is placed again.
 
-**The landing strip** (`LandingStrip`, key `landing`): the intake lane's
+**The landing strip** (`LandingStrip`, key `landing`): the Incoming work lane's
 chrome (`.sky-lane`, its head with `data-sky-head`, the ‹ fold to a rail
 remembered in `mf_sky_landing_folded`, the ▸/▾ expand on `open`, the corner
 `onResize` with the delta over the zoom, a ResizeObserver to `onMeasure`;
@@ -5911,7 +5911,7 @@ it.
 
 **Sticky notes** (`StickyNote`, key `note:<id>`): ⋯ (the toolbar's new
 `OverflowMenu`) → **Add a note** in the middle of the view, or a
-right-click on empty sky (`onContextMenu` → `.sky-ground-menu` at the
+right-click on empty space (`onContextMenu` → `.sky-ground-menu` at the
 pointer, closed by any press elsewhere or Esc) → one at the pointer; it
 opens in edit at once. A note is paper-yellow with a thin head
 (`data-sky-head`: drags it; a press focuses the note root, `tabIndex -1`), its
@@ -5939,7 +5939,7 @@ right-click are the two ways in for now.
 **Not changed:** the marquee still takes only the lines and the lane
 (`selectables`); `SkySelection`'s Remove and Tidy these never see an object;
 the shelf chip drops (`lineAt`) ignore objects, so a chip dropped on the
-strip lands on empty sky under it.
+strip lands on empty space under it.
 
 ### As built: round 15 builtins
 
@@ -6021,10 +6021,10 @@ executors); `test_flights.py`'s two count pins now read `len(BUILTIN_IDS)`.
 
 ## Round 16: the Loop block (contract)
 
-The owner: "In sky mode I want the ability to loop an action or prompt or
+The owner: "In Overview mode I want the ability to loop an action or prompt or
 cycle. I should be able to pick the number of times it loops, how often it
 loops, if it waits for limits, if it clears context on each run. I am trying
-to do an iterative sky UI improvement and I need this feature before that."
+to do an iterative Overview UI improvement and I need this feature before that."
 
 A **Loop** is a stop like any other (plug-in kind `loop`, family `work`,
 robot, `default_on_fail: halt`), placed AFTER the stops it repeats. When the
@@ -6221,7 +6221,7 @@ shown once the server lists the kind; the palette groups it by the server's
 
 **Seen in the browser** (a scratch build + the playwright harness, a 6-stop
 line back at stop 2 of run 2): the arc rises over Judge it / Perch from the
-Loop box onto "Improve the sky" with its arrowhead, solid green, "2 / 3" on
+Loop box onto "Improve the Overview" with its arrowhead, solid green, "2 / 3" on
 the apex; the box reads "Loop ×3 every 30 min · run 2 of 3"; the bird sits
 on Screenshot; the shelf shows Loop after Wait; the dialog lists the first
 stop + the four stops before the loop as chips and Until as the mono when
@@ -6342,7 +6342,7 @@ moved:
 - A Loop's pill dragged onto another stop at or before the wire's start
   re-aims it: `onLoopTo(loop, to)` PATCHes `config.back_to`. A press that
   never moves still opens the dialog.
-- In the Sky, a session line's trailing + dragged onto a stops-only line does
+- In the Overview, a session line's trailing + dragged onto a stops-only line does
   what dragging that line onto the session does (`mergeGrounded`): a wire
   follows the pointer (`.sky-connect`), the line under it lights.
 - Moved stops keep their Loop's target: `POST /steps {steps}` now carries the
@@ -6353,15 +6353,15 @@ moved:
 ## Round 17: the Sky as a canvas tool (contract)
 
 The owner (2026-10-31, a standing ask, one round per cycle): "iterate on the
-sky design and user experience to make it as seamless and intuitive as
+Overview design and user experience to make it as seamless and intuitive as
 possible; look to other apps that exist for inspiration; take the best parts
 of all of them; make sure you have a judge agent." This round takes the
 manners every good infinite canvas has settled on and a fresh-eyes judge
-measures the Sky against them before and after.
+measures the Overview against them before and after.
 
 ### The inspiration digest (what the best canvases agree on)
 
-| From | The manner | Sky today | This round |
+| From | The manner | Overview today | This round |
 |---|---|---|---|
 | Figma / FigJam | Space+drag pans; wheel zooms about the cursor; `Shift+1` fit all, `Shift+2` fit selection, `Shift+0` 100 %; the zoom readout is a MENU of presets; smart guides snap edges and centres while dragging; a selected thing wears one thin accent outline, hover a fainter one | pan/zoom yes; 0 / Fit / 100 % buttons; no selection fit; no guides | zoom menu, fit selection, snapping guides, hover/selected rings |
 | tldraw | the select tool is the default and a drag on empty space marquees; `H` hand; the context toolbar floats ABOVE the selection; smooth eased camera moves; a `?` sheet of shortcuts | click/drag tools (V/H), selection bar at the foot | eased fit/focus, `?` sheet |
@@ -6378,14 +6378,14 @@ palettes dock or float, geometry never depends on zoom.
 
 ### The judge (task `judge`, read-only, runs first and again after the builders)
 
-A fresh-eyes judge session SEES the Sky, never reads its source. It builds a
+A fresh-eyes judge session SEES the Overview, never reads its source. It builds a
 screenshot harness in its scratch dir (the recipe in the brief at
 `~/MindFlock/ux-lab/JUDGE_BRIEF_R17.md`: the built bundle served statically +
 the demo mocks + its own `/api/flights/*` and `/api/instances` rows), shoots
 six states (first visit with nothing; three lines; twelve lines; a flight
 mid-way with a perch waiting on you; zoomed far; a 390 px phone), tries the
 gestures (wheel, Space+drag, marquee, Tab, `?`, double-click, Delete,
-Ctrl+Z), and scores the Sky 1–5 on: first-five-minutes clarity,
+Ctrl+Z), and scores the Overview 1–5 on: first-five-minutes clarity,
 discoverability, feedback (does every action show its effect?), consistency,
 speed/smoothness, forgiveness (undo, confirm only when it must), delight.
 Its report (`JUDGE-R17-<n>.md` in `~/MindFlock/ux-lab/round17/`, with the
@@ -6401,7 +6401,7 @@ still wrong; its leftovers seed the next cycle.
 `skySnap.test.ts`, `skyCanvas.test.ts`, existing sky*.test.ts updates):
 (1) **snapping**: `snapBox(moving, others, threshold)` snaps a dragged line or
 object's left/centre/right and top/middle/bottom to the others' within 8
-screen px (threshold = 8 / zoom), returns the guides; the sky draws them as
+screen px (threshold = 8 / zoom), returns the guides; the Overview draws them as
 1 px accent lines (`.sky-guide`) while the drag lasts; `Alt` held = no snap;
 (2) **fit selection**: `Shift+2` / the zoom menu's "Fit selection" fits the
 selected boxes (lines and objects), `Shift+1` fits all (0 stays), `Shift+0` =
@@ -6412,7 +6412,7 @@ involved; (4) **redo**: `lib/skyUndo` gains a redo stack (`popRedo`,
 else nothing — the kinds that can: stop/group removal, grounded line delete,
 note delete), `Ctrl+Shift+Z` / `⌘⇧Z` redoes, toast "Redid: …"; (5) **Tab**
 opens the palette floating with its filter focused (`onFocusFilter`), a
-second Tab docks it; **double-click on empty sky** opens it at the pointer
+second Tab docks it; **double-click on empty space** opens it at the pointer
 (placing lands there) — a double-click on a line keeps its meaning; (6) the
 **cursor contract** (`Sky.css`): `grab` on a bar, `grabbing` while dragging,
 `crosshair` for the marquee, `move` for a snapping box, `zoom-in`/`zoom-out`
@@ -6422,13 +6422,13 @@ focus` class on the plane, `data-dim` on the rest), any click or Esc lifts
 it; (8) mounts `<Minimap>`, `<OffscreenHints>`, `<ZoomMenu>` (replacing the
 `sky-zoom-read` span) and `<SkyShortcuts>` (`?` opens, Esc closes) with the
 seam props, feeding the rects from `rectOf` + the objects' frames and the
-lines' state tones; passes `groups` = the sky's real shortcut list.
+lines' state tones; passes `groups` = the Overview's real shortcut list.
 
 **`minimap`** (`Minimap.tsx` + `Minimap.css`, `lib/minimap.ts`, tests
-`minimap.test.ts`): the map in the sky's bottom-right (above the shelf,
+`minimap.test.ts`): the map in the Overview's bottom-right (above the shelf,
 right of the selection bar), 180×120 px, folded to a ◰ glyph by a click on
 its head and remembered (`mf_sky_minimap`); draws every rect as a rounded
-block in its state tone (lines), a muted block (objects), the intake lane
+block in its state tone (lines), a muted block (objects), the Incoming work lane
 and landing strip as thin bars; the viewport as an accent rectangle that
 DRAGS (plane = map × scale) and a click outside it centres the camera there;
 a click on a block → `onJump(id)`; hover names the line; a plane bigger than
@@ -6448,7 +6448,7 @@ Fit selection (Shift+2, disabled without one), Fit the focused line (1),
 then 50 % · 100 % (Shift+0) · 150 % · 200 %, each with its key; the current
 zoom ticked. The shortcuts sheet: a centred card (not a native dialog)
 listing the groups in two columns with key caps (`<kbd>`), a filter field at
-the top, `?` or Esc closes, the sky's real list in `lib/skyShortcuts.ts`
+the top, `?` or Esc closes, the Overview's real list in `lib/skyShortcuts.ts`
 (`SKY_SHORTCUT_GROUPS`: Move around / Select / Edit stops / Lines and
 objects / The palette / Help) — `sky-core` imports it for `groups`.
 
@@ -6477,10 +6477,10 @@ seed, written at the top of the next round's contract.
 `lib/minimap.ts`, the look `Minimap.css`, the tests `minimap.test.ts`. The
 props are the seam's, unchanged.
 
-**The map** (`.sky-minimap`, absolute; the sky places it, the CSS defaults to
+**The map** (`.sky-minimap`, absolute; the Overview places it, the CSS defaults to
 `right: 12px; bottom: 12px` until it does) is a 22 px head row ("Map" + the
 ◰ glyph) over a 180 × 120 body. Folded, only the glyph shows (`.is-folded`,
-30 px; 40 px on `hover: none`). `open` / `onToggle` belong to the sky, and so
+30 px; 40 px on `hover: none`). `open` / `onToggle` belong to the Overview, and so
 does storing the fold: `lib/minimap` exports `MINIMAP_KEY = "mf_sky_minimap"`
 and `minimapOpen(pref)` (open unless `"0"`) for it. `mapScale(rects, map,
 pad)` fits the content's bounds into the body with 8 px of padding, centred,
@@ -6544,7 +6544,7 @@ whatever order the stylesheets load in. The chip resets `.fl-pick`'s 28 px
 
 For `sky-core`, when mounting: feed `rects` with `tone` = the line's state
 tone and `label` = its title; persist the fold under `MINIMAP_KEY`. The wheel
-over the map still reaches the sky's native wheel listener, which zooms about
+over the map still reaches the Overview's native wheel listener, which zooms about
 the pointer; `.sky-own-scroll` on the map would silence that if the judge
 finds it odd.
 ### As built: round 17 zoom-shortcuts
@@ -6567,7 +6567,7 @@ the zoom sits on is ticked ✓ with `aria-current` (`presetAt`: the nearest
 preset within 2 percentage points, none in between). Picking a row calls its
 prop and closes, the focus back on the button; ↑ / ↓ wrap over the enabled
 rows, Home / End jump, Esc or Tab close (Esc listened in the capture phase
-and stopped, so the sky's own Esc doesn't also clear a selection), a press
+and stopped, so the Overview's own Esc doesn't also clear a selection), a press
 outside, a resize or the window losing focus close. Opening focuses the
 ticked row, else the first. The rows are the menu-row tier (`fl-stopmenu-
 item`, StopMenu.css): `flightsButtons.test.ts` pins every flights button to a
@@ -6587,10 +6587,10 @@ Wheel — drawn as a dashed, muted "gesture" cap) and the words. While open a
 window keydown listener in the capture phase owns the keys: Esc closes, `?`
 closes while the filter is empty (with text in it, `?` is a character to
 search for), Tab cycles inside the card, a character typed with the focus on
-the × goes to the filter, and nothing reaches the sky's keys underneath (T,
+the × goes to the filter, and nothing reaches the Overview's keys underneath (T,
 V, 0… typed in the filter never tidy or fit). On open the filter is cleared
 and focused; on close the focus returns to where it was. The sheet applies
-`withPlatform(groups, isMacLike())` itself, so the sky may pass
+`withPlatform(groups, isMacLike())` itself, so the Overview may pass
 `SKY_SHORTCUT_GROUPS` as is. Exported for the tests: `sheetKey(key,
 filter)` and `SkyShortcutsCard` (the card alone).
 
@@ -6600,10 +6600,10 @@ drag, Wheel, Ctrl Wheel, Arrows, + / −, Shift 1 and 0, Shift 2, 1, Shift 0,
 H), Select (V, drag, Shift drag, Shift click, Ctrl A, F, Esc), Edit stops
 (double-click, Enter, right-click, Delete, Backspace, Ctrl Z, Ctrl Shift Z,
 Esc), Lines and objects (drag a bar, Alt drag = no snap, T, Ctrl N, Ctrl Y),
-The palette (Tab, double-click on empty sky, click, drag onto a line, Esc),
+The palette (Tab, double-click on empty space, click, drag onto a line, Esc),
 Help (?, Esc). Each key is one cap; a key's row says what it does, not how
 it is wired. `withPlatform(groups, isMac)` maps Ctrl → ⌘ and Alt → ⌥ (the
-keys the sky reads as `metaKey` / `altKey` there), never mutates, and is
+keys the Overview reads as `metaKey` / `altKey` there), never mutates, and is
 idempotent. `filterShortcuts(groups, query)` keeps the rows whose group,
 caps or words hold every word of the query, case-folded, "+" splitting
 words ("ctrl+z" = "ctrl z"); a one-character word is a KEY and matches a cap
@@ -6613,7 +6613,7 @@ escape); emptied groups drop out, and the sheet says "No shortcut matches
 “…”." when nothing is left.
 
 Open for `sky-core`: the rows name the keys the contract adds (Shift 1 / 2 /
-0, Ctrl Shift Z, Tab, double-click on empty sky to the palette, F, ?, Alt to
+0, Ctrl Shift Z, Tab, double-click on empty space to the palette, F, ?, Alt to
 skip snapping); a key that lands differently should change its row here.
 Note that Shift 1 arrives as `e.key === "!"` (and Shift 2 as "@", Shift 0 as
 ")") on a US layout: match `e.code` (`Digit1`) with `shiftKey`.
@@ -6632,7 +6632,7 @@ CSS only, no component changed. Tests: `frontend/src/__tests__/skyPolish.test.ts
 `outline: calc(1px / var(--sky-z, 1)) solid transparent; outline-offset:
 calc(2px / var(--sky-z, 1))`. That covers `.fl-box`, `.skl` (a session's line
 and a grounded one), `.sky-object` (people/device blocks, notes, the landing
-strip; radius 8px so it hugs the card) and the intake lane
+strip; radius 8px so it hugs the card) and the Incoming work lane
 (`.sky .sky-intake > .sky-lane`). So hover, focus and selection change only
 the colour and width. The ring eases in, and nothing moves or grows. Every
 width is divided by `--sky-z`, so the ring is 2 (or 1) **screen** px at any
@@ -6672,7 +6672,7 @@ accent halo for the ring) and the selection bar. Popovers and menus
 open box's cards are chrome, so they keep their own shadows.
 
 **Radii.** Lines are 10px: `.skl` (was 12) and its corner handle; the floating
-`.sky-palette` (was 12). Boxes are 8px: `.fl-box` (was 10), the sky's roomy
+`.sky-palette` (was 12). Boxes are 8px: `.fl-box` (was 10), the Overview's roomy
 box (was 12) and branch (was 10), the grounded line's head box (was 10),
 `.sky-block` (was 10), `.sky-note` and its head (was 6), and `.sky-lane-block`
 (was 9). Chips are 999px: the shelf's `.sky-stop-chip` (was the button
@@ -6688,7 +6688,7 @@ its 0.15–0.18s timings, and the line's corner handle went from 0.15s to
 and the lane.
 
 **Touch.** In one `@media (hover: none)` block at the end of
-FlywayCanvas.css, every Sky control gets a centred `::after` at least 40px
+FlywayCanvas.css, every Overview control gets a centred `::after` at least 40px
 square (`min-width` / `min-height: 40px`, `translate(-50%, -50%)`). That
 covers the ◧ size control, the card fold, the ⋯ summaries, `.fl-tool`,
 `.fl-toggle`, `.fl-pick`, `.fl-icon-btn`, `.fl-palette-item`, `.sky .fl-btn`,
@@ -6700,7 +6700,7 @@ already are a containing block. Nothing grows: a bigger `min-height` would
 have pushed the 42px line bar and the shelf.
 
 The hit area is in plane px. The phone's list view has no camera, so it is
-40 screen px there. A tablet's zoomed-out sky gets proportionally less, and
+40 screen px there. A tablet's zoomed-out Overview gets proportionally less, and
 the counter-scaled controls (the gaps, the handles) keep their full 40.
 
 **The drop.** The lit gap (`.fl-gap-add.fl-gap-lit`, "Tack on here") is now
@@ -6724,15 +6724,15 @@ that the heavier rule overrides it.
 
 The `sky-core` task of round 17 (2026-10-31). Files: `SkyView.tsx`,
 `Sky.css`, `lib/skyLayout.ts`, `lib/skySnap.ts`, `lib/skyUndo.ts`. Tests:
-new `skySnap.test.ts` (9: the pure `snapBox` and the sky's wiring) and
+new `skySnap.test.ts` (9: the pure `snapBox` and the Overview's wiring) and
 `skyCanvas.test.ts` (15: fit selection, the eased camera, the redo stack,
 Tab / double-click, the cursor contract, focus mode, the seams mounted);
 `sky*.test.ts` all pass (21 files, 444 tests). `lib/skySelect.ts` and
 `lib/viewMode.ts` needed no change (the selection and reduced-motion
 readers already said what the round needs).
 
-**What each key does now** (all with the sky's keys owning the keyboard —
-nothing that takes keys itself has the focus, no dialog over the sky):
+**What each key does now** (all with the Overview's keys owning the keyboard —
+nothing that takes keys itself has the focus, no dialog over the Overview):
 
 | Key | Does |
 |---|---|
@@ -6743,8 +6743,8 @@ nothing that takes keys itself has the focus, no dialog over the sky):
 | `Shift+0` | 100 % about the window's middle (eased); the toolbar's 100 % button says it |
 | `+` `−` arrows, the wheel, a pan, a pinch | as before, direct — and any of them stops a glide where it is |
 | `Tab` | the palette floats with its filter focused (where it was last pinned, else the view's left third under the toolbar); floating already — docks it. Inside the floating palette's filter (where the first Tab put the keyboard) a second Tab docks it too (Shift+Tab stays the browser's). Not on a phone |
-| double-click on empty sky | the palette floats AT THE POINTER with its filter focused (n8n); placing from it lands beside it (`placeGrounded(…, "palette")`). A double-click on a line keeps its meaning (it never reaches the sky). A phone (narrow) keeps the new-session block |
-| `F` | with a selection: focus mode — `.sky-focus` on the plane, `data-dim` on every slot and object not selected (a stop selection keeps its line bright); everything dimmed fades to 35 % (60 % under the pointer), opacity only, 120 ms. Any press on the sky, Esc, or clearing the selection lifts it |
+| double-click on empty space | the palette floats AT THE POINTER with its filter focused (n8n); placing from it lands beside it (`placeGrounded(…, "palette")`). A double-click on a line keeps its meaning (it never reaches the Overview). A phone (narrow) keeps the new-session block |
+| `F` | with a selection: focus mode — `.sky-focus` on the plane, `data-dim` on every slot and object not selected (a stop selection keeps its line bright); everything dimmed fades to 35 % (60 % under the pointer), opacity only, 120 ms. Any press on the Overview, Esc, or clearing the selection lifts it |
 | `?` | the shortcuts sheet (`SkyShortcuts`, `open`); Esc closes it before anything else Esc does; the ⋯ menu has "Keyboard shortcuts…" for the mouse |
 | `Ctrl+Z` / `⌘Z` | undo, as round 14 |
 | `Ctrl+Shift+Z` / `⌘⇧Z` | redo: `popRedo` → "Redid: <label>", or "Nothing to redo". Same gates as undo (not in a field, a pane, a menu, a dialog, nor mid-drag). `Ctrl+Y` stays the view toggle |
@@ -6756,7 +6756,7 @@ other box's, each axis on its own, the nearest alignment within `threshold`
 winning (ties: the first found, the others in drawing order); returns the
 snapped `x`, `y` and the guides — a vertical one at the aligned x spanning
 from the moving box to the box it aligned with (both heights), a horizontal
-one likewise. `snapThreshold(z) = 8 / z` (8 screen px). The sky
+one likewise. `snapThreshold(z) = 8 / z` (8 screen px). The Overview
 (`onDragStart`'s `delta`) snaps the PRESSED box against everything that
 stays put (every line, object, the lane, the palette — not the selection
 being dragged) and moves the rest of the selection by the same snapped
@@ -6811,7 +6811,7 @@ the bars' own sheets): `grab` on `.skl-bar`, `.sky-line-bar`,
 `.sky-lane-head`, `[data-sky-head]`, `.sky-object-head`,
 `.sky-palette-head`; `grabbing` on the same inside `.is-dragging`;
 `crosshair` on the viewport in drag mode (`.sky[data-tool="drag"]` — a drag
-on empty sky is the marquee; click mode's `grab` stays); `move` on the bar
+on empty space is the marquee; click mode's `grab` stays); `move` on the bar
 of the slot that is snapping (`.is-snapping`) and on a dragging object's
 head while the plane says `data-snapping`; `copy` on and inside
 `.is-drop-target` / `.is-merge-target`; no `zoom-in` / `zoom-out` anywhere
@@ -6826,7 +6826,7 @@ in the sheet.
   .state`: starting / working / needs_you / idle / limit / offline) or the
   grounded flight's `state`, `label` = its name, `selected`, `focused` (the
   focus line, or the grounded focus) — and every object (`kind` = the
-  registry kind, label "Intake" for the lane, else its key). `onCamera` sets
+  registry kind, label "Incoming work" for the lane, else its key). `onCamera` sets
   the camera directly (a drag); `onJump` = `jumpTo`: eased `centerOn` at the
   current zoom (≥ 0.85) and the line focused as a press on it would (no box
   opens). `open` is remembered in `localStorage` `mf_sky_minimap` ("0" =
@@ -6840,7 +6840,7 @@ in the sheet.
   and did not exist in this worktree; the integrator imports it and passes
   it as `groups`.
 
-**Copy that moved.** The empty sky's line reads "double-click anywhere for
+**Copy that moved.** The empty space's line reads "double-click anywhere for
 the blocks, or press the Session chip in the shelf below, to start one";
 the viewport's aria-label ends "double-click for the blocks, ? for every
 key". The ⋯ menu gained "Keyboard shortcuts…".
@@ -6869,7 +6869,7 @@ wires you drag — not rows that look like they wait for a session; show which
 session a chain runs in; let one session's chain trigger a chain in another
 session: "I want really max modularity".
 
-**Words.** A **chain** is what the Sky used to call a line: one flight's stops
+**Words.** A **chain** is what the Overview used to call a line: one flight's stops
 (a session's live flight, or a stops-only/grounded flight) plus its **head**.
 A **node** is one stop (or a collapsed group) drawn as a tile. A **wire**
 joins an **out port** (right side of a tile) to an **in port** (left side).
@@ -6908,7 +6908,7 @@ joins an **out port** (right side of a tile) to an **in port** (left side).
 ### Free positions
 - Every step may carry `pos: {x, y}` — integers, chain-local plane px,
   relative to the chain's origin (the head's top-left; with no head, the
-  slot's origin). The sky layout store keeps placing chain origins as it
+  slot's origin). The Overview layout store keeps placing chain origins as it
   places lines today (`mf_sky_layout`, Tidy, pins, marquee).
 - `autoPlace` gives a node without `pos` a spot: left→right after the
   previous node (tile pitch 150 px), branches 150 px below their split.
@@ -6933,8 +6933,8 @@ what a drop does:
 | node X out | the first node / socket of a stops-only chain B | `merge`: B's stops spliced in right after X | `tackOnSteps(A, B.steps, at)` + `deleteFlight(B)` (as `mergeGrounded`) |
 | node X out (A has a session) | the head of a stops-only chain B whose drop asks for another session (Shift held, or B already has a trigger) | `handoff`: a Handoff step after X targeting B | `tackOn` Handoff `{target: "flight:<B>", session: "new"}` |
 | a session tile's out | the first node / socket of a stops-only chain B | `attach`: B flies on that session | `attachGrounded` / `tackOnSteps` (as `mergeGrounded`) |
-| node X out / session out / "+" | empty sky | `palette`: the palette opens there; the picked stop goes right after X with `pos` = the drop | `tackOn` + layout |
-| an in port's wire end (grab the wire near its in port) | empty sky | `split`: the node and every stop after it leave into a new stops-only chain placed there | `POST …/steps/{sid}/split_off` |
+| node X out / session out / "+" | empty space | `palette`: the palette opens there; the picked stop goes right after X with `pos` = the drop | `tackOn` + layout |
+| an in port's wire end (grab the wire near its in port) | empty space | `split`: the node and every stop after it leave into a new stops-only chain placed there | `POST …/steps/{sid}/split_off` |
 | anything | nothing that fits | `none` (the band snaps back) | — |
 Rules: only steps that can still change move (the server refuses others; the
 UI greys the target). Esc cancels. The ↻ handle and pill drags from the
@@ -6974,7 +6974,7 @@ first step's `pos` = the drop's; the steps leave `flight`. Route `POST
 ### What stays
 FlywayCanvas (the classic row) stays for the pane's Flight tab, the strip,
 the plan preview and the Session flight panel; `liftLoops` & co. feed both.
-Only the Sky draws chains.
+Only the Overview draws chains.
 
 ### Seams (pre-committed; workers fill them)
 - `frontend/src/lib/skyGraph.ts` — types `ChainHead`, `GraphNode`,
@@ -6990,7 +6990,7 @@ Only the Sky draws chains.
 
 ### Round 18 — as built (2026-11-02)
 
-The workers' integrator notes, folded in (backend, graph, sky), then the integrator's own.
+The workers' integrator notes, folded in (backend, graph, Overview), then the integrator's own.
 
 #### Backend (r18-backend)
 
@@ -7167,7 +7167,7 @@ tile (`TILE` = 64) sits centred at the box's top, the label area under it.
 
 | Export | What |
 |---|---|
-| `chainGraph(d, {head, key, flightId})` | The chain of a `sessionDiagram` / `groundedDiagram` (collapse groups first, as the Sky does today). The diagram's session node becomes the head (`id === HEAD_ID`, `"head"`); parent rows are dropped; main-row stops / groups / the flown pill / rungs become nodes; branch / below rows (workers, hung children) are nodes too, placed under their split. |
+| `chainGraph(d, {head, key, flightId})` | The chain of a `sessionDiagram` / `groundedDiagram` (collapse groups first, as the Overview does today). The diagram's session node becomes the head (`id === HEAD_ID`, `"head"`); parent rows are dropped; main-row stops / groups / the flown pill / rungs become nodes; branch / below rows (workers, hung children) are nodes too, placed under their split. |
 | `autoPlace(nodes)` | Line order in; pinned nodes keep their spot; the rest go `PITCH_X` right of the node before (so an un-positioned tail **follows** a moved node); branches `PITCH_Y` below their split, half a pitch right, stacking. |
 | `moveNode(g, id, pos)` *added* | The graph with `id` pinned at `pos` (tail follows, wires re-route, bbox follows). SkyChain uses it for the drag preview; the host can use it for an optimistic update. The head never moves (returns `g`). |
 | `snapPos(p, free)` *added* | 8 px grid (`GRID_SNAP`), or rounded when Alt is held. |
@@ -7250,7 +7250,7 @@ Behaviour the host relies on:
 - `selected` may be a node id or the head's diagram id (`session:<title>`);
   `bird.nodeId` likewise maps the session node onto the head. The bird is a
   picture here (no hand); add one in a later round if the graph needs it.
-- `--sky-z` must be set on an ancestor (the Sky already does) for the loop
+- `--sky-z` must be set on an ancestor (the Overview already does) for the loop
   pill to stay screen-sized.
 - Imports `FlywayCanvas.css` (bird marker) and `SkyChain.css`; the built
   bundle needs a rebuild (`npm run build`) by whoever owns `backend/web/static`.
@@ -7324,7 +7324,7 @@ and SkyView.tsx with **no conflicts** (`git merge-file` checked).
   `triggerHeads`), else `NO_HEAD` (headless, with SkyChain's socket).
 - `.skl.skl-chainline` (SkyLine.css) drops the card look: no border,
   background, shadow or padding. Focus rings the label only. A chain the
-  marquee took whole keeps the sky's one solid selection ring.
+  marquee took whole keeps the Overview's one solid selection ring.
 - Slot size = what the line root measures (label + `SkyChain` root sized by
   `bbox` + cards). Before measuring, SkyView estimates with `chainSize(diagram,
   head)`.
@@ -7432,7 +7432,7 @@ and SkyView.tsx with **no conflicts** (`git merge-file` checked).
   cards and grows over them. The base does the same.
 - Rebuild `backend/web/static` after the merge (I never build into the
   worktree).
-- **Outside my fence:** `frontend/src/__tests__/flightsUi.test.ts` ("the sky
+- **Outside my fence:** `frontend/src/__tests__/flightsUi.test.ts` ("the Overview
   view: … every session a line with the bird on its active box") still asserts
   the row's `>Tack on a stop<` + and `.fl-bird-marker`. It fails on this
   branch. The fix, a 5-line change asserting `data-chain` on each line and
@@ -7466,7 +7466,7 @@ The scratch directory is
 - `sky.png`: the board after Fit (four session chains, the trigger head, the
   dashed handoff wire)
 - `sky-zoom.png`: close-up of a session chain
-- `sky-palette.png`: a wire dropped on empty sky; the palette opens at the
+- `sky-palette.png`: a wire dropped on empty space; the palette opens at the
   drop
 - `sky-attach.png`: a session tile's out port dragged to a socket, targets
   lit (on release: `POST /api/flights/f_live/steps` with the group, then
@@ -7482,8 +7482,8 @@ The scratch directory is
   widened to `"stops_before" | "chains" | "sessions"`.
 - Tours: `findTarget` takes the FIRST selector part that matches anything
   drawn (a fallback never beats the step's own target, even off screen), and
-  among that part's matches prefers one on screen; the Sky pans to it
-  (`mf:tour-reveal`). The Sky tour's copy speaks chains, tiles, ports and
+  among that part's matches prefers one on screen; the Overview pans to it
+  (`mf:tour-reveal`). The Overview tour's copy speaks chains, tiles, ports and
   wires (15 steps, a new "Wires set the order").
 - Known gaps: a tile dragged left of / above its chain's origin overflows the
   slot (marquee / minimap / Tidy measure the slot); the worker-bird formation
@@ -7510,8 +7510,8 @@ logic needs expanding out." Building a chain on a session is not running it.
   = run it.
 - Who passes what: `POST /api/flights/start` and `POST /api/flights/{id}/
   attach` take an optional `start_on`; **absent = `"now"`** (back-compat: the
-  Intake Fly button, schedules, triggers, the handoff kind, MCP `start_flight`
-  keep starting at once). The Sky passes `"prompt"` when you build a chain by
+  Incoming work Fly button, schedules, triggers, the handoff kind, MCP `start_flight`
+  keep starting at once). The Overview passes `"prompt"` when you build a chain by
   hand (a stop added to a session with no flight, a stops-only chain wired
   onto a session).
 
@@ -7540,7 +7540,7 @@ The head tile of a ready chain wears a "Ready" chip and a ▶ Run button; its
 ⋯ (and the chain's) says how it starts: "On your next prompt" / "Only when I
 press Run" / "Run it now". The ready wording lives only in `ReadyHead`; the
 tile's subtitle stays the session's own line (`lineWhere` / task headline).
-Building a chain in the Sky no longer starts anything.
+Building a chain in the Overview no longer starts anything.
 
 ### Round 19 — as built (2026-11-02)
 
@@ -7688,7 +7688,7 @@ the board can show as "after your turn — …".
 
 ##### Defaults unchanged
 
-None of these pass `start_on`, so they fly at once as before: the Intake Fly
+None of these pass `start_on`, so they fly at once as before: the Incoming work Fly
 button, schedules (`template_schedule`), triggers (`flight_triggers`), the
 handoff kind (`attach` with no `start_on`), intake `arm_pending`, and MCP
 `start_flight`.
@@ -7710,7 +7710,7 @@ handoff kind (`attach` with no `start_on`), intake `arm_pending`, and MCP
   Every existing caller compiles unchanged. tsc and `vitest
   src/__tests__/flight*` were run from a scratch copy.
 
-For the Sky's "build a chain by hand" paths, pass `"prompt"`: a stop added to
+For the Overview's "build a chain by hand" paths, pass `"prompt"`: a stop added to
 a session with no flight (`tackOnNew(title, steps, "prompt")`), and a
 stops-only chain wired onto a session (`attachGrounded(id, {title,
 start_on: "prompt"})`).
@@ -7719,13 +7719,13 @@ start_on: "prompt"})`).
 - `isShown(f)` (lib/flights) = `isLive` or `ready`: the session line, the
   child summaries and `liveFlightOf` draw / use a ready flight; a ready
   flight's stops are all editable (like grounded) and `insertFrom` is 0.
-- Built by hand in the Sky → `start_on: "prompt"`: a stop tacked onto a
+- Built by hand in the Overview → `start_on: "prompt"`: a stop tacked onto a
   session with no flight (`tackOnNew(…, "prompt")`), a saved stop dropped on
   one (`takeOff` / `startFlightOn(…, "prompt")`), a stops-only chain dragged,
   wired or +-connected onto a session (`mergeGrounded` → `attachGrounded(…,
-  {start_on: "prompt"})`). The Intake Fly, ⋯ Fly on a session…, the new
+  {start_on: "prompt"})`). The Incoming work Fly, ⋯ Fly on a session…, the new
   session block, schedules and MCP still take off at once.
-- The session tile of a ready chain (Sky and Flight tab): `ReadyHead` — a
+- The session tile of a ready chain (Overview and Flight tab): `ReadyHead` — a
   "Ready" chip, ▶ Run (`runFlight`), and how it starts ("starts on next
   prompt" / "starts on ▶ Run"; a press flips it via `setStartOn`); its
   subtitle is the session's own line. ~~"runs on your next prompt" / "runs
@@ -7812,7 +7812,7 @@ tile**, **parallel side by side**.
   at the group's spot, the rest PITCH_Y below — unless pinned); wires fork
   from the stop before to each member (`fan`) and join from each member into
   the stop after (`join`); the + of a group trails its last member's row.
-  wireIntent gains `parallel`: a wire dropped from X's out port onto empty sky
+  wireIntent gains `parallel`: a wire dropped from X's out port onto empty space
   while X already has a next → "add a stop in parallel with X's next"
   (palette, then `parallel_with`); dropped on a stop Y of the same chain with
   Shift → Y joins X's next's group.
@@ -7835,7 +7835,7 @@ All rendering-layer: no graph model change. `lib/skyGraph.ts`,
   is the session's frame.
   - `.skl-frame-box` is the frame itself: an absolutely positioned box behind
     the chain, 1px session-colour border at ~38% alpha, ~5% fill, radius 14,
-    `pointer-events: none` (empty frame area still pans / marquees as empty sky
+    `pointer-events: none` (empty frame area still pans / marquees as empty space
     did). Its left/top go negative when a tile is dragged left of / above the
     chain's origin (`graph.bbox.x/y < 0`), so the frame always holds every
     tile. The bar follows with `margin-left` (widens it) and `translateY` (no
@@ -7927,7 +7927,7 @@ hooks (`sky-session-box` = the agent tile, `sky-line-bar` = the frame bar,
   `branch` edges only; parallel groups don't touch those. If skyGraph's
   `autoPlace` changes how branches lay out under the head, sub-frame sizes
   come in through `big` as before.
-- Screenshots (scratch): sky.png (whole sky), c-close.png (one frame up
+- Screenshots (scratch): sky.png (whole Overview), c-close.png (one frame up
   close), sky-menu.png, sky-prompt.png, sky-open.png (terminal in the agent
   tile's place), c-flighttab.png (the Flight tab), m-merge.png (a stops-only
   chain dragged onto a frame).
@@ -8100,7 +8100,7 @@ optional `parallel` object.
   - `nextOf(chain, node)`
   - `parallelOk(chain, next, kinds?)`
 - **`wireIntent`** gains `{op: "parallel", chain, after, with, at?, step?}`:
-  - **X's out port dropped on empty sky** while X already has a next that is
+  - **X's out port dropped on empty space** while X already has a next that is
     parallel-safe and still changeable (or already in a group that hasn't
     flown) gives `{op:"parallel", after: X, with: next, at}`. Otherwise you
     get today's `palette`.
@@ -8184,7 +8184,7 @@ I really don't like that some sort of agent thing is required … I just meant
 there should be a default dir we work in", plus the floating "▶ Run" label
 over stops-only chains looked wrong. Taken from n8n:
 
-| n8n | Sky before | Sky now |
+| n8n | Overview before | Overview now |
 |---|---|---|
 | A workflow runs in the n8n process; nothing is started per workflow (Execute Command runs on the host) | ▶ Run made a `default` session (a zsh in tmux, or an agent) and moved the chain onto it | A chain that needs no session runs FREE: `session ""`, `free: true`, `repo_root` = the folder. Nothing is started |
 | The workflow stays; a run is an execution of it | The chain became the session's flight and left the board | The chain stays where it is while it runs (bird, ✓s, countdown); when the run ends it goes back on the ground with `last_run {state, reason, at}` and runs again from the top |
@@ -8213,7 +8213,7 @@ depth (`builtin:ticket@pr`…), until it names its own saved stop in its `plan`
 field (`TicketingSource.plan`; `plan` in `github.repo_settings[repo]` /
 `github.issue_repo_settings[repo]`). A ticket's flight is a COPY of that plan,
 so editing one ticket's line stays local to that ticket. The calls below are
-the ONLY way the Sky changes a source's default. Logic:
+the ONLY way the Overview changes a source's default. Logic:
 `backend/web/core/flight_intake_default.py`; routes in `routes/flights.py`.
 
 A source is `{kind, target}`: `tickets` + the source's id (its provider as a
@@ -8231,8 +8231,8 @@ settings table).
 
 Every PUT answers the GET shape plus `previous_plan_id` (the field before the
 write, `""` when unset) so the UI can Undo with `{kind, target, plan_id:
-previous_plan_id}`. PUT is owner only (`auth.may_configure`, like the Intake
-dialog). The field is written the way the Intake dialog saves it —
+previous_plan_id}`. PUT is owner only (`auth.may_configure`, like the Incoming work
+dialog). The field is written the way the Incoming work dialog saves it —
 `settings.set_ticketing_sources` (the whole list, every other field kept) or
 `update_settings(github={repo_settings|issue_repo_settings: …})` (a block
 whose only key was `plan` is dropped) — then stamped for settings sync
@@ -8256,7 +8256,7 @@ is `PUT {from_flight: <its id>}`. A split-off piece is a plain chain.
 
 ## Calm Sky objects; devices on drag; Finished on request (2026-11-03)
 
-- **One look** for every Sky object (the intake lane, the Finished strip, the
+- **One look** for every Overview object (the Incoming work lane, the Finished strip, the
   device targets): the session frame's — a hairline border, a 30px tinted
   title bar in normal case, quiet rows instead of filled cards, small muted
   kind tags, and text that scales like the frames' (no ballooning at far zoom).
@@ -8264,7 +8264,7 @@ is `PUT {from_flight: <its id>}`. A split-off piece is a plain chain.
   dragging a session's chain by its frame bar shows a dock along the top of
   the view — "Move to <device> · N sessions there" — and dropping asks inline,
   then calls `POST /api/instances/{title}/move` as before.
-- **The Finished strip is off by default.** The Sky's ⋯ → "Show the Finished
+- **The Finished strip is off by default.** The Overview's ⋯ → "Show the Finished
   strip" (per device, `mf_sky_finished`); × on the strip hides it. Shown, it
   says what it is: each repo's main branch (its CI and last merge) and the
   chains merged today. Hidden, it is never placed, keeps no room, and
@@ -8280,7 +8280,7 @@ is `PUT {from_flight: <its id>}`. A split-off piece is a plain chain.
   least `LINES_LEFT + 900` plane px) up to every newcomer on one row, plus
   each width at which one more fits on the
   first row. It scores each layout by the zoom the toolbar's Fit would show it
-  at (the lines at full size; the intake lane, the palette and the right
+  at (the lines at full size; the Incoming work lane, the palette and the right
   column count for their width and top only, the column added right of
   everything) and keeps
   the largest. A wider width must show things at least 10% larger than the
@@ -8289,7 +8289,7 @@ is `PUT {from_flight: <its id>}`. A split-off piece is a plain chain.
   under the lane), are placed exactly as before; a landscape monitor gets
   rows that fill it instead of a tall column with empty sides. The widest
   candidate is also at least the placed lines' right edge, so a session
-  arriving on an already-wide sky can land in a row that wide. The placement
+  arriving on an already-wide Overview can land in a row that wide. The placement
   memo re-runs on window height too: a newcomer whose spot is not saved yet
   can move when the window is resized vertically. Each recompute runs
   `assignSpots` about 24 + N times (N newcomers).
@@ -8309,7 +8309,7 @@ is `PUT {from_flight: <its id>}`. A split-off piece is a plain chain.
 ## As built: return wires explain themselves
 
 Every stop that can send work back to the agent draws a return wire on the
-Sky and in the pane's Route tab (docs/vision/fixwire.md): an arrowhead into
+Overview and in the pane's Route tab (docs/vision/fixwire.md): an arrowhead into
 the Agent stop before it (else the session's agent tile) and the case on the
 wire — "if pre-commit fails" (a Commit stop: what its lane really hands back
 on the rungs it climbs), "if the checks fail", "if CI checks fail" (any stop
@@ -8351,7 +8351,7 @@ model is in [Using Flights](#using-flights), [Verify stops](#verify-stops),
 **Waits and reasons.**
 
 - A stop waiting on you keeps its own reason (`ss.note`, e.g. "2 steps for you
-  to check, then confirm") in the bell and on the Sky, instead of a bare
+  to check, then confirm") in the bell and on the Overview, instead of a bare
   "needs you". The session row's `flight.step` carries it as `note`, plus
   `failed_reason` when the stop's failure was handed to you.
 - A stop that hits an unexpected error fails at once — "<stop> hit an error:
@@ -8429,7 +8429,7 @@ Save.
   start's `start_at` that name the author's own ids now follow them to the
   new ids (`adhoc_plan(id_map=)`).
 
-**The Sky.**
+**The Overview.**
 
 - A route running with no session (a free run) can be followed and un-stuck:
   its chip reads Halted (with the reason), At your halt point, Paused, Needs
@@ -8447,7 +8447,7 @@ Save.
   session asks for the name first (an inline field, checked like a rename);
   a line that came from a saved route offers **Save to “<name>”** and **Save
   as a new route…**; a saved route's menu has **Edit its stops**, which puts an
-  editable copy on the Sky (remembered per device, `mf_sky_route_edits`) with
+  editable copy on the Overview (remembered per device, `mf_sky_route_edits`) with
   a bar reading "Editing “<name>”" and a Save that writes it back and takes
   the copy off. Every save's toast ends "— routes already running keep their
   own copy".
@@ -8635,9 +8635,9 @@ bot or a company: the rules live in the route's stops.
 **Which session.** `session` names it. With only `pr_url`
 (`https://github.com/<owner>/<repo>/pull/<n>`), `find_pr_session` looks, in
 order, for a live session whose row shows that PR (`pr_url`, no GitHub call),
-Intake's own session for it (`pr-<repo>-<n>`, same repo), then one whose
+Incoming work's own session for it (`pr-<repo>-<n>`, same repo), then one whose
 branch is the PR's head (`GET /repos/{repo}/pulls/{n}` with the app's token,
-else the Intake monitor's lookup) in that repo (its origin). A session on the
+else the Incoming work monitor's lookup) in that repo (its origin). A session on the
 same branch name in another repo is not it. The fixes are made by that
 session's own agent in its own checkout: **no second session is ever put on
 the PR's branch**. A paused session (409 `paused`) or one held offline after
@@ -8649,7 +8649,7 @@ a crash (409 `held`) is refused — start it first.
 |---|---|---|
 | has no route | `started` | `POST /api/flights/start`'s body (`flight_driver.start`) with `title`, `start_at` = `first_stop(plan)` and a `pr` subject (the PR it shows, when known). The work is already on the PR, so the route starts at its **first stop** — past a leading Agent stop with no prompt of its own (that stop stands for "the work"; flown, it would only wait for a prompt nobody types). An Agent stop with a prompt is where it starts: its prompt is sent. A route of nothing but empty Agent stops → 400 `bad_plan`. `stops` = the stops ahead. The session's own fast-track run, if any, is absorbed as with any start. |
 | is mid-route | `inserted` | `flights.op_merge_plan` under the store lock (through `flight_driver._changed`: `flight.changed`, the driver woken). `stops` = the stops added; `[]` when the route already had them all. |
-| none for the PR | `created` | `pr_review.launch(repo, n, plan=…)` — exactly Intake → Pull requests' **Begin review**: in the background, the PR head is fetched into the repo's base clone and a worktree is added on its head branch, as for a ticket (the PR's own clone only as a fallback); the route armed on the deterministic title first. `stops` = the route's. Its refusals pass through (404 no such open PR, 409 already starting, 502). |
+| none for the PR | `created` | `pr_review.launch(repo, n, plan=…)` — exactly Incoming work → Pull requests' **Begin review**: in the background, the PR head is fetched into the repo's base clone and a worktree is added on its head branch, as for a ticket (the PR's own clone only as a fallback); the route armed on the deterministic title first. `stops` = the route's. Its refusals pass through (404 no such open PR, 409 already starting, 502). |
 
 ### The merge rule (`op_merge_plan`)
 
@@ -8700,8 +8700,8 @@ and the verdict found them.
 Now the first look seeds `seen` with only the comments an earlier stop
 really handed over, and the rest go to the agent as round 1:
 
-- **Intake's first prompt** (`arm_pending` → `take_off(intake=True)`) on a
-  PR (subject `kind: "pr"`, from Intake or `POST /api/pr-review` created) is
+- **Incoming work's first prompt** (`arm_pending` → `take_off(intake=True)`) on a
+  PR (subject `kind: "pr"`, from Incoming work or `POST /api/pr-review` created) is
   built from the comments open right then. The seeded leading Agent stop
   records `detail.pr_comments_at` (the arm time). `_handed_at` is the newest
   such mark on an Agent stop before the Reviews stop. `_handed_comments`

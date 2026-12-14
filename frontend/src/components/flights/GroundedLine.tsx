@@ -340,7 +340,7 @@ export function GroundedLine(p: GroundedLineProps): JSX.Element {
         const steps = flight.steps;
         const edits_default = ed || undefined;
         const entry = pushUndo({ label: "Remove “" + name + "”", undo: () => startGrounded({ steps, ...(flight.plan_name ? { name: flight.plan_name } : {}), ...(edits_default ? { edits_default } : {}) }) });
-        toast("Removed “" + name + "”", { action: undoAction(entry, "Undo: put “" + name + "” back on the Sky") });
+        toast("Removed “" + name + "”", { action: undoAction(entry, "Undo: put “" + name + "” back on the Overview") });
       }
     } finally {
       setBusy(false);
@@ -366,8 +366,8 @@ export function GroundedLine(p: GroundedLineProps): JSX.Element {
     ...(ed ? [] : [{ key: "fly", label: "Run on a session…", title: "Pick a session (or a new one): these stops run in it", onSelect: p.onFlyOn }]),
     ...saveItems,
     ed
-      ? { key: "remove", label: "Discard", danger: true, className: "skl-mi-group", title: "Take this editor off the Sky — the default stops stay as they are (Ctrl+Z puts it back)", onSelect: () => void remove() }
-      : { key: "remove", label: "Remove", danger: true, className: "skl-mi-group", title: "Take these stops off the Sky (Ctrl+Z puts them back)", onSelect: () => void remove() },
+      ? { key: "remove", label: "Discard", danger: true, className: "skl-mi-group", title: "Take this editor off the Overview — the default stops stay as they are (Ctrl+Z puts it back)", onSelect: () => void remove() }
+      : { key: "remove", label: "Remove", danger: true, className: "skl-mi-group", title: "Take these stops off the Overview (Ctrl+Z puts them back)", onSelect: () => void remove() },
   ];
 
   // The edit ends once: Enter or Esc hands the focus back to the line, and
@@ -606,7 +606,7 @@ export function GroundedLine(p: GroundedLineProps): JSX.Element {
                 Reset to default
               </button>
             )}
-            <button type="button" className="fl-icon-btn skl-default-discard" disabled={busy} aria-label="Discard this edit" title="Discard — take this editor off the Sky; the default stops stay as they are (Ctrl+Z puts it back)" onClick={() => void remove()}>
+            <button type="button" className="fl-icon-btn skl-default-discard" disabled={busy} aria-label="Discard this edit" title="Discard — take this editor off the Overview; the default stops stay as they are (Ctrl+Z puts it back)" onClick={() => void remove()}>
               ×
             </button>
           </span>

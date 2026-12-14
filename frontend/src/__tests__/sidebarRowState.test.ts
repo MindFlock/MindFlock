@@ -111,7 +111,7 @@ describe("SidebarRow — dot and chip from the same state", () => {
     const c = chip(html)!;
     expect(c[1]).toBe("button"); // the chip IS the Restart action
     expect(c[2]).toContain("chip-restart");
-    expect(c[3]).toContain("Offline");
+    expect(c[3]).toContain("Agent closed");
     expect(c[3]).toContain("Restart");
   });
 
@@ -127,7 +127,7 @@ describe("SidebarRow — dot and chip from the same state", () => {
     // pass-2 judge M2: "Committed" retired as a chip word (lib/stage chipState).
     const html = render(row({ title: "done", activity: "idle", stage: "committed" }));
     expect(dotClass(html)).toContain("tone-neutral");
-    expect(chip(html)![3]).toBe("Idle");
+    expect(chip(html)![3]).toBe("Awaiting task");
     // With an open check card it is Ready to check.
     const ready = render(row({ title: "ready", activity: "idle", stage: "committed", ready_to_check: { card: "rv_x", since: 1 } } as never));
     expect(chip(ready)![3]).toBe("Ready to check");

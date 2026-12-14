@@ -90,7 +90,7 @@ describe("the tours registry", () => {
     expect(TOURS.welcome.steps.length).toBeLessThanOrEqual(3);
   });
 
-  it("walks Intake in setup order by its data-tour hooks", () => {
+  it("walks Incoming work in setup order by its data-tour hooks", () => {
     expect(TOURS.intake.steps.map((s) => s.target.match(/data-tour="([^"]+)"/)?.[1])).toEqual([
       "intake-tiles",
       "intake-token",
@@ -160,10 +160,10 @@ describe("the tours registry", () => {
     for (const s of TOURS.voice.steps) expect([undefined, "mic-pop"], s.title).toContain(s.screen);
   });
 
-  it("the Sky tour is the on-ramp: what the Sky is for, then four essentials, the rest in the guide — never a Flights tab", () => {
+  it("the Overview tour is the on-ramp: what the Overview is for, then four essentials, the rest in the guide — never a Flights tab", () => {
     const steps = TOURS.sky.steps;
     expect(TOURS.sky.id).toBe("sky");
-    expect(TOURS.sky.title).toBe("Sky");
+    expect(TOURS.sky.title).toBe("Overview");
     expect(steps).toHaveLength(5);
     // first: the Sky in one line (docs/vocabulary.md), centred
     expect(steps[0].target).toBe("");
@@ -428,7 +428,7 @@ describe("the ? button and the replays", () => {
     const html = renderToStaticMarkup(createElement(TourButton, { tour: "intake" }));
     expect(html).toContain('class="tour-btn"');
     expect(html).toContain('aria-label="Show me around"');
-    expect(html).toContain('title="Replay the Intake tour"');
+    expect(html).toContain('title="Replay the Incoming work tour"');
   });
 
   it("Settings → General → Help lists one Replay per tour plus the hints switch, after the fold", () => {

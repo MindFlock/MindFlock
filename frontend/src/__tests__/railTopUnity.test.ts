@@ -86,11 +86,14 @@ describe("the version's home", () => {
     expect(engineVersion(undefined)).toBe("");
   });
 
-  it("the rail's usage line is the UI font, small and muted", () => {
-    const sheet = css("components/sidebar/Sidebar.css");
-    const rule = sheet.match(/#sidebar-footer \.foot-gauge \.overall-usage \{[^}]*\}/)?.[0] || "";
-    expect(rule).toContain("font-family: inherit;");
+  it("the top bar's gauges are the UI font, small and muted", () => {
+    // They left the rail's foot for the top bar (usage/TopGauges); every
+    // top-bar button inherits the page font (TopBar.css "#topbar button").
+    const sheet = css("components/TopBar.css");
+    const rule = sheet.match(/#topbar \.tb-gauge \{[^}]*\}/)?.[0] || "";
+    expect(rule).toContain("font-size: 11px;");
     expect(rule).toContain("color: var(--muted);");
+    expect(sheet).toMatch(/#topbar button \{[^}]*font-family: inherit;/);
   });
 });
 
