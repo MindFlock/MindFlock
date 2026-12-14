@@ -183,7 +183,7 @@ describe("the editor route", () => {
 
   it("Save as default (primary) and a quiet × Discard on its bar; Reset only while the source has its own", () => {
     // The default isn't read yet on the first render: Save stays pressable.
-    expect(html).toMatch(/<button type="button" class="btn-primary fl-btn skl-default-save"[^>]*>Save as default</);
+    expect(html).toMatch(/<button type="button" class="btn btn-primary btn-sm fl-btn skl-default-save"[^>]*>Save as default</);
     expect(html).toMatch(/<button type="button" class="fl-icon-btn skl-default-discard" aria-label="Discard this edit"[^>]*>×</);
     // `own` is read after mount (getIntakeDefault): not yet known, not shown.
     expect(html).not.toContain(">Reset to default<");

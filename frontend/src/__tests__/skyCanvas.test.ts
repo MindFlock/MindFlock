@@ -210,14 +210,17 @@ describe("the seams are mounted", () => {
     // Round 21: folded while it would cover a route (mmShown), a move on it is the owner's (userCam).
     expect(v).toMatch(/<div className="sky-minimap-host" ref=\{mmHost\}[^>]*>\s*<Minimap\s+rects=\{mapRects\}\s+cam=\{cam\}\s+viewport=\{vp\}\s+onCamera=\{\(c\) => userCam\(c\)\}\s+onJump=\{jumpTo\}\s+open=\{mmShown\}/);
     expect(v).toContain('kind: l.flight ? "grounded" : "line",');
-    expect(v).toContain('tone: l.flight ? l.flight.state : row ? deriveSessionState(row).state : "",');
+    expect(v).toContain('tone: l.flight ? l.flight.state : ss ? ss.state : "",');
+    expect(v).toContain("chip: ss ? headChip(ss, row) : l.flight ? flightChip(l.flight) : null,");
     expect(v).toContain("focused: l.flight ? groundFocus === l.id : focusLine === l.id,");
     expect(v).toContain('kind: o.def.kind as MinimapRect["kind"]');
     // The jump: eased camera, the line focused as a press would (no box opens).
     expect(v).toMatch(/const jumpTo = \(id: string\) => \{\s*const r = rectOf\(id\);\s*if \(!r\) return;\s*goTo\(centerOn\(r, vp\.w, vp\.h, Math\.max\(camRef\.current\.z, 0\.85\)\)\);/);
     // M9: the host rides the band under the sky (.sky-band), off the cards.
     expect(sheet).toMatch(/\.sky-minimap-host \{\s*position: absolute;\s*right: 12px;\s*bottom: 2px;/);
-    expect(v).toMatch(/<div className="sky-band">\s*<OffscreenHints /);
+    // Judge pass 2 m7: the folded drawer's "Needs you" tab leads the band
+    // (no second right-hand rail), then the off-screen pills.
+    expect(v).toMatch(/<div className="sky-band">\s*\{!drawerOpen && <DrawerBandTab onOpen=\{toggleDrawer\} \/>\}\s*<OffscreenHints /);
   });
 
   it("ZoomMenu replaces the readout with min / max / the fits; SkyShortcuts opens on ? and closes on Esc, with the real groups", () => {

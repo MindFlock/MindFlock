@@ -31,9 +31,10 @@ export interface PaletteAction {
   /** On the empty-query menu, at this rank (lower first). Below zero: always
    * on it (a session that needs you), ahead of the TOP_LIMIT commands. */
   top?: number;
-  /** A session row's state word ("Working", "Question"), drawn as a chip in
-   * the state's tone. Not searched. */
-  state?: { label: string; tone: string };
+  /** A session row's state word from the table ("Working", "Question",
+   * "Offline"), drawn as the shared StateChip in its tone; `title` holds the
+   * full words when the chip is a head word. Not searched. */
+  state?: { label: string; tone: string; title?: string };
   /** Running it keeps the palette open (the "All commands…" row). */
   keepOpen?: boolean;
 }

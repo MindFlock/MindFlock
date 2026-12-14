@@ -124,9 +124,9 @@ describe("2 · a failure handed to you says why, and Retry runs it again", () =>
   it("the buttons: Let the agent fix it (primary on a CI failure, round 5), Retry, Skip — never Done", () => {
     const html = withClient(createElement(YouStepActions, { flight: handed }));
     expect(html).toContain("Failed: 2 of 14 checks red");
-    expect(html).toMatch(/class="btn-primary fl-btn fl-fix"[^>]*>Let the agent fix it</);
-    expect(html).toMatch(/class="test-btn fl-btn fl-retry"[^>]*>Retry</);
-    expect(html).toContain(">Let the agent fix it<");
+    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fix"[^>]*>Ask agent to fix</);
+    expect(html).toMatch(/class="btn btn-secondary btn-sm fl-btn fl-retry"[^>]*>Retry</);
+    expect(html).toContain(">Ask agent to fix<");
     expect(html).toContain(">Skip<");
     expect(html).not.toContain(">Done<");
   });
@@ -160,7 +160,7 @@ describe("3 · a paused route has a one-click way on", () => {
   it("Carry on (primary) and Skip — on a manual pause too", () => {
     for (const f of [paused, atHalt]) {
       const html = withClient(createElement(YouStepActions, { flight: f }));
-      expect(html).toMatch(/class="btn-primary fl-btn fl-carry"[^>]*>Carry on</);
+      expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-carry"[^>]*>Carry on</);
       expect(html).toContain(">Skip<");
       expect(html).not.toContain(">Retry<");
     }
@@ -211,7 +211,7 @@ describe("4 · a Verify stop that couldn't finish: why, Retry, Skip", () => {
   it("blocked: the reason, Retry (primary) and Skip", () => {
     const html = render(parked("blocked", "the check couldn't finish: the window closed"));
     expect(html).toContain("The check couldn&#x27;t finish: the window closed");
-    expect(html).toMatch(/class="btn-primary fl-btn fl-retry"[^>]*>Retry</);
+    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-retry"[^>]*>Retry</);
     expect(html).toContain(">Skip<");
     expect(html).not.toContain("I did it");
   });

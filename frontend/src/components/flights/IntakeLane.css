@@ -538,6 +538,21 @@
   font-size: calc(13px * var(--sky-mid));
 }
 
+/* Judge pass 2 m7: zoomed out, the card's own words read at the frames'
+   glance size on screen — its title ~13px, its empty line ~12px — not ~10px
+   (counter-scaled by 1/zoom, at most 1.6×, as SkyChain.css --sky-g). */
+.sky-intake:not([data-lod="far"]) {
+  --sky-lane-g: clamp(1, calc(1 / var(--sky-z, 1)), 1.6);
+}
+
+.sky-intake:not([data-lod="far"]) .sky-lane-head .sky-lane-title {
+  font-size: calc(13px * var(--sky-lane-g));
+}
+
+.sky-intake:not([data-lod="far"]) .sky-lane-head + .sky-lane-empty {
+  font-size: calc(12px * var(--sky-lane-g));
+}
+
 /* --- A sky object (round 12): the head is its handle ------------------------
    The head drags the lane (drag mode); ▸ / ▾ or a double-click expands it.
    Expanded, every waiting item is listed and its headline reads in full. */

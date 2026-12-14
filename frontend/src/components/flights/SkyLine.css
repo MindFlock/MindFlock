@@ -453,7 +453,7 @@
   flex: 1;
   min-width: 0;
 }
-.skl-card-popped > .test-btn {
+.skl-card-popped > .btn {
   flex: none;
 }
 
@@ -1278,12 +1278,19 @@
   white-space: nowrap;
 }
 
+/* The bar's state chip is the design system's StateChip (styles/system.css
+   .mf-chip, sm): layout only here — its size, corner and tone are the
+   system's, the same chip as the rail's (judge pass 2 M6). */
 .skl-chainline.skl-frame > .skl-bar.skl-frame-bar .skl-state-chip {
   flex: none;
-  height: auto;
-  padding: 1px 7px;
-  font-size: 10.5px;
-  line-height: 15px;
+}
+
+/* An Offline agent's Restart, beside its chip (SkyLine.tsx SkyStateChip):
+   the button family's small primary, kept on the bar's line. */
+.skl-frame-bar .sky-restart,
+.sky-head-extra .sky-restart {
+  flex: none;
+  margin-left: 4px;
 }
 
 .skl-frame-bar .skl-name-input {
@@ -1401,35 +1408,6 @@
   padding-bottom: 6px;
 }
 
-/* A session held offline after a crash: its state chip is the Start button
-   ("Offline · Restart", lib/heldOffline) — the chip's own look, a pointer and
-   an underline on hover say it acts. */
-button.sky-held-start {
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-/* The chip's own wash, not the app's grey button fill: red words on that
-   grey read at ~2:1 (UX unity pass). */
-button.sky-held-start.fl-box-chip {
-  background: color-mix(in srgb, currentColor 12%, var(--panel));
-}
-
-button.sky-held-start:hover:not(:disabled) {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-button.sky-held-start:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-button.sky-held-start:disabled {
-  cursor: progress;
-  opacity: 0.75;
-}
 
 /* Idle on uncommitted changes (SkyLine.tsx `UncommittedNote`): a quiet note
    on the frame bar — neutral theme surfaces, muted words, no amber, no glow,

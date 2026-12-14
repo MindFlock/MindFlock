@@ -148,7 +148,7 @@ describe("the Session chip drags onto the sky", () => {
   it("the toolbar's + New session is gone; the shelf's Session chip carries the new-session type, as a copy", () => {
     expect(NEW_SESSION_MIME).toBe("application/x-mindflock-new-session");
     expect(sky).not.toContain("+ New session");
-    expect(sky).not.toContain('className="btn-primary fl-btn sky-new"');
+    expect(sky).not.toContain('className="btn btn-primary btn-sm fl-btn sky-new"');
     // Round 13: a chip click places (onPlace), never tacks onto the focused line.
     expect(sky).toMatch(/<StopShelf\s+onPlace=\{\(d\) => void placeGrounded\(d, "shelf"\)\}[\s\S]*?onSession=\{newHere\}/);
     expect(sky).not.toContain("onTack={onTack}");

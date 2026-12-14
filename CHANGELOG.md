@@ -87,6 +87,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   moved out of the bar's centre into the logo's tooltip and **? Help → What's
   new**, and the rail's usage line uses the UI font.
 
+- **The Sky, the finder and the grid tile speak the rail's state words.**
+  Every chip on the Sky (card bars, agent tiles, workers, the band's pills)
+  and in the finder is now the shared state chip in the table's words:
+  *Paused*, not "Paused before Push"; *Halted*, not "failed"; *Offline*, not
+  "Not running". The detail sits beside the chip or in its tooltip. An offline
+  agent shows the *Offline* chip with a separate **Restart** button. A tile's
+  Route strip no longer repeats the state its chip already shows: it reads
+  *Ticket to merge · Step 3 of 4: Approve the merge (5m)* plus the actions.
+  The Sky drops its second *Needs you* rail down the right edge. The drawer's
+  tab moves into the band under the sky, and each off-screen pill shows a
+  session's name with its chip, with no arrows and no repeated "Needs you".
+  The stop builder starts folded. The Intake card's text grows with the zoom.
+  The zoom reads *62%*. The Sky's buttons, the tile strip and the Verify card
+  use the shared button family, with a Wait for me's *Done* kept primary.
+  "Let the agent fix it" on a button is now **Ask agent to fix**.
 - **Every "need you" number reads from one rule, in one tone.** The Sky
   toggle's count, the rail's device and team-run headers, the Sky's off-screen
   chips and its routes with no session all count from `lib/needsYou`, in the

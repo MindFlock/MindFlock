@@ -45,7 +45,7 @@ JSON and settings keys, event names and MCP tool names keep their older names
 | A route kept on the shelf to reuse | **saved route** (what starts it: **Starts:** By hand / Ticket / Schedule / …) |
 | Start a route or a template now | **Run** / **Run now** |
 | A person holds the route where it is | **Pause** / **Paused** / **Carry on** |
-| A stop failed and the route waits for Retry / Skip / Let the agent fix it | **Halted** |
+| A stop failed and the route waits for Retry / Skip / Ask agent to fix | **Halted** |
 | A stop the route pauses before, set by a person | **halt point** (**Add halt point** / **Remove halt point**) |
 | How far a session's work goes by itself (Agent only / Commit / Push / Open PR / Merge when green) | **Goes as far as** |
 | The session's agent checking its own work, step by step | **Verify** (its **steps**; Verifying · Needs you · Verified · Verify failed · Verify blocked) |
@@ -5968,8 +5968,9 @@ session right away).
 
 **The pane strip.** A session in a flight shows one line above its pane body,
 in its own row under the pane header (not inside it: the header hides chips):
-the bird · `Ticket to merge · ●●●○○○ · Reviews settle (4m)` — a button that
-opens the **Flight** tab — gold when the flight is perched on you, with
+the bird · `Ticket to merge · Step 4 of 6: Reviews settle (4m)` — a button that
+opens the **Flight** tab (the tile's chip says the state once; the strip says
+the step, why when it is halted or waits on you, and the actions) — gold when the flight is perched on you, with
 **Done** / **Skip** (and the perch's tick boxes) inline and a ⋯ for **Pause** /
 **Resume** and **Cancel**. While the flight drives the session (running,
 perched on you or paused) the guided next-step button and the ⏩ fast-track
@@ -6179,8 +6180,8 @@ reads the same way.
 2026-12). Under the bar, a card's subtitle is the session's **purpose** (the
 rail's second line, `taskLineOf`), never a status. The agent tile names the
 **step** the agent is on — the current agent stop's title, "Fixing Run the
-tests" in a fix loop, else Working on it / Asking you / Asking permission /
-Waiting for a prompt / Asleep / Not running — with the CLI's name on hover,
+tests" in a fix loop, else the state table's word (lib/stateWords): Working /
+Question / Permission / Idle / Asleep / Offline — with the CLI's name on hover,
 not "Claude" on every card. A sub-session's tile reads its purpose; its bird
 sits at the right end of its bar, never over the name. A route from another
 of your devices wears that device's name on its bar (⌂ *Ethan's Mac mini*),
@@ -6188,13 +6189,31 @@ and the Sky lays this device's routes out first, then each other device's
 routes together.
 
 **Nothing floats over the cards.** A 32 px band under the canvas holds the
-off-screen chips (one row: the ones that need you first, "Needs you →", then
-the rest with an arrow the way they lie; a chip that does not fit drops out
-whole) and the minimap's glyph; the shelf's Stops tabs ride its left end. The
-open minimap still folds itself while it would cover a route. The right
-edge's **Needs you** tab reads across, its count under the words. **Fit**
-fits everything only while card titles stay at least 11 px on screen (62 %);
-past that it stops at 62 %, anchored top-left, and you scroll to the rest.
+off-screen pills (one row: the ones that need you first, then the rest; each
+pill is the session's name with its state chip, and its tooltip says which way
+it lies; a pill that does not fit drops out whole) and the minimap's glyph;
+the shelf's Stops tabs ride its left end. The open minimap still folds itself
+while it would cover a route. With the Needs-you drawer folded, its **Needs
+you** tab (with its count) leads that band: there is no second rail down the
+right edge. **Fit** fits everything only while card titles stay at least
+11 px on screen (62%); past that it stops at 62%, anchored top-left, and you
+scroll to the rest. The zoom readout writes the sign without a space.
+
+**One chip, one button family on the Sky** (UX unity pass 3, judge pass 2
+M3, M6/M7, m7). Every state chip on the Sky (a card's bar, the agent tile, a
+worker's sub-frame, the band's pills, a Verify stop's mark) and in the
+finder is the shared `StateChip` (`components/ui/StateChip`) in the table's
+words (`chipOf` / `STATE_WORDS`): **Paused**, not "Paused before Push";
+**Halted**, not "failed"; **Offline**, not "Not running"; **Ready to
+check**. The detail moves beside the chip, on the bar's where line ("before
+Push · your halt point"), or into its tooltip. The Sky's buttons, the tile's
+Route strip and the Verify card wear the shared family (`btn btn-primary` /
+`btn btn-secondary`, small on a card); in a row that needs you the first
+action is primary, and a Wait for me's **Done** stays the accent while it waits
+for its ticks. The stop builder at the Sky's foot starts folded (its
+**Stops ▴** handle opens it, and an opened one stays open, `mf_sky_stops_folded`),
+so it shows while you build a route, not all the time. The Intake card's
+title and empty line counter-scale with the zoom, like the cards' names.
 
 **Sizes.** A line is **compact**, **normal** or **wide** (its bar's size
 control cycles them) — bigger shows more of each box's text — and an opened
@@ -6360,8 +6379,9 @@ routes); fit the focused route and 100% are in the readout's menu.
 The refusals a stop's dialog can show say "stop" (*a Command stop needs a
 command*, *Until is a time of day, like 18:00*).
 
-**When a route stops** (2026-11-20). An offline agent's chip on the Sky (the
-bar and the agent tile) is **Offline · Restart**, as on the rail, and its
+**When a route stops** (2026-11-20; UX unity pass 3). An offline agent shows
+the red **Offline** chip on the Sky (the bar and the agent tile) with a
+primary **Restart** button beside it, never inside the chip, and its
 Needs-you row says why and offers **Restart**. A route parked on you whose
 session was closed says so under its stop — *Its session is closed, so no
 agent can fix this: Run again reopens it, or Skip this stop, or Stop the route
@@ -6397,7 +6417,8 @@ same on the Sky, the rail, the bell, the phone and in voice:
 - A **closed session's halted route** leads with **Run again** (it reopens the
   session); Retry only on a stop that needs no session; then Skip and Stop
   the route.
-- On a **test, CI checks or Verify failure** "Let the agent fix it" is the
+- On a **test, CI checks or Verify failure** **Ask agent to fix** (the button
+  for the *Let the agent fix it* failure handling) is the
   primary remedy, Retry beside it — on the stop, its dialog, its ⋯, the
   Needs-you panel, the bell's row and the phone. Other failures lead with
   Retry.

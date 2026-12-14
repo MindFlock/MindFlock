@@ -166,7 +166,7 @@ function WaitingChip({ w, block, onFly }: { w: LaneWaiting; block: SourceBlock; 
         </span>
         <button
           type="button"
-          className="btn-primary fl-btn sky-lane-fly"
+          className="btn btn-primary btn-sm fl-btn sky-lane-fly"
           disabled={busy}
           title={"Run on " + w.item.reference + " · " + block.flyway.name}
           onClick={() => void fly()}

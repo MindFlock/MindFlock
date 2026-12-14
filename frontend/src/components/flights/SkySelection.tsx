@@ -353,13 +353,13 @@ export function SkySelectionBar(p: SkySelectionProps): JSX.Element | null {
                 Drag onto a stop to move
               </span>
             )}
-            <button type="button" className="test-btn fl-btn" disabled={busy || !!hint} title={hint || "Make these one group: a stop with these stops inside"} onClick={() => p.setAsk("group")}>
+            <button type="button" className="btn btn-secondary btn-sm fl-btn" disabled={busy || !!hint} title={hint || "Make these one group: a stop with these stops inside"} onClick={() => p.setAsk("group")}>
               Group into a stop
             </button>
-            <button type="button" className="test-btn fl-btn" disabled={busy || !idx.length} title="Keep these stops on the shelf as a saved route — you name it" onClick={() => p.setAsk("save")}>
+            <button type="button" className="btn btn-secondary btn-sm fl-btn" disabled={busy || !idx.length} title="Keep these stops on the shelf as a saved route — you name it" onClick={() => p.setAsk("save")}>
               Save as a route…
             </button>
-            <button type="button" className="test-btn fl-btn sky-selbar-danger" disabled={busy || !flight} title="Take these stops off the route" onClick={askRemove}>
+            <button type="button" className="btn btn-secondary btn-sm fl-btn sky-selbar-danger" disabled={busy || !flight} title="Take these stops off the route" onClick={askRemove}>
               Remove
             </button>
           </>
@@ -368,11 +368,11 @@ export function SkySelectionBar(p: SkySelectionProps): JSX.Element | null {
             <span className="sky-selbar-hint" title="Drag the bar of any selected route: they all move together">
               Drag a bar to move them (Select, V)
             </span>
-            <button type="button" className="test-btn fl-btn" disabled={busy} title="Forget where you put them: back to their places in the rows" onClick={() => p.onTidy(lines)}>
+            <button type="button" className="btn btn-secondary btn-sm fl-btn" disabled={busy} title="Forget where you put them: back to their places in the rows" onClick={() => p.onTidy(lines)}>
               Tidy these
             </button>
             {removable.length > 0 && (
-              <button type="button" className="test-btn fl-btn sky-selbar-danger" disabled={busy} title="Close their sessions, remove their stops (Ctrl+Z puts them back)" onClick={askRemove}>
+              <button type="button" className="btn btn-secondary btn-sm fl-btn sky-selbar-danger" disabled={busy} title="Close their sessions, remove their stops (Ctrl+Z puts them back)" onClick={askRemove}>
                 Remove
               </button>
             )}
@@ -386,7 +386,7 @@ export function SkySelectionBar(p: SkySelectionProps): JSX.Element | null {
       {(p.ask === "group" || p.ask === "save") && one && (
         <div ref={askRef} className="sky-selbar-ask">
           <TextField value={name} onChange={setName} label={p.ask === "group" ? "The new group's name" : "The saved route's name"} placeholder={p.ask === "group" ? NEW_GROUP : NEW_STOPS} onEnter={() => void (p.ask === "group" ? group() : save())} />
-          <button type="button" className="btn-primary fl-btn" disabled={busy} onClick={() => void (p.ask === "group" ? group() : save())}>
+          <button type="button" className="btn btn-primary btn-sm fl-btn" disabled={busy} onClick={() => void (p.ask === "group" ? group() : save())}>
             {p.ask === "group" ? "Group" : "Save"}
           </button>
           <button type="button" className="linklike" onClick={() => p.setAsk("")}>

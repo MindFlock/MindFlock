@@ -355,7 +355,7 @@ describe("the Verify stop parked on you (docs/behaviors.md §5)", () => {
 
   it("the pane's one-line strip: a way to the card, and Skip", () => {
     const html = withClient(createElement(YouStepActions, { flight: parked, compact: true }), [plan()]);
-    expect(html).toContain('class="btn-primary fl-btn fl-behaviors"');
+    expect(html).toContain('class="btn btn-primary btn-sm fl-btn fl-behaviors"');
     expect(html).toContain(">Verify</button>");
     expect(html).toContain(">Skip</button>");
     expect(html).not.toContain("fl-done");

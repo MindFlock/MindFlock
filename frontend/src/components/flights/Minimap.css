@@ -236,11 +236,18 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   text-overflow: ellipsis;
 }
 
-/* The way the route lies (non-needs chips; a needs-you chip's words carry
-   their own arrow, `needsYouWord`). */
-.sky-offscreen-arrow {
+/* The pill's state chip (StateChip, sm): the table's word in its tone. */
+.sky-offscreen .sky-offscreen-chip > .mf-chip {
   flex: none;
-  color: var(--muted);
+}
+
+/* A pill with a state chip: its edge in the chip's tone (amber for what waits
+   on you, red for Halted / Offline), no dot — the chip says it. */
+.sky-offscreen .sky-offscreen-chip[class*="mf-tone-"] {
+  max-width: 240px;
+  padding-left: 8px;
+  padding-right: 3px;
+  border-color: color-mix(in srgb, var(--mf-tone-edge, var(--mf-tone)) 60%, var(--border));
 }
 
 @media (hover: none) {
@@ -258,27 +265,12 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   }
 }
 
-/* Round 21: a route that needs you — its chip says so ("Needs you →") on
-   the Needs-you gold (the tone's own fill + ink pair, legible in both
-   themes), a little wider so the words and a short name fit. */
+/* Round 21: a route that needs you leads the row, a little raised, its edge
+   in its chip's tone (amber; red for a halted route). */
 .sky-offscreen .sky-offscreen-chip.is-needs {
   z-index: 1;
-  max-width: 210px;
-  border-color: var(--tone-attention);
+  border-color: var(--mf-tone-edge, var(--tone-attention));
   box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--tone-attention) 30%, transparent),
+    0 0 0 2px color-mix(in srgb, var(--mf-tone-edge, var(--tone-attention)) 28%, transparent),
     0 2px 8px rgba(0, 0, 0, 0.2);
-}
-
-.sky-offscreen .sky-offscreen-needs {
-  flex: none;
-  padding: 2px 6px;
-  border-radius: var(--radius-pill);
-  background: var(--tone-attention);
-  color: var(--tone-attention-ink);
-  font-weight: 600;
-}
-
-.sky-offscreen .sky-offscreen-chip.is-needs .sky-offscreen-dot {
-  display: none;
 }
