@@ -70361,8 +70361,9 @@ function TopBar() {
 							className: "tb-item",
 							type: "button",
 							title: INTAKE_TITLE + keys("intake"),
+							"aria-label": ui.narrow ? "Incoming work" : void 0,
 							onClick: () => ui.openDialogFor("intake"),
-							children: "Incoming work"
+							children: ui.narrow ? "Incoming" : "Incoming work"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							id: "todo-btn",
@@ -81718,65 +81719,59 @@ function ViewRow({ calm }) {
 	const dk = usableShortcuts("decisions");
 	const keysOf = (v) => v === "decisions" ? dk.length ? " (" + dk.join(" / ") + ")" : "" : keys;
 	const perchLine = perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
+	const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "view-modes",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "vm-label",
-				children: "View"
-			}),
-			(!calm || ui.viewMode !== "auto") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "vm-nums",
-				title: "Terminals view — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots.",
-				children: VIEW_MODES.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "vm" + (ui.view === "grid" && ui.viewMode === v ? " active" : ""),
-					"data-view": v,
-					onClick: () => {
-						ui.setViewMode(v);
-						setView("grid");
-					},
-					children: v === "auto" ? "Auto" : v
-				}, v))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "vt-pair",
-				role: "group",
-				"aria-label": "Terminals or Overview",
-				children: VIEWS.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "vt" + (ui.view === v ? " active" : ""),
-					"aria-pressed": ui.view === v,
-					"aria-label": viewLabel(v) + (v === "sky" && perch.count > 0 ? ", " + perch.count + " need you" : ""),
-					"data-view": v,
-					"data-tour": v === "sky" ? "view-sky" : void 0,
-					title: viewTitleName(v) + (v === "sky" && skyOut ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keysOf(v) + (v === "sky" || v === "decisions" ? perchLine : ""),
-					onClick: () => setView(v),
-					...v === "sky" ? viewTearProps("sky") : {},
-					children: [
-						v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
-							size: 12,
-							className: "vt-icon"
-						}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsGlyph, { className: "vt-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, { className: "vt-icon" }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "vt-word",
-							children: viewLabel(v)
-						}),
-						v === "sky" && skyOut && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "vt-out",
-							"aria-label": "in its own window",
-							children: "⧉"
-						}),
-						v === "sky" && perch.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "vt-count " + NEED_YOU_COUNT_CLASS,
-							children: perch.count
-						})
-					]
-				}, v))
-			})
-		]
+		children: [showNums ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "vm-nums",
+			role: "group",
+			"aria-label": "Terminals layout",
+			title: LAYOUT_TITLE,
+			children: VIEW_MODES.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "vm" + (ui.viewMode === v ? " active" : ""),
+				"aria-pressed": ui.viewMode === v,
+				"data-view": v,
+				onClick: () => ui.setViewMode(v),
+				children: v === "auto" ? "Auto" : v
+			}, v))
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "vm-label",
+			children: "View"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "vt-seg",
+			role: "group",
+			"aria-label": "View",
+			children: VIEWS.map((v) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "vt" + (ui.view === v ? " active" : ""),
+				"aria-pressed": ui.view === v,
+				"aria-label": viewLabel(v) + (v === "sky" && perch.count > 0 ? ", " + perch.count + " need you" : ""),
+				"data-view": v,
+				"data-tour": v === "sky" ? "view-sky" : void 0,
+				title: viewTitleName(v) + (v === "sky" && skyOut ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keysOf(v) + (v === "sky" || v === "decisions" ? perchLine : ""),
+				onClick: () => setView(v),
+				...v === "sky" ? viewTearProps("sky") : {},
+				children: [
+					v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
+						size: 12,
+						className: "vt-icon"
+					}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsGlyph, { className: "vt-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, { className: "vt-icon" }),
+					v === "sky" && skyOut && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "vt-out",
+						"aria-label": "in its own window",
+						children: "⧉"
+					}),
+					v === "sky" && perch.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "vt-count " + NEED_YOU_COUNT_CLASS,
+						children: perch.count
+					})
+				]
+			}, v))
+		})]
 	});
 }
+var LAYOUT_TITLE = "Terminals layout — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots.";
 function closeDrawerForModal() {
 	const ui = useUi.getState();
 	if (!ui.narrow || ui.sidebarHidden) return false;

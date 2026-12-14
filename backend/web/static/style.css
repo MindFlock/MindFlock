@@ -24598,24 +24598,23 @@ body.narrow .sidebar-resizer {
   font-style: italic;
 }
 
-/* The View row's Grid · Sky toggle (ViewRow in Sidebar.tsx), after the pane
-   counts and a thin rule. The .vm chips' family — height, radius, font, the
-   accent fill when active (SidebarRow.css) — with a glyph and a word. The
-   word drops to the glyph when the row is too narrow to hold it beside the
-   numbers (the container query); with the numbers hidden (the calm first
-   hour) the pair takes the row and keeps its words. */
+/* The View row (ViewRow in Sidebar.tsx): one line, calm. At its start
+   either "View" or — only while Terminals is the view — Terminals' pane
+   counts (Auto 1 2 4 9, the .vm chips of SidebarRow.css); at its end the
+   three views as ONE segmented control of icons (Terminals, Overview,
+   Decisions), named by their tooltips and aria-labels. No words on the view
+   buttons, so the row fits the default rail width beside nothing else. */
 #view-modes {
-  container: view-row / inline-size;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 #view-modes .vm-nums {
   display: flex;
   flex: 1;
   min-width: 0;
-  gap: 4px;
-  padding-right: 6px;
-  margin-right: 2px;
-  border-right: 1px solid var(--border);
+  max-width: 150px;
+  gap: 3px;
 }
 
 /* A little side padding, so a squeezed chip ("Auto" is a word among digits)
@@ -24628,42 +24627,50 @@ body.narrow .sidebar-resizer {
   flex: 1.6;
 }
 
-#view-modes .vt-pair {
-  display: flex;
+/* The segmented control: one bordered group, a hairline between segments,
+   the active one filled with the accent. */
+#view-modes .vt-seg {
+  display: inline-flex;
   flex: none;
-  gap: 4px;
-}
-
-#view-modes .vm-label + .vt-pair {
-  flex: 1;
-}
-
-#view-modes .vm-label + .vt-pair .vt {
-  flex: 1;
-  justify-content: center;
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  overflow: hidden;
 }
 
 #view-modes .vt {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 3px;
   cursor: pointer;
   font-size: 11px;
-  padding: 3px 6px;
+  min-width: 26px;
+  padding: 3px 7px;
   min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+#view-modes .vt + .vt {
+  border-left: 1px solid var(--border);
 }
 
 #view-modes .vt:hover {
-  border-color: var(--accent);
+  color: var(--text);
+  background: var(--panel);
+}
+
+#view-modes .vt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 #view-modes .vt.active {
   background: var(--accent);
-  border-color: var(--accent);
   color: var(--accent-ink);
 }
 
@@ -24672,7 +24679,7 @@ body.narrow .sidebar-resizer {
 }
 
 /* What needs you (lib/needsYou): the top bar's count (TopBar.css .tb-count),
-   a hair shorter so the chip keeps the row's height. The attention tone
+   a hair shorter so the segment keeps the row's height. The attention tone
    (styles/tones.css .mf-count-need-you, restated here for the id's weight),
    a halted route included: the count is one idea. */
 #view-modes .vt-count {
@@ -24689,17 +24696,15 @@ body.narrow .sidebar-resizer {
   color: var(--tone-attention-ink);
 }
 
-/* The Sky in a window of its own (lib/popout): the rail row's ⧉, here. */
+/* The Overview in a window of its own (lib/popout): the rail row's ⧉, here. */
 #view-modes .vt-out {
   font-size: 11px;
   line-height: 1;
   color: var(--accent);
 }
 
-@container view-row (max-width: 319px) {
-  #view-modes .vm-nums ~ .vt-pair .vt-word {
-    display: none;
-  }
+#view-modes .vt.active .vt-out {
+  color: inherit;
 }
 
 /* A favorite's star before its name (lib/favorites). */

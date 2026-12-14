@@ -6235,17 +6235,21 @@ one in ~250 ms while the new view fades in over 150 ms. With
 
 All through `lib/viewMode.ts` (`setView`, `toggleView`, `showInSky`):
 
-- **The sidebar's View row**, at its foot: `View  Auto 1 2 4 9 │ ⊞ Grid  🐦 Sky`
-  (`ViewRow` in `Sidebar.tsx`). A number is the Terminals view at that many panes, so
-  picking one comes back to the Terminals view; after a thin rule, the **Terminals · Overview
-  toggle** — ⊞ the Terminals view at the current count, the bird the Overview — a glyph and
-  a word each (the words drop to the glyphs when the row is too narrow to hold
-  them beside the numbers), the active one filled, the view's blurb and the
-  shortcut in the tooltip, the Overview half wearing the count of flights perched on
-  you (nothing at zero, red when one halted). The Overview half is
-  `data-tour="view-sky"`. The row is always there: the calm first hour hides
-  only the numbers (unless a count other than Auto was picked), never the
-  toggle.
+- **The sidebar's View row**, at its foot, one line at the default rail width
+  (`ViewRow` in `Sidebar.tsx`). At its end, the three views as **one segmented
+  control of icons**: ⊞ Terminals, the bird the Overview, the card stack
+  Decisions. No words on the buttons: each is named by its aria-label and its
+  tooltip (the view's name, its old name once — *Overview (was Sky)*,
+  *Terminals (was Grid)* — its blurb and its shortcut). The active segment is
+  filled; the Overview segment wears the count of what needs you (nothing at
+  zero). The Overview segment is `data-tour="view-sky"`. At its start,
+  **Terminals' pane counts** `Auto 1 2 4 9`, only while Terminals is the view
+  (a number sets how many panes show); in the Overview and Decisions the start
+  just says *View*. The row is always there: the calm first hour hides only
+  the numbers (unless a count other than Auto was picked), never the views.
+  Before the usability round (2026-12) the row read
+  `View  Auto 1 2 4 9 │ ⊞ Grid  🐦 Sky  Decisions` with a word on each view
+  button, and at the default width the 9 fell off the end.
 - **The top bar's Terminals · Overview toggle**, beside New — the same pair, worn only
   on a phone-narrow window, whose sidebar is an overlay and which has no
   `Ctrl+Y` (glyphs only there, and the last thing a narrow bar folds — into ⋯,

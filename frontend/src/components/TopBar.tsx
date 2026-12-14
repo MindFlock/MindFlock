@@ -500,12 +500,16 @@ export function TopBar() {
             // The old name once, so people who learned "Intake" still find it
             // (usability study E04; the palette and voice keep it as a word).
             title={INTAKE_TITLE + keys("intake")}
-            /* No aria-label: the visible "Incoming work" IS the name. The old one still
-               said "Open work", the surface's name two renames ago, so a screen
-               reader announced a button nobody could see. */
+            /* No aria-label on a wide bar: the visible "Incoming work" IS the
+               name (an old one still said "Open work", two renames ago, so a
+               screen reader announced a button nobody could see). A
+               phone-narrow bar says "Incoming" — New, Incoming work and To-do
+               never fold, and the two-word name pushed To-do off a 390 px
+               bar — so there the full name rides the aria-label. */
+            aria-label={ui.narrow ? "Incoming work" : undefined}
             onClick={() => ui.openDialogFor("intake")}
           >
-            Incoming work
+            {ui.narrow ? "Incoming" : "Incoming work"}
           </button>
           {/* To-do: work coming back to you — the other end of Intake's arc,
               so it sits right after it, and like Incoming work it never folds. One

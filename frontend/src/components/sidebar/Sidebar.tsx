@@ -105,25 +105,32 @@ interface Props {
 /** The grid's pane counts on the footer's View row. */
 const VIEW_MODES: ViewMode[] = ["auto", "1" as ViewMode, "2", "4", "9"];
 
-/** The footer's View row: the grid's pane counts, then the Grid · Sky toggle
- * — its home (the top bar wears it only while this row is out of sight). A
- * number is the grid at that many panes, so picking one comes back to the
- * grid; ⊞ is the grid at the current count; the bird is the sky, wearing the
- * count of flights perched on you (nothing at zero, red-for-failing the way
- * the top bar's counts are).
+/** The footer's View row, calm: the three views as ONE segmented control of
+ * icons at the row's end — ⊞ Terminals, the bird the Overview, the card
+ * stack Decisions — each named in its tooltip and aria-label, so the row
+ * holds one line at the default rail width with no words on the buttons.
+ * The bird wears the count of what needs you (nothing at zero, the attention
+ * tone, as the top bar's counts).
  *
- * The calm first hour hides the NUMBERS — a set-once preference that means
- * nothing with one or two panes — unless one was already picked; the toggle
- * always shows, so the sky is never out of reach. */
+ * The pane counts (Auto 1 2 4 9) are Terminals' own layout, so they show
+ * only while Terminals is the view, at the row's start right beside ⊞ (the
+ * owner: "next to 9"); in the other views the start of the row just says
+ * "View". The calm first hour hides the numbers too — a set-once preference
+ * that means nothing with one or two panes — unless one was already picked.
+ * The segmented control always shows, so every view is one click away.
+ *
+ * Before the usability round (2026-12) the row read "View Auto 1 2 4 9 │
+ * [⊞ Grid] [Sky] [Decisions]", a word on each view button, and at the
+ * default rail width the 9 fell off the end. */
 export function ViewRow({ calm }: { calm: boolean }) {
   // Only the fields it reads: a bare useUi() re-rendered on every store write.
   const ui = useUi(
     useShallow((s) => ({ view: s.view, viewMode: s.viewMode, setViewMode: s.setViewMode }))
   );
-  // The one Needs you list (lib/needsYou): the bell, the Sky strip and the
-  // top bar count the same rows.
+  // The one Needs you list (lib/needsYou): the bell, the Overview strip and
+  // the top bar count the same rows.
   const perch = needsYouBadge(useNeedsYou());
-  // The Sky in a window of its own (lib/popout): its button raises that window.
+  // The Overview in a window of its own (lib/popout): its button raises that window.
   const skyOut = usePoppedViews().has("sky");
   // The tooltip's shortcut off the live keymap, rebinds included.
   useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
@@ -133,39 +140,36 @@ export function ViewRow({ calm }: { calm: boolean }) {
   const keysOf = (v: string) => (v === "decisions" ? (dk.length ? " (" + dk.join(" / ") + ")" : "") : keys);
   const perchLine =
     perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
+  const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");
   return (
     <div id="view-modes">
-      <span className="vm-label">View</span>
-      {(!calm || ui.viewMode !== "auto") && (
-        <span
-          className="vm-nums"
-          title="Terminals view — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots."
-        >
+      {showNums ? (
+        <span className="vm-nums" role="group" aria-label="Terminals layout" title={LAYOUT_TITLE}>
           {VIEW_MODES.map((v) => (
             <button
               key={v}
               type="button"
-              className={"vm" + (ui.view === "grid" && ui.viewMode === v ? " active" : "")}
+              className={"vm" + (ui.viewMode === v ? " active" : "")}
+              aria-pressed={ui.viewMode === v}
               data-view={v}
-              onClick={() => {
-                ui.setViewMode(v);
-                setView("grid");
-              }}
+              onClick={() => ui.setViewMode(v)}
             >
               {v === "auto" ? "Auto" : v}
             </button>
           ))}
         </span>
+      ) : (
+        <span className="vm-label">View</span>
       )}
-      <span className="vt-pair" role="group" aria-label="Terminals or Overview">
+      <span className="vt-seg" role="group" aria-label="View">
         {VIEWS.map((v) => (
           <button
             key={v}
             type="button"
             className={"vt" + (ui.view === v ? " active" : "")}
             aria-pressed={ui.view === v}
-            // The word can drop to the glyph on a narrow sidebar: the name
-            // stays, and carries the count the badge shows.
+            // Icons only: the name is the aria-label and the tooltip's head,
+            // and carries the count the badge shows.
             aria-label={viewLabel(v) + (v === "sky" && perch.count > 0 ? ", " + perch.count + " need you" : "")}
             data-view={v}
             data-tour={v === "sky" ? "view-sky" : undefined}
@@ -187,7 +191,6 @@ export function ViewRow({ calm }: { calm: boolean }) {
             ) : (
               <GridGlyph className="vt-icon" />
             )}
-            <span className="vt-word">{viewLabel(v)}</span>
             {v === "sky" && skyOut && (
               <span className="vt-out" aria-label="in its own window">
                 ⧉
@@ -202,6 +205,10 @@ export function ViewRow({ calm }: { calm: boolean }) {
     </div>
   );
 }
+
+/** The pane counts' tooltip: what each choice does to Terminals. */
+export const LAYOUT_TITLE =
+  "Terminals layout — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots.";
 
 /** A dialog opened while the sidebar is a narrow window's drawer closes the
  * drawer: the drawer is drawn over the page (Sidebar.css, z-index 60), so a
@@ -1183,7 +1190,7 @@ export function Sidebar({ onOpenChat }: Props) {
             ))}
           </div>
         )}
-        {/* The grid's pane counts and the Grid · Sky toggle (ViewRow). */}
+        {/* The views' segmented control, and Terminals' pane counts (ViewRow). */}
         <ViewRow calm={calm} />
         {/* "Add more bars" is the opposite of what a first hour needs. */}
         {!calm && (

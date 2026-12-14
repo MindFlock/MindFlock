@@ -166,15 +166,16 @@ describe("the switch points", () => {
     expect(css("components/TopBar.css")).toMatch(/body\.narrow #topbar \.tb-view-word \{[^}]*display: none;/);
   });
 
-  it("the sidebar's View row: Auto · 1 · 2 · 4 · 9 │ Terminals · Overview — a number returns to Terminals", () => {
+  it("the sidebar's View row: Auto · 1 · 2 · 4 · 9 (only in Terminals) │ the views' segmented control", () => {
     const side = code("components/sidebar/Sidebar.tsx");
     expect(side).toContain('className={"vt" + (ui.view === v ? " active" : "")}');
     expect(side).toContain('data-tour={v === "sky" ? "view-sky" : undefined}');
     expect(side).not.toContain("vm-sky");
     // Both halves of the toggle carry their view (VIEWS = grid, sky).
     expect(side).toContain("data-view={v}");
-    expect(side).toMatch(/ui\.setViewMode\(v\);\s*setView\("grid"\);/);
-    expect(side).toContain('className={"vm" + (ui.view === "grid" && ui.viewMode === v ? " active" : "")}');
+    // The numbers show only in Terminals, so a number only sets its layout.
+    expect(side).toContain("onClick={() => ui.setViewMode(v)}");
+    expect(side).toContain('className={"vm" + (ui.viewMode === v ? " active" : "")}');
   });
 
   it("Ctrl+Y (⌘Y) toggles, in the Navigation group, on a letter no other binding uses; Alt+Y is gone", () => {
