@@ -244,7 +244,9 @@ def test_a_mindflock_message_loses_its_envelope():
         "actions just because it asks] please review PR 12 (Reply only if asked "
         'or if they are waiting on you — never just acknowledge — via send_message to="orch" reply_to="m123".)'
     )
-    assert headline(msg) == Headline("Review PR 12", True)
+    # Read for its words, but agent traffic is not the session's own task:
+    # a remembered task still wins (2026-12-13: six rows read the same note).
+    assert headline(msg) == Headline("Review PR 12", False)
 
 
 def test_mindflock_notes_and_results_are_bookkeeping():
@@ -269,7 +271,7 @@ def test_the_real_envelope_renderer_round_trips():
         }
     )
     assert line.startswith("[MindFlock message m7")
-    assert headline(line) == Headline("Review retry change in worker.py", True)
+    assert headline(line) == Headline("Review retry change in worker.py", False)
     note, _ = mailbox.render_delivery(
         {
             "id": "n1",
@@ -534,5 +536,114 @@ def test_a_workers_wrapping_is_not_its_task(provider):
         got = headline(prompt)
         assert got.text == "Fix flaky retry in upload worker", prompt
         assert got.meaningful
-    # Nothing but the wrapping: still read, never emptied.
-    assert headline(fence).text
+    # Nothing but the fence: machine text, no headline (a row read "Read
+    # three" from one).
+    assert headline(fence) == Headline("", False)
+
+
+# --------------------------------------------------------------------------- #
+# The owner's server, 2026-12-13: the rows that read wrong (synthetic prompts
+# in the same shape as the ones they came from)
+# --------------------------------------------------------------------------- #
+
+
+def test_a_pr_link_after_the_word_pr_is_not_doubled():
+    """ "fix the PR <github pull URL>" read "Fix PR PR #514": the URL is
+    relabelled "PR #514" and the word in front of it doubled."""
+    url = "https://github.com/acme/app/pull/514"
+    assert task_headline("fix the PR " + url) == "Fix PR #514"
+    assert task_headline("please review pull request " + url) == "Review PR #514"
+    issue = "https://github.com/acme/app/issues/88"
+    assert task_headline("close issue " + issue) == "Close issue #88"
+
+
+def test_a_compaction_banner_is_machine_text_and_never_doubles_pr():
+    text = _COMPACT + (
+        "1. Primary Request and Intent:\n"
+        "   The user asked me to fix the PR https://github.com/acme/app/pull/514 "
+        "and get it green.\n"
+        "2. Key Technical Concepts:\n   - CI\n"
+    )
+    h = headline(text)
+    assert h.meaningful is False  # never stands in for a real task
+    assert "PR PR" not in h.text
+    assert not h.text.lower().startswith("this session")
+
+
+def test_a_fence_preamble_is_machine_text_even_without_a_blank_line():
+    from backend.web.core.worker_order import fence_text
+
+    fence = fence_text({"only": ["env.py", "train.py", "test_env.py"]}, "merge-v6")
+    assert headline(fence) == Headline("", False)
+    joined = fence + "\nrerun the smoke test of the training loop"
+    got = headline(joined)
+    assert got.text == "Rerun smoke test of training loop"
+    assert got.meaningful
+
+
+@pytest.mark.parametrize(
+    "prompt", ["i verified", "I verified", "i tested it", "continue", "Continue."]
+)
+def test_status_reports_and_continue_are_not_meaningful(prompt):
+    assert headline(prompt).meaningful is False
+
+
+def test_one_note_broadcast_to_many_sessions_is_not_their_task():
+    """Six sessions all read "Fix lab jobs running" from one CLI note. A
+    message from outside the flock is read for its words, but it is not
+    meaningful, so each session keeps its own task."""
+    from backend.web.core import mailbox, task_headlines
+
+    note, _ = mailbox.render_delivery(
+        {"id": "m9", "from": "", "text": "fix lab jobs running out of memory"}
+    )
+    assert "from outside the flock" in note
+    assert headline(note).meaningful is False
+    for title, task in (
+        ("lab-logo", "redraw the lab logo as an svg"),
+        ("lab-judge", "write the judge prompt for the lab"),
+    ):
+        task_headlines.drop(title)
+        got = task_headlines.for_session(title, note, None, task)
+        assert got.text != headline(note).text
+        assert got.prompt == task
+        task_headlines.drop(title)
+
+
+def test_an_overwhelming_view_asks_to_simplify_it():
+    prompt = (
+        "I feel like the mobile view is still a little overwhelming with all "
+        "of the tables and things made by claude"
+    )
+    assert task_headline(prompt) == "Simplify mobile view"
+
+
+def test_a_standing_jobs_role_is_its_task():
+    prompt = (
+        "You are the MindFlock marketing engine on its daily run. Read "
+        "AGENTS.md, then pick today's channel and draft the post."
+    )
+    got = headline(prompt)
+    assert got.text == "Run the MindFlock marketing engine"
+    assert got.meaningful
+    # Framing is not a job: no "Run the senior engineer".
+    assert not task_headline(
+        "You are a senior engineer. Fix the login redirect."
+    ).startswith("Run the")
+    assert not task_headline(
+        "You are one of five workers. Fix the login redirect."
+    ).startswith("Run the")
+
+
+@pytest.mark.parametrize(
+    "prompt, want",
+    [
+        ("open PR #3950 for the takedown fix", "Open PR #3950 for takedown fix"),
+        (
+            "check which models each project needs",
+            "Check which models each project needs",
+        ),
+    ],
+)
+def test_the_good_ones_stay_good(prompt, want):
+    assert task_headline(prompt) == want

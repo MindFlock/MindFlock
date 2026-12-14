@@ -1025,6 +1025,33 @@ Override the directory with `MINDFLOCK_ASSISTANT_DIR`.
 | `.code-map-cache/<sha1>.v1.py<XY>.scan` | The Code Map's per-file import-scan memo for one worktree (`<sha1>` = the first 20 hex digits of sha1(realpath(worktree)); marshal, tagged with the Python version), so a restart re-reads only changed files; ignored and rebuilt when stale or unreadable; not written above 96 MB; the newest 40 are kept and stray `.scan-*` temp files are deleted after an hour. The directory sits beside the tool-feed dir, so `MINDFLOCK_TOOL_FEED_DIR` moves it to that path's parent |
 | `.tool-feed/<session>.jsonl` | Per-session tool feed the hook appends to — the Code Map's live trail; trimmed to its tail past 2 MB. A feed no registered session owns (a manual `claude` in a checkout that keeps MindFlock's hooks, the `_sh` shell pane) is trimmed too and deleted after a day without writes |
 
+## Session purposes
+
+Each session row's `purpose` ([web-api.md](web-api.md)) is one sentence a
+cheap model writes about what the session is for. Where it comes from and
+how to turn it off:
+
+- **Model**: the flock's own one-shot CLI — the default provider, else
+  `claude` — on the cheapest model of its ladder (`claude -p --model haiku`),
+  run headless with no tools or MCP servers in a MindFlock-owned folder
+  (`~/.mindflock-assistant/oneshot`), exactly like the ✨ commit message. It
+  uses the CLI's own login; MindFlock never reads or copies a token. A CLI
+  with no headless mode, or none installed, means no model path.
+- **Switch**: `PUT /api/session-purposes/settings` `{"enabled": true|false|null}`
+  stores the choice; `null` (the default) is on exactly when a model path
+  exists. The env var `MINDFLOCK_SESSION_PURPOSES=0` (or `1`) wins over the
+  stored choice. Off: `purpose` is the rule headline (`task_headline`),
+  `purpose_source: "prompt"`.
+- **Budget**: one call per session per change of its meaningful prompts; at
+  most 6 calls a minute and 2 at once across all sessions; 45 s timeout;
+  failures back off (60 s doubling to 1 h per session, every session after 3
+  failures in a row). No call is started while memory reads low.
+- **Store**: `~/.mindflock/session-purposes.json` — `{"enabled": <the
+  stored choice>, "sessions": {<title>: {"purpose", "hash", "at", "first",
+  "last", "want", "fails", "retry_at", "seen", "born"}}}`; entries not seen
+  for 7 days are dropped when it is loaded. Safe to delete (each session is
+  asked once again). `MINDFLOCK_SESSION_PURPOSES_FILE` moves it.
+
 ## Environment variables
 
 | Variable | Default | Used by |

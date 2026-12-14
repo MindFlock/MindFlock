@@ -564,6 +564,14 @@ _COMPLAINT_TABLE = (
     ),
     ("Rework", "is weird|is messy|is a mess|is clunky|clunky|is overkill"),
     (
+        "Simplify",
+        """
+        is overwhelming|are overwhelming|overwhelming|a little overwhelming|
+        a bit overwhelming|is too busy|too busy|is too dense|too dense|
+        is too crowded|too crowded|is too much|feels like too much
+        """,
+    ),
+    (
         "Clarify",
         """
         is confusing|confusing|isnt intuitive|not intuitive|is not intuitive|
@@ -701,7 +709,8 @@ _REPORT_VERBS = frozenset(
     """signed logged switched merged restarted installed ran did added
     approved fixed updated pushed deleted created made set changed
     reset rebooted connected started stopped closed opened moved got
-    am have""".split()
+    am have verified tested checked confirmed tried finished completed
+    reviewed looked saw read pulled committed rebased""".split()
 )
 
 #: The revive sweep's continue prompt (core.revive.CONTINUE_PROMPT) and the
@@ -926,6 +935,32 @@ _WRAP_HEADS = (
     "your branch was fast-forwarded",
     "not in your tree yet:",
 )
+#: A fenced worker's contract (``core.worker_order.fence_text``): the header
+#: line, its "- work in ONLY / keep OUT / why" lines and the closing "Need a
+#: change outside the fence?" rule — removed wherever it sits, blank line or
+#: not. A prompt that is nothing but the fence is machine text: no headline
+#: (a fenced worker's row once read "Read three").
+_FENCE_BLOCK = re.compile(
+    r"^[ \t]*MindFlock fence \([^\n]*\n(?:[ \t]*-[^\n]*\n?)*"
+    r"(?:[ \t]*Need a change outside the fence\?[^\n]*(?:\n|\Z))?",
+    re.M | re.I,
+)
+#: "You are the MindFlock marketing engine on its daily run. Read AGENTS.md
+#: …": a standing job's prompt opens with its role, and the steps after it
+#: ("Read AGENTS.md") are how, not what. The role is the task: "Run the
+#: MindFlock marketing engine". Only a job-like noun counts — "You are a
+#: senior engineer" or "You are one of five workers" is framing, not a job.
+_ROLE = re.compile(
+    r"^\s*(?:\*\*)?you(?:'| a)re (?:the|a|an) ((?:[\w.+-]+ ){0,5}?"
+    r"(?:engine|bot|pipeline|crawler|daemon|watcher|scheduler|sweeper|"
+    r"digest|newsletter|reporter|monitor))\b",
+    re.I,
+)
+#: "PR <github pull URL>": the URL is relabelled "PR #514" (:func:`_url_label`),
+#: so the word in front of it doubled — "Fix PR PR #514".
+_DOUBLED_REF = re.compile(
+    r"\b(?:PRs?|pull requests?|issues?)\s+((?:PR|issue) #\d+)", re.I
+)
 _BLOCK_TAGS = re.compile(
     r"<(pasted_content|system-reminder|command-[\w-]+|local-command-[\w-]+|"
     r"bash-[\w-]+|task-notification|user-prompt-submit-hook)\b[^>]*>.*?"
@@ -1044,6 +1079,7 @@ def _normalise(text: str) -> str:
     t = _PLACEHOLDER.sub(" ", t)
     t = _MD_LINK.sub(r"\1", t)
     t = _URL.sub(_url_label, t)
+    t = _DOUBLED_REF.sub(r"\1", t)
     t = _PATHISH.sub(_path_label, t)
     t = _strip_symbols(t)
     t = _MD_MARK.sub("", t)
@@ -2669,6 +2705,25 @@ def headline(text: Optional[str]) -> Headline:
         return Headline("", False)
 
 
+def task_text(text: Optional[str]) -> str:
+    """``text`` as its writer typed it — MindFlock's wrapping removed (the
+    fence, the held/started notes, the report-back footer, pasted blocks and
+    system reminders), whitespace collapsed — or "" when the prompt is not
+    about the task (:func:`headline` says not meaningful: "continue", "yes",
+    a status report, a compaction banner, a MindFlock note or message).
+
+    What a model asked to describe the session reads
+    (:mod:`backend.web.core.session_purpose`). Never raises."""
+    try:
+        if not text or not isinstance(text, str) or not headline(text).meaningful:
+            return ""
+        raw = _FENCE_BLOCK.sub("", text.strip()).strip()
+        raw = _BLOCK_TAGS.sub(" ", _unwrap(raw))
+        return re.sub(r"\s+", " ", raw).strip()
+    except Exception:  # noqa: BLE001 — same contract as headline()
+        return ""
+
+
 def _compaction_ask(summary: str) -> str:
     """The user's request as a compaction summary records it: the section on
     what the user asked — its quoted latest message, else its first quote,
@@ -2738,14 +2793,24 @@ def _headline(text: Optional[str]) -> Headline:
             worker = _WORKER.search(m.group(0))
             name = worker.group(1) if worker else "worker"
             return Headline("Review %s result" % name, False)
-        if kind == "note":
-            meaningful = False  # MindFlock's own bookkeeping
+        # MindFlock's own bookkeeping (a note) and agent or CLI traffic (a
+        # message) are not the session's task: one note broadcast to six
+        # sessions made all six rows read "Fix lab jobs running". The body
+        # is still read, for a session with nothing better to show.
+        meaningful = False
         raw = _REPLY_HINT.sub("", raw[m.end() :]).strip()
-    raw = _unwrap(raw)
+    unfenced = _FENCE_BLOCK.sub("", raw).strip()
+    if not unfenced:
+        return Headline("", False)  # nothing but a fence: machine text
+    raw = _unwrap(unfenced)
     if raw.lower().startswith(_RESUME_HEADS):
         return Headline("Continue", False)
     if raw.lower().startswith(_COMPACTION_HEAD):
         return _compaction(raw)
+    role = _ROLE.match(raw)
+    if role:
+        words = _WS.sub(" ", role.group(1)).strip()
+        return Headline("Run the " + words, meaningful, True)
     has_image = bool(_PLACEHOLDER.search(raw))
     clean = _normalise(raw)
     canned = _canned(clean)

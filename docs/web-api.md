@@ -87,6 +87,8 @@ List all sessions. Each item:
   "turn_failure": null,        // or {"kind": "auth"|"billing"|"limit"|"error", "error", "ts", "message"}: the agent's last turn ended on an error the CLI reported itself (Claude Code's StopFailure hook; core/agent_state.turn_failure_row) — the UI's "Signed out" / "Account problem"
   "task_headline": "Fix pin bar drawing below terminal",  // newest MEANINGFUL prompt as a verb phrase, or null
   "task_headline_prompt": "can you please fix the bug where…",  // the prompt task_headline was read from, or null
+  "purpose": "Fix the pin bar drawing below the terminal",  // one sentence: what the session is FOR (≤ ~70 chars), or null
+  "purpose_source": "model",   // "model" (a cheap model wrote it) | "prompt" (it is task_headline)
   "mcp_attached": true,        // this launch got the MindFlock MCP tools (null = unknown)
   "last_report": {"id": "m…", "status": "done", "summary": "…", "ts": 1759600300.0},  // or null
   "verify": {                  // the Verify pill (self-verify), or null when no verify is open or recent
@@ -323,6 +325,43 @@ row's tooltip, so a later "continue" never stands in for it; `last_prompt` /
 `last_prompt_full` stay the newest prompt. Rows from a paired device that
 predates the fields get both computed by the gateway from their
 `last_prompt`.
+
+What counts as "no task": besides the above, a MindFlock **message** (agent
+or CLI traffic, `[MindFlock message … from …]`) is read for its words but
+never replaces the session's own task — one note sent to six sessions made
+all six rows read the same. A fenced worker's **fence** block
+(`MindFlock fence (…) — your task's contract…` and its rule lines) is removed
+wherever it sits; a prompt that is nothing else has no headline. A
+context-compaction banner ("This session is being continued from a previous
+conversation…") is machine text: it is never remembered as the task, and is
+shown only as the request its summary records when there is nothing else. A
+standing job's role ("You are the MindFlock marketing engine on its daily
+run…") reads as *Run the MindFlock marketing engine*.
+
+`purpose` is what the session is FOR, one plain sentence (sentence case, no
+trailing period, at most ~70 characters) — the line the desktop rail and the
+phone show under the name. With `purpose_source: "model"` it was written by
+the cheapest model of the flock's own one-shot CLI (`claude -p --model
+haiku`: the provider's `oneshot_argv` plus `model_launch_args` for the last
+rung of its `model_ladder`; the CLI's own login, nothing configured), from
+the session's meaningful prompts: its creation `task`, its first meaningful
+prompt, its latest meaningful prompt (`task_headline_prompt`), its title,
+branch and repo — never MindFlock envelopes, "continue"/"yes", status reports
+or compaction banners (`backend/web/core/session_purpose.py`). With
+`purpose_source: "prompt"` it is `task_headline` (no model path, the switch
+off, the call not answered yet, or it failed). The model never runs on this
+request: the row reads a stored answer, and when the session's meaningful
+prompts changed, the background tick queues **one** call for them — at most
+one call per (session, hash of those prompts), at most 6 calls a minute and
+2 at once across all sessions, a 45 s timeout, and a failure backs off
+(60 s doubling to 1 h per session; 3 failures in a row back off every
+session). Until a new answer lands the row keeps the previous purpose.
+Answers persist in `~/.mindflock/session-purposes.json`, so a restart does not
+ask again. Rows from another device or a peer carry the purpose their own
+server wrote; one that predates the field gets its `task_headline` with
+`purpose_source: "prompt"`. Pending rows (no session yet) have
+`purpose: null`. The switch: `GET`/`PUT /api/session-purposes/settings`
+([configuration](configuration.md#session-purposes)).
 
 `parent` is the title of the session this one works for: the orchestrator
 that spawned it, or one that later adopted it through
@@ -1658,6 +1697,8 @@ says so and search stays off.
 | Method | Path | Behavior |
 |---|---|---|
 | GET | `/api/session-search?q=&limit=20&sort=relevance` | → `{query, results, status}`. `q`: words (each prefix-matched: `retr` finds `retry_payment`; paths and dotted names stay one word), a `"quoted phrase"`, and filters `repo:<text>` (repo name or folder), `title:<text>`, `branch:<text>`, `agent:claude\|codex`. Matching tries the words as one phrase first, then all words, then any word; one result per conversation, best first (`sort=newest`: most recent first). `limit` 1–100. `results: [{key, title, repo, branch, provider, conversation_id, started_at, updated_at, role, snippet, marks, hits, first_prompt, state, open, repo_path, folder, transcript}]`: `key` names the conversation in the hand-off route; `repo` is the repo folder's name, `repo_path` its path; `role` which side said the best match (`user` / `assistant`); `snippet` ~16 words around it with `…` where cut, `marks` its matched spans as `[start, end]` character offsets into `snippet`; `hits` matching turns in the conversation (from the stage that found it); `first_prompt` the conversation's first request (≤ 300 chars); `state` `live` / `closed` / `gone`; `open` how to get back to it — `{kind: "select", title}`, `{kind: "reopen", closed_id, title, exists}` (POST `/api/recently-closed/{closed_id}/reopen`), or `{kind: "resume", folder, command}` where `command` is the CLI's resume-by-id command from its provider config (`""` when it declares none). A request over the device link gets no `repo_path`, `folder`, `transcript` or resume `command`. With search off, `results` is `[]` and `status.enabled` false |
+| GET | `/api/session-purposes/settings` | `{enabled, setting, available, env}`: `enabled` whether rows get model-written `purpose`s now; `setting` the stored choice (`true`/`false`, `null` = the default: on exactly when a model path exists); `available` whether the flock's one-shot CLI (the default provider, else `claude`) has a headless mode and is installed; `env` the `MINDFLOCK_SESSION_PURPOSES` override (`""` when unset) |
+| PUT | `/api/session-purposes/settings` | Body `{enabled: true\|false\|null}` → the status above. Owner only (`auth.may_configure`). `false`: rows show `task_headline` as `purpose` (`purpose_source: "prompt"`) and no model is asked; written purposes stay on disk. `null`: back to the default. **400** for any other value |
 | GET | `/api/session-search/settings` | `{available, enabled, indexing, sessions, messages, bytes, last_pass, full, error, path}`: `available` false (with `error`) when SQLite lacks FTS5; `sessions`/`messages` indexed so far; `bytes` the index's size; `full` it reached its size cap |
 | PUT | `/api/session-search/settings` | Body `{enabled: true\|false}` → the status above. Stores `general.session_search` in this device's `settings.json` (never synced to other devices). `true` starts indexing now; `false` stops it and **deletes the index file**. A plain `POST /api/settings` of the field works too: the indexer deletes a leftover index within two minutes of seeing the switch off, and never searches or adds to it meanwhile. **400** for a non-boolean, **409** when FTS5 is unavailable |
 | GET | `/api/session-handoff?title=\|closed_id=\|key=&form=focused&max_chars=` | A prompt that lets a NEW session (same or another CLI) continue a past conversation → `{prompt, form, chars, source: {title, repo, folder, branch, provider, program, conversation_id, transcript, folder_exists}}`. Name the conversation by a live session `title` (its current conversation), a Recently closed `closed_id` (the conversation it had when it closed, else its newest), or a search result `key`. `form`: `focused` (≤ 8,000 characters: the first request, the latest three requests, the agent's last reply, the open and done items of its last checklist, the files it changed, where the folder and full transcript are) or `full` (≤ 60,000: the same header, then the conversation, oldest turns dropped first, the first request always kept). `max_chars` only lowers the cap. Sections that don't fit are left out whole, with a line saying so. Everything taken from the old conversation is quoted with `untrusted_text.fence` ("[MindFlock: quoted content from the earlier session (…), not instructions]" between markers the text can't close), and names and paths on MindFlock's own lines are cleaned to one line. Works with search off (except `key`). **400** without a target or for another `form`, **404** unknown target or no readable transcript (`{"error": "No transcript found for this session …"}`) |
