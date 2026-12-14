@@ -33,6 +33,13 @@ CFG = {"model": "", "program": "", "fence_only": "", "report_back": True}
 
 @pytest.fixture(autouse=True)
 def _store(tmp_path, monkeypatch):
+    # "Now" is each test's own start, not the module's import: a create
+    # failure record is judged against the real clock (its ten-minute TTL in
+    # ``flight_driver._create_failure``), and under xdist a module collected at
+    # the start of a 15-minute macOS run can run its tests over ten minutes
+    # after import — the "just failed" record had already expired.
+    global NOW
+    NOW = time.time()
     monkeypatch.setenv("MINDFLOCK_FLIGHTS_DIR", str(tmp_path / "flights"))
     monkeypatch.setenv("MINDFLOCK_AUTOPILOT_FILE", str(tmp_path / "autopilot.json"))
     for k, v in {

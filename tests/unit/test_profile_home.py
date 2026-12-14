@@ -460,10 +460,10 @@ def test_limit_swap_mode_defaults_off_and_validates():
         ph.set_limit_swap_mode("sometimes")
 
 
-def test_limit_swap_target_skips_spent_unsigned_and_same_login(
-    tmp_path, _home, monkeypatch
-):
-    _real_claude(_home)
+def _swap_accounts(tmp_path, home):
+    """Five claude accounts: ``work`` (the limited one), ``spent``, ``copy``
+    (work's own login copied), ``nolog`` (no login file) and ``room``."""
+    _real_claude(home)
     dirs = {
         x: tmp_path / "acct" / x for x in ("work", "spent", "copy", "nolog", "room")
     }
@@ -482,6 +482,15 @@ def test_limit_swap_target_skips_spent_unsigned_and_same_login(
         dirs["copy"] / ".credentials.json",
         json.dumps({"claudeAiOauth": {"refreshToken": "rt-work"}}),
     )
+
+
+def test_limit_swap_target_skips_spent_unsigned_and_same_login(
+    tmp_path, _home, monkeypatch
+):
+    # A CLI that keeps its login in a file (claude everywhere but macOS): a
+    # dir without one is not signed in. The macOS case is the test below.
+    monkeypatch.setattr(ph, "_keychain_login", lambda spec: False)
+    _swap_accounts(tmp_path, _home)
     now = 1_000_000.0
     readings = {
         "spent": {"percent_used": 100, "fetched_at": now - 60},
@@ -499,6 +508,34 @@ def test_limit_swap_target_skips_spent_unsigned_and_same_login(
     readings["room"]["fetched_at"] = now - 3 * 3600
     t = ph.limit_swap_target("claude", "work", now=now)
     assert t["profile_id"] == "room" and not t["known_room"]
+
+
+def test_limit_swap_target_with_a_keychain_login_keeps_a_dir_without_a_file(
+    tmp_path, _home, monkeypatch
+):
+    """Claude on macOS keeps its login in the Keychain: a missing login file
+    proves nothing, so that account stays a candidate (room unknown). A
+    spent reading and a copied login still rule accounts out."""
+    monkeypatch.setattr(ph, "_keychain_login", lambda spec: spec.provider == "claude")
+    _swap_accounts(tmp_path, _home)
+    now = 1_000_000.0
+    readings = {
+        "spent": {"percent_used": 100, "fetched_at": now - 60},
+        "room": {"percent_used": 40, "fetched_at": now - 60},
+        "": {"percent_used": 100, "fetched_at": now - 60},
+    }
+    monkeypatch.setattr(ph, "_reading", lambda prov, pid: readings.get(pid))
+    t = ph.limit_swap_target("claude", "work", now=now)
+    assert t["profile_id"] == "room" and t["known_room"]
+
+    readings["room"] = {"percent_used": 100, "fetched_at": now - 60}
+    t = ph.limit_swap_target("claude", "work", now=now)
+    assert t == {
+        "profile_id": "nolog",
+        "label": "nolog",
+        "known_room": False,
+        "mode": "off",
+    }
 
 
 # --------------------------------------------------------------------------- #
