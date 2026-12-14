@@ -3516,8 +3516,8 @@ html.light {
   --border: #d3d8e2;
   --text: #1b2030;
   --muted: #5d6577;
-  --accent: #7d56f4;
-  --accent-rgb: 125, 86, 244;
+  /* --accent / --accent-rgb: the same purple as :root, inherited, so a
+     picked accent (theme.css html.light[data-accent=…]) still wins. */
   --accent-deep: #5b3fc0;
   --term-bg: #ffffff;
   --term-fg: #1b2030;
