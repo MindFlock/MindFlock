@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Each session says what it is for.** Session rows have a new `purpose`:
+  one plain sentence, written in the background by the cheapest model of the
+  agent CLI you already use (Claude's Haiku), from what the session was asked
+  — its task, its first and its latest real prompt, its name and branch. It
+  is asked once per change of those prompts, at most a few times a minute,
+  and remembered across restarts; a "continue" never asks again. Without a
+  model, or with it turned off (`PUT /api/session-purposes/settings`, or
+  `MINDFLOCK_SESSION_PURPOSES=0`), the purpose is the short task line.
+
+### Fixed
+
+- **Task lines that made no sense.** "Fix PR PR #514" no longer doubles the
+  PR; a worker's fence rules, a note MindFlock sent to many sessions, "i
+  verified" and the like no longer replace a session's task; "the mobile
+  view is overwhelming" reads *Simplify mobile view*; and a standing job
+  ("You are the MindFlock marketing engine…") reads *Run the MindFlock
+  marketing engine* instead of its first step.
+
 ## [0.17.2] - 2026-12-11
 
 ### Changed

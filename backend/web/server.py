@@ -121,6 +121,10 @@ modules under
     task_headlines   the row's task_headline: newest MEANINGFUL prompt as a
                      verb phrase (backend/task_headline.py), remembered per
                      session + conversation
+    session_purpose  the row's purpose: one sentence a cheap model writes in
+                     the background from the session's meaningful prompts
+                     (cached per prompt hash, rate-capped, backs off), else
+                     the task_headline (GET/PUT /api/session-purposes/settings)
     system_logs      log-tail sources for Settings → System logs
     team_runs        team runs: the record store, goal parser, pure planner
     team_run_driver  team runs: the loop, reconcile, effects, run.* events,
@@ -300,6 +304,7 @@ from backend.web.core import worktree_setup as _wt_setup
 from backend.web.core.proc import run_capped as _run_capped
 from backend.web.core import agent_state as _agent_state
 from backend.web.core import task_headlines as _task_headlines
+from backend.web.core import session_purpose as _session_purpose
 from backend.web.core.agent_state import (
     _ACTIVITY_CACHE,
     _ACTIVITY_CONFIRM_POLLS,
@@ -1905,6 +1910,39 @@ def _session_last_prompt_full_cached(inst) -> Optional[str]:
     )
 
 
+def _session_purpose_fields(inst, headline, headline_prompt) -> dict:
+    """``{"purpose", "purpose_source"}`` for a full row: the stored purpose
+    (core.session_purpose), and — when the session's meaningful prompts
+    changed and memory is not low — one background call queued for them.
+    Never blocks and never raises."""
+    try:
+        born = getattr(inst, "CreatedAt", None)
+        inputs = _session_purpose.Inputs(
+            title=inst.Title,
+            repo=os.path.basename(os.path.normpath(getattr(inst, "Path", "") or "")),
+            branch=getattr(inst, "Branch", "") or "",
+            task=getattr(inst, "Task", "") or "",
+            latest=headline_prompt or "",
+            born=born.isoformat() if hasattr(born, "isoformat") else "",
+        )
+        return _session_purpose.row_fields(
+            inst.Title, headline, inputs, schedule=not _memory_low()
+        )
+    except Exception:  # noqa: BLE001 — a label must never fail a row
+        return {"purpose": headline or None, "purpose_source": "prompt"}
+
+
+def _purpose_passthrough(rows: list) -> list:
+    """Rows from other devices and peers carry the purpose their own server
+    wrote; one that predates the field gets its task_headline, so every row
+    has the same shape. In place; returns ``rows``."""
+    for r in rows:
+        if isinstance(r, dict) and "purpose" not in r:
+            r["purpose"] = r.get("task_headline") or None
+            r["purpose_source"] = "prompt"
+    return rows
+
+
 def _session_task_headline_cached(
     inst, prompt_full: Optional[str], prompt: Optional[str]
 ) -> "_task_headlines.TaskHeadline":
@@ -2279,6 +2317,11 @@ def _session_snapshot(i, queues: dict) -> dict:
     d["task_headline"], d["task_headline_prompt"] = _session_task_headline_cached(
         i, d["last_prompt_full"], d["last_prompt"]
     )
+    # What the session is FOR, one sentence a cheap model wrote from its
+    # meaningful prompts (core.session_purpose) — "model" — else the
+    # task_headline — "prompt". A dict read: the model runs in the
+    # background (one call per prompt hash), never on this path.
+    d.update(_session_purpose_fields(i, d["task_headline"], d["task_headline_prompt"]))
     # What it was asked to do when it was created (Instance.Task) — the
     # pane's "Task:" line until the transcript names a newer prompt, and the
     # only one for an agent whose transcript MindFlock can't read.
@@ -2330,6 +2373,8 @@ _SNAPSHOT_PROBE_KEYS = (
     "last_prompt_full",
     "task_headline",
     "task_headline_prompt",
+    "purpose",
+    "purpose_source",
     "setup",
     "check",
 )
@@ -2389,6 +2434,8 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["task_headline"], d["task_headline_prompt"] = _task_headlines.for_session(
         i.Title, None, None, d["task"]
     )
+    # The stored purpose, never a new call (``prev`` wins below).
+    d.update(_session_purpose.row_fields(i.Title, d["task_headline"]))
     d["setup"] = None
     d["check"] = None
     pb = _ports.get(i.Title)
@@ -2418,6 +2465,8 @@ def _pending_rows() -> list:
     for r in out:
         r["waiting_for_memory"] = _launch_gate.waiting(str(r.get("title") or ""))
         r["verify"] = None  # no session yet, so nothing verified
+        r["purpose"] = r.get("task_headline") or None
+        r["purpose_source"] = "prompt"
     return out
 
 
@@ -2500,7 +2549,9 @@ def list_instances(request: Request) -> JSONResponse:
     remote = (
         []
         if _remote.from_remote(request)
-        else _remote.merged_instances() + _peer_session_routes.peer_rows()
+        else _purpose_passthrough(
+            _remote.merged_instances() + _peer_session_routes.peer_rows()
+        )
     )
     cached = _events.sessions_snapshot()
     if time.time() - _SNAPSHOT_AT <= _INSTANCES_TICK_INTERVAL * 2.5:
@@ -16159,6 +16210,28 @@ async def session_search_route(
             _remote_origin.link_of(request) is None,
         )
     )
+
+
+@app.get("/api/session-purposes/settings")
+async def session_purposes_settings() -> JSONResponse:
+    """Model-written session purposes: ``{"enabled", "setting",
+    "available", "env"}`` (core.session_purpose.settings)."""
+    return JSONResponse(await asyncio.to_thread(_session_purpose.settings))
+
+
+@app.put("/api/session-purposes/settings")
+async def session_purposes_set(payload: dict, request: Request) -> JSONResponse:
+    """``{"enabled": true|false|null}`` — on, off, or back to the default
+    (on when a model path exists). Off: rows show the rule headline
+    (``purpose_source: "prompt"``) and no model is asked. Owner only."""
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
+    value = (payload or {}).get("enabled", "missing")
+    if value is not None and not isinstance(value, bool):
+        return JSONResponse(
+            {"error": "enabled must be true, false or null"}, status_code=400
+        )
+    return JSONResponse(await asyncio.to_thread(_session_purpose.set_enabled, value))
 
 
 @app.get("/api/session-search/settings")
