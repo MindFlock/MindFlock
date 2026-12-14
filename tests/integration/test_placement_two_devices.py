@@ -23,6 +23,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -40,31 +41,36 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_two_devices_place_steer_hand_off_and_roll_back(tmp_path):
     out = tmp_path / "transcript.json"
+    # A short folder: pytest's tmp_path is too long for a tmux socket path.
+    run = Path(tempfile.mkdtemp(prefix="mfpp-", dir="/tmp"))
     env = {
         k: v
         for k, v in os.environ.items()
         if k not in ("CS_WEB_MODE", "TMUX", "TMUX_PANE")
     }
-    proc = subprocess.run(
-        [
-            sys.executable,
-            str(ROOT / "scripts" / "placement_pair.py"),
-            "--run-dir",
-            str(tmp_path / "run"),
-            "--json",
-            str(out),
-        ],
-        cwd=str(ROOT),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=1500,
-    )
+    try:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "scripts" / "placement_pair.py"),
+                "--run-dir",
+                str(run),
+                "--json",
+                str(out),
+            ],
+            cwd=str(ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=1500,
+        )
+    finally:
+        shutil.rmtree(run, ignore_errors=True)
     steps = json.loads(out.read_text()) if out.exists() else []
     failed = [s for s in steps if not s["ok"]]
     assert proc.returncode == 0 and steps and not failed, (
         proc.stdout[-6000:] + proc.stderr[-3000:]
     )
     names = [s["step"] for s in steps]
-    for want in ("1.", "2.", "3.", "4a.", "4b.", "4c.", "5."):
+    for want in ("1.", "2.", "3.", "4a.", "4b.", "4c.", "4d.", "5."):
         assert any(n.startswith(want) for n in names), names
