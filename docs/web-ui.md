@@ -97,6 +97,21 @@ The chip words and their tones are one table, the phone's too
 | idle | Idle | quiet |
 | finished, unreviewed | Ready to check | quiet |
 
+**Where Offline and Ready to check come from.** *Offline* is the row's
+`activity: "offline"` (or `held_offline`): the server reads it the moment the
+agent's process is known to have ended — the launch wrapper's exit marker,
+a pane the agent quit to leaving only a shell behind (the provisioned
+launcher's `bash -i`), or its tmux session gone with that exit marker on
+record — never *Idle* first. A crash during the server's run is held at
+once, even one no tick saw live, so an open pane can't relaunch it into a
+crash loop. The chip says **Offline** and nothing more; **Restart** is the
+button (on a pane left to a shell, Restart closes that shell and starts the
+agent again). *Ready to check* is an idle row whose `ready_to_check`
+(`{card, since}`, `backend/web/core/ready_to_check.py`) names an open check
+card — the cards To-do's *Ready to check* lists and "N to check" counts. It
+replaces the git stage's old **Committed** chip: an idle committed branch
+without a card reads **Idle**, with *Committed* in the tooltip.
+
 Every need-you count badge wears the attention fill (`.mf-count-need-you`),
 a halted route included: the count is one idea.
 
@@ -1452,7 +1467,8 @@ painted red.
 | Starting | grey, pulsing | nobody | no | **Starting** (provisioning, or the worktree setup running) |
 | Working | green | the agent | no | **Working** |
 | Needs you | gold | you | yes | the reason: **Question**, **Pre-commit failed**, **Checks failing**, **Setup failed** — on the rail the chip is a button to where you act: the bell at its row (Question), its **Terminal** tab (Pre-commit failed; Checks failing with no PR yet), a worktree-setup re-run (Setup failed), the PR (Checks failing) |
-| Idle | neutral | nobody | no | **Idle** — the ship-stage chip (`Committed`, `Pushed`, `PR open`) shows beside it |
+| Idle | neutral | nobody | no | **Idle** — on a pushed branch or an open PR the ship-stage chip (`Pushed`, `PR open`) says that instead; a committed one keeps **Idle**, *Committed* in its tooltip |
+| Ready to check | neutral | nobody | no | **Ready to check** — finished, with an open check card (`ready_to_check`) |
 | Idle, uncommitted | neutral | nobody | no — a fact, not a request | 20 min idle on uncommitted changes: the rail's chip reads **3 files uncommitted** (or **+120 −4 uncommitted** from a server that sends no file count), calm, and opens a small menu — **Commit…** (the Commit dialog) and **Carry on** (types *Carry on with your task — you stopped with uncommitted changes…* to the agent). The Sky's frame stays neutral and its bar carries a quiet note, *3 files uncommitted · idle 25m* · **Commit…** · **Carry on** ([below](#idle-on-uncommitted-changes)) |
 | Writing… | gold tint | you | no — a reminder, not a request | **Writing…** — you typed into the agent's prompt box, did not send it, and left it alone for 5 s while you are in another session (the row's `draft`; Claude Code only — other agents never show it). The tooltip says *Unsent text in the prompt box*. The session you are in keeps its usual chip; sending or clearing the text brings it back at once. The phone says the same for every session but the one open there |
 | Waiting on limit | blue | nobody | no | **Waiting on limit, resumes HH:MM** when the window is known |
@@ -1535,9 +1551,9 @@ read-only and offer no Restart.
 **Held offline: Start.** A session whose agent died in a crash is **held
 offline** (`held_offline` on its row — see
 [session-engine.md](session-engine.md#held-offline-the-default-after-a-crash)):
-nothing starts it by itself, so it uses no memory. Its Offline chip reads
-*Offline · Restart* (tooltip: `held_reason`; on the rail and the Sky alike,
-the word every Offline chip uses) and its pane shows a placeholder
+nothing starts it by itself, so it uses no memory. Its chip reads
+*Offline* (tooltip: `held_reason`; the word every Offline chip uses —
+**Restart** is the button beside it, never part of the chip) and its pane shows a placeholder
 instead of a terminal — *Offline since <held_reason>. It won't start by
 itself, so it uses no memory.* — with a **Start** button; both call
 `POST /api/instances/{title}/revive` (showing its `memory_warning` if any),

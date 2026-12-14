@@ -91,6 +91,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A crashed agent reads Offline at once, and finished work reads Ready to
+  check.** An agent whose process exited or crashed used to read *Idle* —
+  for minutes in the fleet preview, where the open pane kept relaunching it
+  into the same crash — and fold into "+N quiet". The server now reads it
+  *Offline* the moment it knows (an exit marker, a pane left to a shell, a
+  vanished tmux with its exit marker on record), holds a crash even when no
+  tick saw it live, and Restart on a pane left to a shell starts the agent
+  again. The chip says *Offline*; Restart is the button. Sessions with an
+  open check card (the "N to check" count) carry `ready_to_check` and say
+  *Ready to check*; the *Committed* chip is gone (it stays in the tooltip),
+  and the finder gets the table's words (`finderState`).
+
 - **To-do shows a permission prompt's choices in a short pane too.** When a
   grid tile or phone was too short to show the dialog's top, its command and
   Yes / Always / No choices could not be read, so To-do offered only

@@ -6,16 +6,20 @@
  *
  * The words and the small decisions every surface shares live here: the
  * pane's placeholder (components/grid/HeldBody), the rail chip and the Sky
- * tile's chip ("Offline · Restart"), the rail notice + Restart all
+ * tile's chip ("Offline" — Restart is the button beside it, never the
+ * chip's words), the rail notice + Restart all
  * (components/sidebar/OfflineBar) and the send paths' "Queued" toast. The
  * Start itself is lib/revive's `startSession` (POST
  * /api/instances/{title}/revive), which releases the hold on the server. */
 
 import { ApiError } from "../api/client";
 import type { Instance } from "../api/types";
+import { STATE_WORDS } from "./stateWords";
 
-/** The chip's words for a held session: the state, then the remedy. */
-export const HELD_CHIP = "Offline · Restart";
+/** The chip's word for a held session: the state alone, from the one table
+ * (lib/stateWords). The remedy is the Restart button beside it, never a verb
+ * inside the chip (pass-2 judge M1/M3). */
+export const HELD_CHIP = STATE_WORDS.offline.label;
 
 /** The second sentence of the pane's placeholder. */
 export const HELD_TEXT = "It won't start by itself, so it uses no memory.";

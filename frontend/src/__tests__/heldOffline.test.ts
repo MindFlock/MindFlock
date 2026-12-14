@@ -14,7 +14,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Instance } from "../api/types";
 import { code } from "./sourceText";
-import { ACTION_WORDS } from "../lib/stateWords";
+import { ACTION_WORDS, STATE_WORDS } from "../lib/stateWords";
 
 vi.mock("../lib/revive", () => ({
   reviveSession: vi.fn(() => Promise.resolve(true)),
@@ -83,7 +83,9 @@ describe("the words", () => {
       "Offline since the agent crashed. It won't start by itself, so it uses no memory."
     );
     expect(heldHint("the agent crashed")).toContain("Press Start");
-    expect(HELD_CHIP).toBe("Offline · Restart");
+    // The chip says the state alone; Restart is the button beside it
+    // (pass-2 judge M1).
+    expect(HELD_CHIP).toBe("Offline");
   });
 
   it("counts the notice in plain words", () => {
@@ -100,7 +102,8 @@ describe("the words", () => {
     // UX unity: an Offline session's action is Restart everywhere
     // (lib/stateWords ACTION_WORDS); "revive" is engine talk, never shown.
     for (const s of said) expect(s).not.toMatch(/revive/i);
-    expect(HELD_CHIP).toBe("Offline · " + ACTION_WORDS.restart);
+    expect(HELD_CHIP).toBe(STATE_WORDS.offline.label);
+    expect(HELD_CHIP).not.toContain(ACTION_WORDS.restart);
     // Every string literal but the import paths ("../../lib/revive").
     const strings = (f: string) => code(f).replace(/^import .*$/gm, "").match(/"[^"]*"/g) || [];
     for (const s of strings("lib/heldOffline.ts")) expect(s).not.toMatch(/revive/i);

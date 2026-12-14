@@ -338,6 +338,7 @@ from backend.web.core.agent_state import (
     _pane_cpu_jiffies,
     _pane_has_agent_process,
     _pane_meta,
+    _pane_quit_to_shell,
     _parse_failed_hook_id,
     _parse_failed_step,
     _parse_progress_tokens,

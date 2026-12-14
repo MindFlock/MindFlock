@@ -123,10 +123,14 @@ describe("SidebarRow — dot and chip from the same state", () => {
     expect(c[3]).toContain("Waiting on limit");
   });
 
-  it("an idle finished branch shows the ship stage beside a neutral dot", () => {
+  it("an idle committed branch reads the table's word beside a neutral dot — never \"Committed\"", () => {
+    // pass-2 judge M2: "Committed" retired as a chip word (lib/stage chipState).
     const html = render(row({ title: "done", activity: "idle", stage: "committed" }));
     expect(dotClass(html)).toContain("tone-neutral");
-    expect(chip(html)![3]).toBe("Committed");
+    expect(chip(html)![3]).toBe("Idle");
+    // With an open check card it is Ready to check.
+    const ready = render(row({ title: "ready", activity: "idle", stage: "committed", ready_to_check: { card: "rv_x", since: 1 } } as never));
+    expect(chip(ready)![3]).toBe("Ready to check");
   });
 
   it("a needs-you chip is a door: a button that says where it goes", () => {
