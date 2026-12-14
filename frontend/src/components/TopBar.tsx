@@ -646,12 +646,24 @@ export function TopBar() {
       </div>
       {/* No title= on the wordmark: .tb-brand is pointer-events:none so the
           window-drag works across it, which also means a tooltip can never
-          fire. The centre is the window's title only: the version is the
-          logo's tooltip and Help → What's new (pass-2 m13). */}
+          fire. The version sits beside the wordmark (the owner wants to see
+          what is running at a glance, dev builds included) and opens What's
+          new: a button that takes the pointer back from .tb-brand. */}
       <span className={"tb-brand" + (fit.brand ? "" : " tb-folded")} ref={brandRef}>
         MindFlock
         {(window as unknown as { mfshell?: { dev?: boolean } }).mfshell?.dev && (
           <span style={{ color: "var(--red)", fontWeight: 700 }}>-DEV</span>
+        )}
+        {version && (
+          <button
+            type="button"
+            id="tb-version-word"
+            className="tb-version-word"
+            title="What's new"
+            onClick={openWhatsNew}
+          >
+            v{version}
+          </button>
         )}
       </span>
       <div className="tb-drag" />
