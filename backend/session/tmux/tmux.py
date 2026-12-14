@@ -363,6 +363,29 @@ class TmuxSession:
                 merr,
             )
 
+        # No status line. The web UI draws the session's name and state in
+        # the pane header, so tmux's bar ("[mindflock_…:bash* 21:20]" on
+        # bright green) only repeated it, as the loudest colour in every grid
+        # tile, and in the light theme it could not be read. Nothing reads the
+        # bar: capture-pane and the activity classifier see the pane, never the
+        # client's status line. Session-scoped (never -g), so the person's
+        # own tmux sessions on the same server keep theirs.
+        status_cmd = cmd_pkg.command(
+            "tmux",
+            "set-option",
+            "-t",
+            exact_pane_target(self.sanitized_name),
+            "status",
+            "off",
+        )
+        serr = self._cmd_exec.run(status_cmd)
+        if serr is not None and log.InfoLog is not None:
+            log.InfoLog.Printf(
+                "Warning: failed to hide the status line for session %s: %v",
+                self.sanitized_name,
+                serr,
+            )
+
         rerr = self.restore()
         if rerr is not None:
             cleanup_err = self.close()

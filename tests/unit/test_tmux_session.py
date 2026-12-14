@@ -521,6 +521,46 @@ def test_start_env_prefix_and_launch_command(monkeypatch):
     ]
 
 
+def test_start_hides_the_status_line_for_its_own_session_only():
+    # The grid tile's header says what tmux's status bar said; the bar is
+    # turned off per session (never -g, which would reach the person's own
+    # tmux sessions on the same server).
+    exist_state = {"created": False}
+
+    def run_func(c):
+        if c.args[:2] == ["tmux", "has-session"]:
+            return None if exist_state["created"] else Exception("nope")
+        return None
+
+    factory = _FakePtyFactory([(_FakePtmx(), None), (_FakePtmx(), None)])
+    mock = cmd_pkg.MockCmdExec(run_func=run_func)
+    sess = tmux.NewTmuxSessionWithDeps("demo", "claude", factory, mock)
+    orig_start = factory.start
+
+    def wrapped_start(cmd):
+        exist_state["created"] = True
+        return orig_start(cmd)
+
+    factory.start = wrapped_start
+    seen = []
+    mock_run = mock.run
+
+    def recording_run(c):
+        seen.append(list(c.args))
+        return mock_run(c)
+
+    mock.run = recording_run
+    assert sess.start("/work/dir") is None
+    status = [
+        a
+        for a in seen
+        if a[:2] == ["tmux", "set-option"] and a[-2:] == ["status", "off"]
+    ]
+    assert len(status) == 1
+    assert "-g" not in status[0]
+    assert status[0][2] == "-t" and "mindflock_demo" in status[0][3]
+
+
 def test_start_pty_failure_returns_error(monkeypatch):
     # has-session always says "no session"; the pty factory fails to start.
     def run_func(c):

@@ -49,7 +49,14 @@ describe("Terminal and Map hang off the person's choice, never `compact`", () =>
   it("no `compact` (calm first hour or a narrow pane) decides a tab", () => {
     expect(pane).not.toMatch(/\bcompact\b/);
     expect(pane).not.toContain("paneNarrow");
-    expect(pane).toContain("const items = headerItems(paneHeader, {");
+    expect(pane).toContain("const headerAll = headerItems(paneHeader, {");
+    // The default header draws Queue, Map and Route only when they hold
+    // something (or are the open tab); the rest wait in ⋯. A customized
+    // header keeps exactly the person's choice.
+    expect(pane).toContain(
+      'id === "queue" ? queueBusy : id === "map" ? mapBusy : id === "flight" ? !!inst.flight : true;',
+    );
+    expect(pane).toContain("? { ...headerAll, tabs: headerAll.tabs.filter((id) => id === tab || tabHasState(id)) }");
     expect(pane).toContain(
       '<div className="tabs" data-tour="pane-tabs" role="tablist" aria-label="Session views" onKeyDown={tabArrowKey}>'
     );
@@ -58,12 +65,15 @@ describe("Terminal and Map hang off the person's choice, never `compact`", () =>
     expect(pane).toContain("const visibleTabs: string[] = items.tabs;");
   });
 
-  it("every tab carries an icon and its word; a header too narrow for the words shows the icon", () => {
+  it("every tab is its icon at every width; the open tab adds its word while it fits", () => {
     for (const t of ["agent", "shell", "diff", "map", "queue", "thread"]) expect(pane).toContain(`<TabIcon name="${t}" />`);
     for (const w of ["Agent", "Terminal", "Diff", "Map", "Queue", "Thread"])
       expect(pane).toContain(`<span className="tab-label">${w}</span>`);
     const css = CSS["components/grid/Pane.css"];
-    expect(css).toMatch(/\.pane-head \.tabs \.tab-icon \{\s*display: none;/);
+    expect(css).toMatch(/\.pane-head \.tabs \.tab-icon \{\s*display: block;/);
+    // One tab style: only the open tab shows its word; the others keep it
+    // for screen readers (and their title names them).
+    expect(css).toMatch(/\.pane-head \.tabs button:not\(\.active\) \.tab-label \{\s*position: absolute;/);
     // Measured, not a breakpoint: the 760px query is gone.
     expect(css).not.toContain("@container (max-width: 760px)");
     expect(css).toMatch(/\.pane-head\.head-icons \.tabs \.tab-icon \{\s*display: block;/);

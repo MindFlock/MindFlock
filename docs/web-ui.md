@@ -1601,7 +1601,14 @@ Left to right: the ⠿ grip, the session's name, the tabs, then the buttons,
 then **▶ Resume** (only on a paused session) and **⋯**, always the last thing
 in the row. Which tabs and buttons show, and in what order, is yours to
 choose in [Customize → Pane header](#customize) (`lib/paneHeader.ts`). Out of
-the box: **Agent · Terminal · Diff · Queue · Map**, then ⏩
+the box: **Agent · Terminal · Diff**, plus **Queue**, **Map** and **Route**
+only while that session has something in them (prompts queued, files changed
+or a zone, a route armed) or you have that tab open; otherwise they wait in
+⋯ (*Queue prompt…*, *Code map*, *Add a stop…*). A customized header draws
+exactly your choice. Every tab is drawn as its icon, at every width, with its
+name on hover; the open tab adds its word beside the icon while the header
+has room, and a header too narrow for that word drops it too (measured, never
+cut mid-word). Then ⏩
 [Fast-track](#fast-track-) and **Copy all** (copy entire history), and the
 session's **memory** number once the server sends one (see *The memory
 number* below). Switched
@@ -1620,12 +1627,33 @@ changed-file count goes (its tooltip still says it) and Copy all goes (it is
 in the ⋯ too), so the name keeps room for about a dozen characters; the full
 name is on hover. A route's strip under the header keeps its ⋯ in the
 top-right corner when its buttons wrap.
-Under the header, a one-line **Task:** bar
-names what the session was asked to do — its newest prompt from the agent's
-transcript, or, until there is one (or for an agent MindFlock can't read a
-transcript of), the task it was created with (`task` on `/api/instances`:
-`Instance.Task`, the create prompt, set once and persisted in `state.json`);
-the ❯ arrow drops the whole prompt over the terminal. The sidebar row's
+Under the header, the **second line** says what the session is for: the
+same state chip the rail row shows (*Working*, *Question*, *Halted*,
+*Offline*…, `components/grid/tileState.ts`, built on `chipState` and
+`railChipWords`), then the session's **purpose** — the one plain sentence on
+the instance row (`purpose` on `/api/instances`), at body size. Without a
+purpose yet it shows the newest prompt from the agent's transcript, or, until
+there is one (or for an agent MindFlock can't read a transcript of), the task
+it was created with (`task` on `/api/instances`: `Instance.Task`, the create
+prompt, set once and persisted in `state.json`). Hover it for the latest
+prompt as typed; the ❯ arrow drops the whole prompt over the terminal; a
+chip on a session with a PR opens the PR. The old grey **Task:** bar is gone
+— a pinned prompt row now shows only while you are scrolled back through the
+terminal's history.
+
+**Needs you, at a glance.** A tile whose session is stopped on you — a
+question, a permission, your step on a route, a pause — has an amber
+second line and border and a round **!** after its name, the same on every
+such tile. A halted route or an Offline session is red instead (border and
+second line; a halted route's strip is red too); Offline does not need you,
+so it has no **!**. The route strip under the header wraps rather than
+ending in "…", and a step's checklist boxes and its **Done** button stay
+legible before every box is ticked (Done is outlined until then, not greyed
+out). Session terminals have no tmux status line: MindFlock turns it off for
+the sessions it starts (`set-option -t <session> status off`, never `-g`, so
+your own tmux keeps its bar).
+
+The sidebar row's
 muted sub-line names the same task, condensed to a short verb phrase — the
 **task headline** (`task_headline` on `/api/instances`): "ok so can you please
 fix the bug where the pin bar draws below the terminal" reads **Fix pin bar
@@ -1639,8 +1667,7 @@ hand-off ("This session is being continued from a previous conversation…") is
 read through: the headline comes from the request its summary records (the
 user's quoted words, latest first), and still never replaces a remembered one.
 Hover the line for the prompt
-that headline came from, as typed. This bar does not condense: it shows the
-newest thing you actually asked.
+that headline came from, as typed.
 
 - **⋯ is the session's one menu, and nothing switched off is lost** — the
   same model as the sidebar row's ⋮ (see

@@ -192,7 +192,11 @@ describe("hidden items stay reachable from ⋯", () => {
 
   it("⋯ is the last thing in the header, after the person's buttons", () => {
     const pane = code("components/grid/Pane.tsx");
-    const head = pane.slice(pane.indexOf('className={"pane-head pane-head-fit"'), pane.indexOf("<AgentBlockedBanner"));
+    // The head ends where its second line (the purpose + chip) begins.
+    const head = pane.slice(
+      pane.indexOf('className={"pane-head pane-head-fit"'),
+      pane.lastIndexOf("<div", pane.indexOf('className={"pane-purpose"')),
+    );
     const buttons = head.indexOf("{items.buttons.map((id) => buttonEls[id])}");
     const tail = head.indexOf('<div className="head-tail">');
     const more = head.indexOf("<PaneMoreMenu");
@@ -201,7 +205,8 @@ describe("hidden items stay reachable from ⋯", () => {
     expect(tail).toBeLessThan(more);
     // Nothing is drawn after ⋯ inside the tail.
     // (Its wrapper is the New tour's ring target, data-tour="pane-menu".)
-    expect(head.slice(head.indexOf("</PaneMoreMenu>"))).toMatch(/^<\/PaneMoreMenu>\s*<\/span>\s*<\/div>\s*<\/div>\s*$/);
+    // (The second line's JSX comment, blanked by code(), leaves a bare `{ }`.)
+    expect(head.slice(head.indexOf("</PaneMoreMenu>")).replace(/\{\s*\}\s*$/, "")).toMatch(/^<\/PaneMoreMenu>\s*<\/span>\s*<\/div>\s*<\/div>\s*$/);
     expect(head).toContain('<span className="pane-menu-hook" data-tour="pane-menu">');
   });
 });

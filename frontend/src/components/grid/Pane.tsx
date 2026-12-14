@@ -14,7 +14,7 @@ import { refreshInstances, useConfig, useMemory } from "../../state/queries";
 import { fmtMb, memoryReading, memoryTip, memoryTone, type MemoryTone } from "../../lib/sessionMemory";
 import { useUi } from "../../state/store";
 import { fmtUsd, displayBranch, firstLine } from "../../lib/format";
-import { chipState, fastTrackStep, liveStep, nextStep, resetStep, withVerifyVerdict } from "../../lib/stage";
+import { fastTrackStep, liveStep, nextStep, resetStep, withVerifyVerdict } from "../../lib/stage";
 import { cleanupMissing, popOutSession, selectSession } from "../../lib/sessionActions";
 import { sessionLabel } from "../../lib/sessionLabel";
 import {
@@ -64,9 +64,12 @@ import { actionCtx, sessionAction } from "../../lib/sessionActionTable";
 import { folderInUseText } from "../../lib/sessionActions";
 import { errorPop } from "../../lib/errorPop";
 import { useCalm } from "../../lib/useCalm";
-import { agentBlocked } from "../../lib/sessionState";
+import { agentBlocked, agentBlockedState, deriveSessionState } from "../../lib/sessionState";
+import { tileState } from "./tileState";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
 import { PaneFlightStrip } from "../flights/FlightStrip";
+// After FlightStrip, whose Flights.css (unlayered) these tile rules adjust.
+import "./paneRouteStrip.css";
 import { SessionFlight } from "../flights/SessionFlight";
 import { flightDrives, rowWaitsOnYou } from "../../lib/flights";
 import { useSetup } from "../setup/useSetup";
@@ -517,6 +520,14 @@ function PaneImpl({
     };
   }, [pinOpen, ghostIsLatest, ghostCore, title, lookup]);
 
+  // The header's purpose line (below): the purpose sentence, else the task
+  // line; its ❯ shows the whole latest prompt.
+  const [promptOpen, setPromptOpen] = useState(false);
+  const purpose = (inst.purpose || "").trim();
+  const purposeText = purpose || task || "";
+  const promptBody = inst.last_prompt ? inst.last_prompt_full || inst.last_prompt : inst.task || task || "";
+  const purposeTip = purpose && task ? purpose + "\n\nLatest prompt: " + task : purposeText;
+
   const pinBody = ghostIsLatest
     ? inst.last_prompt
       ? inst.last_prompt_full || inst.last_prompt
@@ -532,7 +543,7 @@ function PaneImpl({
   // backend's activity classifier would have to rebaseline anyway). The bar's
   // own text is ellipsized to one line, so changing it can't change the height
   // either.
-  const hasPin = !!pinLine;
+  const hasPin = !!ghost;
   useEffect(() => {
     fitSoon();
   }, [hasPin, fitSoon]);
@@ -888,7 +899,11 @@ function PaneImpl({
     );
   }
 
-  const chip = chipState(inst);
+  // The tile's state, read exactly as the rail row reads it (./tileState):
+  // the chip on the purpose line, the band's tone and the "!" marker.
+  const ss = noAgent ? agentBlockedState(noAgent) : deriveSessionState(inst);
+  const tile = tileState(inst, ss);
+  const chip = tile.chip;
   // A shared-folder (peer) session runs sandboxed: nextStep/fastTrackStep
   // offer nothing for it, and its companion shell is refused (no tab).
   const sharedFolder = !!inst.peer_share;
@@ -942,19 +957,30 @@ function PaneImpl({
   // or not. The calm first hour folds Queue, Map and ⏩ from a default
   // header, except a Queue with something in it, a Map with changes or zone
   // state, or a fast-track someone set: those are state, not options.
-  const items = headerItems(paneHeader, {
+  const queueBusy = pending > 0 || holding;
+  const mapBusy = mapHasState(inst, rzChip);
+  const headerAll = headerItems(paneHeader, {
     active: tab,
     sharedFolder,
     git: caps.git,
     thread: threadShown,
     calm,
-    queueBusy: pending > 0 || holding,
-    mapBusy: mapHasState(inst, rzChip),
-    // Every session's pane has its Chain tab (the owner: "I want all to show"):
-    // building a chain starts there even before the session has one.
+    queueBusy,
+    mapBusy,
     flight: true,
     ftBusy: !!ft && (ft.lane !== "leave" || ft.halted || ft.active || !!ftMenu),
   });
+  // One tab row per grid (UX unity, pass 1): a default header shows Queue,
+  // Map and Route only for a session that HAS a queue, a map with something
+  // on it or a route — otherwise they are in ⋯ ("Queue prompt…", "Map",
+  // "Add a stop…"), and the tab you are on always stays. A header the person
+  // customized keeps their choice.
+  const tabHasState = (id: PaneTabId) =>
+    id === "queue" ? queueBusy : id === "map" ? mapBusy : id === "flight" ? !!inst.flight : true;
+  const items =
+    paneHeader === null
+      ? { ...headerAll, tabs: headerAll.tabs.filter((id) => id === tab || tabHasState(id)) }
+      : headerAll;
   const shows = (id: PaneButtonId) => items.buttons.includes(id);
   const ftShown = !!ft && shows("fasttrack");
   // The ⋯ menu: the session's one menu (lib/sessionMenu), less the tabs this
@@ -1145,11 +1171,6 @@ function PaneImpl({
       >
         <TabIcon name="flight" />
         <span className="tab-label">Route</span>
-        {flightNeeds && (
-          <span className="queue-tab-badge flight-badge needs" aria-hidden="true">
-            !
-          </span>
-        )}
       </button>
     ),
     thread: (
@@ -1332,7 +1353,13 @@ function PaneImpl({
   return (
     <section
       ref={paneRef as React.RefObject<HTMLElement>}
-      className={"pane" + (focused ? " focused" : "") + (dragging ? " dragging" : "") + (embedded ? " pane-embedded" : "")}
+      className={
+        "pane" +
+        (focused ? " focused" : "") +
+        (dragging ? " dragging" : "") +
+        (embedded ? " pane-embedded" : "") +
+        (tile.tone ? " tile-" + tile.tone : "")
+      }
       data-title={title}
       // In a Sky card a press makes it the session the keyboard is in, without
       // rearranging the grid behind the sky (selectSession's MRU/unhide).
@@ -1349,6 +1376,18 @@ function PaneImpl({
         <span className="title" title={nameTip}>
           {titleText}
         </span>
+        {/* The one needs-you marker, the same on every tile that waits on
+            you (a question, a permission, your step, a pause, a halt). */}
+        {tile.needsYou && (
+          <span
+            className="tile-needs-mark"
+            role="img"
+            aria-label={"Needs you: " + chip.label}
+            title={"Needs you: " + chip.title}
+          >
+            !
+          </span>
+        )}
         {deviceName && (
           <span className="title-device" title={"Runs on " + deviceName}>
             {deviceName}
@@ -1403,21 +1442,6 @@ function PaneImpl({
           {inst.peer_share && (
             <JointVerdictChip linkId={inst.peer_with?.link_id} peerName={inst.peer_with?.name} where="pane" />
           )}
-          <span
-            className={"stagechip " + chip.cls}
-            title={inst.pr_url ? "Open PR" : chip.title}
-            style={inst.pr_url ? { cursor: "pointer" } : undefined}
-            onClick={
-              inst.pr_url
-                ? (ev) => {
-                    ev.stopPropagation();
-                    window.open(inst.pr_url!, "_blank");
-                  }
-                : undefined
-            }
-          >
-            {chip.label}
-          </span>
           <AccountChip inst={inst} />
           {/* The keyboard is one person's at a time (lib/presence): "Driving"
               / "Watching — take control", only once someone else is here. */}
@@ -1493,6 +1517,52 @@ function PaneImpl({
         </span>
         </div>
       </div>
+      {/* The header's second line: the state chip the rail shows, then what
+          the session is doing in one plain sentence — its `purpose`, else
+          its latest prompt (or the task it was made with). The ❯ drops the
+          whole latest prompt over the pane. Tinted as the tile's attention
+          band when it needs you (amber) or is halted / offline (red). */}
+      <div
+        className={"pane-purpose" + (tile.tone ? " tone-" + tile.tone : "") + (promptOpen ? " is-open" : "")}
+        data-no-drag
+      >
+        {promptBody ? (
+          <button
+            type="button"
+            className="pane-purpose-mark"
+            aria-expanded={promptOpen}
+            aria-label={promptOpen ? "Hide the latest prompt" : "Show the latest prompt"}
+            title={promptOpen ? "Hide the latest prompt" : "Show the latest prompt"}
+            onClick={(e) => {
+              e.stopPropagation();
+              setPromptOpen((v) => !v);
+            }}
+          >
+            ❯
+          </button>
+        ) : null}
+        <span
+          className={"stagechip " + chip.cls}
+          title={inst.pr_url ? "Open PR\n" + chip.title : chip.title}
+          style={inst.pr_url ? { cursor: "pointer" } : undefined}
+          onClick={
+            inst.pr_url
+              ? (ev) => {
+                  ev.stopPropagation();
+                  window.open(inst.pr_url!, "_blank");
+                }
+              : undefined
+          }
+        >
+          {chip.label}
+        </span>
+        {purposeText ? (
+          <span className="pane-purpose-text" title={purposeTip}>
+            {purposeText}
+          </span>
+        ) : null}
+        {promptOpen && promptBody ? <div className="pane-purpose-body">{promptBody}</div> : null}
+      </div>
       <AgentBlockedBanner block={noAgent} title={title} />
       {/* Its own row, not in .pane-head (which hides chips): the flight's
           bird · chain · ●●●○○ · stop (elapsed), with Done / Skip on a Wait
@@ -1540,15 +1610,16 @@ function PaneImpl({
           className={"pane-term agent-term" + (tab !== "agent" ? " hidden" : "")}
           ref={adopt("agent")}
         >
-          {/* Pinned prompt: what this session was last asked to do, always
-              visible while the output scrolls beneath it (the behavior the
-              mobile view's short screen gives for free). One line by default;
+          {/* Pinned prompt, while the TUI is scrolled back: the prompt of
+              the section you are reading (the ghost), mirrored over the TUI's
+              own pinned row. At live the header's purpose line says what the
+              session is doing, so there is no pin. One line by default;
               clicking the arrow — and only the arrow, no hover — drops the
               whole prompt OVER the terminal, capped at a few lines with its own
               scrollbar. Over, not in flow: expanding must not shove the output
               you are reading. Rendered before the terminal container adopt()
               appends, so it sits above the terminal in the flex column. */}
-          {pinLine ? (
+          {ghost ? (
             <div className={"prompt-pin" + (pinOpen ? " pin-open" : "")}>
               <button
                 type="button"
@@ -1571,15 +1642,12 @@ function PaneImpl({
                   Pane.css hides this copy with visibility while it keeps
                   occupying that line — so there is no duplicated first line and
                   no blank row, and the terminal still never moves. */}
-              {/* "Task:" names what the line is; a scrolled-back older prompt
-                  (the ghost) is just a prompt. */}
-              {ghost == null && <span className="prompt-pin-label">Task:</span>}
               <span className="prompt-pin-text">{pinLine}</span>
               {pinOpen ? <div className="prompt-pin-body">{pinBody}</div> : null}
               {/* While the TUI's own pinned row is being mirrored above, hide
                   the duplicate: a strip of terminal background over the top
                   row (desktop only by construction — mobile has no bar). */}
-              {ghost ? <div className="ghost-row-mask" aria-hidden="true" /> : null}
+              <div className="ghost-row-mask" aria-hidden="true" />
             </div>
           ) : null}
           <TermCover title={title} kind="agent" state={wsState} booted={booted} />
@@ -1727,7 +1795,13 @@ function headNeed(head: HTMLElement): number {
     drawn++;
     if (el.classList.contains("head-spacer")) continue;
     need += px(ecs.marginLeft) + px(ecs.marginRight);
-    if (el.classList.contains("title")) need += Math.min(textWidth(el.textContent || "", ecs.font) + 2, TITLE_ROOM_PX);
+    // The name at its reserved room — but never less than the box it can't
+    // shrink below (a narrow head's min-width keeps a short name's box wider
+    // than its text). Counting the text alone let the words stay with the
+    // row already overflowing, and the tab row was squeezed until a word
+    // was cut ("Rout").
+    if (el.classList.contains("title"))
+      need += Math.max(px(ecs.minWidth), Math.min(textWidth(el.textContent || "", ecs.font) + 2, TITLE_ROOM_PX));
     else need += el.getBoundingClientRect().width;
   }
   return need + px(cs.columnGap) * Math.max(0, drawn - 1);
