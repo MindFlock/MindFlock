@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Done after Skip lands on the right stop.** A To-do row for a route now acts on the route's current stop, read live, not the stop its waiting snapshot named. Pressing Skip on a halted stop and then Done used to send Done to the skipped stop, and the server refused it (409).
 - **One dialog frame, and a To-do you can answer from.** To-do, Intake,
   Settings, New and the Shared files drawer share one title row — title,
   **?**, the primary action, **Close** — at one top edge, and To-do and

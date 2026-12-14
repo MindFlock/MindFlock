@@ -172461,12 +172461,12 @@ function RouteActions({ it, inst, open }) {
 	const { data: instances } = useInstances();
 	const w = it.waiting;
 	const id = w?.flight?.id || inst?.flight?.id || it.flight?.id || "";
-	const full = (0, import_react.useMemo)(() => it.flight || flights?.find((f) => f.id === id), [
+	const full = (0, import_react.useMemo)(() => flights?.find((f) => f.id === id) || it.flight, [
 		it.flight,
 		flights,
 		id
 	]);
-	const stepId = w?.flight?.step_id || inst?.flight?.step?.id || (full ? full.steps[full.cursor]?.id : "") || "";
+	const stepId = (full ? full.steps[full.cursor]?.id : "") || w?.flight?.step_id || inst?.flight?.step?.id || "";
 	const step = full?.steps.find((s) => s.id === stepId);
 	const at = step?.title || w?.flight?.step_title || "";
 	const gone = !inst && !!full && sessionGone(full, instances);

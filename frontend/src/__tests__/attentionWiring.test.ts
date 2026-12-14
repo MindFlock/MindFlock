@@ -161,3 +161,14 @@ describe("O4: preview link", () => {
     expect(has(menu, "window.open(`http://${location.hostname}:${inst.ports!.base}/`")).toBe(true);
   });
 });
+
+describe("a To-do route row acts on the route's current stop", () => {
+  it("prefers the live route's cursor over the waiting snapshot (a Done after Skip hit the skipped stop: 409)", async () => {
+    const fs = (await import(/* @vite-ignore */ "node:" + "fs")) as { readFileSync(p: string, enc: string): string };
+    const src = fs.readFileSync(new URL("../components/todo/TodoRow.tsx", import.meta.url).pathname, "utf8");
+    const line = src.split("\n").find((l: string) => /const stepId =/.test(l)) || "";
+    expect(line.indexOf("full.steps[full.cursor]")).toBeGreaterThan(-1);
+    expect(line.indexOf("full.steps[full.cursor]")).toBeLessThan(line.indexOf("w?.flight?.step_id"));
+    expect(src).toMatch(/flights\?\.find\(\(f\) => f\.id === id\) \|\| it\.flight/);
+  });
+});

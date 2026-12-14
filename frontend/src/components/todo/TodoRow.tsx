@@ -274,8 +274,10 @@ function RouteActions({
   const { data: instances } = useInstances();
   const w = it.waiting as FlightWaiting | undefined;
   const id = w?.flight?.id || inst?.flight?.id || it.flight?.id || "";
-  const full: Flight | undefined = useMemo(() => it.flight || flights?.find((f) => f.id === id), [it.flight, flights, id]);
-  const stepId = w?.flight?.step_id || inst?.flight?.step?.id || (full ? full.steps[full.cursor]?.id : "") || "";
+  // The live route first: a waiting snapshot can lag a Skip or Retry, and a
+  // Done aimed at the stop it names would land on a stop already passed (409).
+  const full: Flight | undefined = useMemo(() => flights?.find((f) => f.id === id) || it.flight, [it.flight, flights, id]);
+  const stepId = (full ? full.steps[full.cursor]?.id : "") || w?.flight?.step_id || inst?.flight?.step?.id || "";
   const step = full?.steps.find((s) => s.id === stepId);
   const at = step?.title || w?.flight?.step_title || "";
   const gone = !inst && !!full && sessionGone(full, instances);
