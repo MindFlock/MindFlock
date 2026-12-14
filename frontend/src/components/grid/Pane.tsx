@@ -694,7 +694,11 @@ function PaneImpl({
       tear.current = null;
       if (!missing && !inst.pending && popoutSupported() && paneRef.current) {
         const r = paneRef.current.getBoundingClientRect();
-        tear.current = { track: trackDrag(), grabX: ev.clientX - r.left, size: { width: r.width, height: r.height } };
+        const grabX = ev.clientX - r.left;
+        const size = { width: r.width, height: r.height };
+        // The "drop to pop out" edge (grid/TearOffEdge) shows while it lasts.
+        const edge = { label: displayName, drop: (pt: { x: number; y: number }) => popOutSession(title, tearOffPlacement(pt, grabX, size)) };
+        tear.current = { track: trackDrag(edge), grabX, size };
       }
     },
     onDragEnd: (ev: React.DragEvent) => {

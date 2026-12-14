@@ -1,0 +1,67 @@
+/* The "drop to pop out" edge (grid/TearOffEdge.tsx): a strip down the
+   window's right edge, only while a session or a view is being dragged and
+   could go into a window of its own. Under the top bar, over everything else
+   (a pane, the Sky, a dialog: To-do is dragged from the bar while its dialog
+   may be open). */
+#tear-off-edge {
+  position: fixed;
+  top: 48px;
+  right: 8px;
+  bottom: 8px;
+  width: 132px;
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+  box-sizing: border-box;
+  border: 2px dashed rgba(var(--accent-rgb), 0.55);
+  border-radius: var(--radius-lg);
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  animation: tear-off-in 140ms ease-out;
+}
+
+#tear-off-edge.is-over {
+  border-color: var(--accent);
+  border-style: solid;
+  background: rgba(var(--accent-rgb), 0.2);
+  color: var(--text);
+}
+
+#tear-off-edge .tear-off-glyph {
+  font-size: 26px;
+  line-height: 1;
+  color: var(--accent);
+}
+
+#tear-off-edge b {
+  color: var(--text);
+  font-weight: 600;
+  word-break: break-word;
+}
+
+/* Nothing in the strip takes the drop but the strip itself. */
+#tear-off-edge > * {
+  pointer-events: none;
+}
+
+@keyframes tear-off-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #tear-off-edge {
+    animation: none;
+    transition: none;
+  }
+}

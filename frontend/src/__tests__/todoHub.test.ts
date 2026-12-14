@@ -154,7 +154,7 @@ describe("the top bar's one count", () => {
     expect((tag.match(/className=\{?"tb-count/g) || []).length).toBe(1);
     expect(has(bar, "const todo = todoTally(needsYouCount(needs), useTodoBadge());")).toBe(true);
     expect(has(bar, "const todoCount = todoPill(todo);")).toBe(true);
-    expect(has(bar, 'title={todoTitle(todo, keys("todo"))}')).toBe(true);
+    expect(has(bar, 'title={todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : "")}')).toBe(true);
     const raw = src("components/TopBar.tsx");
     expect(raw).toContain("New, Intake, To-do and the palette never fold.");
     expect(raw).not.toContain("Everything that waits on you is the\n * bell's");

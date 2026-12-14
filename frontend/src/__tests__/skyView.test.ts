@@ -153,7 +153,10 @@ describe("the switch points", () => {
     const top = code("components/TopBar.tsx");
     expect(top.indexOf('id="flights-btn"')).toBeLessThan(top.indexOf('<span className={"tb-views"'));
     expect(top).toContain('data-tour={v === "sky" ? "view-sky" : undefined}');
-    expect(top).toContain('title={viewLabel(v) + " — " + VIEW_BLURB[v] + keys("view")}');
+    expect(top).toContain('" — " + VIEW_BLURB[v]');
+    expect(top).toContain('keys("view")');
+    // The Sky's half tears off into a window of its own (grid/viewTear).
+    expect(top).toContain('{...(v === "sky" ? viewTearProps("sky") : {})}');
     expect(top).toContain("onClick={() => setView(v)}");
     expect(top).toContain("aria-pressed={ui.view === v}");
     // The words go on a phone; the pair folds only after Settings, into ⋯.
@@ -194,7 +197,8 @@ describe("the switch points", () => {
 
   it("App draws the sky in the grid's place — nothing else on the page changes", () => {
     const app = code("App.tsx");
-    expect(app).toContain('{view === "sky" ? <SkyView /> : <TerminalGrid specialPanes={specialPanes} />}');
+    // ... unless the Sky is in a window of its own (lib/popout): the grid stays.
+    expect(app).toContain('{view === "sky" && !skyOut ? <SkyView /> : <TerminalGrid specialPanes={specialPanes} />}');
     expect(app).toContain("useEffect(() => installViewFlip(), []);");
     expect(app).toContain("<TopBar />");
     // The flat dialogs, each its own; no Flights dialog any more.

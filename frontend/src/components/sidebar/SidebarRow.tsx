@@ -757,6 +757,7 @@ export const SidebarRow = memo(function SidebarRow({
                 !pending && !offlinePeer && !missing && !popped && popoutSupported()
                   ? (pt, grabX) => popOutSession(title, tearOffPlacement(pt, grabX))
                   : undefined,
+              tearLabel: shown,
             },
             // Row drag would hijack text selection inside the rename input.
             !editing

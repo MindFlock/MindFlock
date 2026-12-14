@@ -58,6 +58,7 @@ __all__ = [
     "attach_off_loop",
     "attach_or_close",
     "detaching",
+    "initial_dims",
     "reap",
 ]
 
@@ -73,6 +74,38 @@ _SLOTS = threading.BoundedSemaphore(MAX_CONCURRENT_ATTACHES)
 #: Close code for a timed-out attach: RFC 6455 "try again later". The web
 #: terminal retries a first-time close once, then shows the reason.
 TIMEOUT_CLOSE = 1013
+
+
+#: The size a new PTY client starts at when the page gives none (rows, cols).
+DEFAULT_DIMS = (24, 80)
+#: What a page may ask for: anything outside is ignored for the default.
+_ROWS_RANGE = (4, 500)
+_COLS_RANGE = (10, 1000)
+
+
+def initial_dims(ws: Any) -> "tuple[int, int]":
+    """The (rows, cols) a terminal websocket's PTY client starts at: the
+    page's own fitted size (``?rows=&cols=`` on the socket URL, both or
+    neither), else :data:`DEFAULT_DIMS`.
+
+    A client that attaches at 24x80 and resizes a moment later is, for that
+    moment, the most recent client of a ``window-size latest`` session: tmux
+    reflows the window to 80 columns and drops the pane's copy-mode place, so
+    a terminal opened in a second window (a pop-out taking a session over)
+    lost the spot its person had scrolled to. Starting at the real size
+    leaves nothing to reflow."""
+    try:
+        q = ws.query_params
+        rows = int(q.get("rows") or 0)
+        cols = int(q.get("cols") or 0)
+    except Exception:  # noqa: BLE001 — no query, or not numbers: the default
+        return DEFAULT_DIMS
+    if (
+        _ROWS_RANGE[0] <= rows <= _ROWS_RANGE[1]
+        and _COLS_RANGE[0] <= cols <= _COLS_RANGE[1]
+    ):
+        return (rows, cols)
+    return DEFAULT_DIMS
 
 
 class AttachTimeout(Exception):

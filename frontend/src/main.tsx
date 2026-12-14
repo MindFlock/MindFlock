@@ -12,12 +12,13 @@ import { applyStoredAppearance } from "./components/settings/screens/Appearance"
 import { installPrefsSync } from "./lib/prefsSync";
 import { installJoinLink } from "./lib/joinLink";
 import { installRepaintTriggers } from "./lib/wsTerm";
-import { isPopoutWindow } from "./lib/popout";
+import { isPopoutWindow, popoutView, popoutTitle } from "./lib/popout";
 import { installPopoutWindow } from "./popout/boot";
 import App from "./App";
 // After App: its sheets keep their order in the bundle, the pop-out's own
 // CSS comes after them (docs: CSS order follows imports).
 import { PopoutApp } from "./popout/PopoutApp";
+import { ViewApp } from "./popout/ViewApp";
 import "./styles/index.css";
 
 // Expose the bundled xterm as globals: core/ws-xterm.js (the addon-pane
@@ -40,16 +41,17 @@ applyStoredAppearance();
 installRepaintTriggers(window, document);
 
 // A pop-out window (lib/popout.ts, `?popout=<title>`): one session in a
-// window of its own. It looks like the main window (the appearance and
+// window of its own — or one view, the Sky or To-do (`?popview=`). It looks like the main window (the appearance and
 // repaint wiring above) and follows its theme live, but runs none of what
 // only the main window should: no extension slots or host, no join link, no
 // prefs sync of its own (it never pushes a pref — popout/boot.ts).
 const popout = isPopoutWindow();
 if (popout) installPopoutWindow();
+const view = popoutTitle() === null ? popoutView() : null;
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>{popout ? <PopoutApp /> : <App />}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>{view ? <ViewApp view={view} /> : popout ? <PopoutApp /> : <App />}</QueryClientProvider>
   </StrictMode>
 );
 

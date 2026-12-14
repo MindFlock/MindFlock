@@ -10,15 +10,24 @@ import type { Caps, Config, Instance } from "../api/types";
 import { computeVisibleSlots, placeInGrid, type DropSide } from "../components/grid/layout";
 import {
   closePopout,
+  closeViewPopout,
   focusMainWindow,
   focusPopout,
+  focusViewPopout,
   isPoppedOut,
+  isViewPoppedOut,
   openPopout,
+  openViewPopout,
   poppedOut,
   popoutSupported,
+  popoutView,
   usePopouts,
+  VIEW_LABEL,
+  viewPopoutSupported,
   type PopoutPlacement,
+  type PopView,
 } from "./popout";
+import { postLink } from "./windowLink";
 import { orderWithAfter } from "../components/sidebar/ordering";
 import { landPendingRow, markMoving, patchInstance, queryClient, refreshInstances, refreshRecentlyClosed } from "../state/queries";
 import { freshStage } from "./stageWatch";
@@ -65,6 +74,13 @@ export function selectSession(title: string | null, opts?: { noKeyboard?: boolea
   const ui = useUi.getState();
   if (title === null) {
     ui.setFocused(null);
+    return;
+  }
+  // To-do in a window of its own has no grid: "open that session" is the
+  // main window's to do (lib/windowLink), and the main window comes forward.
+  if (popoutView() === "todo") {
+    postLink({ t: "select", title });
+    focusMainWindow();
     return;
   }
   // In a window of its own (lib/popout): bring THAT window forward. It is on
@@ -117,7 +133,7 @@ export function selectSession(title: string | null, opts?: { noKeyboard?: boolea
 // this function too, so there is one selection rule, not a second copy of it.
 setSessionSelector(selectSession);
 
-/** Move a session into a window of its own (lib/popout): "Move to new window"
+/** Move a session into a window of its own (lib/popout): "Open in new window"
  * and a drag that ends outside the main window. Without `at`, the new window
  * opens over the session's pane when it has one (same place, same size).
  *
@@ -143,6 +159,78 @@ export function popOutSession(title: string, at?: PopoutPlacement) {
       },
     });
   });
+}
+
+/** Put a whole view in a window of its own (lib/popout): the Sky, or To-do.
+ * Without `at` it opens over where the view is drawn now (the Sky's main
+ * area, the To-do dialog), at its size. Already out: its window comes
+ * forward. The main window then shows the grid (the Sky) or closes the
+ * dialog (To-do); asking for that view here raises its window instead. */
+export function popOutView(v: PopView, at?: PopoutPlacement) {
+  if (isViewPoppedOut(v)) {
+    focusViewPopout(v);
+    return;
+  }
+  if (!viewPopoutSupported()) return;
+  const place = at ?? viewScreenRect(v);
+  const after = () => {
+    const ui = useUi.getState();
+    if (v === "sky" && ui.view === "sky") ui.setView("grid");
+    if (v === "todo" && ui.openDialog === "todo") ui.closeDialog();
+  };
+  void openViewPopout(v, place).then((ok) => {
+    if (ok) {
+      after();
+      return;
+    }
+    toast("Your browser blocked the new window", {
+      duration: 8000,
+      action: {
+        label: "Open in new window",
+        ariaLabel: "Open " + VIEW_LABEL[v] + " in a new window",
+        onClick: () =>
+          void openViewPopout(v, place).then((again) => {
+            if (again) after();
+            else errorPop("Couldn’t open a new window", "Allow pop-ups for this site, then try again.");
+          }),
+      },
+    });
+  });
+}
+
+/** Bring a view back from its own window: the window closes, and the main
+ * window shows it (the Sky as its view, To-do as its dialog). */
+export function dockView(v: PopView) {
+  closeViewPopout(v);
+  focusMainWindow();
+  const ui = useUi.getState();
+  if (v === "sky") ui.setView("sky");
+  else ui.openDialogFor("todo");
+}
+
+/** "Open in new window" (Alt+O) on whatever is in front: To-do when its
+ * dialog is open, else the Sky when that is the view, else the focused
+ * session. */
+export function popOutCurrent() {
+  const ui = useUi.getState();
+  if (ui.openDialog === "todo") return popOutView("todo");
+  if (ui.openDialog) return;
+  if (ui.view === "sky") return popOutView("sky");
+  if (ui.focused) popOutSession(ui.focused);
+}
+
+/** Where a view is drawn now, on the SCREEN: the new window opens over it. */
+function viewScreenRect(v: PopView): PopoutPlacement {
+  if (typeof document === "undefined") return {};
+  const el = document.querySelector<HTMLElement>(v === "todo" ? "#todo-card" : "#sky-view");
+  return el ? screenRectOf(el) : {};
+}
+
+function screenRectOf(el: HTMLElement): PopoutPlacement {
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return {};
+  const chromeY = Math.max(0, window.outerHeight - window.innerHeight);
+  return { x: window.screenX + r.left, y: window.screenY + chromeY + r.top, width: r.width, height: r.height };
 }
 
 /** The session's pane as a pop-out placement: its place on the SCREEN and
@@ -172,7 +260,7 @@ function paneScreenRect(title: string): PopoutPlacement {
 export function dockSession(title: string, place?: { target: string; side: DropSide }) {
   if (!title) return;
   closePopout(title);
-  if (isPoppedOut(title)) usePopouts.getState().set([...poppedOut()].filter((t) => t !== title));
+  if (isPoppedOut(title)) usePopouts.getState().drop(title);
   const ui = useUi.getState();
   if (place?.target && place.target !== title)
     ui.setGridRows(placeInGrid(ui.gridRows, title, place.target, place.side));
