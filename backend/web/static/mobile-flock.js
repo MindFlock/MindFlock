@@ -497,7 +497,7 @@ var MindFlockFlock = (function () {
 
   // ---- the words ---------------------------------------------------------
   // One table for a session's chip and its one button, the same on the desktop
-  // and here (.100x common rules): Permission / Question / Your step / Paused
+  // and here (.100x common rules): Asks permission / Question / Your turn / Paused
   // in the attention tone, Halted / Offline in the failed one; the buttons
   // Answer, Done, Carry on, Retry, Restart, Open. An ellipsis only on a button
   // that opens a further choice, so none of these has one: each does its
@@ -511,14 +511,14 @@ var MindFlockFlock = (function () {
   //   not one of the table's states, the caller keeps its own words.
   function words(s) {
     s = s || {};
-    if (s.needs === "asking") return { chip: s.dialog ? "Permission" : "Question", tone: "attention", act: "answer", verb: "Answer" };
+    if (s.needs === "asking") return { chip: s.dialog ? "Asks permission" : "Question", tone: "attention", act: "answer", verb: "Answer" };
     if (s.reason === "flight_paused") return { chip: "Paused", tone: "attention", act: "carry_on", verb: "Carry on" };
     if (s.needs === "wait_for_me")
-      return s.verifyStop ? { chip: "Your step", tone: "attention", act: "open", verb: "Open" }
-                          : { chip: "Your step", tone: "attention", act: "done", verb: "Done" };
-    if (s.needs === "halted") return { chip: "Halted", tone: "failed", act: "retry", verb: "Retry" };
+      return s.verifyStop ? { chip: "Your turn", tone: "attention", act: "open", verb: "Open" }
+                          : { chip: "Your turn", tone: "attention", act: "done", verb: "Done" };
+    if (s.needs === "halted") return { chip: "Step failed", tone: "failed", act: "retry", verb: "Retry" };
     // Offline is NOT needs-you: red, with its Restart, but never counted.
-    if (s.offline) return { chip: "Offline", tone: "failed", act: "restart", verb: "Restart" };
+    if (s.offline) return { chip: "Agent closed", tone: "failed", act: "restart", verb: "Restart" };
     // Finished and not looked at yet: what the summary line's "N to check"
     // counts, so each of them can be found on Home. Quiet: it asks nothing.
     if (s.checkable && !s.needs && !BUSY[s.state]) return { chip: "Ready to check", tone: "quiet", act: "open", verb: "Open" };

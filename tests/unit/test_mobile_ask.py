@@ -82,7 +82,7 @@ def test_asking_rows_read_as_a_question_and_rank_first():
         "The agent asked you a question: Allow git push?",
         0,
     ]
-    assert out["none"][0] == "Idle" and out["none"][2] == 9
+    assert out["none"][0] == "Awaiting task" and out["none"][2] == 9
     assert out["older"][:2] == ["Question", "The agent asked you a question"]
 
 

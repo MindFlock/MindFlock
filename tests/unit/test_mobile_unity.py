@@ -194,12 +194,12 @@ def test_every_chip_the_phone_draws_from_the_table_is_a_desktop_word():
         F.words({ checkable: true, state: "idle" }),
       ].map(function (w) { return w.chip; })""")
     assert got == [
-        "Permission",
+        "Asks permission",
         "Question",
-        "Your step",
+        "Your turn",
         "Paused",
-        "Halted",
-        "Offline",
+        "Step failed",
+        "Agent closed",
         "Ready to check",
     ]
     assert set(got) <= table_labels()
@@ -216,9 +216,9 @@ def test_ready_to_check_is_a_finished_session_with_an_open_check_card():
     # Back at work, or stopped on you: that state's word wins.
     assert run('F.words({ checkable: true, state: "working" })') is None
     assert (
-        run('F.words({ checkable: true, needs: "wait_for_me" })')["chip"] == "Your step"
+        run('F.words({ checkable: true, needs: "wait_for_me" })')["chip"] == "Your turn"
     )
-    assert run("F.words({ checkable: true, offline: true })")["chip"] == "Offline"
+    assert run("F.words({ checkable: true, offline: true })")["chip"] == "Agent closed"
 
 
 @needs_node

@@ -222,12 +222,15 @@ def test_offline_is_not_needs_you_through_the_real_classifier():
     for t in ("down", "held"):
         assert by[t]["needs"] == "" and by[t]["tone"] == "broken"
         assert by[t]["w"] == {
-            "chip": "Offline",
+            "chip": "Agent closed",
             "tone": "failed",
             "act": "restart",
             "verb": "Restart",
         }
-    assert by["ask"]["w"]["chip"] == "Permission" and by["ask"]["w"]["verb"] == "Answer"
+    assert (
+        by["ask"]["w"]["chip"] == "Asks permission"
+        and by["ask"]["w"]["verb"] == "Answer"
+    )
 
 
 @needs_node
@@ -248,16 +251,16 @@ def test_the_words_table():
     cases = {
         "permission": (
             {"needs": "asking", "dialog": True},
-            ["Permission", "attention", "Answer"],
+            ["Asks permission", "attention", "Answer"],
         ),
         "question": ({"needs": "asking"}, ["Question", "attention", "Answer"]),
         "your step": (
             {"needs": "wait_for_me", "reason": "flight_you"},
-            ["Your step", "attention", "Done"],
+            ["Your turn", "attention", "Done"],
         ),
         "verify stop": (
             {"needs": "wait_for_me", "verifyStop": True},
-            ["Your step", "attention", "Open"],
+            ["Your turn", "attention", "Open"],
         ),
         "paused": (
             {"needs": "wait_for_me", "reason": "flight_paused"},
@@ -265,9 +268,9 @@ def test_the_words_table():
         ),
         "halted": (
             {"needs": "halted", "reason": "flight_halted"},
-            ["Halted", "failed", "Retry"],
+            ["Step failed", "failed", "Retry"],
         ),
-        "offline": ({"offline": True}, ["Offline", "failed", "Restart"]),
+        "offline": ({"offline": True}, ["Agent closed", "failed", "Restart"]),
     }
     got = run(
         "(function () { var c = "

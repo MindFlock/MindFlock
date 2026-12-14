@@ -291,8 +291,8 @@ describe("round 4: what the owner sees", () => {
   it("each session in Send to session… says its state", () => {
     expect(hub.stateWord("working")).toBe("Working");
     expect(hub.stateWord("clarify")).toBe("Question");
-    expect(hub.stateWord("idle")).toBe("Idle");
-    expect(hub.stateWord(undefined)).toBe("Idle");
+    expect(hub.stateWord("idle")).toBe("Awaiting task");
+    expect(hub.stateWord(undefined)).toBe("Awaiting task");
   });
   it("filters, day headings and a snippet's first line", () => {
     const items = [

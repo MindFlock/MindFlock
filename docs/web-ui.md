@@ -49,14 +49,14 @@ JSON and settings keys, event names and MCP tool names keep their older names
 | A route kept on the shelf to reuse | **saved route** (what starts it: **Starts:** By hand / Ticket / Schedule / …) |
 | Start a route or a template now | **Run** / **Run now** |
 | A person holds the route where it is | **Pause** / **Paused** / **Carry on** |
-| A stop failed and the route waits for Retry / Skip / Ask agent to fix | **Halted** |
+| A stop failed and the route waits for Retry / Skip / Ask agent to fix | **Step failed** |
 | A stop the route pauses before, set by a person | **halt point** (**Add halt point** / **Remove halt point**) |
 | How far a session's work goes by itself (Agent only / Commit / Push / Open PR / Merge when green) | **Goes as far as** |
 | The session's agent checking its own work, step by step | **Verify** (its **steps**; Verifying · Needs you · Verified · Verify failed · Verify blocked) |
 | Several sessions started together and shipped by MindFlock | **team run** |
 | The git steps | **Commit**, **Push**, **Open PR**, **Merge** (an existing PR's link is **View PR ↗**) |
 | Leaving a session | **Close** (keeps the worktree), **Delete** (removes it) |
-| Stopped until the person acts — the one thing every "need you" count counts (`lib/needsYou.ts`) | **Needs you**; its chip says why: **Permission** (a tool-approval prompt), **Question** (asked in words), **Your step** (a route stop waiting on you), **Paused** (a route paused before a step), **Halted** (red). **Offline** (red, remedy **Restart**) is not "needs you" |
+| Stopped until the person acts — the one thing every "need you" count counts (`lib/needsYou.ts`) | **Needs you**; its chip says why: **Asks permission** (a tool-approval prompt), **Question** (asked in words), **Your turn** (a route stop waiting on you), **Paused** (a route paused before a step), **Step failed** (red). **Agent closed** (red, remedy **Restart**) is not "needs you" |
 | The stop kind that waits for you | **Wait for me** |
 | The stop that waits for CI | **CI checks** |
 | Sessions a session starts | **workers** ("Let it split into up to N workers") |
@@ -78,11 +78,11 @@ Every number labelled "need you" — the top bar's To-do badge, the bell's
 *N need you → To-do* line, the Overview toggle, the rail's device and group
 headers, the To-do dialog's head, `Ctrl+K N`'s *2 of 6 that need you* — is
 `lib/needsYou.ts`'s `needsYouCount`, so they are the same number. Something
-counts when it is **stopped until you act**: a **Permission** prompt or a
+counts when it is **stopped until you act**: a permission prompt (**Asks permission**) or a
 **Question**, an approval or a plan waiting for Go, a route stop waiting on
-you (**Your step**), a route **Paused** before a step at its halt point, or a
-**Halted** route. Each session — on this device or another, a worker of an
-orchestrator alike — or sessionless route counts once. An **Offline** session
+you (**Your turn**), a route **Paused** before a step at its halt point, or a
+**Step failed** route. Each session — on this device or another, a worker of an
+orchestrator alike — or sessionless route counts once. An **Agent closed** session
 does not: its chip is red and its remedy is **Restart**. Failing checks, a
 failed setup and work ready to check stay on their session's chip.
 
@@ -91,30 +91,39 @@ The chip words and their tones are one table, the phone's too
 
 | State | Chip | Tone |
 |---|---|---|
-| tool-approval prompt | Permission | attention (yellow) |
+| tool-approval prompt | Asks permission | attention (yellow) |
 | question in words | Question | attention |
-| route stop waiting on you | Your step | attention |
+| route stop waiting on you | Your turn | attention |
 | route paused before a step | Paused | attention |
-| halted or failed | Halted | failed (red) |
-| crashed or not running | Offline | failed |
+| halted or failed | Step failed | failed (red) |
+| crashed or not running | Agent closed | failed |
 | working | Working | working (green) |
-| idle | Idle | quiet |
+| idle | Awaiting task | quiet |
 | finished, unreviewed | Ready to check | quiet |
 
-**Where Offline and Ready to check come from.** *Offline* is the row's
+Each chip is one or two words. Five of them were chosen in the usability
+study's per-word follow-up (a simulated A/B, 20 personas, each word tried in
+the full set): **Step failed** (was Halted) and **Agent closed** (was
+Offline) were clear wins. **Asks permission** (was Permission) and
+**Awaiting task** (was Idle) scored best in every group. **Your turn** (was
+Your step) was within noise: non-programmers preferred it, programmers did not.
+The ask pop-up's own heading still says *Permission* (Plan approval ·
+Permission · Question).
+
+**Where Agent closed and Ready to check come from.** *Agent closed* is the row's
 `activity: "offline"` (or `held_offline`): the server reads it the moment the
 agent's process is known to have ended — the launch wrapper's exit marker,
 a pane the agent quit to leaving only a shell behind (the provisioned
 launcher's `bash -i`), or its tmux session gone with that exit marker on
 record — never *Idle* first. A crash during the server's run is held at
 once, even one no tick saw live, so an open pane can't relaunch it into a
-crash loop. The chip says **Offline** and nothing more; **Restart** is the
+crash loop. The chip says **Agent closed** and nothing more; **Restart** is the
 button (on a pane left to a shell, Restart closes that shell and starts the
 agent again). *Ready to check* is an idle row whose `ready_to_check`
 (`{card, since}`, `backend/web/core/ready_to_check.py`) names an open check
 card — the cards To-do's *Ready to check* lists and "N to check" counts. It
 replaces the git stage's old **Committed** chip: an idle committed branch
-without a card reads **Idle**, with *Committed* in the tooltip.
+without a card reads **Awaiting task**, with *Committed* in the tooltip.
 
 Every need-you count badge wears the attention fill (`.mf-count-need-you`),
 a halted route included: the count is one idea.
@@ -903,11 +912,11 @@ is never cut at the rail's default width: a route parked on you reads
 **Needs you**, one at its halt point **Paused**; the stop it waits at
 (**Needs you: Approve the merge**, **Paused before Push**), a limit's resume
 time and other long words are in the chip's tooltip (`lib/railChip.ts`) — the
-row's second line never repeats the status. **Offline**'s remedy (**↻ Restart**, **· Start**)
-**Your step**, one at its halt point **Paused**, and the stop it waits at
-(**Your step: Approve the merge**, **Paused before Push**) goes on the row's
+row's second line never repeats the status. **Agent closed**'s remedy (**↻ Restart**, **· Start**)
+**Your turn**, one at its halt point **Paused**, and the stop it waits at
+(**Your turn: Approve the merge**, **Paused before Push**) goes on the row's
 second line; a limit's resume time and other long words are in the chip's
-tooltip (`lib/railChip.ts`). **Offline**'s remedy (**↻ Restart**, **· Restart**)
+tooltip (`lib/railChip.ts`). **Agent closed**'s remedy (**↻ Restart**, **· Restart**)
 joins its chip while the row is hovered or has keyboard focus, so a resting
 rail leaves the session's name the room. The second line under the name is the
 session's **description**: its `purpose` when the server sends one (a summary
@@ -947,8 +956,8 @@ window), a one-line **↓ 1 needs you on ethans-mac-mini** sits under the list
 into view, and the line goes once the row is in sight. On a long section
 (8 rows or more) three or more idle sessions fold behind a **+N quiet** line
 at the section's end; click it to show them (**Fold N quiet** folds them
-again; remembered per browser, `mf_quietopen`). Only a quiet (**Idle**) chip
-folds: an **Offline** row stays in sight with its Restart. The focused
+again; remembered per browser, `mf_quietopen`). Only a quiet (**Awaiting task**) chip
+folds: an **Agent closed** row stays in sight with its Restart. The focused
 session, a team run's members and a family never fold that way. A team run's
 header counts its members that need you with the same rule.
 
@@ -1606,12 +1615,12 @@ painted red.
 | Starting | grey, pulsing | nobody | no | **Starting** (provisioning, or the worktree setup running) |
 | Working | green | the agent | no | **Working** |
 | Needs you | gold | you | yes | the reason: **Question**, **Pre-commit failed**, **Checks failing**, **Setup failed** — on the rail the chip is a button to where you act: the bell at its row (Question), its **Terminal** tab (Pre-commit failed; Checks failing with no PR yet), a worktree-setup re-run (Setup failed), the PR (Checks failing) |
-| Idle | neutral | nobody | no | **Idle** — on a pushed branch or an open PR the ship-stage chip (`Pushed`, `PR open`) says that instead; a committed one keeps **Idle**, *Committed* in its tooltip |
+| Idle | neutral | nobody | no | **Awaiting task** — on a pushed branch or an open PR the ship-stage chip (`Pushed`, `PR open`) says that instead; a committed one keeps **Awaiting task**, *Committed* in its tooltip |
 | Ready to check | neutral | nobody | no | **Ready to check** — finished, with an open check card (`ready_to_check`) |
 | Idle, uncommitted | neutral | nobody | no — a fact, not a request | 20 min idle on uncommitted changes: the rail's chip reads **3 files uncommitted** (or **+120 −4 uncommitted** from a server that sends no file count), calm, and opens a small menu — **Commit…** (the Commit dialog) and **Carry on** (types *Carry on with your task — you stopped with uncommitted changes…* to the agent). The Overview's frame stays neutral and its bar carries a quiet note, *3 files uncommitted · idle 25m* · **Commit…** · **Carry on** ([below](#idle-on-uncommitted-changes)) |
 | Writing… | gold tint | you | no — a reminder, not a request | **Writing…** — you typed into the agent's prompt box, did not send it, and left it alone for 5 s while you are in another session (the row's `draft`; Claude Code only — other agents never show it). The tooltip says *Unsent text in the prompt box*. The session you are in keeps its usual chip; sending or clearing the text brings it back at once. The phone says the same for every session but the one open there |
 | Waiting on limit | blue | nobody | no | **Waiting on limit, resumes HH:MM** when the window is known |
-| Offline | red | you | yes | **Offline** — the chip is a **↻ Restart** button |
+| Offline | red | you | yes | **Agent closed** — the chip is a **↻ Restart** button |
 | Verifying | violet, pulsing | the agent | no | **Verifying** — its own agent is checking its work; the tooltip says how far (*Checking its work: 3 of 5 steps done*) |
 | Needs you (verify) | gold | you | yes | **Confirm verified** — the agent did its steps and a person's are left; the tooltip lists them. **Verify failed** / **Verify blocked** in red, the tooltip listing what failed or why. The chip opens the session's Agent tab, whose [verify row](#verify) has the buttons |
 | Verified | green tint | nobody | no | **Verified** — for the ten minutes the server keeps a passed verify on the row |
@@ -1639,7 +1648,7 @@ those jobs (the row's `background` field, see
 [providers.md](providers.md#background-jobs)), and the row shows a second chip
 beside the state:
 
-- **job waiting** / **N jobs waiting**: muted. The session reads **Idle**,
+- **job waiting** / **N jobs waiting**: muted. The session reads **Awaiting task**,
   and the tooltip names the command and how long it has been quiet (or, when
   the job has come back from long quiets before, the server's reason: *quiet
   22m — it has resumed after 41m before*). The agent resumes when the job
@@ -3251,7 +3260,7 @@ focus back to the bell.
 rows with the same actions, described here because every surface still reads
 the one list — `lib/needsYou`). The list merges two sources, one row per session: the
 sessions whose [one state](#one-session-state) is "in the bell" — **Question**,
-**Pre-commit failed** (with the hook), **Setup failed**, **Offline**, **Checks
+**Pre-commit failed** (with the hook), **Setup failed**, **Agent closed**, **Checks
 failing**, **Confirm verified** / **Verify failed** / **Verify blocked** (a
 Confirm verified row carries the person's steps with **Confirm verified** /
 **Not verified…** right there, its name opening the session; a failed or
@@ -5113,8 +5122,8 @@ Schedule.
      agent or a route is stopped on: *asking*, *approval*, *wait_for_me*,
      *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`). Every one is the same
      row (`components/todo/TodoRow.tsx`): the session's name (sans), ONE chip
-     — **Permission** / **Question** / **Your step** / **Paused** in the
-     attention tone, **Halted** in the failed tone — its purpose as the
+     — **Asks permission** / **Question** / **Your turn** / **Paused** in the
+     attention tone, **Step failed** in the failed tone — its purpose as the
      subtitle (never a status), what exactly it asks (a prompt's command in
      mono and its question, read from `GET /api/instances/<title>/dialog` as
      the phone does; the stop a route waits at; why it halted), then its
@@ -6342,7 +6351,7 @@ M3, M6/M7, m7). Every state chip on the Overview (a card's bar, the agent tile, 
 worker's sub-frame, the band's pills, a Verify stop's mark) and in the
 finder is the shared `StateChip` (`components/ui/StateChip`) in the table's
 words (`chipOf` / `STATE_WORDS`): **Paused**, not "Paused before Push";
-**Halted**, not "failed"; **Offline**, not "Not running"; **Ready to
+**Step failed**, not "failed"; **Agent closed**, not "Not running"; **Ready to
 check**. The detail moves beside the chip, on the bar's where line ("before
 Push · your halt point"), or into its tooltip. The Overview's buttons, the tile's
 Route strip and the Verify card wear the shared family (`btn btn-primary` /
@@ -6518,7 +6527,7 @@ The refusals a stop's dialog can show say "stop" (*a Command stop needs a
 command*, *Until is a time of day, like 18:00*).
 
 **When a route stops** (2026-11-20; UX unity pass 3). An offline agent shows
-the red **Offline** chip on the Overview (the bar and the agent tile) with a
+the red **Agent closed** chip on the Overview (the bar and the agent tile) with a
 primary **Restart** button beside it, never inside the chip, and its
 Needs-you row says why and offers **Restart**. A route parked on you whose
 session was closed says so under its stop — *Its session is closed, so no
@@ -8957,7 +8966,7 @@ labels above the inputs.
   running when it went down (see [One session state](#one-session-state)),
   and an agent the system killed for memory once memory recovers. Off (the
   default) brings them back **Sleeping** after a plain shutdown (opening one
-  wakes it) and holds them **Offline** after a crash until you press
+  wakes it) and holds them **Agent closed** after a crash until you press
   **Start**.
 - **Agent orchestration → Close finished sub-sessions automatically**
   (`general.auto_close_children`, on by default) and **Minutes a finished
@@ -10429,8 +10438,8 @@ session that needs you inside each fold and checks it is still on top.
   it whole (*ethans-mac-mini*) on a line of its own at the end. The chip is
   one shape everywhere on Home, a pill tinted in its tone with the tone's
   words, and uses the words the desktop uses (`words()` in
-  `mobile-flock.js`): **Permission**, **Question**, **Your step**, **Paused**
-  (yellow), **Halted**, **Offline** (red), and **Ready to check** (quiet) for
+  `mobile-flock.js`): **Asks permission**, **Question**, **Your turn**, **Paused**
+  (yellow), **Step failed**, **Agent closed** (red), and **Ready to check** (quiet) for
   a finished session with an open check card, so each of the summary line's
   *N to check* is findable on Home. The pill names the action:
   - A **permission** with a plain yes/no shows the command it would run and

@@ -24303,7 +24303,7 @@ function firstLine$3(text) {
 //#region src/lib/stateWords.ts
 var STATE_WORDS = {
 	permission: {
-		label: "Permission",
+		label: "Asks permission",
 		tone: "attention",
 		needsYou: true
 	},
@@ -24313,7 +24313,7 @@ var STATE_WORDS = {
 		needsYou: true
 	},
 	your_step: {
-		label: "Your step",
+		label: "Your turn",
 		tone: "attention",
 		needsYou: true
 	},
@@ -24323,12 +24323,12 @@ var STATE_WORDS = {
 		needsYou: true
 	},
 	halted: {
-		label: "Halted",
+		label: "Step failed",
 		tone: "failed",
 		needsYou: true
 	},
 	offline: {
-		label: "Offline",
+		label: "Agent closed",
 		tone: "failed",
 		needsYou: false
 	},
@@ -24338,7 +24338,7 @@ var STATE_WORDS = {
 		needsYou: false
 	},
 	idle: {
-		label: "Idle",
+		label: "Awaiting task",
 		tone: "quiet",
 		needsYou: false
 	},
@@ -24539,7 +24539,7 @@ function perchLabel(title) {
 	return t ? "Wait for me: " + t : "Wait for me";
 }
 function perchedOnYou(stepTitle) {
-	const t = String(stepTitle || "").trim().replace(/^(you|perch|wait for me|your step|needs you):\s*/i, "");
+	const t = String(stepTitle || "").trim().replace(/^(you|perch|wait for me|your step|your turn|needs you):\s*/i, "");
 	return STATE_WORDS.your_step.label + (t ? ": " + t : "");
 }
 function stepStateOf(f, step, index) {
@@ -25845,15 +25845,15 @@ var UNCOMMITTED_IDLE_S = 1200;
 var STATE_LABEL$1 = {
 	starting: "Starting",
 	working: "Working",
-	idle: "Idle",
+	idle: "Awaiting task",
 	limit: "Waiting on limit",
-	offline: "Offline"
+	offline: "Agent closed"
 };
 var REASON_LABEL$1 = {
 	question: "Question",
-	flight_you: "Your step",
+	flight_you: "Your turn",
 	flight_paused: "Paused before its halt point",
-	flight_halted: "Halted",
+	flight_halted: "Step failed",
 	precommit_failed: "Pre-commit failed",
 	checks_failing: "Checks failing",
 	setup_failed: "Setup failed",
@@ -25949,7 +25949,7 @@ function haltPointLabel(stepTitle) {
 function haltedHint(fl) {
 	const at = String(fl.step?.title || "").trim();
 	const why = haltedWhy(at, fl.reason);
-	return "Halted" + (at ? " at " + at : "") + (why ? " — " + why : "") + "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell";
+	return REASON_LABEL$1.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") + "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell";
 }
 function haltedState(fl) {
 	return {
@@ -31287,7 +31287,7 @@ function activityChip(act) {
 	}, { activity: act }));
 }
 function chipState(inst, ss = deriveSessionState(inst)) {
-	if (ss.state !== "idle" || ss.label !== "Idle") return stateChip(ss);
+	if (ss.state !== "idle" || ss.label !== STATE_LABEL$1.idle) return stateChip(ss);
 	const stage = guidedStage(inst);
 	if (stage === "agent" || stage === "interrupt") return stateChip(ss);
 	const m = stageMeta(stage);
@@ -41164,7 +41164,7 @@ function flightRow(kind, title, f) {
 		key: "flight:" + f.id,
 		title,
 		kind,
-		reason: kind === "flight_you" ? perchedOnYou(stepTitle) : f.reason || "Halted" + (stepTitle ? " at " + stepTitle : ""),
+		reason: kind === "flight_you" ? perchedOnYou(stepTitle) : f.reason || STATE_WORDS.halted.label + (stepTitle ? " at " + stepTitle : ""),
 		text: f.plan_name,
 		actions: kind === "flight_you" ? [
 			"done",
@@ -49024,7 +49024,7 @@ function FlightHaltedRow({ w, row, shown }) {
 		}
 	};
 	const at = fl?.step?.title || "";
-	const chip = "Halted" + (at ? " at " + at : "");
+	const chip = STATE_WORDS.halted.label + (at ? " at " + at : "");
 	const kind = fl?.step?.kind || (full ? full.steps[full.cursor]?.kind : "") || "";
 	const remedies = haltedRemedies({
 		kind,
@@ -52874,7 +52874,7 @@ function whereBesideHeadChip(where, chip) {
 	const verb = /^(paused|halted|needs you) (?=at |before )/i.exec(w)?.[1]?.toLowerCase();
 	if (!verb) return w;
 	const c = String(chip || "").toLowerCase();
-	return (verb === "needs you" ? c === STATE_WORDS.your_step.label.toLowerCase() : c.startsWith(verb)) ? w.slice(verb.length + 1) : w;
+	return (verb === "needs you" ? c === STATE_WORDS.your_step.label.toLowerCase() : verb === "halted" ? c === STATE_WORDS.halted.label.toLowerCase() : c.startsWith(verb)) ? w.slice(verb.length + 1) : w;
 }
 function flightChip(f) {
 	const key = f?.state === "waiting_you" ? "your_step" : f?.state === "paused" ? "paused" : f?.state === "halted" ? "halted" : f?.state === "running" ? "working" : null;
@@ -67367,8 +67367,9 @@ function desktopNoteFor(event, data, env) {
 			const title = String(env?.session || "");
 			if (env?.new !== "clarify" || !title) return null;
 			const text = String(d.question || d.text || "").trim();
+			const word = askWordKey(cachedRow(title));
 			return {
-				title: slotted(title) + " needs you: " + STATE_WORDS[askWordKey(cachedRow(title))].label,
+				title: slotted(title) + (word === "permission" ? " " + STATE_WORDS.permission.label.toLowerCase() : " needs you: " + STATE_WORDS[word].label),
 				body: text ? clip$3(text) : "It's waiting on a dialog — answer it in MindFlock",
 				target: SESSION_TARGET + title
 			};
@@ -76128,7 +76129,7 @@ var FLAT = {
 };
 var NO_KIDS = [];
 function rollChipWords(text) {
-	return text.replace(/\bfailed$/, STATE_WORDS.halted.label.toLowerCase());
+	return text.replace(/\bhalted$/, "failed");
 }
 var CLOSE_GUARD_MS = 400;
 var lastCloseClick = 0;
@@ -85367,7 +85368,7 @@ function HeldBody({ title, reason, hidden, onStarted }) {
 			role: "status",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "paused-head",
-				children: "Offline"
+				children: STATE_WORDS.offline.label
 			}), missing ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "paused-text",
 				children: heldMissingLine(missing.name)
@@ -106779,7 +106780,7 @@ function verifyStopStand(flight, stepId) {
 	return "";
 }
 function haltedLine(failed) {
-	return (failed > 0 ? "Failed · " + failed + " — halted" : "Halted") + ". The route waits here until you Retry, Skip or let the agent fix it.";
+	return (failed > 0 ? "Failed · " + failed + " — halted" : STATE_WORDS.halted.label) + ". The route waits here until you Retry, Skip or let the agent fix it.";
 }
 //#endregion
 //#region src/components/behaviors/BehaviorRow.tsx
@@ -110861,9 +110862,9 @@ function runChip(f) {
 	if (f.state === "halted") {
 		const why = haltedWhy(step?.title, f.reason);
 		return {
-			label: "Halted",
+			label: STATE_WORDS.halted.label,
 			tone: "broken",
-			title: "Halted" + (step ? " at “" + step.title + "”" : "") + (why ? " — " + why : "") + ". Retry or Skip it on the stop."
+			title: STATE_WORDS.halted.label + (step ? " at “" + step.title + "”" : "") + (why ? " — " + why : "") + ". Retry or Skip it on the stop."
 		};
 	}
 	if (f.state === "waiting_you") {
@@ -119242,9 +119243,9 @@ var STOP_STATE_WORD = {
 	done: "Done",
 	skipped: "Skipped",
 	failed: "Failed",
-	halted: "Halted",
+	halted: STATE_WORDS.halted.label,
 	current: "Under way",
-	perched: "Your step",
+	perched: STATE_WORDS.your_step.label,
 	paused: "Paused here",
 	pending: "Still to come",
 	edit: "Not run yet"
@@ -176076,19 +176077,19 @@ function isQuestion(r, inst, dialog) {
 }
 function rowChip(r, inst, dialog) {
 	if (r.kind === "halted") return {
-		label: "Halted",
+		label: STATE_WORDS.halted.label,
 		tone: "failed"
 	};
 	if (r.kind === "asking") return {
-		label: isQuestion(r, inst, dialog) ? "Question" : "Permission",
+		label: isQuestion(r, inst, dialog) ? STATE_WORDS.question.label : STATE_WORDS.permission.label,
 		tone: "attention"
 	};
 	if (r.kind === "wait_for_me" && (r.waiting ? r.waiting.kind === FLIGHT_PAUSED : inst?.flight?.state === "paused")) return {
-		label: "Paused",
+		label: STATE_WORDS.paused.label,
 		tone: "attention"
 	};
 	return {
-		label: "Your step",
+		label: STATE_WORDS.your_step.label,
 		tone: "attention"
 	};
 }

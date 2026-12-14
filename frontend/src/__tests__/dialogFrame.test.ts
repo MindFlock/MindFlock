@@ -217,16 +217,16 @@ describe("tabs under the title", () => {
 
 describe("one To-do row, its words", () => {
   it("the chip says what kind of stop it is, in the shared words and tones", () => {
-    expect(rowChip(row("asking"))).toEqual({ label: "Permission", tone: "attention" });
+    expect(rowChip(row("asking"))).toEqual({ label: "Asks permission", tone: "attention" });
     expect(rowChip(row("asking", { attn: { p: 0, title: "s", reason: "", question: "Which?" } as never }))).toEqual({
       label: "Question",
       tone: "attention",
     });
     expect(rowChip(row("asking"), undefined, { kind: "select" } as never).label).toBe("Question");
-    expect(rowChip(row("halted"))).toEqual({ label: "Halted", tone: "failed" });
+    expect(rowChip(row("halted"))).toEqual({ label: "Step failed", tone: "failed" });
     expect(rowChip(row("wait_for_me", { waiting: { kind: "flight_paused" } as never })).label).toBe("Paused");
-    expect(rowChip(row("wait_for_me", { waiting: { kind: "flight_wait" } as never })).label).toBe("Your step");
-    expect(rowChip(row("plan", { plan: 2 })).label).toBe("Your step");
+    expect(rowChip(row("wait_for_me", { waiting: { kind: "flight_wait" } as never })).label).toBe("Your turn");
+    expect(rowChip(row("plan", { plan: 2 })).label).toBe("Your turn");
   });
 
   it("a permission prompt shows its command and question, not an empty box", () => {

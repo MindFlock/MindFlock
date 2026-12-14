@@ -74,9 +74,13 @@ export function desktopNoteFor(
       const title = String(env?.session || "");
       if (env?.new !== "clarify" || !title) return null;
       const text = String(d.question || d.text || "").trim();
+      const word = askWordKey(cachedRow(title));
       return {
-        // Permission or Question: the chip's word, from the cached row.
-        title: slotted(title) + " needs you: " + STATE_WORDS[askWordKey(cachedRow(title))].label,
+        // The chip's word, from the cached row, as a sentence: "name asks
+        // permission" (the chip is a verb phrase), "name needs you: Question".
+        title:
+          slotted(title) +
+          (word === "permission" ? " " + STATE_WORDS.permission.label.toLowerCase() : " needs you: " + STATE_WORDS[word].label),
         body: text ? clip(text) : "It's waiting on a dialog — answer it in MindFlock",
         target: SESSION_TARGET + title,
       };

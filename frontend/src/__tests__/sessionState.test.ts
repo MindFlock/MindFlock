@@ -39,9 +39,9 @@ describe("deriveSessionState — the table", () => {
       true,
     ],
     ["needs you — setup", inst({ setup: { state: "failed" } as Instance["setup"] }), "needs_you", "attention", "Setup failed", true],
-    ["idle", inst({ activity: "idle", stage: "agent" }), "idle", "neutral", "Idle", false],
+    ["idle", inst({ activity: "idle", stage: "agent" }), "idle", "neutral", "Awaiting task", false],
     ["limit", inst({ activity: "limit" }), "limit", "waiting", "Waiting on limit", false],
-    ["offline", inst({ activity: "offline" }), "offline", "broken", "Offline", true],
+    ["offline", inst({ activity: "offline" }), "offline", "broken", "Agent closed", true],
   ] as const)("%s", (_name, row, state, tone, label, inBell) => {
     const ss = deriveSessionState(row, { now: NOW, activity: row.activity as string | undefined });
     expect(ss.state).toBe(state);
@@ -128,13 +128,13 @@ describe("idle on uncommitted changes", () => {
   it("says what it is after 20 minutes idle — calm, out of the bell", () => {
     const fresh = at(UNCOMMITTED_IDLE_S - 60);
     expect(fresh.uncommitted).toBeUndefined();
-    expect(fresh.label).toBe("Idle");
+    expect(fresh.label).toBe("Awaiting task");
     const left = at(UNCOMMITTED_IDLE_S + 60);
     expect(left.state).toBe("idle");
     expect(left.reason).toBeUndefined();
     expect(left.inBell).toBe(false);
     expect(left.tone).toBe("neutral");
-    expect(left.label).toBe("Idle");
+    expect(left.label).toBe("Awaiting task");
     expect(notifyRuleFor(left)).toBe("");
     expect(left.uncommitted).toEqual({ files: 2, additions: 12, deletions: 3, idleS: UNCOMMITTED_IDLE_S + 60 });
     expect(idleUncommittedText(left.uncommitted!)).toBe("2 files uncommitted · idle 21m");

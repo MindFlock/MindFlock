@@ -50,7 +50,7 @@ the work, check the work, or ask a person**.
 | **Stop the route** | cancel a running route | Stop the chain, Cancel flight |
 | **Paused** (**Pause** / **Carry on**) | a person holds the route where it is; **Carry on** picks it up. A session's chip says **Paused by you** (calm); at a halt point **Paused before <stop>** (amber: it needs you) | Halt now, Halt (for a pause) |
 | **Held** | the stop a running route is at waits on the session's agent, which is offline or at its usage limit: "Held · agent offline" (Restart), "Held · usage limit" — never shown as working | Working (for it), Paused (for it) |
-| **Halted** | a stop failed and the route waits (red): **Retry**, **Skip** or **Let the agent fix it**, on the stop | Paused (for a failure), perch, recovery |
+| **Step failed** (was Halted) | a stop failed and the route waits (red): **Retry**, **Skip** or **Let the agent fix it**, on the stop | Paused (for a failure), perch, recovery |
 | **halt point** (**Add halt point** / **Remove halt point**) | a breakpoint a person sets on a stop: the route **pauses** before it until you press Carry on | Halt here, Carry on past here, Pause here |
 | **Add a stop** · **Jump here** · **Retry** · **Skip** · **Let the agent fix it** | the stop actions | Tack on, Fly here |
 | **If it fails:** Halt · Let the agent fix it · Skip · Ask me | a stop's failure option | on_fail, recovery ladder |

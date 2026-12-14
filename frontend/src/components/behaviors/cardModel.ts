@@ -14,6 +14,7 @@ import { CHECK_MARK, isFailing, latestRun, stepCheck, stepIsYours, type CheckSta
 import type { BehaviorSummary } from "../../lib/behaviors";
 import type { Flight } from "../../lib/flights";
 import { VERIFIED_LABEL, VERIFYING_LABEL, REASON_LABEL, verifyProgress } from "../../lib/sessionState";
+import { STATE_WORDS } from "../../lib/stateWords";
 
 /** The ⋯ menu's keys. A Verify stop's "Skip this stop" is a head button,
  * not a menu item. */
@@ -242,5 +243,5 @@ export function verifyStopStand(
 /** The halted Verify stop's line on its card: the failed count leads, as on
  * its face ("Failed · 2 — halted"). */
 export function haltedLine(failed: number): string {
-  return (failed > 0 ? "Failed · " + failed + " — halted" : "Halted") + ". The route waits here until you Retry, Skip or let the agent fix it.";
+  return (failed > 0 ? "Failed · " + failed + " — halted" : STATE_WORDS.halted.label) + ". The route waits here until you Retry, Skip or let the agent fix it.";
 }

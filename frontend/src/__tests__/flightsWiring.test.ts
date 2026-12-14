@@ -36,27 +36,27 @@ describe("a flight perched on you is Needs you", () => {
     step: { id: "s5", kind: "you", title: "Approve the merge", state: "waiting_you", actor: "you" },
   };
 
-  it("on the rail, labelled Your step: <stop title>, in the bell, under its own notify rule", () => {
+  it("on the rail, labelled Your turn: <stop title>, in the bell, under its own notify rule", () => {
     // Round 5 (the owner): a session parked at a Wait for me stop reads
-    // "Your step: <stop>" — "Wait for me" is the stop kind's name.
+    // "Your turn: <stop>" — "Wait for me" is the stop kind's name.
     const ss = deriveSessionState(row(fl), { activity: "idle" });
-    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Your step: Approve the merge", inBell: true, perch: true });
+    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Your turn: Approve the merge", inBell: true, perch: true });
     expect(notifyRuleFor(ss)).toBe("flight_needs_you");
-    expect(flightYouLabel("")).toBe("Your step");
+    expect(flightYouLabel("")).toBe("Your turn");
     // A flight that is merely in the air is not.
     expect(deriveSessionState(row({ ...fl, state: "running" }), { activity: "idle" }).reason).toBeUndefined();
     // Any other stop waiting on the person (a Review out of fix rounds): it
-    // needs you too, in its own words — not "Wait for me", not "Idle".
-    expect(deriveSessionState(row({ ...fl, step: { ...fl.step, actor: "robot" } }), { activity: "idle" })).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Your step: Approve the merge" });
+    // needs you too, in its own words — not "Wait for me", not "Awaiting task".
+    expect(deriveSessionState(row({ ...fl, step: { ...fl.step, actor: "robot" } }), { activity: "idle" })).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Your turn: Approve the merge" });
     // A stop already titled "Wait for me: …" (or the old "Perch: …" / "You: …") is read without it.
-    expect(deriveSessionState(row({ ...fl, step: { ...fl.step, title: "Perch: approve" } }), { activity: "idle" }).label).toBe("Your step: approve");
-    expect(deriveSessionState(row({ ...fl, step: { ...fl.step, title: "You: approve" } }), { activity: "idle" }).label).toBe("Your step: approve");
-    expect(deriveSessionState(row({ ...fl, step: { ...fl.step, title: "Wait for me: approve" } }), { activity: "idle" }).label).toBe("Your step: approve");
+    expect(deriveSessionState(row({ ...fl, step: { ...fl.step, title: "Perch: approve" } }), { activity: "idle" }).label).toBe("Your turn: approve");
+    expect(deriveSessionState(row({ ...fl, step: { ...fl.step, title: "You: approve" } }), { activity: "idle" }).label).toBe("Your turn: approve");
+    expect(deriveSessionState(row({ ...fl, step: { ...fl.step, title: "Wait for me: approve" } }), { activity: "idle" }).label).toBe("Your turn: approve");
     // Its chip is capped with an ellipsis (the full words in its title), and
     // a click opens the bell, where Done is.
     const chip = chipState(row(fl) as Instance, ss);
     expect(chip.cls).toContain("chip-flight");
-    expect(chip.title).toContain("Your step: Approve the merge");
+    expect(chip.title).toContain("Your turn: Approve the merge");
     expect(needsYouAction(ss)?.act).toBe("bell");
     expect(css("components/sidebar/SidebarRow.css")).toMatch(
       /\.inst \.stagechip\.chip-flight \{[^}]*max-width: 9\.5em;[^}]*text-overflow: ellipsis;/
@@ -80,7 +80,7 @@ describe("a flight perched on you is Needs you", () => {
         key: "flight:f_1",
         title: "a",
         kind: "flight_you",
-        reason: "Your step: Approve the merge",
+        reason: "Your turn: Approve the merge",
         text: "Ticket to merge",
         actions: ["done", "skip", "open"],
       },

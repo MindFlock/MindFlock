@@ -525,7 +525,7 @@ console.log(JSON.stringify(res));
         "block": "block's verify is blocked.",
         "run": "run is verifying its work.",
         "ok": "ok is verified.",
-        "plain": "plain is idle.",
+        "plain": "plain is awaiting a task.",
     }
     assert out["status"] == out["lines"]
     assert out["needs"] == (

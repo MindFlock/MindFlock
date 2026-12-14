@@ -19,7 +19,7 @@ import type { BackgroundJob, Instance } from "../../api/types";
 import { queryClient, useConfig } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { chipState, checkChip, effectiveActivity } from "../../lib/stage";
-import { chipOf, STATE_WORDS } from "../../lib/stateWords";
+import { chipOf } from "../../lib/stateWords";
 import { StateChip, stateChipClass } from "../ui/StateChip";
 import {
   agentBlocked,
@@ -173,11 +173,12 @@ interface Props {
   leadRun?: RunInfo | null;
 }
 
-/** A roll-up count's words on its chip: the table's word for a worker that
- * stopped on a failure is Halted (lib/stateWords), so "1 failed" reads
- * "1 halted" in the red chip. */
+/** A roll-up count's words on its chip. The table's word for a worker that
+ * stopped on a failure is Step failed (lib/stateWords); a count reads "2
+ * failed" in the red chip, the same word, never "2 step failed". (It read
+ * "2 halted" while the word was Halted.) */
 export function rollChipWords(text: string): string {
-  return text.replace(/\bfailed$/, STATE_WORDS.halted.label.toLowerCase());
+  return text.replace(/\bhalted$/, "failed");
 }
 
 /** The row ✕'s double-click guard: after a ✕, the next row slides up under

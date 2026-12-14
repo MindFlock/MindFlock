@@ -51,6 +51,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   9 used to fall off the end). On a phone-narrow top bar, Incoming work
   reads **Incoming** so To-do still fits.
 
+- **State chips say what happened, in one or two words.** Halted is now
+  **Step failed**, Offline is **Agent closed**, Permission is **Asks
+  permission**, Idle is **Awaiting task** and Your step is **Your turn**. The
+  change covers the rail, Terminals, the Overview, To-do, notifications, the
+  phone page and voice. Voice says them as a sentence ("billing is awaiting
+  a task", "login-page is closed", "… is stopped on a failed step"). A worker
+  roll-up reads "2 failed". In a per-word follow-up of the same simulated
+  A/B, Step failed won 20-0 against each rival and Agent closed won 19-0.
+  Asks permission and Awaiting task scored best in every group but missed
+  the clear-win bar. Your turn was within noise: non-programmers preferred
+  it, programmers did not. The ask pop-up's heading still says Permission.
+
 - **First-run and empty screens say it plainly first, then precisely.**
   The welcome card opens with *MindFlock runs AI agents for you, several at
   once, side by side*, then the exact model, with each term glossed where

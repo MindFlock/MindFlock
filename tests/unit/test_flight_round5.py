@@ -136,9 +136,9 @@ def test_voice_a_halt_point_needs_you_and_a_pause_of_yours_is_calm():
 
 
 def test_the_phone_says_your_step_and_paused_by_you():
-    # The shared words table: a route stop waiting on you is "Your step" on
+    # The shared words table: a route stop waiting on you is "Your turn" on
     # the phone and the desktop (lib/sessionState.ts REASON_LABEL) alike.
-    assert 'flight_you: "Your step",' in JS
+    assert 'flight_you: "Your turn",' in JS
     assert 'flight_paused: "Paused before its halt point",' in JS
     assert (
         'return t ? REASON_LABEL.flight_you + ": " + t : REASON_LABEL.flight_you;' in JS

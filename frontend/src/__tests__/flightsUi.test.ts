@@ -248,7 +248,7 @@ describe("the pane strip", () => {
       c.setQueryData(["flight-kinds"], KINDS);
     });
     // In parts: the sentence takes the cut in a narrow pane, the step never
-    // does. Judge pass 2 M8: no state word (the tile's chip says "Your step"
+    // does. Judge pass 2 M8: no state word (the tile's chip says "Your turn"
     // once) and no dots (the step's place is words).
     expect(html).toContain('class="fl-strip-text fl-strip-parts" aria-label="Ticket to merge · Step 3 of 4: Approve the merge (5m) · Look at the PR first"');
     expect(html).toContain('<span class="fl-strip-plan">Ticket to merge</span><span class="fl-strip-at">Step 3 of 4: Approve the merge (5m)</span><span class="fl-strip-what">Look at the PR first</span>');
@@ -432,7 +432,7 @@ describe("the Overview", () => {
     const drawer = html.slice(html.indexOf('class="sky-drawer open"'));
     expect(drawer).toContain('id="fl-group-needs-h"');
     expect(drawer).toContain(">Fix the login</button>");
-    expect(drawer).toContain("Your step: Approve the merge");
+    expect(drawer).toContain("Your turn: Approve the merge");
     expect(drawer).toMatch(/class="btn btn-primary btn-sm fl-btn fl-done"[^>]*>Done<\/button>/);
     expect(drawer.indexOf("Needs you")).toBeLessThan(drawer.indexOf("Waiting to start"));
     // The running flight isn't perched: not in the drawer.

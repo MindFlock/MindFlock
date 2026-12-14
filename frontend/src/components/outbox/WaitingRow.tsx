@@ -46,6 +46,7 @@ import { askOffers, findingsOf, flightAsk, owedGroups } from "../../lib/stopAsks
 import { OwedChecks, ReviewFindings } from "../flights/PerchAsks";
 import type { RunInfo } from "../../lib/runs";
 import { FLIGHT_PAUSED, pausedAtLine, type FlightWaiting } from "../../lib/needsYou";
+import { STATE_WORDS } from "../../lib/stateWords";
 
 /** Take the user to a session's pane (optionally a tab of it), closing any
  * open dialog and the bell ("mf-close-bell") — the pane is where the thing
@@ -665,7 +666,7 @@ function FlightHaltedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
     }
   };
   const at = fl?.step?.title || "";
-  const chip = "Halted" + (at ? " at " + at : "");
+  const chip = STATE_WORDS.halted.label + (at ? " at " + at : "");
   // The remedies, the leading one first (lib/flights haltedRemedies): Run
   // again on a closed session's route, Let the agent fix it on a test / CI /
   // Verify failure, else Retry — as the stop itself and the Sky's panel.

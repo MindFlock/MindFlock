@@ -7,18 +7,26 @@
  * words are kept in step by hand and must match `STATE_WORDS` below.
  *
  *   state                        key             chip            tone
- *   tool-approval prompt         permission      Permission      attention
+ *   tool-approval prompt         permission      Asks permission attention
  *   free-text prompt             question        Question        attention
- *   route stop waiting on you    your_step       Your step       attention
+ *   route stop waiting on you    your_step       Your turn       attention
  *   route paused before a step   paused          Paused          attention
- *   halted or failed             halted          Halted          failed
- *   crashed or not running       offline         Offline         failed
+ *   halted or failed             halted          Step failed     failed
+ *   crashed or not running       offline         Agent closed    failed
  *   working                      working         Working         working
- *   idle                         idle            Idle            quiet
+ *   idle                         idle            Awaiting task   quiet
  *   finished, unreviewed         ready_to_check  Ready to check  quiet
  *
+ * One or two words each. Five of the words were picked in the usability
+ * study's per-word follow-up (ux-lab Orla A/B, 20 personas, each word tried
+ * in the full chip set): Step failed (was Halted, 20-0 over each rival) and
+ * Agent closed (was Offline, 19-0) were clear wins; Asks permission (was
+ * Permission) and Awaiting task (was Idle) scored best in every group but
+ * short of the clear-win bar; Your turn (was Your step) was within noise
+ * (non-programmers and switchers preferred it, programmers did not).
+ *
  * Offline: the agent's process exited or crashed (the row's `activity`
- * "offline", or `held_offline`) — the chip says "Offline" and nothing more;
+ * "offline", or `held_offline`) — the chip says "Agent closed" and nothing more;
  * Restart is the button beside it. Ready to check: idle, and the row's
  * `ready_to_check` names an open check card (the cards "N to check" counts);
  * it replaces the git stage's old "Committed" chip.
@@ -64,14 +72,14 @@ export interface StateWord {
 }
 
 export const STATE_WORDS: Readonly<Record<StateWordKey, StateWord>> = {
-  permission: { label: "Permission", tone: "attention", needsYou: true },
+  permission: { label: "Asks permission", tone: "attention", needsYou: true },
   question: { label: "Question", tone: "attention", needsYou: true },
-  your_step: { label: "Your step", tone: "attention", needsYou: true },
+  your_step: { label: "Your turn", tone: "attention", needsYou: true },
   paused: { label: "Paused", tone: "attention", needsYou: true },
-  halted: { label: "Halted", tone: "failed", needsYou: true },
-  offline: { label: "Offline", tone: "failed", needsYou: false },
+  halted: { label: "Step failed", tone: "failed", needsYou: true },
+  offline: { label: "Agent closed", tone: "failed", needsYou: false },
   working: { label: "Working", tone: "working", needsYou: false },
-  idle: { label: "Idle", tone: "quiet", needsYou: false },
+  idle: { label: "Awaiting task", tone: "quiet", needsYou: false },
   ready_to_check: { label: "Ready to check", tone: "quiet", needsYou: false },
 };
 

@@ -55,7 +55,14 @@ export function whereBesideHeadChip(where: string, chip: string): string {
   const verb = /^(paused|halted|needs you) (?=at |before )/i.exec(w)?.[1]?.toLowerCase();
   if (!verb) return w;
   const c = String(chip || "").toLowerCase();
-  const says = verb === "needs you" ? c === STATE_WORDS.your_step.label.toLowerCase() : c.startsWith(verb);
+  // The chip says the verb in the table's own word: Your turn for "needs
+  // you", Step failed for "halted", Paused… for "paused".
+  const says =
+    verb === "needs you"
+      ? c === STATE_WORDS.your_step.label.toLowerCase()
+      : verb === "halted"
+        ? c === STATE_WORDS.halted.label.toLowerCase()
+        : c.startsWith(verb);
   return says ? w.slice(verb.length + 1) : w;
 }
 

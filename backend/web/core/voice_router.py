@@ -1746,7 +1746,8 @@ def session_state(row: dict, now: Optional[float] = None) -> dict:
         return st("needs_you", "Question", "question", True)
     # A route parked on you (mobile.js sessionState, round 5): at a Wait for
     # me stop "Needs you: <stop>", at a halt point "Paused before <stop>",
-    # halted "Halted" — whatever the agent is doing.
+    # halted "Step failed" — whatever the agent is doing. The words are
+    # lib/stateWords' (the usability study's per-word follow-up).
     flight = row.get("flight") if isinstance(row.get("flight"), dict) else {}
     fstep = flight.get("step") if isinstance(flight.get("step"), dict) else {}
     fat = str(fstep.get("title") or "").strip()
@@ -1767,7 +1768,7 @@ def session_state(row: dict, now: Optional[float] = None) -> dict:
         label = "Paused before " + fat if fat else "Paused before its halt point"
         return st("needs_you", label, "flight_paused", True)
     if flight.get("id") and flight.get("state") == "halted":
-        return st("needs_you", "Halted", "flight_halted", True)
+        return st("needs_you", "Step failed", "flight_halted", True)
     if vstate == "verifying" and act not in ("limit", "offline"):
         return st("working", "Verifying", "verifying")
     if act == "working":
@@ -1780,7 +1781,7 @@ def session_state(row: dict, now: Optional[float] = None) -> dict:
             label += ", resumes " + time.strftime("%H:%M", time.localtime(until))
         return st("limit", label)
     if act == "offline":
-        return st("offline", "Offline", "", True)
+        return st("offline", "Agent closed", "", True)
     if verify_waits:
         reason = {"needs_you": "verify_confirm", "failed": "verify_failed"}.get(
             vstate, "verify_blocked"
@@ -1819,8 +1820,8 @@ def session_state(row: dict, now: Optional[float] = None) -> dict:
     if vstate == "passed":
         return st("idle", "Verified", "verified")
     if idle_for > UNCOMMITTED_IDLE_S and dirty and own_work:
-        return st("idle", "Idle", "uncommitted")
-    return st("idle", "Idle")
+        return st("idle", "Awaiting task", "uncommitted")
+    return st("idle", "Awaiting task")
 
 
 def _prose_question(row: dict) -> Optional[str]:
@@ -1853,12 +1854,25 @@ def _state_word(ss: dict) -> str:
         return "needs you" + ss["label"][len("Needs you") :]
     if ss["reason"] == "flight_paused":
         return "p" + ss["label"][1:] + ", at your halt point"
+    # The chip words (lib/stateWords) as a sentence says them: "<name> is
+    # awaiting a task", never "is agent closed".
+    spoken = _SPOKEN_LABEL.get(ss["label"])
+    if spoken:
+        return spoken
     return {
         "question": "waiting on a question",
         "precommit_failed": "stuck on a failed pre-commit",
         "checks_failing": "waiting on failing checks",
         "setup_failed": "stuck on a failed setup",
     }.get(ss["reason"], ss["label"].lower())
+
+
+# mobile.js ``VOICE_STATE_SAYS``: a chip word that reads badly after "is".
+_SPOKEN_LABEL = {
+    "Awaiting task": "awaiting a task",
+    "Agent closed": "closed",
+    "Step failed": "stopped on a failed step",
+}
 
 
 def _state_clause(name: str, ss: dict) -> str:
