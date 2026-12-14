@@ -496,24 +496,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text your sessions were already running is approved automatically, with a
   log line per approval, so no running fleet stops; a repo that never ran
   its commands, or changes them later, asks. See docs/configuration.md
-  "Trust". (Idea from Orca.) Ticket intake's provisioning applies the same
+  "Trust". Ticket intake's provisioning applies the same
   gate to `auto_fix_precommit_hook.py`. The session chip reads "needs your
   approval" / "checks need approval", autopilot notes what it waits for, and
   a declined check stops the chain instead of asking the agent to fix it. The
   upgrade also approves the script in every provisioned checkout already on
   disk, and runs in whichever process gates first, so an active ticket
   pipeline starts with nothing waiting.
-- **Every agent CLI in Orca's catalog, bundled.** 25 more providers bring
+- **Every agent CLI in a public agent catalog, bundled.** 25 more providers bring
   the bundled count to 44: OpenClaude, Autohand Code, Ante, MiMo Code, Pi,
   Oh My Pi, Prime Agent, Qoder CN, Amp, Auggie, Kilo Code, Crush, Freebuff,
   Continue CLI (`cn`), Mistral Vibe, Rovo Dev (`acli rovodev run`), Hermes
   Agent, OpenClaw, Muse Code, DeepSeek Harness (`dsh-tui`), ZCode, jcode,
-  Reasonix, Command Code and TRAE CLI. Two of Orca's names are aliases:
+  Reasonix, Command Code and TRAE CLI. Two of the catalog's names are aliases:
   `codebuff` runs Freebuff (Codebuff shut down on 2026-12-01) and `opencode2`
   is the opencode v2 binary's second name. None of the 25 is installed on the
-  dev machine; flags come from each vendor's docs, and where only Orca's
-  source vouches for one, docs/providers.md says so in a 47-row table of
-  Orca's catalog. Unconfirmed skip-permissions, prompt and resume flags were
+  dev machine; flags come from each vendor's docs, and where only the
+  catalog vouches for one, docs/providers.md says so in its catalog
+  table. Unconfirmed skip-permissions, prompt and resume flags were
   left out rather than guessed. They register after every earlier agent, so
   the default-agent fallback is unchanged.
 - **Eleven more agent CLIs, bundled as data.** Gemini CLI, Cursor CLI
@@ -784,7 +784,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `list_review_notes` (51 tools now) returns the unsent notes in the same
   format, and with `take` marks them received, so "I left notes on the diff"
   is enough. Routes under `/api/instances/{title}/review-notes`
-  (docs/web-api.md). The idea comes from Orca's diff comments.
+  (docs/web-api.md).
 - **MindFlock no longer claims what it can't prove.** A send now checks that
   its text showed in the agent's input box before pressing Enter (100 ms
   polls, 5 s at most). When it never shows, Enter is still pressed but the
@@ -896,8 +896,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/reference/` (overview, install, usage, privacy, results, comparison);
   `docs/reference/index.md` says where each went.
 - **New pages:** `docs/first-session.md` (a ten-minute first session with the
-  exact commands and what you should see), `docs/coming-from.md` (Conductor,
-  Claude Squad and Orca: how the concepts map, and opening an existing
+  exact commands and what you should see), `docs/coming-from.md` (Conductor
+  and Claude Squad: how the concepts map, and opening an existing
   worktree in place with **This folder directly**), and `docs/ui-rules.md`
   (rules and a review rubric for UI changes).
 - **JSON Schemas** for a provider TOML and an extension manifest in
