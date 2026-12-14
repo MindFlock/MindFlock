@@ -17,7 +17,7 @@ an unknown ref, an unresolvable dependency, a download cut off after
 resolution, the real install failing after the stage — leaves the engine
 that was there working. Before the stage step, the cut-off download deleted
 the engine outright (``test_the_hazard_the_stage_exists_for`` shows uv
-still does that). Linux only; ``MINDFLOCK_SKIP_E2E=1`` skips. Build backends
+still does that). Linux and macOS; ``MINDFLOCK_SKIP_E2E=1`` skips. Build backends
 come from the uv cache (or PyPI); nothing talks to GitHub.
 """
 
@@ -194,6 +194,13 @@ def world(tmp_path_factory):
     tools.mkdir()
     for exe in (UV, GIT):
         (tools / Path(exe).name).symlink_to(exe)
+    # The Python 3.12 install.sh asks uv for (downloads are off): the one this
+    # suite runs on. Without it the sandbox found one only by luck — Ubuntu
+    # has /usr/bin/python3.12; a Mac's /usr/bin/python3 is 3.9 and its 3.12
+    # (python.org or Homebrew) is not on /usr/bin:/bin at all.
+    base = os.path.realpath(getattr(sys, "_base_executable", "") or sys.executable)
+    if sys.version_info[:2] == (3, 12) and os.path.isfile(base):
+        (tools / "python3.12").symlink_to(base)
 
     def real(*args: str) -> str:
         return subprocess.run(
@@ -344,7 +351,9 @@ def test_a_failed_real_install_puts_the_old_engine_back(old_engine, world, tmp_p
         encoding="utf-8",
     )
     (wrapper / "uv").chmod(0o755)
-    r = old_engine.install("v0.2.0", PATH="%s:/usr/bin:/bin" % wrapper)
+    # The wrapper's uv first; the sandbox's tools after it (its Python 3.12).
+    path = "%s:%s:/usr/bin:/bin" % (wrapper, world["tools"])
+    r = old_engine.install("v0.2.0", PATH=path)
     assert r.returncode != 0
     assert "the engine you had was put back" in _out(r)
     assert old_engine.version() == "mindflock 0.1.0"

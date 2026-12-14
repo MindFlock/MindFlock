@@ -1,0 +1,93 @@
+/** Long-command card — shown while a command an agent started has run past
+ * the threshold (general.long_command_minutes, default 5) and still uses CPU
+ * or disk (GET /api/system/memory's `long_commands`; backend
+ * core/long_commands.py). Incident 2026-12-14: a `grep -r` over the whole
+ * home folder and a `find /` held the load at 34 on 8 cores for 20 minutes,
+ * their shells long gone, and nothing on screen named them.
+ *
+ * One line per command — its session (a click shows it), the command, how
+ * long and how hard — with **Stop it** (SIGTERM to it and its children,
+ * SIGKILL after 5 s; the agent is told why) and **Leave it** (it is not
+ * mentioned again). Sits above the memory notice in the bottom-right stack. */
+
+import { useState } from "react";
+import { useMemory } from "../state/queries";
+import { displayName } from "../state/store";
+import { selectSession } from "../lib/sessionActions";
+import { leaveLongCommand, stopLongCommand } from "../lib/longCommands";
+import { longSpan, longUse } from "../lib/longCommandWords";
+import type { LongCommand } from "../api/types";
+
+/** The card's heading. Exported for tests. */
+export function longHead(n: number): string {
+  return n === 1 ? "A command has run long" : n + " commands have run long";
+}
+
+function Row({ c }: { c: LongCommand }) {
+  const [busy, setBusy] = useState(false);
+  const cmd = (c.command || "").replace(/\s+/g, " ").trim();
+  return (
+    <li className="lc-row">
+      <div className="lc-top">
+        <button type="button" className="linklike lc-session" title="Show this session" onClick={() => selectSession(c.title)}>
+          {displayName(c.title)}
+        </button>
+        <span className="lc-numbers">
+          {longSpan(c.elapsed_s)} · {longUse(c)}
+        </span>
+      </div>
+      <code className="lc-cmd" title={cmd}>
+        {cmd}
+      </code>
+      <div className="lc-actions">
+        <button
+          type="button"
+          className="lc-btn lc-stop"
+          disabled={busy}
+          title="Stop it and what it started (SIGTERM, then SIGKILL after 5 s). The agent is told why."
+          onClick={async () => {
+            setBusy(true);
+            await stopLongCommand(c.title, c.pid);
+            setBusy(false);
+          }}
+        >
+          Stop it
+        </button>
+        <button
+          type="button"
+          className="lc-btn"
+          disabled={busy}
+          title="Let it run and stop mentioning it"
+          onClick={async () => {
+            setBusy(true);
+            await leaveLongCommand(c.title, c.pid);
+            setBusy(false);
+          }}
+        >
+          Leave it
+        </button>
+      </div>
+    </li>
+  );
+}
+
+export function LongCommandNotice() {
+  const { data, isError } = useMemory();
+  const list = !isError && Array.isArray(data?.long_commands) ? data!.long_commands! : [];
+  if (!list.length) return null;
+  const hot = data?.cpu?.level === "overloaded";
+  return (
+    <div id="long-command-notice" role="status" className={hot ? "critical" : ""}>
+      <div className="lc-head">⏱ {longHead(list.length)}</div>
+      <div className="lc-what">
+        {hot ? "The CPU is overloaded. " : ""}Started by an agent, running for minutes and still busy:
+      </div>
+      <ul className="lc-list">
+        {list.slice(0, 4).map((c) => (
+          <Row key={c.key} c={c} />
+        ))}
+      </ul>
+      {list.length > 4 && <div className="lc-what">and {list.length - 4} more (see their sessions' rows)</div>}
+    </div>
+  );
+}

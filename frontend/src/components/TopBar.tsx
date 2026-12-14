@@ -31,7 +31,7 @@ import { Bird } from "./flights/Bird";
 import { PoppedOutMenu } from "./PoppedOutMenu";
 import { viewTearProps } from "./grid/viewTear";
 import { usePoppedViews } from "../lib/popout";
-import { GridGlyph } from "./ViewGlyphs";
+import { DecisionsGlyph, GridGlyph } from "./ViewGlyphs";
 import { rethemeAll } from "../lib/terminals";
 import { NotificationsBell } from "./NotificationsBell";
 import { TopBarMic } from "./TopBarMic";
@@ -213,7 +213,7 @@ export function TopBar() {
   // switch views. A desktop window with the sidebar hidden doesn't get it —
   // Ctrl+Y and the palette still switch there, and the bar stays calm.
   const barViews = ui.narrow;
-  const otherView = ui.view === "sky" ? "grid" : "sky";
+  const otherView = ui.view === "grid" ? "sky" : "grid";
   // Views in windows of their own (lib/popout): their buttons raise those
   // windows, and are no longer dragged out.
   const outViews = usePoppedViews();
@@ -476,12 +476,12 @@ export function TopBar() {
                   (v === "sky" && outViews.has("sky")
                     ? " — in its own window: click to show it"
                     : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) +
-                  keys("view")
+                  keys(v === "decisions" ? "decisions" : "view")
                 }
                 onClick={() => setView(v)}
                 {...(v === "sky" ? viewTearProps("sky") : {})}
               >
-                {v === "sky" ? <Bird size={12} className="tb-view-icon" /> : <GridGlyph />}
+                {v === "sky" ? <Bird size={12} className="tb-view-icon" /> : v === "decisions" ? <DecisionsGlyph /> : <GridGlyph />}
                 <span className="tb-view-word">{viewLabel(v)}</span>
                 {v === "sky" && perch.count > 0 && (
                   <span className={"tb-count " + NEED_YOU_COUNT_CLASS} aria-label={needYouWords(perch.count)}>{perch.count}</span>

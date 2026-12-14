@@ -629,16 +629,23 @@ errors the browser reported under each file.
 | `sessions` | working, idle, a permission question, a crashed agent (offline), uncommitted files, a parent with two workers |
 | `routes` | one route per state: running at a Wait stop, waiting for me, paused at a halt point, a failed Command stop (with Retry/Skip), finished, a gone session's route, a session-less route |
 | `routes-failed` | just the failed stop and the halt point |
+| `decisions` / `decisions-empty` | the Decisions deck: a permission prompt, a route waiting for me, one paused at a halt point, a failed stop, Ready to check cards and a working session / nothing waiting, two agents at work (view `decisions`) |
 | `empty` / `empty-first-run` | no sessions; onboarded / the very first launch |
 | `hub` / `hub-full` / `hub-empty` | Shared files: a screenshot, a log, a snippet, a PDF, a phone screenshot and a picture an agent put, beside three sessions / 30 items / empty (view `hub` opens the drawer) |
 
-**Views** (`--view`): `sky` (the All tab), `sky/<session>`, `grid`,
+**Views** (`--view`): `sky` (the All tab), `sky/<session>`, `grid`, `decisions`,
 `settings`, `settings/<screen>`, `intake`, `schedule`, `new`, `hub`, `phone`, or a
 raw `#hash`. `--theme dark|light|all`, `--surface <name>|all` (Settings →
 Appearance; several combinations write `name-<theme>-<surface>.png`),
 `--width`/`--height`/`--scale`, `--full-page`, `--click 'text=Stops'`
 (repeatable: open a menu before the shot). The app's "needs you" pop-up is put
 off with Later unless `--keep-popups`.
+
+The sidebar's gauge is off in the sandbox (its memory guard is off). Set
+`MFPREVIEW_MEMORY_GUARD=1` to draw the Memory row, read from the real
+machine. Set `MINDFLOCK_CPU_PROC_ROOT=<dir>` (a fake `/proc` with
+`pressure/cpu` and `loadavg`) to draw the CPU line busy or overloaded on a
+calm machine. Both are passed to the scratch server; nothing is written.
 
 **What it isolates, and how** (`scripts/mfpreview/sandbox.py`):
 

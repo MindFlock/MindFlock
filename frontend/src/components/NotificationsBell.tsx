@@ -55,6 +55,7 @@ import { PEER_SCREEN, peerEventNote } from "../lib/peer";
 import { peerRowKey, peerSessionName, peerSessionNote, type PeerSessionEventData } from "../lib/peerSessions";
 import { openSettings, type SettingsScreen } from "../lib/openSettings";
 import { jobPastExpectedRow } from "../lib/jobExpectation";
+import { longSpan, longUse } from "../lib/longCommandWords";
 import { openBehaviors } from "../lib/behaviorsFocus";
 import { bellCount, bellOrder, notifClass } from "../lib/notifClass";
 
@@ -251,6 +252,17 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
         text: jobPastExpectedRow(Number(dd.expect_s) || 0),
         cls: "n-warn",
         dedupe: "job-past:" + String(env.session || "") + ":" + String(dd.job_id || ""),
+      };
+    }
+    // A command the agent started has run long while still busy (backend
+    // core/long_commands.py) — once per process.
+    case "session.long_command": {
+      const dd = d as { pid?: number; command?: string; elapsed_s?: number; cpu_pct?: number; io_mb_s?: number | null; blocked?: boolean };
+      const cmd = String(dd.command || "a command").replace(/\s+/g, " ").trim();
+      return {
+        text: (cmd.length > 50 ? cmd.slice(0, 49).trimEnd() + "…" : cmd) + " has run " + longSpan(Number(dd.elapsed_s) || 0) + " at " + longUse({ cpu_pct: Number(dd.cpu_pct) || 0, io_mb_s: dd.io_mb_s ?? null, blocked: !!dd.blocked }),
+        cls: "n-warn",
+        dedupe: "long:" + String(env.session || "") + ":" + String(dd.pid || ""),
       };
     }
     case "session.stage_changed":

@@ -206,8 +206,8 @@ describe("the top bar wears the toggle only on a phone-narrow window", () => {
 
   it("GridGlyph is one shared glyph, not two copies", () => {
     expect(code("components/ViewGlyphs.tsx")).toContain("export function GridGlyph(");
-    expect(code("components/TopBar.tsx")).toContain('import { GridGlyph } from "./ViewGlyphs";');
-    expect(code("components/sidebar/Sidebar.tsx")).toContain('import { GridGlyph } from "../ViewGlyphs";');
+    expect(code("components/TopBar.tsx")).toContain('import { DecisionsGlyph, GridGlyph } from "./ViewGlyphs";');
+    expect(code("components/sidebar/Sidebar.tsx")).toContain('import { DecisionsGlyph, GridGlyph } from "../ViewGlyphs";');
     expect(code("components/TopBar.tsx")).not.toContain("function GridGlyph");
   });
 });

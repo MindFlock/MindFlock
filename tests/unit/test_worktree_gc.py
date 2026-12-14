@@ -46,7 +46,11 @@ def env(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     gcfg = tmp_path / "gitconfig"
-    gcfg.write_text("")
+    # Auto-maintenance in the foreground: a commit otherwise leaves a detached
+    # ``git maintenance run --auto`` behind (git >= 2.4x), whose
+    # objects/maintenance.lock comes and goes while a test looks at .git
+    # (test_the_landed_probe_writes_nothing_into_the_repository).
+    gcfg.write_text("[maintenance]\n\tautoDetach = false\n[gc]\n\tautoDetach = false\n")
     monkeypatch.setenv("MINDFLOCK_HOME", str(home))
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gcfg))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")

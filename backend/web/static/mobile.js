@@ -16799,6 +16799,11 @@
     row("New session", "say what you want done; it picks the folder", openNewSheet);
     row("Shared files", "files and pictures every session can use", openHubSheet);
     row("Recently closed", "reopen a session you closed", openRecentSheet);
+    // Decisions (the web app's deck view): everything waiting on you, one
+    // card at a time — swipe right to approve, left to reject, up to steer.
+    row("Decisions", "everything waiting on you, one card at a time: swipe to approve, reject or steer", function () {
+      location.href = "/#decisions";
+    });
     row("Voice", "talk to your sessions, and its settings", voiceSheetOpen);
     if (typeof KEYS !== "undefined" && KEYS) row("Keys", "the key bar on this phone: order, hide, add your own", function () { KEYS.openEditor(); });
     row("Paired phones", "each phone's sign-in: rename it, or sign one out", openPhonesSheet);

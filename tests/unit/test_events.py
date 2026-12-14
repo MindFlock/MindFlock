@@ -124,6 +124,7 @@ def test_event_names_vocabulary_is_complete():
         "session.moved",
         "session.move_failed",
         "session.job_past_expected",
+        "session.long_command",
         "session.red_zone_blocked",
         "session.red_zone_breached",
         "session.red_zone_tampered",

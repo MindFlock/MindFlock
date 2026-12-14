@@ -11778,7 +11778,7 @@ function isPlainObject(o) {
 function hasObjectPrototype(o) {
 	return Object.prototype.toString.call(o) === "[object Object]";
 }
-function sleep$1(timeout) {
+function sleep$2(timeout) {
 	return new Promise((resolve) => {
 		timeoutManager.setTimeout(resolve, timeout);
 	});
@@ -12132,7 +12132,7 @@ function createRetryer(config) {
 			}
 			failureCount++;
 			config.onFail?.(failureCount, error);
-			sleep$1(delay).then(() => {
+			sleep$2(delay).then(() => {
 				return isResolved() || canContinue() ? void 0 : pause(canContinue);
 			}).then(() => {
 				if (isRetryCancelled) reject(error);
@@ -28896,6 +28896,9 @@ function installVerifyRedirect() {
 }
 //#endregion
 //#region src/state/store.ts
+function loadView(v) {
+	return v === "sky" || v === "decisions" ? v : "grid";
+}
 var loadSkyMode = () => {
 	const m = load$1("mf_sky_view", "one", false);
 	return m === "all" || m === "mine" || m === "perched" ? m : "one";
@@ -28955,7 +28958,7 @@ var useUi = create((set, get) => ({
 	prevFocused: null,
 	railPulse: null,
 	viewMode: load$1("cs_viewmode", "auto", false),
-	view: popoutView() === "sky" || load$1("mf_view", "grid", false) === "sky" ? "sky" : "grid",
+	view: popoutView() === "sky" ? "sky" : loadView(load$1("mf_view", "grid", false)),
 	skyMode: loadSkyMode(),
 	skyShelf: null,
 	gridRows: load$1("cs_gridrows", []),
@@ -31793,7 +31796,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 };
 //#endregion
 //#region src/lib/hub.ts
-var UNDO_MS = 1e4;
+var UNDO_MS$1 = 1e4;
 function useHub(enabled = true) {
 	(0, import_react.useEffect)(bridgeHubEvents, []);
 	return useQuery({
@@ -32364,7 +32367,7 @@ async function removeItem$1(it) {
 				}).catch((err) => say("Couldn't put it back: " + errMsg(err), { error: true }));
 			}
 		}],
-		ms: UNDO_MS
+		ms: UNDO_MS$1
 	});
 }
 async function batch(action, items, session) {
@@ -32427,7 +32430,7 @@ async function removeItems(items) {
 				}).catch((err) => say("Couldn't put them back: " + errMsg(err), { error: true }));
 			}
 		}],
-		ms: UNDO_MS
+		ms: UNDO_MS$1
 	});
 	return r;
 }
@@ -41305,6 +41308,11 @@ function needsYouBadge(rows) {
 		failing: rows.some((r) => r.kind === "halted")
 	};
 }
+function deviceOfTitle(title) {
+	const t = String(title || "");
+	const at = t.indexOf("::");
+	return at > 0 ? t.slice(0, at) : "";
+}
 function useNeedsYou() {
 	const rows = useAttentionRows();
 	return (0, import_react.useMemo)(() => rows.filter(countsAsNeedsYou), [rows]);
@@ -42183,17 +42191,22 @@ function openTodoAsDialog() {
 }
 //#endregion
 //#region src/lib/viewMode.ts
-var VIEWS = ["grid", "sky"];
-var viewLabel = (v) => v === "sky" ? "Sky" : "Grid";
+var VIEWS = [
+	"grid",
+	"sky",
+	"decisions"
+];
+var viewLabel = (v) => v === "sky" ? "Sky" : v === "decisions" ? "Decisions" : "Grid";
 var VIEW_BLURB = {
 	grid: "Every session as a pane — the terminal, its tabs, side by side",
-	sky: "Every session as a line on one canvas — where each one is, and what is next"
+	sky: "Every session as a line on one canvas — where each one is, and what is next",
+	decisions: "One card at a time: everything waiting on you — approve, reject or steer"
 };
 function setView(v) {
 	useUi.getState().setView(v);
 }
 function toggleView() {
-	setView(useUi.getState().view === "sky" ? "grid" : "sky");
+	setView(useUi.getState().view === "grid" ? "sky" : "grid");
 }
 function showInSky(title) {
 	useUi.getState().showSky(title);
@@ -42744,6 +42757,18 @@ var KEYMAP = [
 		],
 		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
 		run: () => toggleView()
+	},
+	{
+		key: "j",
+		alt: true,
+		id: "decisions",
+		help: [
+			"Navigation",
+			"Alt+J",
+			"Decisions — one card at a time for everything waiting on you (→ approve, ← reject, ↑ steer, ↓ later)"
+		],
+		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
+		run: () => setView(useUi.getState().view === "decisions" ? "grid" : "decisions")
 	},
 	{
 		key: "v",
@@ -45916,6 +45941,32 @@ function GridGlyph({ className = "tb-view-icon" }) {
 		]
 	});
 }
+function DecisionsGlyph({ className = "tb-view-icon" }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		className,
+		width: "12",
+		height: "12",
+		viewBox: "0 0 12 12",
+		"aria-hidden": "true",
+		focusable: "false",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
+			x: "2.75",
+			y: "0.75",
+			width: "6.5",
+			height: "8",
+			rx: "1",
+			fill: "none",
+			stroke: "currentColor",
+			strokeWidth: "1.3"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+			d: "M1.5 4.5v5.25a1.5 1.5 0 0 0 1.5 1.5h4.5",
+			fill: "none",
+			stroke: "currentColor",
+			strokeWidth: "1.3",
+			strokeLinecap: "round"
+		})]
+	});
+}
 //#endregion
 //#region src/lib/flockActions.ts
 var obj$4 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
@@ -46248,6 +46299,7 @@ function cardQueue(queue, memory, now) {
 var askMemory = new AskMemory();
 function askSuppressed(item, ctx) {
 	if (!ctx.popupOn) return "off";
+	if (ctx.deck) return "deck";
 	if (item.kind === "question") return "prose";
 	if (!item.parsed) return "unparsed";
 	if (ctx.memory.handled(item, ctx.now)) return "handled";
@@ -48458,6 +48510,9 @@ function RowMain({ title, text, shown, row, closed = false }) {
 		})]
 	});
 }
+function approveShip(title, message) {
+	return instApi(title, "/ship-now", { json: message ? { commit_message: message } : {} });
+}
 function doWaitAction(key, w, runId, taskId) {
 	switch (key) {
 		case "retry": return runAction$1("Retry", taskPath(runId, taskId, "retry"), { fresh: false }, "Retrying " + w.title);
@@ -48707,7 +48762,7 @@ function ApproveButtons({ w, busy, setBusy, hasRow }) {
 			setBusy(true);
 			const msg = editedMessage.get(approvalKey(w));
 			try {
-				await instApi(w.title, "/ship-now", { json: msg ? { commit_message: msg } : {} });
+				await approveShip(w.title, msg);
 				toast(verb + ": " + w.title);
 				editedMessage.delete(approvalKey(w));
 			} catch (err) {
@@ -51066,6 +51121,53 @@ function installPeerRowMemory(qc) {
 	};
 }
 //#endregion
+//#region src/lib/longCommandWords.ts
+function longSpan(seconds) {
+	const s = Math.max(0, Math.floor(Number(seconds) || 0));
+	if (s < 90) return s + "s";
+	const m = Math.floor(s / 60);
+	if (m < 90) return m + " min";
+	return Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m";
+}
+function longUse(c) {
+	const cpu = Math.round(Number(c.cpu_pct) || 0);
+	if (cpu < 10 && c.blocked) return "waiting on disk";
+	let out = cpu + "% CPU";
+	if (c.io_mb_s && cpu < 50) out += ", reading " + Math.round(Number(c.io_mb_s)) + " MB/s";
+	return out;
+}
+function longLine(c, max = 80) {
+	const cmd = (c.command || "").replace(/\s+/g, " ").trim();
+	return (cmd.length > max ? cmd.slice(0, max - 1).trimEnd() + "…" : cmd) + " — " + longSpan(c.elapsed_s) + ", " + longUse(c);
+}
+function longCommandsOf(inst) {
+	const list = inst?.long_commands;
+	return Array.isArray(list) ? list.filter((c) => c && typeof c.pid === "number") : [];
+}
+function chipSpan(seconds) {
+	const m = Math.max(1, Math.floor((Number(seconds) || 0) / 60));
+	return m < 90 ? m + "m" : Math.floor(m / 60) + "h";
+}
+function longChip(inst) {
+	const list = longCommandsOf(inst);
+	if (!list.length) return null;
+	const top = list[0];
+	return {
+		label: list.length > 1 ? String(list.length) : chipSpan(top.elapsed_s),
+		title: (list.length > 1 ? list.length + " long commands. " : "") + "A command this agent started has run " + longSpan(top.elapsed_s) + " and still uses " + longUse(top) + ": " + top.command + " — click to stop it or leave it",
+		cmd: top
+	};
+}
+function longCommandNote(name, d) {
+	const cmd = String(d.command || "a command").replace(/\s+/g, " ").trim();
+	const short = cmd.length > 60 ? cmd.slice(0, 59).trimEnd() + "…" : cmd;
+	return name + ": " + short + " has run " + longSpan(Number(d.elapsed_s) || 0) + " at " + longUse({
+		cpu_pct: Number(d.cpu_pct) || 0,
+		io_mb_s: d.io_mb_s ?? null,
+		blocked: !!d.blocked
+	});
+}
+//#endregion
 //#region src/lib/notifClass.ts
 var need = (yes) => yes ? "needs_you" : "info";
 var NOTIF_CLASS = {
@@ -51078,6 +51180,7 @@ var NOTIF_CLASS = {
 	"session.activity_changed": (e) => need(e.new === "clarify" || e.new === "offline"),
 	"session.turn_ended": "info",
 	"session.job_past_expected": "info",
+	"session.long_command": "needs_you",
 	"session.stage_changed": (e) => need(e.new === "interrupt"),
 	"session.budget_exceeded": "needs_you",
 	"session.prompt_sent": "info",
@@ -51221,6 +51324,19 @@ function notifFromEvent(env) {
 				text: jobPastExpectedRow(Number(dd.expect_s) || 0),
 				cls: "n-warn",
 				dedupe: "job-past:" + String(env.session || "") + ":" + String(dd.job_id || "")
+			};
+		}
+		case "session.long_command": {
+			const dd = d;
+			const cmd = String(dd.command || "a command").replace(/\s+/g, " ").trim();
+			return {
+				text: (cmd.length > 50 ? cmd.slice(0, 49).trimEnd() + "…" : cmd) + " has run " + longSpan(Number(dd.elapsed_s) || 0) + " at " + longUse({
+					cpu_pct: Number(dd.cpu_pct) || 0,
+					io_mb_s: dd.io_mb_s ?? null,
+					blocked: !!dd.blocked
+				}),
+				cls: "n-warn",
+				dedupe: "long:" + String(env.session || "") + ":" + String(dd.pid || "")
 			};
 		}
 		case "session.stage_changed": return {
@@ -56833,6 +56949,17 @@ function buildPaletteActions({ config, host, extensions }) {
 		hint: "Ctrl+Y",
 		keywords: "view sky canvas routes chains lines bird board flock map flights",
 		run: () => setView("sky")
+	});
+	acts.push(ui.view === "decisions" ? {
+		label: "Leave Decisions (back to the grid)",
+		hint: "Alt+J",
+		keywords: "view decisions cards deck",
+		run: () => setView("grid")
+	} : {
+		label: "Decisions — one card at a time",
+		hint: "Alt+J",
+		keywords: "view decisions cards deck approve reject steer swipe tinder needs you waiting inbox triage",
+		run: () => setView("decisions")
 	});
 	if (viewPopoutSupported() || isViewPoppedOut("sky") || isViewPoppedOut("todo")) for (const v of ["sky", "todo"]) {
 		const name = v === "sky" ? "the Sky" : "To-do";
@@ -68281,6 +68408,14 @@ function MainWindowToasts() {
 				duration: 8e3
 			});
 		}));
+		unsubs.push(ev.subscribe("session.long_command", (env) => {
+			if (isReplay(env)) return;
+			const d = env.data || {};
+			notifyOnce(env.session, "long:" + String(d.pid || ""), longCommandNote(namedSlot(env.session), d), {
+				onClick: () => selectSession(env.session),
+				duration: 1e4
+			});
+		}));
 		unsubs.push(ev.subscribe("session.autopilot_changed", (env) => {
 			const d = env.data || {};
 			const depth = String(d.depth || "");
@@ -69852,7 +69987,7 @@ function TopBar() {
 	};
 	const scheduleTitle = "Schedule — everything that starts by itself on a timer: templates and saved routes" + keys("schedule") + (schedFailing > 0 ? "\n" + (schedFailing === 1 ? "1 scheduled template's last run failed" : schedFailing + " scheduled templates' last runs failed") : "");
 	const barViews = ui.narrow;
-	const otherView = ui.view === "sky" ? "grid" : "sky";
+	const otherView = ui.view === "grid" ? "sky" : "grid";
 	const outViews = usePoppedViews();
 	const perchLine = perch.count > 0 ? "\n" + needYouWords(perch.count) : "";
 	const foldable = [
@@ -70095,14 +70230,14 @@ function TopBar() {
 								className: "tb-item tb-view" + (ui.view === v ? " active" : ""),
 								"aria-pressed": ui.view === v,
 								"data-tour": v === "sky" ? "view-sky" : void 0,
-								title: viewLabel(v) + (v === "sky" && outViews.has("sky") ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keys("view"),
+								title: viewLabel(v) + (v === "sky" && outViews.has("sky") ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keys(v === "decisions" ? "decisions" : "view"),
 								onClick: () => setView(v),
 								...v === "sky" ? viewTearProps("sky") : {},
 								children: [
 									v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
 										size: 12,
 										className: "tb-view-icon"
-									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, {}),
+									}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsGlyph, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, {}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 										className: "tb-view-word",
 										children: viewLabel(v)
@@ -70450,6 +70585,30 @@ function escapeRefocus(active, pop, anchor) {
 	if (pop && pop.contains(active)) return true;
 	return active.tagName === "BODY";
 }
+function scrollIsInside(target, pop) {
+	if (!pop || !target || typeof target.nodeType !== "number" || target.nodeType !== 1) return false;
+	return pop.contains(target);
+}
+function placePop(r, h, vh, gap = 4, margin = 8) {
+	const below = vh - margin - (r.bottom + gap);
+	const above = r.top - gap - margin;
+	if (h <= below) return {
+		top: r.bottom + gap,
+		maxHeight: 0
+	};
+	if (h <= above) return {
+		top: r.top - gap - h,
+		maxHeight: 0
+	};
+	if (above > below) return {
+		top: margin,
+		maxHeight: Math.max(0, above)
+	};
+	return {
+		top: r.bottom + gap,
+		maxHeight: Math.max(0, below)
+	};
+}
 function UsagePopover({ anchor, onClose, children, className }) {
 	const popRef = (0, import_react.useRef)(null);
 	const onCloseRef = (0, import_react.useRef)(onClose);
@@ -70470,10 +70629,10 @@ function UsagePopover({ anchor, onClose, children, className }) {
 		const pop = popRef.current;
 		if (!pop) return;
 		const r = anchor.getBoundingClientRect();
-		let top = r.bottom + 4;
-		const h = pop.offsetHeight;
-		if (top + h > window.innerHeight - 8 && r.top - 4 - h >= 8) top = r.top - 4 - h;
-		pop.style.top = top + "px";
+		pop.style.maxHeight = "";
+		const place = placePop(r, pop.scrollHeight, window.innerHeight);
+		pop.style.top = place.top + "px";
+		pop.style.maxHeight = place.maxHeight ? place.maxHeight + "px" : "";
 		let left = r.right - pop.offsetWidth;
 		const maxLeft = window.innerWidth - pop.offsetWidth - 8;
 		if (left > maxLeft) left = maxLeft;
@@ -70494,7 +70653,10 @@ function UsagePopover({ anchor, onClose, children, className }) {
 			if (escapeRefocus(document.activeElement, popRef.current, anchor)) anchor.focus();
 			onCloseRef.current();
 		};
-		const close = () => onCloseRef.current();
+		const close = (e) => {
+			if (scrollIsInside(e.target, popRef.current)) return;
+			onCloseRef.current();
+		};
 		document.addEventListener("click", onDocClick);
 		document.addEventListener("keydown", onKey);
 		window.addEventListener("scroll", close, true);
@@ -70775,6 +70937,41 @@ function sparkPoints(samples, w, h, maxPoints = 120) {
 	};
 }
 //#endregion
+//#region src/components/usage/cpuModel.ts
+function fmtJobs(load1) {
+	if (!Number.isFinite(load1) || load1 < 0) return "0";
+	if (load1 >= 9.5) return String(Math.round(load1));
+	const t = load1.toFixed(1);
+	return t.endsWith(".0") && t !== "0.0" ? t.slice(0, -2) : t;
+}
+function cpuLine(cpu, where) {
+	if (!cpu || cpu.level !== "ok" && cpu.level !== "busy" && cpu.level !== "overloaded") return null;
+	const load = Array.isArray(cpu.load) ? cpu.load : [];
+	const cores = Number(cpu.cores) || 0;
+	let tail = "";
+	if (load.length && cores > 0) {
+		const jobs = fmtJobs(Number(load[0]));
+		tail = jobs + (jobs === "1" ? " job" : " jobs") + " on " + cores + (cores === 1 ? " core" : " cores");
+	}
+	const lead = where ? where + " · " : "";
+	const util = typeof cpu.util === "number" && Number.isFinite(cpu.util) ? Math.max(0, Math.min(100, Math.round(cpu.util))) : null;
+	const text = util != null ? lead + "CPU " + util + "%" + (cpu.level === "ok" ? "" : " · " + cpu.level) : lead + (cpu.level === "ok" ? tail ? "CPU " + tail : "CPU ok" : "CPU " + cpu.level + (tail ? ": " + tail : ""));
+	const bits = [];
+	if (util != null) bits.push(util + "% in use" + (tail ? ", " + tail : ""));
+	const wait = cpu.psi?.some_avg60;
+	if (typeof wait === "number") bits.push("processes waited for a CPU " + Math.round(wait) + "% of the last minute");
+	if (load.length >= 3) bits.push("load " + load.slice(0, 3).map((n) => Number(n).toFixed(1)).join(" / ") + " (1, 5, 15 min)" + (cores ? " on " + cores + " cores" : ""));
+	let title = (where ? where + "'s CPU" : "This machine's CPU") + (bits.length ? ": " + bits.join("; ") : "");
+	if (cpu.level === "busy") title += " — busy: everything runs slower";
+	if (cpu.level === "overloaded") title += " — overloaded: everything crawls. Look for a command that runs long (the app names it), and stop it";
+	return {
+		text,
+		title,
+		tone: cpu.level === "overloaded" ? "crit" : cpu.level === "busy" ? "warn" : "",
+		share: util != null ? util / 100 : null
+	};
+}
+//#endregion
 //#region src/lib/devices.ts
 function devicePath(device, path) {
 	return device ? `/api/devices/${encodeURIComponent(device)}/fwd${path}` : path;
@@ -70962,7 +71159,8 @@ function useMemoryPopData(open, detailOn, device = null) {
 			ctx
 		]),
 		spark: (0, import_react.useMemo)(() => open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null, [open, hist]),
-		failed
+		failed,
+		reading
 	};
 }
 function pickSession(t) {
@@ -71034,10 +71232,11 @@ function OverallMemory() {
 	const btnRef = (0, import_react.useRef)(null);
 	const [open, setOpen] = (0, import_react.useState)(false);
 	const device = useGaugeDevice();
-	const { detailQ, machine, ctx, model, spark, failed } = useMemoryPopData(open, !sidebarHidden, device);
+	const { detailQ, machine, ctx, model, spark, failed, reading } = useMemoryPopData(open, !sidebarHidden, device);
 	const where = device?.label;
 	const { head, title, share } = memoryRowText(machine, ctx, where);
 	const tone = memoryRowTone(machine.level);
+	const cpu = cpuLine(reading?.cpu, where);
 	const shownKey = device?.key ?? "";
 	const lastKey = (0, import_react.useRef)(shownKey);
 	(0, import_react.useEffect)(() => {
@@ -71071,49 +71270,79 @@ function OverallMemory() {
 			})
 		});
 	}
-	if (machine.totalMb == null && !device) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		id: "overall-memory",
-		ref: btnRef,
-		className: "overall-usage overall-memory" + (tone ? " mem-" + tone : ""),
-		type: "button",
-		"data-device": device?.key,
-		title,
-		onClick: (ev) => {
-			ev.stopPropagation();
-			setOpen((o) => {
-				if (!o && !sidebarHidden) detailQ.refetch();
-				return !o;
-			});
-		},
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "usage-head",
-				children: head
-			}),
-			share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+	if (machine.totalMb == null && !device) return cpu ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "overall-cpu",
+		className: "overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : ""),
+		title: cpu.title,
+		role: "status",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "cpu-text",
+			children: cpu.text
+		}), cpu.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mem-meter",
+			"aria-hidden": "true",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(cpu.share * 100) + "%" } })
+		})]
+	}) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			id: "overall-memory",
+			ref: btnRef,
+			className: "overall-usage overall-memory" + (tone ? " mem-" + tone : "") + (cpu ? " has-cpu" : ""),
+			type: "button",
+			"data-device": device?.key,
+			title,
+			onClick: (ev) => {
+				ev.stopPropagation();
+				setOpen((o) => {
+					if (!o && !sidebarHidden) detailQ.refetch();
+					return !o;
+				});
+			},
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "usage-head",
+					children: head
+				}),
+				share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "mem-meter",
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(share * 100) + "%" } })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "caret",
+					children: "▾"
+				})
+			]
+		}),
+		cpu && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			id: "overall-cpu",
+			className: "overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : ""),
+			title: cpu.title,
+			role: "status",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "cpu-text",
+				children: cpu.text
+			}), cpu.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "mem-meter",
 				"aria-hidden": "true",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(share * 100) + "%" } })
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "caret",
-				children: "▾"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(cpu.share * 100) + "%" } })
+			})]
+		}),
+		open && btnRef.current && model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
+			anchor: btnRef.current,
+			onClose: () => setOpen(false),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
+				model,
+				spark,
+				where,
+				onPick: (t) => {
+					pickSession(t);
+					setOpen(false);
+				}
 			})
-		]
-	}), open && btnRef.current && model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
-		anchor: btnRef.current,
-		onClose: () => setOpen(false),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
-			model,
-			spark,
-			where,
-			onPick: (t) => {
-				pickSession(t);
-				setOpen(false);
-			}
 		})
-	})] });
+	] });
 }
 //#endregion
 //#region src/components/MemoryNotice.tsx
@@ -71254,6 +71483,131 @@ function MemoryNotice() {
 				anchor: seeRef.current,
 				className: "mem-pop-over-notice",
 				onClose: () => setPopHere(false)
+			})
+		]
+	});
+}
+//#endregion
+//#region src/lib/longCommands.ts
+function refresh() {
+	refreshInstances();
+	queryClient.invalidateQueries({ queryKey: ["system-memory"] });
+}
+async function stopLongCommand(title, pid) {
+	try {
+		await instApi(title, "/long-commands/" + pid + "/stop", {
+			method: "POST",
+			json: { tell_agent: true }
+		});
+	} catch (e) {
+		toast("Couldn't stop the command in " + displayName(title) + " — " + errMsg(e));
+		return false;
+	}
+	toast("Stopped the long command in " + displayName(title) + "; the agent was told why");
+	refresh();
+	return true;
+}
+async function leaveLongCommand(title, pid) {
+	try {
+		await instApi(title, "/long-commands/" + pid + "/leave", { method: "POST" });
+	} catch (e) {
+		toast("Couldn't change that — " + errMsg(e));
+		return false;
+	}
+	refresh();
+	return true;
+}
+//#endregion
+//#region src/components/LongCommandNotice.tsx
+function longHead(n) {
+	return n === 1 ? "A command has run long" : n + " commands have run long";
+}
+function Row$1({ c }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const cmd = (c.command || "").replace(/\s+/g, " ").trim();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "lc-row",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "lc-top",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "linklike lc-session",
+					title: "Show this session",
+					onClick: () => selectSession(c.title),
+					children: displayName(c.title)
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "lc-numbers",
+					children: [
+						longSpan(c.elapsed_s),
+						" · ",
+						longUse(c)
+					]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+				className: "lc-cmd",
+				title: cmd,
+				children: cmd
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "lc-actions",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "lc-btn lc-stop",
+					disabled: busy,
+					title: "Stop it and what it started (SIGTERM, then SIGKILL after 5 s). The agent is told why.",
+					onClick: async () => {
+						setBusy(true);
+						await stopLongCommand(c.title, c.pid);
+						setBusy(false);
+					},
+					children: "Stop it"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "lc-btn",
+					disabled: busy,
+					title: "Let it run and stop mentioning it",
+					onClick: async () => {
+						setBusy(true);
+						await leaveLongCommand(c.title, c.pid);
+						setBusy(false);
+					},
+					children: "Leave it"
+				})]
+			})
+		]
+	});
+}
+function LongCommandNotice() {
+	const { data, isError } = useMemory();
+	const list = !isError && Array.isArray(data?.long_commands) ? data.long_commands : [];
+	if (!list.length) return null;
+	const hot = data?.cpu?.level === "overloaded";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "long-command-notice",
+		role: "status",
+		className: hot ? "critical" : "",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "lc-head",
+				children: ["⏱ ", longHead(list.length)]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "lc-what",
+				children: [hot ? "The CPU is overloaded. " : "", "Started by an agent, running for minutes and still busy:"]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "lc-list",
+				children: list.slice(0, 4).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { c }, c.key))
+			}),
+			list.length > 4 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "lc-what",
+				children: [
+					"and ",
+					list.length - 4,
+					" more (see their sessions' rows)"
+				]
 			})
 		]
 	});
@@ -75692,6 +76046,9 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const [jobMenuAt, setJobMenuAt] = (0, import_react.useState)(null);
 	const jobChipRef = (0, import_react.useRef)(null);
 	const jobMenuId = (0, import_react.useId)();
+	const [longMenuAt, setLongMenuAt] = (0, import_react.useState)(null);
+	const longChipRef = (0, import_react.useRef)(null);
+	const longMenuId = (0, import_react.useId)();
 	const [leftMenuAt, setLeftMenuAt] = (0, import_react.useState)(null);
 	const leftChipRef = (0, import_react.useRef)(null);
 	const leftMenuId = (0, import_react.useId)();
@@ -75847,6 +76204,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const rz = extra.rz;
 	const peer = isPeerRow(inst) ? peerRowChip(inst) : peerChip(inst);
 	const bg = pending ? null : backgroundChip(inst);
+	const long = pending ? null : longChip(inst);
 	const act = async (fn, e) => {
 		e?.stopPropagation();
 		await fn();
@@ -76405,6 +76763,29 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						title: bg.title,
 						children: bg.label
 					})),
+					long && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						ref: longChipRef,
+						className: "stagechip bgchip bg-long",
+						title: long.title,
+						"aria-label": long.title,
+						"aria-haspopup": "menu",
+						"aria-expanded": !!longMenuAt,
+						"aria-controls": longMenuAt ? longMenuId : void 0,
+						onClick: (e) => act(() => {
+							if (longMenuAt) return setLongMenuAt(null);
+							const b = longChipRef.current?.getBoundingClientRect();
+							if (b) setLongMenuAt({
+								x: b.left,
+								y: b.bottom + 4,
+								flipY: b.top - 4,
+								align: "start",
+								keyboard: e.detail === 0
+							});
+						}, e),
+						onDoubleClick: (e) => e.stopPropagation(),
+						children: long.label
+					}),
 					peer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: "stagechip peerchip" + (peer.connected === false ? " peer-offline" : ""),
@@ -76578,6 +76959,21 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 				job: bg.job,
 				stopPid: bg.stopPid,
 				onDone: () => setJobMenuAt(null)
+			})
+		}),
+		longMenuAt && long && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
+			id: longMenuId,
+			at: longMenuAt,
+			label: "Long commands in " + shown,
+			opener: longChipRef.current,
+			onClose: (refocus) => {
+				setLongMenuAt(null);
+				if (refocus) longChipRef.current?.focus();
+			},
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandMenu, {
+				title,
+				cmds: longCommandsOf(inst),
+				onDone: () => setLongMenuAt(null)
 			})
 		}),
 		leftMenuAt && ss.uncommitted && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
@@ -76795,6 +77191,60 @@ function JobMenu({ title, job, stopPid, onDone }) {
 				})
 			})
 		]
+	});
+}
+function LongCommandMenu({ title, cmds, onDone }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "session-menu job-menu",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "sm-head",
+			children: cmds.length > 1 ? "Long commands" : "Long command"
+		}), cmds.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "job-menu-cmd",
+				title: c.command,
+				children: longLine(c, 60)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				role: "menuitem",
+				className: "danger",
+				"data-menu": "stop-long",
+				onClick: () => {
+					onDone();
+					stopLongCommand(title, c.pid);
+				},
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "sm-verb",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sm-label",
+						children: "Stop it"
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "end-sub",
+					children: "It and what it started; the agent is told why"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				role: "menuitem",
+				"data-menu": "leave-long",
+				onClick: () => {
+					onDone();
+					leaveLongCommand(title, c.pid);
+				},
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "sm-verb",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sm-label",
+						children: "Leave it"
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "end-sub",
+					children: "Let it run; don't mention it again"
+				})]
+			})
+		] }, c.key))]
 	});
 }
 function KebabIcon() {
@@ -81159,6 +81609,8 @@ function ViewRow({ calm }) {
 	(0, import_react.useSyncExternalStore)(subscribeKeymap, keymapVersion, keymapVersion);
 	const k = usableShortcuts("view");
 	const keys = k.length ? " (" + k.join(" / ") + ")" : "";
+	const dk = usableShortcuts("decisions");
+	const keysOf = (v) => v === "decisions" ? dk.length ? " (" + dk.join(" / ") + ")" : "" : keys;
 	const perchLine = perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "view-modes",
@@ -81192,14 +81644,14 @@ function ViewRow({ calm }) {
 					"aria-label": viewLabel(v) + (v === "sky" && perch.count > 0 ? ", " + perch.count + " need you" : ""),
 					"data-view": v,
 					"data-tour": v === "sky" ? "view-sky" : void 0,
-					title: viewLabel(v) + (v === "sky" && skyOut ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keys + (v === "sky" ? perchLine : ""),
+					title: viewLabel(v) + (v === "sky" && skyOut ? " — in its own window: click to show it" : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) + keysOf(v) + (v === "sky" || v === "decisions" ? perchLine : ""),
 					onClick: () => setView(v),
 					...v === "sky" ? viewTearProps("sky") : {},
 					children: [
 						v === "sky" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, {
 							size: 12,
 							className: "vt-icon"
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, { className: "vt-icon" }),
+						}) : v === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsGlyph, { className: "vt-icon" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GridGlyph, { className: "vt-icon" }),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "vt-word",
 							children: viewLabel(v)
@@ -137464,6 +137916,7 @@ function General(_) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResumeOnUsageResetRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviveOnStartRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SleepIdleRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SaveScrollbackRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeepAwakeRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -137564,6 +138017,29 @@ function SleepIdleRow() {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint",
 				children: "An agent that finished its turn and sits unwatched, with nothing queued, stops its CLI and MCP servers to free their memory and shows Sleeping. Opening it or sending it anything wakes it, back in the same conversation. While memory is low this happens after 5 minutes."
+			})
+		]
+	});
+}
+function LongCommandRow() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "set-row",
+		id: "general-long-command",
+		title: "0 turns this off. Empty = 5 minutes. Dev servers, watchers and jobs the agent said would take long are never counted.",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-label",
+				children: "Tell me when an agent's command runs longer than (minutes, 0 = never)"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
+				group: "general",
+				field: "long_command_minutes",
+				type: "number",
+				placeholder: "5"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-hint",
+				children: "A command an agent started that is still using CPU or disk after this long — a search over your whole home folder, say — shows on its session's row and in a card, where you can stop it or leave it."
 			})
 		]
 	});
@@ -140273,8 +140749,8 @@ function installView(st, allowed, size = "about 300 MB") {
 		last
 	};
 }
-var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function pollInstall(onStatus, { call = api, wait = sleep, every = INSTALL_POLL_MS, alive = () => true, already = false } = {}) {
+var sleep$1 = (ms) => new Promise((r) => setTimeout(r, ms));
+async function pollInstall(onStatus, { call = api, wait = sleep$1, every = INSTALL_POLL_MS, alive = () => true, already = false } = {}) {
 	let misses = 0;
 	for (;;) {
 		await wait(every);
@@ -156084,6 +156560,7 @@ function AskDialog() {
 					focused: useUi.getState().focused,
 					typedAt: lastTypedAt(item.title),
 					otherDialog: other,
+					deck: useUi.getState().view === "decisions",
 					now
 				});
 				if (why === "typing") askMemory.handle(item, "typing");
@@ -161257,10 +161734,15 @@ function parseFlightsHash(hash) {
 	}
 }
 function viewHash(s) {
+	if (s.view === "decisions") return "#decisions";
 	if (s.view !== "sky") return "";
 	return s.skyMode === "one" && s.focused ? "#sky/" + encodeURIComponent(s.focused) : "#sky";
 }
 function parseViewHash(hash) {
+	if (/^#decisions\/?$/.test(hash || "")) return {
+		view: "decisions",
+		focus: ""
+	};
 	const m = /^#sky(?:\/(.*))?$/.exec(hash || "");
 	if (!m) return null;
 	let focus = "";
@@ -161273,6 +161755,10 @@ function parseViewHash(hash) {
 		view: "sky",
 		focus
 	};
+}
+function showView(v) {
+	if (v.view === "decisions") useUi.getState().setView("decisions");
+	else useUi.getState().showSky(v.focus);
 }
 function parseBehaviorsLink(hash) {
 	return /^#(?:behaviors|verify)(?:\/|$)/.test(hash || "") ? parseBehaviorsHash(hash) : null;
@@ -161302,7 +161788,7 @@ function installSurfaceHash(win = window) {
 	const firstView = parseViewHash(loc.hash);
 	const firstFlights = parseFlightsHash(loc.hash);
 	const firstBehaviors = parseBehaviorsLink(loc.hash);
-	if (firstView) useUi.getState().showSky(firstView.focus);
+	if (firstView) showView(firstView);
 	if (firstFlights !== null) useUi.getState().openDialogFor("flights", firstFlights);
 	if (firstBehaviors) {
 		openBehaviors(firstBehaviors);
@@ -161386,7 +161872,7 @@ function installSurfaceHash(win = window) {
 			if (v !== loc.hash) replace(v);
 		} else {
 			const view = parseViewHash(loc.hash);
-			if (view) ui.showSky(view.focus);
+			if (view) showView(view);
 			else if (!loc.hash) ui.setView("grid");
 		}
 	};
@@ -170668,6 +171154,1794 @@ function SkyView() {
 	});
 }
 //#endregion
+//#region src/components/todo/review/model.ts
+var CHECK_LIVE = /* @__PURE__ */ new Set([
+	"working",
+	"checking",
+	"running",
+	"starting",
+	"queued",
+	"pending"
+]);
+function checkInFlight(card) {
+	return !!card.check && CHECK_LIVE.has(String(card.check.state || "").toLowerCase());
+}
+function isListed(card) {
+	const v = card.verdict?.state || "open";
+	if (v === "open") return true;
+	if (v === "sent_back") return (card.finished_at || 0) > (card.verdict.at || 0);
+	return false;
+}
+function listedCards(cards) {
+	return (cards || []).filter(isListed).sort((a, b) => (b.finished_at || 0) - (a.finished_at || 0));
+}
+var hasProof = (e) => !!e && (e.result === "pass" || e.result === "fail");
+function proofCount(claims) {
+	return {
+		proved: claims.filter((c) => hasProof(c.evidence)).length,
+		total: claims.length
+	};
+}
+function failCount(card) {
+	return card.claims.filter((c) => c.evidence?.result === "fail").length + card.steps.filter((s) => s.result === "doesnt").length;
+}
+function cardStatus(card) {
+	if (checkInFlight(card)) return {
+		kind: "checking",
+		label: "Agent checking…"
+	};
+	if (card.verdict?.state === "sent_back") return {
+		kind: "sent_back",
+		label: "sent back"
+	};
+	const fails = failCount(card);
+	if (fails) return {
+		kind: "failed",
+		label: fails + " failed"
+	};
+	const { proved, total } = proofCount(card.claims);
+	const stepped = card.steps.some((s) => s.result !== null);
+	if (!proved && !stepped) return {
+		kind: "no_proof",
+		label: "claims, no proof"
+	};
+	if (total && card.claims.every((c) => c.evidence?.result === "pass")) return {
+		kind: "all_checked",
+		label: "all checked"
+	};
+	return {
+		kind: "unchecked",
+		label: total - proved + " of " + total + " unchecked"
+	};
+}
+function byLabel(by) {
+	if (by === "independent") return "independent check";
+	if (by === "you") return "you";
+	if (by === "agent") return "agent";
+	return "";
+}
+function looksLikeCommand(how) {
+	const s = String(how || "").trim();
+	if (!s || s.includes("\n") || s.length > 200) return false;
+	if (s.startsWith("$ ") || s.startsWith("`")) return true;
+	return /^(npm|npx|pnpm|yarn|uv|python3?|pytest|node|go|cargo|make|curl|git|bash|sh|docker|mindflock|vitest|tsc|gh)\b/.test(s) || /\s--?[a-z]/.test(s);
+}
+function filesLabel(n) {
+	return n + (n === 1 ? " file" : " files");
+}
+function looksGoodNote(lane) {
+	return "Looks good " + {
+		leave: "marks it reviewed — Fast-track is off here, so nothing is committed or pushed",
+		commit: "commits it — as far as this session's Fast-track (Commit) goes",
+		push: "commits and pushes it — as far as this session's Fast-track (Push) goes",
+		pr: "commits, pushes and opens a PR — as far as this session's Fast-track (Open PR) goes",
+		merge: "commits, pushes, opens a PR and merges it once checks pass — this session's Fast-track is Merge"
+	}[normalizeLane(lane) || "leave"] + ".";
+}
+function verdictToast(verdict, card, reply) {
+	if (reply && typeof reply === "object") {
+		const r = reply;
+		for (const k of [
+			"message",
+			"summary",
+			"did"
+		]) if (typeof r[k] === "string" && r[k].trim()) return r[k];
+	}
+	const name = card.title || card.session;
+	if (verdict === "send_back") return "Sent back to " + card.session + " with your note";
+	if (verdict === "dismiss") return "Dismissed “" + name + "”";
+	return "Looks good — “" + name + "” is on its way";
+}
+function sendBackDefault(card) {
+	return [...card.claims.filter((c) => c.evidence?.result === "fail").map((c) => "Claim failed: " + c.text), ...card.steps.filter((s) => s.result === "doesnt").map((s) => "Doesn't work: " + s.text)].join("\n");
+}
+//#endregion
+//#region src/components/todo/review/data.ts
+var REVIEW_KEY = ["todo-review"];
+var REVIEW_POLL_MS = 6e4;
+var missing = (e) => !!e && typeof e === "object" && "status" in e && [404, 405].includes(e.status);
+async function fetchCards() {
+	try {
+		const r = await api("/api/todo/review");
+		return Array.isArray(r?.cards) ? r.cards : [];
+	} catch (e) {
+		if (missing(e)) return [];
+		throw e;
+	}
+}
+function refreshReviewCards() {
+	return queryClient.invalidateQueries({ queryKey: REVIEW_KEY });
+}
+var bridged = false;
+function bridgeReviewEvents() {
+	const ev = window.mindflock?.events;
+	if (bridged || !ev) return;
+	bridged = true;
+	ev.subscribe("todo.review", () => void refreshReviewCards());
+	ev.onStatus?.((s) => {
+		if (s === "connected") refreshReviewCards();
+	});
+}
+function useReviewQuery() {
+	(0, import_react.useEffect)(bridgeReviewEvents, []);
+	return useQuery({
+		queryKey: REVIEW_KEY,
+		queryFn: fetchCards,
+		refetchInterval: REVIEW_POLL_MS
+	});
+}
+function useReviewCards() {
+	const q = useReviewQuery();
+	return {
+		cards: listedCards(q.data),
+		loading: q.isLoading,
+		error: q.error ? q.error.message || "Couldn't load the cards" : ""
+	};
+}
+function patchCard(id, fn) {
+	const prev = queryClient.getQueryData(REVIEW_KEY);
+	if (prev) queryClient.setQueryData(REVIEW_KEY, prev.map((c) => c.id === id ? fn(c) : c));
+	return () => {
+		if (prev) queryClient.setQueryData(REVIEW_KEY, prev);
+	};
+}
+var cardPath = (id, what) => "/api/todo/review/" + encodeURIComponent(id) + "/" + what;
+async function postStep(id, index, result) {
+	const undo = patchCard(id, (c) => ({
+		...c,
+		steps: c.steps.map((s, i) => i === index ? {
+			...s,
+			result
+		} : s)
+	}));
+	try {
+		await api(cardPath(id, "step"), {
+			method: "POST",
+			json: {
+				index,
+				result
+			}
+		});
+	} catch (e) {
+		undo();
+		throw e;
+	} finally {
+		refreshReviewCards();
+	}
+}
+async function postVerdict(id, verdict, note) {
+	const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : "dismissed";
+	const at = Date.now() / 1e3;
+	const undo = patchCard(id, (c) => ({
+		...c,
+		verdict: {
+			state,
+			at,
+			note
+		}
+	}));
+	try {
+		const json = { verdict };
+		if (note) json.note = note;
+		return await api(cardPath(id, "verdict"), {
+			method: "POST",
+			json
+		});
+	} catch (e) {
+		undo();
+		throw e;
+	} finally {
+		refreshReviewCards();
+	}
+}
+async function postCheck(id) {
+	const undo = patchCard(id, (c) => ({
+		...c,
+		check: {
+			session: c.check?.session || "",
+			state: "starting"
+		}
+	}));
+	try {
+		return await api(cardPath(id, "check"), {
+			method: "POST",
+			json: {}
+		});
+	} catch (e) {
+		undo();
+		throw e;
+	} finally {
+		refreshReviewCards();
+	}
+}
+//#endregion
+//#region src/lib/decisions.ts
+function agentWords(text, max = 180) {
+	const s = String(text || "").replace(/\s+/g, " ").trim();
+	if (!s) return "";
+	if (s.length <= max) return s;
+	const tail = s.slice(-max);
+	const at = tail.search(/[.!?]\s+[A-Z]/);
+	return "…" + (at >= 0 && at < max / 2 ? tail.slice(at + 2) : tail.replace(/^\S*\s/, ""));
+}
+function dialogWant(d) {
+	if (!d) return "Wants your permission";
+	if (d.kind === "select") return "Asks you to choose";
+	const q = ((d.heading || "") + " " + (d.question || "")).toLowerCase();
+	if (/\btrust\b/.test(q)) return "Wants your OK to work in this folder";
+	if (/\b(edit|make this edit|write|overwrite|modify|apply (this|the) (patch|change))/.test(q)) return "Wants to change a file";
+	if (/\bcreate\b/.test(q)) return "Wants to create a file";
+	if (/\b(fetch|web ?search|url|website|browse)\b/.test(q)) return "Wants to look something up on the web";
+	if (/\bdelete|remove\b/.test(q)) return "Wants to delete something";
+	if (d.command) return "Wants to run a command";
+	return "Wants your permission";
+}
+var chipOfKey = (k) => ({
+	label: STATE_WORDS[k].label,
+	tone: STATE_WORDS[k].tone
+});
+var off = (label, why) => ({
+	label,
+	op: null,
+	why
+});
+function steerSend(title, opts = {}) {
+	if (!title) return {
+		label: "Steer",
+		op: null,
+		why: "No session to tell — this one is about the whole group",
+		placeholder: ""
+	};
+	return {
+		label: opts.label || "Steer",
+		op: { op: "send" },
+		why: opts.why || "Type a line — it goes to the agent as guidance",
+		placeholder: opts.placeholder || "Tell it what to do instead…"
+	};
+}
+function diffOf(inst) {
+	const d = inst?.diff_stat;
+	if (!d || !(d.files || d.additions || d.deletions)) return void 0;
+	return {
+		files: d.files,
+		add: d.additions,
+		del: d.deletions
+	};
+}
+function diffWords(d) {
+	if (!d) return "";
+	return statText({
+		files: d.files,
+		add: d.add,
+		del: d.del
+	});
+}
+function hasDiffHere(inst) {
+	return !!inst && !inst.general && !inst.title.includes("::") && !inst.device && inst.git_repo !== false;
+}
+function dialogCard(inst, d, since) {
+	const title = inst.title;
+	const base = {
+		title,
+		device: deviceOfTitle(title),
+		reason: agentWords(inst.last_turn),
+		hasDiff: hasDiffHere(inst),
+		since
+	};
+	if (d === void 0) {
+		const wait = off("Approve", "Reading the prompt…");
+		return {
+			...base,
+			key: "ask:" + title + "@" + since,
+			kind: "permission",
+			chip: chipOfKey("permission"),
+			want: "Wants your permission",
+			prep: { diff: diffOf(inst) },
+			approve: wait,
+			reject: {
+				...wait,
+				label: "Reject"
+			},
+			steer: {
+				...wait,
+				label: "Steer",
+				placeholder: ""
+			},
+			loading: true
+		};
+	}
+	const key = "ask:" + title + "@" + (d?.id || since);
+	if (d && isSelect(d)) {
+		const stage = selectStage(d);
+		const words = d.options.find((o) => o.kind === "chat") || d.options.find((o) => o.kind === "text");
+		const single = stage === "single";
+		return {
+			...base,
+			key,
+			kind: "choice",
+			chip: chipOfKey("question"),
+			want: d.question ? "Asks you to choose: " + d.question : "Asks you to choose",
+			prep: {
+				question: d.question,
+				options: single ? d.options.filter((o) => o.kind !== "text" && o.kind !== "chat") : void 0,
+				diff: diffOf(inst)
+			},
+			approve: single ? off("Approve", "It asks you to choose — press 1–" + Math.min(9, d.options.length) + " for an answer, or Steer") : off("Approve", "It asks several things at once — answer them in its pop-up (Open)"),
+			reject: {
+				label: "Cancel",
+				op: {
+					op: "select",
+					act: "cancel"
+				},
+				why: "Close the question without an answer (Esc)"
+			},
+			steer: words ? {
+				label: words.kind === "chat" ? "Chat about this" : "Type an answer",
+				op: {
+					op: "select",
+					act: words.kind === "chat" ? "chat" : "text",
+					key: words.key
+				},
+				why: words.label,
+				placeholder: words.kind === "chat" ? "What to talk about…" : "Your answer…"
+			} : {
+				label: "Steer",
+				op: null,
+				why: "This question takes no typed answer",
+				placeholder: ""
+			}
+		};
+	}
+	if (!d || !d.parsed) {
+		const why = "MindFlock couldn't read this prompt's buttons — open the session to answer it";
+		return {
+			...base,
+			key,
+			kind: "permission",
+			chip: chipOfKey("permission"),
+			want: dialogWant(d),
+			prep: {
+				question: d?.question || "",
+				command: d?.command || void 0,
+				diff: diffOf(inst)
+			},
+			approve: off("Approve", why),
+			reject: off("Reject", why),
+			steer: {
+				label: "Steer",
+				op: null,
+				why,
+				placeholder: ""
+			}
+		};
+	}
+	const yes = d.options.find((o) => o.kind === "yes");
+	const no = d.options.find((o) => o.kind === "no");
+	return {
+		...base,
+		key,
+		kind: "permission",
+		chip: chipOfKey("permission"),
+		want: dialogWant(d),
+		prep: {
+			command: d.command || void 0,
+			question: d.question,
+			options: d.options,
+			diff: diffOf(inst)
+		},
+		approve: yes ? {
+			label: "Approve",
+			op: {
+				op: "answer",
+				key: yes.key
+			},
+			why: "Press " + yes.key + ": " + yes.label
+		} : off("Approve", "This prompt has no plain Yes — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
+		reject: no ? {
+			label: "Reject",
+			op: {
+				op: "answer",
+				key: no.key
+			},
+			why: "Press " + no.key + ": " + no.label
+		} : off("Reject", "This prompt has no No — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
+		steer: no ? {
+			label: "Steer",
+			op: {
+				op: "answer_then_send",
+				key: no.key
+			},
+			why: "Say no, then tell it what to do instead",
+			placeholder: "No — instead…"
+		} : {
+			label: "Steer",
+			op: null,
+			why: "This prompt has no No to answer before your words",
+			placeholder: ""
+		}
+	};
+}
+function questionCard(inst, text, since) {
+	return {
+		key: "q:" + inst.title + "@" + since,
+		kind: "question",
+		title: inst.title,
+		device: deviceOfTitle(inst.title),
+		chip: chipOfKey("question"),
+		want: "Asks you a question",
+		reason: "",
+		prep: {
+			question: text || agentWords(inst.last_turn, 400) || "It asked you a question in its reply",
+			diff: diffOf(inst)
+		},
+		approve: off("Approve", "It asked in words — answer it with Steer (↑)"),
+		reject: {
+			label: "Not now",
+			op: { op: "dismiss_question" },
+			why: "Stop asking — the question leaves the list"
+		},
+		steer: {
+			label: "Reply",
+			op: { op: "send" },
+			why: "Type the answer — it goes to the agent",
+			placeholder: "Your answer…"
+		},
+		hasDiff: hasDiffHere(inst),
+		since
+	};
+}
+function shipCard(w, inst) {
+	const verb = shipVerb(w.step);
+	const p = w.preview || {};
+	return {
+		key: "ship:" + w.title + "@" + String(w.armed_at || w.since || ""),
+		kind: "ship",
+		title: w.title,
+		device: deviceOfTitle(w.title),
+		chip: {
+			label: "Ready to " + verb.toLowerCase().replace("open pr", "open a PR"),
+			tone: "attention"
+		},
+		want: verb === "Commit" ? "Wants to save its work (commit)" : verb === "Push" ? "Wants to send its work to the remote (push)" : verb === "Open PR" ? "Wants to open a pull request" : "Wants to merge its pull request",
+		reason: agentWords(inst?.last_report?.summary || inst?.last_turn),
+		prep: {
+			message: (p.commit_message || p.pr_title || "").trim() || void 0,
+			diff: p.files || p.add || p.del ? {
+				files: p.files || 0,
+				add: p.add || 0,
+				del: p.del || 0
+			} : diffOf(inst)
+		},
+		approve: {
+			label: verb,
+			op: { op: "ship_now" },
+			why: verb + " now, with the message shown — you asked to see it first"
+		},
+		reject: off("Reject", "There's no \"don't ship\" here — it waits until you ship. Later (↓) puts it at the back"),
+		steer: steerSend(w.title, { placeholder: "Change something first…" }),
+		hasDiff: hasDiffHere(inst),
+		since: w.since || 0
+	};
+}
+function teamCard(w, inst) {
+	const runId = w.run?.id || "";
+	const task = w.run?.task || inst?.run?.task || "";
+	const acts = waitingActions(w, {
+		row: !!inst,
+		run: !!runId,
+		task: !!task
+	}).filter((a) => a.key !== "open");
+	const primary = acts.find((a) => a.primary && a.key !== "cancel_group" && a.key !== "skip");
+	const skip = acts.find((a) => a.key === "skip" || a.key === "cancel_group");
+	const name = w.run?.name || "";
+	const plan = w.kind === "plan" ? w.preview?.pieces : void 0;
+	let want = w.reason || "Needs your call";
+	if (w.kind === "plan") want = "Wants to start " + (plan?.length || "its") + (plan?.length === 1 ? " worker" : " workers") + " on a plan";
+	else if (w.kind === "release") want = "Has one pull request ready to open for the group";
+	else if (w.kind === "check_failed") want = "The check failed on the merged branch";
+	else if (w.kind === "budget") want = "Stopped: the team run's budget is used up";
+	else if (w.kind === "conflict") want = "Hit a merge conflict and stopped";
+	else if (w.kind === "lead_gone") want = "Its lead session is gone — nothing can carry on";
+	const budget = w.kind === "budget";
+	return {
+		key: "wait:" + (w.key || w.kind + ":" + w.title) + "@" + String(w.since || ""),
+		kind: "team",
+		title: w.title,
+		device: deviceOfTitle(w.title),
+		chip: {
+			label: budget ? "Budget" : w.kind === "plan" ? "Plan" : "Needs you",
+			tone: w.kind === "check_failed" || w.kind === "conflict" ? "failed" : "attention"
+		},
+		want,
+		reason: w.kind === "plan" || w.kind === "release" ? w.reason || "" : agentWords(inst?.last_turn),
+		prep: {
+			plan: plan?.map((p) => ({
+				title: p.title,
+				paths: p.paths || []
+			})),
+			message: w.kind === "release" ? w.preview?.pr_title || void 0 : void 0,
+			diff: diffOf(inst)
+		},
+		approve: budget ? off("Approve", "Choose the new budget in the bell — it resumes the run") : primary ? {
+			label: primary.label,
+			op: {
+				op: "wait",
+				key: primary.key
+			},
+			why: primary.title
+		} : off("Approve", runId ? "Nothing to approve here — open it to see what it needs" : "This row has no team run to act on"),
+		reject: budget ? (w.actions || []).includes("stop") && runId ? {
+			label: "Stop the run",
+			op: { op: "cancel_run" },
+			why: "Cancel the team run — nothing new starts or ships; sessions and branches stay"
+		} : off("Reject", "Nothing to turn down here") : skip ? {
+			label: skip.label,
+			op: {
+				op: "wait",
+				key: skip.key
+			},
+			why: skip.title
+		} : off("Reject", "Nothing to turn down here — Later (↓) puts it at the back"),
+		steer: steerSend(inst ? w.title : "", { placeholder: "Tell the lead what to change…" }),
+		hasDiff: hasDiffHere(inst),
+		since: w.since || 0,
+		run: runId ? {
+			id: runId,
+			task,
+			name
+		} : void 0
+	};
+}
+function routeOf(r, inst) {
+	const w = r.waiting;
+	const fl = inst?.flight;
+	const id = w?.flight?.id || fl?.id || r.flight?.id || "";
+	if (!id) return null;
+	const full = r.flight;
+	const step = full?.steps?.[full.cursor];
+	return {
+		id,
+		step_id: w?.flight?.step_id || fl?.step?.id || step?.id || "",
+		step_title: w?.flight?.step_title || fl?.step?.title || step?.title || "",
+		step_kind: fl?.step?.kind || step?.kind || "",
+		plan: fl?.plan_name || full?.plan_name || w?.text || "",
+		reason: full?.reason || w?.reason || ""
+	};
+}
+var remoteRoute = (title) => "This route runs on " + (deviceOfTitle(title) || "another device") + " — open it there to move it on";
+function routeCard(r, inst) {
+	const fl = routeOf(r, inst);
+	const title = r.title;
+	const remote = !!title && (title.includes("::") || !!inst?.device);
+	const wk = r.waiting?.kind || "";
+	const state = inst?.flight?.state || r.flight?.state || "";
+	const paused = wk === "flight_paused" || r.kind === "wait_for_me" && state === "paused";
+	const halted = r.kind === "halted";
+	const verify = fl?.step_kind === "verify";
+	const stepWords = fl?.step_title ? "“" + fl.step_title + "”" : "a stop";
+	const routeName = fl?.plan ? " on " + fl.plan : "";
+	const base = {
+		key: (halted ? "halt:" : paused ? "pause:" : "step:") + (fl?.id || title) + ":" + (fl?.step_id || ""),
+		title,
+		device: deviceOfTitle(title),
+		reason: halted ? agentWords(fl?.reason || r.waiting?.reason, 220) : agentWords(inst?.last_turn),
+		prep: { diff: diffOf(inst) },
+		hasDiff: hasDiffHere(inst),
+		since: r.waiting?.since || inst?.activity_since || 0,
+		flight: fl ? {
+			id: fl.id,
+			step_id: fl.step_id,
+			verify
+		} : void 0
+	};
+	const can = (label, op, why) => remote ? off(label, remoteRoute(title)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Sky") : {
+		label,
+		op,
+		why
+	};
+	if (halted) return {
+		...base,
+		kind: "halted",
+		chip: chipOfKey("halted"),
+		want: "Stopped at " + stepWords + routeName + " — it needs you to retry or skip",
+		approve: can("Retry", {
+			op: "flight",
+			verb: "retry"
+		}, "Run the stop again"),
+		reject: can("Skip", {
+			op: "flight",
+			verb: "skip"
+		}, "Skip this stop — the route moves on"),
+		steer: steerSend(title, {
+			label: "Ask agent to fix",
+			placeholder: "What should it fix?",
+			why: "Tell the agent what to fix — then Retry once it's done"
+		})
+	};
+	if (paused) return {
+		...base,
+		kind: "route_paused",
+		chip: chipOfKey("paused"),
+		want: "Paused before " + stepWords + routeName + " — carry on?",
+		approve: can("Carry on", {
+			op: "flight",
+			verb: "resume"
+		}, "Run " + stepWords),
+		reject: can("Skip", {
+			op: "flight",
+			verb: "skip_paused"
+		}, "Skip " + stepWords + " and carry on"),
+		steer: steerSend(title)
+	};
+	return {
+		...base,
+		kind: "route_step",
+		chip: chipOfKey("your_step"),
+		want: verify ? "Wants you to check its work (" + (fl?.step_title || "Verify") + ")" : "Waiting for you at " + stepWords + routeName,
+		approve: can("Done", {
+			op: "flight",
+			verb: "done"
+		}, verify ? "Done — a Verify stop opens its checks if they still need answers" : "Mark this stop done — the route moves on"),
+		reject: can("Skip", {
+			op: "flight",
+			verb: "skip"
+		}, "Skip this stop — the route moves on"),
+		steer: steerSend(title, verify ? {
+			label: "Ask agent to fix",
+			placeholder: "What's wrong?",
+			why: "Tell the agent what to fix"
+		} : {})
+	};
+}
+function planCard(r, inst) {
+	const n = r.plan || 0;
+	return {
+		key: "plan:" + r.title + "@" + String(inst?.activity_since || ""),
+		kind: "plan",
+		title: r.title,
+		device: deviceOfTitle(r.title),
+		chip: {
+			label: "Plan",
+			tone: "attention"
+		},
+		want: "Has a plan for " + n + (n === 1 ? " file" : " files") + " and waits for your Go",
+		reason: agentWords(inst?.last_turn),
+		prep: { diff: diffOf(inst) },
+		approve: {
+			label: "Approve",
+			op: null,
+			why: "Go is on the session's Map, where the plan's files and zones are — open it there",
+			opens: true
+		},
+		reject: off("Reject", "There's no \"no\" to a plan — Steer it, or leave it waiting"),
+		steer: steerSend(r.title, { placeholder: "Change the plan…" }),
+		hasDiff: hasDiffHere(inst),
+		since: inst?.activity_since || 0
+	};
+}
+function readyForPrCard(inst) {
+	return {
+		key: "pr:" + inst.title + "@" + String(inst.branch || ""),
+		kind: "ready_for_pr",
+		title: inst.title,
+		device: deviceOfTitle(inst.title),
+		chip: {
+			label: "Pushed",
+			tone: "quiet"
+		},
+		want: "Its work is pushed — open a pull request?",
+		reason: agentWords(inst.last_report?.summary || inst.last_turn),
+		prep: { diff: diffOf(inst) },
+		approve: inst.title.includes("::") ? off("Open PR…", "This session is on " + deviceOfTitle(inst.title) + " — open its PR there") : {
+			label: "Open PR…",
+			op: { op: "make_pr" },
+			why: "Opens the PR dialog, where you pick the base and confirm",
+			opens: true
+		},
+		reject: off("Reject", "Nothing to turn down — it's pushed. Later (↓) puts it at the back"),
+		steer: steerSend(inst.title, { placeholder: "Change something first…" }),
+		hasDiff: hasDiffHere(inst),
+		since: inst.activity_since || 0
+	};
+}
+function reviewCard(c, inst) {
+	const live = !!inst;
+	return {
+		key: "check:" + c.id,
+		kind: "ready_to_check",
+		title: c.session,
+		device: deviceOfTitle(c.session),
+		chip: {
+			label: STATE_WORDS.ready_to_check.label,
+			tone: STATE_WORDS.ready_to_check.tone
+		},
+		want: "Finished" + (c.title ? ": " + c.title : "") + " — does it look right?",
+		reason: agentWords(inst?.last_report?.summary),
+		prep: {
+			diff: c.diff && (c.diff.files || c.diff.added || c.diff.removed) ? {
+				files: c.diff.files,
+				add: c.diff.added,
+				del: c.diff.removed
+			} : diffOf(inst),
+			claims: (c.claims || []).map((x) => x.text).filter(Boolean),
+			steps: (c.steps || []).map((s) => ({
+				text: s.text,
+				expect: s.expect
+			}))
+		},
+		approve: {
+			label: "Looks good",
+			op: {
+				op: "verdict",
+				verdict: "looks_good"
+			},
+			why: "Mark it checked — its Fast-track (if on) carries it on"
+		},
+		reject: live ? {
+			label: "Send back",
+			op: {
+				op: "verdict",
+				verdict: "send_back"
+			},
+			why: "Send it back to the agent to fix"
+		} : off("Send back", "Its session is closed, so it can't take it back"),
+		steer: live ? {
+			label: "Send back with a note",
+			op: {
+				op: "verdict",
+				verdict: "send_back"
+			},
+			why: "Your note goes to the agent with the card",
+			placeholder: "What's wrong?"
+		} : {
+			label: "Steer",
+			op: null,
+			why: "Its session is closed — nothing to tell",
+			placeholder: ""
+		},
+		hasDiff: hasDiffHere(inst),
+		since: c.finished_at || 0,
+		review: c.id
+	};
+}
+function decisionCards(src) {
+	const instances = src.instances || [];
+	const byTitle = new Map(instances.map((i) => [i.title, i]));
+	const rows = attentionRows({
+		instances,
+		waiting: src.waiting,
+		flights: src.flights,
+		testPlans: src.testPlans
+	});
+	const out = [];
+	const later = [];
+	const seen = /* @__PURE__ */ new Set();
+	const push = (c, to = out) => {
+		if (!c || seen.has(c.key)) return;
+		seen.add(c.key);
+		to.push(c);
+	};
+	const dialogs = src.dialogs || {};
+	for (const r of rows) {
+		const inst = byTitle.get(r.title);
+		switch (r.kind) {
+			case "asking":
+			case "approval": {
+				const w = r.waiting;
+				if (r.kind === "approval" && w && w.kind !== "prompt" && w.kind !== "question") {
+					push(w.kind === "approve" ? shipCard(w, inst) : teamCard(w, inst));
+					break;
+				}
+				if (!inst) break;
+				const a = askingOf(inst);
+				const since = a?.ts || inst.activity_since || 0;
+				if ((r.attn?.question !== void 0 || w?.kind === "question" || a?.kind === "question") && a?.kind !== "dialog") push(questionCard(inst, r.attn?.question || w?.text || a?.text || "", since));
+				else push(dialogCard(inst, dialogs[inst.title], since));
+				break;
+			}
+			case "wait_for_me":
+			case "halted":
+				push(routeCard(r, inst));
+				break;
+			case "plan":
+				push(planCard(r, inst));
+				break;
+			case "ready": if (inst) push(readyForPrCard(inst), later);
+		}
+	}
+	for (const c of src.reviews || []) {
+		if (c.verdict?.state !== "open") continue;
+		push(reviewCard(c, byTitle.get(c.session)));
+	}
+	return out.concat(later);
+}
+function deckOrder(cards, later, done = /* @__PURE__ */ new Set()) {
+	const live = cards.filter((c) => !done.has(c.key));
+	const back = new Map(later.map((k, i) => [k, i]));
+	const front = live.filter((c) => !back.has(c.key));
+	const rear = live.filter((c) => back.has(c.key)).sort((a, b) => back.get(a.key) - back.get(b.key));
+	return front.concat(rear);
+}
+function titlesToRead(src) {
+	const byTitle = new Map((src.instances || []).map((i) => [i.title, i]));
+	const out = [];
+	for (const r of attentionRows(src)) {
+		if (r.kind !== "asking" && !(r.kind === "approval" && r.waiting?.kind === "prompt")) continue;
+		const inst = byTitle.get(r.title);
+		const a = inst ? askingOf(inst) : null;
+		if (inst && a?.kind === "dialog" && !out.includes(inst.title)) out.push(inst.title);
+	}
+	return out;
+}
+function deckKey(e, editing = false) {
+	if (editing || e.altKey) return null;
+	const mod = !!(e.ctrlKey || e.metaKey);
+	const k = e.key;
+	if (mod) return k === "z" || k === "Z" ? { cmd: "undo" } : null;
+	if (e.repeat) return null;
+	switch (k) {
+		case "ArrowRight": return { cmd: "approve" };
+		case "ArrowLeft": return { cmd: "reject" };
+		case "ArrowUp":
+		case "s":
+		case "S": return { cmd: "steer" };
+		case "ArrowDown": return { cmd: "later" };
+		case "z":
+		case "Z":
+		case "u":
+		case "U": return { cmd: "undo" };
+		case "d":
+		case "D": return { cmd: "details" };
+		case "o":
+		case "O": return { cmd: "open" };
+	}
+	if (/^[1-9]$/.test(k) && !e.shiftKey) return {
+		cmd: "pick",
+		key: k
+	};
+	return null;
+}
+function swipeCommand(dx, dy, threshold = 90) {
+	const ax = Math.abs(dx);
+	const ay = Math.abs(dy);
+	if (ax < threshold && ay < threshold) return null;
+	if (ax >= ay) return dx > 0 ? { cmd: "approve" } : { cmd: "reject" };
+	return dy < 0 ? { cmd: "steer" } : { cmd: "later" };
+}
+function actionOf(card, cmd) {
+	return cmd === "approve" ? card.approve : cmd === "reject" ? card.reject : card.steer;
+}
+function pickOption(card, key) {
+	if (card.kind !== "permission" && card.kind !== "choice") return null;
+	return card.prep.options?.find((o) => o.key === key) || null;
+}
+var KIND_WORDS = {
+	permission: "A permission prompt",
+	choice: "A question with choices",
+	question: "A question in words",
+	ship: "A ship you asked to see first",
+	team: "A team run's call",
+	route_step: "A route stop waiting for you",
+	route_paused: "A route paused before a stop",
+	halted: "A route stopped on a failure",
+	plan: "A plan waiting for Go",
+	ready_to_check: "Finished work to check",
+	ready_for_pr: "Pushed work, ready for a PR"
+};
+function leftWords(n) {
+	return n === 0 ? "Nothing left" : n === 1 ? "1 left" : n + " left";
+}
+//#endregion
+//#region src/lib/decisionsRun.ts
+var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function waitingRow(card) {
+	return (queryClient.getQueryData(["outbox"])?.groups?.waiting || []).find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
+}
+async function viaSelect(title, d, posts) {
+	const out = await runSelect(d, posts, {
+		answer: (keys, id, text) => answerSelect(title, keys, id, text),
+		send: (text) => sendAnswer(title, text),
+		fetch: () => fetchDialog(title),
+		sleep
+	});
+	if (out.kind === "done" || out.kind === "already") return true;
+	if (out.kind === "changed") toast("The prompt changed — here's the new one");
+	else errorPop("Couldn't answer " + windowName(title), errMsg(out.error));
+	return false;
+}
+async function runDecision(card, op, ctx = {}) {
+	const title = card.title;
+	const name = windowName(title);
+	const text = (ctx.text || "").trim();
+	try {
+		switch (op.op) {
+			case "answer": {
+				const d = ctx.dialog;
+				if (!d) return false;
+				const out = await answerFresh(title, op.key, d, ctx.loadedAt || 0);
+				if (out.kind === "answered" || out.kind === "already") return true;
+				if (out.kind === "changed") toast("The prompt changed — here's the new one");
+				else errorPop("Couldn't answer " + name, errMsg(out.error));
+				return false;
+			}
+			case "answer_then_send": {
+				const d = ctx.dialog;
+				if (!d || !text) return false;
+				const opt = d.options.find((o) => o.key === op.key);
+				if (!opt) return false;
+				return viaSelect(title, d, [
+					{
+						to: "answer",
+						keys: opt.keys?.length ? opt.keys : [opt.key]
+					},
+					{ to: "settle" },
+					{
+						to: "send",
+						text
+					}
+				]);
+			}
+			case "select": {
+				const d = ctx.dialog;
+				if (!d) return false;
+				if (op.act === "cancel") return viaSelect(title, d, selectPosts(d, { type: "cancel" }));
+				if (!text || !op.key) return false;
+				return viaSelect(title, d, selectPosts(d, {
+					type: op.act,
+					key: op.key,
+					text
+				}));
+			}
+			case "send":
+				if (!text) return false;
+				toast(((await sendAnswer(title, text))?.queued ? "Queued for " : "Sent to ") + name);
+				return true;
+			case "dismiss_question":
+				await dismissQuestion(title);
+				return true;
+			case "ship_now":
+				await approveShip(title);
+				refreshRuns();
+				return true;
+			case "wait": {
+				const w = waitingRow(card);
+				if (!w || !card.run) return false;
+				return await doWaitAction(op.key, w, card.run.id, card.run.task);
+			}
+			case "cancel_run": return card.run ? await cancelRun(card.run.id, card.run.name) : false;
+			case "flight": {
+				const f = card.flight;
+				if (!f) return false;
+				if (op.verb === "done") return await stepDone(f.id, f.step_id);
+				if (op.verb === "skip") return await stepSkip(f.id, f.step_id);
+				if (op.verb === "retry") return await stepRetry(f.id, f.step_id);
+				if (op.verb === "resume") return await controlFlight(f.id, "resume");
+				const full = (queryClient.getQueryData(["flights"]) || []).find((x) => x.id === f.id);
+				return !!await skipPausedStop({
+					id: f.id,
+					step: { id: f.step_id }
+				}, full);
+			}
+			case "verdict":
+				if (!card.review) return false;
+				await postVerdict(card.review, op.verdict, op.verdict === "send_back" && text ? text : void 0);
+				return true;
+			case "make_pr":
+				makePrSession(title);
+				return true;
+		}
+	} catch (err) {
+		errorPop("Couldn't do it — " + (name || "MindFlock"), errMsg(err));
+		return false;
+	} finally {
+		refreshInstances();
+	}
+	return false;
+}
+//#endregion
+//#region src/components/decisions/DecisionsView.tsx
+var UNDO_MS = 4e3;
+var DONE_HIDE_MS = 2e4;
+var DIALOG_REREAD_MS = 5e3;
+var EXIT_MS = 220;
+function useDeckSources() {
+	const { data: instances } = useInstances();
+	const { data: outbox } = useOutbox();
+	const { data: flights } = useFlights();
+	const { data: plans } = useTestPlans();
+	const { data: reviews } = useReviewQuery();
+	const [dialogs, setDialogs] = (0, import_react.useState)({});
+	const base = (0, import_react.useMemo)(() => ({
+		instances: instances || [],
+		waiting: outbox?.groups?.waiting,
+		flights,
+		testPlans: plans?.plans
+	}), [
+		instances,
+		outbox,
+		flights,
+		plans
+	]);
+	const toRead = (0, import_react.useMemo)(() => titlesToRead(base), [base]);
+	const sigs = (0, import_react.useMemo)(() => {
+		const byTitle = new Map((instances || []).map((i) => [i.title, i]));
+		return toRead.map((t) => {
+			const a = askingOf(byTitle.get(t) || {});
+			return [t, String(a?.ts || "") + ":" + String(a?.dialog_id || "")];
+		});
+	}, [toRead, instances]);
+	const read = (0, import_react.useCallback)((title, sig) => {
+		fetchDialog(title).then((d) => setDialogs((m) => ({
+			...m,
+			[title]: {
+				d,
+				at: Date.now(),
+				sig
+			}
+		})), () => setDialogs((m) => ({
+			...m,
+			[title]: {
+				d: null,
+				at: Date.now(),
+				sig
+			}
+		})));
+	}, []);
+	(0, import_react.useEffect)(() => {
+		for (const [t, sig] of sigs) if (dialogs[t]?.sig !== sig) read(t, sig);
+	}, [sigs]);
+	const shown = (0, import_react.useMemo)(() => {
+		const out = {};
+		for (const [t, sig] of sigs) out[t] = dialogs[t]?.sig === sig ? dialogs[t].d : void 0;
+		return out;
+	}, [sigs, dialogs]);
+	return {
+		cards: (0, import_react.useMemo)(() => decisionCards({
+			...base,
+			dialogs: shown,
+			reviews
+		}), [
+			base,
+			shown,
+			reviews
+		]),
+		instances: instances || [],
+		dialogs,
+		read,
+		sigs
+	};
+}
+function DecisionsView() {
+	const { cards, instances, dialogs, read, sigs } = useDeckSources();
+	const narrow = useUi((s) => s.narrow);
+	const [later, setLater] = (0, import_react.useState)([]);
+	const [done, setDone] = (0, import_react.useState)(/* @__PURE__ */ new Map());
+	const [exit, setExit] = (0, import_react.useState)(null);
+	const [steering, setSteering] = (0, import_react.useState)(false);
+	const [steerText, setSteerText] = (0, import_react.useState)("");
+	const [details, setDetails] = (0, import_react.useState)(false);
+	const [shake, setShake] = (0, import_react.useState)(0);
+	const pending = (0, import_react.useRef)(null);
+	const undoStack = (0, import_react.useRef)([]);
+	const doneSet = (0, import_react.useMemo)(() => new Set(done.keys()), [done]);
+	const deck = (0, import_react.useMemo)(() => deckOrder(cards, later, doneSet), [
+		cards,
+		later,
+		doneSet
+	]);
+	const top = deck[0] || null;
+	const topKey = top?.key || "";
+	(0, import_react.useEffect)(() => {
+		setSteering(false);
+		setSteerText("");
+		setDetails(false);
+	}, [topKey]);
+	(0, import_react.useEffect)(() => {
+		if (!done.size) return;
+		const t = window.setInterval(() => {
+			const now = Date.now();
+			setDone((m) => {
+				let changed = false;
+				const next = new Map(m);
+				for (const [k, at] of m) if (at && now - at > DONE_HIDE_MS) next.delete(k), changed = true;
+				return changed ? next : m;
+			});
+		}, 2e3);
+		return () => clearInterval(t);
+	}, [done.size]);
+	const topTitle = top && (top.kind === "permission" || top.kind === "choice") ? top.title : "";
+	(0, import_react.useEffect)(() => {
+		if (!topTitle) return;
+		const sig = sigs.find(([t]) => t === topTitle)?.[1];
+		if (sig === void 0) return;
+		const t = window.setInterval(() => !document.hidden && read(topTitle, sig), DIALOG_REREAD_MS);
+		return () => clearInterval(t);
+	}, [
+		topTitle,
+		sigs,
+		read
+	]);
+	const commit = (0, import_react.useCallback)((p) => {
+		clearTimeout(p.timer);
+		if (pending.current === p) pending.current = null;
+		runDecision(p.card, p.op, {
+			text: p.text,
+			dialog: p.dialog,
+			loadedAt: p.loadedAt
+		}).then((ok) => {
+			setDone((m) => {
+				const next = new Map(m);
+				if (ok) next.set(p.card.key, Date.now());
+				else next.delete(p.card.key);
+				return next;
+			});
+		});
+	}, []);
+	const flush = (0, import_react.useCallback)(() => {
+		if (pending.current) commit(pending.current);
+	}, [commit]);
+	(0, import_react.useEffect)(() => {
+		const bye = () => flush();
+		window.addEventListener("pagehide", bye);
+		return () => {
+			window.removeEventListener("pagehide", bye);
+			flush();
+		};
+	}, [flush]);
+	const undo = (0, import_react.useCallback)(() => {
+		const last = undoStack.current.pop();
+		if (!last) return false;
+		if (last.kind === "later") {
+			setLater((l) => l.filter((k) => k !== last.key));
+			toast("Back on top");
+			return true;
+		}
+		const p = pending.current;
+		if (!p || p.card.key !== last.key) {
+			toast("Already sent — it can't be taken back");
+			return false;
+		}
+		clearTimeout(p.timer);
+		pending.current = null;
+		setDone((m) => {
+			const next = new Map(m);
+			next.delete(last.key);
+			return next;
+		});
+		setLater((l) => l.filter((k) => k !== last.key));
+		toast("Undone — nothing was sent");
+		return true;
+	}, []);
+	const flyOff = (card, dir, then) => {
+		if (reducedMotion$2()) return then();
+		setExit({
+			key: card.key,
+			dir
+		});
+		window.setTimeout(() => {
+			setExit(null);
+			then();
+		}, EXIT_MS);
+	};
+	const decide = (0, import_react.useCallback)((card, cmd, text = "", dir, opOverride, label) => {
+		const a = actionOf(card, cmd);
+		const op = opOverride || a.op;
+		if (!op) {
+			setShake((n) => n + 1);
+			toast(a.why || "Not something this card can do");
+			return;
+		}
+		if (op.op === "make_pr") {
+			runDecision(card, op);
+			return;
+		}
+		if ((cmd === "steer" || op.op === "send") && !text.trim()) {
+			setSteering(true);
+			return;
+		}
+		flush();
+		const d = dialogs[card.title];
+		const p = {
+			card,
+			op,
+			text,
+			dialog: d?.d,
+			loadedAt: d?.at,
+			timer: 0
+		};
+		const word = label || a.label;
+		flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
+			setDone((m) => new Map(m).set(card.key, 0));
+			p.timer = window.setTimeout(() => commit(p), UNDO_MS);
+			pending.current = p;
+			undoStack.current.push({
+				kind: "decided",
+				key: card.key
+			});
+			toast(word + " — " + (card.title ? windowName(card.title) : "the team run"), {
+				duration: UNDO_MS,
+				action: {
+					label: "Undo",
+					ariaLabel: "Undo " + word,
+					onClick: () => void undo()
+				}
+			});
+		});
+	}, [
+		commit,
+		dialogs,
+		flush,
+		undo
+	]);
+	const putLater = (0, import_react.useCallback)((card) => {
+		flyOff(card, "down", () => {
+			setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
+			undoStack.current.push({
+				kind: "later",
+				key: card.key
+			});
+			toast("Moved to the back", {
+				duration: UNDO_MS,
+				action: {
+					label: "Undo",
+					onClick: () => void undo()
+				}
+			});
+		});
+	}, [undo]);
+	const openCard = (card) => {
+		if (!card.title) return toast("This one is about a whole team run — open it from the bell");
+		openSession(card.title, card.kind === "plan" ? "map" : void 0);
+		setView("grid");
+	};
+	const run = (0, import_react.useCallback)((c) => {
+		if (c.cmd === "undo") return void undo();
+		if (!top || exit) return;
+		switch (c.cmd) {
+			case "approve":
+			case "reject": return decide(top, c.cmd);
+			case "steer":
+				if (!top.steer.op) {
+					setShake((n) => n + 1);
+					toast(top.steer.why || "Nothing to steer here");
+					return;
+				}
+				return setSteering(true);
+			case "later": return putLater(top);
+			case "details": return setDetails((v) => !v);
+			case "open": return openCard(top);
+			case "pick": {
+				const o = pickOption(top, c.key);
+				if (!o) return;
+				return decide(top, "approve", "", "right", {
+					op: "answer",
+					key: o.key
+				}, o.label.replace(/\s*\(esc\)\s*$/i, ""));
+			}
+		}
+	}, [
+		top,
+		exit,
+		decide,
+		putLater,
+		undo
+	]);
+	(0, import_react.useEffect)(() => {
+		const onKey = (e) => {
+			if (e.defaultPrevented || overlayOpen()) return;
+			const c = deckKey(e, isEditingTarget(document.activeElement));
+			if (!c) return;
+			if (c.cmd === "undo" && !undoStack.current.length) return;
+			e.preventDefault();
+			e.stopPropagation();
+			run(c);
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [run]);
+	const left = deck.length;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", {
+		id: "decisions-view",
+		className: "dc-view" + (narrow ? " dc-narrow" : ""),
+		"aria-label": "Decisions",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
+			className: "dc-head",
+			title: "Decisions",
+			meta: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "dc-count",
+				"aria-live": "polite",
+				children: leftWords(left)
+			}),
+			actions: top && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "dc-keys",
+				"aria-hidden": "true",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "←" }),
+					" reject ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "→" }),
+					" approve ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↑" }),
+					" steer ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "↓" }),
+					" later ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: "Z" }),
+					" undo"
+				]
+			})
+		}), top ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "dc-stage",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-stack" + (exit ? " dc-advancing" : ""),
+				children: [deck.slice(1, 3).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "dc-ghost dc-ghost-" + (i + 1),
+					"data-tone": c.chip.tone,
+					"aria-hidden": "true"
+				}, i)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionCardView, {
+					card: top,
+					instances,
+					exit: exit && exit.key === top.key ? exit.dir : null,
+					shake,
+					details,
+					onDetails: () => setDetails((v) => !v),
+					steering,
+					steerText,
+					onSteerText: setSteerText,
+					onSteerClose: () => setSteering(false),
+					onSteerSend: () => {
+						const t = steerText.trim();
+						if (!t) return;
+						decide(top, "steer", t, "up");
+					},
+					onCommand: run,
+					onOpen: () => openCard(top)
+				}, top.key)]
+			}), deck.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-next",
+				title: "The next card",
+				children: [
+					"Next: ",
+					deck[1].title ? windowName(deck[1].title) + " — " : "",
+					deck[1].want
+				]
+			})]
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyDeck, { instances })]
+	});
+}
+var HINT_WORD = {
+	approve: "Approve",
+	reject: "Reject",
+	steer: "Steer",
+	later: "Later"
+};
+var EXIT_HINT = {
+	right: "approve",
+	left: "reject",
+	up: "steer",
+	down: "later"
+};
+var swipeThreshold = () => Math.min(110, Math.max(70, (window.innerWidth || 800) * .18));
+var pullOf = (d) => Math.min(1, Math.max(Math.abs(d.x), Math.abs(d.y)) / swipeThreshold());
+var INTERACTIVE = "button, a, input, textarea, select, summary, pre, .dc-diff";
+function DecisionCardView(p) {
+	const { card } = p;
+	const [drag, setDrag] = (0, import_react.useState)(null);
+	const start = (0, import_react.useRef)(null);
+	const steerRef = (0, import_react.useRef)(null);
+	const shakeAt = (0, import_react.useRef)(p.shake);
+	const [shaking, setShaking] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		if (p.shake === shakeAt.current) return;
+		shakeAt.current = p.shake;
+		setShaking(true);
+		const t = window.setTimeout(() => setShaking(false), 320);
+		return () => clearTimeout(t);
+	}, [p.shake]);
+	(0, import_react.useEffect)(() => {
+		if (p.steering) steerRef.current?.focus();
+	}, [p.steering]);
+	const onDown = (e) => {
+		if (e.button !== 0 || e.target.closest(INTERACTIVE)) return;
+		start.current = {
+			x: e.clientX,
+			y: e.clientY,
+			id: e.pointerId
+		};
+		e.currentTarget.setPointerCapture?.(e.pointerId);
+	};
+	const onMove = (e) => {
+		const s = start.current;
+		if (!s || s.id !== e.pointerId) return;
+		const d = {
+			x: e.clientX - s.x,
+			y: e.clientY - s.y
+		};
+		setDrag(d);
+		e.currentTarget.parentElement?.style.setProperty("--dc-pull", String(pullOf(d)));
+	};
+	const onUp = (e) => {
+		const s = start.current;
+		start.current = null;
+		if (!s || s.id !== e.pointerId) return;
+		const dx = e.clientX - s.x;
+		const dy = e.clientY - s.y;
+		setDrag(null);
+		e.currentTarget.parentElement?.style.removeProperty("--dc-pull");
+		const c = swipeCommand(dx, dy, swipeThreshold());
+		if (c) p.onCommand(c);
+	};
+	const hint = p.exit ? EXIT_HINT[p.exit] : drag ? swipeCommand(drag.x, drag.y, 24)?.cmd ?? null : null;
+	const progress = p.exit ? 1 : drag ? pullOf(drag) : 0;
+	const style = {
+		...drag ? {
+			transform: `translate(${drag.x}px, ${drag.y}px) rotate(${Math.max(-12, Math.min(12, drag.x / 18))}deg)`,
+			transition: "none"
+		} : {},
+		["--dc-p"]: String(progress)
+	};
+	const hintAction = hint === "approve" ? card.approve : hint === "reject" ? card.reject : hint === "steer" ? card.steer : null;
+	const inst = p.instances.find((i) => i.title === card.title);
+	const disabled = [
+		"approve",
+		"reject",
+		"steer"
+	].map((k) => card[k]).filter((a) => !a.op && a.why && !card.loading);
+	const diff = diffWords(card.prep.diff);
+	const options = card.prep.options || [];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
+		className: "dc-card" + (p.exit ? " dc-exit-" + p.exit : "") + (shaking ? " dc-shake" : "") + (hint ? " dc-hint-" + hint : "") + (drag ? " dc-dragging" : ""),
+		style,
+		"data-kind": card.kind,
+		"data-key": card.key,
+		"aria-label": (card.title ? windowName(card.title) + ": " : "") + card.want,
+		onPointerDown: onDown,
+		onPointerMove: onMove,
+		onPointerUp: onUp,
+		onPointerCancel: (e) => {
+			start.current = null;
+			setDrag(null);
+			e.currentTarget.parentElement?.style.removeProperty("--dc-pull");
+		},
+		children: [
+			hint && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-stamp",
+				"aria-hidden": "true",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dc-stamp-word",
+					children: HINT_WORD[hint]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dc-stamp-sub",
+					children: hint === "later" ? "To the back of the deck" : hintAction?.op ? hintAction.label : "Not here — let go to keep it"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+				className: "dc-who",
+				children: [
+					inst && card.kind !== "ready_to_check" && card.kind !== "ready_for_pr" && card.kind !== "team" && card.kind !== "ship" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+						state: deriveSessionState(inst),
+						inst
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+						label: card.chip.label,
+						tone: card.chip.tone
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "dc-session",
+						title: card.title ? "Open " + windowName(card.title) : "",
+						onClick: p.onOpen,
+						disabled: !card.title,
+						children: card.title ? windowName(card.title) : "Team run"
+					}),
+					card.device && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dc-device",
+						title: "The device it runs on",
+						children: ["on ", card.device]
+					}),
+					inst?.provider && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-provider",
+						children: inst.provider
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "dc-want",
+				children: card.want
+			}),
+			card.reason && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "dc-reason",
+				title: "The agent's own words",
+				children: [
+					"“",
+					card.reason,
+					"”"
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-prep",
+				children: [
+					card.loading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "dc-muted",
+						children: "Reading the prompt…"
+					}),
+					card.prep.command && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+						className: "dc-command",
+						title: "The command it wants to run",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: card.prep.command })
+					}),
+					card.prep.message && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "dc-message",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "dc-label",
+								children: "Message"
+							}),
+							" ",
+							card.prep.message
+						]
+					}),
+					card.kind === "question" && card.prep.question && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "dc-question",
+						children: card.prep.question
+					}),
+					card.prep.plan && card.prep.plan.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+						className: "dc-plan",
+						children: card.prep.plan.slice(0, 6).map((x, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [x.title, x.paths.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "dc-muted",
+							children: [" — ", x.paths.slice(0, 3).join(", ")]
+						})] }, i))
+					}),
+					card.prep.claims && card.prep.claims.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+						className: "dc-claims",
+						children: card.prep.claims.slice(0, 3).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: c }, i))
+					}),
+					options.length > 0 && (card.kind === "choice" || !card.approve.op || p.details) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "dc-options",
+						role: "group",
+						"aria-label": "Its options",
+						children: options.slice(0, 9).map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: btnClass(o.kind === "yes" ? "primary" : "secondary", "sm"),
+							title: "Press " + o.key + ": " + o.label + (o.desc ? "\n" + o.desc : ""),
+							onClick: () => p.onCommand({
+								cmd: "pick",
+								key: o.key
+							}),
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", { children: o.key }),
+								" ",
+								o.label.replace(/\s*\(esc\)\s*$/i, "")
+							]
+						}, o.key))
+					}),
+					diff && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "dc-diffline",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "dc-label",
+								children: "Changes"
+							}),
+							" ",
+							diff
+						]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+				className: "dc-details",
+				open: p.details,
+				onToggle: (e) => e.currentTarget.open !== p.details ? p.onDetails() : void 0,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "Details" }), p.details && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardDetails, { card })]
+			}),
+			p.steering ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "dc-steer",
+				onSubmit: (e) => {
+					e.preventDefault();
+					p.onSteerSend();
+				},
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						ref: steerRef,
+						type: "text",
+						value: p.steerText,
+						placeholder: card.steer.placeholder || "Tell it what to do…",
+						"aria-label": card.steer.label,
+						onChange: (e) => p.onSteerText(e.target.value),
+						onKeyDown: (e) => {
+							if (e.key === "Escape") {
+								e.preventDefault();
+								e.stopPropagation();
+								p.onSteerClose();
+							}
+						}
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "submit",
+						className: btnClass("primary"),
+						disabled: !p.steerText.trim(),
+						children: "Send"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("ghost"),
+						onClick: p.onSteerClose,
+						children: "Cancel"
+					})
+				]
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-actions",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: btnClass("secondary") + " dc-reject",
+						disabled: !card.reject.op,
+						title: (card.reject.why || "") + " (←)",
+						onClick: () => p.onCommand({ cmd: "reject" }),
+						children: ["← ", card.reject.label]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: btnClass("secondary") + " dc-steer-btn",
+						disabled: !card.steer.op,
+						title: (card.steer.why || "") + " (↑ or S)",
+						onClick: () => p.onCommand({ cmd: "steer" }),
+						children: ["↑ ", card.steer.label]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("ghost") + " dc-later",
+						title: "Put it at the back of the deck (↓)",
+						onClick: () => p.onCommand({ cmd: "later" }),
+						children: "↓ Later"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: btnClass("primary") + " dc-approve",
+						disabled: !card.approve.op,
+						title: (card.approve.why || "") + " (→)",
+						onClick: () => p.onCommand({ cmd: "approve" }),
+						children: [card.approve.label, " →"]
+					})
+				]
+			}),
+			disabled.length > 0 && !p.steering && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "dc-why",
+				children: disabled.map((a, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [a.label, ":"] }),
+					" ",
+					a.why
+				] }, i))
+			})
+		]
+	});
+}
+function CardDetails({ card }) {
+	const [diff, setDiff] = (0, import_react.useState)(null);
+	const [loading, setLoading] = (0, import_react.useState)(false);
+	const loadDiff = () => {
+		setLoading(true);
+		api("/api/instances/" + encodeURIComponent(card.title) + "/diff").then((r) => setDiff({
+			text: String(r?.content || ""),
+			error: String(r?.error || "")
+		}), (e) => setDiff({
+			text: "",
+			error: String(e?.message || e)
+		})).finally(() => setLoading(false));
+	};
+	const lines = diff?.text ? parseUnifiedDiff(diff.text).slice(0, 400) : [];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "dc-detail-body",
+		children: [
+			card.prep.question && card.kind !== "question" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "dc-question",
+				children: card.prep.question
+			}),
+			card.prep.steps && card.prep.steps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "dc-label",
+				children: "What to try"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+				className: "dc-steps",
+				children: card.prep.steps.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [s.text, s.expect && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "dc-muted",
+					children: [" — expect: ", s.expect]
+				})] }, i))
+			})] }),
+			card.prep.claims && card.prep.claims.length > 3 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "dc-claims",
+				children: card.prep.claims.slice(3).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: c }, i))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", {
+				className: "dc-facts",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Kind" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: KIND_WORDS[card.kind] }),
+					card.title && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Session" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: card.title }) })] }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Approve" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.approve.why || card.approve.label }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Reject" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.reject.why || card.reject.label }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Steer" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.steer.why || card.steer.label })
+				]
+			}),
+			card.hasDiff && (diff ? diff.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "dc-muted",
+				children: ["Couldn't read the diff: ", diff.error]
+			}) : lines.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+				className: "dc-diff",
+				"aria-label": "The diff",
+				children: lines.map((l, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "dc-dl dc-dl-" + l.kind,
+					children: l.text || " "
+				}, i))
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "dc-muted",
+				children: "No changes yet."
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: btnClass("secondary", "sm") + " dc-diff-btn",
+				onClick: loadDiff,
+				disabled: loading,
+				children: loading ? "Reading the diff…" : "Show the diff"
+			}))
+		]
+	});
+}
+function EmptyDeck({ instances }) {
+	const working = instances.filter((i) => i.activity === "working" && !i.hidden_by && !i.workspace_missing);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "dc-empty",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "dc-empty-mark",
+				"aria-hidden": "true",
+				children: "✓"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Nothing needs you" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "dc-muted",
+				children: working.length ? working.length === 1 ? "One agent is working. A card shows up here the moment it needs your call." : working.length + " agents are working. A card shows up here the moment one needs your call." : "No agent is working right now."
+			}),
+			working.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "dc-working",
+				children: working.slice(0, 8).map((i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+						state: deriveSessionState(i),
+						inst: i
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-session-name",
+						children: windowName(i.title)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-muted",
+						children: i.task_headline || i.purpose || i.last_prompt || ""
+					})
+				] }, i.title))
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/flights/RouteStartMenu.tsx
 var stopLine = (c, mark) => choiceLine(c) + (mark ? " — " + mark : "");
 function routeMenuLines(open, kinds, now) {
@@ -174378,227 +176652,6 @@ function TodoListEmbed({ tab, onClose, pane }) {
 	});
 }
 //#endregion
-//#region src/components/todo/review/model.ts
-var CHECK_LIVE = /* @__PURE__ */ new Set([
-	"working",
-	"checking",
-	"running",
-	"starting",
-	"queued",
-	"pending"
-]);
-function checkInFlight(card) {
-	return !!card.check && CHECK_LIVE.has(String(card.check.state || "").toLowerCase());
-}
-function isListed(card) {
-	const v = card.verdict?.state || "open";
-	if (v === "open") return true;
-	if (v === "sent_back") return (card.finished_at || 0) > (card.verdict.at || 0);
-	return false;
-}
-function listedCards(cards) {
-	return (cards || []).filter(isListed).sort((a, b) => (b.finished_at || 0) - (a.finished_at || 0));
-}
-var hasProof = (e) => !!e && (e.result === "pass" || e.result === "fail");
-function proofCount(claims) {
-	return {
-		proved: claims.filter((c) => hasProof(c.evidence)).length,
-		total: claims.length
-	};
-}
-function failCount(card) {
-	return card.claims.filter((c) => c.evidence?.result === "fail").length + card.steps.filter((s) => s.result === "doesnt").length;
-}
-function cardStatus(card) {
-	if (checkInFlight(card)) return {
-		kind: "checking",
-		label: "Agent checking…"
-	};
-	if (card.verdict?.state === "sent_back") return {
-		kind: "sent_back",
-		label: "sent back"
-	};
-	const fails = failCount(card);
-	if (fails) return {
-		kind: "failed",
-		label: fails + " failed"
-	};
-	const { proved, total } = proofCount(card.claims);
-	const stepped = card.steps.some((s) => s.result !== null);
-	if (!proved && !stepped) return {
-		kind: "no_proof",
-		label: "claims, no proof"
-	};
-	if (total && card.claims.every((c) => c.evidence?.result === "pass")) return {
-		kind: "all_checked",
-		label: "all checked"
-	};
-	return {
-		kind: "unchecked",
-		label: total - proved + " of " + total + " unchecked"
-	};
-}
-function byLabel(by) {
-	if (by === "independent") return "independent check";
-	if (by === "you") return "you";
-	if (by === "agent") return "agent";
-	return "";
-}
-function looksLikeCommand(how) {
-	const s = String(how || "").trim();
-	if (!s || s.includes("\n") || s.length > 200) return false;
-	if (s.startsWith("$ ") || s.startsWith("`")) return true;
-	return /^(npm|npx|pnpm|yarn|uv|python3?|pytest|node|go|cargo|make|curl|git|bash|sh|docker|mindflock|vitest|tsc|gh)\b/.test(s) || /\s--?[a-z]/.test(s);
-}
-function filesLabel(n) {
-	return n + (n === 1 ? " file" : " files");
-}
-function looksGoodNote(lane) {
-	return "Looks good " + {
-		leave: "marks it reviewed — Fast-track is off here, so nothing is committed or pushed",
-		commit: "commits it — as far as this session's Fast-track (Commit) goes",
-		push: "commits and pushes it — as far as this session's Fast-track (Push) goes",
-		pr: "commits, pushes and opens a PR — as far as this session's Fast-track (Open PR) goes",
-		merge: "commits, pushes, opens a PR and merges it once checks pass — this session's Fast-track is Merge"
-	}[normalizeLane(lane) || "leave"] + ".";
-}
-function verdictToast(verdict, card, reply) {
-	if (reply && typeof reply === "object") {
-		const r = reply;
-		for (const k of [
-			"message",
-			"summary",
-			"did"
-		]) if (typeof r[k] === "string" && r[k].trim()) return r[k];
-	}
-	const name = card.title || card.session;
-	if (verdict === "send_back") return "Sent back to " + card.session + " with your note";
-	if (verdict === "dismiss") return "Dismissed “" + name + "”";
-	return "Looks good — “" + name + "” is on its way";
-}
-function sendBackDefault(card) {
-	return [...card.claims.filter((c) => c.evidence?.result === "fail").map((c) => "Claim failed: " + c.text), ...card.steps.filter((s) => s.result === "doesnt").map((s) => "Doesn't work: " + s.text)].join("\n");
-}
-//#endregion
-//#region src/components/todo/review/data.ts
-var REVIEW_KEY = ["todo-review"];
-var REVIEW_POLL_MS = 6e4;
-var missing = (e) => !!e && typeof e === "object" && "status" in e && [404, 405].includes(e.status);
-async function fetchCards() {
-	try {
-		const r = await api("/api/todo/review");
-		return Array.isArray(r?.cards) ? r.cards : [];
-	} catch (e) {
-		if (missing(e)) return [];
-		throw e;
-	}
-}
-function refreshReviewCards() {
-	return queryClient.invalidateQueries({ queryKey: REVIEW_KEY });
-}
-var bridged = false;
-function bridgeReviewEvents() {
-	const ev = window.mindflock?.events;
-	if (bridged || !ev) return;
-	bridged = true;
-	ev.subscribe("todo.review", () => void refreshReviewCards());
-	ev.onStatus?.((s) => {
-		if (s === "connected") refreshReviewCards();
-	});
-}
-function useReviewQuery() {
-	(0, import_react.useEffect)(bridgeReviewEvents, []);
-	return useQuery({
-		queryKey: REVIEW_KEY,
-		queryFn: fetchCards,
-		refetchInterval: REVIEW_POLL_MS
-	});
-}
-function useReviewCards() {
-	const q = useReviewQuery();
-	return {
-		cards: listedCards(q.data),
-		loading: q.isLoading,
-		error: q.error ? q.error.message || "Couldn't load the cards" : ""
-	};
-}
-function patchCard(id, fn) {
-	const prev = queryClient.getQueryData(REVIEW_KEY);
-	if (prev) queryClient.setQueryData(REVIEW_KEY, prev.map((c) => c.id === id ? fn(c) : c));
-	return () => {
-		if (prev) queryClient.setQueryData(REVIEW_KEY, prev);
-	};
-}
-var cardPath = (id, what) => "/api/todo/review/" + encodeURIComponent(id) + "/" + what;
-async function postStep(id, index, result) {
-	const undo = patchCard(id, (c) => ({
-		...c,
-		steps: c.steps.map((s, i) => i === index ? {
-			...s,
-			result
-		} : s)
-	}));
-	try {
-		await api(cardPath(id, "step"), {
-			method: "POST",
-			json: {
-				index,
-				result
-			}
-		});
-	} catch (e) {
-		undo();
-		throw e;
-	} finally {
-		refreshReviewCards();
-	}
-}
-async function postVerdict(id, verdict, note) {
-	const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : "dismissed";
-	const at = Date.now() / 1e3;
-	const undo = patchCard(id, (c) => ({
-		...c,
-		verdict: {
-			state,
-			at,
-			note
-		}
-	}));
-	try {
-		const json = { verdict };
-		if (note) json.note = note;
-		return await api(cardPath(id, "verdict"), {
-			method: "POST",
-			json
-		});
-	} catch (e) {
-		undo();
-		throw e;
-	} finally {
-		refreshReviewCards();
-	}
-}
-async function postCheck(id) {
-	const undo = patchCard(id, (c) => ({
-		...c,
-		check: {
-			session: c.check?.session || "",
-			state: "starting"
-		}
-	}));
-	try {
-		return await api(cardPath(id, "check"), {
-			method: "POST",
-			json: {}
-		});
-	} catch (e) {
-		undo();
-		throw e;
-	} finally {
-		refreshReviewCards();
-	}
-}
-//#endregion
 //#region src/components/todo/review/ReadyToCheckGroup.tsx
 function ReadyToCheckGroup(p) {
 	const { cards } = useReviewCards();
@@ -175966,11 +178019,14 @@ function App() {
 	const skyOut = usePoppedViews().has("sky");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnBanner, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryNotice, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			id: "machine-notices",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandNotice, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryNotice, {})]
+		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateNotice, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBar, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sidebar, { onOpenChat: () => toggleSpecial("chat") }),
-		view === "sky" && !skyOut ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TerminalGrid, { specialPanes }),
+		view === "sky" && !skyOut ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyView, {}) : view === "decisions" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionsView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TerminalGrid, { specialPanes }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TearOffEdge, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewSessionDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsDialog, { onOpenSysLogsPane: () => toggleSpecial("syslogs") }),

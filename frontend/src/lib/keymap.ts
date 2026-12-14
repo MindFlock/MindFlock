@@ -30,7 +30,7 @@ import { useUi } from "../state/store";
 import { openBehaviors } from "./behaviorsFocus";
 import { jumpToNeedsYou } from "./needsYou";
 import { openTodo } from "./todoHub";
-import { newSession, toggleView } from "./viewMode";
+import { newSession, setView, toggleView } from "./viewMode";
 import { useHubUi } from "./hub";
 import { closeThisPopout, focusMainWindow, isPopoutWindow, popoutView } from "./popout";
 import { postLink } from "./windowLink";
@@ -652,6 +652,20 @@ export const KEYMAP: KeymapEntry[] = [
     help: ["Navigation", "Ctrl+Y", "Switch views — the grid of panes ⇄ the sky of lines (the same sessions, the same focus)"],
     when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
     run: () => toggleView(),
+  },
+  {
+    // Decisions (components/decisions): everything waiting on you as a deck
+    // of cards; pressed again, back to the grid. Alt like Alt+I / G (Ctrl+Y's
+    // own Y stays the views' toggle alone): Alt+J is free in Chrome, Electron
+    // and readline (M-j is unbound), so like Alt+G it fires FROM a terminal —
+    // where you are when you want to clear what waits — but a text field
+    // outside one keeps it, and nothing happens behind a dialog.
+    key: "j",
+    alt: true,
+    id: "decisions",
+    help: ["Navigation", "Alt+J", "Decisions — one card at a time for everything waiting on you (→ approve, ← reject, ↑ steer, ↓ later)"],
+    when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
+    run: () => setView(useUi.getState().view === "decisions" ? "grid" : "decisions"),
   },
   {
     // Alt for the same reasons as Alt+I next door — Ctrl+V is paste and always

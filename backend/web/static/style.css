@@ -19332,6 +19332,597 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
     height: 40px;
   }
 }
+/* Decisions — the deck view (components/decisions/DecisionsView.tsx).
+   Tokens only (styles/tokens.css, tones.css): both themes follow. */
+
+#decisions-view {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  padding: 0 var(--sp-5, 12px) var(--sp-5, 12px);
+}
+
+.dc-head {
+  flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+}
+
+.dc-count {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-keys {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.dc-keys kbd,
+.dc-options kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 4px;
+  margin: 0 2px 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+.dc-options kbd {
+  margin: 0 4px 0 0;
+}
+
+/* --- The stage: the pile and the top card ---------------------------------- */
+
+/* The stage fills the view; the stack sits in its middle. Auto margins (not
+   justify-content) so a card taller than the view still scrolls from its top. */
+.dc-stage {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 700px;
+  margin: 0 auto;
+  padding: 16px 0 24px;
+  display: flex;
+  flex-direction: column;
+}
+
+.dc-stack {
+  position: relative;
+  margin-top: auto;
+  --dc-pull: 0;
+}
+
+/* The next cards' edges, peeking out under the top card, each in its own
+   state's colour; the top card's drag (--dc-pull) and exit lift them. */
+.dc-ghost {
+  --dc-tone: var(--border);
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--dc-tone) 55%, var(--border));
+  border-bottom-width: 3px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--dc-tone) 7%, var(--panel));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.22s ease-out;
+}
+.dc-ghost[data-tone="attention"] {
+  --dc-tone: var(--tone-attention);
+}
+.dc-ghost[data-tone="failed"] {
+  --dc-tone: var(--tone-failed);
+}
+.dc-ghost[data-tone="working"] {
+  --dc-tone: var(--tone-working);
+}
+.dc-ghost[data-tone="quiet"] {
+  --dc-tone: var(--tone-quiet);
+}
+.dc-ghost-1 {
+  transform: translateY(calc(14px * (1 - var(--dc-pull)))) scale(calc(0.95 + 0.05 * var(--dc-pull)));
+  opacity: calc(0.85 + 0.15 * var(--dc-pull));
+}
+.dc-ghost-2 {
+  transform: translateY(calc(28px - 14px * var(--dc-pull))) scale(calc(0.9 + 0.05 * var(--dc-pull)));
+  opacity: calc(0.5 + 0.35 * var(--dc-pull));
+}
+.dc-stack:last-child {
+  margin-bottom: auto;
+}
+.dc-stack:has(.dc-dragging) .dc-ghost {
+  transition: none;
+}
+/* The top card is leaving: the next rises into its place. */
+.dc-advancing .dc-ghost-1 {
+  transform: none;
+  opacity: 1;
+}
+.dc-advancing .dc-ghost-2 {
+  transform: translateY(14px) scale(0.95);
+  opacity: 0.85;
+}
+
+.dc-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4, 8px);
+  padding: 26px 30px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  touch-action: pan-y;
+  user-select: none;
+  transition:
+    transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.22s ease-out;
+  animation: dc-in 0.18s ease-out both;
+}
+.dc-card :is(pre, code, .dc-reason, .dc-question, .dc-detail-body, input) {
+  user-select: text;
+}
+
+/* A new top card comes up from where the first edge peeked. */
+@keyframes dc-in {
+  from {
+    transform: translateY(14px) scale(0.95);
+  }
+}
+
+.dc-exit-right {
+  transform: translateX(120%) rotate(10deg);
+  opacity: 0;
+}
+.dc-exit-left {
+  transform: translateX(-120%) rotate(-10deg);
+  opacity: 0;
+}
+.dc-exit-up {
+  transform: translateY(-110%);
+  opacity: 0;
+}
+.dc-exit-down {
+  transform: translateY(60%) scale(0.9);
+  opacity: 0;
+}
+
+.dc-shake {
+  animation: dc-shake 0.3s ease-in-out;
+}
+@keyframes dc-shake {
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-card,
+  .dc-shake,
+  .dc-ghost {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Where a drag is heading: the card tints toward the action and a big,
+   faint word fades in with the distance (--dc-p, 0–1 of the threshold). */
+.dc-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--dc-hint, transparent);
+  opacity: calc(0.16 * var(--dc-p, 0));
+  pointer-events: none;
+}
+.dc-hint-approve {
+  --dc-hint: var(--tone-working);
+  border-color: color-mix(in srgb, var(--tone-working) calc(100% * var(--dc-p, 0)), var(--border));
+}
+.dc-hint-reject {
+  --dc-hint: var(--tone-failed);
+  border-color: color-mix(in srgb, var(--tone-failed) calc(100% * var(--dc-p, 0)), var(--border));
+}
+.dc-hint-steer {
+  --dc-hint: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) calc(100% * var(--dc-p, 0)), var(--border));
+}
+.dc-hint-later {
+  --dc-hint: var(--muted);
+}
+.dc-stamp {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  opacity: calc(0.1 + 0.4 * var(--dc-p, 0));
+  pointer-events: none;
+  color: var(--dc-hint, var(--muted));
+  text-align: center;
+}
+.dc-stamp-word {
+  font-size: clamp(36px, 7vw, 64px);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1;
+  transform: scale(calc(0.9 + 0.1 * var(--dc-p, 0)));
+}
+.dc-hint-approve .dc-stamp-word {
+  transform: rotate(-8deg) scale(calc(0.9 + 0.1 * var(--dc-p, 0)));
+}
+.dc-hint-reject .dc-stamp-word {
+  transform: rotate(8deg) scale(calc(0.9 + 0.1 * var(--dc-p, 0)));
+}
+.dc-stamp-sub {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+.dc-hint-approve .dc-stamp,
+.dc-hint-reject .dc-stamp,
+.dc-hint-steer .dc-stamp {
+  color: color-mix(in srgb, var(--dc-hint) 80%, var(--text));
+}
+
+/* --- What's on a card ------------------------------------------------------- */
+
+.dc-who {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3, 6px);
+  flex-wrap: wrap;
+  font-size: var(--fs-sm);
+}
+.dc-session {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.dc-session:disabled {
+  color: var(--text);
+  cursor: default;
+}
+.dc-session:not(:disabled):hover {
+  text-decoration: underline;
+}
+.dc-device,
+.dc-provider {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.dc-provider::before {
+  content: "· ";
+}
+
+.dc-want {
+  margin: 2px 0 0;
+  font-size: calc(var(--fs-xl) * 1.25);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.dc-reason {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  font-style: italic;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.dc-prep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3, 6px);
+}
+.dc-prep:empty {
+  display: none;
+}
+
+.dc-command {
+  margin: 0;
+  max-height: 9em;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dc-question {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dc-label {
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dc-message,
+.dc-diffline {
+  margin: 0;
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+
+.dc-plan,
+.dc-claims,
+.dc-steps {
+  margin: 0;
+  padding-left: 1.3em;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+}
+
+.dc-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3, 6px);
+}
+
+.dc-muted {
+  color: var(--muted);
+}
+p.dc-muted {
+  margin: 0;
+}
+
+.dc-details > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  width: max-content;
+}
+.dc-details > summary:hover {
+  color: var(--text);
+}
+.dc-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4, 8px);
+  margin-top: var(--sp-4, 8px);
+}
+.dc-diff-btn {
+  align-self: flex-start;
+}
+.dc-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.dc-facts dt {
+  color: var(--muted);
+}
+.dc-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dc-diff {
+  margin: 0;
+  max-height: 340px;
+  overflow: auto;
+  padding: 6px 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--term-bg, var(--panel-2));
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+.dc-dl {
+  padding: 0 10px;
+  white-space: pre;
+}
+.dc-dl-add {
+  background: var(--tone-working-tint, rgba(81, 189, 115, 0.12));
+  color: var(--tone-working-text);
+}
+.dc-dl-del {
+  background: var(--tone-failed-tint, rgba(246, 118, 83, 0.12));
+  color: var(--tone-failed-text);
+}
+.dc-dl-hunk,
+.dc-dl-meta {
+  color: var(--muted);
+}
+
+/* --- The three actions ------------------------------------------------------- */
+
+.dc-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3, 6px);
+  flex-wrap: wrap;
+  margin-top: var(--sp-2, 4px);
+}
+.dc-sp {
+  flex: 1;
+}
+.dc-actions .btn {
+  min-height: 34px;
+}
+
+.dc-steer {
+  display: flex;
+  gap: var(--sp-3, 6px);
+  margin-top: var(--sp-2, 4px);
+}
+.dc-steer input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+
+.dc-why {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  line-height: 1.45;
+}
+.dc-why b {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.dc-next {
+  margin: 40px 4px auto;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Nothing needs you ------------------------------------------------------- */
+
+.dc-empty {
+  max-width: 560px;
+  margin: 56px auto 0;
+  text-align: center;
+}
+.dc-empty h2 {
+  margin: 8px 0 6px;
+  font-size: var(--fs-xl);
+}
+.dc-empty-mark {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--tone-working-tint, rgba(81, 189, 115, 0.15));
+  color: var(--tone-working-text);
+  font-size: 24px;
+}
+.dc-working {
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3, 6px);
+}
+.dc-working li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3, 6px);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  font-size: var(--fs-sm);
+  min-width: 0;
+}
+.dc-working .dc-session-name {
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.dc-working .dc-muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* --- A phone-narrow window ----------------------------------------------------- */
+
+.dc-narrow {
+  padding: 0 8px 12px;
+}
+.dc-narrow .dc-keys {
+  display: none;
+}
+/* The phone keeps its layout: the card from the top, as before. */
+.dc-narrow .dc-stage {
+  padding-top: 8px;
+}
+.dc-narrow .dc-stack {
+  margin-top: 0;
+}
+.dc-narrow .dc-next {
+  margin-top: 34px;
+  text-align: left;
+}
+.dc-narrow .dc-card {
+  padding: 14px 14px 12px;
+}
+.dc-narrow .dc-want {
+  font-size: var(--fs-lg);
+}
+.dc-narrow .dc-stamp-word {
+  font-size: 34px;
+}
+.dc-narrow .dc-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.dc-narrow .dc-actions .dc-sp {
+  display: none;
+}
+.dc-narrow .dc-actions .dc-approve {
+  grid-column: 2;
+  grid-row: 1;
+}
+.dc-narrow .dc-actions .dc-reject {
+  grid-column: 1;
+  grid-row: 1;
+}
+.dc-narrow .dc-actions .btn {
+  min-height: 44px;
+}
+.dc-narrow .dc-empty {
+  margin-top: 32px;
+}
 /* The Shared files drawer (HubPanel.tsx): on the right, under the top bar.
    Every colour is a theme token, so it follows dark / light / the coloured
    sets (themeContrast.test.ts checks the tokens themselves). */
@@ -24392,6 +24983,13 @@ body.narrow .sidebar-resizer {
   color: var(--muted);
 }
 
+/* The CPU row under Memory: the same inset and meter edge, no rule between
+   them. */
+#sidebar-footer .foot-gauge .overall-cpu {
+  padding: 0 12px 3px;
+  border: 0;
+}
+
 #sidebar-footer .foot-gauge .overall-usage:hover {
   color: var(--text);
 }
@@ -28037,6 +28635,14 @@ p.set-hint {
   background: color-mix(in srgb, var(--muted) 18%, transparent);
   color: var(--muted);
 }
+/* A command the agent started that has run long and still burns CPU or
+   disk (lib/longCommandWords): amber, a clock before it. */
+.stagechip.bgchip.bg-long {
+  background: color-mix(in srgb, var(--gold) 20%, transparent);
+}
+.stagechip.bgchip.bg-long::before {
+  content: "⏱ ";
+}
 .stagechip.bgchip.bg-stuck {
   background: color-mix(in srgb, var(--red) 18%, transparent);
 }
@@ -28473,6 +29079,9 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   padding: 8px 10px;
   font-size: 12px;
   color: var(--text);
+  /* placePop caps the height when neither side of the row fits it whole. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* The Memory popover opened from the low-memory notice (MemoryNotice) when
@@ -28669,9 +29278,10 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 /* A thin used/total meter between the text and the caret — the row keeps
    the Usage row's height and type. */
-.overall-memory .mem-meter {
-  flex: 0 0 44px;
-  height: 4px;
+.overall-memory .mem-meter,
+.overall-cpu .mem-meter {
+  flex: 0 0 64px;
+  height: 6px;
   border-radius: var(--radius-sm);
   background: var(--panel-2);
   border: 1px solid var(--border);
@@ -28679,6 +29289,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .overall-memory .mem-meter > span,
+.overall-cpu .mem-meter > span,
 .mem-pop-bar > span {
   display: block;
   height: 100%;
@@ -28816,6 +29427,65 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* The breakdown's first line names the device it is about. */
 .usage-pop-head.usage-pop-device {
   color: var(--accent);
+}
+
+/* --- The CPU line (OverallMemory, cpuModel) ---------------------------------
+   Under the Memory row, inside the same slot: muted and small while the
+   machine is fine, amber when busy, red and bold when overloaded. The
+   Memory row gives its bottom border to it. */
+.overall-memory.has-cpu {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.overall-cpu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  /* The UI font, like the Usage and Memory sentences above it. */
+  font-family: inherit;
+  opacity: 0.75;
+  /* Wraps rather than cuts: "CPU overloaded: 34 jobs on 8 cores" is wider
+     than the default rail, and the cut-off part is the number. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+
+.overall-cpu.cpu-warn {
+  color: var(--gold);
+  opacity: 1;
+}
+
+.overall-cpu.cpu-crit {
+  color: var(--red);
+  font-weight: 600;
+  opacity: 1;
+}
+
+/* The text takes the room; the meter lines up under Memory's. Room for the
+   caret Memory's row has, so the two meters share a right edge. */
+.overall-cpu .cpu-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.overall-cpu .mem-meter {
+  margin-right: 18px;
+}
+
+.overall-cpu.cpu-warn .mem-meter > span {
+  background: var(--gold);
+  opacity: 1;
+}
+
+.overall-cpu.cpu-crit .mem-meter > span {
+  background: var(--red);
+  opacity: 1;
 }
 }
 
@@ -43677,6 +44347,152 @@ body.conn-lost #cs-errors {
 }
 
 /* 200 */
+
+@layer components{
+/* --------------------------------------------------------------------------- *
+ * Long-command card (LongCommandNotice) and the bottom-right stack it shares
+ * with the memory notice (#machine-notices, App.tsx): both are the machine's
+ * status; stacked, never on top of each other.
+ * --------------------------------------------------------------------------- */
+#machine-notices {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3990;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+#machine-notices > * {
+  pointer-events: auto;
+}
+
+#machine-notices #memory-notice {
+  position: static;
+}
+
+#long-command-notice {
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 11px 14px 10px;
+  text-align: left;
+  font-size: 12.5px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--yellow, #d6a53c);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+
+#long-command-notice.critical {
+  border-left-color: var(--red);
+}
+
+#long-command-notice .lc-head {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--yellow, #d6a53c);
+}
+
+#long-command-notice.critical .lc-head {
+  color: var(--red);
+}
+
+#long-command-notice .lc-what {
+  margin-top: 4px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+#long-command-notice .lc-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+#long-command-notice .lc-row {
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+
+#long-command-notice .lc-row:first-child {
+  border-top: none;
+}
+
+#long-command-notice .lc-top {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+#long-command-notice .lc-session {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  font-size: 12.5px;
+}
+
+#long-command-notice .lc-numbers {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+#long-command-notice .lc-cmd {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#long-command-notice .lc-actions {
+  margin-top: 6px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+#long-command-notice .lc-btn {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding: var(--ctl-pad-sm);
+  min-height: var(--ctl-h-sm);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+#long-command-notice .lc-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+#long-command-notice .lc-stop {
+  border-color: color-mix(in srgb, var(--red) 55%, var(--border));
+  color: var(--red);
+}
+
+#long-command-notice .lc-stop:hover:not(:disabled) {
+  border-color: var(--red);
+}
+
+#long-command-notice .lc-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+}
 
 @layer components{
 /* --------------------------------------------------------------------------- *

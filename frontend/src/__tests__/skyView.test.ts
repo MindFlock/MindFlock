@@ -32,7 +32,8 @@ afterEach(() => {
 
 describe("the view store", () => {
   it("is the grid by default, remembered per device as mf_view", () => {
-    expect(VIEWS).toEqual(["grid", "sky"]);
+    // Decisions (lib/decisions) is the third view, behind its own seam.
+    expect(VIEWS).toEqual(["grid", "sky", "decisions"]);
     expect(useUi.getState().view).toBe("grid");
     setView("sky");
     expect(useUi.getState().view).toBe("sky");
@@ -196,9 +197,12 @@ describe("the switch points", () => {
   });
 
   it("App draws the sky in the grid's place — nothing else on the page changes", () => {
+    const norm = (t: string) => t.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
     const app = code("App.tsx");
     // ... unless the Sky is in a window of its own (lib/popout): the grid stays.
-    expect(app).toContain('{view === "sky" && !skyOut ? <SkyView /> : <TerminalGrid specialPanes={specialPanes} />}');
+    expect(norm(app)).toContain(
+      norm('{view === "sky" && !skyOut ? ( <SkyView /> ) : view === "decisions" ? ( <DecisionsView /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
+    );
     expect(app).toContain("useEffect(() => installViewFlip(), []);");
     expect(app).toContain("<TopBar />");
     // The flat dialogs, each its own; no Flights dialog any more.

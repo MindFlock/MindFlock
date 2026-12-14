@@ -31,6 +31,34 @@ export interface UsagePopoverProps {
   className?: string;
 }
 
+/** Whether a scroll event came from inside the popover (its own list). */
+export function scrollIsInside(target: EventTarget | null, pop: { contains(n: Node): boolean } | null): boolean {
+  // Only an element can be inside it: a window (resize) or the document
+  // (a page scroll) never is.
+  if (!pop || !target || typeof (target as Node).nodeType !== "number" || (target as Node).nodeType !== 1) return false;
+  return pop.contains(target as Node);
+}
+
+/** Where a popover opens against its row: below when it fits, else on the
+ * side with more room — above for a row at the window's foot (the Memory and
+ * Usage rows), which used to open DOWN and fall off the screen. When neither
+ * side fits it whole, it takes the bigger one and scrolls inside
+ * (`maxHeight`); 0 means "no cap". */
+export function placePop(
+  r: { top: number; bottom: number },
+  h: number,
+  vh: number,
+  gap = 4,
+  margin = 8,
+): { top: number; maxHeight: number } {
+  const below = vh - margin - (r.bottom + gap);
+  const above = r.top - gap - margin;
+  if (h <= below) return { top: r.bottom + gap, maxHeight: 0 };
+  if (h <= above) return { top: r.top - gap - h, maxHeight: 0 };
+  if (above > below) return { top: margin, maxHeight: Math.max(0, above) };
+  return { top: r.bottom + gap, maxHeight: Math.max(0, below) };
+}
+
 export function UsagePopover({ anchor, onClose, children, className }: UsagePopoverProps) {
   const popRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -58,13 +86,10 @@ export function UsagePopover({ anchor, onClose, children, className }: UsagePopo
     const pop = popRef.current;
     if (!pop) return;
     const r = anchor.getBoundingClientRect();
-    let top = r.bottom + 4;
-    const h = pop.offsetHeight;
-    // Below if room, else above (still clamped to the viewport top).
-    if (top + h > window.innerHeight - 8 && r.top - 4 - h >= 8) {
-      top = r.top - 4 - h;
-    }
-    pop.style.top = top + "px";
+    pop.style.maxHeight = "";
+    const place = placePop(r, pop.scrollHeight, window.innerHeight);
+    pop.style.top = place.top + "px";
+    pop.style.maxHeight = place.maxHeight ? place.maxHeight + "px" : "";
     let left = r.right - pop.offsetWidth;
     const maxLeft = window.innerWidth - pop.offsetWidth - 8;
     if (left > maxLeft) left = maxLeft;
@@ -90,7 +115,14 @@ export function UsagePopover({ anchor, onClose, children, className }: UsagePopo
       if (escapeRefocus(document.activeElement, popRef.current, anchor)) anchor.focus();
       onCloseRef.current();
     };
-    const close = () => onCloseRef.current();
+    // A scroll elsewhere (the rail, the page) moves the row out from under
+    // the popover, so it closes — but never for a scroll INSIDE the popover:
+    // a tall Memory list scrolls in place (it used to close on the first
+    // wheel tick, 2026-12-14).
+    const close = (e: Event) => {
+      if (scrollIsInside(e.target, popRef.current)) return;
+      onCloseRef.current();
+    };
     document.addEventListener("click", onDocClick);
     document.addEventListener("keydown", onKey);
     window.addEventListener("scroll", close, true);

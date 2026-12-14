@@ -894,6 +894,13 @@ body.narrow .sidebar-resizer {
   color: var(--muted);
 }
 
+/* The CPU row under Memory: the same inset and meter edge, no rule between
+   them. */
+#sidebar-footer .foot-gauge .overall-cpu {
+  padding: 0 12px 3px;
+  border: 0;
+}
+
 #sidebar-footer .foot-gauge .overall-usage:hover {
   color: var(--text);
 }
