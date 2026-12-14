@@ -258,6 +258,9 @@ function PaneImpl({
     ticketing: true,
     github: true,
   };
+  // A General session has no repo: its Diff and Map tabs (and every git
+  // affordance below) are off, as on a server without git.
+  const gitHere = caps.git !== false && !inst.general;
 
   const missing = !!inst.workspace_missing;
   const loading = inst.status === "loading";
@@ -269,7 +272,7 @@ function PaneImpl({
   // A shared-folder (peer) session has no companion shell (it would run
   // outside the sandbox), so a saved "shell" tab opens on the agent instead.
   const savedTab = (inst.peer_share && lastTab === "shell" ? "agent" : lastTab) || "agent";
-  const [tab, setTab] = useState<Tab>(paneTab(savedTab, caps.git));
+  const [tab, setTab] = useState<Tab>(paneTab(savedTab, gitHere));
   const [booted, setBooted] = useState(false);
   const [wsState, setWsState] = useState("connecting");
   const [shellStarted, setShellStarted] = useState(savedTab === "shell");
@@ -625,10 +628,10 @@ function PaneImpl({
   // already on the Map tab) after a short idle, so clicking Map paints at
   // once — nine panes may exist, so never for all of them at once.
   useEffect(() => {
-    if (!focused || !caps.git || missing || loading || tab === "map") return;
+    if (!focused || !gitHere || missing || loading || tab === "map") return;
     const t = setTimeout(() => void prefetchCodeMap(title), MAP_PREFETCH_MS);
     return () => clearTimeout(t);
-  }, [focused, caps.git, missing, loading, tab, title]);
+  }, [focused, gitHere, missing, loading, tab, title]);
 
   const showTab = (t: Tab) => {
     // A tab click while the full-history overlay covers the body is
@@ -651,7 +654,7 @@ function PaneImpl({
   // when lastTab is changed from outside the pane.
   useEffect(() => {
     if (!lastTab) return;
-    const t = paneTab(lastTab, caps.git);
+    const t = paneTab(lastTab, gitHere);
     if (t === tab) return;
     // Same rule as showTab: a switch done FOR the user (the commit dialog
     // jumping to the shell to watch pre-commit hooks) must be visible, so the
@@ -966,7 +969,7 @@ function PaneImpl({
   const headerAll = headerItems(paneHeader, {
     active: tab,
     sharedFolder,
-    git: caps.git,
+    git: gitHere,
     thread: threadShown,
     calm,
     queueBusy,
@@ -1052,6 +1055,7 @@ function PaneImpl({
     mapBadge?.label ?? "",
     canResume ? 1 : 0,
     deviceName,
+    inst.general ? 1 : 0,
   ].join("|");
 
   // Each tab with a Ctrl+K chord names it, under the user's rebinding.
@@ -1397,6 +1401,13 @@ function PaneImpl({
             {deviceName}
           </span>
         )}
+        {inst.general && (
+          // No repo, no branch: what the row is, said once (Move to repo… in
+          // its ⋯ menu gives it one).
+          <span className="title-general" title="General — no repo; it works in a folder of its own. ⋯ → Move to repo… gives it one">
+            General
+          </span>
+        )}
         {(inst.behind || 0) > 0 && (
           // Not a .stagechip: those render 0x0 inside a pane head.
           <span className="pane-behind" title={`${inst.behind} commit(s) on the remote branch that this session doesn't have — Push offers to rebase`}>
@@ -1664,12 +1675,12 @@ function PaneImpl({
         ) : (
           <div className={"pane-term shell-term" + (tab !== "shell" ? " hidden" : "")} />
         )}
-        {caps.git && (
+        {gitHere && (
           <div className={"pane-diff" + (tab !== "diff" ? " hidden" : "")}>
             <DiffTab title={title} active={tab === "diff"} stamp={diffStamp} />
           </div>
         )}
-        {caps.git && (
+        {gitHere && (
           <div className={"pane-map" + (tab !== "map" ? " hidden" : "")}>
             <CodeMapTab title={title} active={tab === "map"} />
           </div>

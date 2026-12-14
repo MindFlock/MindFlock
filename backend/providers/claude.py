@@ -756,6 +756,11 @@ class ClaudeProvider(BaseProvider):
         # starting the CLI), so every launch is also pre-trusted (F2).
         pre_trust_workdir(workdir)
 
+    def carries_conversation(self) -> bool:
+        # carry_workdir copies the transcripts into the new folder's project
+        # dir, where `--resume <id>` / `--continue` look.
+        return True
+
     def carry_workdir(self, old: str, new: str) -> None:
         # Transcripts live per folder (projects/<slug of cwd>/<id>.jsonl) and
         # `--resume <id>` only looks in the current folder's: copy them over.

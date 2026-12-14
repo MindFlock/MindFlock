@@ -1488,6 +1488,8 @@ _FWD_ALLOWED = frozenset(
         ("GET", "/api/browse"),
         ("POST", "/api/mkdir"),
         ("POST", "/api/session-plan"),
+        # The dialog's pre-selected place (core.repo_guess): read-only.
+        ("POST", "/api/repo-guess"),
         ("POST", "/api/instances"),
         # Shared files across your devices (core.hub_remote): the list THIS
         # device offers your other devices — read-only, its own store only.

@@ -278,6 +278,9 @@ def test_procs_reads_cwd_open_files_arguments_and_environment(tmp_path):
     assert [h["env"]["MINDFLOCK_PORT_BASE"] for h in p.holders("/work/e")] == ["3110"]
 
 
+@pytest.mark.skipif(
+    not os.path.isdir("/proc"), reason="reads live processes from /proc"
+)
 def test_a_real_process_running_in_a_scratch_folder_keeps_it(env):
     pad = env.claude / "s" / "777"
     write(pad / "f.txt")
@@ -291,6 +294,20 @@ def test_a_real_process_running_in_a_scratch_folder_keeps_it(env):
         sleeper.kill()
         sleeper.wait()
     assert one(pad, procs=dl.Procs.scan())["safe"]
+
+
+def test_with_no_proc_to_read_nothing_reads_as_safe(env, tmp_path):
+    # macOS and Windows have no /proc: an empty process list there means
+    # "can't tell", so an idle, empty scratch folder is kept, never removed.
+    pad = env.claude / "s" / "778"
+    write(pad / "f.txt")
+    age(pad)
+    blind = dl.Procs.scan(str(tmp_path / "no-proc-here"))
+    assert blind.blind and blind.procs == []
+    it = one(pad, procs=blind)
+    assert not it["safe"] and it["state"] != gc.SAFE
+    assert "can't see which programs are running" in " ".join(it["kept"])
+    assert one(pad, procs=dl.Procs())["safe"]  # a plain empty list still reads
 
 
 # -------------------------------------------------------------- safety rules
@@ -409,6 +426,9 @@ def test_a_preview_is_kept_for_an_hour_only(env):
     assert one(sandbox, now=time.time() + 2 * dl.PREVIEW_IDLE_S)["safe"]
 
 
+@pytest.mark.skipif(
+    not os.path.isdir("/proc"), reason="reads live processes from /proc"
+)
 def test_a_preview_run_whose_lock_is_held_keeps_it_and_its_sandbox(env):
     sandbox = env.tmp / "mfpv-live"
     write(sandbox / "server.log")

@@ -232,7 +232,8 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
     greyed(fromTable("merge"), noGithub),
     fromTable("viewPr"),
     ft &&
-      !peer && {
+      !peer &&
+      !inst.general && {
         key: "fast-track",
         label: "Goes as far as…",
         note: LANE_SHORT[laneChoice(inst).lane],
@@ -295,6 +296,7 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
     // moved where it lives.
     !remote &&
       !peer &&
+      !inst.general &&
       !inst.pending && {
         key: "move",
         label: "Move to a folder…",
@@ -305,6 +307,15 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
           : "Pauses the agent, moves the session's folder somewhere new, and resumes it there",
         run: () => openMoveSession(title),
       },
+    // Move to repo… — a General session (or one in the wrong repo) gets a
+    // worktree in the repo picked (MoveToRepoDialog).
+    fromTable("moveToRepo", {
+      disabled: moving,
+      note: moving ? "moving…" : actionNote("moveToRepo", ctx),
+      title: inst.general
+        ? "Give it a repo: a new branch there, the conversation carried where the agent can resume it"
+        : "A fresh worktree in another repo — for a session that started in the wrong one",
+    }),
     // Pop-out windows (lib/popout): out, or — once it is out — back, and to it.
     fromTable("popout", { title: "Opens it in a window of its own (or drag its header out of this window)" }),
     fromTable("dock", { title: "Closes its own window; it comes back to its place in the grid" }),
@@ -349,12 +360,14 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
   const more = keep([
     !peer && !tabs.has("shell") && { key: "terminal", label: "Terminal", title: "A shell in this session's folder", run: () => openTab(title, "shell") },
     ctx.caps.git !== false &&
+      !inst.general &&
       !tabs.has("diff") && { key: "diff", label: "Diff", title: "What this session changed", run: () => useUi.getState().openDiff(title) },
-    ctx.caps.git !== false && !tabs.has("map") && fromTable("map"),
+    ctx.caps.git !== false && !inst.general && !tabs.has("map") && fromTable("map"),
     // Chains: the session's Chain tab — its live diagram, with + to tack a
     // stop on and the saved chains to add (docs/flights.md "The session diagram").
     !remote &&
       !peer &&
+      !inst.general &&
       !inst.pending && {
         key: "flyway",
         label: "Add a stop…",

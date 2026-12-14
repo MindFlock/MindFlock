@@ -277,8 +277,13 @@ external client:
 - Under the default `children` scope it **manages only the sessions it
   spawned** in this server process, plus their descendants. `--scope all` lets
   it manage any local session.
-- `spawn_session` needs `repo_path`, since there is no session to fork from.
-  Workers spawned this way have no parent, so they get no report-back footer.
+- `spawn_session` without `repo_path` has no session to fork from, so the
+  server **guesses the place** from the prompt (`guess_place`, the same guess
+  as the New dialog's Where row). The answer's `place_guess` says which repo
+  it picked, or General, and why. `general: true` asks for a General session
+  (no repo) outright. A General caller spawning without `repo_path` gets the
+  guess too. Workers spawned this way have no parent, so they get no
+  report-back footer.
   Poll them with `wait_for_session`.
 
 If a CLI you registered by hand runs **inside** a MindFlock session's tmux

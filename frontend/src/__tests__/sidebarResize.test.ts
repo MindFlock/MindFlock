@@ -146,3 +146,15 @@ describe("row density: more of the name fits on the line", () => {
     expect(bar).toContain("opacity: 0;");
   });
 });
+
+describe("an open dialog sits over the rail (owner screenshot, 2026-12-14)", () => {
+  // The rail's Tools row (z-index 30, the popover's anchor) drew over the New
+  // dialog's corner because .modal had no level of its own.
+  const level = (css: string, selector: string) => Number((rule(css, selector).match(/z-index:\s*(\d+)/) || [])[1] || NaN);
+  it("gives the dialog backdrop a level above every rail layer and under the top bar", () => {
+    const modal = level(src("components/dialogs/NewSessionDialog.css"), ".modal");
+    expect(modal).toBeGreaterThan(level(SIDEBAR_CSS, "#rail-tools"));
+    expect(modal).toBeGreaterThan(40); // the sidebar edge and the Sky's own layers
+    expect(modal).toBeLessThan(60); // the top bar draws over every dialog
+  });
+});

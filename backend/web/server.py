@@ -5080,6 +5080,14 @@ def _recent_repo_paths() -> list:
             recent.append(str(path or closed.get("folder") or ""))
     except Exception:  # noqa: BLE001 — an unreadable history simply adds nothing
         pass
+    # A General session's folder (~/.mindflock/general/<session>) is no
+    # project: never a Recent folder, a suggestion chip or a guess.
+    try:
+        from backend.session import general as _general
+
+        recent = [p for p in recent if not _general.IsGeneralFolder(p)]
+    except Exception:  # noqa: BLE001
+        pass
     return recent
 
 
@@ -6032,6 +6040,55 @@ async def instance_move(title: str, payload: Optional[dict] = None) -> JSONRespo
             status_code=409,
         )
     return JSONResponse(plan, status_code=202)
+
+
+@app.post("/api/instances/{title}/move-to-repo")
+async def instance_move_to_repo(
+    title: str, payload: Optional[dict] = None
+) -> JSONResponse:
+    """ "Move to repo…": put a session that started in the wrong place — a
+    General one, a plain folder, or a worktree with nothing of its own yet —
+    into a fresh worktree of ``{"repo_path": "<repo>", "force": false}`` →
+    **202** ``{"title", "from", "to"}``. Runs in the background
+    (:func:`backend.web.core.move_session.start_to_repo`): the CLI resumes
+    the same conversation there when its provider can carry one (Claude,
+    Codex), else starts fresh on a summary of the earlier chat; emits
+    ``session.moved`` (``data.carried``, ``data.branch``) or
+    ``session.move_failed``. 404 ``unknown_session``; 409 ``remote`` /
+    ``not_ready`` / ``moving`` / ``peer_share``; 400 ``bad_dest`` /
+    ``bad_source``; 409 ``working`` / ``in_flight`` unless ``force``."""
+    refusal, plan = await asyncio.to_thread(
+        _move_session.check_to_repo,
+        ENGINE.instances,
+        title,
+        payload or {},
+        lambda inst: _agent_activity(inst, title),
+    )
+    if refusal is not None:
+        return JSONResponse(refusal[1], status_code=refusal[0])
+    if not _move_session.start_to_repo(
+        ENGINE,
+        plan,
+        lambda inst: {**_session_overlay_env(inst), **_ports.env_for(title)},
+    ):
+        return JSONResponse(
+            {"error": "this session is already being moved", "code": "moving"},
+            status_code=409,
+        )
+    return JSONResponse(plan, status_code=202)
+
+
+@app.post("/api/repo-guess")
+async def repo_guess_route(payload: Optional[dict] = None) -> JSONResponse:
+    """Where a session for ``{"prompt": "..."}`` should run: a repo or
+    General, with a few words of why (:mod:`backend.web.core.repo_guess`) →
+    ``{"kind": "repo"|"general", "path", "name", "why", "confident",
+    "alternatives": [...]}``. Local keyword scoring only (past sessions'
+    titles and tasks, repo names, README words) — no model, no network."""
+    prompt = str((payload or {}).get("prompt") or "")[:4000]
+    from backend.web.core import repo_guess as _repo_guess
+
+    return JSONResponse(await asyncio.to_thread(_repo_guess.guess_now, prompt))
 
 
 @app.post("/api/instances/{title}/send-to-device")

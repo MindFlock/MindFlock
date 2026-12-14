@@ -23,6 +23,7 @@ import uuid
 from typing import Dict
 
 from backend import compat
+from backend.session import instance as _instance_mod
 from backend import git_auth_hints, providers
 from backend import session
 from backend.session import provisioned as provisioning
@@ -476,6 +477,7 @@ def _ensure_agent_session(inst, title: str):
                 skip_permissions=False,
                 in_place=bool(getattr(inst, "InPlace", False)),
                 session_name=name,
+                git_repo=_instance_mod._launch_git_repo(inst, wt),
                 launch_args=tuple(mcp_args)
                 + tuple(local_args)
                 + tuple(prof_args)

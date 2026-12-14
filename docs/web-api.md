@@ -27,6 +27,7 @@ List all sessions. Each item:
   "path": "…", "status": "running|ready|loading|paused", "started": true,
   "tmux_name": "mindflock_sc-19815",
   "provisioned": true, "workspace_strategy": "worktree", "in_place": false,
+  "general": false,           // a General session: no repo, its own folder under ~/.mindflock/general (absent on older servers)
   "git_repo": true,           // its folder is in a git repo (always for a worktree; an in-place folder or a parent has .git) — a filesystem look, no git call
   "parent": "",               // lineage: the live session that spawned/adopted it ("" = a root)
   "spawned": false,           // true when an agent (not a human) created it
@@ -477,6 +478,8 @@ its own through `POST /api/receipts/claim` / `POST /api/receipts/finish`
   "program": "claude",          // optional; default from ~/.mindflock/config.json
   "repo_path": "/path/to/repo", // base repo (plain sessions; optional for provisioned)
   "in_place": false,            // run directly in repo_path, no worktree
+  "general": false,             // a General session: no repo_path, no git — a folder of its own
+  "guess_place": false,         // no repo_path: guess the repo (or General) from prompt
   "init_repo": false,           // git init + initial commit if needed
   "create_folder": false,       // make repo_path when it doesn't exist (strict true)
   "provisioned": true,          // provision a fully-loaded workspace
@@ -495,6 +498,21 @@ its own through `POST /api/receipts/claim` / `POST /api/receipts/finish`
   "playbook": "split"           // optional: "Split across workers" (see below)
 }
 ```
+
+**`general: true`** makes a General session ("Ask or do anything on this
+computer"): no `repo_path`, no worktree, no branch. It runs in a folder of its
+own, `~/.mindflock/general/<title>`, made at its first start (see
+[session-engine.md](session-engine.md) "General sessions"). **400** `{error,
+code: "general"}` with `provisioned`, `playbook`, `base_ref`, `base_branch`,
+`continue_branch` or a fence, each of which needs a repository.
+
+**`guess_place: true`** with no `repo_path` lets the server pick the place
+from `prompt` (`core/repo_guess.py`, the same guess as `POST
+/api/repo-guess`). It picks a repo (sent on as `repo_path`) or General. The
+202 body then carries `place_guess: {kind, path, name, why, confident}`.
+Voice, the To-do check and MindFlock MCP's `spawn_session` without a repo
+use this.
+
 
 A full slash-path in the title (e.g. `feature/sc-1/foo`) is used verbatim as the
 branch. `provisioned` + `repo_path` provisions **that local repo** (setup
@@ -717,6 +735,27 @@ failed in the last 10 minutes (at most 64 kept), or only `?title=X`'s entry
 `session.create_failed` event carries. The MCP's `spawn_session` reads it to
 explain a worker that vanished while loading.
 
+### `POST /api/repo-guess` → **200**
+
+Where a task should run: a repo of this device, or General (no repo).
+`{"prompt": "…"}` (capped at 4000 characters) → `{kind: "repo"|"general",
+path, name, why, confident, alternatives: [{kind, path, name, why}]}`.
+`core/repo_guess.py`, cheap and local, with no model call. The signals are:
+
+- the repo's name, or its parent folder's, named in the prompt;
+- word overlap with past sessions' titles and tasks, weighted by rarity and
+  halved every 21 days;
+- the README's top words;
+- a small recency prior.
+
+General wins on past General sessions, computer and world words ("disk",
+"install", "hotel"…) and a question with no code words. A code task with no
+evidence answers the newest repo with `confident: false`. `why` is a few
+words ("“mindflock” is named in the prompt", "like “Fix the voice…”",
+"a general question"). The New dialog's **Where** row, Move to repo… and
+`guess_place` creates read it. Forwarded to another device like the other
+read-only lookups.
+
 ### `POST /api/session-plan` → **200**
 
 Fill in the New Session form from one sentence. **Creates nothing** — no
@@ -826,6 +865,7 @@ Errors carry one human sentence and leave the form untouched:
 | POST | `/api/instances/{title}/jobs/{job_id}/expect` | Say how long one **background job** should take, so it is not called stuck while inside that window — the chip menu's **Expected to take…**. Body `{duration, by?}`: `duration` is `"90s"`, `"20m"`, `"6h"`, `"2d"`, `"1h30m"` or a number of seconds, 1 minute to 14 days; `by` is `"you"` (default) or `"agent"` (the MCP tool `expect_background_job`). `job_id` is the row's `background[].id` (the id Claude Code printed when it backgrounded the command). Stored in `~/.mindflock/job_expectations.json` (under `$MINDFLOCK_HOME` when set), pruned a day after the job is gone. Precedence: a person's expectation, then the agent's, then a `MINDFLOCK_EXPECT=<duration>` prefix in the command itself; an agent's write over a person's changes nothing and answers `ok: false` with theirs. The job's stuck threshold becomes `max(15 min, 2 × longest_gap_s, 1.5 × expect_s)`, and when it first passes `expect_s` the server emits `session.job_past_expected` once. → `{ok, title, job_id, expect_s, expected_by, eta, state, reason}`. **400** bad duration or `by`; **404** unknown title, or a job id that is not a current job of this session |
 | DELETE | `/api/instances/{title}/jobs/{job_id}/expect` | Clear that expectation (a person's or the agent's; a command's own `MINDFLOCK_EXPECT=` still applies) → the same shape, `ok: false` when none was set. **404** unknown title or job |
 | POST | `/api/instances/{title}/sleep` | Put the agent to sleep now ([session-engine.md](session-engine.md#sleeping-agents)): its CLI and MCP servers stop to free memory; the session, worktree and conversation stay. Every safety rule of the sleep sweep holds — idle with its turn ended, no dialog, no background job, nothing queued or waiting, not in a team run / fast-track chain / busy family, a CLI that can resume, its own workspace, no terminal attached — but not the timing ones. → `{title, sleeping: {since, reason: "manual", freed_mb}}`. **404** unknown; **409** `{error, veto}` (`veto` names the rule, e.g. `not idle`, `open in a terminal`, `prompts queued`) |
+| POST | `/api/instances/{title}/move-to-repo` | Give the session a fresh worktree in another repo (a General session, a plain folder, a wrong guess): `{"repo_path": "<absolute repo>", "force": false}` → **202** `{title, from, to}`, then in the background the engine's `MoveToRepo` stops the agent and cuts `<branch_prefix><title>` in that repo. An agent whose provider carries its conversation (Claude Code, Codex) **resumes the same conversation** there. Any other agent starts fresh with a hand-off (its transcript summary, or its task and last screen lines) as the first prompt. Emits `session.moved {title, from, to, repo, branch, carried}` or `session.move_failed`. A General folder is left for the cleanup sweep; an old worktree source is removed with its branch. Refusals carry `{error, code}`: **404** `unknown_session`; **400** `bad_dest` (empty, relative, missing, not a git repo, no commits, the same repo) and `bad_source` (provisioned, or a worktree with uncommitted or unshipped work); **409** `working` / `in_flight` (yield to `force`), `moving`, `remote`, `peer_share`, `not_ready` |
 | POST | `/api/instances/{title}/rename` | Rename the session: `{to}` → `{title, from}`. The new name IS the title — `ENGINE.instances` and state.json (the old title tombstoned), the tmux sessions (agent + `_sh`, `tmux rename-session`, so a running agent keeps running), the files named after the tmux name (activity/thread/voice markers, the exit marker, the MCP run file) and every title-keyed store in `core.rename_stores` (queue, mailbox, sleep, autopilot, flights, worker order, fences, guest links, …) move at once, under the registration lock. The worktree folder and branch keep their names. A request still naming the old title (`/api/instances/<old>/…`, a running agent's MCP and hooks) is routed to the renamed session while the old title is not live; rows list those names as `renamed_from`. The same name → `{title, from, unchanged: true}`. **400** a name a title cannot be (empty, padded, `/` `\` `::`, control characters, > 120 chars); **404** unknown; **409** `{error, session}` another session has that title, tmux name or shown name — or `{error}` for a remote or shared-folder (peer) row. Emits `session.renamed`. CLI: `mindflock rename OLD NEW` |
 | POST | `/api/instances/{title}/wake` | Wake a sleeping agent — the rail's **Wake**: relaunch it, resuming its conversation, and open the prompt queue's boot grace (nothing is typed before its prompt is drawn). Opening its terminal or sending it anything does the same. → `{title, woke}` (`false` = it wasn't asleep, nothing done). **404** unknown; **409** with the relaunch's reason (`workspace no longer exists`, …). Waking a sleeper while memory is low is **409** `{memory_confirm: true, …}` until resent with `{start_anyway: true}` |
 | POST | `/api/instances/{title}/revive` | Restart an **offline** agent — the rail chip's **Restart** action (the web UI's one session state, [web-ui.md](web-ui.md#one-session-state)). Runs the same lazy revive a terminal attach or `/send` does: a live agent tmux is reused, a dead one is relaunched (resuming the conversation after a crash, fresh after a clean quit). An agent that died mid-turn is also queued a *continue where you left off* at the front of its prompt queue ([session-engine.md](session-engine.md#after-a-restart-asleep-or-held-offline-background-revive-and-nothing-dropped-silently)). Never queued; while memory is low (now or once the agents still starting have grown) it is **409** `{memory_confirm: true, level, message, …}` until resent with body `{start_anyway: true}`, and a session waiting in the launch gate's queue leaves it (this is its start). It is also the **Start** of a session held offline (`held_offline`): the hold is released, then the agent launched; a launch that fails keeps it held. → `{title, revived: true, continued: bool, memory_warning}` (`memory_warning`: the one-line reason when memory is low, else `""`). **404** unknown; **409** `session is paused — resume it instead`, or the revive's own reason (`workspace no longer exists`, a shared folder the agent may not launch in, or `<Agent> isn't installed on this computer. Install it in Settings → Agents, then press Start.` when its last launch exited 127/126 and its CLI is still not on PATH — nothing is launched and a hold stays; *Start all* skips such a session as `agent not installed`) |
@@ -3387,6 +3427,13 @@ filesystem), re-checked first; GitNexus registry entries whose checkout and
 index are both gone and that lay in a cleaned place are dropped. On request
 (`/api/cleanup/remove`) one that is only recent goes after `confirm`; one
 that holds work is refused (**422**), never saved and deleted.
+**General folders** (`~/.mindflock/general/<title>`, a General session's own
+folder) are not report items. In `auto` mode only, each pass also removes the
+ones no session owns: not a live session's (any status, any server's
+`state.json`) and not a Recently closed one's younger than
+`cleanup.after_days`, and untouched (newest mtime inside) for that long. A
+pass's result carries `general_removed`. In `ask` and `off` modes they stay,
+since the files in them are the person's.
 
 | Method | Path | Behavior |
 |---|---|---|

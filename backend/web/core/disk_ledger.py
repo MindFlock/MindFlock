@@ -234,6 +234,10 @@ class Procs:
     ):
         self.procs = list(procs or [])
         self.locks: Set[int] = set(locks or ())
+        # True when this system has no ``/proc`` to read (macOS, Windows): an
+        # empty list then means "can't tell", never "nothing is running", so
+        # no leftover may read as safe on it.
+        self.blind = False
         keys = []
         for i, p in enumerate(self.procs):
             if p.get("cwd"):
@@ -253,13 +257,15 @@ class Procs:
         """One read of ``/proc``: this user's processes but ``skip`` (and
         this process). Never raises; an unreadable process is left out."""
         root = proc_root or PROC_ROOT
-        me = os.getuid()
-        skipped = {os.getpid(), *skip}
-        out: List[dict] = []
         try:
             pids = [int(n) for n in os.listdir(root) if n.isdigit()]
         except OSError:
-            pids = []
+            blind = cls()
+            blind.blind = True
+            return blind
+        me = os.getuid()
+        skipped = {os.getpid(), *skip}
+        out: List[dict] = []
         for pid in pids:
             if pid in skipped:
                 continue
@@ -684,6 +690,8 @@ def classify(
     item["in_use"] = why
     if why:
         keep(gc.B_IN_USE, why)
+    elif getattr(procs, "blind", False):
+        keep(gc.B_UNKNOWN, "can't see which programs are running on this system")
     if nested_items:
         keep(
             gc.B_NESTED,

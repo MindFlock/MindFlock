@@ -748,6 +748,11 @@ _S_SPAWN = _obj(
         "report_back": {"type": "boolean", "default": True},
         "wait_ready": {"type": "boolean", "default": True},
         "repo_path": {"type": "string", "maxLength": 4096},
+        "general": {
+            "type": "boolean",
+            "default": False,
+            "description": "no repo: a General session in a folder of its own",
+        },
         "device": {
             "type": "string",
             "maxLength": 200,
@@ -2283,7 +2288,13 @@ class Toolbox(
         branch_repo: Optional[str] = None
         # The same check for a provisioned parent's workers (see below).
         prov_taken: Optional[Callable[[str], bool]] = None
-        if repo_path:
+        general_caller = my_row is not None and bool(my_row.get("general"))
+        if args.get("general") is True and not repo_path:
+            # A General worker: no repo, a folder of its own.
+            if in_place or separate:
+                raise ToolError("general=true has no repo: no in_place, no separate")
+            payload["general"] = True
+        elif repo_path:
             payload["repo_path"] = os.path.abspath(os.path.expanduser(repo_path))
             if separate:
                 separate_base = self._separate_base(payload, payload["repo_path"])
@@ -2293,7 +2304,7 @@ class Toolbox(
                         "so the session starts from that repository's current HEAD"
                         % payload["repo_path"]
                     )
-        elif my_row is not None:
+        elif my_row is not None and not general_caller:
             folder = str(my_row.get("folder") or "")
             if in_place:
                 payload["repo_path"] = folder or str(my_row.get("path") or "")
@@ -2379,10 +2390,16 @@ class Toolbox(
                         )
                     )
         else:
-            raise ToolError(
-                "spawn_session from outside a MindFlock session needs repo_path "
-                "(the repository the worker should work in)"
-            )
+            # No repo to inherit (an outside client, or a General session):
+            # the server picks the place from the prompt — a repo past
+            # sessions on the topic used, or General (backend.web.core.
+            # repo_guess) — and says which in the answer's place_guess.
+            if in_place or separate:
+                raise ToolError(
+                    "in_place / separate need repo_path here: you have no "
+                    "repository of your own to share or fork"
+                )
+            payload["guess_place"] = True
         if in_place:
             payload["in_place"] = True
         elif my_row is not None and my_row.get("provisioned") and not repo_path:
@@ -2567,6 +2584,9 @@ class Toolbox(
         out.update(separate_out)
         if created.get("note"):
             warnings.append(str(created["note"]))
+        if isinstance(created.get("place_guess"), dict):
+            # No repo was given: say where MindFlock put it, and why.
+            out["place_guess"] = created["place_guess"]
         order = created.get("order") if isinstance(created.get("order"), dict) else None
         if order:
             out["order"] = order

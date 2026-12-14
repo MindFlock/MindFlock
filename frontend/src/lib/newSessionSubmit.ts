@@ -37,6 +37,9 @@ import {
 export interface NewSessionSubmitCtx {
   title: string;
   repoPath: string;
+  /** A General session: no folder, no repo ("Ask or do anything on this
+   * computer") — the body says `general: true` and the folder guards rest. */
+  general?: boolean;
   prompt: string;
   program: string;
   planFirst: boolean;
@@ -76,6 +79,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
   const {
     title,
     repoPath,
+    general = false,
     prompt,
     program,
     planFirst,
@@ -183,12 +187,15 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     baseBranchRemote?: boolean;
     /** Work ON that remote branch itself instead of a new one. */
     continueBranch?: boolean;
+    /** A General session: no repo_path, no workspace fields at all. */
+    general?: boolean;
   }): Record<string, unknown> => {
     const body: Record<string, unknown> = {
       title: p.title.trim(),
       program: program.trim(),
-      repo_path: p.repoPath.trim(),
+      repo_path: p.general ? "" : p.repoPath.trim(),
     };
+    if (p.general) body.general = true;
     const promptVal = p.prompt.trim();
     if (promptVal) body.prompt = promptVal;
     // The server appends the plan request to the prompt (and never twice).
@@ -202,7 +209,9 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     // Opus…, or a key account's model). "" = Default: NO key at all, so the
     // CLI runs on whatever it normally uses.
     if (profileModel.trim()) body.profile_model = profileModel.trim();
-    if (p.provisioned) {
+    if (p.general) {
+      // Nothing about a workspace: the server makes the session's own folder.
+    } else if (p.provisioned) {
       body.provisioned = true;
       body.workspace_strategy = strategy;
       if (body.repo_path) body.init_repo = p.initRepo;
@@ -272,7 +281,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       // offer to create a folder that is already there.
       planFolderDo({ t: "created" });
       // What Name → Enter reuses next time in this folder.
-      if (!target)
+      if (!target && !body.general)
         rememberNewSessionChoice(String(body.repo_path || ""), {
           template: activeTemplate,
           program: String(body.program || ""),
@@ -288,8 +297,9 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       // and press Go there; anything else on the Agent tab.
       if (body.plan_first) useUi.getState().openMap(inst.title, { section: "plan" });
       else selectSession(inst.title);
-      // Arming waits for the worktree; it never holds the dialog.
-      if (lane !== "leave") void setLaneWhenReady(inst.title, lane, askFirst);
+      // Arming waits for the worktree; it never holds the dialog. A General
+      // session has no route to fly (no commit, no PR).
+      if (lane !== "leave" && !body.general) void setLaneWhenReady(inst.title, lane, askFirst);
       return true;
     } catch (err) {
       if (guess) failPendingSession(guess);
@@ -336,6 +346,11 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       // failure and does not deserve a nine-second toast for it.
       setError(held);
       return false;
+    }
+    if (general) {
+      // No folder to check: the guards below are all about one.
+      await postCreate(buildBody({ title, repoPath: "", prompt: over.prompt ?? prompt, inPlace: false, initRepo: false, provisioned: false, general: true }));
+      return true;
     }
     if (newFolderBlocked) {
       // failCreate, not setError, for the reason its two siblings below give:
