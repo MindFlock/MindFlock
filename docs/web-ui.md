@@ -793,7 +793,30 @@ report `diff_stat`; the tooltip splits out the uncommitted slice); the same
 line appears in the pane header while the pane is wide enough. A session
 another session's agent spawned or adopted (see
 [Agent teams](#agent-teams-mindflock-mcp)) nests under its parent and carries
-a status line under its name; the parent carries a roll-up of its workers. Above the list:
+a status line under its name; the parent carries a roll-up of its workers, and
+its workers start **folded** under it (see [Fold a family
+away](#agent-teams-mindflock-mcp)). The chip says the state in a word or two —
+the same words the phone's rows and the bell use (`docs/vocabulary.md`) — so it
+is never cut at the rail's default width: a route parked on you reads
+**Needs you**, one at its halt point **Paused**, and the stop it waits at
+(**Needs you: Approve the merge**, **Paused before Push**) goes on the row's
+second line; a limit's resume time and other long words are in the chip's
+tooltip (`lib/railChip.ts`). **Offline**'s remedy (**↻ Restart**, **· Start**)
+joins its chip while the row is hovered or has keyboard focus, so a resting
+rail leaves the session's name the room. The second line under the name is the
+session's **description**: its `purpose` when the server sends one (a summary
+a model wrote from your prompts — the tooltip says so, then shows the prompt —
+or your own prompt as typed), else its task headline, else its newest prompt.
+
+**Sessions on other devices.** Sessions from another of your devices (titles
+`<device>::<name>`) and a peer's shared ones ride on the rail too. Once the
+rail's rows come from two or more devices, it groups them under a small header
+per device — **this device first** (its host name and *this device*), then
+your other devices, then each peer — each with its session count and, in
+gold, how many of them need you; click a header to fold it (remembered,
+`cs_devcollapse`). A rail whose rows are all on this device shows no headers;
+one whose only rows are on a single other device keeps that device's header,
+so nothing reads as local that isn't (`lib/railDevices.ts`). Above the list:
 **+ New** and a stack of **customizable bars** (see below) — the token/cost
 **Usage** readout (hidden while there are no sessions), its twin the
 **Memory** row (see below), the **Assistant** bar
@@ -837,7 +860,7 @@ sees only what the first hour needs: the sessions, **+ New** and **Setup**.
 The usage strip, the **Memory** row, the **Assistant** bar, the **Shared files** row and every extension's bar (Database,
 Usage optimizer…) join the *default* hidden set; the **View** row's pane
 counts (never its Grid · Sky toggle), the
-filter box (`/` still summons it), the "more bars" 💡 hint and the rows'
+**Find a session** row (`/` still opens the finder), the "more bars" 💡 hint and the rows'
 Alt+N numbers wait too; and pane headers are calm unless you customized them (see
 [The pane header](#the-pane-header)). Three sessions, or a week, brings the
 full screen back by itself. A choice the person made always wins: bars set in
@@ -957,7 +980,7 @@ database table) gets a row IN the session list (`sidebar/WindowList.tsx`),
 a first-class member of the rail: it carries the same `Ctrl/Alt+1…9` number
 badge, drags to reorder among the sessions (one saved order holds both — a
 never-dragged window still starts below the sessions), is toured by
-`Ctrl+Tab`, and narrows under the sidebar filter by its title. Clicking a row
+`Ctrl+Tab`, and is found by the finder by its title. Clicking a row
 selects the window (top of the MRU, so a capped view brings it on screen) and
 its ✕ closes the window — the same ✕ every non-session pane head carries at its
 top right. A **session** pane's head carries **−** there instead: it hides the
@@ -985,13 +1008,13 @@ the rail row and a chip added to a header would render invisibly.
 
 A drop **merges into** the saved order rather than replacing it: the browser
 only ever sees the rows it currently has, so replacing would drop everything it
-cannot see — the sessions of a sleeping remote device, a filtered-out row —
+cannot see — the sessions of a sleeping remote device, a folded worker —
 and reordering two rows would silently shuffle rows that were not on screen.
 Merging keeps the absent ones where they were.
 
 **Order: Manual or Needs you first.** The rail's order is **Manual** (your
 drag order) unless you switch it to **Needs you first** — the ⇅ button beside
-the filter box, or Customize → Session list (kept in this browser,
+**Find a session** above the list, or Customize → Session list (kept in this browser,
 `mf_rail_sort`, beside the drag order). Rows then fall in five classes, read
 from the [one session state](#one-session-state) and the Needs-you list
 (`lib/needsYou.ts`): **needs you** (any reason on the list but *ready for
@@ -2162,14 +2185,18 @@ What it looks like in the app:
   family, and the row numbers, Alt+N, Ctrl+Tab and drag-and-drop follow that
   same order. Drag the orchestrator and its workers move with it; drag a
   worker and it only reorders among its siblings.
-- **Fold a family away.** The orchestrator's roll-up line ends in a small
-  **hide**; click it and every session below it (workers, their workers)
-  leaves the rail, and it reads **show 3**. The roll-up stays, so a folded
-  family still says **1 needs you**. Folded rows leave the numbering too
-  (Alt+N skips them, as with a folded team run), a search shows every match
-  regardless, and the session you are focused on is never hidden. Remembered
-  per browser (`mf_familycollapse`). It is a word, not a chevron: a chevron
-  reads as "expand", and the row's actions are its ⋮.
+- **Workers start folded.** An orchestrator's roll-up line starts with
+  **▸ 3 workers**: its workers (and their workers) are off the rail until you
+  click it (**▾ 3 workers**; click again to fold them). While folded, a gold
+  **1 needs you** beside it counts the hidden workers on the Needs you list —
+  the same list the bell and To-do read, so a worker that asks is never out
+  of sight: the bell and To-do still list it, and a click on the mark opens
+  it. The rest of the roll-up stays (**1 failed · 2 of 3 reported**). Folded
+  rows leave the numbering too (Alt+N skips them, as with a folded team run),
+  and the session you are focused on is never hidden — opening a worker from
+  the bell, the finder or its pane draws it under its parent. The families
+  you opened are remembered per browser (`mf_familyopen`; renaming a parent
+  keeps it open). The rule and its marks are `lib/familyFold.ts`.
 - **The orchestrator's Thread shows progress and finished workers.** A bar
   under its header counts every worker, live and finished — **3 of 5 done**,
   in runs of done, failed or blocked, needs you, working and idle — and each
@@ -3783,12 +3810,20 @@ Authentication section. If the token leaks, regenerate it from Settings →
 
 ## Finding, renaming & attention
 
-- **Filter** — a filter box above the sidebar list (`/` focuses it, Esc
-  clears). It matches title, alias, branch, and repo, each typed word on its
-  own (*fix bug* finds `fix-login-bug`, as Recently closed does), and only narrows the
-  sidebar — the grid is untouched. Customize → *Session list* → **Filter box**
-  shows or hides it (shown by default); hidden, `/` still opens it for one
-  search.
+- **Find a session** — press `/` anywhere outside a text field or a
+  terminal (or click **Find a session** above the sidebar list, or pick
+  **Find a session…** in the palette): the command palette opens listing only
+  your live sessions, on every device. Type part of a session's name, branch,
+  task (its description) or device — each typed word on its own, all of them
+  must match (*laptop api* finds the api session on the laptop); a name match
+  ranks above a branch, a task and a device. With nothing typed, the sessions
+  that need you come first, in the bell's order. `↑`/`↓` pick, `Enter` opens
+  it (unfolding its family or device if needed), `Esc` closes. Each row shows
+  its state and *device · branch · task*. The sidebar itself never narrows —
+  there is no filter box any more (`lib/sessionFinder.ts`). Customize →
+  *Session list* shows or hides the **Find a session** row (shown by
+  default); hidden, `/` still opens the finder. `Ctrl/Cmd+K` is not a way in:
+  it is the git chord prefix (`Ctrl+K C` commit…).
 - **Rename** — row menu → *Rename…*, the palette, double-click the row's
   name, or `F2` on a focused row. (A click on the row that is already
   selected selects it again — back to its terminal, and a narrow window's
@@ -3906,7 +3941,7 @@ built-in alias.
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` (also `Ctrl+PgDn` / `Ctrl+PgUp`) | Next / previous window — sessions and open windows (assistant, logs, extension panes), one list |
 | `Ctrl+1…9` / `Alt+1…9` | Focus the Nth sidebar row — a session or a window, matching the number badges |
-| `/` | Focus the sidebar session filter, or bring it back for one search when Customize hides it |
+| `/` | Find a session — the palette, sessions only, by name, branch, task or device (not from a text field, a terminal or a Map tab, nor behind a dialog) |
 | `?` | Keyboard-shortcut cheat-sheet |
 | `Ctrl+R` | Reload the app — only while no terminal is focused; in a terminal it stays shell reverse-i-search |
 | `Ctrl+K C` | Commit… (chord: `Ctrl+K`, then `C`) |
@@ -6943,8 +6978,8 @@ prompts** (Prompts); *Things you need to do by hand — manual test steps, anyth
 waiting on you* with **Settings → Extensions** (To-do — an extension bar MindFlock
 ships carries its own line, `EXT_NOTES` keyed `ext:<id>`); *From an extension* for
 any other extension's bar. *Session list*
-→ **Filter box**. Reset brings back the starter bars (Usage, Memory, Tickets,
-Assistant, Shared files), the default order and the filter box.
+→ **Find a session**. Reset brings back the starter bars (Usage, Memory, Tickets,
+Assistant, Shared files), the default order and the Find row.
 
 **Pane header** — *Choose the tabs and buttons along the top of every session
 window. The rest stay in its ⋯ menu.* On top, a **live preview** (sticky, so
@@ -7795,6 +7830,25 @@ Settings**) it opens on **Connections** — the status of everything MindFlock
 talks to, and the first-hour screen (`DEFAULT_SETTINGS_SCREEN` in
 `lib/openSettings.ts`).
 
+**Every screen opens the same way.** Above each screen the dialog draws its
+head (`ScreenHead` in SettingsDialog.tsx, `.set-screen-head`): the screen's
+name as its title, one plain sentence on what it is for (the `lede` in the
+screen list), and the screen's own tour **?** beside the name where it has one
+(People). Screens no longer repeat their name as a small capitals label; a
+screen drawn outside Settings keeps its own name, hidden under the head
+(`.set-screen-own-title`). Long help is one line with the rest behind an
+info tip (Notifications' two question switches, Accounts, Disk cleanup,
+Security's access token, System logs, Local model). A switch row is always
+name and help on the left, stacked, switch on the right; rows written as
+name, switch, help in a line (Your devices' **Make reachable** and **Reach my
+devices from anywhere**) are laid out that way too instead of three cramped
+columns.
+
+**Dialog heads.** Every dialog's title is one size (16px, `--dlg-title-size`
+in Modal.css, which lists the whole heading scale); the tour's **?** sits
+beside the title and **Close** at the far right (`.dlg-close`) in New,
+Intake and Settings.
+
 **Basic first, advanced on request.** Out of the box the nav lists only the
 seven screens a new user needs to point MindFlock at a repo and a tracker,
 run agents and talk to them — **General**, **Connections**, **Notifications**,
@@ -7890,8 +7944,8 @@ A few screens got quieter:
   and shows the QR without leaving the screen. A number field refuses a value it
   can't take (below 0) with the reason under it — *Enter a number, 0 or more,
   or leave it blank for no limit.* — instead of saving `-2` as "no limit".
-- **Search…** heads the nav (`#settings-search`, placeholder *Search…
-  ( Ctrl+F )*: `Ctrl+F` / `⌘+F` anywhere in Settings jumps to it instead of
+- **Search settings…** heads the nav (`#settings-search`, placeholder *Search
+  settings… ( Ctrl+F )*: `Ctrl+F` / `⌘+F` anywhere in Settings jumps to it instead of
   opening the browser's find bar, as the list dialogs' filters do; on the command
   palette's own index, `palette/settingsSearch.ts`, synonyms included): the
   matches list under the box as you type, each with the same one-line
@@ -9698,11 +9752,32 @@ where the socket and typed text may go. `verify/check_flock_nav.mjs` walks
 every state of a small model of them (`verify/ledger.tsv`), and
 `tests/unit/test_mobile_flock.py` pins literal outcomes.
 
-**Home** shows the flock in groups, attention first:
+**Home** shows the flock attention first. Its folds keep it short, and one
+rule holds for every fold: **a session that needs you is never folded away.**
+It is always a card in Needs you, and a fold that holds one says so with a
+yellow **• N needs you** mark. The fold rules are `fold()`, `hidden()` and
+`digest()` in `mobile-flock.js`; `tests/unit/test_mobile_fold.py` plants a
+session that needs you inside each fold and checks it is still on top.
 
-- **Needs you.** Each card has a question, a route stop waiting on you, a halt,
-  an offline agent, a plan to approve, or work ready to ship. Only the first
-  card's pill is filled; the rest are outlined. The pill names the action:
+- **The summary line**, first: To-do and Ready to check folded into one line,
+  *3 to check · 2 to-dos* with **• 1 needs you** at its end when a to-do needs
+  you. A tap opens both lists under it, and a tap again folds them. No line
+  when there is nothing to check and nothing to do.
+  - **Ready to check** (`mobile-review.js`): check cards for finished work
+    that hasn't shipped, with **Looks good**, **Send back** and **Have an
+    agent check**.
+  - **To-do** (`mobile-todo.js`): the open items of the To-do list (`GET
+    /api/todo`), needs-you and high priority first, each with a ✓ that ticks
+    it off. The row shows the tick and **Undo** for 5 s; only then is it saved
+    (`PATCH /api/todo/items/<id>`). A to-do that needs you has a yellow ring;
+    a high-priority one says *high* in strong text.
+  Drop either script line and its list goes; the line counts what is left.
+- **Needs you.** Every session that needs you, on every device, never folded
+  behind **Show N more**. Each card has a question, a route stop waiting on
+  you, a halt, an offline agent, a plan to approve, or work ready to ship.
+  Only the first card's pill is filled; the rest are outlined. With sessions
+  on more than one device, a card of another device's session names it
+  (*ethans-mac-mini*). The pill names the action:
   - A **permission** with a plain yes/no shows the command it would run and
     **Yes** / **No…** on the card: Yes answers in one tap (`POST
     /api/instances/<t>/answer`, the dialog's id read once per ask from `GET
@@ -9714,37 +9789,40 @@ every state of a small model of them (`verify/ledger.tsv`), and
     **Open the session** and **All actions**. The "…" means a choice follows;
     the words are the same at every width.
   - **Ship** opens the session.
-- **To-do.** The open items of the To-do list (`GET /api/todo`), needs-you and
-  high priority first, each with a ✓ that ticks it off. The row shows the tick
-  and **Undo** for 5 s; only then is it saved (`PATCH
-  /api/todo/items/<id>`). The section comes from `mobile-todo.js`. Drop that
-  script line and Home has no To-do group.
-- **Working.**
-- **Quiet.** A quiet session that changed after you last had it on screen is
-  marked **New** (**New since you looked** on a full card). When you last had
-  each session on screen is stored per phone in localStorage `mf_m_seen`.
+- **Working**, then **Quiet**, when every session is on this device. A quiet
+  session that changed after you last had it on screen is marked **New**
+  (**New since you looked** on a full card). When you last had each session
+  on screen is stored per phone in localStorage `mf_m_seen`.
 
-**By device, first.** When your sessions are on more than one device, Home
-starts with a strip of chips: **All 10**, **This device 6**, then one per other
-device by its name (**mac-mini 3**), each with a dot when something on it
-needs you. Tap a device to see its sessions only; tap it again, or **All**, for
-every device. The header's counts and the badge always count every device. The
-pick is kept per phone (localStorage `mindflock.mobile.homeDevice`); a picked
-device with no session right now shows everything and is the pick again when
-its sessions are back. With every session on one device there is no strip. The
-split is `devices()` / `onDevice()` in `mobile-flock.js`.
+**By device.** When your sessions are on more than one device, the sessions
+that don't need you are listed under a header per device, **This device**
+first, then each other device by its name: the name, how many sessions are on
+it, and **• N need you** when some of them do (those are the cards in Needs
+you). A tap folds the header; folded, it still says all three. Inside, busy
+sessions come first. The header's counts and the ‹ badge always count every
+device. With every session on one device there are no headers. What is folded
+is kept per phone (localStorage `mindflock.mobile.homeFolds`).
+
+**Workers.** A session's workers (rows whose `parent` is a session still
+listed) are folded under it: its card ends in a row *3 workers* with **• 1
+needs you** when one of them does. A tap shows them, indented under the card,
+and the choice is kept per parent (the same localStorage key). A worker that
+needs you is also a card in Needs you, so a folded parent never hides it.
+Workers of workers fold under the topmost listed session; a worker whose
+parent is gone stands on its own.
 
 The first Needs-you card is a full card: the question, the command it would
 run and **Yes** / **No…** for a permission. The other Needs-you sessions,
 and Working and Quiet, are compact rows: the name and state word on one line,
-then what it is on, its route and its change count; a Needs-you row keeps its
-pill. Every group folds after five behind **Show N more**. A session whose
+then one line (cut with …) of what it is on, its route and its change count;
+a Needs-you row keeps its pill. Working, Quiet and each device fold after
+five behind **Show N more**; Needs you never does. A session whose
 work is ready says what for (*Ready for a PR*), and its pill is the header's
 next step (**Open PR**), which it runs.
 
 A card shows the name, the state word, the question or what the session is
-doing (its task headline), the route and its stop, the change count and the
-repo. Tap a card to open the session. Tapping an asking card opens its question;
+for (its `purpose` when the row has one, else its task headline), the route
+and its stop, the change count and the repo. Tap a card to open the session. Tapping an asking card opens its question;
 the sheet's **Open the session** goes to the session. Long-press a card for its ⋯.
 What you type stays with the screen you typed it on: each session keeps its
 own draft, and Home its own.
@@ -9767,11 +9845,35 @@ than that the prompt is gone.
 **A session's screen** has:
 
 - the header: ‹ (with a badge of how many *other* sessions need you), the name
-  and state word, and one button. When the session needs you, it is the
-  card's verb (*Answer*, *Mark done*, *Retry*, *Restart*…). Otherwise it is
-  the **next git step**: *Commit 3 files*, *Push*, *Open PR* or *Merge*. It is
-  hidden when there is nothing to ship, while the agent is still working, and
-  for a clean tree. ⋯ completes the header.
+  and, under it, one line: the state word, the device when the session is not
+  on this one (*on mac-mini*; a peer's session says whose it is), then what
+  the session is for (the row's `purpose`) when the server sends one. In
+  portrait the purpose has a line of its own and is cut with … when long; in
+  landscape it follows on the same line. Then one button:
+  - offline, held offline after a crash, or asleep: it is **Restart**,
+    **Start** or **Wake**, and one tap does it (below);
+  - when the session needs you otherwise, it is the card's verb (*Answer*,
+    *Mark done*, *Retry*…);
+  - otherwise it is the **next git step**: *Commit 3 files*, *Push*, *Open PR*
+    or *Merge*. It is hidden when there is nothing to ship, while the agent is
+    still working, and for a clean tree.
+
+  ⋯ completes the header.
+- **Restart from the phone.** Restart (an offline agent: `POST
+  /api/instances/<t>/revive`), Start (one held offline after a crash: the same
+  call, which releases the hold) and Wake (a sleeping one: `POST …/wake`) work
+  the same here and for a session on another of your devices: its title is
+  `<device>::<title>` and the server forwards the call to that device. They are
+  in the header (one tap) and in ⋯. The button says *Restarting…* (*Starting…*,
+  *Waking…*) at once. The next polls bring the outcome as a toast, without a
+  refresh: *Restarted api-auth. It is back and working.* (*… It carries on
+  where it left off* when it died mid-turn), or why not, in plain words, which
+  stays until you tap it: *Couldn't restart nightly: mac-mini can't be reached
+  right now.*, *… mac-mini doesn't take control from your other devices. Turn
+  on Allow remote control there…*, *… it didn't come back within 45 seconds.
+  Its terminal closed again…*. A low-memory ask comes first when memory is
+  low, as for any start. A peer's shared session has no Restart: it is
+  theirs.
 - the tabs: **Chat · Agent · Terminal · Diff**, the desktop pane's names.
   - Chat is the reader below, as the session's own view. Read from the screen
     (no transcript), your prompts sit apart in tinted blocks, the agent's words
@@ -9781,6 +9883,16 @@ than that the prompt is gone.
     *Waiting on you: uv add redis* row with **Answer**, not the CLI's numbered
     menu. A halted, broken or your-step session starts Chat with the line its
     card shows. A session with nothing said yet says so, with its task.
+  - A markdown table in what the agent said (a header row, the `|---|:--:|`
+    row, then rows) is drawn as a table: a header row, lines between rows,
+    every other row shaded, each column aligned as its `:` marks say, `code`
+    and **bold** in cells. A wide table scrolls sideways in its own box, with
+    its first column held in place. A cell wraps only past a reading width. A
+    `\|` or a pipe inside `code` stays in its cell. A block that is not a
+    table (no `|---|` row, or a row with more cells than the header) stays
+    monospace text, as before. The parser is `parseTable` in
+    `mobile-reader.js`. Both readers use it: the rows from the structured
+    transcript and the flattened text.
   - Results of Commit, Push, Open PR and Merge (and any other status line) float
     as a toast under the header, over whichever tab is up. A failure stays until
     you tap it, in plain words (*Couldn't push: this folder has no remote.*).
@@ -9794,7 +9906,9 @@ than that the prompt is gone.
   - Tapping a tab is for this visit. Only Home ⋯ → *Open a session's terminal
     first* changes the tab a session opens on.
   - Agent is the agent's terminal, and Terminal is the worktree's shell.
-  - The soft keys show on Agent and Terminal only.
+  - The soft keys show on Agent and Terminal only. On a phone in landscape
+    the agent's keys (*Stop Esc*…) put the meaning and the key side by side,
+    and both key rows are shorter, so the terminal keeps more lines.
 
 A session opens on Chat, or on Agent with Home ⋯ → *Open a session's terminal
 first* (localStorage `mf_m_view`). A peer's shared session opens on Agent and
@@ -9815,7 +9929,9 @@ opens the numbered **Sessions** sheet that voice's "session 2" uses.
 `?s=<title>` opens that session's screen, and back goes to Home. The link
 is dropped from the address once used, so a reload starts on Home. Browser
 Forward after Back reopens the session. On phones in landscape the tabs share
-the header row and Home is a 600 px column. The Diff tab is monospace. On screens 760 px and wider, Home,
+the header row and Home uses the width: two columns of cards, the first
+Needs-you card beside the next ones; headings, the summary line and **Show N
+more** span both. The Diff tab is monospace. On screens 760 px and wider, Home,
 the sheets and Chat sit in one centred column.
 
 **Classic layout.** `?layout=classic`, or ⋯ → *Classic layout*, gives the page
@@ -9852,7 +9968,8 @@ the terminal and the key bar (`#app.reading`), in a size you pick (**A−** / **
 natively. On the Agent tab it is the conversation (`GET
 /api/instances/<title>/history?pane=agent` — the provider transcript, drawn
 as *You* / *Claude* turns with light markdown: headings, lists, `code`,
-**bold**, code blocks and tables that scroll sideways); with no transcript,
+**bold**, code blocks that scroll sideways, and tables drawn as tables, as in
+Chat above); with no transcript,
 or on the Terminal tab (`pane=shell`), the pane's tmux scrollback wrapped to
 the screen, a TUI's rules and box sides taken off. With no history on the
 server (a peer's row) it reads what the phone's terminal holds. It opens at

@@ -382,7 +382,7 @@ function RepoCard({ row, onRepos }: { row: RepoRow; onRepos: (r: Record<string, 
           ))}
         </ul>
       ) : (
-        <p className="muted rzd-none">No zones.</p>
+        <p className="muted rzd-none">No zones yet. Add a file or folder below that agents must not edit.</p>
       )}
       <form
         className="rzd-add"

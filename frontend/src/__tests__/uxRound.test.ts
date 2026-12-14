@@ -62,17 +62,16 @@ function runKey(key: string): string[] {
   return calls;
 }
 
-describe("sidebar filter", () => {
-  it("renders the search box and its input", () => {
-    const filter = normCode("components/sidebar/SessionFilter.tsx");
-    expect(has(filter, '<div id="sidebar-search">')).toBe(true);
-    expect(has(filter, 'id="session-filter"')).toBe(true);
+describe("the rail's Find a session row (it replaced the filter box)", () => {
+  it("renders the Find button and the order toggle", () => {
+    const row = normCode("components/sidebar/RailFind.tsx");
+    expect(has(row, '<div id="rail-find-row">')).toBe(true);
+    expect(has(row, 'id="rail-find"')).toBe(true);
   });
 
-  it("filters only the sidebar rows, through matchesFilter", () => {
-    expect(has(normCode("components/sidebar/ordering.ts"), "export function matchesFilter(")).toBe(true);
-    // Filtering only re-renders the sidebar (grid untouched).
-    expect(has(SIDEBAR, "allRows.filter((i) => matchesFilter(i, ui.filter, ui.aliases))")).toBe(true);
+  it("never narrows the rail", () => {
+    expect(SIDEBAR).not.toContain("matchesFilter");
+    expect(has(SIDEBAR, "{findVisible && <RailFind />}")).toBe(true);
   });
 
   it("lets Customize → Filter box decide whether it shows, and persists that (mf_show_filter)", () => {
@@ -81,13 +80,13 @@ describe("sidebar filter", () => {
     expect(has(STORE, 'showFilter: load<boolean>("mf_show_filter", true)')).toBe(true);
   });
 
-  it('focuses the filter on "/" via the global keymap', () => {
-    expect(runKey("/")).toEqual(["focusFilter"]);
+  it('"/" no longer asks the host for a box (it opens the finder itself)', () => {
+    expect(runKey("/")).toEqual([]);
   });
 
-  it("styles the box, the input and the empty state", () => {
+  it("styles the row, the button and its key", () => {
     const css = normCode("components/sidebar/SessionFilter.css");
-    for (const sel of ["#sidebar-search", "#session-filter", ".filter-empty"]) expect(css, sel).toContain(sel);
+    for (const sel of ["#rail-find-row", "#rail-find", ".rail-find-key", ".rail-sort-toggle"]) expect(css, sel).toContain(sel);
   });
 });
 

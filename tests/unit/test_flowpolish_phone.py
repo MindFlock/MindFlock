@@ -314,7 +314,7 @@ def test_sheet_draws_route_and_verify_blocks():
     # What waits on you comes first; a plain Verify after Restart / Wake /
     # Resume. Who may START one is the desktop's rule (canStartVerify): never
     # a remote, peer, provisioning, paused or workspace-missing session.
-    assert fn.index("if (vm && vm.waits)") < fn.index('actRow("Restart"')
+    assert fn.index("if (vm && vm.waits)") < fn.index("restartRow(title, inst")
     plain = fn.index("if (vm && !vm.waits")
     assert fn.index('actRow("Resume session"') < plain < fn.index("closeSession(title)")
     assert "if (vm && !canStartVerify(inst))" in fn

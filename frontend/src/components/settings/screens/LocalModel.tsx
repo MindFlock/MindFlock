@@ -13,6 +13,7 @@ import { toast } from "../../../lib/toast";
 import { agentName } from "../../../lib/agentNames";
 import { useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
+import { InfoTip } from "../../InfoTip";
 
 interface ProbeResult {
   ok?: boolean;
@@ -80,14 +81,14 @@ export function LocalModel(_: ScreenProps) {
 
   return (
     <>
-      <h3 className="set-section-title">Local model</h3>
       <p className="set-hint set-block-hint">
-        Point your agent CLI at a model running on this machine. No subscription and no
-        API key — and nothing you type, no diff and no file ever leaves the box. Works
-        with <strong>{agentName("codex")}</strong>, <strong>{agentName("aider")}</strong> and{" "}
-        <strong>{agentName("goose")}</strong>,
-        each of which has native local-model support; Claude Code talks only to the
-        Anthropic API, so a session on it keeps using that.
+        Works with <strong>{agentName("codex")}</strong>, <strong>{agentName("aider")}</strong> and{" "}
+        <strong>{agentName("goose")}</strong>.
+        <InfoTip>
+          No subscription and no API key, and nothing you type, no diff and no file ever leaves
+          this computer. Those three agents support local models natively; Claude Code talks only
+          to the Anthropic API, so a session on it keeps using that.
+        </InfoTip>
       </p>
 
       <div className="set-row set-switch-row" id="lm-enabled-row">

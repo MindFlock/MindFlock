@@ -271,7 +271,7 @@ button.linklike {
 #install-dialog .ws-head h2,
 #signin-dialog .ws-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--dlg-title-size, 16px);
 }
 #install-status,
 #signin-status {
@@ -379,7 +379,7 @@ button.linklike {
 
 .connect-github-panel .ws-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 .connect-github-panel .ws-head button {

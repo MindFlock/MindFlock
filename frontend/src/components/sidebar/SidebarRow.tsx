@@ -79,6 +79,8 @@ import { SessionMenu, endingLabel } from "./SessionMenu";
 import { RowMenu, type RowMenuOpen } from "./RowMenu";
 import { MidName } from "./MidName";
 import { TaskLine, taskLineOf } from "./TaskLine";
+import { needsText, useFamilyOpen, workersText, type FamilyMark } from "../../lib/familyFold";
+import { railChipWords } from "../../lib/railChip";
 import { closingLine, orphanLine, setKeepOpen } from "../../lib/autoClose";
 import { openWalkingSession } from "../../lib/verifyActions";
 // lib/sessionMenu's model, with Verify in it.
@@ -155,6 +157,9 @@ interface Props {
   nest?: NestInfo;
   /** The live sessions whose `parent` is this one (its workers), rail order. */
   kids?: Instance[];
+  /** Its family's mark (lib/familyFold): folded or not, and which of the
+   * workers the fold hides need you. Absent for a row with no workers. */
+  fold?: FamilyMark;
   /** This row's `parent` is a live session on this rail. */
   parentLive?: boolean;
   /** Its group's view of this session (ship lanes): escalations, approvals. */
@@ -244,6 +249,7 @@ export const SidebarRow = memo(function SidebarRow({
   onDropRow,
   nest = FLAT,
   kids = NO_KIDS,
+  fold,
   parentLive = false,
   runTask = null,
   leadRun = null,
@@ -318,12 +324,24 @@ export const SidebarRow = memo(function SidebarRow({
   // A one-for-all / split piece that MindFlock merged back into its lead's
   // branch: that is its stage now, whatever its own branch says ("committed").
   const chip0 = chipState(inst, ss);
-  const chip =
+  const chipFull =
     runTask?.state === "integrated"
       ? runTask.sameFolder
         ? { ...chip0, label: "Committed", cls: "s-committed", title: "MindFlock committed its paths on its lead's branch" }
         : { ...chip0, label: "Merged", cls: "s-committed", title: "Merged back into its lead's branch" }
       : chip0;
+  // The chip says the state's head word ("Needs you", "Paused"); the rest —
+  // the stop it waits at, when the limit lifts — goes on the second line or
+  // in the tooltip (lib/railChip), so the chip is never cut to "Needs you: Loo…".
+  const chipWords = railChipWords(chipFull.label);
+  const chip =
+    chipWords.chip === chipFull.label
+      ? chipFull
+      : {
+          ...chipFull,
+          label: chipWords.chip,
+          title: chipFull.title.includes(chipWords.detail) ? chipFull.title : chipWords.detail + "\n" + chipFull.title,
+        };
   const check = checkChip(inst);
   const num = numbered && idx < 9 ? String(idx + 1) : "";
   // Ticket/PR/issue sessions read as "(tix) add-dark-mode/sc-12345" instead of
@@ -360,29 +378,54 @@ export const SidebarRow = memo(function SidebarRow({
   const lchip = isLead ? leadChip(leadRun) : null;
   const lline = isLead ? leadLine(leadRun as RunDTO | null) : null;
   const roll = kids.length && !pending && !isLead ? rollup(kids, nameOf, effectiveActivity) : null;
-  // Fold this session's sub-sessions out of the rail (lib/familyFold). A
-  // worded toggle beside the roll-up, never a chevron: a chevron reads as
-  // "expand", and the row's actions are its ⋮. The roll-up stays, so a folded family still
-  // says what needs you.
-  const folded = useUi((s) => s.collapsedFamilies.has(title));
+  // Its workers fold under it by default (lib/familyFold): a ▸ / ▾ with
+  // "3 workers" opens or folds them, and while folded a gold mark counts the
+  // workers that need you (the bell's list) — click it to open the first.
+  // The roll-up stays beside it, so a folded family still says how it goes.
+  const folded = useFamilyOpen((s) => !s.opened.has(title));
+  const foldNeeds = folded && fold ? fold.needs : [];
   const foldBtn =
     kids.length && !pending ? (
-      <button
-        type="button"
-        className="fold-kids"
-        aria-expanded={!folded}
-        title={
-          folded
-            ? `Show its ${kids.length} worker${kids.length === 1 ? "" : "s"} in the sidebar`
-            : `Hide its ${kids.length} worker${kids.length === 1 ? "" : "s"} from the sidebar — they keep running`
-        }
-        onMouseDown={(e) => e.stopPropagation()}
-        onClick={(e) => act(() => useUi.getState().toggleFamilyCollapsed(title), e)}
-        onDoubleClick={(e) => e.stopPropagation()}
-      >
-        {folded ? "show " + kids.length : "hide"}
-      </button>
+      <>
+        <button
+          type="button"
+          className="fold-kids"
+          aria-expanded={!folded}
+          title={
+            folded
+              ? `Show its ${workersText(kids.length)} in the sidebar`
+              : `Fold its ${workersText(kids.length)} away — they keep running`
+          }
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => act(() => useFamilyOpen.getState().toggle(title), e)}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <span className="fold-caret" aria-hidden="true">
+            {folded ? "▸" : "▾"}
+          </span>
+          {workersText(kids.length)}
+        </button>
+        {foldNeeds.length > 0 && (
+          <button
+            type="button"
+            className="fold-needs"
+            title={foldNeeds.map((t) => nameOf(t)).join("\n") + "\nClick to open " + nameOf(foldNeeds[0])}
+            aria-label={needsText(foldNeeds.length) + " — open " + nameOf(foldNeeds[0])}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => act(() => selectSession(foldNeeds[0]), e)}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            {needsText(foldNeeds.length)}
+          </button>
+        )}
+      </>
     ) : null;
+  // The roll-up's words beside the toggle: not its "N workers" (the toggle
+  // says it) and, while folded with a mark, not its "N needs you" (the mark
+  // says it, from the bell's list).
+  const rollParts = roll
+    ? roll.parts.filter((p) => p.text !== workersText(kids.length) && !(foldNeeds.length && p.cls === "needs"))
+    : [];
   // "wrap up" is a one-click paste into this session: never offered as one
   // when it can't take a paste (no tools this launch) — the fork button's rule.
   const pchip =
@@ -455,11 +498,16 @@ export const SidebarRow = memo(function SidebarRow({
   // Started by an agent on another device, done and idle: it closes by
   // itself — "closes in 9 min · Keep" (lib/autoClose closingLine).
   const closing = closingLine(inst);
-  const taskLine = !noAgent && !ship && !lline && !wline && !lineage && !waitText && !failText && !orphan && !!task;
+  // The chip's full words when they are something you act on ("Needs you:
+  // Approve the merge", "Paused before Push"): under the name, in the task
+  // line's slot — the chip itself says only the head word (lib/railChip).
+  const chipLine = chipWords.line && !pending && !paused && !missing ? chipWords.detail : "";
+  const taskLine =
+    !noAgent && !ship && !lline && !wline && !lineage && !waitText && !failText && !orphan && !chipLine && !!task;
   // Editing, the only sub-line is a refused rename's reason.
   const subline = editing
     ? !!renameTaken
-    : !!(ship || wline || roll || lline || lineage || closing || taskLine || !!noAgent || !!waitText || !!failText);
+    : !!(ship || wline || roll || lline || lineage || closing || taskLine || chipLine || !!noAgent || !!waitText || !!failText);
   // "working · 6m" counts up by itself: a busy worker's row data can sit
   // unchanged between polls, and memo would freeze the minutes.
   useNow(wline?.state === "working" || ship?.state === "working" ? 30_000 : false);
@@ -835,6 +883,7 @@ export const SidebarRow = memo(function SidebarRow({
             )}
             {!editing && !ship && lline && (
               <span className="roll-line">
+                {foldBtn}
                 <span
                   className={"lineage workers lead-line"}
                   title={"Its team run: " + (leadRun?.name || "") + "\nClick to open the Thread"}
@@ -863,7 +912,6 @@ export const SidebarRow = memo(function SidebarRow({
                     </a>
                   )}
                 </span>
-                {foldBtn}
               </span>
             )}
             {!editing && !ship && !lline && wline && (
@@ -912,6 +960,11 @@ export const SidebarRow = memo(function SidebarRow({
                 </button>
               </span>
             )}
+            {!editing && chipLine && (
+              <span className="lineage chip-line" title={chip.title}>
+                {chipLine}
+              </span>
+            )}
             {!editing && taskLine && <TaskLine inst={inst} />}
             {!editing && !ship && !lline && !wline && lineage && (
               <span
@@ -923,6 +976,8 @@ export const SidebarRow = memo(function SidebarRow({
             )}
             {!editing && roll && (
               <span className="roll-line">
+                {foldBtn}
+                {rollParts.length > 0 && (
                 <span
                   className="lineage workers"
                   title={roll.title}
@@ -930,7 +985,7 @@ export const SidebarRow = memo(function SidebarRow({
                   // it opens the family's Thread.
                   role="button"
                   tabIndex={0}
-                  aria-label={roll.parts.map((p) => p.text).join(" · ") + " — open the Thread"}
+                  aria-label={rollParts.map((p) => p.text).join(" · ") + " — open the Thread"}
                   onClick={(e) => act(() => openThread(title), e)}
                   onDoubleClick={(e) => e.stopPropagation()}
                   onKeyDown={(e) => {
@@ -940,14 +995,14 @@ export const SidebarRow = memo(function SidebarRow({
                     openThread(title);
                   }}
                 >
-                  {roll.parts.map((p, i) => (
+                  {rollParts.map((p, i) => (
                     <span key={i}>
                       {i > 0 && " · "}
                       <span className={p.cls || undefined}>{p.text}</span>
                     </span>
                   ))}
                 </span>
-                {foldBtn}
+                )}
               </span>
             )}
           </span>

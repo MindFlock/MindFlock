@@ -5,8 +5,11 @@
  * verify/check_flock_nav.mjs) on exactly the code the page runs:
  *
  *   group(row)        which Home group a session sits in: needs / working / quiet
- *   devices(rows)     the split of sessions by device (Home's strip); onDevice filters
+ *   devices(rows)     the split of sessions by device; onDevice filters
  *   home(rows)        the whole Home list: three groups, ordered, counted
+ *   fold(rows, opts)  Home's folds: Needs you on top (never folded), then each
+ *                     device's sessions, workers under their parent; hidden()
+ *                     and digest() go with it
  *   shipStep(inst, a) the one "next step" button: Commit N files / Push / Open PR / Merge
  *   nav(state, act)   the screen: Home or one session, which tab, and where
  *                     the socket and anything you type are allowed to go
@@ -321,6 +324,152 @@ var MindFlockFlock = (function () {
     return out;
   }
 
+  // ---- Home's folds -----------------------------------------------------
+  // Home folds three ways: workers under the session that started them, a
+  // device's sessions under its header, and the To-do and Ready to check
+  // lists into one summary line. One rule holds over all of them: a session
+  // that needs you is never folded away. It is always a card in the Needs
+  // you list at the top, whatever is folded below it, and a fold that holds
+  // one says so with a needs-you count on its header or its parent's card.
+  //
+  // rows: in attention order, as mobile.js flockRows makes them:
+  //   { title, needs: "" | kind, state, device: "" | key, deviceLabel, parent: "" | title }
+  // opts: { closed: { deviceKey: true }, open: { parentTitle: true } } — what
+  //   the person folded: a device header shut, a parent's workers shown.
+  // →
+  //   { needs:    [entry],   every session that needs you, on every device
+  //     sections: [section], this device first, then the others as they came
+  //     multi:    bool,      sessions on more than one device (headers show)
+  //     count:    n,         how many need you
+  //     total:    n }        sessions in all
+  //   section: { key, label, total, needs, open, entries: [entry] } — total
+  //     and needs count every session on the device, folded or not; entries
+  //     are its sessions that do not need you (those are on top), workers
+  //     under their parent, busy ones first.
+  //   entry: { row, kids: [row], kidsNeed: n, open: bool }. A family is its
+  //     topmost session still listed; kids are everyone below it, in order. A
+  //     worker whose parent is gone stands on its own.
+  function devKey(r) { return r && r.device ? String(r.device) : ""; }
+  function fold(rows, opts) {
+    opts = opts || {};
+    var closed = opts.closed || {}, opened = opts.open || {};
+    var list = [], by = {}, at = {};
+    (rows || []).forEach(function (r) {
+      if (!r || !r.title || by[r.title]) return;
+      by[r.title] = r;
+      at[r.title] = list.length;
+      list.push(r);
+    });
+    // The topmost listed ancestor of each row. Parents that name each other
+    // in a loop are led by the one listed first, whoever is asked.
+    function root(r) {
+      var cur = r, chain = [r], seen = {};
+      seen[cur.title] = true;
+      while (cur.parent && by[cur.parent]) {
+        if (seen[cur.parent]) {
+          var loop = chain.slice(chain.indexOf(by[cur.parent]));
+          return loop.reduce(function (a, b) { return at[b.title] < at[a.title] ? b : a; });
+        }
+        cur = by[cur.parent];
+        seen[cur.title] = true;
+        chain.push(cur);
+      }
+      return cur;
+    }
+    var fam = {}, roots = [];
+    list.forEach(function (r) {
+      var top = root(r);
+      if (!fam[top.title]) {
+        fam[top.title] = { row: top, kids: [], kidsNeed: 0, open: !!opened[top.title] };
+        roots.push(top.title);
+      }
+      if (top !== r) {
+        fam[top.title].kids.push(r);
+        if (r.needs) fam[top.title].kidsNeed += 1;
+      }
+    });
+    var out = { needs: [], sections: [], multi: false, count: 0, total: list.length };
+    var secs = {}, order = [];
+    function section(r) {
+      var k = devKey(r);
+      if (!secs[k]) {
+        secs[k] = { key: k, label: k ? String(r.deviceLabel || k) : "This device", total: 0, needs: 0, open: !closed[k], entries: [] };
+        order.push(k);
+      }
+      return secs[k];
+    }
+    list.forEach(function (r) {
+      var s = section(r);
+      s.total += 1;
+      if (r.needs) { s.needs += 1; out.count += 1; }
+    });
+    // Needs you: every session that does, in the order it came. A parent
+    // brings its family (its card says how many workers, and opens them); a
+    // worker is its own card here as well as under its parent.
+    list.forEach(function (r) {
+      if (!r.needs) return;
+      out.needs.push(fam[r.title] || { row: r, kids: [], kidsNeed: 0, open: false });
+    });
+    roots.forEach(function (t) {
+      var e = fam[t];
+      if (e.row.needs) return;
+      section(e.row).entries.push(e);
+    });
+    order.sort(function (a, b) { return (a === "" ? 0 : 1) - (b === "" ? 0 : 1); });
+    out.sections = order.map(function (k) {
+      var s = secs[k];
+      // Busy first, the rest after: each keeps the order it came in.
+      var busy = s.entries.filter(function (e) { return group(e.row) === "working"; });
+      var rest = s.entries.filter(function (e) { return group(e.row) !== "working"; });
+      s.entries = busy.concat(rest);
+      return s;
+    });
+    out.multi = out.sections.length > 1;
+    // One device: there is nothing to fold by device, so nothing is.
+    if (!out.multi) out.sections.forEach(function (s) { s.open = true; });
+    return out;
+  }
+
+  // The titles that need you and are missing from fold()'s Needs you list:
+  // the rule above says this is always [].
+  function hidden(rows, f) {
+    var on = {};
+    ((f && f.needs) || []).forEach(function (e) { on[e.row.title] = true; });
+    var miss = [];
+    (rows || []).forEach(function (r) {
+      if (r && r.title && r.needs && !on[r.title] && miss.indexOf(r.title) < 0) miss.push(r.title);
+    });
+    return miss;
+  }
+
+  // What a fold says when it is shut. A device header: its sessions and how
+  // many need you. A parent's card: how many workers, and how many need you.
+  function needWords(k) { return k + (k === 1 ? " needs you" : " need you"); }
+  function deviceWords(s) {
+    var w = plural(s.total, "session", "sessions");
+    return s.needs ? w + " · " + needWords(s.needs) : w;
+  }
+  function kidsWords(e) {
+    var k = e && e.kids ? e.kids.length : 0;
+    if (!k) return "";
+    var w = plural(k, "worker", "workers");
+    return e.kidsNeed ? w + " · " + needWords(e.kidsNeed) : w;
+  }
+
+  // counts: { check, todo, you } — open check cards, open to-dos, and how
+  // many of those to-dos need you → the summary line: { parts: [{ key:
+  // "check" | "todo", n, text }], you: n, mark: "1 needs you" | "" }. The
+  // mark is the same needs-you mark a folded device or parent shows. No
+  // parts when there is nothing to check and nothing to do.
+  function digest(counts) {
+    var c = counts || {};
+    var check = n(c.check), todo = n(c.todo), you = Math.min(n(c.you), todo);
+    var parts = [];
+    if (check) parts.push({ key: "check", n: check, text: check + " to check" });
+    if (todo) parts.push({ key: "todo", n: todo, text: plural(todo, "to-do", "to-dos") });
+    return { parts: parts, you: you, mark: you ? needWords(you) : "" };
+  }
+
   // Where text typed in the box goes: on Home it starts a new session
   // ("new"); on a session screen it goes to that session and nowhere else.
   function composeTo(state) {
@@ -333,6 +482,7 @@ var MindFlockFlock = (function () {
     group: group, home: home, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,
     start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
     chatLines: chatLines,
+    fold: fold, hidden: hidden, deviceWords: deviceWords, kidsWords: kidsWords, digest: digest,
   };
 })();
 

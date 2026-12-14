@@ -15,7 +15,7 @@
 
 #couldnt-do-form h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #couldnt-do-form .cd-intro {

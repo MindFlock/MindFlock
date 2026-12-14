@@ -1,49 +1,62 @@
-/* --- Sidebar session filter --- */
-#sidebar-search {
+/* --- The rail's head row (RailFind.tsx): Find a session + the order ⇅ ---
+   (The file keeps the name of the filter box it replaced: styles/index.css
+   imports it by this name.) */
+#rail-find-row {
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 4px 8px 2px;
 }
 
-#sidebar-search.hidden {
-  display: none;
-}
-
-#session-filter {
+#rail-find {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
-  padding: 5px 8px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-#session-filter:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-#session-filter-clear {
-  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  padding: 4px 6px 4px 8px;
+  min-height: var(--ctl-h-sm);
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--panel-2);
   color: var(--muted);
-  border-radius: var(--radius);
-  font-size: 11px;
-  padding: 3px 7px;
-  min-height: var(--ctl-h-sm);
 }
 
-#session-filter-clear:hover {
+#rail-find:hover,
+#rail-find:focus-visible {
   color: var(--text);
   border-color: var(--accent);
+  outline: none;
 }
 
-/* The order control (lib/railSort): the same ⇅ in both states, so the filter
+#rail-find .rail-find-glyph {
+  flex: none;
+}
+
+#rail-find .rail-find-word {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#rail-find .rail-find-key {
+  flex: none;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+
+/* The order control (lib/railSort): the same ⇅ in both states, so the head
    row never shifts; lit (accent fill) for Needs you first — the rail is
    moving rows by itself and says so. */
 .rail-sort-toggle {
@@ -73,10 +86,3 @@
   border-color: var(--accent);
   background: rgba(var(--accent-rgb), 0.18);
 }
-
-.filter-empty {
-  padding: 10px 12px;
-  font-size: 12px;
-  list-style: none;
-}
-

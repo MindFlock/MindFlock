@@ -60,3 +60,23 @@
 .modal.top-dialog > * {
   max-height: var(--dlg-max-h);
 }
+
+/* THE HEADING SCALE every dialog shares. Titles had drifted to five sizes
+   (14.5, 15, 16, 17px) depending on which dialog you opened; now a dialog's
+   title (the h2 in its head row, `.ws-head`) reads one variable, and the
+   levels under it are fixed steps:
+
+     dialog title     --dlg-title-size   16px bold  (Settings, Intake, New…)
+     screen title     --dlg-screen-size  18px 600   (a Settings screen's name)
+     section title    12px caps, muted              (.set-section-title)
+     sub-heading      14px 600                      (.set-subtitle)
+     field label      13px 500                      (.set-label)
+     help text        12px muted                    (.set-hint)
+
+   Set on the shell so a card's own sheet only has to say `var(...)`; the
+   fallbacks in those sheets keep an embedded panel (no .modal above it) the
+   same size. */
+.modal {
+  --dlg-title-size: 16px;
+  --dlg-screen-size: 18px;
+}

@@ -1,0 +1,80 @@
+/** The rail chip's short words (lib/railChip): the state's head word on the
+ * chip — the word the phone's row and the bell start with — and the rest on
+ * the row's second line or in the tooltip, so a chip is never cut to
+ * "Needs you: Loo…" at the rail's default width. */
+
+import { describe, expect, it } from "vitest";
+import { railChipWords } from "../lib/railChip";
+import { REASON_LABEL, flightYouLabel, haltPointLabel } from "../lib/sessionState";
+import rowSrc from "../components/sidebar/SidebarRow.tsx?raw";
+
+const MOBILE_JS_RAW = import.meta.glob<string>("../../../backend/web/static/mobile.js", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const mobileSrc: string = Object.values(MOBILE_JS_RAW)[0] ?? "";
+
+describe("railChipWords", () => {
+  it("a route parked on you: Needs you, the stop on the second line", () => {
+    const label = flightYouLabel("Look at the screenshots");
+    expect(label).toBe("Needs you: Look at the screenshots");
+    expect(railChipWords(label)).toEqual({ chip: "Needs you", detail: label, line: true });
+  });
+
+  it("a route at its halt point: Paused, the stop on the second line", () => {
+    expect(railChipWords(haltPointLabel("Open PR"))).toEqual({
+      chip: "Paused",
+      detail: "Paused before Open PR",
+      line: true,
+    });
+    expect(railChipWords(REASON_LABEL.flight_paused).chip).toBe("Paused");
+  });
+
+  it("a usage limit: the state's words on the chip, when it lifts in the tooltip", () => {
+    expect(railChipWords("Waiting on limit, resumes 14:05")).toEqual({
+      chip: "Waiting on limit",
+      detail: "Resumes 14:05",
+      line: false,
+    });
+  });
+
+  it("keeps a glyph in front of a shortened end state", () => {
+    expect(railChipWords("◌ Can't confirm it finished").chip).toBe("◌ Can't confirm");
+  });
+
+  it("leaves short words alone", () => {
+    for (const w of ["Working", "Question", "Halted", "Committed", "Idle", "Needs you", "Paused by you", "Offline"])
+      expect(railChipWords(w)).toEqual({ chip: w, detail: "", line: false });
+  });
+
+  it('every chip word fits the rail (≤ 17 characters: "Pre-commit failed")', () => {
+    const labels = [
+      flightYouLabel("Approve the merge into main after the review"),
+      haltPointLabel("Push the branch to origin"),
+      "Waiting on limit, resumes 23:59",
+      "◌ Can't confirm it finished",
+      ...Object.values(REASON_LABEL),
+    ];
+    for (const l of labels) expect(railChipWords(l).chip.length, l).toBeLessThanOrEqual(17);
+  });
+});
+
+describe("desktop and phone say the same words", () => {
+  it("the phone's labels are the desktop's (static/mobile.js mirrors sessionState)", () => {
+    const m = mobileSrc;
+    expect(m.length).toBeGreaterThan(1000);
+    for (const [k, v] of Object.entries(REASON_LABEL)) expect(m, k).toContain(`${k}: "${v}"`);
+    // The head words the rail's chip keeps.
+    expect(m).toContain('"Paused before " + pat');
+    expect(m).toContain('REASON_LABEL.flight_you + ": " + t');
+  });
+});
+
+describe("the row uses it", () => {
+  it("shortens the chip and puts the full words on the second line", () => {
+    const row = rowSrc as string;
+    expect(row).toContain("const chipWords = railChipWords(chipFull.label);");
+    expect(row).toContain('<span className="lineage chip-line" title={chip.title}>');
+  });
+});

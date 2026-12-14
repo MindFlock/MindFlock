@@ -40,20 +40,22 @@ def test_loaded_before_mobile_js_as_a_seam():
     assert html.index("/mobile-review.js") < html.index('<script src="/mobile.js">')
 
 
-def test_home_places_it_after_needs_you_before_todo():
+def test_home_folds_it_with_todo_into_the_summary_line():
     js = MOBILE.read_text()
-    needs = js.index(
-        'if (g === "needs" && flockEls.review) list.appendChild(flockEls.review);'
+    init = js[js.index("  function flockInit() {") :]
+    # Ready to check, then To-do, inside the one summary line's list, which
+    # Home puts first.
+    review = init.index("flockEls.digestBody.appendChild(flockEls.review);")
+    todo = init.index("flockEls.digestBody.appendChild(flockEls.todo);")
+    assert review < todo
+    home = js[js.index("  function flockHome(") : js.index("  var FLOCK_CLEARED_MS")]
+    assert "list.appendChild(flockEls.digest)" in home
+    assert home.index("list.appendChild(flockEls.digest)") < home.index(
+        "f.needs.forEach"
     )
-    todo = js.index(
-        'if (g === "needs" && flockEls.todo) list.appendChild(flockEls.todo);'
-    )
-    assert needs < todo
-    # With no Needs you group, it still leads: inserted first, after To-do is.
-    tail = js[todo:]
-    assert tail.index("list.insertBefore(flockEls.todo, list.firstChild)") < tail.index(
-        "list.insertBefore(flockEls.review, list.firstChild)"
-    )
+    # The line's counts come from the list itself, and it hears every redraw.
+    assert "changed: flockDigestPaint," in init
+    assert "R.count()" in js
     assert "window.MindFlockHomeReview.mount(flockEls.review, {" in js
     assert 'flockEls.review.className = "fl-group fl-g-review hidden";' in js
 

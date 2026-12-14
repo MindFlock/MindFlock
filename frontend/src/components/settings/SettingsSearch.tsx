@@ -18,7 +18,7 @@ const HIT_MS = 2000;
 /** The box's placeholder. The Ctrl+F hint is the one the list dialogs'
  *  filters carry (DialogFilter); "settings" is dropped so the hint fits the
  *  172px nav — the aria-label still says "Search settings". */
-export const SEARCH_PLACEHOLDER = "Search…  ( Ctrl+F )";
+export const SEARCH_PLACEHOLDER = "Search settings… ( Ctrl+F )";
 
 /** Ctrl+F / Cmd+F (no Alt): the shortcut the box answers to. */
 export function isFindKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }): boolean {

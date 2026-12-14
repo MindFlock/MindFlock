@@ -19,7 +19,7 @@
 }
 
 .tpl-head h2 {
-  font-size: 17px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 .tpl-head .tpl-new {

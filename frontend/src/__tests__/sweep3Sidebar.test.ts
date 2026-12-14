@@ -1,8 +1,7 @@
 /** UI sweep round 3, package R3: the sidebar's bars, filter and run groups,
  * and the "?" sheet.
  *
- * - `/` brings back a hidden filter box (no check for the box in its `when`).
- * - The sidebar filter matches each typed word, rows and open windows alike.
+ * - `/` opens the session finder (the filter box it once focused is gone).
  * - The "?" sheet takes focus, its rebindable rows are keyboard buttons,
  *   Restore defaults has an Undo, ↺ says what it did, Talk shows Alt+Space.
  * - The GitHub PRs / issues bars match the Tickets bar (switch label,
@@ -11,7 +10,6 @@
  * - The guest bar rests while hidden; a failed Kill is an error card. */
 
 import { afterEach, describe, expect, it } from "vitest";
-import type { Instance } from "../api/types";
 import { has, normCode, fn } from "./sourceText";
 import {
   CHORDS,
@@ -25,7 +23,8 @@ import {
   setKeyCombos,
   chordKeyFor,
 } from "../lib/keymap";
-import { matchesFilter, matchesWindowFilter } from "../components/sidebar/ordering";
+import { useUi } from "../state/store";
+import { resetPaletteScope, usePaletteScope } from "../lib/sessionFinder";
 import { SIDEBAR_BARS } from "../components/sidebar/barDefs";
 import { stepMenu } from "../components/sidebar/RunGroupHeader";
 
@@ -57,11 +56,13 @@ const el = (tagName: string, inMap = false) => ({
   closest: (sel: string) => (inMap && sel === ".cm-root" ? {} : null),
 });
 
-describe("/ brings back a hidden filter box", () => {
+describe("/ opens the session finder", () => {
   const slash = KEYMAP.find((e) => e.id === "filter")!;
 
-  it("fires with no #sidebar-search on the page, so the host can summon it", () => {
+  it("fires from the page and opens the palette as the finder — the host is not asked", () => {
     expect(withDoc(el("BODY"), () => slash.when!())).toBe(true);
+    useUi.getState().closeDialog();
+    resetPaletteScope();
     const calls: string[] = [];
     const host = new Proxy({} as Parameters<typeof installKeymap>[0], {
       get: (_t, name) => () => void calls.push(String(name)),
@@ -74,33 +75,17 @@ describe("/ brings back a hidden filter box", () => {
         off();
       }
     });
-    expect(calls).toEqual(["focusFilter"]);
+    expect(calls).toEqual([]);
+    expect(useUi.getState().openDialog).toBe("palette");
+    expect(usePaletteScope.getState().scope).toBe("sessions");
+    useUi.getState().closeDialog();
+    resetPaletteScope();
   });
 
   it("still stays out of text fields and a Map tab's own find box", () => {
     expect(withDoc(el("INPUT"), () => slash.when!())).toBe(false);
     expect(withDoc(el("DIV", true), () => slash.when!())).toBe(false);
     expect(normCode("lib/keymap.ts")).not.toContain('getElementById("sidebar-search")');
-  });
-});
-
-describe("the sidebar filter matches each word", () => {
-  const row = { title: "fix-login-bug", branch: "me/fix-login-bug" } as unknown as Instance;
-
-  it("finds fix-login-bug from “fix bug”, in any order and case", () => {
-    expect(matchesFilter(row, "fix bug", {})).toBe(true);
-    expect(matchesFilter(row, "  BUG   fix ", {})).toBe(true);
-    expect(matchesFilter(row, "fix crash", {})).toBe(false);
-    expect(matchesFilter(row, "", {})).toBe(true);
-    // An alias's words count too.
-    expect(matchesFilter(row, "auth flow", { "fix-login-bug": "Auth flow" })).toBe(true);
-  });
-
-  it("matches an open window's title the same way", () => {
-    expect(matchesWindowFilter("System logs", "logs sys")).toBe(true);
-    expect(matchesWindowFilter("System logs", "logs chat")).toBe(false);
-    expect(matchesWindowFilter("System logs", "  ")).toBe(true);
-    expect(has(normCode("components/sidebar/Sidebar.tsx"), "matchesWindowFilter(w.title, ui.filter)")).toBe(true);
   });
 });
 

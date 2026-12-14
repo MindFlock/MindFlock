@@ -285,10 +285,8 @@ export function Providers({ gotoScreen }: ScreenProps) {
 
   return (
     <>
-      <h3 className="set-section-title">Custom agents</h3>
       <p className="set-hint">
-        Every agent MindFlock knows and where it runs from. Point one at a build MindFlock can't
-        find, or add an agent MindFlock doesn't ship.
+        Point an agent at a build MindFlock can't find, or add one MindFlock doesn't ship.
       </p>
 
       {/* The form first: adding an agent is what a person comes here for, and

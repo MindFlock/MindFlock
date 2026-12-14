@@ -9,7 +9,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { TaskLine, taskLineOf } from "../components/sidebar/TaskLine";
+import { MODEL_PURPOSE_NOTE, TaskLine, taskLineOf } from "../components/sidebar/TaskLine";
 import { normCode } from "./sourceText";
 
 const FULL = "ok so can you please fix the bug where the pin bar draws below the terminal\nit started after the refactor";
@@ -49,6 +49,29 @@ describe("taskLineOf", () => {
   it("falls back to the newest prompt for the hover on an older server", () => {
     const line = taskLineOf({ task_headline: "Add dark mode toggle", last_prompt_full: "continue" });
     expect(line.title).toBe("continue");
+  });
+
+  it("shows the purpose first; a model's summary says so in its tooltip", () => {
+    const line = taskLineOf({
+      purpose: "Lets people reset a forgotten password by email",
+      purpose_source: "model",
+      task_headline: "Add reset flow",
+      task_headline_prompt: "add a password reset flow to the auth api",
+    });
+    expect(line.text).toBe("Lets people reset a forgotten password by email");
+    expect(line.title).toBe(MODEL_PURPOSE_NOTE + "\n\nadd a password reset flow to the auth api");
+    expect(MODEL_PURPOSE_NOTE).toBe("Summary written by a model from your prompts");
+  });
+
+  it("a purpose that is the prompt itself: its first line, the whole prompt on hover", () => {
+    const line = taskLineOf({ purpose: "fix the flaky dashboard test\nit races the clock", purpose_source: "prompt", task_headline: "x" });
+    expect(line.text).toBe("fix the flaky dashboard test");
+    expect(line.title).toBe("fix the flaky dashboard test\nit races the clock");
+  });
+
+  it("an empty purpose falls back to the headline", () => {
+    expect(taskLineOf({ purpose: "  ", purpose_source: "model", task_headline: "Add dark mode" }).text).toBe("Add dark mode");
+    expect(taskLineOf({ purpose: null, task_headline: "Add dark mode" }).text).toBe("Add dark mode");
   });
 
   it("is empty when there is nothing to say", () => {

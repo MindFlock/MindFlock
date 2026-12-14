@@ -1,7 +1,8 @@
 /** The sidebar (ports app.js section 9's renderSidebar + the partial
  * 040-sidebar.html): doctor-warn chip, the movable bars (Usage, Tickets, Pull
  * requests, Issues, Verify, Assistant — each hideable in Customize → Sidebar),
- * the addon-bars mount, filter, bulk bar, device-grouped session list with its
+ * the addon-bars mount, the Find a session row, bulk bar, device-grouped
+ * session list (workers folded under their parents) with its
  * "Recently closed" link, and the footer (view picker + count + Customize
  * + ? Help — feedback, keyboard shortcuts, what's new). */
 
@@ -27,7 +28,7 @@ import { SidebarRow } from "./SidebarRow";
 import { windowRows, WindowRowItem, type WindowRow } from "./WindowList";
 import { guestNote } from "../../lib/guest";
 import { GuestBar } from "./GuestBar";
-import { SessionFilter } from "./SessionFilter";
+import { RailFind } from "./RailFind";
 import { useRailSort } from "./useRailSort";
 import { CLASS_IDLE, railClassOf, type RailClass } from "../../lib/railSort";
 import type { NeedsYouKind } from "../../lib/needsYou";
@@ -42,8 +43,6 @@ import { orderedSections, SESSIONS_KEY } from "./barDefs";
 import { FooterCustomize } from "./FooterCustomize";
 import { HelpMenu } from "./HelpMenu";
 import {
-  matchesFilter,
-  matchesWindowFilter,
   movedRailOrder,
   orderedInstances,
   orderedKeys,
@@ -58,7 +57,8 @@ import {
 import { childrenByParent, type ShipTask } from "../../lib/agentMessages";
 import { effectiveActivity } from "../../lib/stage";
 import { splitKeys, splitRail } from "../../lib/runs";
-import { hideFoldedFamilies } from "../../lib/familyFold";
+import { familyMarks, hideFoldedFamilies, isFamilyFolded, needsText, useFamilyOpen } from "../../lib/familyFold";
+import { needsCount, showDeviceHeaders } from "../../lib/railDevices";
 import { useRuns } from "../../state/runs";
 import { OwnHeader, QueuedRow, RunGroupHeader } from "./RunGroupHeader";
 import { computeVisible } from "../grid/layout";
@@ -77,9 +77,6 @@ import { useCalm } from "../../lib/useCalm";
 import { CALM_HIDDEN_BARS, calmHidesBar } from "../../lib/calm";
 import { setCalmBarDefaults } from "./barDefs";
 import { useRailFollow, type RailFold } from "./railFollow";
-
-/** No folds (while a search filter is on). */
-const NO_FOLDS: ReadonlySet<string> = new Set();
 
 interface Props {
   onOpenChat(): void;
@@ -200,15 +197,11 @@ export function Sidebar({ onOpenChat }: Props) {
   // Keep this list in step with the `ui.` reads below.
   const ui = useUi(
     useShallow((s) => ({
-      aliases: s.aliases,
       barOrder: s.barOrder,
       barsExplicit: s.barsExplicit,
       collapsedDevices: s.collapsedDevices,
-      collapsedFamilies: s.collapsedFamilies,
       collapsedRuns: s.collapsedRuns,
       extPanes: s.extPanes,
-      filter: s.filter,
-      filterPeek: s.filterPeek,
       focused: s.focused,
       gridRows: s.gridRows,
       hidden: s.hidden,
@@ -349,14 +342,11 @@ export function Sidebar({ onOpenChat }: Props) {
     () => orderedInstances(listed, order),
     [listed, order]
   );
-  const filtered = useMemo(
-    () => allRows.filter((i) => matchesFilter(i, ui.filter, ui.aliases)),
-    [allRows, ui.filter, ui.aliases]
-  );
   // Open windows (logs / chat / verify watchers / extension panes) as rail
   // rows, interleaved with the sessions by the ONE saved order — a window's
   // order key is its grid sentinel, the key it already answers to in the MRU
-  // and the grid rows. The filter narrows them by title, like any other row.
+  // and the grid rows. (The rail never narrows: finding a session is the
+  // finder's job — "/", lib/sessionFinder.)
   const windows = useMemo(
     () =>
       windowRows({
@@ -366,12 +356,7 @@ export function Sidebar({ onOpenChat }: Props) {
       }),
     [ui.specialOpen, ui.verifyPanes, ui.extPanes]
   );
-  const winFiltered = useMemo(
-    () => windows.filter((w) => matchesWindowFilter(w.title, ui.filter)),
-    [windows, ui.filter]
-  );
-  // The full rail in display order, UNFILTERED — what a drag reorders (the
-  // filter narrows what you see, never what a drop writes back). A worker
+  // The full rail in display order — what a drag reorders. A worker
   // always rides directly under its parent's family, whatever the saved order
   // says: a duplicate slotted under its source or a drag can never strand it.
   const parentOf = useMemo(() => new Map(allRows.map((i) => [i.title, i.parent || ""])), [allRows]);
@@ -383,7 +368,7 @@ export function Sidebar({ onOpenChat }: Props) {
       ),
     [allRows, windows, order, parentOf]
   );
-  // Customize's / the filter row's "Needs you first" (lib/railSort): the same
+  // Customize's / the head row's "Needs you first" (lib/railSort): the same
   // rows re-sequenced by class — each family one block, the manual order
   // inside each class — and calm about it: one move per settle window, none
   // while the pointer is over the list, a row is dragged or keyboard-focused.
@@ -427,22 +412,38 @@ export function Sidebar({ onOpenChat }: Props) {
     [instances, ui.hidden, ui.viewMode, ui.narrow, ui.mru, ui.order, popped]
   );
 
-  // Device grouping: only when other MindFlock devices exist on the tailnet,
-  // or a peer link shares sessions with us (one group per peer, after the
-  // devices — lib/peerSessions).
+  // Device grouping (lib/railDevices): a header per device — this one first,
+  // then your other devices, then one group per peer link that shares
+  // sessions with us (lib/peerSessions) — once the rail's rows come from two
+  // or more of them. All on this device: no headers.
   const remoteDevs = devices?.devices || [];
-  const peers = useMemo(() => peerGroups(filtered), [filtered]);
-  const grouped = remoteDevs.length > 0 || peers.length > 0;
-  const localRows = filtered.filter((i) => !i.device);
+  const peers = useMemo(() => peerGroups(allRows), [allRows]);
+  const localRows = useMemo(() => allRows.filter((i) => !i.device), [allRows]);
   const byDev = useMemo(() => {
     const m = new Map<string, Instance[]>();
-    for (const i of filtered) {
+    for (const i of allRows) {
       if (!i.device || isPeerRow(i)) continue;
       if (!m.has(i.device)) m.set(i.device, []);
       m.get(i.device)!.push(i);
     }
     return m;
-  }, [filtered]);
+  }, [allRows]);
+  const grouped = showDeviceHeaders({
+    local: localRows.length + windows.length,
+    others: [...remoteDevs.map((d) => byDev.get(d.device)?.length || 0), ...peers.map((g) => g.rows.length)],
+  });
+  // Titles on the Needs you list (the bell's and To-do's rows): the device
+  // headers and the folded parents count from it.
+  const needsSet = useMemo(() => new Set(needsKind.keys()), [needsKind]);
+  // Workers fold under their parent by default (lib/familyFold); the parents
+  // the person opened are remembered. Each parent's mark ("3 workers", "1
+  // needs you") is computed over the UNFOLDED rail, so a worker the fold
+  // hides is still counted on its parent's row.
+  const opened = useFamilyOpen((s) => s.opened);
+  const marks = useMemo(
+    () => familyMarks(localRows.map((i) => ({ key: i.title, inst: i })), opened, needsSet),
+    [localRows, opened, needsSet]
+  );
 
   // Hostnames aren't unique on a tailnet — fall back to the MagicDNS name on
   // collision (same rule as the vanilla renderer).
@@ -543,12 +544,12 @@ export function Sidebar({ onOpenChat }: Props) {
   };
   // Windows are local by definition, so under device grouping they ride in
   // this device's section; a remote group holds sessions only.
-  // An orchestrator folded on the rail (its row's "hide N") takes its
-  // sub-sessions out of the list HERE, before numbering — so they leave
-  // railOrder too. Not while searching: a filter shows every match.
+  // A folded family (the default: lib/familyFold) takes its workers out of
+  // the list HERE, before numbering — so they leave railOrder too. The
+  // focused session is never hidden.
   const localRail = hideFoldedFamilies(
-    toRail(localRows, winFiltered),
-    ui.filter ? NO_FOLDS : ui.collapsedFamilies,
+    toRail(localRows, windows),
+    (p) => isFamilyFolded(p, opened),
     ui.focused
   );
   // Ship lanes: this device's rail split into run groups (each under its
@@ -558,7 +559,6 @@ export function Sidebar({ onOpenChat }: Props) {
   const localSplit = splitRail(localRail, runs, {
     collapsed: ui.collapsedRuns,
     act: effectiveActivity,
-    filtering: !!ui.filter,
   });
   const devRails = remoteDevs.map((dev) => {
     const dkey = dev.device;
@@ -566,7 +566,7 @@ export function Sidebar({ onOpenChat }: Props) {
   });
   // A peer's group folds under its own key, never a device's.
   const peerRails = peers.map((g) => ({ dkey: "peer:" + g.device, rail: toRail(g.rows, []) }));
-  // PUBLISH the rendered row order — grouping, collapse and filter applied,
+  // PUBLISH the rendered row order — grouping and folds applied,
   // i.e. exactly the sequence renderRail numbers below. The keymap's
   // Alt+N / Ctrl+Tab and the notification "[N]" prefixes read railOrder
   // instead of re-deriving it, so a number can never point at a row the
@@ -651,6 +651,7 @@ export function Sidebar({ onOpenChat }: Props) {
           dropCue={cueFor(r.key)}
           nest={stableNest(r.key, nest[i])}
           kids={r.inst.device ? undefined : families.get(r.key)}
+          fold={r.inst.device ? undefined : marks.get(r.key)}
           parentLive={!r.inst.device && !!parent && families.get(parent)?.includes(r.inst) === true}
           runTask={taskOf?.get(r.key) ?? null}
           leadRun={r.inst.run?.role === "lead" ? runById.get(r.inst.run.id) ?? null : null}
@@ -705,11 +706,10 @@ export function Sidebar({ onOpenChat }: Props) {
       ? `${cap} of ${shownCount} shown`
       : `${listed.length} session${listed.length === 1 ? "" : "s"}`;
 
-  // Customize → "Filter box" decides; with it off, "/" still summons the box
-  // for one search (filterPeek), and an active filter always keeps it shown.
-  // Nothing to filter in a calm first hour (two sessions at most): "/" still
-  // summons it.
-  const searchVisible = (ui.showFilter && !calm) || ui.filterPeek || !!ui.filter;
+  // The head row (Find a session + order): Customize's switch for it
+  // decides; a calm first hour (two sessions at most) has nothing to find —
+  // "/" opens the finder either way.
+  const findVisible = ui.showFilter && !calm;
   // The grid's first-run card (the setup checklist) — TerminalGrid's own test,
   // off the same GET /api/setup the footer's Setup chip reads.
   const firstRunCard = showSetupCard({
@@ -744,7 +744,7 @@ export function Sidebar({ onOpenChat }: Props) {
             >
               {/* Mount point: core/slots.js renders a bar here per registered addon. */}
               <div id="addon-bars" ref={addonBarsRef} />
-              {searchVisible && <SessionFilter />}
+              {findVisible && <RailFind />}
               <BulkBar />
               <MemoryWaitBar />
               <OfflineBar />
@@ -770,14 +770,13 @@ export function Sidebar({ onOpenChat }: Props) {
                 {grouped ? (
                   <>
                     <DeviceHeader
-                      label={
-                        (devices?.self?.host ||
-                          "This device")
-                      }
+                      label={devices?.self?.host || "This device"}
+                      self={!!devices?.self?.host}
                       badge={String(localRows.length)}
                       badgeOff={false}
+                      needs={needsCount(localRows.map((i) => i.title), needsSet)}
                       collapsed={ui.collapsedDevices.has("__self")}
-                      title="This device"
+                      title={"This device" + (devices?.self?.host ? " — " + devices.self.host : "")}
                       showForget={false}
                       onToggle={() => ui.toggleDeviceCollapsed("__self")}
                     />
@@ -811,6 +810,7 @@ export function Sidebar({ onOpenChat }: Props) {
                           label={label}
                           badge={badge}
                           badgeOff={badgeOff}
+                          needs={needsCount(devRows.map((i) => i.title), needsSet)}
                           collapsed={collapsed}
                           title={
                             dev.host +
@@ -843,6 +843,7 @@ export function Sidebar({ onOpenChat }: Props) {
                           label={words.text}
                           badge={String(g.rows.length)}
                           badgeOff={words.offline}
+                          needs={needsCount(g.rows.map((i) => i.title), needsSet)}
                           collapsed={collapsed}
                           title={words.title}
                           showForget={false}
@@ -859,9 +860,6 @@ export function Sidebar({ onOpenChat }: Props) {
                   </>
                 ) : (
                   renderLocal()
-                )}
-                {ui.filter && !filtered.length && !winFiltered.length && (
-                  <li className="filter-empty muted">No sessions match “{ui.filter.trim()}”</li>
                 )}
               </ul>
               {/* A button, never an <li>: everything inside #instance-list is
@@ -974,6 +972,10 @@ function DeviceHeader(props: {
   label: string;
   badge: string;
   badgeOff: boolean;
+  /** How many of its sessions need you (the bell's list); 0 draws nothing. */
+  needs?: number;
+  /** The header of THIS device (its host name is the label). */
+  self?: boolean;
   collapsed: boolean;
   title: string;
   showForget: boolean;
@@ -1035,7 +1037,18 @@ function DeviceHeader(props: {
               yours
             </span>
           )}
-          <span className={"dev-badge" + (props.badgeOff ? " off" : "")}>{props.badge}</span>
+          {props.self && <span className="dev-member dev-self">this device</span>}
+          {!!props.needs && (
+            <span className="dev-badge dev-needs" title={needsText(props.needs)} aria-label={needsText(props.needs)}>
+              {props.needs}
+            </span>
+          )}
+          <span
+            className={"dev-badge" + (props.badgeOff ? " off" : "")}
+            title={/^\d+$/.test(props.badge) ? props.badge + (props.badge === "1" ? " session" : " sessions") : undefined}
+          >
+            {props.badge}
+          </span>
         </button>
         {props.showForget && props.devKey && (
           <button
@@ -1077,6 +1090,7 @@ function DeviceSection(props: {
   label: string;
   badge: string;
   badgeOff: boolean;
+  needs?: number;
   collapsed: boolean;
   title: string;
   showForget: boolean;

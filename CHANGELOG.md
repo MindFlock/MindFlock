@@ -7,6 +7,118 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Each session says what it is for.** Session rows have a new `purpose`:
+  one plain sentence, written in the background by the cheapest model of the
+  agent CLI you already use (Claude's Haiku), from what the session was asked
+  — its task, its first and its latest real prompt, its name and branch. It
+  is asked once per change of those prompts, at most a few times a minute,
+  and remembered across restarts; a "continue" never asks again. Without a
+  model, or with it turned off (`PUT /api/session-purposes/settings`, or
+  `MINDFLOCK_SESSION_PURPOSES=0`), the purpose is the short task line.
+
+### Fixed
+
+- **Task lines that made no sense.** "Fix PR PR #514" no longer doubles the
+  PR; a worker's fence rules, a note MindFlock sent to many sessions, "i
+  verified" and the like no longer replace a session's task; "the mobile
+  view is overwhelming" reads *Simplify mobile view*; and a standing job
+  ("You are the MindFlock marketing engine…") reads *Run the MindFlock
+  marketing engine* instead of its first step.
+### Changed
+
+- **The phone's Home is calmer.** To-do and Ready to check fold into one line
+  at the top (*3 to check · 2 to-dos • 1 needs you*); a tap opens both lists.
+  The sessions that need you stay full cards at the top, and every one of them
+  shows, never behind **Show more**. The other rows are one line each, so more
+  sessions fit on the screen.
+- **The phone shows which device each session is on.** With sessions on more
+  than one device, Home lists them under a header per device, **This device**
+  first: its name, how many sessions, and how many need you. A tap folds a
+  header, and it still shows those counts. A needs-you card from another
+  device names that device. The chips above the list are gone.
+- **Workers are folded under their session on the phone.** A session's card
+  ends in *3 workers*, with **• 1 needs you** when one of them does; a tap
+  shows them. A worker that needs you is also a card at the top, so folding
+  never hides it. The phone remembers each fold.
+- **The phone uses the width in landscape.** Home shows two columns of cards
+  instead of a narrow strip down the middle.
+- **A session card shows what the session is for** when the server sends it
+  (`purpose`), else its task as before.
+- **Yellow means "needs you" in the phone's To-do.** A to-do that needs you has
+  a yellow ring. A high-priority to-do is now marked in bold text instead of
+  yellow.
+- **Tables read as tables on the phone.** A markdown table in what the agent
+  said is now drawn in Chat as a real table: a header row, lines between rows,
+  columns aligned as the table says, `code` and **bold** in cells. A wide table
+  scrolls sideways in its own box with its first column held in place. Anything
+  that only looks like a table stays plain monospace text, as before.
+- **The phone's session header says what the session is for and where it
+  runs.** Under the name: the state word, *on mac-mini* when the session is on
+  another of your devices, and the session's purpose when the server sends one.
+
+### Fixed
+
+- **Restart works from the phone's session view.** An offline session shows
+  **Restart** in its header (**Start** after a crash, **Wake** when asleep), one
+  tap, also in ⋯. It now works for a session on another of your devices too,
+  where the phone used to offer nothing. The button says *Restarting…*, then a
+  note says how it went without a refresh: back (and working), or why not in
+  plain words, for example that the other device can't be reached or doesn't
+  allow remote control.
+- **More of the terminal on a phone in landscape.** The agent's keys and the key
+  bar take less height, so the Agent tab keeps more lines on screen.
+### Changed
+
+- **Find a session with `/`.** The sidebar's "Filter by name or branch…" box
+  is gone. Press `/` anywhere outside a text field or terminal, or click
+  **Find a session** above the list, and a quick switcher lists every session
+  on every device. Type part of a name, branch, task or device, use the arrow
+  keys and press Enter to open it; Esc closes it. With nothing typed, the
+  sessions that need you come first. The sidebar itself no longer narrows.
+- **Workers start folded under their parent.** A parent's row shows
+  **▸ 3 workers**; click it to show them, click again to fold them. While
+  folded, a gold **1 needs you** counts the workers that need you; click it to
+  open the first one. They also stay in the bell and To-do. The sidebar
+  remembers which families you opened.
+- **Sessions are grouped by device when they come from more than one.** Each
+  device gets a small header with its name, its session count and how many
+  of its sessions need you. This device comes first, and every header folds.
+  If all your sessions are on this device, there are no headers.
+- **Shorter status words on the sidebar.** "Needs you: Look at the
+  screenshots" was cut to "Needs you: Loo…". The chip now says **Needs you**
+  or **Paused**, the same words the phone uses, and the full line ("Needs
+  you: Look at the screenshots", "Paused before Push") goes under the name.
+  **Offline** shows **↻ Restart** only while you point at the row, so the
+  session's name keeps its room.
+- **A session's description.** When the server sends a summary of what a
+  session is for, the line under its name shows it. The tooltip says whether
+  a model wrote it from your prompts or whether it is your own prompt.
+### Changed
+
+- **Every Settings screen opens the same way.** Its name as a title and one
+  plain line on what it is for, instead of a small label that repeated the
+  menu, a status line, or straight into a field. The box at the top of the
+  menu now says *Search settings…*, and the Settings window is a little wider.
+- **Less to read in Settings.** Long explanations on Notifications, Accounts,
+  Security, Disk cleanup, System logs and Local model are now one line, with
+  the rest behind the small (i).
+- **Dialog titles match.** New, Intake, Settings, Verify, Schedule, Customize
+  and the smaller dialogs use one title size, and the **?** that replays a
+  dialog's tour sits next to its title, with **Close** at the far right.
+- **Empty lists say what to do.** The bell with nothing in it says what will
+  show up there; Red zones and Extensions say how to add the first one.
+
+### Fixed
+
+- **Your devices: Make reachable and Reach my devices from anywhere** no
+  longer squeeze their names into a narrow column with the help text on the
+  far side of the switch.
+- **Disk cleanup:** the "days before a worktree counts as safe" line was
+  larger than everything around it, and the summary and its buttons sat
+  centred instead of in line.
+
 ## [0.17.2] - 2026-12-11
 
 ### Changed

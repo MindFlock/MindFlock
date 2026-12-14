@@ -201,6 +201,15 @@
   opacity: 1;
 }
 
+/* At rest the chip is its state word ("Offline"); its remedy ("↻ Restart",
+   "· Start") joins it while the row is hovered or has keyboard focus, so a
+   resting rail leaves the session's name the room. The chip is the same
+   button either way (its tooltip and label name the remedy). */
+.inst:not(:hover):not(:focus-within) .stagechip.chip-restart:not(.chip-wake):not(.chip-waitmem):not(.chip-noagent) .chip-act,
+.inst:not(:hover):not(:focus-within) .stagechip.chip-held .chip-sep {
+  display: none;
+}
+
 /* Held offline after a crash: "Offline · Start" — the dot is quiet. */
 .inst .stagechip.chip-held .chip-sep {
   opacity: 0.6;
@@ -853,8 +862,9 @@
   text-decoration: none;
 }
 
-/* An orchestrator's roll-up line and its "hide" / "show N" fold toggle
-   (lib/familyFold). Words, not a chevron: a chevron reads as "expand". */
+/* An orchestrator's roll-up line, led by its fold toggle — "▸ 3 workers"
+   folded (the default), "▾ 3 workers" open (lib/familyFold) — and, while
+   folded, the gold "1 needs you" mark for the workers it hides. */
 .inst .roll-line {
   display: flex;
   align-items: baseline;
@@ -869,7 +879,10 @@
 .inst .fold-kids {
   position: relative;
   flex: none;
-  padding: 0 4px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 0 4px 0 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
@@ -900,6 +913,46 @@
 .inst .fold-kids[aria-expanded="false"] {
   opacity: 1;
   color: rgba(var(--accent-rgb), 0.95);
+}
+
+.inst .fold-kids .fold-caret {
+  width: 9px;
+  font-size: 9px;
+}
+
+/* The workers a fold hides that need you (the bell's list): the run group
+   header's gold count pill, a button that opens the first of them. */
+.inst .fold-needs {
+  position: relative;
+  flex: none;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--gold-fill);
+  color: var(--gold-ink);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.inst .fold-needs::after {
+  content: "";
+  position: absolute;
+  inset: -5px -2px;
+}
+
+.inst .fold-needs:hover {
+  filter: brightness(1.08);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inst .fold-needs:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 /* "Shared with <name>" — a shared-folder (peer-link) session's rail chip.
@@ -1144,6 +1197,13 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* The session's task (its newest prompt's first line), under its name. */
 .inst .lineage.task-line {
   font-weight: 400;
+}
+
+/* The chip's full words when the chip says only the head word
+   (lib/railChip): "Needs you: Approve the merge", "Paused before Push". */
+.inst .lineage.chip-line {
+  color: var(--tone-attention);
+  font-weight: 500;
 }
 
 /* An agent that isn't installed: the row says why it never started. */

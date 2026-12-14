@@ -5,7 +5,6 @@ import {
   orderedInstances,
   orderedKeys,
   orderWithAfter,
-  matchesFilter,
   attentionItems,
 } from "../components/sidebar/ordering";
 
@@ -165,18 +164,6 @@ describe("orderWithAfter", () => {
   });
 });
 
-describe("matchesFilter", () => {
-  const row = inst({ title: "Scanner", branch: "feature/sc-1/scan-sms" });
-  it("matches title, alias, and branch (lowercased filter)", () => {
-    expect(matchesFilter(row, "", {})).toBe(true);
-    expect(matchesFilter(row, "scan", {})).toBe(true);
-    expect(matchesFilter(row, "sms", {})).toBe(true);
-    expect(matchesFilter(row, "myalias", { Scanner: "myalias" })).toBe(true);
-  });
-  it("does not match repo/path or unrelated text", () => {
-    expect(matchesFilter(row, "nope", {})).toBe(false);
-  });
-});
 
 describe("attentionItems", () => {
   it("classifies each state at the right priority and sorts by p then title", () => {

@@ -230,12 +230,12 @@ const UI_PLACES: HelpPlace[] = [
   },
   {
     id: "sidebar.filter",
-    label: "Filter sessions (sidebar)",
-    caption: "Type part of a name to narrow the list of sessions.",
-    keywords: ["filter", "search sessions", "find a session", "narrow", "filter sessions"],
-    target: "#session-filter",
+    label: "Find a session (sidebar)",
+    caption: "Press / (or Find a session above the list) and type part of a session's name, branch, task or device.",
+    keywords: ["filter", "search sessions", "find a session", "narrow", "filter sessions", "switch session", "quick switcher", "jump to session"],
+    target: "#rail-find",
     reach: { kind: "sidebar" },
-    how: "Show the sidebar (Ctrl+B) and type in the filter above the sessions, or press /.",
+    how: "Press / anywhere outside a text field or terminal, or show the sidebar (Ctrl+B) and click Find a session above the sessions.",
   },
   {
     id: "sidebar.views",

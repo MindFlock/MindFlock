@@ -3,7 +3,20 @@
   width: 5em;
 }
 
+/* "14 days before a worktree counts as safe": the sentence the field sits in
+   reads at label size, not the body's 16px. */
+.cleanup-days {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* The summary and its buttons on one line, summary left, buttons right — as a
+   .set-row it was a centred column. */
 .cleanup-head {
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;

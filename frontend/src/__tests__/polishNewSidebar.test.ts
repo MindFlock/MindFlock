@@ -1,11 +1,11 @@
-/** Touch-ups to the New session dialog and the sidebar: the filter keeps its
- * spaces, a taken name blocks Start, names stop at the server's cap, the
+/** Touch-ups to the New session dialog and the sidebar: the store's filter
+ * text keeps its spaces (the rail's box itself gave way to the session
+ * finder), a taken name blocks Start, names stop at the server's cap, the
  * folder browser speaks in sentences, the bulk bar's Escape / Delete missing /
  * Delete question / failure reasons, and a row's Close / Delete in flight. */
 
 /// <reference types="vite/client" />
 import { describe, expect, it, vi } from "vitest";
-import type { Instance } from "../api/types";
 import { has, normCode } from "./sourceText";
 import RENAME_PY from "../../../backend/web/core/rename.py?raw";
 
@@ -19,7 +19,6 @@ vi.stubGlobal("localStorage", {
 });
 
 const { useUi } = await import("../state/store");
-const { filterQuery, matchesFilter } = await import("../components/sidebar/ordering");
 const { MAX_TITLE_LEN, deleteConfirmText, deleteManyConfirmText, whileEnding } = await import(
   "../lib/sessionActions"
 );
@@ -28,7 +27,6 @@ const { bulkEscape, bulkFailText, shortReason } = await import("../components/si
 const { endingLabel, withEnding } = await import("../components/sidebar/SessionMenu");
 const { nameClashText } = await import("../components/dialogs/newSession/WorkspaceFold");
 
-const inst = (o: Partial<Instance>): Instance => o as unknown as Instance;
 
 describe("the sidebar filter keeps what was typed", () => {
   it("stores the raw text (spaces and case), whitespace-only as empty", () => {
@@ -41,22 +39,12 @@ describe("the sidebar filter keeps what was typed", () => {
     useUi.getState().setFilter("");
   });
 
-  it("trims and lowercases only when matching", () => {
-    expect(filterQuery("  Fix Bug ")).toBe("fix bug");
-    const row = inst({ title: "s1", branch: "me/fix-bug" });
-    expect(matchesFilter(row, "fix bug", { s1: "Fix bug in login" })).toBe(true);
-    expect(matchesFilter(row, " FIX-BUG ", {})).toBe(true);
-    expect(matchesFilter(row, "   ", {})).toBe(true);
-    // Each word on its own, like Recently closed: "fix bug" finds me/fix-bug.
-    expect(matchesFilter(row, "fix bug", {})).toBe(true);
-    expect(matchesFilter(row, "fix login", {})).toBe(false);
-  });
-
-  it("the box hands its text over untrimmed; open windows match the same way", () => {
-    const box = normCode("components/sidebar/SessionFilter.tsx");
-    expect(has(box, "onChange={(e) => setFilter(e.target.value)}")).toBe(true);
-    expect(box).not.toContain("setFilter(e.target.value.trim())");
-    expect(has(normCode("components/sidebar/Sidebar.tsx"), "windows.filter((w) => matchesWindowFilter(w.title, ui.filter))")).toBe(true);
+  it("the rail no longer narrows: the filter box gave way to the session finder", () => {
+    // lib/sessionFinder (pinned in sessionFinder.test.ts) finds sessions; the
+    // rail draws every row, windows included.
+    const side = normCode("components/sidebar/Sidebar.tsx");
+    expect(side).not.toContain("matchesWindowFilter");
+    expect(has(side, "toRail(localRows, windows)")).toBe(true);
   });
 });
 

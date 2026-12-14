@@ -30,7 +30,7 @@ import {
   type RailClass,
   type RailSortState,
 } from "../lib/railSort";
-import { RailSortToggle } from "../components/sidebar/SessionFilter";
+import { RailSortToggle } from "../components/sidebar/RailFind";
 import { has, normCode } from "./sourceText";
 
 const inst = (o: Partial<Instance>): Partial<Instance> => ({ title: "t", status: "running", ...o });

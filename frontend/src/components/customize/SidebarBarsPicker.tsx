@@ -160,10 +160,10 @@ export function SidebarBarsPicker() {
           </label>
           <span className="cz-text">
             <label className="cz-name" htmlFor="cz-session-filter">
-              Filter box
+              Find a session
             </label>
             <span className="cz-note">
-              Filter sessions by name or branch · hidden, <kbd>/</kbd> still opens it
+              The rail's Find row · hidden, <kbd>/</kbd> still opens the finder
             </span>
           </span>
         </li>

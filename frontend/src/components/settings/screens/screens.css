@@ -13,8 +13,9 @@
   flex-direction: column;
   gap: 2px;
   flex: none;
-  /* Wide enough that "Agent orchestration" stays one line. */
-  width: 172px;
+  /* Wide enough that "Agent orchestration" stays one line and the search
+     box's "Search settings… ( Ctrl+F )" is not cut. */
+  width: 216px;
   box-sizing: border-box;
   border-right: 1px solid var(--border);
   padding-right: 12px;

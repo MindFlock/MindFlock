@@ -63,7 +63,7 @@
 
 #verify-panel .ws-head h2 {
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 /* The resolved live branch, sitting in the header rather than in a tooltip or a

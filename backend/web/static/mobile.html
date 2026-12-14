@@ -22,9 +22,10 @@
 </head>
 <body>
   <div id="app">
-    <!-- Home (mobile.js FLOCK, mobile-flock.js): every session in three
-         groups — Needs you, Working, Quiet — and the box at the bottom starts
-         a new one. No terminal is attached here. ?layout=classic hides it and
+    <!-- Home (mobile.js FLOCK, mobile-flock.js): the To-do / Ready to check
+         summary line, every session that needs you, then Working and Quiet
+         (or a header per device, workers folded under their session) — and
+         the box at the bottom starts a new one. No terminal is attached here. ?layout=classic hides it and
          the page opens on one session as before. -->
     <section id="home" aria-label="Your sessions">
       <header id="home-bar">
@@ -50,7 +51,14 @@
            the name is the rail's state word (mobile.js SESSION_STATES). -->
       <button type="button" id="picker" aria-haspopup="dialog" aria-label="Sessions">
         <span id="picker-title">Loading sessions…</span>
-        <span id="state-chip" class="state-chip hidden"></span>
+        <!-- The line under the name: the state word, which device the
+             session runs on when it is not this one, and what it is for
+             (the row's `purpose`) when the server has it. -->
+        <span id="picker-line">
+          <span id="state-chip" class="state-chip hidden"></span>
+          <span id="picker-where" class="hidden"></span>
+          <span id="picker-purpose" class="hidden"></span>
+        </span>
       </button>
       <!-- The current session's actions: the same sheet a row's ⋯ (or a long
            press on the row) opens in the Sessions sheet. -->

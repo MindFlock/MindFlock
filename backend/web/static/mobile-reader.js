@@ -33,8 +33,10 @@
  *   {kind: "todo", offset, ts, id, items: [{text, status}]}
  *   {kind: "image", offset, ts, media_type, bytes}
  *
- * Pure half: merge(), rows(), workSummary() (node runs them,
- * tests/unit/test_mobile_reader_js.py). DOM half: render(). */
+ * Pure half: merge(), rows(), workSummary(), and the markdown tables'
+ * splitRow() / tableAt() / parseTable() (node runs them,
+ * tests/unit/test_mobile_reader_js.py, test_mobile_reader_table.py). DOM
+ * half: render(), renderTable(). */
 var MindFlockReader = (function () {
   "use strict";
 
@@ -205,7 +207,139 @@ var MindFlockReader = (function () {
     return { add: add, del: del };
   }
 
+  // --- tables (GitHub-style pipe tables in what the agent said) -------------
+  // An agent's markdown table:
+  //
+  //   | File | Lines |          header row
+  //   |:-----|------:|          the alignment row: :--- left, :---: center, ---: right
+  //   | `a|b` | 12 |           body rows
+  //
+  // tableAt(lines, i) → the index just past the table that starts at line i,
+  // or -1 when none does; parseTable(lines) → {head, align, rows} or null when
+  // the lines are not a table a person could read as one. A null keeps the
+  // block as monospace text (mobile.js readerMarkdown), exactly as before.
+  var TABLE_SEP_CELL = /^\s*:?-+:?\s*$/;
+  var MAX_TABLE_COLS = 40;
+
+  // One row's cells. The outer pipes are optional; `\|` is a pipe inside a
+  // cell, and so is any pipe inside a `code` span (a command, a regex).
+  function splitRow(line) {
+    var s = String(line).trim();
+    if (s.charAt(0) === "|") s = s.slice(1);
+    if (s.length && s.charAt(s.length - 1) === "|" && s.charAt(s.length - 2) !== "\\") s = s.slice(0, -1);
+    var cells = [], cur = "", i = 0;
+    while (i < s.length) {
+      var c = s.charAt(i);
+      if (c === "\\" && s.charAt(i + 1) === "|") { cur += "|"; i += 2; continue; }
+      if (c === "`") {
+        var run = 1;
+        while (s.charAt(i + run) === "`") run++;
+        var fence = s.substr(i, run);
+        var close = s.indexOf(fence, i + run);
+        // Only a span that closes inside this row keeps its pipes; a stray
+        // backtick is just a character.
+        if (close > 0 && s.charAt(close + run) !== "`") {
+          cur += s.slice(i, close + run).replace(/\\\|/g, "|");
+          i = close + run;
+          continue;
+        }
+        cur += fence;
+        i += run;
+        continue;
+      }
+      if (c === "|") { cells.push(cur.trim()); cur = ""; i++; continue; }
+      cur += c;
+      i++;
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+  function isSepRow(line) {
+    var s = String(line || "");
+    if (s.indexOf("|") < 0 || s.indexOf("-") < 0) return false;
+    var cells = splitRow(s);
+    return cells.length > 0 && cells.every(function (c) { return TABLE_SEP_CELL.test(c); });
+  }
+  function alignOf(cell) {
+    var c = cell.trim(), l = c.charAt(0) === ":", r = c.charAt(c.length - 1) === ":";
+    return l && r ? "center" : r ? "right" : l ? "left" : "";
+  }
+  function tableAt(lines, i) {
+    var head = lines[i];
+    if (head == null || head.indexOf("|") < 0 || !head.trim() || isSepRow(head)) return -1;
+    if (/^\s*(```|~~~)/.test(head)) return -1;
+    if (!isSepRow(lines[i + 1])) return -1;
+    var end = i + 2;
+    while (end < lines.length && lines[end].trim() && lines[end].indexOf("|") >= 0 && !/^\s*(```|~~~)/.test(lines[end])) end++;
+    return end;
+  }
+  function parseTable(lines) {
+    if (!lines || lines.length < 2 || !isSepRow(lines[1])) return null;
+    var head = splitRow(lines[0]);
+    var sep = splitRow(lines[1]);
+    // The header and the alignment row must agree (GitHub's own rule), and
+    // a table wider than any screen could scroll is not one.
+    if (head.length !== sep.length || head.length > MAX_TABLE_COLS) return null;
+    if (head.length === 1 && !/^\s*\|/.test(lines[0])) return null;
+    var rows = [];
+    for (var r = 2; r < lines.length; r++) {
+      var cells = splitRow(lines[r]);
+      // A row with MORE cells than the header would lose words: ragged
+      // beyond repair, so the block stays as text. A short row is padded.
+      if (cells.length > head.length) return null;
+      while (cells.length < head.length) cells.push("");
+      rows.push(cells);
+    }
+    return { head: head, align: sep.map(alignOf), rows: rows };
+  }
+
   // ======================= DOM ===============================================
+  // renderTable(box, table, inline): a parsed table as a <table> that scrolls
+  // sideways in its own box. `inline(el, text)` fills a cell (mobile.js
+  // readerInline: `code` and **bold**, built as DOM — never innerHTML).
+  function renderTable(box, t, inline) {
+    var wrap = document.createElement("div");
+    wrap.className = "rd-table-wrap";
+    wrap.setAttribute("role", "region");
+    wrap.setAttribute("aria-label", "Table");
+    wrap.tabIndex = 0;   // a keyboard can scroll it sideways
+    var table = document.createElement("table");
+    table.className = "rd-table";
+    // Each cell's words sit in a box with a reading width: the column is as
+    // wide as its longest line up to that width (the table scrolls), and a
+    // long cell wraps inside it instead of squeezing every other column.
+    var fill = function (cell, text, a) {
+      if (a) cell.style.textAlign = a;
+      var c = document.createElement("div");
+      c.className = "rd-cell";
+      if (inline) inline(c, text); else c.textContent = text;
+      cell.appendChild(c);
+    };
+    var thead = document.createElement("thead"), hr = document.createElement("tr");
+    t.head.forEach(function (h, i) {
+      var th = document.createElement("th");
+      th.setAttribute("scope", "col");
+      fill(th, h, t.align[i]);
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    var tbody = document.createElement("tbody");
+    t.rows.forEach(function (row) {
+      var tr = document.createElement("tr");
+      row.forEach(function (c, i) {
+        var td = document.createElement("td");
+        fill(td, c, t.align[i]);
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    box.appendChild(wrap);
+    return wrap;
+  }
+
   // render(frag, rows, deps) appends the rows' elements to frag.
   // deps: {markdown(box, text), open: {key: true} (the work rows a reader
   // opened, kept across refreshes), you: "You", agent: "Claude"}
@@ -321,7 +455,8 @@ var MindFlockReader = (function () {
   return {
     start: start, merge: merge, turns: turns, rows: rows, workItems: workItems,
     workSummary: workSummary, diffLines: diffLines, diffCounts: diffCounts,
-    render: render,
+    splitRow: splitRow, tableAt: tableAt, parseTable: parseTable,
+    render: render, renderTable: renderTable,
   };
 })();
 

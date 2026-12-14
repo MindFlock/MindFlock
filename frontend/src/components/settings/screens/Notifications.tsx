@@ -13,13 +13,16 @@ import { SECRET_MASK } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
 import { AdvancedFold } from "../settingsMode";
 import { flashSaved } from "../savedCue";
+import { InfoTip } from "../../InfoTip";
 import {
   AGENT_WORDS_LABEL,
   ANNOUNCE_TIP,
   ASK_POPUP_HINT,
   ASK_POPUP_LABEL,
+  ASK_POPUP_SHORT,
   PROSE_QUESTIONS_HINT,
   PROSE_QUESTIONS_LABEL,
+  PROSE_QUESTIONS_SHORT,
   agentWordsHint,
   groupRules,
   NEEDS_INPUT_EXTRA,
@@ -613,7 +616,11 @@ function ProseQuestionsRow() {
         <span className="set-label" id="notif-prose-label">
           {PROSE_QUESTIONS_LABEL}
         </span>
-        <span className="set-hint notif-rule-desc">{PROSE_QUESTIONS_HINT}</span>
+        {/* One line here; the full rule waits in the tip. */}
+        <span className="set-hint notif-rule-desc">
+          {PROSE_QUESTIONS_SHORT}
+          <InfoTip>{PROSE_QUESTIONS_HINT}</InfoTip>
+        </span>
       </span>
       <label className="ca-switch">
         <input
@@ -658,7 +665,10 @@ function AskPopupRow() {
         <span className="set-label" id="notif-ask-label">
           {ASK_POPUP_LABEL}
         </span>
-        <span className="set-hint notif-rule-desc">{ASK_POPUP_HINT}</span>
+        <span className="set-hint notif-rule-desc">
+          {ASK_POPUP_SHORT}
+          <InfoTip>{ASK_POPUP_HINT}</InfoTip>
+        </span>
       </span>
       <label className="ca-switch">
         <input
