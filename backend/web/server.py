@@ -9296,6 +9296,17 @@ async def instance_send(
     control characters, ≤ 2000); ``n`` is 0–2000. → ``{"sent": true,
     "submitted": false, "erased": n}``. ``erase`` without ``voice: true``
     and ``submit: false`` (or with ``enter``) is 400."""
+    from backend.web.core import placement_handoff as _placement_handoff
+
+    if _placement_handoff.moving(title):
+        return JSONResponse(
+            {
+                "error": "%s is being moved between your devices — send it "
+                "once the move is done (a moment)" % title,
+                "moving": True,
+            },
+            status_code=409,
+        )
     inst, err = _inst_or_404(title)
     if err is not None:
         return err

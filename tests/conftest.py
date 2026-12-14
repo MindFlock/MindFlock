@@ -249,6 +249,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_PLACEMENT_LOG", str(tmp_path / "mindflock" / "placement_log.jsonl")
     )
+    # Moves under way (core.placement_handoff), persisted for a restart.
+    monkeypatch.setenv(
+        "MINDFLOCK_PLACEMENT_MOVES_FILE",
+        str(tmp_path / "mindflock" / "placement_moves.json"),
+    )
     # The decision log fair share and placement share (core.fair_share).
     monkeypatch.setenv(
         "MINDFLOCK_SCHEDULER_LOG", str(tmp_path / "mindflock" / "scheduler.jsonl")

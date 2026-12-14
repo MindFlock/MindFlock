@@ -489,6 +489,7 @@ NOT_SESSION_KEYED = {
     "config.json": "engine config",
     "streaming_config.json": "a Moonshine model file in the voice dir (core.speech_moonshine.MODEL_FILES), not a store",
     "settings.json": "settings (no per-session keys)",
+    "placement_moves.json": "moves under way (core.placement_handoff), keyed by title only while a move runs, and a session is never renamed while it moves (rename refuses)",
     "placement.json": "device placement's settings and per-repo pins and hints (core.placement_store), keyed by repository, never by session",
     "long_commands.json": 'which long commands were announced / left (core.long_commands), keyed by process "pid:start" with a time; no session titles',
     "clean_stop.json": "when a server last stopped in an orderly way ({at, pid}; core.revive.note_clean_stop), no session keys",

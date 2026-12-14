@@ -31,14 +31,25 @@ from backend.web.routes import _server
 async def _lifespan(_app):
     from backend.web.core import restart as _restart
 
-    task = None
+    tasks = []
     if not _restart._under_pytest():
-        task = asyncio.create_task(_offload.loop())
+        tasks.append(asyncio.create_task(_offload.loop()))
+        tasks.append(asyncio.create_task(_recover_later()))
     try:
         yield
     finally:
-        if task is not None:
+        for task in tasks:
             task.cancel()
+
+
+async def _recover_later() -> None:
+    """A move cut short by a restart resolves once the devices are known
+    again (discovery runs at boot): the source stays, the copy is cancelled."""
+    await asyncio.sleep(20.0)
+    try:
+        await _handoff.recover()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 router = APIRouter(lifespan=_lifespan)
@@ -130,14 +141,59 @@ async def post_dismiss(pid: str, request: Request) -> JSONResponse:
     return JSONResponse({"ok": _offload.dismiss(pid)})
 
 
-@router.get("/api/placement/handoff/{title}")
-async def get_received(title: str) -> JSONResponse:
-    r = _handoff.received(title)
-    if r is None:
+def _sender_refusal(request: Request, title: str) -> "JSONResponse | None":
+    """A handoff's status and release: this device's own UI and agents, or
+    the device whose placement created ``title`` here (the link's identity,
+    as surely as then). Never a guest link."""
+    from backend.web.core import guests as _guests
+    from backend.web.core import remote as _remote
+    from backend.web.core import remote_origin as _remote_origin
+    from backend.web import server as _srv
+
+    if _guests.scope_guest(request) is not None:
         return JSONResponse(
-            {"error": "no handoff for %s here" % title}, status_code=404
+            {"error": "not for a guest link", "code": "guest"}, status_code=403
         )
+    if not _remote.from_remote(request):
+        return None
+    inst = _srv.ENGINE.instances.get(title)
+    who = _remote_origin.caller(request)
+    rec = _remote_origin.placed_from(title, inst) if inst is not None else None
+    if (
+        rec is not None
+        and who.get("device")
+        and str(who.get("device")) == str(rec.get("device") or "")
+        and not (rec.get("verified") and not who.get("verified"))
+    ):
+        return None
+    return JSONResponse(
+        {"error": "only the device that sent it may ask", "code": "not_origin"},
+        status_code=403,
+    )
+
+
+@router.get("/api/placement/handoff/{hid}")
+async def get_received(hid: str, request: Request) -> JSONResponse:
+    r = _handoff.status_of(hid)
+    if r is None:
+        return JSONResponse({"error": "no handoff %s here" % hid}, status_code=404)
+    refused = _sender_refusal(request, str(r.get("title") or ""))
+    if refused is not None:
+        return refused
     return JSONResponse(r)
+
+
+@router.post("/api/placement/handoff/{hid}/release")
+async def post_release(hid: str, request: Request) -> JSONResponse:
+    """The sender closed its copy: the agent here may start on its brief."""
+    r = _handoff.received(hid)
+    if r is None:
+        return JSONResponse({"error": "no handoff %s here" % hid}, status_code=404)
+    refused = _sender_refusal(request, str(r.get("title") or ""))
+    if refused is not None:
+        return refused
+    res = await asyncio.to_thread(_handoff.release, hid)
+    return JSONResponse(res, status_code=200 if res.get("ok") else 409)
 
 
 @router.post("/api/instances/{title}/handoff")

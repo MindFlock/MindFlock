@@ -594,6 +594,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             else None
         )
         wt_there = worktree(mini, "work") if moved else None
+        # The agent there was started with its brief held; the release after
+        # the close turned its queue on (review #8).
+        _qs, q_there = mini.api("GET", "/api/instances/work/queue") if moved else (0, {})
+        released = bool((q_there or {}).get("enabled"))
         bad_there = (
             same_files(wt_there, files, secret_here=False)
             if wt_there
@@ -604,7 +608,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             st == 200
             and moved is not None
             and not bad_there
+            and released
             and laptop.row("work") is None,
+            released_there=released,
+            warning=(mv or {}).get("warning"),
             move=[
                 st,
                 (mv or {}).get("state"),
@@ -620,9 +627,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             closed_here=laptop.row("work") is None,
         )
         mid = (mv or {}).get("id", "")
-        st, back = laptop.api(
-            "POST", "/api/placement/moves/%s/undo" % mid, {}, timeout=300
-        )
+        # The brief there goes in through its queue once the agent is idle;
+        # until it has, the session is not at a turn boundary — a person
+        # would wait for that too.
+        for _try in range(20):
+            st, back = laptop.api(
+                "POST", "/api/placement/moves/%s/undo" % mid, {}, timeout=300
+            )
+            if ((back or {}).get("move") or {}).get("code") != "not_at_turn_boundary":
+                break
+            time.sleep(3)
         home = (
             wait("work back on the laptop", lambda: settled(laptop, "work"), 180)
             if st == 200

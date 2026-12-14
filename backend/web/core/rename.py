@@ -552,6 +552,20 @@ def rename_session(srv, old: str, new: str) -> Result:
                     "peer_share": True,
                 },
             )
+        try:
+            from backend.web.core import placement_handoff as _handoff
+
+            if _handoff.moving(old):
+                return Result(
+                    409,
+                    {
+                        "error": "%s is being moved between your devices — "
+                        "rename it once the move is done" % old,
+                        "moving": True,
+                    },
+                )
+        except ImportError:
+            pass
         if new == old:
             return Result(200, {"title": old, "from": old, "unchanged": True})
         taken = _taken_by(srv, new, exclude=old)

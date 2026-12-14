@@ -290,6 +290,17 @@ def _forget_former_titles(title: str) -> None:
 _SESSION_REMOVED_HOOKS.append(_forget_former_titles)
 
 
+def _forget_handoff(title: str) -> None:
+    """A received session closed (a move rolled back): its handoff record
+    (core.placement_handoff) goes, so it can never be released later."""
+    from backend.web.core import placement_handoff as _handoff
+
+    _handoff.forget_received(title)
+
+
+_SESSION_REMOVED_HOOKS.append(_forget_handoff)
+
+
 def _orphan_children(title: str) -> list:
     """Clear ``Parent`` on every instance whose parent is ``title``; persist
     when any changed. Returns the orphaned titles.

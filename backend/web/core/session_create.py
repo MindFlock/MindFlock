@@ -762,9 +762,30 @@ async def _create(
             deferred = srv._worker_order_driver.defer_agent(inst)
             if deferred:
                 order["agent_deferred"] = True
+    # A session handed over from another device: its agent launches (so the
+    # sender can see it is up) but its brief waits in the queue, drain OFF,
+    # until the sender has closed its copy and releases it — two agents never
+    # work on one branch at once (core.placement_handoff.release).
+    if payload.get("handoff") is not None and prompt and prompt_delivery != "held":
+        try:
+            inst.Prompt = ""
+            srv._prompt_queue.enqueue(title, prompt)
+            srv._prompt_queue.set_flags(title, enabled=False, held=False)
+            prompt_delivery = "held_for_handoff"
+        except Exception as err:  # noqa: BLE001 — refuse rather than seed it
+            with srv.ENGINE.lock:
+                if srv.ENGINE.instances.get(title) is inst:
+                    srv.ENGINE.instances.pop(title, None)
+            return JSONResponse(
+                {
+                    "error": "could not hold the handoff's brief: %s" % err,
+                    "code": "handoff",
+                },
+                status_code=409,
+            )
     hold_prompt = (
         bool(prompt)
-        and prompt_delivery != "held"
+        and prompt_delivery not in ("held", "held_for_handoff")
         and (
             (setup_cfg is not None and setup_cfg.holds_prompts)
             or (not is_provisioned and not srv._provider_seeds_prompt(program))
@@ -2188,9 +2209,15 @@ async def create_requested(
             await _note_placed(resp, placed_link)
             return resp
     start_anyway = payload.pop("start_anyway", None) is True
+    # A session handed over from another device (core.placement_handoff)
+    # starts NOW or is refused, like a person's: never the queued spawn path,
+    # whose create would outlive the sender's rollback and start later.
+    handoff = payload.get("handoff") is not None
+    if handoff:
+        start_anyway = False
     if payload.get("run_member"):
         return await create(payload, person=person)
-    if payload.get("spawned") is True:
+    if payload.get("spawned") is True and not handoff:
         held, key = await _create_gated(payload, person=person, kind="spawn")
         if held is not None:
             _log_spawn(payload, held, "gate")

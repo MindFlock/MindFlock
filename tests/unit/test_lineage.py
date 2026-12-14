@@ -1418,3 +1418,74 @@ def test_provisioned_branch_taken_error_sees_kept_worktrees_and_clones(
     assert (
         P.provisioned_branch_taken_error("worktree", "mindflock/w1", str(src)) is None
     )
+
+
+def test_a_handoff_holds_its_brief_until_released(create, monkeypatch):
+    """Review #8: the copy of a moved session launches (so the sender sees it
+    up) but its brief waits in its queue, drain OFF, until release."""
+    from backend.web.core import placement_handoff as Hd
+
+    queued, flags = [], []
+    monkeypatch.setattr(
+        server._prompt_queue, "enqueue", lambda t, p: queued.append((t, p))
+    )
+    monkeypatch.setattr(
+        server._prompt_queue, "set_flags", lambda t, **k: flags.append((t, k))
+    )
+    monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
+    monkeypatch.setattr(Hd, "arm_receive", lambda *a, **k: "")
+    r = create.post(
+        title="h",
+        program="claude",
+        prompt="You are continuing build.",
+        handoff={
+            "id": "abc123def456",
+            "transfer": "",
+            "file": "handoff.patch",
+            "tree": "t",
+        },
+    )
+    assert r.status_code == 202, r.text
+    assert r.json()["prompt_delivery"] == "held_for_handoff"
+    assert queued == [("h", "You are continuing build.")]
+    assert ("h", {"enabled": False, "held": False}) in flags
+
+
+def test_a_handoff_is_never_queued_on_the_receiving_side(create, monkeypatch):
+    """Review #7: a handoff starts now or is refused — never the queued
+    spawn path, whose create would outlive the sender's rollback."""
+    from backend.web.core import launch_gate
+    from backend.web.core import placement_handoff as Hd
+    from backend.web.core import session_create
+
+    async def never(*a, **k):
+        raise AssertionError("a handoff went to the queued spawn path")
+
+    monkeypatch.setattr(session_create, "_create_gated", never)
+    monkeypatch.setattr(Hd, "arm_receive", lambda *a, **k: "")
+    monkeypatch.setattr(server._prompt_queue, "enqueue", lambda t, p: None)
+    monkeypatch.setattr(server._prompt_queue, "set_flags", lambda t, **k: None)
+    monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
+    body = dict(
+        program="claude",
+        prompt="x",
+        spawned=True,
+        handoff={
+            "id": "abc123def457",
+            "transfer": "",
+            "file": "handoff.patch",
+            "tree": "t",
+        },
+    )
+    monkeypatch.setattr(launch_gate, "decide", lambda who: {"verdict": "refuse"})
+    monkeypatch.setattr(
+        launch_gate,
+        "person_refusal",
+        lambda v: {"error": "no room for another session now"},
+    )
+    # Start anyway is a person's word about THIS machine: a handoff can't say it.
+    r = create.post(title="h2", start_anyway=True, **body)
+    assert r.status_code == 409 and "no room" in r.json()["error"], r.text
+    monkeypatch.setattr(launch_gate, "person_refusal", lambda v: None)
+    r = create.post(title="h3", **body)
+    assert r.status_code == 202, r.text
