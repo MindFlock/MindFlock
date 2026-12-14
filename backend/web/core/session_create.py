@@ -648,6 +648,22 @@ async def _create(
             srv._wt_setup.start_setup(title, plain_path, wt, _cfg)
 
         inst.OnWorktreeReady = _prepare
+    # A session handed over from another device (core.placement_handoff):
+    # its uncommitted work arrives as a patch, laid over the worktree before
+    # the agent starts, and the result hashed for the sender to compare.
+    if payload.get("handoff") is not None:
+        from backend.web.core import placement_handoff as _handoff
+
+        herr = await asyncio.to_thread(
+            _handoff.arm_receive,
+            inst,
+            title,
+            payload.get("handoff"),
+            in_place=bool(in_place),
+            repo_path=plain_path,
+        )
+        if herr:
+            return JSONResponse({"error": herr, "code": "handoff"}, status_code=400)
     # Start does the heavy lifting (git worktree/clone + provisioning + tmux),
     # which can take minutes on the first worktree run (one-time base clone +
     # uv sync). Register the instance as "loading" and run Start in the

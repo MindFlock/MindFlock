@@ -188,6 +188,9 @@ export type DialogName =
   | "move"
   // Move to repo… (MoveToRepoDialog); dialogTarget = the session's title.
   | "move-repo"
+  // Move to device… (MoveDeviceDialog, docs/placement.md): a live handoff to
+  // another of your devices; dialogTarget = the session's title.
+  | "move-device"
   // "Couldn't do this…" (CouldntDoDialog); dialogTarget = the session's title.
   | "couldnt-do"
   // "workspaces" (the disk manager) was folded into "recent" — one page.

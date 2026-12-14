@@ -1,0 +1,172 @@
+"""Moving running sessions between your devices: the handoff route and the
+moves (docs/placement.md "Moving a running session").
+
+* ``POST /api/instances/{title}/handoff`` — ``{device | "auto", reason?,
+  note?, wait?}``: move the session (core.placement_handoff). 202 with the
+  move running, or 200 with the finished move when ``wait``.
+* ``GET  /api/placement/handoff/{title}`` — (receiving side) whether a
+  session handed over here restored its work.
+* ``GET  /api/placement/moves`` · ``POST /api/placement/moves/{id}/undo``.
+
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from backend.web.core import placement as _placement
+from backend.web.core import placement_handoff as _handoff
+from backend.web.routes import _server
+
+router = APIRouter()
+
+
+def _refusal(request: Request, msg: str = "") -> "JSONResponse | None":
+    """This device's own UI and agents only: never a guest link, never a
+    request over the device link (another device acts through its OWN
+    placement, which asks this one only for :func:`post_handoff`'s move
+    back)."""
+    from backend.web.core import guests as _guests
+    from backend.web.core import remote as _remote
+
+    if _guests.scope_guest(request) is not None:
+        return JSONResponse(
+            {"error": "not for a guest link", "code": "guest"}, status_code=403
+        )
+    if _remote.from_remote(request):
+        return JSONResponse(
+            {"error": msg or "act from this device", "code": "remote"}, status_code=403
+        )
+    return None
+
+
+def _move_back_refusal(request: Request, title: str, inst, device: str):
+    """A move asked over the device link: allowed only to send ``title`` BACK
+    to the asking device, and only when that device's placement put it here
+    (remote_origin.note_placed — the link's identity, as surely as then)."""
+    from backend.web.core import remote_origin as _remote_origin
+
+    who = _remote_origin.caller(request)
+    rec = _remote_origin.placed_from(title, inst)
+    ok = (
+        rec is not None
+        and who.get("device")
+        and str(who.get("device")) == str(rec.get("device") or "")
+        and device == str(who.get("device"))
+        and not (rec.get("verified") and not who.get("verified"))
+    )
+    if ok:
+        return None
+    return JSONResponse(
+        {
+            "error": "another device may only move a session back to itself, "
+            "and only one its placement put here",
+            "code": "not_origin",
+        },
+        status_code=403,
+    )
+
+
+@router.get("/api/placement/moves")
+async def get_moves() -> JSONResponse:
+    return JSONResponse({"moves": _handoff.moves()})
+
+
+@router.post("/api/placement/moves/{mid}/undo")
+async def post_undo(mid: str, request: Request) -> JSONResponse:
+    refused = _refusal(request)
+    if refused is not None:
+        return refused
+    res = await _handoff.undo(mid)
+    return JSONResponse(res, status_code=200 if res.get("ok") else 409)
+
+
+@router.get("/api/placement/handoff/{title}")
+async def get_received(title: str) -> JSONResponse:
+    r = _handoff.received(title)
+    if r is None:
+        return JSONResponse(
+            {"error": "no handoff for %s here" % title}, status_code=404
+        )
+    return JSONResponse(r)
+
+
+@router.post("/api/instances/{title}/handoff")
+async def post_handoff(title: str, request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    body = body if isinstance(body, dict) else {}
+    device = str(body.get("device") or "").strip()
+    reason = str(body.get("reason") or "")[:300]
+    note = str(body.get("note") or "")[:1500]
+    srv = _server()
+    inst = srv.ENGINE.instances.get(title)
+    if inst is None:
+        return JSONResponse(
+            {"error": "no session %s here" % title, "code": "unknown_session"},
+            status_code=404,
+        )
+    from backend.web.core import guests as _guests
+    from backend.web.core import remote as _remote
+
+    if _guests.scope_guest(request) is not None:
+        return JSONResponse(
+            {"error": "not for a guest link", "code": "guest"}, status_code=403
+        )
+    if _remote.from_remote(request):
+        refused = _move_back_refusal(request, title, inst, device)
+        if refused is not None:
+            return refused
+    if device in ("", "auto"):
+        row = _handoff._row(title)
+        task = {
+            "prompt": str(row.get("task") or row.get("last_prompt_full") or ""),
+            "repo_path": str(getattr(inst, "Path", "") or ""),
+            "program": str(getattr(inst, "Program", "") or ""),
+            "background": True,
+        }
+        d = await asyncio.to_thread(_placement.advise, task)
+        if not d or d.get("here"):
+            why = (d or {}).get("reason") or "there is no other device to move it to"
+            return JSONResponse(
+                {"error": why, "code": "stays", "placement": d}, status_code=409
+            )
+        device = d["device"]
+        reason = reason or d["reason"]
+
+    def _last_reply() -> str:
+        try:
+            view, text, fallback, oerr, _st = srv._agent_output(
+                inst, title, "last_reply"
+            )
+        except Exception:  # noqa: BLE001
+            return ""
+        if oerr is not None or fallback or view != "last_reply":
+            return ""
+        return text or ""
+
+    # A session that was just created (or just moved here) is in the sessions
+    # snapshot a tick later: wait for its row rather than refuse "not listed".
+    for _ in range(30):
+        if await asyncio.to_thread(_handoff._row, title):
+            break
+        await asyncio.sleep(0.5)
+    if body.get("wait"):
+        res = await _handoff.move(
+            title, device, reason=reason, note=note, last_reply=_last_reply
+        )
+        code = {"done": 200, "refused": 409}.get(res.get("state"), 502)
+        return JSONResponse(res, status_code=code)
+    try:
+        _handoff.checks(title)
+    except _handoff.Refusal as r:
+        return JSONResponse(r.body(), status_code=r.status)
+    started = _handoff.start_background(
+        title, device, reason=reason, note=note, last_reply=_last_reply
+    )
+    return JSONResponse(started, status_code=202)

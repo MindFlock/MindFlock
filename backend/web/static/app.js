@@ -36797,6 +36797,12 @@ var SESSION_ACTIONS = {
 		enabled: (c) => settled(c) && !c.shared && !isRemote(c.inst) && c.inst.status !== "loading" && !c.inst.provisioned && c.caps.git !== false,
 		run: (t) => useUi.getState().openDialogFor("move-repo", t)
 	},
+	moveToDevice: {
+		label: "Move to device…",
+		note: "hand it to another of your devices",
+		enabled: (c) => settled(c) && !c.shared && !isRemote(c.inst) && c.inst.status !== "loading" && !general(c) && c.caps.git !== false,
+		run: (t) => useUi.getState().openDialogFor("move-device", t)
+	},
 	message: {
 		label: "Message…",
 		keys: "Ctrl+K S",
@@ -56793,6 +56799,7 @@ function finderRows() {
 var PALETTE_ACTIONS = [
 	"rename",
 	"move",
+	"moveToDevice",
 	"message",
 	"queue",
 	"askWorkers",
@@ -74227,6 +74234,9 @@ function openChecklist(branch) {
 }
 //#endregion
 //#region src/lib/sessionMenu.ts
+function hasOtherDevice() {
+	return startableDevices(queryClient.getQueryData(["devices"])).length > 0;
+}
 function hasUncommitted(inst) {
 	const u = inst?.diff_stat?.uncommitted;
 	return (u?.files || 0) + (u?.additions || 0) + (u?.deletions || 0) > 0;
@@ -74377,6 +74387,10 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			disabled: moving,
 			note: moving ? "moving…" : actionNote("moveToRepo", ctx),
 			title: inst.general ? "Give it a repo: a new branch there, the conversation carried where the agent can resume it" : "A fresh worktree in another repo — for a session that started in the wrong one"
+		}),
+		hasOtherDevice() && fromTable("moveToDevice", {
+			disabled: moving,
+			title: "Hand it to another of your devices: its branch, uncommitted files and a brief go across; logins never do"
 		}),
 		fromTable("popout", { title: "Opens it in a window of its own (or drag its header out of this window)" }),
 		fromTable("dock", { title: "Closes its own window; it comes back to its place in the grid" }),
@@ -158521,6 +158535,128 @@ function MoveRepoForm({ title, inst, onClose }) {
 	});
 }
 //#endregion
+//#region src/components/dialogs/MoveDeviceDialog.tsx
+function MoveDeviceDialog() {
+	const open = useUi((s) => s.openDialog === "move-device");
+	const target = useUi((s) => s.dialogTarget);
+	const closeDialog = useUi((s) => s.closeDialog);
+	const [decision, setDecision] = (0, import_react.useState)(null);
+	const [pick, setPick] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [err, setErr] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => {
+		if (!open || !target) return;
+		let live = true;
+		setDecision(null);
+		setErr("");
+		setPick("");
+		const inst = instances$2().find((r) => r.title === target);
+		placementApi.decide({
+			prompt: inst?.task || "",
+			repo_path: inst?.path || "",
+			program: inst?.program || "",
+			background: true
+		}).then((d) => {
+			if (!live) return;
+			setDecision(d);
+			const away = (d.candidates || []).filter((c) => !c.here && c.eligible);
+			setPick(!d.here && d.device ? d.device : away[0]?.device || "");
+		}).catch((e) => live && setErr(e.message || "could not ask the devices"));
+		return () => {
+			live = false;
+		};
+	}, [open, target]);
+	if (!open || !target) return null;
+	const others = (decision?.candidates || []).filter((c) => !c.here);
+	const submit = async () => {
+		if (!pick || busy) return;
+		setBusy(true);
+		setErr("");
+		try {
+			await placementApi.handoff(target, pick);
+			const label = others.find((c) => c.device === pick)?.label || pick;
+			toast(`Moving ${target} to ${label}… it keeps running here until the work has arrived`);
+			closeDialog();
+		} catch (e) {
+			setErr(e.message || "could not move it");
+		} finally {
+			setBusy(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+		id: "move-device-dialog",
+		onClose: closeDialog,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+			onSubmit: (e) => {
+				e.preventDefault();
+				submit();
+			},
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
+					"Move ",
+					target,
+					" to another device"
+				] }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "muted",
+					children: "Its branch, its uncommitted and untracked files and a brief of where it stands go across; the agent picks up there. Logins never travel. It waits for the agent to finish its turn, checks that the work arrived intact, and only then closes it here — if anything fails, it stays here untouched."
+				}),
+				!decision && !err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "muted",
+					children: "Asking your devices…"
+				}),
+				decision && others.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "There is no other device to move it to." }),
+				others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "move-device-list",
+					id: "move-device-list",
+					children: others.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: c.eligible ? "" : "muted",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "radio",
+								name: "move-device",
+								value: c.device,
+								disabled: !c.eligible,
+								checked: pick === c.device,
+								onChange: () => setPick(c.device)
+							}),
+							" ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: c.label }),
+							c.device === decision?.device && !decision?.here && " (best fit)",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "muted",
+								children: [" — ", c.eligible ? (c.factors || []).filter(([w]) => w > 0).slice(0, 3).map(([, why]) => why).join(", ") || "can take it" : c.excluded]
+							})
+						]
+					}) }, c.device))
+				}),
+				decision?.here && others.some((c) => c.eligible) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "muted",
+					children: ["Auto would keep it here: ", decision.reason.replace(/^Auto → [^:]*: ?/, "")]
+				}),
+				err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "rename-taken",
+					role: "alert",
+					children: err
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "modal-actions",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: closeDialog,
+						children: "Cancel"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "submit",
+						id: "move-device-go",
+						disabled: !pick || busy,
+						children: busy ? "Starting the move…" : "Move it"
+					})]
+				})
+			]
+		})
+	});
+}
+//#endregion
 //#region src/components/dialogs/CouldntDoDialog.tsx
 function CouldntDoDialog() {
 	const open = useUi((s) => s.openDialog === "couldnt-do");
@@ -178636,6 +178772,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RenameDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveToRepoDialog, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveDeviceDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestNameDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RecentDialog, {}),
@@ -178947,6 +179084,7 @@ function PopoutView({ title, name, inst, gone, macLights = false, shellButtons =
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MakePrDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveToRepoDialog, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveDeviceDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryConfirm, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPickerWindow, {}),

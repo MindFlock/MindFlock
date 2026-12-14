@@ -167,9 +167,11 @@ def _out(wt: str, *args: str) -> str:
     return out.strip() if rc == 0 else ""
 
 
-def local_facts(inst, title: str) -> dict:
+def local_facts(inst, title: str, *, allow_dirty: bool = False) -> dict:
     """What the send needs from this device, or a :class:`Refusal`:
-    ``{wt, branch, remote, url, head, base}``. Blocking (git)."""
+    ``{wt, branch, remote, url, head, base, dirty}``. Blocking (git).
+    ``allow_dirty``: uncommitted work is listed in ``dirty`` instead of
+    refused — a handoff (core.placement_handoff) carries it as a patch."""
     wt = ""
     try:
         wt = inst.GetWorktreePath() or ""
@@ -203,7 +205,7 @@ def local_facts(inst, title: str) -> dict:
             409, "not_git", "could not read the git status of %s's worktree" % title
         )
     dirty = [ln[3:].strip() for ln in status.splitlines() if ln.strip()]
-    if dirty:
+    if dirty and not allow_dirty:
         named = ", ".join(dirty[:DIRTY_NAMED])
         more = len(dirty) - DIRTY_NAMED
         if more > 0:
@@ -227,6 +229,7 @@ def local_facts(inst, title: str) -> dict:
         "url": url,
         "head": _out(wt, "rev-parse", "HEAD"),
         "base": str(getattr(inst, "BaseBranch", "") or ""),
+        "dirty": dirty,
     }
 
 

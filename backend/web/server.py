@@ -12724,6 +12724,12 @@ from backend.web.routes import placement as _placement_routes  # noqa: E402
 
 app.include_router(_placement_routes.router)
 
+# --- Moving running sessions between devices (handoff, undo, offload
+# proposals): routes/placement_moves.py, core/placement_handoff.py ------------
+from backend.web.routes import placement_moves as _placement_moves_routes  # noqa: E402
+
+app.include_router(_placement_moves_routes.router)
+
 # --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
 # core/pr_watch.py (each module carries its own router) -----------------------
 from backend.web.core import pr_checks as _pr_checks  # noqa: E402
