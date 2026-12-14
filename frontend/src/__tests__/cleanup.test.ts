@@ -242,7 +242,7 @@ describe("the screen", () => {
   it("draws the summary, one collect button and the sections", () => {
     const html = render();
     expect(html).toContain("Disk cleanup");
-    expect(html).toContain("Remove 1 safe (frees 3.0 GB)");
+    expect(html).toContain("Clean now: remove 1 safe (frees 3.0 GB)");
     expect(html).toContain("Will be removed");
     expect(html).toContain("Kept");
     expect(html).toContain("In use");

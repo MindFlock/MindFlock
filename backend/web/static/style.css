@@ -15176,6 +15176,93 @@ details.fl-group-waiting > summary {
 .cleanup-dismissed {
   opacity: 0.7;
 }
+
+/* "Agent leftovers" (LedgerPanel): the disk ledger's breakdown. */
+/* A section straight in the screen gets the screen's 24px rhythm
+   (screens.css); this one is one card, its lines close together. */
+.set-screen > section.cleanup-ledger,
+.cleanup-ledger {
+  display: block;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+}
+
+.cleanup-ledger-head {
+  display: flex;
+}
+
+.cleanup-ledger-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cleanup-ledger .cleanup-ledger-line {
+  margin: 4px 0;
+  line-height: 1.4;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.cleanup-ledger .cleanup-ledger-person {
+  color: var(--red);
+}
+
+.cleanup-ledger .cleanup-ledger-muted {
+  color: var(--muted);
+}
+
+.cleanup-ledger-tables {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.cleanup-ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.cleanup-ledger-table th {
+  width: 40%;
+}
+
+.cleanup-ledger-table caption {
+  text-align: left;
+  font-weight: 600;
+  color: var(--muted);
+  padding-bottom: 2px;
+}
+
+.cleanup-ledger-table th,
+.cleanup-ledger-table td {
+  padding: 3px 10px 3px 0;
+  line-height: 1.35;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  font-weight: 400;
+  vertical-align: top;
+}
+
+.cleanup-ledger-num {
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cleanup-ledger-facts {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.cleanup-ledger-inside th {
+  color: var(--muted);
+}
 /* Settings → Your devices ("Your devices"). Rows are a dot + name/status stack +
    buttons pinned right, the same shape as the sidebar's device rows, so a
    computer reads the same wherever it is listed. */

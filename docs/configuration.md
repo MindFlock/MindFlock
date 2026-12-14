@@ -614,6 +614,16 @@ cleanup**, with `POST /api/cleanup/settings`, or with `mindflock clean --mode
 auto|ask|off --after-days N`. `MINDFLOCK_WORKTREE_GC=0` turns the background
 pass off whatever the mode says.
 
+The same setting covers what sessions' agents leave behind outside
+MindFlock's folders (`backend/web/core/disk_ledger.py`): Claude Code's temp
+folders (`$TMPDIR/claude-<uid>/…`), UI-preview sandboxes and run folders,
+throwaway clones in the temp dir, agents' own worktrees
+(`<repo>/.claude/worktrees/…`, only once merged) and GitNexus indexes whose
+checkout is gone. Each pass also ties every leftover to the session that left
+it and keeps a ledger with a log of what was removed and how much space came
+back (`~/.mindflock/disk_ledger.json`). `after_days` is their age line too (a
+preview sandbox: one hour). `MINDFLOCK_DISK_LEDGER=0` leaves them out.
+
 | Key | Values | Notes |
 |---|---|---|
 | `mode` | `auto` \| `ask` \| `off` \| `""` | `auto`: a background pass (15 min after start, then every 6 h) removes the provably safe leftovers by itself, at most 25 per pass. `ask` (and `""`, never chosen): the pass only looks, and the first time the safe set is worth reclaiming (≥ 2 GB or ≥ 10 items) it says so ONCE (`system.cleanup_available`, the bell's "Leftover worktrees can be cleaned up" rule); it says so again only after something has been collected and a new pile has built up. `off`: no pass, no notice — the Settings list and `mindflock clean` still work on demand |

@@ -237,7 +237,7 @@ def test_the_pass_follows_the_mode(home, monkeypatch):
     drv.set_settings("auto")
     calls.clear()
     assert drv.pass_once(_srv())["mode"] == "auto"
-    assert calls == [("collect", {"limit": gc.MAX_PER_PASS, "log": None})]
+    assert calls == [("collect", {"limit": gc.MAX_PER_PASS, "log": None, "by": "auto"})]
 
 
 def test_the_loop_is_off_under_pytest_and_by_env(monkeypatch):

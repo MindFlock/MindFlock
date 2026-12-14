@@ -537,6 +537,15 @@ _MEMORY_TMUX_DICTS = (
 )
 
 
+def _disk_ledger(old: str, new: str) -> None:
+    """Disk cleanup's ledger: a renamed session keeps the leftovers tied to
+    it and its live window (core.disk_ledger); the removal log keeps the
+    name each row was removed under."""
+    from backend.web.core import disk_ledger as m
+
+    m.rename_session(old, new)
+
+
 def _launch_queue(old: str, new: str) -> None:
     """``launch_queue.json`` (core.launch_gate): a queued launch's title, a
     waiting create's parent, and the gate's in-memory entries."""
@@ -657,6 +666,7 @@ def install() -> None:
     register("hub", _hub, files=(m_hub_index(),))
     register("job expectations", _job_expectations, files=("job_expectations.json",))
     register("session fences", _session_fences, files=("red_zones.json",), keyed="tmux")
+    register("disk ledger", _disk_ledger, files=("disk_ledger.json",))
     register("memory", _memory)
     register("memory (tmux)", _memory_tmux, keyed="tmux")
     # After "sleep" and "memory": a renamed queued launch is rebuilt through

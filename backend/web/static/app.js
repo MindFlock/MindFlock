@@ -27110,7 +27110,7 @@ function splitKind(title) {
 		slug: m[2]
 	};
 }
-function sessionLabel(title, branch) {
+function sessionLabel$1(title, branch) {
 	const plain = {
 		text: title,
 		kind: "",
@@ -30795,7 +30795,7 @@ function isGenerationSlow(plan, now = Date.now() / 1e3) {
 	if (!plan || plan.state !== "generating" || !plan.gen_started) return false;
 	return now - plan.gen_started >= GENERATION_SLOW_S;
 }
-function agoText(epochSeconds, now = Date.now() / 1e3) {
+function agoText$1(epochSeconds, now = Date.now() / 1e3) {
 	const mins = Math.max(0, Math.round((now - (epochSeconds || 0)) / 60));
 	if (mins < 1) return "just now";
 	if (mins < 60) return mins + "m ago";
@@ -31087,7 +31087,7 @@ function said(plan) {
 		}
 		if (plan.merged_at) return {
 			tone: "quiet",
-			sentence: kept + "Merged " + agoText(plan.merged_at) + " — waiting for it to deploy.",
+			sentence: kept + "Merged " + agoText$1(plan.merged_at) + " — waiting for it to deploy.",
 			action: null
 		};
 		if (plan.live_problem) return {
@@ -32066,7 +32066,7 @@ function whoLabel$1(it) {
 	if (it.by === "phone") return "your phone";
 	return "you";
 }
-function kindLabel$1(it) {
+function kindLabel$2(it) {
 	if (it.kind === "image") return "Picture";
 	if (it.kind === "text") return "Snippet";
 	const ext = (it.name.match(/\.([A-Za-z0-9]{1,6})$/) || [])[1];
@@ -34667,7 +34667,7 @@ function windowName(title) {
 	if (alias) return alias;
 	const inst = snapshot$2().find((i) => i && (i.title === raw || i.display_title === raw));
 	if (!inst) return raw;
-	return sessionLabel(inst.display_title || inst.title || raw, inst.branch || "").text || raw;
+	return sessionLabel$1(inst.display_title || inst.title || raw, inst.branch || "").text || raw;
 }
 function slotNumber(title) {
 	const raw = String(title || "");
@@ -48120,7 +48120,7 @@ function resumeSentence(r, now) {
 	const why = r.reason ? " (" + r.reason + ")" : "";
 	return "Carries on at " + r.title + " — where it stopped" + when + why;
 }
-function kindLabel(kind, kinds) {
+function kindLabel$1(kind, kinds) {
 	if (kind === "you") return "Wait for me";
 	if (kind === "someone") return "Someone";
 	return kinds?.find((k) => k.kind === kind)?.label || kind;
@@ -48129,9 +48129,9 @@ function stopChoices(steps, kinds) {
 	return steps.map((s, i) => ({
 		id: s.id,
 		n: i + 1,
-		title: s.title || kindLabel(s.kind, kinds),
+		title: s.title || kindLabel$1(s.kind, kinds),
 		kind: s.kind,
-		label: kindLabel(s.kind, kinds)
+		label: kindLabel$1(s.kind, kinds)
 	}));
 }
 function choiceLine(c) {
@@ -55808,7 +55808,7 @@ function WhatsNew() {
 }
 //#endregion
 //#region src/lib/feedback.ts
-var KIND_LABEL$1 = {
+var KIND_LABEL$2 = {
 	bug: "Something is broken",
 	idea: "An idea",
 	feedback: "Other feedback"
@@ -55975,6 +55975,82 @@ function atRiskLine(it) {
 	const shown = r.files.slice(0, 5).join(", ") + (r.count > 5 ? ", …" : "");
 	return (r.count === 1 ? "1 gitignored file exists" : r.count + " gitignored files exist") + " only here: " + shown + ". " + (it.blockers?.includes("ignored_files") ? "Too large to save first, so it is kept." : "Removing it copies them to the kept-work folder first.");
 }
+var KIND_LABEL$1 = {
+	worktree: "Session worktrees",
+	agent_worktree: "Agents' worktrees",
+	clone: "Session clones",
+	orphan: "Folders git lost track of",
+	other_worktree: "Worktrees made by hand",
+	scratch: "Claude temp folders",
+	preview: "Preview sandboxes",
+	tmp_clone: "Throwaway clones",
+	gitnexus: "Orphaned code indexes",
+	node_modules: "node_modules copies",
+	pytest_cache: "pytest caches",
+	gitnexus_inside: "GitNexus indexes"
+};
+var KIND_ONE = {
+	worktree: "worktree",
+	agent_worktree: "agent's worktree",
+	clone: "clone",
+	orphan: "orphaned folder",
+	other_worktree: "worktree",
+	scratch: "Claude temp folder",
+	preview: "preview sandbox",
+	tmp_clone: "throwaway clone",
+	gitnexus: "code index"
+};
+function kindLabel(key) {
+	return KIND_LABEL$1[key] || key;
+}
+function isLedgerKind(it) {
+	return it.kind === "scratch" || it.kind === "preview" || it.kind === "tmp_clone" || it.kind === "gitnexus";
+}
+function sessionLabel(key) {
+	return key ? key : "Not tied to a session";
+}
+function ledgerRowFacts(r) {
+	const bits = [];
+	if (r.safe_count) bits.push(r.safe_count + " go next pass (" + humanBytes(r.safe_bytes) + ")");
+	if (r.person_count) bits.push(r.person_count + (r.person_count === 1 ? " needs you" : " need you"));
+	if (r.in_use_count) bits.push(r.in_use_count + " in use");
+	return bits.join(" · ");
+}
+function inText(ts, now = Date.now() / 1e3) {
+	const s = ts - now;
+	if (s < 60) return "any moment";
+	if (s < 7200) return "in " + Math.round(s / 60) + " minutes";
+	return "in " + Math.round(s / 3600) + " hours";
+}
+function agoText(ts, now = Date.now() / 1e3) {
+	const s = Math.max(0, now - ts);
+	if (s < 120) return "just now";
+	if (s < 7200) return Math.round(s / 60) + " minutes ago";
+	if (s < 172800) return Math.round(s / 3600) + " hours ago";
+	return Math.round(s / 86400) + " days ago";
+}
+function nextPassText(ledger, mode, now = Date.now() / 1e3) {
+	const n = ledger?.next_pass?.count ?? 0;
+	const what = n ? n + (n === 1 ? " leftover" : " leftovers") + " (" + humanBytes(ledger?.next_pass?.bytes ?? null) + ")" : "";
+	if (mode === "off") return n ? "Background cleanup is off: " + what + " can go when you press Clean now." : "Background cleanup is off.";
+	const when = ledger?.next_pass_at ? " " + inText(ledger.next_pass_at, now) : "";
+	if (mode === "ask") return n ? "Next check" + when + ": " + what + " can go safely; nothing is removed until you press Clean now." : "Next check" + when + ": nothing is safe to remove yet.";
+	return n ? "Next pass" + when + " removes " + what + "." : "Next pass" + when + ": nothing to remove yet.";
+}
+function needsPersonText(ledger) {
+	const n = ledger?.needs_person?.count ?? 0;
+	if (!n) return "";
+	return n + (n === 1 ? " needs you" : " need you") + " (" + humanBytes(ledger?.needs_person?.bytes ?? null) + "): uncommitted or unpushed work, never deleted. They are listed under Kept.";
+}
+function logLine(e, now = Date.now() / 1e3) {
+	const name = e.path.split("/").filter(Boolean).pop() || e.path;
+	const kind = KIND_ONE[e.category] || KIND_ONE[e.kind] || e.kind;
+	return name + " (" + kind + (e.session ? ", " + e.session : "") + ") · " + humanBytes(e.bytes ?? null) + " · " + agoText(e.at, now) + (e.by === "auto" ? " by the pass" : " by you");
+}
+function collectedText(r) {
+	const n = r.removed.length;
+	return n ? "Removed " + n + (n === 1 ? " leftover" : " leftovers") + ", " + humanBytes(r.freed_bytes) + " freed." : "Nothing was removed: everything left holds work or is in use.";
+}
 function splitDismissed(items) {
 	return {
 		shown: items.filter((i) => !i.dismissed),
@@ -55983,6 +56059,7 @@ function splitDismissed(items) {
 }
 function whyLine(it) {
 	if (it.safe) {
+		if (isLedgerKind(it)) return cap$2(it.safe_reason || "nothing in it would be lost") + ".";
 		if (it.merged === "pr") return "Its PR merged; nothing uncommitted.";
 		if (it.merged) return "Merged into " + (it.merged_into || "the base branch") + "; nothing uncommitted.";
 		return "Every commit is on a remote; nothing uncommitted. Its branch is kept.";
@@ -55996,6 +56073,7 @@ function needsConfirm(it) {
 	return !it.safe;
 }
 function canRemove(it) {
+	if (isLedgerKind(it) && (it.blockers || []).some((b) => b !== "recent" && b !== "dismissed")) return false;
 	return !it.in_use && !it.kept.includes("locked in git") && !isUnchecked(it);
 }
 function isUnchecked(it) {
@@ -56020,9 +56098,10 @@ function uncheckedConfirm(it, f, step) {
 function confirmText(it, keptDir = "~/.mindflock/kept-work") {
 	const parts = [];
 	if (it.kind === "orphan") return "Its files can't be checked or saved: look inside first, then remove it for good if nothing in it matters.";
+	if (isLedgerKind(it)) return "It was changed recently. Nothing in it holds work, and it is deleted for good (there is no trash).";
 	if (it.tracked_changes || it.untracked_files) parts.push("Its uncommitted changes are saved first as a patch in " + keptDir + ".");
 	if (it.unsaved_commits) parts.push(it.kind === "clone" ? "Its unpushed commits are saved there as a bundle." : it.branch ? "Its branch " + it.branch + " is kept, with its commits." : "Its commits are kept on a mindflock-kept/… branch.");
-	if (!it.ours) parts.push("MindFlock didn't create it.");
+	if (!it.ours) parts.push(it.agent ? "A session's agent made it." : "MindFlock didn't create it.");
 	if (!parts.length) parts.push("Nothing in it is lost: its branch stays.");
 	return parts.join(" ");
 }
@@ -56044,8 +56123,9 @@ function summaryLine$1(s) {
 	const mine = "MindFlock made " + s.count + " of these: " + humanBytes(s.bytes) + ".";
 	const reclaim = s.safe_count ? " " + s.safe_count + " can go safely, freeing " + humanBytes(s.safe_bytes) + "." : " Nothing is safe to remove right now.";
 	const unchecked = s.unchecked_count ? " " + s.unchecked_count + " can't be checked (" + humanBytes(s.unchecked_bytes ?? null) + "): look inside each to decide." : "";
+	const agents = s.agent_count ? " Agents left " + s.agent_count + " more (" + humanBytes(s.agent_bytes ?? null) + "): their worktrees, temp and preview folders, clones and indexes." : "";
 	const other = s.other_count ? " " + s.other_count + " other worktree" + (s.other_count === 1 ? "" : "s") + " of the same repos (" + humanBytes(s.other_bytes ?? 0) + ") are listed, never removed." : "";
-	return mine + reclaim + unchecked + other;
+	return mine + agents + reclaim + unchecked + other;
 }
 function freeBytes(it) {
 	return Number(it.free_bytes ?? it.size_bytes ?? 0) || 0;
@@ -75607,12 +75687,12 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const chipCls = stateChipClass(chipTone, "sm");
 	const check = checkChip(inst);
 	const num = numbered && idx < 9 ? String(idx + 1) : "";
-	const label = sessionLabel(displayTitle(inst), inst.branch || "");
+	const label = sessionLabel$1(displayTitle(inst), inst.branch || "");
 	const shown = alias || label.text;
 	const nameOf = (t) => {
 		if (aliases[t]) return aliases[t];
 		const p = queryClient.getQueryData(["instances"])?.find((x) => x.title === t);
-		return p ? sessionLabel(displayTitle(p), p.branch || "").text : t;
+		return p ? sessionLabel$1(displayTitle(p), p.branch || "").text : t;
 	};
 	const lineage = lineageMark(inst.parent, inst.spawned, nameOf, inst.origin);
 	const activity = effectiveActivity(inst);
@@ -122135,7 +122215,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	}, [title]);
 	const bodyRef = (0, import_react.useRef)(null);
 	const fitTimer = (0, import_react.useRef)(void 0);
-	const label = sessionLabel(inst.display_title || title, inst.branch || "");
+	const label = sessionLabel$1(inst.display_title || title, inst.branch || "");
 	const displayName = alias || label.text;
 	const { focus: presence } = useGuestFocus();
 	const theirs = isPeerRow(inst);
@@ -146642,9 +146722,7 @@ function Cleanup({ active }) {
 	const collect = async () => {
 		setBusy("collect");
 		try {
-			const r = await api("/api/cleanup/collect", { json: {} });
-			const n = r.removed.length;
-			toast(n ? "Removed " + n + (n === 1 ? " worktree" : " worktrees") + ", " + humanBytes(r.freed_bytes) + " freed." : "Nothing was removed: everything left holds work or is in use.");
+			toast(collectedText(await api("/api/cleanup/collect", { json: {} })));
 		} catch (err) {
 			toast(failSentence$1("Couldn't clean up", err));
 		} finally {
@@ -146785,7 +146863,7 @@ function CleanupView(p) {
 							children: [
 								"A worktree is removed only when no session, route or run uses it, nothing in it is uncommitted, every commit is in the base branch or on a remote (squash merges count), and nobody has used it for ",
 								rep?.settings?.after_days || 14,
-								" days. Its branch goes too only when it is merged. Everything else stays, with the reason."
+								" days. Its branch goes too only when it is merged. An agent's own worktree goes only once its branch is merged. An agent's temp folder, preview or clone goes when no process uses it, no checkout inside it holds uncommitted files, unpushed commits or a stash, and it hasn't changed for the same days (a preview: an hour). Everything else stays, with the reason."
 							]
 						})
 					]
@@ -146831,9 +146909,16 @@ function CleanupView(p) {
 						onBlur: p.onSaveDays
 					}),
 					" ",
-					"days before a worktree counts as safe"
+					"days before a worktree or temp folder counts as safe"
 				]
 			})]
+		}),
+		rep?.ledger && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LedgerPanel, {
+			ledger: rep.ledger,
+			mode,
+			busy: p.busy,
+			canCollect: !!s?.safe_count,
+			onCollect: p.onCollect
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "set-row cleanup-head",
@@ -146849,7 +146934,7 @@ function CleanupView(p) {
 					id: "cleanup-collect",
 					disabled: !s?.safe_count || !!p.busy,
 					onClick: p.onCollect,
-					children: p.busy === "collect" ? "Removing…" : s?.safe_count ? "Remove " + s.safe_count + " safe (frees " + humanBytes(s.safe_bytes) + ")" : "Nothing safe to remove"
+					children: p.busy === "collect" ? "Removing…" : s?.safe_count ? "Clean now: remove " + s.safe_count + " safe (frees " + humanBytes(s.safe_bytes) + ")" : "Nothing safe to remove"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: "test-btn",
@@ -146898,7 +146983,12 @@ function CleanupView(p) {
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "cleanup-meta",
-									children: [sizeText(it), it.last_used ? " · " + usedAgo(it.last_used) : ""]
+									children: [
+										it.agent || it.category ? (KIND_ONE[it.category || it.kind] || it.kind) + " · " : "",
+										it.session ? it.session + " · " : "",
+										sizeText(it),
+										it.last_used ? " · " + usedAgo(it.last_used) : ""
+									]
 								}),
 								isUnchecked(it) && !it.in_use && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
@@ -146970,6 +147060,157 @@ function CleanupView(p) {
 			]
 		})
 	] });
+}
+function LedgerPanel(p) {
+	const { ledger: l } = p;
+	const now = p.now ?? Date.now() / 1e3;
+	if (l.error) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "set-hint cleanup-error",
+		children: ["Couldn't build the breakdown: ", l.error]
+	});
+	const person = needsPersonText(l);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "cleanup-ledger",
+		id: "cleanup-ledger",
+		"aria-labelledby": "cleanup-ledger-title",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "cleanup-head cleanup-ledger-head",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "cleanup-ledger-title",
+					id: "cleanup-ledger-title",
+					children: "Agent leftovers"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "test-btn",
+					id: "cleanup-clean-now",
+					disabled: !p.canCollect || !!p.busy,
+					onClick: p.onCollect,
+					children: p.busy === "collect" ? "Cleaning…" : "Clean now"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "cleanup-ledger-line",
+				id: "cleanup-next-pass",
+				children: nextPassText(l, p.mode, now)
+			}),
+			person && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "cleanup-ledger-line cleanup-ledger-person",
+				id: "cleanup-needs-person",
+				children: person
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "cleanup-ledger-tables",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LedgerTable, {
+					id: "cleanup-by-kind",
+					head: "By kind",
+					rows: l.by_kind.map((r) => ({
+						key: r.key,
+						name: kindLabel(r.key),
+						bytes: r.bytes,
+						count: r.count,
+						facts: ledgerRowFacts(r)
+					})),
+					extra: l.inside.map((r) => ({
+						key: "inside-" + r.key,
+						name: kindLabel(r.key) + " (inside the above)",
+						bytes: r.bytes,
+						count: r.count,
+						facts: ""
+					}))
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LedgerTable, {
+					id: "cleanup-by-session",
+					head: "By session",
+					rows: l.by_session.map((r) => ({
+						key: r.key || "-",
+						name: sessionLabel(r.key),
+						bytes: r.bytes,
+						count: r.count,
+						facts: ledgerRowFacts(r)
+					}))
+				})]
+			}),
+			l.log.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+				className: "cleanup-group cleanup-log",
+				id: "cleanup-log",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
+					"Removed lately ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "cleanup-count",
+						children: l.log.length
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "cleanup-size",
+						children: [humanBytes(l.freed_total), " back in all"]
+					})
+				] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "cleanup-list",
+					children: l.log.map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+						className: "cleanup-item cleanup-why",
+						title: e.path,
+						children: logLine(e, now)
+					}, e.path + e.at))
+				})]
+			}),
+			l.log.length === 0 && l.freed_total === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "cleanup-ledger-line cleanup-ledger-muted",
+				children: [
+					"Nothing removed yet",
+					p.mode === "off" ? "" : "; the log starts with the first pass",
+					"."
+				]
+			}),
+			l.log.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "cleanup-ledger-line cleanup-ledger-muted",
+				children: [
+					"Last removal ",
+					agoText(l.log[0].at, now),
+					"."
+				]
+			})
+		]
+	});
+}
+function LedgerTable(p) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
+		className: "cleanup-ledger-table",
+		id: p.id,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("caption", { children: p.head }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tbody", { children: [p.rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+				scope: "row",
+				children: r.name
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+				className: "cleanup-ledger-num",
+				children: r.count
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+				className: "cleanup-ledger-num",
+				children: humanBytes(r.bytes)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+				className: "cleanup-ledger-facts",
+				children: r.facts
+			})
+		] }, r.key)), (p.extra || []).map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
+			className: "cleanup-ledger-inside",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+					scope: "row",
+					children: r.name
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "cleanup-ledger-num",
+					children: r.count
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "cleanup-ledger-num",
+					children: humanBytes(r.bytes)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { className: "cleanup-ledger-facts" })
+			]
+		}, r.key))] })]
+	});
 }
 function UncheckedLook(p) {
 	const { it, f } = p;
@@ -171556,7 +171797,7 @@ function HubCard(props) {
 	};
 	const rem = item.remote;
 	const meta = [
-		kindLabel$1(item),
+		kindLabel$2(item),
 		humanSize(item.size),
 		rem ? item.by === "you" ? "" : whoLabel$1(item) : whoLabel$1(item),
 		relTime(item.added),
@@ -171959,14 +172200,14 @@ function Box({ want, onClose }) {
 					className: "feedback-kinds",
 					role: "radiogroup",
 					"aria-label": "What kind of report",
-					children: Object.keys(KIND_LABEL$1).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					children: Object.keys(KIND_LABEL$2).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 						className: "feedback-kind" + (k === kind ? " on" : ""),
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 							type: "radio",
 							name: "feedback-kind",
 							checked: k === kind,
 							onChange: () => edit(setKind)(k)
-						}), KIND_LABEL$1[k]]
+						}), KIND_LABEL$2[k]]
 					}, k))
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -175352,7 +175593,7 @@ function searchWithTitle(search, to) {
 function shownName(title, inst, alias) {
 	if (alias) return alias;
 	if (!inst) return title;
-	return sessionLabel(inst.display_title || inst.title, inst.branch || "").text || title;
+	return sessionLabel$1(inst.display_title || inst.title, inst.branch || "").text || title;
 }
 function onHandleDragStart(e, title, mime = SESSION_DRAG_MIME) {
 	e.dataTransfer.setData(mime, title);

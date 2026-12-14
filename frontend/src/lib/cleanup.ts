@@ -20,7 +20,20 @@ export interface CleanupItem {
   id: string;
   path: string;
   name: string;
-  kind: "worktree" | "orphan" | "clone";
+  /** worktree · orphan · clone (backend worktree_gc), or an agent's
+   * leftover the disk ledger found (backend disk_ledger): scratch (Claude's
+   * temp folders) · preview (preview sandboxes and run folders) · tmp_clone
+   * (a clone in the temp dir) · gitnexus (an index whose checkout is gone). */
+  kind: "worktree" | "orphan" | "clone" | LedgerKind;
+  /** A session's agent made it (its own worktree, or a ledger kind). */
+  agent?: boolean;
+  /** Its row in the breakdown (backend disk_ledger.category). */
+  category?: string;
+  /** How the ledger tied it to `session`: session · inside · slug ·
+   * process · window · ledger ("" = not tied). */
+  owner_how?: string;
+  /** Why it may go, in the server's words. */
+  safe_reason?: string;
   repo: string;
   branch: string;
   state: CleanupState;
@@ -69,7 +82,8 @@ export type CleanupBlocker =
   | "unknown"
   | "recent"
   | "ignored_files"
-  | "dismissed";
+  | "dismissed"
+  | "not_merged";
 
 /** backend core/worktree_gc.py REASONS. */
 export type CleanupReason =
@@ -89,6 +103,11 @@ export interface CleanupSummary {
    * while an item is still being measured (never a per-item sum). */
   count: number;
   bytes: number | null;
+  /** What sessions' agents left besides MindFlock's own worktrees: their
+   * own worktrees, temp and preview folders, throwaway clones, orphaned
+   * indexes. Collected by the same pass. */
+  agent_count?: number;
+  agent_bytes?: number | null;
   other_count?: number;
   other_bytes?: number | null;
   safe_count: number;
@@ -110,6 +129,55 @@ export interface CleanupReport {
   settings: { mode: CleanupMode; after_days: number };
   kept_dir?: string;
   worktrees_root?: string;
+  error?: string;
+  /** The disk ledger's view (backend disk_ledger.breakdown). */
+  ledger?: LedgerView;
+}
+
+export type LedgerKind = "scratch" | "preview" | "tmp_clone" | "gitnexus";
+
+/** One row of the breakdown: by kind (`key` = a category) or by session
+ * (`key` = a title, "" = not tied to one). Bytes count every file once
+ * however many items hard-link it; null while one is unmeasured. */
+export interface LedgerRow {
+  key: string;
+  count: number;
+  bytes: number | null;
+  safe_count: number;
+  safe_bytes: number | null;
+  person_count: number;
+  in_use_count: number;
+}
+
+/** Folders inside the items above (node_modules, pytest caches, GitNexus
+ * indexes): counted on their own, they go with the item around them. */
+export interface LedgerInsideRow {
+  key: string;
+  count: number;
+  bytes: number | null;
+}
+
+export interface LedgerLogEntry {
+  at: number;
+  path: string;
+  kind: string;
+  category: string;
+  session: string;
+  bytes: number | null;
+  /** "auto" (the background pass) or "person" (a button, the CLI). */
+  by: string;
+}
+
+export interface LedgerView {
+  by_kind: LedgerRow[];
+  by_session: LedgerRow[];
+  inside: LedgerInsideRow[];
+  next_pass: { count: number; bytes: number | null };
+  needs_person: { count: number; bytes: number | null };
+  log: LedgerLogEntry[];
+  freed_total: number;
+  /** When the background pass runs next (null: no loop, e.g. the CLI). */
+  next_pass_at: number | null;
   error?: string;
 }
 
@@ -236,6 +304,133 @@ export function atRiskLine(it: CleanupItem): string {
   );
 }
 
+/** What each breakdown row is called (backend disk_ledger categories and
+ * the INSIDE_NAMES kinds). */
+export const KIND_LABEL: Record<string, string> = {
+  worktree: "Session worktrees",
+  agent_worktree: "Agents' worktrees",
+  clone: "Session clones",
+  orphan: "Folders git lost track of",
+  other_worktree: "Worktrees made by hand",
+  scratch: "Claude temp folders",
+  preview: "Preview sandboxes",
+  tmp_clone: "Throwaway clones",
+  gitnexus: "Orphaned code indexes",
+  node_modules: "node_modules copies",
+  pytest_cache: "pytest caches",
+  gitnexus_inside: "GitNexus indexes",
+};
+
+/** One item's kind, for its row: "Claude temp folder". */
+export const KIND_ONE: Record<string, string> = {
+  worktree: "worktree",
+  agent_worktree: "agent's worktree",
+  clone: "clone",
+  orphan: "orphaned folder",
+  other_worktree: "worktree",
+  scratch: "Claude temp folder",
+  preview: "preview sandbox",
+  tmp_clone: "throwaway clone",
+  gitnexus: "code index",
+};
+
+export function kindLabel(key: string): string {
+  return KIND_LABEL[key] || key;
+}
+
+/** Whether an item is one of the disk ledger's own kinds. */
+export function isLedgerKind(it: Pick<CleanupItem, "kind">): boolean {
+  return it.kind === "scratch" || it.kind === "preview" || it.kind === "tmp_clone" || it.kind === "gitnexus";
+}
+
+/** A session row's name ("" = not tied to a session). */
+export function sessionLabel(key: string): string {
+  return key ? key : "Not tied to a session";
+}
+
+/** "3 · 1.2 GB" then what happens to them: "2 go next pass (800 MB) · 1
+ * needs you · 1 in use". */
+export function ledgerRowFacts(r: LedgerRow): string {
+  const bits: string[] = [];
+  if (r.safe_count) bits.push(r.safe_count + " go next pass (" + humanBytes(r.safe_bytes) + ")");
+  if (r.person_count) bits.push(r.person_count + (r.person_count === 1 ? " needs you" : " need you"));
+  if (r.in_use_count) bits.push(r.in_use_count + " in use");
+  return bits.join(" · ");
+}
+
+/** "in 3 hours" / "in 12 minutes" / "any moment". */
+export function inText(ts: number, now = Date.now() / 1000): string {
+  const s = ts - now;
+  if (s < 60) return "any moment";
+  if (s < 2 * 3600) return "in " + Math.round(s / 60) + " minutes";
+  return "in " + Math.round(s / 3600) + " hours";
+}
+
+/** "3 hours ago" for the removal log. */
+export function agoText(ts: number, now = Date.now() / 1000): string {
+  const s = Math.max(0, now - ts);
+  if (s < 120) return "just now";
+  if (s < 2 * 3600) return Math.round(s / 60) + " minutes ago";
+  if (s < 2 * 86400) return Math.round(s / 3600) + " hours ago";
+  return Math.round(s / 86400) + " days ago";
+}
+
+/** What the next background pass will do, per the mode. */
+export function nextPassText(
+  ledger: LedgerView | undefined,
+  mode: CleanupMode,
+  now = Date.now() / 1000,
+): string {
+  const n = ledger?.next_pass?.count ?? 0;
+  const what = n ? n + (n === 1 ? " leftover" : " leftovers") + " (" + humanBytes(ledger?.next_pass?.bytes ?? null) + ")" : "";
+  if (mode === "off") return n ? "Background cleanup is off: " + what + " can go when you press Clean now." : "Background cleanup is off.";
+  const when = ledger?.next_pass_at ? " " + inText(ledger.next_pass_at, now) : "";
+  if (mode === "ask") {
+    return n
+      ? "Next check" + when + ": " + what + " can go safely; nothing is removed until you press Clean now."
+      : "Next check" + when + ": nothing is safe to remove yet.";
+  }
+  return n ? "Next pass" + when + " removes " + what + "." : "Next pass" + when + ": nothing to remove yet.";
+}
+
+/** "2 need you (1.1 GB): uncommitted or unpushed work, never deleted." */
+export function needsPersonText(ledger: LedgerView | undefined): string {
+  const n = ledger?.needs_person?.count ?? 0;
+  if (!n) return "";
+  return (
+    n +
+    (n === 1 ? " needs you" : " need you") +
+    " (" +
+    humanBytes(ledger?.needs_person?.bytes ?? null) +
+    "): uncommitted or unpushed work, never deleted. They are listed under Kept."
+  );
+}
+
+/** One line of the removal log. */
+export function logLine(e: LedgerLogEntry, now = Date.now() / 1000): string {
+  const name = e.path.split("/").filter(Boolean).pop() || e.path;
+  const kind = KIND_ONE[e.category] || KIND_ONE[e.kind] || e.kind;
+  return (
+    name +
+    " (" +
+    kind +
+    (e.session ? ", " + e.session : "") +
+    ") · " +
+    humanBytes(e.bytes ?? null) +
+    " · " +
+    agoText(e.at, now) +
+    (e.by === "auto" ? " by the pass" : " by you")
+  );
+}
+
+/** The toast after Clean now. */
+export function collectedText(r: { removed: unknown[]; freed_bytes: number }): string {
+  const n = r.removed.length;
+  return n
+    ? "Removed " + n + (n === 1 ? " leftover" : " leftovers") + ", " + humanBytes(r.freed_bytes) + " freed."
+    : "Nothing was removed: everything left holds work or is in use.";
+}
+
 /** The rows to group as usual, and the ones the person said to ignore. */
 export function splitDismissed(items: CleanupItem[]): { shown: CleanupItem[]; ignored: CleanupItem[] } {
   return { shown: items.filter((i) => !i.dismissed), ignored: items.filter((i) => i.dismissed) };
@@ -244,6 +439,7 @@ export function splitDismissed(items: CleanupItem[]): { shown: CleanupItem[]; ig
 /** The one line under an item: why it goes, or every reason it stays. */
 export function whyLine(it: CleanupItem): string {
   if (it.safe) {
+    if (isLedgerKind(it)) return cap(it.safe_reason || "nothing in it would be lost") + ".";
     if (it.merged === "pr") return "Its PR merged; nothing uncommitted.";
     if (it.merged) return "Merged into " + (it.merged_into || "the base branch") + "; nothing uncommitted.";
     return "Every commit is on a remote; nothing uncommitted. Its branch is kept.";
@@ -264,6 +460,7 @@ export function needsConfirm(it: CleanupItem): boolean {
  * (or route, run, queue) still uses, nor a locked one — the server refuses
  * those too. */
 export function canRemove(it: CleanupItem): boolean {
+  if (isLedgerKind(it) && (it.blockers || []).some((b) => b !== "recent" && b !== "dismissed")) return false;
   return !it.in_use && !it.kept.includes("locked in git") && !isUnchecked(it);
 }
 
@@ -325,6 +522,9 @@ export function confirmText(it: CleanupItem, keptDir = "~/.mindflock/kept-work")
   if (it.kind === "orphan") {
     return "Its files can't be checked or saved: look inside first, then remove it for good if nothing in it matters.";
   }
+  if (isLedgerKind(it)) {
+    return "It was changed recently. Nothing in it holds work, and it is deleted for good (there is no trash).";
+  }
   if (it.tracked_changes || it.untracked_files) {
     parts.push("Its uncommitted changes are saved first as a patch in " + keptDir + ".");
   }
@@ -337,7 +537,7 @@ export function confirmText(it: CleanupItem, keptDir = "~/.mindflock/kept-work")
           : "Its commits are kept on a mindflock-kept/… branch.",
     );
   }
-  if (!it.ours) parts.push("MindFlock didn't create it.");
+  if (!it.ours) parts.push(it.agent ? "A session's agent made it." : "MindFlock didn't create it.");
   if (!parts.length) parts.push("Nothing in it is lost: its branch stays.");
   return parts.join(" ");
 }
@@ -367,10 +567,13 @@ export function summaryLine(s: CleanupSummary | undefined): string {
   const unchecked = s.unchecked_count
     ? " " + s.unchecked_count + " can't be checked (" + humanBytes(s.unchecked_bytes ?? null) + "): look inside each to decide."
     : "";
+  const agents = s.agent_count
+    ? " Agents left " + s.agent_count + " more (" + humanBytes(s.agent_bytes ?? null) + "): their worktrees, temp and preview folders, clones and indexes."
+    : "";
   const other = s.other_count
     ? " " + s.other_count + " other worktree" + (s.other_count === 1 ? "" : "s") + " of the same repos (" + humanBytes(s.other_bytes ?? 0) + ") are listed, never removed."
     : "";
-  return mine + reclaim + unchecked + other;
+  return mine + agents + reclaim + unchecked + other;
 }
 
 /** What removing it frees (falls back to its size on an older server). */

@@ -17,9 +17,19 @@ these names it, and then nothing removes it, not even on request:
   (``prompt_queue``) or a queued launch (``launch_queue.json``) — by session
   title, and by repo + branch where they carry one.
 
+* a live process of this user with its working directory, an open file, an
+  argument or an environment path inside the folder (one read of ``/proc``,
+  :class:`disk_ledger.Procs`).
+
 Built from the files alone when ``srv`` is None (``mindflock clean`` with no
 server running), so the CLI and the server can never disagree about what is
 in use.
+
+**Agents' leftovers** (:mod:`backend.web.core.disk_ledger`): each scan also
+lists Claude Code's temp folders, preview sandboxes, throwaway clones in the
+temp dir and GitNexus indexes whose checkout is gone, ties every item to the
+session that left it, and keeps the ledger file; the pass collects the safe
+ones with the worktrees and logs every removal with the space it gave back.
 
 **The report** (:func:`report`) is computed off the event loop
 (``srv._in_bg_pool`` / a thread) and cached; a GET returns the last one and
@@ -51,6 +61,7 @@ import threading
 import time
 from typing import Dict, List, Optional
 
+from backend.web.core import disk_ledger as dl
 from backend.web.core import worktree_gc as gc
 
 #: The first pass, after boot (past the boot quiet window and the launches).
@@ -74,6 +85,25 @@ _STATUS = {0: "running", 1: "ready", 2: "starting", 3: "paused"}
 
 _lock = threading.Lock()
 _remove_lock = threading.Lock()
+#: When the background pass runs next (0 = no loop running).
+_next_pass_at = [0.0]
+#: One /proc read serves the usages built within this many seconds.
+PROCS_TTL_S = 5.0
+_procs_cache: List = [0.0, None]
+
+
+def _procs() -> "dl.Procs":
+    now = time.monotonic()
+    with _lock:
+        at, cached = _procs_cache
+        if cached is not None and now - at < PROCS_TTL_S:
+            return cached
+    p = dl.Procs.scan()
+    with _lock:
+        _procs_cache[:] = [now, p]
+    return p
+
+
 _report: dict = {}
 _progress: dict = {}
 _scanning = threading.Event()
@@ -223,6 +253,8 @@ def build_usage(
         if not path:
             return
         title_path.setdefault(title, path)
+        u.live_titles.add(title)
+        u.folders.setdefault(title, gc.norm(path))
         u.use(path, why)
         u.touched(path, ts)
         if repo:
@@ -312,6 +344,7 @@ def build_usage(
             },
         )
         title_path.setdefault(title, folder)
+        u.folders.setdefault(title, gc.norm(folder))
         if closed and now - closed < days * gc.DAY:
             u.use(
                 folder,
@@ -409,6 +442,16 @@ def build_usage(
             return bool(head) and head == item.get("head")
 
         u.pr_merged = pr_merged
+    try:
+        procs = _procs()
+        u.proc_index = procs
+        u.procs = procs.using
+    except Exception:  # noqa: BLE001 — no /proc: nothing seen running
+        pass
+    try:
+        u.agent_made = dl.agent_made()
+    except Exception:  # noqa: BLE001
+        pass
     return u
 
 
@@ -551,9 +594,31 @@ def dismiss(item_id: str, *, undo: bool = False) -> dict:
     return {"ok": True, "dismissed": not undo}
 
 
-def _make_report(items, bases, now, cfg, *, sizing: bool) -> dict:
+#: The last scan's folders inside items (node_modules…), for rebuilding
+#: the ledger view after a removal without walking again.
+_last_inside: List[dict] = []
+
+
+def _ledger_view(items, inside=None) -> dict:
+    if inside is None:
+        gone_ok = {i.get("path") for i in items}
+        inside = [f for f in _last_inside if f.get("parent") in gone_ok]
+    else:
+        _last_inside[:] = list(inside)
+    try:
+        out = dl.breakdown(items, inside)
+        out["log"] = dl.recent_log()
+        out["freed_total"] = dl.freed_total()
+    except Exception as exc:  # noqa: BLE001 — the list never fails on it
+        out = {"error": str(exc)}
+    out["next_pass_at"] = _next_pass_at[0] or None
+    return out
+
+
+def _make_report(items, bases, now, cfg, *, sizing: bool, inside=None) -> dict:
     return {
         "items": items,
+        "ledger": _ledger_view(items, inside),
         # Every file once, however many checkouts hard-link it (uv's and
         # pnpm's caches): from what the size walks recorded, never a sum.
         "summary": gc.summarize(items),
@@ -611,7 +676,9 @@ def scan(
         items, bases = gc.classify_all(
             usage, after_days=cfg["after_days"], now=now, fetch=fetch, progress=tell
         )
+        items = items + _ledger_items(usage, items, cfg, now)
         apply_dismissals(items)
+        _attribute(items, usage, now)
         left = gc.measure_sizes(items, now=now, walk=False, keep_only_these=True)
         sizing = bool(measure and left)
         rep = _make_report(list(items), bases, now, cfg, sizing=sizing)
@@ -627,13 +694,51 @@ def scan(
             )
         final = list(items)
         gc.sort_items(final)
-        rep = _make_report(final, bases, now, cfg, sizing=False)
+        inside: List[dict] = []
+        try:
+            inside = dl.find_inside(final)
+            dl.measure_inside(inside, now=now, walk=measure)
+        except Exception:  # noqa: BLE001 — the breakdown is extra
+            inside = []
+        _attribute(final, usage, now)
+        rep = _make_report(final, bases, now, cfg, sizing=False, inside=inside)
         _publish(rep)
         return rep
     finally:
         with _lock:
             _progress.clear()
         _scanning.clear()
+
+
+def _ledger_items(
+    usage: gc.Usage, items: List[dict], cfg: dict, now: float
+) -> List[dict]:
+    """The agents' leftovers outside the worktree inventory, classified
+    (:mod:`disk_ledger`). [] on any trouble: the worktree list still comes."""
+    try:
+        known = {i["path"] for i in items}
+        recs = [r for r in dl.discover() if r["path"] not in known]
+        procs = getattr(usage, "proc_index", None) or dl.Procs()
+        return dl.classify_all(
+            recs,
+            usage,
+            procs,
+            after_days=cfg["after_days"],
+            now=now,
+            other_paths=known,
+        )
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _attribute(items: List[dict], usage: gc.Usage, now: float) -> None:
+    """Tie every item to a session and keep the ledger file (never raises)."""
+    try:
+        dl.update(
+            items, usage, getattr(usage, "proc_index", None) or dl.Procs(), now=now
+        )
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _scan_in_background(srv, **kw) -> None:
@@ -698,6 +803,11 @@ def _after_remove(srv):
         except Exception:  # noqa: BLE001
             pass
         try:
+            # Its GitNexus registry entry points at nothing now.
+            dl.prune_registry([path])
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             from backend.web.core import recently_closed as rc
 
             load = (
@@ -733,6 +843,8 @@ def _tidy() -> int:
 def _refresh_one(item: dict, usage: gc.Usage, after_days: float) -> dict:
     """``item`` classified again from scratch (its git record re-read), for
     the moment right before a removal. Raises LookupError when it is gone."""
+    if item.get("kind") in dl.LEDGER_KINDS:
+        return dl.refresh_one(item, usage, after_days)
     path = item["path"]
     rec = None
     if item.get("kind") == gc.KIND_WORKTREE and item.get("repo"):
@@ -771,13 +883,83 @@ def _refresh_one(item: dict, usage: gc.Usage, after_days: float) -> dict:
     return fresh
 
 
-def collect_now(srv=None, *, limit: Optional[int] = None, log=None) -> dict:
-    """Scan, then remove every safe item (each re-checked right before).
-    Blocking. Returns :func:`worktree_gc.collect`'s result plus ``tidied``."""
+def _collect_ledger(srv, items: List[dict], cfg: dict, limit: int) -> dict:
+    """Remove the safe agents' leftovers (each re-checked right before).
+    ``{"removed", "skipped", "freed_bytes"}``."""
+    removed: List[dict] = []
+    skipped: List[dict] = []
+    freed = 0
+    for it in items:
+        if len(removed) >= limit:
+            break
+        if not it.get("safe") or it.get("kind") not in dl.LEDGER_KINDS:
+            continue
+        try:
+            fresh = dl.refresh_one(
+                it, build_usage(srv, after_days=cfg["after_days"]), cfg["after_days"]
+            )
+            apply_dismissals([fresh])
+        except Exception as exc:  # noqa: BLE001
+            skipped.append(
+                {"path": it["path"], "reason": "couldn't re-check: %s" % exc}
+            )
+            continue
+        if not fresh.get("safe"):
+            skipped.append(
+                {
+                    "path": it["path"],
+                    "reason": "; ".join(fresh.get("kept") or []) or "no longer safe",
+                }
+            )
+            continue
+        err = dl.remove(fresh)
+        if err:
+            skipped.append({"path": it["path"], "reason": err})
+            continue
+        size = next(
+            (
+                v
+                for v in (
+                    fresh.get("free_bytes"),
+                    it.get("free_bytes"),
+                    it.get("size_bytes"),
+                )
+                if v is not None
+            ),
+            None,
+        )
+        removed.append(
+            {
+                "path": fresh["path"],
+                "kind": fresh.get("kind"),
+                "category": it.get("category") or fresh.get("kind"),
+                "session": it.get("session") or "",
+                "branch": "",
+                "merged": "",
+                "freed_bytes": size,
+                "saved_ignored": "",
+            }
+        )
+        freed += int(size or 0)
+    return {"removed": removed, "skipped": skipped, "freed_bytes": freed}
+
+
+def collect_now(
+    srv=None, *, limit: Optional[int] = None, log=None, by: str = "person"
+) -> dict:
+    """Scan, then remove every safe item (each re-checked right before):
+    worktrees and clones (:func:`worktree_gc.collect`), then the agents'
+    leftovers (:mod:`disk_ledger`), then stale GitNexus registry entries.
+    Every removal goes into the ledger's log (``by``: ``auto`` for the
+    background pass, ``person`` for the button). Blocking. Returns
+    :func:`worktree_gc.collect`'s result plus ``tidied`` and
+    ``registry_pruned``."""
     with _remove_lock:
         cfg = settings()
         rep = scan(srv)
         usage = build_usage(srv, after_days=cfg["after_days"])
+        cap = limit if limit is not None else 10**6
+        by_path = {i["path"]: i for i in rep["items"]}
 
         def _recheck(it: dict) -> dict:
             fresh = _refresh_one(
@@ -787,12 +969,29 @@ def collect_now(srv=None, *, limit: Optional[int] = None, log=None) -> dict:
             return fresh
 
         res = gc.collect(
-            rep["items"],
+            [i for i in rep["items"] if i.get("kind") not in dl.LEDGER_KINDS],
             _recheck,
             usage=usage,
-            limit=limit if limit is not None else 10**6,
+            limit=cap,
             after_remove=_after_remove(srv),
         )
+        for r in res["removed"]:
+            src = by_path.get(r["path"]) or {}
+            r.setdefault("category", src.get("category") or r.get("kind") or "")
+            r.setdefault("session", src.get("session") or "")
+        more = _collect_ledger(
+            srv, rep["items"], cfg, max(0, cap - len(res["removed"]))
+        )
+        res["removed"] += more["removed"]
+        res["skipped"] += more["skipped"]
+        res["freed_bytes"] += more["freed_bytes"]
+        try:
+            res["registry_pruned"] = dl.prune_registry(
+                [r["path"] for r in res["removed"]]
+            )
+        except Exception:  # noqa: BLE001
+            res["registry_pruned"] = 0
+        dl.log_removed(res["removed"], by)
         res["tidied"] = _tidy() if res["removed"] else 0
         st = _state()
         st["last_collect"] = {
@@ -805,7 +1004,7 @@ def collect_now(srv=None, *, limit: Optional[int] = None, log=None) -> dict:
         _save_state(st)
         if log is not None and res["removed"]:
             log(
-                "worktree cleanup: removed %d (%s), deleted %d merged branches"
+                "disk cleanup: removed %d (%s), deleted %d merged branches"
                 % (
                     len(res["removed"]),
                     _human(res["freed_bytes"]),
@@ -886,14 +1085,33 @@ def remove_item(
                 "missing": True,
                 "error": "It is already gone (%s)." % exc,
             }
-        res = gc.remove_one(
-            fresh,
-            confirmed=confirm,
-            even_unchecked=even_unchecked,
-            usage=usage,
-            after_remove=_after_remove(srv),
-        )
+        if fresh.get("kind") in dl.LEDGER_KINDS:
+            res = _remove_ledger_item(fresh, confirm=confirm)
+        else:
+            res = gc.remove_one(
+                fresh,
+                confirmed=confirm,
+                even_unchecked=even_unchecked,
+                usage=usage,
+                after_remove=_after_remove(srv),
+            )
         if res.get("ok"):
+            dl.log_removed(
+                [
+                    {
+                        "path": fresh["path"],
+                        "kind": fresh.get("kind"),
+                        "category": item.get("category") or "",
+                        "session": item.get("session") or "",
+                        "freed_bytes": (
+                            fresh.get("free_bytes")
+                            if fresh.get("free_bytes") is not None
+                            else item.get("free_bytes")
+                        ),
+                    }
+                ],
+                "person",
+            )
             _tidy()
             _drop_from_report([fresh["path"]])
             st = _state()
@@ -904,6 +1122,39 @@ def remove_item(
             for k in ("id", "path", "name", "kind", "branch", "kept", "safe", "state")
         }
         return res
+
+
+#: What may keep an agents' leftover that a person can still overrule: it is
+#: recent, or they ignored it. Anything else (in use, work in a checkout
+#: inside it, couldn't check) is never deleted, not even on request.
+_LEDGER_OVERRULABLE = {gc.B_RECENT, gc.B_DISMISSED}
+
+
+def _remove_ledger_item(fresh: dict, *, confirm: bool) -> dict:
+    if fresh.get("in_use"):
+        return {"ok": False, "error": "It is in use: %s." % fresh["in_use"]}
+    hard = [
+        k
+        for k, b in zip(fresh.get("kept") or [], fresh.get("blockers") or [])
+        if b not in _LEDGER_OVERRULABLE
+    ]
+    if hard:
+        return {
+            "ok": False,
+            "error": "It holds work, so it is never deleted: %s. Move the work out first."
+            % "; ".join(hard),
+        }
+    if not fresh.get("safe") and not confirm:
+        return {
+            "ok": False,
+            "needs_confirm": True,
+            "error": "It was changed recently: %s."
+            % "; ".join(fresh.get("kept") or []),
+        }
+    err = dl.remove(fresh)
+    if err:
+        return {"ok": False, "error": err}
+    return {"ok": True, "branch_deleted": ""}
 
 
 def _drop_from_report(paths) -> None:
@@ -919,6 +1170,8 @@ def _drop_from_report(paths) -> None:
             # The headline again from what the size walks recorded, without
             # what went: still every file once (never a per-item sum).
             _report["summary"] = gc.summarize(_report["items"])
+            # The breakdown without them, and the log with them.
+            _report["ledger"] = _ledger_view(_report["items"])
 
 
 def _human(n) -> str:
@@ -932,9 +1185,9 @@ def _human(n) -> str:
 
 def notice_text(count: int, nbytes: int) -> str:
     return (
-        "%d leftover worktree%s (%s) can be removed safely: merged or pushed, "
-        "nothing uncommitted, unused for a while. Settings → Disk cleanup."
-        % (count, "" if count == 1 else "s", _human(nbytes))
+        "%d leftover%s (%s) can be removed safely: worktrees merged or pushed "
+        "and agents' temp folders, nothing uncommitted, unused for a while. "
+        "Settings → Disk cleanup." % (count, "" if count == 1 else "s", _human(nbytes))
     )
 
 
@@ -978,7 +1231,7 @@ def pass_once(srv) -> dict:
         log = getattr(getattr(srv, "log", None), "InfoLog", None)
         printf = (lambda m: log.Printf("%s", m)) if log is not None else None
         if cfg["mode"] == "auto":
-            res = collect_now(srv, limit=gc.MAX_PER_PASS, log=printf)
+            res = collect_now(srv, limit=gc.MAX_PER_PASS, log=printf, by="auto")
             return {"mode": "auto", "removed": len(res["removed"])}
         rep = scan(srv)
         return {"mode": "ask", "notified": maybe_notify(srv, rep)}
@@ -989,10 +1242,13 @@ def pass_once(srv) -> dict:
 async def run_loop(srv, first_delay: float = FIRST_DELAY_S) -> None:
     """:func:`pass_once` after ``first_delay`` and then every
     :data:`INTERVAL_S`, on the ticks' own pool (``srv._in_bg_pool``)."""
+    dl.subscribe(srv)
+    _next_pass_at[0] = time.time() + first_delay
     await asyncio.sleep(first_delay)
     while True:
         try:
             await srv._in_bg_pool(pass_once, srv)
         except Exception:  # noqa: BLE001 — the pass must never die
             pass
+        _next_pass_at[0] = time.time() + INTERVAL_S
         await asyncio.sleep(INTERVAL_S)

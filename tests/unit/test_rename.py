@@ -497,6 +497,8 @@ NOT_SESSION_KEYED = {
     "worktree_gc.json": "the worktree garbage collector's notice + last-collection state, no keys",
     "worktree_gc_fetch.json": "disk cleanup's base-fetch throttle, keyed by repository path",
     "worktree_gc_sizes.json": "disk cleanup's size cache, keyed by folder path",
+    "disk_ledger_sizes.json": "disk cleanup's size cache for the folders inside items (node_modules…), keyed by folder path",
+    "registry.json": "GitNexus's own index registry (~/.gitnexus/registry.json, core.disk_ledger reads it and drops dead entries by path), not a MindFlock store",
     "info.json": "what a kept-work folder (~/.mindflock/kept-work/<time>_<name>/) saved from a removed worktree; one per folder, keyed by nothing",
     "pricing.json": "model prices",
     "recently_closed.json": "a closed session keeps the name it closed under",

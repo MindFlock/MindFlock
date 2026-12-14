@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Disk cleanup now covers what agents leave behind.** Settings → Disk
+  cleanup keeps a ledger of the folders sessions' agents create outside
+  MindFlock's own: Claude Code's temp folders and scratchpads, crashed UI
+  preview sandboxes, throwaway clones in the temp dir, worktrees an agent made
+  (`.claude/worktrees`, `git worktree add`) and GitNexus indexes of checkouts
+  that are gone. Each is tied to the session that left it and measured
+  without counting hard links twice. The regular pass (the same Automatic ·
+  Ask me · Off setting) removes the ones that are provably safe: no process
+  uses them, nothing uncommitted or unpushed inside, an agent's worktree only
+  once merged. Anything holding work is never deleted and is listed for you.
+  A new **Agent leftovers** panel shows disk used by kind and by session,
+  what the next pass removes, what needs you, a **Clean now** button and a
+  log of what was removed and how much space came back.
 - **Spread MindFlock across your screens: the Sky and To-do get windows of their own too.** Drag the Sky button (or To-do) out of the window, press its ⧉ New window, or Alt+O, and it opens as its own window where you dropped it; sessions go out the same way (their menu item is now **Open in new window**, Alt+O). While you drag a session or a view, a **Drop to open in a new window** edge appears on the right of the window, for a maximized window on one screen. A ⧉ count in the top bar lists everything that is out, with Show and Back. The desktop app remembers which display each window was on; one whose display is gone opens on the primary display, and one left off-screen when a display is unplugged moves there. A session moving to its own window keeps its scroll position, and a session's terminal is held by one window only, so two windows never fight over its size.
 - **Done after Skip lands on the right stop.** A To-do row for a route now acts on the route's current stop, read live, not the stop its waiting snapshot named. Pressing Skip on a halted stop and then Done used to send Done to the skipped stop, and the server refused it (409).
 - **The phone sideways reads every row.** On a landscape phone (/m), a row
