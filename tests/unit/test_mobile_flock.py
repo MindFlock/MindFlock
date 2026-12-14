@@ -512,3 +512,22 @@ def test_the_home_screen_groups_by_device_not_a_strip():
     assert "fl-devs" not in js
     # The header and the badge count every device, whatever is folded.
     assert "flockBadge(all);" in home
+
+
+def test_the_quiet_count_breaks_down_by_each_rows_own_word():
+    """E08 (the usability study): "N quiet" keeps its word on Home's line —
+    non-programmers read "idle" as stuck — and a tap (or the tooltip) tells
+    experts which quiet: each session's own chip word, most common first."""
+    rows = [
+        {"title": "a", "ss": {"label": "Awaiting task"}},
+        {"title": "b", "ss": {"label": "Agent closed"}},
+        {"title": "c", "ss": {"label": "Awaiting task"}},
+        {"title": "d", "ss": {}},
+    ]
+    assert run(f"F.quietBreakdown({json.dumps(rows)})") == (
+        "2 Awaiting task · 1 Agent closed · 1 Quiet"
+    )
+    assert run("F.quietBreakdown([])") == ""
+    js = (ROOT / "backend" / "web" / "static" / "mobile.js").read_text()
+    assert 'flock.quietOpen ? all.quiet.length + " quiet: " + quietWhy' in js
+    assert 'all.quiet.length + " quiet: " + quietWhy + " (tap to show)"' in js

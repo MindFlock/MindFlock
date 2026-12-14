@@ -102,7 +102,7 @@ describe("the Incoming work dialog shell", () => {
     expect(parseIntakeTarget("ticketing")).toEqual({ tab: "tickets", focus: "" });
     expect(parseIntakeTarget("repo")).toEqual({ tab: "prs", focus: "" });
     expect(parseIntakeTarget("issues")).toEqual({ tab: "issues", focus: "" });
-    // …and with a source after the colon (Connections' "Open in Intake").
+    // …and with a source after the colon (Connections' "Open in Incoming work").
     expect(parseIntakeTarget("ticketing:jira")).toEqual({ tab: "tickets", focus: "jira" });
     expect(parseIntakeTarget("prs:acme/api")).toEqual({ tab: "prs", focus: "acme/api" });
     expect(parseIntakeTarget("nonsense")).toEqual({ tab: "tickets", focus: "" });

@@ -27,7 +27,7 @@ const storage = new Map<string, string>();
   clear: () => storage.clear(),
 };
 
-const { VISION_BREATH, SKY_LINE, GRID_LINE, STOP_TEST, VISION_PARTS } = await import("../lib/onboarding");
+const { VISION_BREATH, SKY_LINE, GRID_LINE, STOP_TEST, VISION_PARTS, OVERVIEW_EMPTY_LEAD, OVERVIEW_EMPTY_ACTION, OVERVIEW_EMPTY_DETAIL } = await import("../lib/onboarding");
 const { VisionPicture } = await import("../components/onboarding/VisionPicture");
 const { HowItWorks, HOW_IT_WORKS_TITLE } = await import("../components/onboarding/HowItWorks");
 const { SkyEmpty, skyEmptyShows, SKY_EMPTY_TITLE } = await import("../components/onboarding/SkyEmpty");
@@ -45,8 +45,9 @@ const withQuery = (el: ReturnType<typeof createElement>) =>
 describe("the picture in one breath", () => {
   it("is docs/vocabulary.md's, word for word", () => {
     expect(VISION_BREATH.join(" ")).toBe(
-      "MindFlock runs your coding agents side by side. Each session is one agent working on its own branch. " +
-        "Its route is the stops the work goes through until it is merged — the agent, its checks, your OK, the PR. " +
+      "MindFlock runs AI agents for you, several at once, side by side. " +
+        "Each session is one agent on one task, on its own branch (its own copy of the code). " +
+        "Its route is the steps the work goes through until it is merged — the agent, its checks, your OK, the pull request (PR). " +
         "The Overview shows every route at once, and what needs you."
     );
     expect(SKY_LINE).toBe(
@@ -85,7 +86,7 @@ describe("How MindFlock works (Settings → Help)", () => {
     expect(html).toContain('id="how-it-works"');
     expect(html).toContain(`>${HOW_IT_WORKS_TITLE}<`);
     expect(html).toContain('class="vision-picture"');
-    expect(html).toContain("<b>MindFlock runs your coding agents side by side.</b>");
+    expect(html).toContain("<b>MindFlock runs AI agents for you, several at once, side by side.</b>");
     expect(html).toContain(esc("air traffic control for your agents"));
     expect(html).toContain("inside the work");
     expect(html).toContain("Ctrl+Y");
@@ -118,7 +119,14 @@ describe("the empty Overview", () => {
     expect(html).toContain('class="sky-empty-card"');
     expect(html).toContain('data-no-drag=""');
     expect(html).toContain(SKY_EMPTY_TITLE);
-    expect(html).toContain(esc(SKY_LINE));
+    // Two layers (E09): the plain line and the way in first, then ONE precise
+    // sentence; the air-traffic line stays out of the empty state.
+    expect(html).toContain(esc(OVERVIEW_EMPTY_LEAD));
+    expect(html).toContain(esc(OVERVIEW_EMPTY_ACTION));
+    expect(html).toContain(esc(OVERVIEW_EMPTY_DETAIL));
+    expect(html.indexOf(esc(OVERVIEW_EMPTY_LEAD))).toBeLessThan(html.indexOf(esc(OVERVIEW_EMPTY_DETAIL)));
+    expect(html).not.toContain(esc(SKY_LINE));
+    expect(OVERVIEW_EMPTY_DETAIL).toMatch(/branch.*route.*the PR\.$/);
     expect(html).toContain('class="vision-picture is-compact"');
     expect(html).toContain(">New session<");
     expect(html).toContain(">Add a ticket source<");

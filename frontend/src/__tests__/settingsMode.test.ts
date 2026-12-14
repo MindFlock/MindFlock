@@ -28,7 +28,7 @@ vi.stubGlobal("localStorage", {
   },
 });
 
-const { SettingsDialog } = await import("../components/settings/SettingsDialog");
+const { SettingsDialog, navTitle } = await import("../components/settings/SettingsDialog");
 const { ADVANCED_LS, navHeading, navScreens, readAdvancedMode, writeAdvancedMode } = await import(
   "../components/settings/settingsMode"
 );
@@ -270,5 +270,36 @@ describe("advanced controls on basic screens are folded", () => {
       const text = src("components/settings/screens/" + f + ".tsx");
       expect(text, f).not.toMatch(/Tailscale|your devices|Your phone/i);
     }
+  });
+});
+
+// Two layers (the usability study, E07/E11): each nav item keeps its plain
+// label; the precise term a programmer looks for rides its tooltip, with the
+// lede. Connections leads with GitHub and points to Incoming work.
+describe("the nav's two layers", () => {
+  it("a plain label, the precise term and the lede in its tooltip", () => {
+    expect(navTitle({ label: "Connections", term: "GitHub & trackers", lede: "X." })).toBe("Connections (GitHub & trackers) — X.");
+    expect(navTitle({ label: "Voice", lede: "Talk to it." })).toBe("Talk to it.");
+    expect(navTitle({ label: "Voice" })).toBeUndefined();
+    writeAdvancedMode(true);
+    const { nav } = renderNav();
+    const title = (k: string) => nav.match(new RegExp(`data-screen="${k}"[^>]*title="([^"]*)"`))?.[1];
+    expect(title("connections")).toBe(
+      "Connections (GitHub &amp; trackers) — GitHub, your ticket tracker and your agent: what MindFlock talks to."
+    );
+    expect(title("workspace")).toBe("Workspace (Projects &amp; git) — Folders, branches and shipping.");
+    expect(title("cleanup")).toBe(
+      "Disk cleanup (git worktrees) — Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost."
+    );
+    // the label itself stays plain
+    expect(nav).toMatch(/data-screen="connections"[^>]*>Connections<\/button>/);
+  });
+
+  it("Connections points a tracker to Incoming work", () => {
+    const c = src("components/settings/screens/Connections.tsx");
+    expect(c).toContain('id="connections-incoming-door"');
+    expect(c).toContain('onClick={() => deps.openDialogFor("intake", "tickets")}');
+    expect(c).toContain("Tickets, PRs and issues come in through Incoming work —");
+    expect(c).toContain("Connect a tracker ›");
   });
 });

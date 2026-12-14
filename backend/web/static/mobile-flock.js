@@ -52,6 +52,22 @@ var MindFlockFlock = (function () {
     return out;
   }
 
+  // The quiet count's breakdown, for experts (the usability study, E08:
+  // "quiet" stays — non-programmers read "idle" as stuck — but programmers
+  // wanted idle, paused and closed told apart): "2 Awaiting task · 1 Agent
+  // closed", each row's own chip word, the most common first. "" for none.
+  function quietBreakdown(rows) {
+    var n = {}, order = [];
+    (rows || []).forEach(function (r) {
+      if (!r) return;
+      var w = String((r.ss && r.ss.label) || "Quiet");
+      if (!n[w]) { n[w] = 0; order.push(w); }
+      n[w] += 1;
+    });
+    order.sort(function (a, b) { return n[b] - n[a] || order.indexOf(a) - order.indexOf(b); });
+    return order.map(function (w) { return n[w] + " " + w; }).join(" · ");
+  }
+
   // The split of sessions by device, for the strip at the top of Home:
   // [{ key, label, total, needs }], this device ("" key) first, then each
   // other device in the order its first session came. [] when every session
@@ -572,7 +588,7 @@ var MindFlockFlock = (function () {
 
   return {
     GROUPS: GROUPS, VIEWS: VIEWS,
-    group: group, home: home, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,
+    group: group, home: home, quietBreakdown: quietBreakdown, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,
     start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
     chatLines: chatLines,
     fold: fold, hidden: hidden, deviceWords: deviceWords, kidsWords: kidsWords, digest: digest,

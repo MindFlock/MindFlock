@@ -78,9 +78,9 @@ describe("the guide's sections", () => {
     // the breath comes first, before the five steps
     expect(words.indexOf('class="sky-guide-breath"')).toBeLessThan(words.indexOf('class="sky-guide-start"'));
     for (const w of [
-      "<b>MindFlock runs your coding agents side by side.</b>",
-      "Each session is one agent working on its own branch.",
-      "Its route is the stops the work goes through until it is merged",
+      "<b>MindFlock runs AI agents for you, several at once, side by side.</b>",
+      "Each session is one agent on one task, on its own branch (its own copy of the code).",
+      "Its route is the steps the work goes through until it is merged",
       "The Overview shows every route at once, and what needs you.",
       "The Overview is air traffic control for your agents",
       "<b>a stop moves the work, checks the work, or asks you.</b>",

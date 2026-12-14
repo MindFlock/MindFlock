@@ -1,8 +1,9 @@
 /** The welcome card — ONE card on a first launch: the picture in one breath
- * (docs/vocabulary.md — MindFlock runs your coding agents side by side; a
- * session is one agent on its own branch; its route is the stops the work
- * goes through until it is merged; the Sky shows every route and what needs
- * you), the three-part sketch of it (VisionPicture: session → route → Needs
+ * (docs/vocabulary.md), in two layers: a plain lead anyone reads (MindFlock
+ * runs AI agents for you, several at once), then the precise model (a
+ * session is one agent on its own branch — its own copy of the code; its
+ * route is the steps until it is merged; the Overview shows every route and
+ * what needs you), the three-part sketch of it (VisionPicture: session → route → Needs
  * you), and one button. "Let's go" hands over to the Welcome tour
  * (lib/tours/welcome.ts): three coach marks over the Get set up checklist,
  * the three steps to a first session. Skip, Esc and the backdrop just close

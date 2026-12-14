@@ -16301,8 +16301,14 @@
     if (flockEls.lastCount != null && all.count < flockEls.lastCount) flockPop(flockEls.sub);
     flockEls.lastCount = listLoaded ? all.count : null;
     flockWideSync();
+    // "N quiet" keeps its word (E08); a tap on the line, or its tooltip,
+    // breaks it down by each session's own word for experts.
+    var quietWhy = listLoaded && all.quiet.length && FL.quietBreakdown ? FL.quietBreakdown(all.quiet) : "";
+    if (!quietWhy) flock.quietOpen = false;
+    flockEls.sub.title = quietWhy ? all.quiet.length + " quiet: " + quietWhy + " (tap to show)" : "";
     flockEls.sub.textContent = !listLoaded ? "Loading sessions…"
       : !all.total ? "No sessions yet"
+      : flock.quietOpen ? all.quiet.length + " quiet: " + quietWhy
       : [all.count ? all.count + " need" + (all.count === 1 ? "s" : "") + " you" : "",
          all.working.length ? all.working.length + " working" : "",
          all.quiet.length ? all.quiet.length + " quiet" : ""].filter(Boolean).slice(0, window.innerWidth < 375 && all.count ? 1 : 3).join(" · ");
@@ -16922,6 +16928,11 @@
     flockEls.home = document.getElementById("home");
     flockEls.list = document.getElementById("home-list");
     flockEls.sub = document.getElementById("home-sub");
+    flockEls.sub.addEventListener("click", function () {
+      if (!flock.quietOpen && !flockEls.sub.title) return;
+      flock.quietOpen = !flock.quietOpen;
+      flockHome(true);
+    });
     flockEls.note = document.getElementById("home-note");
     flockEls.ship = document.getElementById("ship-btn");
     flockEls.badge = document.getElementById("back-badge");

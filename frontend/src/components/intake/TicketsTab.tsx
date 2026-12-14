@@ -257,7 +257,7 @@ export function TicketsTab({ gotoTab, focus, adding, startAdd, endAdd, draftStas
   );
 
   // Which source's editor is open under its heading (one at a time), seeded
-  // from a deep link (Settings → Connections → "Open in Intake").
+  // from a deep link (Settings → Connections → "Open in Incoming work").
   const edit = useEditing(focus);
   // The tracker draft "+ Add source" is building, and which step it is on.
   const [draft, setDraft] = useState<TrackerDraft | null>(null);

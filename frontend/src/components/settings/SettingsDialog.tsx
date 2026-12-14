@@ -112,6 +112,11 @@ interface ScreenDef {
   /** One plain sentence under the screen's title: what the screen is for.
    * The screen's own intro (if any) follows it with the detail. */
   lede?: string;
+  /** The precise name a programmer looks for, when the plain label hides it
+   * (two layers, the usability study's E11: programmers wanted "GitHub &
+   * trackers" and "Projects & git", non-programmers the plain names). It
+   * rides the nav item's tooltip with the lede, so the label stays plain. */
+  term?: string;
   /** A guided tour of this one screen: its "?" sits beside the title. */
   tour?: TourId;
   el: (p: ScreenProps) => React.ReactNode;
@@ -119,16 +124,16 @@ interface ScreenDef {
 
 const SCREENS = [
   { key: "general", label: "General", lede: "How sessions behave day to day, and the guided tours.", el: (p) => <General {...p} /> },
-  { key: "connections", label: "Connections", lede: "What MindFlock talks to: your agent, GitHub and your ticket tracker.", el: (p) => <Connections {...p} /> },
+  { key: "connections", label: "Connections", lede: "GitHub, your ticket tracker and your agent: what MindFlock talks to.", term: "GitHub & trackers", el: (p) => <Connections {...p} /> },
   { key: "notifications", label: "Notifications", lede: "Where alerts reach you, and which events send one.", el: (p) => <Notifications {...p} /> },
   { key: "coding", label: "Agents", group: "Agents", lede: "The agent new sessions start with, and how many run at once.", el: (p) => <CodingCli {...p} /> },
   { key: "providers", label: "Custom agents", group: "Agents", advanced: true, lede: "Every agent MindFlock knows, and where each one runs from.", el: (p) => <Providers {...p} /> },
   { key: "accounts", label: "Accounts", group: "Agents", advanced: true, lede: "Run sessions under different logins or API keys, side by side.", el: (p) => <Accounts {...p} /> },
   { key: "localmodel", label: "Local model", group: "Agents", advanced: true, lede: "Run an agent on a model on this computer: no key, nothing leaves it.", el: (p) => <LocalModel {...p} /> },
   { key: "orchestration", label: "Agent orchestration", group: "Agents", advanced: true, lede: "Let agents see each other, send messages and start workers.", el: (p) => <AgentOrchestration {...p} /> },
-  { key: "workspace", label: "Workspace", group: "Code", lede: "Folders, branches and shipping.", el: (p) => <Workspace {...p} /> },
+  { key: "workspace", label: "Workspace", group: "Code", lede: "Folders, branches and shipping.", term: "Projects & git", el: (p) => <Workspace {...p} /> },
   { key: "ide", label: "IDE", group: "Code", advanced: true, lede: "The editor that opens a session's folder.", el: (p) => <Ide {...p} /> },
-  { key: "cleanup", label: "Disk cleanup", group: "Code", advanced: true, lede: "Remove the worktrees agents leave behind, only when it is safe.", el: (p) => <Cleanup {...p} /> },
+  { key: "cleanup", label: "Disk cleanup", group: "Code", advanced: true, lede: "Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost.", term: "git worktrees", el: (p) => <Cleanup {...p} /> },
   { key: "security", label: "Security", group: "This device", advanced: true, lede: "The access token, and who may open MindFlock in a browser.", el: (p) => <Security {...p} /> },
   { key: "appearance", label: "Appearance", group: "This device", lede: "Light or dark, theme, accent, and motion.", el: (p) => <Appearance {...p} /> },
   // Other machines and other people. Keys stay "devices" / "mobile" / "peer"
@@ -149,6 +154,15 @@ const SCREENS = [
   // unless this is a --mindflock-dev shell.
   { key: "traffic", label: "Site traffic", group: "Troubleshooting", advanced: true, lede: "MindFlock's own reach: stars, downloads and link clicks.", el: (p) => <Traffic {...p} /> },
 ] as const satisfies readonly ScreenDef[];
+
+/** A nav item's tooltip: its lede, and the precise term when the label is
+ * the plain one ("Connections (GitHub & trackers) — GitHub, your ticket
+ * tracker and your agent: …"). */
+export function navTitle(s: { label: string; lede?: string; term?: string }): string | undefined {
+  const head = s.term ? s.label + " (" + s.term + ")" : "";
+  if (!s.lede) return head || undefined;
+  return head ? head + " — " + s.lede : s.lede;
+}
 
 /** The head every screen opens with: the nav label as the screen's title
  * and one line saying what the screen is for. Screens used to open on
@@ -304,6 +318,7 @@ export function SettingsDialog({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () =
                       className={"set-nav-item" + (screen === s.key ? " active" : "")}
                       data-screen={s.key}
                       data-advanced={s.advanced ? "" : undefined}
+                      title={navTitle(s)}
                       onClick={() => setScreen(s.key)}
                     >
                       {s.label}

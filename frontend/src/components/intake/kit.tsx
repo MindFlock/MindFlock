@@ -440,7 +440,7 @@ export function WorkGroup({
 }
 
 /** Which source's editor is open (one at a time per list), seeded from a deep
- * link — Settings → Connections → "Open in Intake", or a tab handing over with
+ * link — Settings → Connections → "Open in Incoming work", or a tab handing over with
  * a source named — and scrolled into view when it is. */
 export function useEditing(focus: string | undefined) {
   const [editing, setEditing] = useState<string | null>(focus || null);

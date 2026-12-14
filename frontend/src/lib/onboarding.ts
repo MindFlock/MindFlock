@@ -8,11 +8,16 @@
 // One copy of the vision, so the welcome card, Settings → Help → How MindFlock
 // works, the empty Sky, the empty Grid and the Sky guide never drift apart.
 
-/** "The picture in one breath", sentence by sentence. */
+/** "The picture in one breath", sentence by sentence — in two layers (the
+ * usability study, E03): a plain first line anyone reads, then the precise
+ * model a programmer trusts, each term glossed where it first appears
+ * ("its own branch (its own copy of the code)"). One wording could not serve
+ * both: the plain card won non-programmers 78 but lost programmers 26, the
+ * precise one the other way round; the two-layer form gives up least. */
 export const VISION_BREATH: readonly string[] = [
-  "MindFlock runs your coding agents side by side.",
-  "Each session is one agent working on its own branch.",
-  "Its route is the stops the work goes through until it is merged — the agent, its checks, your OK, the PR.",
+  "MindFlock runs AI agents for you, several at once, side by side.",
+  "Each session is one agent on one task, on its own branch (its own copy of the code).",
+  "Its route is the steps the work goes through until it is merged — the agent, its checks, your OK, the pull request (PR).",
   "The Overview shows every route at once, and what needs you.",
 ];
 
@@ -22,6 +27,17 @@ export const SKY_LINE =
 
 /** The Grid in one line. */
 export const GRID_LINE = "Inside the work — your sessions side by side, talk to the agents.";
+
+/** The empty Overview's card, in two layers (the usability study, E09): the
+ * plain line and the way in first — they took non-programmers from 24 to 76
+ * — then ONE precise sentence, the model programmers asked to keep. The
+ * air-traffic line (SKY_LINE) stays in How it works and the guide. */
+export const OVERVIEW_EMPTY_LEAD =
+  "This is where you'll see every task your agents are working on, the steps each one goes through, and which ones need you.";
+export const OVERVIEW_EMPTY_ACTION =
+  "Start a session — tell an agent what to do — or connect your tracker so new tickets arrive by themselves.";
+export const OVERVIEW_EMPTY_DETAIL =
+  "Each session is one agent on its own branch; its route is the agent, its checks, your OK, the PR.";
 
 /** How the two views relate. */
 export const VIEWS_LINE = "Same sessions, two views: Ctrl+Y switches between Terminals and the Overview.";
@@ -33,7 +49,7 @@ export const STOP_TEST = "A stop moves the work, checks the work, or asks you.";
  * route → Needs you, each with its caption. */
 export const VISION_PARTS: readonly { id: "session" | "route" | "needs"; title: string; line: string }[] = [
   { id: "session", title: "Session", line: "one agent on its own branch" },
-  { id: "route", title: "Route", line: "the stops until it is merged" },
+  { id: "route", title: "Route", line: "the steps until it is merged" },
   { id: "needs", title: "Needs you", line: "what waits on your OK" },
 ];
 

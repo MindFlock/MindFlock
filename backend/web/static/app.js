@@ -42141,9 +42141,15 @@ function todoTallyLine(t) {
 	return parts.join(" · ");
 }
 function todoTitle(t, keys = "") {
-	const lines = ["To-do — what waits on you: agents blocked on you, work to check, your own list" + keys];
 	const pill = todoPill(t);
-	if (pill) lines.push("The number: " + (pill.tone === "need" ? pill.label + " (sessions and routes stopped until you act)" : pill.label));
+	const lines = [];
+	if (pill?.tone === "need") {
+		lines.push("To-do — what's waiting on you. " + pill.label + ": agents stopped until you answer or approve. Also here: finished work to check, and your own list." + keys);
+		lines.push("Counted: sessions and routes stopped until you act.");
+	} else {
+		lines.push("To-do — what's waiting on you: agents stopped until you answer or approve, finished work to check, and your own list." + keys);
+		if (pill) lines.push("The number: " + pill.label);
+	}
 	const line = todoTallyLine(t);
 	if (line) lines.push(line);
 	return lines.join("\n");
@@ -54566,13 +54572,16 @@ function replayTour(id) {
 //#endregion
 //#region src/lib/onboarding.ts
 var VISION_BREATH = [
-	"MindFlock runs your coding agents side by side.",
-	"Each session is one agent working on its own branch.",
-	"Its route is the stops the work goes through until it is merged — the agent, its checks, your OK, the PR.",
+	"MindFlock runs AI agents for you, several at once, side by side.",
+	"Each session is one agent on one task, on its own branch (its own copy of the code).",
+	"Its route is the steps the work goes through until it is merged — the agent, its checks, your OK, the pull request (PR).",
 	"The Overview shows every route at once, and what needs you."
 ];
 var SKY_LINE = "Air traffic control for your agents — every piece of work in flight, the route it's cleared to fly, and the ones that need you.";
 var GRID_LINE = "Inside the work — your sessions side by side, talk to the agents.";
+var OVERVIEW_EMPTY_LEAD = "This is where you'll see every task your agents are working on, the steps each one goes through, and which ones need you.";
+var OVERVIEW_EMPTY_ACTION = "Start a session — tell an agent what to do — or connect your tracker so new tickets arrive by themselves.";
+var OVERVIEW_EMPTY_DETAIL = "Each session is one agent on its own branch; its route is the agent, its checks, your OK, the PR.";
 var VIEWS_LINE = "Same sessions, two views: Ctrl+Y switches between Terminals and the Overview.";
 var STOP_TEST = "A stop moves the work, checks the work, or asks you.";
 var VISION_PARTS = [
@@ -54584,7 +54593,7 @@ var VISION_PARTS = [
 	{
 		id: "route",
 		title: "Route",
-		line: "the stops until it is merged"
+		line: "the steps until it is merged"
 	},
 	{
 		id: "needs",
@@ -72788,51 +72797,68 @@ function Connections({ gotoScreen }) {
 			children: g.label
 		}), g.rows.map(renderRow)]
 	}, g.kind);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-		className: "set-hint conn-summary",
-		"data-tour": "settings-status",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			id: "settings-connections-summary",
-			children: counted ? summaryLine(counted) : ""
-		})
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		id: "settings-connections-list",
-		className: "conn-list",
-		children: error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "error",
-			children: error
-		}) : conns === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "set-hint conn-summary",
+			"data-tour": "settings-status",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				id: "settings-connections-summary",
+				children: counted ? summaryLine(counted) : ""
+			})
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 			className: "set-hint",
-			children: "Checking…"
-		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			core.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-				className: "conn-group",
-				"data-kind": "core",
-				id: "connections-core",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-					className: "conn-group-title",
-					children: "What you use"
-				}), core.map(renderRow)]
-			}) : null,
-			otherAgents.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-				className: "pr-advanced set-adv-fold",
-				id: "connections-other-agents",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: `Other agents on this computer (${otherAgents.length})` }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "pr-advanced-body set-adv-fold-body",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "set-hint",
-						children: "Only if you want to try another agent. Nothing here needs fixing."
-					}), otherAgents.map(renderRow)]
-				})]
-			}) : null,
-			more.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdvancedFold, {
-				id: "connections-advanced",
-				summary: "More connections",
-				defaultOpen: false,
-				children: more.map(renderGroup)
-			}) : null
-		] })
-	})] });
+			id: "connections-incoming-door",
+			children: [
+				"Tickets, PRs and issues come in through Incoming work —",
+				" ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "linklike",
+					onClick: () => deps.openDialogFor("intake", "tickets"),
+					children: "Connect a tracker ›"
+				})
+			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			id: "settings-connections-list",
+			className: "conn-list",
+			children: error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error",
+				children: error
+			}) : conns === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint",
+				children: "Checking…"
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				core.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "conn-group",
+					"data-kind": "core",
+					id: "connections-core",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+						className: "conn-group-title",
+						children: "What you use"
+					}), core.map(renderRow)]
+				}) : null,
+				otherAgents.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+					className: "pr-advanced set-adv-fold",
+					id: "connections-other-agents",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: `Other agents on this computer (${otherAgents.length})` }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "pr-advanced-body set-adv-fold-body",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "set-hint",
+							children: "Only if you want to try another agent. Nothing here needs fixing."
+						}), otherAgents.map(renderRow)]
+					})]
+				}) : null,
+				more.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdvancedFold, {
+					id: "connections-advanced",
+					summary: "More connections",
+					defaultOpen: false,
+					children: more.map(renderGroup)
+				}) : null
+			] })
+		})
+	] });
 }
 //#endregion
 //#region src/components/dialogs/AgentSignIn.tsx
@@ -128338,9 +128364,9 @@ function DescribeSection({ batch, describe, setDescribe, describing, describeRef
 				className: "nf-describe-help",
 				id: "new-describe-help",
 				children: [
-					"Name the repo and it starts at once. Otherwise ",
+					"Name a project (repo) and it starts there now, on a new branch. Otherwise ",
 					agentLabel,
-					" picks a folder and ",
+					" suggests a folder and ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "asks you first." })
 				]
 			}), !batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
@@ -129669,7 +129695,7 @@ function NewSessionDialog() {
 								children: GENERAL_SAYS
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "nf-general-door-says muted",
-								children: "General — no repo, no folder to pick. Type what you want and go."
+								children: "General — no project needed: no repo, no git. Type what you want and go."
 							})]
 						}),
 						!batch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TemplatesStrip, {
@@ -154278,7 +154304,8 @@ var SCREENS = [
 	{
 		key: "connections",
 		label: "Connections",
-		lede: "What MindFlock talks to: your agent, GitHub and your ticket tracker.",
+		lede: "GitHub, your ticket tracker and your agent: what MindFlock talks to.",
+		term: "GitHub & trackers",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Connections, { ...p })
 	},
 	{
@@ -154331,6 +154358,7 @@ var SCREENS = [
 		label: "Workspace",
 		group: "Code",
 		lede: "Folders, branches and shipping.",
+		term: "Projects & git",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Workspace, { ...p })
 	},
 	{
@@ -154346,7 +154374,8 @@ var SCREENS = [
 		label: "Disk cleanup",
 		group: "Code",
 		advanced: true,
-		lede: "Remove the worktrees agents leave behind, only when it is safe.",
+		lede: "Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost.",
+		term: "git worktrees",
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Cleanup, { ...p })
 	},
 	{
@@ -154437,6 +154466,11 @@ var SCREENS = [
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Traffic, { ...p })
 	}
 ];
+function navTitle(s) {
+	const head = s.term ? s.label + " (" + s.term + ")" : "";
+	if (!s.lede) return head || void 0;
+	return head ? head + " — " + s.lede : s.lede;
+}
 function ScreenHead({ label, lede, tour }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
 		className: "set-screen-head",
@@ -154565,6 +154599,7 @@ function SettingsDialog({ onOpenSysLogsPane }) {
 										className: "set-nav-item" + (screen === s.key ? " active" : ""),
 										"data-screen": s.key,
 										"data-advanced": s.advanced ? "" : void 0,
+										title: navTitle(s),
 										onClick: () => setScreen(s.key),
 										children: s.label
 									})] }, s.key);
@@ -168026,14 +168061,16 @@ function SkyEmpty({ blank, className, children, newSession = false }) {
 		"data-tour": "sky-empty",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: SKY_EMPTY_TITLE }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: SKY_LINE }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "sky-empty-lead",
+				children: OVERVIEW_EMPTY_LEAD
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisionPicture, { compact: true }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
-				VISION_BREATH[1],
-				" ",
-				VISION_BREATH[2],
-				" Start one, or let work arrive by itself from your tracker."
-			] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: OVERVIEW_EMPTY_ACTION }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "sky-empty-detail",
+				children: OVERVIEW_EMPTY_DETAIL
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "empty-actions",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {

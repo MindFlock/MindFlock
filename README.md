@@ -65,9 +65,9 @@ output are sample data.</sub>
 
 ## What it does
 
-**MindFlock runs your coding agents side by side.** Each **session** is one
-agent working on its own branch. Its **route** is the stops the work goes
-through until it is merged. You come in where a person is needed: read the
+**MindFlock runs AI agents for you, several at once, side by side.** Each
+**session** is one agent on one task, on its own branch (its own copy of the
+code). Its **route** is the steps the work goes through until it is merged. You come in where a person is needed: read the
 diff, say yes.
 
 ### 🎫 Your ticket queue becomes a PR queue

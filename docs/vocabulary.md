@@ -11,10 +11,19 @@ the `#flyways` / `#flights/*` deep links, component and file names like
 
 ## The picture in one breath (what a first-time user must get)
 
-> **MindFlock runs your coding agents side by side.** Each **session** is one
-> agent working on its own branch. Its **route** is the stops the work goes
-> through until it is merged — the agent, its checks, your OK, the PR. The
-> **Overview** shows every route at once, and what **needs you**.
+> **MindFlock runs AI agents for you, several at once, side by side.** Each
+> **session** is one agent on one task, on its own branch (its own copy of the
+> code). Its **route** is the steps the work goes through until it is merged —
+> the agent, its checks, your OK, the pull request (PR). The **Overview** shows
+> every route at once, and what **needs you**.
+
+Two layers, on purpose: the first sentence is plain, for anyone; the rest is
+the precise model a programmer relies on, each term glossed where it first
+appears. In the usability study (ux-lab Orla A/B, E03) a plain-only card won
+non-programmers but lost programmers badly and a precise-only card did the
+reverse; this form gives up least on either side. The same rule holds for
+other first-run and empty screens: a plain line first, the precise term or
+detail right under it or in its tooltip.
 
 Overview (formerly the Sky) in one line: **air traffic control for your agents — every piece of work in
 flight, the route it's cleared to fly, and the ones that need you.**

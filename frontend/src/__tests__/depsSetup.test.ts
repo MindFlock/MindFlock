@@ -86,13 +86,13 @@ describe("the welcome card", () => {
   // done) became one card that never claims setup is finished — the Get set
   // up checklist and its Welcome tour say what is left.
   // Vision round: the card says the picture in one breath (docs/vocabulary.md)
-  // — the lead sentence, then session / route / Sky — before the three steps.
+  // — the lead sentence, then session / route / Overview, in two layers (plain lead, precise model) — before the three steps.
   it("says what MindFlock is and that three steps start the first agent, nothing more", () => {
     expect(WELCOME_TITLE).toBe("Welcome to MindFlock");
     expect(WELCOME_LINES).toHaveLength(3);
-    expect(WELCOME_LINES[0]).toBe("MindFlock runs your coding agents side by side.");
-    expect(WELCOME_LINES[1]).toContain("Each session is one agent working on its own branch.");
-    expect(WELCOME_LINES[1]).toContain("Its route is the stops the work goes through until it is merged");
+    expect(WELCOME_LINES[0]).toBe("MindFlock runs AI agents for you, several at once, side by side.");
+    expect(WELCOME_LINES[1]).toContain("Each session is one agent on one task, on its own branch (its own copy of the code).");
+    expect(WELCOME_LINES[1]).toContain("Its route is the steps the work goes through until it is merged");
     expect(WELCOME_LINES[1]).toContain("The Overview shows every route at once, and what needs you.");
     expect(WELCOME_LINES[2]).toBe("Three steps and your first agent is running.");
     expect(WELCOME_LINES.join(" ")).not.toMatch(/all set/i);

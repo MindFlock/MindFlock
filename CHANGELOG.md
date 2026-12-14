@@ -43,6 +43,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bar, *Incoming work* helped non-programmers find it (2/9 → 8/9) but fewer
   programmers found it (6/9 → 3/9), which is why the old word stays findable.
 
+- **The View row is one small control.** At the foot of the sidebar the
+  three views are now a segmented control of icons (Terminals, Overview,
+  Decisions); each tooltip names its view and what it is for. The pane
+  counts (Auto 1 2 4 9) show only while Terminals is the view, since they only
+  change Terminals. The row fits one line at the default sidebar width (the
+  9 used to fall off the end). On a phone-narrow top bar, Incoming work
+  reads **Incoming** so To-do still fits.
+
+- **First-run and empty screens say it plainly first, then precisely.**
+  The welcome card opens with *MindFlock runs AI agents for you, several at
+  once, side by side*, then the exact model, with each term glossed where
+  it first appears ("its own branch (its own copy of the code)", "the pull
+  request (PR)"). The empty Overview says what it will show and how to start
+  one, then one precise sentence about sessions and routes. The
+  air-traffic-control line is still in How it works. The To-do tooltip leads
+  with *N need you: agents stopped until you answer or approve*, and the
+  exact definition of the count follows on its own line. Settings keeps
+  plain section names, and each tooltip adds the precise term
+  (*Connections (GitHub & trackers)*, *Workspace (Projects & git)*). The
+  Connections lede now leads with GitHub, and the screen links to Incoming
+  work for connecting a tracker. Disk cleanup says *Free disk space: remove
+  the copies of your projects (worktrees) that agents leave behind, only
+  when no work would be lost.* In the New dialog, *Name a project (repo) and
+  it starts there now, on a new branch*, and General reads *no project
+  needed: no repo, no git*. On the phone page, a tap on Home's "N quiet"
+  count (or its tooltip) breaks it down by each session's own state word. A
+  single wording could not serve both programmers and non-programmers in
+  the simulated A/B. Each of these took the variant that scored best overall.
+
 - **Permission buttons say what each one grants.** Where an agent's
   permission prompt offers its own "don't ask again" option (Claude Code,
   Codex), the buttons in the sidebar, the bell, To-do and the ask pop-up now
