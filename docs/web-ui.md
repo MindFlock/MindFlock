@@ -1581,6 +1581,12 @@ it; a saved header that hid it keeps it hidden.) Agent can't be switched off. Th
 pausing is the palette's *Pause session*, `mindflock pause` or
 `POST …/pause` (see *Pause keeps your work* under
 [Session row actions](#session-row-actions-the-rows--or-a-right-click)).
+In a narrow header (under 400px: three across at 1280) the controls give way
+before the name: the ⠿ grip goes (the whole header drags), the Map tab's
+changed-file count goes (its tooltip still says it) and Copy all goes (it is
+in the ⋯ too), so the name keeps room for about a dozen characters; the full
+name is on hover. A route's strip under the header keeps its ⋯ in the
+top-right corner when its buttons wrap.
 Under the header, a one-line **Task:** bar
 names what the session was asked to do — its newest prompt from the agent's
 transcript, or, until there is one (or for an agent MindFlock can't read a
@@ -5821,8 +5827,12 @@ All through `lib/viewMode.ts` (`setView`, `toggleView`, `showInSky`):
 no library. Drag on empty sky to pan (mouse or touch); the wheel or a trackpad
 scrolls it; **Ctrl/⌘+wheel** or a pinch zooms about the pointer, from 40% to
 200%. **Space**+drag pans from anywhere (even over a line). The toolbar's zoom
-group: **−**, the readout (*100%*), **+**, **1** (fit the focused line),
-**Fit** and **100%**. The background is a faint dot grid that scales and pans
+group: **−**, the readout (*100%*, its menu: Fit all, Fit selection, Fit the
+focused route, 50 % · 100 % · 150 % · 200 %), **+** and **Fit**; the ⋯ holds the
+tools (Select V / Pan H) and Tidy (T). Under 90 % a route card reads at a
+glance: it drops detail (summaries, reasons, timers) and keeps stop names,
+its one state chip and a stop's buttons at a legible size (docs/flights.md
+"Reading the Sky at a glance"). The background is a faint dot grid that scales and pans
 with the plane — a dark sky in the dark theme, a white expanse in the light
 one — with, if you turn it on (Settings → Appearance → **Birds in the Sky**,
 off by default), a flock drifting behind it (`SkyFlock`; paused while a line is
@@ -5923,7 +5933,8 @@ Intake); **Landed** (folded).
 **Flow polish (2026-11-10).** What the Sky does now, on top of the rounds
 above (details in docs/flights.md "Flow polish"):
 
-- **Tools.** The toolbar's two tools are **Select (V)** (a drag on empty sky
+- **Tools.** The two tools (in the toolbar's ⋯ since 2026-12; a **Pan (H) ×**
+  chip shows while Pan is on) are **Select (V)** (a drag on empty sky
   selects; a route moves by its bar; hold Space to pan) and **Pan (H)** (a drag
   anywhere pans; a click focuses a route or selects a stop; Shift+drag
   selects), remembered as `mf_sky_tool`.
@@ -6011,8 +6022,8 @@ new settings; Retry runs them) and no longer ends "it can't change now"
 there; its Remove reads "Remove — pauses before the next stop"; Skip and Done
 say "the route goes on". A halt point reads "before <stop>" everywhere: the
 Sky's bar, the bell's row ("Paused before Push — Carry on"), the session's
-hint and the phone. The zoom bar's **1**, **Fit** and **100%** have
-screen-reader names (Fit the focused route, Fit all routes, Zoom to 100%).
+hint and the phone. The zoom bar's **Fit** has a screen-reader name (Fit all
+routes); fit the focused route and 100% are in the readout's menu.
 The refusals a stop's dialog can show say "stop" (*a Command stop needs a
 command*, *Until is a time of day, like 18:00*).
 

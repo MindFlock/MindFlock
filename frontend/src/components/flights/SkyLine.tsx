@@ -861,6 +861,10 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
     return <PaneCard key={t} inst={kid} w={ks.w} h={ks.h} zoom={p.zoom} onSize={(w, h) => setKids((k) => ({ ...k, [t]: { w, h } }))} onClose={() => foldKid(t)} />;
   };
 
+  // The bar's state chip — one element, drawn on the bar and, at a glance,
+  // again on the glance line over the bar's room.
+  const stateChip = row ? <SkyStateChip ss={ss} title={row.title} className={"skl-chip fl-box-chip skl-state-chip tone-" + ss.tone} /> : null;
+
   return (
     <div
       ref={rootRef}
@@ -946,9 +950,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
             {row.branch}
           </span>
         )}
-        {row && (
-          <SkyStateChip ss={ss} title={row.title} className={"skl-chip fl-box-chip skl-state-chip tone-" + ss.tone} />
-        )}
+        {stateChip}
         {behaviors.mark?.tone === "you" && ss.tone !== "attention" && (
           // The Needs-you mark: a behavior waits on you (docs/behaviors.md §1).
           <span className="skl-chip fl-box-chip skl-state-chip tone-attention skl-bh-needs" title="A behavior waits on you — open the Behaviors stop to answer it">
@@ -970,7 +972,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
         )}
         {glance && (
           <span className="skl-glance-line">
-            {row && <SkyStateChip ss={ss} title={row.title} className={"skl-chip fl-box-chip skl-state-chip tone-" + ss.tone} />}
+            {stateChip}
             {behaviors.mark?.tone === "you" && ss.tone !== "attention" && <span className="skl-chip fl-box-chip skl-state-chip tone-attention skl-bh-needs">Needs you</span>}
             {barWhere && (
               <span className="skl-where" title={where}>

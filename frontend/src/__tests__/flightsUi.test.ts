@@ -402,9 +402,11 @@ describe("the sky", () => {
     expect(line).toContain('data-chain="sc-12-fix-login"');
     expect(html.slice(html.indexOf('data-line="second"'))).toContain('data-chain="second"');
     expect(code("components/flights/SkyLine.tsx")).toContain("bird={birdPerch(moves.diagram)}");
-    // The toolbar: the views, find, Tidy, the zoom (New session is the shelf's chip).
-    for (const w of [">All<", ">Mine<", ">Needs you<", ">This session<", ">Tidy<", ">Fit<", ">100%<", 'aria-label="Find a route"'])
+    // The toolbar: the views, find, the zoom (New session is the shelf's chip).
+    // UX unity pass: Tidy and the tools wait in the ⋯, 1 and 100% in the zoom menu.
+    for (const w of [">All<", ">Mine<", ">Needs you<", ">This session<", ">Fit<", 'aria-label="Find a route"'])
       expect(html).toContain(w);
+    for (const w of [">Tidy<", ">100%<", 'class="fl-chiprow sky-modes sky-tools"']) expect(html).not.toContain(w);
     expect(html).toContain('data-tour="flights-newblock"');
     expect(html).not.toContain("✈");
   });

@@ -112,7 +112,7 @@
   flex: none;
   padding-right: 2px;
   color: var(--fl-ink-muted, var(--muted));
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -131,7 +131,7 @@
   align-items: center;
   flex: none;
   gap: 5px;
-  height: 26px;
+  height: var(--fl-ctl-h, 28px);
   box-sizing: border-box;
   padding: 0 10px 0 4px;
   border: 1px solid transparent;
