@@ -47,7 +47,7 @@ export const STOP_STATE_WORD: Partial<Record<DiagramNode["state"], string>> = {
   failed: "Failed",
   halted: "Halted",
   current: "Under way",
-  perched: "Needs you",
+  perched: "Your step",
   paused: "Paused here",
   pending: "Still to come",
   edit: "Not run yet",

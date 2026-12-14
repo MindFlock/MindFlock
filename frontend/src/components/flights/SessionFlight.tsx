@@ -126,7 +126,7 @@ export function SessionFlight({ inst, active = true }: { inst: Pick<Instance, "t
             <strong>{flight.plan_name}</strong>
             <span className="muted">
               {prog!.done}/{prog!.total} stops
-              {flight.state === "paused" ? " · paused" : flight.state === "halted" ? " · halted" : flight.state === "waiting_you" ? " · needs you" : ""}
+              {flight.state === "paused" ? " · paused" : flight.state === "halted" ? " · halted" : flight.state === "waiting_you" ? " · your step" : ""}
             </span>
             <OwedNote note={owedNoteOf(flight)} groups={owedGroups(flight.owed)} />
             <FlightMenu flight={flight} onCancelAsk={cancel.ask} openSession={false} />

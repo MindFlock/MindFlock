@@ -300,9 +300,6 @@ export default function App() {
     return {
       togglePalette: () => toggleDialog("palette"),
       toggleShortcuts: () => toggleDialog("shortcuts"),
-      // The rail's filter box is gone ("/" opens the session finder in the
-      // keymap itself); KeymapHost still names the hook, so it stays a no-op.
-      focusFilter: () => {},
       cycleWindow: (dir) => {
         const keys = stableKeys();
         if (!keys.length) return;

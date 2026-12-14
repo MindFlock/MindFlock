@@ -6,10 +6,12 @@
  *    something (its answer strip), a route at a Wait for me stop (its
  *    checklist and Done / Skip, the same block the route's stop holds) or
  *    halted (Retry / Skip), approvals and escalations (the bell's waiting
- *    row), a plan waiting for Go, broken / failing / ready sessions, and
- *    behaviors that need you or failed (a row that flies the sky to them —
- *    lib/behaviorsFocus `openBehaviors`). A press on a name flies the sky to
- *    its route.
+ *    row), a plan waiting for Go, and behaviors that wait on you (a row
+ *    that flies the sky to them — lib/behaviorsFocus `openBehaviors`). A
+ *    press on a name flies the sky to its route.
+ *  - Offline — sessions whose agent is not running (lib/needsYou
+ *    `attentionRows`, kind broken, chip Offline): red, each with Restart,
+ *    and NOT counted — an offline session doesn't need you (common.md).
  *  - Waiting to fly — the tickets, pull requests and issues that are eligible
  *    and have no session, under their own sub-headings, a kind badge on every
  *    row, the saved stop as a chip row and one action: Fly. Folded: the intake
@@ -26,7 +28,8 @@ import { openBehaviors } from "../../lib/behaviorsFocus";
 import { windowName } from "../../lib/windowName";
 import { perchWhy } from "../../lib/groundedLines";
 import { isFailing, planName } from "../dialogs/verify";
-import { pausedAtLine, useNeedsYou, type NeedsYouRow } from "../../lib/needsYou";
+import { pausedAtLine, useAttentionRows, useNeedsYou, type NeedsYouRow } from "../../lib/needsYou";
+import { ACTION_WORDS, STATE_WORDS } from "../../lib/stateWords";
 import { HALT_POINT_REASON } from "../../lib/flightDiagram";
 import { openAsk } from "../../lib/ask";
 import { deriveSessionState } from "../../lib/sessionState";
@@ -229,9 +232,9 @@ export function needsNote(q: { data: unknown; isPending?: boolean; isError?: boo
 
 /** Any other row of the one Needs-you list (lib/needsYou): a session asking
  * you something (its question and the answer strip — the bell's own), an
- * approval or escalation (the bell's waiting row), a plan waiting for Go, or
- * a session that is broken, failing its checks or ready for its PR. A press
- * on its name flies the sky to its route. */
+ * approval or escalation (the bell's waiting row) or a plan waiting for Go —
+ * or a row of the drawer's Offline list (an agent not running, with its
+ * Restart). A press on its name flies the sky to its route. */
 function NeedsLine({ row, onFocus }: { row: NeedsYouRow; onFocus(title: string): void }) {
   const { data: instances } = useInstances();
   const inst = row.title ? instances?.find((i) => i.title === row.title) : undefined;
@@ -243,8 +246,9 @@ function NeedsLine({ row, onFocus }: { row: NeedsYouRow; onFocus(title: string):
     );
   }
   const a = row.attn;
-  // An offline agent: its remedy right here, as on the rail ("Restart"; a
-  // session held offline after a crash says "Start"), not a bare "Offline".
+  // An offline agent (the Offline list): its remedy right here, as on the
+  // rail — Restart (a session held offline after a crash is started with
+  // startSession, which releases the hold) — not a bare "Offline".
   const ss = inst ? deriveSessionState(inst) : null;
   const revive = row.kind === "broken" && ss?.state === "offline" && (ss.restartable || ss.held) ? (ss.held ? "start" : "restart") : "";
   const what = row.plan ? "Plan ready — review & Go" : revive && ss ? ss.hint : a?.reason || "";
@@ -276,24 +280,38 @@ function NeedsLine({ row, onFocus }: { row: NeedsYouRow; onFocus(title: string):
   );
 }
 
-/** The drawer's Restart (or Start) for an offline agent. */
+/** The drawer's Restart for an offline agent (a held one: startSession). */
 function ReviveButton({ title, start }: { title: string; start: boolean }) {
   const [busy, setBusy] = useState(false);
-  const word = start ? "Start" : "Restart";
+  const word = ACTION_WORDS.restart;
   return (
     <button
       type="button"
       className="btn-primary fl-btn"
       disabled={busy}
-      title={start ? "Start the agent — it was held offline after a crash" : "Relaunch the agent, resuming its conversation"}
+      title={start ? "Restart the agent — it was held offline after a crash" : "Relaunch the agent, resuming its conversation"}
       onClick={() => {
         setBusy(true);
         void (start ? startSession(title) : reviveSession(title)).finally(() => setBusy(false));
       }}
     >
-      {busy ? (start ? "Starting…" : "Restarting…") : word}
+      {busy ? "Restarting…" : word}
     </button>
   );
+}
+
+/** The broad list's offline agents (lib/needsYou `attentionRows`, kind
+ * broken, whose state is offline): the drawer's Offline list. Not counted —
+ * `useNeedsYou` never has them. */
+function useOfflineRows(): NeedsYouRow[] {
+  const rows = useAttentionRows();
+  const { data: instances } = useInstances();
+  const byTitle = new Map((instances || []).map((i) => [i.title, i]));
+  return rows.filter((r) => {
+    if (r.kind !== "broken" || !r.title) return false;
+    const inst = byTitle.get(r.title);
+    return !!inst && deriveSessionState(inst).state === "offline";
+  });
 }
 
 export interface SkyDrawerProps {
@@ -319,6 +337,8 @@ export function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }: SkyDrawerP
   // THE one Needs-you list (lib/needsYou) — the bell's rows, in the bell's
   // order, so this strip's count and the bell's badge are one number.
   const needs = useNeedsYou();
+  // Offline agents: listed under their own head, never in the count.
+  const offline = useOfflineRows();
   const landed = flights.filter((f) => !isLive(f)).sort((a, b) => (b.finished || b.updated) - (a.finished || a.updated)).slice(0, 20);
   const count = needs.length;
   const note = needsNote(flightsQ, count);
@@ -373,6 +393,17 @@ export function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }: SkyDrawerP
               </>
             )}
           </section>
+          {offline.length > 0 && (
+            <section className="fl-group fl-group-offline" id="fl-group-offline" aria-labelledby="fl-group-offline-h">
+              <h3 id="fl-group-offline-h" className="fl-group-head">
+                {STATE_WORDS.offline.label}
+                <span className="fl-count muted">{offline.length}</span>
+              </h3>
+              {offline.map((r) => (
+                <NeedsLine key={r.key} row={r} onFocus={onFocus} />
+              ))}
+            </section>
+          )}
           <details className="fl-group fl-group-waiting" id="fl-group-waiting">
             <summary className="fl-group-head">
               Waiting to start

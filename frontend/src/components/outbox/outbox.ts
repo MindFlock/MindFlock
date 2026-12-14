@@ -14,7 +14,7 @@
 import type { OutboxResponse, OutboxSummary, OutboxWaiting } from "../../api/types";
 import { releaseChoices } from "../../lib/splitRun";
 import type { AttentionItem } from "../sidebar/ordering";
-import { REASON_LABEL } from "../../lib/sessionState";
+import { askWordKey, STATE_WORDS } from "../../lib/stateWords";
 
 type Keyed = { key?: string; title?: string };
 
@@ -253,7 +253,9 @@ export function needsAttention(
           key: w.title,
           title: w.title,
           rank: 0,
-          attn: { p: 0, title: w.title, reason: REASON_LABEL.question, snippet: text, question: text },
+          // The chip's word from the one table (lib/stateWords): a question
+          // asked in plain words is a Question, never a Permission.
+          attn: { p: 0, title: w.title, reason: STATE_WORDS[askWordKey({ asking: { kind: w.kind } })].label, snippet: text, question: text },
         });
       }
       continue;

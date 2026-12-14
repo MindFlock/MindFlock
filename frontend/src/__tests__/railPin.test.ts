@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 import {
   QUIET_FOLD_MIN_QUIET,
   QUIET_FOLD_MIN_ROWS,
-  RAIL_NEEDS_KINDS,
   deviceCounts,
   deviceTitle,
   familyMarksOf,
@@ -22,6 +21,7 @@ import {
 import { drawnBars, toolsNames } from "../components/sidebar/ToolsFold";
 import { FOOTER_BARS, defaultHiddenBars } from "../components/sidebar/barDefs";
 import { code } from "./sourceText";
+import { COUNTED_KINDS, countsAsNeedsYou } from "../lib/needsYou";
 
 type E = PinEntry & { quiet?: boolean };
 const row = (key: string, extra: Partial<NonNullable<PinEntry["inst"]>> = {}, quiet = false): E => ({
@@ -99,6 +99,17 @@ describe("foldQuiet", () => {
     for (const k of ["q1", "q2", "q3"]) expect(keys(r.list), k).not.toContain(k);
   });
 
+  it("MUST NOT BREAK: never folds an Offline row, even one the quiet test lets through — only a quiet chip folds", () => {
+    const list = [...long(8, 0), row("down", {}, true), row("q1", {}, true), row("q2", {}, true), row("q3", {}, true)];
+    const tone = (e: E) => (e.key === "down" ? ("failed" as const) : e.quiet ? ("quiet" as const) : ("working" as const));
+    const r = foldQuiet(list, opts({ tone }));
+    expect(r.quiet).toBe(3);
+    expect(keys(r.list)).toContain("down");
+    for (const k of ["q1", "q2", "q3"]) expect(keys(r.list), k).not.toContain(k);
+    // The Sidebar passes the chip's tone.
+    expect(code("components/sidebar/Sidebar.tsx")).toContain("tone: toneOfEntry");
+  });
+
   it("words the line", () => {
     expect(quietText(8, false)).toBe("+8 quiet");
     expect(quietText(8, true)).toBe("Fold 8 quiet");
@@ -165,9 +176,22 @@ describe("device headers (M7)", () => {
 
 describe("the rail's need-you kinds follow common.md", () => {
   it("counts questions, permissions, route stops, paused/halted routes and plans — not offline or finished work", () => {
-    expect([...RAIL_NEEDS_KINDS].sort()).toEqual(["approval", "asking", "halted", "plan", "wait_for_me"]);
-    expect(RAIL_NEEDS_KINDS.has("broken")).toBe(false);
-    expect(RAIL_NEEDS_KINDS.has("ready")).toBe(false);
+    expect([...COUNTED_KINDS].sort()).toEqual(["approval", "asking", "halted", "plan", "wait_for_me"]);
+    expect(countsAsNeedsYou("broken")).toBe(false);
+    expect(countsAsNeedsYou("ready")).toBe(false);
+  });
+
+  it("the Sidebar builds its needs set from the selector, not a list of its own", () => {
+    const sb = code("components/sidebar/Sidebar.tsx");
+    expect(sb).toContain("countsAsNeedsYou(k)");
+    expect(sb).not.toContain("RAIL_NEEDS_KINDS");
+    expect(code("components/sidebar/railPin.ts")).not.toContain("RAIL_NEEDS_KINDS");
+    // The team-run headers count from the same set.
+    expect(sb).toMatch(/splitRail\(local\.rest, runs, \{[^}]*needs: needsSet/);
+    // Every need-you count wears the attention tone, never red.
+    expect(sb).toContain('"vt-count " + NEED_YOU_COUNT_CLASS');
+    expect(sb).not.toContain("is-failing");
+    expect(sb).toContain('"dev-needs " + NEED_YOU_COUNT_CLASS');
   });
 });
 

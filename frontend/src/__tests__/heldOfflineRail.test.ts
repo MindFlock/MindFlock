@@ -90,12 +90,12 @@ const chip = (html: string) => /<(span|button)[^>]*class="stagechip ([^"]*)"[^>]
 const HELD = { held_offline: true, held_since: 1_800_000_000, held_reason: "out of memory (killed)" };
 
 describe("the rail row of a held session", () => {
-  it("is an Offline · Start button whose tooltip says why", () => {
+  it("is an Offline · Restart button whose tooltip says why", () => {
     const html = render(row({ activity: "offline", ...HELD } as Partial<Instance>));
     const c = chip(html)!;
     expect(c[1]).toBe("button");
     expect(c[2]).toContain("chip-held");
-    expect(c[3].replace(/<[^>]+>/g, "")).toBe("Offline·Start");
+    expect(c[3].replace(/<[^>]+>/g, "")).toBe("Offline·Restart");
     expect(html).toContain("Offline since out of memory (killed).");
     expect(html).not.toContain("↻ Restart");
   });

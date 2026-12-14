@@ -48,10 +48,10 @@ afterEach(() => {
 
 describe("the bar badge (extensions/badge.ts)", () => {
   it("shows a positive count with its title", () => {
-    expect(badgeView({ count: 3, title: "2 need you · 3 open" })).toEqual({
+    expect(badgeView({ count: 3, title: "2 to-dos marked for you · 3 open" })).toEqual({
       count: 3,
       text: "3",
-      title: "2 need you · 3 open",
+      title: "2 to-dos marked for you · 3 open",
     });
   });
   it("falls back to the count as the tooltip", () => {

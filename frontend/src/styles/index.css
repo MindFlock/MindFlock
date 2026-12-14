@@ -34,7 +34,7 @@
 @import "../components/AnswerStrip.css" layer(components); /* 110 — rail, bell
    and Thread hosts; the rail's per-depth indents in SidebarRow.css out-rank it */
 @import "../components/sidebar/BulkBar.css" layer(components); /* 110 */
-@import "../components/sidebar/SessionFilter.css" layer(components); /* 110 */
+@import "../components/sidebar/RailFind.css" layer(components); /* 110 */
 @import "../components/palette/ShortcutsSheet.css" layer(components); /* 120 */
 @import "../components/grid/budgetNotifyTemplates.css" layer(components); /* 130 */
 @import "../components/grid/Pane.css" layer(components); /* 140 */

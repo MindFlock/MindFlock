@@ -187,7 +187,8 @@ working. It refreshes on `template.run_started` / `template.run_failed`
 **The Grid · Sky toggle**'s Sky half wears the count of flights **perched on
 you** (parked on a *you* stop, or halted until someone retries or skips; a
 flight parked on a Verify stop is Verify's count, not this one) — nothing at
-zero, red when one halted (`lib/needsYou.ts` `needsYouBadge`). The toggle's home
+zero, in the attention tone even when one is halted — its tooltip adds *a
+route is halted* (`lib/needsYou.ts` `needsYouBadge`). The toggle's home
 is the sidebar View row, whose Sky half carries the count; the bar wears the
 toggle (and its folded ⋯ row the same count) only on a phone-narrow window
 (see [Switching](#switching)). A desktop window with the sidebar hidden shows
@@ -845,7 +846,7 @@ row's second line never repeats the status. **Offline**'s remedy (**↻ Restart*
 **Your step**, one at its halt point **Paused**, and the stop it waits at
 (**Your step: Approve the merge**, **Paused before Push**) goes on the row's
 second line; a limit's resume time and other long words are in the chip's
-tooltip (`lib/railChip.ts`). **Offline**'s remedy (**↻ Restart**, **· Start**)
+tooltip (`lib/railChip.ts`). **Offline**'s remedy (**↻ Restart**, **· Restart**)
 joins its chip while the row is hovered or has keyboard focus, so a resting
 rail leaves the session's name the room. The second line under the name is the
 session's **description**: its `purpose` when the server sends one (a summary
@@ -859,8 +860,9 @@ parent shows its purpose too: the indent says whose worker it is.
 rail's rows come from two or more devices, it groups them under a small header
 per device — **This device** first, then your other devices by host name
 (Title case, never cut: *Ethans-mac-mini*), then each peer — each reading
-*15 · 5 need you*: its session count and, in gold, how many of them need you
-in words. Click a header to fold it (remembered, `cs_devcollapse`). A
+*15 · 5 need you*: its session count and, in the attention tone, how many of
+them need you in words (this device's count includes a route with no
+session, so the headers add up to the Sky's count). Click a header to fold it (remembered, `cs_devcollapse`). A
 header's **⋯** holds what is about that device: *Not one of your devices yet*
 with **Add to my devices…** (a dot on ⋯ says there is something to do),
 **Connect…**, and **Disconnect…** (which asks first). A rail whose rows are
@@ -876,8 +878,10 @@ hides one: not a folded device (its needing rows stay under the header), not a
 folded team run, not a folded family, not the quiet fold. On a long section
 (8 rows or more) three or more idle sessions fold behind a **+N quiet** line
 at the section's end; click it to show them (**Fold N quiet** folds them
-again; remembered per browser, `mf_quietopen`). The focused session, a team
-run's members and a family never fold that way.
+again; remembered per browser, `mf_quietopen`). Only a quiet (**Idle**) chip
+folds: an **Offline** row stays in sight with its Restart. The focused
+session, a team run's members and a family never fold that way. A team run's
+header counts its members that need you with the same rule.
 
 Above the list: **+ New**, then one row — **▸ Tools 5** beside **Find a
 session** — that holds the **customizable bars** (see below) folded: closed,
@@ -888,7 +892,7 @@ rail, above **View**, each still a switch in Customize → Sidebar. The bars:
 the **Assistant** bar
 per device — **this device first** (its host name and *this device*), then
 your other devices, then each peer — each with its session count and, in
-gold, how many of them need you (`needsYouByDevice`: the headers add up to
+the attention tone, how many of them need you (`needsYouByDevice`: the headers add up to
 the [one need-you count](#one-need-you-count)); click a header to fold it (remembered,
 `cs_devcollapse`). A rail whose rows are all on this device shows no headers;
 one whose only rows are on a single other device keeps that device's header,
@@ -1532,7 +1536,8 @@ read-only and offer no Restart.
 offline** (`held_offline` on its row — see
 [session-engine.md](session-engine.md#held-offline-the-default-after-a-crash)):
 nothing starts it by itself, so it uses no memory. Its Offline chip reads
-*Offline · Start* (tooltip: `held_reason`) and its pane shows a placeholder
+*Offline · Restart* (tooltip: `held_reason`; on the rail and the Sky alike,
+the word every Offline chip uses) and its pane shows a placeholder
 instead of a terminal — *Offline since <held_reason>. It won't start by
 itself, so it uses no memory.* — with a **Start** button; both call
 `POST /api/instances/{title}/revive` (showing its `memory_warning` if any),
@@ -1541,10 +1546,10 @@ for a held session and is never retried on its own. A prompt sent to it is
 queued (409 `held: true`), toasting *Queued — <name> is offline; press Start
 to send it.* While at least one session is held, a calm, dismissible one-line
 notice says *3 sessions stayed offline after a crash, so they use no memory.
-Start the ones you need.* with **Start all**.
+Start the ones you need.* with **Restart all**.
 
-**Start all.** From two Offline rows up, a strip above the list reads *N
-agents offline · Start all*: `POST /api/server/revive-all` with exactly
+**Restart all.** From two Offline rows up, a strip above the list reads *N
+agents offline · Restart all*: `POST /api/server/revive-all` with exactly
 those titles — two at a time, waiting for memory between launches — and a toast
 of what happened (*Restarted 4 agents — 2 told to continue where they left off;
 1 held back: memory is low*). The toast counts only the rows the strip offered,
@@ -3939,7 +3944,8 @@ Authentication section. If the token leaks, regenerate it from Settings →
   ranks above a branch, a task and a device. With nothing typed, the sessions
   that need you come first, in the bell's order. `↑`/`↓` pick, `Enter` opens
   it (unfolding its family or device if needed), `Esc` closes. Each row shows
-  its state and *device · branch · task*. The sidebar itself never narrows —
+  its state and *device · branch · task*; once sessions come from more than
+  one device every row names its own, *This device* included. The sidebar itself never narrows —
   there is no filter box any more (`lib/sessionFinder.ts`). Customize →
   *Session list* shows or hides the **Find a session** row (shown by
   default); hidden, `/` still opens the finder. `Ctrl/Cmd+K` is not a way in:

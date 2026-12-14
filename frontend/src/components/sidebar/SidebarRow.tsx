@@ -1099,12 +1099,14 @@ export const SidebarRow = memo(function SidebarRow({
             </button>
           ) : ss.held && !paused ? (
             // Held offline after a crash (lib/heldOffline): nothing starts it
-            // by itself, so the chip says its one remedy — "Offline · Start".
+            // by itself, so the chip says its one remedy — "Offline ·
+            // Restart", the word every Offline chip uses (common.md); the
+            // press is startSession, which releases the hold.
             <button
               type="button"
               className={"stagechip chip-restart chip-held " + chip.cls}
               title={chip.title}
-              aria-label={"Offline since a crash — start the agent"}
+              aria-label={"Offline since a crash — restart the agent"}
               onClick={(e) => act(() => void startSession(title), e)}
               onDoubleClick={(e) => e.stopPropagation()}
             >
@@ -1113,7 +1115,7 @@ export const SidebarRow = memo(function SidebarRow({
                 ·
               </span>
               <span className="chip-act" aria-hidden="true">
-                Start
+                Restart
               </span>
             </button>
           ) : ss.state === "offline" && ss.restartable && !paused ? (

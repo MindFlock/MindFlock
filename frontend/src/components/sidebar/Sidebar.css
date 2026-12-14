@@ -298,13 +298,18 @@ body:has(.modal:not(.hidden)) .sidebar-resizer {
   text-align: left;
 }
 
-/* "★ Favorites" and "Recently closed" share one line under the list. */
+/* "★ Favorites" and "Recently closed" share one line under the list — its
+   own band, a hairline above it: the list scrolls, and a row cut at the
+   list's bottom edge (a purpose line half shown at 1440x900) must not read as
+   if the links sat on top of it. */
 #sidebar .rail-foot-links {
   flex: none;
   display: flex;
   flex-wrap: wrap;
   gap: 2px 14px;
-  margin: 2px 0 8px 20px;
+  margin: 0 8px 8px;
+  padding: 6px 0 0 12px;
+  border-top: 1px solid var(--border);
 }
 
 #sidebar .rail-foot-links .recent-link {
@@ -383,8 +388,8 @@ body.narrow .sidebar-resizer {
 
 .device-group .dev-badge.dev-needs {
   margin-left: auto;
-  background: var(--gold-fill);
-  color: var(--gold-ink);
+  background: var(--tone-attention);
+  color: var(--tone-attention-ink);
   font-weight: 700;
 }
 
@@ -577,8 +582,10 @@ body.narrow .sidebar-resizer {
   flex: none;
 }
 
-/* Flights perched on you: the top bar's count (TopBar.css .tb-count), a
-   hair shorter so the chip keeps the row's height. */
+/* What needs you (lib/needsYou): the top bar's count (TopBar.css .tb-count),
+   a hair shorter so the chip keeps the row's height. The attention tone
+   (styles/tones.css .mf-count-need-you, restated here for the id's weight),
+   a halted route included: the count is one idea. */
 #view-modes .vt-count {
   min-width: 12px;
   height: 12px;
@@ -589,13 +596,8 @@ body.narrow .sidebar-resizer {
   line-height: 12px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-  background: var(--red);
-  color: var(--red-ink);
-}
-
-#view-modes .vt-count.is-failing {
-  background: var(--red);
-  color: var(--red-ink);
+  background: var(--tone-attention);
+  color: var(--tone-attention-ink);
 }
 
 @container view-row (max-width: 319px) {
@@ -618,6 +620,9 @@ body.narrow .sidebar-resizer {
 #sidebar #instance-list {
   flex: 0 1 auto;
   min-height: 0;
+  /* A row scrolled into view (railFollow) arrives whole, with air under its
+     purpose line, never flush against the foot links. */
+  scroll-padding-block: 8px;
 }
 
 /* Tools (ToolsFold): one quiet row over the bars the person keeps above the
@@ -731,8 +736,9 @@ body.narrow .sidebar-resizer {
 #sidebar .device-group .dev-needs {
   padding: 0 6px;
   border-radius: var(--radius-md);
-  background: var(--gold-fill);
-  color: var(--gold-ink);
+  /* Every need-you count: the attention tone (styles/tones.css). */
+  background: var(--tone-attention);
+  color: var(--tone-attention-ink);
   font-weight: 700;
   line-height: 1.5;
   white-space: nowrap;

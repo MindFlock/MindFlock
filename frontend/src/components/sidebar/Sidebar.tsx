@@ -15,7 +15,9 @@ import type { Instance, RunTask } from "../../api/types";
 import { api } from "../../api/client";
 import { FAVORITES_KEY } from "../../lib/favorites";
 import { refreshInstances, useConfig, useDevices, useInstances } from "../../state/queries";
-import { needsYouBadge, useNeedsYou } from "../../lib/needsYou";
+import { countsAsNeedsYou, needsYouBadge, useNeedsYou } from "../../lib/needsYou";
+import { chipOf, NEED_YOU_COUNT_CLASS, type StateTone } from "../../lib/stateWords";
+import { deriveSessionState } from "../../lib/sessionState";
 import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
 import { Bird } from "../flights/Bird";
@@ -42,7 +44,6 @@ import { BarSlot, barContent, SECTION_MIME } from "./SidebarBars";
 import { FOOTER_BARS, orderedSections, SESSIONS_KEY, SIDEBAR_BARS } from "./barDefs";
 import { ToolsFold } from "./ToolsFold";
 import {
-  RAIL_NEEDS_KINDS,
   deviceCounts,
   deviceTitle,
   familyMarksOf,
@@ -122,7 +123,7 @@ export function ViewRow({ calm }: { calm: boolean }) {
   const k = usableShortcuts("view");
   const keys = k.length ? " (" + k.join(" / ") + ")" : "";
   const perchLine =
-    perch.count > 0 ? "\n" + perch.count + " need you" : "";
+    perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
   return (
     <div id="view-modes">
       <span className="vm-label">View</span>
@@ -165,7 +166,7 @@ export function ViewRow({ calm }: { calm: boolean }) {
             {v === "sky" ? <Bird size={12} className="vt-icon" /> : <GridGlyph className="vt-icon" />}
             <span className="vt-word">{viewLabel(v)}</span>
             {v === "sky" && perch.count > 0 && (
-              <span className={"vt-count" + (perch.failing ? " is-failing" : "")}>{perch.count}</span>
+              <span className={"vt-count " + NEED_YOU_COUNT_CLASS}>{perch.count}</span>
             )}
           </button>
         ))}
@@ -446,15 +447,22 @@ export function Sidebar({ onOpenChat }: Props) {
     local: localRows.length + windows.length,
     others: [...remoteDevs.map((d) => byDev.get(d.device)?.length || 0), ...peers.map((g) => g.rows.length)],
   });
-  // The sessions that need you (the pass-1 rule, ./railPin RAIL_NEEDS_KINDS:
-  // stopped until the person acts — not a finished one, not an offline one):
-  // the device headers count them, the folded parents count them, and no
+  // The sessions that need you (lib/needsYou countsAsNeedsYou: stopped until
+  // the person acts — not a finished one, not an offline one): the device
+  // and run-group headers count them, the folded parents count them, and no
   // fold ever hides one.
   const needsSet = useMemo(() => {
     const out = new Set<string>();
-    for (const [t, k] of needsKind) if (RAIL_NEEDS_KINDS.has(k)) out.add(t);
+    for (const [t, k] of needsKind) if (countsAsNeedsYou(k)) out.add(t);
     return out;
   }, [needsKind]);
+  // This device's header counts what lib/needsYou puts on this device: its
+  // sessions that need you plus a route with no session (needsYouByDevice's
+  // "" — its server is this one), so the headers add up to the Sky's count.
+  const localNeeds = useMemo(
+    () => needsCount(localRows.map((i) => i.title), needsSet) + needsRows.filter((r) => !r.title).length,
+    [localRows, needsSet, needsRows]
+  );
   // The rows pinned to the top of their device's section: the same set, but
   // calm about it — held while the pointer is over the list, a row is dragged
   // or the keyboard is in it (railSort's freeze), so answering a question
@@ -602,11 +610,15 @@ export function Sidebar({ onOpenChat }: Props) {
   type Entry = { key: string; inst?: Instance; win?: WindowRow };
   const isQuietEntry = (e: Entry) =>
     !!e.inst && railClassOf(e.inst, needsKind.get(e.key)) === CLASS_IDLE;
+  // The chip's tone (lib/stateWords): only a quiet (Idle) row folds — an
+  // Offline one is red and keeps its Restart in sight.
+  const toneOfEntry = (e: Entry): StateTone => (e.inst ? chipOf(deriveSessionState(e.inst), e.inst).tone : "quiet");
   const shapeSection = (dkey: string, full: Entry[]) => {
     const folded = foldFamilies(full, opened, ui.focused, needsSet);
     const { pinned, rest } = pinNeedsYou(folded, pinSet);
     const q = foldQuiet(rest, {
       isQuiet: isQuietEntry,
+      tone: toneOfEntry,
       needs: unquiet,
       focused: ui.focused,
       open: quietOpen.has(dkey),
@@ -624,6 +636,8 @@ export function Sidebar({ onOpenChat }: Props) {
   const localSplit = splitRail(local.rest, runs, {
     collapsed: ui.collapsedRuns,
     act: effectiveActivity,
+    // A group's "N need you" counts the one selector's rows (lib/needsYou).
+    needs: needsSet,
   });
   const devRails = remoteDevs.map((dev) => shapeSection(dev.device, toRail(byDev.get(dev.device) || [], [])));
   // A peer's group folds under its own key, never a device's.
@@ -887,7 +901,7 @@ export function Sidebar({ onOpenChat }: Props) {
                     devKey="__self"
                     label={deviceTitle(devices?.self?.host || "", true)}
                     count={localRows.length}
-                    needs={needsCount(localRows.map((i) => i.title), needsSet)}
+                    needs={localNeeds}
                     collapsed={local.collapsed}
                     title={"This device" + (devices?.self?.host ? " — " + devices.self.host : "")}
                     showForget={false}
@@ -1157,7 +1171,7 @@ function DeviceHeader(props: {
             {counts.needs && (
               <>
                 <span className="dev-sep">·</span>
-                <span className="dev-needs">{counts.needs}</span>
+                <span className={"dev-needs " + NEED_YOU_COUNT_CLASS}>{counts.needs}</span>
               </>
             )}
           </span>

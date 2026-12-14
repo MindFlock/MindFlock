@@ -10,22 +10,11 @@
  * Pure: the Sidebar hands in its entries, the Needs you titles and the
  * person's open/closed choices; numbering (railOrder) reads the result. */
 
-import type { NeedsYouKind } from "../../lib/needsYou";
 import { familyMarks, hideFoldedFamilies, isFamilyFolded, type FamilyMark, type FoldEntry } from "../../lib/familyFold";
+import type { StateTone } from "../../lib/stateWords";
 
-/** The Needs you kinds that mean "stopped until the person acts" (pass-1
- * common.md): a question or a permission prompt, a route stop waiting on
- * you, a route paused or halted, a plan to approve. Not "ready" (finished
- * work is Ready to check), not "broken" (an offline session is Offline, red,
- * with Restart), not failing checks or behaviors (the bell lists them).
- * A stand-in until lib/needsYou exports the shared selector. */
-export const RAIL_NEEDS_KINDS: ReadonlySet<NeedsYouKind> = new Set<NeedsYouKind>([
-  "asking",
-  "approval",
-  "wait_for_me",
-  "halted",
-  "plan",
-]);
+// What "needs you" means is lib/needsYou's (`countsAsNeedsYou`,
+// `COUNTED_KINDS`): the Sidebar builds the `needs` sets below from it.
 
 export interface PinEntry {
   key: string;
@@ -100,13 +89,17 @@ export const QUIET_FOLD_MIN_QUIET = 3;
 /** The quiet fold of a long section: its idle sessions leave the list behind
  * a "+N quiet" line at the section's end. Never a row that needs you, the
  * focused one, a run group's member (its group header counts it), a family
- * (a parent or a worker: the family fold owns those), or a window.
+ * (a parent or a worker: the family fold owns those), or a window — and,
+ * when `tone` is given, only a row whose chip is in the quiet tone (Idle):
+ * an Offline row (failed, red, its action Restart) is never folded away.
  * `open`: the person opened the fold — the rows stay in place, and the line
  * offers to fold them again. */
 export function foldQuiet<E extends PinEntry>(
   list: E[],
   opts: {
     isQuiet(e: E): boolean;
+    /** The row's chip tone (lib/stateWords chipOf): only "quiet" folds. */
+    tone?(e: E): StateTone;
     needs: ReadonlySet<string>;
     focused?: string | null;
     open: boolean;
@@ -125,6 +118,7 @@ export function foldQuiet<E extends PinEntry>(
     !e.inst.run &&
     !e.inst.parent &&
     !opts.parents.has(e.key) &&
+    (!opts.tone || opts.tone(e) === "quiet") &&
     opts.isQuiet(e);
   const quiet = list.filter(foldable);
   if (quiet.length < QUIET_FOLD_MIN_QUIET) return { list, quiet: 0 };

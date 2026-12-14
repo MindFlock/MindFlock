@@ -256,23 +256,24 @@ describe("Pane", () => {
 });
 
 describe("the rail and the Sky", () => {
-  it("the rail chip says Offline · Start and starts it", () => {
+  it("the rail chip says Offline · Restart and starts it", () => {
     const src = code("components/sidebar/SidebarRow.tsx");
     expect(src).toContain(") : ss.held && !paused ? (");
     expect(src).toContain("startSession(title)");
   });
 
-  it("the Sky tile's state chip is the Start button for a held session", () => {
+  it("the Sky tile's state chip is the Restart button for a held session (common.md: Offline · Restart)", () => {
     const src = code("components/flights/SkyLine.tsx");
     expect(src).toContain("export function SkyStateChip(");
-    expect(src).toContain("{busy ? \"Starting…\" : HELD_CHIP}");
+    expect(src).toContain("{busy ? \"Restarting…\" : OFFLINE_RESTART_CHIP}");
+    expect(src).toContain("startSession(title)");
     expect((src.match(/<SkyStateChip /g) || []).length).toBe(2);
   });
 
-  it("the offline bar says Start all, never Restart all", () => {
+  it("the offline bar says Restart all, never Start all (common.md: Offline's action is Restart)", () => {
     const src = code("components/sidebar/OfflineBar.tsx");
-    expect(src).toContain("▶ Start all");
-    expect(src).not.toContain("Restart all");
+    expect(src).toContain("▶ Restart all");
+    expect(src).not.toContain("▶ Start all");
     expect(src).toContain("heldNoticeText(held.length)");
   });
 });

@@ -358,7 +358,7 @@ def test_badge(files, no_review):
     _add(text="a")
     _add(text="b", kind="needs_you")
     _add(text="c", kind="manual_test")
-    assert S.badge() == _badge(3, "2 need you · 3 open", needs_you=2)
+    assert S.badge() == _badge(3, "2 to-dos marked for you · 3 open", needs_you=2)
     assert S.snapshot()["counts"] == {"open": 3, "needs_you": 2, "high": 0}
 
 
@@ -368,7 +368,7 @@ def test_a_follow_up_mirror_counts_nowhere(files, no_review):
     assert S.badge() == _badge(0, "Nothing to do")
     assert S.snapshot()["counts"] == {"open": 0, "needs_you": 0, "high": 0}
     _add(text="Decide", kind="needs_you")
-    assert S.badge() == _badge(1, "1 needs you · 1 open", needs_you=1)
+    assert S.badge() == _badge(1, "1 to-do marked for you · 1 open", needs_you=1)
 
 
 def test_badge_ready_comes_from_the_check_cards(files, monkeypatch):
@@ -385,7 +385,7 @@ def test_badge_ready_comes_from_the_check_cards(files, monkeypatch):
     for _ in range(4):
         _add(text="x")
     assert S.badge() == _badge(
-        5, "1 needs you · 5 open · 3 ready to check", needs_you=1, ready=3
+        5, "1 to-do marked for you · 5 open · 3 ready to check", needs_you=1, ready=3
     )
 
     def broken():
