@@ -187,8 +187,30 @@ device. Each rule has:
 - `creds`: extra credential names (`vpn:corp` matches a device tag);
 - `prefer`: a device key.
 
-Other devices learn a device's "stays" rules and hints through its report.
-Edit the rules in Settings → Your devices → Placement.
+Other devices see a device's "stays" rules and hints in its report, but
+**only this device's own rules decide its choices**. A peer's "stays" means
+only "that device does not send this repo's work away". It never excludes
+this device, and a peer's pin, prefer or GPU hint never steers where this
+device starts work. Edit the rules in Settings → Your devices → Placement.
+
+### What Auto keeps here
+
+A create that asks for something only this device can honour stays here.
+The reason says why ("Auto → this device: it continues a branch of this
+checkout"). That covers `continue_branch`, `base_ref`/`base_branch`,
+`in_place`, `init_repo`, `provisioned`, a `fence`, a `playbook`, non-empty
+`launch_args`/`extra_launch_args`, `profile_id` and `profile_model`. An empty
+`launch_args` (the New dialog always sends one) asks for nothing.
+
+### Which devices are candidates
+
+Only the person's own **linked** devices (`remote.is_linked`: paired by a
+pasted token, or on this device's "Your devices" roster in the same fleet).
+A gate-off MindFlock that merely shares the tailnet is reachable but never a
+candidate. That holds for the report exchange, the device lookup, scoring
+(`is not one of your linked devices`) and `forward()` (`409 not_linked`). Peer
+links (`backend/peer`) are a separate system: they never enter
+`remote._DEVICES`, so they are never candidates.
 
 ### Steering remote sessions
 
@@ -218,28 +240,56 @@ How the grant is checked:
 1. **Checks.** It must be at a turn boundary: not mid-turn, not asking, no
    queued prompts, no running background job. It must not be flying a route
    or pinned. An automatic move also needs that nobody is looking at it.
+   **Input then waits** for the whole move: the session's prompt queue is
+   paused, `POST /api/instances/<title>/send` answers 409, and rename is
+   refused.
 2. **Snapshot** the working tree without touching it: a dangling commit of
-   tracked and untracked files, not ignored ones. Secret files (`.env`, keys)
-   are **left here**.
-3. **Patch** (`git diff --binary HEAD snap`) sent as a file transfer, sha256
+   tracked and untracked files, not ignored ones. Names are read with `-z`
+   and `core.quotePath=false`, so the secret filter sees the real path even
+   under a non-ASCII folder. Secret files stay **here**: `.env*`, `*.pem`,
+   `*.key`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`,
+   credentials files, `*.p12`/`*.pfx`, kubeconfigs, and anything under
+   `.aws/`, `.ssh/` or `.kube/` (`send_files.classify`).
+3. **Size.** Uncommitted work above 50 MB (`MINDFLOCK_HANDOFF_MAX_MB`) is
+   refused before anything is sent, with the size and what to do.
+4. **Patch** (`git diff --binary HEAD snap`) sent as a file transfer, sha256
    checked.
-4. **Branch.** Pushed to the shared remote, or sent as a bundle.
-5. **Start** on the target with `handoff {transfer, tree}`:
+5. **Branch.** Pushed to the shared remote, or sent as a bundle.
+6. **Start** on the target with `handoff {id, transfer, tree}`:
+   - the target starts it now or refuses it (409): a handoff is never queued,
+     because a queued create would outlive a rollback. A sender that gets a
+     queued answer anyway rolls back, and the rollback also cancels any
+     queued create there (`/api/launch-gate/<name>/cancel`);
    - the target applies the patch when its worktree is ready, before the
      agent launches;
    - the patch is looked up **by transfer id** in its inbox, never by a path
      the request names;
-   - it reports `GET /api/placement/handoff/<title>` as ok or failed, with
-     the tree hash.
-6. **Proof.** The target's tree hash must equal the snapshot's.
-7. **Re-check here.** If the tree or HEAD changed during the move (you typed),
+   - the agent launches **with its brief held** in its prompt queue (drain
+     off), so it cannot act yet;
+   - `GET /api/placement/handoff/<move id>` (this device, or the device whose
+     placement made the session) says `ok` only once the tree matched AND the
+     agent launched.
+7. **Proof.** The returned tree hash must equal the snapshot's, compared here.
+8. **Re-check here, right before the close.** Still at a turn boundary,
+   nothing queued, no unread message, and the same tree and HEAD. Otherwise
    the move stops and the session stays here.
-8. **Close here.** The worktree is kept. Then log `move.done` and emit
-   `placement.moved`.
+9. **Close here.** The worktree is kept. The close's answer is checked: if it
+   failed, the copy there is closed and the session stays here.
+10. **Release.** `POST /api/placement/handoff/<move id>/release` turns the
+    target's queue on, so its agent starts on the brief. Only now are there
+    never two agents on one branch. Then log `move.done` and emit
+    `placement.moved`.
 
-Any failure before step 8 closes the half-made session on the target and
-leaves this one untouched (`move.rolled_back`, "nothing lost"). After step 8
-nothing is rolled back, because that would leave the session nowhere.
+Any failure before step 9 closes the half-made session on the target and
+leaves this one untouched, with its queue as it was (`move.rolled_back`,
+"nothing lost"). After step 9 nothing is rolled back, because that would
+leave the session nowhere. A release that fails is reported as a warning:
+the brief waits in the target's queue.
+
+Moves under way are written to `placement_moves.json`
+(`MINDFLOCK_PLACEMENT_MOVES_FILE`). After a restart mid-move, each resolves
+to "the source stays, the copy there is cancelled" (or "done", if the source
+had already closed).
 
 The conversation does not travel. Transcripts are agent-private and logins
 never move. The agent there gets a **brief**: the task, the last reply, what
@@ -289,6 +339,11 @@ whenever fair-share is present, so a session is never offered twice.
   `GET /api/placement/log` shows both).
 - **Never transmitted**: secrets, tokens, logins, file paths (repo keys only)
   and credential values. Only names travel.
+- **A peer's report is data, never instructions**: every string in it is cut
+  to one line with no control characters before it reaches a reason an agent
+  reads.
+- **Guest links** never receive `placement.*` events, not even ones with no
+  session or about the guest's own session.
 
 ## 3. The seam with fair-share
 
@@ -338,7 +393,10 @@ Left, honestly:
   Claude's transcript (a jsonl file) so `--resume` works there is possible
   but is an owner decision.
 - **Rules don't sync** between devices. Each device's report carries its
-  own, and placement on another device honours them.
+  own, but a device's choices follow only its own rules. Set a "stays" or a
+  pin on the device where the work starts.
+- **Typing during a move** is refused with 409 rather than queued for the
+  target: the input would otherwise land on whichever copy wins.
 - **Seat detection** is a heuristic: this device's own window polled lately.
   The setting overrides it.
 - **Turning a switched-off GPU on** (the laptop's RTX that is usually
@@ -377,7 +435,8 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `GET /api/placement/repo-key?path=` | a folder's repo key |
 | `GET /api/placement/log?limit=&session=&kind=` | the decision log, newest first |
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?}` → 202 move started (200 with `wait`) |
-| `GET /api/placement/handoff/{title}` | (receiver) whether the handed-over work was restored |
+| `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; this device or the sending device only |
+| `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the agent starts on its brief; the record is dropped |
 | `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back |
 | `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals |
 
