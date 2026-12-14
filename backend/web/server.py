@@ -475,6 +475,7 @@ from backend.web.core import launch_gate_push as _launch_gate_push
 from backend.web.core import sleep as _sleep
 from backend.web.core import auto_close as _auto_close
 from backend.web.core import memory_watch as _memory_watch
+from backend.web.core import long_commands as _long_commands
 from backend.web.core import agent_cgroups as _agent_cgroups
 from backend.web.core import loop_watchdog as _loop_watchdog
 from backend.web.core import self_update as _self_update
@@ -1140,6 +1141,16 @@ async def lifespan(app: FastAPI):
     # the ticks' own pool. Off under pytest (ENGINE is the real state there).
     if _memory_watch.enabled():
         _register_task(_memory_watch.run_loop(sys.modules[__name__]))
+    # Long commands (core.long_commands): a command an agent started that
+    # has run past general.long_command_minutes while still busy — said once
+    # per process, never inside the boot quiet window. Linux; off under
+    # pytest.
+    if _long_commands.enabled():
+        _register_task(
+            _long_commands.run_loop(
+                sys.modules[__name__], _announce_long_command, _in_boot_quiet
+            )
+        )
     # The agents' cgroups (core.agent_cgroups): jobs moved out of each
     # agent's protected group, and the all-agents memory cap kept by slowing
     # the jobs rather than every agent. Linux only; off under pytest.
@@ -2228,6 +2239,7 @@ def _session_snapshot(i, queues: dict) -> dict:
     # must treat as "leave the button alone", never as "cannot merge".
     d["merge_state"] = None
     d["memory"] = _memory_watch.row(i.Title)  # the sampler's last reading
+    d["long_commands"] = _long_commands.for_session(i.Title)  # a list read
     if d.get("stage") == "pr":
         try:
             _wt_ms = i.GetWorktreePath()
@@ -2402,6 +2414,7 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["pr_merged"] = False
     d["merge_state"] = None
     d["memory"] = _memory_watch.row(i.Title)  # a dict read, fresh on both paths
+    d["long_commands"] = _long_commands.for_session(i.Title)  # a list read
     d["queue"] = _queue_summary(i.Title, queues)
     d["autopilot"] = _autopilot_dto(i.Title)
     d["flight"] = _flight_dto(i.Title, i)
@@ -3478,11 +3491,20 @@ def get_system_memory() -> JSONResponse:
     "available_pct", "swap_total", "swap_free", "psi", "at", "message"}``.
     While ``level`` is low or critical, agent-spawned sessions are refused,
     team runs start no new lines and the revive sweep waits; ``message`` is
-    the one-line reason (empty when ok)."""
+    the one-line reason (empty when ok).
+
+    Also the gauge's CPU line, ``cpu`` (:func:`backend.cpu_pressure.snapshot`:
+    ``{"level": "ok"|"busy"|"overloaded"|"unknown", "words", "load",
+    "cores", "psi", "why", …}``), and ``long_commands``: every command an
+    agent started that has run long while busy (core.long_commands), for
+    the app's card."""
+    from backend import cpu_pressure as _cpu
     from backend import memory_pressure as _mem
 
     snap = _mem.snapshot()
     snap["message"] = _mem.describe(snap)
+    snap["cpu"] = _cpu.snapshot()
+    snap["long_commands"] = _long_commands.current()
     # The launch gate (core.launch_gate): what waits for memory, and why.
     snap["gate"] = _launch_gate.status()
     snap["capacity"] = _capacity_brief(_launch_gate.capacity())
@@ -6907,6 +6929,114 @@ async def instance_background_stop(title: str, pid: int) -> JSONResponse:
             {"error": "no such background job in this session"}, status_code=409
         )
     return JSONResponse({"title": title, "pid": pid, "stopped": True})
+
+
+def _announce_long_command(row: dict) -> None:
+    """Emit ``session.long_command`` for one long command (core.long_commands
+    calls it once per process, outside the boot quiet window)."""
+    _events.BUS.emit(
+        "session.long_command",
+        session=row.get("title") or "",
+        data={
+            "title": row.get("title"),
+            "pid": row.get("pid"),
+            "command": row.get("command"),
+            "elapsed_s": row.get("elapsed_s"),
+            "cpu_pct": row.get("cpu_pct"),
+            "io_mb_s": row.get("io_mb_s"),
+            "blocked": row.get("blocked"),
+            "how": row.get("how"),
+            "detail": _long_commands.detail(row),
+        },
+    )
+
+
+@app.get("/api/long-commands")
+def get_long_commands() -> JSONResponse:
+    """Every long command now: a command an agent started that has run past
+    ``general.long_command_minutes`` (default 5) while still using CPU or
+    disk (core.long_commands; the ones you chose to leave are not listed).
+    → ``{"threshold_s", "commands": [{"key", "pid", "start", "title",
+    "how", "command", "started", "elapsed_s", "cpu_pct", "io_mb_s",
+    "blocked", "procs"}]}``."""
+    return JSONResponse(
+        {
+            "threshold_s": _long_commands.threshold_s(),
+            "commands": _long_commands.current(),
+        }
+    )
+
+
+@app.post("/api/instances/{title}/long-commands/{pid}/stop")
+async def instance_long_command_stop(
+    title: str, pid: int, payload: Optional[dict] = None
+) -> JSONResponse:
+    """Stop one long command of this session: SIGTERM to it and its
+    children, SIGKILL after 5 s to whatever of them is left. Only a process
+    the watch listed for THIS session, re-checked first (same process, this
+    user's, still this session's, not its agent or an MCP server, not
+    MindFlock's own); nothing outside its tree is signalled. Body
+    ``{"tell_agent": true}`` (the default) also leaves the agent a mailbox
+    note saying what was stopped and why. → ``{"title", "pid", "stopped":
+    true, "signalled": [pids], "killed": [pids], "told": bool}``; **409**
+    when it is not (or no longer) one of this session's long commands."""
+    inst, err = _inst_or_404(title)
+    if err is not None:
+        return err
+    body = payload or {}
+    sessions = await asyncio.to_thread(
+        _long_commands.sessions_from_server, sys.modules[__name__]
+    )
+    res = await asyncio.to_thread(_long_commands.stop, title, pid, sessions)
+    if not res.get("ok"):
+        return JSONResponse(
+            {"error": res.get("error") or "not a long command of this session"},
+            status_code=409,
+        )
+    told = False
+    if body.get("tell_agent", True) is not False:
+        try:
+            await asyncio.to_thread(
+                lambda: _mailbox.post(
+                    title,
+                    _long_commands.stopped_note(res["row"]),
+                    kind=_mailbox.NOTE_KIND,
+                    delivery="auto",
+                )
+            )
+            told = True
+        except Exception:  # noqa: BLE001 — the stop happened; the note is extra
+            told = False
+    return JSONResponse(
+        {
+            "title": title,
+            "pid": pid,
+            "stopped": True,
+            "signalled": res.get("signalled") or [],
+            "killed": res.get("killed") or [],
+            "told": told,
+        }
+    )
+
+
+@app.post("/api/instances/{title}/long-commands/{pid}/leave")
+async def instance_long_command_leave(title: str, pid: int) -> JSONResponse:
+    """Leave one long command running and stop saying so: it drops off the
+    row and the card for good (until the process ends). → ``{"title",
+    "pid", "left": true}``; **409** when it is not one of this session's
+    long commands now."""
+    inst, err = _inst_or_404(title)
+    if err is not None:
+        return err
+    try:
+        row = await asyncio.to_thread(_long_commands.leave, title, pid)
+    except OSError as e:
+        return JSONResponse({"error": "couldn't save it: %s" % e}, status_code=500)
+    if row is None:
+        return JSONResponse(
+            {"error": "not a long command of this session"}, status_code=409
+        )
+    return JSONResponse({"title": title, "pid": pid, "left": True})
 
 
 _JOB_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")

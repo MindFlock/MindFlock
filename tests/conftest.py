@@ -173,6 +173,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_PORTS_FILE", str(tmp_path / "mindflock" / "ports.json")
     )
+    # Long commands (core.long_commands): what was announced / left.
+    monkeypatch.setenv(
+        "MINDFLOCK_LONG_COMMANDS_FILE",
+        str(tmp_path / "mindflock" / "long_commands.json"),
+    )
     # Quiet sessions (core.quiet_sessions): the to-do / follow-up check
     # creators mark what they start; a per-test file keeps one test's mark
     # from reaching the next (or the real store).

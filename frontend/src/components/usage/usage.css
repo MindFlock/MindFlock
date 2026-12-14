@@ -429,3 +429,37 @@
 .usage-pop-head.usage-pop-device {
   color: var(--accent);
 }
+
+/* --- The CPU line (OverallMemory, cpuModel) ---------------------------------
+   Under the Memory row, inside the same slot: muted and small while the
+   machine is fine, amber when busy, red and bold when overloaded. The
+   Memory row gives its bottom border to it. */
+.overall-memory.has-cpu {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.overall-cpu {
+  padding: 0 16px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  opacity: 0.75;
+  /* Wraps rather than cuts: "CPU overloaded: 34 jobs on 8 cores" is wider
+     than the default rail, and the cut-off part is the number. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+
+.overall-cpu.cpu-warn {
+  color: var(--gold);
+  opacity: 1;
+}
+
+.overall-cpu.cpu-crit {
+  color: var(--red);
+  font-weight: 600;
+  opacity: 1;
+}

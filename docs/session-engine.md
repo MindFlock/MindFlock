@@ -1309,6 +1309,52 @@ While the level is `low` or `critical`:
   alone](#memory-voice-is-left-alone)); they go only by the time-based idle
   unload.
 
+### CPU distress and long commands
+
+On 2026-12-14 an 8-core laptop crawled at load average 34, with processes
+waiting for a CPU 79 % of the time, while the memory gauge read a calm
+"8.1 / 25.4 GB". The cause was two agent shell commands that had run for ~20
+minutes: a `grep -r` over the whole home folder and a `find /` that also
+walked the Windows drive over 9p. Their shells had exited, so both hung off
+`systemd --user` and nothing tied them to a session.
+
+**The CPU reading** (`backend/cpu_pressure.py`) is the gauge's second line.
+Its level comes from `/proc/pressure/cpu`, the `some avg60` share: *busy* at
+40 %, *overloaded* at 70 %, stepping down only below 25 % / 55 %. The load
+average alone is not used where PSI exists, because on Linux it also counts
+tasks blocked on I/O. Without PSI (macOS, an old kernel) the load per core
+stands in: busy at 2, overloaded at 4. With neither (native Windows) the
+level is *unknown* and nothing shows.
+
+**CPU does not hold starts.** An agent CLI costs about 0.1 core while it
+starts and 0.3–9 % of one core afterwards (measured on 11 live agents on
+2026-12-14), so holding starts back frees almost nothing. CPU starvation
+slows everything but, unlike a full memory, kills nothing. The one effect on
+the launch gate: while the CPU reads *overloaded*, automatic starts keep the
+full 20 s stagger instead of the short one. A person's start is never asked.
+
+**Long commands** (`backend/web/core/long_commands.py`) runs every 30 s. A
+process belongs to a session through, strongest first:
+
+1. the session's systemd scope (`mindflock-<tmux name>-<ms>.scope`). A process
+   keeps its cgroup when its parent dies, so a reparented command is still
+   found;
+2. the pane's process tree, below the agent CLI;
+3. its own environment (`TMUX_PANE` of the agent pane,
+   `MINDFLOCK_SESSION_TITLE`, `MINDFLOCK_PORT_BASE`), for a command that left
+   its scope.
+
+The *command* is the topmost process of the session that is not the agent,
+an MCP server, the pane's launcher or a persistent shell. It counts once it
+has run `general.long_command_minutes` (default 5) and, over the last 30 s,
+its tree used 10 % of a core, read or wrote 1 MB/s, or was blocked on I/O on
+two looks running. Never counted: anything listening on a TCP port, known
+servers and watchers, commands declared long (`MINDFLOCK_EXPECT=`,
+`expect_background_job`), and the server's own process tree. Stop re-checks
+everything against a fresh `/proc` read, then signals only that process and
+its descendants owned by this user: SIGTERM, then SIGKILL after 5 s for the
+same processes (same pid and start time) still alive.
+
 ### Launch gate
 
 Every reading above is of memory *now*. An agent reads near zero the second
