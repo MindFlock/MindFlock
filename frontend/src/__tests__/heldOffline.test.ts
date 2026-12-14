@@ -94,14 +94,16 @@ describe("the words", () => {
     expect(heldQueuedText("fix-auth")).toBe("Queued — fix-auth is offline; press Start to send it.");
   });
 
-  it("never says revive or restart on a held surface", () => {
+  it("never says revive on a held surface; the pane's button is the shared Restart", () => {
     const said = [HELD_CHIP, HELD_TEXT, heldLine("x"), heldHint("x"), heldNoticeText(2), heldQueuedText("n"), REVIVE_LABEL, REVIVE_NOTE];
     for (const s of said) expect(s).not.toMatch(/revive|restart/i);
-    for (const f of ["components/grid/HeldBody.tsx", "lib/heldOffline.ts"]) {
-      // Every string literal but the import paths ("../../lib/revive").
-      const strings = (code(f).replace(/^import .*$/gm, "").match(/"[^"]*"/g) || []);
-      for (const s of strings) expect(s).not.toMatch(/revive|restart/i);
-    }
+    // Every string literal but the import paths ("../../lib/revive").
+    const strings = (f: string) => code(f).replace(/^import .*$/gm, "").match(/"[^"]*"/g) || [];
+    for (const s of strings("lib/heldOffline.ts")) expect(s).not.toMatch(/revive|restart/i);
+    // The Offline pane's action is the shared word (UX unity: an Offline
+    // session's action is Restart, lib/stateWords ACTION_WORDS), never revive.
+    for (const s of strings("components/grid/HeldBody.tsx")) expect(s).not.toMatch(/revive/i);
+    expect(code("components/grid/HeldBody.tsx")).toContain('{busy ? "Restarting…" : "▶ " + ACTION_WORDS.restart}');
   });
 });
 
@@ -190,10 +192,10 @@ describe("the session state", () => {
 });
 
 describe("HeldBody", () => {
-  it("says why and offers Start, with no terminal", () => {
+  it("says why and offers Restart (the shared action word), with no terminal", () => {
     const html = renderToStaticMarkup(createElement(HeldBody, { title: "s", reason: "out of memory (killed)", hidden: false }));
     expect(html).toContain("Offline since out of memory (killed). It won&#x27;t start by itself, so it uses no memory.");
-    expect(html).toContain("▶ Start");
+    expect(html).toContain("▶ Restart");
     expect(html).not.toContain("term-container");
     expect(html).not.toContain(" hidden");
   });
@@ -215,15 +217,15 @@ describe("HeldBody", () => {
       let html = renderToStaticMarkup(createElement(HeldBody, { title: "s", reason: "the agent crashed", hidden: false }));
       expect(html).toContain("Codex isn&#x27;t installed on this computer");
       expect(html).toContain("Install Codex…");
-      expect(html).not.toContain("▶ Start");
+      expect(html).not.toContain("▶ Restart");
       expect(html).not.toContain("crashed");
-      // Installed since (Setup re-read): Start is back.
+      // Installed since (Setup re-read): Restart is back.
       queryClient.setQueryData(["setup"], {
         default_provider: "claude",
         logins: [{ name: "codex", installed: true, logged_in: true, login_cmd: "", default: false }],
       });
       html = renderToStaticMarkup(createElement(HeldBody, { title: "s", reason: "the agent crashed", hidden: false }));
-      expect(html).toContain("▶ Start");
+      expect(html).toContain("▶ Restart");
       expect(html).not.toContain("Install Codex");
     } finally {
       queryClient.removeQueries({ queryKey: ["instances"] });
