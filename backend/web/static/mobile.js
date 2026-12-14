@@ -681,6 +681,7 @@
     if (!inst) {
       dotEl.className = "dot tone-muted";
       stateChipEl.classList.add("hidden");
+      pickerLineSync(null);
       return;
     }
     var ss = sessionState(inst);
@@ -689,6 +690,30 @@
     stateChipEl.textContent = flock.on ? flockLabelOf(inst, ss) : ss.label;
     stateChipEl.className = "state-chip tone-" + ss.tone;
     stateChipEl.title = ss.hint || "";
+    pickerLineSync(inst);
+  }
+  // Under the name: where the session runs when that is not this computer
+  // ("on OtherBox", or whose a peer's session is), and what it is for — the
+  // row's `purpose` (written by the server from its task: purpose_source
+  // "model" or "prompt"). A row without either shows the state word alone.
+  var pickerWhereEl = document.getElementById("picker-where");
+  var pickerPurposeEl = document.getElementById("picker-purpose");
+  function pickerLineSync(inst) {
+    if (!pickerWhereEl || !pickerPurposeEl) return;
+    var t = pickerLine(inst);
+    pickerWhereEl.textContent = t.where;
+    pickerWhereEl.classList.toggle("hidden", !t.where);
+    pickerPurposeEl.textContent = t.purpose;
+    pickerPurposeEl.classList.toggle("hidden", !t.purpose);
+    pickerPurposeEl.title = t.purpose;
+  }
+  // (pure: tests run it under node)
+  function pickerLine(inst) {
+    if (!inst) return { where: "", purpose: "" };
+    var where = isPeerRow(inst) ? peerWho(inst) + "'s session"
+      : inst.device ? "on " + (inst.device_label || inst.device) : "";
+    var purpose = typeof inst.purpose === "string" ? inst.purpose.replace(/\s+/g, " ").trim() : "";
+    return { where: where, purpose: purpose };
   }
 
   // --- git workflow actions (Commit / Push / PR / Merge) --------------------
@@ -1357,8 +1382,14 @@
       });
     }
     if (act === "offline")
-      return st("offline", { inBell: true, restartable: !inst.device,
-                             hint: "The agent's terminal is gone — Restart relaunches it" });
+      // Restartable here or on another of your devices (the server forwards
+      // the call); a peer's shared session is theirs to restart.
+      return st("offline", { inBell: true, restartable: !inst.remote_peer,
+                             hint: inst.held_offline
+                               // Held after a crash (backend core/held.py): only a Start brings it back.
+                               ? "Offline since " + (String(inst.held_reason || "").trim().replace(/[.\s]+$/, "") || "a crash") +
+                                 " — it won't start by itself; Start brings it back"
+                               : "The agent's terminal is gone — Restart relaunches it" });
     var verifyYou = verify && verifyNeedsYou(verify);
     if (verifyYou) return verifyYou;
     if (inst.stage === "interrupt")
@@ -1791,6 +1822,7 @@
         // exactly the one that is still provisioning.
         attachWhenReady();
         updateDot();
+        restartOnPoll();
         updateActions();
         updatePlanCard();
         updateFlightCard();
@@ -4242,8 +4274,7 @@
       if (vm && vm.waits) actListEl.appendChild(waitBlock(title, vm, "act-verify"));
       if (actFocus && typeof flock !== "undefined" && flock.on && !isPeerRow(inst)) {
         if (ss.restartable)
-          actListEl.appendChild(actRow("Restart", "relaunches the agent, resuming the conversation",
-            function () { sessionCall(title, "revive", "Restarting " + nameOf(title) + "…", "Restart failed"); }, "act-next"));
+          actListEl.appendChild(restartRow(title, inst, "act-next"));
         flockFocusRows(title).forEach(function (r) { actListEl.appendChild(r); });
         return;
       }
@@ -4252,12 +4283,12 @@
         actListEl.appendChild(folderNote(peerWho(inst) + "'s session · " + peerModeWords(inst) +
           " — it runs on their machine; closing it, pushing and the rest are theirs."));
       } else {
+        // Restart (offline) or Start (held offline), and Wake (asleep) —
+        // here and on another of your devices alike (restartSession).
         if (ss.restartable)
-          actListEl.appendChild(actRow("Restart", "relaunches the agent, resuming the conversation",
-            function () { sessionCall(title, "revive", "Restarting " + nameOf(title) + "…", "Restart failed"); }));
-        if (inst.sleeping && !inst.device && inst.status !== "paused")
-          actListEl.appendChild(actRow("Wake", "relaunches the sleeping agent, resuming the conversation",
-            function () { sessionCall(title, "wake", "Waking " + nameOf(title) + "…", "Wake failed"); }));
+          actListEl.appendChild(restartRow(title, inst, "", inst.held_offline ? "Start" : "Restart"));
+        if (inst.sleeping && inst.status !== "paused")
+          actListEl.appendChild(restartRow(title, inst, "", "Wake"));
         // No Pause here, as on the desktop's menus (the palette, the CLI and the
         // API still pause); a paused session is resumed from this sheet.
         if (inst.status === "paused")
@@ -4517,6 +4548,144 @@
         })) return;
         actError(failWord + ": " + err.message);
       });
+  }
+
+  // ---- Restart from the phone -------------------------------------------------
+  // Every Restart / Wake / Start button on the phone (the open session's
+  // header, its ⋯ sheet, a Home card's sheet) goes through restartSession: an
+  // offline agent (POST …/revive: a dead terminal, or one held offline after
+  // a crash), a sleeping one (POST …/wake), and either on ANOTHER of your
+  // devices — its row's title is "<device>::<title>", and the server forwards
+  // /api/instances/<device>::<title>/… to that device (core.remote's proxy).
+  // It says "Restarting…" at once, then how it went without a refresh: back
+  // (and working, when it is), or why not, in plain words. `restarting` holds
+  // the ones under way; restartOnPoll reads each poll's rows for the outcome.
+  var RESTART_WATCH_MS = 45000;   // how long a restarted agent has to show up
+  var restarting = {};            // title -> {how, phase: "sending"|"waiting", at, sent, continued, warning}
+
+  // What a Restart button offers for this row: {how: "revive"|"wake", label}
+  // or null. Never a peer's row (theirs to restart), a paused one (Resume is
+  // under ⋯) or one whose folder is gone.
+  function restartOffer(inst) {
+    if (!inst || isPeerRow(inst) || inst.status === "paused" || inst.workspace_missing) return null;
+    var r = restarting[inst.title];
+    if (r) return { how: r.how, label: restartWords(r.how, inst).ing + "…", busy: true };
+    if (inst.sleeping) return { how: "wake", label: "Wake" };
+    var ss = sessionState(inst);
+    if (ss.state === "offline" && ss.restartable)
+      return { how: "revive", label: inst.held_offline ? "Start" : "Restart" };
+    return null;
+  }
+  // (A line never starts with the session's name: the toast capitalises
+  // its first letter.)
+  // The ⋯ sheet's row for it: Restart / Start / Wake (`label`, else what
+  // restartOffer says), or, while one is under way, "Restarting…" that does
+  // nothing more.
+  function restartRow(title, inst, cls, label) {
+    var ro = restartOffer(inst) || { how: inst.sleeping ? "wake" : "revive", label: inst.sleeping ? "Wake" : "Restart" };
+    var hint = ro.busy ? "" : ro.how === "wake" ? "relaunches the sleeping agent, resuming the conversation"
+                                                : "relaunches the agent, resuming the conversation";
+    return actRow(ro.busy || !label ? ro.label : label, hint, function () {
+      if (ro.busy) return;
+      closeActSheet();
+      restartSession(title, ro.how);
+    }, cls);
+  }
+  function restartWords(how, inst) {
+    if (how === "wake") return { ing: "Waking", verb: "wake", did: "Woke", back: "It is awake" };
+    if (inst && inst.held_offline) return { ing: "Starting", verb: "start", did: "Started", back: "It is back" };
+    return { ing: "Restarting", verb: "restart", did: "Restarted", back: "It is back" };
+  }
+  // The server's refusal in plain words (pure: tests run it under node).
+  // `dev`: the device the session is on ("" for this one).
+  function restartWhy(msg, status, dev) {
+    var m = String(msg || "").trim();
+    var where = dev || "That computer";
+    if (!m && !status) m = UNREACHABLE;
+    if (m === UNREACHABLE) return m;
+    if (/remote control is disabled/i.test(m) || /allow remote control is off/i.test(m))
+      return where + " doesn't take control from your other devices. Turn on Allow remote control there (Settings → Your devices → Advanced).";
+    if (/did not accept the sender's credential|not_linked/i.test(m))
+      return where + " no longer knows this one. Pair them again in Settings → Your devices.";
+    if (/^device '[^']*' (is not connected|unreachable)/i.test(m))
+      return where + " can't be reached right now. Is it on and online?";
+    if (/^instance not found/i.test(m) || status === 404)
+      return "It is no longer open" + (dev ? " on " + dev : "") + ".";
+    if (/paused/i.test(m)) return "It is paused. Resume it from ⋯.";
+    if (/workspace no longer exists|workspace (is )?gone/i.test(m)) return "Its folder is gone. Delete it from ⋯.";
+    m = m.replace(/\s+[—–]\s+/g, ". ");
+    m = m.charAt(0).toUpperCase() + m.slice(1);
+    return /[.!?)…]$/.test(m) ? m : m + ".";
+  }
+  // How a restart under way stands, given the row as the last poll read it
+  // (pure). → null while it is still coming back, else {ok, msg}.
+  function restartVerdict(r, inst, now) {
+    var w = restartWords(r.how, r.inst || inst);
+    var name = inst ? rowName(inst) : (r.name || "It");
+    if (!inst) return { ok: false, msg: "Couldn't " + w.verb + " " + name + ": it is no longer open." };
+    if (inst.waiting_for_memory)
+      return { ok: true, msg: "Waiting for memory: " + name + " starts by itself once there is room." };
+    var down = inst.activity === "offline" || !!inst.sleeping || inst.status === "loading";
+    if (!down) {
+      var msg = w.did + " " + name + ". " + w.back + (inst.activity === "working" ? " and working" : "");
+      if (r.continued) msg += ". It carries on where it left off";
+      if (r.warning) msg += " (" + r.warning + ")";
+      return { ok: true, msg: msg + "." };
+    }
+    if (now - (r.sent || r.at) < RESTART_WATCH_MS) return null;
+    var dev = inst.device ? (inst.device_label || inst.device) : "";
+    return { ok: false, msg: "Couldn't " + w.verb + " " + name + ": it didn't come back within " +
+                             Math.round(RESTART_WATCH_MS / 1000) + " seconds. " +
+                             (inst.sleeping ? "It is still asleep." : "Its terminal closed again.") +
+                             " Try once more, or look at it on " + (dev || "the computer") + "." };
+  }
+  function restartSay(msg, fail) {
+    setStatus(msg);
+    // A good outcome goes by itself; a failure stays until it is tapped away.
+    if (!fail && msg) statusFlashTimer = setTimeout(function () { setStatus(""); }, 5000);
+  }
+  function restartSession(title, how, anyway) {
+    var inst = instByTitle(title);
+    if (!title || (restarting[title] && restarting[title].phase === "sending")) return;
+    var w = restartWords(how, inst);
+    restarting[title] = { how: how, phase: "sending", at: Date.now(), name: inst ? rowName(inst) : title, inst: inst };
+    restartSay(w.ing + " " + nameOf(title) + "…", true);
+    restartSync();
+    postFor(title, how === "wake" ? "wake" : "revive", anyway ? { start_anyway: true } : {})
+      .then(function (j) {
+        var r = restarting[title];
+        if (!r) return;
+        r.phase = "waiting";
+        r.sent = Date.now();
+        r.continued = !!(j && j.continued);
+        r.warning = (j && j.memory_warning) || "";
+        poll();
+      })
+      .catch(function (err) {
+        delete restarting[title];
+        restartSync();
+        // Memory is low: the ask sheet, and Start anyway sends it again.
+        if (memoryConfirm(err, function () { restartSession(title, how, true); })) { setStatus(""); return; }
+        var dev = inst && inst.device ? (inst.device_label || inst.device) : "";
+        restartSay("Couldn't " + w.verb + " " + nameOf(title) + ": " +
+                   restartWhy(err && err.message, err && err.status, dev), true);
+      });
+  }
+  function restartOnPoll() {
+    var now = Date.now();
+    for (var t in restarting) {
+      var r = restarting[t];
+      if (r.phase !== "waiting") continue;
+      var v = restartVerdict(r, instByTitle(t), now);
+      if (!v) continue;
+      delete restarting[t];
+      restartSay(v.msg, !v.ok);
+    }
+    restartSync();
+  }
+  // Redraw what shows a restart: the open session's header button.
+  function restartSync() {
+    updateActions();
   }
 
   // POST /api/instances/{title}/verify (verifyActions.ts startSessionVerify):
@@ -14735,11 +14904,13 @@
     }
     if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
   }
-  // A message's markdown, light: fenced code and tables keep their shape (a
-  // block that scrolls sideways), headings and list items get their own
-  // lines, everything else wraps as prose.
+  // A message's markdown, light: fenced code keeps its shape (a block that
+  // scrolls sideways), a pipe table is a real table (scrolling sideways in
+  // its own box), headings and list items get their own lines, everything
+  // else wraps as prose.
   function readerMarkdown(box, text) {
     var lines = String(text).split("\n"), para = [];
+    var tR = typeof RD !== "undefined" ? RD : (typeof MindFlockReader !== "undefined" ? MindFlockReader : null);
     function flush() {
       if (!para.length) return;
       var p = document.createElement("p");
@@ -14760,6 +14931,17 @@
         var code = [];
         for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) code.push(lines[i]);
         pre(code, "rd-code");
+        continue;
+      }
+      // A GitHub-style pipe table (mobile-reader.js parseTable): a real
+      // <table> that scrolls sideways in its own box. Anything that is not
+      // a table a person could read as one stays the monospace block below.
+      var tEnd = tR && tR.tableAt ? tR.tableAt(lines, i) : -1;
+      var tbl = tEnd > i ? tR.parseTable(lines.slice(i, tEnd)) : null;
+      if (tbl) {
+        flush();
+        tR.renderTable(box, tbl, readerInline);
+        i = tEnd - 1;
         continue;
       }
       if (/^\s*\|.*\|\s*$/.test(ln)) {
@@ -15401,6 +15583,20 @@
     var b = flockEls.ship;
     if (!b) return;
     flockPlaceholder(inst);
+    b.classList.remove("fl-busy");
+    // Offline, held or asleep: the button IS the restart — one tap, then
+    // "Restarting…" until the session is back or says why not
+    // (restartSession). Here or on another of your devices alike.
+    var ro = restartOffer(inst);
+    if (ro) {
+      b.classList.remove("hidden");
+      b.textContent = ro.label;
+      b.setAttribute("aria-label", ro.label.replace("…", "") + " " + rowName(inst));
+      b.setAttribute("data-act", "restart:" + ro.how);
+      b.disabled = !!ro.busy;
+      b.classList.toggle("fl-busy", !!ro.busy);
+      return;
+    }
     var needs = inst && !isPeerRow(inst) ? needsYouKind(inst) : "";
     if (needs && needs !== "ready") {
       b.classList.remove("hidden");
@@ -15499,7 +15695,8 @@
   function flockDeadNote(inst) {
     if (!inst || isPeerRow(inst)) return "";
     if (inst.workspace_missing) return "This session's folder is gone. Delete it from ⋯.";
-    if (inst.activity === "offline") return "The agent's terminal is gone. Restart (above) brings it back with its conversation.";
+    if (inst.activity === "offline")
+      return "The agent's terminal is gone. " + (inst.held_offline ? "Start" : "Restart") + " (above) brings it back with its conversation.";
     return "";
   }
   // The box says where it sends: "Message api-auth…", or that it can't yet.
@@ -15507,7 +15704,7 @@
   function flockPlaceholder(inst) {
     if (!flock.on || flock.state.screen !== "session" || !inst) return;
     var dead = flockDeadNote(inst);
-    var want = dead ? "Restart to send" : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
+    var want = dead ? (inst.held_offline ? "Start" : "Restart") + (window.innerWidth < 376 ? " first" : " to send") : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
     if (composeEl.placeholder !== want) composeEl.placeholder = want;
     appEl.classList.toggle("fl-dead", !!dead);
     var tw = document.getElementById("term-wrap");
@@ -15519,6 +15716,7 @@
   }
   function flockShipRun(act, title) {
     if (act && act.indexOf("needs:") === 0) { if (title) flockNeeds(title, act.slice(6)); return; }
+    if (act && act.indexOf("restart:") === 0) { if (title) restartSession(title, act.slice(8)); return; }
     if (gitBusy || !title) return;
     switch (act) {
       case "commit": openCommitSheet(); break;

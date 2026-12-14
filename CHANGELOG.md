@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Tables read as tables on the phone.** A markdown table in what the agent
+  said is now drawn in Chat as a real table: a header row, lines between rows,
+  columns aligned as the table says, `code` and **bold** in cells. A wide table
+  scrolls sideways in its own box with its first column held in place. Anything
+  that only looks like a table stays plain monospace text, as before.
+- **The phone's session header says what the session is for and where it
+  runs.** Under the name: the state word, *on mac-mini* when the session is on
+  another of your devices, and the session's purpose when the server sends one.
+
+### Fixed
+
+- **Restart works from the phone's session view.** An offline session shows
+  **Restart** in its header (**Start** after a crash, **Wake** when asleep), one
+  tap, also in ⋯. It now works for a session on another of your devices too,
+  where the phone used to offer nothing. The button says *Restarting…*, then a
+  note says how it went without a refresh: back (and working), or why not in
+  plain words, for example that the other device can't be reached or doesn't
+  allow remote control.
+- **More of the terminal on a phone in landscape.** The agent's keys and the key
+  bar take less height, so the Agent tab keeps more lines on screen.
+
 ## [0.17.2] - 2026-12-11
 
 ### Changed
