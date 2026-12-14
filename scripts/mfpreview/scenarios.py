@@ -207,6 +207,41 @@ SESSIONS: Dict[str, Dict[str, Any]] = {
             ],
         },
     },
+    # The Decisions deck's sessions that aren't up: one whose agent crashed
+    # after it finished (offline), one closed (in Recently closed, folder
+    # kept) and one deleted (gone) — each with a Ready to check card.
+    "invoice-cleanup": {
+        "repo": "acme-api",
+        "prompt": "Drop the unused invoice columns",
+        "role": {
+            "screen": "crash",
+            "files": {"app/billing.py": "def invoices(account):\n    return account.open_invoices\n"},
+            "commit": "Drop unused invoice columns",
+        },
+    },
+    "theme-toggle": {
+        "repo": "acme-web",
+        "prompt": "Add a dark/light toggle to the dashboard",
+        "role": {
+            "screen": "idle",
+            "lines": ["Added the toggle and remembered the choice in localStorage."],
+            "files": {"src/Theme.tsx": "export const Theme = () => null;\n"},
+            "commit": "Theme toggle",
+        },
+    },
+    "csv-export": {
+        "repo": "acme-api",
+        "prompt": "Add a CSV export for invoices",
+        "role": {
+            "screen": "idle",
+            "lines": ["Wrote the CSV export and its test; it streams rows."],
+            "files": {
+                "app/export.py": "def export_csv(rows):\n    ...\n",
+                "tests/test_export.py": "def test_export():\n    assert True\n",
+            },
+            "commit": "CSV export for invoices",
+        },
+    },
     "old-spike": {
         "repo": "acme-api",
         "prompt": "Spike: try a GraphQL layer",
@@ -437,6 +472,33 @@ TODOS_BUSY = [
 # A finished session's report (POST /api/todo/review/report — the MCP's
 # report_result from a session with no parent): a Ready to check card.
 REPORTS: Dict[str, Dict[str, Any]] = {
+    "invoice-cleanup": {
+        "summary": "Dropped the three unused invoice columns and their migrations.",
+        "claims": [
+            {"text": "No query reads the dropped columns", "evidence": {"result": "pass"}},
+            {"text": "The billing tests pass", "evidence": {"result": "pass"}},
+            {"text": "The admin export still lists every invoice"},
+        ],
+        "how_to_check": [
+            {"text": "Open an invoice in the admin", "expect": "no empty columns"}
+        ],
+    },
+    "theme-toggle": {
+        "summary": "Added a dark/light toggle to the dashboard header.",
+        "claims": [
+            {"text": "The toggle sits in the header", "evidence": {"result": "pass"}},
+            {"text": "The choice survives a reload"},
+        ],
+        "how_to_check": [{"text": "Flip it and reload", "expect": "it stays"}],
+    },
+    "csv-export": {
+        "summary": "Invoices export as CSV; rows stream so big accounts don't time out.",
+        "claims": [
+            {"text": "GET /invoices.csv returns every invoice", "evidence": {"result": "pass"}},
+            {"text": "Amounts keep two decimals", "evidence": {"result": "fail"}},
+        ],
+        "how_to_check": [{"text": "Export a big account", "expect": "a file within seconds"}],
+    },
     "release-notes": {
         "summary": "Drafted the 1.4.0 release notes from the merged PRs.",
         "claims": [
@@ -531,7 +593,9 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
     "decisions": {
         "summary": "The Decisions deck (#decisions): a permission prompt, a route "
         "waiting for me, one paused at a halt point, a failed stop, a Ready to "
-        "check card — and a session at work.",
+        "check card — and a session at work. Plus check cards whose session "
+        "isn't up: offline (its agent crashed), closed (Recently closed) and "
+        "gone (deleted).",
         "sessions": [
             "billing-export",
             "docs-refresh",
@@ -539,11 +603,27 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
             "flaky-ci",
             "release-notes",
             "api-auth",
+            "invoice-cleanup",
+            "theme-toggle",
+            "csv-export",
         ],
         "routes": ["waiting", "halted", "failed"],
         "todos": False,
         "worker_report": False,
-        "reports": ["release-notes"],
+        "reports": ["release-notes", "invoice-cleanup", "theme-toggle", "csv-export"],
+        # After the reports: close one (Recently closed keeps its folder),
+        # delete one (gone: its folder is removed too).
+        "end": {"theme-toggle": "close", "csv-export": "delete"},
+    },
+    "decisions-steer": {
+        "summary": "Only the Decisions cards whose session isn't up: offline "
+        "(crashed), closed and gone (deleted).",
+        "sessions": ["invoice-cleanup", "theme-toggle", "csv-export"],
+        "routes": [],
+        "todos": False,
+        "worker_report": False,
+        "reports": ["invoice-cleanup", "theme-toggle", "csv-export"],
+        "end": {"theme-toggle": "close", "csv-export": "delete"},
     },
     "todo": {
         "summary": "A busy To-do (view #todo): three permission prompts, a route "
@@ -743,6 +823,19 @@ def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
 
         if not _wait(filed, 30, 1.0):
             log.append("report %s: no Ready to check card" % title)
+    for title, how in (sc.get("end") or {}).items():
+        if title not in made["sessions"]:
+            continue
+        if how == "close":
+            status, body = call(
+                sb.base_url, "POST", "/api/instances/%s/close" % title, {}
+            )
+        else:
+            status, body = call(sb.base_url, "DELETE", "/api/instances/" + title)
+        if status >= 400:
+            log.append("%s %s refused %s %s" % (how, title, status, body))
+        else:
+            made["sessions"].remove(title)
     if sc.get("hub"):
         from mfpreview.hubseed import seed_hub
 

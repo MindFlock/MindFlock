@@ -1075,6 +1075,19 @@
 .stagechip.bgchip.bg-long::before {
   content: "⏱ ";
 }
+/* Slowed to make room (lib/fairShare; backend core/fair_share.py): a muted
+   chip with a down-chevron — nothing is wrong, it just steps back. */
+.stagechip.bgchip.bg-slowed {
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  color: var(--muted);
+}
+.stagechip.bgchip.bg-slowed::before {
+  content: "⌄ ";
+}
+.slowed-menu .slowed-why {
+  white-space: normal;
+  max-width: 320px;
+}
 .stagechip.bgchip.bg-stuck {
   background: color-mix(in srgb, var(--red) 18%, transparent);
 }

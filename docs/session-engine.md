@@ -1331,7 +1331,21 @@ starts and 0.3–9 % of one core afterwards (measured on 11 live agents on
 2026-12-14), so holding starts back frees almost nothing. CPU starvation
 slows everything but, unlike a full memory, kills nothing. The one effect on
 the launch gate: while the CPU reads *overloaded*, automatic starts keep the
-full 20 s stagger instead of the short one. A person's start is never asked.
+full 20 s stagger instead of the short one. The other way round, while the
+CPU is idle (PSI `some avg60` under 10 %) with memory ok and room for 3+ more
+sessions, there is no stagger at all: a burst of automatic starts goes at
+once, each counted as warming, until the room falls under 3. A person's start
+is never asked.
+
+**Fair share** (`backend/web/core/fair_share.py`, [scheduling.md](scheduling.md))
+acts on what this reading and the long-command watch find. While the CPU is
+busy, it lowers the systemd `CPUWeight` of the agent scopes whose commands
+kept the CPU busy for minutes (a share, never a cap). It raises the weight
+of a scope in its first five minutes, and puts each agent CLI ahead of its
+own jobs. Under memory distress, it puts a soft `MemoryHigh` on the biggest
+slowed or idle split scopes. Everything goes back when the pressure passes
+and at every server start. When an automatic start would queue for lack of
+room, the gate asks device placement where to run it first.
 
 **Long commands** (`backend/web/core/long_commands.py`) runs every 30 s. A
 process belongs to a session through, strongest first:

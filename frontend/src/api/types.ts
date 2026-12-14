@@ -473,6 +473,10 @@ export interface Instance {
    * (backend core/long_commands.py; lib/longCommands). Optional: an older
    * server doesn't send it. */
   long_commands?: LongCommand[] | null;
+  /** The fair-share scheduler's word on this session (backend
+   * core/fair_share.py; lib/fairShare): null/absent when it is neither
+   * slowed, pinned nor given full speed. */
+  fair_share?: FairShare | null;
   last_turn: string | null;
   /** First line of the newest USER prompt (≤120 chars) — pinned above the
    * agent terminal so you always see what the session was asked to do.
@@ -2850,6 +2854,37 @@ export interface CpuReading {
   /** The server's own line ("CPU busy: 34 jobs on 8 cores"). */
   words?: string;
   at?: number;
+}
+
+/** One session in the fair-share scheduler (backend core/fair_share.py). */
+export interface FairShare {
+  /** Its CPU weight is lowered to make room for other work. */
+  slowed: boolean;
+  /** Its CPU weight now (100 = everyone's default). */
+  weight: number;
+  /** A soft memory cap (MemoryHigh, MB) while the machine is short of memory; null = none. */
+  memory_cap_mb?: number | null;
+  /** Why, in plain words (the tooltip); "" when not slowed. */
+  why: string;
+  since?: number | null;
+  /** "Never slow this session down". */
+  pinned: boolean;
+  /** "Give it full speed" was used on this run of its agent. */
+  full_speed: boolean;
+}
+
+/** GET /api/fair-share. */
+export interface FairShareStatus {
+  on: boolean;
+  mode: "cgroup" | "renice" | "unavailable" | "off";
+  active: boolean;
+  memory_active?: boolean;
+  level: string;
+  units: number;
+  slowed: number;
+  pinned: string[];
+  sessions: { title: string; scope: string; started: number; weight: number; cores: number; heavy: boolean; slowed: boolean; why: string; full_speed: boolean; memory_cap_mb?: number | null }[];
+  at: number | null;
 }
 
 /** A command an agent started that has run past the long-command threshold

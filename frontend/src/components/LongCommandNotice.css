@@ -141,3 +141,9 @@
   opacity: 0.6;
   cursor: default;
 }
+
+/* Its session is slowed to make room (lib/fairShare): said quietly. */
+#long-command-notice .lc-slowed {
+  color: var(--muted);
+  cursor: help;
+}
