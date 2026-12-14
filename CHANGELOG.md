@@ -28,13 +28,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   connected in the background: each comes back at the bottom, following new
   output, or where you left it if you had scrolled up. On the phone, Chat
   also reopens a session where you were reading it, instead of at the newest
-  line.
+  line. MindFlock's own background connection to each session no longer sets
+  the window's size (tmux 3.2 or newer), so a session nobody is viewing keeps
+  the size you last saw it at.
 - **Task lines that made no sense.** "Fix PR PR #514" no longer doubles the
   PR; a worker's fence rules, a note MindFlock sent to many sessions, "i
   verified" and the like no longer replace a session's task; "the mobile
   view is overwhelming" reads *Simplify mobile view*; and a standing job
   ("You are the MindFlock marketing engine…") reads *Run the MindFlock
   marketing engine* instead of its first step.
+
 ### Changed
 
 - **The phone's Home is calmer.** To-do and Ready to check fold into one line

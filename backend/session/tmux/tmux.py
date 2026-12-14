@@ -61,6 +61,27 @@ def to_mindflock_tmux_name(s: str) -> str:
     return "{}{}".format(TmuxPrefix, s)
 
 
+_IGNORE_SIZE: Optional[bool] = None
+
+
+def attach_ignores_size() -> bool:
+    """Whether this tmux knows ``attach-session -f ignore-size`` (3.2+).
+    Asked once per process; any failure reads as no (the old attach)."""
+    global _IGNORE_SIZE
+    if _IGNORE_SIZE is None:
+        try:
+            import subprocess
+
+            out = subprocess.run(
+                ["tmux", "-V"], capture_output=True, text=True, timeout=5
+            ).stdout
+            m = re.search(r"(\d+)\.(\d+)", out or "")
+            _IGNORE_SIZE = bool(m) and (int(m.group(1)), int(m.group(2))) >= (3, 2)
+        except Exception:  # noqa: BLE001
+            _IGNORE_SIZE = False
+    return _IGNORE_SIZE
+
+
 def exact_session_target(name: str) -> str:
     """``=name``: a ``target-session`` that matches ``name`` EXACTLY.
 
@@ -379,15 +400,18 @@ class TmuxSession:
 
     # --- Restore ------------------------------------------------------------
     def restore(self) -> Optional[Exception]:
-        """Attach to an existing session and reset the monitor (mirrors ``Restore``)."""
-        ptmx, err = self._pty_factory.start(
-            cmd_pkg.command(
-                "tmux",
-                "attach-session",
-                "-t",
-                exact_session_target(self.sanitized_name),
-            )
-        )
+        """Attach to an existing session and reset the monitor (mirrors ``Restore``).
+
+        The engine's own client is a watcher, not a viewer: with tmux 3.2+ it
+        attaches with ``-f ignore-size`` so it never sizes the window. Without
+        it, a session nobody was looking at fell back to this client's 80x24,
+        the agent redrew at 80 columns and the scroll position was lost, so
+        switching back to a session opened on older output."""
+        argv = ["attach-session"]
+        if attach_ignores_size():
+            argv += ["-f", "ignore-size"]
+        argv += ["-t", exact_session_target(self.sanitized_name)]
+        ptmx, err = self._pty_factory.start(cmd_pkg.command("tmux", *argv))
         if err is not None:
             return Exception("error opening PTY: {}".format(err))
         self.ptmx = ptmx

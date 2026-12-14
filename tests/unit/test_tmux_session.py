@@ -292,7 +292,8 @@ def test_has_updated_false_false_on_capture_error():
 # ---------------------------------------------------------------------------
 # restore
 # ---------------------------------------------------------------------------
-def test_restore_sets_ptmx_and_monitor():
+def test_restore_sets_ptmx_and_monitor(monkeypatch):
+    monkeypatch.setattr(tmux, "_IGNORE_SIZE", False)
     ptmx = _FakePtmx()
     sess, factory, _ = _session(pty_results=[(ptmx, None)])
     assert sess.restore() is None
@@ -305,6 +306,40 @@ def test_restore_sets_ptmx_and_monitor():
         "-t",
         "=mindflock_demo",
     ]
+
+
+def test_restore_never_sizes_the_window_on_a_new_tmux(monkeypatch):
+    """The engine's watcher attaches with -f ignore-size (tmux 3.2+), so a
+    session nobody views keeps its last viewer's size (and scroll place)."""
+    monkeypatch.setattr(tmux, "_IGNORE_SIZE", True)
+    sess, factory, _ = _session(pty_results=[(_FakePtmx(), None)])
+    assert sess.restore() is None
+    assert factory.started_cmds[0].args == [
+        "tmux",
+        "attach-session",
+        "-f",
+        "ignore-size",
+        "-t",
+        "=mindflock_demo",
+    ]
+
+
+def test_attach_ignores_size_reads_the_tmux_version(monkeypatch):
+    import subprocess
+
+    for out, want in [
+        ("tmux 3.4\n", True),
+        ("tmux 3.2a\n", True),
+        ("tmux 3.1c\n", False),
+        ("", False),
+    ]:
+        monkeypatch.setattr(tmux, "_IGNORE_SIZE", None)
+        monkeypatch.setattr(
+            subprocess,
+            "run",
+            lambda *a, _o=out, **k: subprocess.CompletedProcess(a, 0, _o, ""),
+        )
+        assert tmux.attach_ignores_size() is want
 
 
 def test_restore_error_wrapped():
