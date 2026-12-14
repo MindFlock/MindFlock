@@ -13,9 +13,11 @@
  *   state      tone       who acts   in bell   label
  *   starting   muted      nobody     no        Starting
  *   working    working    the agent  no        Working
- *   needs_you  attention  you        yes       the reason: Question (a dialog, or
- *                                              a reply that asks in plain words) ·
- *                                              You: <step> (a flight parked on a
+ *   needs_you  attention  you        yes       the reason (words: lib/stateWords):
+ *                                              Permission (a tool-approval dialog) ·
+ *                                              Question (a reply that asks in
+ *                                              plain words) ·
+ *                                              Your step: <step> (a flight parked on a
  *                                              *you* step, docs/flights.md) ·
  *                                              Halted (a route halted at a
  *                                              stop until you Retry or Skip;
@@ -34,7 +36,9 @@
  *                                              (`draft`, backend core/draft.py),
  *                                              and you are in another session
  *   limit      waiting    nobody     no        Waiting on limit[, resumes HH:MM]
- *   offline    broken     you        yes       Offline (the chip's Restart action)
+ *   offline    broken     you        yes       Offline (the chip's Restart action;
+ *                                              in the bell, but NOT counted by
+ *                                              "need you": lib/needsYou)
  *   idle       neutral    nobody     no        Stopped by you ■ — you pressed Esc /
  *   (stopped)                                  Ctrl+C while it worked and the turn
  *                                              ended (`stopped_by_you`): neutral,
@@ -75,6 +79,7 @@ import { agentName } from "./agentNames";
 import { haltedWhy, perchedOnYou } from "./flights";
 import { heldHint, isHeldOffline } from "./heldOffline";
 import { waitChip, waitHint, waitWhyOf } from "./waitWhy";
+import { STATE_WORDS, askWordKey } from "./stateWords";
 
 /** Whether a session's worktree setup holds its queued prompts right now:
  * running or failed, and not the automatic kind (`hold: false` — the
@@ -244,18 +249,28 @@ export const UNCOMMITTED_IDLE_S = 20 * 60;
 /** The label of each state that has only one. */
 export const STATE_LABEL: Record<Exclude<SessionStateKey, "needs_you">, string> = {
   starting: "Starting",
+  // Literals (tests/unit/test_mobile_parity.py reads them against the
+  // phone's table); stateWords.test pins them to lib/stateWords.
   working: "Working",
   idle: "Idle",
   limit: "Waiting on limit",
   offline: "Offline",
 };
 
-/** The label of each reason a session can need you. */
+/** The label of each reason a session can need you. Literals: the phone's
+ * mirror table (static/mobile.js REASON_LABEL) is read against them by
+ * tests/unit/test_mobile_parity.py. The words a person SEES for the
+ * need-you states are lib/stateWords' (stateWords.test pins these to it): a
+ * question whose agent shows a tool-approval dialog says Permission
+ * (`deriveSessionState`, stateWords `askWordKey`), and a route stop waiting
+ * on you says "Your step: <stop>" (flightYouLabel). */
 export const REASON_LABEL: Record<SessionReason, string> = {
   question: "Question",
-  // "Needs you: <the stop's title>" when the row names it (flightYouLabel) —
-  // at a Wait for me stop or any other stop that waits on you. "Wait for me"
-  // stays the stop kind's name (the shelf, the stop), never a session's state.
+  // Never shown as is: the chip is flightYouLabel's "Your step: <the stop's
+  // title>" (lib/stateWords), at a Wait for me stop or any other stop that
+  // waits on you. "Needs you" stays here only while the phone's mirror table
+  // says it too — the two flip to "Your step" together. "Wait for me" stays
+  // the stop kind's name (the shelf, the stop), never a session's state.
   flight_you: "Needs you",
   // A route at a halt point a person put on a stop reads Paused before
   // <stop> (haltPointLabel), amber — it waits on you to Carry on, as the bell
@@ -383,7 +398,7 @@ function needsYou(reason: SessionReason, hint?: string): SessionState {
   return { state: "needs_you", reason, label: REASON_LABEL[reason], tone: "attention", inBell: true, restartable: false, hint };
 }
 
-/** "Needs you: Approve the merge" — a route parked on you, as the rail chip,
+/** "Your step: Approve the merge" — a route parked on you, as the rail chip,
  * the Sky, the bell and the phone say it (round 5: never "Wait for me: …" on
  * a session — that is the stop kind's name). A title that already starts
  * "Wait for me:" (or the old "Perch:" / "You:") is read without it. */
@@ -732,10 +747,22 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
       "Worktree setup failed — prompts are held; re-run it from the actions menu (log: .mindflock_setup.log)"
     );
   const act = extras?.activity ?? effectiveActivity(inst);
-  if (act === "clarify")
-    return needsYou("question", "The agent asked you a question — answer it in its pane or from the bell");
+  if (act === "clarify") {
+    // Permission (a tool-approval dialog) or Question (asked in words):
+    // lib/stateWords, the phone's word too.
+    const word = askWordKey(inst as { asking?: { kind?: unknown } | null });
+    return {
+      ...needsYou(
+        "question",
+        word === "permission"
+          ? "The agent asks permission — answer it in its pane or from To-do"
+          : "The agent asked you a question — answer it in its pane or from To-do"
+      ),
+      label: STATE_WORDS[word].label,
+    };
+  }
   // A flight parked on you: it waits for you, whatever the agent is doing —
-  // so ahead of Working. "Needs you: <stop>" either way: a Wait for me stop
+  // so ahead of Working. "Your step: <stop>" either way: a Wait for me stop
   // (Done), or any other stop waiting on the person — a Review out of fix
   // rounds, a failure handed to you (answered on the stop). A Verify stop whose verify
   // already says it (Confirm verified, failed, blocked) keeps that chip.
@@ -897,7 +924,7 @@ export function needsYouAction(
   if (ss.state !== "needs_you") return null;
   switch (ss.reason) {
     case "question":
-      return { act: "bell", aria: "Question — answer it in the bell" };
+      return { act: "bell", aria: ss.label + " — answer it in the bell" };
     case "flight_you":
       return { act: "bell", aria: ss.label + (ss.perch ? " — press Done in the bell" : " — answer it in the bell") };
     case "flight_paused":

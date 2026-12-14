@@ -5,11 +5,13 @@
  * to carry a "Needs you" section, and those rows — an agent asking, an
  * approval, a route waiting for you or halted, a plan waiting for Go — are
  * To-do's "Blocking an agent" group now. The bell keeps one line pointing
- * there, "N waiting on you → To-do", while that group isn't empty. Its
- * badge counts only the unread rows that NEED you (lib/notifClass: an agent
- * asking, a Verify due, something failed, a device or a person waiting on
- * your answer); the rest — started, finished, committed, pushed, closed — is
- * news: listed after them, dimmed, never counted. The desktop-notification
+ * there, "N need you → To-do" (N = lib/needsYou's count, the number every
+ * surface shows), while that group isn't empty. Its badge is NOT a need-you
+ * count: it counts the unread ALERTS (lib/notifClass: an agent asking, a
+ * Verify due, something failed, a device or a person waiting on your
+ * answer), and says so — "3 new alerts"; the rest — started, finished,
+ * committed, pushed, closed — is news: listed after them, dimmed, never
+ * counted. The desktop-notification
  * switch lives in Settings → Notifications (the ⚙ here goes there).
  *
  * Other surfaces open it with a DOM event, `mf-open-bell`. With a
@@ -38,6 +40,7 @@ import { runNote } from "../lib/runs";
 import { ruleOn, runLookups, useNotifyConfig, useRuns } from "../state/runs";
 import { REASON_LABEL, STATE_LABEL } from "../lib/sessionState";
 import { useNeedsYou, type NeedsYouRow } from "../lib/needsYou";
+import { STATE_WORDS, askWordKey } from "../lib/stateWords";
 import { blockingRows, waitingLine } from "../lib/todoHub";
 import { showGroup } from "../lib/showGroup";
 import { MovedHint } from "./tips/MovedHint";
@@ -174,6 +177,14 @@ function viewerIsOwner(): boolean {
 }
 
 /** Map a raw event envelope to a notification, or null to ignore the noise. */
+/** Permission or Question (lib/stateWords), from the session's cached row,
+ * the word its chip says: the event only says "clarify". No row (or no
+ * dialog on it) yet: Question, as the chip says then too. */
+function askWord(title: string): string {
+  const row = (queryClient.getQueryData<Instance[]>(["instances"]) || []).find((i) => i.title === title);
+  return STATE_WORDS[askWordKey(row)].label;
+}
+
 export function notifFromEvent(env: EventEnvelope): NotifRow | null {
   const d = env.data || {};
   switch (env.event) {
@@ -213,7 +224,7 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
       // The session state's own word (lib/sessionState) — the same one its
       // chip and its toast use. Gated by the needs_input switch for the
       // toast/badge only: the bell is the source of truth and keeps the row.
-      if (env.new === "clarify") return { text: REASON_LABEL.question, cls: "n-warn" };
+      if (env.new === "clarify") return { text: askWord(String(env.session || "")), cls: "n-warn" };
       // An agent whose terminal died: the row's chip offers Restart.
       if (env.new === "offline") return { text: STATE_LABEL.offline, cls: "n-warn" };
       // idle / working / offline are chip colours, not news. `new === "idle"`
@@ -400,10 +411,11 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
   }
 }
 
-/** The bell button's spoken name: the count its badge shows, said —
- * "Notifications, 3 need you". (What blocks an agent is To-do's count.) */
+/** The bell button's spoken name: the count its badge shows, said for what
+ * it is — "Notifications, 3 new alerts". Never "need you": that number is
+ * lib/needsYou's (To-do's count), and this one counts unread alerts. */
 export function bellLabel(needCount: number): string {
-  if (needCount > 0) return "Notifications, " + needCount + (needCount === 1 ? " needs you" : " need you");
+  if (needCount > 0) return "Notifications, " + needCount + (needCount === 1 ? " new alert" : " new alerts");
   return "Notifications";
 }
 
@@ -545,11 +557,12 @@ export function NotificationsBell() {
   }, [open]);
 
   const byTitle = useMemo(() => new Map(instances.map((i) => [i.title, i])), [instances]);
-  // What blocks an agent (lib/todoHub `blockingRows` of THE one Needs-you
-  // list): To-do's first group. The bell only points there.
+  // What blocks an agent (THE one Needs-you list, lib/needsYou — its length
+  // is the need-you count): To-do's first group. The bell only points there.
   const needs = useNeedsYou();
   const attn = useMemo(() => blockingRows(needs), [needs]);
-  // The number: unread rows that need you (lib/notifClass) — never the news.
+  // The badge: unread ALERTS (lib/notifClass) — never the news, and not the
+  // need-you count (bellLabel says which).
   const needCount = bellCount(notifs, seenTs);
   const { needs: needRows, news: newsRows } = useMemo(() => bellOrder(notifs), [notifs]);
   // Rows are named by windowName, which reads the renames from the store: keep
@@ -750,7 +763,10 @@ export function NotificationsBell() {
         ref={btnRef}
         className={"tb-item" + (needCount > 0 ? " has-unread" : "")}
         type="button"
-        title="Notifications — what happened while you were away. The number counts only what needs you; the rest is listed, not counted."
+        title={
+          "Notifications — what happened while you were away. The number counts new alerts you haven't opened (an agent asking, something failed); the rest is listed, not counted." +
+          (attn.length > 0 ? "\n" + waitingLine(attn.length) : "")
+        }
         aria-label={bellLabel(needCount)}
         aria-expanded={open}
         onClick={(e) => {

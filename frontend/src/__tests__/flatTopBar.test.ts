@@ -61,11 +61,12 @@ describe("the top bar is flat again", () => {
     expect(TOPBAR).toContain('"Intake — tickets, pull requests and issues; starts sessions when work arrives" + keys("intake")');
   });
 
-  it("the Sky half of the toggle counts what needs you — the bell's one list", () => {
-    // One read of the list, shared with To-do's red count (its Blocking kinds).
+  it("the Sky half of the toggle counts what needs you — the one count, in the attention tone", () => {
+    // One read of the list, shared with To-do's count (lib/needsYou's).
     expect(TOPBAR).toContain("const needs = useNeedsYou();");
     expect(TOPBAR).toContain("const perch = needsYouBadge(needs);");
-    expect(TOPBAR).toMatch(/v === "sky" && perch\.count > 0 && \(\s*<span className=\{"tb-count" \+ \(perch\.failing \? " is-failing" : ""\)\}>\{perch\.count\}<\/span>/);
+    expect(TOPBAR).toMatch(/v === "sky" && perch\.count > 0 && \(\s*<span className=\{"tb-count " \+ NEED_YOU_COUNT_CLASS\}/);
+    expect(TOPBAR).not.toContain("perch.failing ?");
   });
 });
 

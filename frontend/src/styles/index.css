@@ -104,5 +104,9 @@
    NotificationsBell.css (.attn-* rows) and Outbox.css (.ob-item), which its
    Blocking rows reuse and, in the narrow list, restack */
 
+@import "./tones.css" layer(components); /* 360 — the shared state tones
+   (lib/stateWords): last of the components, so an equal-specificity tone
+   class wins over a sheet's own colour */
+
 @import "./regions.css" layer(theme);
 @import "./theme-light.css" layer(theme); /* 190 */

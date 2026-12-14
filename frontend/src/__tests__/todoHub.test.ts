@@ -76,8 +76,8 @@ describe("Blocking an agent (lib/todoHub)", () => {
 });
 
 describe("the top bar's one count", () => {
-  it("what needs you = agents blocked on you + your to-dos that need you; the rest said apart", () => {
-    expect(hub.todoTally(2, { count: 7, needs_you: 1, open: 7, ready: 3 })).toEqual({ needYou: 3, blocked: 2, mine: 1, toCheck: 3, open: 7 });
+  it("what needs you = lib/needsYou's count, nothing added; your to-dos marked for you said apart", () => {
+    expect(hub.todoTally(2, { count: 7, needs_you: 1, open: 7, ready: 3 })).toEqual({ needYou: 2, blocked: 2, mine: 1, toCheck: 3, open: 7 });
     expect(hub.todoTally(0, { needs_you: 0, ready: 0, count: 4, open: 4 })).toEqual({ needYou: 0, blocked: 0, mine: 0, toCheck: 0, open: 4 });
   });
   it("reads an older server's answer ({count, title}) as open to-dos, anything malformed as 0", () => {
@@ -86,26 +86,42 @@ describe("the top bar's one count", () => {
     for (const r of [null, undefined, "3", [3], {}, { count: "3" }, { count: -2, ready: NaN }])
       expect(hub.todoTally(0, r), JSON.stringify(r)).toEqual({ needYou: 0, blocked: 0, mine: 0, toCheck: 0, open: 0 });
   });
-  it("one pill: red for what needs you, else quiet for work to check, else none", () => {
-    expect(hub.todoPill(hub.todoTally(2, { needs_you: 1, ready: 5, open: 12 }))).toEqual({ n: 3, tone: "need" });
-    expect(hub.todoPill(hub.todoTally(0, { needs_you: 0, ready: 5, open: 12 }))).toEqual({ n: 5, tone: "check" });
+  it("one pill: the need-you count (attention), else quiet for to-dos marked for you and work to check, else none — each saying what it counts", () => {
+    // The number labelled "need you" is exactly lib/needsYou's count.
+    expect(hub.todoPill(hub.todoTally(2, { needs_you: 1, ready: 5, open: 12 }))).toEqual({ n: 2, tone: "need", label: "2 need you" });
+    expect(hub.todoPill(hub.todoTally(1, { needs_you: 1 }))).toEqual({ n: 1, tone: "need", label: "1 needs you" });
+    expect(hub.todoPill(hub.todoTally(0, { needs_you: 0, ready: 5, open: 12 }))).toEqual({ n: 5, tone: "check", label: "5 in To-do: 5 to check" });
+    expect(hub.todoPill(hub.todoTally(0, { needs_you: 2, ready: 3, open: 2 }))).toEqual({
+      n: 5,
+      tone: "check",
+      label: "5 in To-do: 2 to-dos marked for you, 3 to check",
+    });
+    // Nothing quiet is ever called "need you".
+    expect(hub.todoPill(hub.todoTally(0, { needs_you: 2, ready: 3 }))!.label).not.toContain("need");
     // Open to-dos that don't need you are not a count on the bar.
     expect(hub.todoPill(hub.todoTally(0, { needs_you: 0, ready: 0, open: 12 }))).toBeNull();
     expect(hub.todoPill(hub.todoTally(0, null))).toBeNull();
   });
   it("say the breakdown in one line, zeros left out", () => {
-    expect(hub.todoTallyLine(hub.todoTally(2, { needs_you: 1, ready: 5, open: 12 }))).toBe("3 need you · 5 to check · 12 open");
+    expect(hub.todoTallyLine(hub.todoTally(2, { needs_you: 1, ready: 5, open: 12 }))).toBe("2 need you · 5 to check · 12 open to-dos, 1 marked for you");
     expect(hub.todoTallyLine(hub.todoTally(1, {}))).toBe("1 needs you");
-    expect(hub.todoTallyLine(hub.todoTally(0, { open: 4 }))).toBe("4 open");
+    expect(hub.todoTallyLine(hub.todoTally(0, { open: 4 }))).toBe("4 open to-dos");
+    expect(hub.todoTallyLine(hub.todoTally(0, { open: 1 }))).toBe("1 open to-do");
     expect(hub.todoTallyLine(hub.todoTally(0, {}))).toBe("");
   });
   it("say each count in the tooltip", () => {
     expect(hub.todoTitle(hub.todoTally(0, null), " (Alt+T)")).toBe("To-do — what waits on you: agents blocked on you, work to check, your own list (Alt+T)");
-    expect(hub.todoTitle(hub.todoTally(1, null)).split("\n").slice(1)).toEqual(["1 needs you", "1 agent is blocked on you"]);
-    expect(hub.todoTitle(hub.todoTally(2, { ready: 3, needs_you: 1, open: 4 })).split("\n").slice(1)).toEqual([
-      "3 need you · 3 to check · 4 open",
-      "2 agents are blocked on you",
+    expect(hub.todoTitle(hub.todoTally(1, null)).split("\n").slice(1)).toEqual([
+      "The number: 1 needs you (sessions and routes stopped until you act)",
+      "1 needs you",
     ]);
+    expect(hub.todoTitle(hub.todoTally(2, { ready: 3, needs_you: 1, open: 4 })).split("\n").slice(1)).toEqual([
+      "The number: 2 need you (sessions and routes stopped until you act)",
+      "2 need you · 3 to check · 4 open to-dos, 1 marked for you",
+    ]);
+    expect(hub.todoTitle(hub.todoTally(0, { ready: 3, needs_you: 1, open: 4 })).split("\n")[1]).toBe(
+      "The number: 4 in To-do: 1 to-do marked for you, 3 to check"
+    );
   });
   it("refetch on the extension's events and on a check card changing", () => {
     expect(todoBadgeRefreshOn("addon.todo.changed")).toBe(true);
@@ -123,16 +139,19 @@ describe("the top bar's one count", () => {
     const tag = bar.slice(todo - 40, bar.indexOf("</button>", todo));
     expect(tag).not.toContain("data-fold");
     expect(tag).toContain("onClick={() => openTodo()}");
-    expect(has(tag, '{todoCount && ( <span className={"tb-count tb-count-todo " + (todoCount.tone === "need" ? "is-failing" : "is-quiet")}>{todoCount.n}</span> )}')).toBe(true);
+    expect(has(tag, 'className={"tb-count tb-count-todo " + (todoCount.tone === "need" ? NEED_YOU_COUNT_CLASS : "is-quiet")}')).toBe(true);
+    // Its name says what the number counts ("To-do, 6 need you").
+    expect(has(tag, 'aria-label={todoCount ? "To-do, " + todoCount.label : "To-do"}')).toBe(true);
     expect((tag.match(/className=\{?"tb-count/g) || []).length).toBe(1);
-    expect(has(bar, "const todo = todoTally(blockingRows(needs).length, useTodoBadge());")).toBe(true);
+    expect(has(bar, "const todo = todoTally(needsYouCount(needs), useTodoBadge());")).toBe(true);
     expect(has(bar, "const todoCount = todoPill(todo);")).toBe(true);
     expect(has(bar, 'title={todoTitle(todo, keys("todo"))}')).toBe(true);
     const raw = src("components/TopBar.tsx");
     expect(raw).toContain("New, Intake, To-do and the palette never fold.");
     expect(raw).not.toContain("Everything that waits on you is the\n * bell's");
-    // The purple pill is gone: one colour (red) for what needs you, an outline
-    // in the bar's own ink for work to check.
+    // The purple pill is gone: one colour (the attention fill) for what needs
+    // you, an outline in the bar's own ink for work to check.
+    expect(css("components/TopBar.css")).toContain("#topbar .tb-count.mf-count-need-you {");
     expect(css("components/TopBar.css")).toContain("#topbar .tb-count.tb-count-todo.is-quiet {");
     expect(css("components/TopBar.css")).not.toContain("#7d56f4");
     expect(bar).not.toContain("tb-count-blocking");
@@ -303,14 +322,15 @@ describe("the dialog", () => {
 });
 
 describe("the bell is a feed", () => {
-  it("has no Needs-you section; its badge counts unread rows that need you; one line points at To-do", () => {
+  it("has no Needs-you section; its badge counts unread alerts (and says so); one line points at To-do", () => {
     const bell = code("components/NotificationsBell.tsx");
     expect(bell).not.toContain("notif-attn");
     expect(bell).not.toContain("<AnswerStrip");
     expect(bell).not.toContain("<WaitingRow");
     expect(bell).toContain('className={"notif-badge unread" + (needCount === 0 ? " hidden" : "")}');
     expect(bell).toContain("{waitingLine(attn.length)}");
-    expect(hub.waitingLine(3)).toBe("3 waiting on you → To-do");
+    expect(hub.waitingLine(3)).toBe("3 need you → To-do");
+    expect(hub.waitingLine(1)).toBe("1 needs you → To-do");
   });
   it("an mf-open-bell naming a Blocking row opens To-do on it instead", () => {
     const rs = [row("asking", "fix-login"), row("approval", "run::r1", { title: "", waiting: { run: { id: "r1" } } as never })];

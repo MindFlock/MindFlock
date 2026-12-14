@@ -292,7 +292,7 @@ export function lastRunWords(last: NonNullable<Flight["last_run"]>, now?: number
  * vocabulary: "Halted" (red) = a stop failed, the reason in the tooltip;
  * "Paused before Push" (amber) = it paused at a halt point a person set and
  * waits on them; "Paused by you" (calm) = a person paused it ("Paused" when
- * the server did, its reason in the tooltip); "Needs you: <stop>" = a stop
+ * the server did, its reason in the tooltip); "Your step: <stop>" = a stop
  * waits on the person; "Running" — the words a session's chip uses for the
  * same states (lib/sessionState, round 5). */
 export function runChip(f: Pick<Flight, "state" | "reason" | "steps" | "cursor" | "step_states">): { label: string; tone: string; title: string } {

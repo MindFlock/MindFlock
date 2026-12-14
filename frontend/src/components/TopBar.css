@@ -240,6 +240,15 @@ body #mf-winctl {
   color: var(--red-ink);
 }
 
+/* A need-you count (the Sky toggle's, To-do's while something needs you):
+   the attention fill (styles/tones.css .mf-count-need-you), restated at this
+   rule's specificity — one tone for every "need you" count on every surface,
+   a halted route included. */
+#topbar .tb-count.mf-count-need-you {
+  background: var(--tone-attention);
+  color: var(--tone-attention-ink);
+}
+
 /* To-do's one count when nothing needs you but work waits to be checked: an
    outline in the bar's own muted ink, not a fill — it is there to find, not
    to act on now. (What needs you is the red .is-failing fill above.) */

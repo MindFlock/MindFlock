@@ -52,7 +52,7 @@ JSON and settings keys, event names and MCP tool names keep their older names
 | Several sessions started together and shipped by MindFlock | **team run** |
 | The git steps | **Commit**, **Push**, **Open PR**, **Merge** (an existing PR's link is **View PR ↗**) |
 | Leaving a session | **Close** (keeps the worktree), **Delete** (removes it) |
-| Waiting on the person | **Needs you**, with its reason: Question, Pre-commit failed, Checks failing, Setup failed |
+| Stopped until the person acts — the one thing every "need you" count counts (`lib/needsYou.ts`) | **Needs you**; its chip says why: **Permission** (a tool-approval prompt), **Question** (asked in words), **Your step** (a route stop waiting on you), **Paused** (a route paused before a step), **Halted** (red). **Offline** (red, remedy **Restart**) is not "needs you" |
 | The stop kind that waits for you | **Wait for me** |
 | The stop that waits for CI | **CI checks** |
 | Sessions a session starts | **workers** ("Let it split into up to N workers") |
@@ -68,12 +68,44 @@ longer does.
 Internal names keep them: `/api/flights/*`, the `#flyways` deep link and the hook
 URL `/api/hooks/flyway/`.
 
+## One need-you count
+
+Every number labelled "need you" — the top bar's To-do badge, the bell's
+*N need you → To-do* line, the Sky toggle, the rail's device and group
+headers, the To-do dialog's head, `Ctrl+K N`'s *2 of 6 that need you* — is
+`lib/needsYou.ts`'s `needsYouCount`, so they are the same number. Something
+counts when it is **stopped until you act**: a **Permission** prompt or a
+**Question**, an approval or a plan waiting for Go, a route stop waiting on
+you (**Your step**), a route **Paused** before a step at its halt point, or a
+**Halted** route. Each session — on this device or another, a worker of an
+orchestrator alike — or sessionless route counts once. An **Offline** session
+does not: its chip is red and its remedy is **Restart**. Failing checks, a
+failed setup and work ready to check stay on their session's chip.
+
+The chip words and their tones are one table, the phone's too
+(`lib/stateWords.ts`; colours in `styles/tones.css`):
+
+| State | Chip | Tone |
+|---|---|---|
+| tool-approval prompt | Permission | attention (yellow) |
+| question in words | Question | attention |
+| route stop waiting on you | Your step | attention |
+| route paused before a step | Paused | attention |
+| halted or failed | Halted | failed (red) |
+| crashed or not running | Offline | failed |
+| working | Working | working (green) |
+| idle | Idle | quiet |
+| finished, unreviewed | Ready to check | quiet |
+
+Every need-you count badge wears the attention fill (`.mf-count-need-you`),
+a halted route included: the count is one idea.
+
 ## Layout
 
 **Top bar** — on the left: the brand logo, the sidebar toggle (`Ctrl+B` / `⌘B`),
 the theme toggle 🌙, the notifications 🔔 bell — a feed of what happened,
-whose badge counts only the unread rows that need you (see
-[Notifications](#notifications-)) — and the
+whose badge counts the unread **alerts** and says so (*Notifications, 3 new
+alerts*; never "need you" — see [Notifications](#notifications-)) — and the
 mic right after it (below: talk to the focused session). Then the menu,
 which carries only the daily loop — **New**, the **Grid · Sky** toggle
 (`Ctrl+Y`; see [Two views](#two-views-the-grid-and-the-sky) — on the bar only
@@ -87,13 +119,16 @@ monochrome magnifier icon (`#palette-btn`, tooltip *Command palette — Ctrl+P /
 because both are about starting sessions — one from scratch, one from what came
 in; **To-do** sits right after **Intake** because it is the other end of the
 same arc — Intake is work coming in, To-do is work coming back to you. To-do
-carries **one** count (`lib/todoHub` `todoTally` / `todoPill`): **red** = what
-needs you now — agents blocked on you (its Blocking group) + your own to-dos
-that need you (`needs_you` from `GET /api/todo/badge`); with nothing needing
-you, the work ready to check (`ready`) as a quiet outlined count instead;
-nothing at all, no count. Never two pills side by side. Its tooltip says the
-breakdown — *3 need you · 5 to check · 12 open*, then how many agents are
-blocked — and the To-do dialog's head shows the same line. An older server
+carries **one** count (`lib/todoHub` `todoTally` / `todoPill`): in the
+**attention** yellow, what needs you now — exactly the
+[one need-you count](#one-need-you-count) the rail, the Sky and the phone
+show; with nothing needing you, your to-dos marked for you (`needs_you` from
+`GET /api/todo/badge`) plus the work ready to check (`ready`) as a quiet
+outlined count, named for what it is (*5 in To-do: 2 to-dos marked for you,
+3 to check*); nothing at all, no count. Never two pills side by side. Its
+name and tooltip say what the number counts, then the breakdown — *6 need
+you · 3 to check · 2 open to-dos, 2 marked for you* — and the To-do dialog's
+head shows the same line. An older server
 that sends only `count` reads as open to-dos. Like New and Intake it never folds into ⋯ on a narrow window. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
@@ -803,8 +838,8 @@ its workers start **folded** under it (see [Fold a family
 away](#agent-teams-mindflock-mcp)). The chip says the state in a word or two —
 the same words the phone's rows and the bell use (`docs/vocabulary.md`) — so it
 is never cut at the rail's default width: a route parked on you reads
-**Needs you**, one at its halt point **Paused**, and the stop it waits at
-(**Needs you: Approve the merge**, **Paused before Push**) goes on the row's
+**Your step**, one at its halt point **Paused**, and the stop it waits at
+(**Your step: Approve the merge**, **Paused before Push**) goes on the row's
 second line; a limit's resume time and other long words are in the chip's
 tooltip (`lib/railChip.ts`). **Offline**'s remedy (**↻ Restart**, **· Start**)
 joins its chip while the row is hovered or has keyboard focus, so a resting
@@ -818,7 +853,8 @@ or your own prompt as typed), else its task headline, else its newest prompt.
 rail's rows come from two or more devices, it groups them under a small header
 per device — **this device first** (its host name and *this device*), then
 your other devices, then each peer — each with its session count and, in
-gold, how many of them need you; click a header to fold it (remembered,
+gold, how many of them need you (`needsYouByDevice`: the headers add up to
+the [one need-you count](#one-need-you-count)); click a header to fold it (remembered,
 `cs_devcollapse`). A rail whose rows are all on this device shows no headers;
 one whose only rows are on a single other device keeps that device's header,
 so nothing reads as local that isn't (`lib/railDevices.ts`). Above the list:
@@ -1022,8 +1058,8 @@ drag order) unless you switch it to **Needs you first** — the ⇅ button besid
 **Find a session** above the list, or Customize → Session list (kept in this browser,
 `mf_rail_sort`, beside the drag order). Rows then fall in five classes, read
 from the [one session state](#one-session-state) and the Needs-you list
-(`lib/needsYou.ts`): **needs you** (any reason on the list but *ready for
-PR*), **done and checking** (its verify running or just passed, the
+(`lib/needsYou.ts`): **needs you** (on the [one need-you
+count](#one-need-you-count)), **done and checking** (its verify running or just passed, the
 verification check running, pushed and ready for a PR), **working** (also
 starting and waiting on a limit), **idle** (and every window row), and
 **resting** (offline but out of the bell — held after a crash, which the

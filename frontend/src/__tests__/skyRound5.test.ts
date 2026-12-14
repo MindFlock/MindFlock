@@ -69,11 +69,11 @@ function withClient(el: ReactElement) {
 describe("1. a session at a Wait for me stop reads Needs you", () => {
   const perched = rowOf({ flight: flRow({ state: "waiting_you", step: { id: "s5", kind: "you", title: "Approve the merge", state: "waiting_you", actor: "you" } }) });
 
-  it("its chip says Needs you: <stop>, its remedy Done", () => {
+  it("its chip says Your step: <stop>, its remedy Done", () => {
     const ss = S.deriveSessionState(perched);
-    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Needs you: Approve the merge", perch: true, inBell: true });
-    expect(S.needsYouAction(ss)?.aria).toBe("Needs you: Approve the merge — press Done in the bell");
-    expect(S.REASON_LABEL.flight_you).toBe("Needs you");
+    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Your step: Approve the merge", perch: true, inBell: true });
+    expect(S.needsYouAction(ss)?.aria).toBe("Your step: Approve the merge — press Done in the bell");
+    expect(S.flightYouLabel("")).toBe("Your step"); // REASON_LABEL.flight_you: the phone mirror's word
   });
 
   it("the stop keeps its kind's name; the strip and the drawer say Needs you while parked there", () => {
