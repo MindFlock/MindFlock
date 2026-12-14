@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The phone's Home is calmer.** To-do and Ready to check fold into one line
+  at the top (*3 to check · 2 to-dos • 1 needs you*); a tap opens both lists.
+  The sessions that need you stay full cards at the top, and every one of them
+  shows, never behind **Show more**. The other rows are one line each, so more
+  sessions fit on the screen.
+- **The phone shows which device each session is on.** With sessions on more
+  than one device, Home lists them under a header per device, **This device**
+  first: its name, how many sessions, and how many need you. A tap folds a
+  header, and it still shows those counts. A needs-you card from another
+  device names that device. The chips above the list are gone.
+- **Workers are folded under their session on the phone.** A session's card
+  ends in *3 workers*, with **• 1 needs you** when one of them does; a tap
+  shows them. A worker that needs you is also a card at the top, so folding
+  never hides it. The phone remembers each fold.
+- **The phone uses the width in landscape.** Home shows two columns of cards
+  instead of a narrow strip down the middle.
+- **A session card shows what the session is for** when the server sends it
+  (`purpose`), else its task as before.
+- **Yellow means "needs you" in the phone's To-do.** A to-do that needs you has
+  a yellow ring. A high-priority to-do is now marked in bold text instead of
+  yellow.
+
 ## [0.17.2] - 2026-12-11
 
 ### Changed

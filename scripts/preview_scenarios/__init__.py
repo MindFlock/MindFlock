@@ -1,0 +1,14 @@
+"""Extra preview scenarios, kept out of ``scripts/mfpreview/scenarios.py``.
+
+``scripts/preview.py`` calls :func:`register` before it parses the command
+line, so each scenario here is a ``--scenario`` choice like the built-in ones.
+"""
+
+from __future__ import annotations
+
+
+def register(scenarios) -> None:
+    """Add every scenario in this package to ``mfpreview.scenarios``."""
+    from preview_scenarios import fleet
+
+    fleet.register(scenarios)

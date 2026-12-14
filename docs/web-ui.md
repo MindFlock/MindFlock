@@ -9698,11 +9698,32 @@ where the socket and typed text may go. `verify/check_flock_nav.mjs` walks
 every state of a small model of them (`verify/ledger.tsv`), and
 `tests/unit/test_mobile_flock.py` pins literal outcomes.
 
-**Home** shows the flock in groups, attention first:
+**Home** shows the flock attention first. Its folds keep it short, and one
+rule holds for every fold: **a session that needs you is never folded away.**
+It is always a card in Needs you, and a fold that holds one says so with a
+yellow **• N needs you** mark. The fold rules are `fold()`, `hidden()` and
+`digest()` in `mobile-flock.js`; `tests/unit/test_mobile_fold.py` plants a
+session that needs you inside each fold and checks it is still on top.
 
-- **Needs you.** Each card has a question, a route stop waiting on you, a halt,
-  an offline agent, a plan to approve, or work ready to ship. Only the first
-  card's pill is filled; the rest are outlined. The pill names the action:
+- **The summary line**, first: To-do and Ready to check folded into one line,
+  *3 to check · 2 to-dos* with **• 1 needs you** at its end when a to-do needs
+  you. A tap opens both lists under it, and a tap again folds them. No line
+  when there is nothing to check and nothing to do.
+  - **Ready to check** (`mobile-review.js`): check cards for finished work
+    that hasn't shipped, with **Looks good**, **Send back** and **Have an
+    agent check**.
+  - **To-do** (`mobile-todo.js`): the open items of the To-do list (`GET
+    /api/todo`), needs-you and high priority first, each with a ✓ that ticks
+    it off. The row shows the tick and **Undo** for 5 s; only then is it saved
+    (`PATCH /api/todo/items/<id>`). A to-do that needs you has a yellow ring;
+    a high-priority one says *high* in strong text.
+  Drop either script line and its list goes; the line counts what is left.
+- **Needs you.** Every session that needs you, on every device, never folded
+  behind **Show N more**. Each card has a question, a route stop waiting on
+  you, a halt, an offline agent, a plan to approve, or work ready to ship.
+  Only the first card's pill is filled; the rest are outlined. With sessions
+  on more than one device, a card of another device's session names it
+  (*ethans-mac-mini*). The pill names the action:
   - A **permission** with a plain yes/no shows the command it would run and
     **Yes** / **No…** on the card: Yes answers in one tap (`POST
     /api/instances/<t>/answer`, the dialog's id read once per ask from `GET
@@ -9714,37 +9735,40 @@ every state of a small model of them (`verify/ledger.tsv`), and
     **Open the session** and **All actions**. The "…" means a choice follows;
     the words are the same at every width.
   - **Ship** opens the session.
-- **To-do.** The open items of the To-do list (`GET /api/todo`), needs-you and
-  high priority first, each with a ✓ that ticks it off. The row shows the tick
-  and **Undo** for 5 s; only then is it saved (`PATCH
-  /api/todo/items/<id>`). The section comes from `mobile-todo.js`. Drop that
-  script line and Home has no To-do group.
-- **Working.**
-- **Quiet.** A quiet session that changed after you last had it on screen is
-  marked **New** (**New since you looked** on a full card). When you last had
-  each session on screen is stored per phone in localStorage `mf_m_seen`.
+- **Working**, then **Quiet**, when every session is on this device. A quiet
+  session that changed after you last had it on screen is marked **New**
+  (**New since you looked** on a full card). When you last had each session
+  on screen is stored per phone in localStorage `mf_m_seen`.
 
-**By device, first.** When your sessions are on more than one device, Home
-starts with a strip of chips: **All 10**, **This device 6**, then one per other
-device by its name (**mac-mini 3**), each with a dot when something on it
-needs you. Tap a device to see its sessions only; tap it again, or **All**, for
-every device. The header's counts and the badge always count every device. The
-pick is kept per phone (localStorage `mindflock.mobile.homeDevice`); a picked
-device with no session right now shows everything and is the pick again when
-its sessions are back. With every session on one device there is no strip. The
-split is `devices()` / `onDevice()` in `mobile-flock.js`.
+**By device.** When your sessions are on more than one device, the sessions
+that don't need you are listed under a header per device, **This device**
+first, then each other device by its name: the name, how many sessions are on
+it, and **• N need you** when some of them do (those are the cards in Needs
+you). A tap folds the header; folded, it still says all three. Inside, busy
+sessions come first. The header's counts and the ‹ badge always count every
+device. With every session on one device there are no headers. What is folded
+is kept per phone (localStorage `mindflock.mobile.homeFolds`).
+
+**Workers.** A session's workers (rows whose `parent` is a session still
+listed) are folded under it: its card ends in a row *3 workers* with **• 1
+needs you** when one of them does. A tap shows them, indented under the card,
+and the choice is kept per parent (the same localStorage key). A worker that
+needs you is also a card in Needs you, so a folded parent never hides it.
+Workers of workers fold under the topmost listed session; a worker whose
+parent is gone stands on its own.
 
 The first Needs-you card is a full card: the question, the command it would
 run and **Yes** / **No…** for a permission. The other Needs-you sessions,
 and Working and Quiet, are compact rows: the name and state word on one line,
-then what it is on, its route and its change count; a Needs-you row keeps its
-pill. Every group folds after five behind **Show N more**. A session whose
+then one line (cut with …) of what it is on, its route and its change count;
+a Needs-you row keeps its pill. Working, Quiet and each device fold after
+five behind **Show N more**; Needs you never does. A session whose
 work is ready says what for (*Ready for a PR*), and its pill is the header's
 next step (**Open PR**), which it runs.
 
 A card shows the name, the state word, the question or what the session is
-doing (its task headline), the route and its stop, the change count and the
-repo. Tap a card to open the session. Tapping an asking card opens its question;
+for (its `purpose` when the row has one, else its task headline), the route
+and its stop, the change count and the repo. Tap a card to open the session. Tapping an asking card opens its question;
 the sheet's **Open the session** goes to the session. Long-press a card for its ⋯.
 What you type stays with the screen you typed it on: each session keeps its
 own draft, and Home its own.
@@ -9815,7 +9839,9 @@ opens the numbered **Sessions** sheet that voice's "session 2" uses.
 `?s=<title>` opens that session's screen, and back goes to Home. The link
 is dropped from the address once used, so a reload starts on Home. Browser
 Forward after Back reopens the session. On phones in landscape the tabs share
-the header row and Home is a 600 px column. The Diff tab is monospace. On screens 760 px and wider, Home,
+the header row and Home uses the width: two columns of cards, the first
+Needs-you card beside the next ones; headings, the summary line and **Show N
+more** span both. The Diff tab is monospace. On screens 760 px and wider, Home,
 the sheets and Chat sit in one centred column.
 
 **Classic layout.** `?layout=classic`, or ⋯ → *Classic layout*, gives the page

@@ -1,7 +1,8 @@
 /* MindFlock phone page — the Ready to check section of the Flock Home (mobile.js FLOCK).
  *
  * The open check cards (GET /api/todo/review, docs/vision/todo.md "Check
- * cards") as one group on Home, right after Needs you: work an agent
+ * cards") as one group on Home, inside the summary line at the top (mobile.js
+ * flockDigestPaint reads count()): work an agent
  * finished on a branch that hasn't shipped, with what it says it did and how
  * you can check it. A row shows the task, its session, the diff size, the PR
  * and how many claims came with proof; a tap opens it: the claims (✓ ✗ ?)
@@ -358,6 +359,7 @@ var MindFlockHomeReview = (function () {
     state.dirty = false;
     host.textContent = "";
     host.classList.toggle("hidden", !list.length);
+    if (state.hooks && state.hooks.changed) state.hooks.changed();
     if (!list.length) return;
     var head = el("h2", "fl-head", "Ready to check");
     head.appendChild(el("span", "fl-count", String(list.length)));
@@ -373,8 +375,11 @@ var MindFlockHomeReview = (function () {
   }
 
   return {
-    // hooks: { has(title) → bool, name(title) → string, open(title) }
+    // hooks: { has(title) → bool, name(title) → string, open(title),
+    //          changed() — optional: the list was drawn again (Home's summary line) }
     mount: function (host, hooks) { state.host = host; state.hooks = hooks; render(); fetchNow(true); },
+    // How many cards are open (Home's summary line: "2 to check").
+    count: function () { return openCards(state.cards).length; },
     // force: the todo.review event (a card was added or changed).
     refresh: function (force) { fetchNow(!!force); },
     // True while a note is being typed: Home should not redraw under it.

@@ -499,15 +499,15 @@ def test_a_picked_device_shows_its_sessions_only():
     assert run(f"F.home(F.onDevice({rows}, 'mac')).count") == 1
 
 
-def test_the_home_screen_draws_the_device_strip_first():
+def test_the_home_screen_groups_by_device_not_a_strip():
     js = (ROOT / "backend" / "web" / "static" / "mobile.js").read_text()
     home = js[
-        js.index("function flockHome(force)") : js.index("function flockDevices(")
+        js.index("function flockHome(force)") : js.index("  var FLOCK_CLEARED_MS")
     ]
-    assert "FL.devices(rows)" in home
-    # The header and the badge count every device, whatever is picked.
+    # Device membership reads from the list: a header per device (the fold),
+    # not a filter strip above it.
+    assert "FL.fold(rows," in home
+    assert "flockDeviceHead(s)" in home
+    assert "fl-devs" not in js
+    # The header and the badge count every device, whatever is folded.
     assert "flockBadge(all);" in home
-    # Inserted after Ready to check and To-do took the top, so it is first.
-    assert home.rindex(
-        "flockDevices(devs, all.total, pick), list.firstChild"
-    ) > home.rindex("flockEls.review, list.firstChild")
