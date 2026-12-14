@@ -2065,11 +2065,14 @@ focused or selected. A branch whose worker leaves takes its card with it.
   above zero. A press opens it, and the choice is remembered per device
   (`mf_sky_drawer`: `"1"` open, `"0"` folded; `skyDrawerOpen(pref)`). A first
   visit no longer loses 360px to it.
-- **The toolbar is one slim row** (36px at most): the views, Find, + New
-  session, Tidy, the zoom group. Find gives up width first. When the main
-  area is under 860px wide (a 1000px window beside the rail), the 100%
-  button and the tour's ? go (the readout still shows the zoom) and the
-  chips tighten. Under 640px the row wraps.
+- **The toolbar is one slim row** (36px at most): the views, Find, the zoom
+  group (− · the readout and its menu · + · Fit), the ⋯ and the ?. Since the
+  UX unity pass (2026-12) the tools (Select V / Pan H) and Tidy (T) live in
+  the ⋯, and fit-the-focused-route and 100% in the zoom readout's menu (and
+  on `1` / Shift+0); with Pan on, a **Pan (H) ×** chip on the toolbar says
+  so and goes back to Select. Find gives up width first. When the main area
+  is under 860px wide (a 1000px window beside the rail) the tour's ? goes
+  and the chips tighten. Under 640px the row wraps.
 - **Spread out**: `SKY_GAP` 64 (was 36) between lines; the intake lane
   `INTAKE_W` 240 (was 300) with a 48px gap before the first line (`LINES_LEFT
   = SKY_MARGIN + INTAKE_W + 48`); a fit keeps `FIT_PAD` 56 (was 40) round
@@ -2111,6 +2114,50 @@ and the size of the type on screen.
   wide line seen near shows the most.
 - `ZOOM_MAX` is 3 (was 2), since near has more to show; `ZOOM_MIN` stays
   0.4. The wheel, the pinch, + / − and the readout follow.
+
+### Reading the Sky at a glance (UX unity pass, 2026-12)
+
+The All view's first fit is often 62 %, where a card's plane-size labels
+(11px) drew at 6–7px on screen. Under **90 %** (`components/flights/glance.ts`,
+`data-glance` on SkyLine and GroundedLine) a card drops detail instead of
+shrinking it:
+
+- **Kept, counter-scaled** to read ≥ ~10px on screen (`--sky-g` = 0.9 / zoom,
+  1–1.6×): each stop's icon and name (two lines), the bar's state chip and
+  where the route is, a stop's own buttons (Retry · Skip, Carry on · Skip,
+  Done · Skip), a worker's frame name and chip.
+- **Dropped** (one zoom step in, or the session's pane, shows them): a stop's
+  summary and its failure reason (the bar's where says it), timers, the
+  return wires' words, "by the agent", a Wait for me's checklist, Let the
+  agent fix it, the branch and the clock on the bar.
+- **The card's size never changes with the zoom.** Routes are placed once,
+  at the size they first measured, and those spots are kept; a card that
+  drew narrower at a glance would overlap its neighbour once zoomed in, one
+  that drew wider would overlap spots routes already have. So the bar's
+  middle (`.skl-bar-mid`: branch, chip, where, clock) keeps its parts at
+  their own size, unseen, and `.skl-glance-line` draws the chip and where
+  over exactly that room; what goes from under a stop or the ruler keeps
+  its room. Measured on the preview's sample routes: every card the same
+  width at 62 % before and after.
+
+**One state per card.** The bar's chip is the session's state, in the
+rail's words and colours (Working, Question, Needs you: …, Paused before …,
+Halted, Offline · Start, Idle, Committed); the agent tile under it no longer
+repeats it (a worker's tile, in a sub-frame with no chip on its bar, keeps
+its own).
+
+**One attention colour.** Amber means "needs you": the frame of a route that
+waits on you, its chip, the off-screen "Needs you →" chips. A Wait for me
+stop that is not waiting yet draws in the route's ink and turns amber only
+while it waits (`.st-perched`); the shelf's Wait for me chip is no longer
+amber either.
+
+**The shelf** is the quiet tier: no border or fill at rest, panel-2 and the
+border under the pointer, a shorter shelf, the Session chip still accent-tinted.
+
+**The off-screen hints** no longer paint a band behind them: the right
+gutter's band was as wide as its widest chip and the Sky's whole height (at
+1280px it hid ~200px of routes). Each chip is its own panel with a shadow.
 
 ### The first picture
 

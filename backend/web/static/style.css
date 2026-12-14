@@ -1264,6 +1264,22 @@ a.fl-waiting-ref:hover {
   font-size: 12px;
 }
 
+/* The strip's ⋯ holds the top-right corner (UX unity pass): in a narrow
+   pane the row wraps, and the ⋯ — last in it — used to drop to a line of
+   its own under Done · Skip. Out of the flow, the row wraps in the room
+   left of it. */
+.fl-strip {
+  position: relative;
+}
+.fl-strip:has(> .fl-strip-row > .fl-menu) {
+  padding-right: 34px;
+}
+.fl-strip-row > .fl-menu {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+}
+
 /* --- Narrow (phone / side panel) ------------------------------------------ */
 
 @media (max-width: 600px) {
@@ -6775,7 +6791,10 @@ button.assist-chip:hover {
   --sky-fam-work: var(--accent);
   --sky-fam-ship: var(--tone-waiting);
   --sky-fam-outside: color-mix(in srgb, var(--tone-working) 62%, var(--tone-waiting));
-  --sky-fam-people: var(--gold, var(--tone-attention));
+  /* UX unity pass: amber is the ONE attention colour on the Sky, so a Wait
+     for me stop that is not waiting on you yet draws in the route's ink; it
+     turns amber when it is (`.st-perched` below), as its tile does. */
+  --sky-fam-people: var(--sky-head-ink);
   --sky-fam-flow: color-mix(in srgb, var(--accent) 55%, var(--tone-broken));
   --sky-risk-remote: var(--tone-waiting);
   --sky-risk-irreversible: var(--red, var(--tone-broken));
@@ -6936,6 +6955,9 @@ button.assist-chip:hover {
 }
 .sky-fam-people .sky-tile-icon {
   color: var(--sky-fam-people);
+}
+.sky-node.st-perched.sky-fam-people .sky-tile-icon {
+  color: var(--gold, var(--tone-attention));
 }
 .sky-fam-flow .sky-tile-icon {
   color: var(--sky-fam-flow);
@@ -8121,6 +8143,113 @@ button.assist-chip:hover {
 [data-lod="far"] .sky-node-by {
   display: none;
 }
+
+/* --- Glance: under 90 % a card drops detail instead of shrinking it --------
+   (components/flights/glance.ts, `data-glance` on SkyLine / GroundedLine;
+   docs/flights.md "Reading the Sky at a glance"). At the All view's first fit
+   (62 %) the plane's 11px labels came out at 6.8px on screen. At a glance a
+   card keeps: the name and ONE state chip on its bar (with where the route
+   is), each stop's icon and name, and a stop's own buttons (Retry · Skip,
+   Carry on, Done) — those counter-scaled by --sky-g to read ≥ ~10px. It
+   drops: a stop's summary and reason (the bar says where it failed),
+   timers, the return wires' words, a perch's checklist and Let the agent fix
+   it (one zoom step in, or the pane).
+   A card keeps the SIZE it had: a route is placed once, at the size it
+   first measured (SkyView `assignSpots`, persisted), so a card that drew
+   narrower at a glance would overlap its neighbour once zoomed in, and one
+   that drew wider would overlap the spots routes already have. So the bar's
+   middle (`.skl-bar-mid`: branch, chip, where, clock) keeps its parts at
+   their own size, unseen, and `.skl-glance-line` draws the chip and where
+   over exactly that room, legible, cut with an ellipsis; what goes from
+   the ruler keeps its height. */
+.skl[data-glance] {
+  --sky-g: clamp(1, calc(0.9 / var(--sky-z, 1)), 1.6);
+}
+
+.skl[data-glance] .skl-ruler-total {
+  visibility: hidden;
+}
+
+.skl[data-glance] :is(
+    .sky-node-sub,
+    .sky-node-reason,
+    .sky-node-left,
+    .sky-node-by,
+    .sky-ret-label,
+    .sky-node .fl-you-tile .fl-you-items,
+    .sky-node .fl-you-tile .fl-fix,
+    .sky-node .fl-you-tile .fl-owed
+  ) {
+  display: none;
+}
+
+.skl[data-glance] .sky-node-title {
+  font-size: calc(12.5px * var(--sky-g));
+  line-height: calc(16px * var(--sky-g));
+}
+
+.skl[data-glance] .sky-head-chip {
+  font-size: calc(10.5px * var(--sky-g));
+  line-height: calc(15px * var(--sky-g));
+}
+
+.skl[data-glance] .sky-subframe-bar {
+  font-size: calc(11.5px * var(--sky-g));
+}
+
+.skl[data-glance] .sky-node .fl-you-tile .fl-you-acts {
+  zoom: var(--sky-g);
+}
+
+.skl-bar-mid {
+  display: contents;
+}
+
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar > .skl-bar-mid {
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  align-self: stretch;
+}
+
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar > .skl-bar-mid > :not(.skl-glance-line) {
+  visibility: hidden;
+}
+
+.skl-glance-line {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  visibility: visible;
+}
+
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .skl-state-chip {
+  flex: none;
+  padding: 0 7px;
+  font-size: calc(10.5px * var(--sky-g));
+  line-height: calc(15px * var(--sky-g));
+}
+
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .skl-where {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
+  font-size: calc(11.5px * var(--sky-g));
+}
+
+/* One state per card: the bar's chip says the session's state, so the
+   agent tile under it does not say it again (a worker's own tile, in a
+   sub-frame with no chip on its bar, keeps its chip). */
+.skl-frame:has(> .skl-frame-bar .skl-state-chip) > .skl-chain-wrap > .sky-chain > .sky-head > .sky-head-extra > .sky-head-chip {
+  display: none;
+}
 /* The sky (SkyView.tsx) — prefix sky-.
  *
  * The main area's second view, in the grid's place (#sky-view is the body
@@ -8193,8 +8322,10 @@ body.view-switch #sky-view {
   --sky-dot: color-mix(in srgb, var(--text) 13%, transparent);
 }
 
-/* One slim row (≤ 36px): the views, Find, + New session, Tidy, the zoom
-   group. Nothing wraps on a desktop: Find gives up width first. */
+/* One slim row (≤ 36px): the views, Find, the zoom group, ⋯ and ?. The
+   tools (Select V / Pan H) and Tidy (T) wait in the ⋯ (UX unity pass: they
+   are used by key more than by eye); Pan on shows its chip. Nothing wraps
+   on a desktop: Find gives up width first. */
 .sky-toolbar {
   display: flex;
   align-items: center;
@@ -8227,9 +8358,9 @@ body.view-switch #sky-view {
    - Which lines (All / Mine / Perched on you / This session) is the top bar's
      Grid · Sky pair (.tb-views): one bordered group, the keys bare and muted,
      the chosen one filled panel-2 with a border, like a pressed key.
-   - Tidy is the secondary tier (.test-btn): panel-2, the border, the accent
-     border under the pointer.
-   - Zoom is a segmented control in the secondary tier: Tidy's fill, border and
+   - Pan's chip (Pan on) is the secondary tier (.test-btn): panel-2, the
+     border, the accent border under the pointer.
+   - Zoom is a segmented control in the secondary tier: that fill, border and
      radius around the whole group, a 1px divider between the keys. */
 .sky-modes.fl-chiprow {
   flex-wrap: nowrap;
@@ -8289,7 +8420,7 @@ body.view-switch #sky-view {
   font-size: 13px;
 }
 
-.sky-toolbar .fl-btn.sky-tidy {
+.sky-toolbar .fl-btn.sky-tool-on {
   display: inline-flex;
   align-items: center;
   height: var(--fl-ctl-h);
@@ -8305,11 +8436,11 @@ body.view-switch #sky-view {
   cursor: pointer;
 }
 
-.sky-toolbar .fl-btn.sky-tidy:hover {
+.sky-toolbar .fl-btn.sky-tool-on:hover {
   border-color: var(--accent);
 }
 
-.sky-toolbar .fl-btn.sky-tidy:focus-visible {
+.sky-toolbar .fl-btn.sky-tool-on:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -8978,10 +9109,8 @@ details.fl-group-waiting > summary {
 
 /* Beside the rail and the drawer's tab the main area can be ~700px on a
    1000px window: the row sheds what it can spare before anything wraps —
-   the 100% button (the readout still says it) and the tour's ? — and
-   tightens. */
+   the tour's ? — and tightens. */
 @container sky (max-width: 860px) {
-  .sky-zoom-100,
   .sky-toolbar > .tour-btn {
     display: none;
   }
@@ -8989,7 +9118,7 @@ details.fl-group-waiting > summary {
     padding: var(--ctl-pad-sm);
     min-height: var(--ctl-h-sm);
   }
-  .sky-tidy {
+  .sky-tool-on {
     padding: var(--ctl-pad-sm);
     min-height: var(--ctl-h-sm);
   }
@@ -15453,7 +15582,7 @@ details.fl-group-waiting > summary {
 .sky-shelf {
   flex: none;
   position: relative;
-  padding: 6px 12px 8px;
+  padding: 4px 12px 5px;
   border-top: 1px solid var(--border);
   background: var(--panel);
 }
@@ -15528,7 +15657,7 @@ details.fl-group-waiting > summary {
 
 .sky-stops-hint {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
   white-space: nowrap;
 }
@@ -15566,11 +15695,13 @@ details.fl-group-waiting > summary {
   white-space: nowrap;
 }
 
-/* Every chip on the shelf is the secondary tier (.test-btn): panel-2, the
-   border, the accent border under the pointer — and the toolbar's height.
-   Round 17: a chip's radius is 999px (lines 10, boxes 8, chips round). The
-   Session chip is tinted with the primary's accent (it makes a session); a
-   perch is gold, with a round icon, as everywhere. */
+/* Every chip on the shelf is the QUIET tier (UX unity pass: nine bordered
+   chips in a full-width bar outweighed the routes above them): no border or
+   fill at rest, panel-2 and the border under the pointer, the accent border
+   on focus. Round 17: a chip's radius is 999px (lines 10, boxes 8, chips
+   round). The Session chip keeps the primary's accent tint (it makes a
+   session); a perch has its round icon, in the route's ink — amber is the
+   Sky's one attention colour, kept for what needs you. */
 .sky-stop-chip {
   display: inline-flex;
   align-items: center;
@@ -15578,10 +15709,10 @@ details.fl-group-waiting > summary {
   gap: 5px;
   height: var(--fl-ctl-h, 28px);
   box-sizing: border-box;
-  padding: 0 11px 0 5px;
-  border: 1px solid var(--border);
+  padding: 0 10px 0 4px;
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
-  background: var(--panel-2);
+  background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 12px;
@@ -15590,7 +15721,11 @@ details.fl-group-waiting > summary {
   user-select: none;
 }
 
-.sky-stop-chip:hover,
+.sky-stop-chip:hover {
+  border-color: var(--border);
+  background: var(--panel-2);
+}
+
 .sky-stop-chip:focus-visible {
   border-color: var(--accent);
 }
@@ -15614,21 +15749,11 @@ details.fl-group-waiting > summary {
   background: rgba(var(--accent-rgb), 0.14);
 }
 
-/* A perch: the gold perch tone, rounder, as in the stop palette. */
-.sky-stop-chip.perch {
-  border-radius: var(--radius-pill);
-  border-color: color-mix(in srgb, var(--tone-attention) 60%, var(--border));
-}
-
-.sky-stop-chip.perch:hover,
-.sky-stop-chip.perch:focus-visible {
-  border-color: var(--tone-attention);
-}
-
+/* A perch: its round icon in the text's ink (no amber: see above). */
 .sky-stop-chip.perch .sky-stop-icon {
   border-radius: 50%;
-  color: var(--tone-attention);
-  background: color-mix(in srgb, var(--tone-attention) 16%, transparent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
 }
 
 .sky-stops-divider {
@@ -17531,6 +17656,12 @@ button.sky-held-start {
   cursor: pointer;
 }
 
+/* The chip's own wash, not the app's grey button fill: red words on that
+   grey read at ~2:1 (UX unity pass). */
+button.sky-held-start.fl-box-chip {
+  background: color-mix(in srgb, currentColor 12%, var(--panel));
+}
+
 button.sky-held-start:hover:not(:disabled) {
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -18243,8 +18374,10 @@ button.sky-held-start:disabled {
   overflow: hidden;
 }
 
-/* A gutter: a band of the sky's own colour along its edge, the chips on it
-   4 px apart; the routes pass under it as under the window's frame. */
+/* A gutter: the chips along the edge, 4 px apart. No band behind them (UX
+   unity pass): the right gutter's opaque band was as wide as its widest chip
+   and the sky's whole height — at 1280 px it hid ~200 px of routes. Each chip
+   is its own panel with a shadow, so it reads over a route without one. */
 .sky-offscreen .sky-offscreen-gutter {
   display: flex;
   gap: 4px;
@@ -18252,8 +18385,8 @@ button.sky-held-start:disabled {
   min-height: 0;
   padding: 5px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--sky-bg) 96%, transparent);
-  border: 0 solid color-mix(in srgb, var(--border) 75%, transparent);
+  background: transparent;
+  border: 0 solid transparent;
 }
 
 .sky-offscreen .sky-offscreen-gutter.edge-right {
@@ -21306,6 +21439,222 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   margin: 0;
   font-size: 12.5px;
   color: var(--green);
+}
+/* --- To-do → Left over (components/tidy/TidyView.tsx) -------------------- */
+/* One column: the groups (by the session that started them), then a foot
+   with Select all safe, the keep-branch switch and the one Close button.
+   Rows shaped like Couldn't do's (.cd-row), kinds as chips. */
+
+.tidy-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tidy-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tidy-head .todo-group-head {
+  margin: 0;
+}
+
+.tidy-tally {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.tidy-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 2px;
+}
+
+.tidy-empty {
+  margin: 8px 0;
+  font-size: 12.5px;
+  max-width: 70ch;
+}
+
+.tidy-group-head {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.tidy-group.is-gone .tidy-group-head {
+  color: var(--muted);
+}
+
+.tidy-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tidy-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+}
+
+.tidy-row.is-ticked {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.tidy-tick {
+  margin-top: 3px;
+}
+
+.tidy-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tidy-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tidy-title {
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tidy-age {
+  margin-left: auto;
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tidy-chip {
+  flex: none;
+  font-size: 10.5px;
+  line-height: 1.6;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.tidy-chip-finished,
+.tidy-chip-ticket_done {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 40%, transparent);
+}
+
+.tidy-chip-unmerged,
+.tidy-chip-pushed_orphan {
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
+}
+
+.tidy-chip-dirty,
+.tidy-chip-job {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 40%, transparent);
+}
+
+.tidy-reason {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.tidy-meta {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tidy-branch {
+  font-size: 11px;
+}
+
+.tidy-jobs {
+  margin: 0;
+  padding: 0 0 0 14px;
+  font-size: 11.5px;
+}
+
+.tidy-acts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.tidy-action {
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.tidy-action-open {
+  color: var(--red);
+}
+
+.tidy-open {
+  font-size: 12px;
+}
+
+.tidy-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.tidy-keep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.tidy-result {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.tidy-foot .btn-primary {
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .tidy-foot {
+    flex-wrap: wrap;
+  }
 }
 /* A pop-out window (popout/PopoutApp.tsx): a window bar over one pane.
 
@@ -30693,6 +31042,25 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
   .pane-head .act.pane-close {
     padding: 4px 4px;
+  }
+}
+
+/* Three across at 1280 (heads near 325px) cut names to "release-no…" and
+   "b.p…" while the controls kept every pixel (UX unity pass). Below 400px
+   the controls give way BEFORE the name: the ⠿ grip goes (the whole head
+   drags), the Map tab's changed-file count goes (its title still says it),
+   and Copy all goes (it is in the ⋯ too). The name then keeps room for about
+   a dozen characters — a third of the head — and the full name stays one
+   hover away (title=). */
+@container (max-width: 400px) {
+  .pane-head .grip,
+  .pane-head .tabs .map-badge,
+  .pane-head .act.copy-history {
+    display: none;
+  }
+
+  .pane-head .title {
+    min-width: min(7.5rem, 33cqw);
   }
 }
 

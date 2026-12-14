@@ -84,6 +84,7 @@ import { HEAD, useChainEntry, useNodeMoves, useTourHooks, type ChainEntry } from
 import { useGroundedLine } from "./useGroundedLine";
 import { Bird } from "./Bird";
 import { SaveRouteAsk } from "./StopShelf";
+import { atGlance } from "./glance";
 import "./SkyLine.css";
 import "./GroundedLine.css";
 
@@ -486,6 +487,8 @@ export function GroundedLine(p: GroundedLineProps): JSX.Element {
       data-flight={flight.id}
       data-edits-default={ed ? ed.kind + ":" + ed.target : undefined}
       data-lod={lod}
+      // At a glance (under 90 %): detail drops, what stays reads ≥ ~10px.
+      data-glance={atGlance(p.zoom) ? "" : undefined}
       style={{ "--sky-z": p.zoom || 1, "--sky-lines": nearLines(p.zoom || 1) } as React.CSSProperties}
       role="group"
       tabIndex={0}

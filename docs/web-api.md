@@ -882,6 +882,17 @@ epoch or null, `sent_via` `send` or `pulled`.
 
 The prompt's format is fixed: see [mcp.md](mcp.md#list_review_notes).
 
+### Left over sessions
+
+The To-do window's **Left over** view ([web-ui.md](web-ui.md#tidy-up-left-over-sessions))
+and the MCP `kill_session(mode="tidy")` ([mcp.md](mcp.md#kill_session)):
+finished sub-sessions the auto-close sweep keeps (`core/leftovers.py`).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/leftovers` | Every leftover, oldest first per parent → `{items: [{title, parent, parent_gone, kind, action, safe, reason, branch, repo, folder, since, age_s, asleep, report: {status, summary} \| null, commits, jobs: [{id, command, state, reason, age_s}], intake, held_by}], count, safe}`. `kind`: `finished` \| `ticket_done` \| `unmerged` \| `pushed_orphan` \| `dirty` \| `job`; `action`: `close` (nothing to lose) \| `close_keep_branch` (unmerged commits: the branch stays) \| `open` (never closed from here). Cached ~20 s; `?fresh=true` scans now |
+| POST | `/api/leftovers/close` | `{titles: [...]}` (ticked rows: a `close_keep_branch` row named here closes too) or `{parent, keep_branch?}` (every finished session under `parent`, its own work declared done: the grace window and the parent's turn are waived; `close_keep_branch` ones only with `keep_branch`; the person gets the `system.subsessions_closed` toast with Undo). Each title is re-judged now; one no longer left over, or whose action is `open`, is refused with why. Closing is `/close`'s (`session_end.end_session(wipe=False)`: folder and branch kept, Recently closed) → `{closed: [{title, id, kind}], refused: {title: why}, left: [items not closed]}`. **400** bad body, **404** unknown parent |
+
 ### Couldn't do
 
 The "Couldn't do" list: tasks an agent did not finish, kept to try again

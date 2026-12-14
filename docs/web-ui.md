@@ -115,7 +115,12 @@ carries the folded items' counts (Verify's red count rides on it while Verify
 is folded), and its menu lists the folded items with their own counts and
 tooltips (↑/↓ move, Esc closes). A folded item keeps its id (`#verify-btn`
 &c., hidden), its shortcut and its palette entry; the calm rule below still
-decides which items are on the bar at all.
+decides which items are on the bar at all. While the ⋯ is there, one more
+row joins its menu when it has a count: **Left over — tidy up** (N finished
+sessions agents started that are still open;
+[Tidy up](#tidy-up-left-over-sessions)), which opens To-do on its Left over
+view. The ⋯ stays only the fold — at full width there is none and Left over
+is reached from To-do; no new button on the bar.
 
 **Verify has no top-bar button any more** (docs/behaviors.md §4; `TopBar.tsx`
 keeps only its poll): Verify is a session's own agent checking its work,
@@ -1114,7 +1119,12 @@ choice is back.
 
 **Grid** — terminal panes in a draggable grid (grip `⠿` to rearrange; layout is
 persisted). The view mode caps how many panes are visible; the most recently used
-sessions win a slot and the rest keep running hidden. A session still
+sessions win a slot and the rest keep running hidden. A session that loses its slot
+keeps its terminals connected off screen (the six most recent; `parkTerms` in
+`lib/terminals.ts`): closing them let its tmux window fall back to the
+engine's 80x24 client, so the agent redrew and the scroll place was lost —
+switching back showed older output. A hidden, gone or popped-out session's
+terminals are closed as before. A session still
 provisioning shows a placeholder pane ("the first provisioned run clones the
 base repo…") until its terminal is live.
 
@@ -1604,6 +1614,12 @@ it; a saved header that hid it keeps it hidden.) Agent can't be switched off. Th
 pausing is the palette's *Pause session*, `mindflock pause` or
 `POST …/pause` (see *Pause keeps your work* under
 [Session row actions](#session-row-actions-the-rows--or-a-right-click)).
+In a narrow header (under 400px: three across at 1280) the controls give way
+before the name: the ⠿ grip goes (the whole header drags), the Map tab's
+changed-file count goes (its tooltip still says it) and Copy all goes (it is
+in the ⋯ too), so the name keeps room for about a dozen characters; the full
+name is on hover. A route's strip under the header keeps its ⋯ in the
+top-right corner when its buttons wrap.
 Under the header, a one-line **Task:** bar
 names what the session was asked to do — its newest prompt from the agent's
 transcript, or, until there is one (or for an agent MindFlock can't read a
@@ -4757,7 +4773,8 @@ the `#todo` address). A wide top-bar dialog, at the same top edge as Intake and
 Schedule.
 
 - **Head:** *To-do*, the top bar's count said in full (`#todo-tally`, *3 need
-  you · 5 to check · 12 open*, zeros left out), a one-line intro, **Couldn't do** (with its count;
+  you · 5 to check · 12 open*, zeros left out), a one-line intro, **Left
+  over** (with its count; [below](#tidy-up-left-over-sessions)), **Couldn't do** (with its count;
   [below](#couldnt-do)), **History** (the list's History tab, in place —
   **Back to the list** returns), **Pin as pane**, **Close**.
 - **Left, a list in groups** (a group with nothing in it is not drawn):
@@ -4800,6 +4817,65 @@ Schedule.
   and remembers it in this browser (`mf_todo_pinned`): from then on every door
   opens the pane. The pane's head has **Open as dialog**, which un-pins and
   brings the dialog back.
+
+## Tidy up (Left over sessions)
+
+**Finished sessions agents started that are still open**, in one place, with
+one button to close the ones that are safe to close
+(`components/tidy/TidyView.tsx`, pure logic in `components/tidy/tidyModel.ts`;
+the server decides in `backend/web/core/leftovers.py`, routes in
+[web-api.md](web-api.md#left-over-sessions)). The auto-close sweep closes a
+finished worker by itself only when nothing can be lost
+([mcp.md](mcp.md#finished-workers-close-themselves)); what it keeps —
+unmerged commits, uncommitted changes, a background job still alive, more
+given after its report — used to pile up for the person to close one at a
+time, with no view of what was left or why.
+
+- **Where it shows.** To-do's **Left over** button (with its count) swaps the
+  window to the list; **Back to To-do** returns. While the count is above
+  zero a narrow window's ⋯ has a **Left over — tidy up** row (dialog target
+  `leftovers`).
+- **What is listed.** A sub-session (agent-spawned, under a parent or
+  orphaned by one) that is **finished** — it reported done/failed and has
+  been quiet since for the grace window, or, with no report (or given more
+  since its report), it has been idle or asleep for **2 hours** — and whose
+  parent is idle, asleep or gone. A session that is working, asking, blocked
+  on someone, queued, on a route or a team run, kept open or a favorite is
+  never listed, and neither is one that closes by itself within a minute.
+- **Grouped by parent** (*Under api-lead*, or *old-lead · parent gone*), the
+  longest-forgotten pile first, oldest row first. Each row: its name, its
+  kind as a chip, how long it has been quiet, the reason in plain words, its
+  branch and its report, and the safe action:
+
+  | Kind | Why it is still open | Action |
+  |---|---|---|
+  | *finished* | nothing to lose (no commits, merged, pushed, PR open/merged/closed) — listed when the sweep is off, or held only by "given more since its report" | **Close** (ticked) |
+  | *ticket done* | an intake session whose PR merged or was closed | **Close** (ticked) |
+  | *unmerged commits* | N commits on its branch, merged nowhere | **Close, keep branch** — the branch stays in git (the row says where); ticked with *Include unmerged work* or by hand |
+  | *pushed, parent gone* | its PR waits and nobody carries it | **Close, keep branch** |
+  | *uncommitted changes* | files changed in its folder | **Needs a look** — never ticked, never closed from here: **Open** it |
+  | *background job* | a job still alive (its command, state and age shown) | **Needs a look** |
+
+- **Closing.** **Select all safe** ticks the rows with nothing to lose (plus
+  the unmerged ones while *Include unmerged work (keep branch)* is on); the
+  one button reads **Close N finished sessions**. Each title is re-judged
+  on the server at that moment, and anything no longer safe — a turn that
+  started, a file that changed — is refused and named in the line beside the
+  button (*Not closed: lab-judge (Uncommitted changes…)*). A close is the
+  session's own ✕: the agent stops, folder and branch stay, **Recently
+  closed** reopens it. **Open** on any row opens that session.
+- **Agents tidy their own.** An orchestrator ends its work with
+  `kill_session(mode="tidy")` ([mcp.md](mcp.md#kill_session)), which closes
+  its finished workers with the same rules (unmerged ones only with
+  `keep_branch`), and the person gets the usual *Closed N finished workers*
+  toast with Undo.
+- **Claude Code's own leftovers.** Sessions an agent starts through the
+  MindFlock MCP are listed here like any worker. Claude Code's in-process
+  subagents (its Agent tool) are not sessions, and their worktrees
+  (`<repo>/.claude/worktrees/…`) are not MindFlock's: Settings → Disk cleanup
+  lists them as not ours and never removes them by itself. A background
+  shell a Claude session left running is that session's *background job*
+  row here.
 
 ## Couldn't do
 
@@ -5856,8 +5932,12 @@ All through `lib/viewMode.ts` (`setView`, `toggleView`, `showInSky`):
 no library. Drag on empty sky to pan (mouse or touch); the wheel or a trackpad
 scrolls it; **Ctrl/⌘+wheel** or a pinch zooms about the pointer, from 40% to
 200%. **Space**+drag pans from anywhere (even over a line). The toolbar's zoom
-group: **−**, the readout (*100%*), **+**, **1** (fit the focused line),
-**Fit** and **100%**. The background is a faint dot grid that scales and pans
+group: **−**, the readout (*100%*, its menu: Fit all, Fit selection, Fit the
+focused route, 50 % · 100 % · 150 % · 200 %), **+** and **Fit**; the ⋯ holds the
+tools (Select V / Pan H) and Tidy (T). Under 90 % a route card reads at a
+glance: it drops detail (summaries, reasons, timers) and keeps stop names,
+its one state chip and a stop's buttons at a legible size (docs/flights.md
+"Reading the Sky at a glance"). The background is a faint dot grid that scales and pans
 with the plane — a dark sky in the dark theme, a white expanse in the light
 one — with, if you turn it on (Settings → Appearance → **Birds in the Sky**,
 off by default), a flock drifting behind it (`SkyFlock`; paused while a line is
@@ -5958,7 +6038,8 @@ Intake); **Landed** (folded).
 **Flow polish (2026-11-10).** What the Sky does now, on top of the rounds
 above (details in docs/flights.md "Flow polish"):
 
-- **Tools.** The toolbar's two tools are **Select (V)** (a drag on empty sky
+- **Tools.** The two tools (in the toolbar's ⋯ since 2026-12; a **Pan (H) ×**
+  chip shows while Pan is on) are **Select (V)** (a drag on empty sky
   selects; a route moves by its bar; hold Space to pan) and **Pan (H)** (a drag
   anywhere pans; a click focuses a route or selects a stop; Shift+drag
   selects), remembered as `mf_sky_tool`.
@@ -6046,8 +6127,8 @@ new settings; Retry runs them) and no longer ends "it can't change now"
 there; its Remove reads "Remove — pauses before the next stop"; Skip and Done
 say "the route goes on". A halt point reads "before <stop>" everywhere: the
 Sky's bar, the bell's row ("Paused before Push — Carry on"), the session's
-hint and the phone. The zoom bar's **1**, **Fit** and **100%** have
-screen-reader names (Fit the focused route, Fit all routes, Zoom to 100%).
+hint and the phone. The zoom bar's **Fit** has a screen-reader name (Fit all
+routes); fit the focused route and 100% are in the readout's menu.
 The refusals a stop's dialog can show say "stop" (*a Command stop needs a
 command*, *Until is a time of day, like 18:00*).
 
@@ -9893,6 +9974,9 @@ than that the prompt is gone.
     monospace text, as before. The parser is `parseTable` in
     `mobile-reader.js`. Both readers use it: the rows from the structured
     transcript and the flattened text.
+  - Switching sessions keeps each session's place in Chat: one you left
+    scrolled up opens at the same rows, one you left at the bottom opens at
+    the newest line (`keepPlace` / `openPlace` in `mobile-reader.js`).
   - Results of Commit, Push, Open PR and Merge (and any other status line) float
     as a toast under the header, over whichever tab is up. A failure stays until
     you tap it, in plain words (*Couldn't push: this folder has no remote.*).

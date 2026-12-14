@@ -51,10 +51,13 @@ describe("a halt point reads 'before' everywhere", () => {
 });
 
 describe("names a screen reader can say", () => {
-  it("the zoom bar's 1, Fit and 100%", () => {
+  it("the zoom bar's Fit (fit the focused route and 100% are in the zoom menu)", () => {
     const v = code("components/flights/SkyView.tsx");
-    expect(v).toContain('className="sky-zoom-btn sky-fit-one" aria-label="Fit the focused route"');
     expect(v).toContain('aria-label="Fit all routes"');
-    expect(v).toContain('className="sky-zoom-btn sky-zoom-100" aria-label="Zoom to 100%"');
+    expect(v).not.toContain("sky-fit-one");
+    expect(v).not.toContain("sky-zoom-100");
+    const menu = code("components/flights/ZoomMenu.tsx");
+    expect(menu).toContain('label: "Fit the focused route"');
+    expect(menu).toContain("run: () => p.onFitFocused()");
   });
 });

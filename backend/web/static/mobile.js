@@ -15132,6 +15132,7 @@
       var stick = first || readerAtBottom(), top = readerBody.scrollTop;
       readerRenderBlocks();
       readerBody.scrollTop = stick ? readerBody.scrollHeight : top;
+      if (first) readerPlaceApply();
       readerLatestSync();
     }, function () {
       reader.busy = false;
@@ -15209,6 +15210,7 @@
         reader.text = text;
         readerRender(text);
         readerBody.scrollTop = stick ? readerBody.scrollHeight : top;
+        if (first) readerPlaceApply();
         readerLatestSync();
       }, function (err) {
         reader.busy = false;
@@ -15217,6 +15219,28 @@
       });
   }
 
+  // Switching sessions closes Chat's reader and opens it on the next one:
+  // where each session was being read is kept here (mobile-reader.js
+  // keepPlace / openPlace), so coming back to one you had scrolled up in is
+  // not a jump to its newest line, and one you were following stays at the
+  // bottom. Only what was really drawn is kept (not "Loading…", not a note),
+  // and only while it is on screen: kept on every scroll, because going Home
+  // hides the reader before it closes, and a hidden box reads scrollTop 0.
+  var readerPlaces = {};
+  function readerPlaceKeep() {
+    if (!reader.open || !reader.embedded || !RD || !RD.keepPlace || !reader.title) return;
+    if (reader.dead || (reader.text == null && !reader.conv) || reader.place || !readerBody.clientHeight) return;
+    RD.keepPlace(readerPlaces, RD.placeKey(reader.title, reader.pane), {
+      atBottom: readerAtBottom(), from: reader.from, back: reader.back, top: readerBody.scrollTop,
+    });
+  }
+  function readerPlaceApply() {
+    var p = reader.place;
+    reader.place = null;
+    if (!p) return;
+    readerBody.scrollTop = Math.min(p.top, Math.max(0, readerBody.scrollHeight - readerBody.clientHeight));
+    reader.stick = readerAtBottom();
+  }
   function readerOpen(embedded) {
     if (!current || reader.open) return;
     reader.open = true;
@@ -15231,6 +15255,10 @@
     reader.convSig = "";
     reader.flat = false;
     reader.openWork = {};      // the work rows opened, kept across refreshes
+    // Chat on a session you left scrolled up: the same rows, and (once they
+    // are drawn, readerPlaceApply) the same place in them.
+    reader.place = reader.embedded && RD && RD.openPlace ? RD.openPlace(readerPlaces, RD.placeKey(reader.title, reader.pane)) : null;
+    if (reader.place) { reader.from = reader.place.from; reader.back = reader.place.back; }
     readerTitleEl.textContent = nameOf(current) + (reader.pane === "shell" ? " · Terminal" : "");
     readerApplySize();
     readerNote("Loading…");
@@ -15254,6 +15282,7 @@
   }
   function readerClose(fromBack) {
     if (!reader.open) return;
+    readerPlaceKeep();
     reader.open = false;
     reader.embedded = false;
     reader.seq++;
@@ -15291,6 +15320,7 @@
   });
   readerBody.addEventListener("scroll", function () {
     reader.stick = readerAtBottom();
+    readerPlaceKeep();
     readerLatestSync();
   }, { passive: true });
   // The keyboard coming up (or the compose box growing) shrinks the page from

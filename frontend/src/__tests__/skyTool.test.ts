@@ -139,22 +139,21 @@ describe("the toggle on the toolbar", () => {
     Object.assign(useUi.getInitialState(), useUi.getState());
     return withClient(createElement(SkyView));
   };
-  const chips = (html: string) => [...html.matchAll(/<button type="button" role="radio" aria-checked="(true|false)" class="fl-pick( on)?"[^>]*data-value="(drag|click)"[^>]*>([^<]*)</g)].map((m) => [m[3], m[1], m[4]]);
+  // UX unity pass: the tools are the toolbar ⋯'s first items, the one in use
+  // ticked; Pan on also shows a "Pan (H) ×" chip that goes back to Select.
+  const items = (html: string) => [...html.matchAll(/<button type="button" class="vf-menu-item sky-tool-item"[^>]*>([^<]*)</g)].map((m) => m[1]);
+  const panChip = /<button type="button" class="fl-btn sky-tool-on" data-tour="sky-tool"[^>]*>Pan \(H\)/;
 
-  it("Select (V) · Pan (H) in the mode chips' tier, the remembered one on; .sky carries it as data-tool", () => {
+  it("Select (V) · Pan (H) in the toolbar's ⋯, the remembered one ticked; .sky carries it as data-tool", () => {
     const html = render();
-    expect(html).toContain('class="fl-chiprow sky-modes sky-tools" role="radiogroup" aria-label="Tool"');
-    expect(chips(html)).toEqual([
-      ["drag", "true", "Select (V)"],
-      ["click", "false", "Pan (H)"],
-    ]);
+    expect(html).not.toContain("sky-modes sky-tools");
+    expect(items(html)).toEqual(["✓ Select (V)", "Pan (H)"]);
+    expect(html).not.toMatch(panChip);
     expect(html).toContain('<main id="sky-view" class="sky" data-tool="drag"');
     storage.set("mf_sky_tool", "click");
     const again = render();
-    expect(chips(again).map(([v, on]) => [v, on])).toEqual([
-      ["drag", "false"],
-      ["click", "true"],
-    ]);
+    expect(items(again)).toEqual(["Select (V)", "✓ Pan (H)"]);
+    expect(again).toMatch(panChip);
     expect(again).toContain('data-tool="click"');
   });
 

@@ -24,7 +24,9 @@
  * count and its tooltip), a one-line intro, Couldn't do (the view of tasks an agent
  * did not finish, with its count: CouldntDoView, lib/couldntDo), History (the
  * list's history tab), Pin as pane (the old grid pane from now on,
- * remembered), Close. The target "couldnt-do" opens on that view. The dialog
+ * remembered), Close. The target "couldnt-do" opens on that view; Left over
+ * (components/tidy: finished sessions agents started that are still open,
+ * with its count) is the third view, its target "leftovers". The dialog
  * target, when there is one, is a Blocking row's key or session title to
  * select (the bell's "N waiting on you" line, a rail chip, a run toast). */
 
@@ -42,6 +44,9 @@ import { TodoListEmbed, type TodoListControls } from "./TodoListEmbed";
 import { CheckCardDetail, ReadyToCheckGroup, useReviewCards, type ReviewCard } from "./review";
 import { CouldntDoView } from "./CouldntDoView";
 import { COULDNT_DO_TODO_TARGET as COULDNT_DO_VIEW, useCouldntDo } from "../../lib/couldntDo";
+import { TidyView, TIDY_INTRO } from "../tidy/TidyView";
+import { TIDY_TODO_TARGET as TIDY_VIEW } from "../tidy/tidyModel";
+import { useLeftovers } from "../tidy/useLeftovers";
 
 /** What is selected on the left. */
 export type TodoPick =
@@ -82,6 +87,15 @@ export function settlePick(
 export const TODO_INTRO = "What waits on you: agents blocked on you, work to check, and your own list.";
 export const COULDNT_DO_INTRO = "Tasks an agent couldn’t finish, and why — to try again later.";
 
+type TodoView = "todo" | "couldnt" | "leftovers";
+
+/** The view a dialog target opens on (null: keep the current one). */
+export function viewForTarget(target: string | null | undefined): TodoView | null {
+  if (target === COULDNT_DO_VIEW) return "couldnt";
+  if (target === TIDY_VIEW) return "leftovers";
+  return null;
+}
+
 export function TodoDialog() {
   const open = useUi((s) => s.openDialog === "todo");
   const target = useUi((s) => (s.openDialog === "todo" ? s.dialogTarget : null));
@@ -100,12 +114,14 @@ export function TodoDialogBody({ target }: { target: string | null }) {
   const tally = todoTallyLine(todoTally(rows.length, useTodoBadge()));
   const extOn = extensionEnabled(TODO_EXT_ID);
   const [listTab, setListTab] = useState<"todo" | "history">("todo");
-  const [view, setView] = useState<"todo" | "couldnt">(target === COULDNT_DO_VIEW ? "couldnt" : "todo");
+  const [view, setView] = useState<TodoView>(viewForTarget(target) ?? "todo");
   useEffect(() => {
-    if (target === COULDNT_DO_VIEW) setView("couldnt");
+    const v = viewForTarget(target);
+    if (v) setView(v);
   }, [target]);
   const couldnt = useCouldntDo();
   const couldntCount = couldnt.data?.open ?? 0;
+  const leftoverCount = useLeftovers().data?.count ?? 0;
   const [flash, setFlash] = useState<string | null>(null);
   const [pick, setPick] = useState<TodoPick>(() => {
     const hit = rowForTarget(rows, target);
@@ -163,7 +179,21 @@ export function TodoDialogBody({ target }: { target: string | null }) {
               {tally}
             </span>
           )}
-          <span className="todo-intro muted">{view === "couldnt" ? COULDNT_DO_INTRO : TODO_INTRO}</span>
+          <span className="todo-intro muted">
+            {view === "couldnt" ? COULDNT_DO_INTRO : view === "leftovers" ? TIDY_INTRO : TODO_INTRO}
+          </span>
+          <button
+            type="button"
+            id="todo-leftovers"
+            aria-pressed={view === "leftovers"}
+            title="Sessions agents started that are finished but still open — close them in one go"
+            onClick={() => setView((v) => (v === "leftovers" ? "todo" : "leftovers"))}
+          >
+            {view === "leftovers" ? "Back to To-do" : "Left over"}
+            {view !== "leftovers" && leftoverCount > 0 && (
+              <span className="todo-count todo-leftover-count">{leftoverCount}</span>
+            )}
+          </button>
           <button
             type="button"
             id="todo-couldnt"
@@ -181,7 +211,7 @@ export function TodoDialogBody({ target }: { target: string | null }) {
             disabled={!extOn}
             title={extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off"}
             onClick={() => {
-              if (view === "couldnt") {
+              if (view !== "todo") {
                 setView("todo");
                 setListTab("history");
                 return;
@@ -210,6 +240,8 @@ export function TodoDialogBody({ target }: { target: string | null }) {
         </div>
         {view === "couldnt" ? (
           <CouldntDoView onLeave={close} />
+        ) : view === "leftovers" ? (
+          <TidyView onLeave={close} />
         ) : (
           <div className="todo-body">
             <div className="todo-list" aria-label="To-do">

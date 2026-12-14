@@ -174,8 +174,10 @@
   overflow: hidden;
 }
 
-/* A gutter: a band of the sky's own colour along its edge, the chips on it
-   4 px apart; the routes pass under it as under the window's frame. */
+/* A gutter: the chips along the edge, 4 px apart. No band behind them (UX
+   unity pass): the right gutter's opaque band was as wide as its widest chip
+   and the sky's whole height — at 1280 px it hid ~200 px of routes. Each chip
+   is its own panel with a shadow, so it reads over a route without one. */
 .sky-offscreen .sky-offscreen-gutter {
   display: flex;
   gap: 4px;
@@ -183,8 +185,8 @@
   min-height: 0;
   padding: 5px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--sky-bg) 96%, transparent);
-  border: 0 solid color-mix(in srgb, var(--border) 75%, transparent);
+  background: transparent;
+  border: 0 solid transparent;
 }
 
 .sky-offscreen .sky-offscreen-gutter.edge-right {

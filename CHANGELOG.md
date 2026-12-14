@@ -20,12 +20,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Switching sessions no longer scrolls a session up.** At view 1, 2 or 4,
+  picking another session used to close the old one's terminal; its window
+  then shrank to 80 columns, the agent redrew itself, and a place you had
+  scrolled to was lost. Coming back did it all again, so the screen jumped to
+  older output. The last six sessions you switched away from now stay
+  connected in the background: each comes back at the bottom, following new
+  output, or where you left it if you had scrolled up. On the phone, Chat
+  also reopens a session where you were reading it, instead of at the newest
+  line. MindFlock's own background connection to each session no longer sets
+  the window's size (tmux 3.2 or newer), so a session nobody is viewing keeps
+  the size you last saw it at.
 - **Task lines that made no sense.** "Fix PR PR #514" no longer doubles the
   PR; a worker's fence rules, a note MindFlock sent to many sessions, "i
   verified" and the like no longer replace a session's task; "the mobile
   view is overwhelming" reads *Simplify mobile view*; and a standing job
   ("You are the MindFlock marketing engine…") reads *Run the MindFlock
   marketing engine* instead of its first step.
+
 ### Changed
 
 - **The phone's Home is calmer.** To-do and Ready to check fold into one line
@@ -118,6 +130,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Disk cleanup:** the "days before a worktree counts as safe" line was
   larger than everything around it, and the summary and its buttons sat
   centred instead of in line.
+- **Tidy up what agents left behind.** To-do has a new **Left over** view:
+  every session an agent started that is finished but still open, grouped by
+  the session that started it, with why it is still open (unmerged commits,
+  uncommitted changes, a background job still running, more work given after
+  its report), how long it has been quiet, its branch, and what is safe to
+  do. **Close N finished sessions** closes the ones with nothing to lose in
+  one go; tick *Include unmerged work* to close those too (their branch
+  stays in git). A session with uncommitted changes is never closed from
+  there: open it instead. Every close is checked again at that moment and
+  can be reopened from Recently closed.
+- **Agents can tidy their own workers.** An agent that started workers can
+  call `kill_session(mode="tidy")` when its work is done: its finished
+  workers close with the same rules, and you get the usual toast with Undo.
+
+### Changed
+
+- **Ticket sessions close once their PR is merged or closed.** A ticket, PR
+  or issue session an agent started used to stay open for good, asleep for
+  hours after its PR merged. It now closes itself like other finished
+  workers once its PR is merged or closed, its folder is clean and nothing
+  was committed after the PR. While the PR is open it stays.
+### Changed
+
+- **The Sky reads at a glance.** Zoomed out under 90 % (the All view usually
+  opens at 62 %), a route card no longer shrinks its labels to 6–7 px. It
+  leaves out the detail (a stop's summary and failure reason, timers, the
+  loop's words) and shows what is left at a readable size: each stop's
+  name, the route's state and where it is, and a stop's own buttons (Retry,
+  Skip, Carry on, Done). Cards keep their size, so nothing moves.
+- **One state per route card.** The state chip on a card's title bar uses
+  the same words and colours as the session list. The agent's stop under it
+  no longer says the state a second time.
+- **Amber means "needs you".** A Wait for me stop is amber only while it is
+  waiting on you, and the stop shelf's Wait for me chip is no longer amber.
+- **A calmer Sky toolbar.** Select / Pan and Tidy are now in the toolbar's ⋯
+  menu (V, H and T still work). "Fit the focused route" and 100 % are in the
+  zoom menu (keys 1 and Shift+0 still work). While Pan is on, a "Pan (H) ×"
+  chip shows on the toolbar.
+- **A quieter stop shelf.** The chips at the foot of the Sky have no border
+  until you point at them, and the shelf is shorter.
+- **Pane names fit three across.** In a narrow pane header the drag grip, the
+  Map tab's file count and Copy all (still in ⋯) make room for the session's
+  name. The route strip's ⋯ stays at the top right instead of wrapping onto
+  a line of its own.
+
+### Fixed
+
+- The off-screen route hints on the Sky no longer draw a solid band over
+  the routes at the window's edge. At 1280 px it hid about 200 px of the
+  Sky.
+- The "Offline · Start" chip on a route card had red text on a grey button.
+  It now has its own light red background, so the text is readable.
 
 ## [0.17.2] - 2026-12-11
 
