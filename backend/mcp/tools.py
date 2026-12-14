@@ -759,7 +759,9 @@ _S_SPAWN = _obj(
             "description": "start it on another of the user's devices "
             "(list_devices) instead; repo_path is a folder THERE. It is "
             "<device>::<title>, not your child: it reports back to you and "
-            "closes itself there once done",
+            'closes itself there once done. "auto": the device that fits '
+            "the task best (repo_path is YOURS; it may stay here as your "
+            "child — the result's placement says where and why)",
         },
         "after": dict(
             _GLOBS,
@@ -2258,8 +2260,14 @@ class Toolbox(
         flock = self.flock()
         me = flock.self_title
         self.policy.require_write(flock, "spawn_session")
+        placed = None
+        if str(args.get("device") or "").strip().lower() == "auto":
+            args, placed = self._place_spawn(args, flock)
         if str(args.get("device") or "").strip():
-            return self._spawn_on_device(args, flock)
+            out = self._spawn_on_device(args, flock)
+            if placed:
+                out["placement"] = placed
+            return out
         my_row = flock.local.get(me) if me else None
         payload: Dict[str, Any] = {"spawned": True}
         if args.get("request_id"):
@@ -2657,6 +2665,8 @@ class Toolbox(
         cap = self._capacity()
         if cap is not None:
             out["capacity"] = cap
+        if placed:
+            out["placement"] = placed
         return out
 
     # -- wait_for_session ------------------------------------------------------- #

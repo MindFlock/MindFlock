@@ -241,6 +241,14 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
         "MINDFLOCK_REMOTE_ORIGIN_FILE",
         str(tmp_path / "mindflock" / "remote_origin.json"),
     )
+    # Placement (docs/placement.md): this device's Auto settings and per-repo
+    # rules, and the decision log every placed create and move writes to.
+    monkeypatch.setenv(
+        "MINDFLOCK_PLACEMENT_FILE", str(tmp_path / "mindflock" / "placement.json")
+    )
+    monkeypatch.setenv(
+        "MINDFLOCK_PLACEMENT_LOG", str(tmp_path / "mindflock" / "placement_log.jsonl")
+    )
     # The held-offline records (``~/.mindflock/held.json``, core.held): every
     # row reads them and _ensure_agent_session REFUSES a session they name.
     monkeypatch.setenv("MINDFLOCK_HELD_FILE", str(tmp_path / "mindflock" / "held.json"))

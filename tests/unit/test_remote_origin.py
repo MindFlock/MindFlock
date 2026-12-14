@@ -596,6 +596,88 @@ class TestMcp:
         assert seen[0]["origin"] == {"session": "orch", "by": "agent"}
         assert seen[0]["spawned"] is True and seen[0]["repo_path"] == "/home/e/tripwire"
 
+    def _rig(self, api):
+        api.top_routes[("GET", "/api/devices")] = {
+            "devices": [
+                {
+                    "device": "ml-rig-2023-1",
+                    "host": "ML-Rig-2023",
+                    "member": True,
+                    "same_fleet": True,
+                    "connected": True,
+                }
+            ]
+        }
+
+    def test_spawn_auto_goes_where_placement_says_with_its_own_checkout(self):
+        box, api, clock = _mcp()
+        self._rig(api)
+        asked = []
+        api.top_routes[("POST", "/api/placement/decide")] = lambda payload, q: (
+            asked.append(payload)
+            or {
+                "active": True,
+                "here": False,
+                "device": "ml-rig-2023-1",
+                "label": "ML-Rig-2023",
+                "reason": "Auto → ML-Rig-2023: has a GPU (24 GB)",
+                "target_repo_path": "/home/rig/tripwire",
+            }
+        )
+        seen = []
+        api.top_routes[("POST", "/api/devices/ml-rig-2023-1/fwd/api/instances")] = (
+            lambda payload, q: seen.append(payload)
+            or {"title": payload["title"], "status": "loading"}
+        )
+        out = box.spawn_session(
+            {
+                "device": "auto",
+                "repo_path": "/home/e/tripwire",
+                "prompt": "train it",
+                "title": "tw-train",
+            },
+            FakeCtx(clock),
+        )
+        assert (
+            asked[0]["repo_path"] == "/home/e/tripwire" and asked[0]["resolve"] is True
+        )
+        assert out["title"] == "ml-rig-2023-1::tw-train" and out["remote"] is True
+        assert out["placement"]["reason"].startswith("Auto → ML-Rig-2023")
+        # THAT device's folder, and the origin that keeps it steerable from here.
+        assert seen[0]["repo_path"] == "/home/rig/tripwire"
+        assert seen[0]["origin"] == {"session": "orch", "by": "agent"}
+
+    def test_spawn_auto_without_a_checkout_there_stays_here(self):
+        box, api, clock = _mcp()
+        self._rig(api)
+        api.top_routes[("POST", "/api/placement/decide")] = {
+            "active": True,
+            "here": False,
+            "device": "ml-rig-2023-1",
+            "label": "ML-Rig-2023",
+            "reason": "Auto → ML-Rig-2023: 12 free cores",
+            "target_repo_path": "",
+        }
+        args, placed = box._place_spawn(
+            {"device": "auto", "repo_path": "/home/e/tripwire", "prompt": "x"},
+            box.flock(),
+        )
+        assert "device" not in args and args["repo_path"] == "/home/e/tripwire"
+        assert placed["device"] == "" and "no checkout" in placed["reason"]
+
+    def test_spawn_auto_with_one_device_is_an_ordinary_child(self):
+        box, api, clock = _mcp()
+        api.top_routes[("POST", "/api/placement/decide")] = {
+            "active": False,
+            "here": True,
+            "device": "",
+            "reason": "Auto → this device",
+        }
+        args, placed = box._place_spawn(
+            {"device": "auto", "repo_path": "/r", "prompt": "x"}, box.flock()
+        )
+        assert "device" not in args and placed["device"] == ""
+
     def test_spawn_on_a_device_needs_a_folder_there(self):
         box, api, clock = _mcp()
         with pytest.raises(ToolError, match="repo_path"):

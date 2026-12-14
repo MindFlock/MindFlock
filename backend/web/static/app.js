@@ -56197,7 +56197,7 @@ function needsPersonText(ledger) {
 	if (!n) return "";
 	return n + (n === 1 ? " needs you" : " need you") + " (" + humanBytes(ledger?.needs_person?.bytes ?? null) + "): uncommitted or unpushed work, never deleted. They are listed under Kept.";
 }
-function logLine(e, now = Date.now() / 1e3) {
+function logLine$1(e, now = Date.now() / 1e3) {
 	const name = e.path.split("/").filter(Boolean).pop() || e.path;
 	const kind = KIND_ONE[e.category] || KIND_ONE[e.kind] || e.kind;
 	return name + " (" + kind + (e.session ? ", " + e.session : "") + ") · " + humanBytes(e.bytes ?? null) + " · " + agoText(e.at, now) + (e.by === "auto" ? " by the pass" : " by you");
@@ -82800,10 +82800,10 @@ function sentToast(r) {
 function noteState(n, now = Date.now() / 1e3) {
 	const bits = [];
 	if (n.status === "outdated") bits.push("outdated");
-	if (n.sent) bits.push((n.sent_via === "pulled" ? "taken by the agent " : "sent ") + ago(now - n.sent));
+	if (n.sent) bits.push((n.sent_via === "pulled" ? "taken by the agent " : "sent ") + ago$1(now - n.sent));
 	return bits.join(" · ");
 }
-function ago(s) {
+function ago$1(s) {
 	if (s < 60) return "just now";
 	if (s < 3600) return `${Math.floor(s / 60)} min ago`;
 	if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
@@ -124819,6 +124819,89 @@ function sentinel(kind, ref = "") {
 	return windowKey(kind, ref);
 }
 //#endregion
+//#region src/lib/placement.ts
+var AUTO = ":auto";
+function autoLine(d, pending = false) {
+	if (pending && !d) return "Auto — choosing…";
+	if (!d) return "Auto — picks the best device when you press Create";
+	const r = (d.reason || "").trim();
+	if (r) return r;
+	return d.here ? "Auto → this device" : `Auto → ${d.label || d.device}`;
+}
+function placedToast(p) {
+	if (!p) return "";
+	if (p.fell_back) return p.reason.replace(/^Auto → /, "Started here: ");
+	if (p.here) return "";
+	return p.reason.replace(/^Auto → /, "Started on ");
+}
+function capsHeadline(r) {
+	if (!r) return "no report yet";
+	const bits = [];
+	if (r.cpu?.cores) bits.push(`${r.cpu.cores} cores`);
+	if (r.ram_mb) bits.push(`${Math.round(r.ram_mb / 1024)} GB`);
+	const lvl = r.headroom?.cpu?.level;
+	if (lvl && lvl !== "unknown") bits.push(lvl === "ok" ? "CPU calm" : `CPU ${lvl}`);
+	const free = r.headroom?.memory?.free_mb;
+	if (typeof free === "number") bits.push(`${Math.round(free / 1024)} GB free`);
+	return bits.join(" · ");
+}
+function gpuLine(g) {
+	if (!g || !g.present) return "no GPU";
+	if (g.on === false) return "GPU switched off";
+	return "GPU: " + (g.why || g.kind || "yes");
+}
+function powerLine(p) {
+	if (!p || !p.battery) return "";
+	if (p.on_battery) return p.percent != null ? `on battery (${p.percent}%)` : "on battery";
+	return "plugged in";
+}
+function credChips(c) {
+	if (!c) return [];
+	const out = [];
+	for (const p of c.aws_profiles || []) out.push(`aws:${p}`);
+	if (c.gh) out.push("gh");
+	if (c.docker_running) out.push("docker");
+	else if (c.docker) out.push("docker (not running)");
+	for (const g of c.gcloud || []) out.push(`gcloud:${g}`);
+	if (c.azure) out.push("azure");
+	if (c.kube) out.push("kube");
+	return out;
+}
+function logLine(r) {
+	const head = {
+		place: "Placed",
+		"place.received": "Arrived",
+		"move.started": "Moving",
+		"move.done": "Moved",
+		"move.rolled_back": "Move rolled back",
+		"move.refused": "Move refused",
+		"move.proposed": "Proposed a move",
+		"move.dismissed": "Move dismissed",
+		"move.undone": "Moved back",
+		"move.undo_failed": "Move back failed",
+		"offload.skipped": "Offload skipped"
+	}[r.kind] || r.kind;
+	const who = [r.session, r.device ? `→ ${r.device}` : ""].filter(Boolean).join(" ");
+	return `${head}${who ? " " + who : ""}: ${r.reason}`;
+}
+var placementApi = {
+	devices: () => api("/api/placement/devices"),
+	refresh: () => api("/api/placement/refresh", { method: "POST" }),
+	decide: (body) => api("/api/placement/decide", { json: body }),
+	settings: () => api("/api/placement/settings"),
+	saveSettings: (patch) => api("/api/placement/settings", {
+		method: "PUT",
+		json: patch
+	}),
+	log: (limit = 50) => api(`/api/placement/log?limit=${limit}`),
+	proposals: () => api("/api/placement/proposals"),
+	accept: (id) => api(`/api/placement/proposals/${encodeURIComponent(id)}/accept`, { method: "POST" }),
+	dismiss: (id) => api(`/api/placement/proposals/${encodeURIComponent(id)}/dismiss`, { method: "POST" }),
+	undo: (id) => api(`/api/placement/moves/${encodeURIComponent(id)}/undo`, { method: "POST" }),
+	repoKey: (path) => api(`/api/placement/repo-key?path=${encodeURIComponent(path)}`),
+	handoff: (title, device) => api(`/api/instances/${encodeURIComponent(title)}/handoff`, { json: { device } })
+};
+//#endregion
 //#region src/components/onboarding/TourButton.tsx
 function TourButton({ tour }) {
 	const openCoachTour = useUi((s) => s.openCoachTour);
@@ -127568,7 +127651,7 @@ function claimTry(title, body) {
 //#endregion
 //#region src/lib/newSessionSubmit.ts
 function newSessionSubmit(ctx) {
-	const { title, repoPath, general = false, prompt, program, planFirst, planOk, launchArgs, profileId, profileModel, strategy, inPlace, initRepo, provision, baseBranch, baseIsRemote, continueOn, activeTemplate, maxPieces, splitLimit, runMode, splitOn, laneNeedsWorktree, newFolderBlocked, provisionBlocked, draft, laneAtPress, deviceRef, failedReopen, submitArmAt, setError, setPlanError, setPromptOpen, setPage, planFolderDo, closeDialog } = ctx;
+	const { title, repoPath, general = false, prompt, program, planFirst, planOk, launchArgs, profileId, profileModel, strategy, inPlace, initRepo, provision, baseBranch, baseIsRemote, continueOn, activeTemplate, maxPieces, splitLimit, runMode, splitOn, laneNeedsWorktree, newFolderBlocked, provisionBlocked, draft, laneAtPress, deviceRef, autoRef, failedReopen, submitArmAt, setError, setPlanError, setPromptOpen, setPage, planFolderDo, closeDialog } = ctx;
 	const startRun = async () => {
 		const fail = splitOn ? setError : setPlanError;
 		setPlanError("");
@@ -127631,6 +127714,7 @@ function newSessionSubmit(ctx) {
 		const { lane, askFirst } = laneAtPress.current;
 		setError("Creating…");
 		const target = deviceRef.current;
+		if (!target && autoRef?.current) body.place = "auto";
 		const guess = startPendingCreate(pendingTitleFor(body), target);
 		closeDialog();
 		try {
@@ -127642,6 +127726,8 @@ function newSessionSubmit(ctx) {
 				...made,
 				title: deviceTitle$1(target, made.title)
 			};
+			const placed = placedToast(made.placement);
+			if (placed) toast(placed);
 			if (guess) landPendingSession(guess, inst);
 			planFolderDo({ t: "created" });
 			if (!target && !body.general) rememberNewSessionChoice(String(body.repo_path || ""), {
@@ -128629,10 +128715,52 @@ function NewSessionDialog() {
 	const { data: devicesResp } = useDevices();
 	const startable = (0, import_react.useMemo)(() => startableDevices(devicesResp), [devicesResp]);
 	const [devicePick, setDevicePick] = (0, import_react.useState)("");
-	const device = batch || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
+	const [autoActive, setAutoActive] = (0, import_react.useState)(false);
+	const [autoPicked, setAutoPicked] = (0, import_react.useState)(true);
+	const [decision, setDecision] = (0, import_react.useState)(null);
+	const [deciding, setDeciding] = (0, import_react.useState)(false);
+	const device = batch || autoActive && autoPicked || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
+	const auto = !batch && autoActive && autoPicked;
+	const autoRef = (0, import_react.useRef)(auto);
+	autoRef.current = auto;
 	const dapi = (0, import_react.useMemo)(() => deviceApi(device), [device]);
 	const deviceRef = (0, import_react.useRef)(device);
 	deviceRef.current = device;
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		let live = true;
+		placementApi.devices().then((r) => live && setAutoActive(!!r?.active)).catch(() => live && setAutoActive(false));
+		return () => {
+			live = false;
+		};
+	}, [open]);
+	(0, import_react.useEffect)(() => {
+		if (!open || !auto) {
+			setDecision(null);
+			return;
+		}
+		let live = true;
+		setDeciding(true);
+		const t = setTimeout(() => {
+			placementApi.decide({
+				prompt,
+				repo_path: general ? "" : repoPath,
+				general,
+				program
+			}).then((d) => live && setDecision(d)).catch(() => live && setDecision(null)).finally(() => live && setDeciding(false));
+		}, 500);
+		return () => {
+			live = false;
+			clearTimeout(t);
+		};
+	}, [
+		open,
+		auto,
+		prompt,
+		repoPath,
+		general,
+		program
+	]);
 	const loadedDevice = (0, import_react.useRef)(null);
 	const refreshAgentState = () => {
 		if (deviceRef.current) return;
@@ -129244,6 +129372,7 @@ function NewSessionDialog() {
 		draft,
 		laneAtPress,
 		deviceRef,
+		autoRef,
 		failedReopen,
 		submitArmAt,
 		setError,
@@ -129527,27 +129656,43 @@ function NewSessionDialog() {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "nf-body",
-					children: [startable.length > 0 && !batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					children: [(startable.length > 0 || autoActive) && !batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						id: "new-device-row",
 						className: "rt-row rt-row-top",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "rt-label",
 							children: "Runs on"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "rt-ctl",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
 								id: "new-device",
-								value: device,
-								onChange: (e) => setDevicePick(e.target.value),
+								value: auto ? AUTO : device,
+								onChange: (e) => {
+									const v = e.target.value;
+									setAutoPicked(v === AUTO);
+									if (v !== AUTO) setDevicePick(v);
+								},
 								title: "The device the session lives on — its folders, its agents, its accounts",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: "",
-									children: devicesResp?.self?.host ? devicesResp.self.host + " (this device)" : "This device"
-								}), startable.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: d.device,
-									children: deviceLabel(d, startable, devicesResp?.self?.host || "")
-								}, d.device))]
-							})
+								children: [
+									autoActive && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: AUTO,
+										children: "Auto"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: "",
+										children: devicesResp?.self?.host ? devicesResp.self.host + " (this device)" : "This device"
+									}),
+									startable.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: d.device,
+										children: deviceLabel(d, startable, devicesResp?.self?.host || "")
+									}, d.device))
+								]
+							}), auto && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								id: "new-auto-line",
+								className: "nf-auto-line muted" + (decision && !decision.here ? " nf-auto-away" : ""),
+								title: (decision?.candidates || []).map((c) => `${c.label}: ${c.eligible ? "score " + c.score : c.excluded}`).join("\n"),
+								children: autoLine(decision, deciding)
+							})]
 						})]
 					}), page === 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DescribeSection, { ...describeProps }),
@@ -147906,7 +148051,7 @@ function LedgerPanel(p) {
 					children: l.log.map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
 						className: "cleanup-item cleanup-why",
 						title: e.path,
-						children: logLine(e, now)
+						children: logLine$1(e, now)
 					}, e.path + e.at))
 				})]
 			}),
@@ -150498,6 +150643,469 @@ function SshRow({ d, busy, run }) {
 	});
 }
 //#endregion
+//#region src/components/settings/screens/DevicesPlacement.tsx
+function ago(at) {
+	if (!at) return "";
+	const s = Math.max(0, Date.now() / 1e3 - at);
+	if (s < 90) return "just now";
+	if (s < 3600) return `${Math.round(s / 60)} min ago`;
+	return `${Math.round(s / 3600)} h ago`;
+}
+function DeviceCard({ name, report, self, note, warn }) {
+	const r = report;
+	const signed = (r?.agents || []).filter((a) => a.signed_in !== false).map((a) => a.name);
+	const creds = credChips(r?.creds);
+	const power = powerLine(r?.power);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "placement-card" + (self ? " is-self" : ""),
+		"data-device": r?.device || name,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "devices-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "devices-dot" + (warn ? "" : " on") }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "devices-name",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [r?.label || name, self ? " (this device)" : ""] }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "devices-note",
+						children: capsHeadline(r)
+					}),
+					note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "devices-note" + (warn ? " warn" : ""),
+						children: note
+					})
+				]
+			})]
+		}), r && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", {
+			className: "placement-facts",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "GPU" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
+					className: r.gpu?.present && r.gpu?.on === false ? "warn" : "",
+					children: gpuLine(r.gpu)
+				}),
+				power && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Power" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
+					className: r.power?.on_battery ? "warn" : "",
+					children: power
+				})] }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "You" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: r.seat?.here ? "sitting here — heavy work goes elsewhere when it can" : "not here" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Agents" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: signed.length ? signed.join(", ") : "none signed in" }),
+				r.accounts?.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Accounts" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: r.accounts.map((a) => a.label || a.id).join(", ") })] }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Credentials" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: creds.length ? creds.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "placement-chip",
+					children: c
+				}, c)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "muted",
+					children: "none found"
+				}) }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Repos" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", {
+					title: (r.repos || []).map((x) => x.key).join("\n"),
+					children: [
+						(r.repos || []).length,
+						" checked out",
+						r.sessions?.total ? ` · ${r.sessions.total} session${r.sessions.total === 1 ? "" : "s"} running` : ""
+					]
+				}),
+				(r.tags || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Tags" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: r.tags.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "placement-chip",
+					children: t
+				}, t)) })] })
+			]
+		})]
+	});
+}
+var EMPTY_RULE = {
+	pin: "",
+	stays: false,
+	gpu: false,
+	heavy: false,
+	creds: [],
+	prefer: ""
+};
+function DevicesPlacement() {
+	const [devs, setDevs] = (0, import_react.useState)(null);
+	const [cfg, setCfg] = (0, import_react.useState)(null);
+	const [log, setLog] = (0, import_react.useState)([]);
+	const [props, setProps] = (0, import_react.useState)([]);
+	const [newKey, setNewKey] = (0, import_react.useState)("");
+	const [tagsText, setTagsText] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const load = (0, import_react.useCallback)(async () => {
+		try {
+			const [d, c, l, p] = await Promise.all([
+				placementApi.devices(),
+				placementApi.settings(),
+				placementApi.log(15).catch(() => ({ rows: [] })),
+				placementApi.proposals().catch(() => ({ proposals: [] }))
+			]);
+			setDevs(d);
+			setCfg(c);
+			setTagsText((c.tags || []).join(", "));
+			setLog(l.rows || []);
+			setProps(p.proposals || []);
+		} catch {}
+	}, []);
+	(0, import_react.useEffect)(() => {
+		load();
+		const t = setInterval(() => void load(), 15e3);
+		return () => clearInterval(t);
+	}, [load]);
+	const save = async (patch) => {
+		try {
+			setCfg(await placementApi.saveSettings(patch));
+		} catch (e) {
+			toast("Not saved: " + (e.message || "error"));
+		}
+	};
+	const saveRule = (key, rule) => void save({ repos: { [key]: rule } });
+	const refresh = async () => {
+		setBusy(true);
+		try {
+			setDevs(await placementApi.refresh());
+		} finally {
+			setBusy(false);
+		}
+	};
+	if (!devs || !cfg) return null;
+	const deviceKeys = [devs.self.device, ...devs.peers.map((p) => p.device)];
+	const repoChoices = [.../* @__PURE__ */ new Set([...(devs.self.repos || []).map((r) => r.key), ...devs.peers.flatMap((p) => (p.report?.repos || []).map((r) => r.key))])].sort();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "placement",
+		id: "devices-placement",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+				className: "set-section-title",
+				children: "Placement — where new work runs"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint set-block-hint",
+				children: devs.active ? "Auto is on: a new session goes to the device that fits it best — the repo is there, the credentials and GPU it needs, the most free CPU and memory, and not the computer you are using when another can take heavy work. The New dialog says where and why." : devs.peers.length ? "Auto waits for another device to answer." : "Auto starts working once a second device is connected."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+				className: "devices-list placement-cards",
+				id: "placement-cards",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceCard, {
+					name: devs.self.host || devs.self.device,
+					report: devs.self,
+					self: true
+				}), devs.peers.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceCard, {
+					name: p.host || p.device,
+					report: p.report,
+					warn: p.stale || !p.supported,
+					note: !p.supported ? "runs an older MindFlock — update it to share its report" : p.stale ? `not answering${p.offline_since ? " since " + ago(p.offline_since) : ""}` : `link ${p.rtt_ms ?? "?"} ms · report ${ago(p.fetched_at)}`
+				}, p.device))]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "devices-actions",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "test-btn",
+					id: "placement-refresh",
+					disabled: busy,
+					onClick: () => void refresh(),
+					children: busy ? "Asking…" : "Ask the devices again"
+				})
+			}),
+			props.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "placement-proposals",
+				id: "placement-proposals",
+				children: props.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "set-row placement-proposal",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "set-label",
+							children: [
+								"Move ",
+								p.title,
+								" to ",
+								p.label || p.device,
+								"?"
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "set-hint",
+							children: p.reason
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "devices-actions",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "test-btn",
+								onClick: () => void placementApi.accept(p.id).then(load, (e) => toast(e.message)),
+								children: "Move it"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "test-btn",
+								onClick: () => void placementApi.dismiss(p.id).then(load),
+								children: "Keep it here"
+							})]
+						})
+					]
+				}, p.id))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "set-row",
+				id: "placement-auto-row",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-label",
+					children: "Auto for new sessions"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					value: cfg.auto,
+					onChange: (e) => void save({ auto: e.target.value }),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: "on",
+						children: "On — the New dialog, the phone and started work pick a device"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: "off",
+						children: "Off — new sessions start where you start them"
+					})]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "set-row",
+				id: "placement-move-row",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "set-label",
+						children: "When this computer stays overloaded"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "set-hint devices-when",
+						children: "A background session nobody has open, between turns, can move to another device: its branch, its uncommitted files and a brief go across; logins never do. You can always move it back."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+						value: cfg.auto_move,
+						onChange: (e) => void save({ auto_move: e.target.value }),
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "ask",
+								children: "Ask me first (one click)"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "on",
+								children: "Move it, then tell me (with Move it back)"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "off",
+								children: "Never move running sessions"
+							})
+						]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "set-row",
+				id: "placement-seat-row",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-label",
+					children: "You sit at this device"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					value: cfg.seat,
+					onChange: (e) => void save({ seat: e.target.value }),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+							value: "auto",
+							children: "Work it out (this computer's own window was used lately)"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+							value: "yes",
+							children: "Yes — keep heavy work off it when another device can take it"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+							value: "no",
+							children: "No"
+						})
+					]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "set-row",
+				id: "placement-label-row",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "set-label",
+						children: "Name and tags"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "set-hint devices-when",
+						children: "Tags name what this device can reach, like vpn:corp — a repo can then ask for it."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "placement-inline",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "text",
+							placeholder: "Name (e.g. laptop)",
+							defaultValue: cfg.label,
+							maxLength: 40,
+							onBlur: (e) => e.target.value !== cfg.label && void save({ label: e.target.value })
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "text",
+							placeholder: "Tags, comma-separated",
+							value: tagsText,
+							onChange: (e) => setTagsText(e.target.value),
+							onBlur: () => void save({ tags: tagsText.split(",").map((t) => t.trim()).filter(Boolean) })
+						})]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "set-row placement-rules",
+				id: "placement-rules",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "set-label",
+						children: "Per-repo rules"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "set-hint devices-when",
+						children: "Pin a repo to a device, keep its data on this one, or say what its work needs."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("table", {
+						className: "placement-rule-table",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: Object.entries(cfg.repos || {}).map(([key, rule]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", {
+							"data-repo": key,
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+									className: "placement-rule-key",
+									children: key
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+									value: rule.pin,
+									onChange: (e) => saveRule(key, {
+										...rule,
+										pin: e.target.value
+									}),
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+											value: "",
+											children: "Runs anywhere"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+											value: "here",
+											children: "Pinned here"
+										}),
+										deviceKeys.filter((k) => k && k !== devs.self.device).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+											value: k,
+											children: ["Pinned to ", k]
+										}, k))
+									]
+								}) }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "checkbox",
+										checked: rule.stays,
+										onChange: (e) => saveRule(key, {
+											...rule,
+											stays: e.target.checked
+										})
+									}),
+									" ",
+									"data stays here"
+								] }) }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "checkbox",
+									checked: rule.gpu,
+									onChange: (e) => saveRule(key, {
+										...rule,
+										gpu: e.target.checked
+									})
+								}), " GPU"] }) }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										type: "checkbox",
+										checked: rule.heavy,
+										onChange: (e) => saveRule(key, {
+											...rule,
+											heavy: e.target.checked
+										})
+									}),
+									" ",
+									"heavy"
+								] }) }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "text",
+									placeholder: "needs: aws:prod, vpn:corp",
+									defaultValue: (rule.creds || []).join(", "),
+									onBlur: (e) => saveRule(key, {
+										...rule,
+										creds: e.target.value.split(",").map((x) => x.trim()).filter(Boolean)
+									})
+								}) }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									className: "test-btn",
+									onClick: () => saveRule(key, null),
+									children: "Remove"
+								}) })
+							]
+						}, key)) })
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "placement-inline",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							value: newKey,
+							onChange: (e) => setNewKey(e.target.value),
+							id: "placement-new-rule",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "",
+								children: "Add a rule for…"
+							}), repoChoices.filter((k) => !(k in (cfg.repos || {}))).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: k,
+								children: k
+							}, k))]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "test-btn",
+							disabled: !newKey,
+							onClick: () => {
+								saveRule(newKey, {
+									...EMPTY_RULE,
+									stays: true
+								});
+								setNewKey("");
+							},
+							children: "Add"
+						})]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "set-row placement-log",
+				id: "placement-log",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-label",
+					children: "Where sessions ran, and why"
+				}), log.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-hint",
+					children: "No decisions yet."
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "placement-log-list",
+					children: log.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+						"data-kind": r.kind,
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "muted",
+								children: ago(r.at)
+							}),
+							" ",
+							logLine(r),
+							r.kind === "move.done" && typeof r.id === "string" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "test-btn placement-undo",
+								onClick: () => void placementApi.undo(String(r.id)).then(() => toast("Moving it back…"), (e) => toast(e.message)).then(load),
+								children: "Move it back"
+							})
+						]
+					}, i))
+				})]
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/settings/screens/DeviceReadiness.tsx
 function NewComputerLine({ code }) {
 	const [b, setB] = (0, import_react.useState)(null);
@@ -151706,6 +152314,7 @@ function Devices(p) {
 				})
 			]
 		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DevicesPlacement, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsSyncRows, {
 			st,
 			sync,

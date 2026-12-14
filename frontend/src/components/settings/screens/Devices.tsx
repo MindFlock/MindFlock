@@ -96,6 +96,7 @@ import { DevicesAnywhere } from "./DevicesAnywhere";
 import { DevicesFarInvite } from "./DevicesFarInvite";
 import { DevicesPairAlerts } from "./DevicesPairAlerts";
 import { DevicesSsh } from "./DevicesSsh";
+import { DevicesPlacement } from "./DevicesPlacement";
 import {
   FAR_CONFIRM_TITLE,
   FAR_REACHABLE_HINT,
@@ -1333,6 +1334,8 @@ export function Devices(p: ScreenProps) {
         )}
       </div>
 
+      {/* 5b. Placement: what each device can do, where new work runs. */}
+      <DevicesPlacement />
       {/* 6. Settings sync. */}
       <SettingsSyncRows st={st} sync={sync} setSync={setSync} reload={loadSync} />
       {/* 7. The shared phone link: one URL every device answers. */}

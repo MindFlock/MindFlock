@@ -117,7 +117,17 @@ async def post_decide(payload: Optional[dict] = None) -> JSONResponse:
         d["active"] = active
         return d
 
-    return JSONResponse(await asyncio.to_thread(_go))
+    d = await asyncio.to_thread(_go)
+    # ``resolve``: also find the repo's checkout ON the picked device (the
+    # agents' spawn_session(device="auto") starts it there itself).
+    if body.get("resolve") and not d.get("here") and not d.get("blocked"):
+        from backend.web.core import placement_apply as _apply
+
+        needs = d.get("needs") or {}
+        dev = _apply._device(str(d.get("device") or ""))
+        if dev is not None and needs.get("repo") and not needs.get("general"):
+            d["target_repo_path"] = await _apply._target_path(dev, needs["repo"])
+    return JSONResponse(d)
 
 
 @router.get("/api/placement/settings")

@@ -343,7 +343,8 @@ def _reason_words(
     # a preference); plain headroom follows.
     distinct = ("has a GPU", "already runs", "the repo prefers")
     pos = sorted(
-        (x for x in win["factors"] if x[0] > 0 and x[1] != "no transfer needed"),
+        # A factor worth naming: "0 free cores" scores a little, says nothing.
+        (x for x in win["factors"] if x[0] >= 2.0 and x[1] != "no transfer needed"),
         key=lambda x: (not x[1].startswith(distinct), -x[0]),
     )
     parts = [w for _, w in pos[:2]]

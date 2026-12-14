@@ -225,6 +225,55 @@ class DeviceTools:
             raise ToolError("%s(%s): %s" % (action, target, err.message)) from None
         return resp if isinstance(resp, dict) else {}
 
+    def _place_spawn(self, args: dict, flock):
+        """``spawn_session(device="auto")`` → ``(args, placement)``: ask the
+        server's placement (docs/placement.md) where the task fits. Here →
+        ``device`` is dropped and it is an ordinary child of yours. Another
+        device → ``device`` names it and ``repo_path`` becomes that device's
+        own checkout of the same repo, then :meth:`_spawn_on_device` applies
+        all of its rules (no fence, no red zones, your program, the ship
+        lane). Any doubt keeps it here."""
+        args = dict(args)
+        args.pop("device", None)
+        body = {
+            "prompt": args.get("prompt") or "",
+            "repo_path": args.get("repo_path") or "",
+            "general": bool(args.get("general")),
+            "program": args.get("program") or "",
+            "spawned": True,
+            "resolve": True,
+        }
+        if not body["repo_path"] and not body["general"]:
+            me = flock.self_title
+            row = flock.local.get(me) if me else None
+            body["repo_path"] = str((row or {}).get("path") or "")
+        try:
+            d = self.api.post("/api/placement/decide", body, timeout=20.0)
+        except client.ApiError:
+            return args, {
+                "device": "",
+                "reason": "Auto → here: placement did not answer",
+            }
+        d = d if isinstance(d, dict) else {}
+        placed = {
+            "device": "" if d.get("here") else str(d.get("device") or ""),
+            "reason": str(d.get("reason") or ""),
+        }
+        if not d.get("active") or d.get("here") or d.get("blocked"):
+            placed["device"] = ""
+            return args, placed
+        target = str(d.get("target_repo_path") or "")
+        if not target and not body["general"]:
+            placed["device"] = ""
+            placed["reason"] = "Auto → here: %s has no checkout of this repo" % (
+                d.get("label") or d.get("device")
+            )
+            return args, placed
+        args["device"] = placed["device"]
+        if target:
+            args["repo_path"] = target
+        return args, placed
+
     def _spawn_on_device(self, args: dict, flock) -> dict:
         """``spawn_session(device=…)``: start a session on another of the
         user's devices, as THIS session's — it reports back here and closes
