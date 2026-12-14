@@ -102,8 +102,8 @@ describe("page 1's Start reads the sentence, and the form opens for review", () 
     expect(DESCRIBE).not.toContain("StartsInLine");
     expect(DESCRIBE).not.toContain('id="new-describe-folder"');
     expect(DESCRIBE).toContain('id="new-describe-help"');
-    expect(DESCRIBE).toContain("Name the project and Start begins right away; otherwise {agentLabel} picks the folder and");
-    expect(DESCRIBE).toContain("<b>you check it first.</b>");
+    expect(DESCRIBE).toContain("Name the repo and it starts at once. Otherwise {agentLabel} picks a folder and");
+    expect(DESCRIBE).toContain("<b>asks you first.</b>");
     expect(FOOTER).toContain(
       "Name a project you've worked in and it starts there now, on a new branch; otherwise your agent picks the folder, name and options and you check them first (Enter)"
     );

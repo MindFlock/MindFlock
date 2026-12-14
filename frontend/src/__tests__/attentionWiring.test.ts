@@ -95,7 +95,8 @@ describe("O1: needs-attention, surfaced via the notification bell", () => {
       expect(bellCss, sel).toContain(sel);
     }
     for (const gone of [".notif-attn {", ".notif-attn-head {", ".notif-badge.attn {"]) expect(bellCss, gone).not.toContain(gone);
-    expect(normCode("components/todo/TodoDialog.css")).toContain(".todo-blocking .ob-item {");
+    // One row component for every blocking item (todo/TodoRow.tsx).
+    expect(normCode("components/todo/TodoDialog.css")).toContain(".todo-row {");
     expect(normCode("components/capsGate.css")).toContain(".stagechip.checkchip {");
     // The retired sidebar bar/overlay CSS is gone.
     for (const [file, css] of Object.entries(CSS)) {

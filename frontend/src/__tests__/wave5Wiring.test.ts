@@ -266,8 +266,11 @@ describe("the commit dialog", () => {
     expect(modal).toContain("onMouseDown={closeOnBackdrop ? backdropPress(onClose) : undefined}");
     expect(modal).toContain("if (e.target === e.currentTarget) onClose();");
     // No click handler anywhere in the shell (the type-level Omit of the prop
-    // is the only mention).
-    expect(modal.replace('"onMouseDown" | "onClick"', "")).not.toContain("onClick");
+    // is the only mention). The title row and tabs below it (DialogHead,
+    // DialogTabs) are the dialog's content, with buttons of their own.
+    const shell = modal.slice(0, modal.indexOf("export interface DialogHeadProps"));
+    expect(shell).toContain("export function Modal(");
+    expect(shell.replace('"onMouseDown" | "onClick"', "")).not.toContain("onClick");
 
     const onClose = vi.fn();
     const press = backdropPress(onClose);

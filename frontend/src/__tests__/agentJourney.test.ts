@@ -115,13 +115,15 @@ describe("one agent card: status + ONE next action", () => {
     expect(buttons(html)).toBe(1);
   });
 
-  it("signed in → Test, the account in words, and a quiet Change agent link", () => {
+  it("signed in → Test, the account in words, and a Change agent button", () => {
     const c = agent({ account: "me@example.com", action: { label: "Change agent", kind: "screen", target: "coding" } });
     expect(agentStage(c)).toBe("test");
     expect(plainDetail(c)).toBe("Signed in as me@example.com");
     const html = render(c);
     expect(html).toContain(">Test</button>");
-    expect(html).toContain('class="linklike conn-configure conn-link"');
+    // A button like Test, not a link (m4: one button style on Connections).
+    expect(html).toContain('class="test-btn conn-configure">Change agent</button>');
+    expect(html).not.toContain("linklike");
     expect(html).not.toContain(".claude.json<");
   });
 

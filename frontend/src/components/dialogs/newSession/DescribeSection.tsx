@@ -585,8 +585,7 @@ export function DescribeSection({
       {!runMode && (
       <>
       <p className="nf-describe-help" id="new-describe-help">
-        Name the project and Start begins right away; otherwise {agentLabel} picks the folder and{" "}
-        <b>you check it first.</b>
+        Name the repo and it starts at once. Otherwise {agentLabel} picks a folder and <b>asks you first.</b>
       </p>
       {!batch && (
         /* Work that starts from somewhere else — a ticket, a PR, an issue —

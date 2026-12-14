@@ -1298,7 +1298,12 @@
 #new-form #new-describe-text {
   resize: none;
   min-height: 0;
-  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* The app's sans, like every other field: it is a sentence to an agent
+     (one prompt, however many lines), not code — and its placeholder read
+     as a terminal line in monospace. */
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
   padding: 8px 10px;
 }
 
@@ -1467,6 +1472,45 @@
 
 .rt-row-top > .rt-label {
   padding-top: 6px;
+}
+
+/* "Runs on": the app's select — a control-height box in the panel's fill
+   with its own chevron, sized like the buttons beside it — not the browser's
+   native field at body size. The id and element beat the form's generic
+   `select` rule (above), whose background shorthand would drop the chevron. */
+#new-form select#new-device {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: var(--ctl-h);
+  padding: 0 30px 0 10px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  background-color: var(--panel-2);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) 50%,
+    calc(100% - 10px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+#new-form select#new-device:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+#new-form select#new-device:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+#new-device-row > .rt-label {
+  padding-top: 0;
+  align-self: center;
 }
 
 .rt-ctl {
