@@ -14,7 +14,7 @@
  * waiting one at once. What each card's buttons do is lib/decisions'
  * table; lib/decisionsRun carries it out through the existing helpers. */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import type { Dialog } from "../../api/types";
 import { api } from "../../api/client";
 import { useFlights, useInstances, useTestPlans } from "../../state/queries";
@@ -354,10 +354,13 @@ export function DecisionsView() {
       />
       {top ? (
         <div className="dc-stage">
-          <div className="dc-pile" aria-hidden="true">
-            {deck.length > 2 && <div className="dc-ghost dc-ghost-2" />}
-            {deck.length > 1 && <div className="dc-ghost dc-ghost-1" />}
-          </div>
+          {/* The pile: the next cards' edges peek out under the top one, in
+              their own state's colour — one fewer as the deck runs down. The
+              card's drag (--dc-pull) and its exit lift them into place. */}
+          <div className={"dc-stack" + (exit ? " dc-advancing" : "")}>
+            {deck.slice(1, 3).map((c, i) => (
+              <div key={i} className={"dc-ghost dc-ghost-" + (i + 1)} data-tone={c.chip.tone} aria-hidden="true" />
+            ))}
           <DecisionCardView
             key={top.key}
             card={top}
@@ -378,6 +381,7 @@ export function DecisionsView() {
             onCommand={run}
             onOpen={() => openCard(top)}
           />
+          </div>
           {deck.length > 1 && (
             <div className="dc-next" title="The next card">
               Next: {deck[1].title ? windowName(deck[1].title) + " — " : ""}
@@ -410,6 +414,14 @@ interface CardProps {
   onOpen(): void;
 }
 
+type Hint = "approve" | "reject" | "steer" | "later";
+const HINT_WORD: Record<Hint, string> = { approve: "Approve", reject: "Reject", steer: "Steer", later: "Later" };
+const EXIT_HINT: Record<Dir, Hint> = { right: "approve", left: "reject", up: "steer", down: "later" };
+/** How far a swipe must go to count: about a fifth of the window. */
+const swipeThreshold = () => Math.min(110, Math.max(70, (window.innerWidth || 800) * 0.18));
+/** 0 at rest, 1 at the threshold: how far a drag is along its way. */
+const pullOf = (d: { x: number; y: number }) => Math.min(1, Math.max(Math.abs(d.x), Math.abs(d.y)) / swipeThreshold());
+
 /** Elements a press on the card leaves alone (no drag): its controls. */
 const INTERACTIVE = "button, a, input, textarea, select, summary, pre, .dc-diff";
 
@@ -439,7 +451,10 @@ function DecisionCardView(p: CardProps) {
   const onMove = (e: ReactPointerEvent<HTMLElement>) => {
     const s = start.current;
     if (!s || s.id !== e.pointerId) return;
-    setDrag({ x: e.clientX - s.x, y: e.clientY - s.y });
+    const d = { x: e.clientX - s.x, y: e.clientY - s.y };
+    setDrag(d);
+    // The pile under it rises as the card goes (no re-render of the view).
+    (e.currentTarget.parentElement as HTMLElement | null)?.style.setProperty("--dc-pull", String(pullOf(d)));
   };
   const onUp = (e: ReactPointerEvent<HTMLElement>) => {
     const s = start.current;
@@ -448,14 +463,23 @@ function DecisionCardView(p: CardProps) {
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
     setDrag(null);
-    const c = swipeCommand(dx, dy, Math.min(110, Math.max(70, (window.innerWidth || 800) * 0.18)));
+    (e.currentTarget.parentElement as HTMLElement | null)?.style.removeProperty("--dc-pull");
+    const c = swipeCommand(dx, dy, swipeThreshold());
     if (c) p.onCommand(c);
   };
 
-  const hint = drag ? swipeCommand(drag.x, drag.y, 40)?.cmd : null;
-  const style = drag
-    ? { transform: `translate(${drag.x}px, ${drag.y}px) rotate(${Math.max(-12, Math.min(12, drag.x / 18))}deg)`, transition: "none" }
-    : undefined;
+  // Where the card is heading, and how far along (0–1 of the way to the
+  // threshold): the tint and the big faint word follow it. Leaving, it is
+  // the full word of the way it went.
+  const hint: Hint | null = p.exit ? EXIT_HINT[p.exit] : drag ? ((swipeCommand(drag.x, drag.y, 24)?.cmd as Hint) ?? null) : null;
+  const progress = p.exit ? 1 : drag ? pullOf(drag) : 0;
+  const style = {
+    ...(drag
+      ? { transform: `translate(${drag.x}px, ${drag.y}px) rotate(${Math.max(-12, Math.min(12, drag.x / 18))}deg)`, transition: "none" }
+      : {}),
+    ["--dc-p" as string]: String(progress),
+  } as CSSProperties;
+  const hintAction = hint === "approve" ? card.approve : hint === "reject" ? card.reject : hint === "steer" ? card.steer : null;
   const inst = p.instances.find((i) => i.title === card.title);
   const disabled = (["approve", "reject", "steer"] as const)
     .map((k) => card[k])
@@ -468,7 +492,8 @@ function DecisionCardView(p: CardProps) {
         "dc-card" +
         (p.exit ? " dc-exit-" + p.exit : "") +
         (shaking ? " dc-shake" : "") +
-        (hint ? " dc-hint-" + hint : "")
+        (hint ? " dc-hint-" + hint : "") +
+        (drag ? " dc-dragging" : "")
       }
       style={style}
       data-kind={card.kind}
@@ -477,15 +502,20 @@ function DecisionCardView(p: CardProps) {
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
         start.current = null;
         setDrag(null);
+        e.currentTarget.parentElement?.style.removeProperty("--dc-pull");
       }}
     >
-      <div className="dc-stamp dc-stamp-approve" aria-hidden="true">{card.approve.label}</div>
-      <div className="dc-stamp dc-stamp-reject" aria-hidden="true">{card.reject.label}</div>
-      <div className="dc-stamp dc-stamp-steer" aria-hidden="true">{card.steer.label}</div>
-      <div className="dc-stamp dc-stamp-later" aria-hidden="true">Later</div>
+      {hint && (
+        <div className="dc-stamp" aria-hidden="true">
+          <span className="dc-stamp-word">{HINT_WORD[hint]}</span>
+          <span className="dc-stamp-sub">
+            {hint === "later" ? "To the back of the deck" : hintAction?.op ? hintAction.label : "Not here — let go to keep it"}
+          </span>
+        </div>
+      )}
 
       <header className="dc-who">
         {inst && card.kind !== "ready_to_check" && card.kind !== "ready_for_pr" && card.kind !== "team" && card.kind !== "ship" ? (

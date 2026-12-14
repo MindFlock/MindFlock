@@ -237,6 +237,23 @@ describe("the view", () => {
     // The disabled action says why, in words.
     expect(html).toContain("There&#x27;s no &quot;don&#x27;t ship&quot; here");
     expect(html).toContain("Next: r — Stopped at “Test” on R");
+    // The pile: the next card's edge peeks out under the top one, in that
+    // card's own state colour (a halted route: failed) — one per card behind.
+    expect(html.match(/class="dc-ghost /g)).toHaveLength(1);
+    expect(html).toMatch(/class="dc-ghost dc-ghost-1" data-tone="failed"/);
+    // At rest no swipe word shows; it comes with a drag.
+    expect(html).not.toContain("dc-stamp");
+  });
+
+  it("the pile shows at most two edges, and none for the last card", () => {
+    const flight = (id: string) =>
+      ({ id, plan_name: "R", cursor: 0, total: 2, state: "halted", step: { id: "s1", kind: "command", title: "Test", state: "failed", actor: "agent" } }) as unknown as Instance["flight"];
+    const four = render((c) => c.setQueryData(["instances"], ["a", "b", "c", "d"].map((t) => inst(t, { flight: flight("f" + t) }))));
+    expect(four).toContain("4 left");
+    expect(four.match(/class="dc-ghost /g)).toHaveLength(2);
+    const one = render((c) => c.setQueryData(["instances"], [inst("a", { flight: flight("fa") })]));
+    expect(one).toContain("1 left");
+    expect(one).not.toContain("dc-ghost");
   });
 
   it("with nothing waiting: Nothing needs you, and what the agents are working on", () => {

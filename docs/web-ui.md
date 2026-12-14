@@ -6582,7 +6582,13 @@ because the deck answers those prompts.
 | Pick a prompt's own option | — | 1–9 | the numbered option |
 | Details · open the session | — | D · O | **Details** · the session's name |
 
-The card flies off in the direction of the swipe. A decision waits **4
+The card sits in the middle of the view, with the next cards' edges peeking
+out under it in their own state's colour (two at most, one fewer as the deck
+runs down). While you drag, the card tints toward the action and a big, faint
+word (APPROVE, REJECT, STEER, LATER) fades in with the distance, with the
+card's own label under it, or "Not here" for an action it can't do. The pile
+rises as you drag. The card flies off in the direction of the swipe, and the
+next one rises into place. A decision waits **4
 seconds** before it goes out, and the toast's **Undo** takes it back
 completely: nothing was sent. The next decision, leaving the view or closing
 the page sends a waiting decision at once. A decided card stays out of the

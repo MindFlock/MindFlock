@@ -172069,13 +172069,13 @@ function DecisionsView() {
 			})
 		}), top ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "dc-stage",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "dc-pile",
-					"aria-hidden": "true",
-					children: [deck.length > 2 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dc-ghost dc-ghost-2" }), deck.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dc-ghost dc-ghost-1" })]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionCardView, {
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-stack" + (exit ? " dc-advancing" : ""),
+				children: [deck.slice(1, 3).map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "dc-ghost dc-ghost-" + (i + 1),
+					"data-tone": c.chip.tone,
+					"aria-hidden": "true"
+				}, i)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionCardView, {
 					card: top,
 					instances,
 					exit: exit && exit.key === top.key ? exit.dir : null,
@@ -172093,20 +172093,33 @@ function DecisionsView() {
 					},
 					onCommand: run,
 					onOpen: () => openCard(top)
-				}, top.key),
-				deck.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "dc-next",
-					title: "The next card",
-					children: [
-						"Next: ",
-						deck[1].title ? windowName(deck[1].title) + " — " : "",
-						deck[1].want
-					]
-				})
-			]
+				}, top.key)]
+			}), deck.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-next",
+				title: "The next card",
+				children: [
+					"Next: ",
+					deck[1].title ? windowName(deck[1].title) + " — " : "",
+					deck[1].want
+				]
+			})]
 		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyDeck, { instances })]
 	});
 }
+var HINT_WORD = {
+	approve: "Approve",
+	reject: "Reject",
+	steer: "Steer",
+	later: "Later"
+};
+var EXIT_HINT = {
+	right: "approve",
+	left: "reject",
+	up: "steer",
+	down: "later"
+};
+var swipeThreshold = () => Math.min(110, Math.max(70, (window.innerWidth || 800) * .18));
+var pullOf = (d) => Math.min(1, Math.max(Math.abs(d.x), Math.abs(d.y)) / swipeThreshold());
 var INTERACTIVE = "button, a, input, textarea, select, summary, pre, .dc-diff";
 function DecisionCardView(p) {
 	const { card } = p;
@@ -172137,10 +172150,12 @@ function DecisionCardView(p) {
 	const onMove = (e) => {
 		const s = start.current;
 		if (!s || s.id !== e.pointerId) return;
-		setDrag({
+		const d = {
 			x: e.clientX - s.x,
 			y: e.clientY - s.y
-		});
+		};
+		setDrag(d);
+		e.currentTarget.parentElement?.style.setProperty("--dc-pull", String(pullOf(d)));
 	};
 	const onUp = (e) => {
 		const s = start.current;
@@ -172149,14 +172164,20 @@ function DecisionCardView(p) {
 		const dx = e.clientX - s.x;
 		const dy = e.clientY - s.y;
 		setDrag(null);
-		const c = swipeCommand(dx, dy, Math.min(110, Math.max(70, (window.innerWidth || 800) * .18)));
+		e.currentTarget.parentElement?.style.removeProperty("--dc-pull");
+		const c = swipeCommand(dx, dy, swipeThreshold());
 		if (c) p.onCommand(c);
 	};
-	const hint = drag ? swipeCommand(drag.x, drag.y, 40)?.cmd : null;
-	const style = drag ? {
-		transform: `translate(${drag.x}px, ${drag.y}px) rotate(${Math.max(-12, Math.min(12, drag.x / 18))}deg)`,
-		transition: "none"
-	} : void 0;
+	const hint = p.exit ? EXIT_HINT[p.exit] : drag ? swipeCommand(drag.x, drag.y, 24)?.cmd ?? null : null;
+	const progress = p.exit ? 1 : drag ? pullOf(drag) : 0;
+	const style = {
+		...drag ? {
+			transform: `translate(${drag.x}px, ${drag.y}px) rotate(${Math.max(-12, Math.min(12, drag.x / 18))}deg)`,
+			transition: "none"
+		} : {},
+		["--dc-p"]: String(progress)
+	};
+	const hintAction = hint === "approve" ? card.approve : hint === "reject" ? card.reject : hint === "steer" ? card.steer : null;
 	const inst = p.instances.find((i) => i.title === card.title);
 	const disabled = [
 		"approve",
@@ -172166,7 +172187,7 @@ function DecisionCardView(p) {
 	const diff = diffWords(card.prep.diff);
 	const options = card.prep.options || [];
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
-		className: "dc-card" + (p.exit ? " dc-exit-" + p.exit : "") + (shaking ? " dc-shake" : "") + (hint ? " dc-hint-" + hint : ""),
+		className: "dc-card" + (p.exit ? " dc-exit-" + p.exit : "") + (shaking ? " dc-shake" : "") + (hint ? " dc-hint-" + hint : "") + (drag ? " dc-dragging" : ""),
 		style,
 		"data-kind": card.kind,
 		"data-key": card.key,
@@ -172174,30 +172195,22 @@ function DecisionCardView(p) {
 		onPointerDown: onDown,
 		onPointerMove: onMove,
 		onPointerUp: onUp,
-		onPointerCancel: () => {
+		onPointerCancel: (e) => {
 			start.current = null;
 			setDrag(null);
+			e.currentTarget.parentElement?.style.removeProperty("--dc-pull");
 		},
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "dc-stamp dc-stamp-approve",
+			hint && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "dc-stamp",
 				"aria-hidden": "true",
-				children: card.approve.label
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "dc-stamp dc-stamp-reject",
-				"aria-hidden": "true",
-				children: card.reject.label
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "dc-stamp dc-stamp-steer",
-				"aria-hidden": "true",
-				children: card.steer.label
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "dc-stamp dc-stamp-later",
-				"aria-hidden": "true",
-				children: "Later"
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dc-stamp-word",
+					children: HINT_WORD[hint]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dc-stamp-sub",
+					children: hint === "later" ? "To the back of the deck" : hintAction?.op ? hintAction.label : "Not here — let go to keep it"
+				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
 				className: "dc-who",
