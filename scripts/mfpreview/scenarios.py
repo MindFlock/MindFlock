@@ -346,6 +346,24 @@ TODOS = [
     },
 ]
 
+# A finished session's report (POST /api/todo/review/report — the MCP's
+# report_result from a session with no parent): a Ready to check card.
+REPORTS: Dict[str, Dict[str, Any]] = {
+    "release-notes": {
+        "summary": "Drafted the 1.4.0 release notes from the merged PRs.",
+        "claims": [
+            {"text": "CHANGELOG.md has a 1.4.0 section listing password reset"},
+            {"text": "Every entry links its PR"},
+        ],
+        "how_to_check": [
+            {
+                "text": "Read CHANGELOG.md's 1.4.0 section",
+                "expect": "one line per change, in plain words",
+            }
+        ],
+    },
+}
+
 ALL_SESSIONS = list(SESSIONS)
 ROUTE_SESSIONS = [r["session"] for r in ROUTES.values() if r["session"]]
 
@@ -398,6 +416,30 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
         "summary": "A failed stop (with its remedies) and a halt point, nothing else.",
         "sessions": ["flaky-ci", "search-index"],
         "routes": ["failed", "halted"],
+        "todos": False,
+        "worker_report": False,
+    },
+    "decisions": {
+        "summary": "The Decisions deck (#decisions): a permission prompt, a route "
+        "waiting for me, one paused at a halt point, a failed stop, a Ready to "
+        "check card — and a session at work.",
+        "sessions": [
+            "billing-export",
+            "docs-refresh",
+            "search-index",
+            "flaky-ci",
+            "release-notes",
+            "api-auth",
+        ],
+        "routes": ["waiting", "halted", "failed"],
+        "todos": False,
+        "worker_report": False,
+        "reports": ["release-notes"],
+    },
+    "decisions-empty": {
+        "summary": "Decisions with nothing waiting: two agents at work.",
+        "sessions": ["api-auth", "orchestrator"],
+        "routes": [],
         "todos": False,
         "worker_report": False,
     },
@@ -563,6 +605,24 @@ def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
             )
             if status >= 400:
                 log.append("todos refused %s %s" % (status, body))
+    for title in sc.get("reports") or []:
+        # A finished session's report_result (no parent): a Ready to check
+        # card in To-do — once its stub has committed (it does at start).
+        if title not in made["sessions"]:
+            continue
+        rep = REPORTS.get(title) or {}
+
+        def filed(title=title, rep=rep):
+            status, body = call(
+                sb.base_url,
+                "POST",
+                "/api/todo/review/report",
+                dict(rep, session=title, status="done"),
+            )
+            return status < 400 and (body or {}).get("kind") == "card"
+
+        if not _wait(filed, 30, 1.0):
+            log.append("report %s: no Ready to check card" % title)
     if sc.get("hub"):
         from mfpreview.hubseed import seed_hub
 

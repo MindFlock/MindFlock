@@ -312,10 +312,14 @@ export function askSuppressed(
     typedAt: number;
     /** A dialog other than the pop-up is open. */
     otherDialog: boolean;
+    /** The Decisions view shows (components/decisions): its deck answers
+     * the prompts, card by card — a pop-up would cover it. */
+    deck?: boolean;
     now?: number;
   }
-): "" | "off" | "prose" | "unparsed" | "handled" | "typing" | "other-dialog" {
+): "" | "off" | "prose" | "unparsed" | "handled" | "typing" | "other-dialog" | "deck" {
   if (!ctx.popupOn) return "off";
+  if (ctx.deck) return "deck";
   // A question in plain words waits in the bell, the rail and the toasts.
   if (item.kind === "question") return "prose";
   // So does a dialog with nothing to answer here: the pop-up could only say

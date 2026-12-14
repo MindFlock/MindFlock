@@ -41,7 +41,12 @@ export type ViewMode = "auto" | "2" | "4" | "9";
 /** The main area's two views of the same sessions (lib/viewMode.ts): the grid
  * of panes, or the sky — every session a line on one pannable plane
  * (components/flights/SkyView.tsx). Per device, `mf_view`. */
-export type MainView = "grid" | "sky";
+export type MainView = "grid" | "sky" | "decisions";
+/** The saved view, read back: anything this build doesn't know (a view a
+ * later build cut — lib/decisions is one seam) is the grid. */
+function loadView(v: string): MainView {
+  return v === "sky" || v === "decisions" ? v : "grid";
+}
 /** Which lines the sky draws (lib/skyLayout SKY_MODES); "one" — This
  * session, the focused session's route alone — is the default, and the pick
  * is remembered per device (the `#sky/<title>` hash names the session). */
@@ -589,7 +594,7 @@ export const useUi = create<UiState>((set, get) => ({
   viewMode: load<ViewMode>("cs_viewmode", "auto", false),
   // A view's own window (lib/popout `?popview=sky`) is that view, whatever the
   // main window last showed.
-  view: popoutView() === "sky" || load<string>("mf_view", "grid", false) === "sky" ? "sky" : "grid",
+  view: popoutView() === "sky" ? "sky" : loadView(load<string>("mf_view", "grid", false)),
   skyMode: loadSkyMode(),
   skyShelf: null,
   gridRows: load<string[][]>("cs_gridrows", []),

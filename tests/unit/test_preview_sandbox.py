@@ -412,6 +412,7 @@ def test_surfaces_match_settings_appearance():
         ("sky", "/", "#sky"),
         ("sky/api-auth", "/", "#sky/api-auth"),
         ("grid", "/", ""),
+        ("decisions", "/", "#decisions"),
         ("settings", "/", "#settings/general"),
         ("settings/appearance", "/", "#settings/appearance"),
         ("phone", "/m", ""),

@@ -279,10 +279,13 @@ def test_the_view_buttons_and_footer_icons_are_back():
     assert 'className={"vt" + (ui.view === v ? " active" : "")}' in side
     assert 'data-tour={v === "sky" ? "view-sky" : undefined}' in side
     assert "onClick={() => setView(v)}" in side
-    assert (
-        '{v === "sky" ? <Bird size={12} className="vt-icon" /> : <GridGlyph className="vt-icon" />}'
-        in side
-    )
+    # Grid · Sky · Decisions: each view's own glyph (Decisions, lib/decisions).
+    for glyph in (
+        '<Bird size={12} className="vt-icon" />',
+        '<DecisionsGlyph className="vt-icon" />',
+        '<GridGlyph className="vt-icon" />',
+    ):
+        assert glyph in side
     # The Sky badge counts the one Needs-you list (lib/needsYou, round 21).
     assert "const perch = needsYouBadge(useNeedsYou());" in side
     assert "vm-sky" not in side

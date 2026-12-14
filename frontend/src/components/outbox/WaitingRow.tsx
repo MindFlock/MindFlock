@@ -92,8 +92,16 @@ export function RowMain({
   );
 }
 
+/** The ask-first approval (an "approve" row's ship button, and Decisions'
+ * Approve on that card): take what's there through the lane, past the
+ * ask-first stop. An edited message rides along; the server's own preview
+ * is what goes otherwise. */
+export function approveShip(title: string, message?: string) {
+  return instApi(title, "/ship-now", { json: message ? { commit_message: message } : {} });
+}
+
 /** What a Waiting row's button posts (Open is the caller's: it navigates). */
-function doWaitAction(key: WaitAction["key"], w: OutboxWaiting, runId: string, taskId: string): Promise<boolean> {
+export function doWaitAction(key: WaitAction["key"], w: OutboxWaiting, runId: string, taskId: string): Promise<boolean> {
   switch (key) {
     case "retry":
       return act("Retry", taskPath(runId, taskId, "retry"), { fresh: false }, "Retrying " + w.title);
@@ -368,7 +376,7 @@ function ApproveButtons({
             // ship-now: take what's there through the lane, past the ask-first
             // stop. An edited message rides along; the server's own preview is
             // what goes otherwise.
-            await instApi(w.title, "/ship-now", { json: msg ? { commit_message: msg } : {} });
+            await approveShip(w.title, msg);
             toast(verb + ": " + w.title);
             editedMessage.delete(approvalKey(w));
           } catch (err) {

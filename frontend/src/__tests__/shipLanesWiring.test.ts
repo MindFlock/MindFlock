@@ -247,7 +247,9 @@ describe("no Outbox: the bell and the group header", () => {
     // committed already), and an absent preview still offers the edit.
     expectAll(preview, ['(w.step || "commit") === "commit"', "written from the diff when it commits"]);
     const ship = fn(WAIT, "ApproveButtons");
-    expectAll(ship, ['"/ship-now"', "commit_message: msg"]);
+    // The post lives in approveShip, shared with Decisions' Approve.
+    expectAll(ship, ["approveShip(w.title, msg)"]);
+    expectAll(fn(WAIT, "approveShip"), ['"/ship-now"', "commit_message: message"]);
   });
 
   it("a budget item raises by resuming and stops by cancelling", () => {

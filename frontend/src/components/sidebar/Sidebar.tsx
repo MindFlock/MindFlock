@@ -21,7 +21,7 @@ import { deriveSessionState } from "../../lib/sessionState";
 import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
 import { Bird } from "../flights/Bird";
-import { GridGlyph } from "../ViewGlyphs";
+import { DecisionsGlyph, GridGlyph } from "../ViewGlyphs";
 import { effectiveViewMode, useUi, windowKey, type ViewMode } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { canDisconnect } from "../../lib/devices";
@@ -129,6 +129,8 @@ export function ViewRow({ calm }: { calm: boolean }) {
   useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
   const k = usableShortcuts("view");
   const keys = k.length ? " (" + k.join(" / ") + ")" : "";
+  const dk = usableShortcuts("decisions");
+  const keysOf = (v: string) => (v === "decisions" ? (dk.length ? " (" + dk.join(" / ") + ")" : "") : keys);
   const perchLine =
     perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
   return (
@@ -172,13 +174,19 @@ export function ViewRow({ calm }: { calm: boolean }) {
               (v === "sky" && skyOut
                 ? " — in its own window: click to show it"
                 : " — " + VIEW_BLURB[v] + (v === "sky" ? " (drag it out for a window of its own)" : "")) +
-              keys +
-              (v === "sky" ? perchLine : "")
+              keysOf(v) +
+              (v === "sky" || v === "decisions" ? perchLine : "")
             }
             onClick={() => setView(v)}
             {...(v === "sky" ? viewTearProps("sky") : {})}
           >
-            {v === "sky" ? <Bird size={12} className="vt-icon" /> : <GridGlyph className="vt-icon" />}
+            {v === "sky" ? (
+              <Bird size={12} className="vt-icon" />
+            ) : v === "decisions" ? (
+              <DecisionsGlyph className="vt-icon" />
+            ) : (
+              <GridGlyph className="vt-icon" />
+            )}
             <span className="vt-word">{viewLabel(v)}</span>
             {v === "sky" && skyOut && (
               <span className="vt-out" aria-label="in its own window">

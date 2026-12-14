@@ -11,6 +11,10 @@ The main area has two views of the same sessions (Ctrl+Y switches):
   flight, the route it's cleared to fly, and the ones that need you.
 - **Grid** — inside the work: your sessions side by side, talk to the agents.
 
+A third view, **Decisions** (Alt+J), shows everything waiting on you as cards,
+one at a time: approve, reject or steer each (see
+[Decisions](#decisions-one-card-at-a-time)).
+
 A first launch says exactly this: the welcome card (the picture above plus a
 three-part sketch, session → route → Needs you), then three coach marks over
 the Get set up checklist. An empty Sky and an empty Grid each say what the
@@ -4228,6 +4232,7 @@ built-in alias.
 | `Alt+I` | Intake — tickets, PRs and issues waiting to become sessions |
 | `Alt+T` | To-do — agents blocked on you, work to check, your own list (the pinned pane instead, if To-do is pinned) |
 | `Ctrl+Y` | Switch views — the grid of panes ⇄ the sky of lines (see [Two views](#two-views-the-grid-and-the-sky)); fires from a terminal too, never from a text field or behind a dialog |
+| `Alt+J` | Decisions — everything waiting on you, one card at a time; again goes back to the grid (see [Decisions](#decisions-one-card-at-a-time)); fires from a terminal too, never from a text field or behind a dialog |
 | `Alt+V` | Verify — pushed changes nobody has checked |
 | `Alt+S` | Schedule — templates (and scheduled flyways) that start sessions on their own |
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
@@ -6557,6 +6562,124 @@ same on the Sky, the rail, the bell, the phone and in voice:
 drawer, then the lines as a plain list, each line's canvas running top to
 bottom, and the flyway shelf under them (a flyway's card opens above the
 list). Ctrl/Alt+N opens the New dialog there.
+
+## Decisions: one card at a time
+
+A third view of the main area, beside the grid and the sky. It shows
+everything across every session that waits on you as a **deck of cards**,
+one card at a time. You **approve**, **reject** or **steer** each card,
+or put it at the back of the deck. The top line of a card is plain words
+("Wants to run a command", "Finished: Fix the login form — does it look
+right?"), so anyone can read it. The technical detail is one click below,
+under **Details**.
+
+**Opening it.** Use the **Decisions** button on the sidebar's View row (after
+Grid and Sky), **Alt+J** (press it again to go back to the grid), the palette
+("Decisions — one card at a time") or a `#decisions` link. On a phone-narrow
+window, open it from the sidebar drawer's View row. On the phone page (`/m`),
+the home ⋯ menu has a **Decisions** row that opens it. Ctrl+Y from Decisions
+goes back to the grid.
+
+**On each card.** A card shows:
+
+- the session and its state chip (`StateChip`, the words from
+  `lib/stateWords`), and the device when the session is on another one;
+- one line about what the agent wants;
+- the agent's own words, when it left some: the end of its last turn
+  (`last_turn`) or its report's summary;
+- the work it prepared: the command it wants to run, the commit message, a
+  group's plan (one line per worker), a check card's claims, and a compact
+  diff summary ("3 files +120 −8");
+- under **Details**: what each of the three actions does, the steps a person
+  should try, and **Show the diff** (`GET /api/instances/{t}/diff`).
+
+A disabled action says why, in words, under the buttons. While Decisions
+shows, the ask pop-up doesn't open by itself (`askSuppressed` → `"deck"`),
+because the deck answers those prompts.
+
+**The keys and the swipes.**
+
+| Action | Swipe (touch or mouse) | Key | Button |
+|---|---|---|---|
+| Approve | right | → | the primary button |
+| Reject | left | ← | ← … |
+| Steer (a one-line box; Enter sends) | up | ↑ or S | ↑ … |
+| Later (to the back of the deck) | down | ↓ | ↓ Later |
+| Undo | — | Z, U or Ctrl/⌘+Z | the toast's **Undo** |
+| Pick a prompt's own option | — | 1–9 | the numbered option |
+| Details · open the session | — | D · O | **Details** · the session's name |
+
+The card sits in the middle of the view, with the next cards' edges peeking
+out under it in their own state's colour (two at most, one fewer as the deck
+runs down). While you drag, the card tints toward the action and a big, faint
+word (APPROVE, REJECT, STEER, LATER) fades in with the distance, with the
+card's own label under it, or "Not here" for an action it can't do. The pile
+rises as you drag. The card flies off in the direction of the swipe, and the
+next one rises into place. A decision waits **4
+seconds** before it goes out, and the toast's **Undo** takes it back
+completely: nothing was sent. The next decision, leaving the view or closing
+the page sends a waiting decision at once. A decided card stays out of the
+deck while the server catches up (up to 20 s). If the server still lists it
+after that, it comes back. A decision that fails brings its card back at
+once, with the error. The counter in the head says how many are left.
+
+**What becomes a card.** Decisions adds no detector of its own. It reads the
+same rows every "needs you" surface reads (`lib/needsYou`
+`attentionRows`) and To-do's Ready to check cards (`GET /api/todo/review`).
+It reads a prompt's own options the way the AnswerStrip does (`GET
+/instances/{t}/dialog`). The order: what needs you (asking, approvals, your
+step, halted, a plan), then Ready to check, then pushed work ready for a PR.
+Failing checks, offline sessions and failed behaviors are not decisions.
+They stay on their session's chip.
+
+**What each action does.** Every action uses an endpoint its own surface
+already uses (`lib/decisionsRun.ts`). The table is in `lib/decisions.ts`.
+
+| Card | Approve | Reject | Steer |
+|---|---|---|---|
+| Permission prompt (Permission) | the prompt's own **Yes** option (`/answer`, pinned to the dialog's id) — never "Always" | its **No** option | **No**, then your words (`/send`, dialog-safe) |
+| Claude's question prompt (choices) | — pick 1–9 | **Cancel** (Esc) | **Chat about this** / **Type something** with your words |
+| A question in plain words | — reply with Steer | **Not now** (`/asking/dismiss`) | **Reply** (`/send`) |
+| A ship you asked to see first | **Commit / Push / Open PR / Merge** (`/ship-now`) | — | words to the agent |
+| A team run's row (plan, PR, check, escalation) | the row's primary: **Start N workers**, **Open the PR**, **Run the check again**, **Retry** | **Skip** / **Cancel the team run** | words to the session (the lead) |
+| A team run's budget pause | — choose the amount in the bell | **Stop the run** | — |
+| A route stop waiting for you (Your step) | **Done** — a Verify stop opens its checks if they still need answers | **Skip** | words to the agent; on a Verify stop, **Ask agent to fix** |
+| A route paused at a halt point (Paused) | **Carry on** | **Skip** (and carry on, where the Sky would) | words to the agent |
+| A halted route (Halted) | **Retry** | **Skip** | **Ask agent to fix** (your words to the agent) |
+| Plan first, waiting for Go | — Go is on the session's Map | — | words to the agent |
+| Ready to check | **Looks good** | **Send back** | **Send back with a note** |
+| Pushed, ready for a PR | **Open PR…** (the PR dialog) | — | words to the agent |
+
+A "—" is shown disabled, with the reason. Decisions never invents an
+approval the agent's CLI doesn't offer. A prompt the server couldn't parse
+gets no buttons, only Open. A prompt with no plain Yes gets no Approve, only
+its own options (1–9). A provider that doesn't classify its prompts never
+reports one, so those prompts simply don't appear as cards. A route on
+another device can't be moved from here: its card says so and names the
+device.
+
+**How the cards get their prepared work.** Agents already prepare it in the
+background: a permission prompt's command, a ship preview's message and diff
+stat, a lead's plan, a finished session's report with claims and steps
+(Ready to check), a route's stop and its failure reason. Autopilot, routes
+(flights) and Verify produce these as they run. Decisions only reads them.
+Its one addition is the line in the agent's own words: the end of the
+session's last turn (`last_turn`, which the provider already reads from its
+own transcript), cut to about 180 characters from the end, where an agent
+says what it wants.
+
+**Nothing needs you.** With an empty deck, the view says **Nothing needs
+you** and lists the sessions that are working, with what each is working on.
+
+**Where the code is.** `lib/decisions.ts` (pure: cards, actions, order,
+keys, swipes), `lib/decisionsRun.ts` (runs an action),
+`components/decisions/` (the view and its CSS), and one entry each in
+`lib/viewMode` `VIEWS`, `state/store` `MainView`, `lib/surfaceHash`
+(`#decisions`), `App.tsx`, the View row's glyph (`ViewGlyphs`
+`DecisionsGlyph`), the keymap (`decisions`, Alt+J), the palette and the
+phone's home menu. Tests: `__tests__/decisions.test.ts` and
+`__tests__/decisionsView.test.ts`. Preview: `scripts/preview.py shot
+--scenario decisions --view decisions` (and `decisions-empty`).
 
 ## Intake
 

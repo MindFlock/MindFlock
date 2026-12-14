@@ -101,12 +101,14 @@ export function parseFlightsHash(hash: string): string | null {
 /** The view's own hash: "" for the grid, `#sky`, or `#sky/<title>` for the
  * sky on the focused session alone. */
 export function viewHash(s: { view: MainView; skyMode: SkyMode; focused: string | null }): string {
+  if (s.view === "decisions") return "#decisions";
   if (s.view !== "sky") return "";
   return s.skyMode === "one" && s.focused ? "#sky/" + encodeURIComponent(s.focused) : "#sky";
 }
 
 /** A view hash: `#sky` / `#sky/<title>` → the sky on `focus` ("" = all). */
-export function parseViewHash(hash: string): { view: "sky"; focus: string } | null {
+export function parseViewHash(hash: string): { view: "sky" | "decisions"; focus: string } | null {
+  if (/^#decisions\/?$/.test(hash || "")) return { view: "decisions", focus: "" };
   const m = /^#sky(?:\/(.*))?$/.exec(hash || "");
   if (!m) return null;
   let focus = "";
@@ -116,6 +118,12 @@ export function parseViewHash(hash: string): { view: "sky"; focus: string } | nu
     focus = "";
   }
   return { view: "sky", focus };
+}
+
+/** Land on what a view hash asks for. */
+function showView(v: { view: "sky" | "decisions"; focus: string }) {
+  if (v.view === "decisions") useUi.getState().setView("decisions");
+  else useUi.getState().showSky(v.focus);
 }
 
 /** A `#behaviors[/<plan id>]` link's target — or an old `#verify[/<branch>]`
@@ -175,7 +183,7 @@ export function installSurfaceHash(win: Window = window): () => void {
   const firstView = parseViewHash(loc.hash);
   const firstFlights = parseFlightsHash(loc.hash);
   const firstBehaviors = parseBehaviorsLink(loc.hash);
-  if (firstView) useUi.getState().showSky(firstView.focus);
+  if (firstView) showView(firstView);
   // The store routes the retired name (lib/flights legacyFlightsRoute).
   if (firstFlights !== null) useUi.getState().openDialogFor("flights", firstFlights);
   // A behaviors link keeps its address (an old #verify one is rewritten to
@@ -285,7 +293,7 @@ export function installSurfaceHash(win: Window = window): () => void {
     } else {
       // Back / Forward between views (or a #sky link pasted into this tab).
       const view = parseViewHash(loc.hash);
-      if (view) ui.showSky(view.focus);
+      if (view) showView(view);
       else if (!loc.hash) ui.setView("grid");
     }
   };

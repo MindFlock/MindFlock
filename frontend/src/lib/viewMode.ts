@@ -23,22 +23,24 @@
 
 import { useUi, type MainView } from "../state/store";
 
-export const VIEWS: readonly MainView[] = ["grid", "sky"];
+export const VIEWS: readonly MainView[] = ["grid", "sky", "decisions"];
 
-export const viewLabel = (v: MainView) => (v === "sky" ? "Sky" : "Grid");
+export const viewLabel = (v: MainView) => (v === "sky" ? "Sky" : v === "decisions" ? "Decisions" : "Grid");
 
 /** The toggle's and the palette's words for a view. */
 export const VIEW_BLURB: Record<MainView, string> = {
   grid: "Every session as a pane — the terminal, its tabs, side by side",
   sky: "Every session as a line on one canvas — where each one is, and what is next",
+  decisions: "One card at a time: everything waiting on you — approve, reject or steer",
 };
 
 export function setView(v: MainView) {
   useUi.getState().setView(v);
 }
 
+/** Ctrl+Y: the grid ⇄ the sky; from Decisions, back to the grid. */
 export function toggleView() {
-  setView(useUi.getState().view === "sky" ? "grid" : "sky");
+  setView(useUi.getState().view === "grid" ? "sky" : "grid");
 }
 
 /** The sky on one session alone ("This session") — selects it, like

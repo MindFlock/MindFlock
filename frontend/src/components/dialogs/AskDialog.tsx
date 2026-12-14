@@ -286,6 +286,7 @@ export function AskDialog() {
           focused: useUi.getState().focused,
           typedAt: lastTypedAt(item.title),
           otherDialog: other,
+          deck: useUi.getState().view === "decisions",
           now,
         });
         // You are handling it in its pane: that ask never pops up.

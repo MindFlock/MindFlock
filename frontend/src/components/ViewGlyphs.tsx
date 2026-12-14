@@ -14,3 +14,13 @@ export function GridGlyph({ className = "tb-view-icon" }: { className?: string }
     </svg>
   );
 }
+
+/** The Decisions view's glyph: a card on a stack. */
+export function DecisionsGlyph({ className = "tb-view-icon" }: { className?: string }) {
+  return (
+    <svg className={className} width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+      <rect x="2.75" y="0.75" width="6.5" height="8" rx="1" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M1.5 4.5v5.25a1.5 1.5 0 0 0 1.5 1.5h4.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}

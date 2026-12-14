@@ -267,6 +267,17 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
       ? { label: "Switch to the grid", hint: "Ctrl+Y", keywords: "view panes terminals grid", run: () => setView("grid") }
       : { label: "Switch to the Sky", hint: "Ctrl+Y", keywords: "view sky canvas routes chains lines bird board flock map flights", run: () => setView("sky") }
   );
+  // Decisions (lib/decisions): everything waiting on you, one card at a time.
+  acts.push(
+    ui.view === "decisions"
+      ? { label: "Leave Decisions (back to the grid)", hint: "Alt+J", keywords: "view decisions cards deck", run: () => setView("grid") }
+      : {
+          label: "Decisions — one card at a time",
+          hint: "Alt+J",
+          keywords: "view decisions cards deck approve reject steer swipe tinder needs you waiting inbox triage",
+          run: () => setView("decisions"),
+        }
+  );
   // Views in windows of their own (lib/popout), for another screen: out, or
   // (once out) back.
   if (viewPopoutSupported() || isViewPoppedOut("sky") || isViewPoppedOut("todo")) {
