@@ -210,7 +210,7 @@
   display: none;
 }
 
-/* Held offline after a crash: "Offline · Start" — the dot is quiet. */
+/* Held offline after a crash: "Offline · Restart" — the dot is quiet. */
 .inst .stagechip.chip-held .chip-sep {
   opacity: 0.6;
 }

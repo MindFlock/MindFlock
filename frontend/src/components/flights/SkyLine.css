@@ -1402,7 +1402,7 @@
 }
 
 /* A session held offline after a crash: its state chip is the Start button
-   ("Offline · Start", lib/heldOffline) — the chip's own look, a pointer and
+   ("Offline · Restart", lib/heldOffline) — the chip's own look, a pointer and
    an underline on hover say it acts. */
 button.sky-held-start {
   font: inherit;

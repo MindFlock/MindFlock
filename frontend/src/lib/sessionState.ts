@@ -49,7 +49,7 @@
  *                                              shown as done
  *   offline    broken     you        no        Offline — HELD after a crash
  *   (held)                                     (lib/heldOffline): the chip says
- *                                              "Offline · Start"; one rail
+ *                                              "Offline · Restart"; one rail
  *                                              notice instead of the bell
  *
  * Verify (the row's `verify` — the session's own agent checking its work, in
@@ -728,7 +728,7 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   // and nothing starts it but a person's Start. Out of the bell — after a
   // crash that would be every session at once; the rail's one notice says it.
   // Ahead of Sleeping: a held session refuses the wake, so "opening it wakes
-  // it" would be wrong — it reads "Offline · Start" with its reason.
+  // it" would be wrong — it reads "Offline · Restart" with its reason.
   if (isHeldOffline(inst))
     return { state: "offline", label: STATE_LABEL.offline, tone: "broken", inBell: false, restartable: true, held: true, hint: heldHint(inst.held_reason) };
   if (inst.sleeping) return sleepingState(inst.sleeping, now);

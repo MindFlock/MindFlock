@@ -294,11 +294,6 @@ interface UiState {
    * Same contract as collapsedDevices: a folded group's rows leave railOrder,
    * so Alt+N numbering skips them exactly as it skips a folded device. */
   collapsedRuns: Set<string>;
-  /** Dead: the old per-parent fold, before workers folded by default
-   * (lib/familyFold reads useFamilyOpen, never this). Nothing reads it; only
-   * lib/renameSession still carries it across a rename. Drop it with that
-   * write. */
-  collapsedFamilies: Set<string>;
   /** Sidebar bars hidden via the footer Customize menu (keys in BAR_KEYS). */
   hiddenBars: Set<string>;
   /** The person chose `hiddenBars` (Customize, here or on another device);
@@ -602,7 +597,6 @@ export const useUi = create<UiState>((set, get) => ({
   aliases: load<Record<string, string>>("mf_aliases", {}),
   collapsedDevices: new Set(load<string[]>("cs_devcollapse", [])),
   collapsedRuns: new Set(load<string[]>("mf_runcollapse", [])),
-  collapsedFamilies: new Set(load<string[]>("mf_familycollapse", [])),
   // Fresh users start with the essentials (Usage + Tickets + Assistant)
   // so a first run isn't overwhelming; the rest are one click away in Customize.
   // Once the user touches Customize the saved set wins, empty included.

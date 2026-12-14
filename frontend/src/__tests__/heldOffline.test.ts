@@ -14,6 +14,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Instance } from "../api/types";
 import { code } from "./sourceText";
+import { ACTION_WORDS } from "../lib/stateWords";
 
 vi.mock("../lib/revive", () => ({
   reviveSession: vi.fn(() => Promise.resolve(true)),
@@ -82,7 +83,7 @@ describe("the words", () => {
       "Offline since the agent crashed. It won't start by itself, so it uses no memory."
     );
     expect(heldHint("the agent crashed")).toContain("Press Start");
-    expect(HELD_CHIP).toBe("Offline · Start");
+    expect(HELD_CHIP).toBe("Offline · Restart");
   });
 
   it("counts the notice in plain words", () => {
@@ -91,15 +92,18 @@ describe("the words", () => {
   });
 
   it("toasts a send to a held session as queued, not failed", () => {
-    expect(heldQueuedText("fix-auth")).toBe("Queued — fix-auth is offline; press Start to send it.");
+    expect(heldQueuedText("fix-auth")).toBe("Queued — fix-auth is offline; press Restart to send it.");
   });
 
   it("never says revive on a held surface; the pane's button is the shared Restart", () => {
     const said = [HELD_CHIP, HELD_TEXT, heldLine("x"), heldHint("x"), heldNoticeText(2), heldQueuedText("n"), REVIVE_LABEL, REVIVE_NOTE];
-    for (const s of said) expect(s).not.toMatch(/revive|restart/i);
+    // UX unity: an Offline session's action is Restart everywhere
+    // (lib/stateWords ACTION_WORDS); "revive" is engine talk, never shown.
+    for (const s of said) expect(s).not.toMatch(/revive/i);
+    expect(HELD_CHIP).toBe("Offline · " + ACTION_WORDS.restart);
     // Every string literal but the import paths ("../../lib/revive").
     const strings = (f: string) => code(f).replace(/^import .*$/gm, "").match(/"[^"]*"/g) || [];
-    for (const s of strings("lib/heldOffline.ts")) expect(s).not.toMatch(/revive|restart/i);
+    for (const s of strings("lib/heldOffline.ts")) expect(s).not.toMatch(/revive/i);
     // The Offline pane's action is the shared word (UX unity: an Offline
     // session's action is Restart, lib/stateWords ACTION_WORDS), never revive.
     for (const s of strings("components/grid/HeldBody.tsx")) expect(s).not.toMatch(/revive/i);
