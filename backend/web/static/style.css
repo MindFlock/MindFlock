@@ -11949,7 +11949,7 @@ details.fl-group-waiting > summary {
 }
 #peer-guests-pick-form h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 #peer-guests-pick-form > .set-hint {
   margin: 0;
@@ -12051,7 +12051,7 @@ details.fl-group-waiting > summary {
 }
 #peer-sessions-share-form h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 #peer-sessions-share-form > .set-hint {
   margin: 0;
@@ -12080,7 +12080,7 @@ details.fl-group-waiting > summary {
 }
 #peer-invite-pick-form h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 #peer-invite-pick-form > .set-hint {
   margin: 0;
@@ -12120,12 +12120,31 @@ details.fl-group-waiting > summary {
 #peer-sessions-theirs {
   margin-top: 6px;
 }
+
+/* The screen head (SettingsDialog.tsx ScreenHead) names People and carries
+   its tour button now; the screen's own title row would say it twice. */
+#settings-screens .set-screen-head ~ .peer-head {
+  display: none;
+}
 /* Settings → Disk cleanup (Cleanup.tsx): the leftover-worktree list. */
 .cleanup-days input {
   width: 5em;
 }
 
+/* "14 days before a worktree counts as safe": the sentence the field sits in
+   reads at label size, not the body's 16px. */
+.cleanup-days {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* The summary and its buttons on one line, summary left, buttons right — as a
+   .set-row it was a centred column. */
 .cleanup-head {
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
@@ -12854,7 +12873,7 @@ details.fl-group-waiting > summary {
 
 .ask-head h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -13555,7 +13574,7 @@ details.fl-group-waiting > summary {
 
 #move-form h2 {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
   overflow-wrap: anywhere;
 }
 
@@ -13634,7 +13653,7 @@ details.fl-group-waiting > summary {
 
 #couldnt-do-form h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #couldnt-do-form .cd-intro {
@@ -13791,7 +13810,7 @@ details.fl-group-waiting > summary {
 }
 #todo-reminder .tr-head h2 {
   margin: 0 0 10px;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 #todo-reminder .tr-list {
   list-style: none;
@@ -22912,6 +22931,24 @@ body.narrow .sidebar-resizer {
   letter-spacing: 0;
 }
 
+/* "this device" after this device's name; a needs-you count (the run group
+   header's gold pill) before the session count when any of its sessions need
+   you. */
+.device-group .dev-self {
+  flex: none;
+}
+
+.device-group .dev-badge.dev-needs {
+  margin-left: auto;
+  background: var(--gold-fill);
+  color: var(--gold-ink);
+  font-weight: 700;
+}
+
+.device-group .dev-badge.dev-needs + .dev-badge {
+  margin-left: 4px;
+}
+
 /* A device group's header is a real button (its fold toggle, aria-expanded)
    that reads exactly like the header text did; the ✕ beside it stays its
    own button. */
@@ -23152,7 +23189,7 @@ body.narrow .sidebar-resizer {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 24px;
-  width: 780px;
+  width: 860px;
   max-width: calc(100vw - 32px);
   box-sizing: border-box;
   height: 84vh;
@@ -23170,8 +23207,7 @@ body.narrow .sidebar-resizer {
 
 #settings-panel .ws-head h2 {
   margin: 0;
-  font-size: 16px;
-  flex: 1;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 .set-row {
@@ -23461,6 +23497,76 @@ p.set-hint {
 .mcp-share-caution {
   color: var(--warn, #d9a33b);
 }
+
+/* Every screen opens with the same head (SettingsDialog.tsx ScreenHead):
+   its name, then one line on what it is for. The screen's own sections
+   follow at the usual rhythm; the head pulls the first one up a little so
+   the name reads as belonging to it. */
+.set-screen-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 12px;
+  margin-bottom: -8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.set-screen-title {
+  margin: 0;
+  font-size: var(--dlg-screen-size, 18px);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.set-screen-lede {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.set-screen-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* A screen that names itself for use outside Settings: the screen head
+   already says it, so it is not said twice. */
+#settings-screens .set-screen-head ~ .set-screen-own-title {
+  display: none;
+}
+
+/* THE ONE SWITCH-ROW LAYOUT: name and help on the left, stacked, the switch on
+   the right. Most rows wrap the name and help in one block (.notif-rule-text)
+   and get this for free; rows written as name, switch, help in a line (Your
+   devices' "Make reachable", "Reach my devices from anywhere") came out as
+   three columns — the name squeezed to a word a line, the help pushed to the
+   far side of the switch. The grid puts them where every other row has them. */
+#settings-panel .set-switch-row:has(> .ca-switch + .set-hint) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label switch"
+    "hint switch";
+  column-gap: 16px;
+  row-gap: var(--set-tight, 6px);
+  align-items: center;
+}
+
+#settings-panel .set-switch-row:has(> .ca-switch + .set-hint) > .set-label {
+  grid-area: label;
+  top: 0;
+}
+
+#settings-panel .set-switch-row:has(> .ca-switch + .set-hint) > .ca-switch {
+  grid-area: switch;
+}
+
+#settings-panel .set-switch-row:has(> .ca-switch + .set-hint) > .set-hint {
+  grid-area: hint;
+}
 }
 
 /* 040 */
@@ -23481,8 +23587,9 @@ p.set-hint {
   flex-direction: column;
   gap: 2px;
   flex: none;
-  /* Wide enough that "Agent orchestration" stays one line. */
-  width: 172px;
+  /* Wide enough that "Agent orchestration" stays one line and the search
+     box's "Search settings… ( Ctrl+F )" is not cut. */
+  width: 216px;
   box-sizing: border-box;
   border-right: 1px solid var(--border);
   padding-right: 12px;
@@ -25770,6 +25877,15 @@ p.set-hint {
   opacity: 1;
 }
 
+/* At rest the chip is its state word ("Offline"); its remedy ("↻ Restart",
+   "· Start") joins it while the row is hovered or has keyboard focus, so a
+   resting rail leaves the session's name the room. The chip is the same
+   button either way (its tooltip and label name the remedy). */
+.inst:not(:hover):not(:focus-within) .stagechip.chip-restart:not(.chip-wake):not(.chip-waitmem):not(.chip-noagent) .chip-act,
+.inst:not(:hover):not(:focus-within) .stagechip.chip-held .chip-sep {
+  display: none;
+}
+
 /* Held offline after a crash: "Offline · Start" — the dot is quiet. */
 .inst .stagechip.chip-held .chip-sep {
   opacity: 0.6;
@@ -26422,8 +26538,9 @@ p.set-hint {
   text-decoration: none;
 }
 
-/* An orchestrator's roll-up line and its "hide" / "show N" fold toggle
-   (lib/familyFold). Words, not a chevron: a chevron reads as "expand". */
+/* An orchestrator's roll-up line, led by its fold toggle — "▸ 3 workers"
+   folded (the default), "▾ 3 workers" open (lib/familyFold) — and, while
+   folded, the gold "1 needs you" mark for the workers it hides. */
 .inst .roll-line {
   display: flex;
   align-items: baseline;
@@ -26438,7 +26555,10 @@ p.set-hint {
 .inst .fold-kids {
   position: relative;
   flex: none;
-  padding: 0 4px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 0 4px 0 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
@@ -26469,6 +26589,46 @@ p.set-hint {
 .inst .fold-kids[aria-expanded="false"] {
   opacity: 1;
   color: rgba(var(--accent-rgb), 0.95);
+}
+
+.inst .fold-kids .fold-caret {
+  width: 9px;
+  font-size: 9px;
+}
+
+/* The workers a fold hides that need you (the bell's list): the run group
+   header's gold count pill, a button that opens the first of them. */
+.inst .fold-needs {
+  position: relative;
+  flex: none;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--gold-fill);
+  color: var(--gold-ink);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.inst .fold-needs::after {
+  content: "";
+  position: absolute;
+  inset: -5px -2px;
+}
+
+.inst .fold-needs:hover {
+  filter: brightness(1.08);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.inst .fold-needs:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 /* "Shared with <name>" — a shared-folder (peer-link) session's rail chip.
@@ -26713,6 +26873,13 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* The session's task (its newest prompt's first line), under its name. */
 .inst .lineage.task-line {
   font-weight: 400;
+}
+
+/* The chip's full words when the chip says only the head word
+   (lib/railChip): "Needs you: Approve the merge", "Paused before Push". */
+.inst .lineage.chip-line {
+  color: var(--tone-attention);
+  font-weight: 500;
 }
 
 /* An agent that isn't installed: the row says why it never started. */
@@ -27897,6 +28064,8 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .notif-empty {
   padding: 16px 10px;
   text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .notif-item {
@@ -28915,52 +29084,65 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* 110 */
 
 @layer components{
-/* --- Sidebar session filter --- */
-#sidebar-search {
+/* --- The rail's head row (RailFind.tsx): Find a session + the order ⇅ ---
+   (The file keeps the name of the filter box it replaced: styles/index.css
+   imports it by this name.) */
+#rail-find-row {
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 4px 8px 2px;
 }
 
-#sidebar-search.hidden {
-  display: none;
-}
-
-#session-filter {
+#rail-find {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
-  padding: 5px 8px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-#session-filter:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-#session-filter-clear {
-  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  padding: 4px 6px 4px 8px;
+  min-height: var(--ctl-h-sm);
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--panel-2);
   color: var(--muted);
-  border-radius: var(--radius);
-  font-size: 11px;
-  padding: 3px 7px;
-  min-height: var(--ctl-h-sm);
 }
 
-#session-filter-clear:hover {
+#rail-find:hover,
+#rail-find:focus-visible {
   color: var(--text);
   border-color: var(--accent);
+  outline: none;
 }
 
-/* The order control (lib/railSort): the same ⇅ in both states, so the filter
+#rail-find .rail-find-glyph {
+  flex: none;
+}
+
+#rail-find .rail-find-word {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#rail-find .rail-find-key {
+  flex: none;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+
+/* The order control (lib/railSort): the same ⇅ in both states, so the head
    row never shifts; lit (accent fill) for Needs you first — the rail is
    moving rows by itself and says so. */
 .rail-sort-toggle {
@@ -28989,12 +29171,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   color: var(--accent);
   border-color: var(--accent);
   background: rgba(var(--accent-rgb), 0.18);
-}
-
-.filter-empty {
-  padding: 10px 12px;
-  font-size: 12px;
-  list-style: none;
 }
 }
 
@@ -37208,7 +37384,7 @@ button.ct-chip:hover {
 
 #new-form h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 :is(#new-form, .tpl-editor) label,
@@ -38500,7 +38676,7 @@ button.ct-chip:hover {
 
 .tpl-head h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #templates-close,
@@ -39364,6 +39540,26 @@ button.ct-chip:hover {
 .modal.top-dialog > * {
   max-height: var(--dlg-max-h);
 }
+
+/* THE HEADING SCALE every dialog shares. Titles had drifted to five sizes
+   (14.5, 15, 16, 17px) depending on which dialog you opened; now a dialog's
+   title (the h2 in its head row, `.ws-head`) reads one variable, and the
+   levels under it are fixed steps:
+
+     dialog title     --dlg-title-size   16px bold  (Settings, Intake, New…)
+     screen title     --dlg-screen-size  18px 600   (a Settings screen's name)
+     section title    12px caps, muted              (.set-section-title)
+     sub-heading      14px 600                      (.set-subtitle)
+     field label      13px 500                      (.set-label)
+     help text        12px muted                    (.set-hint)
+
+   Set on the shell so a card's own sheet only has to say `var(...)`; the
+   fallbacks in those sheets keep an embedded panel (no .modal above it) the
+   same size. */
+.modal {
+  --dlg-title-size: 16px;
+  --dlg-screen-size: 18px;
+}
 }
 
 /* the shared <Modal> shell, after the .modal backdrop it extends */
@@ -39465,7 +39661,7 @@ button.ct-chip:hover {
 
 #commit-form h2 {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #commit-form label {
@@ -39617,7 +39813,7 @@ button.ct-chip:hover {
 #guest-name-form h2,
 #rename-form h2 {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #guest-name-form > .set-hint {
@@ -39678,7 +39874,7 @@ button.ct-chip:hover {
 
 #make-pr-form h2 {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #make-pr-form label {
@@ -39775,7 +39971,7 @@ button.ct-chip:hover {
 
 .ws-head h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 .ws-head button {
@@ -39791,6 +39987,12 @@ button.ct-chip:hover {
 
 .ws-head button:hover {
   border-color: var(--accent);
+}
+
+/* Close sits at the far right of every dialog head, whatever else the head
+   carries; the tour's "?" sits beside the title. */
+.ws-head > .dlg-close {
+  margin-left: auto;
 }
 
 /* Ctrl+F filter row for the list dialogs (Recently closed / Workspaces on
@@ -40538,7 +40740,7 @@ button.ct-chip:hover {
 }
 
 .tpl-head h2 {
-  font-size: 17px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 .tpl-head .tpl-new {
@@ -41939,7 +42141,7 @@ button.linklike {
 #install-dialog .ws-head h2,
 #signin-dialog .ws-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--dlg-title-size, 16px);
 }
 #install-status,
 #signin-status {
@@ -42047,7 +42249,7 @@ button.linklike {
 
 .connect-github-panel .ws-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 .connect-github-panel .ws-head button {
@@ -42784,7 +42986,7 @@ button.linklike {
 
 #intake-panel .ws-head h2 {
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 /* The one-line "what is this" that a top-bar surface needs and a settings
@@ -45033,7 +45235,7 @@ button.linklike {
 
 #verify-panel .ws-head h2 {
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 /* The resolved live branch, sitting in the header rather than in a tooltip or a
@@ -47078,7 +47280,7 @@ span.pr-open-ref.ob-ref {
 #customize-panel .ws-head h2,
 #prompts-dialog-panel .ws-head h2 {
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #customize-body {
@@ -48165,7 +48367,7 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
 
 #device-form h2 {
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: var(--dlg-title-size, 16px);
 }
 
 #device-form label {
