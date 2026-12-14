@@ -26,8 +26,8 @@ export interface BarNote {
 }
 
 const NOTES: Record<string, BarNote> = {
-  usage: { text: "What your sessions cost — one quiet line at the foot of the rail" },
-  memory: { text: "How full this machine's memory is, and what holds it — at the foot of the rail" },
+  usage: { text: "Your agent's usage window, or what your sessions cost — in the top bar" },
+  memory: { text: "This machine's CPU and memory, and what holds it — in the top bar" },
   ingestion: {
     text: "Appears once a ticket source is connected",
     link: { label: "Incoming work → Tickets", dialog: "intake", target: "tickets" },

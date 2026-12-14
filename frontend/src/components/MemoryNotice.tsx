@@ -152,7 +152,7 @@ export function MemoryNotice() {
             // the popover's outside-click close must not see this click
             ev.stopPropagation();
             const ui = useUi.getState();
-            if (memoryRowShown(ui.sidebarHidden, document.getElementById("overall-memory"))) ui.askMemoryPop();
+            if (memoryRowShown(document.getElementById("overall-memory"))) ui.askMemoryPop();
             else setPopHere((o) => !o);
           }}
         >

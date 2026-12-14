@@ -881,35 +881,6 @@ body.narrow .sidebar-resizer {
   text-underline-offset: 2px;
 }
 
-/* The gauges in the footer: Usage and Memory as quiet one-line items. */
-#sidebar-footer .foot-gauges {
-  display: flex;
-  flex-direction: column;
-  margin: 0 -12px 2px;
-}
-
-/* A sentence ("Claude usage: none yet this window"), so the UI font, small
-   and muted like the rest of the footer: the monospace face is for the
-   popover's numbers, not for the line that opens it. */
-#sidebar-footer .foot-gauge .overall-usage {
-  padding: 3px 12px;
-  border: 0;
-  font-family: inherit;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-/* The CPU row under Memory: the same inset and meter edge, no rule between
-   them. */
-#sidebar-footer .foot-gauge .overall-cpu {
-  padding: 0 12px 3px;
-  border: 0;
-}
-
-#sidebar-footer .foot-gauge .overall-usage:hover {
-  color: var(--text);
-}
-
 /* Tools beside Find: one row. The toggle is compact there ("▸ Tools 5"). */
 #rail-tools .rail-head {
   display: flex;

@@ -267,6 +267,20 @@ export function windowPillText(w: PlanWindow | null | undefined): string | null 
   return left + "resets " + fmtResetIn(w.end);
 }
 
+/** The top-bar gauge's number and meter for a plan window: the share USED
+ * (the meter fills as it does, like CPU and Memory beside it), amber from
+ * 80% and red from 95%; "credits" once extra-usage credits are flowing; "—"
+ * with no window open yet. The tooltip keeps the pill's words ("58% left ·
+ * resets in 2h"). */
+export function windowGauge(w: PlanWindow | null | undefined): { share: number | null; value: string; tone: "" | "warn" | "crit" } {
+  if (!w) return { share: null, value: "—", tone: "" };
+  if (credits(w)) return { share: 1, value: "credits", tone: "crit" };
+  const pu = w.percent_used;
+  if (pu == null) return { share: null, value: "—", tone: "" };
+  const used = Math.max(0, Math.min(100, pu));
+  return { share: used / 100, value: Math.round(used) + "%", tone: used >= 95 ? "crit" : used >= 80 ? "warn" : "" };
+}
+
 /** The single-provider view's heading suffix: what the plan meters. */
 export function planHeadLabel(w: PlanWindow | null | undefined): string {
   return isWeekly(w) ? "weekly limit" : "plan window";

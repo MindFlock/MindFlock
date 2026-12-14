@@ -49,6 +49,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bar, *Incoming work* helped non-programmers find it (2/9 → 8/9) but fewer
   programmers found it (6/9 → 3/9), which is why the old word stays findable.
 
+- **Usage, CPU and memory are in the top bar.** The three gauges moved from
+  the foot of the sidebar to the top bar's right end, beside the wordmark:
+  *Claude 42%  CPU 31%  Mem 3.3/25 GB*, each a short label, a small meter and
+  a number, amber or red when busy, low or overloaded. They are always in
+  sight, even with the sidebar hidden, and the sidebar gives their height
+  back to sessions (one more row at 1440×900). Each opens its popover,
+  dropping down from the bar. On a narrower window the labels go first, then
+  each gauge becomes a coloured dot with a tooltip. The wordmark folds before
+  the gauges could reach it, and in the desktop app they stay clear of the
+  window buttons. Customize → Sidebar still turns each one on or off.
+
 - **The View row is one small control.** At the foot of the sidebar the
   three views are now a segmented control of icons (Terminals, Overview,
   Decisions); each tooltip names its view and what it is for. The pane

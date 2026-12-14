@@ -202,6 +202,20 @@ that sends only `count` reads as open to-dos. Like New and Incoming work it neve
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
 
+**The gauges** (`usage/TopGauges.tsx`, each one `usage/Gauge.tsx`) sit at the
+right end of that strip, always in sight: the agent's usage, the CPU and the
+memory, each a short label, a small meter and a number — *Claude 42%  CPU 31%
+Mem 3.3/25 GB*. Amber when busy or low, red when overloaded or critical (usage:
+amber from 80 % of the window used, red from 95 % or on credits). Each opens
+its popover, dropping down from the bar (CPU and Mem share the memory
+popover). They used to be lines at the rail's foot; there they took rows the
+session list could use. On a narrower window the labels go first (at 1180 px),
+then each gauge is a coloured dot with its tooltip (at 900 px); the bar's fit
+counts them, so the wordmark folds before anything overlaps. In the desktop
+shell they end where the window buttons begin, and they never drag the window.
+Each is still a switch in Customize → Sidebar (*Usage*, *Memory*), and the calm
+first hour keeps them hidden as it did in the rail.
+
 For a while (Overview rounds 4–7) Incoming work, Verify and Schedule were tabs of one
 **Flights** dialog behind one top-bar button. The owner didn't love menus
 within menus, so round 8 put the three back on the bar exactly as they were;
@@ -966,8 +980,8 @@ it is one line, and the tooltip names the bars in it; open, the bars are a
 popover anchored under the row, drawn over the list rather than pushing it
 down. It closes on `Esc`, a click outside, or once a plain button in it has
 done its job; it is not remembered, so every reload starts with it closed. The **Usage** and
-**Memory** gauges are not in it: they are quiet lines at the foot of the
-rail, above **View**, in the UI font (small and muted), each still a switch in Customize → Sidebar. The bars:
+**Memory** gauges are not in it, nor anywhere in the rail: they are in the
+top bar ([Layout](#layout): the gauges), each still a switch in Customize → Sidebar. The bars:
 the **Assistant** bar
 per device — **this device first** (its host name and *this device*), then
 your other devices, then each peer — each with its session count and, in
@@ -1071,18 +1085,19 @@ order (Prompts — `LATE_BARS`) appears just above the session list rather than
 below it, Memory (`FOLLOWS`) lands directly under Usage wherever Usage sits, and
 a hidden set saved before either existed leaves it visible.
 
-**CPU line** (under the Memory row, same slot; model in `usage/cpuModel.ts`) —
-the machine's CPU in plain words from `cpu` of `GET /api/system/memory`
+**CPU gauge** (in the top bar beside Mem, **CPU 31%** and a meter where the
+CPU's use can be read; model in `usage/cpuModel.ts`, `cpuGauge`) — the
+machine's CPU; its tooltip says it in plain words from `cpu` of `GET /api/system/memory`
 (`backend/cpu_pressure.py`): **CPU 2.1 jobs on 8 cores**, small and muted
 while things are fine; **CPU busy: 12 jobs on 8 cores** in amber and **CPU
 overloaded: 34 jobs on 8 cores** in red and bold once the kernel says
 processes have waited for a CPU 40 % / 70 % of the last minute. "Jobs" is the
 one-minute load average. The tooltip has the wait share and the 1/5/15-minute
 loads. Without PSI (macOS) the load per core sets the colour; where neither
-can be read (native Windows) there is no line. A machine whose memory cannot
-be read (macOS) still shows the CPU line on its own. While a session on
-another of your devices is focused, the line reads that device's CPU and is
-named for it, like the Memory row.
+can be read (native Windows) there is no CPU gauge. A machine whose memory cannot
+be read (macOS) still shows the CPU gauge on its own. While a session on
+another of your devices is focused, the gauge reads that device's CPU and its
+tooltip names it, like Mem's.
 
 **Long commands** (`LongCommandNotice.tsx`, words in `lib/longCommandWords.ts`,
 actions in `lib/longCommands.ts`) — a command an agent started that has run
@@ -1098,13 +1113,13 @@ classed *needs you*), once per process. Stop ends the command and what it
 started (SIGTERM, SIGKILL after 5 s) and leaves the agent a MindFlock note
 saying what was stopped and why; Leave stops mentioning that process.
 
-**Memory row** (`usage/OverallMemory.tsx`, model in `usage/memoryModel.ts`) —
-the Usage row's twin, same button and same popover shell: **Memory 9.8 / 19.5 GB**
-(in use = total − available, binary GB) with a thin used/total meter before the
-▾. Neutral normally, **amber** while the machine's level is *low* and **red** at
+**Mem gauge** (`usage/OverallMemory.tsx`, model in `usage/memoryModel.ts`,
+`memoryGauge`) — in the top bar beside CPU, the Usage gauge's twin with the same
+popover shell: **Mem 9.8/19.5 GB** (in use = total − available, binary GB) with a
+small used/total meter; the tooltip has the full sentence. Neutral normally, **amber** while the machine's level is *low* and **red** at
 *critical* (the levels the memory notice and the launch gate act on). It reads
-`GET /api/memory` every 15 s, only while the sidebar is showing
-(`useMemoryDetail`). The popover lists, top to bottom: **This machine** (in use,
+`GET /api/memory` every 15 s (`useMemoryDetail`); the gauge is always on
+screen. The popover lists, top to bottom: **This machine** (in use,
 swap if any is used, and the pressure in words), a last-hour sparkline of memory in
 use against the machine's total (`GET /api/memory/history`, plain SVG, fetched
 only while open), **Sessions** biggest first, each with its number and a bar
@@ -1127,9 +1142,9 @@ line either.
 
 **Another device's numbers** (`lib/deviceGauges.ts`). Focus a session that
 lives on another of your devices (a `<device>::<title>` row — not a peer's
-shared session) and the Memory and Usage rows read **that device**, named for
-it: **ML-Rig · Memory 14 / 64 GB**, **ML-Rig · Claude usage: 62% left · resets
-2h**. The popovers open on the device's name instead of *This machine*; the
+shared session) and the Usage, CPU and Mem gauges read **that device**, its
+name leading each tooltip: *ML-Rig's memory: 14 / 64 GB in use*, *ML-Rig ·
+Claude usage: 62% left · resets 2h*. The popovers open on the device's name instead of *This machine*; the
 Memory popover's sessions open the matching `<device>::<title>` row; the Usage
 breakdown's Session row sums only that device's sessions. The numbers are the
 device's own answers through this server's relay

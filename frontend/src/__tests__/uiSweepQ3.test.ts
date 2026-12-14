@@ -158,13 +158,13 @@ describe("#31 the pane header page of Customize is findable", () => {
 });
 
 describe("#32 the low-memory notice opens the Memory popover", () => {
-  it("asks the sidebar's row through the store", () => {
+  it("asks the top bar's Mem gauge through the store", () => {
     const before = useUi.getState().memoryPopAsk;
     useUi.getState().askMemoryPop();
     expect(useUi.getState().memoryPopAsk).toBe(before + 1);
     const row = norm(code("components/usage/OverallMemory.tsx"));
     expect(row).toContain("const ask = useUi((s) => s.memoryPopAsk);");
-    expect(row).toContain("setOpen(true);");
+    expect(row).toContain("setAnchor(btnRef.current);");
   });
 
   it("uses the row only when it is on screen, else its own popover", () => {
@@ -172,15 +172,15 @@ describe("#32 the low-memory notice opens the Memory popover", () => {
       ({ offsetParent, getAttribute: (n: string) => (n === "data-device" && device ? device : null) }) as unknown as HTMLElement;
     const shown = el({});
     const hidden = el(null);
-    expect(memoryRowShown(false, shown)).toBe(true);
-    // reading another device's memory: not this machine's row to open
-    expect(memoryRowShown(false, el({}, "ml-rig-2023-1"))).toBe(false);
-    expect(memoryRowShown(true, shown)).toBe(false);
-    expect(memoryRowShown(false, hidden)).toBe(false);
-    expect(memoryRowShown(false, null)).toBe(false);
+    // The Mem gauge is in the top bar: a hidden rail no longer matters.
+    expect(memoryRowShown(shown)).toBe(true);
+    // reading another device's memory: not this machine's gauge to open
+    expect(memoryRowShown(el({}, "ml-rig-2023-1"))).toBe(false);
+    expect(memoryRowShown(hidden)).toBe(false);
+    expect(memoryRowShown(null)).toBe(false);
     const notice = norm(code("components/MemoryNotice.tsx"));
     expect(notice).toContain("See what&apos;s using it");
-    expect(notice).toContain('if (memoryRowShown(ui.sidebarHidden, document.getElementById("overall-memory"))) ui.askMemoryPop(); else setPopHere((o) => !o);');
+    expect(notice).toContain('if (memoryRowShown(document.getElementById("overall-memory"))) ui.askMemoryPop(); else setPopHere((o) => !o);');
     expect(notice).toContain("<MemoryPopAt anchor={seeRef.current}");
     // the fallback pop rides above the notice it rises from
     expect(norm(code("components/usage/usage.css"))).toContain(".usage-pop.mem-pop-over-notice { z-index: 4000; }");

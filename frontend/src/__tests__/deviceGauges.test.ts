@@ -76,8 +76,8 @@ describe("another device's memory", () => {
   it("the low-memory notice opens its own popover while the row reads another device", () => {
     const el = (dev: string | null) =>
       ({ offsetParent: {}, getAttribute: (k: string) => (k === "data-device" ? dev : null) }) as unknown as HTMLElement;
-    expect(memoryRowShown(false, el(null))).toBe(true);
-    expect(memoryRowShown(false, el("rig"))).toBe(false);
+    expect(memoryRowShown(el(null))).toBe(true);
+    expect(memoryRowShown(el("rig"))).toBe(false);
   });
 });
 

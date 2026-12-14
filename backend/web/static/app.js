@@ -27338,7 +27338,7 @@ function setCalmBarDefaults(keys) {
 	return true;
 }
 var DEFAULT_HIDDEN_EXT_BARS = ["ext:todo"];
-var FOOTER_BARS = ["usage", "memory"];
+var GAUGE_BARS = ["usage", "memory"];
 function defaultHiddenBars() {
 	const visible = new Set(DEFAULT_VISIBLE_BARS);
 	const out = SIDEBAR_BARS.map((b) => b.key).filter((k) => !visible.has(k));
@@ -69905,6 +69905,1340 @@ function FeatureTips() {
 	}), document.body);
 }
 //#endregion
+//#region src/components/usage/UsagePopover.tsx
+var closeCurrent = null;
+function escapeRefocus(active, pop, anchor) {
+	if (!active || active === anchor) return true;
+	if (pop && pop.contains(active)) return true;
+	return active.tagName === "BODY";
+}
+function scrollIsInside(target, pop) {
+	if (!pop || !target || typeof target.nodeType !== "number" || target.nodeType !== 1) return false;
+	return pop.contains(target);
+}
+function placePop(r, h, vh, gap = 4, margin = 8) {
+	const below = vh - margin - (r.bottom + gap);
+	const above = r.top - gap - margin;
+	if (h <= below) return {
+		top: r.bottom + gap,
+		maxHeight: 0
+	};
+	if (h <= above) return {
+		top: r.top - gap - h,
+		maxHeight: 0
+	};
+	if (above > below) return {
+		top: margin,
+		maxHeight: Math.max(0, above)
+	};
+	return {
+		top: r.bottom + gap,
+		maxHeight: Math.max(0, below)
+	};
+}
+function UsagePopover({ anchor, onClose, children, className }) {
+	const popRef = (0, import_react.useRef)(null);
+	const onCloseRef = (0, import_react.useRef)(onClose);
+	onCloseRef.current = onClose;
+	(0, import_react.useEffect)(() => {
+		const close = () => onCloseRef.current();
+		if (closeCurrent) closeCurrent();
+		closeCurrent = close;
+		return () => {
+			if (closeCurrent === close) closeCurrent = null;
+		};
+	}, []);
+	(0, import_react.useEffect)(() => {
+		anchor.classList.add("pop-open");
+		return () => anchor.classList.remove("pop-open");
+	}, [anchor]);
+	(0, import_react.useLayoutEffect)(() => {
+		const pop = popRef.current;
+		if (!pop) return;
+		const r = anchor.getBoundingClientRect();
+		pop.style.maxHeight = "";
+		const place = placePop(r, pop.scrollHeight, window.innerHeight);
+		pop.style.top = place.top + "px";
+		pop.style.maxHeight = place.maxHeight ? place.maxHeight + "px" : "";
+		let left = r.right - pop.offsetWidth;
+		const maxLeft = window.innerWidth - pop.offsetWidth - 8;
+		if (left > maxLeft) left = maxLeft;
+		if (left < 8) left = 8;
+		pop.style.left = left + "px";
+	});
+	(0, import_react.useEffect)(() => {
+		const onDocClick = (e) => {
+			const t = e.target;
+			if (!t) return;
+			if (popRef.current && popRef.current.contains(t)) return;
+			if (anchor.contains(t)) return;
+			onCloseRef.current();
+		};
+		const onKey = (e) => {
+			if (e.key !== "Escape") return;
+			e.preventDefault();
+			if (escapeRefocus(document.activeElement, popRef.current, anchor)) anchor.focus();
+			onCloseRef.current();
+		};
+		const close = (e) => {
+			if (scrollIsInside(e.target, popRef.current)) return;
+			onCloseRef.current();
+		};
+		document.addEventListener("click", onDocClick);
+		document.addEventListener("keydown", onKey);
+		window.addEventListener("scroll", close, true);
+		window.addEventListener("resize", close);
+		return () => {
+			document.removeEventListener("click", onDocClick);
+			document.removeEventListener("keydown", onKey);
+			window.removeEventListener("scroll", close, true);
+			window.removeEventListener("resize", close);
+		};
+	}, [anchor]);
+	return (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		ref: popRef,
+		className: "usage-pop" + (className ? " " + className : ""),
+		style: {
+			top: 0,
+			left: 0
+		},
+		children
+	}), document.body);
+}
+function UsagePopTable({ rows }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("table", {
+		className: "usage-pop-tbl",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: r[0] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+			className: "num" + (r[2] ? " " + r[2] : ""),
+			children: r[1]
+		})] }, i)) })
+	});
+}
+function UsagePopNote({ text }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "usage-pop-note",
+		children: text
+	});
+}
+//#endregion
+//#region src/lib/sessionMemory.ts
+function memoryReading(m) {
+	if (!m || typeof m !== "object") return null;
+	const mb = Number(m.mb);
+	if (!Number.isFinite(mb) || mb <= 0) return null;
+	return m;
+}
+function fmtMb(mb) {
+	const n = Math.max(0, Number(mb) || 0);
+	if (n < 1e3) return Math.round(n) + " MB";
+	const gb = n / 1024;
+	if (gb < 10) return gb.toFixed(1).replace(/\.0$/, "") + " GB";
+	return Math.round(gb) + " GB";
+}
+var WARN_MB = 2048;
+var CRIT_MB = 4096;
+var WARN_SHARE = .1;
+var CRIT_SHARE = .2;
+var PRESSURE_TOP = 3;
+var PRESSURE_MIN_MB = 512;
+function memoryTone(mb, totalMb, level, rank = -1) {
+	const share = totalMb > 0 ? mb / totalMb : 0;
+	if (mb >= CRIT_MB || share >= CRIT_SHARE) return "crit";
+	if ((level === "low" || level === "critical") && rank >= 0 && rank < PRESSURE_TOP && mb >= PRESSURE_MIN_MB) return "crit";
+	if (mb >= WARN_MB || share >= WARN_SHARE) return "warn";
+	return "";
+}
+function memoryRank(rows, title) {
+	return (rows || []).map((r) => ({
+		title: r.title,
+		mb: memoryReading(r.memory)?.mb ?? 0
+	})).filter((r) => r.mb > 0).sort((a, b) => b.mb - a.mb).findIndex((r) => r.title === title);
+}
+function memoryTip(m) {
+	let s = "Memory: " + fmtMb(m.mb);
+	if ((m.peak_mb || 0) > m.mb) s += " (peak " + fmtMb(m.peak_mb) + ")";
+	const parts = [];
+	if (m.agent_mb > 0) parts.push("agent " + fmtMb(m.agent_mb));
+	if (m.mcp_mb > 0) parts.push("MCP servers " + fmtMb(m.mcp_mb));
+	if (m.other_mb > 0) parts.push("other " + fmtMb(m.other_mb) + " (tests, servers…)");
+	if (m.procs > 0) parts.push(m.procs + (m.procs === 1 ? " process" : " processes"));
+	if (parts.length) s += " — " + parts.join(" · ");
+	return s;
+}
+//#endregion
+//#region src/components/usage/memoryModel.ts
+var MIB = 1048576;
+var num$3 = (v) => {
+	const n = typeof v === "number" ? v : NaN;
+	return Number.isFinite(n) ? n : null;
+};
+function asLevel(v) {
+	return v === "ok" || v === "low" || v === "critical" ? v : "unknown";
+}
+function machineFromDetail(sys) {
+	const s = sys || {};
+	const total = num$3(s.total_mb);
+	const avail = num$3(s.available_mb);
+	const out = {
+		totalMb: total && total > 0 ? total : null,
+		usedMb: total && total > 0 && avail != null ? Math.max(0, total - avail) : null,
+		swapTotalMb: num$3(s.swap_total_mb),
+		swapUsedMb: num$3(s.swap_used_mb),
+		level: asLevel(s.level)
+	};
+	const hTotal = num$3(s.host_total_mb);
+	const hAvail = num$3(s.host_available_mb);
+	if (hTotal && hTotal > 0 && hAvail != null) {
+		out.hostTotalMb = hTotal;
+		out.hostUsedMb = Math.max(0, hTotal - hAvail);
+		out.hostLevel = asLevel(s.host_level);
+		if (s.guest_level != null) out.guestLevel = asLevel(s.guest_level);
+	}
+	return out;
+}
+function machineFromReading(r) {
+	if (!r) return {
+		totalMb: null,
+		usedMb: null,
+		swapTotalMb: null,
+		swapUsedMb: null,
+		level: "unknown"
+	};
+	const total = num$3(r.total);
+	const avail = num$3(r.available);
+	const swapTotal = num$3(r.swap_total);
+	const swapFree = num$3(r.swap_free);
+	const totalMb = total && total > 0 ? Math.floor(total / MIB) : null;
+	return {
+		totalMb,
+		usedMb: totalMb != null && avail != null ? Math.max(0, totalMb - Math.floor(avail / MIB)) : null,
+		swapTotalMb: swapTotal != null ? Math.floor(swapTotal / MIB) : null,
+		swapUsedMb: swapTotal != null ? Math.max(0, Math.floor((swapTotal - (swapFree ?? 0)) / MIB)) : null,
+		level: asLevel(r.level)
+	};
+}
+function gb1(mb) {
+	return (Math.max(0, mb) / 1024).toFixed(1).replace(/\.0$/, "");
+}
+function fmtUsedOfTotal(usedMb, totalMb) {
+	if (usedMb == null || totalMb == null || totalMb <= 0) return null;
+	if (usedMb < 1e3 || totalMb < 1e3) return fmtMb(usedMb) + " / " + fmtMb(totalMb);
+	return gb1(usedMb) + " / " + gb1(totalMb) + " GB";
+}
+function memoryRowTone(level) {
+	if (level === "critical") return "crit";
+	if (level === "low") return "warn";
+	return "";
+}
+function levelWords(level, gate) {
+	switch (level) {
+		case "ok": return gate ? gaugeOkWords(gate) : "OK — room to spare";
+		case "low": return "Low — new agents wait";
+		case "critical": return "Critical — close something";
+		default: return "Not measured";
+	}
+}
+function hostIsCause(m) {
+	if (m.hostLevel == null || m.hostLevel !== m.level) return false;
+	if (m.level !== "low" && m.level !== "critical") return false;
+	return m.guestLevel == null || m.guestLevel !== m.level;
+}
+function memoryReasons(r) {
+	let line = (r && Array.isArray(r.why) ? r.why : []).filter((w) => typeof w === "string" && !!w.trim()).map((w) => w.trim()).join("; ");
+	if (!line) {
+		const msg = String(r?.message || "").trim();
+		if (!msg || /GB free of/.test(msg)) return "";
+		line = msg.replace(/^(windows )?memory is (critically low|critical|low):\s*/i, "");
+	}
+	return line ? line[0].toUpperCase() + line.slice(1) : "";
+}
+function memoryRowText(m, ctx = {}, where) {
+	const pair = fmtUsedOfTotal(m.usedMb, m.totalMb);
+	const share = m.usedMb != null && m.totalMb ? Math.min(1, m.usedMb / m.totalMb) : null;
+	const head = (where ? where + " · " : "") + "Memory " + (pair ?? "—");
+	const whose = where ? where + "'s memory" : "This machine's memory";
+	let title = pair ? whose + ": " + pair + " in use (" + Math.round((share || 0) * 100) + "%)" : whose;
+	if (m.level === "low" || m.level === "critical") {
+		title += " — " + (hostIsCause(m) ? "Windows is short of memory: " : "") + levelWords(m.level).toLowerCase();
+		if (ctx.reasons) title += " (" + ctx.reasons[0].toLowerCase() + ctx.reasons.slice(1) + ")";
+	} else if (m.level === "ok" && ctx.gate) title += " — " + gaugeOkWords(ctx.gate).replace(/^OK(, but| —) /, "");
+	return {
+		head,
+		title: title + " — click for what holds it" + (where ? " (focus one of this machine's sessions for its own)" : ""),
+		share
+	};
+}
+function memoryGauge(m, ctx = {}, where) {
+	const { title, share } = memoryRowText(m, ctx, where);
+	const pair = fmtUsedOfTotal(m.usedMb, m.totalMb);
+	return {
+		label: "Mem",
+		share,
+		value: pair ? pair.replace(" / ", "/") : "—",
+		tone: memoryRowTone(m.level),
+		title
+	};
+}
+function shortCmd(cmd, max = 40) {
+	const t = (cmd || "").replace(/\s+/g, " ").trim().split(" ").map((w) => /^\/\S+\/[^/]+$/.test(w) ? w.slice(w.lastIndexOf("/") + 1) : w).join(" ");
+	return t.length <= max ? t : t.slice(0, max - 1) + "…";
+}
+function memoryPopModel(detail, fallback, aliases = {}, ctx = {}) {
+	const m = detail ? machineFromDetail(detail.system) : fallback;
+	const machine = [];
+	const pair = fmtUsedOfTotal(m.usedMb, m.totalMb);
+	if (pair) {
+		const pct = Math.round((m.usedMb || 0) / (m.totalMb || 1) * 100);
+		machine.push(["In use", pair + " (" + pct + "%)"]);
+	}
+	if ((m.swapUsedMb || 0) > 0) machine.push(["Swap", fmtMb(m.swapUsedMb || 0) + (m.swapTotalMb ? " of " + fmtMb(m.swapTotalMb) : "")]);
+	const host = fmtUsedOfTotal(m.hostUsedMb ?? null, m.hostTotalMb ?? null);
+	if (host) {
+		const pct = Math.round((m.hostUsedMb || 0) / (m.hostTotalMb || 1) * 100);
+		machine.push(["Windows", host + " (" + pct + "%)"]);
+	}
+	machine.push([
+		"Pressure",
+		(hostIsCause(m) ? "Windows: " : "") + levelWords(m.level, ctx.gate),
+		"wrap"
+	]);
+	if (ctx.reasons && (m.level === "low" || m.level === "critical")) machine.push([
+		"Why",
+		ctx.reasons,
+		"wrap"
+	]);
+	const sess = detail && Array.isArray(detail.sessions) ? detail.sessions.filter((r) => r && r.mb > 0) : [];
+	const oth = detail && Array.isArray(detail.others) ? detail.others.filter((r) => r && r.mb > 0) : [];
+	sess.sort((a, b) => b.mb - a.mb);
+	oth.sort((a, b) => b.mb - a.mb);
+	const top = Math.max(1, ...sess.map((r) => r.mb), ...oth.map((r) => r.mb));
+	const sessions = sess.map((r) => {
+		const parts = [];
+		if ((r.agent_mb || 0) > 0) parts.push("agent " + fmtMb(r.agent_mb || 0));
+		if ((r.mcp_mb || 0) > 0) parts.push("MCP servers " + fmtMb(r.mcp_mb || 0));
+		if ((r.other_mb || 0) > 0) parts.push("other " + fmtMb(r.other_mb || 0));
+		const label = aliases[r.title] || r.title;
+		return {
+			key: "s:" + r.title,
+			title: r.title,
+			label,
+			sub: "",
+			tip: label + ": " + fmtMb(r.mb) + (parts.length ? " — " + parts.join(" · ") : "") + " — click to open it",
+			mb: r.mb,
+			value: fmtMb(r.mb),
+			frac: r.mb / top
+		};
+	});
+	const others = oth.map((r) => {
+		const label = r.server ? "MindFlock server" : r.name || "process " + r.pid;
+		return {
+			key: "p:" + r.pid,
+			title: "",
+			label,
+			sub: shortCmd(r.cmd),
+			tip: label + " (pid " + r.pid + "): " + fmtMb(r.mb) + (r.cmd ? "\n" + r.cmd : ""),
+			mb: r.mb,
+			value: fmtMb(r.mb),
+			frac: r.mb / top
+		};
+	});
+	return {
+		machine,
+		tone: memoryRowTone(m.level),
+		sessions,
+		others,
+		machineOnly: !detail
+	};
+}
+function sparkPoints(samples, w, h, maxPoints = 120) {
+	const pts = [];
+	for (const s of samples || []) {
+		const m = machineFromDetail(s && s.system);
+		if (m.usedMb == null || m.totalMb == null || !Number.isFinite(s.at)) continue;
+		pts.push({
+			at: s.at,
+			used: m.usedMb,
+			total: m.totalMb
+		});
+	}
+	if (pts.length < 2) return null;
+	const step = Math.max(1, Math.ceil(pts.length / maxPoints));
+	const kept = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+	const t0 = kept[0].at;
+	const span = Math.max(1, kept[kept.length - 1].at - t0);
+	const totalMb = Math.max(...kept.map((p) => p.total));
+	const r1 = (n) => Math.round(n * 10) / 10;
+	return {
+		points: kept.map((p) => r1((p.at - t0) / span * w) + "," + r1(h - Math.min(p.used, totalMb) / totalMb * h)).join(" "),
+		lastUsedMb: kept[kept.length - 1].used,
+		totalMb
+	};
+}
+//#endregion
+//#region src/components/usage/cpuModel.ts
+function fmtJobs(load1) {
+	if (!Number.isFinite(load1) || load1 < 0) return "0";
+	if (load1 >= 9.5) return String(Math.round(load1));
+	const t = load1.toFixed(1);
+	return t.endsWith(".0") && t !== "0.0" ? t.slice(0, -2) : t;
+}
+function cpuGauge(line) {
+	const value = line.share != null ? Math.round(line.share * 100) + "%" : line.tone === "crit" ? "overloaded" : line.tone === "warn" ? "busy" : "ok";
+	return {
+		label: "CPU",
+		share: line.share,
+		value,
+		tone: line.tone,
+		title: line.title
+	};
+}
+function cpuLine(cpu, where) {
+	if (!cpu || cpu.level !== "ok" && cpu.level !== "busy" && cpu.level !== "overloaded") return null;
+	const load = Array.isArray(cpu.load) ? cpu.load : [];
+	const cores = Number(cpu.cores) || 0;
+	let tail = "";
+	if (load.length && cores > 0) {
+		const jobs = fmtJobs(Number(load[0]));
+		tail = jobs + (jobs === "1" ? " job" : " jobs") + " on " + cores + (cores === 1 ? " core" : " cores");
+	}
+	const lead = where ? where + " · " : "";
+	const util = typeof cpu.util === "number" && Number.isFinite(cpu.util) ? Math.max(0, Math.min(100, Math.round(cpu.util))) : null;
+	const text = util != null ? lead + "CPU " + util + "%" + (cpu.level === "ok" ? "" : " · " + cpu.level) : lead + (cpu.level === "ok" ? tail ? "CPU " + tail : "CPU ok" : "CPU " + cpu.level + (tail ? ": " + tail : ""));
+	const bits = [];
+	if (util != null) bits.push(util + "% in use" + (tail ? ", " + tail : ""));
+	const wait = cpu.psi?.some_avg60;
+	if (typeof wait === "number") bits.push("processes waited for a CPU " + Math.round(wait) + "% of the last minute");
+	if (load.length >= 3) bits.push("load " + load.slice(0, 3).map((n) => Number(n).toFixed(1)).join(" / ") + " (1, 5, 15 min)" + (cores ? " on " + cores + " cores" : ""));
+	let title = (where ? where + "'s CPU" : "This machine's CPU") + (bits.length ? ": " + bits.join("; ") : "");
+	if (cpu.level === "busy") title += " — busy: everything runs slower";
+	if (cpu.level === "overloaded") title += " — overloaded: everything crawls. Look for a command that runs long (the app names it), and stop it";
+	return {
+		text,
+		title,
+		tone: cpu.level === "overloaded" ? "crit" : cpu.level === "busy" ? "warn" : "",
+		share: util != null ? util / 100 : null
+	};
+}
+//#endregion
+//#region src/components/usage/Gauge.tsx
+function meterWidth(share) {
+	return Math.round(Math.max(0, Math.min(1, share)) * 100) + "%";
+}
+function Gauge({ id, view, className = "", device, btnRef, onClick }) {
+	const cls = "tb-gauge" + (view.tone ? " tg-" + view.tone : "") + (className ? " " + className : "");
+	const inner = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "tg-dot",
+			"aria-hidden": "true"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "tg-label",
+			children: view.label
+		}),
+		view.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "tg-meter",
+			"aria-hidden": "true",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: meterWidth(view.share) } })
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "tg-num",
+			children: view.value
+		})
+	] });
+	if (!onClick) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		id,
+		className: cls,
+		"data-device": device,
+		title: view.title,
+		role: "status",
+		"aria-label": view.title,
+		children: inner
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		id,
+		ref: btnRef,
+		type: "button",
+		className: cls,
+		"data-device": device,
+		title: view.title,
+		"aria-label": view.title,
+		onClick,
+		children: inner
+	});
+}
+//#endregion
+//#region src/lib/devices.ts
+function devicePath(device, path) {
+	return device ? `/api/devices/${encodeURIComponent(device)}/fwd${path}` : path;
+}
+function deviceApi(device) {
+	return (path, opts) => api(devicePath(device, path), opts);
+}
+function deviceTitle$1(device, title) {
+	return device ? `${device}::${title}` : title;
+}
+function startableDevices(resp) {
+	return (resp?.devices || []).filter((d) => d.connected && !!d.device);
+}
+function deviceLabel(d, all, selfHost = "") {
+	const key = d.device;
+	const host = d.host || "";
+	if (!host) return key;
+	return host === selfHost || all.filter((o) => (o.host || "") === host).length > 1 ? key : host;
+}
+function canDisconnect(d) {
+	return !!d.has_token && !d.member;
+}
+//#endregion
+//#region src/lib/deviceGauges.ts
+function gaugeDeviceFor(rows, focused) {
+	if (!focused || !rows) return null;
+	const row = rows.find((r) => r.title === focused);
+	if (!row || !row.device) return null;
+	if (row.peer_share || row.remote_peer) return null;
+	const label = String(row.device_label || "").trim() || row.device;
+	return {
+		key: row.device,
+		label
+	};
+}
+function useGaugeDevice() {
+	const { data: rows } = useInstances();
+	return gaugeDeviceFor(rows, useUi((s) => s.focused));
+}
+function cantReadText(label, what) {
+	return {
+		head: `${label} · can't read ${what}`,
+		title: `Can't read ${label}'s ${what === "usage" ? "Claude usage" : "memory"} — it isn't answering, or its MindFlock is too old to share it. Update MindFlock there, or focus one of this machine's sessions for this machine's numbers.`
+	};
+}
+function namespaceDetail(detail, device) {
+	if (!detail) return null;
+	const sessions = Array.isArray(detail.sessions) ? detail.sessions.map((s) => s && s.title && !s.title.includes("::") ? {
+		...s,
+		title: `${device}::${s.title}`
+	} : s) : detail.sessions;
+	return {
+		...detail,
+		sessions
+	};
+}
+function useDeviceMemoryDetail(device, enabled = true) {
+	return useQuery({
+		queryKey: ["device-memory-detail", device],
+		queryFn: () => api(devicePath(device || "", "/api/memory")),
+		refetchInterval: 15e3,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+function useDeviceMemory(device, enabled = true) {
+	return useQuery({
+		queryKey: ["device-system-memory", device],
+		queryFn: () => api(devicePath(device || "", "/api/system/memory")),
+		refetchInterval: 15e3,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+function useDeviceMemoryHistory(device, enabled) {
+	return useQuery({
+		queryKey: [
+			"device-memory-history",
+			device,
+			60
+		],
+		queryFn: () => api(devicePath(device || "", "/api/memory/history?minutes=60")),
+		refetchInterval: 6e4,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+function useDeviceUsage(device) {
+	return useQuery({
+		queryKey: ["device-usage", device],
+		queryFn: () => api(devicePath(device || "", "/api/usage")),
+		refetchInterval: 3e4,
+		refetchOnWindowFocus: true,
+		retry: false,
+		enabled: !!device
+	});
+}
+function rowsOnDevice(rows, device) {
+	return rows.filter((r) => r.device === device && !r.peer_share && !r.remote_peer);
+}
+//#endregion
+//#region src/components/usage/OverallMemory.tsx
+var SPARK_W = 200;
+var SPARK_H = 28;
+function BarRows({ rows, onPick }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+		className: "mem-pop-list",
+		children: rows.map((r) => {
+			const inner = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "mem-pop-name",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mem-pop-label",
+						children: r.label
+					}), r.sub && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mem-pop-sub",
+						children: r.sub
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "mem-pop-bar",
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.max(2, Math.round(r.frac * 100)) + "%" } })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "mem-pop-num",
+					children: r.value
+				})
+			] });
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: onPick && r.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "mem-pop-row mem-pop-pick",
+				title: r.tip,
+				onClick: (ev) => {
+					ev.stopPropagation();
+					onPick(r.title);
+				},
+				children: inner
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "mem-pop-row",
+				title: r.tip,
+				children: inner
+			}) }, r.key);
+		})
+	});
+}
+function useMemoryPopData(open, detailOn, device = null) {
+	const aliases = useUi((s) => s.aliases);
+	const dk = device?.key ?? null;
+	const localQ = useMemoryDetail(detailOn && !dk);
+	const { data: localReading } = useMemory();
+	const remoteQ = useDeviceMemoryDetail(dk, detailOn);
+	const { data: remoteReading } = useDeviceMemory(dk, detailOn);
+	const detailQ = dk ? remoteQ : localQ;
+	const reading = dk ? remoteReading : localReading;
+	const detail = (0, import_react.useMemo)(() => {
+		if (detailQ.isError) return null;
+		return dk ? namespaceDetail(detailQ.data, dk) : detailQ.data ?? null;
+	}, [
+		detailQ.isError,
+		detailQ.data,
+		dk
+	]);
+	const { data: localHist } = useMemoryHistory(open && !!detail && !dk);
+	const { data: remoteHist } = useDeviceMemoryHistory(dk, open && !!detail);
+	const hist = dk ? remoteHist : localHist;
+	const failed = !!dk && detailQ.isError;
+	const machine = (0, import_react.useMemo)(() => detail ? machineFromDetail(detail.system) : machineFromReading(reading), [detail, reading]);
+	const ctx = (0, import_react.useMemo)(() => ({
+		gate: gateWhy(reading?.gate),
+		reasons: memoryReasons(reading)
+	}), [reading]);
+	return {
+		detailQ,
+		machine,
+		ctx,
+		model: (0, import_react.useMemo)(() => open ? memoryPopModel(detail, machine, aliases, ctx) : null, [
+			open,
+			detail,
+			machine,
+			aliases,
+			ctx
+		]),
+		spark: (0, import_react.useMemo)(() => open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null, [open, hist]),
+		failed,
+		reading
+	};
+}
+function pickSession(t) {
+	selectSession(t);
+	const ui = useUi.getState();
+	if (ui.narrow && !ui.sidebarHidden) ui.toggleSidebar();
+}
+function MemoryPopBody({ model, spark, onPick, where }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head" + (model.tone ? " mem-" + model.tone : ""),
+			children: where || "This machine"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: model.machine }),
+		spark && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "mem-spark",
+			title: "Memory in use over the last hour — now " + fmtMb(spark.lastUsedMb) + " of " + fmtMb(spark.totalMb),
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+				viewBox: `0 0 ${SPARK_W} ${SPARK_H}`,
+				preserveAspectRatio: "none",
+				role: "img",
+				"aria-label": "Memory in use over the last hour",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", {
+					points: spark.points,
+					fill: "none",
+					vectorEffect: "non-scaling-stroke"
+				})
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mem-spark-cap",
+				children: "last hour"
+			})]
+		}),
+		model.sessions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head mem-pop-sec",
+			children: "Sessions"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, {
+			rows: model.sessions,
+			onPick
+		})] }),
+		model.others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head mem-pop-sec",
+			children: "Outside MindFlock"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, { rows: model.others })] }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: model.machineOnly ? "This server reports the machine only — update MindFlock to see what each session holds." : "Each session counts its whole process tree (agent, MCP servers, tests), sampled every 15 s." })
+	] });
+}
+function memoryRowShown(row) {
+	return !!row && row.offsetParent !== null && !row.getAttribute("data-device");
+}
+function MemoryPopAt({ anchor, className, onClose }) {
+	const { model, spark } = useMemoryPopData(true, true);
+	if (!model) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
+		anchor,
+		className,
+		onClose,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
+			model,
+			spark,
+			onPick: (t) => {
+				pickSession(t);
+				onClose();
+			}
+		})
+	});
+}
+function OverallMemory() {
+	const btnRef = (0, import_react.useRef)(null);
+	const cpuRef = (0, import_react.useRef)(null);
+	const [anchor, setAnchor] = (0, import_react.useState)(null);
+	const open = anchor != null;
+	const device = useGaugeDevice();
+	const { detailQ, machine, ctx, model, spark, failed, reading } = useMemoryPopData(open, true, device);
+	const where = device?.label;
+	const mem = memoryGauge(machine, ctx, where);
+	const cpu = cpuLine(reading?.cpu, where);
+	const shownKey = device?.key ?? "";
+	const lastKey = (0, import_react.useRef)(shownKey);
+	(0, import_react.useEffect)(() => {
+		if (lastKey.current === shownKey) return;
+		lastKey.current = shownKey;
+		setAnchor(null);
+	}, [shownKey]);
+	const ask = useUi((s) => s.memoryPopAsk);
+	const seenAsk = (0, import_react.useRef)(ask);
+	(0, import_react.useEffect)(() => {
+		if (ask === seenAsk.current) return;
+		seenAsk.current = ask;
+		if (!btnRef.current) return;
+		setAnchor(btnRef.current);
+		detailQ.refetch();
+	}, [ask]);
+	const toggleFrom = (el) => {
+		if (!el) return;
+		if (anchor === el) return setAnchor(null);
+		if (!anchor) detailQ.refetch();
+		setAnchor(el);
+	};
+	if (device && failed) {
+		const cant = cantReadText(device.label, "memory");
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
+			id: "overall-memory",
+			className: "device-cant-read",
+			device: device.key,
+			view: {
+				label: "Mem",
+				share: null,
+				value: "—",
+				tone: "",
+				title: cant.title
+			},
+			onClick: (ev) => {
+				ev.stopPropagation();
+				detailQ.refetch();
+			}
+		});
+	}
+	if (machine.totalMb == null && !device) return cpu ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
+		id: "overall-cpu",
+		view: cpuGauge(cpu)
+	}) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		cpu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
+			id: "overall-cpu",
+			btnRef: cpuRef,
+			device: device?.key,
+			view: cpuGauge(cpu),
+			onClick: (ev) => {
+				ev.stopPropagation();
+				toggleFrom(cpuRef.current);
+			}
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
+			id: "overall-memory",
+			btnRef,
+			device: device?.key,
+			view: mem,
+			onClick: (ev) => {
+				ev.stopPropagation();
+				toggleFrom(btnRef.current);
+			}
+		}),
+		open && anchor && model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
+			anchor,
+			onClose: () => setAnchor(null),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
+				model,
+				spark,
+				where,
+				onPick: (t) => {
+					pickSession(t);
+					setAnchor(null);
+				}
+			})
+		})
+	] });
+}
+//#endregion
+//#region src/lib/useNow.ts
+function useNow(ms) {
+	const [, tick] = (0, import_react.useReducer)((n) => n + 1, 0);
+	(0, import_react.useEffect)(() => {
+		if (!ms) return;
+		const t = setInterval(tick, ms);
+		return () => clearInterval(t);
+	}, [ms]);
+	return Date.now();
+}
+//#endregion
+//#region src/components/usage/usageModel.ts
+function asUsageWindows(data) {
+	return data ? data : null;
+}
+var USAGE_NOTE = "Totals are cumulative across every turn — each turn re-reads the whole context, so cache-read dwarfs real input. Cost is estimated from daily feed prices.";
+var USAGE_WINDOW_NOTE = {
+	day: "Rolling last 24 hours across all sessions. Cost estimated from daily feed prices.",
+	week: "Rolling last 7 days across all sessions. Cost estimated from daily feed prices.",
+	month: "Rolling last 30 days across all sessions. Cost estimated from daily feed prices.",
+	year: "Rolling last 365 days across all sessions. Cost estimated from daily feed prices."
+};
+var USAGE_NOTE_PLAN = "You're on a subscription plan — dollar figures are API-equivalent estimates of what this usage would cost pay-per-token, not billed spend. Window % is estimated against your budget in Settings; the provider's real server-side meter may differ.";
+function yearEstimateNote(period, estimatedBefore) {
+	if (period !== "year" || !estimatedBefore) return null;
+	return "Includes estimates before " + estimatedBefore + ".";
+}
+var USAGE_PERIODS = [
+	["session", "Session"],
+	["day", "Day"],
+	["week", "Week"],
+	["month", "Month"],
+	["year", "Year"]
+];
+var ZERO_AGG = {
+	cost: 0,
+	in: 0,
+	out: 0,
+	cache_read: 0,
+	cache_write: 0
+};
+function usageHeadParts(info) {
+	const win = info.tokens_ctx_window || 0;
+	return {
+		prov: provLabel(info.provider),
+		cost: "~" + fmtUsd(info.tokens_cost || 0),
+		ctx: win ? fmtTokens(info.tokens_ctx || 0) + "/" + fmtTokens(win) : ""
+	};
+}
+function usageHeadline(info) {
+	const { prov, cost, ctx } = usageHeadParts(info);
+	return [
+		prov,
+		cost,
+		ctx
+	].filter(Boolean).join(" · ");
+}
+function usageRows(info, plan = false) {
+	const rows = [[plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(info.tokens_cost || 0)]];
+	const win = info.tokens_ctx_window || 0;
+	if (win) {
+		const used = info.tokens_ctx || 0;
+		rows.push(["Context", fmtTokens(used) + " / " + fmtTokens(win) + " (" + Math.round(100 * used / win) + "%)"]);
+	}
+	rows.push(["Input", (info.tokens_in || 0).toLocaleString()]);
+	rows.push(["Output", (info.tokens || 0).toLocaleString()]);
+	rows.push(["Cache read", (info.tokens_cache_read || 0).toLocaleString()]);
+	rows.push(["Cache write", (info.tokens_cache_write || 0).toLocaleString()]);
+	if (info.tokens_model) rows.push(["Model", info.tokens_model]);
+	return rows;
+}
+function fmtResetIn(endEpochSec) {
+	const ms = endEpochSec * 1e3 - Date.now();
+	return ms <= 0 ? "now" : fmtDurationShort(ms);
+}
+function isPlanMode(usage) {
+	return usageProviders(usage).some((p) => p.mode === "windowed");
+}
+function usageProviders(usage) {
+	return usage && Array.isArray(usage.providers) ? usage.providers : [];
+}
+function isWeekly(w) {
+	return !!w && w.window_kind === "weekly";
+}
+function fmtResetInDays(endEpochSec) {
+	const ms = endEpochSec * 1e3 - Date.now();
+	if (ms < 864e5) return fmtResetIn(endEpochSec);
+	const h = Math.round(ms / 36e5);
+	return Math.floor(h / 24) + "d " + h % 24 + "h";
+}
+function fmtWeeklyReset(endEpochSec) {
+	return (/* @__PURE__ */ new Date(endEpochSec * 1e3)).toLocaleString([], {
+		weekday: "short",
+		hour: "numeric",
+		minute: "2-digit"
+	});
+}
+function staleLabel(w, nowMs = Date.now()) {
+	if (!w || !w.stale || !w.fetched_at) return null;
+	const min = Math.max(1, Math.round((nowMs - w.fetched_at * 1e3) / 6e4));
+	if (min < 90) return "as of " + min + " min ago";
+	return "as of " + Math.round(min / 60) + " h ago";
+}
+function credits(w) {
+	if (w.percent_used != null && w.percent_used >= 99.5 && w.extra && w.extra.limit) return "on credits ($" + w.extra.used.toFixed(0) + ")";
+	return null;
+}
+function windowPillText(w) {
+	if (!w) return null;
+	const onCredits = credits(w);
+	if (isWeekly(w)) {
+		if (!w.end && w.percent_used == null) return null;
+		const head = onCredits || (w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "This week");
+		return w.end ? head + " · resets " + fmtWeeklyReset(w.end) : head;
+	}
+	if (!w.end) return null;
+	if (onCredits) return onCredits + " · resets " + fmtResetIn(w.end);
+	return (w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left · " : "") + "resets " + fmtResetIn(w.end);
+}
+function windowGauge(w) {
+	if (!w) return {
+		share: null,
+		value: "—",
+		tone: ""
+	};
+	if (credits(w)) return {
+		share: 1,
+		value: "credits",
+		tone: "crit"
+	};
+	const pu = w.percent_used;
+	if (pu == null) return {
+		share: null,
+		value: "—",
+		tone: ""
+	};
+	const used = Math.max(0, Math.min(100, pu));
+	return {
+		share: used / 100,
+		value: Math.round(used) + "%",
+		tone: used >= 95 ? "crit" : used >= 80 ? "warn" : ""
+	};
+}
+function planHeadLabel(w) {
+	return isWeekly(w) ? "weekly limit" : "plan window";
+}
+function meterValue(m, weekday) {
+	let v = m.percent_used != null ? m.percent_used.toFixed(0) + "% used" : "active";
+	if (m.end) v += " · resets " + (weekday ? (/* @__PURE__ */ new Date(m.end * 1e3)).toLocaleDateString([], { weekday: "short" }) : fmtWeeklyReset(m.end));
+	return v;
+}
+function modelRows(w, weekday) {
+	return (w.weekly_models || []).filter((m) => m && m.label && (m.percent_used != null || m.end)).map((m) => ["Weekly (" + m.label + ")", meterValue(m, weekday)]);
+}
+function planStripRows(w) {
+	const rows = [];
+	const live = !!w && w.source === "live";
+	if (w && isWeekly(w)) {
+		if (w.percent_used != null) rows.push(["Weekly limit used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
+		else rows.push([
+			"Weekly limit used",
+			"not known yet — the live meter is unavailable",
+			"wrap"
+		]);
+		if (w.end) rows.push(["Week resets", fmtWeeklyReset(w.end) + " (in " + fmtResetInDays(w.end) + ")"]);
+		if (w.cost != null) rows.push(["Week cost (≈API)", "~" + fmtUsd(w.cost)]);
+		if (w.weekly_opus && (w.weekly_opus.percent_used != null || w.weekly_opus.end)) rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, false)]);
+		modelRows(w, false).forEach((r) => rows.push(r));
+	} else if (w && w.end) {
+		if (w.groups && w.groups.length) w.groups.forEach((g) => {
+			if (g.percent_used == null && !g.end) return;
+			let v = g.percent_used != null ? g.percent_used.toFixed(0) + "% used" : "active";
+			if (g.end) v += " · resets " + fmtResetIn(g.end);
+			rows.push([g.label || "Quota", v]);
+		});
+		else if (w.percent_used != null) rows.push(["Plan window used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
+		if (!(w.groups && w.groups.length)) {
+			const at = (/* @__PURE__ */ new Date(w.end * 1e3)).toLocaleTimeString([], {
+				hour: "numeric",
+				minute: "2-digit"
+			});
+			rows.push(["Window resets", at + " (in " + fmtResetIn(w.end) + ")"]);
+		}
+		if (w.cost != null) rows.push(["Window cost (≈API)", "~" + fmtUsd(w.cost)]);
+		if (w.weekly && w.weekly.percent_used != null) rows.push(["Weekly cap", meterValue(w.weekly, true)]);
+		if (w.weekly_opus && w.weekly_opus.percent_used != null) rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, true)]);
+		modelRows(w, true).forEach((r) => rows.push(r));
+	} else {
+		rows.push([
+			"Plan window",
+			"fresh — your next message starts a new one",
+			"wrap"
+		]);
+		return rows;
+	}
+	if (w.extra && w.extra.limit) rows.push(["Extra usage (billed)", "$" + w.extra.used.toFixed(0) + " / $" + w.extra.limit.toFixed(0) + " this month"]);
+	const stale = staleLabel(w);
+	if (stale) rows.push(["Live reading", stale]);
+	return rows;
+}
+function periodRows(sessionAgg, periods, period, plan) {
+	const t = period === "session" ? sessionAgg : periods && periods[period];
+	if (!t) return [["—", "no data yet"]];
+	return [
+		[plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(t.cost || 0)],
+		["Input", (t.in || 0).toLocaleString()],
+		["Output", (t.out || 0).toLocaleString()],
+		["Cache read", (t.cache_read || 0).toLocaleString()],
+		["Cache write", (t.cache_write || 0).toLocaleString()]
+	];
+}
+function providerSummaryRow(p) {
+	if (p.mode === "windowed") {
+		const w = p.window;
+		if (w && isWeekly(w) && (w.end || w.percent_used != null)) {
+			const left = w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "this week";
+			return [p.label, w.end ? left + " · resets " + fmtWeeklyReset(w.end) : left];
+		}
+		if (w && w.end) {
+			const left = w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left" : "active";
+			return [p.label, left + " · resets " + fmtResetIn(w.end)];
+		}
+		return [p.label, "fresh window"];
+	}
+	return [p.label, "metered (own API key)"];
+}
+function loadUsagePeriod() {
+	try {
+		const raw = localStorage.getItem("mindflock.usagePeriod") || "session";
+		return USAGE_PERIODS.some(([k]) => k === raw) ? raw : "session";
+	} catch {
+		return "session";
+	}
+}
+function saveUsagePeriod(key) {
+	try {
+		localStorage.setItem("mindflock.usagePeriod", key);
+	} catch {}
+}
+function loadUsageTab() {
+	try {
+		return localStorage.getItem("mindflock.usageTab") || "combined";
+	} catch {
+		return "combined";
+	}
+}
+function saveUsageTab(key) {
+	try {
+		localStorage.setItem("mindflock.usageTab", key);
+	} catch {}
+}
+//#endregion
+//#region src/components/usage/OverallUsage.tsx
+function aggregate(instances) {
+	const agg = {
+		cost: 0,
+		in: 0,
+		out: 0,
+		cache_read: 0,
+		cache_write: 0
+	};
+	const aggByProvider = {};
+	instances.forEach((i) => {
+		const k = i.provider || i.program || "generic";
+		const a = aggByProvider[k] || (aggByProvider[k] = {
+			cost: 0,
+			in: 0,
+			out: 0,
+			cache_read: 0,
+			cache_write: 0
+		});
+		const cost = i.tokens_cost || 0;
+		const tin = i.tokens_in || 0;
+		const tout = i.tokens || 0;
+		const cr = i.tokens_cache_read || 0;
+		const cw = i.tokens_cache_write || 0;
+		a.cost += cost;
+		a.in += tin;
+		a.out += tout;
+		a.cache_read += cr;
+		a.cache_write += cw;
+		agg.cost += cost;
+		agg.in += tin;
+		agg.out += tout;
+		agg.cache_read += cr;
+		agg.cache_write += cw;
+	});
+	return {
+		agg,
+		aggByProvider
+	};
+}
+function pillText(usage, provs, instances, focused, agg, aggByProvider) {
+	let head = "Usage  ~" + fmtUsd(agg.cost);
+	let title = "Total estimated cost & token usage across all sessions — click for the breakdown";
+	let gauge = {
+		label: "Usage",
+		share: null,
+		value: "~" + fmtUsd(agg.cost),
+		tone: ""
+	};
+	const focusedInst = instances.find((i) => i.title === focused);
+	const focusedProv = focusedInst ? focusedInst.provider || focusedInst.program : null;
+	let target = focusedProv ? provs.find((p) => p.name === focusedProv) || null : null;
+	if (!target && usage && usage.default) target = provs.find((p) => p.name === usage.default) || null;
+	if (target) {
+		const tag = target.label + " usage: ";
+		if (target.mode === "windowed") {
+			const w = target.window;
+			const text = windowPillText(w);
+			if (w && text) {
+				head = tag + text;
+				gauge = {
+					label: target.label,
+					...windowGauge(w)
+				};
+				const stale = staleLabel(w);
+				title = target.label + (isWeekly(w) ? " weekly limit: " : " plan window: ") + text + (focusedProv ? " (focused session)" : " (default)") + (stale ? " — " + stale : "") + " — click for the breakdown";
+			} else {
+				head = tag + "none yet this window";
+				gauge = {
+					label: target.label,
+					share: null,
+					value: "—",
+					tone: ""
+				};
+				title = "No active " + target.label + " window — your next message starts one. Click for the breakdown";
+			}
+		} else {
+			const c = (aggByProvider[target.name] || ZERO_AGG).cost || 0;
+			head = target.label + " ~" + fmtUsd(c);
+			gauge = {
+				label: target.label,
+				share: null,
+				value: "~" + fmtUsd(c),
+				tone: ""
+			};
+			title = target.label + " runs on your own API key — real marginal spend. Click for the breakdown";
+		}
+	}
+	return {
+		head,
+		title,
+		gauge
+	};
+}
+function OverallUsage() {
+	const { data: instancesData } = useInstances();
+	const allRows = (0, import_react.useMemo)(() => instancesData ?? [], [instancesData]);
+	const device = useGaugeDevice();
+	const dk = device?.key ?? null;
+	const { data: localUsage } = useUsage(allRows.length > 0 && !dk);
+	const deviceQ = useDeviceUsage(dk);
+	const usage = asUsageWindows(dk ? deviceQ.data : localUsage);
+	const failed = !!dk && deviceQ.isError;
+	const instances = (0, import_react.useMemo)(() => dk ? rowsOnDevice(allRows, dk) : allRows, [allRows, dk]);
+	const focused = useUi((s) => s.focused);
+	const btnRef = (0, import_react.useRef)(null);
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const [period, setPeriodState] = (0, import_react.useState)(loadUsagePeriod);
+	const [tab, setTabState] = (0, import_react.useState)(loadUsageTab);
+	useNow(3e4);
+	(0, import_react.useEffect)(() => {
+		if (!allRows.length) setOpen(false);
+	}, [allRows.length]);
+	const lastKey = (0, import_react.useRef)(dk);
+	(0, import_react.useEffect)(() => {
+		if (lastKey.current === dk) return;
+		lastKey.current = dk;
+		setOpen(false);
+	}, [dk]);
+	const { agg, aggByProvider } = (0, import_react.useMemo)(() => aggregate(instances), [instances]);
+	const provs = usageProviders(usage);
+	const pill = pillText(usage, provs, instances, focused, agg, aggByProvider);
+	let { head, title } = pill;
+	let gauge = pill.gauge;
+	if (device && failed) {
+		({head, title} = cantReadText(device.label, "usage"));
+		gauge = {
+			...gauge,
+			share: null,
+			value: "—",
+			tone: ""
+		};
+	} else if (device) {
+		head = device.label + " · " + head;
+		title = device.label + ": " + title + " (focus one of this machine's sessions for its own)";
+	}
+	const setPeriod = (key) => {
+		saveUsagePeriod(key);
+		setPeriodState(key);
+	};
+	const setTab = (key) => {
+		saveUsageTab(key);
+		setTabState(key);
+	};
+	let active = null;
+	if (tab.indexOf("p:") === 0) {
+		const nm = tab.slice(2);
+		active = provs.find((p) => p.name === nm) || null;
+	}
+	const plan = isPlanMode(usage);
+	const activeYearNote = yearEstimateNote(period, active?.estimated_before);
+	const combinedYearNote = yearEstimateNote(period, usage?.year_estimated_before);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [allRows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Gauge, {
+		id: "overall-usage",
+		btnRef,
+		className: failed ? "device-cant-read" : "",
+		device: dk ?? void 0,
+		view: {
+			...gauge,
+			title: head + " — " + title
+		},
+		onClick: (ev) => {
+			ev.stopPropagation();
+			if (failed) {
+				deviceQ.refetch();
+				return;
+			}
+			setOpen((o) => {
+				if (!o) {
+					if (dk) deviceQ.refetch();
+					else refreshUsage();
+				}
+				return !o;
+			});
+		}
+	}), open && !failed && btnRef.current && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(UsagePopover, {
+		anchor: btnRef.current,
+		onClose: () => setOpen(false),
+		children: [
+			device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "usage-pop-head usage-pop-device",
+				children: device.label
+			}),
+			provs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "usage-tabs",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "usage-tab" + (tab === "combined" ? " active" : ""),
+					onClick: (ev) => {
+						ev.stopPropagation();
+						setTab("combined");
+					},
+					children: "Combined"
+				}), provs.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "usage-tab" + (tab === "p:" + p.name ? " active" : ""),
+					onClick: (ev) => {
+						ev.stopPropagation();
+						setTab("p:" + p.name);
+					},
+					children: p.label
+				}, p.name))]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "usage-periods",
+				children: USAGE_PERIODS.map(([key, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "usage-period" + (key === period ? " active" : ""),
+					onClick: (ev) => {
+						ev.stopPropagation();
+						setPeriod(key);
+					},
+					children: label
+				}, key))
+			}),
+			active ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "usage-pop-head",
+					children: active.label + (active.mode === "windowed" ? " · " + planHeadLabel(active.window) : " · metered")
+				}),
+				active.mode === "windowed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: planStripRows(active.window) }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: periodRows(aggByProvider[active.name] || ZERO_AGG, active.periods, period, active.mode === "windowed") }),
+				activeYearNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: activeYearNote }),
+				period !== "session" && (active.accounts?.length || 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "usage-pop-head",
+						children: "By account"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: (active.accounts || []).map((a) => {
+						const t = a.periods && a.periods[period];
+						return [a.label || a.id, t ? "~" + fmtUsd(t.cost || 0) : "—"];
+					}) }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: "Split from the day accounts were configured; earlier days count in the total only." })
+				] }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: period === "session" ? USAGE_NOTE : USAGE_WINDOW_NOTE[period] }),
+				active.mode === "windowed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [active.window_note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note }) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_PLAN })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note || "Runs on your own API key — the model API's rate limits apply; no MindFlock-managed window." })
+			] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				provs.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: provs.map(providerSummaryRow) }) : null,
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: periodRows(agg, usage, period, plan) }),
+				combinedYearNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: combinedYearNote }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: period === "session" ? USAGE_NOTE : USAGE_WINDOW_NOTE[period] }),
+				plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_PLAN })
+			] })
+		]
+	})] });
+}
+//#endregion
+//#region src/components/usage/TopGauges.tsx
+function gaugeOn(key, o) {
+	return !o.hidden.has(key) && !(o.calm && !o.explicit && calmHidesBar(key));
+}
+var TopGauges = (0, import_react.forwardRef)(function TopGauges(_props, ref) {
+	const hidden = useUi((s) => s.hiddenBars);
+	const explicit = useUi((s) => s.barsExplicit);
+	const calm = useCalm();
+	const on = (k) => gaugeOn(k, {
+		hidden,
+		calm,
+		explicit
+	});
+	const usage = on("usage");
+	const memory = on("memory");
+	if (!usage && !memory) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "tb-gauges",
+		id: "tb-gauges",
+		ref,
+		role: "group",
+		"aria-label": "Usage, CPU and memory",
+		children: [usage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverallUsage, {}), memory && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverallMemory, {})]
+	});
+});
+//#endregion
 //#region src/components/tidy/useLeftovers.ts
 var LEFTOVERS_KEY = ["leftovers"];
 var POLL_MS$8 = 6e4;
@@ -70157,6 +71491,7 @@ function TopBar() {
 	const startRef = (0, import_react.useRef)(null);
 	const menuRef = (0, import_react.useRef)(null);
 	const brandRef = (0, import_react.useRef)(null);
+	const gaugesRef = (0, import_react.useRef)(null);
 	const widths = (0, import_react.useRef)({});
 	const measure = (0, import_react.useRef)(() => {});
 	measure.current = () => {
@@ -70180,10 +71515,12 @@ function TopBar() {
 		const cs = getComputedStyle(bar);
 		const barGap = gap(bar);
 		const end = bar.querySelector(".tb-end");
-		const winctl = document.getElementById("mf-winctl");
+		const winctlW = w(document.getElementById("mf-winctl"));
+		const winctlVar = winctlW > 0 ? Math.ceil(winctlW) + "px" : "";
+		if (bar.style.getPropertyValue("--winctl-w") !== winctlVar) bar.style.setProperty("--winctl-w", winctlVar);
 		const next = fitTopBar({
-			room: bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - w(winctl),
-			fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + (end ? barGap + w(end) : 0),
+			room: bar.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - winctlW,
+			fixed: w(start.firstElementChild) + gap(start) + fixed - menuGap + barGap + w(gaugesRef.current) + (end ? barGap + w(end) : 0),
 			brand: (seen.brand || 0) + barGap,
 			items: foldable.map((f) => (seen[f.key] || 0) + menuGap),
 			more: (seen.more || w(document.getElementById("palette-btn"))) + menuGap
@@ -70201,6 +71538,7 @@ function TopBar() {
 		ro.observe(bar);
 		if (menuRef.current) ro.observe(menuRef.current);
 		if (startRef.current?.firstElementChild) ro.observe(startRef.current.firstElementChild);
+		if (gaugesRef.current) ro.observe(gaugesRef.current);
 		return () => ro.disconnect();
 	}, []);
 	const [moreOpen, setMoreOpen] = (0, import_react.useState)(false);
@@ -70521,7 +71859,10 @@ function TopBar() {
 					})
 				]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "tb-drag" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tb-drag",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopGauges, { ref: gaugesRef })
+			}),
 			mac && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "tb-end",
 				children: [
@@ -70534,17 +71875,6 @@ function TopBar() {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FeatureTips, {})
 		]
 	});
-}
-//#endregion
-//#region src/lib/useNow.ts
-function useNow(ms) {
-	const [, tick] = (0, import_react.useReducer)((n) => n + 1, 0);
-	(0, import_react.useEffect)(() => {
-		if (!ms) return;
-		const t = setInterval(tick, ms);
-		return () => clearInterval(t);
-	}, [ms]);
-	return Date.now();
 }
 //#endregion
 //#region src/lib/memorySlow.ts
@@ -70695,773 +72025,6 @@ function ConnBanner() {
 	});
 }
 //#endregion
-//#region src/components/usage/UsagePopover.tsx
-var closeCurrent = null;
-function escapeRefocus(active, pop, anchor) {
-	if (!active || active === anchor) return true;
-	if (pop && pop.contains(active)) return true;
-	return active.tagName === "BODY";
-}
-function scrollIsInside(target, pop) {
-	if (!pop || !target || typeof target.nodeType !== "number" || target.nodeType !== 1) return false;
-	return pop.contains(target);
-}
-function placePop(r, h, vh, gap = 4, margin = 8) {
-	const below = vh - margin - (r.bottom + gap);
-	const above = r.top - gap - margin;
-	if (h <= below) return {
-		top: r.bottom + gap,
-		maxHeight: 0
-	};
-	if (h <= above) return {
-		top: r.top - gap - h,
-		maxHeight: 0
-	};
-	if (above > below) return {
-		top: margin,
-		maxHeight: Math.max(0, above)
-	};
-	return {
-		top: r.bottom + gap,
-		maxHeight: Math.max(0, below)
-	};
-}
-function UsagePopover({ anchor, onClose, children, className }) {
-	const popRef = (0, import_react.useRef)(null);
-	const onCloseRef = (0, import_react.useRef)(onClose);
-	onCloseRef.current = onClose;
-	(0, import_react.useEffect)(() => {
-		const close = () => onCloseRef.current();
-		if (closeCurrent) closeCurrent();
-		closeCurrent = close;
-		return () => {
-			if (closeCurrent === close) closeCurrent = null;
-		};
-	}, []);
-	(0, import_react.useEffect)(() => {
-		anchor.classList.add("pop-open");
-		return () => anchor.classList.remove("pop-open");
-	}, [anchor]);
-	(0, import_react.useLayoutEffect)(() => {
-		const pop = popRef.current;
-		if (!pop) return;
-		const r = anchor.getBoundingClientRect();
-		pop.style.maxHeight = "";
-		const place = placePop(r, pop.scrollHeight, window.innerHeight);
-		pop.style.top = place.top + "px";
-		pop.style.maxHeight = place.maxHeight ? place.maxHeight + "px" : "";
-		let left = r.right - pop.offsetWidth;
-		const maxLeft = window.innerWidth - pop.offsetWidth - 8;
-		if (left > maxLeft) left = maxLeft;
-		if (left < 8) left = 8;
-		pop.style.left = left + "px";
-	});
-	(0, import_react.useEffect)(() => {
-		const onDocClick = (e) => {
-			const t = e.target;
-			if (!t) return;
-			if (popRef.current && popRef.current.contains(t)) return;
-			if (anchor.contains(t)) return;
-			onCloseRef.current();
-		};
-		const onKey = (e) => {
-			if (e.key !== "Escape") return;
-			e.preventDefault();
-			if (escapeRefocus(document.activeElement, popRef.current, anchor)) anchor.focus();
-			onCloseRef.current();
-		};
-		const close = (e) => {
-			if (scrollIsInside(e.target, popRef.current)) return;
-			onCloseRef.current();
-		};
-		document.addEventListener("click", onDocClick);
-		document.addEventListener("keydown", onKey);
-		window.addEventListener("scroll", close, true);
-		window.addEventListener("resize", close);
-		return () => {
-			document.removeEventListener("click", onDocClick);
-			document.removeEventListener("keydown", onKey);
-			window.removeEventListener("scroll", close, true);
-			window.removeEventListener("resize", close);
-		};
-	}, [anchor]);
-	return (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		ref: popRef,
-		className: "usage-pop" + (className ? " " + className : ""),
-		style: {
-			top: 0,
-			left: 0
-		},
-		children
-	}), document.body);
-}
-function UsagePopTable({ rows }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("table", {
-		className: "usage-pop-tbl",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: r[0] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-			className: "num" + (r[2] ? " " + r[2] : ""),
-			children: r[1]
-		})] }, i)) })
-	});
-}
-function UsagePopNote({ text }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "usage-pop-note",
-		children: text
-	});
-}
-//#endregion
-//#region src/lib/sessionMemory.ts
-function memoryReading(m) {
-	if (!m || typeof m !== "object") return null;
-	const mb = Number(m.mb);
-	if (!Number.isFinite(mb) || mb <= 0) return null;
-	return m;
-}
-function fmtMb(mb) {
-	const n = Math.max(0, Number(mb) || 0);
-	if (n < 1e3) return Math.round(n) + " MB";
-	const gb = n / 1024;
-	if (gb < 10) return gb.toFixed(1).replace(/\.0$/, "") + " GB";
-	return Math.round(gb) + " GB";
-}
-var WARN_MB = 2048;
-var CRIT_MB = 4096;
-var WARN_SHARE = .1;
-var CRIT_SHARE = .2;
-var PRESSURE_TOP = 3;
-var PRESSURE_MIN_MB = 512;
-function memoryTone(mb, totalMb, level, rank = -1) {
-	const share = totalMb > 0 ? mb / totalMb : 0;
-	if (mb >= CRIT_MB || share >= CRIT_SHARE) return "crit";
-	if ((level === "low" || level === "critical") && rank >= 0 && rank < PRESSURE_TOP && mb >= PRESSURE_MIN_MB) return "crit";
-	if (mb >= WARN_MB || share >= WARN_SHARE) return "warn";
-	return "";
-}
-function memoryRank(rows, title) {
-	return (rows || []).map((r) => ({
-		title: r.title,
-		mb: memoryReading(r.memory)?.mb ?? 0
-	})).filter((r) => r.mb > 0).sort((a, b) => b.mb - a.mb).findIndex((r) => r.title === title);
-}
-function memoryTip(m) {
-	let s = "Memory: " + fmtMb(m.mb);
-	if ((m.peak_mb || 0) > m.mb) s += " (peak " + fmtMb(m.peak_mb) + ")";
-	const parts = [];
-	if (m.agent_mb > 0) parts.push("agent " + fmtMb(m.agent_mb));
-	if (m.mcp_mb > 0) parts.push("MCP servers " + fmtMb(m.mcp_mb));
-	if (m.other_mb > 0) parts.push("other " + fmtMb(m.other_mb) + " (tests, servers…)");
-	if (m.procs > 0) parts.push(m.procs + (m.procs === 1 ? " process" : " processes"));
-	if (parts.length) s += " — " + parts.join(" · ");
-	return s;
-}
-//#endregion
-//#region src/components/usage/memoryModel.ts
-var MIB = 1048576;
-var num$3 = (v) => {
-	const n = typeof v === "number" ? v : NaN;
-	return Number.isFinite(n) ? n : null;
-};
-function asLevel(v) {
-	return v === "ok" || v === "low" || v === "critical" ? v : "unknown";
-}
-function machineFromDetail(sys) {
-	const s = sys || {};
-	const total = num$3(s.total_mb);
-	const avail = num$3(s.available_mb);
-	const out = {
-		totalMb: total && total > 0 ? total : null,
-		usedMb: total && total > 0 && avail != null ? Math.max(0, total - avail) : null,
-		swapTotalMb: num$3(s.swap_total_mb),
-		swapUsedMb: num$3(s.swap_used_mb),
-		level: asLevel(s.level)
-	};
-	const hTotal = num$3(s.host_total_mb);
-	const hAvail = num$3(s.host_available_mb);
-	if (hTotal && hTotal > 0 && hAvail != null) {
-		out.hostTotalMb = hTotal;
-		out.hostUsedMb = Math.max(0, hTotal - hAvail);
-		out.hostLevel = asLevel(s.host_level);
-		if (s.guest_level != null) out.guestLevel = asLevel(s.guest_level);
-	}
-	return out;
-}
-function machineFromReading(r) {
-	if (!r) return {
-		totalMb: null,
-		usedMb: null,
-		swapTotalMb: null,
-		swapUsedMb: null,
-		level: "unknown"
-	};
-	const total = num$3(r.total);
-	const avail = num$3(r.available);
-	const swapTotal = num$3(r.swap_total);
-	const swapFree = num$3(r.swap_free);
-	const totalMb = total && total > 0 ? Math.floor(total / MIB) : null;
-	return {
-		totalMb,
-		usedMb: totalMb != null && avail != null ? Math.max(0, totalMb - Math.floor(avail / MIB)) : null,
-		swapTotalMb: swapTotal != null ? Math.floor(swapTotal / MIB) : null,
-		swapUsedMb: swapTotal != null ? Math.max(0, Math.floor((swapTotal - (swapFree ?? 0)) / MIB)) : null,
-		level: asLevel(r.level)
-	};
-}
-function gb1(mb) {
-	return (Math.max(0, mb) / 1024).toFixed(1).replace(/\.0$/, "");
-}
-function fmtUsedOfTotal(usedMb, totalMb) {
-	if (usedMb == null || totalMb == null || totalMb <= 0) return null;
-	if (usedMb < 1e3 || totalMb < 1e3) return fmtMb(usedMb) + " / " + fmtMb(totalMb);
-	return gb1(usedMb) + " / " + gb1(totalMb) + " GB";
-}
-function memoryRowTone(level) {
-	if (level === "critical") return "crit";
-	if (level === "low") return "warn";
-	return "";
-}
-function levelWords(level, gate) {
-	switch (level) {
-		case "ok": return gate ? gaugeOkWords(gate) : "OK — room to spare";
-		case "low": return "Low — new agents wait";
-		case "critical": return "Critical — close something";
-		default: return "Not measured";
-	}
-}
-function hostIsCause(m) {
-	if (m.hostLevel == null || m.hostLevel !== m.level) return false;
-	if (m.level !== "low" && m.level !== "critical") return false;
-	return m.guestLevel == null || m.guestLevel !== m.level;
-}
-function memoryReasons(r) {
-	let line = (r && Array.isArray(r.why) ? r.why : []).filter((w) => typeof w === "string" && !!w.trim()).map((w) => w.trim()).join("; ");
-	if (!line) {
-		const msg = String(r?.message || "").trim();
-		if (!msg || /GB free of/.test(msg)) return "";
-		line = msg.replace(/^(windows )?memory is (critically low|critical|low):\s*/i, "");
-	}
-	return line ? line[0].toUpperCase() + line.slice(1) : "";
-}
-function memoryRowText(m, ctx = {}, where) {
-	const pair = fmtUsedOfTotal(m.usedMb, m.totalMb);
-	const share = m.usedMb != null && m.totalMb ? Math.min(1, m.usedMb / m.totalMb) : null;
-	const head = (where ? where + " · " : "") + "Memory " + (pair ?? "—");
-	const whose = where ? where + "'s memory" : "This machine's memory";
-	let title = pair ? whose + ": " + pair + " in use (" + Math.round((share || 0) * 100) + "%)" : whose;
-	if (m.level === "low" || m.level === "critical") {
-		title += " — " + (hostIsCause(m) ? "Windows is short of memory: " : "") + levelWords(m.level).toLowerCase();
-		if (ctx.reasons) title += " (" + ctx.reasons[0].toLowerCase() + ctx.reasons.slice(1) + ")";
-	} else if (m.level === "ok" && ctx.gate) title += " — " + gaugeOkWords(ctx.gate).replace(/^OK(, but| —) /, "");
-	return {
-		head,
-		title: title + " — click for what holds it" + (where ? " (focus one of this machine's sessions for its own)" : ""),
-		share
-	};
-}
-function shortCmd(cmd, max = 40) {
-	const t = (cmd || "").replace(/\s+/g, " ").trim().split(" ").map((w) => /^\/\S+\/[^/]+$/.test(w) ? w.slice(w.lastIndexOf("/") + 1) : w).join(" ");
-	return t.length <= max ? t : t.slice(0, max - 1) + "…";
-}
-function memoryPopModel(detail, fallback, aliases = {}, ctx = {}) {
-	const m = detail ? machineFromDetail(detail.system) : fallback;
-	const machine = [];
-	const pair = fmtUsedOfTotal(m.usedMb, m.totalMb);
-	if (pair) {
-		const pct = Math.round((m.usedMb || 0) / (m.totalMb || 1) * 100);
-		machine.push(["In use", pair + " (" + pct + "%)"]);
-	}
-	if ((m.swapUsedMb || 0) > 0) machine.push(["Swap", fmtMb(m.swapUsedMb || 0) + (m.swapTotalMb ? " of " + fmtMb(m.swapTotalMb) : "")]);
-	const host = fmtUsedOfTotal(m.hostUsedMb ?? null, m.hostTotalMb ?? null);
-	if (host) {
-		const pct = Math.round((m.hostUsedMb || 0) / (m.hostTotalMb || 1) * 100);
-		machine.push(["Windows", host + " (" + pct + "%)"]);
-	}
-	machine.push([
-		"Pressure",
-		(hostIsCause(m) ? "Windows: " : "") + levelWords(m.level, ctx.gate),
-		"wrap"
-	]);
-	if (ctx.reasons && (m.level === "low" || m.level === "critical")) machine.push([
-		"Why",
-		ctx.reasons,
-		"wrap"
-	]);
-	const sess = detail && Array.isArray(detail.sessions) ? detail.sessions.filter((r) => r && r.mb > 0) : [];
-	const oth = detail && Array.isArray(detail.others) ? detail.others.filter((r) => r && r.mb > 0) : [];
-	sess.sort((a, b) => b.mb - a.mb);
-	oth.sort((a, b) => b.mb - a.mb);
-	const top = Math.max(1, ...sess.map((r) => r.mb), ...oth.map((r) => r.mb));
-	const sessions = sess.map((r) => {
-		const parts = [];
-		if ((r.agent_mb || 0) > 0) parts.push("agent " + fmtMb(r.agent_mb || 0));
-		if ((r.mcp_mb || 0) > 0) parts.push("MCP servers " + fmtMb(r.mcp_mb || 0));
-		if ((r.other_mb || 0) > 0) parts.push("other " + fmtMb(r.other_mb || 0));
-		const label = aliases[r.title] || r.title;
-		return {
-			key: "s:" + r.title,
-			title: r.title,
-			label,
-			sub: "",
-			tip: label + ": " + fmtMb(r.mb) + (parts.length ? " — " + parts.join(" · ") : "") + " — click to open it",
-			mb: r.mb,
-			value: fmtMb(r.mb),
-			frac: r.mb / top
-		};
-	});
-	const others = oth.map((r) => {
-		const label = r.server ? "MindFlock server" : r.name || "process " + r.pid;
-		return {
-			key: "p:" + r.pid,
-			title: "",
-			label,
-			sub: shortCmd(r.cmd),
-			tip: label + " (pid " + r.pid + "): " + fmtMb(r.mb) + (r.cmd ? "\n" + r.cmd : ""),
-			mb: r.mb,
-			value: fmtMb(r.mb),
-			frac: r.mb / top
-		};
-	});
-	return {
-		machine,
-		tone: memoryRowTone(m.level),
-		sessions,
-		others,
-		machineOnly: !detail
-	};
-}
-function sparkPoints(samples, w, h, maxPoints = 120) {
-	const pts = [];
-	for (const s of samples || []) {
-		const m = machineFromDetail(s && s.system);
-		if (m.usedMb == null || m.totalMb == null || !Number.isFinite(s.at)) continue;
-		pts.push({
-			at: s.at,
-			used: m.usedMb,
-			total: m.totalMb
-		});
-	}
-	if (pts.length < 2) return null;
-	const step = Math.max(1, Math.ceil(pts.length / maxPoints));
-	const kept = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
-	const t0 = kept[0].at;
-	const span = Math.max(1, kept[kept.length - 1].at - t0);
-	const totalMb = Math.max(...kept.map((p) => p.total));
-	const r1 = (n) => Math.round(n * 10) / 10;
-	return {
-		points: kept.map((p) => r1((p.at - t0) / span * w) + "," + r1(h - Math.min(p.used, totalMb) / totalMb * h)).join(" "),
-		lastUsedMb: kept[kept.length - 1].used,
-		totalMb
-	};
-}
-//#endregion
-//#region src/components/usage/cpuModel.ts
-function fmtJobs(load1) {
-	if (!Number.isFinite(load1) || load1 < 0) return "0";
-	if (load1 >= 9.5) return String(Math.round(load1));
-	const t = load1.toFixed(1);
-	return t.endsWith(".0") && t !== "0.0" ? t.slice(0, -2) : t;
-}
-function cpuLine(cpu, where) {
-	if (!cpu || cpu.level !== "ok" && cpu.level !== "busy" && cpu.level !== "overloaded") return null;
-	const load = Array.isArray(cpu.load) ? cpu.load : [];
-	const cores = Number(cpu.cores) || 0;
-	let tail = "";
-	if (load.length && cores > 0) {
-		const jobs = fmtJobs(Number(load[0]));
-		tail = jobs + (jobs === "1" ? " job" : " jobs") + " on " + cores + (cores === 1 ? " core" : " cores");
-	}
-	const lead = where ? where + " · " : "";
-	const util = typeof cpu.util === "number" && Number.isFinite(cpu.util) ? Math.max(0, Math.min(100, Math.round(cpu.util))) : null;
-	const text = util != null ? lead + "CPU " + util + "%" + (cpu.level === "ok" ? "" : " · " + cpu.level) : lead + (cpu.level === "ok" ? tail ? "CPU " + tail : "CPU ok" : "CPU " + cpu.level + (tail ? ": " + tail : ""));
-	const bits = [];
-	if (util != null) bits.push(util + "% in use" + (tail ? ", " + tail : ""));
-	const wait = cpu.psi?.some_avg60;
-	if (typeof wait === "number") bits.push("processes waited for a CPU " + Math.round(wait) + "% of the last minute");
-	if (load.length >= 3) bits.push("load " + load.slice(0, 3).map((n) => Number(n).toFixed(1)).join(" / ") + " (1, 5, 15 min)" + (cores ? " on " + cores + " cores" : ""));
-	let title = (where ? where + "'s CPU" : "This machine's CPU") + (bits.length ? ": " + bits.join("; ") : "");
-	if (cpu.level === "busy") title += " — busy: everything runs slower";
-	if (cpu.level === "overloaded") title += " — overloaded: everything crawls. Look for a command that runs long (the app names it), and stop it";
-	return {
-		text,
-		title,
-		tone: cpu.level === "overloaded" ? "crit" : cpu.level === "busy" ? "warn" : "",
-		share: util != null ? util / 100 : null
-	};
-}
-//#endregion
-//#region src/lib/devices.ts
-function devicePath(device, path) {
-	return device ? `/api/devices/${encodeURIComponent(device)}/fwd${path}` : path;
-}
-function deviceApi(device) {
-	return (path, opts) => api(devicePath(device, path), opts);
-}
-function deviceTitle$1(device, title) {
-	return device ? `${device}::${title}` : title;
-}
-function startableDevices(resp) {
-	return (resp?.devices || []).filter((d) => d.connected && !!d.device);
-}
-function deviceLabel(d, all, selfHost = "") {
-	const key = d.device;
-	const host = d.host || "";
-	if (!host) return key;
-	return host === selfHost || all.filter((o) => (o.host || "") === host).length > 1 ? key : host;
-}
-function canDisconnect(d) {
-	return !!d.has_token && !d.member;
-}
-//#endregion
-//#region src/lib/deviceGauges.ts
-function gaugeDeviceFor(rows, focused) {
-	if (!focused || !rows) return null;
-	const row = rows.find((r) => r.title === focused);
-	if (!row || !row.device) return null;
-	if (row.peer_share || row.remote_peer) return null;
-	const label = String(row.device_label || "").trim() || row.device;
-	return {
-		key: row.device,
-		label
-	};
-}
-function useGaugeDevice() {
-	const { data: rows } = useInstances();
-	return gaugeDeviceFor(rows, useUi((s) => s.focused));
-}
-function cantReadText(label, what) {
-	return {
-		head: `${label} · can't read ${what}`,
-		title: `Can't read ${label}'s ${what === "usage" ? "Claude usage" : "memory"} — it isn't answering, or its MindFlock is too old to share it. Update MindFlock there, or focus one of this machine's sessions for this machine's numbers.`
-	};
-}
-function namespaceDetail(detail, device) {
-	if (!detail) return null;
-	const sessions = Array.isArray(detail.sessions) ? detail.sessions.map((s) => s && s.title && !s.title.includes("::") ? {
-		...s,
-		title: `${device}::${s.title}`
-	} : s) : detail.sessions;
-	return {
-		...detail,
-		sessions
-	};
-}
-function useDeviceMemoryDetail(device, enabled = true) {
-	return useQuery({
-		queryKey: ["device-memory-detail", device],
-		queryFn: () => api(devicePath(device || "", "/api/memory")),
-		refetchInterval: 15e3,
-		refetchIntervalInBackground: false,
-		retry: false,
-		enabled: !!device && enabled
-	});
-}
-function useDeviceMemory(device, enabled = true) {
-	return useQuery({
-		queryKey: ["device-system-memory", device],
-		queryFn: () => api(devicePath(device || "", "/api/system/memory")),
-		refetchInterval: 15e3,
-		refetchIntervalInBackground: false,
-		retry: false,
-		enabled: !!device && enabled
-	});
-}
-function useDeviceMemoryHistory(device, enabled) {
-	return useQuery({
-		queryKey: [
-			"device-memory-history",
-			device,
-			60
-		],
-		queryFn: () => api(devicePath(device || "", "/api/memory/history?minutes=60")),
-		refetchInterval: 6e4,
-		refetchIntervalInBackground: false,
-		retry: false,
-		enabled: !!device && enabled
-	});
-}
-function useDeviceUsage(device) {
-	return useQuery({
-		queryKey: ["device-usage", device],
-		queryFn: () => api(devicePath(device || "", "/api/usage")),
-		refetchInterval: 3e4,
-		refetchOnWindowFocus: true,
-		retry: false,
-		enabled: !!device
-	});
-}
-function rowsOnDevice(rows, device) {
-	return rows.filter((r) => r.device === device && !r.peer_share && !r.remote_peer);
-}
-//#endregion
-//#region src/components/usage/OverallMemory.tsx
-var SPARK_W = 200;
-var SPARK_H = 28;
-function BarRows({ rows, onPick }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-		className: "mem-pop-list",
-		children: rows.map((r) => {
-			const inner = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "mem-pop-name",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "mem-pop-label",
-						children: r.label
-					}), r.sub && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "mem-pop-sub",
-						children: r.sub
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "mem-pop-bar",
-					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.max(2, Math.round(r.frac * 100)) + "%" } })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "mem-pop-num",
-					children: r.value
-				})
-			] });
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: onPick && r.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "mem-pop-row mem-pop-pick",
-				title: r.tip,
-				onClick: (ev) => {
-					ev.stopPropagation();
-					onPick(r.title);
-				},
-				children: inner
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "mem-pop-row",
-				title: r.tip,
-				children: inner
-			}) }, r.key);
-		})
-	});
-}
-function useMemoryPopData(open, detailOn, device = null) {
-	const aliases = useUi((s) => s.aliases);
-	const dk = device?.key ?? null;
-	const localQ = useMemoryDetail(detailOn && !dk);
-	const { data: localReading } = useMemory();
-	const remoteQ = useDeviceMemoryDetail(dk, detailOn);
-	const { data: remoteReading } = useDeviceMemory(dk, detailOn);
-	const detailQ = dk ? remoteQ : localQ;
-	const reading = dk ? remoteReading : localReading;
-	const detail = (0, import_react.useMemo)(() => {
-		if (detailQ.isError) return null;
-		return dk ? namespaceDetail(detailQ.data, dk) : detailQ.data ?? null;
-	}, [
-		detailQ.isError,
-		detailQ.data,
-		dk
-	]);
-	const { data: localHist } = useMemoryHistory(open && !!detail && !dk);
-	const { data: remoteHist } = useDeviceMemoryHistory(dk, open && !!detail);
-	const hist = dk ? remoteHist : localHist;
-	const failed = !!dk && detailQ.isError;
-	const machine = (0, import_react.useMemo)(() => detail ? machineFromDetail(detail.system) : machineFromReading(reading), [detail, reading]);
-	const ctx = (0, import_react.useMemo)(() => ({
-		gate: gateWhy(reading?.gate),
-		reasons: memoryReasons(reading)
-	}), [reading]);
-	return {
-		detailQ,
-		machine,
-		ctx,
-		model: (0, import_react.useMemo)(() => open ? memoryPopModel(detail, machine, aliases, ctx) : null, [
-			open,
-			detail,
-			machine,
-			aliases,
-			ctx
-		]),
-		spark: (0, import_react.useMemo)(() => open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null, [open, hist]),
-		failed,
-		reading
-	};
-}
-function pickSession(t) {
-	selectSession(t);
-	const ui = useUi.getState();
-	if (ui.narrow && !ui.sidebarHidden) ui.toggleSidebar();
-}
-function MemoryPopBody({ model, spark, onPick, where }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "usage-pop-head" + (model.tone ? " mem-" + model.tone : ""),
-			children: where || "This machine"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: model.machine }),
-		spark && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "mem-spark",
-			title: "Memory in use over the last hour — now " + fmtMb(spark.lastUsedMb) + " of " + fmtMb(spark.totalMb),
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-				viewBox: `0 0 ${SPARK_W} ${SPARK_H}`,
-				preserveAspectRatio: "none",
-				role: "img",
-				"aria-label": "Memory in use over the last hour",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", {
-					points: spark.points,
-					fill: "none",
-					vectorEffect: "non-scaling-stroke"
-				})
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mem-spark-cap",
-				children: "last hour"
-			})]
-		}),
-		model.sessions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "usage-pop-head mem-pop-sec",
-			children: "Sessions"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, {
-			rows: model.sessions,
-			onPick
-		})] }),
-		model.others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "usage-pop-head mem-pop-sec",
-			children: "Outside MindFlock"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, { rows: model.others })] }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: model.machineOnly ? "This server reports the machine only — update MindFlock to see what each session holds." : "Each session counts its whole process tree (agent, MCP servers, tests), sampled every 15 s." })
-	] });
-}
-function memoryRowShown(sidebarHidden, row) {
-	return !sidebarHidden && !!row && row.offsetParent !== null && !row.getAttribute("data-device");
-}
-function MemoryPopAt({ anchor, className, onClose }) {
-	const { model, spark } = useMemoryPopData(true, true);
-	if (!model) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
-		anchor,
-		className,
-		onClose,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
-			model,
-			spark,
-			onPick: (t) => {
-				pickSession(t);
-				onClose();
-			}
-		})
-	});
-}
-function OverallMemory() {
-	const sidebarHidden = useUi((s) => s.sidebarHidden);
-	const btnRef = (0, import_react.useRef)(null);
-	const [open, setOpen] = (0, import_react.useState)(false);
-	const device = useGaugeDevice();
-	const { detailQ, machine, ctx, model, spark, failed, reading } = useMemoryPopData(open, !sidebarHidden, device);
-	const where = device?.label;
-	const { head, title, share } = memoryRowText(machine, ctx, where);
-	const tone = memoryRowTone(machine.level);
-	const cpu = cpuLine(reading?.cpu, where);
-	const shownKey = device?.key ?? "";
-	const lastKey = (0, import_react.useRef)(shownKey);
-	(0, import_react.useEffect)(() => {
-		if (lastKey.current === shownKey) return;
-		lastKey.current = shownKey;
-		setOpen(false);
-	}, [shownKey]);
-	const ask = useUi((s) => s.memoryPopAsk);
-	const seenAsk = (0, import_react.useRef)(ask);
-	(0, import_react.useEffect)(() => {
-		if (ask === seenAsk.current) return;
-		seenAsk.current = ask;
-		setOpen(true);
-		if (!sidebarHidden) detailQ.refetch();
-	}, [ask]);
-	if (device && failed) {
-		const cant = cantReadText(device.label, "memory");
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			id: "overall-memory",
-			className: "overall-usage overall-memory device-cant-read",
-			type: "button",
-			"data-device": device.key,
-			title: cant.title,
-			onClick: (ev) => {
-				ev.stopPropagation();
-				detailQ.refetch();
-			},
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "usage-head",
-				children: cant.head
-			})
-		});
-	}
-	if (machine.totalMb == null && !device) return cpu ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "overall-cpu",
-		className: "overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : ""),
-		title: cpu.title,
-		role: "status",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "cpu-text",
-			children: cpu.text
-		}), cpu.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "mem-meter",
-			"aria-hidden": "true",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(cpu.share * 100) + "%" } })
-		})]
-	}) : null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-			id: "overall-memory",
-			ref: btnRef,
-			className: "overall-usage overall-memory" + (tone ? " mem-" + tone : "") + (cpu ? " has-cpu" : ""),
-			type: "button",
-			"data-device": device?.key,
-			title,
-			onClick: (ev) => {
-				ev.stopPropagation();
-				setOpen((o) => {
-					if (!o && !sidebarHidden) detailQ.refetch();
-					return !o;
-				});
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "usage-head",
-					children: head
-				}),
-				share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "mem-meter",
-					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(share * 100) + "%" } })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "caret",
-					children: "▾"
-				})
-			]
-		}),
-		cpu && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "overall-cpu",
-			className: "overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : ""),
-			title: cpu.title,
-			role: "status",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "cpu-text",
-				children: cpu.text
-			}), cpu.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mem-meter",
-				"aria-hidden": "true",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(cpu.share * 100) + "%" } })
-			})]
-		}),
-		open && btnRef.current && model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
-			anchor: btnRef.current,
-			onClose: () => setOpen(false),
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
-				model,
-				spark,
-				where,
-				onPick: (t) => {
-					pickSession(t);
-					setOpen(false);
-				}
-			})
-		})
-	] });
-}
-//#endregion
 //#region src/components/MemoryNotice.tsx
 var GB = 1024 ** 3;
 var RANK$1 = {
@@ -71585,7 +72148,7 @@ function MemoryNotice() {
 					onClick: (ev) => {
 						ev.stopPropagation();
 						const ui = useUi.getState();
-						if (memoryRowShown(ui.sidebarHidden, document.getElementById("overall-memory"))) ui.askMemoryPop();
+						if (memoryRowShown(document.getElementById("overall-memory"))) ui.askMemoryPop();
 						else setPopHere((o) => !o);
 					},
 					children: "See what's using it"
@@ -78650,443 +79213,6 @@ function ExtensionBar({ extId }) {
 	});
 }
 //#endregion
-//#region src/components/usage/usageModel.ts
-function asUsageWindows(data) {
-	return data ? data : null;
-}
-var USAGE_NOTE = "Totals are cumulative across every turn — each turn re-reads the whole context, so cache-read dwarfs real input. Cost is estimated from daily feed prices.";
-var USAGE_WINDOW_NOTE = {
-	day: "Rolling last 24 hours across all sessions. Cost estimated from daily feed prices.",
-	week: "Rolling last 7 days across all sessions. Cost estimated from daily feed prices.",
-	month: "Rolling last 30 days across all sessions. Cost estimated from daily feed prices.",
-	year: "Rolling last 365 days across all sessions. Cost estimated from daily feed prices."
-};
-var USAGE_NOTE_PLAN = "You're on a subscription plan — dollar figures are API-equivalent estimates of what this usage would cost pay-per-token, not billed spend. Window % is estimated against your budget in Settings; the provider's real server-side meter may differ.";
-function yearEstimateNote(period, estimatedBefore) {
-	if (period !== "year" || !estimatedBefore) return null;
-	return "Includes estimates before " + estimatedBefore + ".";
-}
-var USAGE_PERIODS = [
-	["session", "Session"],
-	["day", "Day"],
-	["week", "Week"],
-	["month", "Month"],
-	["year", "Year"]
-];
-var ZERO_AGG = {
-	cost: 0,
-	in: 0,
-	out: 0,
-	cache_read: 0,
-	cache_write: 0
-};
-function usageHeadParts(info) {
-	const win = info.tokens_ctx_window || 0;
-	return {
-		prov: provLabel(info.provider),
-		cost: "~" + fmtUsd(info.tokens_cost || 0),
-		ctx: win ? fmtTokens(info.tokens_ctx || 0) + "/" + fmtTokens(win) : ""
-	};
-}
-function usageHeadline(info) {
-	const { prov, cost, ctx } = usageHeadParts(info);
-	return [
-		prov,
-		cost,
-		ctx
-	].filter(Boolean).join(" · ");
-}
-function usageRows(info, plan = false) {
-	const rows = [[plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(info.tokens_cost || 0)]];
-	const win = info.tokens_ctx_window || 0;
-	if (win) {
-		const used = info.tokens_ctx || 0;
-		rows.push(["Context", fmtTokens(used) + " / " + fmtTokens(win) + " (" + Math.round(100 * used / win) + "%)"]);
-	}
-	rows.push(["Input", (info.tokens_in || 0).toLocaleString()]);
-	rows.push(["Output", (info.tokens || 0).toLocaleString()]);
-	rows.push(["Cache read", (info.tokens_cache_read || 0).toLocaleString()]);
-	rows.push(["Cache write", (info.tokens_cache_write || 0).toLocaleString()]);
-	if (info.tokens_model) rows.push(["Model", info.tokens_model]);
-	return rows;
-}
-function fmtResetIn(endEpochSec) {
-	const ms = endEpochSec * 1e3 - Date.now();
-	return ms <= 0 ? "now" : fmtDurationShort(ms);
-}
-function isPlanMode(usage) {
-	return usageProviders(usage).some((p) => p.mode === "windowed");
-}
-function usageProviders(usage) {
-	return usage && Array.isArray(usage.providers) ? usage.providers : [];
-}
-function isWeekly(w) {
-	return !!w && w.window_kind === "weekly";
-}
-function fmtResetInDays(endEpochSec) {
-	const ms = endEpochSec * 1e3 - Date.now();
-	if (ms < 864e5) return fmtResetIn(endEpochSec);
-	const h = Math.round(ms / 36e5);
-	return Math.floor(h / 24) + "d " + h % 24 + "h";
-}
-function fmtWeeklyReset(endEpochSec) {
-	return (/* @__PURE__ */ new Date(endEpochSec * 1e3)).toLocaleString([], {
-		weekday: "short",
-		hour: "numeric",
-		minute: "2-digit"
-	});
-}
-function staleLabel(w, nowMs = Date.now()) {
-	if (!w || !w.stale || !w.fetched_at) return null;
-	const min = Math.max(1, Math.round((nowMs - w.fetched_at * 1e3) / 6e4));
-	if (min < 90) return "as of " + min + " min ago";
-	return "as of " + Math.round(min / 60) + " h ago";
-}
-function credits(w) {
-	if (w.percent_used != null && w.percent_used >= 99.5 && w.extra && w.extra.limit) return "on credits ($" + w.extra.used.toFixed(0) + ")";
-	return null;
-}
-function windowPillText(w) {
-	if (!w) return null;
-	const onCredits = credits(w);
-	if (isWeekly(w)) {
-		if (!w.end && w.percent_used == null) return null;
-		const head = onCredits || (w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "This week");
-		return w.end ? head + " · resets " + fmtWeeklyReset(w.end) : head;
-	}
-	if (!w.end) return null;
-	if (onCredits) return onCredits + " · resets " + fmtResetIn(w.end);
-	return (w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left · " : "") + "resets " + fmtResetIn(w.end);
-}
-function planHeadLabel(w) {
-	return isWeekly(w) ? "weekly limit" : "plan window";
-}
-function meterValue(m, weekday) {
-	let v = m.percent_used != null ? m.percent_used.toFixed(0) + "% used" : "active";
-	if (m.end) v += " · resets " + (weekday ? (/* @__PURE__ */ new Date(m.end * 1e3)).toLocaleDateString([], { weekday: "short" }) : fmtWeeklyReset(m.end));
-	return v;
-}
-function modelRows(w, weekday) {
-	return (w.weekly_models || []).filter((m) => m && m.label && (m.percent_used != null || m.end)).map((m) => ["Weekly (" + m.label + ")", meterValue(m, weekday)]);
-}
-function planStripRows(w) {
-	const rows = [];
-	const live = !!w && w.source === "live";
-	if (w && isWeekly(w)) {
-		if (w.percent_used != null) rows.push(["Weekly limit used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
-		else rows.push([
-			"Weekly limit used",
-			"not known yet — the live meter is unavailable",
-			"wrap"
-		]);
-		if (w.end) rows.push(["Week resets", fmtWeeklyReset(w.end) + " (in " + fmtResetInDays(w.end) + ")"]);
-		if (w.cost != null) rows.push(["Week cost (≈API)", "~" + fmtUsd(w.cost)]);
-		if (w.weekly_opus && (w.weekly_opus.percent_used != null || w.weekly_opus.end)) rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, false)]);
-		modelRows(w, false).forEach((r) => rows.push(r));
-	} else if (w && w.end) {
-		if (w.groups && w.groups.length) w.groups.forEach((g) => {
-			if (g.percent_used == null && !g.end) return;
-			let v = g.percent_used != null ? g.percent_used.toFixed(0) + "% used" : "active";
-			if (g.end) v += " · resets " + fmtResetIn(g.end);
-			rows.push([g.label || "Quota", v]);
-		});
-		else if (w.percent_used != null) rows.push(["Plan window used", w.percent_used.toFixed(0) + "%" + (live ? "" : " (est.)")]);
-		if (!(w.groups && w.groups.length)) {
-			const at = (/* @__PURE__ */ new Date(w.end * 1e3)).toLocaleTimeString([], {
-				hour: "numeric",
-				minute: "2-digit"
-			});
-			rows.push(["Window resets", at + " (in " + fmtResetIn(w.end) + ")"]);
-		}
-		if (w.cost != null) rows.push(["Window cost (≈API)", "~" + fmtUsd(w.cost)]);
-		if (w.weekly && w.weekly.percent_used != null) rows.push(["Weekly cap", meterValue(w.weekly, true)]);
-		if (w.weekly_opus && w.weekly_opus.percent_used != null) rows.push(["Weekly (Opus)", meterValue(w.weekly_opus, true)]);
-		modelRows(w, true).forEach((r) => rows.push(r));
-	} else {
-		rows.push([
-			"Plan window",
-			"fresh — your next message starts a new one",
-			"wrap"
-		]);
-		return rows;
-	}
-	if (w.extra && w.extra.limit) rows.push(["Extra usage (billed)", "$" + w.extra.used.toFixed(0) + " / $" + w.extra.limit.toFixed(0) + " this month"]);
-	const stale = staleLabel(w);
-	if (stale) rows.push(["Live reading", stale]);
-	return rows;
-}
-function periodRows(sessionAgg, periods, period, plan) {
-	const t = period === "session" ? sessionAgg : periods && periods[period];
-	if (!t) return [["—", "no data yet"]];
-	return [
-		[plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(t.cost || 0)],
-		["Input", (t.in || 0).toLocaleString()],
-		["Output", (t.out || 0).toLocaleString()],
-		["Cache read", (t.cache_read || 0).toLocaleString()],
-		["Cache write", (t.cache_write || 0).toLocaleString()]
-	];
-}
-function providerSummaryRow(p) {
-	if (p.mode === "windowed") {
-		const w = p.window;
-		if (w && isWeekly(w) && (w.end || w.percent_used != null)) {
-			const left = w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left this week" : "this week";
-			return [p.label, w.end ? left + " · resets " + fmtWeeklyReset(w.end) : left];
-		}
-		if (w && w.end) {
-			const left = w.percent_used != null ? Math.max(0, 100 - w.percent_used).toFixed(0) + "% left" : "active";
-			return [p.label, left + " · resets " + fmtResetIn(w.end)];
-		}
-		return [p.label, "fresh window"];
-	}
-	return [p.label, "metered (own API key)"];
-}
-function loadUsagePeriod() {
-	try {
-		const raw = localStorage.getItem("mindflock.usagePeriod") || "session";
-		return USAGE_PERIODS.some(([k]) => k === raw) ? raw : "session";
-	} catch {
-		return "session";
-	}
-}
-function saveUsagePeriod(key) {
-	try {
-		localStorage.setItem("mindflock.usagePeriod", key);
-	} catch {}
-}
-function loadUsageTab() {
-	try {
-		return localStorage.getItem("mindflock.usageTab") || "combined";
-	} catch {
-		return "combined";
-	}
-}
-function saveUsageTab(key) {
-	try {
-		localStorage.setItem("mindflock.usageTab", key);
-	} catch {}
-}
-//#endregion
-//#region src/components/usage/OverallUsage.tsx
-function aggregate(instances) {
-	const agg = {
-		cost: 0,
-		in: 0,
-		out: 0,
-		cache_read: 0,
-		cache_write: 0
-	};
-	const aggByProvider = {};
-	instances.forEach((i) => {
-		const k = i.provider || i.program || "generic";
-		const a = aggByProvider[k] || (aggByProvider[k] = {
-			cost: 0,
-			in: 0,
-			out: 0,
-			cache_read: 0,
-			cache_write: 0
-		});
-		const cost = i.tokens_cost || 0;
-		const tin = i.tokens_in || 0;
-		const tout = i.tokens || 0;
-		const cr = i.tokens_cache_read || 0;
-		const cw = i.tokens_cache_write || 0;
-		a.cost += cost;
-		a.in += tin;
-		a.out += tout;
-		a.cache_read += cr;
-		a.cache_write += cw;
-		agg.cost += cost;
-		agg.in += tin;
-		agg.out += tout;
-		agg.cache_read += cr;
-		agg.cache_write += cw;
-	});
-	return {
-		agg,
-		aggByProvider
-	};
-}
-function pillText(usage, provs, instances, focused, agg, aggByProvider) {
-	let head = "Usage  ~" + fmtUsd(agg.cost);
-	let title = "Total estimated cost & token usage across all sessions — click for the breakdown";
-	const focusedInst = instances.find((i) => i.title === focused);
-	const focusedProv = focusedInst ? focusedInst.provider || focusedInst.program : null;
-	let target = focusedProv ? provs.find((p) => p.name === focusedProv) || null : null;
-	if (!target && usage && usage.default) target = provs.find((p) => p.name === usage.default) || null;
-	if (target) {
-		const tag = target.label + " usage: ";
-		if (target.mode === "windowed") {
-			const w = target.window;
-			const text = windowPillText(w);
-			if (w && text) {
-				head = tag + text;
-				const stale = staleLabel(w);
-				title = target.label + (isWeekly(w) ? " weekly limit: " : " plan window: ") + text + (focusedProv ? " (focused session)" : " (default)") + (stale ? " — " + stale : "") + " — click for the breakdown";
-			} else {
-				head = tag + "none yet this window";
-				title = "No active " + target.label + " window — your next message starts one. Click for the breakdown";
-			}
-		} else {
-			const c = (aggByProvider[target.name] || ZERO_AGG).cost || 0;
-			head = target.label + " ~" + fmtUsd(c);
-			title = target.label + " runs on your own API key — real marginal spend. Click for the breakdown";
-		}
-	}
-	return {
-		head,
-		title
-	};
-}
-function OverallUsage() {
-	const { data: instancesData } = useInstances();
-	const allRows = (0, import_react.useMemo)(() => instancesData ?? [], [instancesData]);
-	const device = useGaugeDevice();
-	const dk = device?.key ?? null;
-	const { data: localUsage } = useUsage(allRows.length > 0 && !dk);
-	const deviceQ = useDeviceUsage(dk);
-	const usage = asUsageWindows(dk ? deviceQ.data : localUsage);
-	const failed = !!dk && deviceQ.isError;
-	const instances = (0, import_react.useMemo)(() => dk ? rowsOnDevice(allRows, dk) : allRows, [allRows, dk]);
-	const focused = useUi((s) => s.focused);
-	const btnRef = (0, import_react.useRef)(null);
-	const [open, setOpen] = (0, import_react.useState)(false);
-	const [period, setPeriodState] = (0, import_react.useState)(loadUsagePeriod);
-	const [tab, setTabState] = (0, import_react.useState)(loadUsageTab);
-	useNow(3e4);
-	(0, import_react.useEffect)(() => {
-		if (!allRows.length) setOpen(false);
-	}, [allRows.length]);
-	const lastKey = (0, import_react.useRef)(dk);
-	(0, import_react.useEffect)(() => {
-		if (lastKey.current === dk) return;
-		lastKey.current = dk;
-		setOpen(false);
-	}, [dk]);
-	const { agg, aggByProvider } = (0, import_react.useMemo)(() => aggregate(instances), [instances]);
-	const provs = usageProviders(usage);
-	let { head, title } = pillText(usage, provs, instances, focused, agg, aggByProvider);
-	if (device && failed) ({head, title} = cantReadText(device.label, "usage"));
-	else if (device) {
-		head = device.label + " · " + head;
-		title = device.label + ": " + title + " (focus one of this machine's sessions for its own)";
-	}
-	const setPeriod = (key) => {
-		saveUsagePeriod(key);
-		setPeriodState(key);
-	};
-	const setTab = (key) => {
-		saveUsageTab(key);
-		setTabState(key);
-	};
-	let active = null;
-	if (tab.indexOf("p:") === 0) {
-		const nm = tab.slice(2);
-		active = provs.find((p) => p.name === nm) || null;
-	}
-	const plan = isPlanMode(usage);
-	const activeYearNote = yearEstimateNote(period, active?.estimated_before);
-	const combinedYearNote = yearEstimateNote(period, usage?.year_estimated_before);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		id: "overall-usage",
-		ref: btnRef,
-		className: "overall-usage" + (allRows.length ? "" : " hidden") + (failed ? " device-cant-read" : ""),
-		type: "button",
-		"data-device": dk ?? void 0,
-		title,
-		onClick: (ev) => {
-			ev.stopPropagation();
-			if (failed) {
-				deviceQ.refetch();
-				return;
-			}
-			setOpen((o) => {
-				if (!o) {
-					if (dk) deviceQ.refetch();
-					else refreshUsage();
-				}
-				return !o;
-			});
-		},
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "usage-head",
-			children: head
-		}), !failed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "caret",
-			children: "▾"
-		})]
-	}), open && !failed && btnRef.current && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(UsagePopover, {
-		anchor: btnRef.current,
-		onClose: () => setOpen(false),
-		children: [
-			device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "usage-pop-head usage-pop-device",
-				children: device.label
-			}),
-			provs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "usage-tabs",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "usage-tab" + (tab === "combined" ? " active" : ""),
-					onClick: (ev) => {
-						ev.stopPropagation();
-						setTab("combined");
-					},
-					children: "Combined"
-				}), provs.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "usage-tab" + (tab === "p:" + p.name ? " active" : ""),
-					onClick: (ev) => {
-						ev.stopPropagation();
-						setTab("p:" + p.name);
-					},
-					children: p.label
-				}, p.name))]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "usage-periods",
-				children: USAGE_PERIODS.map(([key, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "usage-period" + (key === period ? " active" : ""),
-					onClick: (ev) => {
-						ev.stopPropagation();
-						setPeriod(key);
-					},
-					children: label
-				}, key))
-			}),
-			active ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "usage-pop-head",
-					children: active.label + (active.mode === "windowed" ? " · " + planHeadLabel(active.window) : " · metered")
-				}),
-				active.mode === "windowed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: planStripRows(active.window) }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: periodRows(aggByProvider[active.name] || ZERO_AGG, active.periods, period, active.mode === "windowed") }),
-				activeYearNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: activeYearNote }),
-				period !== "session" && (active.accounts?.length || 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "usage-pop-head",
-						children: "By account"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: (active.accounts || []).map((a) => {
-						const t = a.periods && a.periods[period];
-						return [a.label || a.id, t ? "~" + fmtUsd(t.cost || 0) : "—"];
-					}) }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: "Split from the day accounts were configured; earlier days count in the total only." })
-				] }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: period === "session" ? USAGE_NOTE : USAGE_WINDOW_NOTE[period] }),
-				active.mode === "windowed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [active.window_note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note }) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_PLAN })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: active.window_note || "Runs on your own API key — the model API's rate limits apply; no MindFlock-managed window." })
-			] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				provs.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: provs.map(providerSummaryRow) }) : null,
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: periodRows(agg, usage, period, plan) }),
-				combinedYearNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: combinedYearNote }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: period === "session" ? USAGE_NOTE : USAGE_WINDOW_NOTE[period] }),
-				plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_PLAN })
-			] })
-		]
-	})] });
-}
-//#endregion
 //#region src/components/sidebar/AutomationBar.tsx
 function subscribeOnline$1(cb) {
 	window.addEventListener("online", cb);
@@ -79704,8 +79830,6 @@ var SECTION_MIME = "application/x-mf-section";
 function barContent(key, cbs) {
 	if (key.startsWith(EXT_BAR_PREFIX)) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ExtensionBar, { extId: key.slice(EXT_BAR_PREFIX.length) });
 	switch (key) {
-		case "usage": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverallUsage, {});
-		case "memory": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverallMemory, {});
 		case "ingestion": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutomationBar, {});
 		case "pr-review": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PrReviewBar, {});
 		case "issue-handling": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GitIssueBar, {});
@@ -82294,10 +82418,9 @@ function Sidebar({ onOpenChat }) {
 	const barOn = (key) => !ui.hiddenBars.has(key) && !(calm && !ui.barsExplicit && calmHidesBar(key));
 	const sections = orderedSections(ui.barOrder, extKeys);
 	const anchorAt = sections.indexOf(SESSIONS_KEY);
-	const isTool = (key) => key !== SESSIONS_KEY && !FOOTER_BARS.includes(key) && barOn(key);
+	const isTool = (key) => key !== SESSIONS_KEY && !GAUGE_BARS.includes(key) && barOn(key);
 	const toolsAbove = sections.slice(0, anchorAt).filter(isTool);
 	const toolsBelow = sections.slice(anchorAt + 1).filter(isTool);
-	const gauges = FOOTER_BARS.filter(barOn);
 	const barLabel = (key) => SIDEBAR_BARS.find((b) => b.key === key)?.label || extBars.find((b) => b.key === key)?.label || "";
 	const barSlot = (key) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarSlot, {
 		barKey: key,
@@ -82488,14 +82611,6 @@ function Sidebar({ onOpenChat }) {
 							className: "setup-chip-slot",
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetupChip, {})
 						})]
-					}),
-					gauges.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "foot-gauges",
-						children: gauges.map((key) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "foot-gauge",
-							"data-bar": key,
-							children: barContent(key, { onOpenChat })
-						}, key))
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ViewRow, { calm }),
 					!calm && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Hint, {
@@ -154747,8 +154862,8 @@ function CustomizeRow({ id, list, label, note, on, locked, lockedWhy, onToggle, 
 //#endregion
 //#region src/components/customize/SidebarBarsPicker.tsx
 var NOTES = {
-	usage: { text: "What your sessions cost — one quiet line at the foot of the rail" },
-	memory: { text: "How full this machine's memory is, and what holds it — at the foot of the rail" },
+	usage: { text: "Your agent's usage window, or what your sessions cost — in the top bar" },
+	memory: { text: "This machine's CPU and memory, and what holds it — in the top bar" },
 	ingestion: {
 		text: "Appears once a ticket source is connected",
 		link: {

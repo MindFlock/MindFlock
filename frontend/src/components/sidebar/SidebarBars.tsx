@@ -1,4 +1,4 @@
-/** The movable sidebar sections. Each customizable bar (Usage, Memory, Tickets, Pull
+/** The movable sidebar sections. Each customizable bar (Tickets, Pull
  * requests, Issues, Assistant, Shared files, Prompts) renders inside a <BarSlot> that carries
  * the drag affordance (a grip on the left, since the bars themselves are
  * wall-to-wall buttons/toggles that would otherwise swallow the drag gesture)
@@ -10,8 +10,6 @@
 
 import { type DragEvent, type ReactNode } from "react";
 import { ExtensionBar } from "../../extensions/ExtensionBar";
-import { OverallMemory } from "../usage/OverallMemory";
-import { OverallUsage } from "../usage/OverallUsage";
 import { AutomationBar } from "./AutomationBar";
 import { EXT_BAR_PREFIX } from "./barDefs";
 import { GitIssueBar } from "./GitIssueBar";
@@ -36,10 +34,8 @@ export function barContent(key: string, cbs: ContentCbs): ReactNode {
     return <ExtensionBar extId={key.slice(EXT_BAR_PREFIX.length)} />;
   }
   switch (key) {
-    case "usage":
-      return <OverallUsage />;
-    case "memory":
-      return <OverallMemory />;
+    // "usage" and "memory" are no rail bars: the top bar draws them
+    // (usage/TopGauges, barDefs GAUGE_BARS).
     case "ingestion":
       return <AutomationBar />;
     case "pr-review":

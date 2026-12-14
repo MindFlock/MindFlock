@@ -1,4 +1,5 @@
-/** Ports the overall usage summary: the sidebar-header pill from
+/** Ports the overall usage summary: the top bar's agent-usage gauge (Gauge, in
+ * TopGauges; it was the sidebar-header pill) from
  * renderUsagePill (092-sidebar-render.js, markup from partials/040-sidebar.html)
  * plus the expanded popover from renderOverall / _periodBar /
  * providerSummaryRow / periodRows / toggleOverallUsage (050-usage-cost.js).
@@ -17,6 +18,7 @@ import { useUi } from "../../state/store";
 import { fmtUsd } from "../../lib/format";
 import type { Instance } from "../../api/types";
 import { UsagePopNote, UsagePopTable, UsagePopover } from "./UsagePopover";
+import { Gauge, type GaugeView } from "./Gauge";
 import { cantReadText, rowsOnDevice, useDeviceUsage, useGaugeDevice } from "../../lib/deviceGauges";
 import {
   USAGE_NOTE,
@@ -30,6 +32,7 @@ import {
   isWeekly,
   planHeadLabel,
   staleLabel,
+  windowGauge,
   windowPillText,
   loadUsagePeriod,
   loadUsageTab,
@@ -93,9 +96,12 @@ function pillText(
   focused: string | null,
   agg: UsageAgg,
   aggByProvider: Record<string, UsageAgg>,
-): { head: string; title: string } {
+): { head: string; title: string; gauge: Omit<GaugeView, "title"> } {
   let head = "Usage  ~" + fmtUsd(agg.cost);
   let title = "Total estimated cost & token usage across all sessions — click for the breakdown";
+  // The top bar's gauge (Gauge): the provider's short name, the window's
+  // share used and its number; the dollars where there is no window.
+  let gauge: Omit<GaugeView, "title"> = { label: "Usage", share: null, value: "~" + fmtUsd(agg.cost), tone: "" };
   const focusedInst = instances.find((i) => i.title === focused);
   const focusedProv = focusedInst ? focusedInst.provider || focusedInst.program : null;
   // Prefer the focused pane's provider; else the default provider.
@@ -110,6 +116,7 @@ function pillText(
       const text = windowPillText(w);
       if (w && text) {
         head = tag + text;
+        gauge = { label: target.label, ...windowGauge(w) };
         const stale = staleLabel(w);
         // The pill truncates in a narrow sidebar: the tooltip repeats it whole.
         title =
@@ -121,6 +128,7 @@ function pillText(
           " — click for the breakdown";
       } else {
         head = tag + "none yet this window";
+        gauge = { label: target.label, share: null, value: "—", tone: "" };
         title =
           "No active " + target.label + " window — your next message starts one. Click for the breakdown";
       }
@@ -128,11 +136,12 @@ function pillText(
       // Metered: this provider's dollars ARE real spend — show them.
       const c = (aggByProvider[target.name] || ZERO_AGG).cost || 0;
       head = target.label + " ~" + fmtUsd(c);
+      gauge = { label: target.label, share: null, value: "~" + fmtUsd(c), tone: "" };
       title =
         target.label + " runs on your own API key — real marginal spend. Click for the breakdown";
     }
   }
-  return { head, title };
+  return { head, title, gauge };
 }
 
 export function OverallUsage() {
@@ -172,8 +181,11 @@ export function OverallUsage() {
   const provs = usageProviders(usage);
   const pill = pillText(usage, provs, instances, focused, agg, aggByProvider);
   let { head, title } = pill;
-  if (device && failed) ({ head, title } = cantReadText(device.label, "usage"));
-  else if (device) {
+  let gauge = pill.gauge;
+  if (device && failed) {
+    ({ head, title } = cantReadText(device.label, "usage"));
+    gauge = { ...gauge, share: null, value: "—", tone: "" };
+  } else if (device) {
     head = device.label + " · " + head;
     title = device.label + ": " + title + " (focus one of this machine's sessions for its own)";
   }
@@ -202,35 +214,35 @@ export function OverallUsage() {
 
   return (
     <>
-      <button
-        id="overall-usage"
-        ref={btnRef}
-        className={"overall-usage" + (allRows.length ? "" : " hidden") + (failed ? " device-cant-read" : "")}
-        type="button"
-        data-device={dk ?? undefined}
-        title={title}
-        onClick={(ev) => {
-          ev.stopPropagation();
-          if (failed) {
-            // Nothing to break down: ask the device again instead.
-            void deviceQ.refetch();
-            return;
-          }
-          setOpen((o) => {
-            // Opening the breakdown is the one moment the user is deliberately
-            // reading these numbers, so it refetches rather than showing
-            // whatever the last poll left behind.
-            if (!o) {
-              if (dk) void deviceQ.refetch();
-              else refreshUsage();
+      {allRows.length > 0 && (
+        <Gauge
+          id="overall-usage"
+          btnRef={btnRef}
+          className={failed ? "device-cant-read" : ""}
+          device={dk ?? undefined}
+          // The pill's full sentence ("Claude usage: 58% left · resets in
+          // 2h") leads the tooltip: the gauge only shows its number.
+          view={{ ...gauge, title: head + " — " + title }}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            if (failed) {
+              // Nothing to break down: ask the device again instead.
+              void deviceQ.refetch();
+              return;
             }
-            return !o;
-          });
-        }}
-      >
-        <span className="usage-head">{head}</span>
-        {!failed && <span className="caret">▾</span>}
-      </button>
+            setOpen((o) => {
+              // Opening the breakdown is the one moment the user is deliberately
+              // reading these numbers, so it refetches rather than showing
+              // whatever the last poll left behind.
+              if (!o) {
+                if (dk) void deviceQ.refetch();
+                else refreshUsage();
+              }
+              return !o;
+            });
+          }}
+        />
+      )}
       {open && !failed && btnRef.current && (
         <UsagePopover anchor={btnRef.current} onClose={() => setOpen(false)}>
           {device && <div className="usage-pop-head usage-pop-device">{device.label}</div>}

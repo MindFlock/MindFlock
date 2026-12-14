@@ -19,7 +19,7 @@ import {
   type PinEntry,
 } from "../components/sidebar/railPin";
 import { drawnBars, toolsNames } from "../components/sidebar/ToolsFold";
-import { FOOTER_BARS, defaultHiddenBars } from "../components/sidebar/barDefs";
+import { GAUGE_BARS, defaultHiddenBars } from "../components/sidebar/barDefs";
 import { code } from "./sourceText";
 import { COUNTED_KINDS, countsAsNeedsYou } from "../lib/needsYou";
 
@@ -256,11 +256,13 @@ describe("the Tools fold (B3: sessions first)", () => {
     expect(toolsNames(["assistant", "hub", "gone"], label)).toBe("Assistant · Shared files");
   });
 
-  it("the Sidebar folds the tool bars above the list, the gauges sit in the footer, To-do is off by default", () => {
+  it("the Sidebar folds the tool bars above the list, the gauges are the top bar's, To-do is off by default", () => {
     const sb = code("components/sidebar/Sidebar.tsx");
     expect(sb).toContain("<ToolsFold labelOf={barLabel}");
-    expect(sb).toContain('<div className="foot-gauges">');
-    expect(FOOTER_BARS).toEqual(["usage", "memory"]);
+    // Usage and Memory left the rail's foot for the top bar (usage/TopGauges).
+    expect(sb).not.toContain("foot-gauges");
+    expect(sb).toContain("!GAUGE_BARS.includes(key)");
+    expect(GAUGE_BARS).toEqual(["usage", "memory"]);
     expect(defaultHiddenBars()).toContain("ext:todo");
     // The order and the person's switches still decide (Customize → Sidebar).
     expect(sb).toContain("hiddenBars");

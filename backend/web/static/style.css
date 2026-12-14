@@ -23739,10 +23739,144 @@ body #mf-winctl {
   gap: 2px;
 }
 
-/* The flexible tail is the drag handle; Electron window buttons overlay it. */
+/* The flexible tail is the drag handle; Electron window buttons overlay it.
+   The gauges (usage/TopGauges) sit at its right end, so the tail and the
+   start zone stay equal and the wordmark centred. */
 #topbar .tb-drag {
   flex: 1;
   align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* --- The gauges: usage, CPU, memory (usage/Gauge) ---------------------------
+   "Claude 42%  CPU 31%  Mem 3.3/25 GB": a muted label, a small meter, the
+   number in the text colour; amber (--gold) when busy or low, red when
+   overloaded or critical — the colours the rail's rows used. They end where
+   the desktop shell's – □ ✕ begin (--winctl-w, set by TopBar's measure).
+   The gaps between them still drag the window; the gauges do not. */
+#topbar .tb-gauges {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 8px;
+  margin-right: var(--winctl-w, 0px);
+}
+
+#topbar .tb-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+
+#topbar button.tb-gauge {
+  cursor: pointer;
+}
+
+#topbar button.tb-gauge:hover,
+#topbar .tb-gauge.pop-open {
+  background: var(--panel-2);
+}
+
+#topbar .tb-gauge .tg-num {
+  color: var(--text);
+}
+
+#topbar .tb-gauge .tg-meter {
+  width: 32px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  overflow: hidden;
+}
+
+#topbar button.tb-gauge:hover .tg-meter,
+#topbar .tb-gauge.pop-open .tg-meter {
+  background: var(--border);
+}
+
+#topbar .tb-gauge .tg-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+  opacity: 0.7;
+}
+
+/* The narrowest step's whole gauge: a dot in the gauge's colour. */
+#topbar .tb-gauge .tg-dot {
+  display: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.6;
+}
+
+#topbar .tb-gauge.tg-warn .tg-label,
+#topbar .tb-gauge.tg-warn .tg-num {
+  color: var(--gold);
+}
+
+#topbar .tb-gauge.tg-crit .tg-label,
+#topbar .tb-gauge.tg-crit .tg-num {
+  color: var(--red);
+  font-weight: 600;
+}
+
+#topbar .tb-gauge.tg-warn .tg-meter > span,
+#topbar .tb-gauge.tg-warn .tg-dot {
+  background: var(--gold);
+  opacity: 1;
+}
+
+#topbar .tb-gauge.tg-crit .tg-meter > span,
+#topbar .tb-gauge.tg-crit .tg-dot {
+  background: var(--red);
+  opacity: 1;
+}
+
+/* Another device that can't answer (lib/deviceGauges): a state, not a
+   reading. */
+#topbar .tb-gauge.device-cant-read {
+  font-style: italic;
+}
+
+/* Narrower: the labels go (the order and the tooltips still say which is
+   which), then each gauge is its coloured dot. The bar's fit (fitTopBar)
+   counts the cluster at every step, so the wordmark folds before the
+   gauges could reach it. */
+@media (max-width: 1180px) {
+  #topbar .tb-gauge .tg-label {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  #topbar .tb-gauges {
+    gap: 0;
+  }
+
+  #topbar .tb-gauge .tg-meter,
+  #topbar .tb-gauge .tg-num {
+    display: none;
+  }
+
+  #topbar .tb-gauge .tg-dot {
+    display: block;
+  }
 }
 
 /* Everything clickable opts out of the drag region. */
@@ -24943,35 +25077,6 @@ body.narrow .sidebar-resizer {
   color: var(--text);
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-/* The gauges in the footer: Usage and Memory as quiet one-line items. */
-#sidebar-footer .foot-gauges {
-  display: flex;
-  flex-direction: column;
-  margin: 0 -12px 2px;
-}
-
-/* A sentence ("Claude usage: none yet this window"), so the UI font, small
-   and muted like the rest of the footer: the monospace face is for the
-   popover's numbers, not for the line that opens it. */
-#sidebar-footer .foot-gauge .overall-usage {
-  padding: 3px 12px;
-  border: 0;
-  font-family: inherit;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-/* The CPU row under Memory: the same inset and meter edge, no rule between
-   them. */
-#sidebar-footer .foot-gauge .overall-cpu {
-  padding: 0 12px 3px;
-  border: 0;
-}
-
-#sidebar-footer .foot-gauge .overall-usage:hover {
-  color: var(--text);
 }
 
 /* Tools beside Find: one row. The toggle is compact there ("▸ Tools 5"). */
@@ -28972,45 +29077,12 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* 080 */
 
 @layer components{
-/* Overall cost/token summary, pinned just below the sidebar header. */
-.overall-usage {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  text-align: left;
-  cursor: pointer;
-  padding: 8px 16px;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  background: none;
-  color: var(--muted);
-  font-size: 12px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-}
 
-.overall-usage:hover {
-  color: var(--text);
-  background: var(--panel-2);
-}
-
-/* Never wrap the collapsed pill text ("Claude: 2% left · resets 700h 41m") —
-   ellipsize instead; the full detail lives in the click-to-expand popover. */
-.overall-usage .usage-head {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.overall-usage .caret,
 .pane-head .tok .caret {
   font-size: 9px;
   opacity: 0.55;
 }
 
-.overall-usage.pop-open .caret,
 .pane-head .tok.pop-open .caret {
   opacity: 1;
 }
@@ -29243,48 +29315,11 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 
-/* --- Overall memory (OverallMemory) ----------------------------------------
-   The Usage row's twin: same .overall-usage button, same .usage-pop shell.
-   Neutral until the server's level says otherwise — amber at "low", red at
-   "critical" (the pane chip's .mem-warn / .mem-crit colours). */
-.overall-memory.mem-warn {
-  color: var(--gold);
-}
-
-.overall-memory.mem-crit {
-  color: var(--red);
-  font-weight: 600;
-}
-
-/* A thin used/total meter between the text and the caret — the row keeps
-   the Usage row's height and type. */
-.overall-memory .mem-meter,
-.overall-cpu .mem-meter {
-  flex: 0 0 64px;
-  height: 6px;
-  border-radius: var(--radius-sm);
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-
-.overall-memory .mem-meter > span,
-.overall-cpu .mem-meter > span,
 .mem-pop-bar > span {
   display: block;
   height: 100%;
   background: var(--muted);
   opacity: 0.7;
-}
-
-.overall-memory.mem-warn .mem-meter > span {
-  background: var(--gold);
-  opacity: 1;
-}
-
-.overall-memory.mem-crit .mem-meter > span {
-  background: var(--red);
-  opacity: 1;
 }
 
 .usage-pop-head.mem-warn {
@@ -29397,75 +29432,9 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   color: var(--muted);
 }
 
-/* Another of your devices' numbers (lib/deviceGauges): a device that can't
-   answer reads muted and italic — a state, not a reading. */
-.overall-usage.device-cant-read {
-  color: var(--muted);
-  font-style: italic;
-}
-
 /* The breakdown's first line names the device it is about. */
 .usage-pop-head.usage-pop-device {
   color: var(--accent);
-}
-
-/* --- The CPU line (OverallMemory, cpuModel) ---------------------------------
-   Under the Memory row, inside the same slot: muted and small while the
-   machine is fine, amber when busy, red and bold when overloaded. The
-   Memory row gives its bottom border to it. */
-.overall-memory.has-cpu {
-  border-bottom: none;
-  padding-bottom: 2px;
-}
-
-.overall-cpu {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 16px 8px;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 11px;
-  /* The UI font, like the Usage and Memory sentences above it. */
-  font-family: inherit;
-  opacity: 0.75;
-  /* Wraps rather than cuts: "CPU overloaded: 34 jobs on 8 cores" is wider
-     than the default rail, and the cut-off part is the number. */
-  white-space: normal;
-  overflow-wrap: anywhere;
-  cursor: default;
-}
-
-.overall-cpu.cpu-warn {
-  color: var(--gold);
-  opacity: 1;
-}
-
-.overall-cpu.cpu-crit {
-  color: var(--red);
-  font-weight: 600;
-  opacity: 1;
-}
-
-/* The text takes the room; the meter lines up under Memory's. Room for the
-   caret Memory's row has, so the two meters share a right edge. */
-.overall-cpu .cpu-text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.overall-cpu .mem-meter {
-  margin-right: 18px;
-}
-
-.overall-cpu.cpu-warn .mem-meter > span {
-  background: var(--gold);
-  opacity: 1;
-}
-
-.overall-cpu.cpu-crit .mem-meter > span {
-  background: var(--red);
-  opacity: 1;
 }
 }
 

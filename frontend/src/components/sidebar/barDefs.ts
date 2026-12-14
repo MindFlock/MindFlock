@@ -84,11 +84,12 @@ export function setCalmBarDefaults(keys: string[]): boolean {
  * Customize → Sidebar. */
 export const DEFAULT_HIDDEN_EXT_BARS = ["ext:todo"];
 
-/** The gauges: bars that live in the sidebar FOOTER, not among the tools at
- * the top — one quiet line each under the session list, so the rail's top is
- * sessions. Still one switch each in Customize → Sidebar; their drag order
- * means nothing (they are always in the footer, Usage first). */
-export const FOOTER_BARS = ["usage", "memory"];
+/** The gauges: bars that are not the rail's at all — Usage and Memory (with
+ * the CPU) live in the TOP BAR's right end (usage/TopGauges), always in
+ * sight, so the rail's whole height is sessions and tools. Still one switch
+ * each in Customize → Sidebar; their drag order means nothing (the bar
+ * shows Usage, then CPU and Mem). */
+export const GAUGE_BARS = ["usage", "memory"];
 
 /** The default hidden set for a user who never chose: every bar not in the
  * essentials, plus the calm first hour's extras while it lasts. */

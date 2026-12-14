@@ -41,7 +41,7 @@ import { PeerSharedRows } from "./PeerSharedRows";
 import { installPeerFocus, isPeerRow, peerGroups, peerGroupWords } from "../../lib/peerSessions";
 import { useExtensionBarDefs } from "../../extensions/ExtensionBar";
 import { BarSlot, barContent, SECTION_MIME } from "./SidebarBars";
-import { FOOTER_BARS, orderedSections, SESSIONS_KEY, SIDEBAR_BARS } from "./barDefs";
+import { GAUGE_BARS, orderedSections, SESSIONS_KEY, SIDEBAR_BARS } from "./barDefs";
 import { ToolsFold } from "./ToolsFold";
 import {
   deviceCounts,
@@ -931,17 +931,17 @@ export function Sidebar({ onOpenChat }: Props) {
 
   // The bars (Customize → Sidebar): the ones above the session list fold
   // into the Tools row (./ToolsFold), the ones the person moved below it
-  // stay there, and the gauges (Usage, Memory) live in the footer.
+  // stay there. The gauges (Usage, Memory) are not the rail's: they live in
+  // the top bar (usage/TopGauges), so the rail's height is sessions.
   // (The calm check covers the first render, before the effect above has
   // folded the calm defaults into hiddenBars.)
   const barOn = (key: string) =>
     !ui.hiddenBars.has(key) && !(calm && !ui.barsExplicit && calmHidesBar(key));
   const sections = orderedSections(ui.barOrder, extKeys);
   const anchorAt = sections.indexOf(SESSIONS_KEY);
-  const isTool = (key: string) => key !== SESSIONS_KEY && !FOOTER_BARS.includes(key) && barOn(key);
+  const isTool = (key: string) => key !== SESSIONS_KEY && !GAUGE_BARS.includes(key) && barOn(key);
   const toolsAbove = sections.slice(0, anchorAt).filter(isTool);
   const toolsBelow = sections.slice(anchorAt + 1).filter(isTool);
-  const gauges = FOOTER_BARS.filter(barOn);
   const barLabel = (key: string) =>
     SIDEBAR_BARS.find((b) => b.key === key)?.label || extBars.find((b) => b.key === key)?.label || "";
   const barSlot = (key: string) => (
@@ -1178,18 +1178,6 @@ export function Sidebar({ onOpenChat }: Props) {
             </span>
           )}
         </div>
-        {/* The gauges (Usage, then Memory): quiet lines down here, so the
-            rail's top is sessions. Each one is a switch in Customize →
-            Sidebar. */}
-        {gauges.length > 0 && (
-          <div className="foot-gauges">
-            {gauges.map((key) => (
-              <div key={key} className="foot-gauge" data-bar={key}>
-                {barContent(key, { onOpenChat })}
-              </div>
-            ))}
-          </div>
-        )}
         {/* The views' segmented control, and Terminals' pane counts (ViewRow). */}
         <ViewRow calm={calm} />
         {/* "Add more bars" is the opposite of what a first hour needs. */}
