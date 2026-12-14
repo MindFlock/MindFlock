@@ -228,7 +228,7 @@ describe("8. which remedy leads on a failure", () => {
   it("the bell's halted row renders the same order", () => {
     const w = code("components/outbox/WaitingRow.tsx");
     expect(w).toContain("haltedRemedies({");
-    expect(w).toContain("Let the agent fix it");
+    expect(w).toContain("Ask agent to fix");
   });
 });
 

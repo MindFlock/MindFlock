@@ -696,7 +696,7 @@ function FlightHaltedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
               if (r === "fix")
                 return (
                   <button key={r} type="button" className={cls} disabled={busy} title={"Hand the failure to the agent — “" + (at || "this stop") + "” runs again after its fix"} onClick={() => void run(() => stepFix(fl.id, fl.step.id))}>
-                    Let the agent fix it
+                    Ask agent to fix
                   </button>
                 );
               if (r === "retry")

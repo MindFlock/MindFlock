@@ -325,7 +325,7 @@ function RouteActions({
           </button>
         ) : lead === "fix" ? (
           <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Hand the failure to the agent — “" + (at || "this stop") + "” runs again after its fix"} onClick={() => void run(() => stepFix(id, stepId))}>
-            Let the agent fix it
+            Ask agent to fix
           </button>
         ) : (
           <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Run “" + (at || "this stop") + "” again"} onClick={() => void run(() => stepRetry(id, stepId))}>
