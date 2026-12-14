@@ -1,0 +1,75 @@
+/** The Sky's (and the finder's) state chip in the table's words (UX unity
+ * pass 2, judge M3).
+ *
+ * lib/sessionState gives some states a sentence for a label: "Paused before
+ * Push", "Your step: Look over the new guide", "Waiting on limit, resumes
+ * 14:05". The Sky drew that sentence inside its chip, so the Sky and the
+ * finder spoke a second vocabulary next to the rail's. Here the chip says the
+ * table's word (lib/stateWords `chipOf`: Paused, Your step, Halted, Offline,
+ * Ready to check …) — or, for a rarer state with no word of its own, the
+ * head word the rail shows (lib/railChip) — and the sentence moves to the
+ * tooltip and, where the caller has one, the card's second line.
+ *
+ *   ss.label                          chip            tone
+ *   Paused before Push                Paused          attention
+ *   Your step: Look over the guide    Your step       attention
+ *   Halted                            Halted          failed
+ *   Offline                           Offline         failed   (Restart is a button)
+ *   Ready to check                    Ready to check  quiet
+ *   Waiting on limit, resumes 14:05   Waiting on limit
+ *
+ * Pure. */
+
+import type { SessionState } from "../../lib/sessionState";
+import { railChipWords } from "../../lib/railChip";
+import { STATE_WORDS, chipOf, type StateTone } from "../../lib/stateWords";
+
+export interface HeadChip {
+  /** The chip's word. */
+  label: string;
+  tone: StateTone;
+  /** The tooltip: the full sentence (when the chip cut it) and the hint. */
+  title: string;
+}
+
+type ChipState = Pick<SessionState, "state" | "reason" | "label" | "tone" | "end"> & { hint?: string };
+
+export function headChip(ss: ChipState, inst?: { asking?: { kind?: unknown } | null } | null): HeadChip {
+  const c = chipOf(ss, inst);
+  const label = c.key ? c.label : railChipWords(ss.label).chip || ss.label;
+  const full = String(ss.label || "");
+  const title = [full !== label ? full : "", ss.hint || ""].filter(Boolean).join("\n");
+  return { label, tone: c.tone, title };
+}
+
+/** The frame bar's where-line beside a head-word chip: the place, without
+ * the chip's own word said again. Beside [Paused], "paused before Push ·
+ * your halt point" reads "before Push · your halt point"; beside [Your
+ * step], "needs you at Review" reads "at Review"; beside [Halted], "halted
+ * at CI checks · failed: 2 of 14 red" reads "at CI checks · failed: 2 of 14
+ * red"; beside the calm "Paused by you", "paused at Push" reads "at Push".
+ * A verb the chip does not say stays ("halted at CI checks" beside a
+ * [Question]: the route halted while the agent asks). */
+export function whereBesideHeadChip(where: string, chip: string): string {
+  const w = String(where || "");
+  const verb = /^(paused|halted|needs you) (?=at |before )/i.exec(w)?.[1]?.toLowerCase();
+  if (!verb) return w;
+  const c = String(chip || "").toLowerCase();
+  const says = verb === "needs you" ? c === STATE_WORDS.your_step.label.toLowerCase() : c.startsWith(verb);
+  return says ? w.slice(verb.length + 1) : w;
+}
+
+/** A sessionless (grounded) route's chip, from its flight's state: Your step
+ * (parked on you), Paused, Halted; a route still flying is Working; one built
+ * and not run yet has none. */
+export function flightChip(f: { state?: string } | null | undefined): { label: string; tone: StateTone } | null {
+  const key =
+    f?.state === "waiting_you" ? "your_step" : f?.state === "paused" ? "paused" : f?.state === "halted" ? "halted" : f?.state === "running" ? "working" : null;
+  return key ? { label: STATE_WORDS[key].label, tone: STATE_WORDS[key].tone } : null;
+}
+
+/** The halted stop's hand-it-to-the-agent button, in the button family's
+ * short words (judge pass 2 M7: "Let the agent fix it" was a sentence on a
+ * button). The If it fails OPTION keeps its own name (lib/flights
+ * FAILURE_WORDS): that is a setting, this is the action. */
+export const ASK_FIX = "Ask agent to fix";

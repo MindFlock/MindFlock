@@ -164,7 +164,7 @@ export function PaneVerifyStrip({ inst }: { inst: Pick<Instance, "title" | "veri
           <button
             key={a.key}
             type="button"
-            className={(a.primary ? "btn-primary" : "test-btn") + " pv-btn pv-" + a.key}
+            className={(a.primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm") + " pv-btn pv-" + a.key}
             title={a.title}
             disabled={!!busy || (a.key === "again" && formOpen)}
             aria-busy={busy === a.key || undefined}

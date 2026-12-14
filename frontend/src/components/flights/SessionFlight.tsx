@@ -83,7 +83,7 @@ function FlywayCard({ plan, kinds, onFly, onStartAt, busy }: { plan: FlightPlan;
           ))}
       </ol>
       <div className="fl-again-row">
-        <button type="button" className="btn-primary fl-btn" disabled={busy} onClick={(e) => onFly(e.currentTarget)}>
+        <button type="button" className="btn btn-primary btn-sm fl-btn" disabled={busy} onClick={(e) => onFly(e.currentTarget)}>
           Run these stops
         </button>
         {plan.steps.length > 1 && (

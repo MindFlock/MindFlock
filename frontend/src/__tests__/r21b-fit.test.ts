@@ -109,15 +109,19 @@ describe("finding 2: the edge chips stack in a gutter inside the visible sky", (
     expect(html).not.toMatch(/class="sky-offscreen"[^>]*style=/);
   });
 
-  it("OffscreenHints draws one flat row: the ones that need you first, then the rest, each with its arrow, no coordinates", () => {
-    const rects = [line("b", 1100, 500), line("pay", 1100, 600, 400, true), line("down", 300, 900)];
+  it("OffscreenHints draws one flat row: the ones that need you first, then the rest, each name with its chip, no coordinates", () => {
+    const rects = [line("b", 1100, 500), { ...line("pay", 1100, 600, 400, true), chip: { label: "Your step", tone: "attention" as const } }, line("down", 300, 900)];
     const html = renderToStaticMarkup(createElement(OffscreenHints, { rects, cam, viewport: VIEW, onJump: () => {} }));
     const at = (id: string) => html.indexOf('data-id="' + id + '"');
     expect(at("pay")).toBeGreaterThan(-1);
     expect(at("pay")).toBeLessThan(at("b"));
     expect(at("b")).toBeLessThan(at("down"));
-    expect(html).toContain("Needs you →");
-    expect(html).toContain('<span class="sky-offscreen-arrow" aria-hidden="true">↓</span>');
+    // Judge pass 2 m7: the pill says the session's name with its chip — no
+    // "Needs you" repeated on every pill, no → ↓ arrows; the way is words.
+    expect(html).not.toContain("Needs you");
+    expect(html).not.toContain("sky-offscreen-arrow");
+    expect(html).toMatch(/data-id="pay"[^>]*>(?:(?!<\/button>).)*<span class="mf-chip mf-chip-sm mf-tone-attention">Your step<\/span>/);
+    expect(html).toContain('title="Go to down (below)"');
     expect(html).not.toContain("sky-offscreen-gutter");
     expect(html).not.toMatch(/sky-offscreen-chip[^>]*style="[^"]*(left|top|right|bottom):/);
   });

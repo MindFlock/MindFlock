@@ -141,7 +141,8 @@ describe("the palette", () => {
   it("names sessions as the rail does, shows each one's state, and is a listbox", () => {
     const p = code("components/palette/CommandPalette.tsx");
     expect(p).not.toContain("${t}`");
-    expect(has(p, 'label: "Focus: " + windowName(inst.title), state: { label: ss.label, tone: ss.tone }')).toBe(true);
+    expect(has(p, 'label: "Focus: " + windowName(inst.title), state: headChip(ss, inst)')).toBe(true);
+    expect(p).toContain('className="palette-state"');
     expect(has(p, 'top: need >= 0 ? NEEDS_TOP + need / 100')).toBe(true);
     expect(p).toContain('role="combobox"');
     expect(p).toContain('aria-activedescendant={filtered.length ? "palette-opt-" + sel : undefined}');

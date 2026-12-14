@@ -32,7 +32,10 @@ import type { Instance, TestPlan } from "../../api/types";
 import type { BehaviorsMark, BirdPerch, Diagram, DiagramEdge, DiagramNode } from "../../lib/flightDiagram";
 import { atHaltPoint, leftWord, loopIdlePill, loopPill, loopPillTitle, reasonAfterTitle, sessionDiagram, withBehaviors } from "../../lib/flightDiagram";
 import { isLive, youItems, type Flight, type StepKindDef } from "../../lib/flights";
-import { verifyOf, verifyWord } from "../../lib/sessionState";
+import { verifyOf, verifyWord, type SessionTone } from "../../lib/sessionState";
+import { STATE_WORDS, toneOf } from "../../lib/stateWords";
+import { railChipWords } from "../../lib/railChip";
+import { stateChipClass } from "../ui/StateChip";
 import { behaviorSummary, nextNeedingYou, planForSession } from "../../lib/behaviors";
 import { findPlan, useBehaviorsFocus, type BehaviorsTarget } from "../../lib/behaviorsFocus";
 import { removePlan } from "../../lib/verifyActions";
@@ -148,9 +151,10 @@ const AGENT_STOP_ICONS: ReadonlySet<string> = new Set(["agent", "task"]);
  * is on, never the CLI's name on every tile ("Claude" told nothing; it
  * stays in the tile's hover and accessible name). While a route has the
  * agent work one of its stops (an Agent stop running, or a failed stop it
- * went back to fix), that stop's name; otherwise what the agent itself is
- * doing, in words that say what happens next rather than the bar's chip
- * again ("Asking you" beside "Question"). A route parked at a Push or a
+ * went back to fix), that stop's name; otherwise the agent's state in the
+ * table's own words (lib/stateWords, judge pass 2 M3): Working, Permission
+ * or Question, Offline, Idle — never a second vocabulary ("Working on it",
+ * "Waiting for a prompt", "Not running"). A route parked at a Push or a
  * Wait for me is the route's step, not the agent's: its tile and the bird
  * say so, and the agent tile does not repeat it. `chip` is the session's
  * chip label (lib/sessionState): "Permission" asks for permission. */
@@ -168,15 +172,15 @@ export function agentStep(
   if (row.sleeping || row.status === "paused") return "Asleep";
   switch (row.activity) {
     case "working":
-      return "Working on it";
+      return STATE_WORDS.working.label;
     case "clarify":
-      return chip === "Permission" ? "Asking permission" : "Asking you";
+      return chip === STATE_WORDS.permission.label ? STATE_WORDS.permission.label : STATE_WORDS.question.label;
     case "limit":
       return "At its usage limit";
     case "offline":
-      return "Not running";
+      return STATE_WORDS.offline.label;
     default:
-      return "Waiting for a prompt";
+      return STATE_WORDS.idle.label;
   }
 }
 
@@ -756,7 +760,7 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
         {!isHead && dn.until && (dn.state === "current" || dn.state === "paused" || dn.state === "halted") ? <Countdown until={dn.until} /> : null}
         {isHead ? (
           <div className="sky-head-extra" data-no-drag>
-            {p.renderHead ? p.renderHead() : dn.chip ? <span className={"sky-head-chip tone-" + dn.chip.tone}>{dn.chip.label}</span> : null}
+            {p.renderHead ? p.renderHead() : dn.chip ? <span className={"sky-head-chip " + stateChipClass(toneOf(dn.chip.tone as SessionTone), "sm")} title={dn.chip.label}>{railChipWords(dn.chip.label).chip}</span> : null}
           </div>
         ) : bhTile ? (
           // Derived, not a stop: no Done / Skip, only its ⋯ (its right-click too).
@@ -781,7 +785,9 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
           // A sub-session / worker: its state, always (the owner: "I should be
           // able to see the states of the sub-sessions, always").
           <div className="sky-node-extra">
-            <span className={"sky-head-chip tone-" + dn.chip.tone}>{dn.chip.label}</span>
+            <span className={"sky-head-chip " + stateChipClass(toneOf(dn.chip.tone as SessionTone), "sm")} title={dn.chip.label}>
+              {railChipWords(dn.chip.label).chip}
+            </span>
           </div>
         ) : (
           p.renderInBox && <div className="sky-node-extra" data-no-drag>{p.renderInBox(dn)}</div>

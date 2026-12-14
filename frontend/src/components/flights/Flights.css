@@ -996,10 +996,11 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
   color: var(--muted);
 }
 
-/* The pane strip's line in parts (lib/flights stripParts): "Needs you" and
-   the stop's name never shrink; the plan name shrinks first, down to
-   nothing, then the sentence; the dots are never cut mid-way — their box
-   wraps, so dots that don't fit drop whole to its hidden second line. */
+/* The pane strip's line in parts (flights/FlightStrip tileStripParts): the
+   route · "Step N of M: <stop>" · what it waits on — never the state word,
+   which the tile's chip says once. The stop's place never shrinks; the
+   route's name shrinks first, down to nothing, then the sentence. (The
+   dots' rules stay for any strip still drawing them.) */
 .fl-strip-parts {
   display: inline-flex;
   align-items: center;
@@ -1035,7 +1036,8 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
   white-space: nowrap;
 }
 .fl-strip-state,
-.fl-strip-stop {
+.fl-strip-stop,
+.fl-strip-at {
   flex: 0 0 auto;
 }
 .fl-strip-what {
@@ -1049,3 +1051,16 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
   white-space: pre;
 }
 
+
+/* Judge pass 2 M7: a Wait for me's Done is the stop's one action — primary —
+   even before every item is ticked (it is disabled until then; its tooltip
+   says "Tick every item first"). Not the quiet panel of a disabled button,
+   which read as secondary next to Skip, nor a faded accent that reads as
+   pressable: the accent's own edge round a soft accent wash. Specific enough
+   to beat the tile's older outline (grid/paneRouteStrip.css). */
+.fl-you .fl-you-acts .btn.btn-primary.fl-done:disabled {
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  color: var(--text);
+  opacity: 1;
+}

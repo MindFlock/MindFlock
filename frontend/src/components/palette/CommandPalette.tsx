@@ -29,6 +29,9 @@ import {
 import { orderedInstances } from "../sidebar/ordering";
 import { windowName } from "../../lib/windowName";
 import { deriveSessionState } from "../../lib/sessionState";
+import type { StateTone } from "../../lib/stateWords";
+import { StateChip } from "../ui/StateChip";
+import { headChip, type HeadChip } from "../flights/skyChip";
 import { needsYouNow } from "../../lib/needsYou";
 import { inRailOrder } from "../../lib/railSort";
 import { openDevicesFor, routePastedCode } from "../../lib/deviceActions";
@@ -72,7 +75,7 @@ import {
 /** The finder's rows: every live session, in the order the rail shows them,
  * each with what it is searched by — the name its row reads, its branch, its
  * task line (the purpose summary first) and the device it is on. */
-export function finderRows(): (FinderRow & { state: { label: string; tone: string } })[] {
+export function finderRows(): (FinderRow & { state: HeadChip })[] {
   const ui = useUi.getState();
   const { rows: manual } = orderedInstances(instances(), ui.order);
   const byTitle = new Map(manual.map((r) => [r.title, r]));
@@ -88,7 +91,9 @@ export function finderRows(): (FinderRow & { state: { label: string; tone: strin
       task: taskLineOf(inst).text,
       device: inst.device ? inst.device_label || inst.device : self,
       here: !inst.device,
-      state: { label: ss.label, tone: ss.tone },
+      // The table's word and tone (lib/stateWords via flights/skyChip), the
+      // rail chip's own: "Offline", not "Not running".
+      state: headChip(ss, inst),
     };
   });
 }
@@ -454,7 +459,7 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     const ss = deriveSessionState(inst);
     acts.push({
       label: "Focus: " + windowName(inst.title),
-      state: { label: ss.label, tone: ss.tone },
+      state: headChip(ss, inst),
       top: need >= 0 ? NEEDS_TOP + need / 100 : recent >= 0 && recent < 3 ? TOP.recent + recent / 10 : undefined,
       run: () => selectSession(inst.title),
     });
@@ -732,7 +737,15 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
                 ) : (
                   <span className="palette-label">{a.label}</span>
                 )}
-                {a.state && <span className={"palette-state tone-" + a.state.tone}>{a.state.label}</span>}
+                {a.state && (
+                  <StateChip
+                    label={a.state.label}
+                    tone={a.state.tone as StateTone}
+                    size="sm"
+                    title={a.state.title || undefined}
+                    className="palette-state"
+                  />
+                )}
                 {a.hint && <span className={"palette-hint" + (isKeyHint(a.hint) ? "" : " is-desc")}>{a.hint}</span>}
               </li>
             ))}

@@ -87,7 +87,7 @@ function OwedGroupRow({ group, session }: { group: OwedGroup; session?: string }
           }}
         />
       ) : (
-        <button type="button" className="test-btn fl-btn fl-owed-failed" disabled={!group.plan} title={OWED_FAILED_TITLE} onClick={() => setAsking(true)}>
+        <button type="button" className="btn btn-secondary btn-sm fl-btn fl-owed-failed" disabled={!group.plan} title={OWED_FAILED_TITLE} onClick={() => setAsking(true)}>
           {OWED_FAILED}
         </button>
       )}

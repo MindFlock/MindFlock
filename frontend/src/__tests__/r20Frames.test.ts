@@ -207,13 +207,13 @@ describe("a session is a frame", () => {
     expect(html).toContain('class="skl-bar skl-label skl-frame-bar" data-tour="sky-line-bar"');
     expect(html).toContain('<span class="skl-name">me</span>');
     expect(html).toContain('<span class="skl-branch" title="Branch feature/me">feature/me</span>');
-    expect(html).toMatch(/class="skl-chip fl-box-chip skl-state-chip tone-working"[^>]*>Working</);
+    expect(html).toMatch(/class="skl-state-chip mf-chip mf-chip-sm mf-tone-working"[^>]*>Working</);
     expect(html).toContain('aria-label="Actions for me"');
     // The agent heads the chain: its name, what it is doing, its chip.
     expect(html).toMatch(/class="sky-node sky-head sky-head-session sky-agent/);
     // The tile names the agent's step (M8), the agent's name on hover; the
     // session's purpose is the card's subtitle under the bar.
-    expect(html).toContain('class="sky-node-title" title="Claude — Working on it">Working on it<');
+    expect(html).toContain('class="sky-node-title" title="Claude — Working">Working<');
     expect(html).toMatch(/class="skl-purpose" title="[^"]*">Do me</);
     expect(html).toContain("sky-head-chip");
     // Its sub-session: a small frame.
@@ -332,7 +332,7 @@ describe("UX unity pass 2 (M7, M8): the card reads what the session is for, on w
     const html = line([rowOf("me", { purpose: "Ship the login fix", activity: "clarify" })]);
     expect(html).toMatch(/class="skl-purpose" title="[^"]*">Ship the login fix</);
     // The tile says the step; the chip says the state — neither takes the purpose's place.
-    expect(html).toContain(">Asking you<");
+    expect(html).toContain(">Question<");
   });
 
   it("no purpose, no task, no prompt: no empty subtitle row", () => {

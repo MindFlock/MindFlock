@@ -52,7 +52,7 @@ describe("a Verify stop on the route", () => {
     expect(verifyStopFace("Needs you · 1", "you")).toBe("Needs you · 1");
     const card = code("components/behaviors/BehaviorsCard.tsx");
     expect(card).toContain('{stand === "halted" ? haltedLine(s.failed) : s.sentence}');
-    for (const label of ['"Retry"', '"Skip"', '"Let the agent fix it"']) expect(card).toContain(label);
+    for (const label of ['"Retry"', '"Skip"', "ASK_FIX"]) expect(card).toContain(label);
     expect(card).toContain('"/steps/" + encodeURIComponent(flightStep.stepId) + "/op/fix"');
     // No blanket Done: behaviors are answered, or the stop is skipped.
     expect(card).not.toMatch(/stepDone\(/);

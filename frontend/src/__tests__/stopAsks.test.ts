@@ -47,6 +47,7 @@ const { menuItemsFor } = await import("../lib/stopEditing");
 const { hereStop } = await import("../components/flights/useSessionLine");
 const { freeStopRemedies } = await import("../components/flights/useGroundedLine");
 const { YouStepActions, liveBoxParts, PaneFlightStrip } = await import("../components/flights/FlightStrip");
+const { whereBesideHeadChip } = await import("../components/flights/skyChip");
 const { stopWhy, stopTileBoxes } = await import("../components/flights/SkyChain");
 const { OwedNote } = await import("../components/flights/PerchAsks");
 const SD = await import("../components/flights/StopDialog");
@@ -159,7 +160,7 @@ describe("a Review out of fix rounds with findings still open", () => {
     expect(html).toContain('class="fl-findings"');
     expect(html).toContain("the null check is inverted");
     expect(buttons(html)).toEqual(["Give it another round", "Carry on"]);
-    expect(html).toMatch(/class="btn-primary fl-btn fl-retry"[^>]*>Give it another round/);
+    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-retry"[^>]*>Give it another round/);
     expect(html).toContain("2 findings still open after 3 rounds");
     // The pane's one-line strip: the buttons only (the findings in the tooltip).
     const compact = withClient(createElement(YouStepActions, { flight: unresolved(), compact: true }));
@@ -365,7 +366,7 @@ describe("follow-up: what the screenshot pass found", () => {
     expect(cssRule(sky, ".sky-node:has(.fl-you-unresolved) > .sky-node-reason")).toContain("white-space: normal");
   });
 
-  it("5. the pane strip keeps \"Your step\" and the stop's name; the plan name, then the sentence, take the cut; the dots go whole", () => {
+  it("5. the pane strip keeps the step and the stop's name; the plan name, then the sentence, take the cut (the tile's chip says Your step, never the strip)", () => {
     const p = stripParts(unresolved(), 0);
     expect(p).toMatchObject({ plan: "Ticket to merge", dots: "●●○", state: "Your step", what: "2 findings still open after 3 rounds", stop: expect.stringMatching(/^Second opinion/) });
     expect(p.whole).toMatch(/^Ticket to merge · ●●○ · Your step · 2 findings still open after 3 rounds · Second opinion/);
@@ -382,12 +383,14 @@ describe("follow-up: what the screenshot pass found", () => {
     expect(cssRule(css, ".fl-strip-dots")).toMatch(/flex-wrap: wrap;[\s\S]*height: 1lh;[\s\S]*overflow: hidden/);
     expect(cssRule(css, ".fl-strip-dots-in")).toContain("white-space: nowrap");
     const html = withClient(createElement(PaneFlightStrip, { inst: { title: "lead", flight: { id: "f_r", plan_name: "Ticket to merge", cursor: 1, total: 3, state: "waiting_you", step: { id: "s2", kind: "review", title: "Second opinion", state: "waiting_you", actor: "robot" } } as unknown as FlightRow } }), (c) => c.setQueryData(["flights"], [unresolved()]));
-    expect(html).toMatch(/<span class="fl-strip-plan">Ticket to merge<\/span><span class="fl-strip-dots"><span class="fl-strip-dots-in">●●○<\/span><\/span><span class="fl-strip-state">Your step<\/span><span class="fl-strip-what">2 findings still open after 3 rounds<\/span><span class="fl-strip-stop">Second opinion/);
+    expect(html).toMatch(/<span class="fl-strip-plan">Ticket to merge<\/span><span class="fl-strip-at">Step 2 of 3: Second opinion[^<]*<\/span><span class="fl-strip-what">2 findings still open after 3 rounds<\/span>/);
+    expect(html).not.toContain("fl-strip-state");
+    expect(cssRule(css, ".fl-strip-at")).toContain("flex: 0 0 auto");
   });
 
   it("6. This one didn't work is a secondary button of its own; the pane strip reaches the list", () => {
     const html = withClient(createElement(YouStepActions, { flight: owedPerch() }));
-    expect(html).toMatch(/<button type="button" class="test-btn fl-btn fl-owed-failed"/);
+    expect(html).toMatch(/<button type="button" class="btn btn-secondary btn-sm fl-btn fl-owed-failed"/);
     const compact = withClient(createElement(YouStepActions, { flight: owedPerch(), compact: true }));
     expect(buttons(compact)).toEqual(["Done — they all work", "One didn&#x27;t work…", "Skip"]);
   });
@@ -407,8 +410,14 @@ describe("follow-up: what the screenshot pass found", () => {
     expect(whereBesideChip("needs you at Second opinion", { reason: "flight_you" })).toBe("");
     expect(whereBesideChip("at Push · pushing", { reason: "flight_you" })).toBe("at Push · pushing");
     expect(whereBesideChip("needs you at Review", { reason: "verify_confirm" })).toBe("needs you at Review");
-    expect(src("components/flights/FlightChain.tsx")).toContain("whereBesideChip(where, ss)");
-    expect(src("components/flights/SkyLine.tsx")).toContain("whereBesideChip(where, ss)");
+    // Judge pass 2 M3: the chip is the table's word ("Paused", "Your step"),
+    // so the bar drops the verb that chip already says, and keeps the rest.
+    expect(src("components/flights/FlightChain.tsx")).toContain("whereBesideHeadChip(where, headChip(ss, row).label)");
+    expect(src("components/flights/SkyLine.tsx")).toContain("whereBesideHeadChip(where, headChip(ss, row).label)");
+    expect(whereBesideHeadChip("paused before Push · your halt point", "Paused")).toBe("before Push · your halt point");
+    expect(whereBesideHeadChip("needs you at Look over the guide", "Your step")).toBe("at Look over the guide");
+    expect(whereBesideHeadChip("halted at Run the tests", "Halted")).toBe("at Run the tests");
+    expect(whereBesideHeadChip("halted at Run the tests", "Working")).toBe("halted at Run the tests");
     const css = src("components/flights/Flights.css");
     expect(cssRule(css, ".fl-chain-frame-bar-in > .fl-chain-frame-where")).toContain("max-width: none");
   });

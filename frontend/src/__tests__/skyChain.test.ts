@@ -118,7 +118,7 @@ describe("SkyChain markup", () => {
     expect(html).toContain('data-agent=""');
     expect(html).toContain("--sky-head-color:hsl");
     expect(html).toContain('class="sky-head-dot"');
-    expect(html).toContain('class="sky-head-chip tone-working">Working<');
+    expect(html).toContain('class="sky-head-chip mf-chip mf-chip-sm mf-tone-working" title="Working">Working<');
     expect(html).toContain("fl-bird-marker tone-working");
     const own = render(liveGraph(), { renderHead: () => createElement("i", { className: "mine" }, "⋯") });
     expect(own).toContain('<i class="mine">⋯</i>');

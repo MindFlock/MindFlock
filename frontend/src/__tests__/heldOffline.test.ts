@@ -271,12 +271,12 @@ describe("the rail and the Sky", () => {
     expect(src).toContain("startSession(title)");
   });
 
-  it("the Sky tile's state chip is the Restart button for a held session (common.md: Offline · Restart)", () => {
+  it("the Sky tile's Offline chip has a Restart button beside it, which starts a held session (judge pass 2 M3: the chip never carries the verb)", () => {
     const src = code("components/flights/SkyLine.tsx");
     expect(src).toContain("export function SkyStateChip(");
-    expect(src).toContain("{busy ? \"Restarting…\" : OFFLINE_RESTART_CHIP}");
+    expect(src).toContain("{busy ? \"Restarting…\" : ACTION_WORDS.restart}");
     expect(src).toContain("startSession(title)");
-    expect((src.match(/<SkyStateChip /g) || []).length).toBe(2);
+    expect((src.match(/<SkyStateChip /g) || []).length).toBe(3);
   });
 
   it("the offline bar says Restart all, never Start all (common.md: Offline's action is Restart)", () => {

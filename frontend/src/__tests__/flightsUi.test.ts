@@ -185,7 +185,7 @@ describe("a flight's card", () => {
     expect(html).toContain('class="fl-now-elapsed">5m<');
     expect(html).toContain("Look at the PR first");
     expect(html).toContain("Read the diff");
-    expect(html).toMatch(/<button[^>]*class="btn-primary fl-btn fl-done"[^>]*disabled=""[^>]*>Done<\/button>/);
+    expect(html).toMatch(/<button[^>]*class="btn btn-primary btn-sm fl-btn fl-done"[^>]*disabled=""[^>]*>Done<\/button>/);
     expect(html).toMatch(/>Skip<\/button>/);
     // Inside the perch's own box.
     const perch = html.slice(html.indexOf('data-node="stop:s3"'));
@@ -242,14 +242,18 @@ describe("the pane strip", () => {
     step: { id: "s3", kind: "you", title: "Approve the merge", state: "waiting_you" as const, actor: "you" as const },
   };
 
-  it("is bird · flyway · dots · stop (elapsed) — a button to the Flight tab — with Done / Skip on a perch", () => {
+  it("is bird · flyway · Step N of M: stop (elapsed) — a button to the Flight tab — with Done / Skip on a perch; the tile's chip says the state, never the strip", () => {
     const html = withClient(createElement(PaneFlightStrip, { inst: { title: "sc-12-fix-login", flight: row } }), (c) => {
       c.setQueryData(["flights"], [flight()]);
       c.setQueryData(["flight-kinds"], KINDS);
     });
-    // In parts: the sentence takes the cut in a narrow pane, the stop's name never does.
-    expect(html).toContain('class="fl-strip-text fl-strip-parts" aria-label="Ticket to merge · ●●●○ · Your step · Look at the PR first · Approve the merge (5m)"');
-    expect(html).toContain('<span class="fl-strip-plan">Ticket to merge</span><span class="fl-strip-dots"><span class="fl-strip-dots-in">●●●○</span></span><span class="fl-strip-state">Your step</span><span class="fl-strip-what">Look at the PR first</span><span class="fl-strip-stop">Approve the merge (5m)</span>');
+    // In parts: the sentence takes the cut in a narrow pane, the step never
+    // does. Judge pass 2 M8: no state word (the tile's chip says "Your step"
+    // once) and no dots (the step's place is words).
+    expect(html).toContain('class="fl-strip-text fl-strip-parts" aria-label="Ticket to merge · Step 3 of 4: Approve the merge (5m) · Look at the PR first"');
+    expect(html).toContain('<span class="fl-strip-plan">Ticket to merge</span><span class="fl-strip-at">Step 3 of 4: Approve the merge (5m)</span><span class="fl-strip-what">Look at the PR first</span>');
+    expect(html).not.toContain("fl-strip-state");
+    expect(html).not.toContain("fl-strip-dots");
     expect(html).toMatch(/<button type="button" class="fl-strip-line" title="Open the Route tab — [^"]*"><svg class="fl-bird"/);
     expect(html).toContain('class="fl-strip fl-state-waiting_you fl-needs"');
     expect(html).toContain(">Done</button>");
@@ -259,7 +263,7 @@ describe("the pane strip", () => {
 
   it("before the full flight has loaded, reads the session row alone", () => {
     const html = withClient(createElement(PaneFlightStrip, { inst: { title: "x", flight: { ...row, state: "running" } } }));
-    expect(html).toContain("Ticket to merge · ●●●○ · Approve the merge");
+    expect(html).toContain("Ticket to merge · Step 3 of 4: Approve the merge");
   });
 
   it("is gone once the flight has landed", () => {
@@ -368,7 +372,10 @@ describe("the sky", () => {
   it("carries the Stops shelf at its foot — Blocks (the Session chip first), Multi-step (the saved stops put on the shelf), All blocks… — and its tour's ?", () => {
     // Multi-step blocks sit on the shelf only when picked (the catalog's ★).
     vi.stubGlobal("localStorage", {
-      getItem: (k: string) => (k === "mf_sky_shelf" ? JSON.stringify({ kinds: ["agent", "you", "ship", "verify", "wait"], plans: ["builtin:ticket"] }) : null),
+      // The shelf starts folded (judge pass 2 m7: the builder is edit mode's);
+      // opened once, it stays open ("0").
+      getItem: (k: string) =>
+        k === "mf_sky_shelf" ? JSON.stringify({ kinds: ["agent", "you", "ship", "verify", "wait"], plans: ["builtin:ticket"] }) : k === "mf_sky_stops_folded" ? "0" : null,
       setItem: () => {},
     });
     const html = render("sky");
@@ -406,8 +413,14 @@ describe("the sky", () => {
     // UX unity pass: Tidy and the tools wait in the ⋯, 1 and 100% in the zoom menu.
     for (const w of [">All<", ">Mine<", ">Needs you<", ">This session<", ">Fit<", 'aria-label="Find a route"'])
       expect(html).toContain(w);
-    for (const w of [">Tidy<", ">100%<", 'class="fl-chiprow sky-modes sky-tools"']) expect(html).not.toContain(w);
-    expect(html).toContain('data-tour="flights-newblock"');
+    // The zoom readout reads "100%" itself (judge pass 2 m7: no space); no
+    // separate 100% button.
+    for (const w of [">Tidy<", 'class="fl-chiprow sky-modes sky-tools"']) expect(html).not.toContain(w);
+    expect(html.match(/>100%</g)).toHaveLength(1);
+    // Judge pass 2 m7: the stop builder (with its New session chip) starts
+    // folded — its handle shows, the top bar's New starts a session.
+    expect(html).toContain('class="sky-shelf folded"');
+    expect(html).not.toContain('data-tour="flights-newblock"');
     expect(html).not.toContain("✈");
   });
 
@@ -420,7 +433,7 @@ describe("the sky", () => {
     expect(drawer).toContain('id="fl-group-needs-h"');
     expect(drawer).toContain(">Fix the login</button>");
     expect(drawer).toContain("Your step: Approve the merge");
-    expect(drawer).toMatch(/class="btn-primary fl-btn fl-done"[^>]*>Done<\/button>/);
+    expect(drawer).toMatch(/class="btn btn-primary btn-sm fl-btn fl-done"[^>]*>Done<\/button>/);
     expect(drawer.indexOf("Needs you")).toBeLessThan(drawer.indexOf("Waiting to start"));
     // The running flight isn't perched: not in the drawer.
     expect(drawer).not.toContain(">Second</button>");

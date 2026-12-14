@@ -7,7 +7,7 @@ import type { DiagramNode } from "../lib/flightDiagram";
 import type { Instance } from "../api/types";
 import { agentStep } from "../components/flights/SkyChain";
 import { deviceTagOf, groupByDevice } from "../components/flights/skyDevices";
-import { edgeArrow } from "../components/flights/Minimap";
+import { edgeWords } from "../components/flights/Minimap";
 
 type N = Pick<DiagramNode, "kind" | "row" | "state" | "title" | "icon" | "ret">;
 const stop = (title: string, state: string, icon = "agent", over: Partial<N> = {}): N => ({ kind: "stop", row: "main", state, title, icon, ...over }) as N;
@@ -17,7 +17,7 @@ describe("M8: the agent tile names the step it is on", () => {
   it("the current agent stop's title; a stop that is not the agent's never repeats on the agent", () => {
     expect(agentStep(row({ activity: "working" }), [stop("Plan it", "done"), stop("Write the fix", "current"), stop("Push", "pending", "ship")])).toBe("Write the fix");
     // The flight sits on a human/ship stop: the tile says what the agent does, not that stop's name.
-    expect(agentStep(row({ activity: "idle" }), [stop("Write it", "done"), stop("Push", "current", "ship")])).toBe("Waiting for a prompt");
+    expect(agentStep(row({ activity: "idle" }), [stop("Write it", "done"), stop("Push", "current", "ship")])).toBe("Idle");
   });
 
   it("a fix loop says so", () => {
@@ -25,13 +25,14 @@ describe("M8: the agent tile names the step it is on", () => {
   });
 
   it("no flight: what the agent is doing, in words — never the CLI's name", () => {
-    expect(agentStep(row({ activity: "working" }))).toBe("Working on it");
-    expect(agentStep(row({ activity: "clarify" }), null, "Question")).toBe("Asking you");
-    expect(agentStep(row({ activity: "clarify" }), null, "Permission")).toBe("Asking permission");
+    // Judge pass 2 M3: the table's words (lib/stateWords), one vocabulary.
+    expect(agentStep(row({ activity: "working" }))).toBe("Working");
+    expect(agentStep(row({ activity: "clarify" }), null, "Question")).toBe("Question");
+    expect(agentStep(row({ activity: "clarify" }), null, "Permission")).toBe("Permission");
     expect(agentStep(row({ activity: "limit" }))).toBe("At its usage limit");
-    expect(agentStep(row({ activity: "offline" }))).toBe("Not running");
+    expect(agentStep(row({ activity: "offline" }))).toBe("Offline");
     expect(agentStep(row({ sleeping: { since: 1, reason: "idle" } as Instance["sleeping"] }))).toBe("Asleep");
-    expect(agentStep(row({ activity: "idle" }))).toBe("Waiting for a prompt");
+    expect(agentStep(row({ activity: "idle" }))).toBe("Idle");
     for (const a of ["working", "idle", "clarify", "limit", "offline"]) expect(agentStep(row({ activity: a }))).not.toMatch(/Claude|Codex|Agent/);
   });
 
@@ -82,8 +83,8 @@ describe("M9: nothing floats over the cards", () => {
     expect(rule).not.toContain("z-index");
   });
 
-  it("each plain chip points the way it lies", () => {
-    expect(["right", "left", "top", "bottom"].map((e) => edgeArrow(e as never))).toEqual(["→", "←", "↑", "↓"]);
+  it("each pill says the way it lies in its tooltip (judge pass 2 m7: no → ↓ arrows)", () => {
+    expect(["right", "left", "top", "bottom"].map((e) => edgeWords(e as never))).toEqual(["to the right", "to the left", "above", "below"]);
   });
 });
 

@@ -29,7 +29,7 @@ import { windowName } from "../../lib/windowName";
 import { perchWhy } from "../../lib/groundedLines";
 import { isFailing, planName } from "../dialogs/verify";
 import { pausedAtLine, useAttentionRows, useNeedsYou, type NeedsYouRow } from "../../lib/needsYou";
-import { ACTION_WORDS, STATE_WORDS } from "../../lib/stateWords";
+import { ACTION_WORDS, NEED_YOU_COUNT_CLASS, STATE_WORDS } from "../../lib/stateWords";
 import { HALT_POINT_REASON } from "../../lib/flightDiagram";
 import { openAsk } from "../../lib/ask";
 import { deriveSessionState } from "../../lib/sessionState";
@@ -155,7 +155,7 @@ export function WaitingRow({ w, plans, settings }: { w: Waiting; plans: FlightPl
             <span className={"fl-auto" + (w.auto ? " on" : "")}>{w.auto ? "starts by itself" : "starts when you say"}</span>
           </div>
         </div>
-        <button type="button" className="btn-primary fl-btn fl-fly" disabled={busy} title={"Run on " + w.item.reference} onClick={() => void fly()}>
+        <button type="button" className="btn btn-primary btn-sm fl-btn fl-fly" disabled={busy} title={"Run on " + w.item.reference} onClick={() => void fly()}>
           {busy ? "Starting…" : "Run"}
         </button>
       </div>
@@ -270,7 +270,7 @@ function NeedsLine({ row, onFocus }: { row: NeedsYouRow; onFocus(title: string):
           onReply={() => openAsk(row.title)}
         />
       ) : row.plan ? (
-        <button type="button" className="btn-primary fl-btn" onClick={() => useUi.getState().openMap(row.title, { section: "plan" })}>
+        <button type="button" className="btn btn-primary btn-sm fl-btn" onClick={() => useUi.getState().openMap(row.title, { section: "plan" })}>
           Review the plan
         </button>
       ) : revive ? (
@@ -287,7 +287,7 @@ function ReviveButton({ title, start }: { title: string; start: boolean }) {
   return (
     <button
       type="button"
-      className="btn-primary fl-btn"
+      className="btn btn-primary btn-sm fl-btn"
       disabled={busy}
       title={start ? "Restart the agent — it was held offline after a crash" : "Relaunch the agent, resuming its conversation"}
       onClick={() => {
@@ -312,6 +312,29 @@ function useOfflineRows(): NeedsYouRow[] {
     const inst = byTitle.get(r.title);
     return !!inst && deriveSessionState(inst).state === "offline";
   });
+}
+
+/** The folded drawer's tab, in the sky's band (judge pass 2 m7): the drawer
+ * folded is no longer a 56px column of amber down the sky's right edge — it
+ * clipped the cards there at 1280 and said what the band already lists. One
+ * pill at the band's start says "Needs you" and the count (the bell's
+ * number, the attention count fill) and opens the drawer: its Offline,
+ * Waiting to fly and Landed lists are one press away, as before. */
+export function DrawerBandTab({ onOpen }: { onOpen(): void }) {
+  const count = useNeedsYou().length;
+  return (
+    <button
+      type="button"
+      className={"sky-drawer-tab sky-band-drawer" + (count > 0 ? " has-perch" : "")}
+      aria-expanded={false}
+      title={count > 0 ? count + " need you — open the drawer" : "What needs you, offline agents, waiting work — open the drawer"}
+      onClick={onOpen}
+      data-tour="flights-drawer"
+    >
+      <span className="sky-drawer-tab-word">Needs you</span>
+      {count > 0 && <span className={"fl-count " + NEED_YOU_COUNT_CLASS}>{count}</span>}
+    </button>
+  );
 }
 
 export interface SkyDrawerProps {
@@ -344,7 +367,9 @@ export function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }: SkyDrawerP
   const note = needsNote(flightsQ, count);
 
   return (
-    <aside className={"sky-drawer" + (open ? " open" : "")} aria-label="Needs you" data-tour="flights-drawer">
+    // Folded, the drawer draws nothing here: its tab is the band's
+    // (`DrawerBandTab`). Open, its tab folds it away again.
+    <aside className={"sky-drawer" + (open ? " open" : "")} aria-label="Needs you" data-tour={open ? "flights-drawer" : undefined} hidden={!open}>
       <button
         type="button"
         className={"sky-drawer-tab" + (count > 0 ? " has-perch" : "")}

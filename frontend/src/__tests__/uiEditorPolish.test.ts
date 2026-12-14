@@ -140,7 +140,7 @@ describe("the default-stops editor", () => {
     expect(html.match(/btn-primary/g)?.length).toBe(1);
     expect(html).toMatch(/<button type="button" class="fl-icon-btn skl-default-discard" aria-label="Discard this edit" title="Discard — [^"]*"[^>]*>×</);
     const src = code("components/flights/GroundedLine.tsx");
-    expect(src).toContain('className="test-btn fl-btn skl-default-reset"');
+    expect(src).toContain('className="btn btn-secondary btn-sm fl-btn skl-default-reset"');
     const g = css("components/flights/GroundedLine.css");
     expect(cssRule(g, ".skl-grounded .skl-default-acts > .skl-default-reset")).toContain("background: transparent");
   });
