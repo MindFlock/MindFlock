@@ -44,6 +44,50 @@ describe("pinNeedsYou", () => {
     const { pinned } = pinNeedsYou([{ key: "win" }], new Set(["win"]));
     expect(pinned).toEqual([]);
   });
+
+  // pass-2 m4: worker-charts was listed twice — a loose "↳ orchestrator" row
+  // at the top AND counted in orchestrator's fold further down.
+  it("lifts a worker that needs you WITH its parent, the worker right under it", () => {
+    // A folded family: the fold left only the asking worker in the list,
+    // before its parent in rail order.
+    const list = [row("billing"), row("charts", { parent: "orch" }), row("api"), row("orch"), row("i18n")];
+    const { pinned, rest } = pinNeedsYou(list, new Set(["billing", "charts"]));
+    expect(keys(pinned)).toEqual(["billing", "orch", "charts"]);
+    expect(keys(rest)).toEqual(["api", "i18n"]);
+  });
+
+  it("an open family comes whole, so no sibling is left cut off from its parent", () => {
+    const list = [row("orch"), row("ui", { parent: "orch" }), row("a"), row("charts", { parent: "orch" }), row("api", { parent: "orch" })];
+    const { pinned, rest } = pinNeedsYou(list, new Set(["charts"]));
+    expect(keys(pinned)).toEqual(["orch", "ui", "charts", "api"]);
+    expect(keys(rest)).toEqual(["a"]);
+  });
+
+  it("lifts every ancestor in the section, and keeps families in the rail order of their first row", () => {
+    const list = [
+      row("x"),
+      row("gw", { parent: "w" }),
+      row("w", { parent: "top" }),
+      row("top"),
+      row("solo"),
+    ];
+    const { pinned, rest } = pinNeedsYou(list, new Set(["solo", "gw"]));
+    expect(keys(pinned)).toEqual(["top", "w", "gw", "solo"]);
+    expect(keys(rest)).toEqual(["x"]);
+  });
+
+  it("a parent on another section (not in the list) lifts nothing more; a cycle can't loop", () => {
+    expect(keys(pinNeedsYou([row("a"), row("w", { parent: "elsewhere" })], new Set(["w"])).pinned)).toEqual(["w"]);
+    const cyc = [row("p", { parent: "q" }), row("q", { parent: "p" }), row("z")];
+    const r = pinNeedsYou(cyc, new Set(["p"]));
+    expect(keys(r.pinned).sort()).toEqual(["p", "q"]);
+    expect(keys(r.rest)).toEqual(["z"]);
+  });
+
+  it("a needs-you row is always pinned (must not break)", () => {
+    const list = [row("orch"), row("charts", { parent: "orch" }), row("ui", { parent: "charts" })];
+    for (const k of ["orch", "charts", "ui"]) expect(keys(pinNeedsYou(list, new Set([k])).pinned)).toContain(k);
+  });
 });
 
 describe("foldQuiet", () => {
@@ -161,9 +205,10 @@ describe("foldFamilies: one fold for every device (M6)", () => {
 });
 
 describe("device headers (M7)", () => {
-  it('says "This device", or the host in Title case', () => {
+  it('says "This device", or the host exactly as written — never re-cased (pass-2 m6)', () => {
     expect(deviceTitle("rig", true)).toBe("This device");
-    expect(deviceTitle("ethans-mac-mini", false)).toBe("Ethans-mac-mini");
+    expect(deviceTitle("ethans-mac-mini", false)).toBe("ethans-mac-mini");
+    expect(deviceTitle("MacBook-Pro", false)).toBe("MacBook-Pro");
     expect(deviceTitle("", false)).toBe("Another device");
   });
 

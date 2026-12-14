@@ -46,6 +46,9 @@ import { ToolsFold } from "./ToolsFold";
 import {
   deviceCounts,
   deviceTitle,
+  farName,
+  farNeedsText,
+  farNeedsTip,
   familyMarksOf,
   foldFamilies,
   foldQuiet,
@@ -54,6 +57,7 @@ import {
   quietText,
   remoteKids,
   saveQuietOpen,
+  type FarNeeds,
 } from "./railPin";
 import { FooterCustomize } from "./FooterCustomize";
 import { HelpMenu } from "./HelpMenu";
@@ -195,6 +199,50 @@ function focusVisible(el: EventTarget | null): boolean {
   }
 }
 
+/** Which of `titles` (rail rows, `li[data-title]`) are out of sight in the
+ * rail's scrolling list, and on which side. Watched with an
+ * IntersectionObserver against the viewport — it clips by every scrolling
+ * ancestor, so it is right whichever box scrolls. A row counts as in sight
+ * when most of it shows. */
+function useOutOfSight(titles: readonly string[]): Map<string, "above" | "below"> {
+  const [off, setOff] = useState<Map<string, "above" | "below">>(() => new Map());
+  const sig = titles.join("\n");
+  useEffect(() => {
+    if (!titles.length || typeof IntersectionObserver === "undefined") {
+      setOff((m) => (m.size ? new Map() : m));
+      return;
+    }
+    const state = new Map<string, "above" | "below" | "in">();
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          const t = (e.target as HTMLElement).dataset.title || "";
+          const box = e.rootBounds;
+          state.set(
+            t,
+            e.intersectionRatio >= 0.6 ? "in" : box && e.boundingClientRect.top < box.top + box.height / 2 ? "above" : "below"
+          );
+        }
+        setOff((prev) => {
+          const next = new Map<string, "above" | "below">();
+          for (const [t, w] of state) if (w !== "in") next.set(t, w);
+          const same = next.size === prev.size && [...next].every(([t, w]) => prev.get(t) === w);
+          return same ? prev : next;
+        });
+      },
+      { threshold: [0, 0.6, 1] }
+    );
+    const list = document.getElementById("instance-list");
+    for (const t of titles) {
+      const el = list?.querySelector<HTMLElement>('li[data-title="' + CSS.escape(t) + '"]');
+      if (el) io.observe(el);
+    }
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+  return off;
+}
+
 export function Sidebar({ onOpenChat }: Props) {
   useEffect(() => {
     const on = () => void closeDrawerForModal();
@@ -212,6 +260,7 @@ export function Sidebar({ onOpenChat }: Props) {
   // Keep this list in step with the `ui.` reads below.
   const ui = useUi(
     useShallow((s) => ({
+      aliases: s.aliases,
       barOrder: s.barOrder,
       barsExplicit: s.barsExplicit,
       collapsedDevices: s.collapsedDevices,
@@ -605,7 +654,8 @@ export function Sidebar({ onOpenChat }: Props) {
   //  1. a folded family (the default: lib/familyFold) takes its workers out,
   //     on this device and another alike — never the focused session, never
   //     a worker that needs you;
-  //  2. the rows that need you are pinned to the section's top;
+  //  2. the rows that need you are pinned to the section's top — a worker
+  //     with its family (its parent above it), so it is listed once;
   //  3. a long section folds its idle rows behind "+N quiet".
   type Entry = { key: string; inst?: Instance; win?: WindowRow };
   const isQuietEntry = (e: Entry) =>
@@ -642,6 +692,33 @@ export function Sidebar({ onOpenChat }: Props) {
   const devRails = remoteDevs.map((dev) => shapeSection(dev.device, toRail(byDev.get(dev.device) || [], [])));
   // A peer's group folds under its own key, never a device's.
   const peerRails = peers.map((g) => shapeSection("peer:" + g.device, toRail(g.rows, [])));
+  // Another device's (or a peer's) rows that need you, watched: when the
+  // list has scrolled them out of sight — a long This-device section on a
+  // 1280×800 screen — one line under the list says so and brings them into
+  // view (pass-2 M11). The pinned rows are the ones that need you (and a
+  // worker's parent lifted with it: not watched, it needs nothing).
+  const farSections = grouped
+    ? [
+        ...remoteDevs.map((dev, i) => ({
+          dkey: dev.device,
+          label: deviceTitle(dev.host && hostCounts.get(dev.host) === 1 ? dev.host : dev.device, false),
+          titles: devRails[i].pinned.filter((r) => r.inst && needsSet.has(r.key)).map((r) => r.key),
+        })),
+        ...peers.map((g, pi) => ({
+          dkey: peerRails[pi].dkey,
+          label: peerGroupWords(g).text,
+          titles: peerRails[pi].pinned.filter((r) => r.inst && needsSet.has(r.key)).map((r) => r.key),
+        })),
+      ].filter((f) => f.titles.length > 0)
+    : [];
+  const outOfSight = useOutOfSight(farSections.flatMap((f) => f.titles));
+  const farNeeds: FarNeeds[] = farSections
+    .map((f) => {
+      const titles = f.titles.filter((t) => outOfSight.has(t));
+      const where: FarNeeds["where"] = titles.some((t) => outOfSight.get(t) === "below") ? "below" : "above";
+      return { ...f, titles, where };
+    })
+    .filter((f) => f.titles.length > 0);
   // PUBLISH the rendered row order — grouping and folds applied,
   // i.e. exactly the sequence renderRail numbers below. The keymap's
   // Alt+N / Ctrl+Tab and the notification "[N]" prefixes read railOrder
@@ -980,6 +1057,29 @@ export function Sidebar({ onOpenChat }: Props) {
                     );
                   })}
               </ul>
+              {farNeeds.map((f) => {
+                const words = farNeedsText(f);
+                return (
+                  <button
+                    key={"far:" + f.dkey}
+                    type="button"
+                    className="far-needs"
+                    data-device={f.dkey}
+                    title={farNeedsTip(f, (t) => farName(t, ui.aliases))}
+                    onClick={() =>
+                      document
+                        .getElementById("instance-list")
+                        ?.querySelector<HTMLElement>('li[data-title="' + CSS.escape(f.titles[f.titles.length - 1]) + '"]')
+                        ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+                    }
+                  >
+                    <span className="far-arrow" aria-hidden="true">
+                      {f.where === "below" ? "↓" : "↑"}
+                    </span>
+                    <span className="far-words">{words}</span>
+                  </button>
+                );
+              })}
               {/* A button, never an <li>: everything inside #instance-list is
                   a rail row, and the rail's SSR tests split on '<li class="'. */}
               {(closedCount > 0 || favCount > 0) && (
@@ -1079,7 +1179,7 @@ export function Sidebar({ onOpenChat }: Props) {
 }
 
 /** A device section's header: "▾ This device   15 · 6 need you", or another
- * device's host name (capitalised, whole — not upper-cased and cut) with its
+ * device's host name (as the device reports it — never re-cased or cut) with its
  * own counts. The header is the section's fold toggle. Its ⋯ holds what
  * concerns the device itself — "Not one of your devices yet · Add to my
  * devices…", Connect…, Disconnect… — so none of it sits in the session list.

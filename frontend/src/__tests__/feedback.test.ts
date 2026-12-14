@@ -57,8 +57,8 @@ describe("? Help", () => {
   it("the top bar has no Feedback button any more", () => {
     expect(TOPBAR).not.toContain("tb-feedback");
     expect(TOPBAR).not.toContain("openFeedback");
-    // The version still opens What's new.
-    expect(TOPBAR).toContain('title="What\'s new" onClick={openWhatsNew}');
+    // The logo opens What's new; its tooltip names the version (pass-2 m13).
+    expect(TOPBAR).toMatch(/className="tb-version" title=\{aboutLine\}[^>]*onClick=\{openWhatsNew\}/);
   });
   it("sits in the foot's tools row, in place of the Shortcuts link", () => {
     expect(SIDEBAR).toContain("<HelpMenu />");

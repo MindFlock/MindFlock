@@ -35,6 +35,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A calmer rail and top bar.** **Tools** opens as a popover over the list
+  instead of pushing it down, and starts closed on every reload. The offline
+  notice is one compact row (*1 offline after a crash · ▶ Restart*). A worker
+  that needs you comes up with its family, listed once under its parent. A
+  needs-you row scrolled out of sight (another device's, at a short window)
+  gets a one-line **↓ 1 needs you on ethans-mac-mini** under the list that
+  scrolls to it. Device names are shown exactly as the device reports them.
+  The top bar's magnifier opens the same session finder as `/`. The version
+  moved out of the bar's centre into the logo's tooltip and **? Help → What's
+  new**, and the rail's usage line uses the UI font.
+
 - **Every "need you" number reads from one rule, in one tone.** The Sky
   toggle's count, the rail's device and team-run headers, the Sky's off-screen
   chips and its routes with no session all count from `lib/needsYou`, in the

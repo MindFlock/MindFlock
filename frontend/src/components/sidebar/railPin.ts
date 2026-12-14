@@ -71,12 +71,79 @@ export function remoteKids<T extends { title: string; parent?: string; device?: 
   return out;
 }
 
-/** Split a section into the rows that need you (drawn first, in rail order)
- * and the rest (in rail order). */
+/** Split a section into the rows that need you (drawn first) and the rest
+ * (in rail order).
+ *
+ * A WORKER that needs you rises with its family (pass-2 m4): its parent (and
+ * the parent's parent, while they are in this section) is lifted with it and
+ * drawn first, the worker nested right under it — so the worker is listed
+ * ONCE, inside its family, never as a loose "↳ orchestrator" row at the top
+ * while its parent's fold, further down, counts it again. A folded family
+ * brings only the asking worker (its quiet siblings stay folded); an open
+ * one comes whole — every row of it in `list` — so no sibling is left
+ * behind, cut off from its parent. Families keep the rail order of their
+ * first row; inside one, a parent precedes its workers. */
 export function pinNeedsYou<E extends PinEntry>(list: E[], needs: ReadonlySet<string>): { pinned: E[]; rest: E[] } {
+  const byKey = new Map(list.map((e) => [e.key, e] as const));
+  const parentOf = (e: E): string => {
+    const p = e.inst?.parent || "";
+    return p && p !== e.key && byKey.has(p) ? p : "";
+  };
+  const lift = new Set<string>();
+  for (const e of list) {
+    if (!e.inst || !needs.has(e.key)) continue;
+    lift.add(e.key);
+    const seen = new Set<string>([e.key]);
+    for (let p = parentOf(e); p && !seen.has(p); p = parentOf(byKey.get(p)!)) {
+      seen.add(p);
+      lift.add(p);
+    }
+  }
+  if (!lift.size) return { pinned: [], rest: list };
+  // The rest of an open family: whatever of a lifted row's descendants the
+  // fold left in `list` comes along.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const e of list) {
+      const p = parentOf(e);
+      if (e.inst && p && lift.has(p) && !lift.has(e.key)) {
+        lift.add(e.key);
+        grew = true;
+      }
+    }
+  }
+  // Each lifted row's top lifted ancestor, and the lifted rows under each.
+  const topOf = (e: E): string => {
+    const seen = new Set<string>([e.key]);
+    let at = e;
+    for (let p = parentOf(at); p && lift.has(p) && !seen.has(p); p = parentOf(at)) {
+      seen.add(p);
+      at = byKey.get(p)!;
+    }
+    return at.key;
+  };
+  const kidsOf = new Map<string, E[]>();
+  const roots: string[] = [];
+  for (const e of list) {
+    if (!lift.has(e.key)) continue;
+    const top = topOf(e);
+    if (!roots.includes(top)) roots.push(top);
+    const p = parentOf(e);
+    if (p && lift.has(p) && e.key !== top) {
+      if (!kidsOf.has(p)) kidsOf.set(p, []);
+      kidsOf.get(p)!.push(e);
+    }
+  }
   const pinned: E[] = [];
-  const rest: E[] = [];
-  for (const e of list) (e.inst && needs.has(e.key) ? pinned : rest).push(e);
+  const walk = (key: string, seen: Set<string>) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    pinned.push(byKey.get(key)!);
+    for (const k of kidsOf.get(key) || []) walk(k.key, seen);
+  };
+  const seen = new Set<string>();
+  for (const r of roots) walk(r, seen);
+  const rest = list.filter((e) => !seen.has(e.key));
   return { pinned, rest };
 }
 
@@ -133,18 +200,54 @@ export function quietText(n: number, open: boolean): string {
 }
 
 /** A device header's name: "This device" for this one, else its host name
- * with a capital first letter ("Ethans-mac-mini") — never the upper-cased,
- * truncated "ETHANS-MAC-MI…" the header used to draw. */
+ * exactly as the device reports it ("ethans-mac-mini") — a hostname is an
+ * identifier, never re-cased (the phone draws it the same way), and never
+ * the upper-cased, truncated "ETHANS-MAC-MI…" the header used to draw. */
 export function deviceTitle(host: string, self: boolean): string {
   if (self) return "This device";
-  const h = String(host || "").trim();
-  return h ? h.charAt(0).toUpperCase() + h.slice(1) : "Another device";
+  return String(host || "").trim() || "Another device";
 }
 
 /** A device header's counts, labelled: "15" and, when any need you,
  * "6 need you" (the attention tone). */
 export function deviceCounts(total: number, needs: number): { total: string; needs: string } {
   return { total: String(total), needs: needs > 0 ? needs + (needs === 1 ? " needs you" : " need you") : "" };
+}
+
+// --- Another device's needs-you rows, out of sight -------------------------
+
+/** One device section whose needs-you rows the list has scrolled out of
+ * sight (pass-2 M11): the line under the list that says so. */
+export interface FarNeeds {
+  /** The section's key (a device key, or "peer:<device>"). */
+  dkey: string;
+  /** Its header's name ("ethans-mac-mini"). */
+  label: string;
+  /** Its needs-you rows that are out of sight, in rail order. */
+  titles: string[];
+  /** Where they are: below the list's end (the usual case) or above it. */
+  where: "above" | "below";
+}
+
+/** "1 needs you on ethans-mac-mini" — the line's words, the count first so
+ * a narrow rail cuts the host, never the news; `farNeedsTip` names the
+ * sessions. */
+export function farNeedsText(f: Pick<FarNeeds, "label" | "titles">): string {
+  const n = f.titles.length;
+  return n + (n === 1 ? " needs you" : " need you") + " on " + f.label;
+}
+
+/** The line's tooltip: which sessions, and what a click does. */
+export function farNeedsTip(f: Pick<FarNeeds, "label" | "titles">, nameOf: (t: string) => string): string {
+  return f.titles.map(nameOf).join(", ") + " on " + f.label + " — out of sight in the list. Click to show.";
+}
+
+/** A row's name for that line: its alias, else the title without the
+ * "<device>::" prefix another device's rows carry. */
+export function farName(title: string, aliases: Readonly<Record<string, string>>): string {
+  if (aliases[title]) return aliases[title];
+  const at = title.lastIndexOf("::");
+  return at >= 0 ? title.slice(at + 2) : title;
 }
 
 // --- The quiet fold's open set (this browser, per device section) -----------

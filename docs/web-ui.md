@@ -114,8 +114,12 @@ sidebar hidden switches with `Ctrl+Y` or the palette), **Intake**
 (`Alt+I`; see [Intake](#intake)), **To-do** (`Alt+T`; see
 [To-do (dialog)](#to-do-dialog)), **Schedule**
 (`Alt+S`; see [Schedule](#schedule)) and **Settings** — and ends in a
-monochrome magnifier icon (`#palette-btn`, tooltip *Command palette — Ctrl+P /
-⌘P*) that opens the command palette (below). **Intake** sits beside **New**
+monochrome magnifier icon (`#palette-btn`, *Find a session*) that opens the
+same session finder as the rail's **Find a session** box and `/` — every
+command is still one `Ctrl+P` / `⌘P` away in the command palette (below); the
+Sky keeps its own route finder. The bar's centre shows only *MindFlock*: the
+version lives in the logo's tooltip (*MindFlock v0.17.2 — What's new*; a click
+opens the release notes) and beside **What's new** in **? Help**. **Intake** sits beside **New**
 because both are about starting sessions — one from scratch, one from what came
 in; **To-do** sits right after **Intake** because it is the other end of the
 same arc — Intake is work coming in, To-do is work coming back to you. To-do
@@ -859,7 +863,8 @@ parent shows its purpose too: the indent says whose worker it is.
 `<device>::<name>`) and a peer's shared ones ride on the rail too. Once the
 rail's rows come from two or more devices, it groups them under a small header
 per device — **This device** first, then your other devices by host name
-(Title case, never cut: *Ethans-mac-mini*), then each peer — each reading
+(exactly as the device reports it — never re-cased, never cut:
+*ethans-mac-mini*), then each peer — each reading
 *15 · 5 need you*: its session count and, in the attention tone, how many of
 them need you in words (this device's count includes a route with no
 session, so the headers add up to the Sky's count). Click a header to fold it (remembered, `cs_devcollapse`). A
@@ -875,7 +880,14 @@ device's section the sessions that need you — a question or a permission
 prompt, a route stop waiting on you, a route paused or halted, a plan to
 approve — are drawn first, in rail order, and numbered first. No fold ever
 hides one: not a folded device (its needing rows stay under the header), not a
-folded team run, not a folded family, not the quiet fold. On a long section
+folded team run, not a folded family, not the quiet fold. A worker that needs
+you comes up **with its family**: its parent (and, if the family is open, the
+rest of it) is lifted to the top too, so the worker is listed once, nested
+under its parent, never as a loose copy above and again in the family. When a
+section that needs you is scrolled out of sight (another device's at a short
+window), a one-line **↓ 1 needs you on ethans-mac-mini** sits under the list
+(↑ when it is above; the tooltip names the sessions); a click scrolls the row
+into view, and the line goes once the row is in sight. On a long section
 (8 rows or more) three or more idle sessions fold behind a **+N quiet** line
 at the section's end; click it to show them (**Fold N quiet** folds them
 again; remembered per browser, `mf_quietopen`). Only a quiet (**Idle**) chip
@@ -885,10 +897,12 @@ header counts its members that need you with the same rule.
 
 Above the list: **+ New**, then one row — **▸ Tools 5** beside **Find a
 session** — that holds the **customizable bars** (see below) folded: closed,
-it is one line, and the tooltip names the bars in it; open (remembered,
-`mf_toolsopen`), the bars are drawn under it as before. The **Usage** and
+it is one line, and the tooltip names the bars in it; open, the bars are a
+popover anchored under the row, drawn over the list rather than pushing it
+down. It closes on `Esc`, a click outside, or once a plain button in it has
+done its job; it is not remembered, so every reload starts with it closed. The **Usage** and
 **Memory** gauges are not in it: they are quiet lines at the foot of the
-rail, above **View**, each still a switch in Customize → Sidebar. The bars:
+rail, above **View**, in the UI font (small and muted), each still a switch in Customize → Sidebar. The bars:
 the **Assistant** bar
 per device — **this device first** (its host name and *this device*), then
 your other devices, then each peer — each with its session count and, in
@@ -923,7 +937,8 @@ count, **⚙ Customize** (see [Customize](#customize)) and **? Help** — a menu
 opening upward, of **Ask how something works…** (see [Ask how something
 works](#ask-how-something-works)), **Send feedback…** (see [Feedback](#feedback)), **Keyboard
 shortcuts** (the shortcut sheet; `?` still opens it) and **What's new** (this
-release's notes; the version in the top bar opens them too). There is no Docs
+release's notes; the row shows the version you are running, and the top
+bar's logo opens them too). There is no Docs
 row: the app links to no documentation site. The menu takes ↑/↓/Home/End, Esc
 (or Tab) closes it and gives the keyboard back to **? Help**, and it is drawn
 over the page (`#help-menu`, body-mounted), so the sidebar never clips it. A
@@ -1545,8 +1560,10 @@ and the pane reconnects on success. The terminal socket closes with 4424
 for a held session and is never retried on its own. A prompt sent to it is
 queued (409 `held: true`), toasting *Queued — <name> is offline; press Start
 to send it.* While at least one session is held, a calm, dismissible one-line
-notice says *3 sessions stayed offline after a crash, so they use no memory.
-Start the ones you need.* with **Restart all**.
+notice — one compact row — says *3 offline after a crash* with **▶ Restart
+all** (**▶ Restart** for one) and ×; the full sentence (*3 sessions stayed
+offline after a crash, so they use no memory. Start the ones you need.*) is its
+tooltip and accessible name, and low memory is a short *memory low* tag.
 
 **Restart all.** From two Offline rows up, a strip above the list reads *N
 agents offline · Restart all*: `POST /api/server/revive-all` with exactly
