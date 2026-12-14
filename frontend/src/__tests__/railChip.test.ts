@@ -16,10 +16,12 @@ const MOBILE_JS_RAW = import.meta.glob<string>("../../../backend/web/static/mobi
 const mobileSrc: string = Object.values(MOBILE_JS_RAW)[0] ?? "";
 
 describe("railChipWords", () => {
-  it("a route parked on you: Needs you, the stop on the second line", () => {
+  it("a route parked on you: Your step, the stop on the second line", () => {
     const label = flightYouLabel("Look at the screenshots");
-    expect(label).toBe("Needs you: Look at the screenshots");
-    expect(railChipWords(label)).toEqual({ chip: "Needs you", detail: label, line: true });
+    expect(label).toBe("Your step: Look at the screenshots");
+    expect(railChipWords(label)).toEqual({ chip: "Your step", detail: label, line: true });
+    // A row cached with the old words reads the same.
+    expect(railChipWords("Needs you: Look at the screenshots")).toEqual({ chip: "Your step", detail: label, line: true });
   });
 
   it("a route at its halt point: Paused, the stop on the second line", () => {

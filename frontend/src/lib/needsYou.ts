@@ -1,29 +1,64 @@
-/** "What needs me?" — THE one Needs-you list. The bell's badge and popover,
- * the Sky's Needs you strip and panel (flights/SkyDrawer), the top bar's Sky
- * badge, Ctrl+K N and the palette's empty query all read `needsYouRows`, so
- * no two of them can ever disagree. The phone page (static/mobile.js, which
- * can't import TS) mirrors the same rule — `NEEDS_YOU_KINDS` there is this
- * file's list, kept in step by tests/unit/test_mobile_needs_you.py.
+/** "What needs me?" — THE one rule for "needs you", and its one count.
  *
- * What is in it, in this order (`NEEDS_YOU_KINDS`):
- *  - asking      a session whose agent asks you something (a dialog, or a
+ * The rule (decided once for desktop and phone, .100x common.md): something
+ * needs you when it is STOPPED until you act —
+ *   - an open question or a permission prompt (a tool approval);
+ *   - an approval or escalation the server holds for you (a group's plan, its
+ *     one PR, a budget, a conflict…), or a plan of edits waiting for Go;
+ *   - a route stop waiting on you (a Wait for me stop, or a Verify stop
+ *     whose verify waits on you);
+ *   - a route paused before a step at a halt point, or halted until you
+ *     Retry or Skip it.
+ * Each session (this device's, another device's `<device>::<title>`, a
+ * worker of an orchestrator alike) or sessionless route is counted ONCE.
+ * An offline or crashed session is NOT needs you: its chip says Offline (red)
+ * and its action is Restart. Failing checks, a setup that failed, work ready
+ * to check or for a PR are not either: they are on their session's chip.
+ *
+ * API — every number labelled "need you" is `needsYouCount`, nothing else:
+ *
+ *   useNeedsYou()              → NeedsYouRow[]  the rows that need you, in order
+ *   useNeedsYouCount()         → number         how many (the badge number)
+ *   needsYouRows(sources)      → NeedsYouRow[]  the same, pure (tests, voice)
+ *   needsYouCount(rows)        → number         rows.length, named for intent
+ *   needsYouBadge(rows)        → { count, failing }  failing = one is halted
+ *   needsYouByDevice(rows)     → Map<device, n> "" = this device (rail and
+ *                                               phone device headers)
+ *   countsAsNeedsYou(kind)     → boolean        is this kind counted
+ *   needsYouTitles(...)        → string[]       sessions to jump to (Ctrl+K N)
+ *   attentionRows(sources)     → NeedsYouRow[]  the BROADER list: the rows
+ *                                               above plus offline/broken,
+ *                                               failing checks, behaviors,
+ *                                               ready — never for a count
+ *
+ * Every badge uses the attention tone (lib/stateWords NEED_YOU_COUNT_CLASS,
+ * styles/tones.css), red included when a route is halted: the count is one
+ * idea. The chip words are lib/stateWords'.
+ *
+ * The phone page (static/mobile.js, which can't import TS) mirrors the same
+ * rule — `NEEDS_YOU_KINDS` there is this file's list, kept in step by
+ * tests/unit/test_mobile_needs_you.py; the counted kinds are
+ * `COUNTED_KINDS` below.
+ *
+ * The broad list's kinds, in this order (`NEEDS_YOU_KINDS`; counted ones *):
+ *  * asking      a session whose agent asks you something (a dialog, or a
  *                question in plain words)
- *  - approval    the server's waiting rows: an approval you asked for, an
+ *  * approval    the server's waiting rows: an approval you asked for, an
  *                escalation (a group's plan, its one PR, a budget, a conflict…)
- *  - wait_for_me a route waiting on you at a Wait for me stop (or a Verify
+ *  * wait_for_me a route waiting on you at a Wait for me stop (or a Verify
  *                stop whose verify waits on you), or one paused at a halt
  *                point ("Paused before <stop> — Carry on", its session's
  *                chip amber; a pause a person made stays out: whoever
  *                paused it carries it on)
- *  - halted      a route halted at a stop until you Retry or Skip it
- *  - plan        a plan waiting for Go (the Map's Plan section)
- *  - broken      pre-commit / setup failed, offline
- *  - checks      checks failing
- *  - behaviors   a verify that failed or waits on you, unless the session's
+ *  * halted      a route halted at a stop until you Retry or Skip it
+ *  * plan        a plan waiting for Go (the Map's Plan section)
+ *    broken      pre-commit / setup failed, offline
+ *    checks      checks failing
+ *    behaviors   a verify that failed or waits on you, unless the session's
  *                own row (its `verify`) or its route already says so — and
  *                not a check made BEFORE the merge whose session is gone
  *                (`behaviorsStillAsk`): nobody is left to carry it on
- *  - ready       pushed — ready for PR
+ *    ready       pushed — ready for PR
  * One row per session (its most pressing reason); a row about no session (a
  * group's budget, a route with no session, behaviors) keeps its own key. */
 
@@ -57,6 +92,16 @@ export const NEEDS_YOU_KINDS = [
   "ready",
 ] as const;
 export type NeedsYouKind = (typeof NEEDS_YOU_KINDS)[number];
+
+/** The kinds that NEED you — stopped until you act — and so are counted.
+ * The rest of `NEEDS_YOU_KINDS` (broken, checks, behaviors, ready) are
+ * `attentionRows` only. */
+export const COUNTED_KINDS: readonly NeedsYouKind[] = ["asking", "approval", "wait_for_me", "halted", "plan"];
+
+/** Does a row of this kind count as needing you? */
+export function countsAsNeedsYou(kind: NeedsYouKind | { kind: NeedsYouKind }): boolean {
+  return COUNTED_KINDS.includes(typeof kind === "string" ? kind : kind.kind);
+}
 
 /** A waiting row MindFlock makes itself for a route: which flight and which
  * stop, so its Done / Retry / Skip work without the session row (a route
@@ -247,9 +292,11 @@ function kindOf(r: NeedsRow, byTitle: Map<string, Instance>): NeedsYouKind {
 
 const ORDER = new Map<string, number>(NEEDS_YOU_KINDS.map((k, i) => [k, i]));
 
-/** THE Needs-you list (see the file's comment for what is in it and in which
- * order). Pure, so every surface's count is unit-tested to be the same. */
-export function needsYouRows(src: NeedsYouSources): NeedsYouRow[] {
+/** The BROAD attention list: what needs you plus offline/broken sessions,
+ * failing checks, behaviors and work ready for a PR (see the file's comment
+ * for the order). For a list that also shows those; never for a number
+ * labelled "need you" — that is `needsYouRows` / `needsYouCount`. */
+export function attentionRows(src: NeedsYouSources): NeedsYouRow[] {
   const instances = src.instances || [];
   const byTitle = new Map(instances.map((i) => [i.title, i]));
   const fullById = new Map((src.flights || []).map((f) => [f.id, f]));
@@ -293,22 +340,73 @@ export function needsYouRows(src: NeedsYouSources): NeedsYouRow[] {
     .map(([r]) => r);
 }
 
-/** How many need you and whether one is halted (the top bar's Sky badge turns
- * red then) — the count every badge shows. */
-export function needsYouBadge(rows: readonly NeedsYouRow[]): { count: number; failing: boolean } {
-  return { count: rows.length, failing: rows.some((r) => r.kind === "halted") };
+/** THE Needs-you list: the rows that are stopped until you act (the file's
+ * comment), in order. Pure, so every surface's count is unit-tested to be
+ * the same. */
+export function needsYouRows(src: NeedsYouSources): NeedsYouRow[] {
+  return attentionRows(src).filter(countsAsNeedsYou);
 }
 
-/** The list from the live caches, for a component. Every surface calls this
- * one hook, so they read the same four queries and show the same rows. */
+/** THE count: how many rows need you. Rows from `needsYouRows` (or
+ * `useNeedsYou`); a broader list passed in is filtered to the counted kinds,
+ * so the number can't include an offline session by mistake. */
+export function needsYouCount(rows: readonly Pick<NeedsYouRow, "kind">[]): number {
+  let n = 0;
+  for (const r of rows) if (countsAsNeedsYou(r)) n++;
+  return n;
+}
+
+/** How many need you and whether one is halted — the count every badge shows.
+ * `failing` is a hint for a tooltip ("1 halted"); the badge itself stays in
+ * the attention tone. */
+export function needsYouBadge(rows: readonly Pick<NeedsYouRow, "kind">[]): { count: number; failing: boolean } {
+  return { count: needsYouCount(rows), failing: rows.some((r) => r.kind === "halted") };
+}
+
+/** The device a row belongs to: "" for this device, else the `<device>` of
+ * a `<device>::<title>` row. */
+export function deviceOfTitle(title: string | null | undefined): string {
+  const t = String(title || "");
+  const at = t.indexOf("::");
+  return at > 0 ? t.slice(0, at) : "";
+}
+
+/** How many need you on each device ("" = this device) — the rail's and the
+ * phone's device headers. A row about no session (a sessionless route, a
+ * group's budget) is this device's: its server is this one. The counts add
+ * up to `needsYouCount(rows)`. */
+export function needsYouByDevice(rows: readonly Pick<NeedsYouRow, "kind" | "title">[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    if (!countsAsNeedsYou(r)) continue;
+    const d = deviceOfTitle(r.title);
+    out.set(d, (out.get(d) || 0) + 1);
+  }
+  return out;
+}
+
+/** The rows that need you, from the live caches, for a component. Every
+ * surface calls this one hook, so they read the same four queries and show
+ * the same rows. */
 export function useNeedsYou(): NeedsYouRow[] {
+  const rows = useAttentionRows();
+  return useMemo(() => rows.filter(countsAsNeedsYou), [rows]);
+}
+
+/** THE number for a badge labelled "need you". */
+export function useNeedsYouCount(): number {
+  return useNeedsYou().length;
+}
+
+/** The broad attention list from the live caches (`attentionRows`). */
+export function useAttentionRows(): NeedsYouRow[] {
   const { data: instances } = useInstances();
   const { data: outbox } = useOutbox();
   const { data: flights } = useFlights();
   const { data: plans } = useTestPlans();
   return useMemo(
     () =>
-      needsYouRows({
+      attentionRows({
         instances: instances || [],
         waiting: outbox?.groups?.waiting,
         flights,

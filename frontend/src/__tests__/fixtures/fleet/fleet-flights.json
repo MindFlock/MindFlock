@@ -1,0 +1,654 @@
+[
+ {
+  "announced": [],
+  "boot": "",
+  "branch": "",
+  "by": "user",
+  "cursor": 0,
+  "finished": 0.0,
+  "gone_since": 0.0,
+  "history": [],
+  "id": "f_5a0fac",
+  "owner": "",
+  "owner_at": 0.0,
+  "plan_id": "p_9d639a",
+  "plan_name": "Nightly dependency bump",
+  "ready_since": 0.0,
+  "reason": "",
+  "repo_root": "",
+  "returns": {},
+  "session": "",
+  "start_on": "now",
+  "started": 1797215467.8783224,
+  "state": "grounded",
+  "step_states": {
+   "s1": {
+    "detail": {},
+    "note": "",
+    "rounds": 0,
+    "since": 0.0,
+    "state": "pending"
+   },
+   "s2": {
+    "detail": {},
+    "note": "",
+    "rounds": 0,
+    "since": 0.0,
+    "state": "pending"
+   }
+  },
+  "steps": [
+   {
+    "config": {
+     "fresh": false,
+     "join": true,
+     "model": "",
+     "program": "",
+     "prompt": "Update the dependencies"
+    },
+    "group": {
+     "id": "g_e2aabc",
+     "name": "Nightly dependency bump",
+     "plan_id": "p_9d639a"
+    },
+    "id": "s1",
+    "kind": "agent",
+    "on_fail": "halt",
+    "title": "Bump dependencies"
+   },
+   {
+    "config": {
+     "command": "make test",
+     "timeout_minutes": 30
+    },
+    "group": {
+     "id": "g_e2aabc",
+     "name": "Nightly dependency bump",
+     "plan_id": "p_9d639a"
+    },
+    "id": "s2",
+    "kind": "command",
+    "on_fail": "halt",
+    "title": "Run the tests"
+   }
+  ],
+  "subject": {
+   "id": "",
+   "kind": "manual",
+   "source": "",
+   "title": "",
+   "url": ""
+  },
+  "updated": 1797215467.8783224
+ },
+ {
+  "announced": [
+   "finished:halted:1797215467"
+  ],
+  "boot": "1797215456-690832",
+  "branch": "you/flaky-ci",
+  "by": "user",
+  "cursor": 0,
+  "finished": 0.0,
+  "gone_since": 0.0,
+  "history": [
+   {
+    "at": 1797215467.8246906,
+    "event": "started",
+    "note": "",
+    "step": "s1"
+   },
+   {
+    "at": 1797215467.9207385,
+    "event": "failed",
+    "note": "exited 1: FAIL src/App.test.tsx: 2 failed, 41 passed",
+    "step": "s1"
+   },
+   {
+    "at": 1797215467.9207385,
+    "event": "halted",
+    "note": "exited 1: FAIL src/App.test.tsx: 2 failed, 41 passed",
+    "step": "s1"
+   }
+  ],
+  "id": "f_307214",
+  "owner": "1797215456-690832",
+  "owner_at": 1797215467.8246906,
+  "plan_id": "p_1fa08b",
+  "plan_name": "Fix the flaky test",
+  "ready_since": 0.0,
+  "reason": "exited 1: FAIL src/App.test.tsx: 2 failed, 41 passed",
+  "repo_root": "/tmp/mfpv/repos/acme-web",
+  "returns": {},
+  "session": "flaky-ci",
+  "start_on": "now",
+  "started": 1797215467.80518,
+  "state": "halted",
+  "step_states": {
+   "s1": {
+    "detail": {
+     "output": "FAIL src/App.test.tsx: 2 failed, 41 passed\n"
+    },
+    "note": "exited 1: FAIL src/App.test.tsx: 2 failed, 41 passed",
+    "rounds": 0,
+    "since": 1797215467.8246906,
+    "state": "failed"
+   },
+   "s2": {
+    "detail": {},
+    "note": "",
+    "rounds": 0,
+    "since": 0.0,
+    "state": "pending"
+   }
+  },
+  "steps": [
+   {
+    "config": {
+     "command": "echo 'FAIL src/App.test.tsx: 2 failed, 41 passed'; exit 1",
+     "timeout_minutes": 30
+    },
+    "id": "s1",
+    "kind": "command",
+    "on_fail": "halt",
+    "title": "Run the tests"
+   },
+   {
+    "config": {
+     "items": [],
+     "notify": true,
+     "text": "Re-run CI"
+    },
+    "id": "s2",
+    "kind": "you",
+    "on_fail": "halt",
+    "title": "Check the fix"
+   }
+  ],
+  "subject": {
+   "id": "",
+   "kind": "manual",
+   "source": "",
+   "title": "",
+   "url": ""
+  },
+  "updated": 1797215467.9207385
+ },
+ {
+  "announced": [],
+  "boot": "1797215456-690832",
+  "branch": "you/search-index",
+  "by": "user",
+  "cursor": 1,
+  "finished": 0.0,
+  "gone_since": 0.0,
+  "history": [
+   {
+    "at": 1797215467.8510292,
+    "event": "started",
+    "note": "",
+    "step": "s1"
+   },
+   {
+    "at": 1797215467.9279907,
+    "event": "done",
+    "note": "exit 0",
+    "step": "s1"
+   },
+   {
+    "at": 1797215467.9279907,
+    "event": "halted_at",
+    "note": "paused before Push \u2014 your halt point",
+    "step": "s2"
+   }
+  ],
+  "id": "f_3da1c9",
+  "owner": "1797215456-690832",
+  "owner_at": 1797215467.8510292,
+  "plan_id": "p_ba84ea",
+  "plan_name": "Reindex and push",
+  "ready_since": 0.0,
+  "reason": "halt point",
+  "repo_root": "/tmp/mfpv/repos/acme-api",
+  "returns": {
+   "s2": {
+    "case": "if pre-commit fails or the checks fail",
+    "kinds": [
+     "precommit",
+     "check"
+    ],
+    "of": 2,
+    "to": "agent"
+   }
+  },
+  "session": "search-index",
+  "start_on": "now",
+  "started": 1797215467.7826543,
+  "state": "paused",
+  "step_states": {
+   "s1": {
+    "detail": {
+     "output": "",
+     "receipt": "exit 0"
+    },
+    "note": "exit 0",
+    "rounds": 0,
+    "since": 1797215467.8510292,
+    "state": "done"
+   },
+   "s2": {
+    "detail": {
+     "halt_hit": true
+    },
+    "note": "",
+    "rounds": 0,
+    "since": 0.0,
+    "state": "pending"
+   }
+  },
+  "steps": [
+   {
+    "config": {
+     "command": "true",
+     "timeout_minutes": 30
+    },
+    "id": "s1",
+    "kind": "command",
+    "on_fail": "halt",
+    "title": "Rebuild the index"
+   },
+   {
+    "config": {
+     "ask_first": false,
+     "lane": "push",
+     "message": ""
+    },
+    "halt": true,
+    "id": "s2",
+    "kind": "ship",
+    "on_fail": "halt",
+    "title": "Push"
+   }
+  ],
+  "subject": {
+   "id": "",
+   "kind": "manual",
+   "source": "",
+   "title": "",
+   "url": ""
+  },
+  "updated": 1797215467.9279907
+ },
+ {
+  "announced": [
+   "s1:1797215467:you"
+  ],
+  "boot": "1797215456-690832",
+  "branch": "you/docs-refresh",
+  "by": "user",
+  "cursor": 0,
+  "finished": 0.0,
+  "gone_since": 0.0,
+  "history": [
+   {
+    "at": 1797215467.7788937,
+    "event": "you",
+    "note": "Read docs/getting-started.md",
+    "step": "s1"
+   }
+  ],
+  "id": "f_1b7cc5",
+  "owner": "1797215456-690832",
+  "owner_at": 1797215467.7788937,
+  "plan_id": "p_793f72",
+  "plan_name": "Docs review",
+  "ready_since": 0.0,
+  "reason": "",
+  "repo_root": "/tmp/mfpv/repos/acme-web",
+  "returns": {},
+  "session": "docs-refresh",
+  "start_on": "now",
+  "started": 1797215467.762602,
+  "state": "waiting_you",
+  "step_states": {
+   "s1": {
+    "detail": {
+     "items": [
+      "Install",
+      "Run",
+      "Deploy"
+     ]
+    },
+    "note": "Read docs/getting-started.md",
+    "rounds": 0,
+    "since": 1797215467.7788937,
+    "state": "waiting_you"
+   },
+   "s2": {
+    "detail": {},
+    "note": "",
+    "rounds": 0,
+    "since": 0.0,
+    "state": "pending"
+   }
+  },
+  "steps": [
+   {
+    "config": {
+     "items": [
+      "Install",
+      "Run",
+      "Deploy"
+     ],
+     "notify": true,
+     "text": "Read docs/getting-started.md"
+    },
+    "id": "s1",
+    "kind": "you",
+    "on_fail": "halt",
+    "title": "Look over the new guide"
+   },
+   {
+    "config": {
+     "command": "true",
+     "timeout_minutes": 30
+    },
+    "id": "s2",
+    "kind": "command",
+    "on_fail": "halt",
+    "title": "Build the docs"
+   }
+  ],
+  "subject": {
+   "id": "",
+   "kind": "manual",
+   "source": "",
+   "title": "",
+   "url": ""
+  },
+  "updated": 1797215467.7788937
+ },
+ {
+  "announced": [],
+  "boot": "1797215456-690832",
+  "branch": "you/api-auth",
+  "by": "user",
+  "cursor": 1,
+  "finished": 0.0,
+  "gone_since": 0.0,
+  "history": [
+   {
+    "at": 1797215467.752873,
+    "event": "started",
+    "note": "",
+    "step": "s1"
+   },
+   {
+    "at": 1797215467.800875,
+    "event": "done",
+    "note": "exit 0",
+    "step": "s1"
+   },
+   {
+    "at": 1797215467.800875,
+    "event": "started",
+    "note": "",
+    "step": "s2"
+   }
+  ],
+  "id": "f_e087fc",
+  "owner": "1797215456-690832",
+  "owner_at": 1797215467.752873,
+  "plan_id": "p_16f109",
+  "plan_name": "Ship password reset",
+  "ready_since": 0.0,
+  "reason": "",
+  "repo_root": "/tmp/mfpv/repos/acme-api",
+  "returns": {},
+  "session": "api-auth",
+  "start_on": "now",
+  "started": 1797215467.7472854,
+  "state": "running",
+  "step_states": {
+   "s1": {
+    "detail": {
+     "output": "",
+     "receipt": "exit 0"
+    },
+    "note": "exit 0",
+    "rounds": 0,
+    "since": 1797215467.752873,
+    "state": "done"
+   },
+   "s2": {
+    "detail": {
+     "until": 1797219067.800875
+    },
+    "note": "59 min left",
+    "rounds": 0,
+    "since": 1797215467.800875,
+    "state": "running"
+   },
+   "s3": {
+    "detail": {},
+    "note": "",
+    "rounds": 0,
+    "since": 0.0,
+    "state": "pending"
+   }
+  },
+  "steps": [
+   {
+    "config": {
+     "command": "true",
+     "timeout_minutes": 30
+    },
+    "id": "s1",
+    "kind": "command",
+    "on_fail": "halt",
+    "title": "Run the tests"
+   },
+   {
+    "config": {
+     "minutes": 60,
+     "seconds": 3600,
+     "until": ""
+    },
+    "id": "s2",
+    "kind": "wait",
+    "on_fail": "halt",
+    "title": "Let CI settle"
+   },
+   {
+    "config": {
+     "items": [],
+     "notify": true,
+     "text": "Look over the PR"
+    },
+    "id": "s3",
+    "kind": "you",
+    "on_fail": "halt",
+    "title": "Check the PR"
+   }
+  ],
+  "subject": {
+   "id": "",
+   "kind": "manual",
+   "source": "",
+   "title": "",
+   "url": ""
+  },
+  "updated": 1797215467.8939009
+ },
+ {
+  "announced": [
+   "s1:1797215467:you",
+   "finished:cancelled:1797215468"
+  ],
+  "boot": "1797215456-690832",
+  "branch": "you/old-spike",
+  "by": "user",
+  "cursor": 0,
+  "finished": 1797215468.5511417,
+  "gone_since": 0.0,
+  "history": [
+   {
+    "at": 1797215467.9026105,
+    "event": "you",
+    "note": "Decide yes/no",
+    "step": "s1"
+   },
+   {
+    "at": 1797215468.5511417,
+    "event": "halted",
+    "note": "its session was deleted",
+    "step": "s1"
+   }
+  ],
+  "id": "f_3b9180",
+  "owner": "1797215456-690832",
+  "owner_at": 1797215467.9026105,
+  "plan_id": "p_03db1a",
+  "plan_name": "Spike review",
+  "ready_since": 0.0,
+  "reason": "its session was deleted",
+  "repo_root": "/tmp/mfpv/repos/acme-api",
+  "returns": {},
+  "session": "old-spike",
+  "start_on": "now",
+  "started": 1797215467.8518825,
+  "state": "cancelled",
+  "step_states": {
+   "s1": {
+    "detail": {
+     "items": []
+    },
+    "note": "Decide yes/no",
+    "rounds": 0,
+    "since": 1797215467.9026105,
+    "state": "waiting_you"
+   }
+  },
+  "steps": [
+   {
+    "config": {
+     "items": [],
+     "notify": true,
+     "text": "Decide yes/no"
+    },
+    "id": "s1",
+    "kind": "you",
+    "on_fail": "halt",
+    "title": "Read the spike notes"
+   }
+  ],
+  "subject": {
+   "id": "",
+   "kind": "manual",
+   "source": "",
+   "title": "",
+   "url": ""
+  },
+  "updated": 1797215468.5511417
+ },
+ {
+  "announced": [
+   "finished:done:1797215467"
+  ],
+  "boot": "1797215456-690832",
+  "branch": "you/release-notes",
+  "by": "user",
+  "cursor": 2,
+  "finished": 1797215467.937367,
+  "gone_since": 0.0,
+  "history": [
+   {
+    "at": 1797215467.9103458,
+    "event": "started",
+    "note": "",
+    "step": "s1"
+   },
+   {
+    "at": 1797215467.937367,
+    "event": "done",
+    "note": "exit 0",
+    "step": "s1"
+   },
+   {
+    "at": 1797215467.937367,
+    "event": "started",
+    "note": "",
+    "step": "s2"
+   },
+   {
+    "at": 1797215467.937367,
+    "event": "done",
+    "note": "shown in the bell \u2014 phone notifications are off",
+    "step": "s2"
+   }
+  ],
+  "id": "f_e90cc4",
+  "owner": "1797215456-690832",
+  "owner_at": 1797215467.9103458,
+  "plan_id": "p_041b8a",
+  "plan_name": "Lint the release notes",
+  "ready_since": 0.0,
+  "reason": "",
+  "repo_root": "/tmp/mfpv/repos/acme-web",
+  "returns": {},
+  "session": "release-notes",
+  "start_on": "now",
+  "started": 1797215467.824885,
+  "state": "done",
+  "step_states": {
+   "s1": {
+    "detail": {
+     "output": "",
+     "receipt": "exit 0"
+    },
+    "note": "exit 0",
+    "rounds": 0,
+    "since": 1797215467.9103458,
+    "state": "done"
+   },
+   "s2": {
+    "detail": {
+     "receipt": "shown in the bell \u2014 phone notifications are off"
+    },
+    "note": "shown in the bell \u2014 phone notifications are off",
+    "rounds": 0,
+    "since": 1797215467.937367,
+    "state": "done"
+   }
+  },
+  "steps": [
+   {
+    "config": {
+     "command": "true",
+     "timeout_minutes": 30
+    },
+    "id": "s1",
+    "kind": "command",
+    "on_fail": "halt",
+    "title": "Lint"
+   },
+   {
+    "config": {
+     "text": "Release notes are ready"
+    },
+    "id": "s2",
+    "kind": "notify",
+    "on_fail": "halt",
+    "title": "Tell me"
+   }
+  ],
+  "subject": {
+   "id": "",
+   "kind": "manual",
+   "source": "",
+   "title": "",
+   "url": ""
+  },
+  "updated": 1797215467.937367
+ }
+]

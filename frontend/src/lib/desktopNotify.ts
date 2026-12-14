@@ -18,6 +18,9 @@
  * The browser addon (static/addons/notify.js) leaves these to the shell. */
 
 import { baseName, PEER_SCREEN } from "./peer";
+import { STATE_WORDS, askWordKey } from "./stateWords";
+import { queryClient } from "../state/queries";
+import type { Instance } from "../api/types";
 import { openSettings } from "./openSettings";
 import { slotNumber, windowName } from "./windowName";
 import { selectSession } from "./sessionActions";
@@ -50,6 +53,11 @@ function clip(text: string, max = 200): string {
   return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
 }
 
+/** A session's row from the instances cache (undefined before the poll). */
+function cachedRow(title: string): Instance | undefined {
+  return (queryClient.getQueryData<Instance[]>(["instances"]) || []).find((i) => i.title === title);
+}
+
 /** The notification for an event, or null when it doesn't get one. `target`
  * names the screen the click opens ("devices", "peer", "update", or
  * "session:<title>"). `env`: the envelope's session and new value, for the
@@ -67,7 +75,8 @@ export function desktopNoteFor(
       if (env?.new !== "clarify" || !title) return null;
       const text = String(d.question || d.text || "").trim();
       return {
-        title: slotted(title) + " needs you: Question",
+        // Permission or Question: the chip's word, from the cached row.
+        title: slotted(title) + " needs you: " + STATE_WORDS[askWordKey(cachedRow(title))].label,
         body: text ? clip(text) : "It's waiting on a dialog — answer it in MindFlock",
         target: SESSION_TARGET + title,
       };
@@ -78,7 +87,7 @@ export function desktopNoteFor(
       if (!title) return null;
       const text = String(d.text || "").trim();
       return {
-        title: slotted(title) + " needs you: Question",
+        title: slotted(title) + " needs you: " + STATE_WORDS.question.label,
         body: text ? clip(text) : "It asked you a question in its reply",
         target: SESSION_TARGET + title,
       };

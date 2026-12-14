@@ -1,5 +1,5 @@
 /** Stability sweep: rows in the one Needs-you list (lib/needsYou
- * `needsYouRows`) about something the person cannot see or act on. Each test
+ * `attentionRows`, the broad list `needsYouRows` filters) about something the person cannot see or act on. Each test
  * builds the stale situation and asserts the list no longer has the row. */
 
 import { describe, expect, it, vi } from "vitest";
@@ -7,12 +7,12 @@ import type { Instance } from "../api/types";
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
-const { needsYouRows } = await import("../lib/needsYou");
+const { attentionRows } = await import("../lib/needsYou");
 
 const NOW = Date.now() / 1000;
 const inst = (title: string, extra: Record<string, unknown> = {}) =>
   ({ title, status: "running", activity: "idle", stage: "agent", branch: "", activity_since: NOW - 60, ...extra }) as unknown as Instance;
-const titles = (instances: Instance[]) => needsYouRows({ instances, waiting: [], flights: [], testPlans: [] }).map((r) => r.title);
+const titles = (instances: Instance[]) => attentionRows({ instances, waiting: [], flights: [], testPlans: [] }).map((r) => r.title);
 
 // A verify checker (`hidden_by: "verify"`) is kept off the rail, the Sky and
 // the calm screen's session count, and its agent never pops the ask pop-up:
@@ -84,7 +84,7 @@ describe("a route whose session is gone is one row", () => {
   };
 
   it("not two", () => {
-    const rows = needsYouRows({
+    const rows = attentionRows({
       instances: [inst("other")],
       waiting: [server] as never,
       flights: [f] as never,
@@ -95,7 +95,7 @@ describe("a route whose session is gone is one row", () => {
   });
 
   it("a live session keeps its own row", () => {
-    const rows = needsYouRows({
+    const rows = attentionRows({
       instances: [inst("gone")],
       waiting: [server] as never,
       flights: [f] as never,
@@ -113,7 +113,7 @@ describe("a session whose PR was squash-merged is not ready for a PR", () => {
   const pushed = (extra: Record<string, unknown> = {}) => inst("sc-7", { stage: "pushed", branch: "feature/sc-7", ...extra });
 
   it("pushed with no PR is ready for one", () => {
-    const rows = needsYouRows({ instances: [pushed()], waiting: [], flights: [], testPlans: [] });
+    const rows = attentionRows({ instances: [pushed()], waiting: [], flights: [], testPlans: [] });
     expect(rows.map((r) => [r.title, r.kind])).toEqual([["sc-7", "ready"]]);
   });
 

@@ -84,7 +84,7 @@ describe("1. a route running on its own", () => {
     expect(G.runChip(flight({ state: "paused", reason: "stop removed" }))).toMatchObject({ label: "Paused", tone: "muted" });
     expect(G.runChip(atHalt()).tone).toBe("attention");
     expect(G.runChip(atHalt()).label).toMatch(/^Paused before /);
-    expect(G.runChip(waiting())).toMatchObject({ label: "Needs you: Look at the diff", tone: "attention" });
+    expect(G.runChip(waiting())).toMatchObject({ label: "Your step: Look at the diff", tone: "attention" });
     expect(G.runChip(waiting()).title).toContain("Check the screenshots match");
     expect(G.runChip(flight())).toMatchObject({ label: "Running", tone: "working" });
   });

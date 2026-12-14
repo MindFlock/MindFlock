@@ -31,7 +31,7 @@ const { stopWhy, stopTileBoxes, behaviorsMarkOf, PAUSED_LINE, HALT_POINT_LINE } 
 const { YouStepActions, FlightCard, VerifyWalkHint, VERIFY_WALK_HERE, verifyStopWhy } = await import("../components/flights/FlightStrip");
 const { stripLabel, haltedWhy: haltedWhyFlights } = await import("../lib/flights");
 const { deriveSessionState, haltedWhy, verifyGlyph, verifyHint, verifyLine, verifyWord } = await import("../lib/sessionState");
-const { needsYouRows, pausedAtLine } = await import("../lib/needsYou");
+const { needsYouRows, attentionRows, pausedAtLine } = await import("../lib/needsYou");
 
 const NOW = Math.floor(Date.now() / 1000);
 const step = (id: string, kind: string, title: string, config: Record<string, unknown> = {}, extra: Partial<FlightStep> = {}): FlightStep =>
@@ -296,7 +296,7 @@ describe("6 · one verify, one bell row", () => {
 
   it("the plan row stays out when the session's own verify is on that plan", () => {
     const withVerify = { ...base, verify: { state: "failed", plan: "lead", steps: { total: 1, agent_done: 1, human: 0 }, human_steps: [], failed_steps: [], detail: "", at: NOW } } as unknown as Instance;
-    const rows = needsYouRows({ instances: [withVerify], waiting: [], flights: [], testPlans: [plan] });
+    const rows = attentionRows({ instances: [withVerify], waiting: [], flights: [], testPlans: [plan] });
     expect(rows.filter((r) => r.kind === "behaviors")).toEqual([]);
     expect(rows.map((r) => r.title)).toEqual(["lead"]);
   });
@@ -305,12 +305,12 @@ describe("6 · one verify, one bell row", () => {
     const V = [step("s1", "agent", "Build"), step("s2", "verify", "Verify")];
     const f = flight({ state: "waiting_you", step_states: { s1: rec("done"), s2: rec("waiting_you", "", { ask: "confirm" }) } }, V);
     const row: FlightRow = { id: f.id, plan_name: f.plan_name, cursor: 1, total: 2, state: "waiting_you", step: { id: "s2", kind: "verify", title: "Verify", state: "waiting_you", actor: "robot" } };
-    const rows = needsYouRows({ instances: [{ ...base, flight: row } as unknown as Instance], waiting: [], flights: [f], testPlans: [plan] });
+    const rows = attentionRows({ instances: [{ ...base, flight: row } as unknown as Instance], waiting: [], flights: [f], testPlans: [plan] });
     expect(rows.map((r) => r.kind)).toEqual(["wait_for_me"]);
   });
 
   it("a plan nobody else speaks for still gets its row", () => {
-    const rows = needsYouRows({ instances: [base as unknown as Instance], waiting: [], flights: [], testPlans: [plan] });
+    const rows = attentionRows({ instances: [base as unknown as Instance], waiting: [], flights: [], testPlans: [plan] });
     expect(rows.map((r) => r.kind)).toEqual(["behaviors"]);
   });
 });
@@ -324,9 +324,9 @@ describe("7 · the pane's route strip says why it is parked", () => {
     expect(stripLabel(row)).toBe("Ticket to merge · ●✗○ · Halted · Failed: 2 red · CI checks");
   });
 
-  it("Needs you · <what> · <stop>; Paused · <stop>", () => {
+  it("Your step · <what> · <stop>; Paused · <stop>", () => {
     const handed = flight({ state: "waiting_you", step_states: { s1: rec("done"), s2: rec("waiting_you", "", { failed_reason: "2 red" }) } });
-    expect(stripLabel(handed)).toContain("· Needs you · Failed: 2 red · CI checks");
+    expect(stripLabel(handed)).toContain("· Your step · Failed: 2 red · CI checks");
     expect(stripLabel(flight({ state: "paused" }))).toContain("· Paused · CI checks");
   });
 

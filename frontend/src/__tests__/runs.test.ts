@@ -87,6 +87,14 @@ describe("splitRail: groups are headers over rows already on the rail", () => {
     expect(grp.needs).toBe(1);
   });
 
+  it("given the need-you titles (lib/needsYou), counts its members on them — a halted route too", () => {
+    // b's route halted: not a prompt, but it needs you (the one rule).
+    const s = splitRail(entries(SIX()), [runInfo()], { needs: new Set(["b", "d", "solo"]) });
+    expect(s.groups[0].needs).toBe(2); // b and d; solo is not a member
+    // A member that asks but is not on the list (the list said no) is not counted twice.
+    expect(splitRail(entries(SIX()), [runInfo()], { needs: new Set(["d"]) }).groups[0].needs).toBe(1);
+  });
+
   it("a cancelled group is finished but never reads as a success", () => {
     const s = splitRail(entries(SIX()), [runInfo({ state: "cancelled" })]);
     const grp = s.groups[0];
