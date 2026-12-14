@@ -6978,8 +6978,8 @@ prompts** (Prompts); *Things you need to do by hand — manual test steps, anyth
 waiting on you* with **Settings → Extensions** (To-do — an extension bar MindFlock
 ships carries its own line, `EXT_NOTES` keyed `ext:<id>`); *From an extension* for
 any other extension's bar. *Session list*
-→ **Filter box**. Reset brings back the starter bars (Usage, Memory, Tickets,
-Assistant, Shared files), the default order and the filter box.
+→ **Find a session**. Reset brings back the starter bars (Usage, Memory, Tickets,
+Assistant, Shared files), the default order and the Find row.
 
 **Pane header** — *Choose the tabs and buttons along the top of every session
 window. The rest stay in its ⋯ menu.* On top, a **live preview** (sticky, so
