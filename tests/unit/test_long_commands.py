@@ -560,7 +560,7 @@ def test_the_routes_refuse_unknown_sessions_and_non_long_commands(monkeypatch):
         == 404
     )
     body = c.get("/api/long-commands").json()
-    assert body["threshold_s"] == 300.0 and isinstance(body["commands"], list)
+    assert body["threshold_s"] == 600.0 and isinstance(body["commands"], list)
 
     title = "lc-route-test"
     monkeypatch.setattr(server, "_inst_or_404", lambda t: (object(), None))
@@ -610,3 +610,22 @@ def test_the_watcher_loads_where_os_has_no_getuid(monkeypatch):
     monkeypatch.delattr(lc.os, "getuid", raising=False)
     w = lc.Watch()
     assert w.me == -1
+
+
+def test_announcing_waits_for_a_strained_machine(monkeypatch):
+    # A long command on a calm machine is just work: no card, toast or bell
+    # (owner, 2026-12-14: "popping up too much"); its row keeps the chip.
+    from backend import cpu_pressure
+
+    for level, want in (
+        ("ok", False),
+        ("unknown", False),
+        ("busy", True),
+        ("overloaded", True),
+    ):
+        monkeypatch.setattr(cpu_pressure, "level", lambda fresh=False, _l=level: _l)
+        assert lc.machine_strained() is want
+
+
+def test_the_default_threshold_is_ten_minutes():
+    assert lc.DEFAULT_MINUTES == 10

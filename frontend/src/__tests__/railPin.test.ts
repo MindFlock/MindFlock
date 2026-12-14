@@ -206,7 +206,8 @@ describe("foldFamilies: one fold for every device (M6)", () => {
 
 describe("device headers (M7)", () => {
   it('says "This device", or the host exactly as written — never re-cased (pass-2 m6)', () => {
-    expect(deviceTitle("rig", true)).toBe("This device");
+    expect(deviceTitle("rig", true)).toBe("This device (rig)");
+    expect(deviceTitle("", true)).toBe("This device");
     expect(deviceTitle("ethans-mac-mini", false)).toBe("ethans-mac-mini");
     expect(deviceTitle("MacBook-Pro", false)).toBe("MacBook-Pro");
     expect(deviceTitle("", false)).toBe("Another device");

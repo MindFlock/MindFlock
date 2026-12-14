@@ -71579,10 +71579,13 @@ function Row$1({ c }) {
 		]
 	});
 }
+function cardShows(level) {
+	return level === "busy" || level === "overloaded";
+}
 function LongCommandNotice() {
 	const { data, isError } = useMemory();
 	const list = !isError && Array.isArray(data?.long_commands) ? data.long_commands : [];
-	if (!list.length) return null;
+	if (!list.length || !cardShows(data?.cpu?.level)) return null;
 	const hot = data?.cpu?.level === "overloaded";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "long-command-notice",
@@ -79899,7 +79902,10 @@ function quietText(n, open) {
 	return open ? "Fold " + n + " quiet" : "+" + n + " quiet";
 }
 function deviceTitle(host, self) {
-	if (self) return "This device";
+	if (self) {
+		const h = String(host || "").trim();
+		return h ? "This device (" + h + ")" : "This device";
+	}
 	return String(host || "").trim() || "Another device";
 }
 function deviceCounts(total, needs) {
@@ -138025,7 +138031,7 @@ function LongCommandRow() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 		className: "set-row",
 		id: "general-long-command",
-		title: "0 turns this off. Empty = 5 minutes. Dev servers, watchers and jobs the agent said would take long are never counted.",
+		title: "0 turns this off. Empty = 10 minutes. You are told only while the CPU is busy; otherwise the session's row shows a quiet ⏱. Dev servers, watchers and jobs the agent said would take long are never counted.",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-label",
@@ -138035,7 +138041,7 @@ function LongCommandRow() {
 				group: "general",
 				field: "long_command_minutes",
 				type: "number",
-				placeholder: "5"
+				placeholder: "10"
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint",
