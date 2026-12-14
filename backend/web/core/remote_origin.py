@@ -410,11 +410,17 @@ def forget(title: str) -> None:
 
 
 def rename(old: str, new: str) -> None:
+    """Where it came from, and which device placed it (so may still steer
+    it), follow the session's new name."""
     with _LOCK:
         data = _load()
-        rec = data["here"].pop(old, None)
-        if rec is not None:
-            data["here"][new] = rec
+        moved = False
+        for kind in ("here", "placed"):
+            rec = (data.get(kind) or {}).pop(old, None)
+            if rec is not None:
+                data.setdefault(kind, {})[new] = rec
+                moved = True
+        if moved:
             _save(data)
 
 

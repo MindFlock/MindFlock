@@ -377,6 +377,15 @@ class TestPlacedSteering:
         msgs = mailbox.fetch("moved", unread_only=False)["messages"]
         assert msgs[-1]["from"] == LAPTOP + "::some-other-session"
 
+    def test_the_grant_follows_a_rename_here(self, link):
+        inst = self._placed(link)
+        ro.rename("moved", "renamed")  # what rename_stores runs on a rename
+        link.instances["renamed"] = link.instances.pop("moved")
+        inst.Title = "renamed"
+        r = _control("renamed", "message", origin_session="lead", text="x")
+        assert r.status_code == 200, r.text
+        assert ro.placed_from("moved", inst) is None
+
     def test_close_stays_with_a_person_or_the_origin(self, link):
         self._placed(link)
         r = _control("moved", "close", origin_session="lead")
