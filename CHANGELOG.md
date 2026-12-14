@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Permission buttons say what each one grants.** Where an agent's
+  permission prompt offers its own "don't ask again" option (Claude Code,
+  Codex), the buttons in the sidebar, the bell, To-do and the ask pop-up now
+  read **Yes, once** · **Yes, don't ask again** · **No, say why…** instead of
+  **Yes** · **Always** · **No…**. Each label names the CLI's own option and
+  nothing broader: a prompt whose standing choice is wider ("allow all edits
+  during this session", "Allow always"), a plan or a trust prompt keeps the
+  short words, and a no that exits keeps **No…**. In a simulated A/B (Orla
+  A/B, 20 personas played by Claude Sonnet) the new words beat the old for
+  all 20.
+
 ## [0.17.3] - 2026-12-14
 
 ### Added

@@ -760,7 +760,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef }: PanelProps) 
               onClick={() => strip.pick(o.key)}
             >
               <span className="k">{o.key}</span>
-              <span className="ask-opt-label">{optionLabel(o, "thread")}</span>
+              <span className="ask-opt-label">{optionLabel(o, "thread", d)}</span>
             </button>
           ))}
           {strip.state.phase === "sending" && <span className="ask-state">sending…</span>}
