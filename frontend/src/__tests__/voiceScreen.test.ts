@@ -84,6 +84,8 @@ const {
   tryInstallFix,
   TRY_INSTALL_LINE,
   VOICE_BACKENDS,
+  TTS_BACKENDS,
+  readyWords,
   effectiveBackend,
   micErrorText,
   readinessLine,
@@ -369,8 +371,8 @@ describe("VoiceSectionView", () => {
     expect(html).toMatch(/id="voice-phone"[\s\S]*data-field="stt"[\s\S]*data-field="tts"/);
     expect(html).toContain('<option value="phone" selected="">The phone</option>');
     expect(html).toContain("The desktop app always uses this computer.");
-    expect(html).toContain("The desktop app&#x27;s mic (in the top bar) always uses this computer&#x27;s engines");
-    expect(html).toContain("Out of the box this computer uses its built-in engine");
+    // No intro paragraph restating the screen's head (pass 2, M12).
+    expect(html).not.toContain('id="voice-intro"');
     // Approve-by-voice defaults on (an unset field reads as on, like the server).
     expect(html).toMatch(/id="voice-approve"[^>]*checked=""/);
     expect(html).toContain("A spoken yes or no answers a permission dialog after its command is read aloud.");
@@ -398,7 +400,7 @@ describe("VoiceSectionView", () => {
     expect(field(html, "stt_url")).toBe(false);
     expect(field(html, "stt_api_key")).toBe(false);
     expect(field(html, "tts_url")).toBe(false);
-    expect(html).toMatch(/data-field="stt_model"[^>]*placeholder="auto \(small\.en for English\)"/);
+    expect(html).toMatch(/data-field="stt_model"[^>]*placeholder="auto"/);
     expect(field(html, "tts_model")).toBe(false);
     expect(html).toMatch(/data-field="tts_voice"[^>]*placeholder="en_US-lessac-medium"/);
     expect(html).toMatch(/id="voice-ready-tts"[^>]*>.*✗/);
@@ -434,8 +436,9 @@ describe("the layout is the shared Settings one", () => {
       "Try it",
       "Privacy",
     ]);
-    // The screen's name is the nav's: no "Voice" title above the intro.
-    expect(render({}, BUILTIN)).toMatch(/^<section id="voice-screen"><p class="set-hint set-block-hint" id="voice-intro">/);
+    // The screen's name is the nav's, and it opens on the engines: no
+    // title, no intro above them.
+    expect(render({}, BUILTIN)).toMatch(/^<section id="voice-screen"><div class="set-section" id="voice-engines">/);
   });
 
   it("the anchors are shared .set-section blocks around their titles", () => {
@@ -484,7 +487,9 @@ describe("the layout is the shared Settings one", () => {
         new RegExp(`<div class="set-row onboarding-action" data-try="${k}"><div class="onboarding-action-text"><span class="set-label">[^<]+</span><span class="set-hint" id="voice-try-${k}-hint">[^<]+</span></div><button[^>]*id="voice-try-${k}"`)
       );
     // The readiness lines carry the same glyph.
-    expect(html).toMatch(/<p class="set-hint" id="voice-ready-stt"><span class="mobile-row-glyph st-ok" aria-hidden="true">✓ <\/span>Server recognition ready/);
+    // The verdict is plain words; the server's sentence is its ⓘ.
+    expect(html).toMatch(/<p class="set-hint" id="voice-ready-stt"><span class="mobile-row-glyph st-ok" aria-hidden="true">✓ <\/span>Recognition is ready\. <button[^>]*id="voice-ready-stt-detail"/);
+    expect(html).toMatch(/id="voice-ready-stt-detail-tip"[^>]*>Server recognition ready/);
   });
 });
 
@@ -868,7 +873,8 @@ describe("Live words: Moonshine or whisper, and the fast-recognition installer",
 
   it("whisper live: the line, why, and the one-click install under Recognition", () => {
     const html = render({ stt_backend: "local" }, WHISPER, undefined, fast());
-    expect(html).toMatch(/data-kind="stt"[\s\S]*id="voice-live-words"[^>]*>Live words: Whisper base.en<[\s\S]*data-kind="tts"/);
+    // Engine names live in the Advanced fold under the engines (pass 2, M12).
+    expect(html).toMatch(/data-kind="tts"[\s\S]*id="voice-advanced"[\s\S]*id="voice-live-words"[^>]*>Live words: Whisper base.en</);
     expect(html).toContain(esc(MOONSHINE_WHY));
     expect(tag(html, "voice-moonshine-btn")).not.toContain("disabled");
     expect(html).toContain(MOONSHINE_LABEL);
@@ -996,5 +1002,53 @@ describe("polish pass 5: what a failed install and a missing engine say next", (
     };
     expect(installOffer("system", view)).toBe("local");
     expect(installOffer("system", { ...view, server_ready: { ...view.server_ready, tts: true } })).toBeNull();
+  });
+});
+
+describe("plain words first, engine names under Advanced (pass 2, M12)", () => {
+  const JARGON = /faster-whisper|piper|OpenAI|Kokoro|openedai|PyAV|ffmpeg|Moonshine|whisper|small\.en|base\.en/i;
+  // What the screen shows before the Advanced fold, minus the ⓘ tooltips
+  // (the server's own sentence is behind them on purpose).
+  const shown = (html: string) =>
+    html
+      .slice(0, html.indexOf('id="voice-advanced"'))
+      .replace(/<span[^>]*role="tooltip"[^>]*>[\s\S]*?<\/span>/g, "")
+      .replace(/<[^>]+>/g, " ");
+  const WHISPER: VoiceView = {
+    ...BUILTIN,
+    server_ready: { ...BUILTIN.server_ready, stt: true, stt_backend: "local", stt_detail: "faster-whisper small; ffmpeg is not on PATH: PyAV decodes", stt_stream: true },
+    stream_engine: "whisper",
+    stream_model: "base.en",
+    stream_label: "Whisper base.en",
+    moonshine: { available: false, reason: "moonshine-voice is not installed" },
+  };
+  const fast = (): InstallProps => ({ supported: true, status: { state: "idle" }, touched: false, onInstall: () => {} });
+
+  it("the engine pickers name no project", () => {
+    for (const o of [...VOICE_BACKENDS, ...TTS_BACKENDS]) expect(o.label, o.value).not.toMatch(JARGON);
+    expect(VOICE_BACKENDS.map((o) => o.label)).toEqual(["This computer (built in)", "Your own model server", "Local models"]);
+  });
+
+  it("the readiness line is a verdict in words; the detail is its ⓘ", () => {
+    expect(readyWords("stt", { ok: true, text: "Server recognition ready (local): faster-whisper small.en" }, true)).toBe("Recognition is ready.");
+    expect(readyWords("tts", { ok: false, text: "Server voice not ready: piper missing" }, true)).toBe("The voice isn't ready yet.");
+    // Before the server answers, the line still says it is checking.
+    expect(readyWords("stt", { ok: false, text: "Checking the server…" }, false)).toBe("Checking the server…");
+  });
+
+  it("no intro, and nothing above the fold names an engine — even with a whisper live row and a basic recognizer", () => {
+    const BASIC: VoiceView = { ...BUILTIN, system: { ...SYSTEM, stt_quality: "basic" } };
+    const install = { supported: true, status: { state: "idle" }, touched: false, onInstall: () => {} } as unknown as InstallProps;
+    for (const html of [render({}, BUILTIN), render({}, BASIC, install), render({ stt_backend: "local" }, WHISPER, install, fast())]) {
+      expect(html).not.toContain('id="voice-intro"');
+      expect(html).toContain('id="voice-advanced"');
+      const t = shown(html);
+      const at = t.search(JARGON);
+      expect(at < 0 ? null : t.slice(Math.max(0, at - 120), at + 60)).toBeNull();
+    }
+    // The fold holds the model-server note and the live-words row.
+    const fold = render({ stt_backend: "local" }, WHISPER, undefined, fast());
+    expect(fold.slice(fold.indexOf('id="voice-advanced"'))).toMatch(/id="voice-live-words"[\s\S]*id="voice-own-models"/);
+    expect(fold).toMatch(/<summary>Advanced<\/summary>/);
   });
 });

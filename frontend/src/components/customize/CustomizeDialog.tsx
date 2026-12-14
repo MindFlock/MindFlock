@@ -17,7 +17,7 @@
 
 import { useUi } from "../../state/store";
 import { toast } from "../../lib/toast";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
 import { SidebarBarsPicker } from "./SidebarBarsPicker";
 import { PaneHeaderPicker } from "./PaneHeaderPicker";
 
@@ -81,8 +81,10 @@ export function CustomizeDialog() {
       onClose={closeDialog}
     >
       <div id="customize-panel">
-        <div className="ws-head">
-          <h2 id="customize-title">Customize</h2>
+        <DialogHead
+          title="Customize"
+          titleId="customize-title"
+          meta={
           <div className="customize-tabs" role="tablist" aria-label="What to customize">
             {PAGES.map((p) => (
               <button
@@ -99,10 +101,10 @@ export function CustomizeDialog() {
               </button>
             ))}
           </div>
-          <button type="button" id="customize-close" onClick={closeDialog}>
-            Close
-          </button>
-        </div>
+          }
+          onClose={closeDialog}
+          closeId="customize-close"
+        />
         <div className="cz-intro">
           <p>{cur.intro}</p>
           <button

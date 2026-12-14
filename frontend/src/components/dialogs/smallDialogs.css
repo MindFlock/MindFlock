@@ -542,6 +542,13 @@
   background: #fff;
 }
 
+/* A switch that can't be flipped (Notifications' always-on bell): it still
+   shows its state, faded, with no hand cursor. */
+.ca-switch input:disabled+.ca-slider {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* Recently-closed panel — closed sessions AND what is left on disk. */
 #recent-panel {
   background: var(--panel);

@@ -31,7 +31,7 @@ import { refreshInstances } from "../../state/queries";
 import { displayName, useUi } from "../../state/store";
 import { errMsg } from "../../lib/format";
 import { toast } from "../../lib/toast";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
 import { instances } from "../../lib/sessionActions";
 
 interface RepoDoc {
@@ -171,19 +171,22 @@ export function RedZonesDialog() {
         aria-modal="true"
         aria-labelledby="rzd-title"
       >
-        <div className="ws-head">
-          <h2 id="rzd-title">Zones</h2>
-          <span className="muted rzd-total">
-            {zoneCount} zone{zoneCount === 1 ? "" : "s"} across {rows.filter((r) => r.zones.length).length} repo
-            {rows.filter((r) => r.zones.length).length === 1 ? "" : "s"}
-          </span>
-          <button type="button" onClick={() => void load()} disabled={loading}>
-            {loading ? "Loading…" : "Refresh"}
-          </button>
-          <button type="button" onClick={closeDialog}>
-            Close
-          </button>
-        </div>
+        <DialogHead
+          title="Zones"
+          titleId="rzd-title"
+          meta={
+            <span className="muted rzd-total">
+              {zoneCount} zone{zoneCount === 1 ? "" : "s"} across {rows.filter((r) => r.zones.length).length} repo
+              {rows.filter((r) => r.zones.length).length === 1 ? "" : "s"}
+            </span>
+          }
+          actions={
+            <button type="button" onClick={() => void load()} disabled={loading}>
+              {loading ? "Loading…" : "Refresh"}
+            </button>
+          }
+          onClose={closeDialog}
+        />
         <p className="rzd-intro muted">
           <b>⛔ Keep out</b> — paths the agent may read but not change. These apply to every session on the repo: Claude
           Code is stopped before the edit; other agents are detected, flagged and blocked at push. <b>✓ Only here</b>{" "}

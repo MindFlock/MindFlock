@@ -31,10 +31,7 @@ import { SharedMcpServers } from "./SharedMcpServers";
 export function AgentOrchestration(_: ScreenProps) {
   return (
     <>
-      <p className="set-hint orch-intro">
-        Agents can see the other sessions, message them, and start and steer
-        workers of their own through the MindFlock MCP.
-      </p>
+      {/* No intro: the screen's head says what orchestration is. */}
       <AgentMcpRows />
       <h3 className="set-section-title">Workers</h3>
       <p className="set-hint orch-intro">

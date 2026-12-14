@@ -1590,7 +1590,7 @@ function AssignedTickets({
   // expanded bucket starts collapsed once.
   const filter = useListFilter(
     "tk-tickets-filter",
-    "Filter by ticket, title, source, state, or assignee…  ( Ctrl+F )",
+    "Filter by ticket, title, source, state, or assignee… (Ctrl+F)",
   );
   const openBuckets = useToggleSet(BUCKETS_OPEN_LS_KEY, false, (v) => v.includes("::"));
   const openSources = useToggleSet(SOURCES_CLOSED_LS_KEY, true);

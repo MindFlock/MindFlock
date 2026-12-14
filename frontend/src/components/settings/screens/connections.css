@@ -23,15 +23,15 @@
 
 .conn-pill.conn-needs_attention {
   color: var(--gold);
-  background: color-mix(in srgb, var(--gold) 15%, transparent);
+  background: transparent;
 }
 
-/* Every pill is one shape: its colour's outline over a tint of it —
-   Connected, Needs attention and Off alike (Off was a bare outline beside a
-   filled Connected, two styles for one kind of chip). */
+/* Every pill is one shape: its colour as text and outline, no fill —
+   Connected, Needs attention, Off and the other agents' neutral ones alike
+   (ticketingConnections.css .conn-pill). */
 .conn-pill.conn-off {
   color: var(--muted);
-  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  background: transparent;
 }
 
 .conn-badge {
@@ -88,13 +88,13 @@
   color: var(--red);
 }
 
-/* Docs opens a page: a button like its neighbours (↗ says where it goes),
-   not an underlined link in a row of buttons. */
+/* Buttons act; links go somewhere. Docs opens a page, so it is a link —
+   the same as "Your phone" on Notifications — set after the row's buttons. */
 a.conn-docs {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-  color: var(--text);
+  align-self: center;
+  font-size: 12px;
+  color: var(--accent);
+  white-space: nowrap;
 }
 
 @media (max-width: 640px) {
@@ -112,7 +112,6 @@ a.conn-docs {
 .conn-pill.conn-neutral {
   color: var(--muted);
   background: transparent;
-  border-style: dashed;
 }
 
 #connections-other-agents > .set-adv-fold-body,

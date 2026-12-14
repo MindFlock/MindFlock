@@ -12,7 +12,7 @@
  * checklist's Connect GitHub button opens that dialog, whose Test is the one. */
 
 import { useUi } from "../../state/store";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
 import { SetupChecklist } from "../setup/SetupChecklist";
 
 export {
@@ -34,13 +34,8 @@ export function SetupDialog() {
   return (
     <Modal id="setup-dialog" onClose={closeDialog}>
       <div id="setup-panel-dlg" role="dialog" aria-modal="true" aria-labelledby="setup-title">
-        <div className="ws-head">
-          {/* The progress line is the checklist's own first line. */}
-          <h2 id="setup-title">Setup</h2>
-          <button type="button" id="setup-close" onClick={closeDialog}>
-            Close
-          </button>
-        </div>
+        {/* The progress line is the checklist's own first line. */}
+        <DialogHead title="Setup" titleId="setup-title" onClose={closeDialog} closeId="setup-close" />
         <div id="setup-dialog-body">
           <SetupChecklist />
         </div>

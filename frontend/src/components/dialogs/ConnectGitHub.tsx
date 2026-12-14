@@ -49,7 +49,8 @@ import {
 import { toast } from "../../lib/toast";
 import { useWsTerm } from "../../lib/wsTerm";
 import { notifyConnectionsChanged } from "../settings/screens/Connections";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
+import { HelpTip } from "../InfoTip";
 import { isCommand } from "../setup/DoctorList";
 import "../settings/connectGitHub.css";
 import "./ConnectGitHub.css";
@@ -186,24 +187,28 @@ function GhSignInWindow({ onClose }: { onClose(): void }) {
       onClose={() => void close()}
     >
       <div className="prov-login-panel">
-        <div className="ws-head">
-          <h2>Sign in to GitHub</h2>
-          <span className={login !== null ? "signin-ok" : "muted"} id="gh-signin-status" role="status">
-            {login !== null
-              ? "✓ Connected" + (login ? " as @" + login : "") + ". You can close this window."
-              : state === "streaming"
-                ? ""
-                : state}
-          </span>
-          <button
-            type="button"
-            id="gh-signin-close"
-            className={login !== null ? "signin-done" : ""}
-            onClick={() => void close()}
-          >
-            {login !== null ? "Done" : "Close"}
-          </button>
-        </div>
+        <DialogHead
+          title="Sign in to GitHub"
+          meta={
+            <span className={login !== null ? "signin-ok" : "muted"} id="gh-signin-status" role="status">
+              {login !== null
+                ? "✓ Connected" + (login ? " as @" + login : "") + ". You can close this window."
+                : state === "streaming"
+                  ? ""
+                  : state}
+            </span>
+          }
+          actions={
+            <button
+              type="button"
+              id="gh-signin-close"
+              className={"dlg-close" + (login !== null ? " signin-done" : "")}
+              onClick={() => void close()}
+            >
+              {login !== null ? "Done" : "Close"}
+            </button>
+          }
+        />
         {login === null && (
           <ol className="gh-cli-steps muted" id="gh-cli-steps">
             {GH_CLI_STEPS.map((t) => (
@@ -786,13 +791,12 @@ export function ConnectGitHubDialog() {
       onClose={() => setOpen(false)}
     >
       <div className="connect-github-panel">
-        <div className="ws-head">
-          <h2>Connect GitHub</h2>
-          <span className="muted">so agents can open and merge pull requests</span>
-          <button type="button" id="connect-github-close" onClick={() => setOpen(false)}>
-            Close
-          </button>
-        </div>
+        <DialogHead
+          title="Connect GitHub"
+          help={<HelpTip id="connect-github-help">So agents can open and merge pull requests.</HelpTip>}
+          onClose={() => setOpen(false)}
+          closeId="connect-github-close"
+        />
         <ConnectGitHub onDone={() => setOpen(false)} />
       </div>
     </Modal>

@@ -6,7 +6,7 @@ import { api } from "../../api/client";
 import { useUi } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { errMsg } from "../../lib/format";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
 import { AgentPicker, useAgentChoices } from "../settings/screens/AgentPicker";
 
 /** Where the instructions load stands. Save stays off until "ok": a box that
@@ -114,14 +114,9 @@ export function AssistantAgentDialog() {
     // A backdrop click never throws away unsaved instructions.
     <Modal id="assistant-agent-dialog" onClose={closeDialog} closeOnBackdrop={!dirty}>
       <div id="assistant-agent-panel">
-        <div className="ws-head">
-          {/* "Instructions", like both of its doors: "Agent" is the coding
-              agent's word alone. Its file is still the agent file. */}
-          <h2>Assistant instructions</h2>
-          <button type="button" id="assistant-agent-close" onClick={closeDialog}>
-            Close
-          </button>
-        </div>
+        {/* "Instructions", like both of its doors: "Agent" is the coding
+            agent's word alone. Its file is still the agent file. */}
+        <DialogHead title="Assistant instructions" onClose={closeDialog} closeId="assistant-agent-close" />
         <p className="set-hint">
           Your own instructions for the personal assistant — added on top of its built-in
           behavior. MindFlock always keeps the assistant's core rules (how it answers, how it

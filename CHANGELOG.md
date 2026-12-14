@@ -35,6 +35,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Every dialog wears the same head, and Settings speaks plainly.** Schedule,
+  Prompts, Recently closed, Favorites, Zones, Setup, Customize, the sign-in
+  and install windows and Connect GitHub now share the title row New, Intake,
+  To-do and Settings use — title, **?**, the main action, **Close** — and all
+  five top-bar dialogs put their title at the same height. Schedule shows its
+  "Create a template" invitation only when it has nothing to list; otherwise
+  **+ New template** sits in its head. A disabled **Continue ›** has no fill
+  and a dashed edge in both themes. In Settings, no screen opens with a
+  paragraph that repeats its heading; Voice names no speech engine or model
+  outside its **Advanced** fold and says *Recognition is ready* with the
+  server's details behind an ⓘ; Notifications' always-on bell is a locked
+  switch; Connections' pills are one outline style and **Docs ↗** is a link;
+  Workspace starts with *Where sessions keep their code*; Agents offers *Other
+  agents you can install*; Appearance names each theme once (*Wren — Warm
+  cream paper*) and its previews paint the page and a card on it; the scroll
+  speed reads *1 line per wheel notch*, and the search and filter boxes say
+  *… (Ctrl+F)*.
+
 - **Every "need you" number reads from one rule, in one tone.** The Sky
   toggle's count, the rail's device and team-run headers, the Sky's off-screen
   chips and its routes with no session all count from `lib/needsYou`, in the
