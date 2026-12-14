@@ -26,6 +26,7 @@ import { ExtensionDialog } from "./extensions/ExtensionDialog";
 import { TopBar } from "./components/TopBar";
 import { ConnBanner } from "./components/ConnBanner";
 import { MemoryNotice } from "./components/MemoryNotice";
+import { LongCommandNotice } from "./components/LongCommandNotice";
 import { StateNotice } from "./components/StateNotice";
 import { EventToasts } from "./components/EventToasts";
 import { Sidebar } from "./components/sidebar/Sidebar";
@@ -355,7 +356,11 @@ export default function App() {
   return (
     <>
       <ConnBanner />
-      <MemoryNotice />
+      {/* The machine's status, bottom right: long commands above memory. */}
+      <div id="machine-notices">
+        <LongCommandNotice />
+        <MemoryNotice />
+      </div>
       <StateNotice />
       <TopBar />
       <Sidebar onOpenChat={() => toggleSpecial("chat")} />

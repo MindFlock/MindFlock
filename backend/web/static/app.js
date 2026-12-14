@@ -51114,6 +51114,53 @@ function installPeerRowMemory(qc) {
 	};
 }
 //#endregion
+//#region src/lib/longCommandWords.ts
+function longSpan(seconds) {
+	const s = Math.max(0, Math.floor(Number(seconds) || 0));
+	if (s < 90) return s + "s";
+	const m = Math.floor(s / 60);
+	if (m < 90) return m + " min";
+	return Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m";
+}
+function longUse(c) {
+	const cpu = Math.round(Number(c.cpu_pct) || 0);
+	if (cpu < 10 && c.blocked) return "waiting on disk";
+	let out = cpu + "% CPU";
+	if (c.io_mb_s && cpu < 50) out += ", reading " + Math.round(Number(c.io_mb_s)) + " MB/s";
+	return out;
+}
+function longLine(c, max = 80) {
+	const cmd = (c.command || "").replace(/\s+/g, " ").trim();
+	return (cmd.length > max ? cmd.slice(0, max - 1).trimEnd() + "…" : cmd) + " — " + longSpan(c.elapsed_s) + ", " + longUse(c);
+}
+function longCommandsOf(inst) {
+	const list = inst?.long_commands;
+	return Array.isArray(list) ? list.filter((c) => c && typeof c.pid === "number") : [];
+}
+function chipSpan(seconds) {
+	const m = Math.max(1, Math.floor((Number(seconds) || 0) / 60));
+	return m < 90 ? m + "m" : Math.floor(m / 60) + "h";
+}
+function longChip(inst) {
+	const list = longCommandsOf(inst);
+	if (!list.length) return null;
+	const top = list[0];
+	return {
+		label: list.length > 1 ? String(list.length) : chipSpan(top.elapsed_s),
+		title: (list.length > 1 ? list.length + " long commands. " : "") + "A command this agent started has run " + longSpan(top.elapsed_s) + " and still uses " + longUse(top) + ": " + top.command + " — click to stop it or leave it",
+		cmd: top
+	};
+}
+function longCommandNote(name, d) {
+	const cmd = String(d.command || "a command").replace(/\s+/g, " ").trim();
+	const short = cmd.length > 60 ? cmd.slice(0, 59).trimEnd() + "…" : cmd;
+	return name + ": " + short + " has run " + longSpan(Number(d.elapsed_s) || 0) + " at " + longUse({
+		cpu_pct: Number(d.cpu_pct) || 0,
+		io_mb_s: d.io_mb_s ?? null,
+		blocked: !!d.blocked
+	});
+}
+//#endregion
 //#region src/lib/notifClass.ts
 var need = (yes) => yes ? "needs_you" : "info";
 var NOTIF_CLASS = {
@@ -51126,6 +51173,7 @@ var NOTIF_CLASS = {
 	"session.activity_changed": (e) => need(e.new === "clarify" || e.new === "offline"),
 	"session.turn_ended": "info",
 	"session.job_past_expected": "info",
+	"session.long_command": "needs_you",
 	"session.stage_changed": (e) => need(e.new === "interrupt"),
 	"session.budget_exceeded": "needs_you",
 	"session.prompt_sent": "info",
@@ -51269,6 +51317,19 @@ function notifFromEvent(env) {
 				text: jobPastExpectedRow(Number(dd.expect_s) || 0),
 				cls: "n-warn",
 				dedupe: "job-past:" + String(env.session || "") + ":" + String(dd.job_id || "")
+			};
+		}
+		case "session.long_command": {
+			const dd = d;
+			const cmd = String(dd.command || "a command").replace(/\s+/g, " ").trim();
+			return {
+				text: (cmd.length > 50 ? cmd.slice(0, 49).trimEnd() + "…" : cmd) + " has run " + longSpan(Number(dd.elapsed_s) || 0) + " at " + longUse({
+					cpu_pct: Number(dd.cpu_pct) || 0,
+					io_mb_s: dd.io_mb_s ?? null,
+					blocked: !!dd.blocked
+				}),
+				cls: "n-warn",
+				dedupe: "long:" + String(env.session || "") + ":" + String(dd.pid || "")
 			};
 		}
 		case "session.stage_changed": return {
@@ -68340,6 +68401,14 @@ function MainWindowToasts() {
 				duration: 8e3
 			});
 		}));
+		unsubs.push(ev.subscribe("session.long_command", (env) => {
+			if (isReplay(env)) return;
+			const d = env.data || {};
+			notifyOnce(env.session, "long:" + String(d.pid || ""), longCommandNote(namedSlot(env.session), d), {
+				onClick: () => selectSession(env.session),
+				duration: 1e4
+			});
+		}));
 		unsubs.push(ev.subscribe("session.autopilot_changed", (env) => {
 			const d = env.data || {};
 			const depth = String(d.depth || "");
@@ -70509,6 +70578,30 @@ function escapeRefocus(active, pop, anchor) {
 	if (pop && pop.contains(active)) return true;
 	return active.tagName === "BODY";
 }
+function scrollIsInside(target, pop) {
+	if (!pop || !target || typeof target.nodeType !== "number" || target.nodeType !== 1) return false;
+	return pop.contains(target);
+}
+function placePop(r, h, vh, gap = 4, margin = 8) {
+	const below = vh - margin - (r.bottom + gap);
+	const above = r.top - gap - margin;
+	if (h <= below) return {
+		top: r.bottom + gap,
+		maxHeight: 0
+	};
+	if (h <= above) return {
+		top: r.top - gap - h,
+		maxHeight: 0
+	};
+	if (above > below) return {
+		top: margin,
+		maxHeight: Math.max(0, above)
+	};
+	return {
+		top: r.bottom + gap,
+		maxHeight: Math.max(0, below)
+	};
+}
 function UsagePopover({ anchor, onClose, children, className }) {
 	const popRef = (0, import_react.useRef)(null);
 	const onCloseRef = (0, import_react.useRef)(onClose);
@@ -70529,10 +70622,10 @@ function UsagePopover({ anchor, onClose, children, className }) {
 		const pop = popRef.current;
 		if (!pop) return;
 		const r = anchor.getBoundingClientRect();
-		let top = r.bottom + 4;
-		const h = pop.offsetHeight;
-		if (top + h > window.innerHeight - 8 && r.top - 4 - h >= 8) top = r.top - 4 - h;
-		pop.style.top = top + "px";
+		pop.style.maxHeight = "";
+		const place = placePop(r, pop.scrollHeight, window.innerHeight);
+		pop.style.top = place.top + "px";
+		pop.style.maxHeight = place.maxHeight ? place.maxHeight + "px" : "";
 		let left = r.right - pop.offsetWidth;
 		const maxLeft = window.innerWidth - pop.offsetWidth - 8;
 		if (left > maxLeft) left = maxLeft;
@@ -70553,7 +70646,10 @@ function UsagePopover({ anchor, onClose, children, className }) {
 			if (escapeRefocus(document.activeElement, popRef.current, anchor)) anchor.focus();
 			onCloseRef.current();
 		};
-		const close = () => onCloseRef.current();
+		const close = (e) => {
+			if (scrollIsInside(e.target, popRef.current)) return;
+			onCloseRef.current();
+		};
 		document.addEventListener("click", onDocClick);
 		document.addEventListener("keydown", onKey);
 		window.addEventListener("scroll", close, true);
@@ -70834,6 +70930,41 @@ function sparkPoints(samples, w, h, maxPoints = 120) {
 	};
 }
 //#endregion
+//#region src/components/usage/cpuModel.ts
+function fmtJobs(load1) {
+	if (!Number.isFinite(load1) || load1 < 0) return "0";
+	if (load1 >= 9.5) return String(Math.round(load1));
+	const t = load1.toFixed(1);
+	return t.endsWith(".0") && t !== "0.0" ? t.slice(0, -2) : t;
+}
+function cpuLine(cpu, where) {
+	if (!cpu || cpu.level !== "ok" && cpu.level !== "busy" && cpu.level !== "overloaded") return null;
+	const load = Array.isArray(cpu.load) ? cpu.load : [];
+	const cores = Number(cpu.cores) || 0;
+	let tail = "";
+	if (load.length && cores > 0) {
+		const jobs = fmtJobs(Number(load[0]));
+		tail = jobs + (jobs === "1" ? " job" : " jobs") + " on " + cores + (cores === 1 ? " core" : " cores");
+	}
+	const lead = where ? where + " · " : "";
+	const util = typeof cpu.util === "number" && Number.isFinite(cpu.util) ? Math.max(0, Math.min(100, Math.round(cpu.util))) : null;
+	const text = util != null ? lead + "CPU " + util + "%" + (cpu.level === "ok" ? "" : " · " + cpu.level) : lead + (cpu.level === "ok" ? tail ? "CPU " + tail : "CPU ok" : "CPU " + cpu.level + (tail ? ": " + tail : ""));
+	const bits = [];
+	if (util != null) bits.push(util + "% in use" + (tail ? ", " + tail : ""));
+	const wait = cpu.psi?.some_avg60;
+	if (typeof wait === "number") bits.push("processes waited for a CPU " + Math.round(wait) + "% of the last minute");
+	if (load.length >= 3) bits.push("load " + load.slice(0, 3).map((n) => Number(n).toFixed(1)).join(" / ") + " (1, 5, 15 min)" + (cores ? " on " + cores + " cores" : ""));
+	let title = (where ? where + "'s CPU" : "This machine's CPU") + (bits.length ? ": " + bits.join("; ") : "");
+	if (cpu.level === "busy") title += " — busy: everything runs slower";
+	if (cpu.level === "overloaded") title += " — overloaded: everything crawls. Look for a command that runs long (the app names it), and stop it";
+	return {
+		text,
+		title,
+		tone: cpu.level === "overloaded" ? "crit" : cpu.level === "busy" ? "warn" : "",
+		share: util != null ? util / 100 : null
+	};
+}
+//#endregion
 //#region src/lib/devices.ts
 function devicePath(device, path) {
 	return device ? `/api/devices/${encodeURIComponent(device)}/fwd${path}` : path;
@@ -71021,7 +71152,8 @@ function useMemoryPopData(open, detailOn, device = null) {
 			ctx
 		]),
 		spark: (0, import_react.useMemo)(() => open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null, [open, hist]),
-		failed
+		failed,
+		reading
 	};
 }
 function pickSession(t) {
@@ -71093,10 +71225,11 @@ function OverallMemory() {
 	const btnRef = (0, import_react.useRef)(null);
 	const [open, setOpen] = (0, import_react.useState)(false);
 	const device = useGaugeDevice();
-	const { detailQ, machine, ctx, model, spark, failed } = useMemoryPopData(open, !sidebarHidden, device);
+	const { detailQ, machine, ctx, model, spark, failed, reading } = useMemoryPopData(open, !sidebarHidden, device);
 	const where = device?.label;
 	const { head, title, share } = memoryRowText(machine, ctx, where);
 	const tone = memoryRowTone(machine.level);
+	const cpu = cpuLine(reading?.cpu, where);
 	const shownKey = device?.key ?? "";
 	const lastKey = (0, import_react.useRef)(shownKey);
 	(0, import_react.useEffect)(() => {
@@ -71130,49 +71263,79 @@ function OverallMemory() {
 			})
 		});
 	}
-	if (machine.totalMb == null && !device) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		id: "overall-memory",
-		ref: btnRef,
-		className: "overall-usage overall-memory" + (tone ? " mem-" + tone : ""),
-		type: "button",
-		"data-device": device?.key,
-		title,
-		onClick: (ev) => {
-			ev.stopPropagation();
-			setOpen((o) => {
-				if (!o && !sidebarHidden) detailQ.refetch();
-				return !o;
-			});
-		},
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "usage-head",
-				children: head
-			}),
-			share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+	if (machine.totalMb == null && !device) return cpu ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "overall-cpu",
+		className: "overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : ""),
+		title: cpu.title,
+		role: "status",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "cpu-text",
+			children: cpu.text
+		}), cpu.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mem-meter",
+			"aria-hidden": "true",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(cpu.share * 100) + "%" } })
+		})]
+	}) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			id: "overall-memory",
+			ref: btnRef,
+			className: "overall-usage overall-memory" + (tone ? " mem-" + tone : "") + (cpu ? " has-cpu" : ""),
+			type: "button",
+			"data-device": device?.key,
+			title,
+			onClick: (ev) => {
+				ev.stopPropagation();
+				setOpen((o) => {
+					if (!o && !sidebarHidden) detailQ.refetch();
+					return !o;
+				});
+			},
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "usage-head",
+					children: head
+				}),
+				share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "mem-meter",
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(share * 100) + "%" } })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "caret",
+					children: "▾"
+				})
+			]
+		}),
+		cpu && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			id: "overall-cpu",
+			className: "overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : ""),
+			title: cpu.title,
+			role: "status",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "cpu-text",
+				children: cpu.text
+			}), cpu.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "mem-meter",
 				"aria-hidden": "true",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(share * 100) + "%" } })
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "caret",
-				children: "▾"
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(cpu.share * 100) + "%" } })
+			})]
+		}),
+		open && btnRef.current && model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
+			anchor: btnRef.current,
+			onClose: () => setOpen(false),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
+				model,
+				spark,
+				where,
+				onPick: (t) => {
+					pickSession(t);
+					setOpen(false);
+				}
 			})
-		]
-	}), open && btnRef.current && model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
-		anchor: btnRef.current,
-		onClose: () => setOpen(false),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
-			model,
-			spark,
-			where,
-			onPick: (t) => {
-				pickSession(t);
-				setOpen(false);
-			}
 		})
-	})] });
+	] });
 }
 //#endregion
 //#region src/components/MemoryNotice.tsx
@@ -71313,6 +71476,131 @@ function MemoryNotice() {
 				anchor: seeRef.current,
 				className: "mem-pop-over-notice",
 				onClose: () => setPopHere(false)
+			})
+		]
+	});
+}
+//#endregion
+//#region src/lib/longCommands.ts
+function refresh() {
+	refreshInstances();
+	queryClient.invalidateQueries({ queryKey: ["system-memory"] });
+}
+async function stopLongCommand(title, pid) {
+	try {
+		await instApi(title, "/long-commands/" + pid + "/stop", {
+			method: "POST",
+			json: { tell_agent: true }
+		});
+	} catch (e) {
+		toast("Couldn't stop the command in " + displayName(title) + " — " + errMsg(e));
+		return false;
+	}
+	toast("Stopped the long command in " + displayName(title) + "; the agent was told why");
+	refresh();
+	return true;
+}
+async function leaveLongCommand(title, pid) {
+	try {
+		await instApi(title, "/long-commands/" + pid + "/leave", { method: "POST" });
+	} catch (e) {
+		toast("Couldn't change that — " + errMsg(e));
+		return false;
+	}
+	refresh();
+	return true;
+}
+//#endregion
+//#region src/components/LongCommandNotice.tsx
+function longHead(n) {
+	return n === 1 ? "A command has run long" : n + " commands have run long";
+}
+function Row$1({ c }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const cmd = (c.command || "").replace(/\s+/g, " ").trim();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "lc-row",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "lc-top",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "linklike lc-session",
+					title: "Show this session",
+					onClick: () => selectSession(c.title),
+					children: displayName(c.title)
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "lc-numbers",
+					children: [
+						longSpan(c.elapsed_s),
+						" · ",
+						longUse(c)
+					]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+				className: "lc-cmd",
+				title: cmd,
+				children: cmd
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "lc-actions",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "lc-btn lc-stop",
+					disabled: busy,
+					title: "Stop it and what it started (SIGTERM, then SIGKILL after 5 s). The agent is told why.",
+					onClick: async () => {
+						setBusy(true);
+						await stopLongCommand(c.title, c.pid);
+						setBusy(false);
+					},
+					children: "Stop it"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "lc-btn",
+					disabled: busy,
+					title: "Let it run and stop mentioning it",
+					onClick: async () => {
+						setBusy(true);
+						await leaveLongCommand(c.title, c.pid);
+						setBusy(false);
+					},
+					children: "Leave it"
+				})]
+			})
+		]
+	});
+}
+function LongCommandNotice() {
+	const { data, isError } = useMemory();
+	const list = !isError && Array.isArray(data?.long_commands) ? data.long_commands : [];
+	if (!list.length) return null;
+	const hot = data?.cpu?.level === "overloaded";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "long-command-notice",
+		role: "status",
+		className: hot ? "critical" : "",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "lc-head",
+				children: ["⏱ ", longHead(list.length)]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "lc-what",
+				children: [hot ? "The CPU is overloaded. " : "", "Started by an agent, running for minutes and still busy:"]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "lc-list",
+				children: list.slice(0, 4).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { c }, c.key))
+			}),
+			list.length > 4 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "lc-what",
+				children: [
+					"and ",
+					list.length - 4,
+					" more (see their sessions' rows)"
+				]
 			})
 		]
 	});
@@ -75751,6 +76039,9 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const [jobMenuAt, setJobMenuAt] = (0, import_react.useState)(null);
 	const jobChipRef = (0, import_react.useRef)(null);
 	const jobMenuId = (0, import_react.useId)();
+	const [longMenuAt, setLongMenuAt] = (0, import_react.useState)(null);
+	const longChipRef = (0, import_react.useRef)(null);
+	const longMenuId = (0, import_react.useId)();
 	const [leftMenuAt, setLeftMenuAt] = (0, import_react.useState)(null);
 	const leftChipRef = (0, import_react.useRef)(null);
 	const leftMenuId = (0, import_react.useId)();
@@ -75906,6 +76197,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const rz = extra.rz;
 	const peer = isPeerRow(inst) ? peerRowChip(inst) : peerChip(inst);
 	const bg = pending ? null : backgroundChip(inst);
+	const long = pending ? null : longChip(inst);
 	const act = async (fn, e) => {
 		e?.stopPropagation();
 		await fn();
@@ -76464,6 +76756,29 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						title: bg.title,
 						children: bg.label
 					})),
+					long && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						ref: longChipRef,
+						className: "stagechip bgchip bg-long",
+						title: long.title,
+						"aria-label": long.title,
+						"aria-haspopup": "menu",
+						"aria-expanded": !!longMenuAt,
+						"aria-controls": longMenuAt ? longMenuId : void 0,
+						onClick: (e) => act(() => {
+							if (longMenuAt) return setLongMenuAt(null);
+							const b = longChipRef.current?.getBoundingClientRect();
+							if (b) setLongMenuAt({
+								x: b.left,
+								y: b.bottom + 4,
+								flipY: b.top - 4,
+								align: "start",
+								keyboard: e.detail === 0
+							});
+						}, e),
+						onDoubleClick: (e) => e.stopPropagation(),
+						children: long.label
+					}),
 					peer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: "stagechip peerchip" + (peer.connected === false ? " peer-offline" : ""),
@@ -76637,6 +76952,21 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 				job: bg.job,
 				stopPid: bg.stopPid,
 				onDone: () => setJobMenuAt(null)
+			})
+		}),
+		longMenuAt && long && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
+			id: longMenuId,
+			at: longMenuAt,
+			label: "Long commands in " + shown,
+			opener: longChipRef.current,
+			onClose: (refocus) => {
+				setLongMenuAt(null);
+				if (refocus) longChipRef.current?.focus();
+			},
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandMenu, {
+				title,
+				cmds: longCommandsOf(inst),
+				onDone: () => setLongMenuAt(null)
 			})
 		}),
 		leftMenuAt && ss.uncommitted && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
@@ -76854,6 +77184,60 @@ function JobMenu({ title, job, stopPid, onDone }) {
 				})
 			})
 		]
+	});
+}
+function LongCommandMenu({ title, cmds, onDone }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "session-menu job-menu",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "sm-head",
+			children: cmds.length > 1 ? "Long commands" : "Long command"
+		}), cmds.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "job-menu-cmd",
+				title: c.command,
+				children: longLine(c, 60)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				role: "menuitem",
+				className: "danger",
+				"data-menu": "stop-long",
+				onClick: () => {
+					onDone();
+					stopLongCommand(title, c.pid);
+				},
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "sm-verb",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sm-label",
+						children: "Stop it"
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "end-sub",
+					children: "It and what it started; the agent is told why"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				role: "menuitem",
+				"data-menu": "leave-long",
+				onClick: () => {
+					onDone();
+					leaveLongCommand(title, c.pid);
+				},
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "sm-verb",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sm-label",
+						children: "Leave it"
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "end-sub",
+					children: "Let it run; don't mention it again"
+				})]
+			})
+		] }, c.key))]
 	});
 }
 function KebabIcon() {
@@ -137519,6 +137903,7 @@ function General(_) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ResumeOnUsageResetRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviveOnStartRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SleepIdleRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SaveScrollbackRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeepAwakeRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -137619,6 +138004,29 @@ function SleepIdleRow() {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint",
 				children: "An agent that finished its turn and sits unwatched, with nothing queued, stops its CLI and MCP servers to free their memory and shows Sleeping. Opening it or sending it anything wakes it, back in the same conversation. While memory is low this happens after 5 minutes."
+			})
+		]
+	});
+}
+function LongCommandRow() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "set-row",
+		id: "general-long-command",
+		title: "0 turns this off. Empty = 5 minutes. Dev servers, watchers and jobs the agent said would take long are never counted.",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-label",
+				children: "Tell me when an agent's command runs longer than (minutes, 0 = never)"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
+				group: "general",
+				field: "long_command_minutes",
+				type: "number",
+				placeholder: "5"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-hint",
+				children: "A command an agent started that is still using CPU or disk after this long — a search over your whole home folder, say — shows on its session's row and in a card, where you can stop it or leave it."
 			})
 		]
 	});
@@ -177598,7 +178006,10 @@ function App() {
 	const skyOut = usePoppedViews().has("sky");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnBanner, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryNotice, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			id: "machine-notices",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandNotice, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryNotice, {})]
+		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateNotice, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBar, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sidebar, { onOpenChat: () => toggleSpecial("chat") }),

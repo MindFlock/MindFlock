@@ -411,15 +411,22 @@ def clone_tree(src: str, dst: str, timeout: float = 600) -> str:
     return method
 
 
-def _unshare_node_modules(nm: str) -> None:
-    """After a hard-link clone: drop tool caches and turn the files the package
-    manager rewrites in place into private copies (see the module doc)."""
+def _drop_tool_caches(nm: str) -> None:
+    """After ANY clone of a node_modules: drop the tool caches (see the
+    module doc). A copy-on-write clone (APFS ``clonefile``, ``cp --reflink``)
+    shares no inode, but it still carries the source checkout's cache state
+    — built for the source's paths — into the worktree."""
     for name in _NM_SKIP:
         p = os.path.join(nm, name)
         if os.path.islink(p) or os.path.isfile(p):
             os.unlink(p)
         elif os.path.isdir(p):
             shutil.rmtree(p, ignore_errors=True)
+
+
+def _unshare_node_modules(nm: str) -> None:
+    """After a hard-link clone: turn the files the package manager rewrites
+    in place into private copies (see the module doc)."""
     for name in _NM_COPY:
         p = os.path.join(nm, name)
         if os.path.isfile(p) and not os.path.islink(p):
@@ -543,6 +550,7 @@ def run_dependency_step(
         if not why:
             try:
                 how = clone_tree(os.path.join(source, step.dir, "node_modules"), nm)
+                _drop_tool_caches(nm)
                 if how == "hardlink":
                     _unshare_node_modules(nm)
                 return done(

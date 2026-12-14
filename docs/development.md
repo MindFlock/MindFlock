@@ -641,6 +641,12 @@ Appearance; several combinations write `name-<theme>-<surface>.png`),
 (repeatable: open a menu before the shot). The app's "needs you" pop-up is put
 off with Later unless `--keep-popups`.
 
+The sidebar's gauge is off in the sandbox (its memory guard is off). Set
+`MFPREVIEW_MEMORY_GUARD=1` to draw the Memory row, read from the real
+machine. Set `MINDFLOCK_CPU_PROC_ROOT=<dir>` (a fake `/proc` with
+`pressure/cpu` and `loadavg`) to draw the CPU line busy or overloaded on a
+calm machine. Both are passed to the scratch server; nothing is written.
+
 **What it isolates, and how** (`scripts/mfpreview/sandbox.py`):
 
 - a fresh `/tmp/mfpv-*` dir holds `$HOME`, `$MINDFLOCK_HOME`, every

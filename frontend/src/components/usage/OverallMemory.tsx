@@ -31,6 +31,7 @@ import {
   type MemoryPopRow,
 } from "./memoryModel";
 import { fmtMb } from "../../lib/sessionMemory";
+import { cpuLine } from "./cpuModel";
 import { gateWhy } from "../../lib/waitWhy";
 import {
   cantReadText,
@@ -132,7 +133,7 @@ function useMemoryPopData(open: boolean, detailOn: boolean, device: GaugeDevice 
     () => (open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null),
     [open, hist],
   );
-  return { detailQ, machine, ctx, model, spark, failed };
+  return { detailQ, machine, ctx, model, spark, failed, reading };
 }
 
 /** Pick a session from the popover: what a rail row's click does
@@ -224,10 +225,13 @@ export function OverallMemory() {
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
   const device = useGaugeDevice();
-  const { detailQ, machine, ctx, model, spark, failed } = useMemoryPopData(open, !sidebarHidden, device);
+  const { detailQ, machine, ctx, model, spark, failed, reading } = useMemoryPopData(open, !sidebarHidden, device);
   const where = device?.label;
   const { head, title, share } = memoryRowText(machine, ctx, where);
   const tone = memoryRowTone(machine.level);
+  // The CPU under it (cpuModel): quiet when normal, amber / red when the
+  // machine is choking — the 2026-12-14 load of 34 read "8.1 / 25.4 GB" here.
+  const cpu = cpuLine(reading?.cpu, where);
   // Another device: its popover closes when the focus moves to another one.
   const shownKey = device?.key ?? "";
   const lastKey = useRef(shownKey);
@@ -270,14 +274,25 @@ export function OverallMemory() {
   }
   // Nothing measured at all (no /proc/meminfo, server down): no row. Another
   // device still being asked keeps its labelled row ("… · Memory —").
-  if (machine.totalMb == null && !device) return null;
+  // macOS (no memory reading) still has a load average: the CPU line alone.
+  if (machine.totalMb == null && !device)
+    return cpu ? (
+      <div id="overall-cpu" className={"overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : "")} title={cpu.title} role="status">
+        <span className="cpu-text">{cpu.text}</span>
+        {cpu.share != null && (
+          <span className="mem-meter" aria-hidden="true">
+            <span style={{ width: Math.round(cpu.share * 100) + "%" }} />
+          </span>
+        )}
+      </div>
+    ) : null;
 
   return (
     <>
       <button
         id="overall-memory"
         ref={btnRef}
-        className={"overall-usage overall-memory" + (tone ? " mem-" + tone : "")}
+        className={"overall-usage overall-memory" + (tone ? " mem-" + tone : "") + (cpu ? " has-cpu" : "")}
         type="button"
         data-device={device?.key}
         title={title}
@@ -298,6 +313,16 @@ export function OverallMemory() {
         )}
         <span className="caret">▾</span>
       </button>
+      {cpu && (
+        <div id="overall-cpu" className={"overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : "")} title={cpu.title} role="status">
+          <span className="cpu-text">{cpu.text}</span>
+          {cpu.share != null && (
+            <span className="mem-meter" aria-hidden="true">
+              <span style={{ width: Math.round(cpu.share * 100) + "%" }} />
+            </span>
+          )}
+        </div>
+      )}
       {open && btnRef.current && model && (
         <UsagePopover anchor={btnRef.current} onClose={() => setOpen(false)}>
           <MemoryPopBody

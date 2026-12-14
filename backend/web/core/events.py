@@ -205,6 +205,14 @@ EVENT_NAMES = (
     # "expect_s", "elapsed_s", "state", "detail"}). "Stuck" is NOT an event:
     # the row chip is that signal.
     "session.job_past_expected",
+    # A command the agent started has run past general.long_command_minutes
+    # (default 5) while still using CPU or disk (core.long_commands) — the
+    # 2026-12-14 grep over ~ that held load at 34. Once per process, also
+    # across restarts; never inside the post-launch quiet window. Its row
+    # carries ``long_commands`` with Stop / Leave (data: {"title", "pid",
+    # "command", "elapsed_s", "cpu_pct", "io_mb_s", "blocked", "how":
+    # "scope"|"pane"|"env", "detail"}).
+    "session.long_command",
     # Red zones (core.red_zone_monitor). All three are SEEDED rather than
     # boot-gated: the loop's first sight of a session/worktree records what is
     # already there without emitting, so a restart never re-announces.

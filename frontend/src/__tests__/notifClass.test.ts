@@ -26,6 +26,7 @@ const EXPECTED: ReadonlyArray<[string, NotifClass, Partial<NotifEnvelope>?]> = [
   ["session.activity_changed", I, { new: "working" }],
   ["session.turn_ended", I],
   ["session.job_past_expected", I],
+  ["session.long_command", N],
   ["session.stage_changed", I, { new: "committed" }],
   ["session.stage_changed", I, { new: "pushed" }],
   ["session.stage_changed", I, { new: "pr" }],

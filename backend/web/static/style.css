@@ -24983,6 +24983,13 @@ body.narrow .sidebar-resizer {
   color: var(--muted);
 }
 
+/* The CPU row under Memory: the same inset and meter edge, no rule between
+   them. */
+#sidebar-footer .foot-gauge .overall-cpu {
+  padding: 0 12px 3px;
+  border: 0;
+}
+
 #sidebar-footer .foot-gauge .overall-usage:hover {
   color: var(--text);
 }
@@ -28628,6 +28635,14 @@ p.set-hint {
   background: color-mix(in srgb, var(--muted) 18%, transparent);
   color: var(--muted);
 }
+/* A command the agent started that has run long and still burns CPU or
+   disk (lib/longCommandWords): amber, a clock before it. */
+.stagechip.bgchip.bg-long {
+  background: color-mix(in srgb, var(--gold) 20%, transparent);
+}
+.stagechip.bgchip.bg-long::before {
+  content: "⏱ ";
+}
 .stagechip.bgchip.bg-stuck {
   background: color-mix(in srgb, var(--red) 18%, transparent);
 }
@@ -29064,6 +29079,9 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   padding: 8px 10px;
   font-size: 12px;
   color: var(--text);
+  /* placePop caps the height when neither side of the row fits it whole. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* The Memory popover opened from the low-memory notice (MemoryNotice) when
@@ -29260,9 +29278,10 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 /* A thin used/total meter between the text and the caret — the row keeps
    the Usage row's height and type. */
-.overall-memory .mem-meter {
-  flex: 0 0 44px;
-  height: 4px;
+.overall-memory .mem-meter,
+.overall-cpu .mem-meter {
+  flex: 0 0 64px;
+  height: 6px;
   border-radius: var(--radius-sm);
   background: var(--panel-2);
   border: 1px solid var(--border);
@@ -29270,6 +29289,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .overall-memory .mem-meter > span,
+.overall-cpu .mem-meter > span,
 .mem-pop-bar > span {
   display: block;
   height: 100%;
@@ -29407,6 +29427,65 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* The breakdown's first line names the device it is about. */
 .usage-pop-head.usage-pop-device {
   color: var(--accent);
+}
+
+/* --- The CPU line (OverallMemory, cpuModel) ---------------------------------
+   Under the Memory row, inside the same slot: muted and small while the
+   machine is fine, amber when busy, red and bold when overloaded. The
+   Memory row gives its bottom border to it. */
+.overall-memory.has-cpu {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.overall-cpu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  /* The UI font, like the Usage and Memory sentences above it. */
+  font-family: inherit;
+  opacity: 0.75;
+  /* Wraps rather than cuts: "CPU overloaded: 34 jobs on 8 cores" is wider
+     than the default rail, and the cut-off part is the number. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+
+.overall-cpu.cpu-warn {
+  color: var(--gold);
+  opacity: 1;
+}
+
+.overall-cpu.cpu-crit {
+  color: var(--red);
+  font-weight: 600;
+  opacity: 1;
+}
+
+/* The text takes the room; the meter lines up under Memory's. Room for the
+   caret Memory's row has, so the two meters share a right edge. */
+.overall-cpu .cpu-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.overall-cpu .mem-meter {
+  margin-right: 18px;
+}
+
+.overall-cpu.cpu-warn .mem-meter > span {
+  background: var(--gold);
+  opacity: 1;
+}
+
+.overall-cpu.cpu-crit .mem-meter > span {
+  background: var(--red);
+  opacity: 1;
 }
 }
 
@@ -44263,6 +44342,152 @@ body.conn-lost #cs-errors {
 }
 
 /* 200 */
+
+@layer components{
+/* --------------------------------------------------------------------------- *
+ * Long-command card (LongCommandNotice) and the bottom-right stack it shares
+ * with the memory notice (#machine-notices, App.tsx): both are the machine's
+ * status; stacked, never on top of each other.
+ * --------------------------------------------------------------------------- */
+#machine-notices {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3990;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+#machine-notices > * {
+  pointer-events: auto;
+}
+
+#machine-notices #memory-notice {
+  position: static;
+}
+
+#long-command-notice {
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 11px 14px 10px;
+  text-align: left;
+  font-size: 12.5px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--yellow, #d6a53c);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+
+#long-command-notice.critical {
+  border-left-color: var(--red);
+}
+
+#long-command-notice .lc-head {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--yellow, #d6a53c);
+}
+
+#long-command-notice.critical .lc-head {
+  color: var(--red);
+}
+
+#long-command-notice .lc-what {
+  margin-top: 4px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+#long-command-notice .lc-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+#long-command-notice .lc-row {
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+
+#long-command-notice .lc-row:first-child {
+  border-top: none;
+}
+
+#long-command-notice .lc-top {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+#long-command-notice .lc-session {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+  font-size: 12.5px;
+}
+
+#long-command-notice .lc-numbers {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+#long-command-notice .lc-cmd {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#long-command-notice .lc-actions {
+  margin-top: 6px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+#long-command-notice .lc-btn {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  padding: var(--ctl-pad-sm);
+  min-height: var(--ctl-h-sm);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+#long-command-notice .lc-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+#long-command-notice .lc-stop {
+  border-color: color-mix(in srgb, var(--red) 55%, var(--border));
+  color: var(--red);
+}
+
+#long-command-notice .lc-stop:hover:not(:disabled) {
+  border-color: var(--red);
+}
+
+#long-command-notice .lc-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+}
 
 @layer components{
 /* --------------------------------------------------------------------------- *
