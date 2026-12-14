@@ -138,7 +138,7 @@ const SCREENS = [
   // Voice is basic: the desktop mic and the phone page both use it, and a
   // fresh install's built-in engine needs a newcomer to find "Try it".
   { key: "voice", label: "Voice", group: "Devices and people", lede: "Talk to your sessions and hear them answer, here and on your phone.", el: (p) => <Voice {...p} /> },
-  { key: "peer", label: "People", group: "Devices and people", advanced: true, lede: "Work with another person's MindFlock.", tour: "people", el: (p) => <PeerLinks {...p} /> },
+  { key: "peer", label: "People", group: "Devices and people", advanced: true, lede: "Invite someone or join them, then share sessions, a folder or a feature.", tour: "people", el: (p) => <PeerLinks {...p} /> },
   // Extensions are a thing you add, not a fault to chase: their own group.
   { key: "extensions", label: "Extensions", group: "Extensions", advanced: true, lede: "Add-ons that bring their own sidebar bar, dialogs and windows.", el: (p) => <Extensions {...p} /> },
   { key: "doctor", label: "Doctor", group: "Troubleshooting", advanced: true, lede: "Check the tools MindFlock needs, and install what is missing.", el: (p) => <Doctor {...p} /> },
