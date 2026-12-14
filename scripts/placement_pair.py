@@ -30,6 +30,10 @@ The run, step by step (each prints PASS/FAIL and its evidence):
 4. **live handoff there and back**: a laptop session with an uncommitted
    edit, an untracked file and a secret ``.env`` moves to the mac-mini (same
    tree there, ``.env`` stays), then "Move it back" brings it home intact;
+   **4e** puts input in flight during a move (a prompt queued on the source
+   and one on the target, keys typed into the source's terminal) and checks
+   that neither agent starts, the move stays here, and both prompts wait in
+   the source's queue;
 5. **the target dies mid-handoff**: the mac-mini is killed during a move;
    the laptop rolls back and the session is still here, its files intact.
 
@@ -39,13 +43,16 @@ Exit 0 when every step passed. ``--json`` writes the transcript.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import secrets
 import signal
 import subprocess
 import sys
+import threading
 import time
+import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -126,6 +133,9 @@ class Device(Sandbox):
             self.port = port
             self.lay_out()
             self.build_env()
+            # A verified move waits this long before its final check, so
+            # step 4e can put input in flight (core.placement_handoff).
+            self.env["MINDFLOCK_HANDOFF_SETTLE_S"] = "6"
             assert_isolated(self.env, self.scratch, self.port)
             self.write_state("starting")
             self._boot(timeout)
@@ -213,6 +223,33 @@ def settled(dev: Device, title: str) -> Optional[dict]:
     if r.get("activity") not in (None, "", "idle", "done", "waiting"):
         return None
     return r
+
+
+def screen(dev: Device, title: str) -> str:
+    """What ``title``'s agent shows now (the stub echoes typed text)."""
+    _st, body = dev.api(
+        "GET",
+        "/api/instances/%s/output?view=screen" % urllib.parse.quote(title, safe=""),
+    )
+    return json.dumps(body or {})
+
+
+async def ws_type(url: str, text: str, listen: float = 3.0) -> List[str]:
+    """Type ``text`` into a terminal websocket → the control frames back."""
+    import websockets
+
+    frames: List[str] = []
+    async with websockets.connect(url, open_timeout=15) as ws:
+        await ws.send(text.encode())
+        end = time.time() + listen
+        while time.time() < end:
+            try:
+                msg = await asyncio.wait_for(ws.recv(), timeout=0.5)
+            except asyncio.TimeoutError:
+                continue
+            if isinstance(msg, str):
+                frames.append(msg)
+    return frames
 
 
 def make_session(dev: Device, title: str, prompt: str) -> dict:
@@ -585,7 +622,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                 {"device": MINI, "wait": True},
                 timeout=300,
             )
-            if (mv or {}).get("code") != "not_at_turn_boundary":
+            # Mid-turn, or the brief just typed and not yet taken: a person
+            # would wait a moment too.
+            if (mv or {}).get("code") not in ("not_at_turn_boundary", "draft"):
                 break
             time.sleep(3)  # a person would wait for the turn to end too
         moved = (
@@ -596,7 +635,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         wt_there = worktree(mini, "work") if moved else None
         # The agent there was started with its brief held; the release after
         # the close turned its queue on (review #8).
-        _qs, q_there = mini.api("GET", "/api/instances/work/queue") if moved else (0, {})
+        _qs, q_there = (
+            mini.api("GET", "/api/instances/work/queue") if moved else (0, {})
+        )
         released = bool((q_there or {}).get("enabled"))
         bad_there = (
             same_files(wt_there, files, secret_here=False)
@@ -634,7 +675,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             st, back = laptop.api(
                 "POST", "/api/placement/moves/%s/undo" % mid, {}, timeout=300
             )
-            if ((back or {}).get("move") or {}).get("code") != "not_at_turn_boundary":
+            if ((back or {}).get("move") or {}).get("code") not in (
+                "not_at_turn_boundary",
+                "draft",
+            ):
                 break
             time.sleep(3)
         home = (
@@ -668,6 +712,102 @@ def main(argv: Optional[List[str]] = None) -> int:
             "4d. no server, agent or session here was pointed at a real server's port",
             not bad,
             offenders=bad,
+        )
+
+        # 4e. input while a move is in flight ----------------------------------
+        # A prompt queued on the SOURCE and one on the TARGET, and keys typed
+        # into the source's terminal: neither agent may start, nothing is
+        # lost, and the person's text is still there to send afterwards.
+        make_session(laptop, "work3", "Tidy the docs")
+        dirty(worktree(laptop, "work3"))
+        done: Dict[str, Any] = {}
+
+        def go() -> None:
+            done["r"] = laptop.api(
+                "POST",
+                "/api/instances/work3/handoff",
+                {"device": MINI, "wait": True},
+                timeout=300,
+            )
+
+        mover = threading.Thread(target=go, daemon=True)
+        mover.start()
+
+        def in_flight() -> Optional[dict]:
+            _st, body = laptop.api("GET", "/api/placement/moves")
+            for m in (body or {}).get("moves") or []:
+                if (
+                    m.get("title") == "work3"
+                    and m.get("state") == "running"
+                    and m.get("remote_title")
+                ):
+                    return m
+            if "r" in done:  # refused or over before it got there
+                raise RuntimeError("the move ended early: %r" % (done["r"],))
+            return None
+
+        flight = wait("the move in flight", in_flight, 180, every=0.2)
+        there = str(flight["remote_title"])
+        st_src, q_src = laptop.api(
+            "POST", "/api/instances/work3/send", {"text": "SOURCE-QUEUED"}
+        )
+        st_tgt, q_tgt = mini.api(
+            "POST",
+            "/api/instances/%s/send" % urllib.parse.quote(there, safe=""),
+            {"text": "TARGET-QUEUED"},
+        )
+        frames = asyncio.run(
+            ws_type(
+                laptop.base_url.replace("http", "ws", 1)
+                + "/api/instances/work3/terminal",
+                "TYPED-IN-TERMINAL",
+            )
+        )
+        during = screen(laptop, "work3") + screen(mini, there)
+        mover.join(300)
+        st_mv, mv = done.get("r") or (0, {})
+        texts = ("SOURCE-QUEUED", "TARGET-QUEUED")
+
+        def kept() -> Optional[dict]:
+            _st, q = laptop.api("GET", "/api/instances/work3/queue")
+            queued = " ".join(
+                str(i.get("text") or "") for i in (q or {}).get("items") or []
+            )
+            scr = screen(laptop, "work3")
+            if all(t in queued or t in scr for t in texts):
+                return {"queued": queued, "sent_after": [t for t in texts if t in scr]}
+            return None
+
+        try:
+            after = wait("the queued text kept here", kept, 60)
+        except TimeoutError:
+            after = None
+        r.step(
+            "4e. input during a move: neither agent starts, nothing is lost",
+            st_src == 200
+            and (q_src or {}).get("queued") is True
+            and st_tgt == 200
+            and (q_tgt or {}).get("queued") is True
+            and any("being moved" in f for f in frames)
+            and not any(t in during for t in texts + ("TYPED-IN-TERMINAL",))
+            and (mv or {}).get("state") == "rolled_back"
+            and (mv or {}).get("code") == "changed"
+            and mini.row(there) is None
+            and laptop.row("work3") is not None
+            and after is not None
+            and "TYPED-IN-TERMINAL" not in screen(laptop, "work3"),
+            send_source=[st_src, q_src],
+            send_target=[st_tgt, q_tgt],
+            terminal=frames[:2],
+            typed_during_move=[t for t in texts if t in during],
+            move=[
+                st_mv,
+                (mv or {}).get("state"),
+                (mv or {}).get("code"),
+                (mv or {}).get("error"),
+            ],
+            copy_there_closed=mini.row(there) is None,
+            kept_here=after,
         )
 
         # 5. the target dies mid-handoff --------------------------------------

@@ -72,5 +72,5 @@ def test_two_devices_place_steer_hand_off_and_roll_back(tmp_path):
         proc.stdout[-6000:] + proc.stderr[-3000:]
     )
     names = [s["step"] for s in steps]
-    for want in ("1.", "2.", "3.", "4a.", "4b.", "4c.", "4d.", "5."):
+    for want in ("1.", "2.", "3.", "4a.", "4b.", "4c.", "4d.", "4e.", "5."):
         assert any(n.startswith(want) for n in names), names
