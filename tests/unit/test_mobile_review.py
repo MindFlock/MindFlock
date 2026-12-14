@@ -53,8 +53,9 @@ def test_home_folds_it_with_todo_into_the_summary_line():
     assert home.index("list.appendChild(flockEls.digest)") < home.index(
         "f.needs.forEach"
     )
-    # The line's counts come from the list itself, and it hears every redraw.
-    assert "changed: flockDigestPaint," in init
+    # The line's counts come from the list itself, and it hears every redraw;
+    # so does Home, whose rows read "Ready to check" from the same list.
+    assert "changed: function () { flockDigestPaint(); flockHome(); }," in init
     assert "R.count()" in js
     assert "window.MindFlockHomeReview.mount(flockEls.review, {" in js
     assert 'flockEls.review.className = "fl-group fl-g-review hidden";' in js

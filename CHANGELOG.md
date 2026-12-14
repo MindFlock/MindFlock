@@ -10,6 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Done after Skip lands on the right stop.** A To-do row for a route now acts on the route's current stop, read live, not the stop its waiting snapshot named. Pressing Skip on a halted stop and then Done used to send Done to the skipped stop, and the server refused it (409).
+- **The phone sideways reads every row.** On a landscape phone (/m), a row
+  that needs you now gives its purpose a line of its own, the full width, with
+  its button on the name's line and the command or question below, so it is
+  never cut to "Export in…"; quiet rows stay one line with the purpose taking
+  the rest, a device column is never too narrow for that, and the last row is
+  never cut by the screen's edge. In portrait every Needs-you card says its
+  purpose, then what it waits on, then its device whole; one-line rows drop
+  the route glued after the purpose. Every chip is one tinted pill in the
+  shared words (plus **Ready to check** for each session the *N to check*
+  counts), every first action a filled pill, and the light theme's amber is
+  clean and reads at AA.
+
 - **One dialog frame, and a To-do you can answer from.** To-do, Intake,
   Settings, New and the Shared files drawer share one title row — title,
   **?**, the primary action, **Close** — at one top edge, and To-do and
