@@ -147,7 +147,6 @@ describe("no Outbox: the bell and the group header", () => {
       "Customize → Outbox",
       "Open in the Outbox",
       'label: "Outbox"',
-      '"Alt+O"',
       "Outbox — what's on its way out",
       'openDialogFor("outbox"',
       '"outbox-dialog"',
@@ -163,6 +162,10 @@ describe("no Outbox: the bell and the group header", () => {
     ]) {
       expect(all, gone).not.toContain(gone);
     }
+    // Alt+O is "Open in new window" now (lib/keymap id "popout"), never the
+    // Outbox's: the one "Alt+O" the action table shows is that one.
+    expect(all.match(/keys: "Alt\+O"/g) || []).toHaveLength(1);
+    expect(all).toMatch(/label: "Open in new window",\s*keys: "Alt\+O"/);
     // Every "Outbox" left in the app's code is part of an identifier
     // (OutboxResponse, fetchOutbox, useOutbox…) or the stylesheet's import
     // path — never a word the user reads.

@@ -60,11 +60,15 @@ contextBridge.exposeInMainWorld('winctl', {
   },
 })
 
-// Pop-out windows (frontend/src/lib/popout.ts `WinBridge`): a session in a
-// window of its own. main owns the truth — which title is in which window,
+// Pop-out windows (frontend/src/lib/popout.ts `WinBridge`): a session, or a
+// whole view (the Sky, To-do), in a window of its own. main owns the truth — which title is in which window,
 // where each sits (restored at the next launch) — and pushes the full list of
 // popped-out titles to every window after each open, close or rename.
 contextBridge.exposeInMainWorld('mfwin', {
+  // This shell opens whole views too (the Sky, To-do: `title` is then the
+  // page's view key, popout.ts viewKey). A shell without it would open a
+  // view's key as a session that does not exist, so the page asks first.
+  views: true,
   // { title, x?, y?, width?, height? }: x/y the screen point for its top-left
   // (CSS px, event.screenX/Y). Focuses the pop-out when there is one already.
   open: (o) => {

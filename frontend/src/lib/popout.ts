@@ -1,8 +1,10 @@
 /**
  * Pop-out windows: a session in a window of its own, torn off the main window
- * like a browser tab (drag its pane header out, or "Move to new window") and
+ * like a browser tab (drag its pane header out, or "Open in new window") and
  * put back the same way (drag it onto the main window, its "Back" button, or
- * just close it).
+ * just close it). A whole VIEW — the Sky, To-do — goes out the same way
+ * ({@link PopView}; `?popview=<view>`, keyed {@link viewKey} wherever a
+ * session's title would be).
  *
  * One API, two backends:
  *
@@ -32,6 +34,8 @@ import { create } from "zustand";
 import { inShell } from "./shell";
 
 export const POPOUT_PARAM = "popout";
+/** A whole view's window: `?popview=sky` / `?popview=todo`. */
+export const VIEW_PARAM = "popview";
 export const CHANNEL = "mf-popouts";
 export const HEARTBEAT_MS = 2000;
 export const EXPIRE_MS = 6500;
@@ -52,8 +56,31 @@ export interface PopoutPlacement {
   height?: number;
 }
 
-/** The desktop shell's bridge (electron/preload.js `mfwin`). */
+/** The views that go into a window of their own. */
+export type PopView = "sky" | "todo";
+export const POP_VIEWS: readonly PopView[] = ["sky", "todo"];
+export const VIEW_LABEL: Record<PopView, string> = { sky: "Sky", todo: "To-do" };
+/** A view's key where a session's title would go (the shell's registry, the
+ * browser channel): U+0001 starts no title anyone types (electron/popouts.js
+ * VIEW_PREFIX is the same). */
+export const VIEW_KEY_PREFIX = "\u0001view:";
+
+export function viewKey(v: PopView): string {
+  return VIEW_KEY_PREFIX + v;
+}
+
+/** The view a key names, or null for a session's title. */
+export function keyView(key: string): PopView | null {
+  if (!key || !key.startsWith(VIEW_KEY_PREFIX)) return null;
+  const v = key.slice(VIEW_KEY_PREFIX.length);
+  return (POP_VIEWS as readonly string[]).includes(v) ? (v as PopView) : null;
+}
+
+/** The desktop shell's bridge (electron/preload.js `mfwin`). Its `title`
+ * arguments take a view's key too. */
 export interface WinBridge {
+  /** This shell opens views (a shell from before them has no such flag). */
+  views?: boolean;
   /** Open (or focus, when one exists) the pop-out for `title`. */
   open(o: { title: string } & PopoutPlacement): Promise<boolean>;
   /** Raise the pop-out for `title`; false when there is none. */
@@ -99,15 +126,54 @@ export function popoutTitle(search?: string): string | null {
   }
 }
 
-/** True in a pop-out window. */
+/** The view this window shows on its own (`?popview=`), or null. */
+export function popoutView(search?: string): PopView | null {
+  const s = search ?? (typeof location !== "undefined" ? location.search : "");
+  try {
+    const v = new URLSearchParams(s).get(VIEW_PARAM);
+    return v && (POP_VIEWS as readonly string[]).includes(v) ? (v as PopView) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True in a pop-out window: one session's, or one view's. Never the main
+ * window — what only the main window does (notifications, the saved layout,
+ * prefs sync) asks this. */
 export function isPopoutWindow(): boolean {
-  return popoutTitle() !== null;
+  return popoutTitle() !== null || popoutView() !== null;
+}
+
+/** True in a view's window (the Sky, To-do). */
+export function isViewWindow(): boolean {
+  return popoutTitle() === null && popoutView() !== null;
+}
+
+/** This window's own key: its session's title, its view's key, or null in
+ * the main window. */
+export function thisWindowKey(): string | null {
+  const t = popoutTitle();
+  if (t !== null) return t;
+  const v = popoutView();
+  return v ? viewKey(v) : null;
 }
 
 /** The URL a pop-out of `title` loads (same origin, the app's own page). */
 export function popoutUrl(title: string, origin?: string): string {
   const base = origin ?? (typeof location !== "undefined" ? location.origin : "");
+  const v = keyView(title);
+  if (v) return `${base}/?${VIEW_PARAM}=${v}`;
   return `${base}/?${POPOUT_PARAM}=${encodeURIComponent(title)}`;
+}
+
+/** Whether this window may write a shared localStorage key (state/store.ts
+ * `save`): the main window any; a session's pop-out none (its one-pane
+ * layout must never become the main window's grid); a view's window only
+ * its view's own prefs (the Sky's mode and flock toggle — the Sky's layout
+ * writes localStorage itself). */
+export function popoutMayWrite(key: string): boolean {
+  if (!isPopoutWindow()) return true;
+  return popoutView() === "sky" && popoutTitle() === null && key.startsWith("mf_sky_");
 }
 
 /** Whether this window can pop sessions out: the main window of the desktop
@@ -121,19 +187,66 @@ export function popoutSupported(): boolean {
   return (window.innerWidth || 0) > MIN_MAIN_WIDTH;
 }
 
+/** Whether this window can put a whole VIEW in a window: as
+ * {@link popoutSupported}, and in the desktop app a shell that knows views
+ * (preload `mfwin.views`). */
+export function viewPopoutSupported(): boolean {
+  if (!popoutSupported()) return false;
+  return !inShell() || !!bridge()?.views;
+}
+
 // --------------------------------------------------------------------------- //
 // The popped-out set (the main window's view of it)
 // --------------------------------------------------------------------------- //
 
 interface PopoutState {
+  /** Sessions in windows of their own. */
   titles: ReadonlySet<string>;
-  set: (titles: Iterable<string>) => void;
+  /** Views in windows of their own. */
+  views: ReadonlySet<PopView>;
+  /** The whole popped-out list (sessions' titles and views' keys). */
+  set: (keys: Iterable<string>) => void;
+  /** One key is no longer out (docked here before the shell says so). */
+  drop: (key: string) => void;
 }
 
-export const usePopouts = create<PopoutState>((set) => ({
+/** Split a list of keys into sessions and views. Pure. */
+export function splitKeys(keys: Iterable<string>): { titles: Set<string>; views: Set<PopView> } {
+  const titles = new Set<string>();
+  const views = new Set<PopView>();
+  for (const k of keys) {
+    if (!k) continue;
+    const v = keyView(k);
+    if (v) views.add(v);
+    else if (!k.startsWith(VIEW_KEY_PREFIX)) titles.add(k);
+  }
+  return { titles, views };
+}
+
+export const usePopouts = create<PopoutState>((set, get) => ({
   titles: new Set<string>(),
-  set: (titles) => set({ titles: new Set(titles) }),
+  views: new Set<PopView>(),
+  set: (keys) => set(splitKeys(keys)),
+  drop: (key) => set(splitKeys(allKeys(get()).filter((k) => k !== key))),
 }));
+
+function allKeys(s: { titles: ReadonlySet<string>; views: ReadonlySet<PopView> }): string[] {
+  return [...s.titles, ...[...s.views].map(viewKey)];
+}
+
+/** Every popped-out key (sessions and views). */
+export function poppedKeys(): string[] {
+  return allKeys(usePopouts.getState());
+}
+
+/** The views in windows of their own (a React hook). */
+export function usePoppedViews(): ReadonlySet<PopView> {
+  return usePopouts((s) => s.views);
+}
+
+export function isViewPoppedOut(v: PopView): boolean {
+  return usePopouts.getState().views.has(v);
+}
 
 /** The titles in windows of their own (a React hook). */
 export function usePoppedOut(): ReadonlySet<string> {
@@ -147,6 +260,11 @@ export function poppedOut(): ReadonlySet<string> {
 
 export function isPoppedOut(title: string): boolean {
   return poppedOut().has(title);
+}
+
+function isKeyOut(key: string): boolean {
+  const v = keyView(key);
+  return v ? isViewPoppedOut(v) : isPoppedOut(key);
 }
 
 // Browser path: title -> last heard (ms).
@@ -175,16 +293,17 @@ function post(m: Msg): void {
 function publishHeard(now = Date.now()): void {
   for (const [t, at] of heard) if (now - at > EXPIRE_MS) heard.delete(t);
   const next = [...heard.keys()].sort();
-  const cur = [...poppedOut()].sort();
+  const cur = poppedKeys().sort();
   if (next.join("\0") !== cur.join("\0")) usePopouts.getState().set(next);
 }
 
 let registryInstalled = false;
 
-/** The main window: keep {@link usePopouts} current. Idempotent; a no-op in
- * a pop-out. Returns an uninstall (tests). */
+/** The main window — and a view's window, whose Sky shows a session that is
+ * out as "In its own window" — keep {@link usePopouts} current. Idempotent;
+ * a no-op in a session's pop-out. Returns an uninstall (tests). */
 export function installPopoutRegistry(): () => void {
-  if (registryInstalled || isPopoutWindow() || typeof window === "undefined") return () => {};
+  if (registryInstalled || popoutTitle() !== null || typeof window === "undefined") return () => {};
   registryInstalled = true;
   const b = bridge();
   if (b) {
@@ -228,6 +347,17 @@ export function installPopoutRegistry(): () => void {
  * click to a popup blocker, so the caller should offer the menu item then). */
 export async function openPopout(title: string, at: PopoutPlacement = {}): Promise<boolean> {
   if (!title || !popoutSupported()) return false;
+  return openKey(title, at);
+}
+
+/** Put a whole view (the Sky, To-do) in a window of its own: as
+ * {@link openPopout}. */
+export async function openViewPopout(v: PopView, at: PopoutPlacement = {}): Promise<boolean> {
+  if (!viewPopoutSupported()) return false;
+  return openKey(viewKey(v), at);
+}
+
+async function openKey(title: string, at: PopoutPlacement): Promise<boolean> {
   const width = Math.round(Math.max(at.width || DEFAULT_SIZE.width, MIN_SIZE.width));
   const height = Math.round(Math.max(at.height || DEFAULT_SIZE.height, MIN_SIZE.height));
   const b = bridge();
@@ -255,9 +385,10 @@ export async function openPopout(title: string, at: PopoutPlacement = {}): Promi
   return true;
 }
 
-/** Raise the pop-out showing `title`. False when it is not popped out. */
+/** Raise the pop-out showing `title` (a session's title or a view's key).
+ * False when it is not popped out. */
 export function focusPopout(title: string): boolean {
-  if (!isPoppedOut(title)) return false;
+  if (!isKeyOut(title)) return false;
   const b = bridge();
   if (b) {
     void b.focus(title).catch(() => {});
@@ -284,6 +415,17 @@ export function closePopout(title: string): void {
   post({ t: "close", title });
   heard.delete(title);
   publishHeard();
+}
+
+/** Raise a view's window; false when it is not out. */
+export function focusViewPopout(v: PopView): boolean {
+  return focusPopout(viewKey(v));
+}
+
+/** Close a view's window: the view is the main window's again. */
+export function closeViewPopout(v: PopView): void {
+  closePopout(viewKey(v));
+  usePopouts.getState().drop(viewKey(v));
 }
 
 /** A session was renamed: its pop-out (if any) follows. */
@@ -372,7 +514,7 @@ export function announcePopout(getTitle: () => string, h: PopoutSelfHandlers = {
  * grid. The desktop shell closes it through the bridge (so it also forgets
  * its place); a browser popup closes itself. */
 export function closeThisPopout(): void {
-  const title = popoutTitle();
+  const title = thisWindowKey();
   const b = bridge();
   if (b && title) {
     void b.close(title).catch(() => window.close());

@@ -307,7 +307,8 @@ export const SESSION_ACTIONS = {
   // of the window. Offered where this window can open one (not on a phone,
   // not in an old desktop app); once it is out, the way back and the way to it.
   popout: {
-    label: "Move to new window",
+    label: "Open in new window",
+    keys: "Alt+O",
     note: "a window of its own; drag it back to dock",
     enabled: (c) => !c.popped && !!c.inst && !c.inst.pending && popoutSupported(),
     run: (t) => popOutSession(t),

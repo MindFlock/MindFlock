@@ -727,7 +727,7 @@ function makeTerm(
     },
     connect() {
       const proto = location.protocol === "https:" ? "wss" : "ws";
-      const path = "/api/instances/" + encodeURIComponent(title) + wsPath;
+      const path = "/api/instances/" + encodeURIComponent(title) + wsPath + sizeQuery(fit);
       const sock = new WebSocket(proto + "://" + location.host + path);
       sock.binaryType = "arraybuffer";
       ws = sock;
@@ -1007,6 +1007,23 @@ export function getTerm(title: string, kind: TermKind): TermHandle {
   return h;
 }
 
+/** The socket URL's `?rows=&cols=`: the size this terminal will fit to, so the
+ * server starts its tmux client there (core/terminal_ws `initial_dims`)
+ * instead of at 24x80 — a client that starts small reflows the session's
+ * window for a moment and drops its copy-mode place (a pop-out taking a
+ * session over lost the spot it was scrolled to). "" when the container is
+ * not laid out yet: the server's default, then the usual resize. */
+export function sizeQuery(fit: { proposeDimensions(): { rows: number; cols: number } | undefined }): string {
+  let d: { rows: number; cols: number } | undefined;
+  try {
+    d = fit.proposeDimensions();
+  } catch {
+    d = undefined;
+  }
+  if (!d || !Number.isFinite(d.rows) || !Number.isFinite(d.cols) || d.rows < 4 || d.cols < 10) return "";
+  return "?rows=" + Math.floor(d.rows) + "&cols=" + Math.floor(d.cols);
+}
+
 export function peekTerm(title: string, kind: TermKind): TermHandle | undefined {
   return registry.get(title)?.[kind];
 }
@@ -1030,6 +1047,11 @@ export function releaseTerm(title: string, kind: TermKind) {
 /** Dispose a session's terminals (pane closed / session killed). */
 export function releaseTerms(title: string) {
   unpark(title);
+  const h = handoffs.get(title);
+  if (h) {
+    clearTimeout(h);
+    handoffs.delete(title);
+  }
   const entry = registry.get(title);
   if (!entry) return;
   entry.agent?.dispose();
@@ -1076,14 +1098,100 @@ export function parkPlan(
 
 /** What happens to a session's terminals when its pane leaves the grid:
  * "park" when it was only switched out of a capped view (it is still live,
- * not hidden on purpose, not moved to a window of its own); "release"
- * otherwise. Pure, for the node tests. */
+ * not hidden on purpose, not moved to a window of its own); "handoff" when it
+ * moved to a window of its own (kept attached until that window's terminal
+ * has had time to attach — {@link handOffTerms}); "release" otherwise. Pure,
+ * for the node tests. */
 export function leaveGridAction(
   title: string,
   s: { live: ReadonlySet<string>; hidden: ReadonlySet<string>; popped: ReadonlySet<string> }
-): "park" | "release" {
-  if (!s.live.has(title) || s.hidden.has(title) || s.popped.has(title)) return "release";
+): "park" | "release" | "handoff" {
+  if (!s.live.has(title) || s.hidden.has(title)) return "release";
+  if (s.popped.has(title)) return "handoff";
   return "park";
+}
+
+// ---------------------------------------------------------------------------
+// Handoff: a session moving to a window of its own keeps its terminal here a
+// little longer
+// ---------------------------------------------------------------------------
+//
+// Released at once, this window's tmux client was gone before the pop-out's
+// attached: for that moment the only client left was the engine's 24x80 one,
+// tmux reflowed the window to it and the pane lost its copy-mode place — the
+// pop-out opened at the bottom, not where its person had scrolled to. Held
+// until the new window's terminal has attached (at its own size: the socket
+// says it, lib/terminals sizeQuery), the window goes straight from this size
+// to that one. The held terminal is off screen: it never sends a size, so it
+// never fights the pop-out over it.
+
+/** How long a session moving to its own window keeps its terminal here: a
+ * window's page load and its terminal's attach, with room to spare. */
+export const HANDOFF_MS = 8000;
+
+const handoffs = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Keep `title`'s terminals attached for {@link HANDOFF_MS}, then release them
+ * if `stillAway()` (it has not come back to the grid in the meantime). */
+export function handOffTerms(title: string, stillAway: () => boolean, ms: number = HANDOFF_MS) {
+  if (!registry.has(title) || handoffs.has(title)) return;
+  unpark(title);
+  handoffs.set(
+    title,
+    setTimeout(() => {
+      handoffs.delete(title);
+      if (stillAway()) releaseTerms(title);
+    }, ms)
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Leases: a view's own window (the Sky's) has no grid to release terminals
+// ---------------------------------------------------------------------------
+//
+// In the main window the grid decides when a session's terminals go (above).
+// The Sky in a window of its own draws a terminal only in a box opened into
+// its session; each such card holds a lease, and the terminals go a moment
+// after the last lease ends — a moment, because a re-render that moves the
+// card unmounts and remounts it, and that must not reattach.
+
+/** How long terminals with no lease stay attached. */
+export const LEASE_GRACE_MS = 1500;
+
+const leases = new Map<string, number>();
+const leaseTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Hold `title`'s terminals while the returned release has not been called. */
+export function leaseTerms(title: string, graceMs: number = LEASE_GRACE_MS): () => void {
+  leases.set(title, (leases.get(title) || 0) + 1);
+  const pending = leaseTimers.get(title);
+  if (pending) {
+    clearTimeout(pending);
+    leaseTimers.delete(title);
+  }
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    const n = (leases.get(title) || 1) - 1;
+    if (n > 0) {
+      leases.set(title, n);
+      return;
+    }
+    leases.delete(title);
+    leaseTimers.set(
+      title,
+      setTimeout(() => {
+        leaseTimers.delete(title);
+        if (!leases.has(title)) releaseTerms(title);
+      }, graceMs)
+    );
+  };
+}
+
+/** A handoff in progress for `title` (tests, the grid's sweep). */
+export function inHandoff(title: string): boolean {
+  return handoffs.has(title);
 }
 
 function unpark(title: string) {

@@ -835,3 +835,48 @@ def test_detaching_reaps_off_loop_for_a_gentle_terminate_too():
     assert time.monotonic() - t0 < 0.05
     assert proc.terminated.wait(5)
     assert proc.closed.wait(5)
+
+
+# --------------------------------------------------------------------------- #
+# initial_dims: a new client starts at the page's own size                    #
+# --------------------------------------------------------------------------- #
+class _QueryWS(_FakeWS):
+    def __init__(self, **query) -> None:
+        super().__init__()
+        self.query_params = {k: str(v) for k, v in query.items()}
+
+
+@pytest.mark.parametrize(
+    "query, dims",
+    [
+        ({"rows": 40, "cols": 132}, (40, 132)),
+        ({}, (24, 80)),
+        ({"rows": 40}, (24, 80)),  # both or neither
+        ({"rows": "x", "cols": "y"}, (24, 80)),
+        ({"rows": 2, "cols": 132}, (24, 80)),  # too small to be a terminal
+        ({"rows": 40, "cols": 5000}, (24, 80)),  # nothing real is that wide
+    ],
+)
+def test_initial_dims_reads_the_page_size_or_falls_back(query, dims):
+    assert tw.initial_dims(_QueryWS(**query)) == dims
+
+
+def test_initial_dims_without_a_query_is_the_default():
+    assert tw.initial_dims(_FakeWS()) == tw.DEFAULT_DIMS == (24, 80)
+
+
+@pytest.mark.parametrize("guest", [False, True])
+def test_attach_pty_starts_the_client_at_the_page_size(monkeypatch, guest):
+    """A pop-out's terminal taking a session over must not reflow its window
+    through 24x80 first: that drops the copy-mode place it was scrolled to."""
+    calls: list = []
+    monkeypatch.setattr(
+        server.mux, "attach", lambda name, **kw: calls.append(kw) or "p"
+    )
+    monkeypatch.setattr(
+        server._guest_terminal,
+        "spawn_readonly_attach",
+        lambda name, rows, cols: calls.append((rows, cols)) or "g",
+    )
+    asyncio.run(server._attach_pty(_QueryWS(rows=50, cols=160), "mf_w", guest))
+    assert calls == [(50, 160)] if guest else calls == [{"dimensions": (50, 160)}]

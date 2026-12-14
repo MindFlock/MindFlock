@@ -146,12 +146,13 @@ describe("a newer chord whose letter an older rebinding took", () => {
 });
 
 describe("Alt+O is gone with the Outbox", () => {
-  it("binds nothing, and the sheet lists no Outbox", () => {
+  it("binds nothing for it, and the sheet lists no Outbox", () => {
     expect(KEYMAP.some((e) => e.id === "outbox")).toBe(false);
     expect(KEYMAP.some((e) => e.help && /Outbox/.test(e.help[2]))).toBe(false);
     expect(defaultCombosFor("outbox")).toEqual([]);
-    // Alt+O is free for a rebind again.
-    expect(comboProblem({ key: "o", alt: true }, "palette")).toBeNull();
+    // Alt+O went to "Open in new window" (lib/popout): taken, by that.
+    expect(comboProblem({ key: "o", alt: true }, "palette")).toMatch(/Open in new window/);
+    expect(defaultCombosFor("popout")).toEqual([expect.objectContaining({ key: "o", alt: true })]);
     // Not a Ctrl+K chord either: O there is still "Open in your code editor".
     expect(chordForKey("o")).toBe("o");
   });

@@ -175,7 +175,7 @@ SESSION_ACTIONS: Dict[str, str] = {
     "duplicate": "Duplicate",
     "branch": "Branch the session",
     "hide": "Hide",
-    "popout": "Move to a new window",
+    "popout": "Open in a new window",
     "dock": "Back to the main window",
     "showWindow": "Show its own window",
     "map": "Code map",

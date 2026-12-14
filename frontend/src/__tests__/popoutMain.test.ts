@@ -6,7 +6,7 @@
  *  - the tear-off decision (grid/tearOff dragEndedOutside) is pure: nothing
  *    took the drop AND the pointer is outside the window — with the 0,0
  *    dragend fallback (last drag position, the drag leaving the document);
- *  - the action table: Move to new window / Back to main window / Show its
+ *  - the action table: Open in new window / Back to main window / Show its
  *    window, each where it applies; the session menu draws them;
  *  - selecting a popped-out session raises its window and changes nothing
  *    here; docking it closes the window and selects it in the grid;
@@ -185,8 +185,9 @@ describe("the action table and the session menu", () => {
   const ctx = (popped: boolean) =>
     actionCtx("s", { inst: insts("s")[0], caps: CAPS, ideName: "Cursor", hidden: false, popped });
 
-  it("Move to new window: where pop-outs work and it is not out yet", () => {
-    expect(SESSION_ACTIONS.popout.label).toBe("Move to new window");
+  it("Open in new window: where pop-outs work and it is not out yet", () => {
+    expect(SESSION_ACTIONS.popout.label).toBe("Open in new window");
+    expect(SESSION_ACTIONS.popout.keys).toBe("Alt+O");
     expect(SESSION_ACTIONS.popout.enabled(ctx(false))).toBe(true);
     expect(SESSION_ACTIONS.popout.enabled(ctx(true))).toBe(false);
     supported = false;

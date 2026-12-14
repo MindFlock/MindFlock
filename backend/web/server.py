@@ -16053,6 +16053,10 @@ async def _attach_pty(ws: WebSocket, name: str, guest: bool):
     server-wide, and gives up after ATTACH_TIMEOUT_S — the socket closes
     with 1013 and the reason, and the server keeps answering."""
 
+    # At the page's own size when it says (core.terminal_ws.initial_dims): a
+    # 24x80 start reflows the window and loses its copy-mode place.
+    rows, cols = _terminal_ws.initial_dims(ws)
+
     def spawn():
         # A window a Ctrl+F index left 2048 rows tall would show as a few
         # flickering rows of it, under a "[0,2017]" offset in the status bar.
@@ -16061,8 +16065,8 @@ async def _attach_pty(ws: WebSocket, name: str, guest: bool):
         except Exception:  # noqa: BLE001 — never block an attach on it
             pass
         if guest:
-            return _guest_terminal.spawn_readonly_attach(name, 24, 80)
-        return mux.attach(name, dimensions=(24, 80))
+            return _guest_terminal.spawn_readonly_attach(name, rows, cols)
+        return mux.attach(name, dimensions=(rows, cols))
 
     try:
         return await _terminal_ws.attach_off_loop(spawn)
