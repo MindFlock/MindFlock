@@ -24392,6 +24392,13 @@ body.narrow .sidebar-resizer {
   color: var(--muted);
 }
 
+/* The CPU row under Memory: the same inset and meter edge, no rule between
+   them. */
+#sidebar-footer .foot-gauge .overall-cpu {
+  padding: 0 12px 3px;
+  border: 0;
+}
+
 #sidebar-footer .foot-gauge .overall-usage:hover {
   color: var(--text);
 }
@@ -28680,9 +28687,10 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 /* A thin used/total meter between the text and the caret — the row keeps
    the Usage row's height and type. */
-.overall-memory .mem-meter {
-  flex: 0 0 44px;
-  height: 4px;
+.overall-memory .mem-meter,
+.overall-cpu .mem-meter {
+  flex: 0 0 64px;
+  height: 6px;
   border-radius: var(--radius-sm);
   background: var(--panel-2);
   border: 1px solid var(--border);
@@ -28690,6 +28698,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .overall-memory .mem-meter > span,
+.overall-cpu .mem-meter > span,
 .mem-pop-bar > span {
   display: block;
   height: 100%;
@@ -28839,6 +28848,9 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .overall-cpu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 0 16px 8px;
   border-bottom: 1px solid var(--border);
   color: var(--muted);
@@ -28861,6 +28873,27 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .overall-cpu.cpu-crit {
   color: var(--red);
   font-weight: 600;
+  opacity: 1;
+}
+
+/* The text takes the room; the meter lines up under Memory's. Room for the
+   caret Memory's row has, so the two meters share a right edge. */
+.overall-cpu .cpu-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.overall-cpu .mem-meter {
+  margin-right: 18px;
+}
+
+.overall-cpu.cpu-warn .mem-meter > span {
+  background: var(--gold);
+  opacity: 1;
+}
+
+.overall-cpu.cpu-crit .mem-meter > span {
+  background: var(--red);
   opacity: 1;
 }
 }

@@ -23,3 +23,20 @@ describe("placePop", () => {
     expect(p).toEqual({ top: 224, maxHeight: 668 });
   });
 });
+
+import { scrollIsInside } from "../components/usage/UsagePopover";
+
+describe("scrolling the popover's own list keeps it open (owner, 2026-12-14)", () => {
+  const inner = { nodeType: 1 } as unknown as Node;
+  const outside = { nodeType: 1 } as unknown as Node;
+  const pop = { contains: (n: Node) => n === inner };
+  it("a scroll inside the popover is not a reason to close", () => {
+    expect(scrollIsInside(inner, pop)).toBe(true);
+  });
+  it("a scroll of the rail, the page or a resize still closes it", () => {
+    expect(scrollIsInside(outside, pop)).toBe(false);
+    expect(scrollIsInside({ nodeType: 9 } as unknown as Node, pop)).toBe(false); // the document
+    expect(scrollIsInside({} as EventTarget, pop)).toBe(false); // the window
+    expect(scrollIsInside(inner, null)).toBe(false);
+  });
+});

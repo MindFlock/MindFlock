@@ -98,3 +98,22 @@ describe("long-command words", () => {
     expect(longHead(3)).toBe("3 commands have run long");
   });
 });
+
+describe("CPU use beside Memory (owner, 2026-12-14: 'I want to see cpu utilization next to memory')", () => {
+  it("reads like the Memory row: a percent, the level only when not ok, and a meter share", async () => {
+    const { cpuLine } = await import("../components/usage/cpuModel");
+    const ok = cpuLine({ level: "ok", load: [1.2, 1, 1], cores: 8, util: 12.4 });
+    expect(ok?.text).toBe("CPU 12%");
+    expect(ok?.share).toBeCloseTo(0.12);
+    const hot = cpuLine({ level: "overloaded", load: [34, 30, 25], cores: 8, util: 99 });
+    expect(hot?.text).toBe("CPU 99% · overloaded");
+    expect(hot?.title).toContain("34 jobs on 8 cores");
+    expect(hot?.tone).toBe("crit");
+  });
+  it("without a percentage (macOS) keeps the load sentence and no meter", async () => {
+    const { cpuLine } = await import("../components/usage/cpuModel");
+    const mac = cpuLine({ level: "busy", load: [12, 10, 8], cores: 8 });
+    expect(mac?.text).toBe("CPU busy: 12 jobs on 8 cores");
+    expect(mac?.share).toBeNull();
+  });
+});

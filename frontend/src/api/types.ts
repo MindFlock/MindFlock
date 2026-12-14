@@ -2843,6 +2843,8 @@ export interface CpuReading {
   load?: number[] | null;
   cores?: number;
   per_core?: number | null;
+  /** Whole-machine CPU use, 0–100, since the last reading (null without /proc/stat). */
+  util?: number | null;
   /** The signals behind a busy / overloaded level, in plain words. */
   why?: string[];
   /** The server's own line ("CPU busy: 34 jobs on 8 cores"). */

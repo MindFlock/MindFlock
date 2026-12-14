@@ -70512,6 +70512,10 @@ function escapeRefocus(active, pop, anchor) {
 	if (pop && pop.contains(active)) return true;
 	return active.tagName === "BODY";
 }
+function scrollIsInside(target, pop) {
+	if (!pop || !target || typeof target.nodeType !== "number" || target.nodeType !== 1) return false;
+	return pop.contains(target);
+}
 function placePop(r, h, vh, gap = 4, margin = 8) {
 	const below = vh - margin - (r.bottom + gap);
 	const above = r.top - gap - margin;
@@ -70576,7 +70580,10 @@ function UsagePopover({ anchor, onClose, children, className }) {
 			if (escapeRefocus(document.activeElement, popRef.current, anchor)) anchor.focus();
 			onCloseRef.current();
 		};
-		const close = () => onCloseRef.current();
+		const close = (e) => {
+			if (scrollIsInside(e.target, popRef.current)) return;
+			onCloseRef.current();
+		};
 		document.addEventListener("click", onDocClick);
 		document.addEventListener("keydown", onKey);
 		window.addEventListener("scroll", close, true);
@@ -70873,8 +70880,11 @@ function cpuLine(cpu, where) {
 		const jobs = fmtJobs(Number(load[0]));
 		tail = jobs + (jobs === "1" ? " job" : " jobs") + " on " + cores + (cores === 1 ? " core" : " cores");
 	}
-	const text = (where ? where + " · " : "") + (cpu.level === "ok" ? tail ? "CPU " + tail : "CPU ok" : "CPU " + cpu.level + (tail ? ": " + tail : ""));
+	const lead = where ? where + " · " : "";
+	const util = typeof cpu.util === "number" && Number.isFinite(cpu.util) ? Math.max(0, Math.min(100, Math.round(cpu.util))) : null;
+	const text = util != null ? lead + "CPU " + util + "%" + (cpu.level === "ok" ? "" : " · " + cpu.level) : lead + (cpu.level === "ok" ? tail ? "CPU " + tail : "CPU ok" : "CPU " + cpu.level + (tail ? ": " + tail : ""));
 	const bits = [];
+	if (util != null) bits.push(util + "% in use" + (tail ? ", " + tail : ""));
 	const wait = cpu.psi?.some_avg60;
 	if (typeof wait === "number") bits.push("processes waited for a CPU " + Math.round(wait) + "% of the last minute");
 	if (load.length >= 3) bits.push("load " + load.slice(0, 3).map((n) => Number(n).toFixed(1)).join(" / ") + " (1, 5, 15 min)" + (cores ? " on " + cores + " cores" : ""));
@@ -70884,7 +70894,8 @@ function cpuLine(cpu, where) {
 	return {
 		text,
 		title,
-		tone: cpu.level === "overloaded" ? "crit" : cpu.level === "busy" ? "warn" : ""
+		tone: cpu.level === "overloaded" ? "crit" : cpu.level === "busy" ? "warn" : "",
+		share: util != null ? util / 100 : null
 	};
 }
 //#endregion
@@ -71186,12 +71197,19 @@ function OverallMemory() {
 			})
 		});
 	}
-	if (machine.totalMb == null && !device) return cpu ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+	if (machine.totalMb == null && !device) return cpu ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "overall-cpu",
 		className: "overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : ""),
 		title: cpu.title,
 		role: "status",
-		children: cpu.text
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "cpu-text",
+			children: cpu.text
+		}), cpu.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mem-meter",
+			"aria-hidden": "true",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(cpu.share * 100) + "%" } })
+		})]
 	}) : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -71224,12 +71242,19 @@ function OverallMemory() {
 				})
 			]
 		}),
-		cpu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		cpu && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			id: "overall-cpu",
 			className: "overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : ""),
 			title: cpu.title,
 			role: "status",
-			children: cpu.text
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "cpu-text",
+				children: cpu.text
+			}), cpu.share != null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mem-meter",
+				"aria-hidden": "true",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.round(cpu.share * 100) + "%" } })
+			})]
 		}),
 		open && btnRef.current && model && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
 			anchor: btnRef.current,

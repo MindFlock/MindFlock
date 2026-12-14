@@ -278,7 +278,12 @@ export function OverallMemory() {
   if (machine.totalMb == null && !device)
     return cpu ? (
       <div id="overall-cpu" className={"overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : "")} title={cpu.title} role="status">
-        {cpu.text}
+        <span className="cpu-text">{cpu.text}</span>
+        {cpu.share != null && (
+          <span className="mem-meter" aria-hidden="true">
+            <span style={{ width: Math.round(cpu.share * 100) + "%" }} />
+          </span>
+        )}
       </div>
     ) : null;
 
@@ -310,7 +315,12 @@ export function OverallMemory() {
       </button>
       {cpu && (
         <div id="overall-cpu" className={"overall-cpu" + (cpu.tone ? " cpu-" + cpu.tone : "")} title={cpu.title} role="status">
-          {cpu.text}
+          <span className="cpu-text">{cpu.text}</span>
+          {cpu.share != null && (
+            <span className="mem-meter" aria-hidden="true">
+              <span style={{ width: Math.round(cpu.share * 100) + "%" }} />
+            </span>
+          )}
         </div>
       )}
       {open && btnRef.current && model && (

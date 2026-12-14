@@ -625,7 +625,9 @@ class Watch:
         server_pid: Optional[int] = None,
     ):
         self.root = root
-        self.me = os.getuid() if me is None else me
+        # Native Windows has no getuid (and no /proc: nothing is ever found
+        # there); -1 matches no process.
+        self.me = (getattr(os, "getuid", lambda: -1)()) if me is None else me
         self.server_pid = os.getpid() if server_pid is None else server_pid
         self._lock = threading.Lock()
         #: (pid, start) → cpu ticks at the previous tick
@@ -1047,7 +1049,7 @@ class Watch:
         for t, s in targets:
             if self._same(t, s):
                 try:
-                    kill(t, signal.SIGKILL)
+                    kill(t, getattr(signal, "SIGKILL", signal.SIGTERM))
                     killed.append(t)
                 except OSError:
                     pass

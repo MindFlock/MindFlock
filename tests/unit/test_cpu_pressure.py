@@ -186,3 +186,25 @@ def test_an_overloaded_cpu_keeps_automatic_starts_at_the_full_stagger(monkeypatc
     assert gate.spacing_for(dict(roomy, cpu="ok")) == gate.fast_spacing()
     assert gate.spacing_for(dict(roomy, cpu="busy")) == gate.fast_spacing()
     assert gate.spacing_for(dict(roomy, cpu="overloaded")) == gate.auto_spacing()
+
+
+def test_cpu_use_is_the_busy_share_between_two_readings(tmp_path):
+    # /proc/stat's first line: user nice system idle iowait irq softirq steal
+    stat = tmp_path / "stat"
+    stat.write_text("cpu  100 0 100 700 100 0 0 0\n")
+    cp._STAT_PREV.clear()
+    calls = []
+
+    def later(_s):
+        calls.append(_s)
+        stat.write_text("cpu  250 0 250 750 150 0 0 0\n")  # +300 busy, +100 idle
+
+    assert cp.read_util(str(tmp_path), sleep=later) == 75
+    assert calls  # the first reading takes its own short sample
+    stat.write_text("cpu  250 0 250 1150 150 0 0 0\n")  # +0 busy, +400 idle
+    assert cp.read_util(str(tmp_path), sleep=later) == 0
+
+
+def test_no_proc_stat_means_no_cpu_use(tmp_path):
+    cp._STAT_PREV.clear()
+    assert cp.read_util(str(tmp_path / "nowhere")) is None

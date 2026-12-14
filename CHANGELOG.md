@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **CPU use beside Memory.** The rail's foot shows "CPU 43%" with a meter under the Memory row, both meters larger than before. Its level (busy, overloaded) still comes from how long programs wait for a processor, and the job count is in its tooltip.
 - **The gauge shows the CPU too.** Under the sidebar's Memory row, a second
   line says how busy the machine's processors are: "CPU 2.1 jobs on 8 cores"
   in small grey type while things are fine, "CPU busy: 12 jobs on 8 cores" in
@@ -39,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Memory popover scrolls instead of closing.** Scrolling its list closed it on the first wheel tick; now only a scroll outside it closes it.
+- **The long-command watcher loads on native Windows.** It asked for a user id that Windows doesn't have, so the server failed to start there.
 - **The Memory and Usage popovers open upward from the foot of the rail.** A long list used to open down and fall off the screen. It now opens on the side with more room and scrolls inside when it can't fit.
 - **A new workspace on a Mac no longer inherits the source checkout's tool caches.** When a worktree reuses the source's `node_modules`, the APFS clone (and a `cp --reflink` clone on btrfs/XFS) carried `node_modules/.cache`, `.vite` and the other tool caches along, built for the source's paths. They are now left behind whatever the clone method, as they already were for a hard-link clone.
 

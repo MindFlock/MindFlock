@@ -31,6 +31,14 @@ export interface UsagePopoverProps {
   className?: string;
 }
 
+/** Whether a scroll event came from inside the popover (its own list). */
+export function scrollIsInside(target: EventTarget | null, pop: { contains(n: Node): boolean } | null): boolean {
+  // Only an element can be inside it: a window (resize) or the document
+  // (a page scroll) never is.
+  if (!pop || !target || typeof (target as Node).nodeType !== "number" || (target as Node).nodeType !== 1) return false;
+  return pop.contains(target as Node);
+}
+
 /** Where a popover opens against its row: below when it fits, else on the
  * side with more room — above for a row at the window's foot (the Memory and
  * Usage rows), which used to open DOWN and fall off the screen. When neither
@@ -107,7 +115,14 @@ export function UsagePopover({ anchor, onClose, children, className }: UsagePopo
       if (escapeRefocus(document.activeElement, popRef.current, anchor)) anchor.focus();
       onCloseRef.current();
     };
-    const close = () => onCloseRef.current();
+    // A scroll elsewhere (the rail, the page) moves the row out from under
+    // the popover, so it closes — but never for a scroll INSIDE the popover:
+    // a tall Memory list scrolls in place (it used to close on the first
+    // wheel tick, 2026-12-14).
+    const close = (e: Event) => {
+      if (scrollIsInside(e.target, popRef.current)) return;
+      onCloseRef.current();
+    };
     document.addEventListener("click", onDocClick);
     document.addEventListener("keydown", onKey);
     window.addEventListener("scroll", close, true);

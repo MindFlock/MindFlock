@@ -148,6 +148,50 @@ def read_loadavg(proc_root: str = PROC_ROOT) -> Optional[Tuple[float, float, flo
         return None
 
 
+_STAT_PREV: Dict[str, Tuple[float, float]] = {}
+
+
+def _read_stat(proc_root: str) -> Optional[Tuple[float, float]]:
+    """(busy, total) CPU ticks since boot from ``/proc/stat``'s first line."""
+    try:
+        with open(os.path.join(proc_root, "stat"), encoding="ascii") as fh:
+            parts = fh.readline().split()
+    except OSError:
+        return None
+    if not parts or parts[0] != "cpu":
+        return None
+    try:
+        nums = [float(x) for x in parts[1:9]]
+    except ValueError:
+        return None
+    if len(nums) < 4:
+        return None
+    idle = nums[3] + (nums[4] if len(nums) > 4 else 0.0)  # idle + iowait
+    total = sum(nums)
+    return total - idle, total
+
+
+def read_util(proc_root: str = PROC_ROOT, *, sleep=time.sleep) -> Optional[int]:
+    """Whole-machine CPU use in percent since the last reading (the first
+    reading takes its own short sample). None where there is no
+    ``/proc/stat`` (macOS, native Windows)."""
+    now = _read_stat(proc_root)
+    if now is None:
+        return None
+    prev = _STAT_PREV.get(proc_root)
+    if prev is None or now[1] <= prev[1]:
+        sleep(0.15)
+        later = _read_stat(proc_root)
+        if later is None:
+            return None
+        prev, now = now, later
+    _STAT_PREV[proc_root] = now
+    dt = now[1] - prev[1]
+    if dt <= 0:
+        return None
+    return max(0, min(100, int(round(100.0 * (now[0] - prev[0]) / dt))))
+
+
 def cores() -> int:
     """The CPUs this process may run on (the affinity mask where there is
     one: a container's or WSL's limit), at least 1."""
@@ -279,6 +323,7 @@ def snapshot(*, fresh: bool = False, proc_root: Optional[str] = None) -> dict:
                     "load": [round(x, 2) for x in load] if load else None,
                     "cores": n,
                     "per_core": round(load[0] / n, 2) if load else None,
+                    "util": read_util(root),
                     "why": why,
                     "at": now,
                 }
@@ -301,3 +346,4 @@ def level(*, fresh: bool = False) -> str:
 def _reset_for_tests() -> None:
     with _LOCK:
         _STATE.update({"level": "ok", "at": 0.0, "snap": None})
+    _STAT_PREV.clear()

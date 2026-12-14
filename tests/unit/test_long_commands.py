@@ -602,3 +602,11 @@ def test_the_stop_route_tells_the_agent(monkeypatch):
     }
     assert posted[0][0] == "fix" and "grep -r x ~" in posted[0][1]
     assert posted[0][2]["kind"] == mailbox.NOTE_KIND
+
+
+def test_the_watcher_loads_where_os_has_no_getuid(monkeypatch):
+    # Native Windows: server.py builds the watcher at import, and os has no
+    # getuid there (the Windows CI job failed at import, 2026-12-14).
+    monkeypatch.delattr(lc.os, "getuid", raising=False)
+    w = lc.Watch()
+    assert w.me == -1
