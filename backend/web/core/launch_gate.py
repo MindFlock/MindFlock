@@ -197,11 +197,15 @@ AUTO_SPACING_FAST_SECONDS = 5.0
 #: Room (in sessions, after the warming agents' growth) from which the short
 #: stagger applies.
 FAST_SPACING_ROOM = 3
+#: CPU pressure (``/proc/pressure/cpu`` some avg60, percent) under which the
+#: CPU reads IDLE: with room for :data:`FAST_SPACING_ROOM` and memory ok, an
+#: automatic start keeps no stagger at all (:func:`spacing_for`).
+CPU_IDLE_PSI = 10.0
 #: While memory reads ``low``, automatic starts continue (at the full
 #: stagger) only with room for at least this many sessions in the budget.
 LOW_ADMIT_ROOM = 3
 #: What can hold a queued automatic start (a record's ``why``).
-WHYS = ("memory", "warming", "cap", "spacing", "queue", "restart")
+WHYS = ("memory", "warming", "cap", "spacing", "queue", "restart", "placed")
 #: Queued launches past which a new automatic one is refused (``MINDFLOCK_LAUNCH_QUEUE_MAX``).
 DEFAULT_QUEUE_MAX = 32
 #: How often the drainer re-reads while something waits.
@@ -289,7 +293,12 @@ def spacing_for(a: dict) -> float:
     nothing, and CPU starvation slows everything but kills nothing — the
     fix for a machine at load 34 is stopping what loads it
     (core.long_commands). The full stagger only keeps a burst of starts
-    from piling onto a box that is already choking."""
+    from piling onto a box that is already choking.
+
+    With that same room and the CPU IDLE (``cpu_idle``: CPU pressure under
+    :data:`CPU_IDLE_PSI`), no stagger at all: the budget already counts the
+    warming agents' growth, so the next queued start goes at the drainer's
+    next look instead of waiting behind a fixed gap on an idle machine."""
     room = (a.get("budget") or {}).get("room")
     if (
         isinstance(room, int)
@@ -298,6 +307,8 @@ def spacing_for(a: dict) -> float:
         and a.get("projected_level") == "ok"
         and a.get("cpu") != "overloaded"
     ):
+        if a.get("cpu_idle") is True:
+            return 0.0
         return fast_spacing()
     return auto_spacing()
 
@@ -982,11 +993,17 @@ def assess(*, fresh: bool = False, now: Optional[float] = None) -> dict:
     try:
         from backend import cpu_pressure
 
-        cpu = cpu_pressure.level(fresh=fresh)
+        cpu_snap = cpu_pressure.snapshot(fresh=fresh)
+        cpu = str(cpu_snap.get("level") or "unknown")
+        psi60 = (cpu_snap.get("psi") or {}).get("some_avg60")
+        cpu_idle = (
+            cpu == "ok" and isinstance(psi60, (int, float)) and psi60 < CPU_IDLE_PSI
+        )
     except Exception:  # noqa: BLE001 — CPU is a hint, never a failure
-        cpu = "unknown"
+        cpu, cpu_idle = "unknown", False
     out = {
         "cpu": cpu,
+        "cpu_idle": cpu_idle,
         "memory": snap,
         "level": str(snap.get("level") or "unknown"),
         "live": live,
@@ -1505,6 +1522,36 @@ def admit_auto(key: str) -> Tuple[bool, str]:
     return go, reason
 
 
+def _placed(title: str, **task) -> Optional[dict]:
+    """Device placement's answer for an automatic start that would queue
+    here (core.fair_share.ask_placement): a queue-shaped record with
+    ``why="placed"`` and the ``device`` when it took the start — so a caller
+    launches nothing here — else None (queue it here). Never raises."""
+    try:
+        from backend.web.core import fair_share as _fair_share
+
+        ans = _fair_share.ask_placement(dict(task, title=title))
+    except Exception:  # noqa: BLE001 — placement never loses a start
+        return None
+    if not ans:
+        return None
+    return {
+        "id": "placed-%s-%d" % (title, int(time.time() * 1000)),
+        "title": title,
+        "kind": task.get("kind", ""),
+        "source": task.get("source", ""),
+        "intent": task.get("intent", ""),
+        "intent_label": "",
+        "parent": task.get("parent", ""),
+        "since": time.time(),
+        "reason": ans.get("reason") or ("starting on " + ans["device"]),
+        "why": "placed",
+        "device": ans["device"],
+        "position": 0,
+        "creates": bool(task.get("creates")),
+    }
+
+
 def gate_auto(
     title: str,
     launch: Launch,
@@ -1532,7 +1579,30 @@ def gate_auto(
             go, reason, why = _admit_locked(title)
             if go:
                 return None
-        else:
+    if queued is None and creates:
+        # No room here now for a NEW session: ask device placement
+        # (core.fair_share.ask_placement, a no-op without it) before
+        # queueing — outside the lock. A wake, a turn or a queued prompt of
+        # an existing session is never offered: it lives here.
+        placed = _placed(
+            title,
+            kind=kind,
+            source=source,
+            intent=intent,
+            parent=parent,
+            creates=creates,
+            args=args,
+            why=why,
+            reason=reason,
+        )
+        if placed is not None:
+            # A caller waiting for its turn (ticket_start._await_turn) reads
+            # this outcome and stands down: the start runs on that device.
+            _record(title, False, "placed")
+            return placed
+    with _LOCK:
+        queued = next((it for it in _QUEUE if it["title"] == title), None)
+        if queued is not None:
             reason, why = queued.get("reason") or "", queued.get("why") or ""
         pub, added = _put(
             title,

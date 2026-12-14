@@ -477,6 +477,7 @@ from backend.web.core import auto_close as _auto_close
 from backend.web.core import memory_watch as _memory_watch
 from backend.web.core import long_commands as _long_commands
 from backend.web.core import agent_cgroups as _agent_cgroups
+from backend.web.core import fair_share as _fair_share
 from backend.web.core import loop_watchdog as _loop_watchdog
 from backend.web.core import self_update as _self_update
 from backend.web.core import spoken as _spoken
@@ -767,6 +768,7 @@ from backend.web.routes import speech as _speech_routes
 from backend.web.routes import voice as _voice_routes
 from backend.web.routes import memory as _memory_routes
 from backend.web.routes import cleanup as _cleanup_routes
+from backend.web.routes import fair_share as _fair_share_routes
 from backend.web.routes import hub as _hub_routes
 from backend.web.routes import feedback as _feedback_routes
 from backend.web.routes import help as _help_routes
@@ -1156,6 +1158,12 @@ async def lifespan(app: FastAPI):
     # the jobs rather than every agent. Linux only; off under pytest.
     if _agent_cgroups.enabled():
         _register_task(_agent_cgroups.run_loop())
+    # Fair share of the CPU (core.fair_share): heavy sessions step back
+    # (CPUWeight, never a cap) while the CPU is busy, new ones get room;
+    # cleared at start and stop. Linux only; off under pytest;
+    # general.fair_share turns it off.
+    if _fair_share.enabled():
+        _register_task(_fair_share.run_loop(sys.modules[__name__]))
     # Activity markers of sessions long gone (core.marker_sweep): the reply
     # watch rescans that directory on every hook write. Rare, bounded, on the
     # ticks' pool. Off under pytest (ENGINE is the real state there).
@@ -2240,6 +2248,7 @@ def _session_snapshot(i, queues: dict) -> dict:
     d["merge_state"] = None
     d["memory"] = _memory_watch.row(i.Title)  # the sampler's last reading
     d["long_commands"] = _long_commands.for_session(i.Title)  # a list read
+    d["fair_share"] = _fair_share.for_session(i.Title)  # None = nothing to show
     if d.get("stage") == "pr":
         try:
             _wt_ms = i.GetWorktreePath()
@@ -2415,6 +2424,7 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["merge_state"] = None
     d["memory"] = _memory_watch.row(i.Title)  # a dict read, fresh on both paths
     d["long_commands"] = _long_commands.for_session(i.Title)  # a list read
+    d["fair_share"] = _fair_share.for_session(i.Title)  # None = nothing to show
     d["queue"] = _queue_summary(i.Title, queues)
     d["autopilot"] = _autopilot_dto(i.Title)
     d["flight"] = _flight_dto(i.Title, i)
@@ -12675,6 +12685,7 @@ app.include_router(_memory_routes.router)
 
 # --- Disk cleanup (the worktree garbage collector): routes/cleanup.py ---------
 app.include_router(_cleanup_routes.router)
+app.include_router(_fair_share_routes.router)
 
 # --- The hub (shared files, images and snippets): routes/hub.py -------------
 app.include_router(_hub_routes.router)

@@ -71482,7 +71482,7 @@ function MemoryNotice() {
 }
 //#endregion
 //#region src/lib/longCommands.ts
-function refresh() {
+function refresh$1() {
 	refreshInstances();
 	queryClient.invalidateQueries({ queryKey: ["system-memory"] });
 }
@@ -71497,7 +71497,7 @@ async function stopLongCommand(title, pid) {
 		return false;
 	}
 	toast("Stopped the long command in " + displayName(title) + "; the agent was told why");
-	refresh();
+	refresh$1();
 	return true;
 }
 async function leaveLongCommand(title, pid) {
@@ -71507,6 +71507,51 @@ async function leaveLongCommand(title, pid) {
 		toast("Couldn't change that — " + errMsg(e));
 		return false;
 	}
+	refresh$1();
+	return true;
+}
+//#endregion
+//#region src/lib/fairShare.ts
+function fairShareOf(inst) {
+	const f = inst?.fair_share;
+	return f && typeof f === "object" ? f : null;
+}
+function isSlowed(inst) {
+	return !!fairShareOf(inst)?.slowed;
+}
+var SLOWED_LABEL = "slowed";
+function slowedTitle(f) {
+	return (f.why || "Slowed to make room for other work. Nothing was stopped.").trim() + " — click to give it full speed or never slow it down";
+}
+function slowedNote(inst) {
+	return isSlowed(inst) ? "Slowed to make room for other work (nothing was stopped)" : "";
+}
+function refresh() {
+	refreshInstances();
+	queryClient.invalidateQueries({ queryKey: ["fair-share"] });
+}
+async function giveFullSpeed(title) {
+	try {
+		await instApi(title, "/fair-share/full-speed", { method: "POST" });
+	} catch (e) {
+		toast("Couldn't give " + displayName(title) + " full speed — " + errMsg(e));
+		return false;
+	}
+	toast(displayName(title) + " runs at full speed again until its agent restarts");
+	refresh();
+	return true;
+}
+async function pinFairShare(title, pinned) {
+	try {
+		await instApi(title, "/fair-share/pin", {
+			method: "POST",
+			json: { pinned }
+		});
+	} catch (e) {
+		toast("Couldn't change that — " + errMsg(e));
+		return false;
+	}
+	toast(pinned ? displayName(title) + " will never be slowed down" : displayName(title) + " may be slowed again to make room");
 	refresh();
 	return true;
 }
@@ -71517,6 +71562,9 @@ function longHead(n) {
 }
 function Row$1({ c }) {
 	const [busy, setBusy] = (0, import_react.useState)(false);
+	const { data: rows } = useInstances();
+	const fair = fairShareOf((rows || []).find((i) => i.title === c.title));
+	const slowed = fair?.slowed ? fair : null;
 	const cmd = (c.command || "").replace(/\s+/g, " ").trim();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 		className: "lc-row",
@@ -71534,7 +71582,12 @@ function Row$1({ c }) {
 					children: [
 						longSpan(c.elapsed_s),
 						" · ",
-						longUse(c)
+						longUse(c),
+						slowed && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "lc-slowed",
+							title: slowed.why,
+							children: [" ", "· slowed to make room"]
+						})
 					]
 				})]
 			}),
@@ -71545,29 +71598,44 @@ function Row$1({ c }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "lc-actions",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "lc-btn lc-stop",
-					disabled: busy,
-					title: "Stop it and what it started (SIGTERM, then SIGKILL after 5 s). The agent is told why.",
-					onClick: async () => {
-						setBusy(true);
-						await stopLongCommand(c.title, c.pid);
-						setBusy(false);
-					},
-					children: "Stop it"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "lc-btn",
-					disabled: busy,
-					title: "Let it run and stop mentioning it",
-					onClick: async () => {
-						setBusy(true);
-						await leaveLongCommand(c.title, c.pid);
-						setBusy(false);
-					},
-					children: "Leave it"
-				})]
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "lc-btn lc-stop",
+						disabled: busy,
+						title: "Stop it and what it started (SIGTERM, then SIGKILL after 5 s). The agent is told why.",
+						onClick: async () => {
+							setBusy(true);
+							await stopLongCommand(c.title, c.pid);
+							setBusy(false);
+						},
+						children: "Stop it"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "lc-btn",
+						disabled: busy,
+						title: "Let it run and stop mentioning it",
+						onClick: async () => {
+							setBusy(true);
+							await leaveLongCommand(c.title, c.pid);
+							setBusy(false);
+						},
+						children: "Leave it"
+					}),
+					slowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "lc-btn",
+						disabled: busy,
+						title: "Stop slowing this session to make room for other work, for this run of its agent",
+						onClick: async () => {
+							setBusy(true);
+							await giveFullSpeed(c.title);
+							setBusy(false);
+						},
+						children: "Full speed"
+					})
+				]
 			})
 		]
 	});
@@ -76042,6 +76110,9 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const [longMenuAt, setLongMenuAt] = (0, import_react.useState)(null);
 	const longChipRef = (0, import_react.useRef)(null);
 	const longMenuId = (0, import_react.useId)();
+	const [slowMenuAt, setSlowMenuAt] = (0, import_react.useState)(null);
+	const slowChipRef = (0, import_react.useRef)(null);
+	const slowMenuId = (0, import_react.useId)();
 	const [leftMenuAt, setLeftMenuAt] = (0, import_react.useState)(null);
 	const leftChipRef = (0, import_react.useRef)(null);
 	const leftMenuId = (0, import_react.useId)();
@@ -76198,6 +76269,8 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const peer = isPeerRow(inst) ? peerRowChip(inst) : peerChip(inst);
 	const bg = pending ? null : backgroundChip(inst);
 	const long = pending ? null : longChip(inst);
+	const fair = pending ? null : fairShareOf(inst);
+	const slowed = fair?.slowed ? fair : null;
 	const act = async (fn, e) => {
 		e?.stopPropagation();
 		await fn();
@@ -76760,8 +76833,8 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						type: "button",
 						ref: longChipRef,
 						className: "stagechip bgchip bg-long",
-						title: long.title,
-						"aria-label": long.title,
+						title: long.title + (slowed ? ". " + slowedNote(inst) : ""),
+						"aria-label": long.title + (slowed ? ". " + slowedNote(inst) : ""),
 						"aria-haspopup": "menu",
 						"aria-expanded": !!longMenuAt,
 						"aria-controls": longMenuAt ? longMenuId : void 0,
@@ -76778,6 +76851,30 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						}, e),
 						onDoubleClick: (e) => e.stopPropagation(),
 						children: long.label
+					}),
+					slowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						ref: slowChipRef,
+						className: "stagechip bgchip bg-slowed",
+						"data-testid": "slowed-chip",
+						title: slowedTitle(slowed),
+						"aria-label": slowedTitle(slowed),
+						"aria-haspopup": "menu",
+						"aria-expanded": !!slowMenuAt,
+						"aria-controls": slowMenuAt ? slowMenuId : void 0,
+						onClick: (e) => act(() => {
+							if (slowMenuAt) return setSlowMenuAt(null);
+							const b = slowChipRef.current?.getBoundingClientRect();
+							if (b) setSlowMenuAt({
+								x: b.left,
+								y: b.bottom + 4,
+								flipY: b.top - 4,
+								align: "start",
+								keyboard: e.detail === 0
+							});
+						}, e),
+						onDoubleClick: (e) => e.stopPropagation(),
+						children: SLOWED_LABEL
 					}),
 					peer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
@@ -76966,7 +77063,23 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandMenu, {
 				title,
 				cmds: longCommandsOf(inst),
+				fair: slowed,
 				onDone: () => setLongMenuAt(null)
+			})
+		}),
+		slowMenuAt && slowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
+			id: slowMenuId,
+			at: slowMenuAt,
+			label: "Slowed to make room: " + shown,
+			opener: slowChipRef.current,
+			onClose: (refocus) => {
+				setSlowMenuAt(null);
+				if (refocus) slowChipRef.current?.focus();
+			},
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlowedMenu, {
+				title,
+				fair: slowed,
+				onDone: () => setSlowMenuAt(null)
 			})
 		}),
 		leftMenuAt && ss.uncommitted && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowMenu, {
@@ -77186,58 +77299,124 @@ function JobMenu({ title, job, stopPid, onDone }) {
 		]
 	});
 }
-function LongCommandMenu({ title, cmds, onDone }) {
+function LongCommandMenu({ title, cmds, fair, onDone }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "session-menu job-menu",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "sm-head",
-			children: cmds.length > 1 ? "Long commands" : "Long command"
-		}), cmds.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "job-menu-cmd",
-				title: c.command,
-				children: longLine(c, 60)
+				className: "sm-head",
+				children: cmds.length > 1 ? "Long commands" : "Long command"
+			}),
+			fair?.slowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FullSpeedItem, {
+				title,
+				onDone
+			}),
+			cmds.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "job-menu-cmd",
+					title: c.command,
+					children: longLine(c, 60)
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					role: "menuitem",
+					className: "danger",
+					"data-menu": "stop-long",
+					onClick: () => {
+						onDone();
+						stopLongCommand(title, c.pid);
+					},
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sm-verb",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "sm-label",
+							children: "Stop it"
+						})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "end-sub",
+						children: "It and what it started; the agent is told why"
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					role: "menuitem",
+					"data-menu": "leave-long",
+					onClick: () => {
+						onDone();
+						leaveLongCommand(title, c.pid);
+					},
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sm-verb",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "sm-label",
+							children: "Leave it"
+						})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "end-sub",
+						children: "Let it run; don't mention it again"
+					})]
+				})
+			] }, c.key))
+		]
+	});
+}
+function FullSpeedItem({ title, onDone }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		role: "menuitem",
+		"data-menu": "full-speed",
+		onClick: () => {
+			onDone();
+			giveFullSpeed(title);
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "sm-verb",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "sm-label",
+				children: "Give it full speed"
+			})
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "end-sub",
+			children: "Stop slowing it to make room, for this run"
+		})]
+	});
+}
+function SlowedMenu({ title, fair, onDone }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "session-menu job-menu slowed-menu",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "sm-head",
+				children: "Slowed to make room"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "job-menu-cmd slowed-why",
+				children: fair.why
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FullSpeedItem, {
+				title,
+				onDone
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 				type: "button",
 				role: "menuitem",
-				className: "danger",
-				"data-menu": "stop-long",
+				"data-menu": "never-slow",
 				onClick: () => {
 					onDone();
-					stopLongCommand(title, c.pid);
+					pinFairShare(title, true);
 				},
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "sm-verb",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "sm-label",
-						children: "Stop it"
+						children: "Never slow this session down"
 					})
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "end-sub",
-					children: "It and what it started; the agent is told why"
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				role: "menuitem",
-				"data-menu": "leave-long",
-				onClick: () => {
-					onDone();
-					leaveLongCommand(title, c.pid);
-				},
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "sm-verb",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "sm-label",
-						children: "Leave it"
-					})
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "end-sub",
-					children: "Let it run; don't mention it again"
+					children: "Kept until you allow it in Settings"
 				})]
 			})
-		] }, c.key))]
+		]
 	});
 }
 function KebabIcon() {
@@ -137904,6 +138083,7 @@ function General(_) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReviveOnStartRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SleepIdleRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FairShareRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SaveScrollbackRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeepAwakeRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -138029,6 +138209,72 @@ function LongCommandRow() {
 				children: "A command an agent started that is still using CPU or disk after this long — a search over your whole home folder, say — shows on its session's row and in a card, where you can stop it or leave it."
 			})
 		]
+	});
+}
+var FAIR_SHARE_LABEL = "Make room for new work when the CPU is busy";
+var FAIR_SHARE_NOTE = "A session whose commands have kept the CPU busy for minutes steps back while the machine is busy, so a new or small job gets the CPU first. Nothing is stopped or capped: it still uses every idle cycle.";
+function FairShareRow() {
+	const s = useSettings();
+	const stored = s.get("general", "fair_share");
+	const on = stored !== false && stored !== "false" && stored !== "0";
+	const [st, setSt] = (0, import_react.useState)(null);
+	const load = () => api("/api/fair-share").then(setSt).catch(() => setSt(null));
+	(0, import_react.useEffect)(() => {
+		load();
+	}, [on]);
+	const pinned = st?.pinned ?? [];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "set-row set-switch-row",
+		id: "general-fair-share",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "notif-rule-text",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-label",
+				children: FAIR_SHARE_LABEL
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "set-hint notif-rule-desc",
+				children: [
+					FAIR_SHARE_NOTE,
+					st?.mode === "unavailable" ? " Not available on this computer (it needs Linux with systemd user scopes)." : "",
+					pinned.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "fair-share-pins",
+						children: [
+							" ",
+							"Never slowed:",
+							" ",
+							pinned.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "fair-share-pin",
+								children: [
+									displayName(t),
+									" ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "linklike",
+										title: "Let MindFlock slow " + displayName(t) + " again to make room",
+										onClick: async () => {
+											await pinFairShare(t, false);
+											load();
+										},
+										children: "allow"
+									}),
+									" "
+								]
+							}, t))
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "On Linux each session runs in its own systemd scope; MindFlock lowers a heavy session's CPU weight (the one that started first keeps more) and gives a new session a higher one for its first minutes. Weights come back once the CPU has been calm for a minute, when you turn this off, and whenever MindFlock restarts. The slowed session's row says so; click it to give it full speed." })
+				]
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			className: "ca-switch",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				checked: on,
+				onChange: (e) => {
+					s.saveField("general", "fair_share", e.target.checked);
+				}
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
+		})]
 	});
 }
 var SCROLLBACK_LABEL = "Keep each agent's earlier output after a restart";
