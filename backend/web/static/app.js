@@ -28481,7 +28481,7 @@ var FEATURE_TIPS = [
 	{
 		id: "palette",
 		feature: "Command palette",
-		text: "The command palette finds any action, setting or session by name.",
+		text: "The magnifier finds a session; the command palette (its shortcut) finds any action or setting by name.",
 		anchor: "#palette-btn",
 		keys: "palette",
 		tryLabel: "Open it",
@@ -46098,8 +46098,8 @@ function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, childr
 			].filter(Boolean).join("\n"),
 			children: [
 				d.command && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: d.command }),
-				d.command && q ? " — " : "",
-				q
+				d.command && q && variant !== "rail" ? " — " : "",
+				d.command && variant === "rail" ? null : q
 			]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "fa-box",
@@ -46133,8 +46133,8 @@ function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen, childr
 						onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
 							className: "fa-open ghost",
-							title: "Open its pane",
-							"aria-label": "Open its pane",
+							title: "Open the prompt",
+							"aria-label": "Open the prompt",
 							onClick: () => onOpen(),
 							children: variant === "thread" ? "Open ↗" : "↗"
 						})
@@ -46179,8 +46179,8 @@ function AskedInWordsView({ question, variant, onReply, onOpen, asking = "questi
 					onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "fa-open ghost",
-						title: "Open its pane",
-						"aria-label": "Open its pane",
+						title: "Open the prompt",
+						"aria-label": "Open the prompt",
 						onClick: () => onOpen(),
 						children: variant === "thread" ? "Open ↗" : "↗"
 					})
@@ -68083,6 +68083,12 @@ function useCalm() {
 	return undecidedCalm(readCalmHint());
 }
 //#endregion
+//#region src/components/sidebar/engineVersion.ts
+function engineVersion(raw) {
+	const v = (raw || "").trim();
+	return !v || !/^\d/.test(v) || v.startsWith("0+") ? "" : v;
+}
+//#endregion
 //#region src/components/onboarding/CoachTour.tsx
 var CARD_W$1 = 320;
 var TOUR_REVEAL = "mf:tour-reveal";
@@ -68886,10 +68892,6 @@ function resultLine(r) {
 }
 //#endregion
 //#region src/components/TopBar.tsx
-function engineVersion(raw) {
-	const v = (raw || "").trim();
-	return !v || !/^\d/.test(v) || v.startsWith("0+") ? "" : v;
-}
 function fitTopBar({ room, fixed, brand, items, more }) {
 	const fits = (w) => w <= room + .5;
 	const upTo = (n) => items.slice(0, n).reduce((a, b) => a + b, fixed);
@@ -69095,9 +69097,18 @@ function TopBar() {
 	}, [moreOpen]);
 	const foldedCount = menuItems.reduce((n, f) => n + f.count, 0);
 	const foldedFailing = menuItems.some((f) => f.count > 0 && f.failing);
-	const logo = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		id: "brand-logo",
-		"aria-hidden": "true"
+	const aboutLine = "MindFlock" + (version ? " v" + version : "") + " — What's new";
+	const logo = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		id: "brand-logo-btn",
+		className: "tb-version",
+		title: aboutLine,
+		"aria-label": aboutLine,
+		onClick: openWhatsNew,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			id: "brand-logo",
+			"aria-hidden": "true"
+		})
 	});
 	const themeToggle = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		id: "theme-btn",
@@ -69321,9 +69332,9 @@ function TopBar() {
 							id: "palette-btn",
 							className: "tb-item",
 							type: "button",
-							title: "Command palette" + keys("palette"),
-							"aria-label": "Open command palette",
-							onClick: () => ui.openDialogFor("palette"),
+							title: "Find a session by name, branch, task or device" + keys("filter") + " — every command: the palette" + keys("palette"),
+							"aria-label": "Find a session",
+							onClick: () => openSessionFinder(),
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
 								viewBox: "0 0 24 24",
 								width: "15",
@@ -69346,30 +69357,13 @@ function TopBar() {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "tb-brand" + (fit.brand ? "" : " tb-folded"),
 				ref: brandRef,
-				children: [
-					"MindFlock",
-					window.mfshell?.dev && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						style: {
-							color: "var(--red)",
-							fontWeight: 700
-						},
-						children: "-DEV"
-					}),
-					version && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "tb-version",
-						title: "What's new",
-						onClick: openWhatsNew,
-						style: {
-							pointerEvents: "auto",
-							background: "none",
-							border: 0,
-							padding: 0,
-							cursor: "pointer"
-						},
-						children: ["v", version]
-					})
-				]
+				children: ["MindFlock", window.mfshell?.dev && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					style: {
+						color: "var(--red)",
+						fontWeight: 700
+					},
+					children: "-DEV"
+				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "tb-drag" }),
 			mac && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -77117,54 +77111,64 @@ function OfflineBar() {
 			refreshInstances();
 		}
 	};
+	const many = titles.length !== 1;
 	const startAll = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
 		className: "ob-btn",
 		disabled: busy || !titles.length,
-		title: "Restart every offline agent, two at a time, resuming its conversation; an agent that died mid-task is told to continue where it left off." + (low ? " Memory is low: it asks first, and starts that can't fit yet wait for memory." : ""),
+		title: "Restart " + (many ? "every offline agent, two at a time," : "the offline agent,") + " resuming its conversation; an agent that died mid-task is told to continue where it left off." + (low ? " Memory is low: it asks first, and starts that can't fit yet wait for memory." : ""),
 		onClick: () => void run(),
-		children: "▶ Restart all"
+		children: many ? "▶ Restart all" : "▶ Restart"
 	});
 	const lowLine = low ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		className: "ob-low",
 		role: "note",
-		children: LOW_MEMORY_LINE
+		title: LOW_MEMORY_LINE,
+		"aria-label": LOW_MEMORY_LINE,
+		children: "memory low"
 	}) : null;
-	if (notice) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "offline-bar",
-		className: "ob-held",
-		role: "status",
-		"aria-label": "Sessions offline after a crash",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "ob-text",
-				children: busy ? "Restarting offline agents…" : heldNoticeText(held.length)
-			}),
-			lowLine,
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "ob-acts",
-				children: [startAll, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "ob-x",
-					title: "Hide this notice — the sessions stay offline until you press Start",
-					"aria-label": "Hide this notice",
-					onClick: () => {
-						writeDismissed(heldKey);
-						setDismissed(heldKey);
-					},
-					children: "×"
-				})]
-			})
-		]
-	});
+	const tip = (line) => line + (low ? "\n" + LOW_MEMORY_LINE : "");
+	if (notice) {
+		const sentence = heldNoticeText(held.length);
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			id: "offline-bar",
+			className: "ob-held",
+			role: "status",
+			"aria-label": sentence,
+			title: tip(sentence),
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ob-text",
+					children: busy ? "Restarting…" : held.length + " offline after a crash"
+				}),
+				lowLine,
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "ob-acts",
+					children: [startAll, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "ob-x",
+						title: "Hide this notice — the sessions stay offline until you press Restart",
+						"aria-label": "Hide this notice",
+						onClick: () => {
+							writeDismissed(heldKey);
+							setDismissed(heldKey);
+						},
+						children: "×"
+					})]
+				})
+			]
+		});
+	}
+	const count = offline.length + " agents offline";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "offline-bar",
 		role: "group",
 		"aria-label": "Offline agents",
+		title: tip(count),
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "ob-count",
-				children: busy ? "Restarting offline agents…" : offline.length + " agents offline"
+				children: busy ? "Restarting…" : offline.length + " offline"
 			}),
 			lowLine,
 			startAll
@@ -78407,19 +78411,6 @@ function BarSlot({ barKey, dragging, cue, onStart, onEnd, onOver, onLeave, onDro
 }
 //#endregion
 //#region src/components/sidebar/ToolsFold.tsx
-var TOOLS_OPEN_KEY = "mf_toolsopen";
-function loadOpen() {
-	try {
-		return typeof localStorage !== "undefined" && localStorage.getItem(TOOLS_OPEN_KEY) === "1";
-	} catch {
-		return false;
-	}
-}
-function saveOpen(on) {
-	try {
-		localStorage.setItem(TOOLS_OPEN_KEY, on ? "1" : "0");
-	} catch {}
-}
 function drawnBars(root) {
 	if (!root) return [];
 	const out = [];
@@ -78431,9 +78422,18 @@ function drawnBars(root) {
 function toolsNames(keys, labelOf) {
 	return keys.map(labelOf).filter(Boolean).join(" · ");
 }
+function inPortalledPopup(t) {
+	return !!t.closest("[role=\"menu\"], [role=\"dialog\"], [role=\"listbox\"], [aria-modal=\"true\"]");
+}
+function closesTools(btn) {
+	if (!btn) return false;
+	return !(btn.hasAttribute("aria-haspopup") || btn.hasAttribute("aria-expanded"));
+}
 function ToolsFold({ labelOf, side, children }) {
-	const [open, setOpen] = (0, import_react.useState)(loadOpen);
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const root = (0, import_react.useRef)(null);
 	const body = (0, import_react.useRef)(null);
+	const toggleRef = (0, import_react.useRef)(null);
 	const [drawn, setDrawn] = (0, import_react.useState)([]);
 	(0, import_react.useLayoutEffect)(() => {
 		const el = body.current;
@@ -78451,19 +78451,48 @@ function ToolsFold({ labelOf, side, children }) {
 		});
 		return () => mo.disconnect();
 	}, []);
+	(0, import_react.useEffect)(() => {
+		if (open && drawn.length === 0) setOpen(false);
+	}, [open, drawn.length]);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		const onDown = (e) => {
+			const t = e.target;
+			if (!(t instanceof Element)) return;
+			if (root.current?.contains(t) || inPortalledPopup(t)) return;
+			setOpen(false);
+		};
+		const onKey = (e) => {
+			if (e.key !== "Escape") return;
+			const a = document.activeElement;
+			if (a instanceof Element && !root.current?.contains(a) && inPortalledPopup(a)) return;
+			e.stopPropagation();
+			setOpen(false);
+			toggleRef.current?.focus();
+		};
+		document.addEventListener("pointerdown", onDown, true);
+		document.addEventListener("keydown", onKey, true);
+		return () => {
+			document.removeEventListener("pointerdown", onDown, true);
+			document.removeEventListener("keydown", onKey, true);
+		};
+	}, [open]);
+	(0, import_react.useLayoutEffect)(() => {
+		const el = body.current;
+		if (!open || !el) return;
+		const top = el.getBoundingClientRect().top;
+		el.style.maxHeight = Math.max(160, window.innerHeight - top - 12) + "px";
+	}, [open]);
 	const names = toolsNames(drawn, labelOf);
-	const toggle = () => {
-		saveOpen(!open);
-		setOpen(!open);
-	};
 	const toggleBtn = drawn.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		ref: toggleRef,
 		type: "button",
 		id: "rail-tools-toggle",
 		className: "rail-tools-toggle",
 		"aria-expanded": open,
 		"aria-controls": "rail-tools-body",
-		title: (open ? "Fold the tools away" : "Show the tools") + (names ? ": " + names : ""),
-		onClick: toggle,
+		title: (open ? "Close the tools" : "Show the tools") + (names ? ": " + names : ""),
+		onClick: () => setOpen((v) => !v),
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "rt-caret",
@@ -78487,6 +78516,7 @@ function ToolsFold({ labelOf, side, children }) {
 		]
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		ref: root,
 		id: "rail-tools",
 		className: "rail-tools" + (open ? " open" : "") + (side ? " with-side" : ""),
 		children: [side ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -78495,7 +78525,13 @@ function ToolsFold({ labelOf, side, children }) {
 		}) : toggleBtn, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			id: "rail-tools-body",
 			ref: body,
+			role: "group",
+			"aria-label": "Tools",
 			hidden: !open,
+			onClick: (e) => {
+				const btn = e.target instanceof Element ? e.target.closest("button") : null;
+				if (btn && body.current?.contains(btn) && closesTools(btn)) setOpen(false);
+			},
 			children
 		})]
 	});
@@ -78541,12 +78577,68 @@ function remoteKids(rows) {
 	return out;
 }
 function pinNeedsYou(list, needs) {
+	const byKey = new Map(list.map((e) => [e.key, e]));
+	const parentOf = (e) => {
+		const p = e.inst?.parent || "";
+		return p && p !== e.key && byKey.has(p) ? p : "";
+	};
+	const lift = /* @__PURE__ */ new Set();
+	for (const e of list) {
+		if (!e.inst || !needs.has(e.key)) continue;
+		lift.add(e.key);
+		const seen = /* @__PURE__ */ new Set([e.key]);
+		for (let p = parentOf(e); p && !seen.has(p); p = parentOf(byKey.get(p))) {
+			seen.add(p);
+			lift.add(p);
+		}
+	}
+	if (!lift.size) return {
+		pinned: [],
+		rest: list
+	};
+	for (let grew = true; grew;) {
+		grew = false;
+		for (const e of list) {
+			const p = parentOf(e);
+			if (e.inst && p && lift.has(p) && !lift.has(e.key)) {
+				lift.add(e.key);
+				grew = true;
+			}
+		}
+	}
+	const topOf = (e) => {
+		const seen = /* @__PURE__ */ new Set([e.key]);
+		let at = e;
+		for (let p = parentOf(at); p && lift.has(p) && !seen.has(p); p = parentOf(at)) {
+			seen.add(p);
+			at = byKey.get(p);
+		}
+		return at.key;
+	};
+	const kidsOf = /* @__PURE__ */ new Map();
+	const roots = [];
+	for (const e of list) {
+		if (!lift.has(e.key)) continue;
+		const top = topOf(e);
+		if (!roots.includes(top)) roots.push(top);
+		const p = parentOf(e);
+		if (p && lift.has(p) && e.key !== top) {
+			if (!kidsOf.has(p)) kidsOf.set(p, []);
+			kidsOf.get(p).push(e);
+		}
+	}
 	const pinned = [];
-	const rest = [];
-	for (const e of list) (e.inst && needs.has(e.key) ? pinned : rest).push(e);
+	const walk = (key, seen) => {
+		if (seen.has(key)) return;
+		seen.add(key);
+		pinned.push(byKey.get(key));
+		for (const k of kidsOf.get(key) || []) walk(k.key, seen);
+	};
+	const seen = /* @__PURE__ */ new Set();
+	for (const r of roots) walk(r, seen);
 	return {
 		pinned,
-		rest
+		rest: list.filter((e) => !seen.has(e.key))
 	};
 }
 var QUIET_FOLD_MIN_ROWS = 8;
@@ -78577,14 +78669,25 @@ function quietText(n, open) {
 }
 function deviceTitle(host, self) {
 	if (self) return "This device";
-	const h = String(host || "").trim();
-	return h ? h.charAt(0).toUpperCase() + h.slice(1) : "Another device";
+	return String(host || "").trim() || "Another device";
 }
 function deviceCounts(total, needs) {
 	return {
 		total: String(total),
 		needs: needs > 0 ? needs + (needs === 1 ? " needs you" : " need you") : ""
 	};
+}
+function farNeedsText(f) {
+	const n = f.titles.length;
+	return n + (n === 1 ? " needs you" : " need you") + " on " + f.label;
+}
+function farNeedsTip(f, nameOf) {
+	return f.titles.map(nameOf).join(", ") + " on " + f.label + " — out of sight in the list. Click to show.";
+}
+function farName(title, aliases) {
+	if (aliases[title]) return aliases[title];
+	const at = title.lastIndexOf("::");
+	return at >= 0 ? title.slice(at + 2) : title;
 }
 var QUIET_OPEN_KEY = "mf_quietopen";
 function loadQuietOpen() {
@@ -78627,6 +78730,7 @@ function HelpMenu() {
 	const [, setKeysVer] = (0, import_react.useState)(keymapVersion());
 	(0, import_react.useEffect)(() => subscribeKeymap(() => setKeysVer(keymapVersion())), []);
 	const sheetKeys = usableShortcuts("sheet", !inShell());
+	const version = engineVersion(useDoctor().data?.version);
 	const draftLine = drafts === 1 ? "An agent drafted a report for you to read" : drafts + " reports drafted by an agent wait for you to read";
 	const rows = [
 		!guest && {
@@ -78656,7 +78760,11 @@ function HelpMenu() {
 		{
 			key: "whats-new",
 			label: "What's new",
-			title: "This release's new features",
+			title: version ? "MindFlock v" + version + " — this release's new features" : "This release's new features",
+			aside: version ? {
+				text: "v" + version,
+				title: "The MindFlock version you are running"
+			} : void 0,
 			run: () => openWhatsNew()
 		}
 	].filter((r) => !!r);
@@ -80336,6 +80444,40 @@ function focusVisible(el) {
 		return false;
 	}
 }
+function useOutOfSight(titles) {
+	const [off, setOff] = (0, import_react.useState)(() => /* @__PURE__ */ new Map());
+	const sig = titles.join("\n");
+	(0, import_react.useEffect)(() => {
+		if (!titles.length || typeof IntersectionObserver === "undefined") {
+			setOff((m) => m.size ? /* @__PURE__ */ new Map() : m);
+			return;
+		}
+		const state = /* @__PURE__ */ new Map();
+		const io = new IntersectionObserver((entries) => {
+			for (const e of entries) {
+				const t = e.target.dataset.title || "";
+				const box = e.rootBounds;
+				state.set(t, e.intersectionRatio >= .6 ? "in" : box && e.boundingClientRect.top < box.top + box.height / 2 ? "above" : "below");
+			}
+			setOff((prev) => {
+				const next = /* @__PURE__ */ new Map();
+				for (const [t, w] of state) if (w !== "in") next.set(t, w);
+				return next.size === prev.size && [...next].every(([t, w]) => prev.get(t) === w) ? prev : next;
+			});
+		}, { threshold: [
+			0,
+			.6,
+			1
+		] });
+		const list = document.getElementById("instance-list");
+		for (const t of titles) {
+			const el = list?.querySelector("li[data-title=\"" + CSS.escape(t) + "\"]");
+			if (el) io.observe(el);
+		}
+		return () => io.disconnect();
+	}, [sig]);
+	return off;
+}
 function Sidebar({ onOpenChat }) {
 	(0, import_react.useEffect)(() => {
 		const on = () => void closeDrawerForModal();
@@ -80348,6 +80490,7 @@ function Sidebar({ onOpenChat }) {
 	(0, import_react.useEffect)(() => installPeerFocus(() => instancesRef.current), []);
 	const { data: devices } = useDevices();
 	const ui = useUi(useShallow((s) => ({
+		aliases: s.aliases,
 		barOrder: s.barOrder,
 		barsExplicit: s.barsExplicit,
 		collapsedDevices: s.collapsedDevices,
@@ -80642,6 +80785,25 @@ function Sidebar({ onOpenChat }) {
 	});
 	const devRails = remoteDevs.map((dev) => shapeSection(dev.device, toRail(byDev.get(dev.device) || [], [])));
 	const peerRails = peers.map((g) => shapeSection("peer:" + g.device, toRail(g.rows, [])));
+	const farSections = grouped ? [...remoteDevs.map((dev, i) => ({
+		dkey: dev.device,
+		label: deviceTitle(dev.host && hostCounts.get(dev.host) === 1 ? dev.host : dev.device, false),
+		titles: devRails[i].pinned.filter((r) => r.inst && needsSet.has(r.key)).map((r) => r.key)
+	})), ...peers.map((g, pi) => ({
+		dkey: peerRails[pi].dkey,
+		label: peerGroupWords(g).text,
+		titles: peerRails[pi].pinned.filter((r) => r.inst && needsSet.has(r.key)).map((r) => r.key)
+	}))].filter((f) => f.titles.length > 0) : [];
+	const outOfSight = useOutOfSight(farSections.flatMap((f) => f.titles));
+	const farNeeds = farSections.map((f) => {
+		const titles = f.titles.filter((t) => outOfSight.has(t));
+		const where = titles.some((t) => outOfSight.get(t) === "below") ? "below" : "above";
+		return {
+			...f,
+			titles,
+			where
+		};
+	}).filter((f) => f.titles.length > 0);
 	const sectionKeys = (sec, body) => sec.pinned.map((r) => r.key).concat(sec.collapsed ? [] : body);
 	const displayedKeys = sectionKeys(local, splitKeys(localSplit)).concat(...grouped ? devRails.concat(peerRails).map((sec) => sectionKeys(sec, sec.rest.map((r) => r.key))) : []);
 	const railSig = JSON.stringify(displayedKeys);
@@ -80877,6 +81039,27 @@ function Sidebar({ onOpenChat }) {
 								] }, sec.dkey);
 							})
 						]
+					}),
+					farNeeds.map((f) => {
+						const words = farNeedsText(f);
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "far-needs",
+							"data-device": f.dkey,
+							title: farNeedsTip(f, (t) => farName(t, ui.aliases)),
+							onClick: () => document.getElementById("instance-list")?.querySelector("li[data-title=\"" + CSS.escape(f.titles[f.titles.length - 1]) + "\"]")?.scrollIntoView({
+								block: "nearest",
+								behavior: "smooth"
+							}),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "far-arrow",
+								"aria-hidden": "true",
+								children: f.where === "below" ? "↓" : "↑"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "far-words",
+								children: words
+							})]
+						}, "far:" + f.dkey);
 					}),
 					(closedCount > 0 || favCount > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "rail-foot-links",

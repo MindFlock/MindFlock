@@ -22734,24 +22734,35 @@ body #mf-winctl {
   pointer-events: none;
 }
 
-/* Running engine version, riding alongside the wordmark. Deliberately quiet —
-   it answers "what am I on" when asked and stays out of the way otherwise, so
-   it takes the region's muted token (which regions.css maps to the TOPBAR's
-   muted, not the app's) and drops the wordmark's bold + letter-spacing. */
+/* The logo, as the version's door (pass-2 m13): its tooltip names the
+   running release and a click opens What's new. A bare icon button, the
+   logo's own size; the mask stays on #brand-logo inside it. */
 #topbar .tb-version {
   position: relative;
-  margin-left: 6px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 
-/* The version link is 15px tall: a 24px hit area, layout unchanged. */
+#topbar .tb-version:hover #brand-logo {
+  background-color: var(--accent);
+}
+
+#topbar .tb-version:focus-visible {
+  outline: 1px dashed var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* The logo is 18px: a 24px hit area, layout unchanged. */
 #topbar .tb-version::after {
   content: "";
   position: absolute;
-  inset: -5px -2px;
+  inset: -3px;
 }
 
 /* Left zone holds the sidebar/theme cluster + the menu; flex:1 balances the
@@ -23730,9 +23741,12 @@ body.narrow .sidebar-resizer {
 }
 
 /* Tools (ToolsFold): one quiet row over the bars the person keeps above the
-   session list. */
+   session list. Open, the bars float in a popover under the row — over the
+   list, never pushing it down (pass-2 M11). */
 #rail-tools {
   flex: none;
+  position: relative;
+  z-index: 30;
   border-bottom: 1px solid var(--border);
 }
 
@@ -23793,7 +23807,22 @@ body.narrow .sidebar-resizer {
 }
 
 #rail-tools.open #rail-tools-body {
-  border-top: 1px solid var(--border);
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 6px;
+  right: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+}
+
+#rail-tools.open #rail-tools-toggle {
+  color: var(--text);
+  background: var(--panel-2);
 }
 
 /* Device headers: "This device" / "Ethans-mac-mini" as written — not the
@@ -23962,10 +23991,19 @@ body.narrow .sidebar-resizer {
   margin: 0 -12px 2px;
 }
 
+/* A sentence ("Claude usage: none yet this window"), so the UI font, small
+   and muted like the rest of the footer: the monospace face is for the
+   popover's numbers, not for the line that opens it. */
 #sidebar-footer .foot-gauge .overall-usage {
   padding: 3px 12px;
   border: 0;
-  font-size: 10.5px;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+#sidebar-footer .foot-gauge .overall-usage:hover {
+  color: var(--text);
 }
 
 /* Tools beside Find: one row. The toggle is compact there ("▸ Tools 5"). */
@@ -23986,6 +24024,50 @@ body.narrow .sidebar-resizer {
   flex: 1;
   min-width: 0;
   padding: 4px 8px 4px 2px;
+}
+
+/* "↓ ethans-mac-mini · android-release needs you" (pass-2 M11): under the
+   list, only while another device's needs-you rows are scrolled out of
+   sight. One compact row in the attention tone; a click brings them in. */
+#sidebar .far-needs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 2px 8px 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--tone-attention, var(--accent));
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+#sidebar .far-needs:hover {
+  background: var(--panel-2);
+}
+
+#sidebar .far-needs:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+#sidebar .far-needs .far-arrow {
+  flex: none;
+  color: var(--tone-attention, var(--accent));
+  font-weight: 700;
+}
+
+#sidebar .far-needs .far-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 }
 
@@ -27064,28 +27146,12 @@ p.set-hint {
    the rail's narrow width to the buttons. A nested row that is ITSELF an
    orchestrator has its own connector dropping from its dot, so its strip
    clears that one instead. */
-.inst.nest-1 .flock-answer.fa-rail {
+.inst[class*="nest-"] .flock-answer.fa-rail {
   margin-left: 47px;
 }
 
-.inst.nest-2 .flock-answer.fa-rail {
-  margin-left: 61px;
-}
-
-.inst.nest-3 .flock-answer.fa-rail {
-  margin-left: 75px;
-}
-
-.inst.nest-1.has-stem .flock-answer.fa-rail {
+.inst[class*="nest-"].has-stem .flock-answer.fa-rail {
   margin-left: 54px;
-}
-
-.inst.nest-2.has-stem .flock-answer.fa-rail {
-  margin-left: 68px;
-}
-
-.inst.nest-3.has-stem .flock-answer.fa-rail {
-  margin-left: 82px;
 }
 
 /* Every row is focusable (Tab to the list, ↑/↓ between rows; a row carrying
@@ -29613,11 +29679,13 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
    the rail's default width without ellipsizing. */
 .flock-answer.fa-rail .fa-btns {
   gap: 3px;
+  flex-wrap: wrap; /* "1 Yes · 2 Always · 3 No" wraps, never "1 Y…" */
 }
 
 .flock-answer.fa-rail button {
   padding: var(--ctl-pad-xs);
   min-height: var(--ctl-h-xs);
+  max-width: none; /* no per-button ellipsis in the rail */
 }
 
 .flock-answer.fa-rail button .k {
@@ -29628,6 +29696,8 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   font-size: 11px;
   margin-bottom: 6px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis; /* a long command ends in …; the full text is the tooltip */
 }
 
 /* --- bell: the question reads as the item's snippet; the buttons are boxed - */
@@ -29850,7 +29920,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   color: var(--text);
 }
 
-/* --- "N agents offline · Start all" (OfflineBar) --- */
+/* --- "3 offline · ▶ Restart all" (OfflineBar): one compact row --- */
 #offline-bar {
   display: flex;
   align-items: center;
@@ -29889,21 +29959,29 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   opacity: 0.6;
 }
 
-/* Held offline after a crash: the calm notice form of the bar — one
-   sentence, then Start all and ×. It wraps; the sentence never truncates. */
+/* Held offline after a crash: the calm notice form of the bar — still ONE
+   row ("1 offline after a crash · ▶ Restart · ×"); the full sentence is the
+   row's tooltip. Nothing wraps, so the rail's sessions start where they did. */
 #offline-bar {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+#offline-bar .ob-text,
+#offline-bar .ob-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 #offline-bar .ob-text {
-  flex: 1 1 160px;
   color: var(--text);
-  line-height: 1.35;
 }
 
 #offline-bar .ob-low {
-  flex: 1 0 100%;
-  order: 3;
+  flex: none;
+  white-space: nowrap;
   color: var(--tone-attention, var(--muted));
 }
 
