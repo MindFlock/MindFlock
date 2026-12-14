@@ -508,6 +508,18 @@ EVENT_NAMES = (
     # "detail"} — ``detail`` is "12 leftover worktrees (31.2 GB) can be removed
     # safely: … Settings → Disk cleanup.").
     "system.cleanup_available",
+    # Placement across your devices (core.placement_log, docs/placement.md):
+    # one decision was made — a session placed, a move proposed / made /
+    # undone / rolled back (data: the log row {"at", "kind", "session",
+    # "device", "reason", ...}). For the Devices view and the toast.
+    "placement.decision",
+    # A running session was handed to another device (core.placement_handoff):
+    # ``session`` is the old title, data: {"title", "device", "remote_title",
+    # "auto", "undo": bool, "reason"}. The toast offers "Move it back".
+    "placement.moved",
+    # A move was proposed and waits for one confirmation (auto_move "ask"):
+    # data: {"title", "device", "reason", "id"}.
+    "placement.move_proposed",
 )
 
 _HISTORY = 100  # envelopes kept for ?since= replay

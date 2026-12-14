@@ -1661,6 +1661,38 @@ def _device_by_name(name: str) -> Optional[dict]:
     return _DEVICES.get(str(hit.get("key") or "")) if hit else None
 
 
+#: Paths a person's open MindFlock window polls (the rail's list, the event
+#: stream): one of them from THIS machine says the person sits at it.
+_SEAT_PATHS = frozenset({"/api/instances", "/api/events"})
+_MOBILE_UA = ("iphone", "ipad", "android", "mobile")
+
+
+def _note_seat(scope, path: str) -> None:
+    """Placement's "the device the person is sitting at" (core.placement_caps
+    ``seat``): a request of this machine's own UI — from loopback, not
+    another device's (no remote marker), not a phone's user agent. Never
+    raises; costs a dict lookup for every other request."""
+    if path not in _SEAT_PATHS:
+        return
+    try:
+        client = scope.get("client") or ("", 0)
+        if str(client[0]) not in ("127.0.0.1", "::1", "localhost"):
+            return
+        ua = ""
+        for k, v in scope.get("headers") or []:
+            if k == b"x-mindflock-remote":
+                return
+            if k == b"user-agent":
+                ua = v.decode("latin-1").lower()
+        if any(m in ua for m in _MOBILE_UA) or not ua:
+            return
+        from backend.web.core import placement_caps as _caps
+
+        _caps.note_seat_request()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 class RemoteProxyMiddleware:
     """Forward ``/api/instances/<device>::<title>/…`` (HTTP + websocket) to the
     device that owns the session. Mounted INSIDE the auth gate, so the local
@@ -1675,6 +1707,7 @@ class RemoteProxyMiddleware:
             await self.app(scope, receive, send)
             return
         path = scope.get("path", "")
+        _note_seat(scope, path)
         hit = _split_proxy_path(path)
         fwd = None if hit else _split_fwd_path(path)
         if hit is None and fwd is None:

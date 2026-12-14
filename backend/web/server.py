@@ -12710,6 +12710,13 @@ from backend.web.routes import ssh_device as _ssh_device_routes  # noqa: E402
 
 app.include_router(_ssh_device_routes.router)
 
+# --- Placement across your devices (capability reports, Auto, handoff; its
+# router's lifespan runs the report exchange and the overload watch):
+# routes/placement.py, core/placement*.py ---------------------------------------
+from backend.web.routes import placement as _placement_routes  # noqa: E402
+
+app.include_router(_placement_routes.router)
+
 # --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
 # core/pr_watch.py (each module carries its own router) -----------------------
 from backend.web.core import pr_checks as _pr_checks  # noqa: E402

@@ -2107,6 +2107,28 @@ async def create_requested(
         return await _remote_origin.create_over_link(
             payload, link, lambda p: create_requested(p, person=person)
         )
+    # Auto placement across your devices (core.placement_apply): ``place:
+    # "auto"`` may start the session on another device instead; otherwise
+    # the 202 says where it stayed and why. Before the launch gate: a start
+    # another device takes never queues for THIS machine's memory.
+    placed_by = payload.pop("placed_by", None)
+    if "place" in payload:
+        from backend.web.core import placement_apply as _placement_apply
+
+        moved, decision = await _placement_apply.place_create(payload, person=person)
+        if moved is not None:
+            return moved
+        resp = await create_requested(payload, person=person)
+        return _placement_apply.with_decision(resp, decision)
+    if isinstance(placed_by, dict):
+        from backend.web.core import placement_log as _placement_log
+
+        _placement_log.record(
+            "place.received",
+            str(payload.get("title") or ""),
+            str(placed_by.get("from") or "")[:63],
+            str(placed_by.get("reason") or "")[:300],
+        )
     start_anyway = payload.pop("start_anyway", None) is True
     if payload.get("run_member"):
         return await create(payload, person=person)
