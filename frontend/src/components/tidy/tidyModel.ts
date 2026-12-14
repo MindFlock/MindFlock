@@ -62,7 +62,7 @@ export const KIND_LABEL: Record<LeftoverKind, string> = {
 };
 
 export const ACTION_LABEL: Record<LeftoverAction, string> = {
-  close: "Close",
+  close: "Safe to close",
   close_keep_branch: "Close, keep branch",
   open: "Needs a look",
 };
