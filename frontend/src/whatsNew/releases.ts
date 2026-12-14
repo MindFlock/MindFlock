@@ -37,6 +37,34 @@ export interface WhatsNewRelease {
 
 export const RELEASES: WhatsNewRelease[] = [
   {
+    version: "0.18.0",
+    date: "2026-12-14",
+    big: true,
+    headline: "Decide one card at a time, and a machine that stays responsive under load",
+    features: [
+      {
+        title: "Decisions",
+        body:
+          "A new view (Alt+J) shows everything waiting on you as one card at a time: approve, reject, steer or leave for later. Steer still works when the session is offline, closed or deleted: it brings the session back, or starts a new one with the same context.",
+      },
+      {
+        title: "Fair share",
+        body:
+          "When the CPU is busy, sessions that have been heavy for a while take a smaller share and new work gets room. Nothing is stopped or capped, and a slowed row says so with a way to give it full speed. On Linux and WSL; switch it off in Settings, General.",
+      },
+      {
+        title: "A calmer To-do",
+        body:
+          "One list, most urgent first, with one button per row and the rest behind a menu. The item you pick opens in full beside it, and + Add goes straight to your own list.",
+      },
+      {
+        title: "Plainer names, gauges in the top bar",
+        body:
+          "Intake is now Incoming work, Sky is Overview and Grid is Terminals; the old names still find them in search and voice. Agent usage, CPU and memory moved to the top bar, so the rail has more room for sessions.",
+      },
+    ],
+  },
+  {
     version: "0.17.0",
     date: "2026-12-11",
     big: true,
