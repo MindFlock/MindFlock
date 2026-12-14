@@ -266,12 +266,12 @@ export const STATE_LABEL: Record<Exclude<SessionStateKey, "needs_you">, string> 
  * on you says "Your step: <stop>" (flightYouLabel). */
 export const REASON_LABEL: Record<SessionReason, string> = {
   question: "Question",
-  // Never shown as is: the chip is flightYouLabel's "Your step: <the stop's
-  // title>" (lib/stateWords), at a Wait for me stop or any other stop that
-  // waits on you. "Needs you" stays here only while the phone's mirror table
-  // says it too — the two flip to "Your step" together. "Wait for me" stays
-  // the stop kind's name (the shelf, the stop), never a session's state.
-  flight_you: "Needs you",
+  // The chip is flightYouLabel's "Your step: <the stop's title>"
+  // (lib/stateWords), at a Wait for me stop or any other stop that waits on
+  // you; the phone's mirror table says the same. "Needs you" is the count of
+  // everything stopped on the person, never one state's chip. "Wait for me"
+  // stays the stop kind's name (the shelf, the stop).
+  flight_you: "Your step",
   // A route at a halt point a person put on a stop reads Paused before
   // <stop> (haltPointLabel), amber — it waits on you to Carry on, as the bell
   // and the Sky's frame say. A pause a person made stays calm (Paused by you).

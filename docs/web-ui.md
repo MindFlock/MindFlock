@@ -6294,8 +6294,10 @@ it opens upward, above the shelf, and at the right edge leftward
 
 **Round 5: the owner's ten decisions** (2026-11-21). One state reads the
 same on the Sky, the rail, the bell, the phone and in voice:
-- A session at a **Wait for me** stop reads **Needs you: <stop>** (the stop
-  keeps its kind's name on the Sky and the shelf).
+- A session at a **Wait for me** stop reads **Your step: <stop>** (the stop
+  keeps its kind's name on the Sky and the shelf). Until the shared words
+  table (2026-12) it read *Needs you: <stop>*; "needs you" is now only the
+  count of everything stopped on you.
 - A route at a **halt point** needs you: an amber chip "Paused before <stop>",
   in the bell, as the frame already said. A pause you made is calm, "Paused
   by you"; one the server made, "Paused route".
