@@ -95,6 +95,7 @@ VIEWS = (
     "schedule",
     "new",
     "hub",
+    "decisions",
     "phone",
     "#<hash>",
 )
@@ -149,6 +150,9 @@ def resolve_view(view: str) -> Dict[str, Any]:
             "local": local,
             "phone": False,
         }
+    if head == "decisions":
+        local["mf_view"] = "decisions"
+        return {"path": "/", "hash": "#decisions", "local": local, "phone": False}
     if head == "grid":
         local["mf_view"] = "grid"
         return {"path": "/", "hash": "", "local": local, "phone": False}

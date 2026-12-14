@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Decisions: everything waiting on you, one card at a time.** A new view
+  beside Grid and Sky (the View row's **Decisions**, Alt+J, the palette, or
+  ⋯ → Decisions on the phone page). Each card says in plain words what an
+  agent wants: run a command, ship its work, carry on a route, have its
+  finished work checked. It shows which session and device it comes from,
+  the agent's own words and the work it prepared, with a diff one click
+  below. Swipe right or press → to approve, left or ← to reject, up or ↑ to
+  steer (a one-line box whose words go to the agent), down or ↓ to put the
+  card at the back. Every decision waits a few seconds with an Undo before
+  it goes out. Each card uses the action its own surface already has: the
+  prompt's own Yes or No, Done or Skip on a route stop, Retry on a halted
+  one, Looks good or Send back on a Ready to check card. A card that can't
+  do an action shows it disabled and says why. With nothing waiting it says
+  **Nothing needs you** and shows what the agents are working on.
+
 ## [0.17.3] - 2026-12-14
 
 ### Added

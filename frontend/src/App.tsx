@@ -65,6 +65,7 @@ import { installSurfaceHash } from "./lib/surfaceHash";
 import { installVerifyRedirect } from "./lib/behaviorsFocus";
 import { installViewFlip } from "./lib/viewMode";
 import { SkyView } from "./components/flights/SkyView";
+import { DecisionsView } from "./components/decisions/DecisionsView";
 import { RouteStartMenu } from "./components/flights/RouteStartMenu";
 import { HubPanel } from "./components/hub/HubPanel";
 import { FeedbackDialog } from "./components/feedback/FeedbackDialog";
@@ -360,7 +361,14 @@ export default function App() {
       <Sidebar onOpenChat={() => toggleSpecial("chat")} />
       {/* The main area: the grid of panes, or the sky — the same sessions,
           the same focused one, drawn as lines (lib/viewMode.ts). */}
-      {view === "sky" && !skyOut ? <SkyView /> : <TerminalGrid specialPanes={specialPanes} />}
+      {view === "sky" && !skyOut ? (
+        <SkyView />
+      ) : view === "decisions" ? (
+        // Decisions: everything waiting on you as a deck of cards (lib/decisions).
+        <DecisionsView />
+      ) : (
+        <TerminalGrid specialPanes={specialPanes} />
+      )}
       {/* While a session or a view is dragged: "drop to open in a new window". */}
       <TearOffEdge />
 
