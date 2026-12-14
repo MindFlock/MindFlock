@@ -40,8 +40,12 @@ describe("the rail uses it", () => {
     expect(src).toContain("needs={needsCount(localRows.map((i) => i.title), needsSet)}");
     expect(src).toContain("needs={needsCount(devRows.map((i) => i.title), needsSet)}");
     expect(src).toContain("needs={needsCount(g.rows.map((i) => i.title), needsSet)}");
-    expect(src).toContain('{props.self && <span className="dev-member dev-self">this device</span>}');
+    // Pass-1 M7: "This device", or another device's host in Title case.
+    expect(src).toContain('label={deviceTitle(devices?.self?.host || "", true)}');
+    expect(src).toContain("label={deviceTitle(host, false)}");
     // This device's header comes before the other devices' sections.
-    expect(src.indexOf('label={devices?.self?.host || "This device"}')).toBeLessThan(src.indexOf("{remoteDevs.map((dev, di) =>"));
+    expect(src.indexOf('label={deviceTitle(devices?.self?.host || "", true)}')).toBeLessThan(
+      src.indexOf("remoteDevs.map((dev, di) =>")
+    );
   });
 });

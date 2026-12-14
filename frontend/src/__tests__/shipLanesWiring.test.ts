@@ -35,9 +35,10 @@ describe("the rail: railOrder stays the numbering authority", () => {
     // and a folded device or a folded group must drop out of it the same way.
     const sidebar = fn(SIDEBAR, "Sidebar");
     expectAll(sidebar, [
-      "const localSplit = splitRail(localRail, runs, { collapsed: ui.collapsedRuns, act: effectiveActivity });",
-      '(ui.collapsedDevices.has("__self") ? [] : splitKeys(localSplit))',
-      ": splitKeys(localSplit);",
+      "const localSplit = splitRail(local.rest, runs, { collapsed: ui.collapsedRuns, act: effectiveActivity, });",
+      // A folded device drops its body but keeps its pinned needs-you rows.
+      "sec.pinned.map((r) => r.key).concat(sec.collapsed ? [] : body)",
+      "sectionKeys(local, splitKeys(localSplit))",
       "useUi.getState().setRailOrder(displayedKeys);",
       // Headers and queued lines render beside the rows, never through
       // renderRail (which is what numbers a row) — and the numbering is

@@ -187,7 +187,7 @@ describe("the to-do list left the Assistant", () => {
   it("Customize describes the Assistant without a todo list, and the To-do bar on its own", () => {
     expect(barNote("assistant").text).toBe("Chat, and its editable agent file");
     expect(barNote("ext:todo").text).toBe(
-      "Things you need to do by hand — manual test steps, anything waiting on you"
+      "Things you need to do by hand — off by default: the top bar's To-do opens the same list"
     );
     expect(barNote("ext:todo").link).toEqual({ label: "Settings → Extensions", dialog: "settings", target: "extensions" });
     expect(barNote("ext:someone-elses").text).toBe("From an extension");

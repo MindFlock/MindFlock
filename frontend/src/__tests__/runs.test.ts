@@ -325,10 +325,14 @@ describe("Sidebar: run groups never renumber the rail", () => {
     const list = SIX();
     const r = renderRail(list, [runInfo()]);
     const rows = r.filter((x) => x.cls.startsWith("inst") && !x.cls.includes("run-queued"));
-    expect(rows.map((x) => x.title)).toEqual(["a", "b", "c", "d", "solo"]);
+    // "d" needs you: pinned to the top of the device's list (pass-1 B3),
+    // out of its group; the group keeps the rest in order.
+    expect(rows.map((x) => x.title)).toEqual(["d", "a", "b", "c", "solo"]);
     expect(rows.map((x) => x.idx)).toEqual(["1", "2", "3", "4", "5"]);
-    // Alt+N reads railOrder[N-1]; Sidebar publishes splitKeys of the same split.
-    const keys = splitKeys(splitRail(entries(list), [runInfo()], { collapsed: new Set() }));
+    // Alt+N reads railOrder[N-1]: the pinned rows, then splitKeys of the
+    // same split over the rest.
+    const rest = entries(list).filter((e) => e.key !== "d");
+    const keys = ["d"].concat(splitKeys(splitRail(rest, [runInfo()], { collapsed: new Set() })));
     expect(keys).toEqual(rows.map((x) => x.title));
     // The saved order is untouched by grouping: no header ever lands in it.
     expect(useUi.getState().order).toEqual(["a", "solo", "b", "c", "d"]);
@@ -339,8 +343,8 @@ describe("Sidebar: run groups never renumber the rail", () => {
     const kinds = r.map((x) =>
       x.cls.includes("run-own") ? "own" : x.cls.includes("run-group-head") ? "head" : x.cls.includes("run-queued") ? "queued" : x.title
     );
-    expect(kinds).toEqual(["head", "a", "b", "c", "d", "queued", "queued", "own", "solo"]);
-    const head = r[0].html;
+    expect(kinds).toEqual(["d", "head", "a", "b", "c", "queued", "queued", "own", "solo"]);
+    const head = r[1].html;
     expect(head).toContain('<span class="dev-name">Q4 payments</span>');
     expect(head).toContain('<span class="rg-lane">→ PR</span>');
     expect(head).toContain(">1/6 done<");
@@ -361,13 +365,16 @@ describe("Sidebar: run groups never renumber the rail", () => {
     expect(q[1].html).toContain("queued · 2nd");
   });
 
-  it("folds: the group's rows and queued lines go, and numbering closes up", () => {
+  it("folds: the group's rows and queued lines go, and numbering closes up — never the row that needs you", () => {
     useUi.setState({ collapsedRuns: new Set(["r1"]) });
     const r = renderRail(SIX(), [runInfo()]);
-    expect(r[0].cls).toContain("is-folded");
-    expect(r[0].html).toContain("▸");
+    expect(r[1].cls).toContain("is-folded");
+    expect(r[1].html).toContain("▸");
     const rows = r.filter((x) => x.cls.startsWith("inst"));
-    expect(rows.map((x) => [x.title, x.idx])).toEqual([["solo", "1"]]);
+    expect(rows.map((x) => [x.title, x.idx])).toEqual([
+      ["d", "1"],
+      ["solo", "2"],
+    ]);
   });
 
   it("shows On their own only under a group, and a flat rail with no groups", () => {

@@ -71,7 +71,8 @@ describe("the rail's Find a session row (it replaced the filter box)", () => {
 
   it("never narrows the rail", () => {
     expect(SIDEBAR).not.toContain("matchesFilter");
-    expect(has(SIDEBAR, "{findVisible && <RailFind />}")).toBe(true);
+    expect(has(SIDEBAR, "{findVisible && !toolsAbove.length && <RailFind />}")).toBe(true);
+    expect(has(SIDEBAR, "side={findVisible ? <RailFind /> : undefined}")).toBe(true);
   });
 
   it("lets Customize → Filter box decide whether it shows, and persists that (mf_show_filter)", () => {
