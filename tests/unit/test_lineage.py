@@ -1421,19 +1421,18 @@ def test_provisioned_branch_taken_error_sees_kept_worktrees_and_clones(
 
 
 def test_a_handoff_holds_its_brief_until_released(create, monkeypatch):
-    """Review #8: the copy of a moved session launches (so the sender sees it
-    up) but its brief waits in its queue, drain OFF, until release."""
-    from backend.web.core import placement_handoff as Hd
+    """Review #8 / N2: the copy of a moved session launches (so the sender
+    sees it up), its brief is never seeded but waits in its queue, and its
+    input is HELD from the create on — whatever the queue's flags — until
+    the sender's release."""
+    from backend.web.core import input_hold as IH
 
-    queued, flags = [], []
+    queued = []
     monkeypatch.setattr(
         server._prompt_queue, "enqueue", lambda t, p: queued.append((t, p))
     )
-    monkeypatch.setattr(
-        server._prompt_queue, "set_flags", lambda t, **k: flags.append((t, k))
-    )
+    monkeypatch.setattr(server._prompt_queue, "set_flags", lambda t, **k: None)
     monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
-    monkeypatch.setattr(Hd, "arm_receive", lambda *a, **k: "")
     r = create.post(
         title="h",
         program="claude",
@@ -1448,7 +1447,8 @@ def test_a_handoff_holds_its_brief_until_released(create, monkeypatch):
     assert r.status_code == 202, r.text
     assert r.json()["prompt_delivery"] == "held_for_handoff"
     assert queued == [("h", "You are continuing build.")]
-    assert ("h", {"enabled": False, "held": False}) in flags
+    assert server.ENGINE.instances["h"].Prompt == ""  # never seeded
+    assert IH.reason("h")  # held from the create on
 
 
 def test_a_handoff_is_never_queued_on_the_receiving_side(create, monkeypatch):

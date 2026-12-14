@@ -11303,7 +11303,9 @@
           voice.asked = false;
           voice.lastSay = { text: "", ts: 0 };
           voiceHeardNow(title, true);
-          voiceCaption(j && j.queued ? "Queued for " + name + " — it is on a prompt." : "Sent to " + name + ".");
+          voiceCaption(
+            j && j.moving ? "Queued for " + name + " — it is moving to another device; it goes once that is done." :
+            j && j.queued ? "Queued for " + name + " — it is on a prompt." : "Sent to " + name + ".");
           return;
         }
         var why = (j && j.error) || ("HTTP " + r.status);

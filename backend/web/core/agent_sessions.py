@@ -29,6 +29,7 @@ from backend import session
 from backend.session import provisioned as provisioning
 from backend.session import tmux
 from backend.session.tmux.tmux import exact_pane_target
+from backend.web.core import input_hold as _input_hold
 from backend.web.core import proc as _proc
 from backend.web.core import send_outcome as _send_outcome
 from backend.web.core.terminal import (
@@ -710,6 +711,10 @@ def _send_to_agent(name: str, text: str, submit: bool = True) -> bool:
     prompt twice."""
     _send_outcome.reset()
     if not name:
+        return False
+    # Moving between devices (core.input_hold): nothing is typed; the caller
+    # keeps what it was sending (a queue item stays, a message stays unread).
+    if _input_hold.reason(name):
         return False
     exists = (
         _proc.run_capped(

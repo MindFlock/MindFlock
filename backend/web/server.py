@@ -282,6 +282,7 @@ from backend.web.core import remote as _remote
 from backend.web.core import stage_reset as _stage_reset
 from backend.web.core import pending as _pending
 from backend.web.core import prompt_queue as _prompt_queue
+from backend.web.core import input_hold as _input_hold
 from backend.web.core import send_outcome as _send_outcome
 from backend.web.core import spawn_intent as _spawn_intent
 from backend.web.core import red_zone_monitor as _red_zone_monitor
@@ -7325,6 +7326,22 @@ async def instance_sleep(title: str) -> JSONResponse:
     return JSONResponse({"title": title, "sleeping": _sleep.info(title)})
 
 
+def _moving_refusal(title: str) -> Optional[JSONResponse]:
+    """409 ``{"moving": true}`` while ``title`` moves between devices
+    (core.input_hold): nothing may be typed into it or wake it until the move
+    ends. None otherwise."""
+    why = _input_hold.reason(title)
+    if not why:
+        return None
+    return JSONResponse(
+        {
+            "error": "%s is %s — try again once the move is done" % (title, why),
+            "moving": True,
+        },
+        status_code=409,
+    )
+
+
 @app.post("/api/instances/{title}/wake")
 async def instance_wake(title: str, request: Request) -> JSONResponse:
     """Wake a sleeping session's agent: relaunch it, resuming its
@@ -7333,10 +7350,13 @@ async def instance_wake(title: str, request: Request) -> JSONResponse:
     reason when its workspace is gone. A person's start: while memory is low
     it is **409** ``{"memory_confirm": true}`` until resent with
     ``{"start_anyway": true}`` (core.launch_gate). → ``{"title", "woke":
-    bool}``."""
+    bool}``. 409 ``{"moving": true}`` while it moves between devices."""
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
+    moving = _moving_refusal(title)
+    if moving is not None:
+        return moving
     if _sleep.is_sleeping(title):
         refusal = await _person_memory_refusal(await _body_dict(request))
         if refusal is not None:
@@ -9296,23 +9316,30 @@ async def instance_send(
     control characters, ≤ 2000); ``n`` is 0–2000. → ``{"sent": true,
     "submitted": false, "erased": n}``. ``erase`` without ``voice: true``
     and ``submit: false`` (or with ``enter``) is 400."""
-    from backend.web.core import placement_handoff as _placement_handoff
-
-    if _placement_handoff.moving(title):
-        return JSONResponse(
-            {
-                "error": "%s is being moved between your devices — send it "
-                "once the move is done (a moment)" % title,
-                "moving": True,
-            },
-            status_code=409,
-        )
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
     text = str((payload or {}).get("text", "") or "")
     enter = (payload or {}).get("enter") is True
     submit = bool((payload or {}).get("submit", True))
+    # Moving between devices (core.input_hold): a prompt waits in the queue —
+    # it goes in once the move ends here, or the move stays here because of
+    # it — and the answer says queued, so no client loses the person's text.
+    # Live typing (no Enter, Enter alone, dictation) can't wait: 409.
+    if _input_hold.reason(title):
+        if submit and not enter and text.strip() and "erase" not in (payload or {}):
+            try:
+                _prompt_queue.enqueue(title, text)
+            except Exception as qerr:  # noqa: BLE001 — a full queue: say so
+                return JSONResponse(
+                    {"error": str(qerr), "moving": True}, status_code=409
+                )
+            return JSONResponse(
+                {"sent": False, "queued": True, "submitted": False, "moving": True}
+            )
+        return _moving_refusal(title) or JSONResponse(
+            {"error": "being moved", "moving": True}, status_code=409
+        )
     if enter and (text.strip() or not submit):
         return JSONResponse(
             {"error": "enter presses Enter on the draft: no text, submit not false"},
@@ -9712,10 +9739,14 @@ async def post_queue_send_now(
     drain's idle wait, cooldowns, and the usage-limit hold — the user clicked,
     so deliver. ``{"id": "<item id>"}``. The item leaves the queue exactly as
     a drained send would (popped; re-appended when ``loop`` is on). A paused
-    session is 409 ``{"paused": true}`` and the item stays queued."""
+    session is 409 ``{"paused": true}`` and the item stays queued, as it does
+    for a session moving between devices (``{"moving": true}``)."""
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
+    moving = _moving_refusal(title)
+    if moving is not None:
+        return moving
     item_id = str((payload or {}).get("id", ""))
     it = next(
         (i for i in _prompt_queue.get_state(title)["items"] if i["id"] == item_id),
@@ -16903,6 +16934,9 @@ async def instance_answer(
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
+    moving = _moving_refusal(title)
+    if moving is not None:
+        return moving
     text, keys, perr = _agent_io.parse_answer(payload)
     if perr:
         return JSONResponse({"error": perr}, status_code=400)
@@ -17688,6 +17722,20 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     def driving(data) -> bool:
         if is_terminal_reply(data):
             return True
+        moving = _input_hold.reason(title)
+        if moving:
+            # Moving between devices (core.input_hold): keystrokes are dropped,
+            # and the person is told why.
+            out_q.put_nowait(
+                json.dumps(
+                    {
+                        "type": "readonly",
+                        "message": "%s is %s — type once the move is done"
+                        % (title, moving),
+                    }
+                )
+            )
+            return False
         ok, notice = _ownership.may_type(conn)
         if not ok and notice:
             out_q.put_nowait(json.dumps({"type": "readonly", "message": notice}))

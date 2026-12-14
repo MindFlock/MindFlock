@@ -442,6 +442,15 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
         _memory_pressure._reset_for_tests()
     except Exception:  # noqa: BLE001 — import is best-effort here
         pass
+    # A session moving between devices holds its input (core.input_hold) —
+    # and its handoff records (core.placement_handoff) — process-wide: no
+    # hold carried over from the test before.
+    try:
+        from backend.web.core import placement_handoff as _placement_handoff
+
+        _placement_handoff._reset_for_tests()
+    except Exception:  # noqa: BLE001 — import is best-effort here
+        pass
     # ...and the launch gate (core.launch_gate) counts the REAL tmux agents
     # against its live cap: no agents, an empty queue, no spacing carried
     # over from the test before. Its tests feed it their own.

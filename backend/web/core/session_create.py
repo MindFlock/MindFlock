@@ -648,22 +648,6 @@ async def _create(
             srv._wt_setup.start_setup(title, plain_path, wt, _cfg)
 
         inst.OnWorktreeReady = _prepare
-    # A session handed over from another device (core.placement_handoff):
-    # its uncommitted work arrives as a patch, laid over the worktree before
-    # the agent starts, and the result hashed for the sender to compare.
-    if payload.get("handoff") is not None:
-        from backend.web.core import placement_handoff as _handoff
-
-        herr = await asyncio.to_thread(
-            _handoff.arm_receive,
-            inst,
-            title,
-            payload.get("handoff"),
-            in_place=bool(in_place),
-            repo_path=plain_path,
-        )
-        if herr:
-            return JSONResponse({"error": herr, "code": "handoff"}, status_code=400)
     # Start does the heavy lifting (git worktree/clone + provisioning + tmux),
     # which can take minutes on the first worktree run (one-time base clone +
     # uv sync). Register the instance as "loading" and run Start in the
@@ -727,6 +711,28 @@ async def _create(
     # Working on someone's pushed branch (core.shared_branch) — also resets a
     # reused title.
     _shared_branch.set_shared(title, shared_remote, continue_branch)
+    # A session handed over from another device (core.placement_handoff),
+    # armed once its title is claimed (it may have been renumbered): its
+    # uncommitted work arrives as a patch, laid over the worktree before the
+    # agent starts, the result hashed for the sender to compare — and its
+    # input HELD (core.input_hold) until the sender, having closed its own
+    # copy, releases it. Nothing typed into it, its brief included.
+    if payload.get("handoff") is not None:
+        from backend.web.core import placement_handoff as _handoff
+
+        herr = await asyncio.to_thread(
+            _handoff.arm_receive,
+            inst,
+            title,
+            payload.get("handoff"),
+            in_place=bool(in_place),
+            repo_path=plain_path,
+        )
+        if herr:
+            with srv.ENGINE.lock:
+                if srv.ENGINE.instances.get(title) is inst:
+                    srv.ENGINE.instances.pop(title, None)
+            return JSONResponse({"error": herr, "code": "handoff"}, status_code=400)
 
     # An ordered worker (it runs after another, is fenced, or waits for a free
     # slot) is created now but its task is parked until its turn.
@@ -763,19 +769,24 @@ async def _create(
             if deferred:
                 order["agent_deferred"] = True
     # A session handed over from another device: its agent launches (so the
-    # sender can see it is up) but its brief waits in the queue, drain OFF,
-    # until the sender has closed its copy and releases it — two agents never
-    # work on one branch at once (core.placement_handoff.release).
+    # sender can see it is up) but its brief is NEVER seeded — it waits in
+    # the queue, which the input hold keeps from draining until the sender
+    # has closed its copy and releases it (core.placement_handoff.release):
+    # two agents never work on one branch at once. Already parked ("held" by
+    # its worker order): it is in the queue, not seeded, held all the same.
     if payload.get("handoff") is not None and prompt and prompt_delivery != "held":
         try:
             inst.Prompt = ""
             srv._prompt_queue.enqueue(title, prompt)
-            srv._prompt_queue.set_flags(title, enabled=False, held=False)
+            srv._prompt_queue.set_flags(title, enabled=True, held=False)
             prompt_delivery = "held_for_handoff"
         except Exception as err:  # noqa: BLE001 — refuse rather than seed it
+            from backend.web.core import placement_handoff as _handoff
+
             with srv.ENGINE.lock:
                 if srv.ENGINE.instances.get(title) is inst:
                     srv.ENGINE.instances.pop(title, None)
+            _handoff.forget_received(title)
             return JSONResponse(
                 {
                     "error": "could not hold the handoff's brief: %s" % err,

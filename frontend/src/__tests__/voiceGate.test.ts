@@ -209,6 +209,18 @@ describe("KeyGate: in order, one request at a time, bursts folded", () => {
     expect(h.refused).toMatchObject({ dialog: false, line: "Login fix is paused — resume it first" });
   });
 
+  it("a session moving to another device keeps the words not typed on screen", async () => {
+    const s = server();
+    const g = new KeyGate("t1", "Login fix", s.post);
+    g.push("", "fix the ");
+    await s.answer(new mocks.ApiError(409, "Login fix is being moved to rig", { moving: true }));
+    expect(g.refused).toMatchObject({
+      dialog: false,
+      text: "fix the ",
+      line: "Login fix is moving to another device — “fix the” not typed; say it again once the move is done",
+    });
+  });
+
   it("a request that never answers fails after KEY_TIMEOUT_MS and frees the session's lane", async () => {
     vi.useFakeTimers();
     const hung: KeyPost = () => new Promise(() => {});

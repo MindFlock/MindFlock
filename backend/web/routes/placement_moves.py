@@ -196,6 +196,29 @@ async def post_release(hid: str, request: Request) -> JSONResponse:
     return JSONResponse(res, status_code=200 if res.get("ok") else 409)
 
 
+@router.post("/api/placement/handoff/{hid}/abort")
+async def post_abort(hid: str, request: Request) -> JSONResponse:
+    """The sender rolled back (or restarted mid-move): the copy made here for
+    this move closes, and what a person queued on it goes back in the
+    answer (``queued``) so the sender keeps it. Unknown id = already gone."""
+    r = _handoff.received(hid)
+    if r is None:
+        return JSONResponse({"ok": True, "gone": True})
+    title = str(r.get("title") or "")
+    refused = _sender_refusal(request, title)
+    if refused is not None:
+        return refused
+    res = await asyncio.to_thread(_handoff.abort, hid)
+    from backend.web import server as _srv
+
+    # Closed while still held (nothing typed into it on the way out), then
+    # the record and its hold go.
+    if title and title in _srv.ENGINE.instances:
+        await _srv._end_session_response(title, wipe=False)
+    _handoff.forget_received(title)
+    return JSONResponse(res)
+
+
 @router.post("/api/instances/{title}/handoff")
 async def post_handoff(title: str, request: Request) -> JSONResponse:
     try:

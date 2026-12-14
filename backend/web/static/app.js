@@ -61067,6 +61067,7 @@ var KeyGate = class {
 		const dialog = err instanceof ApiError && err.status === 409 && !!body?.in_dialog;
 		let line = "Couldn't type into " + this.name + " — " + (err?.message || "the server didn't answer");
 		if (body?.paused) line = this.name + " is paused — resume it first";
+		else if (body?.moving) line = movingStopLine(this.name, all.text.join("").trim());
 		else if (!(err instanceof ApiError)) line = "Couldn't type into " + this.name + " — the server didn't answer";
 		this.failed = {
 			dialog,
@@ -61141,6 +61142,7 @@ async function submitDraft(title, name, say) {
 	}
 }
 var SPOKE_LEAD_MS = 2e3;
+var movingStopLine = (name, words) => name + " is moving to another device — " + (words ? "“" + words + "” not typed" : "nothing typed") + "; say it again once the move is done";
 var dialogStopLine = (name, words) => name + " asked something — " + (words ? "“" + words + "” not typed" : "nothing more typed") + "; the words before it stay";
 var LiveDictation = class {
 	target;

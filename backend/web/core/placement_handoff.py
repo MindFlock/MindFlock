@@ -58,6 +58,7 @@ import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from backend import gitutil
+from backend.web.core import input_hold as _input_hold
 from backend.web.core.send_session import Refusal
 
 PATCH_NAME = "handoff.patch"
@@ -75,13 +76,30 @@ _DONE: Dict[str, Dict[str, Any]] = {}
 #: move (never the title a later session could reuse); dropped on release,
 #: on close, and after RECEIVED_TTL.
 _RECEIVED: Dict[str, Dict[str, Any]] = {}
-RECEIVED_TTL = 3600.0
+#: handoff id → the Instance that was armed (a record whose title now names
+#: another session, or none, is over).
+_RECEIVED_INST: Dict[str, Any] = {}
+#: A handoff never released within this long is over: its input is freed and
+#: its brief parked for a person (:func:`_sweep_received`).
+RECEIVED_TTL = 900.0
 _HID_RE = __import__("re").compile(r"^[a-f0-9]{8,32}$")
 _LOCK = threading.Lock()
 #: The largest uncommitted work (the patch: edits + untracked files) a move
 #: carries; above it the move is refused with the size, before anything is
 #: sent. ``$MINDFLOCK_HANDOFF_MAX_MB`` changes it.
 MAX_PATCH_MB = 50.0
+
+
+def _settle_s() -> float:
+    """``$MINDFLOCK_HANDOFF_SETTLE_S``: seconds a verified move waits before
+    its final check (default 0). The two-device run sets it to put input in
+    flight on purpose."""
+    try:
+        return max(
+            0.0, min(60.0, float(os.environ.get("MINDFLOCK_HANDOFF_SETTLE_S") or 0))
+        )
+    except ValueError:
+        return 0.0
 
 
 def max_patch_bytes() -> int:
@@ -106,17 +124,51 @@ def moves_path() -> str:
     )
 
 
+#: Moves a previous run left unresolved (read from the file before this
+#: process writes it), keyed by title; resolved by :func:`recover`. None =
+#: not loaded yet.
+_PENDING: Optional[Dict[str, Dict[str, Any]]] = None
+
+
+def _load_pending() -> Dict[str, Dict[str, Any]]:
+    """(with _LOCK held) The file's moves, read once, before any write."""
+    global _PENDING
+    if _PENDING is None:
+        import json
+
+        try:
+            with open(moves_path(), encoding="utf-8") as f:
+                got = json.load(f)
+        except (OSError, ValueError):
+            got = {}
+        _PENDING = {
+            str(t): dict(m)
+            for t, m in (got.items() if isinstance(got, dict) else [])
+            if isinstance(m, dict)
+        }
+    return _PENDING
+
+
+def _pending() -> Dict[str, Dict[str, Any]]:
+    with _LOCK:
+        return dict(_load_pending())
+
+
 def _persist() -> None:
-    """Write the running moves (called with _LOCK held). Best effort."""
+    """(with _LOCK held) Write this process's running moves AND the earlier
+    ones still unresolved, so a write never drops what a restart left."""
     import json
 
     try:
+        pending = _load_pending()
         running = {t: m for t, m in _MOVES.items() if m.get("state") == "running"}
+        out = dict(pending)
+        out.update(running)
         path = moves_path()
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(running, f)
+            json.dump(out, f)
         os.replace(tmp, path)
     except Exception:  # noqa: BLE001
         pass
@@ -187,7 +239,19 @@ def snapshot(
                 if rc == 0:
                     _out(wt, "update-index", "--cacheinfo", _head_entry(wt, p), env=env)
                 else:
-                    _out(wt, "rm", "--cached", "-q", "--", p, env=env)
+                    # LITERAL: a name with * [ ? or :(magic) is that file
+                    # alone — never a pattern ("[ab].pem") nor an exclusion
+                    # (":(exclude)a.key" would drop every OTHER file).
+                    _out(
+                        wt,
+                        "--literal-pathspecs",
+                        "rm",
+                        "--cached",
+                        "-q",
+                        "--",
+                        p,
+                        env=env,
+                    )
             tree = _out(wt, "write-tree", env=env)
         if tree == head_tree:
             return {
@@ -240,7 +304,15 @@ def _names(wt: str, *args: str) -> List[str]:
 def _head_entry(wt: str, path: str) -> str:
     """``mode,sha,path`` of ``path`` in HEAD (for update-index --cacheinfo)."""
     rc, line, err = _git(
-        wt, "-c", "core.quotePath=false", "ls-tree", "-z", "HEAD", "--", path
+        wt,
+        "--literal-pathspecs",
+        "-c",
+        "core.quotePath=false",
+        "ls-tree",
+        "-z",
+        "HEAD",
+        "--",
+        path,
     )
     if rc != 0:
         raise RuntimeError("git ls-tree failed: %s" % err.strip()[:300])
@@ -284,15 +356,74 @@ def _patch_path(transfer: str, file: str) -> str:
 
 
 def _received(hid: str, **kw: Any) -> None:
-    now = time.time()
     with _LOCK:
-        for k in [
-            k for k, r in _RECEIVED.items() if now - r.get("at", now) > RECEIVED_TTL
-        ]:
-            _RECEIVED.pop(k, None)
         cur = dict(_RECEIVED.get(hid) or {})
-        cur.update(kw, at=now)
+        cur.update(kw, at=time.time())
+        cur.setdefault("armed_at", cur["at"])
         _RECEIVED[hid] = cur
+
+
+def _drop_received(hid: str) -> Optional[Dict[str, Any]]:
+    """Forget ``hid``; its title's input is free again unless another
+    record still holds it. → the dropped record."""
+    with _LOCK:
+        rec = _RECEIVED.pop(hid, None)
+        _RECEIVED_INST.pop(hid, None)
+        title = str((rec or {}).get("title") or "")
+        still = title and any(r.get("title") == title for r in _RECEIVED.values())
+    if title and not still:
+        _input_hold.release(title)
+    return rec
+
+
+def _sweep_received() -> None:
+    """Drop the records whose handoff is over without a release (the input
+    hold sweeper, run before every read):
+
+    * its session is not the one that was armed any more (the create
+      failed, or it closed) — nothing to hold;
+    * it outlived RECEIVED_TTL (the sender died, or its release never
+      arrived) — the input is freed, and the brief is PARKED in the queue
+      (held): a person decides whether this copy goes on, after checking
+      that the other device closed its own."""
+    with _LOCK:
+        if not _RECEIVED:
+            return
+        items = [(h, dict(r), _RECEIVED_INST.get(h)) for h, r in _RECEIVED.items()]
+    now = time.time()
+    try:
+        instances = _srv().ENGINE.instances
+    except Exception:  # noqa: BLE001
+        return
+    for hid, rec, inst in items:
+        title = str(rec.get("title") or "")
+        if inst is None or instances.get(title) is not inst:
+            _drop_received(hid)
+            continue
+        if now - float(rec.get("armed_at") or now) <= RECEIVED_TTL:
+            continue
+        _drop_received(hid)
+        try:
+            _srv()._prompt_queue.set_flags(title, held=True)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from backend.web.core import placement_log as _log
+
+            _log.record(
+                "move.expired",
+                title,
+                str(rec.get("from") or ""),
+                "%s was handed over here but never released: its brief waits in "
+                "its queue (held) — check the other device closed its copy, "
+                "then resume the queue" % title,
+                id=hid,
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+
+_input_hold.add_sweeper(_sweep_received)
 
 
 def receive_now(hid: str, wt: str, handoff: Dict[str, Any]) -> Dict[str, Any]:
@@ -311,7 +442,7 @@ def receive_now(hid: str, wt: str, handoff: Dict[str, Any]) -> Dict[str, Any]:
         got = tree_of(wt)
     except Exception as err:  # noqa: BLE001
         _received(hid, state="failed", error=str(err)[:300], want=want, tree="")
-        return dict(_RECEIVED[hid])
+        return dict(_RECEIVED.get(hid) or {"state": "failed", "error": str(err)})
     ok = bool(want) and got == want
     _received(
         hid,
@@ -325,15 +456,16 @@ def receive_now(hid: str, wt: str, handoff: Dict[str, Any]) -> Dict[str, Any]:
             % (got[:10], want[:10])
         ),
     )
-    return dict(_RECEIVED[hid])
+    return dict(_RECEIVED.get(hid) or {})
 
 
 def arm_receive(
-    inst, title: str, handoff: Any, *, in_place: bool, repo_path: str
+    inst, title: str, handoff: Any, *, in_place: bool, repo_path: str, sender: str = ""
 ) -> str:
-    """Called by ``session_create`` for a create carrying ``handoff``: arm the
-    patch for the worktree-ready moment (or apply it now for an in-place
-    session). → "" or a refusal sentence."""
+    """Called by ``session_create`` for a create carrying ``handoff``, once
+    the title is claimed: arm the patch for the worktree-ready moment (or
+    apply it now for an in-place session) and HOLD the session's input
+    (core.input_hold) until the sender releases it. → "" or a refusal."""
     if not isinstance(handoff, dict) or not isinstance(handoff.get("tree"), str):
         return "handoff must be {id, transfer, file, tree}"
     hid = str(handoff.get("id") or "")
@@ -350,11 +482,23 @@ def arm_receive(
         except ValueError as err:
             return str(err)
     _received(
-        hid, title=title, state="pending", tree="", want=handoff["tree"], error=""
+        hid,
+        title=title,
+        state="pending",
+        tree="",
+        want=handoff["tree"],
+        error="",
+        **({"from": sender[:63]} if sender else {}),
     )
+    with _LOCK:
+        _RECEIVED_INST[hid] = inst
+    _input_hold.hold(title, "being handed over from another of your devices")
     if in_place:
         st = receive_now(hid, repo_path, handoff)
-        return "" if st["state"] == "applied" else st["error"]
+        if st.get("state") != "applied":
+            _drop_received(hid)
+            return str(st.get("error") or "the handoff did not apply")
+        return ""
     prev = getattr(inst, "OnWorktreeReady", None)
 
     def _hook(wt: str, _prev=prev) -> None:
@@ -367,6 +511,7 @@ def arm_receive(
 
 
 def received(hid: str) -> Optional[Dict[str, Any]]:
+    _sweep_received()
     with _LOCK:
         r = _RECEIVED.get(hid)
         return dict(r) if r else None
@@ -374,6 +519,7 @@ def received(hid: str) -> Optional[Dict[str, Any]]:
 
 def receiving(title: str) -> bool:
     """Whether a handoff to ``title`` here is still waiting for release."""
+    _sweep_received()
     with _LOCK:
         return any(r.get("title") == title for r in _RECEIVED.values())
 
@@ -401,23 +547,43 @@ def status_of(hid: str) -> Optional[Dict[str, Any]]:
 
 
 def release(hid: str) -> Dict[str, Any]:
-    """The sender closed its copy: let the agent here start on its brief
-    (held in its prompt queue until now) and forget the record."""
+    """The sender closed its copy: the hold ends, so the agent here starts
+    on its brief (waiting in its prompt queue) and the record is dropped.
+    Only the sender of THIS move may ask (routes.placement_moves)."""
     rec = received(hid)
     if rec is None or rec.get("state") != "applied":
         return {"ok": False, "error": "no verified handoff %s to release" % hid}
+    _drop_received(hid)
+    return {"ok": True, "title": str(rec.get("title") or "")}
+
+
+def abort(hid: str) -> Dict[str, Any]:
+    """The sender rolled back (or restarted mid-move): what a person queued
+    on the copy made here for ``hid``, so the sender keeps it. The caller
+    closes the copy WHILE it is still held, then the record goes
+    (:func:`forget_received`, also run by the close itself)."""
+    rec = received(hid)
+    if rec is None:
+        return {"ok": True, "gone": True}
     title = str(rec.get("title") or "")
-    _srv()._prompt_queue.set_flags(title, enabled=True)
-    with _LOCK:
-        _RECEIVED.pop(hid, None)
-    return {"ok": True, "title": title}
+    queued: List[str] = []
+    try:
+        queued = [
+            str(i.get("text") or "")
+            for i in _srv()._prompt_queue.list_queue(title)
+            if str(i.get("text") or "").strip()
+        ]
+    except Exception:  # noqa: BLE001
+        pass
+    return {"ok": True, "title": title, "queued": queued}
 
 
 def forget_received(title: str) -> None:
-    """A received session closed: its handoff record goes too."""
+    """A received session closed: its handoff record (and hold) goes too."""
     with _LOCK:
-        for k in [k for k, r in _RECEIVED.items() if r.get("title") == title]:
-            _RECEIVED.pop(k, None)
+        hids = [k for k, r in _RECEIVED.items() if r.get("title") == title]
+    for k in hids:
+        _drop_received(k)
 
 
 # --------------------------------------------------------------------------- #
@@ -478,6 +644,19 @@ def checks(title: str, *, auto: bool = False) -> Tuple[Any, Dict[str, Any]]:
         cur = _MOVES.get(title)
         if cur and cur.get("state") in ("running",):
             raise Refusal(409, "moving", "%s is already being moved" % title)
+    if _pending():
+        raise Refusal(
+            409,
+            "recovering",
+            "a move cut short by a restart is still being resolved — try again in a moment",
+        )
+    if _fenced(inst, title):
+        raise Refusal(
+            409,
+            "fenced",
+            "%s has a fence (red zones) that holds only on this device — "
+            "clear it first, or keep it here" % title,
+        )
     row = _row(title)
     why = turn_boundary(row)
     if why:
@@ -485,6 +664,15 @@ def checks(title: str, *, auto: bool = False) -> Tuple[Any, Dict[str, Any]]:
             409,
             "not_at_turn_boundary",
             "%s can't move now: %s — try again when it is idle" % (title, why),
+        )
+    if _draft_in_box(inst, title):
+        # The move closes this session: what a person typed into its prompt
+        # box and did not send would go with it.
+        raise Refusal(
+            409,
+            "draft",
+            "%s has text typed in its prompt box that was not sent — send or "
+            "clear it first" % title,
         )
     if row.get("flight") and str((row.get("flight") or {}).get("state") or "") in (
         "running",
@@ -541,13 +729,36 @@ async def _wait_verified(
     }
 
 
-async def _rollback_remote(dev: dict, name: str) -> str:
-    """Close the half-made session there. → "" or what to do by hand."""
+async def _rollback_remote(
+    dev: dict, name: str, hid: str = "", keep_into: str = "", brief: str = ""
+) -> str:
+    """Close the half-made session there — by its move id (the device closes
+    the copy it made for THIS move; works with no name, after a restart) and
+    by name. Prompts a person queued there meanwhile come back into
+    ``keep_into``'s queue here (the brief excepted). → "" or what to do by
+    hand."""
     from backend.web.core import remote as _remote
 
+    if hid:
+        st, body = await _remote.post_json(
+            dev,
+            "/api/placement/handoff/%s/abort" % urllib.parse.quote(hid, safe=""),
+            {},
+            30.0,
+        )
+        if st == 200 and isinstance(body, dict):
+            name = name or str(body.get("title") or "")
+            if keep_into:
+                for text in body.get("queued") or []:
+                    if isinstance(text, str) and text.strip() and text != brief:
+                        try:
+                            _srv()._prompt_queue.enqueue(keep_into, text)
+                        except Exception:  # noqa: BLE001
+                            pass
+            return ""  # the device closed the copy it made for this move
+    if not name:
+        return ""
     q = urllib.parse.quote(name, safe="")
-    # A create the device queued instead of starting must not start later.
-    await _remote.post_json(dev, "/api/launch-gate/%s/cancel" % q, {}, 15.0)
     status, _ = await _remote.post_json(dev, "/api/instances/%s/close" % q, {}, 30.0)
     if status in (200, 404):
         return ""
@@ -567,36 +778,59 @@ def _set(title: str, **kw: Any) -> Dict[str, Any]:
 
 def moving(title: str) -> bool:
     """Whether ``title`` is being moved out, or received and not released:
-    its input is refused and it is never renamed meanwhile."""
-    with _LOCK:
-        m = _MOVES.get(title)
-        if m and m.get("state") == "running":
-            return True
-    return receiving(title)
+    the one input hold (core.input_hold) every typing path checks."""
+    return bool(_input_hold.reason(title))
 
 
-def _queue_enabled(title: str) -> bool:
+def _fenced(inst, title: str) -> bool:
+    """Whether ``title`` has a fence (red zones) of its own here."""
     try:
-        return bool(_srv()._prompt_queue.get_state(title).get("enabled", True))
+        from backend.config import red_zones as _rz
+        from backend.session.tmux import tmux as _tmux
+
+        wt = inst.GetWorktreePath() if inst.Started() else str(inst.Path or "")
+        key = _rz._session_key(_tmux.to_mindflock_tmux_name(title))
+        return key in (_rz.session_fences(wt) or {})
     except Exception:  # noqa: BLE001
-        return True
+        return False
 
 
-def _hold_input(title: str) -> bool:
-    """Pause the source's prompt queue for the move → its previous setting."""
-    was = _queue_enabled(title)
+def _live_row(title: str) -> Dict[str, Any]:
+    """``title``'s row read NOW (the sessions snapshot lags): the agent's
+    activity off its screen, its status, its queue."""
+    srv = _srv()
+    inst = srv.ENGINE.instances.get(title)
+    if inst is None:
+        return {}
+    row = dict(_row(title)) or {"title": title}
+    from backend.web.core import agent_state as _agent_state
+
+    act = _agent_state._agent_activity(inst, title)
+    row["activity"] = act
+    row["asking"] = act == "clarify"
+    row["status"] = getattr(
+        getattr(inst, "Status", None), "name", ""
+    ).lower() or row.get("status", "")
+    row["queue"] = {"pending": len(srv._prompt_queue.list_queue(title))}
+    return row
+
+
+def _draft_in_box(inst, title: str) -> bool:
+    """Whether ``title``'s prompt box holds text a person typed and did not
+    send, read off its screen NOW (``BaseProvider.input_draft``; a CLI that
+    can't read its box says no). Never raises."""
     try:
-        _srv()._prompt_queue.set_flags(title, enabled=False)
-    except Exception:  # noqa: BLE001
-        pass
-    return was
+        from backend import providers
+        from backend.providers.base import BaseProvider
+        from backend.web.core import draft as _draft
 
-
-def _restore_input(title: str, was: bool) -> None:
-    try:
-        _srv()._prompt_queue.set_flags(title, enabled=was)
+        provider = providers.resolve(getattr(inst, "Program", "") or "")
+        if type(provider).input_draft is BaseProvider.input_draft:
+            return False
+        screen = _draft._capture(title)
+        return bool(screen) and provider.input_draft(screen) is True
     except Exception:  # noqa: BLE001
-        pass
+        return False
 
 
 def _unread(title: str) -> int:
@@ -612,7 +846,7 @@ def _still_quiet(title: str, wt: str, snap: Dict[str, Any], head: str) -> str:
     """Right before the close: "" when nothing reached the session during
     the move (still at a turn boundary, nothing queued, no unread message,
     the same work), else why it stays here."""
-    why = turn_boundary(_row(title))
+    why = turn_boundary(_live_row(title))
     if why:
         return "%s is no longer at a turn boundary (%s)" % (title, why)
     try:
@@ -622,6 +856,9 @@ def _still_quiet(title: str, wt: str, snap: Dict[str, Any], head: str) -> str:
         pass
     if _unread(title):
         return "%s got a message during the move" % title
+    inst = _srv().ENGINE.instances.get(title)
+    if inst is not None and _draft_in_box(inst, title):
+        return "%s has unsent text in its prompt box" % title
     if tree_of(wt) != snap["full_tree"]:
         return "%s changed while it was being moved" % title
     if _out(wt, "rev-parse", "HEAD") != head:
@@ -647,6 +884,56 @@ def move_by_id(mid: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def measure(wt: str, classify: Optional[Callable[[str], Optional[str]]] = None) -> int:
+    """The bytes a move of ``wt`` would carry, from sizes on disk — no
+    hashing, no patch built: every changed tracked file and every untracked
+    one (not ignored), secrets excluded. An upper bound of the patch."""
+    names = set(_names(wt, "diff", "--name-only", "-z", "--no-renames", "HEAD"))
+    names |= set(_names(wt, "ls-files", "-z", "--others", "--exclude-standard"))
+    total = 0
+    for rel in names:
+        if classify is not None and classify(rel):
+            continue
+        try:
+            st = os.lstat(os.path.join(wt, rel))
+        except OSError:
+            continue
+        if __import__("stat").S_ISREG(st.st_mode):
+            total += st.st_size
+    return total
+
+
+def _too_big(title: str, size: int) -> Refusal:
+    from backend.web.core import send_files as _send_files
+
+    return Refusal(
+        413,
+        "too_big",
+        "%s's uncommitted work is %s, more than a move carries (%s) — "
+        "commit it, or add the big files to .gitignore, and move again"
+        % (title, _send_files.human(size), _send_files.human(max_patch_bytes())),
+    )
+
+
+async def _release_there(dev: dict, mid: str) -> str:
+    """Tell the device the source is closed: its copy may start. A few
+    tries. → "" or the warning for the person."""
+    from backend.web.core import remote as _remote
+
+    path = "/api/placement/handoff/%s/release" % urllib.parse.quote(mid, safe="")
+    for delay in (0.0, 2.0, 5.0):
+        if delay:
+            await asyncio.sleep(delay)
+        st, rel = await _remote.post_json(dev, path, {}, 30.0)
+        if st == 200 and isinstance(rel, dict) and rel.get("ok"):
+            return ""
+    return (
+        "its brief is still held there: it starts by itself within %d min, "
+        "parked in its queue (resume the queue on %s to start it now)"
+        % (int(RECEIVED_TTL // 60), dev["key"])
+    )
+
+
 async def move(
     title: str,
     device: str,
@@ -659,7 +946,8 @@ async def move(
 ) -> Dict[str, Any]:
     """Run the whole protocol (see the module docstring) → the finished move
     ``{id, title, device, state: "done"|"rolled_back"|"refused", ...}``.
-    Raises nothing: a refusal is ``state: "refused"`` with ``code``."""
+    Raises nothing but a cancellation (whose move is resolved by
+    :func:`_resolve_one`): a refusal is ``state: "refused"`` with ``code``."""
     from backend.web.core import placement_log as _log
     from backend.web.core import remote as _remote
     from backend.web.core import send_files as _send_files
@@ -680,36 +968,44 @@ async def move(
         dev = _send.resolve_device(device)
     except Refusal as r:
         res = dict(base, state="refused", code=r.code, error=r.message)
-        _log.record("move.refused", title, device, r.message, auto=auto)
+        _log.record("move.refused", title, device, r.message, auto=auto, id=mid)
         return res
     with _LOCK:
         _MOVES[title] = dict(base, state="running", steps=[])
-    # Input waits while it moves: the queue paused, /send refused (moving()).
-    was_enabled = await run(_hold_input, title)
-    _set(title, step="checked: at a turn boundary", queue_was=was_enabled)
-    _log.record(
-        "move.started", title, dev["key"], reason or "moved by hand", auto=auto, id=mid
-    )
+        _persist()
+    # From here to the end, input waits (core.input_hold): nothing is typed
+    # into it, what is sent waits in its queue or inbox.
+    _input_hold.hold(title, "being moved to %s" % (dev.get("host") or dev["key"]))
+    res: Optional[Dict[str, Any]] = None
     made_there = ""
     closed_here = ""
+    brief = ""
     try:
+        _set(title, step="checked: at a turn boundary")
+        _log.record(
+            "move.started",
+            title,
+            dev["key"],
+            reason or "moved by hand",
+            auto=auto,
+            id=mid,
+        )
         facts = await run(lambda: _send.local_facts(inst, title, allow_dirty=True))
         wt = facts["wt"]
         top = await run(_send._out, wt, "rev-parse", "--show-toplevel")
         extra = await run(_send_files.baseline_paths, top or wt)
-        snap = await run(snapshot, wt, lambda rel: _send_files.classify(rel, extra))
-        if len(snap["patch"]) > max_patch_bytes():
-            raise Refusal(
-                413,
-                "too_big",
-                "%s's uncommitted work is %s, more than a move carries (%s) — "
-                "commit it, or add the big files to .gitignore, and move again"
-                % (
-                    title,
-                    _send_files.human(len(snap["patch"])),
-                    _send_files.human(max_patch_bytes()),
-                ),
-            )
+
+        def classify(rel: str) -> Optional[str]:
+            return _send_files.classify(rel, extra)
+
+        # Too big? Measured from sizes on disk BEFORE anything is hashed or
+        # built in memory.
+        size = await run(measure, wt, classify)
+        if size > max_patch_bytes():
+            raise _too_big(title, size)
+        snap = await run(snapshot, wt, classify)
+        if len(snap["patch"]) > max_patch_bytes():  # binary diffs can grow
+            raise _too_big(title, len(snap["patch"]))
         _set(
             title,
             step="snapshot: %d uncommitted file%s%s"
@@ -784,11 +1080,15 @@ async def move(
         program = str(getattr(inst, "Program", "") or "")
         if program:
             body["program"] = program
+        # Written down BEFORE asking: a restart from here on aborts the copy
+        # there by this move's id, whether or not its name came back.
+        _set(title, step="starting it there", creating=True)
         name, resp = await _send._create(dev, title, body, "Nothing here was closed")
         made_there = name
+        _set(title, step="started there as %s" % name, remote_title=name)
         if isinstance(resp, dict) and (resp.get("queued") or resp.get("position")):
-            # Queued there instead of started: not a start. Cancelled in the
-            # rollback, so it never starts on its own later.
+            # A handoff is never queued there (session_create); a device
+            # that does anyway did not start it — rolled back below.
             raise Refusal(
                 409,
                 "queued",
@@ -798,7 +1098,6 @@ async def move(
         from backend.web.core import remote_origin as _remote_origin
 
         await run(_remote_origin.note_placed_out, dev["key"], name)
-        _set(title, step="started there as %s" % name, remote_title=name)
         # 6. proof.
         got = await _wait_verified(dev, mid)
         if got.get("state") != "ok":
@@ -817,12 +1116,20 @@ async def move(
                 % (dev["key"], str(got.get("tree") or "")[:10], snap["tree"][:10]),
             )
         _set(title, step="verified there: tree %s" % str(got.get("tree") or "")[:10])
-        # 7. nothing reached it meanwhile? Checked right before the close.
+        # 7. nothing reached it meanwhile? Read live, right before the close
+        # (after a settle, when set: input already on its way lands first).
+        settle = _settle_s()
+        if settle:
+            await asyncio.sleep(settle)
         why = await run(_still_quiet, title, wt, snap, facts["head"])
         if why:
             raise Refusal(409, "changed", why + " — it stays here")
+        # The intent, written before the close: a restart that finds it and
+        # no session here knows the copy there is the one that lives.
+        _set(title, closing=True)
         closed = await _srv()._end_session_response(title, wipe=False)
         if getattr(closed, "status_code", 500) != 200:
+            _set(title, closing=False)
             raise Refusal(
                 409,
                 "close_failed",
@@ -835,18 +1142,7 @@ async def move(
         closed_here, made_there = made_there, ""
         _set(title, closed_here=closed_here)
         # Only now may the agent there start on its brief.
-        st, rel = await _remote.post_json(
-            dev,
-            "/api/placement/handoff/%s/release" % urllib.parse.quote(mid, safe=""),
-            {},
-            30.0,
-        )
-        release_warning = (
-            ""
-            if st == 200 and isinstance(rel, dict) and rel.get("ok")
-            else "its brief is still held there: turn its prompt queue on "
-            "(it has the brief) on %s" % dev["key"]
-        )
+        release_warning = await _release_there(dev, mid)
         try:
             await _remote.refresh_instances(dev["key"])
         except Exception:  # noqa: BLE001
@@ -907,12 +1203,16 @@ async def move(
             )
         else:
             hand = ""
-            if made_there:
+            if made_there or _MOVES.get(title, {}).get("creating"):
                 try:
-                    hand = await _rollback_remote(dev, made_there)
+                    hand = await _rollback_remote(
+                        dev, made_there, hid=mid, keep_into=title, brief=brief
+                    )
                 except Exception:  # noqa: BLE001
-                    hand = "close %s on %s by hand" % (made_there, dev["key"])
-            await run(_restore_input, title, was_enabled)
+                    hand = "close %s on %s by hand" % (
+                        made_there or "the copy",
+                        dev["key"],
+                    )
             res = dict(
                 base,
                 state="rolled_back",
@@ -931,13 +1231,26 @@ async def move(
                 auto=auto,
                 id=mid,
             )
-    with _LOCK:
-        _MOVES.pop(title, None)
-        _persist()
-        _DONE[mid] = dict(res, steps=list((res.get("steps") or [])))
-        if len(_DONE) > 100:
-            for k in sorted(_DONE, key=lambda k: _DONE[k].get("started") or 0)[:-100]:
-                _DONE.pop(k, None)
+    except BaseException:
+        # Cancelled (a shutdown, a dropped task): left for _resolve_one, now
+        # in this process and, written down, after a restart.
+        with _LOCK:
+            rec = dict(_MOVES.get(title) or base)
+            _load_pending()[title] = rec
+        _spawn_resolve(rec)
+        raise
+    finally:
+        _input_hold.release(title)
+        with _LOCK:
+            _MOVES.pop(title, None)
+            _persist()
+            if res is not None:
+                _DONE[mid] = dict(res, steps=list((res.get("steps") or [])))
+                if len(_DONE) > 100:
+                    for k in sorted(_DONE, key=lambda k: _DONE[k].get("started") or 0)[
+                        :-100
+                    ]:
+                        _DONE.pop(k, None)
     return res
 
 
@@ -1089,53 +1402,108 @@ async def undo(mid: str) -> Dict[str, Any]:
     return {"ok": ok, "status": status, "move": body}
 
 
-async def recover() -> List[Dict[str, Any]]:
-    """After a restart: every move that was under way resolves to "the
-    source stays, the copy there is cancelled" — unless the source had
-    already been closed (then it lives there; say so). → what was resolved."""
-    import json
+async def _resolve_one(m: Dict[str, Any]) -> Dict[str, Any]:
+    """Settle one move that never finished (a restart, a cancellation):
 
+    * the source is gone here and the close was under way or done → the copy
+      there is the one that lives: release it (its agent starts);
+    * otherwise the source stays: the copy there is aborted by this move's
+      id (no name needed) — whatever a person queued there comes back here.
+
+    → ``{title, state, reason}``; logged."""
     from backend.web.core import placement_log as _log
+    from backend.web.core import remote as _remote
     from backend.web.core import send_session as _send
 
+    title = str(m.get("title") or "")
+    device = str(m.get("device") or "")
+    mid = str(m.get("id") or "")
+    there = str(m.get("remote_title") or "")
     try:
-        with open(moves_path(), encoding="utf-8") as f:
-            pending = json.load(f)
-    except (OSError, ValueError):
-        return []
-    if not isinstance(pending, dict):
-        return []
-    out = []
-    for title, m in pending.items():
-        if not isinstance(m, dict):
-            continue
-        device = str(m.get("device") or "")
-        there = str(m.get("remote_title") or "")
-        if m.get("closed_here"):
-            msg = "MindFlock restarted after the move: %s lives on %s" % (title, device)
-            _log.record("move.done", title, device, msg, id=m.get("id"))
-            out.append({"title": title, "state": "done", "reason": msg})
-            continue
-        await asyncio.to_thread(_restore_input, title, bool(m.get("queue_was", True)))
-        hand = ""
-        if there:
-            try:
-                hand = await _rollback_remote(_send.resolve_device(device), there)
-            except Exception:  # noqa: BLE001 — offline or unlinked: say so
-                hand = "close %s on %s by hand" % (there, device)
-        msg = "MindFlock restarted mid-move — %s stays here, nothing lost%s" % (
-            title,
-            ("; " + hand) if hand else "",
+        here = title in _srv().ENGINE.instances
+    except Exception:  # noqa: BLE001
+        here = True
+    try:
+        dev = _send.resolve_device(device)
+    except Exception:  # noqa: BLE001 — offline or unlinked: say what to do
+        dev = None
+    if (m.get("closed_here") or m.get("closing")) and not here:
+        warn = (
+            await _release_there(dev, mid)
+            if dev is not None and mid
+            else "start it there by hand (resume its queue on %s)" % device
         )
-        _log.record("move.rolled_back", title, device, msg, id=m.get("id"))
-        out.append({"title": title, "state": "rolled_back", "reason": msg})
-    with _LOCK:
-        _persist()  # only this process's moves (none yet) are left
+        msg = "%s lives on %s now (MindFlock restarted after its close)%s" % (
+            title,
+            device,
+            ("; " + warn) if warn else "",
+        )
+        _log.record("move.done", title, device, msg, id=mid)
+        return {"title": title, "state": "done", "reason": msg}
+    hand = ""
+    if m.get("creating") or there:
+        if dev is None:
+            hand = "close %s on %s by hand" % (there or "the copy", device)
+        else:
+            try:
+                hand = await _rollback_remote(
+                    dev, there, hid=mid, keep_into=title if here else ""
+                )
+            except Exception:  # noqa: BLE001
+                hand = "close %s on %s by hand" % (there or "the copy", device)
+    if dev is not None:
+        try:
+            await _remote.refresh_instances(dev["key"])
+        except Exception:  # noqa: BLE001
+            pass
+    msg = "the move was cut short — %s stays here, nothing lost%s" % (
+        title,
+        ("; " + hand) if hand else "",
+    )
+    _log.record("move.rolled_back", title, device, msg, id=mid)
+    return {"title": title, "state": "rolled_back", "reason": msg}
+
+
+def _spawn_resolve(m: Dict[str, Any]) -> None:
+    """Resolve a cancelled move now, in the background, then forget it."""
+
+    async def _go() -> None:
+        try:
+            await _resolve_one(m)
+        finally:
+            with _LOCK:
+                _load_pending().pop(str(m.get("title") or ""), None)
+                _persist()
+
+    try:
+        asyncio.get_running_loop().create_task(_go())
+    except RuntimeError:  # no loop: the file keeps it for the next start
+        pass
+
+
+async def recover() -> List[Dict[str, Any]]:
+    """After a restart: settle every move the file says was under way
+    (:func:`_resolve_one`). New moves wait until this ran (checks refuse
+    while any is pending). → what was resolved."""
+    out = []
+    for title, m in sorted(_pending().items()):
+        rec = dict(m, title=m.get("title") or title)
+        try:
+            out.append(await _resolve_one(rec))
+        except Exception as err:  # noqa: BLE001
+            out.append({"title": title, "state": "failed", "reason": str(err)})
+        with _LOCK:
+            _load_pending().pop(title, None)
+            _persist()
     return out
 
 
 def _reset_for_tests() -> None:
+    global _PENDING
     with _LOCK:
         _MOVES.clear()
         _DONE.clear()
         _RECEIVED.clear()
+        _RECEIVED_INST.clear()
+        _PENDING = None
+    _input_hold._reset_for_tests()
