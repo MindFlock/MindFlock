@@ -210,7 +210,7 @@
   display: none;
 }
 
-/* Held offline after a crash: "Offline · Start" — the dot is quiet. */
+/* Held offline after a crash: "Offline · Restart" — the dot is quiet. */
 .inst .stagechip.chip-held .chip-sep {
   opacity: 0.6;
 }
@@ -1358,4 +1358,53 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 .inst .lineage.rename-taken {
   color: var(--red);
   white-space: normal;
+}
+
+/* The purpose on a top-level row (pass-1 M5): its own line under the whole
+   row, under the chips too, lined up with the name (TaskLine's inline
+   margin), up to two lines — "Add password reset flow to the auth API",
+   not "Add password rese…". The family roll-up ("▸ 3 workers · 1 needs
+   you") rides the same way, so its count is never cut. */
+.inst-row.has-wide-task,
+.inst-row:has(> .roll-line) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.inst-row > .lineage.task-line.wide {
+  flex: 1 0 100%;
+  max-width: calc(100% - 16px);
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  order: 2;
+}
+
+.inst-row > .roll-line {
+  flex: 1 0 100%;
+  margin-left: 16px;
+  order: 3;
+}
+
+.inst-row > .roll-line .fold-needs {
+  flex: none;
+}
+
+/* A row with its purpose on its own line is three lines of text: a little
+   less padding keeps it near the old two-line height (pass-1 B3 — more
+   sessions above the fold). */
+.inst-row.has-wide-task {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+/* In the rail the rows sit a little closer too (the hover/selected fill
+   still separates them). */
+#sidebar #instance-list > .inst {
+  margin-bottom: 2px;
 }

@@ -26,9 +26,12 @@
   background: color-mix(in srgb, var(--gold) 15%, transparent);
 }
 
+/* Every pill is one shape: its colour's outline over a tint of it —
+   Connected, Needs attention and Off alike (Off was a bare outline beside a
+   filled Connected, two styles for one kind of chip). */
 .conn-pill.conn-off {
   color: var(--muted);
-  background: transparent;
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
 }
 
 .conn-badge {
@@ -85,8 +88,13 @@
   color: var(--red);
 }
 
-.conn-docs {
-  font-size: 12px;
+/* Docs opens a page: a button like its neighbours (↗ says where it goes),
+   not an underlined link in a row of buttons. */
+a.conn-docs {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  color: var(--text);
 }
 
 @media (max-width: 640px) {

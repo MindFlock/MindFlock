@@ -136,7 +136,9 @@ describe("sub-sessions are small frames", () => {
     expect(Object.keys(f).sort()).toEqual(["kid1", "kid2"]);
     expect(f.kid1.agent).toBe("Codex");
     expect(f.kid1.stops.map((s) => s.state)).toEqual(["done", "current"]);
-    expect(f.kid2).toEqual({ agent: "Claude", stops: [] });
+    // The tile reads the sub-session's purpose (its task here), never the
+    // CLI's name on every tile: the name rides the tile's hover title.
+    expect(f.kid2).toEqual({ agent: "Claude", label: "Do kid2", stops: [] });
   });
 
   it("the frame's box: the agent tile's room, wider and taller with a chain strip", () => {
@@ -181,7 +183,7 @@ describe("sub-sessions are small frames", () => {
     const html = renderToStaticMarkup(createElement(C.SkyChain, { graph: g, zoom: 1, subFrames: f }));
     expect(html).toMatch(/class="sky-node sky-node-child[^"]*sky-subframe/);
     expect(html).toContain('<div class="sky-subframe-bar" title="kid1"><span class="sky-sub-dot" aria-hidden="true"></span>kid1</div>');
-    expect(html).toContain('class="sky-node-title">Codex<');
+    expect(html).toContain('class="sky-node-title" title="Codex — Do kid1">Do kid1<');
     expect(html).toContain("--sky-sub-color:" + chainColor("kid1"));
     expect(html).toContain('class="sky-mini-chain"');
     expect((html.match(/class="sky-mini st-/g) || []).length).toBe(2);
@@ -209,16 +211,18 @@ describe("a session is a frame", () => {
     expect(html).toContain('aria-label="Actions for me"');
     // The agent heads the chain: its name, what it is doing, its chip.
     expect(html).toMatch(/class="sky-node sky-head sky-head-session sky-agent/);
-    expect(html).toMatch(/class="sky-node-title">Claude</);
-    expect(html).toContain('class="sky-node-sub">Do me<');
+    // The tile names the agent's step (M8), the agent's name on hover; the
+    // session's purpose is the card's subtitle under the bar.
+    expect(html).toContain('class="sky-node-title" title="Claude — Working on it">Working on it<');
+    expect(html).toMatch(/class="skl-purpose" title="[^"]*">Do me</);
     expect(html).toContain("sky-head-chip");
     // Its sub-session: a small frame.
     expect(html).toContain('class="sky-subframe-bar" title="kid1"');
   });
 
-  it("an unknown provider's agent is just “Agent”", () => {
+  it("an unknown provider's agent is just “Agent” (on the tile's hover title)", () => {
     const html = line([rowOf("me", { provider: "", program: "" })]);
-    expect(html).toMatch(/class="sky-node-title">Agent</);
+    expect(html).toMatch(/class="sky-node-title" title="Agent — [^"]+">/);
   });
 
   it("grows to hold a tile dragged left of / above the chain's origin", () => {
@@ -288,7 +292,8 @@ describe("the Flight tab draws the same", () => {
     const src = code("components/flights/FlightChain.tsx");
     expect(src).toContain('<div className="fl-chain-frame" style={{ ["--sky-chain-color" as string]: head.color }}>');
     expect(src).toContain('<span className="fl-chain-frame-name">{windowName(title)}</span>');
-    expect(src).toContain('() => ({ kind: "session", title: agent, sub: headSub, session: title, color: chainColor(title), node: sessionNode })');
+    expect(src).toContain('() => ({ kind: "session", title: step, sub: headSub, session: title, color: chainColor(title), node: sessionNode })');
+    expect(src).toContain("agentName={agent}");
     expect(src).toContain("chainGraph(hangFromAgent(moves.diagram), { head, key: title, flightId, big })");
     expect(src).toContain("subFrames={subFrames}");
     // Its agent's terminal is the pane's Agent tab.
@@ -320,4 +325,31 @@ describe("the tour and the guide say route and agent", () => {
 
 it("the head id stays the graph's (the wiring and the bird read it)", () => {
   expect(HEAD_ID).toBe("head");
+});
+
+describe("UX unity pass 2 (M7, M8): the card reads what the session is for, on which device", () => {
+  it("the purpose is the card's subtitle, and a status never stands in for it", () => {
+    const html = line([rowOf("me", { purpose: "Ship the login fix", activity: "clarify" })]);
+    expect(html).toMatch(/class="skl-purpose" title="[^"]*">Ship the login fix</);
+    // The tile says the step; the chip says the state — neither takes the purpose's place.
+    expect(html).toContain(">Asking you<");
+  });
+
+  it("no purpose, no task, no prompt: no empty subtitle row", () => {
+    const html = line([rowOf("me", { task_headline: "", last_prompt: "", task: "" })]);
+    expect(html).not.toContain("skl-purpose");
+  });
+
+  it("a route from another device wears that device's name on its bar; this device's routes wear none", () => {
+    const remote = line([rowOf("me", { device: "ethans-mac-mini", device_label: "Ethan's Mac mini" })]);
+    expect(remote).toMatch(/<span class="skl-device" title="Runs on Ethan&#x27;s Mac mini, another of your devices" data-device="ethans-mac-mini">/);
+    expect(remote).toContain("Ethan&#x27;s Mac mini</span>");
+    expect(line([rowOf("me")])).not.toContain("skl-device");
+  });
+
+  it("a sub-session's bird sits in its own lane at the bar's right end, never over its name", () => {
+    const src = code("components/flights/SkyChain.tsx");
+    expect(src).toContain("x={sub_ ? n.w - SUB_BIRD_INSET : n.w / 2} y={0}");
+    expect(css("components/flights/SkyChain.css")).toMatch(/\.sky-subframe:has\(> \.sky-kid-bird\) > \.sky-subframe-bar \{\s*padding-right: 30px;/);
+  });
 });

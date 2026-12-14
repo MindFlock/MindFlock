@@ -15,7 +15,9 @@ import type { Instance, RunTask } from "../../api/types";
 import { api } from "../../api/client";
 import { FAVORITES_KEY } from "../../lib/favorites";
 import { refreshInstances, useConfig, useDevices, useInstances } from "../../state/queries";
-import { needsYouBadge, useNeedsYou } from "../../lib/needsYou";
+import { countsAsNeedsYou, needsYouBadge, useNeedsYou } from "../../lib/needsYou";
+import { chipOf, NEED_YOU_COUNT_CLASS, type StateTone } from "../../lib/stateWords";
+import { deriveSessionState } from "../../lib/sessionState";
 import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
 import { Bird } from "../flights/Bird";
@@ -39,7 +41,20 @@ import { PeerSharedRows } from "./PeerSharedRows";
 import { installPeerFocus, isPeerRow, peerGroups, peerGroupWords } from "../../lib/peerSessions";
 import { useExtensionBarDefs } from "../../extensions/ExtensionBar";
 import { BarSlot, barContent, SECTION_MIME } from "./SidebarBars";
-import { orderedSections, SESSIONS_KEY } from "./barDefs";
+import { FOOTER_BARS, orderedSections, SESSIONS_KEY, SIDEBAR_BARS } from "./barDefs";
+import { ToolsFold } from "./ToolsFold";
+import {
+  deviceCounts,
+  deviceTitle,
+  familyMarksOf,
+  foldFamilies,
+  foldQuiet,
+  loadQuietOpen,
+  pinNeedsYou,
+  quietText,
+  remoteKids,
+  saveQuietOpen,
+} from "./railPin";
 import { FooterCustomize } from "./FooterCustomize";
 import { HelpMenu } from "./HelpMenu";
 import {
@@ -57,7 +72,7 @@ import {
 import { childrenByParent, type ShipTask } from "../../lib/agentMessages";
 import { effectiveActivity } from "../../lib/stage";
 import { splitKeys, splitRail } from "../../lib/runs";
-import { familyMarks, hideFoldedFamilies, isFamilyFolded, needsText, useFamilyOpen } from "../../lib/familyFold";
+import { useFamilyOpen } from "../../lib/familyFold";
 import { needsCount, showDeviceHeaders } from "../../lib/railDevices";
 import { useRuns } from "../../state/runs";
 import { OwnHeader, QueuedRow, RunGroupHeader } from "./RunGroupHeader";
@@ -111,7 +126,7 @@ export function ViewRow({ calm }: { calm: boolean }) {
   const k = usableShortcuts("view");
   const keys = k.length ? " (" + k.join(" / ") + ")" : "";
   const perchLine =
-    perch.count > 0 ? "\n" + perch.count + " need you" : "";
+    perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
   return (
     <div id="view-modes">
       <span className="vm-label">View</span>
@@ -167,7 +182,7 @@ export function ViewRow({ calm }: { calm: boolean }) {
               </span>
             )}
             {v === "sky" && perch.count > 0 && (
-              <span className={"vt-count" + (perch.failing ? " is-failing" : "")}>{perch.count}</span>
+              <span className={"vt-count " + NEED_YOU_COUNT_CLASS}>{perch.count}</span>
             )}
           </button>
         ))}
@@ -448,18 +463,58 @@ export function Sidebar({ onOpenChat }: Props) {
     local: localRows.length + windows.length,
     others: [...remoteDevs.map((d) => byDev.get(d.device)?.length || 0), ...peers.map((g) => g.rows.length)],
   });
-  // Titles on the Needs you list (the bell's and To-do's rows): the device
-  // headers and the folded parents count from it.
-  const needsSet = useMemo(() => new Set(needsKind.keys()), [needsKind]);
-  // Workers fold under their parent by default (lib/familyFold); the parents
-  // the person opened are remembered. Each parent's mark ("3 workers", "1
-  // needs you") is computed over the UNFOLDED rail, so a worker the fold
-  // hides is still counted on its parent's row.
+  // The sessions that need you (lib/needsYou countsAsNeedsYou: stopped until
+  // the person acts — not a finished one, not an offline one): the device
+  // and run-group headers count them, the folded parents count them, and no
+  // fold ever hides one.
+  const needsSet = useMemo(() => {
+    const out = new Set<string>();
+    for (const [t, k] of needsKind) if (countsAsNeedsYou(k)) out.add(t);
+    return out;
+  }, [needsKind]);
+  // This device's header counts what lib/needsYou puts on this device: its
+  // sessions that need you plus a route with no session (needsYouByDevice's
+  // "" — its server is this one), so the headers add up to the Sky's count.
+  const localNeeds = useMemo(
+    () => needsCount(localRows.map((i) => i.title), needsSet) + needsRows.filter((r) => !r.title).length,
+    [localRows, needsSet, needsRows]
+  );
+  // The rows pinned to the top of their device's section: the same set, but
+  // calm about it — held while the pointer is over the list, a row is dragged
+  // or the keyboard is in it (railSort's freeze), so answering a question
+  // never slides the row away under the cursor. A row that needs you is on
+  // the rail either way (the folds read `needsSet`, not this).
+  const pinHeld = useRef<Set<string>>(needsSet);
+  if (!(overList || keysInList || dragging)) pinHeld.current = needsSet;
+  const pinSet = pinHeld.current;
+  // The quiet fold never takes a row that needs you or is still pinned.
+  const unquiet = useMemo(() => new Set([...needsSet, ...pinSet]), [needsSet, pinSet]);
+  // Workers fold under their parent by default (lib/familyFold), on this
+  // device and on another one alike; the parents the person opened are
+  // remembered. Each parent's mark ("3 workers", "1 needs you") is computed
+  // over the UNFOLDED rail, so a worker the fold hides is still counted on
+  // its parent's row.
   const opened = useFamilyOpen((s) => s.opened);
   const marks = useMemo(
-    () => familyMarks(localRows.map((i) => ({ key: i.title, inst: i })), opened, needsSet),
-    [localRows, opened, needsSet]
+    () => familyMarksOf(allRows.map((i) => ({ key: i.title, inst: i })), opened, needsSet),
+    [allRows, opened, needsSet]
   );
+  // Another device's families (childrenByParent counts this device's only).
+  const remoteFamilies = useMemo(() => remoteKids(listed), [listed]);
+  const parentsOnRail = useMemo(
+    () => new Set([...families.keys(), ...remoteFamilies.keys()]),
+    [families, remoteFamilies]
+  );
+  // The quiet fold's open sections (this browser's, like the rail's folds).
+  const [quietOpen, setQuietOpen] = useState<Set<string>>(loadQuietOpen);
+  const toggleQuiet = (dkey: string) =>
+    setQuietOpen((cur) => {
+      const next = new Set(cur);
+      if (next.has(dkey)) next.delete(dkey);
+      else next.add(dkey);
+      saveQuietOpen(next);
+      return next;
+    });
 
   // Hostnames aren't unique on a tailnet — fall back to the MagicDNS name on
   // collision (same rule as the vanilla renderer).
@@ -560,43 +615,60 @@ export function Sidebar({ onOpenChat }: Props) {
   };
   // Windows are local by definition, so under device grouping they ride in
   // this device's section; a remote group holds sessions only.
-  // A folded family (the default: lib/familyFold) takes its workers out of
-  // the list HERE, before numbering — so they leave railOrder too. The
-  // focused session is never hidden.
-  const localRail = hideFoldedFamilies(
-    toRail(localRows, windows),
-    (p) => isFamilyFolded(p, opened),
-    ui.focused
-  );
+  //
+  // Each device's section is shaped the same way (./railPin), HERE, before
+  // numbering — so what a fold takes out leaves railOrder too:
+  //  1. a folded family (the default: lib/familyFold) takes its workers out,
+  //     on this device and another alike — never the focused session, never
+  //     a worker that needs you;
+  //  2. the rows that need you are pinned to the section's top;
+  //  3. a long section folds its idle rows behind "+N quiet".
+  type Entry = { key: string; inst?: Instance; win?: WindowRow };
+  const isQuietEntry = (e: Entry) =>
+    !!e.inst && railClassOf(e.inst, needsKind.get(e.key)) === CLASS_IDLE;
+  // The chip's tone (lib/stateWords): only a quiet (Idle) row folds — an
+  // Offline one is red and keeps its Restart in sight.
+  const toneOfEntry = (e: Entry): StateTone => (e.inst ? chipOf(deriveSessionState(e.inst), e.inst).tone : "quiet");
+  const shapeSection = (dkey: string, full: Entry[]) => {
+    const folded = foldFamilies(full, opened, ui.focused, needsSet);
+    const { pinned, rest } = pinNeedsYou(folded, pinSet);
+    const q = foldQuiet(rest, {
+      isQuiet: isQuietEntry,
+      tone: toneOfEntry,
+      needs: unquiet,
+      focused: ui.focused,
+      open: quietOpen.has(dkey),
+      parents: parentsOnRail,
+      total: folded.length,
+    });
+    return { dkey, all: folded, pinned, rest: q.list, quiet: q.quiet, collapsed: grouped && ui.collapsedDevices.has(dkey) };
+  };
+  const local = shapeSection("__self", toRail(localRows, windows));
   // Ship lanes: this device's rail split into run groups (each under its
   // header, folded or not) and the rest ("On their own"). Re-sequencing only —
   // the same entries, so the published keys below are still exactly what is
   // rendered, and a folded group leaves them the way a folded device does.
-  const localSplit = splitRail(localRail, runs, {
+  // The pinned rows are out of it already: a folded group never hides one.
+  const localSplit = splitRail(local.rest, runs, {
     collapsed: ui.collapsedRuns,
     act: effectiveActivity,
+    // A group's "N need you" counts the one selector's rows (lib/needsYou).
+    needs: needsSet,
   });
-  const devRails = remoteDevs.map((dev) => {
-    const dkey = dev.device;
-    return { dkey, rail: toRail(byDev.get(dkey) || [], []) };
-  });
+  const devRails = remoteDevs.map((dev) => shapeSection(dev.device, toRail(byDev.get(dev.device) || [], [])));
   // A peer's group folds under its own key, never a device's.
-  const peerRails = peers.map((g) => ({ dkey: "peer:" + g.device, rail: toRail(g.rows, []) }));
+  const peerRails = peers.map((g) => shapeSection("peer:" + g.device, toRail(g.rows, [])));
   // PUBLISH the rendered row order — grouping and folds applied,
   // i.e. exactly the sequence renderRail numbers below. The keymap's
   // Alt+N / Ctrl+Tab and the notification "[N]" prefixes read railOrder
   // instead of re-deriving it, so a number can never point at a row the
-  // badge doesn't show.
-  const displayedKeys: string[] = grouped
-    ? (ui.collapsedDevices.has("__self") ? [] : splitKeys(localSplit)).concat(
-        ...devRails.map(({ dkey, rail }) =>
-          ui.collapsedDevices.has(dkey) ? [] : rail.map((r) => r.key)
-        ),
-        ...peerRails.map(({ dkey, rail }) =>
-          ui.collapsedDevices.has(dkey) ? [] : rail.map((r) => r.key)
-        )
-      )
-    : splitKeys(localSplit);
+  // badge doesn't show. A folded device still draws (and numbers) the rows
+  // that need you.
+  const sectionKeys = (sec: ReturnType<typeof shapeSection>, body: string[]) =>
+    sec.pinned.map((r) => r.key).concat(sec.collapsed ? [] : body);
+  const displayedKeys: string[] = sectionKeys(local, splitKeys(localSplit)).concat(
+    ...(grouped ? devRails.concat(peerRails).map((sec) => sectionKeys(sec, sec.rest.map((r) => r.key))) : [])
+  );
   // Keyed by content: the array is rebuilt every render, and the store's
   // setRailOrder already no-ops on equal rows.
   const railSig = JSON.stringify(displayedKeys);
@@ -616,12 +688,12 @@ export function Sidebar({ onOpenChat }: Props) {
     })),
     ...(grouped
       ? [
-          { kind: "device" as const, id: "__self", collapsed: ui.collapsedDevices.has("__self"), keys: localRail.map((r) => r.key) },
-          ...devRails.concat(peerRails).map(({ dkey, rail }) => ({
+          ...[local, ...devRails, ...peerRails].map((sec) => ({
             kind: "device" as const,
-            id: dkey,
-            collapsed: ui.collapsedDevices.has(dkey),
-            keys: rail.map((r) => r.key),
+            id: sec.dkey,
+            collapsed: sec.collapsed,
+            // The pinned rows are drawn while folded: nothing to unfold.
+            keys: sec.all.filter((r) => !sec.pinned.includes(r)).map((r) => r.key),
           })),
         ]
       : []),
@@ -666,9 +738,9 @@ export function Sidebar({ onOpenChat }: Props) {
           onScreen={onScreen.has(r.key)}
           dropCue={cueFor(r.key)}
           nest={stableNest(r.key, nest[i])}
-          kids={r.inst.device ? undefined : families.get(r.key)}
-          fold={r.inst.device ? undefined : marks.get(r.key)}
-          parentLive={!r.inst.device && !!parent && families.get(parent)?.includes(r.inst) === true}
+          kids={(r.inst.device ? remoteFamilies : families).get(r.key)}
+          fold={marks.get(r.key)}
+          parentLive={!!parent && (r.inst.device ? remoteFamilies : families).get(parent)?.includes(r.inst) === true}
           runTask={taskOf?.get(r.key) ?? null}
           leadRun={r.inst.run?.role === "lead" ? runById.get(r.inst.run.id) ?? null : null}
           {...rowProps}
@@ -711,6 +783,27 @@ export function Sidebar({ onOpenChat }: Props) {
     </>
   );
 
+  // A section's "+N quiet" line, at its end (./railPin foldQuiet). Not a rail
+  // row: never numbered, never a drop target.
+  const quietLine = (sec: ReturnType<typeof shapeSection>) =>
+    sec.quiet > 0 && !sec.collapsed ? (
+      <li className="quiet-fold" key={"quiet:" + sec.dkey}>
+        <button
+          type="button"
+          className="quiet-fold-btn"
+          aria-expanded={quietOpen.has(sec.dkey)}
+          title={
+            quietOpen.has(sec.dkey)
+              ? "Fold the idle sessions away again — they keep their place"
+              : "Show the idle sessions here — nothing in them needs you"
+          }
+          onClick={() => toggleQuiet(sec.dkey)}
+        >
+          {quietText(sec.quiet, quietOpen.has(sec.dkey))}
+        </button>
+      </li>
+    ) : null;
+
   const cap = viewCap(effectiveViewMode(ui));
   // Counted off `listed`, not `instances`: the footer says how many sessions
   // you have, and a verify run the rail deliberately does not show must not be
@@ -744,14 +837,50 @@ export function Sidebar({ onOpenChat }: Props) {
     onboarded: config?.onboarded,
   });
 
+  // The bars (Customize → Sidebar): the ones above the session list fold
+  // into the Tools row (./ToolsFold), the ones the person moved below it
+  // stay there, and the gauges (Usage, Memory) live in the footer.
+  // (The calm check covers the first render, before the effect above has
+  // folded the calm defaults into hiddenBars.)
+  const barOn = (key: string) =>
+    !ui.hiddenBars.has(key) && !(calm && !ui.barsExplicit && calmHidesBar(key));
+  const sections = orderedSections(ui.barOrder, extKeys);
+  const anchorAt = sections.indexOf(SESSIONS_KEY);
+  const isTool = (key: string) => key !== SESSIONS_KEY && !FOOTER_BARS.includes(key) && barOn(key);
+  const toolsAbove = sections.slice(0, anchorAt).filter(isTool);
+  const toolsBelow = sections.slice(anchorAt + 1).filter(isTool);
+  const gauges = FOOTER_BARS.filter(barOn);
+  const barLabel = (key: string) =>
+    SIDEBAR_BARS.find((b) => b.key === key)?.label || extBars.find((b) => b.key === key)?.label || "";
+  const barSlot = (key: string) => (
+    <BarSlot
+      key={key}
+      barKey={key}
+      dragging={secDrag === key}
+      cue={secCue && secCue.key === key && secDrag !== key ? secCue.cue : null}
+      onStart={setSecDrag}
+      onEnd={() => {
+        setSecDrag(null);
+        setSecCue(null);
+      }}
+      onOver={secOver}
+      onLeave={secLeave}
+      onDropSection={moveSection}
+    >
+      {barContent(key, { onOpenChat })}
+    </BarSlot>
+  );
+
   return (
     <aside id="sidebar">
       <SidebarResizer />
-      {orderedSections(ui.barOrder, extKeys).map((key) => {
-        if (key === SESSIONS_KEY) {
-          return (
-            <div
-              key={SESSIONS_KEY}
+      {toolsAbove.length > 0 && (
+        // The Tools toggle shares the Find row: one row before the sessions.
+        <ToolsFold labelOf={barLabel} side={findVisible ? <RailFind /> : undefined}>
+          {toolsAbove.map(barSlot)}
+        </ToolsFold>
+      )}
+      <div
               className={
                 "sessions-block" +
                 (secCue && secCue.key === SESSIONS_KEY ? ` drop-${secCue.cue}` : "")
@@ -760,7 +889,7 @@ export function Sidebar({ onOpenChat }: Props) {
             >
               {/* Mount point: core/slots.js renders a bar here per registered addon. */}
               <div id="addon-bars" ref={addonBarsRef} />
-              {findVisible && <RailFind />}
+              {findVisible && !toolsAbove.length && <RailFind />}
               <BulkBar />
               <MemoryWaitBar />
               <OfflineBar />
@@ -783,51 +912,44 @@ export function Sidebar({ onOpenChat }: Props) {
                   if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKeysInList(false);
                 }}
               >
-                {grouped ? (
-                  <>
-                    <DeviceHeader
-                      label={devices?.self?.host || "This device"}
-                      self={!!devices?.self?.host}
-                      badge={String(localRows.length)}
-                      badgeOff={false}
-                      needs={needsCount(localRows.map((i) => i.title), needsSet)}
-                      collapsed={ui.collapsedDevices.has("__self")}
-                      title={"This device" + (devices?.self?.host ? " — " + devices.self.host : "")}
-                      showForget={false}
-                      onToggle={() => ui.toggleDeviceCollapsed("__self")}
-                    />
-                    {!ui.collapsedDevices.has("__self") && renderLocal()}
-                    {remoteDevs.map((dev, di) => {
-                      const devRows =
-                        byDev.get(dev.device) || [];
-                      const dkey = dev.device;
-                      const collapsed = ui.collapsedDevices.has(dkey);
-                      const d = dev as unknown as Record<string, unknown>;
-                      let badge = "",
-                        badgeOff = false;
-                      if (d.connected) badge = String(devRows.length);
-                      else if (!d.reachable) {
-                        badge = "no mindflock";
-                        badgeOff = true;
-                      } else {
-                        badge = "•";
-                        badgeOff = true;
-                      }
-                      const label =
-                        dev.host && hostCounts.get(dev.host) === 1 ? dev.host : dkey;
-                      // A MindFlock that can join is offered as one of
-                      // your devices; pasting a token is only for one that
-                      // can't (lib/fleet.ts sidebarDeviceNote).
-                      const { note, action } = sidebarDeviceNote(dev, devRows.length);
-                      return (
-                        <DeviceSection
-                          key={dkey}
+                {grouped && (
+                  <DeviceHeader
+                    devKey="__self"
+                    label={deviceTitle(devices?.self?.host || "", true)}
+                    count={localRows.length}
+                    needs={localNeeds}
+                    collapsed={local.collapsed}
+                    title={"This device" + (devices?.self?.host ? " — " + devices.self.host : "")}
+                    showForget={false}
+                    onToggle={() => ui.toggleDeviceCollapsed("__self")}
+                  />
+                )}
+                {renderRail(local.pinned)}
+                {!local.collapsed && renderLocal()}
+                {quietLine(local)}
+                {grouped &&
+                  remoteDevs.map((dev, di) => {
+                    const devRows = byDev.get(dev.device) || [];
+                    const dkey = dev.device;
+                    const sec = devRails[di];
+                    const d = dev as unknown as Record<string, unknown>;
+                    // Connected: its session count. Otherwise what is wrong,
+                    // in the count's place.
+                    const offline = d.connected ? "" : !d.reachable ? "no MindFlock" : "not connected";
+                    const host = dev.host && hostCounts.get(dev.host) === 1 ? dev.host : dkey;
+                    // "Not one of your devices yet" and its Add to my
+                    // devices… live in the header's ⋯ menu (lib/fleet
+                    // sidebarDeviceNote), not as a banner in the list.
+                    const { note, action } = sidebarDeviceNote(dev, devRows.length);
+                    return (
+                      <Fragment key={dkey}>
+                        <DeviceHeader
                           devKey={dkey}
-                          label={label}
-                          badge={badge}
-                          badgeOff={badgeOff}
+                          label={deviceTitle(host, false)}
+                          count={offline ? null : devRows.length}
+                          offline={offline}
                           needs={needsCount(devRows.map((i) => i.title), needsSet)}
-                          collapsed={collapsed}
+                          collapsed={sec.collapsed}
                           title={
                             dev.host +
                             (dev.os ? "  ·  " + dev.os : "") +
@@ -837,46 +959,42 @@ export function Sidebar({ onOpenChat }: Props) {
                           // A member stays connected through the shared device
                           // key, so forgetting its token disconnects nothing.
                           showForget={canDisconnect(dev)}
-                          member={!!d.member}
                           note={note}
                           action={action}
                           onToggle={() => ui.toggleDeviceCollapsed(dkey)}
-                        >
-                          {!collapsed && renderRail(devRails[di].rail)}
-                        </DeviceSection>
-                      );
-                    })}
-                    {peers.map((g, pi) => {
-                      const dkey = peerRails[pi].dkey;
-                      const collapsed = ui.collapsedDevices.has(dkey);
-                      // "Erik · connected", or — the link dropped, its rows
-                      // remembered for a minute — "Erik · offline — reconnecting".
-                      const words = peerGroupWords(g);
-                      return (
-                        <DeviceSection
-                          key={dkey}
-                          devKey={dkey}
+                        />
+                        {renderRail(sec.pinned)}
+                        {!sec.collapsed && renderRail(sec.rest)}
+                        {quietLine(sec)}
+                      </Fragment>
+                    );
+                  })}
+                {grouped &&
+                  peers.map((g, pi) => {
+                    const sec = peerRails[pi];
+                    // "Erik · connected", or — the link dropped, its rows
+                    // remembered for a minute — "Erik · offline — reconnecting".
+                    const words = peerGroupWords(g);
+                    return (
+                      <Fragment key={sec.dkey}>
+                        <DeviceHeader
+                          devKey={sec.dkey}
                           label={words.text}
-                          badge={String(g.rows.length)}
-                          badgeOff={words.offline}
+                          count={g.rows.length}
                           needs={needsCount(g.rows.map((i) => i.title), needsSet)}
-                          collapsed={collapsed}
+                          collapsed={sec.collapsed}
                           title={words.title}
                           showForget={false}
                           peer={g.label}
                           peerOffline={words.offline}
-                          note=""
-                          action={null}
-                          onToggle={() => ui.toggleDeviceCollapsed(dkey)}
-                        >
-                          {!collapsed && renderRail(peerRails[pi].rail)}
-                        </DeviceSection>
-                      );
-                    })}
-                  </>
-                ) : (
-                  renderLocal()
-                )}
+                          onToggle={() => ui.toggleDeviceCollapsed(sec.dkey)}
+                        />
+                        {renderRail(sec.pinned)}
+                        {!sec.collapsed && renderRail(sec.rest)}
+                        {quietLine(sec)}
+                      </Fragment>
+                    );
+                  })}
               </ul>
               {/* A button, never an <li>: everything inside #instance-list is
                   a rail row, and the rail's SSR tests split on '<li class="'. */}
@@ -907,30 +1025,7 @@ export function Sidebar({ onOpenChat }: Props) {
                 </div>
               )}
             </div>
-          );
-        }
-        // (The calm check covers the first render, before the effect above
-        // has folded the calm defaults into hiddenBars.)
-        if (ui.hiddenBars.has(key) || (calm && !ui.barsExplicit && calmHidesBar(key))) return null;
-        return (
-          <BarSlot
-            key={key}
-            barKey={key}
-            dragging={secDrag === key}
-            cue={secCue && secCue.key === key && secDrag !== key ? secCue.cue : null}
-            onStart={setSecDrag}
-            onEnd={() => {
-              setSecDrag(null);
-              setSecCue(null);
-            }}
-            onOver={secOver}
-            onLeave={secLeave}
-            onDropSection={moveSection}
-          >
-            {barContent(key, { onOpenChat })}
-          </BarSlot>
-        );
-      })}
+      {toolsBelow.map(barSlot)}
       <footer id="sidebar-footer">
         {/* Setup: the doctor's warning and the "Setup 3/5" chip, side by
             side; both open the Setup checklist. The warning waits out the
@@ -959,12 +1054,27 @@ export function Sidebar({ onOpenChat }: Props) {
               </button>
             </div>
           )}
-          {/* Amber while a REQUIRED step is left; quiet once only optional
-              ones remain — done is not a warning (Sidebar.css). */}
-          <span className={"setup-chip-slot" + (setupReqDone ? " req-done" : "")}>
-            <SetupChip />
-          </span>
+          {/* Amber while a REQUIRED step is left; gone once every required
+              step is done — the optional ones are offers, and Setup stays in
+              Settings and the palette. */}
+          {!setupReqDone && (
+            <span className="setup-chip-slot">
+              <SetupChip />
+            </span>
+          )}
         </div>
+        {/* The gauges (Usage, then Memory): quiet lines down here, so the
+            rail's top is sessions. Each one is a switch in Customize →
+            Sidebar. */}
+        {gauges.length > 0 && (
+          <div className="foot-gauges">
+            {gauges.map((key) => (
+              <div key={key} className="foot-gauge" data-bar={key}>
+                {barContent(key, { onOpenChat })}
+              </div>
+            ))}
+          </div>
+        )}
         {/* The grid's pane counts and the Grid · Sky toggle (ViewRow). */}
         <ViewRow calm={calm} />
         {/* "Add more bars" is the opposite of what a first hour needs. */}
@@ -984,34 +1094,45 @@ export function Sidebar({ onOpenChat }: Props) {
   );
 }
 
+/** A device section's header: "▾ This device   15 · 6 need you", or another
+ * device's host name (capitalised, whole — not upper-cased and cut) with its
+ * own counts. The header is the section's fold toggle. Its ⋯ holds what
+ * concerns the device itself — "Not one of your devices yet · Add to my
+ * devices…", Connect…, Disconnect… — so none of it sits in the session list.
+ * The needs-you count is the attention tone, as everywhere. */
 function DeviceHeader(props: {
+  devKey: string;
   label: string;
-  badge: string;
-  badgeOff: boolean;
-  /** How many of its sessions need you (the bell's list); 0 draws nothing. */
+  /** Its session count; null while it can't be read (see `offline`). */
+  count: number | null;
+  /** What is wrong with the device, in the count's place ("no MindFlock"). */
+  offline?: string;
+  /** How many of its sessions need you; 0 draws nothing. */
   needs?: number;
-  /** The header of THIS device (its host name is the label). */
-  self?: boolean;
   collapsed: boolean;
   title: string;
   showForget: boolean;
-  devKey?: string;
-  /** One of "Your devices" (Settings → Your devices). */
-  member?: boolean;
   /** A peer link's group: the peer's name (the ⇄ marker says so). */
   peer?: string;
   /** That peer's link is down (its rows are remembered, greyed). */
   peerOffline?: boolean;
+  /** The device's own line for the ⋯ menu (lib/fleet sidebarDeviceNote). */
+  note?: string;
+  /** "add": Add to my devices… (Settings → Your devices on it); "connect":
+   * Your devices → Advanced's pasted-token pairing with this device
+   * preselected, for a MindFlock too old to join. */
+  action?: "add" | "connect" | null;
   onToggle(): void;
 }) {
-  // The ✕ forgets the device's token — pairing it again is the only way
-  // back — so it asks first, on a strip under the header (the row ✕'s
+  // The Disconnect forgets the device's token — pairing it again is the only
+  // way back — so it asks first, on a strip under the header (the row ✕'s
   // close-confirm; never confirm(): the desktop app has none).
   const [armed, setArmed] = useState(false);
+  const [menu, setMenu] = useState(false);
   const disconnect = async () => {
     setArmed(false);
     try {
-      await api(`/api/devices/${encodeURIComponent(props.devKey!)}/disconnect`, {
+      await api(`/api/devices/${encodeURIComponent(props.devKey)}/disconnect`, {
         method: "POST",
       });
       toast("Disconnected " + props.label);
@@ -1020,15 +1141,28 @@ function DeviceHeader(props: {
       toast("Disconnect failed: " + (err as Error).message);
     }
   };
+  const counts = deviceCounts(props.count ?? 0, props.needs || 0);
+  const hasMenu = !!props.note || !!props.action || props.showForget;
+  const menuId = "dev-menu-" + props.devKey.replace(/[^\w-]/g, "_");
   return (
     <>
-      <li className={"device-group" + (props.peerOffline ? " peer-offline" : "")} title={props.title}>
+      <li
+        className={"device-group" + (props.peerOffline ? " peer-offline" : "") + (props.needs ? " has-needs" : "")}
+        title={props.title}
+        data-device={props.devKey}
+      >
         {/* The header is the fold toggle: a real button, so Tab reaches it and
             a screen reader hears whether the group is open. */}
         <button
           type="button"
           className="dev-toggle"
           aria-expanded={!props.collapsed}
+          aria-label={
+            props.label +
+            (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") +
+            (props.offline ? ", " + props.offline : "") +
+            (counts.needs ? ", " + counts.needs : "")
+          }
           onClick={props.onToggle}
         >
           <span className="dev-caret" aria-hidden="true">
@@ -1040,49 +1174,80 @@ function DeviceHeader(props: {
           )}
           <span className="dev-name">{props.label}</span>
           {props.peer && (
-            <span
-              className="dev-peer"
-              title={`Shared by ${props.peer} over a peer link`}
-              aria-label={`Shared by ${props.peer} over a peer link`}
-            >
+            <span className="dev-peer" title={`Shared by ${props.peer} over a peer link`} aria-hidden="true">
               ⇄
             </span>
           )}
-          {props.member && (
-            <span className="dev-member" aria-label="One of your devices">
-              yours
-            </span>
-          )}
-          {props.self && <span className="dev-member dev-self">this device</span>}
-          {!!props.needs && (
-            <span className="dev-badge dev-needs" title={needsText(props.needs)} aria-label={needsText(props.needs)}>
-              {props.needs}
-            </span>
-          )}
-          <span
-            className={"dev-badge" + (props.badgeOff ? " off" : "")}
-            title={/^\d+$/.test(props.badge) ? props.badge + (props.badge === "1" ? " session" : " sessions") : undefined}
-          >
-            {props.badge}
+          <span className="dev-counts" aria-hidden="true">
+            {props.offline ? (
+              <span className="dev-count off">{props.offline}</span>
+            ) : (
+              <span className="dev-count">{counts.total}</span>
+            )}
+            {counts.needs && (
+              <>
+                <span className="dev-sep">·</span>
+                <span className={"dev-needs " + NEED_YOU_COUNT_CLASS}>{counts.needs}</span>
+              </>
+            )}
           </span>
         </button>
-        {props.showForget && props.devKey && (
+        {hasMenu && (
           <button
             type="button"
-            className="dev-forget"
-            title="Disconnect — forget this device's token"
-            aria-label={"Disconnect " + props.label}
-            aria-expanded={armed}
+            className={"dev-more" + (menu ? " open" : "") + (props.action ? " has-action" : "")}
+            title={props.note ? props.note + " — more" : "More for " + props.label}
+            aria-label={"More for " + props.label}
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            aria-controls={menu ? menuId : undefined}
             onClick={(e) => {
               e.stopPropagation();
-              setArmed(!armed);
+              setMenu(!menu);
+              setArmed(false);
             }}
           >
-            ✕
+            ⋯
           </button>
         )}
       </li>
-      {armed && props.showForget && props.devKey && (
+      {menu && (
+        <li className="device-menu" id={menuId} role="menu" aria-label={props.label}>
+          {props.note && <span className="dev-menu-note">{props.note}</span>}
+          {props.action && (
+            <button
+              type="button"
+              role="menuitem"
+              className="dev-connect"
+              data-add-device={props.action === "add" ? props.devKey : undefined}
+              autoFocus
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenu(false);
+                openDevicesFor({ device: props.devKey });
+              }}
+            >
+              {props.action === "add" ? "Add to my devices…" : "Connect…"}
+            </button>
+          )}
+          {props.showForget && (
+            <button
+              type="button"
+              role="menuitem"
+              className="dev-forget"
+              autoFocus={!props.action}
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenu(false);
+                setArmed(true);
+              }}
+            >
+              Disconnect…
+            </button>
+          )}
+        </li>
+      )}
+      {armed && props.showForget && (
         <li className="device-forget-confirm" role="group" aria-label={`Disconnect ${props.label}?`}>
           <span className="del-q">
             Disconnect {props.label}? This forgets its token — its sessions leave this list until you pair it again.
@@ -1100,60 +1265,3 @@ function DeviceHeader(props: {
     </>
   );
 }
-
-function DeviceSection(props: {
-  devKey: string;
-  label: string;
-  badge: string;
-  badgeOff: boolean;
-  needs?: number;
-  collapsed: boolean;
-  title: string;
-  showForget: boolean;
-  member?: boolean;
-  peer?: string;
-  peerOffline?: boolean;
-  note: string;
-  /** "add": Add to my devices… (Settings → Your devices on it); "connect":
-   * Your devices → Advanced's pasted-token pairing with this device
-   * preselected, for a MindFlock too old to join. */
-  action: "add" | "connect" | null;
-  onToggle(): void;
-  children: React.ReactNode;
-}) {
-  return (
-    <>
-      <DeviceHeader {...props} />
-      {!props.collapsed && props.note && (
-        <li className="device-note muted">
-          <span className="dev-note-text">{props.note}</span>
-          {props.action === "add" && (
-            <button
-              className="dev-connect"
-              data-add-device={props.devKey}
-              onClick={(e) => {
-                e.stopPropagation();
-                openDevicesFor({ device: props.devKey });
-              }}
-            >
-              Add to my devices…
-            </button>
-          )}
-          {props.action === "connect" && (
-            <button
-              className="dev-connect"
-              onClick={(e) => {
-                e.stopPropagation();
-                openDevicesFor({ device: props.devKey });
-              }}
-            >
-              Connect…
-            </button>
-          )}
-        </li>
-      )}
-      {props.children}
-    </>
-  );
-}
-

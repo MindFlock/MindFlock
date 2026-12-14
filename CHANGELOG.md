@@ -10,6 +10,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Spread MindFlock across your screens: the Sky and To-do get windows of their own too.** Drag the Sky button (or To-do) out of the window, press its ⧉ New window, or Alt+O, and it opens as its own window where you dropped it; sessions go out the same way (their menu item is now **Open in new window**, Alt+O). While you drag a session or a view, a **Drop to open in a new window** edge appears on the right of the window, for a maximized window on one screen. A ⧉ count in the top bar lists everything that is out, with Show and Back. The desktop app remembers which display each window was on; one whose display is gone opens on the primary display, and one left off-screen when a display is unplugged moves there. A session moving to its own window keeps its scroll position, and a session's terminal is held by one window only, so two windows never fight over its size.
+- **Done after Skip lands on the right stop.** A To-do row for a route now acts on the route's current stop, read live, not the stop its waiting snapshot named. Pressing Skip on a halted stop and then Done used to send Done to the skipped stop, and the server refused it (409).
+- **One dialog frame, and a To-do you can answer from.** To-do, Intake,
+  Settings, New and the Shared files drawer share one title row — title,
+  **?**, the primary action, **Close** — at one top edge, and To-do and
+  Intake put their views in tabs under it (To-do / Left over / Couldn't do /
+  History). Every item blocking an agent is now one row: its name, one chip
+  (*Permission*, *Question*, *Your step*, *Paused*, *Halted*), its purpose,
+  what it asks, and its own buttons — a permission prompt shows its command
+  and the agent's own choices (*1 Yes · 2 Always · 3 No…*), never an empty
+  text box. "N need you" in To-do's head is the same number as every
+  needs-you count. Also: GitHub issues are added in one place (the GitHub
+  issues tab), an empty Left over drops its footer, New's help line and
+  *Runs on* select, a disabled **Continue ›** that looks disabled in dark,
+  Voice's model-server settings under **Advanced**, Connections with buttons
+  and one pill style, and light theme previews that show what sets each apart.
+
 - **Each session says what it is for.** Session rows have a new `purpose`:
   one plain sentence, written in the background by the cheapest model of the
   agent CLI you already use (Claude's Haiku), from what the session was asked
@@ -19,7 +35,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   model, or with it turned off (`PUT /api/session-purposes/settings`, or
   `MINDFLOCK_SESSION_PURPOSES=0`), the purpose is the short task line.
 
+### Changed
+
+- **Every "need you" number reads from one rule, in one tone.** The Sky
+  toggle's count, the rail's device and team-run headers, the Sky's off-screen
+  chips and its routes with no session all count from `lib/needsYou`, in the
+  attention (yellow) tone, a halted route included; this device's header now
+  counts a sessionless route too, so the headers add up to the Sky's number.
+  Offline agents are never counted and never fold into *+N quiet*: the Sky
+  drawer lists them under their own **Offline** head with **Restart**, the
+  offline strip says **Restart all** and a held agent's chip **Offline ·
+  Restart**. A route stop waiting on you says **Your step**, not "Needs you".
+  The To-do badge's tooltip says *2 to-dos marked for you*, and the session
+  finder names every row's device (*This device* too) once there are two.
+  The rail's *Recently closed* line sits in its own band under the list.
+
+- **The desktop rail puts sessions first, and what needs you on top.** The
+  tool bars (Assistant, Shared files, Database…) fold into one **▸ Tools N**
+  row beside **Find a session**; Usage and Memory are quiet lines at the
+  rail's foot. In each device's section the sessions that need you are drawn
+  first, and a long section folds its idle sessions behind **+N quiet**. No
+  fold hides a session that needs you: a folded family, team run, device or
+  the quiet fold all leave it on top. A row's second line is always its
+  purpose, never its status again. Device headers read *This device* or the
+  host name, then *15 · 5 need you*; "Not one of your devices yet / Add to my
+  devices…" moved into the header's ⋯ menu. Another device's workers fold
+  under their orchestrator the same way. **Recently closed** sits right under
+  the list, the Setup pill goes once required setup is done, and the rail's
+  To-do bar is off by default (the top bar's To-do opens the same list).
+- **The phone turned sideways shows every device at once.** In landscape
+  (wider than tall, 560 px or more) the phone's Home is a column per device,
+  This device first, one row per session: its name, its state and what it is
+  for. What needs you is lit at the top of its own device's column with its
+  button on the row; workers stay folded with a count, and one that needs you
+  is a row of its own. The To-do / Ready to check line moves into the header
+  and the box to start a session is behind **+**. Width decides, not height.
+- **The phone has a light theme.** It follows the desktop's choice (your
+  Settings → Appearance theme, kept on the server), or the phone's own setting
+  when you have not chosen; the terminal turns light too.
+
+### Changed
+
+- **The phone counts what needs you the way the desktop does.** An offline
+  agent no longer counts as needing you: it is listed with its device, red,
+  with **Restart**. The header, the Needs you list, the device headers and
+  the back badge all show one number. The summary line's to-do mark reads *1
+  to-do waits on you* instead of *1 needs you*.
+- **The phone uses the desktop's words.** Chips read Permission, Question,
+  Your step, Paused, Halted and Offline (a session at a route stop that waits
+  on you reads **Your step: <stop>** on the desktop and the phone alike, not
+  *Needs you: <stop>*); the buttons read **Done**, **Carry
+  on**, **Retry** and **Restart**, with no ellipsis, and do their thing in one
+  tap from Home instead of opening a sheet.
+- **A needs-you card on the phone shows what you would approve.** Its button
+  sits on the name's row and the question or command gets the whole width
+  below, up to two lines; another device's name follows the session's name.
+
 ### Fixed
+
+- **To-do shows a permission prompt's choices in a short pane too.** When a
+  grid tile or phone was too short to show the dialog's top, its command and
+  Yes / Always / No choices could not be read, so To-do offered only
+  "Answer". MindFlock now reads a few lines above the screen. It does that
+  only while the choices are on screen, so an older, answered dialog is never
+  read as the current one.
+- **The Sky reads at Fit and keeps its overlays off the cards.** Each card's
+  subtitle is the session's purpose; the agent tile names the step it is on
+  instead of "Claude" on every card. Fit stops at 62 % (titles stay at least
+  11 px) and scrolls past that, instead of shrinking 21 sessions to 6 px
+  text. The off-screen chips and the minimap button moved to a band under
+  the canvas, so nothing covers a card at 1440×900 or 1280×800. A bird no
+  longer strikes through a worker's name. A route from another device shows
+  that device's name, and each device's routes sit together. The Needs-you
+  tab reads across, and the Intake card's empty line is readable.
+- **One "need you" number everywhere.** The top bar's To-do badge, the bell,
+  the Sky toggle, the rail's device headers and `Ctrl+K N` used to disagree
+  (8, 7, 6, 5 + 1 for the same sessions): To-do added your own to-dos, the
+  phone and the rail counted an Offline session, the bell's badge counted
+  unread alerts under the same words. Now one rule (`lib/needsYou.ts`) counts
+  what is stopped until you act — a permission, a question, your step on a
+  route, a route paused before a step or halted — once per session, on every
+  device; Offline is not counted (its remedy is Restart). The bell's badge
+  says *new alerts*, To-do's quiet count says what it holds, and every
+  need-you count is the same yellow.
+- **The same state words on every surface.** A tool-approval prompt is
+  **Permission**, a question in words **Question**, a route stop waiting on
+  you **Your step** (it said *Needs you*), from one table
+  (`lib/stateWords.ts`) with one tone each.
+- **Session purposes name the thing.** The purpose prompt asks for a verb
+  and its concrete object, with no "it" or "them", no route stop numbers and
+  no diff stats; an answer that still carries them is trimmed, or replaced by
+  the task line.
 
 - **Switching sessions no longer scrolls a session up.** At view 1, 2 or 4,
   picking another session used to close the old one's terminal; its window
@@ -41,6 +147,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Grid tiles read like the rail.** One tab style: every tab is its icon
+  with its name on hover, and the open tab adds its word while it fits;
+  Queue, Map and Route sit in ⋯ unless the session has something in them.
+  The header's second line is the session's purpose sentence at body size
+  with the rail's own state chip, in place of the grey "Task:" row. Tiles
+  that need you get an amber band and border and one round "!" (question,
+  permission, your step, paused); halted and Offline tiles are red, and
+  Offline gets no "!" and its pane offers Restart. The tile reads its tone
+  from the shared state-words table (`lib/stateWords`). The route strip wraps instead of cutting a word, its
+  checkboxes and Done button stay legible, and MindFlock's own tmux sessions
+  no longer draw tmux's status line.
 - **The phone's Home is calmer.** To-do and Ready to check fold into one line
   at the top (*3 to check · 2 to-dos • 1 needs you*); a tap opens both lists.
   The sessions that need you stay full cards at the top, and every one of them
@@ -381,24 +498,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text your sessions were already running is approved automatically, with a
   log line per approval, so no running fleet stops; a repo that never ran
   its commands, or changes them later, asks. See docs/configuration.md
-  "Trust". (Idea from Orca.) Ticket intake's provisioning applies the same
+  "Trust". Ticket intake's provisioning applies the same
   gate to `auto_fix_precommit_hook.py`. The session chip reads "needs your
   approval" / "checks need approval", autopilot notes what it waits for, and
   a declined check stops the chain instead of asking the agent to fix it. The
   upgrade also approves the script in every provisioned checkout already on
   disk, and runs in whichever process gates first, so an active ticket
   pipeline starts with nothing waiting.
-- **Every agent CLI in Orca's catalog, bundled.** 25 more providers bring
+- **Every agent CLI in a public agent catalog, bundled.** 25 more providers bring
   the bundled count to 44: OpenClaude, Autohand Code, Ante, MiMo Code, Pi,
   Oh My Pi, Prime Agent, Qoder CN, Amp, Auggie, Kilo Code, Crush, Freebuff,
   Continue CLI (`cn`), Mistral Vibe, Rovo Dev (`acli rovodev run`), Hermes
   Agent, OpenClaw, Muse Code, DeepSeek Harness (`dsh-tui`), ZCode, jcode,
-  Reasonix, Command Code and TRAE CLI. Two of Orca's names are aliases:
+  Reasonix, Command Code and TRAE CLI. Two of the catalog's names are aliases:
   `codebuff` runs Freebuff (Codebuff shut down on 2026-12-01) and `opencode2`
   is the opencode v2 binary's second name. None of the 25 is installed on the
-  dev machine; flags come from each vendor's docs, and where only Orca's
-  source vouches for one, docs/providers.md says so in a 47-row table of
-  Orca's catalog. Unconfirmed skip-permissions, prompt and resume flags were
+  dev machine; flags come from each vendor's docs, and where only the
+  catalog vouches for one, docs/providers.md says so in its catalog
+  table. Unconfirmed skip-permissions, prompt and resume flags were
   left out rather than guessed. They register after every earlier agent, so
   the default-agent fallback is unchanged.
 - **Eleven more agent CLIs, bundled as data.** Gemini CLI, Cursor CLI
@@ -669,7 +786,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `list_review_notes` (51 tools now) returns the unsent notes in the same
   format, and with `take` marks them received, so "I left notes on the diff"
   is enough. Routes under `/api/instances/{title}/review-notes`
-  (docs/web-api.md). The idea comes from Orca's diff comments.
+  (docs/web-api.md).
 - **MindFlock no longer claims what it can't prove.** A send now checks that
   its text showed in the agent's input box before pressing Enter (100 ms
   polls, 5 s at most). When it never shows, Enter is still pressed but the
@@ -781,8 +898,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `docs/reference/` (overview, install, usage, privacy, results, comparison);
   `docs/reference/index.md` says where each went.
 - **New pages:** `docs/first-session.md` (a ten-minute first session with the
-  exact commands and what you should see), `docs/coming-from.md` (Conductor,
-  Claude Squad and Orca: how the concepts map, and opening an existing
+  exact commands and what you should see), `docs/coming-from.md` (Conductor
+  and Claude Squad: how the concepts map, and opening an existing
   worktree in place with **This folder directly**), and `docs/ui-rules.md`
   (rules and a review rubric for UI changes).
 - **JSON Schemas** for a provider TOML and an extension manifest in

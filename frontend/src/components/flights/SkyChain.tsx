@@ -42,6 +42,7 @@ import { InlineConfirm } from "../InlineConfirm";
 import { StopMenu, type SkyMenuItem } from "./StopMenu";
 import { agentName } from "../../lib/agentNames";
 import { firstLine } from "../../lib/format";
+import { taskLineOf } from "../sidebar/TaskLine";
 import { windowName } from "../../lib/windowName";
 import { HEAD_ID, NODE_H, NODE_W, TILE, canFollow, chainColor, inPortOf, isBranchRow, moveNodes, snapPos, type ChainGraph, type GraphNode, type GraphWire } from "../../lib/skyGraph";
 import { chainOrder, isStopNode, type ClickMods } from "../../lib/skySelect";
@@ -110,6 +111,9 @@ export interface SkyChainProps {
   renderOpen?(n: DiagramNode): ReactNode;
   /** The head tile's own content (the session's chip, ⋯) — the host's. */
   renderHead?(): ReactNode;
+  /** The agent's product name ("Claude"): the head tile's hover, now that
+   * its label is the step (`agentStep`). */
+  agentName?: string;
   className?: string;
   /** The kinds list (`GET /api/flights/kinds`): a tile's family colour
    * follows the server's `family`; without it, StopIcons' own map. */
@@ -136,6 +140,46 @@ export function agentTitle(provider?: string | null, program?: string | null): s
   return p ? agentName(p).replace(/ Code$/, "") : "Agent";
 }
 
+/** A stop the AGENT works (an Agent stop, a route's first task), not the
+ * route: its icon is the stop's kind (lib/flightDiagram `TASK_ICON`). */
+const AGENT_STOP_ICONS: ReadonlySet<string> = new Set(["agent", "task"]);
+
+/** The agent tile's label (UX unity pass 2, judge M8): the step the agent
+ * is on, never the CLI's name on every tile ("Claude" told nothing; it
+ * stays in the tile's hover and accessible name). While a route has the
+ * agent work one of its stops (an Agent stop running, or a failed stop it
+ * went back to fix), that stop's name; otherwise what the agent itself is
+ * doing, in words that say what happens next rather than the bar's chip
+ * again ("Asking you" beside "Question"). A route parked at a Push or a
+ * Wait for me is the route's step, not the agent's: its tile and the bird
+ * say so, and the agent tile does not repeat it. `chip` is the session's
+ * chip label (lib/sessionState): "Permission" asks for permission. */
+export function agentStep(
+  row: Pick<Instance, "activity" | "status" | "sleeping"> | null | undefined,
+  nodes?: readonly Pick<DiagramNode, "kind" | "row" | "state" | "title" | "icon" | "ret">[] | null,
+  chip?: string
+): string {
+  const main = (nodes || []).filter((n) => n.row === "main" && (n.kind === "stop" || n.kind === "group") && n.title);
+  const fixing = main.find((n) => n.state === "current" && n.ret?.shown === "fixing");
+  if (fixing) return "Fixing " + fixing.title;
+  const working = main.find((n) => n.state === "current" && AGENT_STOP_ICONS.has(n.icon));
+  if (working) return working.title;
+  if (!row) return "Agent";
+  if (row.sleeping || row.status === "paused") return "Asleep";
+  switch (row.activity) {
+    case "working":
+      return "Working on it";
+    case "clarify":
+      return chip === "Permission" ? "Asking permission" : "Asking you";
+    case "limit":
+      return "At its usage limit";
+    case "offline":
+      return "Not running";
+    default:
+      return "Waiting for a prompt";
+  }
+}
+
 /** What the agent is doing now (the agent tile's summary): the task
  * headline (read from its newest meaningful prompt), else the create task,
  * else the last prompt — one line. */
@@ -153,8 +197,11 @@ export interface MiniStop {
 }
 
 export interface SubFrame {
-  /** The agent tile's title (`agentTitle`). */
+  /** The agent's product name (`agentTitle`): the tile's hover. */
   agent: string;
+  /** The tile's label: the worker's purpose (its subtitle everywhere a
+   * session is listed), else the step it is on (`agentStep`). */
+  label?: string;
   /** Its own chain's stops (empty: it flies none). */
   stops: MiniStop[];
 }
@@ -162,6 +209,8 @@ export interface SubFrame {
 /** A sub-frame's bar (its name), the gap under it, a mini stop's square and
  * the strip it sits in, and how many mini stops show before "+n". */
 export const SUB_BAR = 22;
+/** A sub-frame's bird: its centre this far in from the frame's right edge. */
+export const SUB_BIRD_INSET = 18;
 export const SUB_PAD = 8;
 export const MINI = 18;
 export const MINI_GAP = 6;
@@ -190,7 +239,8 @@ export function subFramesOf(rows: readonly Instance[], parent: string, flights?:
     if (k.parent !== parent || k.title === parent) continue;
     const d = sessionDiagram(rows, k.title, { family: false, flights: flights || undefined, kinds: kinds || undefined });
     const stops = d.mode === "none" ? [] : d.nodes.filter((n) => n.row === "main" && MINI_KINDS.has(n.kind)).map((n) => ({ id: n.id, title: n.title, state: n.state, icon: n.perch ? "perch" : n.icon }));
-    out[k.title] = { agent: agentTitle(k.provider || k.program, k.program), stops };
+    const purpose = taskLineOf(k).text;
+    out[k.title] = { agent: agentTitle(k.provider || k.program, k.program), label: purpose || agentStep(k, d.nodes), stops };
   }
   return out;
 }
@@ -230,7 +280,7 @@ export function hangFromAgent(d: Diagram): Diagram {
 /** A sub-session (or a worker branched off a stop): a small frame. */
 export const isSubSession = (n: Pick<DiagramNode, "kind" | "session">) => (n.kind === "child" || n.kind === "branch") && !!n.session;
 
-const MINI_WORD: Record<string, string> = { done: "done", current: "running now", perched: "needs you", halted: "halted", paused: "paused", failed: "failed", skipped: "skipped", pending: "to come" };
+const MINI_WORD: Record<string, string> = { done: "done", current: "running now", perched: "your step", halted: "halted", paused: "paused", failed: "failed", skipped: "skipped", pending: "to come" };
 
 /** A sub-session's own chain, small: one square per stop, a line through them. */
 function MiniChain({ stops }: { stops: readonly MiniStop[] }): JSX.Element {
@@ -264,7 +314,7 @@ function spotsOf(d: Drag): Map<string, Pos> {
 const STATE_WORD: Record<string, string> = {
   done: "done",
   current: "running now",
-  perched: "needs you",
+  perched: "your step",
   halted: "halted",
   paused: "paused",
   pending: "to come",
@@ -688,7 +738,9 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
             </span>
           )}
         </div>
-        <div className="sky-node-title">{isHead ? head.title : sub_ ? frame?.agent || "Agent" : dn.title}</div>
+        <div className="sky-node-title" title={isHead && p.agentName ? p.agentName + " — " + head.title : sub_ && frame ? frame.agent + (frame.label ? " — " + frame.label : "") : undefined}>
+          {isHead ? head.title : sub_ ? frame?.label || frame?.agent || "Agent" : dn.title}
+        </div>
         {sub && <div className="sky-node-sub">{sub}</div>}
         {why && (
           <div className="sky-node-reason" title={why}>
@@ -736,7 +788,10 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
         )}
         {sub_ && frame && frame.stops.length > 0 && <MiniChain stops={frame.stops} />}
         {!isHead && dn.chip && !isStopish(dn) && (dn.chip.tone === "working" || dn.chip.tone === "attention") && (
-          <BirdMarker tone={dn.chip.tone === "working" ? "working" : "you"} x={sub_ ? 8 + TILE / 2 : n.w / 2} y={sub_ ? SUB_BAR + SUB_PAD : 0} size={18} label={dn.title + " — " + dn.chip.label} className="sky-kid-bird" />
+          // Its own lane (judge M8: it drew over the frame's name, "p̶ush-certs"):
+          // a sub-frame's bird perches on the frame's top edge at its right
+          // end, above the bar, whose name keeps clear of that corner.
+          <BirdMarker tone={dn.chip.tone === "working" ? "working" : "you"} x={sub_ ? n.w - SUB_BIRD_INSET : n.w / 2} y={0} size={18} label={dn.title + " — " + dn.chip.label} className="sky-kid-bird" />
         )}
       </div>
     );

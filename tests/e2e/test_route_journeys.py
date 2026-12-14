@@ -97,13 +97,14 @@ def _start_wait_for_me(srv, title: str, stops: int = 1) -> str:
 
 
 def _badge(page):
-    """To-do's one count while it is red: what needs you, agents blocked on
-    you among it (absent at zero)."""
-    return page.locator("#todo-btn .tb-count-todo.is-failing")
+    """To-do's one count while something needs you (the shared attention
+    tone, lib/stateWords NEED_YOU_COUNT_CLASS); absent at zero."""
+    return page.locator("#todo-btn .tb-count-todo.mf-count-need-you")
 
 
 def _open_blocking(page):
-    """Open To-do; its Blocking an agent group holds the waiting rows."""
+    """Open To-do; its Blocking an agent group holds the waiting rows
+    (TodoRow: data-attn is the session title)."""
     page.locator("#todo-btn").click()
     group = page.locator("#todo-group-blocking")
     expect(group).to_be_visible(timeout=10_000)
@@ -135,7 +136,7 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
     expect(badge).to_have_text("1", timeout=SESSION_UP_TIMEOUT_MS)
     needs = _open_blocking(page)
     expect(needs).to_contain_text("Blocking an agent")
-    row = needs.locator("[data-outbox-row='%s']" % title)
+    row = needs.locator(".todo-row[data-attn='%s']" % title)
     expect(row).to_be_visible(timeout=10_000)
     expect(row).to_contain_text("Look it over")
 
@@ -222,7 +223,7 @@ def test_a_failed_stop_halts_the_route_and_skip_carries_on(mf_server, page, open
 
     badge = _badge(page)
     expect(badge).to_have_text("1", timeout=SESSION_UP_TIMEOUT_MS)
-    row = _open_blocking(page).locator("[data-outbox-row='%s']" % title)
+    row = _open_blocking(page).locator(".todo-row[data-attn='%s']" % title)
     expect(row).to_be_visible(timeout=10_000)
     expect(row.get_by_role("button", name="Retry")).to_be_visible()
     expect(row.get_by_role("button", name="Skip")).to_be_visible()

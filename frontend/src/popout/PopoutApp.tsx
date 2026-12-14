@@ -62,7 +62,6 @@ export const POPOUT_DIALOGS: ReadonlySet<DialogName> = new Set<DialogName>(["com
 const NO_HOST: KeymapHost = {
   togglePalette: () => {},
   toggleShortcuts: () => {},
-  focusFilter: () => {},
   cycleWindow: () => {},
   rowAt: () => null,
   openDoctor: () => {},

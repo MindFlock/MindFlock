@@ -13,6 +13,11 @@
   <title>MindFlock — Mobile</title>
   <!-- Apply the cached appearance before first paint; mobile.js then syncs the
        server copy (ui.accent / ui.surface) so the phone matches the desktop. -->
+  <!-- Light or dark before first paint, the desktop's rule (frontend/src/lib/theme.ts):
+       html.light when cs_theme is "light", or unset and the OS prefers light.
+       mobile.js syncTheme then adopts the server's prefs.theme (your choice on
+       any device) over this browser's copy. -->
+  <script>try{var _t=localStorage.getItem('cs_theme');if(_t==='light'||(_t!=='dark'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches))document.documentElement.classList.add('light');}catch(e){}</script>
   <script>try{var _a=localStorage.getItem('cs_accent');if(_a)document.documentElement.setAttribute('data-accent',_a);var _s=localStorage.getItem('cs_surface');if(_s)document.documentElement.setAttribute('data-surface',_s);}catch(e){}</script>
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -75,6 +80,11 @@
       <button type="button" id="new-btn" aria-label="New session">+</button>
       <div id="tabs" role="tablist">
         <!-- Flock only: the agent's conversation, rendered (the reader). -->
+        <!-- Agent, Terminal and Diff are the desktop tile's tabs, word for word
+             and meaning for meaning: Agent is the agent CLI's live screen,
+             Terminal a shell in its worktree. Chat is the phone's extra: the
+             same conversation as Agent, set as text to read. Each tab's
+             title says so (mobile.js TAB_TITLES). -->
         <button type="button" class="tab" data-tab="chat">Chat</button>
         <button type="button" class="tab active" data-tab="agent">Agent</button>
         <button type="button" class="tab" data-tab="shell">Terminal</button>

@@ -1,7 +1,8 @@
-/* Settings dialog (a modal like #recent-panel). The panel is a FIXED size —
-   width and height don't change with the selected screen; each screen's content
-   scrolls inside #settings-screens instead of resizing the dialog. (Capped to
-   the viewport so it still fits small windows.)
+/* Settings dialog. The panel is a FIXED size — width and height don't change
+   with the selected screen; each screen's content scrolls inside
+   #settings-screens instead of resizing the dialog. Its top edge is the
+   top-bar dialogs' shared one (.modal.top-dialog, Modal.css), and so is its
+   ceiling: the 760px height gives way to it in a short window.
 
    Spacing inside Settings runs on one scale — 4 / 8 / 12 / 16 / 24 / 32 — and
    one rule: things that belong together sit close, things that are different
@@ -19,22 +20,10 @@
   width: 860px;
   max-width: calc(100vw - 32px);
   box-sizing: border-box;
-  height: 84vh;
-  max-height: 760px;
+  height: 760px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-
-#settings-panel .ws-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-#settings-panel .ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
 }
 
 .set-row {

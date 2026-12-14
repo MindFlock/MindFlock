@@ -132,7 +132,11 @@ describe("one per-session menu", () => {
 describe("the pane header", () => {
   const pane = code("components/grid/Pane.tsx");
   it("says what the session was asked to do", () => {
-    expect(pane).toContain('<span className="prompt-pin-label">Task:</span>');
+    // The second line is the session's purpose, else its latest prompt —
+    // the grey "Task:" row is gone.
+    expect(pane).not.toContain('<span className="prompt-pin-label">Task:</span>');
+    expect(pane).toContain('const purposeText = purpose || task || "";');
+    expect(pane).toContain('<span className="pane-purpose-text" title={purposeTip}>');
     // The transcript's newest prompt, else the task it was created with —
     // the server's Instance.Task, the same on every browser.
     expect(pane).toContain("const createTask = firstLine(inst.task);");
@@ -319,11 +323,12 @@ describe("shortcut text matches the real keymap", () => {
 describe("a quieter main screen", () => {
   it("drops the row's duplicate status dot (the chip says it)", () => {
     const row = code("components/sidebar/SidebarRow.tsx");
-    expect(row).toContain('(disconnected || nested || nest.stem || lchip || pchip ? "" : " dot-quiet")');
+    expect(row).toContain("const dotShown = !!(disconnected || nested || nest.stem || lchip || pchip);");
+    expect(row).toContain('(dotShown ? "" : " dot-quiet")');
   });
 
-  it("the Setup chip goes neutral once the required steps are done", () => {
-    expect(code("components/sidebar/Sidebar.tsx")).toContain('"setup-chip-slot" + (setupReqDone ? " req-done" : "")');
+  it("the Setup chip goes once the required steps are done (pass-1 m8)", () => {
+    expect(code("components/sidebar/Sidebar.tsx")).toContain("{!setupReqDone && (");
   });
 
   it("Verify's ways in say Behaviors, one way", () => {

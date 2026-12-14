@@ -304,10 +304,6 @@ interface UiState {
    * Same contract as collapsedDevices: a folded group's rows leave railOrder,
    * so Alt+N numbering skips them exactly as it skips a folded device. */
   collapsedRuns: Set<string>;
-  /** Orchestrators whose sub-sessions are folded away in the sidebar, by the
-   * parent's title (lib/familyFold). Same contract as collapsedRuns: folded
-   * rows leave railOrder, so Alt+N numbering skips them. */
-  collapsedFamilies: Set<string>;
   /** Sidebar bars hidden via the footer Customize menu (keys in BAR_KEYS). */
   hiddenBars: Set<string>;
   /** The person chose `hiddenBars` (Customize, here or on another device);
@@ -320,11 +316,8 @@ interface UiState {
    * overlay that starts closed, and "Auto" view shows one pane. */
   narrow: boolean;
   setNarrow(on: boolean): void;
-  /** Customize → "Filter box": show the session filter above the list. Off,
-   * "/" still opens it for one search (filterPeek). */
+  /** Customize → "Filter box": show the session filter above the list. */
   showFilter: boolean;
-  /** The filter box was summoned by "/" while Customize hides it. */
-  filterPeek: boolean;
   /** User drag order of the sidebar bars (keys; see barDefs.ts). Empty = default. */
   barOrder: string[];
   /** Customize → Sidebar's "Reset to default": the starter bars, the default
@@ -495,11 +488,9 @@ interface UiState {
   pickRow(title: string, range: boolean): void;
   clearBulk(): void;
   setShowFilter(on: boolean): void;
-  setFilterPeek(on: boolean): void;
   setAlias(title: string, alias: string): void;
   toggleDeviceCollapsed(device: string): void;
   toggleRunCollapsed(runId: string): void;
-  toggleFamilyCollapsed(parent: string): void;
   toggleBarHidden(key: string): void;
   setBarOrder(order: string[]): void;
   /** Toggle the reduce-motion terminal cover. */
@@ -618,7 +609,6 @@ export const useUi = create<UiState>((set, get) => ({
   aliases: load<Record<string, string>>("mf_aliases", {}),
   collapsedDevices: new Set(load<string[]>("cs_devcollapse", [])),
   collapsedRuns: new Set(load<string[]>("mf_runcollapse", [])),
-  collapsedFamilies: new Set(load<string[]>("mf_familycollapse", [])),
   // Fresh users start with the essentials (Usage + Tickets + Assistant)
   // so a first run isn't overwhelming; the rest are one click away in Customize.
   // Once the user touches Customize the saved set wins, empty included.
@@ -632,7 +622,6 @@ export const useUi = create<UiState>((set, get) => ({
   customizePage: load<string>("mf_customize_page", "sidebar") === "pane" ? "pane" : "sidebar",
   memoryPopAsk: 0,
   showFilter: load<boolean>("mf_show_filter", true),
-  filterPeek: false,
   reduceMotion: load<boolean>("mf_reduce_motion", false),
   skyBirds: load<boolean>("mf_sky_flock", false) === true,
   breakReminder: load<boolean>("mf_break_on", false),
@@ -851,9 +840,8 @@ export const useUi = create<UiState>((set, get) => ({
   clearBulk: () => set({ bulkSelected: new Set(), bulkAnchor: null }),
   setShowFilter: (on) => {
     save("mf_show_filter", on);
-    set({ showFilter: on, filterPeek: false });
+    set({ showFilter: on });
   },
-  setFilterPeek: (on) => set({ filterPeek: on }),
   setAlias: (title, alias) => {
     const prev = get().aliases[title] || "";
     const write = (value: string) => {
@@ -886,13 +874,6 @@ export const useUi = create<UiState>((set, get) => ({
     else next.add(runId);
     save("mf_runcollapse", [...next]);
     set({ collapsedRuns: next });
-  },
-  toggleFamilyCollapsed: (parent) => {
-    const next = new Set(get().collapsedFamilies);
-    if (next.has(parent)) next.delete(parent);
-    else next.add(parent);
-    save("mf_familycollapse", [...next]);
-    set({ collapsedFamilies: next });
   },
   toggleBarHidden: (key) => {
     const next = new Set(get().hiddenBars);

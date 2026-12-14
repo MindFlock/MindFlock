@@ -26,8 +26,8 @@ export interface BarNote {
 }
 
 const NOTES: Record<string, BarNote> = {
-  usage: { text: "What your sessions cost" },
-  memory: { text: "How full this machine's memory is, and what holds it" },
+  usage: { text: "What your sessions cost — one quiet line at the foot of the rail" },
+  memory: { text: "How full this machine's memory is, and what holds it — at the foot of the rail" },
   ingestion: {
     text: "Appears once a ticket source is connected",
     link: { label: "Intake → Tickets", dialog: "intake", target: "tickets" },
@@ -52,7 +52,7 @@ const NOTES: Record<string, BarNote> = {
  * any other extension's bar says where it comes from. */
 const EXT_NOTES: Record<string, BarNote> = {
   "ext:todo": {
-    text: "Things you need to do by hand — manual test steps, anything waiting on you",
+    text: "Things you need to do by hand — off by default: the top bar's To-do opens the same list",
     link: { label: "Settings → Extensions", dialog: "settings", target: "extensions" },
   },
 };

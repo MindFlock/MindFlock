@@ -34,7 +34,7 @@
  * a single pixel. Read them as "work card" / "work item".
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { Instance } from "../../api/types";
 import { refreshInstances, useGithubStatus, useProviderEfforts } from "../../state/queries";
@@ -681,9 +681,19 @@ const TRACKER_SUB: Record<string, string> = {
   asana: "Tasks assigned to you",
 };
 
+/** Trackers the add flow does not offer as a tile. GitHub issues live in ONE
+ * place, Intake's "GitHub issues" tab: they are added there as a Repository
+ * with "New issues" ticked (the tile beside these), and a "GitHub Issues"
+ * tracker tile in the same row made a second, look-alike way in that put
+ * the issues under Tickets instead. A github_issues source someone already
+ * has keeps working and stays editable on its card in Tickets. */
+export const HIDDEN_TRACKER_TILES: ReadonlySet<string> = new Set(["github_issues"]);
+
 /** The tracker tiles, one per catalog entry, in the catalog's order. */
 export function trackerKinds(catalog: Array<{ id: string; label: string }>): AddKind[] {
-  return catalog.map((p) => ({ key: p.id, label: p.label, sub: TRACKER_SUB[p.id] || "Tickets assigned to you" }));
+  return catalog
+    .filter((p) => !HIDDEN_TRACKER_TILES.has(p.id))
+    .map((p) => ({ key: p.id, label: p.label, sub: TRACKER_SUB[p.id] || "Tickets assigned to you" }));
 }
 
 /** The Repository tile: a watched GitHub repo, not a tracker. */
@@ -692,6 +702,10 @@ export const REPO_KIND: AddKind = {
   label: "Repository",
   sub: "Every PR or new issue in a repo",
 };
+
+/** Told when an add flow opens (true) and closes (false): Intake hides its
+ * head's "+ Add source" while one is on screen — the flow is that door. */
+export const AddFlowOpenCtx = createContext<((open: boolean) => void) | null>(null);
 
 /** The add flow's frame: title, the three steps, the kind tiles, the body and
  * the footer. Shared by the tracker flow (TicketsTab) and the repository flow
@@ -720,6 +734,11 @@ export function AddFlowShell({
   footer?: React.ReactNode;
 }) {
   const steps = ["What", "Connect", "What it does"];
+  const report = useContext(AddFlowOpenCtx);
+  useEffect(() => {
+    report?.(true);
+    return () => report?.(false);
+  }, [report]);
   // The flow sits under the work, so a long tab has it below the fold: bring
   // it into view when it opens and as its steps grow (nearest: a flow already
   // on screen does not move).

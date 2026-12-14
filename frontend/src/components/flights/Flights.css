@@ -100,6 +100,12 @@ button.linklike.fl-open-sky {
   color: var(--gold);
 }
 
+/* Offline agents (the Sky drawer): the failed tone, not counted with what
+   needs you (styles/tones.css). */
+.fl-group-offline > .fl-group-head {
+  color: var(--tone-failed);
+}
+
 .fl-group-hint {
   text-transform: none;
   letter-spacing: 0;

@@ -351,9 +351,9 @@ def test_intake_add_a_ticket_source_makes_you_pick_the_tracker(
     title = flow.locator(".ik-add-title")
     expect(title).to_have_text("Add a source")
     expect(flow.locator(".ik-kind[aria-checked='true']")).to_have_count(0)
-    expect(flow.locator(".ik-kind[data-kind='github_issues']")).to_contain_text(
-        "as tickets"
-    )
+    # GitHub issues live in their own tab (a repository with New issues), so
+    # the tracker list has no look-alike GitHub Issues tile.
+    expect(flow.locator(".ik-kind[data-kind='github_issues']")).to_have_count(0)
     expect(flow.locator(".ik-kind[data-kind='repo']")).to_contain_text("in a repo")
     cont = flow.locator("#ik-add-continue")
     expect(cont).to_be_disabled()

@@ -1,11 +1,11 @@
-"""Launch lines of the rest of Orca's agent catalog, bundled as data in
-2026-12 (openclaude, pi, hermes, dsh, …): one first-launch line and one resume
-line per provider, the provisioned launcher's vocabulary, the connect hints,
-the two aliases (codebuff → freebuff, opencode2 → opencode), and the doctor and
-provider listing with the full registry.
+"""Launch lines of the agent CLIs added from a public agent catalog, bundled
+as data in 2026-12 (openclaude, pi, hermes, dsh, …): one first-launch line and
+one resume line per provider, the provisioned launcher's vocabulary, the
+connect hints, the two aliases (codebuff → freebuff, opencode2 → opencode),
+and the doctor and provider listing with the full registry.
 
 None of these CLIs is installed on the dev machine: every flag comes from the
-vendor's docs or, where marked, from Orca's source only (see the catalog table
+vendor's docs or, where marked, from a public agent catalog only (see the table
 in docs/providers.md). These tests pin what MindFlock sends, so a flag change
 is a deliberate edit here.
 """
@@ -118,10 +118,10 @@ LONG_TAIL = {
     "trae": ("traecli", "traecli --yolo -- <P>", _resume("traecli", "--resume")),
 }
 
-#: Every agent in Orca's catalog (src/shared/agent-launch/catalog/
-#: tui-agent-config.ts, 47 entries) → the MindFlock provider that runs it, or
-#: None for the one that is not an agent CLI (Orca's own claude wrapper).
-ORCA_CATALOG = {
+#: Every agent in the public agent catalog (47 entries) → the MindFlock
+#: provider that runs it, or None for the one that is not an agent CLI (a
+#: wrapper around claude).
+AGENT_CATALOG = {
     "claude": "claude",
     "claude-agent-teams": None,
     "codebuddy": "codebuddy",
@@ -171,8 +171,8 @@ ORCA_CATALOG = {
     "reasonix": "reasonix",
 }
 
-#: The binary Orca detects each one by (its detectCmd).
-ORCA_BINARY = {
+#: The binary the catalog detects each one by.
+CATALOG_BINARY = {
     "openclaude": "openclaude",
     "autohand": "autohand",
     "ante": "ante",
@@ -330,15 +330,15 @@ def test_no_model_flag_where_none_is_documented(name):
     assert providers.get(name).session_model_args("some-model") == ()
 
 
-def test_every_orca_catalog_agent_has_a_provider():
+def test_every_catalog_agent_has_a_provider():
     order = [p.name for p in providers.all_providers()]
-    assert len(ORCA_CATALOG) == 47
-    for agent, provider in ORCA_CATALOG.items():
+    assert len(AGENT_CATALOG) == 47
+    for agent, provider in AGENT_CATALOG.items():
         if provider is not None:
             assert provider in order, agent
-    # ...and each one's Orca binary resolves to it.
-    for agent, binary in ORCA_BINARY.items():
-        assert providers.resolve(binary).name == ORCA_CATALOG[agent], agent
+    # ...and each one's catalog binary resolves to it.
+    for agent, binary in CATALOG_BINARY.items():
+        assert providers.resolve(binary).name == AGENT_CATALOG[agent], agent
 
 
 def test_aliases_not_providers():
@@ -381,7 +381,8 @@ def test_long_tail_registers_after_every_earlier_agent():
 
 
 def test_hermes_version_probe_is_off():
-    # From Orca's source: a bare `hermes --version` checks for updates online.
+    # From a public agent catalog: a bare `hermes --version` checks for
+    # updates online.
     assert tuple(providers.get("hermes").version_args()) == ()
 
 

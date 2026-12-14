@@ -141,7 +141,6 @@ describe("the keymap in a pop-out", () => {
     const off = installKeymap({
       togglePalette: vi.fn(),
       toggleShortcuts: vi.fn(),
-      focusFilter: vi.fn(),
       cycleWindow: vi.fn(),
       rowAt: () => "other",
       openDoctor: vi.fn(),

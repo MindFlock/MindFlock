@@ -73,10 +73,20 @@ export function findSessions<R extends FinderRow>(rows: readonly R[], query: str
   return out.sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.r);
 }
 
+/** Whether the finder's rows come from more than one device: then every row
+ * names its device, this one's included ("This device"). */
+export function finderManyDevices(rows: readonly Pick<FinderRow, "here">[]): boolean {
+  return rows.some((r) => !r.here);
+}
+
 /** The second line of a finder row: device · branch · task, whichever it
- * has (no device for a session on this one). */
-export function finderSub(row: FinderRow): string {
-  return [row.here ? "" : row.device, row.branch, row.task].filter(Boolean).join(" · ");
+ * has. Its device is named whenever more than one is known (`many`, see
+ * finderManyDevices) — "This device" for a session here — so two sessions
+ * called "api" on two machines never read alike; with one device there is
+ * nothing to tell apart and the device is left out. */
+export function finderSub(row: FinderRow, many = false): string {
+  const device = row.here ? (many ? "This device" : "") : row.device;
+  return [device, row.branch, row.task].filter(Boolean).join(" · ");
 }
 
 // --- The palette's mode -------------------------------------------------------

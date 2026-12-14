@@ -214,7 +214,7 @@ def test_badge_route(client):
     assert client.get("/api/todo/badge").json()["count"] == 0
     client.post("/api/todo/items", json={"text": "a", "kind": "needs_you"})
     b = client.get("/api/todo/badge").json()
-    assert b["count"] == 1 and b["title"].startswith("1 needs you · 1 open")
+    assert b["count"] == 1 and b["title"].startswith("1 to-do marked for you · 1 open")
     assert b["needs_you"] == 1 and b["open"] == 1 and isinstance(b["ready"], int)
 
 

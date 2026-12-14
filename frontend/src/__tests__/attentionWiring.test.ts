@@ -95,7 +95,8 @@ describe("O1: needs-attention, surfaced via the notification bell", () => {
       expect(bellCss, sel).toContain(sel);
     }
     for (const gone of [".notif-attn {", ".notif-attn-head {", ".notif-badge.attn {"]) expect(bellCss, gone).not.toContain(gone);
-    expect(normCode("components/todo/TodoDialog.css")).toContain(".todo-blocking .ob-item {");
+    // One row component for every blocking item (todo/TodoRow.tsx).
+    expect(normCode("components/todo/TodoDialog.css")).toContain(".todo-row {");
     expect(normCode("components/capsGate.css")).toContain(".stagechip.checkchip {");
     // The retired sidebar bar/overlay CSS is gone.
     for (const [file, css] of Object.entries(CSS)) {
@@ -158,5 +159,16 @@ describe("O4: preview link", () => {
     expect(menu).toContain('label: "Open preview"');
     expect(has(menu, 'keys: ":" + inst.ports!.base')).toBe(true);
     expect(has(menu, "window.open(`http://${location.hostname}:${inst.ports!.base}/`")).toBe(true);
+  });
+});
+
+describe("a To-do route row acts on the route's current stop", () => {
+  it("prefers the live route's cursor over the waiting snapshot (a Done after Skip hit the skipped stop: 409)", async () => {
+    const fs = (await import(/* @vite-ignore */ "node:" + "fs")) as { readFileSync(p: string, enc: string): string };
+    const src = fs.readFileSync(new URL("../components/todo/TodoRow.tsx", import.meta.url).pathname, "utf8");
+    const line = src.split("\n").find((l: string) => /const stepId =/.test(l)) || "";
+    expect(line.indexOf("full.steps[full.cursor]")).toBeGreaterThan(-1);
+    expect(line.indexOf("full.steps[full.cursor]")).toBeLessThan(line.indexOf("w?.flight?.step_id"));
+    expect(src).toMatch(/flights\?\.find\(\(f\) => f\.id === id\) \|\| it\.flight/);
   });
 });

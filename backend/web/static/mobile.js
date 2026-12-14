@@ -25,7 +25,20 @@
     } catch (e) {}
     return fallback;
   }
+  function isLight() { return document.documentElement.classList.contains("light"); }
   function termTheme() {
+    if (isLight()) return {
+      background: cssVar("--term-bg", "#ffffff"),
+      foreground: cssVar("--term-fg", "#1b2030"),
+      cursor: cssVar("--accent", "#7d56f4"),
+      selectionBackground: "#b9c0d466",
+      // The desktop's light ANSI palette (frontend/src/lib/termPalette.ts ANSI_LIGHT).
+      black: "#24292f", red: "#c3212c", green: "#116329", yellow: "#6f4b00",
+      blue: "#0a5fcc", magenta: "#7340c8", cyan: "#136b72", white: "#59616b",
+      brightBlack: "#57606a", brightRed: "#a40e26", brightGreen: "#1a7136",
+      brightYellow: "#633c01", brightBlue: "#0550ae", brightMagenta: "#6639ba",
+      brightCyan: "#0f5b61", brightWhite: "#424a53",
+    };
     return {
       background: cssVar("--term-bg", "#0f1117"),
       foreground: cssVar("--term-fg", "#d7dae3"),
@@ -1163,7 +1176,8 @@
   var REASON_LABEL = {
     question: "Question",
     // A session's words, never the stop kind's ("Wait for me"): lib/sessionState.ts.
-    flight_you: "Needs you",
+    // The shared words table: Your step (desktop and phone alike).
+    flight_you: "Your step",
     flight_paused: "Paused before its halt point",
     flight_halted: "Halted",
     precommit_failed: "Pre-commit failed",
@@ -1471,6 +1485,10 @@
     if (fl && fl.state === "halted") return "halted";
     if (planPending(inst)) return "plan";
     if (quiet) return "";
+    // Offline or crashed is NOT needs-you (the shared rule, .100x common.md):
+    // nothing is stopped on the person's answer. The row stays red with its
+    // Restart (mobile-flock.js words), but no count, header or badge counts it.
+    if (ss.state === "offline") return "";
     if (ss.inBell) return ss.reason === "checks_failing" ? "checks" : "broken";
     // A lane that STOPS at push is finished there (sidebar/ordering.ts).
     var lane = inst.lane && inst.lane.target ? inst.lane.target : inst.autopilot && inst.autopilot.depth;
@@ -5424,10 +5442,47 @@
       })
       .catch(function () { /* offline — keep the cached look */ });
   }
+  // Light or dark: the desktop's rule (frontend/src/lib/theme.ts). The
+  // server's prefs.theme ("light" / "dark", set in Settings → Appearance on
+  // any of your devices) wins and is cached as cs_theme for the next first
+  // paint (mobile.html); unset ("") follows the OS, live.
+  var themeOs = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+  function themeStored() {
+    try { var t = localStorage.getItem("cs_theme"); return t === "light" || t === "dark" ? t : ""; } catch (e) { return ""; }
+  }
+  function applyTheme(choice) {
+    var light = choice === "light" || (choice !== "dark" && !!(themeOs && themeOs.matches));
+    if (light === isLight()) return;
+    document.documentElement.classList.toggle("light", light);
+    if (term) term.options.theme = termTheme();
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute("content", cssVar("--bg", light ? "#f4f5f8" : "#0f1117"));
+  }
+  function syncTheme() {
+    fetch("/api/prefs")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || typeof j.theme !== "string") return;   // an older server: keep this browser's
+        var t = j.theme === "light" || j.theme === "dark" ? j.theme : "";
+        try { if (t) localStorage.setItem("cs_theme", t); else localStorage.removeItem("cs_theme"); } catch (e) {}
+        applyTheme(t);
+      })
+      .catch(function () { /* offline — keep the cached look */ });
+  }
+  if (themeOs) {
+    var onOs = function () { if (!themeStored()) applyTheme(""); };
+    if (themeOs.addEventListener) themeOs.addEventListener("change", onOs);
+    else if (themeOs.addListener) themeOs.addListener(onOs);
+  }
+  // Back on the page (a tab switch, the PWA brought to the front): a theme
+  // chosen on another device meanwhile is picked up.
+  window.addEventListener("focus", syncTheme);
+  window.addEventListener("pageshow", function (ev) { if (ev.persisted) syncTheme(); });
   // Restyle the chrome for the cached attributes now, then reconcile.
   var meta0 = document.querySelector('meta[name="theme-color"]');
   if (meta0) meta0.setAttribute("content", cssVar("--bg", "#0f1117"));
   syncAppearance();
+  syncTheme();
 
   // =========================================================================
   // VOICE — talking to the selected session from the phone
@@ -15829,20 +15884,31 @@
   // A pill that opens a choice ends in "…" (Mark done… opens Done / Skip);
   // the same words at every width.
   var FLOCK_NEEDS_WORDS = {
-    asking: "Answer", approval: "Approve", wait_for_me: "Mark done…", halted: "Retry…",
+    asking: "Answer", approval: "Approve", wait_for_me: "Done", halted: "Retry",
     plan: "Review", broken: "Fix…", checks: "Fix…", behaviors: "Review", ready: "Ship",
   };
+  // The session as mobile-flock.js words() reads it: the shared words table
+  // (chip + button) for the needs-you states and Offline.
+  function flockWordsOf(inst, ss, needs) {
+    var fl = inst && inst.flight;
+    return FL.words({
+      needs: needs, reason: ss.reason || "",
+      dialog: !!(inst && inst.asking && inst.asking.kind === "dialog"),
+      offline: ss.state === "offline" && !inst.workspace_missing,
+      verifyStop: !!(fl && fl.step && fl.step.kind === "verify"),
+    });
+  }
   // The verb for what a session needs, the same on its card and its header.
   function flockVerb(inst, needs, ss) {
-    if (ss.reason === "flight_paused") return "Carry on…";
+    var w = flockWordsOf(inst, ss, needs);
+    if (w) return w.verb;
     if (needs === "ready") { var st = FL.shipStep(inst, nextAct(inst)); if (st) return st.label; }
-    if (needs === "broken" && ss.restartable) return "Restart…";
     return FLOCK_NEEDS_WORDS[needs] || "Open";
   }
   // One short state word per state, for the card, the header and the ⋯ sheet.
   function flockLabelOf(inst, ss) {
-    if (ss.reason === "question") return inst.asking && inst.asking.kind === "dialog" ? "Permission" : "Question";
-    if (ss.reason === "flight_you") return "Your step";
+    var w = flockWordsOf(inst, ss, needsYouKind(inst));
+    if (w) return w.chip;
     if (needsYouKind(inst) === "ready") {
       var st = FL.shipStep(inst, nextAct(inst));
       var READY = { commit: "Ready to commit", push: "Ready to push", pr: "Ready for a PR", merge: "Ready to merge" };
@@ -15858,8 +15924,14 @@
     if (d < 86400) return Math.floor(d / 3600) + "h";
     return Math.floor(d / 86400) + "d";
   }
+  // Home's order: what needs you first (the rail's rank), then an Offline
+  // session (red, not counted, but the next thing worth a look), then the rest.
+  function flockRank(inst) {
+    var r = attnRank(inst);
+    return r === 9 && sessionState(inst).state === "offline" && !inst.workspace_missing ? 1.5 : r;
+  }
   function flockRows() {
-    var ranked = instances.slice().sort(function (a, b) { return attnRank(a) - attnRank(b); });
+    var ranked = instances.slice().sort(function (a, b) { return flockRank(a) - flockRank(b); });
     var own = ranked.filter(function (i) { return !isPeerRow(i); });
     var peers = ranked.filter(function (i) { return isPeerRow(i); });
     var now = Date.now();
@@ -15873,6 +15945,7 @@
       // parent: the session that started it, while it is still listed
       // (Home folds a worker under it: mobile-flock.js fold).
       return { title: inst.title, needs: needs, state: state, inst: inst, ss: ss,
+               offline: ss.state === "offline" && !inst.workspace_missing,
                device: inst.device || "", deviceLabel: inst.device ? peerWho(inst) : "",
                parent: inst.parent ? String(inst.parent) : "" };
     });
@@ -15958,9 +16031,13 @@
     // Needs-you cards after the first are the same two lines, with their pill:
     // the first is the one to do now, in full.
     var compact = !r.needs || !!slim;
+    // A compact card with a button (a needs-you card after the first, an
+    // Offline one): the button sits on the name's row, small, so what it
+    // waits on gets the whole width below, two lines of it.
+    var actTop = compact && !!(r.needs || r.offline);
     var card = document.createElement("div");
     card.className = "fl-card tone-" + ss.tone + (r.needs ? " fl-needs" : "") + (compact ? " fl-compact" : "") + (isPeerRow(inst) ? " fl-peer" : "") +
-      (isNew ? " fl-fresh" : "");
+      (isNew ? " fl-fresh" : "") + (actTop ? " fl-act-top" : "") + (r.needs && compact ? " fl-why2" : "");
     card.setAttribute("data-title", inst.title);
     var main = document.createElement("button");
     main.type = "button";
@@ -15990,14 +16067,14 @@
       state.appendChild(nw);
     }
     if (compact) top.appendChild(state); else body.appendChild(state);
-    var line = flockClip(flockLine(r), compact ? 44 : 120);
+    var line = flockClip(flockLine(r), r.needs && compact ? 110 : compact ? 44 : 120);
     if (line) {
       var l = document.createElement("span");
       l.className = "fl-line" + (r.needs === "asking" ? " fl-ask" : "");
       l.textContent = line;
       body.appendChild(l);
     }
-    var meta = flockMeta(inst, r.needs, compact);
+    var meta = r.needs && compact ? "" : flockMeta(inst, r.needs, compact);
     if (meta && compact && line) {
       // one row under the name: what it is on · its route · its changes
       body.lastChild.textContent = line + "  \u00b7  " + meta;
@@ -16036,10 +16113,10 @@
       row.appendChild(yes);
       row.appendChild(no);
       card.appendChild(row);
-    } else if (r.needs) {
+    } else if (r.needs || r.offline) {
       var go = document.createElement("button");
       go.type = "button";
-      go.className = "fl-go";
+      go.className = "fl-go" + (actTop ? " fl-go-sm" : "");
       var verb = flockVerb(inst, r.needs, ss);
       go.textContent = verb;
       go.setAttribute("aria-label", verb.replace("\u2026", "") + " " + rowName(inst));
@@ -16099,7 +16176,19 @@
     });
   }
   // A Needs-you card's pill: answer it from Home where the page already can.
+  // Done, Carry on, Retry and Restart do just that, in one tap (no ellipsis,
+  // no sheet); the rest open the sheet focused on what it needs.
   function flockNeeds(title, needs) {
+    var inst = instByTitle(title);
+    var w = inst ? flockWordsOf(inst, sessionState(inst), needs) : null;
+    var KEY = { done: "route_done", carry_on: "route_resume", retry: "route_retry" };
+    if (w && KEY[w.act] && rowFlight(inst)) { waitAct(title, KEY[w.act]); flockBusy(title, w.verb); return; }
+    if (w && w.act === "restart") {
+      var ro = restartOffer(inst);
+      if (ro && !ro.busy) { restartSession(title, ro.how); flockBusy(title, w.verb); return; }
+      if (ro && ro.busy) return;
+    }
+    if (w && w.act === "open") { select(title); return; }
     if (needs === "asking" && askOpenFor(title, "row")) return;
     if (needs === "ready") {
       // The pill says the header's step (Push, Open PR…) and does it.
@@ -16110,6 +16199,16 @@
     }
     if (needs === "asking") { select(title); return; }
     openActSheet(title, true);
+  }
+  // A one-tap button, pressed: it shows a check and stays dimmed until the
+  // next poll redraws the card with what is true then.
+  function flockBusy(title, verb) {
+    var card = flockEls.list && flockEls.list.querySelector('.fl-card[data-title="' + cssEscape(title) + '"]');
+    var go = card && card.querySelector(".fl-go");
+    if (!go) return;
+    go.disabled = true;
+    go.classList.add("fl-busy");
+    go.textContent = verb + " \u2713";
   }
   // The focused sheet's way on: the session itself, or every action.
   function flockFocusRows(title) {
@@ -16166,7 +16265,7 @@
               flockAgo(Number(r.inst.activity_since) || 0), r.parent, r.device, r.deviceLabel,
               FL.fresh(r, Number(r.inst.activity_since) || 0, seen[r.title]),
               flockDialogs[r.title] && flockDialogs[r.title].d ? "d" : ""].join("\u0001");
-    }).join("\u0002") + "|" + listLoaded + "|" + JSON.stringify(folds) + "|" + JSON.stringify(flock.open || {});
+    }).join("\u0002") + "|" + listLoaded + "|" + JSON.stringify(folds) + "|" + JSON.stringify(flock.open || {}) + "|" + flockWide();
     flockBadge(all);
     if (sig === flockEls.sig && !force) return;
     flockEls.sig = sig;
@@ -16177,6 +16276,7 @@
     list.classList.toggle("fl-intro", !!intro);
     if (flockEls.lastCount != null && all.count < flockEls.lastCount) flockPop(flockEls.sub);
     flockEls.lastCount = listLoaded ? all.count : null;
+    flockWideSync();
     flockEls.sub.textContent = !listLoaded ? "Loading sessions…"
       : !all.total ? "No sessions yet"
       : [all.count ? all.count + " need" + (all.count === 1 ? "s" : "") + " you" : "",
@@ -16220,6 +16320,8 @@
       if (intro) card.style.setProperty("--i", String(Math.min(nth++, 8)));
       return card;
     }
+    // Landscape (mobile-flock.js layout): a column per device, one line a session.
+    if (flockWide()) { flockColumns(rows, list, seen, placed, all); return; }
     // Needs you: every one of them, on every device. No fold reaches here.
     if (!f.needs.length) list.appendChild(flockAllClear(all));
     else {
@@ -16262,6 +16364,157 @@
       list.appendChild(sec);
     });
   }
+  // --- landscape: one column per device ------------------------------------
+  // The phone turned sideways (mobile-flock.js layout: wider than tall, 560 px
+  // or more): each device's sessions in a column of its own, this device
+  // first, one line a session (name, chip, purpose). What needs you stays in
+  // its device's column, on top, lit, with its button on the row. Workers
+  // stay folded under their parent with a count; one that needs you is a row
+  // of its own as well (mobile-flock.js columns). The To-do / Ready to check
+  // line is in the header and the box to start one is behind its +.
+  function flockWide() {
+    return FL.layout(window.innerWidth, window.innerHeight) === "columns";
+  }
+  function flockWideSync() {
+    var wide = flockWide();
+    appEl.classList.toggle("fl-wide", wide);
+    // The summary line's button lives in the header when wide, on top of the
+    // list when not; its open lists stay at the top of the list either way.
+    var btn = flockEls.digestBtn, head = document.querySelector("#home-bar .home-head");
+    if (!btn || !head) return;
+    if (wide && btn.parentNode !== head) head.appendChild(btn);
+    if (!wide && flockEls.digest && btn.parentNode !== flockEls.digest) flockEls.digest.insertBefore(btn, flockEls.digest.firstChild);
+  }
+  function flockColumns(rows, list, seen, placed, all) {
+    var c = FL.columns(rows, { open: flockFolds().workers });
+    var wrap = document.createElement("div");
+    wrap.className = "fl-cols" + (c.cols.length > 1 ? " fl-cols-multi" : "");
+    if (!all.count) {
+      var clear = flockAllClear(all);
+      clear.classList.add("fl-clear-row");
+      list.appendChild(clear);
+    }
+    c.cols.forEach(function (col) {
+      var sec = document.createElement("section");
+      sec.className = "fl-col" + (col.needs ? " fl-dev-needs" : "");
+      sec.setAttribute("data-device", col.key);
+      // A device with more sessions gets the wider column.
+      sec.style.setProperty("--fl-n", String(Math.max(3, col.entries.length)));
+      var head = document.createElement("h2");
+      head.className = "fl-col-head";
+      var name = document.createElement("span");
+      name.className = "fl-dev-label";
+      name.textContent = col.label;
+      head.appendChild(name);
+      var n = document.createElement("span");
+      n.className = "fl-count";
+      n.textContent = String(col.total);
+      head.appendChild(n);
+      if (col.needs) {
+        var need = document.createElement("span");
+        need.className = "fl-need-mark";
+        need.textContent = col.needs + (col.needs === 1 ? " needs you" : " need you");
+        head.appendChild(need);
+      }
+      head.setAttribute("aria-label", col.label + ": " + FL.deviceWords(col));
+      sec.appendChild(head);
+      var body = document.createElement("div");
+      body.className = "fl-col-rows";
+      col.entries.forEach(function (e) {
+        var row = placed(flockLineRow(e.row, seen));
+        // A needs-you worker is its own row: its parent's fold keeps the count.
+        body.appendChild(flockFamily(e, row, seen, function (r) { return flockLineRow(r, seen); }));
+      });
+      if (!col.entries.length) {
+        var none = document.createElement("p");
+        none.className = "fl-dev-empty";
+        none.textContent = "Nothing here.";
+        body.appendChild(none);
+      }
+      sec.appendChild(body);
+      wrap.appendChild(sec);
+    });
+    list.appendChild(wrap);
+  }
+  // Landscape's row: name, chip, purpose on one line. A needs-you row adds
+  // what it waits on (the command you would approve, the question, the
+  // stop) on a second line, and its button(s) at the end of the row.
+  function flockLineRow(r, seen) {
+    var inst = r.inst, ss = r.ss;
+    var card = document.createElement("div");
+    card.className = "fl-card fl-row tone-" + ss.tone + (r.needs ? " fl-needs" : "") + (r.offline ? " fl-off" : "") +
+      (isPeerRow(inst) ? " fl-peer" : "") + (FL.fresh(r, Number(inst.activity_since) || 0, seen && seen[inst.title]) ? " fl-fresh" : "");
+    card.setAttribute("data-title", inst.title);
+    var main = document.createElement("button");
+    main.type = "button";
+    main.className = "fl-main";
+    var body = document.createElement("span");
+    body.className = "fl-body";
+    var top = document.createElement("span");
+    top.className = "fl-top";
+    var name = document.createElement("span");
+    name.className = "fl-name";
+    name.textContent = rowName(inst);
+    top.appendChild(name);
+    var state = document.createElement("span");
+    state.className = "fl-state";
+    state.textContent = flockLabel(r);
+    top.appendChild(state);
+    var purpose = flockPurpose(inst) || inst.task_headline || "";
+    if (purpose) {
+      var p = document.createElement("span");
+      p.className = "fl-purpose";
+      p.textContent = purpose;
+      top.appendChild(p);
+    }
+    body.appendChild(top);
+    // Another device's prompt is answered in its sheet (Answer), as in portrait.
+    var yn = r.needs === "asking" && !inst.device && !isPeerRow(inst) ? flockYesNo(flockDialogFor(inst)) : null;
+    if (yn) card.classList.add("fl-acts2");
+    if (r.needs) {
+      var why = yn && yn.d.command ? String(yn.d.command) : flockLine(r);
+      if (why && why !== purpose) {
+        var l = document.createElement(yn && yn.d.command ? "code" : "span");
+        l.className = "fl-line fl-why" + (yn && yn.d.command ? " fl-cmd-line" : "");
+        l.textContent = flockClip(why, 160);
+        body.appendChild(l);
+      }
+    }
+    main.appendChild(body);
+    main.setAttribute("aria-label", rowName(inst) + ", " + flockLabel(r) + (purpose ? ", " + purpose : ""));
+    card.appendChild(main);
+    if (yn) {
+      var acts = document.createElement("span");
+      acts.className = "fl-row-acts";
+      var yes = document.createElement("button");
+      yes.type = "button";
+      yes.className = "fl-go fl-go-sm fl-yes";
+      yes.textContent = "Yes";
+      yes.setAttribute("aria-label", "Yes, " + rowName(inst) + " may " + flockClip(String(yn.d.command || inst.asking.text || "go ahead"), 80));
+      yes.addEventListener("click", function () { flockAnswerYes(inst.title, yn, yes); });
+      var no = document.createElement("button");
+      no.type = "button";
+      no.className = "fl-go fl-go-sm fl-no";
+      no.textContent = "No\u2026";
+      no.setAttribute("aria-label", "No, or other answers for " + rowName(inst));
+      no.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
+      acts.appendChild(yes);
+      acts.appendChild(no);
+      card.appendChild(acts);
+    } else if (r.needs || r.offline) {
+      var go = document.createElement("button");
+      go.type = "button";
+      go.className = "fl-go fl-go-sm";
+      var verb = flockVerb(inst, r.needs, ss);
+      go.textContent = verb;
+      go.setAttribute("aria-label", verb.replace("\u2026", "") + " " + rowName(inst));
+      go.addEventListener("click", function () { flockNeeds(inst.title, r.needs); });
+      card.appendChild(go);
+    }
+    flockPress(main, inst.title, r.needs);
+    return card;
+  }
+
   // A group's section and its heading: "WORKING 4".
   function flockSection(g, title, count) {
     var sec = document.createElement("section");
@@ -16327,7 +16580,7 @@
   // A card and its workers: "3 workers · 1 needs you" under the card opens
   // them. A worker that needs you is in Needs you as well, so a shut fold
   // only ever hides workers that can wait.
-  function flockFamily(e, card, seen) {
+  function flockFamily(e, card, seen, make) {
     if (!e.kids || !e.kids.length) return card;
     var fam = document.createElement("div");
     fam.className = "fl-family" + (e.open ? " fl-open" : "") + (e.kidsNeed ? " fl-kids-needs" : "");
@@ -16357,7 +16610,7 @@
       var kids = document.createElement("div");
       kids.className = "fl-kids-list";
       e.kids.forEach(function (r) {
-        var c = flockCard(r, seen, true);
+        var c = make ? make(r) : flockCard(r, seen, true);
         c.classList.add("fl-kid");
         kids.appendChild(c);
       });
@@ -16394,17 +16647,15 @@
     b.addEventListener("click", function () { flockFoldSet("devices", s.key, s.open); });
     return b;
   }
-  // On a Needs you card of another device's session: which device. A
-  // compact card says it at the start of its one line; the first card, by
-  // its name. A card without one is on this device.
+  // On a Needs you card of another device's session: which device, right
+  // after its name, so the line below stays whole for what it waits on (what
+  // you would approve). A card without one is on this device.
   function flockDeviceTag(card, r) {
     var tag = document.createElement("span");
     tag.className = "fl-dev-tag";
     tag.textContent = r.deviceLabel || r.device;
-    var line = card.classList.contains("fl-compact") && card.querySelector(".fl-line");
-    if (line) { line.insertBefore(tag, line.firstChild); return; }
-    var top = card.querySelector(".fl-top");
-    if (top) top.appendChild(tag);
+    var name = card.querySelector(".fl-top .fl-name");
+    if (name) name.parentNode.insertBefore(tag, name.nextSibling);
   }
   // The summary line: "2 to check · 3 to-dos  • 1 needs you". A tap opens the
   // To-do and Ready to check lists under it. Painted whenever either list
@@ -16419,6 +16670,7 @@
     var dg = FL.digest(c), parts = dg.parts;
     d.classList.toggle("hidden", !parts.length);
     var btn = flockEls.digestBtn, open = !!flock.digestOpen && parts.length > 0;
+    btn.classList.toggle("hidden", !parts.length);   // in the header when wide: nothing to say, nothing shown
     btn.textContent = "";
     btn.setAttribute("aria-expanded", open ? "true" : "false");
     var chev = document.createElement("span");
@@ -16434,7 +16686,7 @@
     });
     if (dg.mark) {
       var mark = document.createElement("span");
-      mark.className = "fl-need-mark";
+      mark.className = "fl-todo-mark";
       mark.textContent = dg.mark;
       btn.appendChild(mark);
     }
@@ -16633,6 +16885,18 @@
     flockEls.note = document.getElementById("home-note");
     flockEls.ship = document.getElementById("ship-btn");
     flockEls.badge = document.getElementById("back-badge");
+    // The tab words are the desktop tile's (Agent, Terminal, Diff) and mean
+    // the same there; Chat is the phone's extra. A long press or hover says which is which.
+    var TAB_TITLES = {
+      chat: "Chat: the conversation, set as text to read",
+      agent: "Agent: the agent's live screen, as on the desktop's Agent tab",
+      shell: "Terminal: a shell in the session's worktree",
+      diff: "Diff: what changed, as on the desktop's Diff tab",
+    };
+    Array.prototype.forEach.call(document.querySelectorAll("#tabs .tab[data-tab]"), function (b) {
+      var t = TAB_TITLES[b.getAttribute("data-tab")];
+      if (t) b.title = t;
+    });
     flockEls.toast = document.createElement("div");
     flockEls.toast.id = "fl-session-toast";
     flockEls.toast.className = "hidden";
@@ -16650,6 +16914,14 @@
     if (gear && mic && mic.parentNode) mic.parentNode.insertBefore(gear, mic.nextSibling);
     document.getElementById("back-btn").addEventListener("click", flockBack);
     document.getElementById("home-new").addEventListener("click", openNewSheet);
+    // Turned sideways (or back): Home redraws in the other layout.
+    var wasWide = flockWide();
+    window.addEventListener("resize", function () {
+      var wide = flockWide();
+      if (wide === wasWide) return;
+      wasWide = wide;
+      flockHome(true);
+    });
     document.getElementById("home-menu").addEventListener("click", flockMenu);
     document.getElementById("home-sheet-done").addEventListener("click", function () { closeSheet(flockEls.menu); });
     flockEls.menu.addEventListener("click", function (ev) { if (ev.target === flockEls.menu) closeSheet(flockEls.menu); });

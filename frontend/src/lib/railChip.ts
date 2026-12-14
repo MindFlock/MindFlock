@@ -1,16 +1,16 @@
 /** The rail chip's SHORT words.
  *
  * At the rail's default width a chip has about 120 px, and some states' words
- * are sentences: "Needs you: Look at the screenshots", "Paused before Open PR",
- * "Waiting on limit, resumes 14:05". Cut by an ellipsis they read "Needs you:
+ * are sentences: "Your step: Look at the screenshots", "Paused before Open PR",
+ * "Waiting on limit, resumes 14:05". Cut by an ellipsis they read "Your step:
  * Loo…", which says neither what nor where. So the chip says the state's head
  * word — the same word the phone's row and the bell start with (lib/
- * sessionState's labels, mirrored word for word in static/mobile.js) — and the
+ * stateWords, mirrored word for word in static/mobile.js) — and the
  * rest goes on the row's second line (`detail`, when `line` is set: it is
  * something you act on) or in the tooltip.
  *
  *   label                              chip              detail (line?)
- *   Needs you: <stop>                  Needs you         Needs you: <stop> (yes)
+ *   Your step: <stop>                  Your step         Your step: <stop> (yes)
  *   Paused before <stop>               Paused            Paused before <stop> (yes)
  *   Paused before its halt point       Paused            Paused before its halt point (yes)
  *   Waiting on limit, resumes 14:05    Waiting on limit  Resumes 14:05 (tooltip)
@@ -18,6 +18,8 @@
  *   anything else                      unchanged         ""
  *
  * Pure: the row (components/sidebar/SidebarRow) applies it to its chip. */
+
+import { STATE_WORDS } from "./stateWords";
 
 export interface RailChipWords {
   /** What the chip says. */
@@ -29,6 +31,8 @@ export interface RailChipWords {
   line: boolean;
 }
 
+const YOUR_STEP = STATE_WORDS.your_step.label + ": ";
+/** The old words of the same state (a row cached before the rename). */
 const NEEDS_YOU = "Needs you: ";
 const PAUSED_BEFORE = "Paused before ";
 const LIMIT = "Waiting on limit, resumes ";
@@ -36,9 +40,10 @@ const CANT_CONFIRM = "Can't confirm it finished";
 
 export function railChipWords(label: string): RailChipWords {
   const l = String(label || "");
-  if (l.startsWith(NEEDS_YOU) && l.length > NEEDS_YOU.length)
-    return { chip: "Needs you", detail: l, line: true };
-  if (l.startsWith(PAUSED_BEFORE)) return { chip: "Paused", detail: l, line: true };
+  for (const head of [YOUR_STEP, NEEDS_YOU])
+    if (l.startsWith(head) && l.length > head.length)
+      return { chip: STATE_WORDS.your_step.label, detail: STATE_WORDS.your_step.label + ": " + l.slice(head.length), line: true };
+  if (l.startsWith(PAUSED_BEFORE)) return { chip: STATE_WORDS.paused.label, detail: l, line: true };
   if (l.startsWith(LIMIT)) return { chip: "Waiting on limit", detail: "Resumes " + l.slice(LIMIT.length), line: false };
   const at = l.indexOf(CANT_CONFIRM);
   if (at >= 0) return { chip: l.slice(0, at) + "Can't confirm", detail: l, line: false };

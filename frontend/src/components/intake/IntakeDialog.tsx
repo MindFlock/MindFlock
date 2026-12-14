@@ -17,9 +17,10 @@
  * (see SettingsDialog), so every old deep link lands on the right tab.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useUi } from "../../state/store";
-import { Modal } from "../Modal";
+import { DialogHead, DialogTabs, Modal } from "../Modal";
+import { AddFlowOpenCtx } from "./kit";
 import {
   prefetchIntakeMeta,
   prefetchIntakePanels,
@@ -310,9 +311,12 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
   const [tab, setTab] = useState<IntakeTabKey>("tickets");
   const [focus, setFocus] = useState("");
   const [adding, setAdding] = useState<AddIntent | null>(null);
+  // How many add flows are on screen (kit AddFlowShell reports itself): the
+  // Tickets tab opens one by itself while there is no source yet.
+  const [wizards, setWizards] = useState(0);
+  const onWizard = useCallback((open: boolean) => setWizards((n) => Math.max(0, n + (open ? 1 : -1))), []);
   const model = useSettingsModel(open);
   const savedSources = useTicketingSources(open).data || [];
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const draftStash = useRef<DraftStash | null>(null);
 
   // The target may be a tab key, one of the legacy Settings screen keys, or
@@ -373,81 +377,62 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
       : tab === "issues"
         ? [{ kind: "repo", uses: ["issue"] }, "issues"]
         : [{ kind: null }, "tickets"];
-  // Arrow keys move along the tab strip (the WAI tablist pattern), so the
-  // strip is one Tab stop rather than four.
-  const onTabKey = (e: React.KeyboardEvent, i: number) => {
-    const n = TABS.length;
-    const to =
-      e.key === "ArrowRight" ? (i + 1) % n
-      : e.key === "ArrowLeft" ? (i - 1 + n) % n
-      : e.key === "Home" ? 0
-      : e.key === "End" ? n - 1
-      : -1;
-    if (to < 0) return;
-    e.preventDefault();
-    switchTab(TABS[to].key);
-    tabRefs.current[TABS[to].key]?.focus();
-  };
-
   const panel = (
+      <AddFlowOpenCtx.Provider value={onWizard}>
         <div id="intake-panel">
-          <div className="ws-head">
-            {!embedded && <h2>Intake</h2>}
-            {/* "?" beside the title, as in every dialog head. */}
-            <TourButton tour="intake" />
-            <span className="ik-subtitle">Where your sessions come from</span>
-            {/* ONE door for every kind of source — a tracker, or a repository
-                with its uses as ticks. It replaced four "+ Add" buttons at the
-                bottom of four card lists in two dialogs. */}
-            <button
-              type="button"
-              id="intake-add-source"
-              className="btn-primary"
-              disabled={!!adding}
-              title="Connect a tracker, or watch a GitHub repository"
-              onClick={() => {
-                const [intent, on] = addFrom();
-                startAdd(intent, on);
-              }}
-            >
-              + Add source
-            </button>
-            {!embedded && (
-              <button type="button" id="intake-close" className="dlg-close" onClick={closeDialog}>
-                Close
-              </button>
-            )}
-          </div>
+          {/* The dialog frame's title row (Modal.tsx DialogHead): title, "?",
+              then the primary "+ Add source" and Close. The "?" is the tour;
+              what Intake is for is its first step, not a subtitle. */}
+          <DialogHead
+            title={embedded ? null : "Intake"}
+            help={<TourButton tour="intake" />}
+            actions={
+              // ONE door for every kind of source — a tracker, or a
+              // repository with its uses as ticks. Gone while an add flow is
+              // open: the flow is that door, already open.
+              !adding && wizards === 0 ? (
+                <button
+                  type="button"
+                  id="intake-add-source"
+                  className="btn-primary"
+                  title="Connect a tracker, or watch a GitHub repository"
+                  onClick={() => {
+                    const [intent, on] = addFrom();
+                    startAdd(intent, on);
+                  }}
+                >
+                  + Add source
+                </button>
+              ) : null
+            }
+            onClose={embedded ? undefined : closeDialog}
+            closeId="intake-close"
+          />
           <AutoStartLine ticketSources={savedSources.length} gotoTab={switchTab} />
-          <div id="intake-tabs" role="tablist" aria-label="Intake">
-            {TABS.map((t, i) => (
-              <button
-                key={t.key}
-                ref={(el) => {
-                  tabRefs.current[t.key] = el;
-                }}
-                type="button"
-                role="tab"
-                id={"intake-tab-" + t.key}
-                aria-selected={tab === t.key}
-                aria-controls={panelId(t)}
-                tabIndex={tab === t.key ? 0 : -1}
-                className={"ik-tab" + (tab === t.key ? " active" : "")}
-                data-intake-tab={t.key}
-                onClick={() => switchTab(t.key)}
-                onKeyDown={(e) => onTabKey(e, i)}
-              >
-                {t.label}
-                {t.key === "autostart" ? (
-                  <AutoStartOn />
-                ) : t.key === "epics" ? (
-                  <EpicsCount />
-                ) : (
-                  <TabCount tab={t.key as Exclude<IntakeTabKey, "autostart" | "epics">} />
-                )}
-              </button>
-            ))}
-          </div>
+          <DialogTabs
+            id="intake-tabs"
+            label="Intake"
+            idPrefix="intake"
+            value={tab}
+            onChange={(k) => switchTab(k as IntakeTabKey)}
+            tabs={TABS.map((t) => ({
+              key: t.key,
+              id: "intake-tab-" + t.key,
+              controls: panelId(t),
+              label: (
+                <>
+                  {t.label}
+                  {t.key === "autostart" ? (
+                    <AutoStartOn />
+                  ) : t.key === "epics" ? (
+                    <EpicsCount />
+                  ) : (
+                    <TabCount tab={t.key as Exclude<IntakeTabKey, "autostart" | "epics">} />
+                  )}
+                </>
+              ),
+            }))}
+          />
           {/* The last touched control, so a save marks it with the inline
               "Saved" cue the way Settings does (savedCue.ts). */}
           <div
@@ -472,6 +457,7 @@ export function IntakeDialog({ embedded = false, target: embeddedTarget = null }
             ))}
           </div>
         </div>
+      </AddFlowOpenCtx.Provider>
   );
   // Embedded, the host is the Modal.
   if (embedded) return <SettingsCtx.Provider value={model}>{panel}</SettingsCtx.Provider>;

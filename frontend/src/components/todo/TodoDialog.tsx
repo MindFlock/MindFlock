@@ -19,26 +19,31 @@
  * opening it in place. With nothing blocked or to check, your first to-do
  * opens there, so the pane is never an empty half of the dialog.
  *
- * Head: the title, the count said in full ("3 need you · 5 to check · 12
- * open" — lib/todoHub todoTallyLine, the same numbers as the top bar's one
- * count and its tooltip), a one-line intro, Couldn't do (the view of tasks an agent
- * did not finish, with its count: CouldntDoView, lib/couldntDo), History (the
- * list's history tab), Pin as pane (the old grid pane from now on,
- * remembered), Close. The target "couldnt-do" opens on that view; Left over
- * (components/tidy: finished sessions agents started that are still open,
- * with its count) is the third view, its target "leftovers". The dialog
- * target, when there is one, is a Blocking row's key or session title to
+ * The frame is every dialog's (Modal.tsx DialogHead / DialogTabs): the
+ * title, its "?" (TODO_HELP — the sentences the head used to cut off), the
+ * counts ("3 need you · 5 to check · 2 on your list": todoWords
+ * todoHeadCounts — "need you" is the Blocking rows, the shared needs-you
+ * count), Pin as pane (the old grid pane from now on, remembered) and Close;
+ * under it the views as tabs: To-do, Left over (components/tidy: finished
+ * agent sessions you can tidy up, its target "leftovers"), Couldn't do
+ * (CouldntDoView, lib/couldntDo, its target "couldnt-do") and History (the
+ * list's history). The dialog target, when there is one, is a Blocking row's
+ * key or session title to
  * select (the bell's "N waiting on you" line, a rail chip, a run toast). */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { NEED_YOU_COUNT_CLASS } from "../../lib/stateWords";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
-import { useNeedsYou, type NeedsYouRow } from "../../lib/needsYou";
-import { blockingRows, pinTodoAsPane, todoTally, todoTallyLine } from "../../lib/todoHub";
+import { needsYouCount, useNeedsYou, type NeedsYouRow } from "../../lib/needsYou";
+import { blockingRows, pinTodoAsPane, todoTally } from "../../lib/todoHub";
 import { useTodoBadge } from "./useTodoBadge";
 import { extensionEnabled } from "../../extensions/host";
 import { TODO_EXT_ID } from "../../lib/todoExt";
-import { BlockingRow } from "./BlockingRow";
+import { TodoRow } from "./TodoRow";
+import { todoHeadCounts } from "./todoWords";
+import { DialogHead, DialogTabs, type DialogTab } from "../Modal";
+import { HelpTip } from "../InfoTip";
 import { BlockingDetail } from "./BlockingDetail";
 import { TodoListEmbed, type TodoListControls } from "./TodoListEmbed";
 import { CheckCardDetail, ReadyToCheckGroup, useReviewCards, type ReviewCard } from "./review";
@@ -88,9 +93,16 @@ export function settlePick(
 }
 
 export const TODO_INTRO = "What waits on you: agents blocked on you, work to check, and your own list.";
+/** The view of finished sessions to tidy up: ONE name, the tab's. */
+export const LEFT_OVER = "Left over";
+/** The "?" beside the title: what each tab holds — the sentences the head
+ * used to cut off. */
+export const TODO_HELP =
+  "What waits on you: agents blocked on you, work to check, and your own list. " +
+  "Left over holds finished agent sessions you can tidy up; Couldn’t do, tasks an agent couldn’t finish; History, what your list did.";
 export const COULDNT_DO_INTRO = "Tasks an agent couldn’t finish, and why — to try again later.";
 
-type TodoView = "todo" | "couldnt" | "leftovers";
+type TodoView = "todo" | "couldnt" | "leftovers" | "history";
 
 /** The view a dialog target opens on (null: keep the current one). */
 export function viewForTarget(target: string | null | undefined): TodoView | null {
@@ -116,11 +128,14 @@ export function TodoDialogBody({ target, windowed = false }: { target: string | 
   const needs = useNeedsYou();
   const rows = useMemo(() => blockingRows(needs), [needs]);
   const { cards } = useReviewCards();
-  // The top bar's numbers, said in full in the head.
-  const tally = todoTallyLine(todoTally(rows.length, useTodoBadge()));
+  // The head's counts (todoWords todoHeadCounts): "N need you" is the
+  // Blocking rows — the agents and routes stopped on you (lib/needsYou via
+  // lib/todoHub blockingRows) — then work to check and your own list
+  // (GET /api/todo/badge, useTodoBadge).
+  const tallyOf = todoTally(rows.length, useTodoBadge());
   const extOn = extensionEnabled(TODO_EXT_ID);
-  const [listTab, setListTab] = useState<"todo" | "history">("todo");
   const [view, setView] = useState<TodoView>(viewForTarget(target) ?? "todo");
+  const listTab: "todo" | "history" = view === "history" ? "history" : "todo";
   useEffect(() => {
     const v = viewForTarget(target);
     if (v) setView(v);
@@ -133,7 +148,9 @@ export function TodoDialogBody({ target, windowed = false }: { target: string | 
     const hit = rowForTarget(rows, target);
     return hit ? { group: "blocking", key: hit.key } : null;
   });
-  const shown = useMemo(() => settlePick(pick, rows, cards), [pick, rows, cards]);
+  // History lists only your list's past: no Blocking row or card is picked there.
+  const hist = view === "history";
+  const shown = useMemo(() => (hist ? settlePick(pick, [], []) : settlePick(pick, rows, cards)), [hist, pick, rows, cards]);
 
   // Your list draws a picked to-do into this pane element (TodoListEmbed).
   const [listHost, setListHost] = useState<HTMLDivElement | null>(null);
@@ -175,85 +192,73 @@ export function TodoDialogBody({ target, windowed = false }: { target: string | 
   const selRow = shown?.group === "blocking" ? rows.find((r) => r.key === shown.key) : undefined;
   const empty = rows.length === 0 && !cards.some((c) => !c.verdict || c.verdict.state === "open");
 
+  const tabs: DialogTab[] = [
+    { key: "todo", label: "To-do", count: rows.length, tone: "attention", title: TODO_INTRO },
+    { key: "leftovers", label: LEFT_OVER, count: leftoverCount, id: "todo-leftovers", title: TIDY_INTRO },
+    { key: "couldnt", label: "Couldn’t do", count: couldntCount, id: "todo-couldnt", title: COULDNT_DO_INTRO },
+    {
+      key: "history",
+      label: "History",
+      id: "todo-history",
+      disabled: !extOn,
+      title: extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off",
+    },
+  ];
+  const counts = todoHeadCounts(tallyOf);
+
   const card = (
-      <div id="todo-card" role={windowed ? "region" : "dialog"} aria-labelledby="todo-title">
-        <div className="ws-head todo-head">
-          <h2 id="todo-title">To-do</h2>
-          {view === "todo" && tally && (
-            <span className="todo-tally" id="todo-tally">
-              {tally}
-            </span>
-          )}
-          <span className="todo-intro muted">
-            {view === "couldnt" ? COULDNT_DO_INTRO : view === "leftovers" ? TIDY_INTRO : TODO_INTRO}
-          </span>
-          <button
-            type="button"
-            id="todo-leftovers"
-            aria-pressed={view === "leftovers"}
-            title="Sessions agents started that are finished but still open — close them in one go"
-            onClick={() => setView((v) => (v === "leftovers" ? "todo" : "leftovers"))}
-          >
-            {view === "leftovers" ? "Back to To-do" : "Left over"}
-            {view !== "leftovers" && leftoverCount > 0 && (
-              <span className="todo-count todo-leftover-count">{leftoverCount}</span>
+      <div id="todo-card" role={windowed ? "region" : "dialog"} aria-labelledby="todo-title" data-view={view}>
+        <DialogHead
+          className="todo-head"
+          title="To-do"
+          titleId="todo-title"
+          help={<HelpTip id="todo-help">{TODO_HELP}</HelpTip>}
+          meta={
+            counts.length > 0 && (
+              <span className="todo-tally" id="todo-tally">
+                {counts.map((c, i) => (
+                  <span key={c.key} className={"todo-tally-part" + (c.tone ? " tone-" + c.tone : "")}>
+                    {i > 0 && <span className="todo-tally-sep"> · </span>}
+                    {c.text}
+                  </span>
+                ))}
+              </span>
+            )
+          }
+          actions={
+            windowed ? undefined : (
+            <>
+            {viewPopoutSupported() && (
+              <button
+                type="button"
+                id="todo-popout"
+                title="Open To-do in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)"
+                onClick={() => popOutView("todo")}
+                {...viewTearProps("todo")}
+              >
+                <span aria-hidden="true">⧉ </span>New window
+              </button>
             )}
-          </button>
-          <button
-            type="button"
-            id="todo-couldnt"
-            aria-pressed={view === "couldnt"}
-            title="Tasks an agent couldn’t finish, kept to try again with a clearer request, a way to check the work, or a newer model"
-            onClick={() => setView((v) => (v === "couldnt" ? "todo" : "couldnt"))}
-          >
-            {view === "couldnt" ? "Back to To-do" : "Couldn’t do"}
-            {view !== "couldnt" && couldntCount > 0 && <span className="todo-count todo-couldnt-count">{couldntCount}</span>}
-          </button>
-          <button
-            type="button"
-            id="todo-history"
-            aria-pressed={view === "todo" && listTab === "history"}
-            disabled={!extOn}
-            title={extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off"}
-            onClick={() => {
-              if (view !== "todo") {
-                setView("todo");
-                setListTab("history");
-                return;
-              }
-              setListTab((t) => (t === "history" ? "todo" : "history"));
-            }}
-          >
-            {listTab === "history" ? "Back to the list" : "History"}
-          </button>
-          {!windowed && viewPopoutSupported() && (
             <button
               type="button"
-              id="todo-popout"
-              title="Open To-do in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)"
-              onClick={() => popOutView("todo")}
-              {...viewTearProps("todo")}
+              id="todo-pin"
+              disabled={!extOn}
+              title={
+                extOn
+                  ? "Open To-do as a pane in the grid from now on (the pane's “Open as dialog” brings this back)"
+                  : "The pane is the To-do extension's — it is turned off"
+              }
+              onClick={pinTodoAsPane}
             >
-              <span aria-hidden="true">⧉ </span>New window
+              Pin as pane
             </button>
-          )}
-          {!windowed && <button
-            type="button"
-            id="todo-pin"
-            disabled={!extOn}
-            title={
-              extOn
-                ? "Open To-do as a pane in the grid from now on (the pane's “Open as dialog” brings this back)"
-                : "The pane is the To-do extension's — it is turned off"
-            }
-            onClick={pinTodoAsPane}
-          >
-            Pin as pane
-          </button>}
-          {!windowed && <button type="button" id="todo-close" onClick={close}>
-            Close
-          </button>}
-        </div>
+            </>
+            )
+          }
+          onClose={windowed ? undefined : close}
+          closeId="todo-close"
+        />
+        <DialogTabs tabs={tabs} value={view} onChange={(k) => setView(k as TodoView)} label="To-do views" idPrefix="todo" id="todo-tabs" />
         {view === "couldnt" ? (
           <CouldntDoView onLeave={close} />
         ) : view === "leftovers" ? (
@@ -261,14 +266,14 @@ export function TodoDialogBody({ target, windowed = false }: { target: string | 
         ) : (
           <div className="todo-body">
             <div className="todo-list" aria-label="To-do">
-              {rows.length > 0 && (
+              {view === "todo" && rows.length > 0 && (
                 <section className="todo-group todo-blocking" id="todo-group-blocking" aria-labelledby="todo-group-blocking-h">
                   <h3 className="todo-group-head" id="todo-group-blocking-h">
                     Blocking an agent
-                    <span className="todo-count is-red">{rows.length}</span>
+                    <span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{needsYouCount(rows)}</span>
                   </h3>
                   {rows.map((r) => (
-                    <BlockingRow
+                    <TodoRow
                       key={r.key}
                       it={r}
                       selected={shown?.group === "blocking" && shown.key === r.key}
@@ -279,10 +284,12 @@ export function TodoDialogBody({ target, windowed = false }: { target: string | 
                   ))}
                 </section>
               )}
-              <ReadyToCheckGroup
-                selectedId={shown?.group === "ready" ? shown.id : null}
-                onSelect={(id) => pickHere({ group: "ready", id })}
-              />
+              {view === "todo" && (
+                <ReadyToCheckGroup
+                  selectedId={shown?.group === "ready" ? shown.id : null}
+                  onSelect={(id) => pickHere({ group: "ready", id })}
+                />
+              )}
               <section className="todo-group todo-yours" id="todo-group-yours">
                 <TodoListEmbed tab={listTab} onClose={close} pane={{ host: listHost, onPick: onListPick, onControls: setListCtl }} />
               </section>
@@ -294,7 +301,7 @@ export function TodoDialogBody({ target, windowed = false }: { target: string | 
                 <CheckCardDetail id={shown.id} onClose={() => setPick(null)} />
               ) : shown?.group === "yours" ? null : (
                 <div className="todo-detail-empty muted" id="todo-detail-empty">
-                  {empty
+                  {empty && !hist
                     ? "Nothing is blocked on you and nothing is waiting to be checked."
                     : "Pick something on the left to see it here."}
                 </div>

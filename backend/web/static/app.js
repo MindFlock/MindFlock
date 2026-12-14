@@ -24300,6 +24300,104 @@ function firstLine$3(text) {
 	return "";
 }
 //#endregion
+//#region src/lib/stateWords.ts
+var STATE_WORDS = {
+	permission: {
+		label: "Permission",
+		tone: "attention",
+		needsYou: true
+	},
+	question: {
+		label: "Question",
+		tone: "attention",
+		needsYou: true
+	},
+	your_step: {
+		label: "Your step",
+		tone: "attention",
+		needsYou: true
+	},
+	paused: {
+		label: "Paused",
+		tone: "attention",
+		needsYou: true
+	},
+	halted: {
+		label: "Halted",
+		tone: "failed",
+		needsYou: true
+	},
+	offline: {
+		label: "Offline",
+		tone: "failed",
+		needsYou: false
+	},
+	working: {
+		label: "Working",
+		tone: "working",
+		needsYou: false
+	},
+	idle: {
+		label: "Idle",
+		tone: "quiet",
+		needsYou: false
+	},
+	ready_to_check: {
+		label: "Ready to check",
+		tone: "quiet",
+		needsYou: false
+	}
+};
+var ACTION_WORDS = {
+	answer: "Answer",
+	done: "Done",
+	carryOn: "Carry on",
+	retry: "Retry",
+	skip: "Skip",
+	restart: "Restart",
+	open: "Open"
+};
+var NEED_YOU_COUNT_CLASS = "mf-count-need-you";
+function toneOf(t) {
+	switch (t) {
+		case "attention": return "attention";
+		case "broken": return "failed";
+		case "working":
+		case "verifying": return "working";
+		default: return "quiet";
+	}
+}
+function askWordKey(inst) {
+	const a = inst?.asking;
+	return a && typeof a === "object" && a.kind === "dialog" ? "permission" : "question";
+}
+function stateWordKey(ss, inst) {
+	if (ss.state === "needs_you") switch (ss.reason) {
+		case "question": return askWordKey(inst);
+		case "flight_you": return "your_step";
+		case "flight_paused": return "paused";
+		case "flight_halted": return "halted";
+		default: return null;
+	}
+	if (ss.state === "offline") return ss.label === STATE_WORDS.offline.label ? "offline" : null;
+	if (ss.state === "working") return ss.label === STATE_WORDS.working.label ? "working" : null;
+	if (ss.state === "idle") return ss.label === STATE_WORDS.idle.label && !ss.end ? "idle" : null;
+	return null;
+}
+function chipOf(ss, inst) {
+	const key = stateWordKey(ss, inst);
+	if (key) return {
+		key,
+		label: STATE_WORDS[key].label,
+		tone: STATE_WORDS[key].tone
+	};
+	return {
+		key: null,
+		label: ss.label,
+		tone: toneOf(ss.tone)
+	};
+}
+//#endregion
 //#region src/lib/autopilot.ts
 var LANE_ORDER = [
 	"leave",
@@ -24435,8 +24533,8 @@ function perchLabel(title) {
 	return t ? "Wait for me: " + t : "Wait for me";
 }
 function perchedOnYou(stepTitle) {
-	const t = String(stepTitle || "").trim().replace(/^(you|perch|wait for me):\s*/i, "");
-	return "Needs you" + (t ? ": " + t : "");
+	const t = String(stepTitle || "").trim().replace(/^(you|perch|wait for me|your step|needs you):\s*/i, "");
+	return STATE_WORDS.your_step.label + (t ? ": " + t : "");
 }
 function stepStateOf(f, step, index) {
 	const rec = f.step_states?.[step.id]?.state;
@@ -24518,7 +24616,7 @@ function stripParts(f, now = Date.now()) {
 	const out = {
 		plan: f.plan_name || "",
 		dots: stripDots(f),
-		state: f.state === "halted" ? "Halted" : "Needs you",
+		state: f.state === "halted" ? STATE_WORDS.halted.label : STATE_WORDS.your_step.label,
 		what,
 		stop: title + (elapsed ? " (" + elapsed + ")" : "")
 	};
@@ -24537,13 +24635,13 @@ function stripLabel(f, now = Date.now()) {
 	const title = "steps" in f ? f.steps[f.cursor]?.title || "" : f.step?.title || "";
 	const elapsed = "steps" in f ? currentElapsed(f, now) : "";
 	let lead = "";
-	if (f.state === "paused") lead = "Paused · ";
+	if (f.state === "paused") lead = STATE_WORDS.paused.label + " · ";
 	else if (f.state === "halted") {
 		const why = short(haltedWhy(title, String(f.reason ?? "")));
-		lead = "Halted · " + (why ? why + " · " : "");
+		lead = STATE_WORDS.halted.label + " · " + (why ? why + " · " : "");
 	} else if (f.state === "waiting_you") {
 		const what = waitsFor(f, title);
-		lead = "Needs you · " + (what ? what + " · " : "");
+		lead = STATE_WORDS.your_step.label + " · " + (what ? what + " · " : "");
 	}
 	const tail = f.state === "done" ? "Finished" : f.state === "cancelled" ? "Cancelled" : lead + title + (elapsed ? " (" + elapsed + ")" : "");
 	return [
@@ -25480,7 +25578,6 @@ function backgroundHint(inst, now = nowS$1()) {
 }
 //#endregion
 //#region src/lib/heldOffline.ts
-var HELD_CHIP = "Offline · Start";
 function isHeldOffline(inst) {
 	if (!inst || !inst.held_offline) return false;
 	if (inst.device || inst.status === "paused" || inst.workspace_missing) return false;
@@ -25505,7 +25602,7 @@ function heldWasQueued(err) {
 	return !(b && typeof b === "object" && b.queued === false);
 }
 function heldQueuedText(name, queued = true) {
-	return queued ? "Queued — " + name + " is offline; press Start to send it." : name + " is offline since a crash — press Start, then send it again.";
+	return queued ? "Queued — " + name + " is offline; press Restart to send it." : name + " is offline since a crash — press Restart, then send it again.";
 }
 function heldRows(instances, missing) {
 	return instances.filter((i) => !i.pending && !i.sleeping && isHeldOffline(i) && !(missing && missing(i)));
@@ -25737,7 +25834,7 @@ var STATE_LABEL$1 = {
 };
 var REASON_LABEL$1 = {
 	question: "Question",
-	flight_you: "Needs you",
+	flight_you: "Your step",
 	flight_paused: "Paused before its halt point",
 	flight_halted: "Halted",
 	precommit_failed: "Pre-commit failed",
@@ -26090,7 +26187,13 @@ function deriveSessionState(inst, extras) {
 	};
 	if (inst.setup && inst.setup.state === "failed" && setupHolds(inst.setup)) return needsYou("setup_failed", "Worktree setup failed — prompts are held; re-run it from the actions menu (log: .mindflock_setup.log)");
 	const act = extras?.activity ?? effectiveActivity(inst);
-	if (act === "clarify") return needsYou("question", "The agent asked you a question — answer it in its pane or from the bell");
+	if (act === "clarify") {
+		const word = askWordKey(inst);
+		return {
+			...needsYou("question", word === "permission" ? "The agent asks permission — answer it in its pane or from To-do" : "The agent asked you a question — answer it in its pane or from To-do"),
+			label: STATE_WORDS[word].label
+		};
+	}
 	const fl = inst.flight;
 	const verifyEarly = verifyOf(inst);
 	const verifySpeaks = fl?.step?.kind === "verify" && !!verifyEarly && !!verifyNeedsYou(verifyEarly);
@@ -26221,7 +26324,7 @@ function needsYouAction(ss, prUrl) {
 	switch (ss.reason) {
 		case "question": return {
 			act: "bell",
-			aria: "Question — answer it in the bell"
+			aria: ss.label + " — answer it in the bell"
 		};
 		case "flight_you": return {
 			act: "bell",
@@ -26575,9 +26678,6 @@ function childrenByParent(rows) {
 }
 function inFamily(row, isWorker, kids) {
 	return isWorker || kids > 0 || !!row.playbook;
-}
-function workerOf(parent, nameOf) {
-	return parent ? "· worker of " + nameOf(parent) : "";
 }
 var LANE_HEAD = {
 	leave: "agent only",
@@ -27211,9 +27311,12 @@ function setCalmBarDefaults(keys) {
 	calmExtra = next;
 	return true;
 }
+var DEFAULT_HIDDEN_EXT_BARS = ["ext:todo"];
+var FOOTER_BARS = ["usage", "memory"];
 function defaultHiddenBars() {
 	const visible = new Set(DEFAULT_VISIBLE_BARS);
 	const out = SIDEBAR_BARS.map((b) => b.key).filter((k) => !visible.has(k));
+	for (const k of DEFAULT_HIDDEN_EXT_BARS) if (!out.includes(k)) out.push(k);
 	for (const k of calmExtra) if (!out.includes(k)) out.push(k);
 	return out;
 }
@@ -28848,7 +28951,6 @@ var useUi = create((set, get) => ({
 	aliases: load$1("mf_aliases", {}),
 	collapsedDevices: new Set(load$1("cs_devcollapse", [])),
 	collapsedRuns: new Set(load$1("mf_runcollapse", [])),
-	collapsedFamilies: new Set(load$1("mf_familycollapse", [])),
 	barsExplicit: !firstRun("mf_hiddenbars"),
 	narrow: false,
 	hiddenBars: new Set(firstRun("mf_hiddenbars") ? defaultHiddenBars() : load$1("mf_hiddenbars", [])),
@@ -28857,7 +28959,6 @@ var useUi = create((set, get) => ({
 	customizePage: load$1("mf_customize_page", "sidebar") === "pane" ? "pane" : "sidebar",
 	memoryPopAsk: 0,
 	showFilter: load$1("mf_show_filter", true),
-	filterPeek: false,
 	reduceMotion: load$1("mf_reduce_motion", false),
 	skyBirds: load$1("mf_sky_flock", false) === true,
 	breakReminder: load$1("mf_break_on", false),
@@ -29093,12 +29194,8 @@ var useUi = create((set, get) => ({
 	}),
 	setShowFilter: (on) => {
 		save("mf_show_filter", on);
-		set({
-			showFilter: on,
-			filterPeek: false
-		});
+		set({ showFilter: on });
 	},
-	setFilterPeek: (on) => set({ filterPeek: on }),
 	setAlias: (title, alias) => {
 		const prev = get().aliases[title] || "";
 		const write = (value) => {
@@ -29131,13 +29228,6 @@ var useUi = create((set, get) => ({
 		else next.add(runId);
 		save("mf_runcollapse", [...next]);
 		set({ collapsedRuns: next });
-	},
-	toggleFamilyCollapsed: (parent) => {
-		const next = new Set(get().collapsedFamilies);
-		if (next.has(parent)) next.delete(parent);
-		else next.add(parent);
-		save("mf_familycollapse", [...next]);
-		set({ collapsedFamilies: next });
 	},
 	toggleBarHidden: (key) => {
 		const next = new Set(get().hiddenBars);
@@ -29985,7 +30075,7 @@ function splitRail(entries, runs, opts = {}) {
 		let limited = false;
 		for (const e of mine) {
 			const a = act(e.inst);
-			if (a === "clarify") needsTitles.add(e.key);
+			if (opts.needs ? opts.needs.has(e.inst.title) : a === "clarify") needsTitles.add(e.key);
 			if (a === "limit") limited = true;
 		}
 		for (const t of tasks) if (t.state === "needs_you") needsTitles.add(t.title || t.id);
@@ -31921,12 +32011,12 @@ function newCount(items, seen = hubSeen()) {
 }
 function stateWord(activity) {
 	const a = String(activity || "");
-	if (a === "working") return "Working";
-	if (a === "clarify" || a === "ask" || a === "question") return "Question";
+	if (a === "working") return STATE_WORDS.working.label;
+	if (a === "clarify" || a === "ask" || a === "question") return STATE_WORDS.question.label;
 	if (a === "limit") return "Waiting on limit";
-	if (a === "offline") return "Offline";
+	if (a === "offline") return STATE_WORDS.offline.label;
 	if (a === "starting" || a === "loading") return "Starting";
-	return "Idle";
+	return STATE_WORDS.idle.label;
 }
 function humanSize(n) {
 	if (!(n > 0)) return "0 bytes";
@@ -35726,7 +35816,15 @@ function placeTip(anchor, size, view, gap = 8, margin = 8) {
 		arrowX: Math.round(arrowX)
 	};
 }
-function InfoTip({ children, label = "More info", id, className }) {
+function HelpTip({ children, label = "About this window", id }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, {
+		glyph: "help",
+		label,
+		id,
+		children
+	});
+}
+function InfoTip({ children, label = "More info", id, className, glyph = "info" }) {
 	const autoId = (0, import_react.useId)();
 	const tipId = (id || "infotip" + autoId.replace(/[^a-zA-Z0-9_-]/g, "")) + "-tip";
 	const [state, dispatch] = (0, import_react.useReducer)(tipReduce, TIP_CLOSED);
@@ -35812,7 +35910,7 @@ function InfoTip({ children, label = "More info", id, className }) {
 			type: "button",
 			ref: btnRef,
 			id,
-			className: "infotip-btn" + (open ? " open" : "") + (className ? " " + className : ""),
+			className: "infotip-btn" + (glyph === "help" ? " infotip-help" : "") + (open ? " open" : "") + (className ? " " + className : ""),
 			"aria-label": label,
 			"aria-describedby": tipId,
 			"aria-expanded": open,
@@ -35839,7 +35937,10 @@ function InfoTip({ children, label = "More info", id, className }) {
 				else if (!state.hover) now("enter");
 				lastPointer.current = "";
 			},
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+			children: glyph === "help" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				"aria-hidden": "true",
+				children: "?"
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
 				viewBox: "0 0 16 16",
 				width: "14",
 				height: "14",
@@ -35921,6 +36022,14 @@ var SURFACES = [
 	["mandarin", "Mandarin Duck"],
 	["flamingo", "Flamingo"]
 ];
+var SURFACE_NOTES = {
+	"": "Cool blue-grey",
+	raven: "Pure black ink",
+	heron: "Neutral silver",
+	owl: "Grey page, no white",
+	wren: "Cream paper",
+	magpie: "Strongest contrast"
+};
 function ThemePreview({ surface, light }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "theme-preview",
@@ -36028,13 +36137,20 @@ function Appearance(_) {
 			setSurface(name);
 			apply$1(DIMS.surface, name);
 		},
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ThemePreview, {
-			surface: name,
-			light: themeLight
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "sw-label",
-			children: label
-		})]
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ThemePreview, {
+				surface: name,
+				light: themeLight
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "sw-label",
+				children: label
+			}),
+			SURFACE_NOTES[name] && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "sw-note",
+				children: SURFACE_NOTES[name]
+			})
+		]
 	}, name || "default");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
@@ -37465,7 +37581,7 @@ function needsAttention(attn, waiting) {
 					attn: {
 						p: 0,
 						title: w.title,
-						reason: REASON_LABEL$1.question,
+						reason: STATE_WORDS[askWordKey({ asking: { kind: w.kind } })].label,
 						snippet: text,
 						question: text
 					}
@@ -40917,6 +41033,16 @@ var NEEDS_YOU_KINDS = [
 	"behaviors",
 	"ready"
 ];
+var COUNTED_KINDS = [
+	"asking",
+	"approval",
+	"wait_for_me",
+	"halted",
+	"plan"
+];
+function countsAsNeedsYou(kind) {
+	return COUNTED_KINDS.includes(typeof kind === "string" ? kind : kind.kind);
+}
 function withFlightYou(waiting, instances) {
 	const out = (waiting || []).slice();
 	const listed = new Set(out.filter((w) => w.kind === "flight_you").map((w) => w.title));
@@ -41057,7 +41183,7 @@ function kindOf$1(r, byTitle) {
 	return rowWaitsOnYou(fl) ? "wait_for_me" : "broken";
 }
 var ORDER = new Map(NEEDS_YOU_KINDS.map((k, i) => [k, i]));
-function needsYouRows(src) {
+function attentionRows(src) {
 	const instances = src.instances || [];
 	const byTitle = new Map(instances.map((i) => [i.title, i]));
 	const fullById = new Map((src.flights || []).map((f) => [f.id, f]));
@@ -41098,18 +41224,30 @@ function needsYouRows(src) {
 	}
 	return rows.map((r, i) => [r, i]).sort((a, b) => ORDER.get(a[0].kind) - ORDER.get(b[0].kind) || a[1] - b[1]).map(([r]) => r);
 }
+function needsYouRows(src) {
+	return attentionRows(src).filter(countsAsNeedsYou);
+}
+function needsYouCount(rows) {
+	let n = 0;
+	for (const r of rows) if (countsAsNeedsYou(r)) n++;
+	return n;
+}
 function needsYouBadge(rows) {
 	return {
-		count: rows.length,
+		count: needsYouCount(rows),
 		failing: rows.some((r) => r.kind === "halted")
 	};
 }
 function useNeedsYou() {
+	const rows = useAttentionRows();
+	return (0, import_react.useMemo)(() => rows.filter(countsAsNeedsYou), [rows]);
+}
+function useAttentionRows() {
 	const { data: instances } = useInstances();
 	const { data: outbox } = useOutbox();
 	const { data: flights } = useFlights();
 	const { data: plans } = useTestPlans();
-	return (0, import_react.useMemo)(() => needsYouRows({
+	return (0, import_react.useMemo)(() => attentionRows({
 		instances: instances || [],
 		waiting: outbox?.groups?.waiting,
 		flights,
@@ -41881,13 +42019,7 @@ function openTodoList() {
 }
 //#endregion
 //#region src/lib/todoHub.ts
-var BLOCKING_KINDS = [
-	"asking",
-	"approval",
-	"wait_for_me",
-	"halted",
-	"plan"
-];
+var BLOCKING_KINDS = COUNTED_KINDS;
 function blockingRows(rows) {
 	return rows.filter((r) => BLOCKING_KINDS.includes(r.kind));
 }
@@ -41897,11 +42029,10 @@ function num$7(v) {
 function todoTally(blocked, resp) {
 	const r = resp && typeof resp === "object" ? resp : {};
 	const b = Math.max(0, Math.floor(Number(blocked) || 0));
-	const mine = num$7(r.needs_you) ?? 0;
 	return {
-		needYou: b + mine,
+		needYou: b,
 		blocked: b,
-		mine,
+		mine: num$7(r.needs_you) ?? 0,
 		toCheck: num$7(r.ready) ?? 0,
 		open: num$7(r.open) ?? num$7(r.count) ?? 0
 	};
@@ -41909,30 +42040,41 @@ function todoTally(blocked, resp) {
 function todoPill(t) {
 	if (t.needYou > 0) return {
 		n: t.needYou,
-		tone: "need"
+		tone: "need",
+		label: needYouWords(t.needYou)
 	};
-	if (t.toCheck > 0) return {
-		n: t.toCheck,
-		tone: "check"
+	const n = t.mine + t.toCheck;
+	if (n <= 0) return null;
+	const what = [];
+	if (t.mine > 0) what.push(t.mine + (t.mine === 1 ? " to-do marked for you" : " to-dos marked for you"));
+	if (t.toCheck > 0) what.push(t.toCheck + " to check");
+	return {
+		n,
+		tone: "check",
+		label: n + " in To-do: " + what.join(", ")
 	};
-	return null;
+}
+function needYouWords(n) {
+	return n + (n === 1 ? " needs you" : " need you");
 }
 function todoTallyLine(t) {
 	const parts = [];
-	if (t.needYou > 0) parts.push(t.needYou + (t.needYou === 1 ? " needs you" : " need you"));
+	if (t.needYou > 0) parts.push(needYouWords(t.needYou));
 	if (t.toCheck > 0) parts.push(t.toCheck + " to check");
-	if (t.open > 0) parts.push(t.open + " open");
+	if (t.open > 0) parts.push(t.open + (t.open === 1 ? " open to-do" : " open to-dos") + (t.mine > 0 ? ", " + t.mine + " marked for you" : ""));
+	else if (t.mine > 0) parts.push(t.mine + (t.mine === 1 ? " to-do marked for you" : " to-dos marked for you"));
 	return parts.join(" · ");
 }
 function todoTitle(t, keys = "") {
 	const lines = ["To-do — what waits on you: agents blocked on you, work to check, your own list" + keys];
+	const pill = todoPill(t);
+	if (pill) lines.push("The number: " + (pill.tone === "need" ? pill.label + " (sessions and routes stopped until you act)" : pill.label));
 	const line = todoTallyLine(t);
 	if (line) lines.push(line);
-	if (t.blocked > 0) lines.push(t.blocked + (t.blocked === 1 ? " agent is blocked on you" : " agents are blocked on you"));
 	return lines.join("\n");
 }
 function waitingLine(n) {
-	return n + " waiting on you → To-do";
+	return needYouWords(n) + " → To-do";
 }
 var TODO_PANE_KEY = "todo:list";
 var TODO_PINNED_KEY = "mf_todo_pinned";
@@ -42146,9 +42288,12 @@ function findSessions(rows, query, needs = []) {
 	});
 	return out.sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.r);
 }
-function finderSub(row) {
+function finderManyDevices(rows) {
+	return rows.some((r) => !r.here);
+}
+function finderSub(row, many = false) {
 	return [
-		row.here ? "" : row.device,
+		row.here ? many ? "This device" : "" : row.device,
 		row.branch,
 		row.task
 	].filter(Boolean).join(" · ");
@@ -44479,11 +44624,6 @@ function moveSessionTitle(from, to) {
 		patch.hidden = hidden;
 		persist("mf_hidden", [...hidden]);
 	}
-	if (s.collapsedFamilies.has(from)) {
-		const fam = new Set(swap([...s.collapsedFamilies]));
-		patch.collapsedFamilies = fam;
-		persist("mf_familycollapse", [...fam]);
-	}
 	useFamilyOpen.getState().rename(from, to);
 	if (s.bulkSelected.has(from)) patch.bulkSelected = new Set(swap([...s.bulkSelected]));
 	if (s.bulkAnchor === from) patch.bulkAnchor = to;
@@ -44872,6 +45012,83 @@ function Modal({ onClose, onEscape, closeOnBackdrop = true, closeOnEscape = true
 		children
 	});
 	return portal ? (0, import_react_dom.createPortal)(shell, document.body) : shell;
+}
+function DialogHead({ title, titleId, help, meta, actions, onClose, closeId, closeLabel, className, id }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ws-head dlg-head" + (className ? " " + className : ""),
+		id,
+		children: [
+			title != null && title !== "" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				id: titleId,
+				children: title
+			}),
+			help,
+			meta,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "dlg-head-sp",
+				"aria-hidden": "true"
+			}),
+			actions,
+			onClose && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: closeId,
+				className: "dlg-close",
+				title: "Close (Esc)",
+				"aria-label": closeLabel,
+				onClick: onClose,
+				children: "Close"
+			})
+		]
+	});
+}
+function tabKeyTarget(key, at, n) {
+	if (n <= 0) return -1;
+	if (key === "ArrowRight") return (at + 1) % n;
+	if (key === "ArrowLeft") return (at - 1 + n) % n;
+	if (key === "Home") return 0;
+	if (key === "End") return n - 1;
+	return -1;
+}
+function DialogTabs({ tabs, value, onChange, label, idPrefix, id }) {
+	const refs = (0, import_react.useRef)({});
+	const live = tabs.filter((t) => !t.disabled);
+	const onKey = (e, key) => {
+		const to = tabKeyTarget(e.key, live.findIndex((t) => t.key === key), live.length);
+		if (to < 0) return;
+		e.preventDefault();
+		onChange(live[to].key);
+		refs.current[live[to].key]?.focus();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "dlg-tabs",
+		role: "tablist",
+		"aria-label": label,
+		id,
+		children: tabs.map((t) => {
+			const on = t.key === value;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				ref: (el) => {
+					refs.current[t.key] = el;
+				},
+				type: "button",
+				role: "tab",
+				id: t.id || idPrefix + "-tab-" + t.key,
+				"aria-selected": on,
+				"aria-controls": t.controls,
+				tabIndex: on ? 0 : -1,
+				disabled: t.disabled,
+				title: t.title,
+				className: "dlg-tab" + (on ? " active" : ""),
+				"data-tab": t.key,
+				onClick: () => onChange(t.key),
+				onKeyDown: (e) => onKey(e, t.key),
+				children: [t.label, !!t.count && t.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dlg-tab-count" + (t.tone ? " tone-" + t.tone : "") + (t.tone === "attention" ? " " + NEED_YOU_COUNT_CLASS : ""),
+					children: t.count
+				})]
+			}, t.key);
+		})
+	});
 }
 //#endregion
 //#region src/extensions/ExtPaneBody.tsx
@@ -48820,218 +49037,11 @@ function FlightPausedRow({ w, row, shown }) {
 //#endregion
 //#region src/components/todo/BlockingRow.tsx
 var VERIFY_NEEDS_YOU = "Verify needs you";
-var BLOCKING_KIND_LABEL = {
-	asking: "Asking you",
-	approval: "Waiting for your approval",
-	wait_for_me: "Waiting for you",
-	halted: "Halted — retry or skip",
-	plan: "Plan ready — review & Go"
-};
-function blockingReason(r) {
-	if (r.plan) return "Plan ready — review & Go";
-	if (r.waiting) return r.waiting.reason || r.waiting.text || "";
-	if (r.behaviors) return isFailing(r.behaviors) ? REASON_LABEL$1.verify_failed : VERIFY_NEEDS_YOU;
-	return r.attn?.reason || "";
-}
 function blockingName(r) {
 	if (r.title) return windowName(r.title);
 	if (r.flight) return r.flight.subject?.title || r.flight.plan_name || "Route";
 	if (r.behaviors) return r.behaviors.title || r.behaviors.id;
 	return r.waiting?.run?.name || r.waiting?.text || "Waiting";
-}
-function useFamilyOf() {
-	const { data: instances = [] } = useInstances();
-	return (0, import_react.useMemo)(() => {
-		const families = childrenByParent(instances);
-		const byTitle = new Map(instances.map((i) => [i.title, i]));
-		return (title) => {
-			const inst = byTitle.get(title);
-			if (!inst || inst.device) return null;
-			const parent = inst.parent && families.get(inst.parent)?.includes(inst) ? inst.parent : "";
-			return inFamily(inst, !!parent, families.get(title)?.length ?? 0) ? { parent } : null;
-		};
-	}, [instances]);
-}
-function rowKey$1(e) {
-	if (e.target !== e.currentTarget || e.key !== "Enter" && e.key !== " ") return;
-	e.preventDefault();
-	e.currentTarget.click();
-}
-function BlockingRow({ it, onSelect, leave, selected, flashing }) {
-	const { data: instances = [] } = useInstances();
-	const { data: runs } = useRuns();
-	const familyOf = useFamilyOf();
-	const byTitle = (0, import_react.useMemo)(() => new Map(instances.map((i) => [i.title, i])), [instances]);
-	useUi((s) => s.aliases);
-	const sel = (selected ? " is-selected" : "") + (flashing ? " flash" : "");
-	const jump = (title) => {
-		if (!byTitle.has(title)) return;
-		leave();
-		openSession$1(title);
-	};
-	const pick = {
-		onClick: onSelect,
-		"data-needs": it.key,
-		"aria-current": selected ? "true" : void 0
-	};
-	if (it.waiting) {
-		const w = it.waiting;
-		const runId = w.run?.id || "";
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "attn-wait todo-row" + sel,
-			"data-attn": it.title || void 0,
-			"data-run": runId || void 0,
-			"data-kind": it.kind,
-			...pick,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WaitingRow$1, {
-				w,
-				row: it.title ? byTitle.get(it.title) : void 0,
-				shown: windowName,
-				group: runId ? w.run?.name || runs?.find((r) => r.id === runId)?.name || "" : "",
-				runInfo: runId ? runs?.find((r) => r.id === runId) : void 0
-			})
-		});
-	}
-	if (it.behaviors) {
-		const plan = it.behaviors;
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "attn-item p2 todo-row" + sel,
-			role: "button",
-			tabIndex: 0,
-			onKeyDown: rowKey$1,
-			"data-kind": it.kind,
-			...pick,
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "attn-title",
-					children: plan.title || plan.id
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "attn-reason",
-					children: blockingReason(it)
-				})
-			]
-		});
-	}
-	if (it.plan) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "attn-item p1 todo-row" + sel,
-		role: "button",
-		tabIndex: 0,
-		onKeyDown: rowKey$1,
-		"data-attn": it.title,
-		"data-kind": it.kind,
-		...pick,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "attn-title",
-				children: windowName(it.title)
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "attn-reason",
-				children: "Plan ready"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "test-btn todo-row-act",
-				onClick: (e) => {
-					e.stopPropagation();
-					leave();
-					useUi.getState().openMap(it.title, { section: "plan" });
-				},
-				children: "Review & Go"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "attn-snippet",
-				children: [
-					it.plan,
-					" planned file",
-					it.plan === 1 ? "" : "s"
-				]
-			})
-		]
-	});
-	const a = it.attn;
-	const fam = a.p === 0 ? familyOf(it.title) : null;
-	const v = verifyOf(byTitle.get(it.title) || {});
-	const toSteps = (title) => {
-		leave();
-		openBehaviors({
-			planId: v?.plan || title,
-			title
-		});
-	};
-	if (v?.state === "needs_you") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "attn-item p" + a.p + " todo-row" + sel,
-		"data-attn": it.title,
-		"data-kind": it.kind,
-		...pick,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "attn-title linklike",
-				title: "See its Verify steps",
-				onClick: () => toSteps(it.title),
-				children: windowName(it.title)
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "attn-reason",
-				children: VERIFY_NEEDS_YOU
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "attn-verify",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyConfirm, { verify: v })
-			})
-		]
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "attn-item p" + a.p + " todo-row" + sel,
-		"data-attn": it.title,
-		"data-kind": it.kind,
-		role: a.p === 0 ? void 0 : "button",
-		tabIndex: a.p === 0 ? void 0 : 0,
-		onKeyDown: a.p === 0 ? void 0 : rowKey$1,
-		...pick,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "attn-dot" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "attn-title",
-				children: windowName(it.title)
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "attn-reason",
-				children: a.reason
-			}),
-			fam?.parent && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "attn-lineage",
-				children: workerOf(fam.parent, displayName)
-			}),
-			a.p === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnswerStrip, {
-				title: it.title,
-				activity: a.question !== void 0 ? "idle" : "clarify",
-				question: a.question,
-				variant: "bell",
-				onOpen: () => jump(it.title),
-				onReply: () => {
-					leave();
-					openAsk(it.title);
-				},
-				onRedirect: fam ? () => {
-					leave();
-					openThread(fam.parent || it.title, it.title);
-				} : void 0
-			}) : !!a.snippet && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "attn-snippet",
-				children: [
-					"“",
-					typeof a.snippet === "string" ? a.snippet : JSON.stringify(a.snippet),
-					"”"
-				]
-			})
-		]
-	});
 }
 //#endregion
 //#region src/lib/revealGroup.ts
@@ -51077,6 +51087,9 @@ function verifyNotifTitle(row, name) {
 function viewerIsOwner$1() {
 	return !queryClient.getQueryData(["config"])?.guest;
 }
+function askWord(title) {
+	return STATE_WORDS[askWordKey((queryClient.getQueryData(["instances"]) || []).find((i) => i.title === title))].label;
+}
 function notifFromEvent(env) {
 	const d = env.data || {};
 	switch (env.event) {
@@ -51107,7 +51120,7 @@ function notifFromEvent(env) {
 		};
 		case "session.activity_changed":
 			if (env.new === "clarify") return {
-				text: REASON_LABEL$1.question,
+				text: askWord(String(env.session || "")),
 				cls: "n-warn"
 			};
 			if (env.new === "offline") return {
@@ -51313,7 +51326,7 @@ function notifFromEvent(env) {
 	}
 }
 function bellLabel(needCount) {
-	if (needCount > 0) return "Notifications, " + needCount + (needCount === 1 ? " needs you" : " need you");
+	if (needCount > 0) return "Notifications, " + needCount + (needCount === 1 ? " new alert" : " new alerts");
 	return "Notifications";
 }
 function blockingRowFor(rows, title) {
@@ -51321,7 +51334,7 @@ function blockingRowFor(rows, title) {
 	const runId = title.startsWith("run:") ? title.slice(4) : "";
 	return rows.find((r) => r.title === title || r.key === title) || (runId ? rows.find((r) => !r.title && r.waiting?.run?.id === runId) || rows.find((r) => r.waiting?.run?.id === runId) || null : null);
 }
-function rowKey(e) {
+function rowKey$1(e) {
 	if (e.target !== e.currentTarget || e.key !== "Enter" && e.key !== " ") return;
 	e.preventDefault();
 	e.currentTarget.click();
@@ -51466,7 +51479,7 @@ function NotificationsBell() {
 		"data-session": n.session,
 		role: "button",
 		tabIndex: 0,
-		onKeyDown: rowKey,
+		onKeyDown: rowKey$1,
 		onClick: () => {
 			if (n.lead) {
 				setOpen(false);
@@ -51567,7 +51580,7 @@ function NotificationsBell() {
 		ref: btnRef,
 		className: "tb-item" + (needCount > 0 ? " has-unread" : ""),
 		type: "button",
-		title: "Notifications — what happened while you were away. The number counts only what needs you; the rest is listed, not counted.",
+		title: "Notifications — what happened while you were away. The number counts new alerts you haven't opened (an agent asking, something failed); the rest is listed, not counted." + (attn.length > 0 ? "\n" + waitingLine(attn.length) : ""),
 		"aria-label": bellLabel(needCount),
 		"aria-expanded": open,
 		onClick: (e) => {
@@ -56381,12 +56394,13 @@ function taskLineOf(inst) {
 		title: prompt || text
 	};
 }
-function TaskLine({ inst }) {
+function TaskLine({ inst, wide, indent }) {
 	const { text, title } = taskLineOf(inst);
 	if (!text) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "lineage task-line",
+		className: "lineage task-line" + (wide ? " wide" : ""),
 		title,
+		style: wide && indent ? { marginLeft: indent } : void 0,
 		children: text
 	});
 }
@@ -56866,12 +56880,15 @@ function CommandPalette({ host }) {
 		tplVersion
 	]);
 	const filtered = (0, import_react.useMemo)(() => {
-		if (finding) return findSessions(sessions, query, needsYouNow()).map((r) => ({
-			label: r.name,
-			sub: finderSub(r) || void 0,
-			state: r.state,
-			run: () => selectSession(r.title)
-		}));
+		if (finding) {
+			const many = finderManyDevices(sessions);
+			return findSessions(sessions, query, needsYouNow()).map((r) => ({
+				label: r.name,
+				sub: finderSub(r, many) || void 0,
+				state: r.state,
+				run: () => selectSession(r.title)
+			}));
+		}
 		const out = rankActions(actions, query, {
 			showAll,
 			allRow: (n) => ({
@@ -60728,7 +60745,7 @@ async function submitDraft(title, name, say) {
 			if (body?.in_dialog) line = name + " is on a dialog — press Enter yourself when it is answered";
 			else if (body?.waking) line = name + " is waking up — say over again in a moment";
 			else if (body?.paused) line = name + " is paused — resume it first";
-			else if (body?.held) line = name + " is offline since a crash — press Start first";
+			else if (body?.held) line = name + " is offline since a crash — press Restart first";
 		}
 		return {
 			ok: false,
@@ -64416,7 +64433,6 @@ function resolveSession(name, titles, nameOf = displayName) {
 var NO_HOST$2 = {
 	togglePalette: () => useUi.getState().openDialogFor("palette"),
 	toggleShortcuts: () => useUi.getState().openDialogFor("shortcuts"),
-	focusFilter: () => {},
 	cycleWindow: () => {},
 	rowAt: () => null,
 	openDoctor: () => openSettings("doctor")
@@ -66942,6 +66958,9 @@ function clip$3(text, max = 200) {
 	const t = text.replace(/\s+/g, " ").trim();
 	return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
 }
+function cachedRow(title) {
+	return (queryClient.getQueryData(["instances"]) || []).find((i) => i.title === title);
+}
 function desktopNoteFor(event, data, env) {
 	const d = data || {};
 	switch (event) {
@@ -66950,7 +66969,7 @@ function desktopNoteFor(event, data, env) {
 			if (env?.new !== "clarify" || !title) return null;
 			const text = String(d.question || d.text || "").trim();
 			return {
-				title: slotted(title) + " needs you: Question",
+				title: slotted(title) + " needs you: " + STATE_WORDS[askWordKey(cachedRow(title))].label,
 				body: text ? clip$3(text) : "It's waiting on a dialog — answer it in MindFlock",
 				target: SESSION_TARGET + title
 			};
@@ -66960,7 +66979,7 @@ function desktopNoteFor(event, data, env) {
 			if (!title) return null;
 			const text = String(d.text || "").trim();
 			return {
-				title: slotted(title) + " needs you: Question",
+				title: slotted(title) + " needs you: " + STATE_WORDS.question.label,
 				body: text ? clip$3(text) : "It asked you a question in its reply",
 				target: SESSION_TARGET + title
 			};
@@ -69540,7 +69559,7 @@ function TopBar() {
 	const schedFailing = failingSchedules(sched.templates, sched.status).length;
 	const needs = useNeedsYou();
 	const perch = needsYouBadge(needs);
-	const todo = todoTally(blockingRows(needs).length, useTodoBadge());
+	const todo = todoTally(needsYouCount(needs), useTodoBadge());
 	const todoCount = todoPill(todo);
 	const quiet = topBarQuiet({
 		calm: useCalm(),
@@ -69580,14 +69599,15 @@ function TopBar() {
 	const barViews = ui.narrow;
 	const otherView = ui.view === "sky" ? "grid" : "sky";
 	const outViews = usePoppedViews();
-	const perchLine = perch.count > 0 ? "\n" + perch.count + (perch.count === 1 ? " needs you" : " need you") : "";
+	const perchLine = perch.count > 0 ? "\n" + needYouWords(perch.count) : "";
 	const foldable = [
 		barViews && {
 			key: "view",
 			label: "Switch to the " + viewLabel(otherView),
 			title: viewLabel(otherView) + " — " + VIEW_BLURB[otherView] + keys("view") + perchLine,
 			count: perch.count,
-			failing: perch.failing,
+			failing: false,
+			need: true,
 			open: () => toggleView()
 		},
 		{
@@ -69596,6 +69616,7 @@ function TopBar() {
 			title: scheduleTitle,
 			count: schedFailing,
 			failing: true,
+			need: false,
 			open: () => ui.openDialogFor("schedule")
 		},
 		{
@@ -69604,6 +69625,7 @@ function TopBar() {
 			title: "Settings",
 			count: 0,
 			failing: false,
+			need: false,
 			open: () => openSettings()
 		}
 	].filter((f) => !!f);
@@ -69619,6 +69641,7 @@ function TopBar() {
 		title: leftovers + (leftovers === 1 ? " finished session" : " finished sessions") + " an agent started, still open — close them in one go",
 		count: leftovers,
 		failing: false,
+		need: false,
 		open: () => useUi.getState().openDialogFor("todo", TIDY_TODO_TARGET)
 	} : null;
 	const hasFolded = folded.length > 0;
@@ -69821,7 +69844,8 @@ function TopBar() {
 										children: viewLabel(v)
 									}),
 									v === "sky" && perch.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "tb-count" + (perch.failing ? " is-failing" : ""),
+										className: "tb-count " + NEED_YOU_COUNT_CLASS,
+										"aria-label": needYouWords(perch.count),
 										children: perch.count
 									})
 								]
@@ -69840,10 +69864,12 @@ function TopBar() {
 							className: "tb-item",
 							type: "button",
 							title: todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : ""),
+							"aria-label": todoCount ? "To-do, " + todoCount.label : "To-do",
 							onClick: () => openTodo(),
 							...viewTearProps("todo"),
 							children: ["To-do", todoCount && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "tb-count tb-count-todo " + (todoCount.tone === "need" ? "is-failing" : "is-quiet"),
+								className: "tb-count tb-count-todo " + (todoCount.tone === "need" ? NEED_YOU_COUNT_CLASS : "is-quiet"),
+								"aria-hidden": "true",
 								children: todoCount.n
 							})]
 						}),
@@ -69925,7 +69951,7 @@ function TopBar() {
 										f.open();
 									},
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: f.label }), f.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "tb-count" + (f.failing ? " is-failing" : ""),
+										className: "tb-count" + (f.need ? " " + NEED_YOU_COUNT_CLASS : f.failing ? " is-failing" : ""),
 										children: f.count
 									})]
 								}, f.key))
@@ -70498,7 +70524,7 @@ function devicePath(device, path) {
 function deviceApi(device) {
 	return (path, opts) => api(devicePath(device, path), opts);
 }
-function deviceTitle(device, title) {
+function deviceTitle$1(device, title) {
 	return device ? `${device}::${title}` : title;
 }
 function startableDevices(resp) {
@@ -71948,7 +71974,7 @@ function ConnectionRowView({ c, deps, result, testing, onTest, onChanged, tourNe
 					}) : null,
 					handler && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: stage && a.kind === "screen" ? "linklike conn-configure conn-link" : "test-btn conn-configure",
+						className: "test-btn conn-configure",
 						"data-tour": tourNext ? "setup-next" : githubOnButton ? "settings-github" : void 0,
 						onClick: handler,
 						children: a.label
@@ -71960,11 +71986,11 @@ function ConnectionRowView({ c, deps, result, testing, onTest, onChanged, tourNe
 						children: "Configure"
 					}),
 					c.docs && status !== "connected" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
-						className: "conn-docs",
+						className: "test-btn conn-docs",
 						href: c.docs,
 						target: "_blank",
 						rel: "noopener noreferrer",
-						children: "Docs"
+						children: "Docs ↗"
 					})
 				]
 			})
@@ -73615,19 +73641,20 @@ function MidName({ text }) {
 }
 //#endregion
 //#region src/lib/railChip.ts
+var YOUR_STEP = STATE_WORDS.your_step.label + ": ";
 var NEEDS_YOU = "Needs you: ";
 var PAUSED_BEFORE = "Paused before ";
 var LIMIT = "Waiting on limit, resumes ";
 var CANT_CONFIRM = "Can't confirm it finished";
 function railChipWords(label) {
 	const l = String(label || "");
-	if (l.startsWith(NEEDS_YOU) && l.length > 11) return {
-		chip: "Needs you",
-		detail: l,
+	for (const head of [YOUR_STEP, NEEDS_YOU]) if (l.startsWith(head) && l.length > head.length) return {
+		chip: STATE_WORDS.your_step.label,
+		detail: STATE_WORDS.your_step.label + ": " + l.slice(head.length),
 		line: true
 	};
 	if (l.startsWith(PAUSED_BEFORE)) return {
-		chip: "Paused",
+		chip: STATE_WORDS.paused.label,
 		detail: l,
 		line: true
 	};
@@ -75562,7 +75589,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		children: needsText(foldNeeds.length)
 	})] }) : null;
 	const rollParts = roll ? roll.parts.filter((p) => p.text !== workersText(kids.length) && !(foldNeeds.length && p.cls === "needs")) : [];
-	const pchip = kids.length && !pending && !missing && !isLead ? parentChip(inst, kids, nameOf, effectiveActivity, forkBlockReason(inst)) : null;
+	const pchip = kids.length && !pending && !missing && !isLead && !inst.device ? parentChip(inst, kids, nameOf, effectiveActivity, forkBlockReason(inst)) : null;
 	const ship = pending || isLead && lline ? null : shipLine(inst, {
 		act: activity,
 		task: runTask
@@ -75595,14 +75622,17 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const failText = ss.startFailed && inst.start_failed ? startFailedHint(inst.start_failed).split("\n")[0] : "";
 	const orphan = orphanLine(inst);
 	const closing = closingLine(inst);
-	const chipLine = chipWords.line && !pending && !paused && !missing ? chipWords.detail : "";
-	const taskLine = !noAgent && !ship && !lline && !wline && !lineage && !waitText && !failText && !orphan && !chipLine && !!task;
-	const subline = editing ? !!renameTaken : !!(ship || wline || roll || lline || lineage || closing || taskLine || chipLine || !!noAgent || !!waitText || !!failText);
+	const taskLine = !!task;
+	const wideTask = taskLine && !editing && nest.depth === 0;
+	const wideRoll = !!roll && !editing && nest.depth === 0;
+	const lineageLine = !ship && !lline && !wline && !!lineage && !nested;
+	const subline = editing ? !!renameTaken : !!(ship || wline || roll && !wideRoll || lline || lineageLine || closing || taskLine && !wideTask || !!noAgent || !!waitText || !!failText);
 	useNow(wline?.state === "working" || ship?.state === "working" ? 3e4 : false);
 	useNow(wait ? 3e4 : false);
 	useNow(backgroundJobs(inst).some((j) => expectOf(j)) ? 6e4 : false);
 	const agentWs = (0, import_react.useSyncExternalStore)(subscribeTermStates, (0, import_react.useCallback)(() => peekTerm(title, "agent")?.state, [title]));
 	const disconnected = inst.status === "running" && onScreenHere && agentWs === "disconnected";
+	const dotShown = !!(disconnected || nested || nest.stem || lchip || pchip);
 	const mapSeen = (0, import_react.useSyncExternalStore)(subscribeCodemapSeen, (0, import_react.useCallback)(() => codemapSeenAt(title), [title]));
 	const extra = railExtraChips(check, caps.git ? redZoneChip(inst.redzone, mapSeen) : null, {
 		integrated: runTask?.state === "integrated",
@@ -75686,6 +75716,28 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		renameSession(title, next, { plain: label.text });
 	};
 	const rowCls = "inst" + (nested ? " nest-" + nest.depth : "") + (nest.stem ? " has-stem" : "") + (focused === title ? " active" : "") + (hidden ? " is-hidden" : "") + (popped ? " is-popped" : "") + (missing ? " ws-missing" : "") + (pending ? " is-pending" : "") + (offlinePeer ? " peer-gone" : "") + (picked ? " bulk-picked" : "") + (menuAt ? " menu-open" : "") + (dropCue ? ` drop-${dropCue}` : "");
+	const rollEl = roll ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "roll-line",
+		children: [foldBtn, rollParts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "lineage workers",
+			title: roll.title,
+			role: "button",
+			tabIndex: 0,
+			"aria-label": rollParts.map((p) => p.text).join(" · ") + " — open the Thread",
+			onClick: (e) => act(() => openThread(title), e),
+			onDoubleClick: (e) => e.stopPropagation(),
+			onKeyDown: (e) => {
+				if (e.key !== "Enter" && e.key !== " ") return;
+				e.preventDefault();
+				e.stopPropagation();
+				openThread(title);
+			},
+			children: rollParts.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [i > 0 && " · ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: p.cls || void 0,
+				children: p.text
+			})] }, i))
+		})]
+	}) : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 			className: rowCls,
@@ -75732,7 +75784,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 				tearLabel: shown
 			}, !editing), !pending && !offlinePeer),
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "inst-row",
+				className: "inst-row" + (wideTask ? " has-wide-task" : ""),
 				onMouseDown: (e) => {
 					if (e.shiftKey) e.preventDefault();
 				},
@@ -75767,7 +75819,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						children: picking ? picked ? "✓" : "" : num
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dot tone-" + ss.tone + " st-" + ss.state + (ss.end ? " end-" + ss.end : "") + (disconnected ? " disconnected" : "") + (disconnected || nested || nest.stem || lchip || pchip ? "" : " dot-quiet"),
+						className: "dot tone-" + ss.tone + " st-" + ss.state + (ss.end ? " end-" + ss.end : "") + (disconnected ? " disconnected" : "") + (dotShown ? "" : " dot-quiet"),
 						title: disconnected ? "Terminal socket lost — reconnecting" : ss.label
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -75836,6 +75888,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 								role: "alert",
 								children: renameTakenText(renameTaken)
 							}),
+							!editing && taskLine && !wideTask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, { inst }),
 							!editing && ship && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "lineage ship-line " + ship.cls + (shipOpensBell ? " opens-bell" : ""),
 								title: [
@@ -75938,39 +75991,12 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 									})
 								]
 							}),
-							!editing && chipLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "lineage chip-line",
-								title: chip.title,
-								children: chipLine
-							}),
-							!editing && taskLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, { inst }),
-							!editing && !ship && !lline && !wline && lineage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							!editing && lineageLine && lineage && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "lineage" + (lineage.spawned ? " spawned" : ""),
 								title: lineage.title,
 								children: lineage.text
 							}),
-							!editing && roll && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "roll-line",
-								children: [foldBtn, rollParts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "lineage workers",
-									title: roll.title,
-									role: "button",
-									tabIndex: 0,
-									"aria-label": rollParts.map((p) => p.text).join(" · ") + " — open the Thread",
-									onClick: (e) => act(() => openThread(title), e),
-									onDoubleClick: (e) => e.stopPropagation(),
-									onKeyDown: (e) => {
-										if (e.key !== "Enter" && e.key !== " ") return;
-										e.preventDefault();
-										e.stopPropagation();
-										openThread(title);
-									},
-									children: rollParts.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [i > 0 && " · ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: p.cls || void 0,
-										children: p.text
-									})] }, i))
-								})]
-							})
+							!editing && roll && !wideRoll && rollEl
 						]
 					}),
 					ending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -76034,7 +76060,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						type: "button",
 						className: "stagechip chip-restart chip-held " + chip.cls,
 						title: chip.title,
-						"aria-label": "Offline since a crash — start the agent",
+						"aria-label": "Offline since a crash — restart the agent",
 						onClick: (e) => act(() => void startSession(title), e),
 						onDoubleClick: (e) => e.stopPropagation(),
 						children: [
@@ -76047,7 +76073,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "chip-act",
 								"aria-hidden": "true",
-								children: "Start"
+								children: "Restart"
 							})
 						]
 					}) : ss.state === "offline" && ss.restartable && !paused ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -76226,6 +76252,12 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 							sessionAction("close").run(title);
 						}, e),
 						children: missing ? "Delete" : "✕"
+					}),
+					wideRoll && rollEl,
+					wideTask && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, {
+						inst,
+						wide: true,
+						indent: dotShown ? 30 : 16
 					})
 				]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -77650,9 +77682,9 @@ function OfflineBar() {
 		type: "button",
 		className: "ob-btn",
 		disabled: busy || !titles.length,
-		title: "Start every offline agent, two at a time, resuming its conversation; an agent that died mid-task is told to continue where it left off." + (low ? " Memory is low: it asks first, and starts that can't fit yet wait for memory." : ""),
+		title: "Restart every offline agent, two at a time, resuming its conversation; an agent that died mid-task is told to continue where it left off." + (low ? " Memory is low: it asks first, and starts that can't fit yet wait for memory." : ""),
 		onClick: () => void run(),
-		children: "▶ Start all"
+		children: "▶ Restart all"
 	});
 	const lowLine = low ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		className: "ob-low",
@@ -77667,7 +77699,7 @@ function OfflineBar() {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "ob-text",
-				children: busy ? "Starting offline agents…" : heldNoticeText(held.length)
+				children: busy ? "Restarting offline agents…" : heldNoticeText(held.length)
 			}),
 			lowLine,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -77693,7 +77725,7 @@ function OfflineBar() {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "ob-count",
-				children: busy ? "Starting offline agents…" : offline.length + " agents offline"
+				children: busy ? "Restarting offline agents…" : offline.length + " agents offline"
 			}),
 			lowLine,
 			startAll
@@ -78933,6 +78965,202 @@ function BarSlot({ barKey, dragging, cue, onStart, onEnd, onOver, onLeave, onDro
 			children: "⠿"
 		}), children]
 	});
+}
+//#endregion
+//#region src/components/sidebar/ToolsFold.tsx
+var TOOLS_OPEN_KEY = "mf_toolsopen";
+function loadOpen() {
+	try {
+		return typeof localStorage !== "undefined" && localStorage.getItem(TOOLS_OPEN_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+function saveOpen(on) {
+	try {
+		localStorage.setItem(TOOLS_OPEN_KEY, on ? "1" : "0");
+	} catch {}
+}
+function drawnBars(root) {
+	if (!root) return [];
+	const out = [];
+	root.querySelectorAll(".bar-slot[data-bar]").forEach((el) => {
+		if (el.childElementCount > 1) out.push(el.dataset.bar || "");
+	});
+	return out;
+}
+function toolsNames(keys, labelOf) {
+	return keys.map(labelOf).filter(Boolean).join(" · ");
+}
+function ToolsFold({ labelOf, side, children }) {
+	const [open, setOpen] = (0, import_react.useState)(loadOpen);
+	const body = (0, import_react.useRef)(null);
+	const [drawn, setDrawn] = (0, import_react.useState)([]);
+	(0, import_react.useLayoutEffect)(() => {
+		const el = body.current;
+		if (!el) return;
+		const read = () => {
+			const next = drawnBars(el);
+			setDrawn((prev) => prev.join("\n") === next.join("\n") ? prev : next);
+		};
+		read();
+		if (typeof MutationObserver === "undefined") return;
+		const mo = new MutationObserver(read);
+		mo.observe(el, {
+			childList: true,
+			subtree: true
+		});
+		return () => mo.disconnect();
+	}, []);
+	const names = toolsNames(drawn, labelOf);
+	const toggle = () => {
+		saveOpen(!open);
+		setOpen(!open);
+	};
+	const toggleBtn = drawn.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		id: "rail-tools-toggle",
+		className: "rail-tools-toggle",
+		"aria-expanded": open,
+		"aria-controls": "rail-tools-body",
+		title: (open ? "Fold the tools away" : "Show the tools") + (names ? ": " + names : ""),
+		onClick: toggle,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rt-caret",
+				"aria-hidden": "true",
+				children: open ? "▾" : "▸"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rt-word",
+				children: "Tools"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rt-count",
+				"aria-label": drawn.length + (drawn.length === 1 ? " tool" : " tools"),
+				children: drawn.length
+			}),
+			!open && names && !side && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rt-names",
+				"aria-hidden": "true",
+				children: names
+			})
+		]
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "rail-tools",
+		className: "rail-tools" + (open ? " open" : "") + (side ? " with-side" : ""),
+		children: [side ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rail-head",
+			children: [toggleBtn, side]
+		}) : toggleBtn, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			id: "rail-tools-body",
+			ref: body,
+			hidden: !open,
+			children
+		})]
+	});
+}
+//#endregion
+//#region src/components/sidebar/railPin.ts
+function foldFamilies(list, opened, focused, needs) {
+	const kept = hideFoldedFamilies(list.map((e) => ({
+		key: e.key,
+		inst: e.inst ? {
+			title: e.inst.title,
+			parent: e.inst.parent
+		} : void 0,
+		e
+	})), (p) => isFamilyFolded(p, opened), focused);
+	const keep = new Set(kept.map((x) => x.key));
+	const out = list.filter((e) => keep.has(e.key) || !!e.inst && needs.has(e.key));
+	return out.length === list.length ? list : out;
+}
+function familyMarksOf(list, opened, needs) {
+	return familyMarks(list.map((e) => ({
+		key: e.key,
+		inst: e.inst ? {
+			title: e.inst.title,
+			parent: e.inst.parent
+		} : void 0
+	})), opened, needs);
+}
+function remoteKids(rows) {
+	const byDevice = /* @__PURE__ */ new Map();
+	for (const r of rows) {
+		if (!r.device) continue;
+		if (!byDevice.has(r.device)) byDevice.set(r.device, /* @__PURE__ */ new Set());
+		byDevice.get(r.device).add(r.title);
+	}
+	const out = /* @__PURE__ */ new Map();
+	for (const r of rows) {
+		const p = r.parent || "";
+		if (!r.device || !p || p === r.title || !byDevice.get(r.device)?.has(p)) continue;
+		if (!out.has(p)) out.set(p, []);
+		out.get(p).push(r);
+	}
+	return out;
+}
+function pinNeedsYou(list, needs) {
+	const pinned = [];
+	const rest = [];
+	for (const e of list) (e.inst && needs.has(e.key) ? pinned : rest).push(e);
+	return {
+		pinned,
+		rest
+	};
+}
+var QUIET_FOLD_MIN_ROWS = 8;
+var QUIET_FOLD_MIN_QUIET = 3;
+function foldQuiet(list, opts) {
+	if ((opts.total ?? list.length) < QUIET_FOLD_MIN_ROWS) return {
+		list,
+		quiet: 0
+	};
+	const foldable = (e) => !!e.inst && !opts.needs.has(e.key) && e.key !== opts.focused && !e.inst.run && !e.inst.parent && !opts.parents.has(e.key) && (!opts.tone || opts.tone(e) === "quiet") && opts.isQuiet(e);
+	const quiet = list.filter(foldable);
+	if (quiet.length < QUIET_FOLD_MIN_QUIET) return {
+		list,
+		quiet: 0
+	};
+	if (opts.open) return {
+		list,
+		quiet: quiet.length
+	};
+	const gone = new Set(quiet.map((e) => e.key));
+	return {
+		list: list.filter((e) => !gone.has(e.key)),
+		quiet: quiet.length
+	};
+}
+function quietText(n, open) {
+	return open ? "Fold " + n + " quiet" : "+" + n + " quiet";
+}
+function deviceTitle(host, self) {
+	if (self) return "This device";
+	const h = String(host || "").trim();
+	return h ? h.charAt(0).toUpperCase() + h.slice(1) : "Another device";
+}
+function deviceCounts(total, needs) {
+	return {
+		total: String(total),
+		needs: needs > 0 ? needs + (needs === 1 ? " needs you" : " need you") : ""
+	};
+}
+var QUIET_OPEN_KEY = "mf_quietopen";
+function loadQuietOpen() {
+	try {
+		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(QUIET_OPEN_KEY);
+		const v = raw ? JSON.parse(raw) : [];
+		return new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+	} catch {
+		return /* @__PURE__ */ new Set();
+	}
+}
+function saveQuietOpen(s) {
+	try {
+		localStorage.setItem(QUIET_OPEN_KEY, JSON.stringify([...s]));
+	} catch {}
 }
 //#endregion
 //#region src/components/sidebar/FooterCustomize.tsx
@@ -80609,7 +80837,7 @@ function ViewRow({ calm }) {
 	(0, import_react.useSyncExternalStore)(subscribeKeymap, keymapVersion, keymapVersion);
 	const k = usableShortcuts("view");
 	const keys = k.length ? " (" + k.join(" / ") + ")" : "";
-	const perchLine = perch.count > 0 ? "\n" + perch.count + " need you" : "";
+	const perchLine = perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "view-modes",
 		children: [
@@ -80660,7 +80888,7 @@ function ViewRow({ calm }) {
 							children: "⧉"
 						}),
 						v === "sky" && perch.count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "vt-count" + (perch.failing ? " is-failing" : ""),
+							className: "vt-count " + NEED_YOU_COUNT_CLASS,
 							children: perch.count
 						})
 					]
@@ -80850,16 +81078,39 @@ function Sidebar({ onOpenChat }) {
 		local: localRows.length + windows.length,
 		others: [...remoteDevs.map((d) => byDev.get(d.device)?.length || 0), ...peers.map((g) => g.rows.length)]
 	});
-	const needsSet = (0, import_react.useMemo)(() => new Set(needsKind.keys()), [needsKind]);
+	const needsSet = (0, import_react.useMemo)(() => {
+		const out = /* @__PURE__ */ new Set();
+		for (const [t, k] of needsKind) if (countsAsNeedsYou(k)) out.add(t);
+		return out;
+	}, [needsKind]);
+	const localNeeds = (0, import_react.useMemo)(() => needsCount(localRows.map((i) => i.title), needsSet) + needsRows.filter((r) => !r.title).length, [
+		localRows,
+		needsSet,
+		needsRows
+	]);
+	const pinHeld = (0, import_react.useRef)(needsSet);
+	if (!(overList || keysInList || dragging)) pinHeld.current = needsSet;
+	const pinSet = pinHeld.current;
+	const unquiet = (0, import_react.useMemo)(() => /* @__PURE__ */ new Set([...needsSet, ...pinSet]), [needsSet, pinSet]);
 	const opened = useFamilyOpen((s) => s.opened);
-	const marks = (0, import_react.useMemo)(() => familyMarks(localRows.map((i) => ({
+	const marks = (0, import_react.useMemo)(() => familyMarksOf(allRows.map((i) => ({
 		key: i.title,
 		inst: i
 	})), opened, needsSet), [
-		localRows,
+		allRows,
 		opened,
 		needsSet
 	]);
+	const remoteFamilies = (0, import_react.useMemo)(() => remoteKids(listed), [listed]);
+	const parentsOnRail = (0, import_react.useMemo)(() => /* @__PURE__ */ new Set([...families.keys(), ...remoteFamilies.keys()]), [families, remoteFamilies]);
+	const [quietOpen, setQuietOpen] = (0, import_react.useState)(loadQuietOpen);
+	const toggleQuiet = (dkey) => setQuietOpen((cur) => {
+		const next = new Set(cur);
+		if (next.has(dkey)) next.delete(dkey);
+		else next.add(dkey);
+		saveQuietOpen(next);
+		return next;
+	});
 	const hostCounts = (0, import_react.useMemo)(() => {
 		const m = /* @__PURE__ */ new Map();
 		const selfHost = devices?.self?.host || "";
@@ -80934,23 +81185,39 @@ function Sidebar({ onOpenChat }) {
 		});
 		return railKeys.filter((k) => byKey.has(k)).map((k) => byKey.get(k));
 	};
-	const localRail = hideFoldedFamilies(toRail(localRows, windows), (p) => isFamilyFolded(p, opened), ui.focused);
-	const localSplit = splitRail(localRail, runs, {
-		collapsed: ui.collapsedRuns,
-		act: effectiveActivity
-	});
-	const devRails = remoteDevs.map((dev) => {
-		const dkey = dev.device;
+	const isQuietEntry = (e) => !!e.inst && railClassOf(e.inst, needsKind.get(e.key)) === CLASS_IDLE;
+	const toneOfEntry = (e) => e.inst ? chipOf(deriveSessionState(e.inst), e.inst).tone : "quiet";
+	const shapeSection = (dkey, full) => {
+		const folded = foldFamilies(full, opened, ui.focused, needsSet);
+		const { pinned, rest } = pinNeedsYou(folded, pinSet);
+		const q = foldQuiet(rest, {
+			isQuiet: isQuietEntry,
+			tone: toneOfEntry,
+			needs: unquiet,
+			focused: ui.focused,
+			open: quietOpen.has(dkey),
+			parents: parentsOnRail,
+			total: folded.length
+		});
 		return {
 			dkey,
-			rail: toRail(byDev.get(dkey) || [], [])
+			all: folded,
+			pinned,
+			rest: q.list,
+			quiet: q.quiet,
+			collapsed: grouped && ui.collapsedDevices.has(dkey)
 		};
+	};
+	const local = shapeSection("__self", toRail(localRows, windows));
+	const localSplit = splitRail(local.rest, runs, {
+		collapsed: ui.collapsedRuns,
+		act: effectiveActivity,
+		needs: needsSet
 	});
-	const peerRails = peers.map((g) => ({
-		dkey: "peer:" + g.device,
-		rail: toRail(g.rows, [])
-	}));
-	const displayedKeys = grouped ? (ui.collapsedDevices.has("__self") ? [] : splitKeys(localSplit)).concat(...devRails.map(({ dkey, rail }) => ui.collapsedDevices.has(dkey) ? [] : rail.map((r) => r.key)), ...peerRails.map(({ dkey, rail }) => ui.collapsedDevices.has(dkey) ? [] : rail.map((r) => r.key))) : splitKeys(localSplit);
+	const devRails = remoteDevs.map((dev) => shapeSection(dev.device, toRail(byDev.get(dev.device) || [], [])));
+	const peerRails = peers.map((g) => shapeSection("peer:" + g.device, toRail(g.rows, [])));
+	const sectionKeys = (sec, body) => sec.pinned.map((r) => r.key).concat(sec.collapsed ? [] : body);
+	const displayedKeys = sectionKeys(local, splitKeys(localSplit)).concat(...grouped ? devRails.concat(peerRails).map((sec) => sectionKeys(sec, sec.rest.map((r) => r.key))) : []);
 	const railSig = JSON.stringify(displayedKeys);
 	(0, import_react.useEffect)(() => {
 		useUi.getState().setRailOrder(displayedKeys);
@@ -80960,16 +81227,15 @@ function Sidebar({ onOpenChat }) {
 		id: g.id,
 		collapsed: !!g.collapsed,
 		keys: g.entries.map((e) => e.key)
-	})), ...grouped ? [{
+	})), ...grouped ? [...[
+		local,
+		...devRails,
+		...peerRails
+	].map((sec) => ({
 		kind: "device",
-		id: "__self",
-		collapsed: ui.collapsedDevices.has("__self"),
-		keys: localRail.map((r) => r.key)
-	}, ...devRails.concat(peerRails).map(({ dkey, rail }) => ({
-		kind: "device",
-		id: dkey,
-		collapsed: ui.collapsedDevices.has(dkey),
-		keys: rail.map((r) => r.key)
+		id: sec.dkey,
+		collapsed: sec.collapsed,
+		keys: sec.all.filter((r) => !sec.pinned.includes(r)).map((r) => r.key)
 	}))] : []];
 	const mruHead = ui.mru[0] || "";
 	useRailFollow({
@@ -81002,9 +81268,9 @@ function Sidebar({ onOpenChat }) {
 				onScreen: onScreen.has(r.key),
 				dropCue: cueFor(r.key),
 				nest: stableNest(r.key, nest[i]),
-				kids: r.inst.device ? void 0 : families.get(r.key),
-				fold: r.inst.device ? void 0 : marks.get(r.key),
-				parentLive: !r.inst.device && !!parent && families.get(parent)?.includes(r.inst) === true,
+				kids: (r.inst.device ? remoteFamilies : families).get(r.key),
+				fold: marks.get(r.key),
+				parentLive: !!parent && (r.inst.device ? remoteFamilies : families).get(parent)?.includes(r.inst) === true,
 				runTask: taskOf?.get(r.key) ?? null,
 				leadRun: r.inst.run?.role === "lead" ? runById.get(r.inst.run.id) ?? null : null,
 				...rowProps
@@ -81036,6 +81302,17 @@ function Sidebar({ onOpenChat }) {
 		localSplit.groups.length + localSplit.families.length > 0 && localSplit.own.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwnHeader, {}),
 		renderRail(localSplit.own, familyTaskOf)
 	] });
+	const quietLine = (sec) => sec.quiet > 0 && !sec.collapsed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+		className: "quiet-fold",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: "quiet-fold-btn",
+			"aria-expanded": quietOpen.has(sec.dkey),
+			title: quietOpen.has(sec.dkey) ? "Fold the idle sessions away again — they keep their place" : "Show the idle sessions here — nothing in them needs you",
+			onClick: () => toggleQuiet(sec.dkey),
+			children: quietText(sec.quiet, quietOpen.has(sec.dkey))
+		})
+	}, "quiet:" + sec.dkey) : null;
 	const cap = viewCap(effectiveViewMode(ui));
 	const shownCount = listed.filter((i) => !ui.hidden.has(i.title)).length;
 	const countHead = isFinite(cap) && shownCount > cap ? `${cap} of ${shownCount} shown` : `${listed.length} session${listed.length === 1 ? "" : "s"}`;
@@ -81052,143 +81329,150 @@ function Sidebar({ onOpenChat }) {
 		status: setup,
 		onboarded: config?.onboarded
 	});
+	const barOn = (key) => !ui.hiddenBars.has(key) && !(calm && !ui.barsExplicit && calmHidesBar(key));
+	const sections = orderedSections(ui.barOrder, extKeys);
+	const anchorAt = sections.indexOf(SESSIONS_KEY);
+	const isTool = (key) => key !== SESSIONS_KEY && !FOOTER_BARS.includes(key) && barOn(key);
+	const toolsAbove = sections.slice(0, anchorAt).filter(isTool);
+	const toolsBelow = sections.slice(anchorAt + 1).filter(isTool);
+	const gauges = FOOTER_BARS.filter(barOn);
+	const barLabel = (key) => SIDEBAR_BARS.find((b) => b.key === key)?.label || extBars.find((b) => b.key === key)?.label || "";
+	const barSlot = (key) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarSlot, {
+		barKey: key,
+		dragging: secDrag === key,
+		cue: secCue && secCue.key === key && secDrag !== key ? secCue.cue : null,
+		onStart: setSecDrag,
+		onEnd: () => {
+			setSecDrag(null);
+			setSecCue(null);
+		},
+		onOver: secOver,
+		onLeave: secLeave,
+		onDropSection: moveSection,
+		children: barContent(key, { onOpenChat })
+	}, key);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {
 		id: "sidebar",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SidebarResizer, {}),
-			orderedSections(ui.barOrder, extKeys).map((key) => {
-				if (key === SESSIONS_KEY) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "sessions-block" + (secCue && secCue.key === SESSIONS_KEY ? ` drop-${secCue.cue}` : ""),
-					...sessionsDrop,
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							id: "addon-bars",
-							ref: addonBarsRef
-						}),
-						findVisible && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RailFind, {}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BulkBar, {}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryWaitBar, {}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OfflineBar, {}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestBar, {}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PeerSharedRows, {}),
-						config?.guest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "guest-note",
-							id: "guest-note",
-							title: "Only the sessions on your link are listed",
-							children: guestNote(config.guest)
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-							id: "instance-list",
-							onPointerEnter: () => setOverList(true),
-							onPointerLeave: () => setOverList(false),
-							onFocus: (e) => setKeysInList(focusVisible(e.target)),
-							onBlur: (e) => {
-								if (!e.currentTarget.contains(e.relatedTarget)) setKeysInList(false);
-							},
-							children: grouped ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceHeader, {
-									label: devices?.self?.host || "This device",
-									self: !!devices?.self?.host,
-									badge: String(localRows.length),
-									badgeOff: false,
-									needs: needsCount(localRows.map((i) => i.title), needsSet),
-									collapsed: ui.collapsedDevices.has("__self"),
-									title: "This device" + (devices?.self?.host ? " — " + devices.self.host : ""),
-									showForget: false,
-									onToggle: () => ui.toggleDeviceCollapsed("__self")
-								}),
-								!ui.collapsedDevices.has("__self") && renderLocal(),
-								remoteDevs.map((dev, di) => {
-									const devRows = byDev.get(dev.device) || [];
-									const dkey = dev.device;
-									const collapsed = ui.collapsedDevices.has(dkey);
-									const d = dev;
-									let badge = "", badgeOff = false;
-									if (d.connected) badge = String(devRows.length);
-									else if (!d.reachable) {
-										badge = "no mindflock";
-										badgeOff = true;
-									} else {
-										badge = "•";
-										badgeOff = true;
-									}
-									const label = dev.host && hostCounts.get(dev.host) === 1 ? dev.host : dkey;
-									const { note, action } = sidebarDeviceNote(dev, devRows.length);
-									return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceSection, {
+			toolsAbove.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ToolsFold, {
+				labelOf: barLabel,
+				side: findVisible ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RailFind, {}) : void 0,
+				children: toolsAbove.map(barSlot)
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "sessions-block" + (secCue && secCue.key === SESSIONS_KEY ? ` drop-${secCue.cue}` : ""),
+				...sessionsDrop,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						id: "addon-bars",
+						ref: addonBarsRef
+					}),
+					findVisible && !toolsAbove.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RailFind, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BulkBar, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryWaitBar, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OfflineBar, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestBar, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PeerSharedRows, {}),
+					config?.guest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "guest-note",
+						id: "guest-note",
+						title: "Only the sessions on your link are listed",
+						children: guestNote(config.guest)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+						id: "instance-list",
+						onPointerEnter: () => setOverList(true),
+						onPointerLeave: () => setOverList(false),
+						onFocus: (e) => setKeysInList(focusVisible(e.target)),
+						onBlur: (e) => {
+							if (!e.currentTarget.contains(e.relatedTarget)) setKeysInList(false);
+						},
+						children: [
+							grouped && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceHeader, {
+								devKey: "__self",
+								label: deviceTitle(devices?.self?.host || "", true),
+								count: localRows.length,
+								needs: localNeeds,
+								collapsed: local.collapsed,
+								title: "This device" + (devices?.self?.host ? " — " + devices.self.host : ""),
+								showForget: false,
+								onToggle: () => ui.toggleDeviceCollapsed("__self")
+							}),
+							renderRail(local.pinned),
+							!local.collapsed && renderLocal(),
+							quietLine(local),
+							grouped && remoteDevs.map((dev, di) => {
+								const devRows = byDev.get(dev.device) || [];
+								const dkey = dev.device;
+								const sec = devRails[di];
+								const d = dev;
+								const offline = d.connected ? "" : !d.reachable ? "no MindFlock" : "not connected";
+								const host = dev.host && hostCounts.get(dev.host) === 1 ? dev.host : dkey;
+								const { note, action } = sidebarDeviceNote(dev, devRows.length);
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceHeader, {
 										devKey: dkey,
-										label,
-										badge,
-										badgeOff,
+										label: deviceTitle(host, false),
+										count: offline ? null : devRows.length,
+										offline,
 										needs: needsCount(devRows.map((i) => i.title), needsSet),
-										collapsed,
+										collapsed: sec.collapsed,
 										title: dev.host + (dev.os ? "  ·  " + dev.os : "") + (dev.ip ? "  ·  " + dev.ip : "") + (d.member ? "  ·  One of your devices — remove it in Settings → Your devices" : ""),
 										showForget: canDisconnect(dev),
-										member: !!d.member,
 										note,
 										action,
-										onToggle: () => ui.toggleDeviceCollapsed(dkey),
-										children: !collapsed && renderRail(devRails[di].rail)
-									}, dkey);
-								}),
-								peers.map((g, pi) => {
-									const dkey = peerRails[pi].dkey;
-									const collapsed = ui.collapsedDevices.has(dkey);
-									const words = peerGroupWords(g);
-									return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceSection, {
-										devKey: dkey,
+										onToggle: () => ui.toggleDeviceCollapsed(dkey)
+									}),
+									renderRail(sec.pinned),
+									!sec.collapsed && renderRail(sec.rest),
+									quietLine(sec)
+								] }, dkey);
+							}),
+							grouped && peers.map((g, pi) => {
+								const sec = peerRails[pi];
+								const words = peerGroupWords(g);
+								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceHeader, {
+										devKey: sec.dkey,
 										label: words.text,
-										badge: String(g.rows.length),
-										badgeOff: words.offline,
+										count: g.rows.length,
 										needs: needsCount(g.rows.map((i) => i.title), needsSet),
-										collapsed,
+										collapsed: sec.collapsed,
 										title: words.title,
 										showForget: false,
 										peer: g.label,
 										peerOffline: words.offline,
-										note: "",
-										action: null,
-										onToggle: () => ui.toggleDeviceCollapsed(dkey),
-										children: !collapsed && renderRail(peerRails[pi].rail)
-									}, dkey);
-								})
-							] }) : renderLocal()
-						}),
-						(closedCount > 0 || favCount > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "rail-foot-links",
-							children: [favCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								id: "favorites-btn",
-								className: "foot-link recent-link fav-link",
-								title: "Sessions you starred to come back to: open one, or reopen a closed one as it was",
-								onClick: () => ui.openDialogFor("favorites"),
-								children: "★ Favorites"
-							}), closedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								id: "recent-btn",
-								className: "foot-link recent-link",
-								title: "Reopen closed sessions or clear what they left on disk (Ctrl+Shift+T reopens the last one)",
-								onClick: () => ui.openDialogFor("recent"),
-								children: "Recently closed"
-							})]
-						})
-					]
-				}, SESSIONS_KEY);
-				if (ui.hiddenBars.has(key) || calm && !ui.barsExplicit && calmHidesBar(key)) return null;
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarSlot, {
-					barKey: key,
-					dragging: secDrag === key,
-					cue: secCue && secCue.key === key && secDrag !== key ? secCue.cue : null,
-					onStart: setSecDrag,
-					onEnd: () => {
-						setSecDrag(null);
-						setSecCue(null);
-					},
-					onOver: secOver,
-					onLeave: secLeave,
-					onDropSection: moveSection,
-					children: barContent(key, { onOpenChat })
-				}, key);
+										onToggle: () => ui.toggleDeviceCollapsed(sec.dkey)
+									}),
+									renderRail(sec.pinned),
+									!sec.collapsed && renderRail(sec.rest),
+									quietLine(sec)
+								] }, sec.dkey);
+							})
+						]
+					}),
+					(closedCount > 0 || favCount > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rail-foot-links",
+						children: [favCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							id: "favorites-btn",
+							className: "foot-link recent-link fav-link",
+							title: "Sessions you starred to come back to: open one, or reopen a closed one as it was",
+							onClick: () => ui.openDialogFor("favorites"),
+							children: "★ Favorites"
+						}), closedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							id: "recent-btn",
+							className: "foot-link recent-link",
+							title: "Reopen closed sessions or clear what they left on disk (Ctrl+Shift+T reopens the last one)",
+							onClick: () => ui.openDialogFor("recent"),
+							children: "Recently closed"
+						})]
+					})
+				]
 			}),
+			toolsBelow.map(barSlot),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("footer", {
 				id: "sidebar-footer",
 				children: [
@@ -81217,10 +81501,18 @@ function Sidebar({ onOpenChat }) {
 									children: "✕"
 								})
 							]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "setup-chip-slot" + (setupReqDone ? " req-done" : ""),
+						}), !setupReqDone && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "setup-chip-slot",
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetupChip, {})
 						})]
+					}),
+					gauges.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "foot-gauges",
+						children: gauges.map((key) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "foot-gauge",
+							"data-bar": key,
+							children: barContent(key, { onOpenChat })
+						}, key))
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ViewRow, { calm }),
 					!calm && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Hint, {
@@ -81252,6 +81544,7 @@ function Sidebar({ onOpenChat }) {
 }
 function DeviceHeader(props) {
 	const [armed, setArmed] = (0, import_react.useState)(false);
+	const [menu, setMenu] = (0, import_react.useState)(false);
 	const disconnect = async () => {
 		setArmed(false);
 		try {
@@ -81262,124 +81555,137 @@ function DeviceHeader(props) {
 			toast("Disconnect failed: " + err.message);
 		}
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-		className: "device-group" + (props.peerOffline ? " peer-offline" : ""),
-		title: props.title,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-			type: "button",
-			className: "dev-toggle",
-			"aria-expanded": !props.collapsed,
-			onClick: props.onToggle,
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-caret",
-					"aria-hidden": "true",
-					children: props.collapsed ? "▸" : "▾"
-				}),
-				props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-peer-dot" + (props.peerOffline ? " off" : ""),
-					"aria-hidden": "true"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-name",
-					children: props.label
-				}),
-				props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-peer",
-					title: `Shared by ${props.peer} over a peer link`,
-					"aria-label": `Shared by ${props.peer} over a peer link`,
-					children: "⇄"
-				}),
-				props.member && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-member",
-					"aria-label": "One of your devices",
-					children: "yours"
-				}),
-				props.self && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-member dev-self",
-					children: "this device"
-				}),
-				!!props.needs && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-badge dev-needs",
-					title: needsText(props.needs),
-					"aria-label": needsText(props.needs),
-					children: props.needs
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-badge" + (props.badgeOff ? " off" : ""),
-					title: /^\d+$/.test(props.badge) ? props.badge + (props.badge === "1" ? " session" : " sessions") : void 0,
-					children: props.badge
-				})
-			]
-		}), props.showForget && props.devKey && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			className: "dev-forget",
-			title: "Disconnect — forget this device's token",
-			"aria-label": "Disconnect " + props.label,
-			"aria-expanded": armed,
-			onClick: (e) => {
-				e.stopPropagation();
-				setArmed(!armed);
-			},
-			children: "✕"
-		})]
-	}), armed && props.showForget && props.devKey && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-		className: "device-forget-confirm",
-		role: "group",
-		"aria-label": `Disconnect ${props.label}?`,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "del-q",
-			children: [
-				"Disconnect ",
-				props.label,
-				"? This forgets its token — its sessions leave this list until you pair it again."
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "del-acts",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "danger",
-				onClick: () => void disconnect(),
-				children: "Disconnect"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				autoFocus: true,
-				onClick: () => setArmed(false),
-				children: "Cancel"
-			})]
-		})]
-	})] });
-}
-function DeviceSection(props) {
+	const counts = deviceCounts(props.count ?? 0, props.needs || 0);
+	const hasMenu = !!props.note || !!props.action || props.showForget;
+	const menuId = "dev-menu-" + props.devKey.replace(/[^\w-]/g, "_");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceHeader, { ...props }),
-		!props.collapsed && props.note && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-			className: "device-note muted",
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+			className: "device-group" + (props.peerOffline ? " peer-offline" : "") + (props.needs ? " has-needs" : ""),
+			title: props.title,
+			"data-device": props.devKey,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "dev-toggle",
+				"aria-expanded": !props.collapsed,
+				"aria-label": props.label + (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") + (props.offline ? ", " + props.offline : "") + (counts.needs ? ", " + counts.needs : ""),
+				onClick: props.onToggle,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-caret",
+						"aria-hidden": "true",
+						children: props.collapsed ? "▸" : "▾"
+					}),
+					props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-peer-dot" + (props.peerOffline ? " off" : ""),
+						"aria-hidden": "true"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-name",
+						children: props.label
+					}),
+					props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-peer",
+						title: `Shared by ${props.peer} over a peer link`,
+						"aria-hidden": "true",
+						children: "⇄"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "dev-counts",
+						"aria-hidden": "true",
+						children: [props.offline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-count off",
+							children: props.offline
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-count",
+							children: counts.total
+						}), counts.needs && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-sep",
+							children: "·"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-needs " + NEED_YOU_COUNT_CLASS,
+							children: counts.needs
+						})] })]
+					})
+				]
+			}), hasMenu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "dev-more" + (menu ? " open" : "") + (props.action ? " has-action" : ""),
+				title: props.note ? props.note + " — more" : "More for " + props.label,
+				"aria-label": "More for " + props.label,
+				"aria-haspopup": "menu",
+				"aria-expanded": menu,
+				"aria-controls": menu ? menuId : void 0,
+				onClick: (e) => {
+					e.stopPropagation();
+					setMenu(!menu);
+					setArmed(false);
+				},
+				children: "⋯"
+			})]
+		}),
+		menu && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+			className: "device-menu",
+			id: menuId,
+			role: "menu",
+			"aria-label": props.label,
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-note-text",
+				props.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-menu-note",
 					children: props.note
 				}),
-				props.action === "add" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				props.action && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					role: "menuitem",
 					className: "dev-connect",
-					"data-add-device": props.devKey,
+					"data-add-device": props.action === "add" ? props.devKey : void 0,
+					autoFocus: true,
 					onClick: (e) => {
 						e.stopPropagation();
+						setMenu(false);
 						openDevicesFor({ device: props.devKey });
 					},
-					children: "Add to my devices…"
+					children: props.action === "add" ? "Add to my devices…" : "Connect…"
 				}),
-				props.action === "connect" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					className: "dev-connect",
+				props.showForget && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					role: "menuitem",
+					className: "dev-forget",
+					autoFocus: !props.action,
 					onClick: (e) => {
 						e.stopPropagation();
-						openDevicesFor({ device: props.devKey });
+						setMenu(false);
+						setArmed(true);
 					},
-					children: "Connect…"
+					children: "Disconnect…"
 				})
 			]
 		}),
-		props.children
+		armed && props.showForget && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+			className: "device-forget-confirm",
+			role: "group",
+			"aria-label": `Disconnect ${props.label}?`,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "del-q",
+				children: [
+					"Disconnect ",
+					props.label,
+					"? This forgets its token — its sessions leave this list until you pair it again."
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "del-acts",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "danger",
+					onClick: () => void disconnect(),
+					children: "Disconnect"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					autoFocus: true,
+					onClick: () => setArmed(false),
+					children: "Cancel"
+				})]
+			})]
+		})
 	] });
 }
 //#endregion
@@ -84110,7 +84416,7 @@ function HeldBody({ title, reason, hidden, onStarted }) {
 				className: "paused-resume held-start",
 				type: "button",
 				disabled: busy,
-				title: "Start the agent again in the same worktree, resuming its conversation",
+				title: "Restart the agent in the same worktree, resuming its conversation",
 				onClick: (e) => {
 					e.stopPropagation();
 					setBusy(true);
@@ -84119,7 +84425,7 @@ function HeldBody({ title, reason, hidden, onStarted }) {
 						if (r) onStarted?.();
 					});
 				},
-				children: busy ? "Starting…" : "▶ Start"
+				children: busy ? "Restarting…" : "▶ " + ACTION_WORDS.restart
 			})] })]
 		})
 	});
@@ -86865,7 +87171,7 @@ function ThreadTab({ title, active }) {
 		const said = [];
 		if (now.length) said.push("Sent to " + names(now));
 		if (later.length) said.push((now.length ? "queued for " : "Queued for ") + names(later) + (mode === "now" ? " — it gets it when it's free" : " — it runs when idle"));
-		if (held.length) said.push((said.length ? "queued" : "Queued") + " — " + names(held) + (held.length === 1 ? " is offline; press Start to send it" : " are offline; press Start to send them"));
+		if (held.length) said.push((said.length ? "queued" : "Queued") + " — " + names(held) + (held.length === 1 ? " is offline; press Restart to send it" : " are offline; press Restart to send them"));
 		toast(said.join("; ") + (failed.length ? ". Failed: " + failed.join("; ") : ""), { duration: failed.length ? 6e3 : 3e3 });
 	};
 	const decide = async (worker) => {
@@ -105191,6 +105497,28 @@ function PaneChecksStrip({ inst }) {
 	});
 }
 //#endregion
+//#region src/components/grid/tileState.ts
+function tileTone(ss, inst) {
+	const t = chipOf(ss, inst).tone;
+	return t === "attention" || t === "failed" ? t : "";
+}
+function tileState(inst, ss) {
+	const full = chipState(inst, ss);
+	const words = railChipWords(full.label);
+	const chip = words.chip === full.label ? full : {
+		...full,
+		label: words.chip,
+		title: full.title.includes(words.detail) ? full.title : words.detail + "\n" + full.title
+	};
+	const key = chipOf(ss, inst).key;
+	const needsYou = key ? STATE_WORDS[key].needsYou : ss.state === "needs_you";
+	return {
+		chip,
+		tone: tileTone(ss, inst),
+		needsYou
+	};
+}
+//#endregion
 //#region src/components/flights/StopMenu.tsx
 function StopMenu(p) {
 	const ref = (0, import_react.useRef)(null);
@@ -105347,10 +105675,10 @@ var CHIP_WORDS = {
 	pass: "Passed",
 	fail: "Failed",
 	cant: "Blocked",
-	yours: "Needs you",
+	yours: "Your step",
 	pending: "Not done"
 };
-function rowChip(plan, stepId) {
+function rowChip$1(plan, stepId) {
 	const state = stepCheck(plan, stepId);
 	return {
 		state,
@@ -105497,7 +105825,7 @@ function BehaviorRow({ plan, step, index, onFix, allOpen }) {
 		if (allOpen && allOpen.n) setOpen(allOpen.open);
 	}, [allOpen?.n]);
 	const entry = stepResult(plan, step.id);
-	const chip = rowChip(plan, step.id);
+	const chip = rowChip$1(plan, step.id);
 	const who = whoOf(plan, step);
 	const ev = rowEvidence(entry);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
@@ -106080,7 +106408,7 @@ var STATE_WORD$1 = {
 	failed: "failed",
 	halted: "halted",
 	current: "under way",
-	perched: "needs you",
+	perched: "your step",
 	paused: "paused here",
 	pending: "still to come"
 };
@@ -107268,11 +107596,11 @@ function FlywayCanvas(p) {
 					x: birdDrag?.live ? birdDrag.x : perch.x + pad + perch.w / 2,
 					y: birdDrag?.live ? birdDrag.y : perch.y + top,
 					hand: birdHand,
-					label: "The bird: " + (p.bird.tone === "you" ? "needs you at " : p.bird.tone === "halted" ? "halted at " : p.bird.tone === "paused" ? "paused at " : "flying ") + perch.node.title
+					label: "The bird: " + (p.bird.tone === "you" ? "your step at " : p.bird.tone === "halted" ? "halted at " : p.bird.tone === "paused" ? "paused at " : "flying ") + perch.node.title
 				}),
 				branchBirds.map(({ perch: bp, box }) => {
 					const n = box.node;
-					const doing = bp.tone === "you" ? "needs you" : "working";
+					const doing = bp.tone === "you" ? "your step" : "working";
 					const open = () => p.onOpen?.(n);
 					const inV = leaderAt && bp.formation ? formationAt(leaderAt, bp.formation, 18, vertical) : null;
 					return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BirdMarker, {
@@ -109387,10 +109715,28 @@ function agentTitle(provider, program) {
 	if (shell(String(program || "")) || shell(p)) return "Shell";
 	return p ? agentName(p).replace(/ Code$/, "") : "Agent";
 }
+var AGENT_STOP_ICONS = /* @__PURE__ */ new Set(["agent", "task"]);
+function agentStep(row, nodes, chip) {
+	const main = (nodes || []).filter((n) => n.row === "main" && (n.kind === "stop" || n.kind === "group") && n.title);
+	const fixing = main.find((n) => n.state === "current" && n.ret?.shown === "fixing");
+	if (fixing) return "Fixing " + fixing.title;
+	const working = main.find((n) => n.state === "current" && AGENT_STOP_ICONS.has(n.icon));
+	if (working) return working.title;
+	if (!row) return "Agent";
+	if (row.sleeping || row.status === "paused") return "Asleep";
+	switch (row.activity) {
+		case "working": return "Working on it";
+		case "clarify": return chip === "Permission" ? "Asking permission" : "Asking you";
+		case "limit": return "At its usage limit";
+		case "offline": return "Not running";
+		default: return "Waiting for a prompt";
+	}
+}
 function agentDoing(row) {
 	if (!row) return "";
 	return firstLine$3(row.task_headline || row.task || "") || firstLine$3(row.last_prompt || "");
 }
+var SUB_BIRD_INSET = 18;
 var MINI = 18;
 var MINI_GAP = 6;
 var MINI_MAX = 8;
@@ -109428,8 +109774,10 @@ function subFramesOf(rows, parent, flights, kinds) {
 			state: n.state,
 			icon: n.perch ? "perch" : n.icon
 		}));
+		const purpose = taskLineOf(k).text;
 		out[k.title] = {
 			agent: agentTitle(k.provider || k.program, k.program),
+			label: purpose || agentStep(k, d.nodes),
 			stops
 		};
 	}
@@ -109477,7 +109825,7 @@ var isSubSession = (n) => (n.kind === "child" || n.kind === "branch") && !!n.ses
 var MINI_WORD = {
 	done: "done",
 	current: "running now",
-	perched: "needs you",
+	perched: "your step",
 	halted: "halted",
 	paused: "paused",
 	failed: "failed",
@@ -109520,7 +109868,7 @@ function spotsOf(d) {
 var STATE_WORD = {
 	done: "done",
 	current: "running now",
-	perched: "needs you",
+	perched: "your step",
 	halted: "halted",
 	paused: "paused",
 	pending: "to come",
@@ -109922,7 +110270,8 @@ function SkyChain(p) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "sky-node-title",
-					children: isHead ? head.title : sub_ ? frame?.agent || "Agent" : dn.title
+					title: isHead && p.agentName ? p.agentName + " — " + head.title : sub_ && frame ? frame.agent + (frame.label ? " — " + frame.label : "") : void 0,
+					children: isHead ? head.title : sub_ ? frame?.label || frame?.agent || "Agent" : dn.title
 				}),
 				sub && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "sky-node-sub",
@@ -109981,8 +110330,8 @@ function SkyChain(p) {
 				sub_ && frame && frame.stops.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MiniChain, { stops: frame.stops }),
 				!isHead && dn.chip && !isStopish(dn) && (dn.chip.tone === "working" || dn.chip.tone === "attention") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BirdMarker, {
 					tone: dn.chip.tone === "working" ? "working" : "you",
-					x: sub_ ? 8 + TILE / 2 : n.w / 2,
-					y: sub_ ? 30 : 0,
+					x: sub_ ? n.w - SUB_BIRD_INSET : n.w / 2,
+					y: 0,
 					size: 18,
 					label: dn.title + " — " + dn.chip.label,
 					className: "sky-kid-bird"
@@ -112491,16 +112840,20 @@ function FlightChain({ title, line, kinds, label }) {
 	const clock = row ? routeClock(line.flight || line.landed) : null;
 	const shownWhere = withClock(whereBesideChip(where, ss), clock);
 	const agent = agentTitle(row?.provider || row?.program, row?.program);
+	const step = agentStep(row, moves.diagram.nodes, deriveSessionState({
+		...row || {},
+		flight: null
+	}).label);
 	const headSub = agentDoing(row);
 	const head = (0, import_react.useMemo)(() => ({
 		kind: "session",
-		title: agent,
+		title: step,
 		sub: headSub,
 		session: title,
 		color: chainColor(title),
 		node: sessionNode
 	}), [
-		agent,
+		step,
 		title,
 		headSub,
 		sessionNode
@@ -112777,6 +113130,7 @@ function FlightChain({ title, line, kinds, label }) {
 						onPillDown,
 						onMenu,
 						subFrames,
+						agentName: agent,
 						onNodeMove: moves.move,
 						onPortDown,
 						onPlus: (after) => after && after.id !== HEAD_ID ? line.paletteAfter(after.node, null) : line.togglePalette(true),
@@ -114142,7 +114496,7 @@ var STOP_STATE_WORD = {
 	failed: "Failed",
 	halted: "Halted",
 	current: "Under way",
-	perched: "Needs you",
+	perched: "Your step",
 	paused: "Paused here",
 	pending: "Still to come",
 	edit: "Not run yet"
@@ -115564,7 +115918,7 @@ function SessionFlight({ inst, active = true }) {
 								"/",
 								prog.total,
 								" stops",
-								flight.state === "paused" ? " · paused" : flight.state === "halted" ? " · halted" : flight.state === "waiting_you" ? " · needs you" : ""
+								flight.state === "paused" ? " · paused" : flight.state === "halted" ? " · halted" : flight.state === "waiting_you" ? " · your step" : ""
 							]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwedNote, {
@@ -116171,10 +116525,15 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		title,
 		lookup
 	]);
+	const [promptOpen, setPromptOpen] = (0, import_react.useState)(false);
+	const purpose = (inst.purpose || "").trim();
+	const purposeText = purpose || task || "";
+	const promptBody = inst.last_prompt ? inst.last_prompt_full || inst.last_prompt : inst.task || task || "";
+	const purposeTip = purpose && task ? purpose + "\n\nLatest prompt: " + task : purposeText;
 	const pinBody = ghostIsLatest ? inst.last_prompt ? inst.last_prompt_full || inst.last_prompt : inst.task || task : lookup?.q === ghostCore ? lookup.text : ghost;
 	(0, import_react.useEffect)(() => {
 		fitSoon();
-	}, [!!pinLine, fitSoon]);
+	}, [!!ghost, fitSoon]);
 	(0, import_react.useEffect)(() => {
 		if (!focused || missing || loading || histPane) return;
 		const onKey = (e) => {
@@ -116516,7 +116875,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 			})
 		})]
 	});
-	const chip = chipState(inst);
+	const tile = tileState(inst, noAgent ? agentBlockedState(noAgent) : deriveSessionState(inst));
+	const chip = tile.chip;
 	const sharedFolder = !!inst.peer_share;
 	const ns = nextStep$1(inst);
 	const flying = flightDrives(inst.flight);
@@ -116537,17 +116897,24 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	const memTone = mem ? memoryTone(mem.mb, memLocal ? (sysMem?.total || 0) / 1048576 : 0, memLocal ? sysMem?.level : void 0, memLocal ? family.memRank : -1) : "";
 	const act = effectiveActivity(inst);
 	const quiet = !!ns && !ns.hint && !ns.disabled && (act === "working" || act === "clarify" || act === "limit");
-	const items = headerItems(paneHeader, {
+	const queueBusy = pending > 0 || holding;
+	const mapBusy = mapHasState(inst, rzChip);
+	const headerAll = headerItems(paneHeader, {
 		active: tab,
 		sharedFolder,
 		git: caps.git,
 		thread: threadShown,
 		calm,
-		queueBusy: pending > 0 || holding,
-		mapBusy: mapHasState(inst, rzChip),
+		queueBusy,
+		mapBusy,
 		flight: true,
 		ftBusy: !!ft && (ft.lane !== "leave" || ft.halted || ft.active || !!ftMenu)
 	});
+	const tabHasState = (id) => id === "queue" ? queueBusy : id === "map" ? mapBusy : id === "flight" ? !!inst.flight : true;
+	const items = paneHeader === null ? {
+		...headerAll,
+		tabs: headerAll.tabs.filter((id) => id === tab || tabHasState(id))
+	} : headerAll;
 	const shows = (id) => items.buttons.includes(id);
 	const ftShown = !!ft && shows("fasttrack");
 	const menuCtx = actionCtx(title, {
@@ -116704,18 +117071,10 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 				e.stopPropagation();
 				showTab("flight");
 			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { name: "flight" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "tab-label",
-					children: "Route"
-				}),
-				flightNeeds && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "queue-tab-badge flight-badge needs",
-					"aria-hidden": "true",
-					children: "!"
-				})
-			]
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabIcon, { name: "flight" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "tab-label",
+				children: "Route"
+			})]
 		}, "flight"),
 		thread: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 			"data-tab": "thread",
@@ -116853,7 +117212,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		ref: paneRef,
-		className: "pane" + (focused ? " focused" : "") + (dragging ? " dragging" : "") + (embedded ? " pane-embedded" : ""),
+		className: "pane" + (focused ? " focused" : "") + (dragging ? " dragging" : "") + (embedded ? " pane-embedded" : "") + (tile.tone ? " tile-" + tile.tone : ""),
 		"data-title": title,
 		onMouseDown: () => embedded ? useUi.getState().setFocused(title) : selectSession(title, { noKeyboard: true }),
 		...paneDrag,
@@ -116873,6 +117232,13 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 						className: "title",
 						title: nameTip,
 						children: titleText
+					}),
+					tile.needsYou && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "tile-needs-mark",
+						role: "img",
+						"aria-label": "Needs you: " + chip.label,
+						title: "Needs you: " + chip.title,
+						children: "!"
 					}),
 					deviceName && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "title-device",
@@ -116938,16 +117304,6 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 								peerName: inst.peer_with?.name,
 								where: "pane"
 							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "stagechip " + chip.cls,
-								title: inst.pr_url ? "Open PR" : chip.title,
-								style: inst.pr_url ? { cursor: "pointer" } : void 0,
-								onClick: inst.pr_url ? (ev) => {
-									ev.stopPropagation();
-									window.open(inst.pr_url, "_blank");
-								} : void 0,
-								children: chip.label
-							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AccountChip, { inst }),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DriveButton, {
 								inst,
@@ -117008,6 +117364,43 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 					})
 				]
 			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "pane-purpose" + (tile.tone ? " tone-" + tile.tone : "") + (promptOpen ? " is-open" : ""),
+				"data-no-drag": true,
+				children: [
+					promptBody ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "pane-purpose-mark",
+						"aria-expanded": promptOpen,
+						"aria-label": promptOpen ? "Hide the latest prompt" : "Show the latest prompt",
+						title: promptOpen ? "Hide the latest prompt" : "Show the latest prompt",
+						onClick: (e) => {
+							e.stopPropagation();
+							setPromptOpen((v) => !v);
+						},
+						children: "❯"
+					}) : null,
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "stagechip " + chip.cls,
+						title: inst.pr_url ? "Open PR\n" + chip.title : chip.title,
+						style: inst.pr_url ? { cursor: "pointer" } : void 0,
+						onClick: inst.pr_url ? (ev) => {
+							ev.stopPropagation();
+							window.open(inst.pr_url, "_blank");
+						} : void 0,
+						children: chip.label
+					}),
+					purposeText ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "pane-purpose-text",
+						title: purposeTip,
+						children: purposeText
+					}) : null,
+					promptOpen && promptBody ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "pane-purpose-body",
+						children: promptBody
+					}) : null
+				]
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentBlockedBanner, {
 				block: noAgent,
 				title
@@ -117040,7 +117433,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 					}, "held") : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "pane-term agent-term" + (tab !== "agent" ? " hidden" : ""),
 						ref: adopt("agent"),
-						children: [pinLine ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						children: [ghost ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "prompt-pin" + (pinOpen ? " pin-open" : ""),
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -117055,10 +117448,6 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 									},
 									children: "❯"
 								}),
-								ghost == null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "prompt-pin-label",
-									children: "Task:"
-								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "prompt-pin-text",
 									children: pinLine
@@ -117067,10 +117456,10 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 									className: "prompt-pin-body",
 									children: pinBody
 								}) : null,
-								ghost ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 									className: "ghost-row-mask",
 									"aria-hidden": "true"
-								}) : null
+								})
 							]
 						}) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TermCover, {
 							title,
@@ -117198,7 +117587,7 @@ function headNeed(head) {
 		drawn++;
 		if (el.classList.contains("head-spacer")) continue;
 		need += px(ecs.marginLeft) + px(ecs.marginRight);
-		if (el.classList.contains("title")) need += Math.min(textWidth(el.textContent || "", ecs.font) + 2, TITLE_ROOM_PX);
+		if (el.classList.contains("title")) need += Math.max(px(ecs.minWidth), Math.min(textWidth(el.textContent || "", ecs.font) + 2, TITLE_ROOM_PX));
 		else need += el.getBoundingClientRect().width;
 	}
 	return need + px(cs.columnGap) * Math.max(0, drawn - 1);
@@ -124223,7 +124612,7 @@ function newSessionSubmit(ctx) {
 			} : body }));
 			const inst = {
 				...made,
-				title: deviceTitle(target, made.title)
+				title: deviceTitle$1(target, made.title)
 			};
 			if (guess) landPendingSession(guess, inst);
 			planFolderDo({ t: "created" });
@@ -124688,11 +125077,10 @@ function DescribeSection({ batch, describe, setDescribe, describing, describeRef
 				className: "nf-describe-help",
 				id: "new-describe-help",
 				children: [
-					"Name the project and Start begins right away; otherwise ",
+					"Name the repo and it starts at once. Otherwise ",
 					agentLabel,
-					" picks the folder and",
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "you check it first." })
+					" picks a folder and ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "asks you first." })
 				]
 			}), !batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "nf-describe-eg",
@@ -126290,35 +126678,1161 @@ function NewSessionDialog() {
 	});
 }
 function NewHead({ tab, tabs, onTab, onClose }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "ws-head nf-head",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-				id: "new-dialog-title",
-				children: "New"
-			}),
-			tabs && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", {
-				className: "nf-tabs",
-				"aria-label": "New",
-				children: NEW_TABS.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "nf-tab" + (tab === t.key ? " active" : ""),
-					"data-new-tab": t.key,
-					"aria-current": tab === t.key ? "page" : void 0,
-					onClick: () => onTab(t.key),
-					children: t.label
-				}, t.key))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "new" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
+		className: "nf-head",
+		title: "New",
+		titleId: "new-dialog-title",
+		help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "new" }),
+		meta: tabs && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", {
+			className: "nf-tabs",
+			"aria-label": "New",
+			children: NEW_TABS.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				id: "new-close",
-				title: "Close (Esc)",
-				onClick: onClose,
-				children: "Close"
+				className: "nf-tab" + (tab === t.key ? " active" : ""),
+				"data-new-tab": t.key,
+				"aria-current": tab === t.key ? "page" : void 0,
+				onClick: () => onTab(t.key),
+				children: t.label
+			}, t.key))
+		}),
+		onClose,
+		closeId: "new-close"
+	});
+}
+//#endregion
+//#region src/lib/failureText.ts
+var CHIP_BUDGET = 58;
+function shortReason(reason, budget = CHIP_BUDGET) {
+	const text = String(reason || "").split(/\s+/).join(" ").trim();
+	if (text.length <= budget) return {
+		short: text,
+		clipped: false
+	};
+	const window = text.slice(0, budget);
+	const lastSpace = window.lastIndexOf(" ");
+	return {
+		short: (text[budget] === " " || lastSpace <= budget * .5 ? window : window.slice(0, lastSpace)).replace(/[\s,;:.]+$/, "") + "…",
+		clipped: true
+	};
+}
+//#endregion
+//#region src/components/dialogs/DialogFilter.tsx
+function DialogFilter({ value, onChange, placeholder, id, onEscape }) {
+	const ref = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		const onKey = (e) => {
+			if ((e.key === "f" || e.key === "F") && (e.ctrlKey || e.metaKey) && !e.altKey) {
+				e.preventDefault();
+				e.stopPropagation();
+				ref.current?.focus();
+				ref.current?.select();
+			}
+		};
+		document.addEventListener("keydown", onKey, true);
+		return () => document.removeEventListener("keydown", onKey, true);
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "dlg-filter",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+			ref,
+			id,
+			type: "text",
+			autoComplete: "off",
+			spellCheck: false,
+			placeholder,
+			"aria-label": placeholder,
+			value,
+			onChange: (e) => onChange(e.target.value),
+			onKeyDown: (e) => {
+				if (e.key !== "Escape") return;
+				e.stopPropagation();
+				if (value) onChange("");
+				else onEscape?.();
+			}
+		}), value && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: "dlg-filter-clear",
+			title: "Clear filter",
+			"aria-label": "Clear filter",
+			onClick: () => {
+				onChange("");
+				ref.current?.focus();
+			},
+			children: "✕"
+		})]
+	});
+}
+//#endregion
+//#region src/lib/effort.ts
+var EFFORTS = [
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max",
+	"ultra"
+];
+var EFFORT_LABELS = {
+	low: "Low",
+	medium: "Medium",
+	high: "High",
+	xhigh: "Extra high",
+	max: "Max",
+	ultra: "Ultra"
+};
+function normalizeEffort(value) {
+	const e = String(value || "").trim().toLowerCase();
+	return EFFORTS.includes(e) ? e : "";
+}
+function supportsEffort(cap) {
+	return !cap || cap.levels.length > 0;
+}
+function appliedEffort(want, cap) {
+	const level = normalizeEffort(want);
+	if (!level || !cap || cap.levels.length === 0) return "";
+	if (cap.levels.includes(level)) return level;
+	const below = EFFORTS.filter((r) => EFFORTS.indexOf(r) <= EFFORTS.indexOf(level) && cap.levels.includes(r));
+	return below.length ? below[below.length - 1] : cap.levels[0];
+}
+function effortOptionLabel(rung, cap) {
+	const label = EFFORT_LABELS[rung] || rung;
+	if (rung === "ultra" && cap?.ultra_level) return label + " (" + cap.ultra_level + ")";
+	const got = appliedEffort(rung, cap);
+	return got && got !== rung ? label + " (→ " + EFFORT_LABELS[got] + ")" : label;
+}
+function effortTitle(provider, cap) {
+	const head = "How hard to think about this one — just this start, not the whole queue.";
+	const cli = provider || "the configured CLI";
+	if (!cap) return head;
+	if (cap.levels.length === 0) return head + "\n" + cli + " has no effort setting, so this start ignores it.";
+	const top = cap.levels[cap.levels.length - 1];
+	let ceiling;
+	if (top !== "ultra") ceiling = cli + " tops out at " + EFFORT_LABELS[top] + "; anything above that runs there.";
+	else if (cap.ultra_level) ceiling = cli + " goes all the way to Ultra, which it calls `" + cap.ultra_level + "` and runs for the whole session.";
+	else ceiling = cli + " goes all the way to Ultra, which also puts `" + cap.keyword + "` in the prompt.";
+	return head + "\n" + ceiling;
+}
+//#endregion
+//#region src/components/intake/kit.tsx
+async function reopenIntakeItem(target) {
+	const inst = await api("/api/intake/reopen", { json: target });
+	await refreshInstances();
+	if (inst?.title) selectSession(inst.title);
+	return inst?.title || "";
+}
+function workspaceNote(ws) {
+	if (ws.kind === "closed") {
+		const t = Date.parse(ws.closed_at || "");
+		const when = isFinite(t) ? relTime(t / 1e3) : "";
+		return when ? "session ended " + when : "session you ended";
+	}
+	return "workspace left on this machine";
+}
+function ageText(iso) {
+	const t = Date.parse(iso || "");
+	return isFinite(t) ? relTime(t / 1e3, { suffix: " old" }) : "";
+}
+function panelNote(opts) {
+	if (opts.error || opts.detail) return opts.detail || "";
+	if (!opts.fetching) return "";
+	return opts.loaded ? "Refreshing…" : "Loading…";
+}
+function AutomationSwitch({ label, title, rowId, inputId, statusId, checked, onChange, note, disabled }) {
+	const nameId = inputId ? inputId + "-name" : void 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ik-switch",
+		id: rowId,
+		title,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "ik-switch-text",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-label",
+				id: nameId,
+				children: label
+			}), note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-hint",
+				id: statusId,
+				children: note
+			}) : null]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			className: "ca-switch",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				role: "switch",
+				id: inputId,
+				checked,
+				"aria-checked": checked,
+				disabled,
+				"aria-labelledby": nameId,
+				"aria-describedby": note ? statusId : void 0,
+				onChange: (e) => onChange(e.target.checked)
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
+		})]
+	});
+}
+function splitLogins(text) {
+	return text.split(",").map((x) => x.trim()).filter(Boolean);
+}
+function LoginListInput({ id, stored, placeholder, onSave }) {
+	const [draft, setDraft] = (0, import_react.useState)(stored);
+	const save = useAutosave((v) => {
+		const list = splitLogins(v);
+		if (list.join(",") !== splitLogins(stored).join(",")) onSave(list);
+	});
+	(0, import_react.useEffect)(() => {
+		if (!save.isPending()) setDraft(stored);
+	}, [stored, save]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+		type: "text",
+		id,
+		placeholder,
+		autoComplete: "off",
+		value: draft,
+		onChange: (e) => {
+			setDraft(e.target.value);
+			save.schedule(e.target.value);
+		},
+		onBlur: () => save.flush(),
+		onKeyDown: (e) => {
+			if (e.key === "Enter") save.flush();
+		}
+	});
+}
+function TestButton({ label = "Test connection", onTest, result }) {
+	const [own, setOwn] = (0, import_react.useState)({ testing: false });
+	const state = result || own;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "test-btn",
+		disabled: state.testing,
+		onClick: async () => {
+			if (!result) setOwn({ testing: true });
+			try {
+				const msg = await onTest();
+				if (!result) setOwn({
+					testing: false,
+					ok: true,
+					msg
+				});
+			} catch (err) {
+				if (!result) setOwn({
+					testing: false,
+					ok: false,
+					msg: err.message || "failed"
+				});
+			}
+		},
+		children: label
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "test-result" + (state.msg ? state.ok ? " ok" : " bad" : ""),
+		role: "status",
+		children: state.testing ? "testing…" : state.msg ? (state.ok ? "✓ " : "✗ ") + state.msg : ""
+	})] });
+}
+function SourcePill({ state, label, message }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "ik-source-pill " + state,
+		title: message || label,
+		"data-state": state,
+		children: label
+	});
+}
+function WorkGroup({ name, count, detail, detailTone, onDetail, detailTitle, open, onToggle, onHide, hideTitle, indent, heading, middle, action, editor, groupKey, children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "tk-bucket" + (indent ? " ik-nested" : "") + (heading ? " ik-source-group" : "") + (middle ? " ik-workflow-group" : "") + (editor ? " ik-editing" : ""),
+		"data-group-key": groupKey,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tk-bucket-head",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "tk-bucket-toggle" + (onDetail ? " ik-toggle-tight" : ""),
+						"aria-expanded": open,
+						title: (open ? "Collapse" : "Expand") + " " + name,
+						onClick: onToggle,
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tk-caret",
+								children: "▸"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tk-bucket-name",
+								children: name
+							}),
+							count !== void 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tk-bucket-count",
+								children: count
+							}) : null,
+							detail && !onDetail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "ik-group-detail" + (detailTone ? " " + detailTone : ""),
+								children: detail
+							}) : null
+						]
+					}),
+					detail && onDetail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "ik-group-detail ik-detail-btn" + (detailTone ? " " + detailTone : ""),
+						title: detailTitle || "Change this",
+						onClick: onDetail,
+						children: detail
+					}) : null,
+					onDetail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "ik-head-fill",
+						"aria-hidden": "true",
+						onClick: onToggle
+					}) : null,
+					onHide && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "tk-bucket-x",
+						title: hideTitle || "Hide " + name,
+						"aria-label": "Hide " + name,
+						onClick: onHide,
+						children: "✕"
+					}),
+					action
+				]
+			}),
+			editor ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ik-editor",
+				children: editor
+			}) : null,
+			open && children ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ik-group-body",
+				children
+			}) : null
+		]
+	});
+}
+function useEditing(focus) {
+	const [editing, setEditing] = (0, import_react.useState)(focus || null);
+	(0, import_react.useEffect)(() => {
+		if (!focus) return;
+		setEditing(focus);
+		const t = window.setTimeout(() => scrollToGroup(focus), 60);
+		return () => window.clearTimeout(t);
+	}, [focus]);
+	return {
+		editing,
+		isEditing: (key) => editing === key,
+		toggle: (key) => setEditing((cur) => cur === key ? null : key),
+		open: (key) => {
+			setEditing(key);
+			window.setTimeout(() => scrollToGroup(key), 60);
+		},
+		close: () => setEditing(null)
+	};
+}
+function scrollToGroup(key) {
+	const sel = "[data-group-key=\"" + (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(key) : key) + "\"]";
+	const el = document.querySelector(sel);
+	if (el && "scrollIntoView" in el) el.scrollIntoView({
+		block: "start",
+		behavior: "smooth"
+	});
+}
+function repoGroupOrder(repos, byRepo) {
+	const watched = new Set(repos.map((r) => r.toLowerCase()));
+	return [...repos, ...[...byRepo.keys()].filter((r) => !watched.has(r.toLowerCase()))];
+}
+function HeadAction({ editing, broken, name, onClick }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "ik-head-action" + (editing ? " done" : broken ? " fix" : ""),
+		"aria-expanded": editing,
+		title: editing ? "Close " + name + "'s settings" : (broken ? "Fix " : "Edit ") + name,
+		onClick,
+		children: editing ? "Done" : broken ? "Fix" : "Edit"
+	});
+}
+function ArmButton({ label, armedLabel, onConfirm, title, className, id }) {
+	const [armed, setArmed] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		if (!armed) return;
+		const t = window.setTimeout(() => setArmed(false), 5e3);
+		return () => window.clearTimeout(t);
+	}, [armed]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		id,
+		className: "ik-arm" + (armed ? " armed" : "") + (className ? " " + className : ""),
+		title: armed ? "Press again to confirm" : title,
+		"data-armed": armed || void 0,
+		onBlur: () => setArmed(false),
+		onClick: () => {
+			if (!armed) return setArmed(true);
+			setArmed(false);
+			onConfirm();
+		},
+		children: armed ? armedLabel : label
+	});
+}
+function GithubStatusLine({ buttonId, needFor }) {
+	const st = useGithubStatus(true).data;
+	if (!st) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ik-ghline",
+		"data-gh": "loading",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ik-dot off" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "GitHub" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ik-ghline-text",
+				children: "checking…"
 			})
 		]
 	});
+	const on = !!st.connected;
+	const who = st.login ? "connected as @" + st.login : st.user_error ? "connected — " + st.user_error : "connected";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ik-ghline" + (on ? "" : " off"),
+		"data-gh": on ? "connected" : "off",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ik-dot" + (on ? "" : " warn") }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "GitHub" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ik-ghline-text",
+				children: on ? who + " — one sign-in for PRs, issues, Verify and Open PR" : "not connected — " + needFor
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: buttonId,
+				className: on ? "ik-quiet-btn" : "test-btn",
+				onClick: () => openConnectGitHub(),
+				children: on ? "Manage…" : "Connect GitHub"
+			})
+		]
+	});
+}
+function GithubSetupCard({ what, onPickRepo, onTurnOn }) {
+	const st = useGithubStatus(true).data;
+	const connected = !!st?.connected;
+	const steps = [
+		{
+			key: "github",
+			label: "Connect GitHub",
+			done: connected,
+			body: connected ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "ik-setup-done",
+				children: ["connected", st?.login ? " as @" + st.login : ""]
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "btn-primary",
+				id: "ik-setup-connect",
+				onClick: () => openConnectGitHub(),
+				children: "Connect GitHub"
+			})
+		},
+		{
+			key: "repo",
+			label: "Pick a repo",
+			done: false,
+			body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: connected ? "btn-primary" : "test-btn",
+				id: "ik-setup-repo",
+				onClick: onPickRepo,
+				children: "Pick a repo…"
+			})
+		},
+		{
+			key: "on",
+			label: "Turn on",
+			done: false,
+			body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "set-hint",
+				children: [
+					"Then switch on ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: what }),
+					" on the",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike",
+						onClick: onTurnOn,
+						children: "Auto-start tab"
+					}),
+					"."
+				]
+			})
+		}
+	];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+		className: "ik-setup-card",
+		id: "ik-github-setup",
+		"aria-label": "Set up",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+			className: "ik-setup-steps",
+			children: steps.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "ik-setup-step" + (s.done ? " done" : ""),
+				"data-step": s.key,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "ik-step-num",
+						children: s.done ? "✓" : i + 1
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "ik-setup-label",
+						children: s.label
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "ik-setup-body",
+						children: s.body
+					})
+				]
+			}, s.key))
+		})
+	});
+}
+var TRACKER_SUB = {
+	github_issues: "Issues assigned to you, as tickets",
+	shortcut: "Stories assigned to you",
+	jira: "Issues assigned to you",
+	linear: "Issues assigned to you",
+	asana: "Tasks assigned to you"
+};
+var HIDDEN_TRACKER_TILES = /* @__PURE__ */ new Set(["github_issues"]);
+function trackerKinds(catalog) {
+	return catalog.filter((p) => !HIDDEN_TRACKER_TILES.has(p.id)).map((p) => ({
+		key: p.id,
+		label: p.label,
+		sub: TRACKER_SUB[p.id] || "Tickets assigned to you"
+	}));
+}
+var REPO_KIND = {
+	key: "repo",
+	label: "Repository",
+	sub: "Every PR or new issue in a repo"
+};
+var AddFlowOpenCtx = (0, import_react.createContext)(null);
+function AddFlowShell({ title = "Add a source", step, kinds, picked, onPick, onCancel, cancelLabel = "Cancel", children, footer }) {
+	const steps = [
+		"What",
+		"Connect",
+		"What it does"
+	];
+	const report = (0, import_react.useContext)(AddFlowOpenCtx);
+	(0, import_react.useEffect)(() => {
+		report?.(true);
+		return () => report?.(false);
+	}, [report]);
+	const shell = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		const el = shell.current;
+		if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+	}, [step]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "ik-add",
+		id: "ik-add-flow",
+		"aria-label": title,
+		"data-step": step,
+		ref: shell,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ik-add-head",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
+						className: "ik-add-title",
+						children: title
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+						className: "ik-steps",
+						"aria-label": "Steps",
+						children: steps.map((label, i) => {
+							const n = i + 1;
+							const state = n < step ? "done" : n === step ? "cur" : "todo";
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+								className: "ik-step " + state,
+								"aria-current": state === "cur" ? "step" : void 0,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ik-step-num",
+									children: state === "done" ? "✓" : n
+								}), label]
+							}, label);
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "ik-quiet-btn",
+						id: "ik-add-cancel",
+						onClick: onCancel,
+						children: cancelLabel
+					})
+				]
+			}),
+			kinds.length > 1 && step < 3 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ik-kinds",
+				role: "radiogroup",
+				"aria-label": "What to add",
+				"data-tour": "intake-tiles",
+				children: kinds.map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					role: "radio",
+					"aria-checked": picked === k.key,
+					className: "ik-kind" + (picked === k.key ? " picked" : ""),
+					"data-kind": k.key,
+					onClick: () => onPick(k.key),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "ik-kind-label",
+						children: k.label
+					}), k.sub ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "ik-kind-sub",
+						children: k.sub
+					}) : null]
+				}, k.key))
+			}) : null,
+			children,
+			footer ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ik-add-foot",
+				children: footer
+			}) : null
+		]
+	});
+}
+function ViewMenu({ id, label, title, children }) {
+	const ref = (0, import_react.useRef)(null);
+	const [open, setOpen] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		const onDown = (e) => {
+			if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+		};
+		const onKey = (e) => {
+			if (e.key !== "Escape") return;
+			setOpen(false);
+			e.stopPropagation();
+			e.preventDefault();
+		};
+		document.addEventListener("mousedown", onDown);
+		document.addEventListener("keydown", onKey, true);
+		return () => {
+			document.removeEventListener("mousedown", onDown);
+			document.removeEventListener("keydown", onKey, true);
+		};
+	}, [open]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+		className: "ik-view",
+		id,
+		open,
+		ref,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", {
+			title,
+			onClick: (e) => {
+				e.preventDefault();
+				setOpen((v) => !v);
+			},
+			children: label
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "ik-view-pop",
+			children
+		})]
+	});
+}
+function WorkListPanel({ label, onRefresh, note, hint, children, rowId, refreshId, noteId, listId, toolbarExtra, stalled }) {
+	const [refresh, refreshing] = useBusyAction(onRefresh);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "set-row",
+		id: rowId,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-label",
+				children: label
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "pr-open-toolbar",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshButton, {
+						id: refreshId,
+						onClick: refresh,
+						busy: refreshing
+					}),
+					toolbarExtra,
+					note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						id: noteId,
+						className: "pr-open-note",
+						children: note
+					}) : null
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				id: listId,
+				className: "ik-groups",
+				children
+			}),
+			stalled ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StalledRefresh, {
+				onRetry: refresh,
+				busy: refreshing
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-hint",
+				children: hint
+			})
+		]
+	});
+}
+function useBusyAction(action) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const run = () => {
+		if (busy) return;
+		const p = action();
+		if (!p || typeof p.then !== "function") return;
+		setBusy(true);
+		Promise.resolve(p).catch(() => void 0).finally(() => setBusy(false));
+	};
+	return [run, busy];
+}
+function RefreshButton({ id, onClick, busy }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		id,
+		className: "test-btn",
+		onClick,
+		disabled: busy,
+		children: busy ? "Refreshing…" : "Refresh"
+	});
+}
+function StalledRefresh({ onRetry, busy }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ik-stalled-refresh",
+		children: [
+			"Couldn't refresh ·",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: onRetry,
+				disabled: busy,
+				children: busy ? "Retrying…" : "Retry"
+			})
+		]
+	});
+}
+var ONLY_REPO = "only";
+function repoNameOf(url) {
+	const u = (url || "").trim().replace(/\/+$/, "").replace(/\.git$/, "");
+	return u.split(/[/:\\]/).pop() || u;
+}
+function repoSlugOf(url) {
+	const u = (url || "").trim().replace(/\/+$/, "").replace(/\.git$/, "");
+	const m = u.match(/^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?[^/:]+[/:]([^/:]+)\/([^/]+)$/i);
+	if (m && !/^[./~]/.test(u)) return m[1] + "/" + m[2];
+	return repoNameOf(u);
+}
+function openSessionFromIntake(title) {
+	useUi.getState().closeDialog();
+	if (title) selectSession(title);
+}
+function routeText(route) {
+	if (!route) return "";
+	const repos = (route.repos || []).filter(Boolean);
+	if (route.method === ONLY_REPO && repos.length) return "→ " + repos[0];
+	if (!repos.length || route.method === "pending") return "→ repo picked by the agent when it starts";
+	return "→ " + repos.join(" + ") + (route.reason ? " · " + route.reason : "");
+}
+function RepoPick({ route, value, reference, disabled, onChange }) {
+	const choices = route?.choices || [];
+	if (choices.length < 2) return null;
+	const routed = route?.method === "pending" ? [] : (route?.repos || []).filter(Boolean);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "ik-item-pick ik-item-pick-repo",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "ik-item-pick-label",
+			children: "Repo"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			className: "ik-item-repo",
+			value,
+			"data-picked": value || void 0,
+			disabled,
+			title: "Which repo to start this one in — just this start",
+			"aria-label": "Repo for " + reference,
+			onChange: (e) => onChange(e.target.value),
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+				value: "",
+				children: routed.length ? "Default (" + routed.join(" + ") + ")" : "Default (agent picks)"
+			}), choices.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+				value: c.url,
+				children: c.name
+			}, c.url))]
+		})]
+	});
+}
+function WorkItemRow({ reference, url, title, meta, tooltip, hasSession, session, elsewhere, eligible, eligibleLabel, eligibleOn = true, route, reasons, actionLabel, onStart, failPrefix, linkTitle, agents, configuredAgent, configuredDepth, configuredEffort, workspace, onReopen, actionExtra, drawer, onDrawerClose, pick, housekeeping }) {
+	const [state, setState] = (0, import_react.useState)("idle");
+	const [startedTitle, setStartedTitle] = (0, import_react.useState)("");
+	const [reopening, setReopening] = (0, import_react.useState)("idle");
+	const canReopen = !!workspace && !!onReopen && !hasSession;
+	const [agent, setAgent] = (0, import_react.useState)("");
+	const [depth, setDepth] = (0, import_react.useState)("");
+	const [effort, setEffort] = (0, import_react.useState)("");
+	const [repo, setRepo] = (0, import_react.useState)("");
+	const repoChoices = route?.choices || [];
+	const canPickRepo = repoChoices.length > 1;
+	const effortCaps = useProviderEfforts().data;
+	const effortProvider = agent || configuredAgent || "";
+	const effortCap = effortCaps ? effortCaps[effortProvider] : void 0;
+	const effortUsable = supportsEffort(effortCap);
+	const [optsOpen, setOptsOpen] = (0, import_react.useState)(false);
+	const picked = !!(agent || depth || effortUsable && effort || repo);
+	const showPicks = optsOpen || picked;
+	const defaultDepth = laneLabel(configuredDepth);
+	const defaultIsOff = defaultDepth === LANE_LABEL.leave;
+	const effortDefault = configuredEffort ? effortOptionLabel(configuredEffort, effortCap) : "";
+	const pickedRepo = repo ? repoChoices.find((c) => c.url === repo) : void 0;
+	const where = pickedRepo ? "→ " + pickedRepo.name + " · your pick" : routeText(route);
+	const uses = [
+		where,
+		agent || configuredAgent || (agents && agents.length > 0 ? "app default" : ""),
+		depth ? "Just this one: " + laneLabel(depth) : "",
+		!effortUsable ? "" : effort ? (EFFORT_LABELS[effort] || effort) + " effort" : effortDefault ? effortDefault + " effort" : ""
+	].filter(Boolean).join(" · ");
+	const routeInMeta = hasSession || !!elsewhere;
+	const routeTitle = route?.method === ONLY_REPO ? "The repo this starts in — this source's only repo. Add more with Edit on its heading." : (route?.method === "pending" || !(route?.repos || []).length ? "Nothing on the ticket names one of this source's repos, so the agent reads the ticket and picks when it starts." : "The repo this starts in, and why.") + (canPickRepo ? " To start it in another repo, pick one under Options." : " To send it elsewhere, give the ticket a label that matches another repo's name or hint (on the source card).");
+	const openLabel = "Open session ›";
+	const openTitle = "Close Intake and go to this session";
+	const willAutoStart = !!eligible && eligibleOn && !hasSession;
+	const housekeepingBlock = housekeeping ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ik-item-housekeeping",
+		role: "group",
+		"aria-label": "On the tracker",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "ik-item-pick-label",
+			children: "On the tracker"
+		}), housekeeping]
+	}) : null;
+	const housekeepingFold = housekeeping ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "linklike ik-item-opts",
+		"aria-expanded": optsOpen,
+		title: "Actions on this ticket in the tracker",
+		onClick: () => setOptsOpen(!optsOpen),
+		children: optsOpen ? "Hide options" : "Options"
+	}), optsOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "ik-item-picks",
+		children: housekeepingBlock
+	}) : null] }) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "pr-open-item" + (pick?.checked ? " picked" : ""),
+		title: tooltip,
+		onKeyDown: (e) => {
+			if (e.key !== "Escape" || e.defaultPrevented) return;
+			if (drawer && onDrawerClose) {
+				e.preventDefault();
+				onDrawerClose();
+			} else if (optsOpen) {
+				e.preventDefault();
+				setOptsOpen(false);
+			}
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "pr-open-main",
+				children: [
+					pick && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "checkbox",
+						className: "ik-pick",
+						checked: pick.checked,
+						"aria-label": "Pick " + reference + " to start together",
+						title: "Pick to start together with other tickets",
+						onChange: (e) => pick.onChange(e.target.checked)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+						href: url || "#",
+						target: "_blank",
+						rel: "noopener noreferrer",
+						className: "pr-open-ref",
+						title: linkTitle || "Open " + reference + " on GitHub",
+						children: reference
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "pr-open-title",
+						children: title || ""
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "pr-open-meta",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: meta }),
+					where && routeInMeta ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "ik-item-route",
+						"data-route": route?.method || "",
+						title: routeTitle,
+						children: where
+					}) : null,
+					hasSession ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "pr-open-chip on",
+						children: "session open"
+					}) : eligible ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "pr-open-chip" + (eligibleOn ? " ok" : ""),
+						children: eligibleLabel
+					}) : (reasons || []).map((reason) => {
+						const { short, clipped } = shortReason(reason);
+						if (!clipped) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "pr-open-chip",
+							title: reason,
+							children: reason
+						}, reason);
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "pr-open-chip pr-open-chip-more",
+							title: reason + "\n\nClick for the full message.",
+							onClick: () => errorPop(reference + " — why it was skipped", reason),
+							children: short
+						}, reason);
+					})
+				]
+			}),
+			!hasSession && elsewhere ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ik-item-start",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "btn-primary pr-review-btn",
+						disabled: true,
+						title: "Already being worked on " + elsewhere + " — starting it here would duplicate it",
+						children: ["On ", elsewhere]
+					}),
+					actionExtra,
+					housekeepingFold
+				]
+			}) : hasSession ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ik-item-start",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn-primary pr-review-btn ik-open-session",
+						title: openTitle,
+						onClick: () => openSessionFromIntake(session || ""),
+						children: openLabel
+					}),
+					actionExtra,
+					housekeepingFold
+				]
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ik-item-start",
+				children: [
+					canReopen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn-primary pr-review-btn ik-reopen-btn",
+						disabled: reopening !== "idle",
+						title: "Reopen the workspace this already has here — " + workspaceNote(workspace) + (workspace.branch ? "\nbranch: " + workspace.branch : "") + (workspace.path ? "\n" + workspace.path : ""),
+						onClick: async () => {
+							setReopening("busy");
+							try {
+								const title = await onReopen();
+								toast("Reopened " + (title ? displayName(title) : reference));
+								setReopening("done");
+							} catch (err) {
+								errorPop("Reopen failed — " + reference, err.message || "error");
+								setReopening("idle");
+							}
+						},
+						children: reopening === "busy" ? "Reopening…" : reopening === "done" ? "Reopened" : "Reopen session"
+					}),
+					!picked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "ik-item-optline",
+						children: [!showPicks && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "ik-item-uses",
+							title: where ? routeTitle : void 0,
+							"data-route": route?.method || void 0,
+							children: uses
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "linklike ik-item-opts",
+							"aria-expanded": showPicks,
+							title: showPicks ? "Hide the per-start options" : canPickRepo ? "Pick a different repo, CLI, how far it goes or effort for just this start" : "Pick a different CLI, how far it goes or effort for just this start",
+							onClick: () => setOptsOpen(!optsOpen),
+							children: showPicks ? "Hide options" : "Options"
+						})]
+					}),
+					showPicks && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "ik-item-picks",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RepoPick, {
+								route,
+								value: repo,
+								reference,
+								disabled: state !== "idle",
+								onChange: setRepo
+							}),
+							agents && agents.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "ik-item-pick",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ik-item-pick-label",
+									children: "Agent"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+									className: "ik-item-agent",
+									value: agent,
+									"data-picked": agent || void 0,
+									disabled: state !== "idle",
+									title: "Coding CLI to run this one on — just this start, not the whole queue" + (configuredAgent ? " (default: " + configuredAgent + ")" : ""),
+									"aria-label": "Coding CLI for " + reference,
+									onChange: (e) => setAgent(e.target.value),
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: "",
+										children: "Default (" + (configuredAgent || "app default") + ")"
+									}), agents.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: n,
+										children: n
+									}, n))]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "ik-item-pick",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ik-item-pick-label",
+									children: "Just this one"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+									className: "ik-item-depth",
+									value: depth,
+									"data-picked": depth || void 0,
+									disabled: state !== "idle",
+									title: "How far this one goes — just this start, not the whole queue (default: " + defaultDepth + ")",
+									"aria-label": "How far " + reference + " goes",
+									onChange: (e) => setDepth(e.target.value),
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+											value: "",
+											children: "Default (" + defaultDepth + ")"
+										}),
+										!defaultIsOff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+											value: "off",
+											children: LANE_LABEL.leave
+										}),
+										SESSION_DEPTHS.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+											value: d,
+											children: LANE_LABEL[d]
+										}, d))
+									]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "ik-item-pick",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "ik-item-pick-label",
+									children: "Effort"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+									className: "ik-item-effort",
+									value: effortUsable ? effort : "",
+									"data-picked": effortUsable && effort || void 0,
+									disabled: state !== "idle" || !effortUsable,
+									title: effortTitle(effortProvider, effortCap),
+									"aria-label": "How hard to think about " + reference,
+									onChange: (e) => setEffort(e.target.value),
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: "",
+										children: !effortUsable ? "No effort (" + (effortProvider || "this CLI") + ")" : effortDefault ? "Default (" + effortDefault + ")" : "Default effort"
+									}), effortUsable && EFFORTS.map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: e,
+										children: effortOptionLabel(e, effortCap)
+									}, e))]
+								})]
+							}),
+							where && !canPickRepo ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "ik-item-pick-note",
+								children: route?.method === ONLY_REPO ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+									"Starts in ",
+									where.replace(/^→ /, ""),
+									", this source's repo."
+								] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+									"Starts in ",
+									where.replace(/^→ /, ""),
+									". To send it to another repo, give the ticket a label matching that repo's name or hint."
+								] })
+							}) : null,
+							housekeepingBlock
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: canReopen ? "test-btn ik-start-again" : willAutoStart ? "test-btn pr-review-btn ik-start-quiet" : "btn-primary pr-review-btn",
+						disabled: state === "starting",
+						"data-tour": state === "idle" ? "intake-start" : void 0,
+						title: state === "started" ? openTitle : canReopen ? actionLabel + " starts a NEW session, leaving the workspace above alone" : "Start a session for " + reference + " now",
+						onClick: async () => {
+							if (state === "started") {
+								openSessionFromIntake(startedTitle || session || "");
+								return;
+							}
+							setState("starting");
+							try {
+								const created = await onStart({
+									agent,
+									depth,
+									effort: effortUsable ? effort : "",
+									repo
+								});
+								const msg = typeof created === "string" ? created : created.message;
+								const newTitle = typeof created === "string" ? "" : created.title || "";
+								toast(msg + " — starting, see the sidebar");
+								setStartedTitle(newTitle);
+								setState("started");
+							} catch (err) {
+								errorPop(failPrefix + " — " + reference, err.message || "error");
+								setState("idle");
+							}
+						},
+						children: state === "starting" ? "Starting…" : state === "started" ? openLabel : actionLabel
+					}),
+					actionExtra
+				]
+			}),
+			drawer ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ik-item-drawer",
+				onKeyDown: (e) => {
+					if (e.key !== "Escape" || !onDrawerClose) return;
+					e.preventDefault();
+					const rowEl = e.currentTarget.closest(".pr-open-item");
+					onDrawerClose();
+					requestAnimationFrame(() => (rowEl?.querySelector(".ik-item-opts"))?.focus());
+				},
+				children: drawer
+			}) : null
+		]
+	});
+}
+function loadStringSet(key, keep) {
+	try {
+		const v = JSON.parse(localStorage.getItem(key) || "[]");
+		const all = Array.isArray(v) ? v.map(String) : [];
+		return new Set(keep ? all.filter(keep) : all);
+	} catch {
+		return /* @__PURE__ */ new Set();
+	}
+}
+function saveStringSet(key, v) {
+	try {
+		localStorage.setItem(key, JSON.stringify([...v]));
+	} catch {}
+}
+function useListFilter(id, placeholder) {
+	const closeDialog = useUi((s) => s.closeDialog);
+	const [query, setQuery] = (0, import_react.useState)("");
+	const tokens = (0, import_react.useMemo)(() => searchTokens(query), [query]);
+	return {
+		query,
+		tokens,
+		active: tokens.length > 0,
+		control: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogFilter, {
+			id,
+			value: query,
+			onChange: setQuery,
+			placeholder,
+			onEscape: closeDialog
+		})
+	};
+}
+function useToggleSet(key, invert = false, keep) {
+	const [set, setSet] = (0, import_react.useState)(() => loadStringSet(key, keep));
+	return {
+		isOpen: (k) => invert ? !set.has(k) : set.has(k),
+		toggle: (k) => setSet((prev) => {
+			const next = new Set(prev);
+			if (next.has(k)) next.delete(k);
+			else next.add(k);
+			saveStringSet(key, next);
+			return next;
+		})
+	};
 }
 //#endregion
 //#region src/components/intake/buckets.ts
@@ -127190,1134 +128704,6 @@ function startablePicks(picked, listed, key) {
 		if (t && canPick(t)) out.push(t);
 	}
 	return out;
-}
-//#endregion
-//#region src/lib/failureText.ts
-var CHIP_BUDGET = 58;
-function shortReason(reason, budget = CHIP_BUDGET) {
-	const text = String(reason || "").split(/\s+/).join(" ").trim();
-	if (text.length <= budget) return {
-		short: text,
-		clipped: false
-	};
-	const window = text.slice(0, budget);
-	const lastSpace = window.lastIndexOf(" ");
-	return {
-		short: (text[budget] === " " || lastSpace <= budget * .5 ? window : window.slice(0, lastSpace)).replace(/[\s,;:.]+$/, "") + "…",
-		clipped: true
-	};
-}
-//#endregion
-//#region src/components/dialogs/DialogFilter.tsx
-function DialogFilter({ value, onChange, placeholder, id, onEscape }) {
-	const ref = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => {
-		const onKey = (e) => {
-			if ((e.key === "f" || e.key === "F") && (e.ctrlKey || e.metaKey) && !e.altKey) {
-				e.preventDefault();
-				e.stopPropagation();
-				ref.current?.focus();
-				ref.current?.select();
-			}
-		};
-		document.addEventListener("keydown", onKey, true);
-		return () => document.removeEventListener("keydown", onKey, true);
-	}, []);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "dlg-filter",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-			ref,
-			id,
-			type: "text",
-			autoComplete: "off",
-			spellCheck: false,
-			placeholder,
-			"aria-label": placeholder,
-			value,
-			onChange: (e) => onChange(e.target.value),
-			onKeyDown: (e) => {
-				if (e.key !== "Escape") return;
-				e.stopPropagation();
-				if (value) onChange("");
-				else onEscape?.();
-			}
-		}), value && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			className: "dlg-filter-clear",
-			title: "Clear filter",
-			"aria-label": "Clear filter",
-			onClick: () => {
-				onChange("");
-				ref.current?.focus();
-			},
-			children: "✕"
-		})]
-	});
-}
-//#endregion
-//#region src/lib/effort.ts
-var EFFORTS = [
-	"low",
-	"medium",
-	"high",
-	"xhigh",
-	"max",
-	"ultra"
-];
-var EFFORT_LABELS = {
-	low: "Low",
-	medium: "Medium",
-	high: "High",
-	xhigh: "Extra high",
-	max: "Max",
-	ultra: "Ultra"
-};
-function normalizeEffort(value) {
-	const e = String(value || "").trim().toLowerCase();
-	return EFFORTS.includes(e) ? e : "";
-}
-function supportsEffort(cap) {
-	return !cap || cap.levels.length > 0;
-}
-function appliedEffort(want, cap) {
-	const level = normalizeEffort(want);
-	if (!level || !cap || cap.levels.length === 0) return "";
-	if (cap.levels.includes(level)) return level;
-	const below = EFFORTS.filter((r) => EFFORTS.indexOf(r) <= EFFORTS.indexOf(level) && cap.levels.includes(r));
-	return below.length ? below[below.length - 1] : cap.levels[0];
-}
-function effortOptionLabel(rung, cap) {
-	const label = EFFORT_LABELS[rung] || rung;
-	if (rung === "ultra" && cap?.ultra_level) return label + " (" + cap.ultra_level + ")";
-	const got = appliedEffort(rung, cap);
-	return got && got !== rung ? label + " (→ " + EFFORT_LABELS[got] + ")" : label;
-}
-function effortTitle(provider, cap) {
-	const head = "How hard to think about this one — just this start, not the whole queue.";
-	const cli = provider || "the configured CLI";
-	if (!cap) return head;
-	if (cap.levels.length === 0) return head + "\n" + cli + " has no effort setting, so this start ignores it.";
-	const top = cap.levels[cap.levels.length - 1];
-	let ceiling;
-	if (top !== "ultra") ceiling = cli + " tops out at " + EFFORT_LABELS[top] + "; anything above that runs there.";
-	else if (cap.ultra_level) ceiling = cli + " goes all the way to Ultra, which it calls `" + cap.ultra_level + "` and runs for the whole session.";
-	else ceiling = cli + " goes all the way to Ultra, which also puts `" + cap.keyword + "` in the prompt.";
-	return head + "\n" + ceiling;
-}
-//#endregion
-//#region src/components/intake/kit.tsx
-async function reopenIntakeItem(target) {
-	const inst = await api("/api/intake/reopen", { json: target });
-	await refreshInstances();
-	if (inst?.title) selectSession(inst.title);
-	return inst?.title || "";
-}
-function workspaceNote(ws) {
-	if (ws.kind === "closed") {
-		const t = Date.parse(ws.closed_at || "");
-		const when = isFinite(t) ? relTime(t / 1e3) : "";
-		return when ? "session ended " + when : "session you ended";
-	}
-	return "workspace left on this machine";
-}
-function ageText(iso) {
-	const t = Date.parse(iso || "");
-	return isFinite(t) ? relTime(t / 1e3, { suffix: " old" }) : "";
-}
-function panelNote(opts) {
-	if (opts.error || opts.detail) return opts.detail || "";
-	if (!opts.fetching) return "";
-	return opts.loaded ? "Refreshing…" : "Loading…";
-}
-function AutomationSwitch({ label, title, rowId, inputId, statusId, checked, onChange, note, disabled }) {
-	const nameId = inputId ? inputId + "-name" : void 0;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "ik-switch",
-		id: rowId,
-		title,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "ik-switch-text",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				id: nameId,
-				children: label
-			}), note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint",
-				id: statusId,
-				children: note
-			}) : null]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: "ca-switch",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				role: "switch",
-				id: inputId,
-				checked,
-				"aria-checked": checked,
-				disabled,
-				"aria-labelledby": nameId,
-				"aria-describedby": note ? statusId : void 0,
-				onChange: (e) => onChange(e.target.checked)
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
-		})]
-	});
-}
-function splitLogins(text) {
-	return text.split(",").map((x) => x.trim()).filter(Boolean);
-}
-function LoginListInput({ id, stored, placeholder, onSave }) {
-	const [draft, setDraft] = (0, import_react.useState)(stored);
-	const save = useAutosave((v) => {
-		const list = splitLogins(v);
-		if (list.join(",") !== splitLogins(stored).join(",")) onSave(list);
-	});
-	(0, import_react.useEffect)(() => {
-		if (!save.isPending()) setDraft(stored);
-	}, [stored, save]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-		type: "text",
-		id,
-		placeholder,
-		autoComplete: "off",
-		value: draft,
-		onChange: (e) => {
-			setDraft(e.target.value);
-			save.schedule(e.target.value);
-		},
-		onBlur: () => save.flush(),
-		onKeyDown: (e) => {
-			if (e.key === "Enter") save.flush();
-		}
-	});
-}
-function TestButton({ label = "Test connection", onTest, result }) {
-	const [own, setOwn] = (0, import_react.useState)({ testing: false });
-	const state = result || own;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: "test-btn",
-		disabled: state.testing,
-		onClick: async () => {
-			if (!result) setOwn({ testing: true });
-			try {
-				const msg = await onTest();
-				if (!result) setOwn({
-					testing: false,
-					ok: true,
-					msg
-				});
-			} catch (err) {
-				if (!result) setOwn({
-					testing: false,
-					ok: false,
-					msg: err.message || "failed"
-				});
-			}
-		},
-		children: label
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "test-result" + (state.msg ? state.ok ? " ok" : " bad" : ""),
-		role: "status",
-		children: state.testing ? "testing…" : state.msg ? (state.ok ? "✓ " : "✗ ") + state.msg : ""
-	})] });
-}
-function SourcePill({ state, label, message }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "ik-source-pill " + state,
-		title: message || label,
-		"data-state": state,
-		children: label
-	});
-}
-function WorkGroup({ name, count, detail, detailTone, onDetail, detailTitle, open, onToggle, onHide, hideTitle, indent, heading, middle, action, editor, groupKey, children }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "tk-bucket" + (indent ? " ik-nested" : "") + (heading ? " ik-source-group" : "") + (middle ? " ik-workflow-group" : "") + (editor ? " ik-editing" : ""),
-		"data-group-key": groupKey,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tk-bucket-head",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "tk-bucket-toggle" + (onDetail ? " ik-toggle-tight" : ""),
-						"aria-expanded": open,
-						title: (open ? "Collapse" : "Expand") + " " + name,
-						onClick: onToggle,
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "tk-caret",
-								children: "▸"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "tk-bucket-name",
-								children: name
-							}),
-							count !== void 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "tk-bucket-count",
-								children: count
-							}) : null,
-							detail && !onDetail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "ik-group-detail" + (detailTone ? " " + detailTone : ""),
-								children: detail
-							}) : null
-						]
-					}),
-					detail && onDetail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "ik-group-detail ik-detail-btn" + (detailTone ? " " + detailTone : ""),
-						title: detailTitle || "Change this",
-						onClick: onDetail,
-						children: detail
-					}) : null,
-					onDetail ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "ik-head-fill",
-						"aria-hidden": "true",
-						onClick: onToggle
-					}) : null,
-					onHide && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "tk-bucket-x",
-						title: hideTitle || "Hide " + name,
-						"aria-label": "Hide " + name,
-						onClick: onHide,
-						children: "✕"
-					}),
-					action
-				]
-			}),
-			editor ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "ik-editor",
-				children: editor
-			}) : null,
-			open && children ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "ik-group-body",
-				children
-			}) : null
-		]
-	});
-}
-function useEditing(focus) {
-	const [editing, setEditing] = (0, import_react.useState)(focus || null);
-	(0, import_react.useEffect)(() => {
-		if (!focus) return;
-		setEditing(focus);
-		const t = window.setTimeout(() => scrollToGroup(focus), 60);
-		return () => window.clearTimeout(t);
-	}, [focus]);
-	return {
-		editing,
-		isEditing: (key) => editing === key,
-		toggle: (key) => setEditing((cur) => cur === key ? null : key),
-		open: (key) => {
-			setEditing(key);
-			window.setTimeout(() => scrollToGroup(key), 60);
-		},
-		close: () => setEditing(null)
-	};
-}
-function scrollToGroup(key) {
-	const sel = "[data-group-key=\"" + (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(key) : key) + "\"]";
-	const el = document.querySelector(sel);
-	if (el && "scrollIntoView" in el) el.scrollIntoView({
-		block: "start",
-		behavior: "smooth"
-	});
-}
-function repoGroupOrder(repos, byRepo) {
-	const watched = new Set(repos.map((r) => r.toLowerCase()));
-	return [...repos, ...[...byRepo.keys()].filter((r) => !watched.has(r.toLowerCase()))];
-}
-function HeadAction({ editing, broken, name, onClick }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: "ik-head-action" + (editing ? " done" : broken ? " fix" : ""),
-		"aria-expanded": editing,
-		title: editing ? "Close " + name + "'s settings" : (broken ? "Fix " : "Edit ") + name,
-		onClick,
-		children: editing ? "Done" : broken ? "Fix" : "Edit"
-	});
-}
-function ArmButton({ label, armedLabel, onConfirm, title, className, id }) {
-	const [armed, setArmed] = (0, import_react.useState)(false);
-	(0, import_react.useEffect)(() => {
-		if (!armed) return;
-		const t = window.setTimeout(() => setArmed(false), 5e3);
-		return () => window.clearTimeout(t);
-	}, [armed]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		id,
-		className: "ik-arm" + (armed ? " armed" : "") + (className ? " " + className : ""),
-		title: armed ? "Press again to confirm" : title,
-		"data-armed": armed || void 0,
-		onBlur: () => setArmed(false),
-		onClick: () => {
-			if (!armed) return setArmed(true);
-			setArmed(false);
-			onConfirm();
-		},
-		children: armed ? armedLabel : label
-	});
-}
-function GithubStatusLine({ buttonId, needFor }) {
-	const st = useGithubStatus(true).data;
-	if (!st) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "ik-ghline",
-		"data-gh": "loading",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ik-dot off" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "GitHub" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "ik-ghline-text",
-				children: "checking…"
-			})
-		]
-	});
-	const on = !!st.connected;
-	const who = st.login ? "connected as @" + st.login : st.user_error ? "connected — " + st.user_error : "connected";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "ik-ghline" + (on ? "" : " off"),
-		"data-gh": on ? "connected" : "off",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ik-dot" + (on ? "" : " warn") }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "GitHub" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "ik-ghline-text",
-				children: on ? who + " — one sign-in for PRs, issues, Verify and Open PR" : "not connected — " + needFor
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				id: buttonId,
-				className: on ? "ik-quiet-btn" : "test-btn",
-				onClick: () => openConnectGitHub(),
-				children: on ? "Manage…" : "Connect GitHub"
-			})
-		]
-	});
-}
-function GithubSetupCard({ what, onPickRepo, onTurnOn }) {
-	const st = useGithubStatus(true).data;
-	const connected = !!st?.connected;
-	const steps = [
-		{
-			key: "github",
-			label: "Connect GitHub",
-			done: connected,
-			body: connected ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "ik-setup-done",
-				children: ["connected", st?.login ? " as @" + st.login : ""]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "btn-primary",
-				id: "ik-setup-connect",
-				onClick: () => openConnectGitHub(),
-				children: "Connect GitHub"
-			})
-		},
-		{
-			key: "repo",
-			label: "Pick a repo",
-			done: false,
-			body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: connected ? "btn-primary" : "test-btn",
-				id: "ik-setup-repo",
-				onClick: onPickRepo,
-				children: "Pick a repo…"
-			})
-		},
-		{
-			key: "on",
-			label: "Turn on",
-			done: false,
-			body: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint",
-				children: [
-					"Then switch on ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: what }),
-					" on the",
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "linklike",
-						onClick: onTurnOn,
-						children: "Auto-start tab"
-					}),
-					"."
-				]
-			})
-		}
-	];
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
-		className: "ik-setup-card",
-		id: "ik-github-setup",
-		"aria-label": "Set up",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-			className: "ik-setup-steps",
-			children: steps.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-				className: "ik-setup-step" + (s.done ? " done" : ""),
-				"data-step": s.key,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "ik-step-num",
-						children: s.done ? "✓" : i + 1
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "ik-setup-label",
-						children: s.label
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "ik-setup-body",
-						children: s.body
-					})
-				]
-			}, s.key))
-		})
-	});
-}
-var TRACKER_SUB = {
-	github_issues: "Issues assigned to you, as tickets",
-	shortcut: "Stories assigned to you",
-	jira: "Issues assigned to you",
-	linear: "Issues assigned to you",
-	asana: "Tasks assigned to you"
-};
-function trackerKinds(catalog) {
-	return catalog.map((p) => ({
-		key: p.id,
-		label: p.label,
-		sub: TRACKER_SUB[p.id] || "Tickets assigned to you"
-	}));
-}
-var REPO_KIND = {
-	key: "repo",
-	label: "Repository",
-	sub: "Every PR or new issue in a repo"
-};
-function AddFlowShell({ title = "Add a source", step, kinds, picked, onPick, onCancel, cancelLabel = "Cancel", children, footer }) {
-	const steps = [
-		"What",
-		"Connect",
-		"What it does"
-	];
-	const shell = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => {
-		const el = shell.current;
-		if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
-	}, [step]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-		className: "ik-add",
-		id: "ik-add-flow",
-		"aria-label": title,
-		"data-step": step,
-		ref: shell,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "ik-add-head",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
-						className: "ik-add-title",
-						children: title
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-						className: "ik-steps",
-						"aria-label": "Steps",
-						children: steps.map((label, i) => {
-							const n = i + 1;
-							const state = n < step ? "done" : n === step ? "cur" : "todo";
-							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-								className: "ik-step " + state,
-								"aria-current": state === "cur" ? "step" : void 0,
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "ik-step-num",
-									children: state === "done" ? "✓" : n
-								}), label]
-							}, label);
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "ik-quiet-btn",
-						id: "ik-add-cancel",
-						onClick: onCancel,
-						children: cancelLabel
-					})
-				]
-			}),
-			kinds.length > 1 && step < 3 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "ik-kinds",
-				role: "radiogroup",
-				"aria-label": "What to add",
-				"data-tour": "intake-tiles",
-				children: kinds.map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					role: "radio",
-					"aria-checked": picked === k.key,
-					className: "ik-kind" + (picked === k.key ? " picked" : ""),
-					"data-kind": k.key,
-					onClick: () => onPick(k.key),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "ik-kind-label",
-						children: k.label
-					}), k.sub ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "ik-kind-sub",
-						children: k.sub
-					}) : null]
-				}, k.key))
-			}) : null,
-			children,
-			footer ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "ik-add-foot",
-				children: footer
-			}) : null
-		]
-	});
-}
-function ViewMenu({ id, label, title, children }) {
-	const ref = (0, import_react.useRef)(null);
-	const [open, setOpen] = (0, import_react.useState)(false);
-	(0, import_react.useEffect)(() => {
-		if (!open) return;
-		const onDown = (e) => {
-			if (ref.current && !ref.current.contains(e.target)) setOpen(false);
-		};
-		const onKey = (e) => {
-			if (e.key !== "Escape") return;
-			setOpen(false);
-			e.stopPropagation();
-			e.preventDefault();
-		};
-		document.addEventListener("mousedown", onDown);
-		document.addEventListener("keydown", onKey, true);
-		return () => {
-			document.removeEventListener("mousedown", onDown);
-			document.removeEventListener("keydown", onKey, true);
-		};
-	}, [open]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-		className: "ik-view",
-		id,
-		open,
-		ref,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", {
-			title,
-			onClick: (e) => {
-				e.preventDefault();
-				setOpen((v) => !v);
-			},
-			children: label
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "ik-view-pop",
-			children
-		})]
-	});
-}
-function WorkListPanel({ label, onRefresh, note, hint, children, rowId, refreshId, noteId, listId, toolbarExtra, stalled }) {
-	const [refresh, refreshing] = useBusyAction(onRefresh);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row",
-		id: rowId,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: label
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "pr-open-toolbar",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshButton, {
-						id: refreshId,
-						onClick: refresh,
-						busy: refreshing
-					}),
-					toolbarExtra,
-					note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						id: noteId,
-						className: "pr-open-note",
-						children: note
-					}) : null
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				id: listId,
-				className: "ik-groups",
-				children
-			}),
-			stalled ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StalledRefresh, {
-				onRetry: refresh,
-				busy: refreshing
-			}) : null,
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-hint",
-				children: hint
-			})
-		]
-	});
-}
-function useBusyAction(action) {
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const run = () => {
-		if (busy) return;
-		const p = action();
-		if (!p || typeof p.then !== "function") return;
-		setBusy(true);
-		Promise.resolve(p).catch(() => void 0).finally(() => setBusy(false));
-	};
-	return [run, busy];
-}
-function RefreshButton({ id, onClick, busy }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		id,
-		className: "test-btn",
-		onClick,
-		disabled: busy,
-		children: busy ? "Refreshing…" : "Refresh"
-	});
-}
-function StalledRefresh({ onRetry, busy }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "ik-stalled-refresh",
-		children: [
-			"Couldn't refresh ·",
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "linklike",
-				onClick: onRetry,
-				disabled: busy,
-				children: busy ? "Retrying…" : "Retry"
-			})
-		]
-	});
-}
-var ONLY_REPO = "only";
-function repoNameOf(url) {
-	const u = (url || "").trim().replace(/\/+$/, "").replace(/\.git$/, "");
-	return u.split(/[/:\\]/).pop() || u;
-}
-function repoSlugOf(url) {
-	const u = (url || "").trim().replace(/\/+$/, "").replace(/\.git$/, "");
-	const m = u.match(/^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?[^/:]+[/:]([^/:]+)\/([^/]+)$/i);
-	if (m && !/^[./~]/.test(u)) return m[1] + "/" + m[2];
-	return repoNameOf(u);
-}
-function openSessionFromIntake(title) {
-	useUi.getState().closeDialog();
-	if (title) selectSession(title);
-}
-function routeText(route) {
-	if (!route) return "";
-	const repos = (route.repos || []).filter(Boolean);
-	if (route.method === ONLY_REPO && repos.length) return "→ " + repos[0];
-	if (!repos.length || route.method === "pending") return "→ repo picked by the agent when it starts";
-	return "→ " + repos.join(" + ") + (route.reason ? " · " + route.reason : "");
-}
-function RepoPick({ route, value, reference, disabled, onChange }) {
-	const choices = route?.choices || [];
-	if (choices.length < 2) return null;
-	const routed = route?.method === "pending" ? [] : (route?.repos || []).filter(Boolean);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		className: "ik-item-pick ik-item-pick-repo",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "ik-item-pick-label",
-			children: "Repo"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-			className: "ik-item-repo",
-			value,
-			"data-picked": value || void 0,
-			disabled,
-			title: "Which repo to start this one in — just this start",
-			"aria-label": "Repo for " + reference,
-			onChange: (e) => onChange(e.target.value),
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-				value: "",
-				children: routed.length ? "Default (" + routed.join(" + ") + ")" : "Default (agent picks)"
-			}), choices.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-				value: c.url,
-				children: c.name
-			}, c.url))]
-		})]
-	});
-}
-function WorkItemRow({ reference, url, title, meta, tooltip, hasSession, session, elsewhere, eligible, eligibleLabel, eligibleOn = true, route, reasons, actionLabel, onStart, failPrefix, linkTitle, agents, configuredAgent, configuredDepth, configuredEffort, workspace, onReopen, actionExtra, drawer, onDrawerClose, pick, housekeeping }) {
-	const [state, setState] = (0, import_react.useState)("idle");
-	const [startedTitle, setStartedTitle] = (0, import_react.useState)("");
-	const [reopening, setReopening] = (0, import_react.useState)("idle");
-	const canReopen = !!workspace && !!onReopen && !hasSession;
-	const [agent, setAgent] = (0, import_react.useState)("");
-	const [depth, setDepth] = (0, import_react.useState)("");
-	const [effort, setEffort] = (0, import_react.useState)("");
-	const [repo, setRepo] = (0, import_react.useState)("");
-	const repoChoices = route?.choices || [];
-	const canPickRepo = repoChoices.length > 1;
-	const effortCaps = useProviderEfforts().data;
-	const effortProvider = agent || configuredAgent || "";
-	const effortCap = effortCaps ? effortCaps[effortProvider] : void 0;
-	const effortUsable = supportsEffort(effortCap);
-	const [optsOpen, setOptsOpen] = (0, import_react.useState)(false);
-	const picked = !!(agent || depth || effortUsable && effort || repo);
-	const showPicks = optsOpen || picked;
-	const defaultDepth = laneLabel(configuredDepth);
-	const defaultIsOff = defaultDepth === LANE_LABEL.leave;
-	const effortDefault = configuredEffort ? effortOptionLabel(configuredEffort, effortCap) : "";
-	const pickedRepo = repo ? repoChoices.find((c) => c.url === repo) : void 0;
-	const where = pickedRepo ? "→ " + pickedRepo.name + " · your pick" : routeText(route);
-	const uses = [
-		where,
-		agent || configuredAgent || (agents && agents.length > 0 ? "app default" : ""),
-		depth ? "Just this one: " + laneLabel(depth) : "",
-		!effortUsable ? "" : effort ? (EFFORT_LABELS[effort] || effort) + " effort" : effortDefault ? effortDefault + " effort" : ""
-	].filter(Boolean).join(" · ");
-	const routeInMeta = hasSession || !!elsewhere;
-	const routeTitle = route?.method === ONLY_REPO ? "The repo this starts in — this source's only repo. Add more with Edit on its heading." : (route?.method === "pending" || !(route?.repos || []).length ? "Nothing on the ticket names one of this source's repos, so the agent reads the ticket and picks when it starts." : "The repo this starts in, and why.") + (canPickRepo ? " To start it in another repo, pick one under Options." : " To send it elsewhere, give the ticket a label that matches another repo's name or hint (on the source card).");
-	const openLabel = "Open session ›";
-	const openTitle = "Close Intake and go to this session";
-	const willAutoStart = !!eligible && eligibleOn && !hasSession;
-	const housekeepingBlock = housekeeping ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "ik-item-housekeeping",
-		role: "group",
-		"aria-label": "On the tracker",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "ik-item-pick-label",
-			children: "On the tracker"
-		}), housekeeping]
-	}) : null;
-	const housekeepingFold = housekeeping ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: "linklike ik-item-opts",
-		"aria-expanded": optsOpen,
-		title: "Actions on this ticket in the tracker",
-		onClick: () => setOptsOpen(!optsOpen),
-		children: optsOpen ? "Hide options" : "Options"
-	}), optsOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "ik-item-picks",
-		children: housekeepingBlock
-	}) : null] }) : null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "pr-open-item" + (pick?.checked ? " picked" : ""),
-		title: tooltip,
-		onKeyDown: (e) => {
-			if (e.key !== "Escape" || e.defaultPrevented) return;
-			if (drawer && onDrawerClose) {
-				e.preventDefault();
-				onDrawerClose();
-			} else if (optsOpen) {
-				e.preventDefault();
-				setOptsOpen(false);
-			}
-		},
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "pr-open-main",
-				children: [
-					pick && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "checkbox",
-						className: "ik-pick",
-						checked: pick.checked,
-						"aria-label": "Pick " + reference + " to start together",
-						title: "Pick to start together with other tickets",
-						onChange: (e) => pick.onChange(e.target.checked)
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
-						href: url || "#",
-						target: "_blank",
-						rel: "noopener noreferrer",
-						className: "pr-open-ref",
-						title: linkTitle || "Open " + reference + " on GitHub",
-						children: reference
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "pr-open-title",
-						children: title || ""
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "pr-open-meta",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: meta }),
-					where && routeInMeta ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "ik-item-route",
-						"data-route": route?.method || "",
-						title: routeTitle,
-						children: where
-					}) : null,
-					hasSession ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "pr-open-chip on",
-						children: "session open"
-					}) : eligible ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "pr-open-chip" + (eligibleOn ? " ok" : ""),
-						children: eligibleLabel
-					}) : (reasons || []).map((reason) => {
-						const { short, clipped } = shortReason(reason);
-						if (!clipped) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "pr-open-chip",
-							title: reason,
-							children: reason
-						}, reason);
-						return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "pr-open-chip pr-open-chip-more",
-							title: reason + "\n\nClick for the full message.",
-							onClick: () => errorPop(reference + " — why it was skipped", reason),
-							children: short
-						}, reason);
-					})
-				]
-			}),
-			!hasSession && elsewhere ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "ik-item-start",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "btn-primary pr-review-btn",
-						disabled: true,
-						title: "Already being worked on " + elsewhere + " — starting it here would duplicate it",
-						children: ["On ", elsewhere]
-					}),
-					actionExtra,
-					housekeepingFold
-				]
-			}) : hasSession ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "ik-item-start",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn-primary pr-review-btn ik-open-session",
-						title: openTitle,
-						onClick: () => openSessionFromIntake(session || ""),
-						children: openLabel
-					}),
-					actionExtra,
-					housekeepingFold
-				]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "ik-item-start",
-				children: [
-					canReopen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn-primary pr-review-btn ik-reopen-btn",
-						disabled: reopening !== "idle",
-						title: "Reopen the workspace this already has here — " + workspaceNote(workspace) + (workspace.branch ? "\nbranch: " + workspace.branch : "") + (workspace.path ? "\n" + workspace.path : ""),
-						onClick: async () => {
-							setReopening("busy");
-							try {
-								const title = await onReopen();
-								toast("Reopened " + (title ? displayName(title) : reference));
-								setReopening("done");
-							} catch (err) {
-								errorPop("Reopen failed — " + reference, err.message || "error");
-								setReopening("idle");
-							}
-						},
-						children: reopening === "busy" ? "Reopening…" : reopening === "done" ? "Reopened" : "Reopen session"
-					}),
-					!picked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "ik-item-optline",
-						children: [!showPicks && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "ik-item-uses",
-							title: where ? routeTitle : void 0,
-							"data-route": route?.method || void 0,
-							children: uses
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "linklike ik-item-opts",
-							"aria-expanded": showPicks,
-							title: showPicks ? "Hide the per-start options" : canPickRepo ? "Pick a different repo, CLI, how far it goes or effort for just this start" : "Pick a different CLI, how far it goes or effort for just this start",
-							onClick: () => setOptsOpen(!optsOpen),
-							children: showPicks ? "Hide options" : "Options"
-						})]
-					}),
-					showPicks && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "ik-item-picks",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RepoPick, {
-								route,
-								value: repo,
-								reference,
-								disabled: state !== "idle",
-								onChange: setRepo
-							}),
-							agents && agents.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-								className: "ik-item-pick",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "ik-item-pick-label",
-									children: "Agent"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-									className: "ik-item-agent",
-									value: agent,
-									"data-picked": agent || void 0,
-									disabled: state !== "idle",
-									title: "Coding CLI to run this one on — just this start, not the whole queue" + (configuredAgent ? " (default: " + configuredAgent + ")" : ""),
-									"aria-label": "Coding CLI for " + reference,
-									onChange: (e) => setAgent(e.target.value),
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "",
-										children: "Default (" + (configuredAgent || "app default") + ")"
-									}), agents.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: n,
-										children: n
-									}, n))]
-								})]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-								className: "ik-item-pick",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "ik-item-pick-label",
-									children: "Just this one"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-									className: "ik-item-depth",
-									value: depth,
-									"data-picked": depth || void 0,
-									disabled: state !== "idle",
-									title: "How far this one goes — just this start, not the whole queue (default: " + defaultDepth + ")",
-									"aria-label": "How far " + reference + " goes",
-									onChange: (e) => setDepth(e.target.value),
-									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: "",
-											children: "Default (" + defaultDepth + ")"
-										}),
-										!defaultIsOff && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: "off",
-											children: LANE_LABEL.leave
-										}),
-										SESSION_DEPTHS.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: d,
-											children: LANE_LABEL[d]
-										}, d))
-									]
-								})]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-								className: "ik-item-pick",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "ik-item-pick-label",
-									children: "Effort"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-									className: "ik-item-effort",
-									value: effortUsable ? effort : "",
-									"data-picked": effortUsable && effort || void 0,
-									disabled: state !== "idle" || !effortUsable,
-									title: effortTitle(effortProvider, effortCap),
-									"aria-label": "How hard to think about " + reference,
-									onChange: (e) => setEffort(e.target.value),
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "",
-										children: !effortUsable ? "No effort (" + (effortProvider || "this CLI") + ")" : effortDefault ? "Default (" + effortDefault + ")" : "Default effort"
-									}), effortUsable && EFFORTS.map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: e,
-										children: effortOptionLabel(e, effortCap)
-									}, e))]
-								})]
-							}),
-							where && !canPickRepo ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "ik-item-pick-note",
-								children: route?.method === ONLY_REPO ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-									"Starts in ",
-									where.replace(/^→ /, ""),
-									", this source's repo."
-								] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-									"Starts in ",
-									where.replace(/^→ /, ""),
-									". To send it to another repo, give the ticket a label matching that repo's name or hint."
-								] })
-							}) : null,
-							housekeepingBlock
-						]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: canReopen ? "test-btn ik-start-again" : willAutoStart ? "test-btn pr-review-btn ik-start-quiet" : "btn-primary pr-review-btn",
-						disabled: state === "starting",
-						"data-tour": state === "idle" ? "intake-start" : void 0,
-						title: state === "started" ? openTitle : canReopen ? actionLabel + " starts a NEW session, leaving the workspace above alone" : "Start a session for " + reference + " now",
-						onClick: async () => {
-							if (state === "started") {
-								openSessionFromIntake(startedTitle || session || "");
-								return;
-							}
-							setState("starting");
-							try {
-								const created = await onStart({
-									agent,
-									depth,
-									effort: effortUsable ? effort : "",
-									repo
-								});
-								const msg = typeof created === "string" ? created : created.message;
-								const newTitle = typeof created === "string" ? "" : created.title || "";
-								toast(msg + " — starting, see the sidebar");
-								setStartedTitle(newTitle);
-								setState("started");
-							} catch (err) {
-								errorPop(failPrefix + " — " + reference, err.message || "error");
-								setState("idle");
-							}
-						},
-						children: state === "starting" ? "Starting…" : state === "started" ? openLabel : actionLabel
-					}),
-					actionExtra
-				]
-			}),
-			drawer ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "ik-item-drawer",
-				onKeyDown: (e) => {
-					if (e.key !== "Escape" || !onDrawerClose) return;
-					e.preventDefault();
-					const rowEl = e.currentTarget.closest(".pr-open-item");
-					onDrawerClose();
-					requestAnimationFrame(() => (rowEl?.querySelector(".ik-item-opts"))?.focus());
-				},
-				children: drawer
-			}) : null
-		]
-	});
-}
-function loadStringSet(key, keep) {
-	try {
-		const v = JSON.parse(localStorage.getItem(key) || "[]");
-		const all = Array.isArray(v) ? v.map(String) : [];
-		return new Set(keep ? all.filter(keep) : all);
-	} catch {
-		return /* @__PURE__ */ new Set();
-	}
-}
-function saveStringSet(key, v) {
-	try {
-		localStorage.setItem(key, JSON.stringify([...v]));
-	} catch {}
-}
-function useListFilter(id, placeholder) {
-	const closeDialog = useUi((s) => s.closeDialog);
-	const [query, setQuery] = (0, import_react.useState)("");
-	const tokens = (0, import_react.useMemo)(() => searchTokens(query), [query]);
-	return {
-		query,
-		tokens,
-		active: tokens.length > 0,
-		control: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogFilter, {
-			id,
-			value: query,
-			onChange: setQuery,
-			placeholder,
-			onEscape: closeDialog
-		})
-	};
-}
-function useToggleSet(key, invert = false, keep) {
-	const [set, setSet] = (0, import_react.useState)(() => loadStringSet(key, keep));
-	return {
-		isOpen: (k) => invert ? !set.has(k) : set.has(k),
-		toggle: (k) => setSet((prev) => {
-			const next = new Set(prev);
-			if (next.has(k)) next.delete(k);
-			else next.add(k);
-			saveStringSet(key, next);
-			return next;
-		})
-	};
 }
 //#endregion
 //#region src/components/intake/vocab.ts
@@ -133739,9 +134125,10 @@ function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) 
 	const [tab, setTab] = (0, import_react.useState)("tickets");
 	const [focus, setFocus] = (0, import_react.useState)("");
 	const [adding, setAdding] = (0, import_react.useState)(null);
+	const [wizards, setWizards] = (0, import_react.useState)(0);
+	const onWizard = (0, import_react.useCallback)((open) => setWizards((n) => Math.max(0, n + (open ? 1 : -1))), []);
 	const model = useSettingsModel(open);
 	const savedSources = useTicketingSources(open).data || [];
-	const tabRefs = (0, import_react.useRef)({});
 	const draftStash = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
 		if (!open) {
@@ -133791,87 +134178,61 @@ function IntakeDialog({ embedded = false, target: embeddedTarget = null } = {}) 
 		kind: "repo",
 		uses: ["issue"]
 	}, "issues"] : [{ kind: null }, "tickets"];
-	const onTabKey = (e, i) => {
-		const n = TABS.length;
-		const to = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
-		if (to < 0) return;
-		e.preventDefault();
-		switchTab(TABS[to].key);
-		tabRefs.current[TABS[to].key]?.focus();
-	};
-	const panel = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "intake-panel",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "ws-head",
-				children: [
-					!embedded && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Intake" }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "intake" }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "ik-subtitle",
-						children: "Where your sessions come from"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+	const panel = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddFlowOpenCtx.Provider, {
+		value: onWizard,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			id: "intake-panel",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
+					title: embedded ? null : "Intake",
+					help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "intake" }),
+					actions: !adding && wizards === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						id: "intake-add-source",
 						className: "btn-primary",
-						disabled: !!adding,
 						title: "Connect a tracker, or watch a GitHub repository",
 						onClick: () => {
 							const [intent, on] = addFrom();
 							startAdd(intent, on);
 						},
 						children: "+ Add source"
-					}),
-					!embedded && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						id: "intake-close",
-						className: "dlg-close",
-						onClick: closeDialog,
-						children: "Close"
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartLine, {
-				ticketSources: savedSources.length,
-				gotoTab: switchTab
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				id: "intake-tabs",
-				role: "tablist",
-				"aria-label": "Intake",
-				children: TABS.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					ref: (el) => {
-						tabRefs.current[t.key] = el;
-					},
-					type: "button",
-					role: "tab",
-					id: "intake-tab-" + t.key,
-					"aria-selected": tab === t.key,
-					"aria-controls": panelId(t),
-					tabIndex: tab === t.key ? 0 : -1,
-					className: "ik-tab" + (tab === t.key ? " active" : ""),
-					"data-intake-tab": t.key,
-					onClick: () => switchTab(t.key),
-					onKeyDown: (e) => onTabKey(e, i),
-					children: [t.label, t.key === "autostart" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartOn, {}) : t.key === "epics" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EpicsCount, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabCount, { tab: t.key })]
-				}, t.key))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				id: "intake-body",
-				onChangeCapture: (e) => noteTouched(e.target),
-				onBlurCapture: (e) => noteTouched(e.target),
-				children: TABS.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
-					className: "ik-panel" + (tab === t.key ? " active" : ""),
-					"data-intake-tab": t.key,
-					id: panelId(t),
-					"data-caps-need": t.caps,
-					role: "tabpanel",
-					"aria-labelledby": "intake-tab-" + t.key,
-					children: tab === t.key && t.el(props)
-				}, t.key))
-			})
-		]
+					}) : null,
+					onClose: embedded ? void 0 : closeDialog,
+					closeId: "intake-close"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartLine, {
+					ticketSources: savedSources.length,
+					gotoTab: switchTab
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTabs, {
+					id: "intake-tabs",
+					label: "Intake",
+					idPrefix: "intake",
+					value: tab,
+					onChange: (k) => switchTab(k),
+					tabs: TABS.map((t) => ({
+						key: t.key,
+						id: "intake-tab-" + t.key,
+						controls: panelId(t),
+						label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [t.label, t.key === "autostart" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoStartOn, {}) : t.key === "epics" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EpicsCount, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabCount, { tab: t.key })] })
+					}))
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					id: "intake-body",
+					onChangeCapture: (e) => noteTouched(e.target),
+					onBlurCapture: (e) => noteTouched(e.target),
+					children: TABS.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+						className: "ik-panel" + (tab === t.key ? " active" : ""),
+						"data-intake-tab": t.key,
+						id: panelId(t),
+						"data-caps-need": t.caps,
+						role: "tabpanel",
+						"aria-labelledby": "intake-tab-" + t.key,
+						children: tab === t.key && t.el(props)
+					}, t.key))
+				})
+			]
+		})
 	});
 	if (embedded) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsCtx.Provider, {
 		value: model,
@@ -136418,17 +136779,23 @@ function VoiceSectionView({ model, view, onClearKey, install, fast, assistant, t
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "set-hint set-block-hint",
 				id: "voice-intro",
-				children: "Talk to your sessions and hear them answer. The desktop app's mic (in the top bar) always uses this computer's engines; the phone page uses the phone's own unless you choose otherwise below. Out of the box this computer uses its built-in engine, so there is nothing to download; pick local models or a hosted service only if you want them."
+				children: "The desktop app's mic (in the top bar) always uses this computer's engines; the phone page uses the phone's own unless you choose otherwise below. Out of the box this computer uses its built-in engine, so there is nothing to download; pick local models or a hosted service only if you want them."
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "set-hint set-block-hint",
-				id: "voice-own-models",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Bring your own models." }),
-					" Any model server that speaks the OpenAI shape plugs in as",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: " Your own model server" }),
-					" — your own cloned voices in Voice Lab, Kokoro-FastAPI or openedai-speech for the voice, a local whisper server for recognition, or a hosted service. Give it the server's URL; a server on this computer or your network needs no API key. Swap models any time by changing the Model and Voice name fields."
-				]
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdvancedFold, {
+				id: "voice-advanced",
+				summary: "Advanced: your own model server",
+				basic: true,
+				defaultOpen: false,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "set-hint set-block-hint",
+					id: "voice-own-models",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Bring your own models." }),
+						" Any model server that speaks the OpenAI shape plugs in as",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: " Your own model server" }),
+						" — your own cloned voices in Voice Lab, Kokoro-FastAPI or openedai-speech for the voice, a local whisper server for recognition, or a hosted service. Give it the server's URL; a server on this computer or your network needs no API key. Swap models any time by changing the Model and Voice name fields."
+					]
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "set-section",
@@ -143497,10 +143864,6 @@ function Workspace({ gotoScreen }) {
 					children: "Check in Doctor"
 				})
 			] })]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "set-hint set-block-hint",
-			children: "Where sessions keep their copy of your repo, and which branches they start from."
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorktreeHome, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
@@ -150701,28 +151064,19 @@ function SettingsDialog({ onOpenSysLogsPane }) {
 			value: advanced,
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
 				id: "settings-dialog",
+				className: "top-dialog",
 				onClose: closeDialog,
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					id: "settings-panel",
 					role: "dialog",
 					"aria-modal": "true",
 					"aria-labelledby": "settings-title",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "ws-head",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-								id: "settings-title",
-								children: "Settings"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "settings" }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								id: "settings-close",
-								className: "dlg-close",
-								onClick: closeDialog,
-								children: "Close"
-							})
-						]
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
+						title: "Settings",
+						titleId: "settings-title",
+						help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TourButton, { tour: "settings" }),
+						onClose: closeDialog,
+						closeId: "settings-close"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						id: "settings-body",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
@@ -150896,8 +151250,8 @@ function CustomizeRow({ id, list, label, note, on, locked, lockedWhy, onToggle, 
 //#endregion
 //#region src/components/customize/SidebarBarsPicker.tsx
 var NOTES = {
-	usage: { text: "What your sessions cost" },
-	memory: { text: "How full this machine's memory is, and what holds it" },
+	usage: { text: "What your sessions cost — one quiet line at the foot of the rail" },
+	memory: { text: "How full this machine's memory is, and what holds it — at the foot of the rail" },
 	ingestion: {
 		text: "Appears once a ticket source is connected",
 		link: {
@@ -150933,7 +151287,7 @@ var NOTES = {
 	}
 };
 var EXT_NOTES = { "ext:todo": {
-	text: "Things you need to do by hand — manual test steps, anything waiting on you",
+	text: "Things you need to do by hand — off by default: the top bar's To-do opens the same list",
 	link: {
 		label: "Settings → Extensions",
 		dialog: "settings",
@@ -162115,7 +162469,7 @@ function NewSessionBlock({ x, y, plans, zoom = 1, onMove, onCreated, onCancel, a
 	});
 }
 async function postInstance(body, device) {
-	if (device) return deviceTitle(device, (await deviceApi(device)("/api/instances", { json: body })).title);
+	if (device) return deviceTitle$1(device, (await deviceApi(device)("/api/instances", { json: body })).title);
 	return (await withMemoryConfirm("a new agent", async (anyway) => anyway ? await api("/api/instances", { json: {
 		...body,
 		start_anyway: true
@@ -162367,16 +162721,27 @@ function NeedsLine({ row, onFocus }) {
 }
 function ReviveButton({ title, start }) {
 	const [busy, setBusy] = (0, import_react.useState)(false);
+	const word = ACTION_WORDS.restart;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
 		className: "btn-primary fl-btn",
 		disabled: busy,
-		title: start ? "Start the agent — it was held offline after a crash" : "Relaunch the agent, resuming its conversation",
+		title: start ? "Restart the agent — it was held offline after a crash" : "Relaunch the agent, resuming its conversation",
 		onClick: () => {
 			setBusy(true);
 			(start ? startSession(title) : reviveSession(title)).finally(() => setBusy(false));
 		},
-		children: busy ? start ? "Starting…" : "Restarting…" : start ? "Start" : "Restart"
+		children: busy ? "Restarting…" : word
+	});
+}
+function useOfflineRows() {
+	const rows = useAttentionRows();
+	const { data: instances } = useInstances();
+	const byTitle = new Map((instances || []).map((i) => [i.title, i]));
+	return rows.filter((r) => {
+		if (r.kind !== "broken" || !r.title) return false;
+		const inst = byTitle.get(r.title);
+		return !!inst && deriveSessionState(inst).state === "offline";
 	});
 }
 function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }) {
@@ -162389,6 +162754,7 @@ function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }) {
 	const [landedOpen, setLandedOpen] = (0, import_react.useState)(false);
 	const flights = flightsQ.data || [];
 	const needs = useNeedsYou();
+	const offline = useOfflineRows();
 	const landed = flights.filter((f) => !isLive(f)).sort((a, b) => (b.finished || b.updated) - (a.finished || a.updated)).slice(0, 20);
 	const count = needs.length;
 	const note = needsNote(flightsQ, count);
@@ -162457,6 +162823,22 @@ function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }) {
 						}, r.key)) })
 					]
 				}),
+				offline.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+					className: "fl-group fl-group-offline",
+					id: "fl-group-offline",
+					"aria-labelledby": "fl-group-offline-h",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+						id: "fl-group-offline-h",
+						className: "fl-group-head",
+						children: [STATE_WORDS.offline.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "fl-count muted",
+							children: offline.length
+						})]
+					}), offline.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NeedsLine, {
+						row: r,
+						onFocus
+					}, r.key))]
+				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
 					className: "fl-group fl-group-waiting",
 					id: "fl-group-waiting",
@@ -162522,6 +162904,41 @@ function SkyDrawer({ open, onToggle, onFocus, onFocusFlight }) {
 			]
 		})]
 	});
+}
+//#endregion
+//#region src/components/flights/glance.ts
+var atGlance = (z) => (z || 1) < .899999999;
+var FIT_MIN_Z = LOD_MID;
+function legibleFit(b, vw, vh, maxZ = 1.25, pad = FIT_PAD) {
+	const all = fitCamera(b, vw, vh, maxZ, pad);
+	if (!b || b.w <= 0 || b.h <= 0 || vw <= 0 || vh <= 0 || all.z >= FIT_MIN_Z - 1e-9) return all;
+	const z = Math.min(maxZ, FIT_MIN_Z);
+	return {
+		x: b.w * z + 2 * pad <= vw ? (vw - b.w * z) / 2 - b.x * z : pad - b.x * z,
+		y: b.h * z + 2 * pad <= vh ? (vh - b.h * z) / 2 - b.y * z : pad - b.y * z,
+		z
+	};
+}
+//#endregion
+//#region src/components/flights/skyDevices.ts
+function deviceTagOf(row) {
+	const key = String(row?.device || "").trim();
+	if (!key) return null;
+	return {
+		key,
+		label: String(row?.device_label || "").trim() || key
+	};
+}
+function groupByDevice(titles, rows) {
+	const dev = new Map(rows.map((r) => [r.title, String(r.device || "")]));
+	const local = [];
+	const remote = /* @__PURE__ */ new Map();
+	for (const t of titles) {
+		const d = dev.get(t) || "";
+		if (!d) local.push(t);
+		else remote.set(d, [...remote.get(d) || [], t]);
+	}
+	return [...local, ...[...remote.values()].flat()];
 }
 //#endregion
 //#region src/lib/weather.ts
@@ -163078,9 +163495,6 @@ function ChainPanels({ graph, anchor, anchorPos, children }) {
 	});
 }
 //#endregion
-//#region src/components/flights/glance.ts
-var atGlance = (z) => (z || 1) < .899999999;
-//#endregion
 //#region src/components/flights/SkyLine.tsx
 var NO_KINDS$1 = [];
 function pushCloseUndo(titles) {
@@ -163296,7 +163710,7 @@ function SkyStateChip({ ss, title, className }) {
 		type: "button",
 		className: className + " sky-held-start",
 		title: ss.hint,
-		"aria-label": "Offline since a crash — start the agent",
+		"aria-label": "Offline since a crash — restart the agent",
 		disabled: busy,
 		onPointerDown: (e) => e.stopPropagation(),
 		onDoubleClick: (e) => e.stopPropagation(),
@@ -163305,7 +163719,7 @@ function SkyStateChip({ ss, title, className }) {
 			setBusy(true);
 			startSession(title).finally(() => setBusy(false));
 		},
-		children: busy ? "Starting…" : HELD_CHIP
+		children: busy ? "Restarting…" : OFFLINE_RESTART_CHIP
 	});
 }
 function UncommittedNote({ title, u, local }) {
@@ -163431,21 +163845,26 @@ function SkyLine(p) {
 	const moves = useNodeMoves(line.flight?.id, line.graphDiagram, p.title);
 	const sessionNode = (0, import_react.useMemo)(() => moves.diagram.nodes.find((n) => n.kind === "session" && n.row === "main"), [moves.diagram]);
 	const agent = agentTitle(row?.provider || row?.program, row?.program);
-	const doing = row ? firstLine$3(row.task_headline || row.task || "") || firstLine$3(row.last_prompt || "") : "";
-	const headSub = [row?.origin?.label || "", doing].filter(Boolean).join(" · ");
+	const step = agentStep(row, moves.diagram.nodes, agentSs.label);
+	const headSub = row?.origin?.label || "";
 	const head = (0, import_react.useMemo)(() => ({
 		kind: "session",
-		title: agent,
+		title: step,
 		sub: headSub,
 		session: p.title,
 		color: chainColor(p.title),
 		node: sessionNode
 	}), [
-		agent,
+		step,
 		headSub,
 		p.title,
 		sessionNode
 	]);
+	const purpose = row ? taskLineOf(row) : {
+		text: "",
+		title: ""
+	};
+	const deviceTag = deviceTagOf(row);
 	const subFrames = (0, import_react.useMemo)(() => subFramesOf(p.rows, p.title, flights, kinds), [
 		p.rows,
 		p.title,
@@ -163868,6 +164287,16 @@ function SkyLine(p) {
 							}
 						}
 					}),
+					deviceTag && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "skl-device",
+						title: "Runs on " + deviceTag.label + ", another of your devices",
+						"data-device": deviceTag.key,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "skl-device-icon",
+							"aria-hidden": "true",
+							children: "⌂"
+						}), deviceTag.label]
+					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "skl-bar-mid",
 						children: [
@@ -163941,6 +164370,12 @@ function SkyLine(p) {
 					})
 				]
 			}),
+			purpose.text && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "skl-purpose",
+				title: purpose.title,
+				style: frameX ? { marginLeft: frameX } : void 0,
+				children: purpose.text
+			}),
 			line.cancel.node,
 			line.removeAsk,
 			savingAs !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SaveRouteAsk, {
@@ -163997,6 +164432,7 @@ function SkyLine(p) {
 						onMenu,
 						kinds,
 						subFrames,
+						agentName: agent,
 						onNodeMove: moves.move,
 						onPortDown: p.onPortDown,
 						onPlus: (after) => after && after.id !== HEAD ? line.paletteAfter(after.node, null) : line.togglePalette(true),
@@ -165131,6 +165567,9 @@ function edgeChips(rects, cam, view, max = HINT_MAX) {
 		needs
 	})));
 }
+function edgeArrow(edge) {
+	return edge === "right" ? "→" : edge === "left" ? "←" : edge === "top" ? "↑" : "↓";
+}
 function OffscreenHints({ rects, cam, viewport, inset, onJump }) {
 	const lines = rects.filter((r) => LINE_KINDS.has(r.kind));
 	const far = lodFor(cam.z) === "far";
@@ -165140,53 +165579,49 @@ function OffscreenHints({ rects, cam, viewport, inset, onJump }) {
 		w: viewport.w - right,
 		h: viewport.h - bottom
 	};
-	const chips = edgeChips(far ? lines.filter((r) => r.needsYou) : lines, cam, view);
-	if (!chips.length) return null;
+	const found = edgeChips(far ? lines.filter((r) => r.needsYou) : lines, cam, view);
+	if (!found.length) return null;
+	const chips = [...found.filter((c) => c.needs), ...found.filter((c) => !c.needs)];
 	const byId = new Map(lines.map((r) => [r.id, r]));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "sky-offscreen",
 		"data-no-drag": "",
-		style: right || bottom ? {
-			right,
-			bottom
-		} : void 0,
-		children: EDGES.map((edge) => {
-			const on = chips.filter((c) => c.edge === edge);
-			if (!on.length) return null;
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "sky-offscreen-gutter edge-" + edge,
-				children: on.map((h) => {
-					const r = byId.get(h.id);
-					const name = r?.label || h.id;
-					const needs = h.needs;
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "sky-offscreen-chip fl-pick edge-" + h.edge + (needs ? " is-needs" : ""),
-						style: { "--mm-tone": toneVar(r?.tone) },
-						title: "Go to " + name + (needs ? " — it needs you" : ""),
-						"aria-label": "Go to " + name + (needs ? " — it needs you" : ""),
-						"data-id": h.id,
-						onClick: (e) => {
-							e.stopPropagation();
-							onJump(h.id);
-						},
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "sky-offscreen-dot",
-								"aria-hidden": "true"
-							}),
-							needs ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "sky-offscreen-needs",
-								children: needsYouWord(h.edge)
-							}) : null,
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "sky-offscreen-name",
-								children: shortLabel(name, needs ? 9 : 14)
-							})
-						]
-					}, h.id);
-				})
-			}, edge);
+		role: "group",
+		"aria-label": "Routes off screen",
+		children: chips.map((h) => {
+			const r = byId.get(h.id);
+			const name = r?.label || h.id;
+			const needs = h.needs;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "sky-offscreen-chip fl-pick edge-" + h.edge + (needs ? " is-needs" : ""),
+				style: { "--mm-tone": toneVar(r?.tone) },
+				title: "Go to " + name + (needs ? " — it needs you" : ""),
+				"aria-label": "Go to " + name + (needs ? " — it needs you" : ""),
+				"data-id": h.id,
+				onClick: (e) => {
+					e.stopPropagation();
+					onJump(h.id);
+				},
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sky-offscreen-dot",
+						"aria-hidden": "true"
+					}),
+					needs ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sky-offscreen-needs",
+						children: needsYouWord(h.edge)
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sky-offscreen-arrow",
+						"aria-hidden": "true",
+						children: edgeArrow(h.edge)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sky-offscreen-name",
+						children: shortLabel(name, needs ? 12 : 16)
+					})
+				]
+			}, h.id);
 		})
 	});
 }
@@ -166479,7 +166914,22 @@ function SkyView() {
 	const mru = useUi((s) => s.mru);
 	const railOrder = useUi((s) => s.railOrder);
 	const outboxQ = useOutbox();
-	const needsYou = (0, import_react.useMemo)(() => needsYouTitles(rows, outboxQ.data?.groups?.waiting), [rows, outboxQ.data]);
+	const testPlans = useTestPlans().data?.plans;
+	const needsYou = (0, import_react.useMemo)(() => needsYouTitles(rows, outboxQ.data?.groups?.waiting, flights, testPlans), [
+		rows,
+		outboxQ.data,
+		flights,
+		testPlans
+	]);
+	const needsRowsAll = useNeedsYou();
+	const needsFlights = (0, import_react.useMemo)(() => {
+		const out = /* @__PURE__ */ new Set();
+		for (const r of needsRowsAll) {
+			const id = r.flight?.id || r.waiting?.flight?.id;
+			if (id) out.add(id);
+		}
+		return out;
+	}, [needsRowsAll]);
 	const lastShown = (0, import_react.useRef)("");
 	const oneFocus = (0, import_react.useMemo)(() => {
 		if (focused || mode !== "one") return focused || "";
@@ -166512,7 +166962,6 @@ function SkyView() {
 		query,
 		oneFocus
 	]);
-	const testPlans = useTestPlans().data?.plans;
 	useTourOnFirstSight("verify", (0, import_react.useMemo)(() => behaviorsOnARoute(testPlans, rows, titles), [
 		testPlans,
 		rows,
@@ -166529,7 +166978,8 @@ function SkyView() {
 		query
 	]);
 	const groundedIds = (0, import_react.useMemo)(() => new Set(groundedFlights(flights).map((f) => f.id)), [flights]);
-	const lines = (0, import_react.useMemo)(() => [...titles.map((t) => {
+	const placeOrder = (0, import_react.useMemo)(() => groupByDevice(titles, rows), [titles, rows]);
+	const lines = (0, import_react.useMemo)(() => [...placeOrder.map((t) => {
 		const diagram = sessionDiagram(rows, t, {
 			flights,
 			kinds,
@@ -166553,7 +167003,7 @@ function SkyView() {
 			...measured[id] || estimateLine(chainSize(diagram, false), layout[id])
 		};
 	})], [
-		titles,
+		placeOrder,
 		grounded,
 		rows,
 		flights,
@@ -166882,7 +167332,7 @@ function SkyView() {
 		objectBox
 	]);
 	const fitAll = (0, import_react.useCallback)((instant = false) => {
-		goTo(fitCamera(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
+		goTo(legibleFit(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
 	}, [
 		everyRect,
 		mode,
@@ -168309,7 +168759,7 @@ function SkyView() {
 			label: l.name,
 			selected: sel.lines.has(l.id),
 			focused: l.flight ? groundFocus === l.id : focusLine === l.id,
-			needsYou: mode === "one" ? false : l.flight ? l.flight.state === "waiting_you" || l.flight.state === "halted" : !!row && (needsYou.includes(l.id) || linePerched(row))
+			needsYou: mode === "one" ? false : l.flight ? needsFlights.has(l.flight.id) : !!row && needsYou.includes(l.id)
 		};
 	}), ...objects.flatMap((o) => {
 		const r = rectOf(o.key);
@@ -168685,7 +169135,7 @@ function SkyView() {
 						type: "button",
 						className: "sky-zoom-btn sky-fit",
 						"aria-label": "Fit all routes",
-						title: "Fit all: every route and note in the window, however small (0, Shift+1)",
+						title: "Fit all: every route and note in the window, scrolling once they would read under 11 px (0, Shift+1)",
 						onClick: () => fitAll(),
 						children: "Fit"
 					})
@@ -169157,126 +169607,141 @@ function SkyView() {
 				className: "sky-main",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "sky-stage",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						ref: vpRef,
-						className: "sky-viewport" + (spaceHeld ? " is-grab" : "") + (panning ? " is-panning" : "") + (newOver ? " is-new-over" : ""),
-						"data-sky-box": selectionEmpty(sel) ? void 0 : "",
-						"data-tour": "flights-sky",
-						tabIndex: -1,
-						role: "application",
-						"aria-roledescription": "sky",
-						"aria-label": "The sky: every session as a route — " + (liveTool === "click" ? "drag anywhere to pan, Shift+drag to select" : "drag empty space to select, the wheel or the arrows to pan") + ", Ctrl+wheel or + / − to zoom, double-click for a new session, Tab for the stops, ? for every key",
-						style: {
-							backgroundSize: `${GRID * cam.z}px ${GRID * cam.z}px`,
-							backgroundPosition: `${cam.x}px ${cam.y}px`
-						},
-						onPointerDownCapture: onDownCapture,
-						onPointerDown: onDown,
-						onPointerMove: onMove,
-						onPointerUp: onUp,
-						onPointerCancel: onUp,
-						onDoubleClick: onDouble,
-						onContextMenu: onGroundMenu,
-						onDragOver: onNewDragOver,
-						onDragLeave: onNewDragLeave,
-						onDrop: onNewDrop,
-						onScroll: onViewportScroll,
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyFlock, {
-								width: vp.w,
-								height: vp.h,
-								zoom: cam.z,
-								paused: motionOff || !!drag,
-								birds: skyBirds
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "sky-plane" + (focusMode ? " sky-focus" : ""),
-								"data-dragging": drag ? "" : void 0,
-								"data-wiring": wiring.dragging ? "" : void 0,
-								"data-tidying": tidying ? "" : void 0,
-								"data-snapping": guides.length ? "" : void 0,
-								style: { transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` },
-								children: [
-									objects.map(objectFor),
-									lines.map((l) => {
-										const at = posOf(l.id);
-										return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-											className: "sky-line-slot" + (flash === l.id ? " is-flash" : "") + (drag?.from[l.id] ? " is-dragging" : "") + (drag?.from[l.id] && guides.length ? " is-snapping" : "") + (l.flight ? " is-grounded" : "") + (mergeOver && !l.flight && drag?.from[l.id] ? " is-merging" : ""),
-											"data-slot": l.id,
-											"data-tour": l.flight ? void 0 : "sky-line",
-											"data-dim": dimmed(l.id) ? "" : void 0,
-											style: { transform: `translate(${at.x}px, ${at.y}px)` },
-											children: lineFor(l.id, at)
-										}, l.id);
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyWires, {
-										band: wiring.band,
-										wires: xwires
-									}),
-									newBlock,
-									guides.map((g, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "sky-guide",
-										"data-axis": g.axis,
-										"aria-hidden": "true",
-										style: g.axis === "x" ? {
-											left: g.at,
-											top: g.from,
-											height: g.to - g.from,
-											"--sky-z": cam.z
-										} : {
-											top: g.at,
-											left: g.from,
-											width: g.to - g.from,
-											"--sky-z": cam.z
-										}
-									}, g.axis + i))
-								]
-							}),
-							marq && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "sky-marquee",
-								"aria-hidden": "true",
-								style: {
-									transform: `translate(${marq.x}px, ${marq.y}px)`,
-									width: marq.w,
-									height: marq.h
-								}
-							}),
-							groundMenu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(QuickAdd, {
-								x: groundMenu.x,
-								y: groundMenu.y,
-								kinds,
-								plans,
-								onPick: (pick) => {
-									dropGrounded(pick, groundMenu.at);
-									setGroundMenu(null);
-								},
-								onNote: () => {
-									addNote(groundMenu.at);
-									setGroundMenu(null);
-								},
-								onClose: () => setGroundMenu(null)
-							}),
-							selBar,
-							mode !== "one" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceDock, {
-								devices,
-								dragging: sessionDrag,
-								over: mergeOver,
-								dropped,
-								keyOf: deviceKey,
-								onDone: objView.answerDrop,
-								targetRef: (key, el) => {
-									if (el) deviceEls.current.set(key, el);
-									else deviceEls.current.delete(key);
-								}
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OffscreenHints, {
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							ref: vpRef,
+							className: "sky-viewport" + (spaceHeld ? " is-grab" : "") + (panning ? " is-panning" : "") + (newOver ? " is-new-over" : ""),
+							"data-sky-box": selectionEmpty(sel) ? void 0 : "",
+							"data-tour": "flights-sky",
+							tabIndex: -1,
+							role: "application",
+							"aria-roledescription": "sky",
+							"aria-label": "The sky: every session as a route — " + (liveTool === "click" ? "drag anywhere to pan, Shift+drag to select" : "drag empty space to select, the wheel or the arrows to pan") + ", Ctrl+wheel or + / − to zoom, double-click for a new session, Tab for the stops, ? for every key",
+							style: {
+								backgroundSize: `${GRID * cam.z}px ${GRID * cam.z}px`,
+								backgroundPosition: `${cam.x}px ${cam.y}px`
+							},
+							onPointerDownCapture: onDownCapture,
+							onPointerDown: onDown,
+							onPointerMove: onMove,
+							onPointerUp: onUp,
+							onPointerCancel: onUp,
+							onDoubleClick: onDouble,
+							onContextMenu: onGroundMenu,
+							onDragOver: onNewDragOver,
+							onDragLeave: onNewDragLeave,
+							onDrop: onNewDrop,
+							onScroll: onViewportScroll,
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyFlock, {
+									width: vp.w,
+									height: vp.h,
+									zoom: cam.z,
+									paused: motionOff || !!drag,
+									birds: skyBirds
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "sky-plane" + (focusMode ? " sky-focus" : ""),
+									"data-dragging": drag ? "" : void 0,
+									"data-wiring": wiring.dragging ? "" : void 0,
+									"data-tidying": tidying ? "" : void 0,
+									"data-snapping": guides.length ? "" : void 0,
+									style: { transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` },
+									children: [
+										objects.map(objectFor),
+										lines.map((l) => {
+											const at = posOf(l.id);
+											return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+												className: "sky-line-slot" + (flash === l.id ? " is-flash" : "") + (drag?.from[l.id] ? " is-dragging" : "") + (drag?.from[l.id] && guides.length ? " is-snapping" : "") + (l.flight ? " is-grounded" : "") + (mergeOver && !l.flight && drag?.from[l.id] ? " is-merging" : ""),
+												"data-slot": l.id,
+												"data-tour": l.flight ? void 0 : "sky-line",
+												"data-dim": dimmed(l.id) ? "" : void 0,
+												style: { transform: `translate(${at.x}px, ${at.y}px)` },
+												children: lineFor(l.id, at)
+											}, l.id);
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyWires, {
+											band: wiring.band,
+											wires: xwires
+										}),
+										newBlock,
+										guides.map((g, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "sky-guide",
+											"data-axis": g.axis,
+											"aria-hidden": "true",
+											style: g.axis === "x" ? {
+												left: g.at,
+												top: g.from,
+												height: g.to - g.from,
+												"--sky-z": cam.z
+											} : {
+												top: g.at,
+												left: g.from,
+												width: g.to - g.from,
+												"--sky-z": cam.z
+											}
+										}, g.axis + i))
+									]
+								}),
+								marq && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "sky-marquee",
+									"aria-hidden": "true",
+									style: {
+										transform: `translate(${marq.x}px, ${marq.y}px)`,
+										width: marq.w,
+										height: marq.h
+									}
+								}),
+								groundMenu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(QuickAdd, {
+									x: groundMenu.x,
+									y: groundMenu.y,
+									kinds,
+									plans,
+									onPick: (pick) => {
+										dropGrounded(pick, groundMenu.at);
+										setGroundMenu(null);
+									},
+									onNote: () => {
+										addNote(groundMenu.at);
+										setGroundMenu(null);
+									},
+									onClose: () => setGroundMenu(null)
+								}),
+								selBar,
+								mode !== "one" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceDock, {
+									devices,
+									dragging: sessionDrag,
+									over: mergeOver,
+									dropped,
+									keyOf: deviceKey,
+									onDone: objView.answerDrop,
+									targetRef: (key, el) => {
+										if (el) deviceEls.current.set(key, el);
+										else deviceEls.current.delete(key);
+									}
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyShortcuts, {
+									open: shortcutsOpen,
+									onClose: () => setShortcutsOpen(false),
+									groups: SKY_SHORTCUT_GROUPS
+								}),
+								!(paletteOn && blank) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyEmpty, {
+									blank,
+									newSession: noSessions && !lines.length,
+									className: "sky-empty muted",
+									children: empty
+								})
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "sky-band",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OffscreenHints, {
 								rects: mapRects,
 								cam,
 								viewport: vp,
 								inset: drawerCover ? { right: drawerCover } : void 0,
 								onJump: jumpTo
-							}),
-							mapRects.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							}), mapRects.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 								className: "sky-minimap-host",
 								ref: mmHost,
 								"data-covering": mmCovers ? "" : void 0,
@@ -169295,20 +169760,10 @@ function SkyView() {
 										writePref(MINIMAP_KEY, v ? "1" : "0");
 									}
 								})
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyShortcuts, {
-								open: shortcutsOpen,
-								onClose: () => setShortcutsOpen(false),
-								groups: SKY_SHORTCUT_GROUPS
-							}),
-							!(paletteOn && blank) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyEmpty, {
-								blank,
-								newSession: noSessions && !lines.length,
-								className: "sky-empty muted",
-								children: empty
-							})
-						]
-					}), shelf]
+							})]
+						}),
+						shelf
+					]
 				}), drawer]
 			})
 		]
@@ -170243,26 +170698,23 @@ function HubDrawer() {
 			add(Array.from(e.dataTransfer.files || []));
 		},
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("header", {
 				className: "hub-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "hub-title",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", { children: "Shared files" }), !sending && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-						className: "hub-sub",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
+					title: "Shared files",
+					help: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(HelpTip, {
+						id: "hub-help",
+						label: "About Shared files",
 						children: [
 							"Files and text every session can use. Each item has a code like ",
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "file:k7m2" }),
 							" — put it in any prompt and the agent gets the file."
 						]
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "hub-x",
-					"aria-label": "Close Shared files",
-					title: "Close (Esc)",
-					onClick: () => setOpen(false),
-					children: "✕"
-				})]
+					}),
+					onClose: () => setOpen(false),
+					closeId: "hub-close",
+					closeLabel: "Close Shared files"
+				})
 			}),
 			sending ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HubSendStep, {
 				items: sending,
@@ -172401,50 +172853,482 @@ function AskHelp() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [typeof document === "undefined" ? box : (0, import_react_dom.createPortal)(box, document.body), coachLayer] });
 }
 //#endregion
+//#region src/components/todo/todoWords.ts
+function isQuestion(r, inst, dialog) {
+	if (r.attn?.question !== void 0) return true;
+	if (dialog?.kind === "select" || dialog?.kind === "question") return true;
+	return inst?.asking?.kind === "question";
+}
+function rowChip(r, inst, dialog) {
+	if (r.kind === "halted") return {
+		label: "Halted",
+		tone: "failed"
+	};
+	if (r.kind === "asking") return {
+		label: isQuestion(r, inst, dialog) ? "Question" : "Permission",
+		tone: "attention"
+	};
+	if (r.kind === "wait_for_me" && (r.waiting ? r.waiting.kind === FLIGHT_PAUSED : inst?.flight?.state === "paused")) return {
+		label: "Paused",
+		tone: "attention"
+	};
+	return {
+		label: "Your step",
+		tone: "attention"
+	};
+}
+function rowPurpose(r, inst) {
+	const p = String(inst?.purpose || inst?.task_headline || "").trim();
+	if (p) return p;
+	if (r.flight) return r.flight.subject?.title || r.flight.plan_name || "";
+	if (r.behaviors) return r.behaviors.title || "";
+	return String(r.waiting?.text || "").trim();
+}
+function rowAsk(r, inst, dialog) {
+	if (r.kind === "asking") {
+		const code = String(dialog?.command || "").trim();
+		const q = String(dialog?.question || "").trim();
+		if (code || q) return {
+			code,
+			text: q
+		};
+		if (r.attn?.question !== void 0) return {
+			code: "",
+			text: String(r.attn.question || "").trim()
+		};
+		return {
+			code: "",
+			text: String(inst?.asking?.text || "").trim()
+		};
+	}
+	if (r.plan) return {
+		code: "",
+		text: r.plan + " planned file" + (r.plan === 1 ? "" : "s") + " — review the plan and press Go"
+	};
+	const w = r.waiting;
+	const step = String(w?.flight?.step_title || "").trim();
+	if (r.kind === "halted") {
+		const why = String(w?.reason || "").trim();
+		if (why && !/^halted\b/i.test(why)) return {
+			code: "",
+			text: (step ? step + ": " : "") + why
+		};
+		return {
+			code: "",
+			text: step ? "At " + step : ""
+		};
+	}
+	if (r.kind === "wait_for_me") {
+		if (w?.kind === FLIGHT_PAUSED) return {
+			code: "",
+			text: step ? "Before " + step : "At its halt point"
+		};
+		return {
+			code: "",
+			text: step
+		};
+	}
+	return {
+		code: "",
+		text: String(w?.reason || w?.text || "").trim()
+	};
+}
+function todoHeadCounts(t) {
+	const out = [];
+	if (t.blocked > 0) out.push({
+		key: "need",
+		text: t.blocked + (t.blocked === 1 ? " needs you" : " need you"),
+		tone: "attention"
+	});
+	if (t.toCheck > 0) out.push({
+		key: "check",
+		text: t.toCheck + " to check"
+	});
+	if (t.open > 0) out.push({
+		key: "open",
+		text: t.open + " on your list"
+	});
+	return out;
+}
+//#endregion
+//#region src/components/todo/TodoRow.tsx
+function useRowInstance(it) {
+	const { data: instances = [] } = useInstances();
+	return it.title ? instances.find((i) => i.title === it.title) : void 0;
+}
+function useRowPrompt(it, inst) {
+	const prompt = it.kind === "asking" && it.attn?.question === void 0 && inst?.asking?.kind !== "question";
+	return useAnswerStrip(it.title, prompt && !!it.title, { activity: inst?.activity || "" });
+}
+function pressable(d) {
+	return !!d && d.parsed && d.options.length > 0 && !(isSelect(d) && (d.multi || selectStage(d) === "review"));
+}
+function PromptChoices({ state, pick, wide }) {
+	const d = state.dialog;
+	if (!pressable(d)) return null;
+	const busy = state.phase === "sending" || state.phase === "answered";
+	const prim = primaryIndex(d.options);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		d.options.map((o, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			type: "button",
+			className: (i === prim ? "btn-primary" : "test-btn") + " todo-choice" + (state.picked === o.key ? " picked" : ""),
+			"data-key": o.key,
+			"data-kind": o.kind,
+			disabled: busy,
+			title: "Press " + o.key + ": " + o.label,
+			onClick: () => void pick(o.key),
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "todo-choice-key",
+				children: o.key
+			}), wide ? fullLabel(o) : optionLabel(o, "bell")]
+		}, o.key)),
+		state.phase === "sending" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "todo-choice-state muted",
+			children: "Sending…"
+		}),
+		state.phase === "answered" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "todo-choice-state muted",
+			children: "Answered"
+		})
+	] });
+}
+function fullLabel(o) {
+	const words = o.label.replace(/\s*\(esc\)\s*$/i, "").trim() || optionLabel(o, "thread");
+	return o.kind === "no" && !words.endsWith("…") ? words + "…" : words;
+}
+function rowKey(e) {
+	if (e.target !== e.currentTarget || e.key !== "Enter" && e.key !== " ") return;
+	e.preventDefault();
+	e.currentTarget.click();
+}
+function TodoRow({ it, onSelect, leave, selected, flashing }) {
+	const inst = useRowInstance(it);
+	useUi((s) => s.aliases);
+	const strip = useRowPrompt(it, inst);
+	const d = strip.state.dialog;
+	const chip = rowChip(it, inst, d);
+	const purpose = rowPurpose(it, inst);
+	const ask = rowAsk(it, inst, d);
+	const name = blockingName(it);
+	const device = inst?.device ? String(inst.device) : "";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "todo-row" + (selected ? " is-selected" : "") + (flashing ? " flash" : ""),
+		role: "button",
+		tabIndex: 0,
+		onKeyDown: rowKey,
+		onClick: onSelect,
+		"aria-current": selected ? "true" : void 0,
+		"data-needs": it.key,
+		"data-kind": it.kind,
+		"data-attn": it.title || void 0,
+		"data-run": it.waiting?.run?.id || void 0,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-row-top",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-row-name",
+						children: name
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-chip tone-" + chip.tone,
+						title: ask.text || void 0,
+						children: chip.label
+					}),
+					device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "todo-row-device muted",
+						title: "Runs on " + device,
+						children: device
+					})
+				]
+			}),
+			purpose && purpose !== name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "todo-row-purpose",
+				children: purpose
+			}),
+			(ask.code || ask.text) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-row-ask",
+				title: [ask.code, ask.text].filter(Boolean).join(" — "),
+				children: [
+					ask.code && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: ask.code }),
+					ask.code && ask.text ? " — " : "",
+					ask.text
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "todo-row-acts",
+				onClick: (e) => e.stopPropagation(),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowActions, {
+					it,
+					inst,
+					strip,
+					leave
+				})
+			})
+		]
+	});
+}
+function RowActions({ it, inst, strip, leave }) {
+	const open = inst ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "test-btn todo-open",
+		title: "Open " + windowName(it.title),
+		onClick: () => {
+			leave();
+			openSession$1(it.title);
+		},
+		children: "Open"
+	}) : null;
+	if (it.kind === "asking") {
+		const d = strip.state.dialog;
+		if (pressable(d) && !isQuestion(it, inst, d)) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptChoices, {
+			state: strip.state,
+			pick: strip.pick
+		}), open] });
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: "btn-primary",
+			onClick: () => {
+				leave();
+				openAsk(it.title);
+			},
+			children: ACTION_WORDS.answer
+		}), open] });
+	}
+	if (it.kind === "wait_for_me" || it.kind === "halted") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteActions, {
+		it,
+		inst,
+		open
+	});
+	if (it.plan) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "btn-primary",
+		title: "Read the plan on the session's Map and press Go",
+		onClick: () => {
+			leave();
+			useUi.getState().openMap(it.title, { section: "plan" });
+		},
+		children: "Open"
+	}) });
+	const v = inst ? verifyOf(inst) : null;
+	if (v?.state === "needs_you") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "btn-primary",
+		title: "See its Verify steps and confirm them",
+		onClick: () => {
+			leave();
+			openBehaviors({
+				planId: v.plan || it.title,
+				title: it.title
+			});
+		},
+		children: "Open"
+	}) });
+	return open;
+}
+function RouteActions({ it, inst, open }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const flights = useFlights().data;
+	const kinds = useFlightKinds().data;
+	const { data: instances } = useInstances();
+	const w = it.waiting;
+	const id = w?.flight?.id || inst?.flight?.id || it.flight?.id || "";
+	const full = (0, import_react.useMemo)(() => flights?.find((f) => f.id === id) || it.flight, [
+		it.flight,
+		flights,
+		id
+	]);
+	const stepId = (full ? full.steps[full.cursor]?.id : "") || w?.flight?.step_id || inst?.flight?.step?.id || "";
+	const step = full?.steps.find((s) => s.id === stepId);
+	const at = step?.title || w?.flight?.step_title || "";
+	const gone = !inst && !!full && sessionGone(full, instances);
+	const run = async (fn) => {
+		setBusy(true);
+		try {
+			await fn();
+		} finally {
+			setBusy(false);
+		}
+	};
+	if (!id || !stepId) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: open });
+	const skip = (fn, title) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "test-btn",
+		disabled: busy,
+		title,
+		onClick: () => void run(fn),
+		children: "Skip"
+	});
+	if (it.kind === "halted") {
+		const kind = step?.kind || "";
+		const remedies = haltedRemedies({
+			kind,
+			state: full?.state || "halted",
+			canFix: !!full && !gone && canFixStep(full),
+			gone,
+			retryWorks: retryWorksGone(kind, kinds)
+		});
+		const lead = remedies[0];
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			lead === "again" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "btn-primary",
+				disabled: busy,
+				title: "Run the route again — its session reopens",
+				onClick: () => void run(() => flyAgain(id)),
+				children: "Run again"
+			}) : lead === "fix" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "btn-primary",
+				disabled: busy,
+				title: "Hand the failure to the agent — “" + (at || "this stop") + "” runs again after its fix",
+				onClick: () => void run(() => stepFix(id, stepId)),
+				children: "Let the agent fix it"
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "btn-primary",
+				disabled: busy,
+				title: "Run “" + (at || "this stop") + "” again",
+				onClick: () => void run(() => stepRetry(id, stepId)),
+				children: "Retry"
+			}),
+			remedies.includes("skip") && skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
+			open
+		] });
+	}
+	if (w ? w.kind === FLIGHT_PAUSED : (full?.state || inst?.flight?.state) === "paused") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: "btn-primary",
+			disabled: busy,
+			title: "Carry on — “" + (at || "this stop") + "” runs and the route goes on",
+			onClick: () => void run(() => controlFlight(id, "resume")),
+			children: "Carry on"
+		}),
+		skip(() => skipPausedStop({
+			id,
+			step: { id: stepId }
+		}, full), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
+		open
+	] });
+	const ask = full && full.steps[full.cursor]?.id === stepId ? flightAsk(full) : "";
+	if (step?.kind === "verify") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "btn-primary",
+		title: "Open the Verify of “" + at + "” — the route goes on once you confirm it",
+		onClick: () => openBehaviors({ title: it.title }),
+		children: "Open"
+	}), skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it")] });
+	if (askOffers(ask)) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: open });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: "btn-primary",
+			disabled: busy,
+			title: "Mark “" + (at || "this stop") + "” done — the route goes on",
+			onClick: () => void run(() => stepDone(id, stepId)),
+			children: "Done"
+		}),
+		skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
+		open
+	] });
+}
+//#endregion
 //#region src/components/todo/BlockingDetail.tsx
 function BlockingDetail({ it, leave }) {
-	const { data: instances = [] } = useInstances();
+	const inst = useRowInstance(it);
 	const kinds = useFlightKinds().data;
-	const inst = it.title ? instances.find((i) => i.title === it.title) : void 0;
-	const a = it.attn;
-	const question = a?.p === 0 ? typeof a.question === "string" ? a.question : "" : "";
-	const snippet = a?.snippet ? typeof a.snippet === "string" ? a.snippet : JSON.stringify(a.snippet) : "";
+	const { data: runs } = useRuns();
+	const strip = useRowPrompt(it, inst);
+	const d = strip.state.dialog;
+	const chip = rowChip(it, inst, d);
+	const name = blockingName(it);
+	const purpose = rowPurpose(it, inst);
+	const ask = rowAsk(it, inst, d);
+	const question = it.kind === "asking" && isQuestion(it, inst, d);
+	const canPress = it.kind === "asking" && !question && pressable(d);
 	const showOnSky = (title) => {
 		leave();
 		useUi.getState().showSky(title);
 	};
+	const runId = it.waiting?.run?.id || "";
+	const teamCard = !!it.waiting && !it.flight && it.kind === "approval";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "todo-detail todo-blocking-detail",
 		"data-needs": it.key,
 		"data-kind": it.kind,
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "todo-detail-kind",
-				children: BLOCKING_KIND_LABEL[it.kind] || it.kind
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-detail-top",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "todo-chip tone-" + chip.tone,
+					children: chip.label
+				}), inst?.device && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "todo-row-device muted",
+					children: String(inst.device)
+				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 				className: "todo-detail-title",
-				children: blockingName(it)
+				children: name
 			}),
-			it.title && it.title !== blockingName(it) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			purpose && purpose !== name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "todo-detail-purpose",
+				children: purpose
+			}),
+			it.title && it.title !== name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "todo-detail-sub muted mono",
 				children: it.title
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "todo-detail-reason",
-				children: blockingReason(it)
-			}),
-			question && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("blockquote", {
-				className: "todo-detail-question",
-				children: question
-			}),
-			!question && snippet && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("blockquote", {
-				className: "todo-detail-question",
+			it.kind === "asking" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "todo-prompt",
+				"aria-label": question ? "The question" : "The prompt",
+				"data-dialog": d?.id || void 0,
 				children: [
-					"“",
-					snippet,
-					"”"
+					d?.heading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "todo-prompt-heading",
+						children: d.heading
+					}),
+					ask.code && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+						className: "todo-prompt-cmd",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: ask.code })
+					}),
+					ask.text ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "todo-prompt-q",
+						children: ask.text
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "todo-prompt-q muted",
+						children: strip.state.phase === "loading" ? "Reading the prompt…" : "It is waiting on you."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "todo-prompt-acts",
+						children: canPress ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PromptChoices, {
+							state: strip.state,
+							pick: strip.pick,
+							wide: true
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "btn-primary",
+							onClick: () => {
+								leave();
+								openAsk(it.title);
+							},
+							children: ACTION_WORDS.answer
+						})
+					}),
+					strip.state.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "todo-prompt-note",
+						children: strip.state.note
+					}),
+					!canPress && !question && !!d && strip.state.phase === "ready" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "todo-prompt-note muted",
+						children: "Its choices couldn’t be read from the screen — answer it in the pop-up or open the session."
+					})
 				]
+			}),
+			it.kind !== "asking" && ask.text && !teamCard && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "todo-detail-reason",
+				children: ask.text
 			}),
 			it.flight && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "todo-detail-stop",
@@ -172461,27 +173345,19 @@ function BlockingDetail({ it, leave }) {
 					}
 				})]
 			}),
-			it.plan ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "muted",
-				children: [
-					it.plan,
-					" planned file",
-					it.plan === 1 ? "" : "s",
-					" — review the plan on the session's Map and press Go."
-				]
-			}) : null,
+			teamCard && it.waiting && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "todo-detail-card",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WaitingRow$1, {
+					w: it.waiting,
+					row: inst,
+					shown: windowName,
+					group: runId ? it.waiting.run?.name || runs?.find((r) => r.id === runId)?.name || "" : "",
+					runInfo: runId ? runs?.find((r) => r.id === runId) : void 0
+				})
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "todo-detail-acts",
 				children: [
-					it.kind === "asking" && it.title && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn-primary",
-						onClick: () => {
-							leave();
-							openAsk(it.title);
-						},
-						children: "Answer…"
-					}),
 					it.plan ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "btn-primary",
@@ -172489,7 +173365,7 @@ function BlockingDetail({ it, leave }) {
 							leave();
 							useUi.getState().openMap(it.title, { section: "plan" });
 						},
-						children: "Review the plan"
+						children: "Open the plan"
 					}) : null,
 					inst && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -173533,7 +174409,7 @@ function outcomeWord(o) {
 }
 //#endregion
 //#region src/components/tidy/TidyView.tsx
-var TIDY_INTRO = "Sessions agents started that are finished but still open. Closing keeps the folder and branch; reopen any from Recently closed.";
+var TIDY_INTRO = "Finished agent sessions you can tidy up. Closing keeps the folder and branch; reopen any from Recently closed.";
 function TidyView({ onLeave }) {
 	const q = useLeftovers();
 	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
@@ -173584,14 +174460,11 @@ function TidyView({ onLeave }) {
 		className: "tidy-body",
 		id: "tidy-view",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			items.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "tidy-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-					className: "todo-group-head",
-					children: ["Left over", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "todo-count",
-						children: items.length
-					})]
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "tidy-intro muted",
+					children: TIDY_INTRO
 				}), tally && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "tidy-tally",
 					id: "tidy-tally",
@@ -173635,13 +174508,12 @@ function TidyView({ onLeave }) {
 					})]
 				}, (g.gone ? "gone:" : "live:") + g.parent))
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			items.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "tidy-foot",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						id: "tidy-select-safe",
-						disabled: !items.length,
 						title: "Tick every row with nothing to lose",
 						onClick: () => setSel(selectAllSafe(items, keepBranch)),
 						children: "Select all safe"
@@ -173782,6 +174654,8 @@ function settlePick(pick, rows, cards) {
 	return null;
 }
 var TODO_INTRO = "What waits on you: agents blocked on you, work to check, and your own list.";
+var LEFT_OVER = "Left over";
+var TODO_HELP = "What waits on you: agents blocked on you, work to check, and your own list. Left over holds finished agent sessions you can tidy up; Couldn’t do, tasks an agent couldn’t finish; History, what your list did.";
 var COULDNT_DO_INTRO = "Tasks an agent couldn’t finish, and why — to try again later.";
 function viewForTarget(target) {
 	if (target === COULDNT_DO_TODO_TARGET) return "couldnt";
@@ -173799,10 +174673,10 @@ function TodoDialogBody({ target, windowed = false }) {
 	const needs = useNeedsYou();
 	const rows = (0, import_react.useMemo)(() => blockingRows(needs), [needs]);
 	const { cards } = useReviewCards();
-	const tally = todoTallyLine(todoTally(rows.length, useTodoBadge()));
+	const tallyOf = todoTally(rows.length, useTodoBadge());
 	const extOn = extensionEnabled(TODO_EXT_ID);
-	const [listTab, setListTab] = (0, import_react.useState)("todo");
 	const [view, setView] = (0, import_react.useState)(viewForTarget(target) ?? "todo");
+	const listTab = view === "history" ? "history" : "todo";
 	(0, import_react.useEffect)(() => {
 		const v = viewForTarget(target);
 		if (v) setView(v);
@@ -173817,7 +174691,9 @@ function TodoDialogBody({ target, windowed = false }) {
 			key: hit.key
 		} : null;
 	});
-	const shown = (0, import_react.useMemo)(() => settlePick(pick, rows, cards), [
+	const hist = view === "history";
+	const shown = (0, import_react.useMemo)(() => hist ? settlePick(pick, [], []) : settlePick(pick, rows, cards), [
+		hist,
 		pick,
 		rows,
 		cards
@@ -173862,65 +174738,63 @@ function TodoDialogBody({ target, windowed = false }) {
 	}, [target]);
 	const selRow = shown?.group === "blocking" ? rows.find((r) => r.key === shown.key) : void 0;
 	const empty = rows.length === 0 && !cards.some((c) => !c.verdict || c.verdict.state === "open");
+	const tabs = [
+		{
+			key: "todo",
+			label: "To-do",
+			count: rows.length,
+			tone: "attention",
+			title: TODO_INTRO
+		},
+		{
+			key: "leftovers",
+			label: LEFT_OVER,
+			count: leftoverCount,
+			id: "todo-leftovers",
+			title: TIDY_INTRO
+		},
+		{
+			key: "couldnt",
+			label: "Couldn’t do",
+			count: couldntCount,
+			id: "todo-couldnt",
+			title: COULDNT_DO_INTRO
+		},
+		{
+			key: "history",
+			label: "History",
+			id: "todo-history",
+			disabled: !extOn,
+			title: extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off"
+		}
+	];
+	const counts = todoHeadCounts(tallyOf);
 	const card = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "todo-card",
 		role: windowed ? "region" : "dialog",
 		"aria-labelledby": "todo-title",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "ws-head todo-head",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-					id: "todo-title",
-					children: "To-do"
+		"data-view": view,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogHead, {
+				className: "todo-head",
+				title: "To-do",
+				titleId: "todo-title",
+				help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
+					id: "todo-help",
+					children: TODO_HELP
 				}),
-				view === "todo" && tally && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				meta: counts.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "todo-tally",
 					id: "todo-tally",
-					children: tally
+					children: counts.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "todo-tally-part" + (c.tone ? " tone-" + c.tone : ""),
+						children: [i > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "todo-tally-sep",
+							children: " · "
+						}), c.text]
+					}, c.key))
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "todo-intro muted",
-					children: view === "couldnt" ? COULDNT_DO_INTRO : view === "leftovers" ? TIDY_INTRO : TODO_INTRO
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					id: "todo-leftovers",
-					"aria-pressed": view === "leftovers",
-					title: "Sessions agents started that are finished but still open — close them in one go",
-					onClick: () => setView((v) => v === "leftovers" ? "todo" : "leftovers"),
-					children: [view === "leftovers" ? "Back to To-do" : "Left over", view !== "leftovers" && leftoverCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "todo-count todo-leftover-count",
-						children: leftoverCount
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					id: "todo-couldnt",
-					"aria-pressed": view === "couldnt",
-					title: "Tasks an agent couldn’t finish, kept to try again with a clearer request, a way to check the work, or a newer model",
-					onClick: () => setView((v) => v === "couldnt" ? "todo" : "couldnt"),
-					children: [view === "couldnt" ? "Back to To-do" : "Couldn’t do", view !== "couldnt" && couldntCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "todo-count todo-couldnt-count",
-						children: couldntCount
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					id: "todo-history",
-					"aria-pressed": view === "todo" && listTab === "history",
-					disabled: !extOn,
-					title: extOn ? "Your list's history — what was done or removed" : "History is the To-do extension's — it is turned off",
-					onClick: () => {
-						if (view !== "todo") {
-							setView("todo");
-							setListTab("history");
-							return;
-						}
-						setListTab((t) => t === "history" ? "todo" : "history");
-					},
-					children: listTab === "history" ? "Back to the list" : "History"
-				}),
-				!windowed && viewPopoutSupported() && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				actions: windowed ? void 0 : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [viewPopoutSupported() && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					id: "todo-popout",
 					title: "Open To-do in a window of its own, to keep it on another screen (Alt+O — or drag this out of the window)",
@@ -173930,92 +174804,96 @@ function TodoDialogBody({ target, windowed = false }) {
 						"aria-hidden": "true",
 						children: "⧉ "
 					}), "New window"]
-				}),
-				!windowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					id: "todo-pin",
 					disabled: !extOn,
 					title: extOn ? "Open To-do as a pane in the grid from now on (the pane's “Open as dialog” brings this back)" : "The pane is the To-do extension's — it is turned off",
 					onClick: pinTodoAsPane,
 					children: "Pin as pane"
-				}),
-				!windowed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					id: "todo-close",
-					onClick: close,
-					children: "Close"
-				})
-			]
-		}), view === "couldnt" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: close }) : view === "leftovers" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { onLeave: close }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "todo-body",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "todo-list",
-				"aria-label": "To-do",
-				children: [
-					rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-						className: "todo-group todo-blocking",
-						id: "todo-group-blocking",
-						"aria-labelledby": "todo-group-blocking-h",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-							className: "todo-group-head",
-							id: "todo-group-blocking-h",
-							children: ["Blocking an agent", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "todo-count is-red",
-								children: rows.length
-							})]
-						}), rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingRow, {
-							it: r,
-							selected: shown?.group === "blocking" && shown.key === r.key,
-							flashing: flash === r.key,
-							onSelect: () => pickHere({
-								group: "blocking",
-								key: r.key
-							}),
-							leave: close
-						}, r.key))]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckGroup, {
-						selectedId: shown?.group === "ready" ? shown.id : null,
-						onSelect: (id) => pickHere({
-							group: "ready",
-							id
+				})] }),
+				onClose: windowed ? void 0 : close,
+				closeId: "todo-close"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DialogTabs, {
+				tabs,
+				value: view,
+				onChange: (k) => setView(k),
+				label: "To-do views",
+				idPrefix: "todo",
+				id: "todo-tabs"
+			}),
+			view === "couldnt" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: close }) : view === "leftovers" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { onLeave: close }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "todo-body",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "todo-list",
+					"aria-label": "To-do",
+					children: [
+						view === "todo" && rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+							className: "todo-group todo-blocking",
+							id: "todo-group-blocking",
+							"aria-labelledby": "todo-group-blocking-h",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
+								className: "todo-group-head",
+								id: "todo-group-blocking-h",
+								children: ["Blocking an agent", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "todo-count " + NEED_YOU_COUNT_CLASS,
+									children: needsYouCount(rows)
+								})]
+							}), rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoRow, {
+								it: r,
+								selected: shown?.group === "blocking" && shown.key === r.key,
+								flashing: flash === r.key,
+								onSelect: () => pickHere({
+									group: "blocking",
+									key: r.key
+								}),
+								leave: close
+							}, r.key))]
+						}),
+						view === "todo" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadyToCheckGroup, {
+							selectedId: shown?.group === "ready" ? shown.id : null,
+							onSelect: (id) => pickHere({
+								group: "ready",
+								id
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+							className: "todo-group todo-yours",
+							id: "todo-group-yours",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoListEmbed, {
+								tab: listTab,
+								onClose: close,
+								pane: {
+									host: listHost,
+									onPick: onListPick,
+									onControls: setListCtl
+								}
+							})
 						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
-						className: "todo-group todo-yours",
-						id: "todo-group-yours",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoListEmbed, {
-							tab: listTab,
-							onClose: close,
-							pane: {
-								host: listHost,
-								onPick: onListPick,
-								onControls: setListCtl
-							}
-						})
-					})
-				]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "todo-detail-pane",
-				"aria-live": "polite",
-				children: [selRow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingDetail, {
-					it: selRow,
-					leave: close
-				}) : shown?.group === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardDetail, {
-					id: shown.id,
-					onClose: () => setPick(null)
-				}) : shown?.group === "yours" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "todo-detail-empty muted",
-					id: "todo-detail-empty",
-					children: empty ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "todo-ext-detail",
-					id: "todo-ext-detail",
-					ref: setListHost,
-					hidden: shown?.group !== "yours"
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "todo-detail-pane",
+					"aria-live": "polite",
+					children: [selRow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BlockingDetail, {
+						it: selRow,
+						leave: close
+					}) : shown?.group === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCardDetail, {
+						id: shown.id,
+						onClose: () => setPick(null)
+					}) : shown?.group === "yours" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "todo-detail-empty muted",
+						id: "todo-detail-empty",
+						children: empty && !hist ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "todo-ext-detail",
+						id: "todo-ext-detail",
+						ref: setListHost,
+						hidden: shown?.group !== "yours"
+					})]
 				})]
-			})]
-		})]
+			})
+		]
 	});
 	if (windowed) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		id: "todo-dialog",
@@ -174165,11 +175043,6 @@ function App() {
 		return {
 			togglePalette: () => toggleDialog("palette"),
 			toggleShortcuts: () => toggleDialog("shortcuts"),
-			focusFilter: () => {
-				const box = document.getElementById("session-filter");
-				if (box) box.focus();
-				else useUi.getState().setFilterPeek(true);
-			},
 			cycleWindow: (dir) => {
 				const keys = stableKeys();
 				if (!keys.length) return;
@@ -174245,7 +175118,6 @@ var POPOUT_DIALOGS = /* @__PURE__ */ new Set([
 var NO_HOST$1 = {
 	togglePalette: () => {},
 	toggleShortcuts: () => {},
-	focusFilter: () => {},
 	cycleWindow: () => {},
 	rowAt: () => null,
 	openDoctor: () => {}
@@ -174535,7 +175407,6 @@ var VIEW_DIALOGS = /* @__PURE__ */ new Set([
 var NO_HOST = {
 	togglePalette: () => {},
 	toggleShortcuts: () => {},
-	focusFilter: () => {},
 	cycleWindow: () => {},
 	rowAt: () => null,
 	openDoctor: () => {}

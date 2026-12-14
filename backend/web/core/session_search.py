@@ -57,7 +57,7 @@ from backend.web.core import transcript_blocks as tb
 
 #: Bump to discard the index and rebuild it.
 SCHEMA_VERSION = 1
-#: Keeps paths, dotted names and C++ intact (Orca's choice).
+#: Keeps paths, dotted names and C++ intact.
 TOKENIZER = "unicode61 tokenchars '_.-/+'"
 #: Bytes one refresh pass reads across all files; the rest waits a pass.
 PASS_BYTES = 32 * 1024 * 1024

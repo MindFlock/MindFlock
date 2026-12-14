@@ -211,8 +211,9 @@ def test_a_verify_checker_needs_you_only_for_its_verify():
         ["verify-p2", ""],
         ["verify-p3", "broken"],
         ["verify-p4", ""],
-        ["verify-mine", "broken"],
-        ["work", "broken"],
+        # Offline is not needs-you (the shared rule): red, with Restart, uncounted.
+        ["verify-mine", ""],
+        ["work", ""],
     ]
     # "What needs me" reads the same list: the checker's verify, never its agent.
     assert "verify-p3" in out["said"]

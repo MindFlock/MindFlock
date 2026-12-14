@@ -1477,12 +1477,12 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     # ----------------------------------------------------------------------- #
     # Agent CLIs added from data alone (2026-12). Each flag below says where it
     # was checked: `--help` of the binary on the dev machine (version given),
-    # the vendor's official docs, or — where neither was possible — Orca's
-    # agent catalog (stablyai/orca, MIT), which is named as the only source.
-    # None of these has [classify] pane patterns yet: those need captures from
-    # a live session, so activity falls back to pane movement and no trust
-    # gate is answered by keystroke (trust_patterns=() on purpose; where the
-    # CLI has a flag that skips its trust gate, the command carries it).
+    # the vendor's official docs, or — where the vendor documents nothing — a
+    # public agent catalog, which is named as the only source. None of these
+    # has [classify] pane patterns yet: those need captures from a live
+    # session, so activity falls back to pane movement and no trust gate is
+    # answered by keystroke (trust_patterns=() on purpose; where the CLI has a
+    # flag that skips its trust gate, the command carries it).
     # ----------------------------------------------------------------------- #
     ProviderConfig(
         name="gemini",
@@ -1521,7 +1521,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # Sign-in is the CLI's first run ("Sign in with Google", or /auth).
         login_command="gemini",
         # oauth_creds.json is where a Google sign-in lands (not in the official
-        # docs — Orca's catalog and the CLI's own files); the key is documented.
+        # docs — a public agent catalog and the CLI's own files); the key is
+        # documented.
         auth_files=("~/.gemini/oauth_creds.json",),
         auth_env=("GEMINI_API_KEY",),
         # npm is the documented channel (README: npm install -g
@@ -1537,12 +1538,13 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # From `cursor-agent --help` (2026.01.09): -f/--force "Force allow
         # commands unless explicitly denied"; a positional [prompt...] "Initial
         # prompt for the agent"; --resume [chatId]; `resume` "Resume the latest
-        # chat session"; --model. Orca passes --yolo and --disable-auto-update,
-        # which this build rejects, so the older spellings are used. Cursor CLI
-        # became Grok Build (2026-12: cursor.com/docs/cli redirects to
-        # docs.grok.com); its 2.0 installer creates `cursor-agent` and keeps
-        # `-f` and `resume` as aliases (grok.com/product/build/changelog), so
-        # these flags carry over. The `grok` provider covers its own binary.
+        # chat session"; --model. A public agent catalog passes --yolo and
+        # --disable-auto-update, which this build rejects, so the older
+        # spellings are used. Cursor CLI became Grok Build (2026-12:
+        # cursor.com/docs/cli redirects to docs.grok.com); its 2.0 installer
+        # creates `cursor-agent` and keeps `-f` and `resume` as aliases
+        # (grok.com/product/build/changelog), so these flags carry over. The
+        # `grok` provider covers its own binary.
         skip_perms_flag="--force",
         prompt_arg="{prompt}",
         resume_flag="resume",
@@ -1577,8 +1579,9 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_id_flag="--resume-id {id}",
         model_args=("--model", "{model}"),
         # `chat [INPUT]` takes "The first question to ask", but whether the
-        # --tui front end consumes it is unverified (Orca pastes it after
-        # start), so the task is typed in once the pane settles.
+        # --tui front end consumes it is unverified (a public agent catalog
+        # pastes it after start), so the task is typed in once the pane
+        # settles.
         prompt_arg="",
         idle_pattern="",
         trust_patterns=(),
@@ -1597,8 +1600,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # -m/--model; --effort (levels none…max, the GitHub user guide).
         skip_perms_flag="--always-approve",
         # A positional prompt after `--` (so `help`/`--version` stay the
-        # prompt): from Orca's catalog only — the docs show `-p` (headless)
-        # and the bare TUI, not a seeded interactive start.
+        # prompt): from a public agent catalog only — the docs show `-p`
+        # (headless) and the bare TUI, not a seeded interactive start.
         prompt_arg="{prompt}",
         prompt_separator=True,
         resume_flag="--continue",
@@ -1652,15 +1655,16 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # docs.factory.com/reference/cli-reference: `droid "query"` "Start REPL
         # with initial prompt"; --resume [sessionId] "defaults to last
         # modified"; -m/--model. `--auto high` is in its general flag table
-        # (low|medium|high); its interactive use is what Orca passes.
+        # (low|medium|high); its interactive use is from a public agent
+        # catalog.
         skip_perms_flag="--auto high",
         prompt_arg="{prompt}",
         resume_flag="--resume",
         resume_fallback=True,
         resume_id_flag="--resume {id}",
         model_args=("--model", "{model}"),
-        # The documented switch (Orca's DROID_DISABLE_AUTO_UPDATE is not in
-        # the docs).
+        # The documented switch (a public agent catalog's
+        # DROID_DISABLE_AUTO_UPDATE is not in the docs).
         no_update_env=(("FACTORY_DROID_AUTO_UPDATE_ENABLED", "false"),),
         idle_pattern="",
         trust_patterns=(),
@@ -1782,8 +1786,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         command="mcode",
         # github.com/MiniMax-AI/minimax-code README: `mcode "…"` opens the TUI
         # on the prompt; --continue. The `--` (a one-word prompt equal to a
-        # subcommand would dispatch) is Orca's. No skip-permissions flag is
-        # documented (modes switch with /permission).
+        # subcommand would dispatch) is from a public agent catalog. No
+        # skip-permissions flag is documented (modes switch with /permission).
         prompt_arg="{prompt}",
         prompt_separator=True,
         resume_flag="--continue",
@@ -1795,14 +1799,14 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         login_command="mcode login",
         install_hint="curl -fsSL https://filecdn.minimax.chat/public/install.sh | bash",
     ),
-    # --- The rest of Orca's agent catalog (2026-12) ----------------------- #
+    # --- More agent CLIs, from a public agent catalog (2026-12) ----------- #
     # Registered after every agent above, so the "first installed agent"
     # fallback never changes. Each comment names where its flags come from;
-    # "from Orca's source only" marks a flag no vendor doc confirmed. Where a
-    # flag could not be confirmed it is left out rather than guessed: a wrong
-    # flag makes a CLI exit at launch, a missing one only costs a prompt. The
-    # CLIs without an interactive start-prompt argument get the task typed in
-    # once the pane settles (the provisioned launcher's seeder).
+    # "from a public agent catalog only" marks a flag no vendor doc confirmed.
+    # Where a flag could not be confirmed it is left out rather than guessed: a
+    # wrong flag makes a CLI exit at launch, a missing one only costs a prompt.
+    # The CLIs without an interactive start-prompt argument get the task typed
+    # in once the pane settles (the provisioned launcher's seeder).
     ProviderConfig(
         name="openclaude",
         program_aliases=("openclaude",),
@@ -1955,8 +1959,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         program_aliases=("prime-agent",),
         command="prime-agent",
         # github.com/PrimeIntellect-ai/prime-agent README: run from the
-        # project; --resume <path|id>; /login on first launch. The prompt
-        # after `--` is from Orca's source only (the docs show a positional
+        # project; --resume <path|id>; /login on first launch. The prompt after
+        # `--` is from a public agent catalog only (the docs show a positional
         # prompt only with --autonomous). No skip or model flag documented.
         prompt_arg="{prompt}",
         prompt_separator=True,
@@ -1971,14 +1975,14 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
     ProviderConfig(
         name="qoder-cn",
         # The China build of Qoder CLI: its own binary, installer, account and
-        # token, so its own provider rather than an alias of `qoder`.
-        # `qodercn` is from Orca's source only.
+        # token, so its own provider rather than an alias of `qoder`. `qodercn`
+        # is from a public agent catalog only.
         program_aliases=("qoderclicn", "qodercn", "qoder-cn"),
         command="qoderclicn",
-        # help.aliyun.com qodercli-cn docs: --dangerously-skip-permissions;
-        # -c (continue); -r <id>; /login; QODERCN_PERSONAL_ACCESS_TOKEN.
-        # -i/--prompt-interactive is in the global Qoder docs and in Orca's
-        # source for this build, not in the China docs.
+        # help.aliyun.com qodercli-cn docs: --dangerously-skip-permissions; -c
+        # (continue); -r <id>; /login; QODERCN_PERSONAL_ACCESS_TOKEN.
+        # -i/--prompt-interactive is in the global Qoder docs and in a public
+        # agent catalog for this build, not in the China docs.
         skip_perms_flag="--dangerously-skip-permissions",
         prompt_arg="--prompt-interactive {prompt}",
         resume_flag="-c",
@@ -2108,11 +2112,11 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         program_aliases=("cn", "continue"),
         command="cn",
         # Continue CLI README (continuedev/continue extensions/cli) and
-        # docs.continue.dev/cli: `cn [prompt]`, "Optional prompt to start
-        # with" (-p is the headless one-shot); --auto allows all tools (Orca's
-        # `--allow "*"` wildcard is not documented); --resume continues the
-        # most recent session. --model adds a model to the config rather than
-        # picking one, so no model_args.
+        # docs.continue.dev/cli: `cn [prompt]`, "Optional prompt to start with"
+        # (-p is the headless one-shot); --auto allows all tools (a public
+        # agent catalog's `--allow "*"` wildcard is not documented); --resume
+        # continues the most recent session. --model adds a model to the config
+        # rather than picking one, so no model_args.
         skip_perms_flag="--auto",
         prompt_arg="{prompt}",
         prompt_separator=True,
@@ -2131,9 +2135,9 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         command="vibe",
         # docs.mistral.ai/vibe and the mistralai/mistral-vibe README: `vibe
         # "…"` opens the chat on that prompt (-p/--prompt is the one-shot);
-        # --auto-approve (Orca's `--agent auto-approve` is not documented);
-        # -c/--continue; --resume <id>; --model. The `--` is the usual
-        # end-of-options mark, not in its docs.
+        # --auto-approve (a public agent catalog's `--agent auto-approve` is
+        # not documented); -c/--continue; --resume <id>; --model. The `--` is
+        # the usual end-of-options mark, not in its docs.
         skip_perms_flag="--auto-approve",
         prompt_arg="{prompt}",
         prompt_separator=True,
@@ -2193,7 +2197,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         trust_patterns=(),
         trust_keystroke="enter",
         usage_window_note="Your own model provider's usage; no MindFlock-managed window.",
-        # From Orca's source only: a bare --version checks for updates online.
+        # From a public agent catalog only: a bare --version checks for updates
+        # online.
         version_args=(),
         # `hermes model` picks a provider and signs in to it.
         login_command="hermes model",
@@ -2245,11 +2250,11 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # runs it, so a session runs the TUI and counts `dsh` as the agent.
         program_aliases=("dsh-tui", "dst", "dsh"),
         command="dsh-tui .",
-        # dsh-TUI docs/cli: `[path|url]` opens a workspace (with none, a
-        # first launch shows its session browser, from Orca's source); the
-        # arguments after `--` are a startup prompt, submitted once the
-        # session is ready; --continue / --resume <id>. Skip-permissions is
-        # the engine's DSH_PERMISSION_MODE (deepseek-harness CLI reference).
+        # dsh-TUI docs/cli: `[path|url]` opens a workspace (with none, a first
+        # launch shows its session browser, from a public agent catalog); the
+        # arguments after `--` are a startup prompt, submitted once the session
+        # is ready; --continue / --resume <id>. Skip-permissions is the
+        # engine's DSH_PERMISSION_MODE (deepseek-harness CLI reference).
         prompt_arg="{prompt}",
         prompt_separator=True,
         skip_perms_env=(("DSH_PERMISSION_MODE", "danger-full-access"),),
@@ -2297,11 +2302,11 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         resume_id_flag="--resume {id}",
         model_args=("--model", "{model}"),
         no_update_args=("--no-update",),
-        # One daemon per JCODE_RUNTIME_DIR: its own per session (as Orca
-        # does per pane). jcode creates the dir before binding (source:
-        # server_lifecycle.rs try_acquire_spawn_lock, server.rs Server::run);
-        # its longest socket name is jcode-debug.sock, so the short prefix
-        # keeps the path inside the OS's ~104-byte socket limit.
+        # One daemon per JCODE_RUNTIME_DIR: its own per session (as other
+        # multi-pane tools do per pane). jcode creates the dir before binding
+        # (source: server_lifecycle.rs try_acquire_spawn_lock, server.rs
+        # Server::run); its longest socket name is jcode-debug.sock, so the
+        # short prefix keeps the path inside the OS's ~104-byte socket limit.
         launch_env=(("JCODE_RUNTIME_DIR", "/tmp/mf-jcode-{session}"),),
         idle_pattern="",
         trust_patterns=(),
@@ -2371,8 +2376,8 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         command="traecli",
         # docs.trae.cn/cli_command-line-parameters: `traecli "<prompt>"` opens
         # the TUI on that first task (`exec` is the one-shot); the `--` before
-        # it is from Orca's source. --yolo; --resume[=id] resumes the newest
-        # without an id (-c is --config, not continue); -m/--model.
+        # it is from a public agent catalog. --yolo; --resume[=id] resumes the
+        # newest without an id (-c is --config, not continue); -m/--model.
         skip_perms_flag="--yolo",
         prompt_arg="{prompt}",
         prompt_separator=True,

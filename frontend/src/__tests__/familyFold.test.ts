@@ -147,12 +147,13 @@ describe("control: a folded parent whose workers ask nothing", () => {
 describe("the rail and the row use it", () => {
   it("folds before the rail is numbered, with the focused session kept", () => {
     const src = sidebarSrc as string;
-    const at = src.indexOf("const localRail = hideFoldedFamilies(");
+    // Every device's section folds the same way (components/sidebar/railPin
+    // wraps this module so a remote family folds too), before numbering.
+    const at = src.indexOf("const folded = foldFamilies(full, opened, ui.focused, needsSet);");
     expect(at).toBeGreaterThan(-1);
-    expect(at).toBeLessThan(src.indexOf("const localSplit = splitRail(localRail"));
-    expect(src).toContain("(p) => isFamilyFolded(p, opened),\n    ui.focused");
+    expect(at).toBeLessThan(src.indexOf("const localSplit = splitRail(local.rest"));
     // The marks are computed over the UNFOLDED rows, from the bell's list.
-    expect(src).toMatch(/familyMarks\(localRows\.map\(.*\), opened, needsSet\)/);
+    expect(src).toMatch(/familyMarksOf\(allRows\.map\(.*\), opened, needsSet\)/);
   });
 
   it("the row's toggle is a chevron with the worker count, and the mark opens the first worker", () => {

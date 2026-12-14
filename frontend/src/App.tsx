@@ -320,12 +320,6 @@ export default function App() {
     return {
       togglePalette: () => toggleDialog("palette"),
       toggleShortcuts: () => toggleDialog("shortcuts"),
-      focusFilter: () => {
-        const box = document.getElementById("session-filter") as HTMLInputElement | null;
-        // Hidden by Customize: summon it — it mounts focused (SessionFilter).
-        if (box) box.focus();
-        else useUi.getState().setFilterPeek(true);
-      },
       cycleWindow: (dir) => {
         const keys = stableKeys();
         if (!keys.length) return;

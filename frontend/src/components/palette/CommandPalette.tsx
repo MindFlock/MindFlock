@@ -63,6 +63,7 @@ import type { DevicesResponse } from "../../api/types";
 import { taskLineOf } from "../sidebar/TaskLine";
 import {
   findSessions,
+  finderManyDevices,
   finderSub,
   resetPaletteScope,
   usePaletteScope,
@@ -578,15 +579,18 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
   const filtered = useMemo(() => {
     // The finder: live sessions only, best match first — the ones that need
     // you first while nothing is typed (the bell's order).
-    if (finding)
+    if (finding) {
+      // More than one device: every row names its own ("This device" too).
+      const many = finderManyDevices(sessions);
       return findSessions(sessions, query, needsYouNow()).map(
         (r): PaletteAction => ({
           label: r.name,
-          sub: finderSub(r) || undefined,
+          sub: finderSub(r, many) || undefined,
           state: r.state,
           run: () => selectSession(r.title),
         })
       );
+    }
     const out = rankActions(actions, query, {
       showAll,
       allRow: (n) => ({

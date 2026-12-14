@@ -23,8 +23,9 @@ import { flushSync } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { useUi } from "../state/store";
 import { useDoctor, useTestPlans } from "../state/queries";
-import { needsYouBadge, useNeedsYou } from "../lib/needsYou";
-import { blockingRows, openTodo, todoPill, todoTally, todoTitle } from "../lib/todoHub";
+import { needsYouBadge, needsYouCount, useNeedsYou } from "../lib/needsYou";
+import { needYouWords, openTodo, todoPill, todoTally, todoTitle } from "../lib/todoHub";
+import { NEED_YOU_COUNT_CLASS } from "../lib/stateWords";
 import { useTodoBadge } from "./todo/useTodoBadge";
 import { Bird } from "./flights/Bird";
 import { PoppedOutMenu } from "./PoppedOutMenu";
@@ -133,16 +134,16 @@ export function TopBar() {
   // feature working and gets no mark.
   const sched = useScheduleStatus();
   const schedFailing = failingSchedules(sched.templates, sched.status).length;
-  // The Sky toggle's badge: everything that needs you — THE one list
-  // (lib/needsYou), the bell's badge and the Sky's Needs you strip count the
-  // same rows; red while a route is halted.
+  // The Sky toggle's badge: what needs you — THE one rule and count
+  // (lib/needsYou), the number the rail, the Sky and To-do show too; in the
+  // attention tone, a halted route included.
   const needs = useNeedsYou();
   const perch = needsYouBadge(needs);
   // To-do's ONE count (lib/todoHub todoTally/todoPill): what needs you now —
-  // agents blocked on you (the Blocking kinds of the same list) + your own
-  // to-dos that need you (GET /api/todo/badge) — in red; with none, the work
-  // to check, quiet; else nothing. The breakdown is the tooltip's.
-  const todo = todoTally(blockingRows(needs).length, useTodoBadge());
+  // exactly lib/needsYou's count, attention tone; with none, your to-dos
+  // marked for you plus the work to check, quiet and labelled for what it is
+  // ("5 in To-do"); else nothing. The breakdown is the tooltip's.
+  const todo = todoTally(needsYouCount(needs), useTodoBadge());
   const todoCount = todoPill(todo);
   // The calm first hour (lib/calm.ts topBarQuiet): Schedule is always on the
   // bar; while empty it is only drawn quiet until its first scheduled template.
@@ -229,15 +230,16 @@ export function TopBar() {
   // Views in windows of their own (lib/popout): their buttons raise those
   // windows, and are no longer dragged out.
   const outViews = usePoppedViews();
-  const perchLine =
-    perch.count > 0 ? "\n" + perch.count + (perch.count === 1 ? " needs you" : " need you") : "";
+  const perchLine = perch.count > 0 ? "\n" + needYouWords(perch.count) : "";
   const foldable = [
     barViews && {
       key: "view",
       label: "Switch to the " + viewLabel(otherView),
       title: viewLabel(otherView) + " — " + VIEW_BLURB[otherView] + keys("view") + perchLine,
       count: perch.count,
-      failing: perch.failing,
+      // A need-you count: the attention tone, never the failure red.
+      failing: false,
+      need: true,
       open: () => toggleView(),
     },
     {
@@ -246,9 +248,10 @@ export function TopBar() {
       title: scheduleTitle,
       count: schedFailing,
       failing: true,
+      need: false,
       open: () => ui.openDialogFor("schedule"),
     },
-    { key: "settings", label: "Settings", title: "Settings", count: 0, failing: false, open: () => openSettings() },
+    { key: "settings", label: "Settings", title: "Settings", count: 0, failing: false, need: false, open: () => openSettings() },
   ].filter((f) => !!f);
   const [fit, setFit] = useState<BarFit>({ brand: true, shown: Infinity });
   const folded = foldable.slice(fit.shown);
@@ -268,6 +271,7 @@ export function TopBar() {
             " an agent started, still open — close them in one go",
           count: leftovers,
           failing: false,
+          need: false,
           open: () => useUi.getState().openDialogFor("todo", TIDY_TODO_TARGET),
         }
       : null;
@@ -485,7 +489,7 @@ export function TopBar() {
                 {v === "sky" ? <Bird size={12} className="tb-view-icon" /> : <GridGlyph />}
                 <span className="tb-view-word">{viewLabel(v)}</span>
                 {v === "sky" && perch.count > 0 && (
-                  <span className={"tb-count" + (perch.failing ? " is-failing" : "")}>{perch.count}</span>
+                  <span className={"tb-count " + NEED_YOU_COUNT_CLASS} aria-label={needYouWords(perch.count)}>{perch.count}</span>
                 )}
               </button>
             ))}
@@ -507,19 +511,27 @@ export function TopBar() {
           </button>
           {/* To-do: work coming back to you — the other end of Intake's arc,
               so it sits right after it, and like Intake it never folds. One
-              count: red = what needs you now, outlined = only work to check.
-              Nothing at zero, the rule every count on this bar keeps. */}
+              count: attention fill = what needs you now (lib/needsYou's
+              count, the same number everywhere), outlined = only your
+              to-dos and work to check, labelled "N in To-do". Nothing at
+              zero, the rule every count on this bar keeps. */}
           <button
             id="todo-btn"
             className="tb-item"
             type="button"
             title={todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : "")}
+            aria-label={todoCount ? "To-do, " + todoCount.label : "To-do"}
             onClick={() => openTodo()}
             {...viewTearProps("todo")}
           >
             To-do
             {todoCount && (
-              <span className={"tb-count tb-count-todo " + (todoCount.tone === "need" ? "is-failing" : "is-quiet")}>{todoCount.n}</span>
+              <span
+                className={"tb-count tb-count-todo " + (todoCount.tone === "need" ? NEED_YOU_COUNT_CLASS : "is-quiet")}
+                aria-hidden="true"
+              >
+                {todoCount.n}
+              </span>
             )}
           </button>
           {/* Schedule: what starts by itself (templates, and saved chains with a
@@ -598,7 +610,7 @@ export function TopBar() {
                     >
                       <span>{f.label}</span>
                       {f.count > 0 && (
-                        <span className={"tb-count" + (f.failing ? " is-failing" : "")}>{f.count}</span>
+                        <span className={"tb-count" + (f.need ? " " + NEED_YOU_COUNT_CLASS : f.failing ? " is-failing" : "")}>{f.count}</span>
                       )}
                     </button>
                   ))}

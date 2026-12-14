@@ -140,9 +140,24 @@ export interface InfoTipProps {
   /** An id for the button (the visually hidden description takes `id + "-tip"`). */
   id?: string;
   className?: string;
+  /** "info" (default): the circled i after a label or hint. "help": a "?"
+   * in a dialog's title row (DialogHead, Modal.tsx) — the same round "?" a
+   * dialog with a tour has there (onboarding/TourButton), so every dialog's
+   * help sits in one place and looks one way. */
+  glyph?: "info" | "help";
 }
 
-export function InfoTip({ children, label = "More info", id, className }: InfoTipProps) {
+/** A dialog's "?" beside its title: the help that used to be a subtitle cut
+ * off at the head's width (To-do, Shared files), in the bubble instead. */
+export function HelpTip({ children, label = "About this window", id }: { children: ReactNode; label?: string; id?: string }) {
+  return (
+    <InfoTip glyph="help" label={label} id={id}>
+      {children}
+    </InfoTip>
+  );
+}
+
+export function InfoTip({ children, label = "More info", id, className, glyph = "info" }: InfoTipProps) {
   const autoId = useId();
   const tipId = (id || "infotip" + autoId.replace(/[^a-zA-Z0-9_-]/g, "")) + "-tip";
   const [state, dispatch] = useReducer(tipReduce, TIP_CLOSED);
@@ -238,7 +253,9 @@ export function InfoTip({ children, label = "More info", id, className }: InfoTi
         type="button"
         ref={btnRef}
         id={id}
-        className={"infotip-btn" + (open ? " open" : "") + (className ? " " + className : "")}
+        className={
+          "infotip-btn" + (glyph === "help" ? " infotip-help" : "") + (open ? " open" : "") + (className ? " " + className : "")
+        }
         aria-label={label}
         aria-describedby={tipId}
         aria-expanded={open}
@@ -268,11 +285,15 @@ export function InfoTip({ children, label = "More info", id, className }: InfoTi
           lastPointer.current = "";
         }}
       >
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
-          <circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" strokeWidth="1.4" />
-          <circle cx="8" cy="5" r="0.95" fill="currentColor" />
-          <path d="M8 7.4v4.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
+        {glyph === "help" ? (
+          <span aria-hidden="true">?</span>
+        ) : (
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+            <circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            <circle cx="8" cy="5" r="0.95" fill="currentColor" />
+            <path d="M8 7.4v4.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        )}
       </button>
       <span id={tipId} role="tooltip" className="infotip-sr">
         {children}

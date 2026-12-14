@@ -108,7 +108,7 @@ describe("BehaviorsCard renders", () => {
     expect(html).toContain("🤖 agent");
     expect(html).toContain("🙋 you");
     expect(html).toMatch(/class="bh-chip" data-check="fail"[^>]*>.*Failed/);
-    expect(html).toMatch(/class="bh-chip" data-check="yours"[^>]*>.*Needs you/);
+    expect(html).toMatch(/class="bh-chip" data-check="yours"[^>]*>.*Your step/);
   });
 
   it("READ-ONLY: no answers, edits, removes, rewrite or add — the result, who answered, the evidence, Let its agent fix it", () => {
@@ -180,7 +180,7 @@ describe("who does it", () => {
     const handed = plan({ state: "done", steps: [step("a")], runs: [run({ results: results({ a: "blocked" }) })] });
     expect(whoOf(handed, handed.steps[0])).toMatchObject({ you: true, handed: true, label: "🙋 you" });
     expect(whoOf(FAILED, FAILED.steps[0])).toMatchObject({ you: false, label: "🤖 agent" });
-    expect(rowChip(handed, "a")).toEqual({ state: "yours", glyph: "●", label: "Needs you" });
+    expect(rowChip(handed, "a")).toEqual({ state: "yours", glyph: "●", label: "Your step" });
   });
 });
 

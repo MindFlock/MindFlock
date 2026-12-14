@@ -2,8 +2,9 @@
 /* A wide top-bar dialog: a list on the left in groups (Blocking an agent,
    Ready to check, then the To-do extension's own list), the selected item's
    detail on the right. Its top edge and ceiling are the top-bar dialogs'
-   shared ones (.modal.top-dialog, Modal.css) — never set here. The Blocking
-   rows reuse the bell's .attn-* row look (NotificationsBell.css). */
+   shared ones (.modal.top-dialog, Modal.css) — never set here; its title
+   row and tabs are every dialog's (DialogHead, DialogTabs). Every Blocking
+   item is one TodoRow. */
 
 #todo-card {
   width: min(1120px, 96vw);
@@ -20,32 +21,34 @@
   overflow: hidden;
 }
 
-.todo-head .todo-intro {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The count said in full beside the title (lib/todoHub todoTallyLine): it
-   keeps its one line when the intro gives way. */
+/* The counts after the "?" (todoWords todoHeadCounts): a few words, one
+   line; "need you" in the attention tone, as every needs-you count. */
 .todo-head .todo-tally {
   flex: none;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 
-.todo-head button[aria-pressed="true"] {
-  border-color: var(--accent);
+.todo-head .todo-tally-part.tone-attention {
+  color: var(--tone-attention);
+}
+
+.todo-head .todo-tally-sep {
+  font-weight: 400;
 }
 
 .todo-head button:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+/* The Left over view with nothing in it: no blank half-window under one
+   sentence — the card is as tall as what it says. */
+#todo-card[data-view="leftovers"]:has(#tidy-empty) {
+  min-height: 0;
 }
 
 .todo-body {
@@ -96,111 +99,161 @@
   color: var(--red-ink);
 }
 
-/* --- Blocking rows (BlockingRow.tsx) -------------------------------------- */
-.todo-blocking .todo-row {
-  border: 1px solid transparent;
-  border-radius: var(--radius);
+/* Something needs you: the attention tone, every count of it. */
+/* A need-you count: the shared fill (styles/tones.css .mf-count-need-you),
+   restated here because .todo-count sets its own background. */
+.todo-count.mf-count-need-you {
+  background: var(--tone-attention);
+  color: var(--tone-attention-ink);
 }
 
-.todo-blocking .todo-row + .todo-row {
-  margin-top: 4px;
+/* --- THE row (TodoRow.tsx) ------------------------------------------------
+   One look for every blocking item: the name in the app's sans, one chip,
+   the purpose, what it asks, its buttons. */
+.todo-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  cursor: pointer;
+  min-width: 0;
 }
 
-.todo-blocking .attn-item {
-  padding: 6px 6px;
+.todo-row + .todo-row {
+  margin-top: 6px;
 }
 
-.todo-blocking .todo-row.is-selected {
+.todo-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.todo-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.todo-row.is-selected {
   border-color: rgba(var(--accent-rgb), 0.7);
   background: rgba(var(--accent-rgb), 0.08);
 }
 
-.todo-blocking .attn-title {
-  max-width: 55%;
-}
-
-.todo-blocking .todo-row-act {
-  margin-left: auto;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  font-size: 11px;
-}
-
-.todo-blocking .attn-verify {
-  flex-basis: 100%;
-  margin: 2px 0 2px 13px;
-  cursor: default;
-  font-size: 12px;
-}
-
 /* A row asked for by name (the bell's line, a rail chip): one accent pulse. */
-.todo-blocking .todo-row.flash {
+.todo-row.flash {
   animation: notif-flash 1.4s ease-out;
 }
 
-/* The waiting rows (outbox/WaitingRow.tsx) are the Intake kit's two-column
-   card; in the list's ~400px they stack — the session and its chips, then
-   the buttons, then the preview. (These were the bell's, when the bell had
-   a Needs-you section.) */
-.todo-blocking .attn-wait {
-  padding: 2px 0;
+.todo-row-top,
+.todo-detail-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
-.todo-blocking .ob-item {
-  grid-template-columns: minmax(0, 1fr);
-  padding: 7px 9px;
-  font-size: 12px;
+.todo-row-name {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.todo-blocking .ob-item .pr-open-ref {
+/* The chip: common.md's word and tone — attention (yellow) for what waits
+   on you, failed (red) for a halt. The phone draws the same words. */
+.todo-chip {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.todo-chip.tone-attention {
+  background: var(--tone-attention);
+  color: var(--tone-attention-ink);
+}
+
+.todo-chip.tone-failed {
+  background: var(--tone-broken);
+  color: var(--tone-broken-ink);
+}
+
+.todo-row-device {
+  margin-left: auto;
+  flex: none;
+  font-size: 11px;
+}
+
+.todo-row-purpose {
   font-size: 12px;
-  white-space: normal;
+  color: var(--text);
+  opacity: 0.85;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What it asks: the command in mono, the question in the app's sans. */
+.todo-row-ask {
+  font-size: 12px;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
-.todo-blocking .ob-item .ik-item-start {
-  grid-column: 1;
-  grid-row: 3;
-  flex-direction: row;
+.todo-row-ask code,
+.todo-prompt-cmd code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+.todo-row-acts,
+.todo-prompt-acts {
+  display: flex;
   flex-wrap: wrap;
-  justify-content: flex-start;
   align-items: center;
-  max-width: none;
   gap: 6px;
-  margin-top: 4px;
+  margin-top: 5px;
+  cursor: default;
 }
 
-.todo-blocking .ob-item .ik-item-start .ob-acts {
-  justify-content: flex-start;
-}
-
-.todo-blocking .ob-item .ik-item-start .pr-review-btn,
-.todo-blocking .ob-item .ik-item-start .ob-ship {
-  min-width: 0;
+.todo-row-acts button {
   padding: var(--ctl-pad-sm);
   min-height: var(--ctl-h-sm);
   font-size: 12px;
 }
 
-.todo-blocking .ob-item .ik-item-drawer {
-  grid-row: 4;
+/* A prompt's choice: its key, then its words. */
+.todo-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.todo-blocking .ob-item .ob-card {
-  margin-top: 6px;
-  padding: 7px 9px;
+.todo-choice-key {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
 }
 
-.todo-blocking .ob-item .ob-kv {
-  grid-template-columns: 62px minmax(0, 1fr);
-  font-size: 11.5px;
+.todo-choice.picked {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
-/* An answer strip with nothing to say — a dialog the provider couldn't read,
-   no question, no command, no buttons, no note — is an empty box with a lone
-   ↗: draw nothing (the detail's Open session is there). */
-.todo-blocking .flock-answer.is-unparsed:not(:has(.fa-q, .fa-opt, .fa-note, .fa-hint, .fa-state)) {
-  display: none;
+.todo-choice-state {
+  font-size: 12px;
 }
 
 /* --- The right side ----------------------------------------------------- */
@@ -242,6 +295,64 @@
 
 .todo-detail-sub {
   font-size: 11px;
+}
+
+.todo-detail-purpose {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+  opacity: 0.85;
+}
+
+/* The prompt, whole: the command, the agent's own question, its choices. */
+.todo-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--tone-attention);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+}
+
+.todo-prompt-heading {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.todo-prompt-cmd {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.todo-prompt-q {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.todo-prompt-acts {
+  margin-top: 2px;
+}
+
+.todo-prompt-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+.todo-detail-card .ob-item {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .todo-detail-reason {
@@ -303,23 +414,6 @@
     padding: 12px 0 0;
   }
 
-  .todo-head .todo-intro {
-    display: none;
-  }
-}
-
-/* The head's Couldn't do toggle: its count beside the word. The title and
-   the buttons keep their one line; only the intro gives way. */
-.todo-head #todo-couldnt {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.todo-head > h2,
-.todo-head > button {
-  flex: none;
-  white-space: nowrap;
 }
 
 /* To-do in a window of its own (popout/ViewApp, `TodoDialogBody windowed`):

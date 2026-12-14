@@ -34,7 +34,7 @@
 @import "../components/AnswerStrip.css" layer(components); /* 110 — rail, bell
    and Thread hosts; the rail's per-depth indents in SidebarRow.css out-rank it */
 @import "../components/sidebar/BulkBar.css" layer(components); /* 110 */
-@import "../components/sidebar/SessionFilter.css" layer(components); /* 110 */
+@import "../components/sidebar/RailFind.css" layer(components); /* 110 */
 @import "../components/palette/ShortcutsSheet.css" layer(components); /* 120 */
 @import "../components/grid/budgetNotifyTemplates.css" layer(components); /* 130 */
 @import "../components/grid/Pane.css" layer(components); /* 140 */
@@ -103,6 +103,10 @@
 @import "../components/todo/TodoDialog.css" layer(components); /* 350 — after
    NotificationsBell.css (.attn-* rows) and Outbox.css (.ob-item), which its
    Blocking rows reuse and, in the narrow list, restack */
+
+@import "./tones.css" layer(components); /* 360 — the shared state tones
+   (lib/stateWords): last of the components, so an equal-specificity tone
+   class wins over a sheet's own colour */
 
 @import "./regions.css" layer(theme);
 @import "./theme-light.css" layer(theme); /* 190 */

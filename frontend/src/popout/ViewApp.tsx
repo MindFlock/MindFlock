@@ -54,7 +54,6 @@ export const VIEW_DIALOGS: ReadonlySet<DialogName> = new Set<DialogName>(["commi
 const NO_HOST: KeymapHost = {
   togglePalette: () => {},
   toggleShortcuts: () => {},
-  focusFilter: () => {},
   cycleWindow: () => {},
   rowAt: () => null,
   openDoctor: () => {},

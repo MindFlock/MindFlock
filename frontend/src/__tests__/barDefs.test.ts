@@ -13,13 +13,15 @@ import {
 describe("defaultHiddenBars", () => {
   it("hides every bar that is not one of the essentials", () => {
     const hidden = defaultHiddenBars();
-    expect(hidden).toEqual(["pr-review", "issue-handling", "prompts"]);
+    // The rail's To-do bar too (pass-1 M16): the top bar's To-do is the one way in.
+    expect(hidden).toEqual(["pr-review", "issue-handling", "prompts", "ext:todo"]);
     // The headline feature's bar is visible out of the box.
     expect(DEFAULT_VISIBLE_BARS).toContain("ingestion");
     // The essentials are never hidden.
     for (const key of DEFAULT_VISIBLE_BARS) expect(hidden).not.toContain(key);
-    // Every bar is accounted for as either visible or hidden.
-    expect(hidden.length + DEFAULT_VISIBLE_BARS.length).toBe(SIDEBAR_BARS.length);
+    // Every built-in bar is accounted for as either visible or hidden.
+    const builtIn = hidden.filter((k) => !k.startsWith("ext:"));
+    expect(builtIn.length + DEFAULT_VISIBLE_BARS.length).toBe(SIDEBAR_BARS.length);
   });
 });
 

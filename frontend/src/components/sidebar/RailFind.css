@@ -1,6 +1,4 @@
-/* --- The rail's head row (RailFind.tsx): Find a session + the order ⇅ ---
-   (The file keeps the name of the filter box it replaced: styles/index.css
-   imports it by this name.) */
+/* --- The rail's head row (RailFind.tsx): Find a session + the order ⇅ --- */
 #rail-find-row {
   display: flex;
   align-items: center;

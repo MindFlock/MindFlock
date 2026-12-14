@@ -196,8 +196,8 @@ method: [results.md](docs/reference/results.md).
   by itself unless you set **Goes as far as**, per session or per team run.
 
 How it compares with cloud ticket-to-PR tools and other local orchestrators:
-[comparison.md](docs/reference/comparison.md). Moving over from Conductor,
-Claude Squad or Orca: [coming-from.md](docs/coming-from.md).
+[comparison.md](docs/reference/comparison.md). Moving over from Conductor
+or Claude Squad: [coming-from.md](docs/coming-from.md).
 
 ## Install, requirements, docs
 

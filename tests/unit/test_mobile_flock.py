@@ -314,7 +314,8 @@ def test_raw_rows_through_the_real_classifier_land_in_their_groups():
         ),
         ("working", "working", {"activity": "working"}),
         ("limit", "working", {"activity": "limit"}),
-        ("offline", "needs", {"activity": "offline"}),
+        # Offline is not needs-you (the shared rule): red with its Restart, quiet, uncounted.
+        ("offline", "quiet", {"activity": "offline"}),
         (
             "idle-dirty",
             "quiet",

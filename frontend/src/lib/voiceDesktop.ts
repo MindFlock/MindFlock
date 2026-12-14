@@ -2247,7 +2247,7 @@ export async function submitDraft(title: string, name: string, say: boolean): Pr
       if (body?.in_dialog) line = name + " is on a dialog — press Enter yourself when it is answered";
       else if (body?.waking) line = name + " is waking up — say over again in a moment";
       else if (body?.paused) line = name + " is paused — resume it first";
-      else if (body?.held) line = name + " is offline since a crash — press Start first";
+      else if (body?.held) line = name + " is offline since a crash — press Restart first";
     }
     return { ok: false, line };
   }

@@ -149,7 +149,7 @@ import { DeviceDock } from "./DeviceBlocks";
 import type { LandingStripProps } from "./LandingStrip";
 import { effectiveViewMode, useUi } from "../../state/store";
 import { useOutbox } from "../../state/runs";
-import { needsYouTitles } from "../../lib/needsYou";
+import { needsYouTitles, useNeedsYou, type FlightWaiting } from "../../lib/needsYou";
 import { MINIMAP_H, MINIMAP_W } from "../../lib/minimap";
 import { popOutView, selectSession } from "../../lib/sessionActions";
 import { viewPopoutSupported } from "../../lib/popout";
@@ -275,6 +275,8 @@ import { liveBoxParts } from "./FlightStrip";
 import { IntakeLane, openDefaultEditor } from "./IntakeLane";
 import { NewSessionBlock } from "./NewSessionBlock";
 import { SkyDrawer } from "./SkyDrawer";
+import { legibleFit } from "./glance";
+import { groupByDevice } from "./skyDevices";
 import { useBehaviorsBoard, useBehaviorsRequest } from "./BehaviorsBoard";
 import { SkyFlock, WeatherWord } from "./SkyFlock";
 import { SkyLine, type LineDelete } from "./SkyLine";
@@ -679,7 +681,26 @@ export function SkyView() {
   const mru = useUi((s) => s.mru);
   const railOrder = useUi((s) => s.railOrder);
   const outboxQ = useOutbox();
-  const needsYou = useMemo(() => needsYouTitles(rows, outboxQ.data?.groups?.waiting), [rows, outboxQ.data]);
+  // The one rule (lib/needsYou), fed every source it reads — the full routes
+  // and the behaviors too, so a route whose session row hasn't caught up,
+  // or a verify waiting on you, is counted here as it is on the bell.
+  const testPlans = useTestPlans().data?.plans;
+  const needsYou = useMemo(
+    () => needsYouTitles(rows, outboxQ.data?.groups?.waiting, flights, testPlans),
+    [rows, outboxQ.data, flights, testPlans]
+  );
+  // The routes that need you, by id: a grounded line (a route with no
+  // session) needs you when the selector says so — waiting on you, paused at
+  // its halt point, or halted.
+  const needsRowsAll = useNeedsYou();
+  const needsFlights = useMemo(() => {
+    const out = new Set<string>();
+    for (const r of needsRowsAll) {
+      const id = r.flight?.id || (r.waiting as FlightWaiting | undefined)?.flight?.id;
+      if (id) out.add(id);
+    }
+    return out;
+  }, [needsRowsAll]);
   const lastShown = useRef("");
   const oneFocus = useMemo(() => {
     if (focused || mode !== "one") return focused || "";
@@ -695,7 +716,6 @@ export function SkyView() {
   const titles = useMemo(() => skyLineTitles(rows, mode, { query, focus: oneFocus }), [rows, mode, query, oneFocus]);
   // The Verify tour opens by itself once: the first time a Behaviors stop
   // shows on a route here (docs/behaviors.md §4).
-  const testPlans = useTestPlans().data?.plans;
   useTourOnFirstSight("verify", useMemo(() => behaviorsOnARoute(testPlans, rows, titles), [testPlans, rows, titles]));
   // The Behaviors board (docs/behaviors.md §3): the behaviors with no frame here.
   const behaviors = useBehaviorsBoard({ rows, titles, allowed: !narrow && mode !== "one" });
@@ -703,9 +723,13 @@ export function SkyView() {
   // running on their own that wait on you (halted, waiting, at a halt point).
   const grounded = useMemo(() => groundedShown(flights, mode, query, groundedName), [flights, mode, query]);
   const groundedIds = useMemo(() => new Set(groundedFlights(flights).map((f) => f.id)), [flights]);
+  // This device's routes first, then each other device's together (M7):
+  // a device's routes are placed side by side, each card wearing its
+  // device's name (skyDevices.ts).
+  const placeOrder = useMemo(() => groupByDevice(titles, rows), [titles, rows]);
   const lines = useMemo(
     () => [
-      ...titles.map((t) => {
+      ...placeOrder.map((t) => {
         // Its family too: a line draws its workers inside it in every view.
         const diagram = sessionDiagram(rows, t, { flights, kinds, family: true });
         return { id: t, name: windowName(t), flight: null as Flight | null, diagram, ...(measured[t] || estimateLine(chainSize(diagram, true), layout[t])) };
@@ -716,7 +740,7 @@ export function SkyView() {
         return { id, name: groundedName(f), flight: f, diagram, ...(measured[id] || estimateLine(chainSize(diagram, false), layout[id])) };
       }),
     ],
-    [titles, grounded, rows, flights, kinds, mode, measured, layout]
+    [placeOrder, grounded, rows, flights, kinds, mode, measured, layout]
   );
   // The intake lane: a sky object placed like a line (not in This session).
   // Its room is what it measured — never under the folded lane's width, so
@@ -926,10 +950,11 @@ export function SkyView() {
   }, [lines, posOf, intakeOn, intakeBox, objects, objectBox]);
   /** Fit all (round 21b): ONE fit for `0`, Shift+1, the zoom menu's Fit all,
    * the toolbar's Fit and the fit after a Tidy — everything on screen, notes
-   * included, however small (`fitCamera`: no legibility floor). Eased,
-   * unless `instant`. */
+   * included, down to the legibility floor (`legibleFit`, glance.ts: never
+   * under 62 %, where a card's names still read ≥ 11px; past it the rest is
+   * a scroll away). Eased, unless `instant`. */
   const fitAll = useCallback((instant = false) => {
-    goTo(fitCamera(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
+    goTo(legibleFit(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
   }, [everyRect, mode, vp.w, vp.h, goTo]);
   /** The first picture (a first visit, a new view) — legibly (`firstFit`:
    * the width at no less than mid, top-left, when everything would need far).
@@ -2290,9 +2315,10 @@ export function SkyView() {
         selected: sel.lines.has(l.id),
         focused: l.flight ? groundFocus === l.id : focusLine === l.id,
         // Round 21: a route that needs you — its edge chip says so when a
-        // fit clips it, or it lies off screen.
+        // fit clips it, or it lies off screen. THE one rule (lib/needsYou):
+        // a session the selector lists, a grounded route it lists by id.
         // Not in This session: the one route shown is the one you are on.
-        needsYou: mode === "one" ? false : l.flight ? l.flight.state === "waiting_you" || l.flight.state === "halted" : !!row && (needsYou.includes(l.id) || linePerched(row)),
+        needsYou: mode === "one" ? false : l.flight ? needsFlights.has(l.flight.id) : !!row && needsYou.includes(l.id),
       };
     }),
     ...objects.flatMap((o): MinimapRect[] => {
@@ -2695,7 +2721,7 @@ export function SkyView() {
             type="button"
             className="sky-zoom-btn sky-fit"
             aria-label="Fit all routes"
-            title="Fit all: every route and note in the window, however small (0, Shift+1)"
+            title="Fit all: every route and note in the window, scrolling once they would read under 11 px (0, Shift+1)"
             onClick={() => fitAll()}
           >
             Fit
@@ -3262,10 +3288,16 @@ export function SkyView() {
                 }}
               />
             )}
-            {/* Round 17: the minimap (folded to its glyph or open, remembered)
-                and the off-screen hints, bottom-right above the shelf; the
-                shortcuts sheet over it all. The three are seams the
-                `minimap` and `zoom-shortcuts` tasks fill in. */}
+            <SkyShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} groups={SKY_SHORTCUT_GROUPS} />
+            {/* Not under the floating palette (or All stops, which floats it):
+                the card draws above the plane, so it covered the catalog. */}
+            {!(paletteOn && blank) && <SkyEmpty blank={blank} newSession={noSessions && !lines.length} className="sky-empty muted">{empty}</SkyEmpty>}
+          </div>
+          {/* UX unity pass 2 (judge M9): the sky's band — the off-screen
+              chips and the minimap (folded to its glyph or open,
+              remembered) live here, under the canvas, never over a card;
+              the shelf's Stops tabs ride over its left end. */}
+          <div className="sky-band">
             <OffscreenHints rects={mapRects} cam={cam} viewport={vp} inset={drawerCover ? { right: drawerCover } : undefined} onJump={jumpTo} />
             {/* Nothing on the sky (no session yet): no minimap — the empty
                 card is the one thing to look at. */}
@@ -3289,10 +3321,6 @@ export function SkyView() {
                 />
               </div>
             )}
-            <SkyShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} groups={SKY_SHORTCUT_GROUPS} />
-            {/* Not under the floating palette (or All stops, which floats it):
-                the card draws above the plane, so it covered the catalog. */}
-            {!(paletteOn && blank) && <SkyEmpty blank={blank} newSession={noSessions && !lines.length} className="sky-empty muted">{empty}</SkyEmpty>}
           </div>
           {shelf}
         </div>

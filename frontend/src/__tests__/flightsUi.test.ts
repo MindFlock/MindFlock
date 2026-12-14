@@ -248,8 +248,8 @@ describe("the pane strip", () => {
       c.setQueryData(["flight-kinds"], KINDS);
     });
     // In parts: the sentence takes the cut in a narrow pane, the stop's name never does.
-    expect(html).toContain('class="fl-strip-text fl-strip-parts" aria-label="Ticket to merge · ●●●○ · Needs you · Look at the PR first · Approve the merge (5m)"');
-    expect(html).toContain('<span class="fl-strip-plan">Ticket to merge</span><span class="fl-strip-dots"><span class="fl-strip-dots-in">●●●○</span></span><span class="fl-strip-state">Needs you</span><span class="fl-strip-what">Look at the PR first</span><span class="fl-strip-stop">Approve the merge (5m)</span>');
+    expect(html).toContain('class="fl-strip-text fl-strip-parts" aria-label="Ticket to merge · ●●●○ · Your step · Look at the PR first · Approve the merge (5m)"');
+    expect(html).toContain('<span class="fl-strip-plan">Ticket to merge</span><span class="fl-strip-dots"><span class="fl-strip-dots-in">●●●○</span></span><span class="fl-strip-state">Your step</span><span class="fl-strip-what">Look at the PR first</span><span class="fl-strip-stop">Approve the merge (5m)</span>');
     expect(html).toMatch(/<button type="button" class="fl-strip-line" title="Open the Route tab — [^"]*"><svg class="fl-bird"/);
     expect(html).toContain('class="fl-strip fl-state-waiting_you fl-needs"');
     expect(html).toContain(">Done</button>");
@@ -419,7 +419,7 @@ describe("the sky", () => {
     const drawer = html.slice(html.indexOf('class="sky-drawer open"'));
     expect(drawer).toContain('id="fl-group-needs-h"');
     expect(drawer).toContain(">Fix the login</button>");
-    expect(drawer).toContain("Needs you: Approve the merge");
+    expect(drawer).toContain("Your step: Approve the merge");
     expect(drawer).toMatch(/class="btn-primary fl-btn fl-done"[^>]*>Done<\/button>/);
     expect(drawer.indexOf("Needs you")).toBeLessThan(drawer.indexOf("Waiting to start"));
     // The running flight isn't perched: not in the drawer.

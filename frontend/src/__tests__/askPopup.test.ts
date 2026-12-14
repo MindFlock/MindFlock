@@ -493,7 +493,7 @@ describe("a question in words reads Question, like a dialog", () => {
 // --- Notifications ------------------------------------------------------------------ //
 
 describe("the OS notification and the toast", () => {
-  it("a dialog and a question: '[3] name needs you: Question', the question as the body, the click opens its ask", () => {
+  it("a dialog and a question: '[3] name needs you: Question' (Permission once its row shows a dialog), the question as the body, the click opens its ask", () => {
     useUi.setState({ railOrder: ["x", "y", "bot"] });
     expect(desktopNoteFor("session.question", { text: "Use Postgres or SQLite?" }, { session: "bot" })).toEqual({
       title: "[3] bot needs you: Question",

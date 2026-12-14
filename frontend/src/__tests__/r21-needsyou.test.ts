@@ -7,11 +7,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Instance, OutboxWaiting, TestPlan } from "../api/types";
 import type { Flight, FlightRow } from "../lib/flights";
-import { code, css, fn, has } from "./sourceText";
+import { code, fn, has } from "./sourceText";
 
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
-const { needsYouRows, needsYouBadge, needsYouTitles, withFlightRows, NEEDS_YOU_KINDS } = await import("../lib/needsYou");
+const { needsYouRows, attentionRows, needsYouBadge, needsYouTitles, withFlightRows, NEEDS_YOU_KINDS } = await import("../lib/needsYou");
 
 const NOW = Date.now() / 1000;
 const inst = (title: string, extra: Partial<Instance> = {}) =>
@@ -141,10 +141,10 @@ describe("the one Needs-you list", () => {
 describe("a session's own verify is one bell row", () => {
   it("drops the Behaviors row for a plan its session row already shows", () => {
     const plan = { id: "p1", title: "Login", state: "due", steps: [{ id: "1", text: "Log in" }] } as unknown as TestPlan;
-    const base = needsYouRows({ instances: INSTANCES, waiting: [], flights: FLIGHTS, testPlans: [plan] });
+    const base = attentionRows({ instances: INSTANCES, waiting: [], flights: FLIGHTS, testPlans: [plan] });
     expect(base.some((r) => r.kind === "behaviors")).toBe(true);
     const withVerify = [...INSTANCES, { ...inst("v1"), verify: { state: "failed", plan: "p1" } } as unknown as Instance];
-    const rows = needsYouRows({ instances: withVerify, waiting: [], flights: FLIGHTS, testPlans: [plan] });
+    const rows = attentionRows({ instances: withVerify, waiting: [], flights: FLIGHTS, testPlans: [plan] });
     expect(rows.some((r) => r.kind === "behaviors")).toBe(false);
   });
 });
@@ -176,7 +176,7 @@ describe("a verify nobody is left to ask about", () => {
       ...extra,
     }) as unknown as TestPlan;
   const count = (instances: Instance[], plan: TestPlan) =>
-    needsYouRows({ instances, waiting: [], flights: [], testPlans: [plan] }).filter((r) => r.kind === "behaviors").length;
+    attentionRows({ instances, waiting: [], flights: [], testPlans: [plan] }).filter((r) => r.kind === "behaviors").length;
 
   it("is not a row once its session and its walker are both closed", () => {
     expect(count([inst("other")], blocked("sc-1", "sc-1"))).toBe(0);
@@ -239,9 +239,13 @@ describe("every surface reads it", () => {
     expect(has(w, "stepRetry(fl.id, fl.step.id)")).toBe(true);
   });
 
-  it("an answer strip with nothing to say draws no empty box in To-do's Blocking rows", () => {
-    expect(css("components/todo/TodoDialog.css")).toContain(
-      ".todo-blocking .flock-answer.is-unparsed:not(:has(.fa-q, .fa-opt, .fa-note, .fa-hint, .fa-state))"
-    );
+  it("a prompt with nothing to press draws no empty box in To-do's Blocking rows", () => {
+    // The row draws the prompt's own choices only when there are some to
+    // press; otherwise it offers Answer… (the ask pop-up) — never an empty
+    // strip or a free-text box for a permission prompt.
+    const row = code("components/todo/TodoRow.tsx");
+    expect(row).toContain("return !!d && d.parsed && d.options.length > 0");
+    expect(row).not.toContain("<AnswerStrip");
+    expect(code("components/todo/BlockingDetail.tsx")).not.toContain("<AnswerStrip");
   });
 });

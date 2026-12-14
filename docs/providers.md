@@ -23,8 +23,8 @@ provider's aliases). Registration order:
    MindFlock MCP auto-attach (`--additional-mcp-config` JSON) and `/clear`; the
    rest are data-only configs. After those eight come the CLIs added from data
    alone — `gemini`, `cursor`, `kiro`, `grok`, `devin`, `droid`, `qoder`,
-   `codebuddy`, `qwen`, `kimi`, `minimax-code`, then the 25 that complete
-   Orca's catalog (`openclaude` … `trae`; see
+   `codebuddy`, `qwen`, `kimi`, `minimax-code`, then 25 more from a public
+   agent catalog (`openclaude` … `trae`; see
    [More agent CLIs](#more-agent-clis-bundled-as-data)). They register after
    `copilot`, so the "first installed agent" fallback still prefers the
    original eight.
@@ -208,10 +208,10 @@ ingested ticket's session ran without them. No bundled provider declares
 
 ### Seeding a prompt into a CLI that takes no argument
 
-aider, goose, kiro, kimi and ten of the CLIs that complete Orca's
-catalog (amp, ante, autohand, crush, freebuff, jcode, muse, reasonix,
-rovo, zcode) take their first instruction interactively, so
-a seeded session on one of them would start idle and the ticket would sit
+aider, goose, kiro, kimi and ten of the CLIs added from a public agent catalog
+(amp, ante, autohand, crush, freebuff, jcode, muse, reasonix, rovo, zcode) take
+their first instruction interactively, so a seeded session on one of them would
+start idle and the ticket would sit
 unread. For those, `launch_script.seed_by_keys_function()` emits a shell
 function that waits until the CLI looks ready (capped at ~60s), then pastes
 the prompt through a **named tmux buffer with bracketed paste** and sends
@@ -1141,12 +1141,11 @@ foreground.
 ## More agent CLIs (bundled as data)
 
 Eleven more CLIs ship as `BUILTIN_CONFIGS` entries — no Python, the same
-`ProviderConfig` a user TOML builds. The candidates and their flags came from
-a read of Orca's agent catalog (stablyai/orca, MIT); every flag was then
-checked against the CLI itself where it is installed on the dev machine (its
-`--help` only — no session was started), or the vendor's official docs
-otherwise. The comment next to each config says which. A flag only Orca's
-source vouches for is marked so below.
+`ProviderConfig` a user TOML builds. The candidates and their flags came from a
+read of a public agent catalog; every flag was then checked against the CLI
+itself where it is installed on the dev machine (its `--help` only — no session
+was started), or the vendor's official docs otherwise. The comment next to each
+config says which. A flag only that catalog vouches for is marked so below.
 
 What none of them has yet: `[classify]` pane patterns (trust, idle, working,
 waiting, `dialog_layout`). Those must be captured from a live session, so for
@@ -1163,58 +1162,57 @@ line.
 
 | Provider | Binary (also matches) | Start prompt | Skip permissions | Resume newest / by id | Model | Updater off | Verified how |
 |---|---|---|---|---|---|---|---|
-| `gemini` | `gemini --skip-trust` | `--prompt-interactive` | `--approval-mode yolo` | `--resume latest` / `--resume <id>` | `--model` | — | `--help` on this machine (0.62.0); `--resume <uuid>`, install, sign-in: official docs; `~/.gemini/oauth_creds.json` as sign-in evidence: from Orca's source only |
+| `gemini` | `gemini --skip-trust` | `--prompt-interactive` | `--approval-mode yolo` | `--resume latest` / `--resume <id>` | `--model` | — | `--help` on this machine (0.62.0); `--resume <uuid>`, install, sign-in: official docs; `~/.gemini/oauth_creds.json` as sign-in evidence: from a public agent catalog only |
 | `cursor` | `cursor-agent` | positional | `--force` | `resume` / `--resume <id>` | `--model` | — (this build rejects `--disable-auto-update`) | `--help` on this machine (2026.01.09); install: official docs (now the Grok Build installer) |
 | `kiro` | `kiro-cli chat --tui` | typed in after start | `--trust-all-tools` | `--resume` / `--resume-id <id>` | `--model` | — | `--help` on this machine (2.4.2); install, login: official docs |
-| `grok` | `grok` | positional after `--` | `--always-approve` | `--continue` / `--resume <id>` | `--model` | `GROK_DISABLE_AUTOUPDATER=1` | official docs; the seeded positional start and its `--`: from Orca's source only |
+| `grok` | `grok` | positional after `--` | `--always-approve` | `--continue` / `--resume <id>` | `--model` | `GROK_DISABLE_AUTOUPDATER=1` | official docs; the seeded positional start and its `--`: from a public agent catalog only |
 | `devin` | `devin` | positional after `--` | `--permission-mode bypass --respect-workspace-trust false` | `--continue` / `--resume <id>` | `--model` | — | official docs |
-| `droid` | `droid` | positional | `--auto high` | `--resume` / `--resume <id>` | `--model` | `FACTORY_DROID_AUTO_UPDATE_ENABLED=false` | official docs; `--auto high` in the interactive REPL: from Orca's source only (the docs describe autonomy for `droid exec`) |
+| `droid` | `droid` | positional | `--auto high` | `--resume` / `--resume <id>` | `--model` | `FACTORY_DROID_AUTO_UPDATE_ENABLED=false` | official docs; `--auto high` in the interactive REPL: from a public agent catalog only (the docs describe autonomy for `droid exec`) |
 | `qoder` | `qoder` (`qodercli`) | `--prompt-interactive` | `--dangerously-skip-permissions` | `--continue` / `--resume <id>` | `-m` | — | official docs |
 | `codebuddy` | `codebuddy` | positional | `--dangerously-skip-permissions` | `--continue` / `--resume <id>` | `--model` | — | official docs (Tencent Cloud's CodeBuddy CLI reference) |
 | `qwen` | `qwen` | `--prompt-interactive` | `--approval-mode yolo` | `--continue` / `--resume <id>` | `--model` | — | official docs |
 | `kimi` | `kimi` (`kimi-code`) | typed in after start | `--auto` (not `--yolo`, which still asks) | `--continue` / `--session <id>` | — | `KIMI_CODE_NO_AUTO_UPDATE=1` | official docs (the reference spells continue `-c`, its cheat sheet `-C`; the long `--continue` is used) |
-| `minimax-code` | `mcode` (`minimax-code`) | positional after `--` | — (none documented) | `--continue` | — | — | official docs (README); the `--`: from Orca's source only |
+| `minimax-code` | `mcode` (`minimax-code`) | positional after `--` | — (none documented) | `--continue` | — | — | official docs (README); the `--`: from a public agent catalog only |
 
-### The rest of Orca's catalog
+### The rest of the catalog
 
-Orca's agent catalog (`src/shared/agent-launch/catalog/tui-agent-config.ts`)
-has 47 entries. Every agent CLI in it is now bundled: the eight original
-providers, the eleven above, and 25 more registered after `minimax-code`, so
-the "first installed agent" fallback is unchanged. Two of Orca's names are
-aliases rather than providers. Its `claude-agent-teams` is Orca's own wrapper
-around `claude` (`orca claude-teams`, a fake tmux for Claude's teammate panes),
-not an agent CLI. MindFlock already runs Claude in a real tmux.
+The public agent catalog these came from has 47 entries. Every agent CLI in
+it is now bundled: the eight original providers, the eleven above, and 25
+more registered after `minimax-code`, so the "first installed agent" fallback
+is unchanged. Two of its names are aliases rather than providers. One more
+entry, `claude-agent-teams`, is a wrapper around `claude` (a fake tmux for
+Claude's teammate panes), not an agent CLI, so it is left out of the table
+below. MindFlock already runs Claude in a real tmux.
 
 None of the 25 is installed on the dev machine, so nothing here was checked
 with `--help` or a live session. "Docs" means the vendor's own documentation,
-official repository or npm page, read in 2026-12. "From Orca's source only"
-marks a value no vendor source confirmed. "Not in its docs" marks the `--`
-put before a positional prompt where the vendor documents the positional but
-not the separator. Every common parser (commander, yargs, clap, cobra,
+official repository or npm page, read in 2026-12. "From a public agent catalog
+only" marks a value no vendor source confirmed. "Not in its docs" marks the
+`--` put before a positional prompt where the vendor documents the positional
+but not the separator. Every common parser (commander, yargs, clap, cobra,
 argparse) reads `--` as end-of-options, and it keeps a task that starts with
 `-` or with a subcommand's name from being read as a flag. Where a flag could
 not be confirmed it was left out rather than guessed: a wrong flag makes a CLI
 exit at launch, a missing one costs at most a prompt.
 
-| Orca agent | Binary | In MindFlock | Verified how |
+| Catalog name | Binary | In MindFlock | Verified how |
 |---|---|---|---|
 | `claude` | `claude` | yes (`claude`) | original provider |
-| `claude-agent-teams` | `orca` (+ `claude`) | no: Orca's wrapper around `claude`, not an agent CLI | Orca's source |
 | `codebuddy` | `codebuddy` | yes | see the table above |
 | `openclaude` | `openclaude` | yes | docs (Twigpine/openclaude README and source); the `--`: not in its docs; `DISABLE_AUTOUPDATER`: its source |
 | `codex` | `codex` | yes | original provider |
 | `autohand` | `autohand` | yes | docs (docs.autohand.ai CLI reference) |
 | `ante` | `ante` | yes | docs (docs.antigma.ai CLI reference) |
-| `trae` | `traecli` | yes (`trae`) | docs (docs.trae.cn CLI parameters); the `--`: from Orca's source only |
+| `trae` | `traecli` | yes (`trae`) | docs (docs.trae.cn CLI parameters); the `--`: from a public agent catalog only |
 | `opencode` | `opencode` | yes | original provider |
 | `opencode2` | `opencode2` | alias of `opencode` | docs (opencode.ai v2 docs; npm `@opencode/cli` maps both names to one binary) |
 | `mimo-code` | `mimo` | yes | docs (mimo.xiaomi.com CLI options, env vars) |
 | `minimax-code` | `mcode` | yes | see the table above |
 | `pi` | `pi` | yes | docs (docs.pi.dev CLI; the `--` is in its usage line) |
 | `omp` | `omp` | yes | docs (can1357/oh-my-pi CLI reference); the `--`: not in its docs (pi's) |
-| `prime-agent` | `prime-agent` | yes | docs (PrimeIntellect-ai/prime-agent README); the prompt after `--`: from Orca's source only |
+| `prime-agent` | `prime-agent` | yes | docs (PrimeIntellect-ai/prime-agent README); the prompt after `--`: from a public agent catalog only |
 | `qoder` | `qoder` (`qodercli`) | yes | see the table above |
-| `qoder-cn` | `qoderclicn` | yes (own provider) | docs (help.aliyun.com Qoder CLI CN); `--prompt-interactive`: global Qoder docs and Orca's source, not the CN docs; alias `qodercn`: from Orca's source only |
+| `qoder-cn` | `qoderclicn` | yes (own provider) | docs (help.aliyun.com Qoder CLI CN); `--prompt-interactive`: global Qoder docs and a public agent catalog, not the CN docs; alias `qodercn`: from a public agent catalog only |
 | `gemini` | `gemini` | yes | see the table above |
 | `antigravity` | `agy` | yes | original provider |
 | `aider` | `aider` | yes | original provider |
@@ -1235,12 +1233,12 @@ exit at launch, a missing one costs at most a prompt.
 | `mistral-vibe` | `vibe` | yes | docs (docs.mistral.ai Vibe, mistralai/mistral-vibe README); the `--`: not in its docs |
 | `qwen-code` | `qwen` | yes (`qwen`) | see the table above |
 | `rovo` | `acli` | yes | docs (support.atlassian.com Rovo Dev CLI commands) |
-| `hermes` | `hermes` | yes | docs (hermesagent.com CLI reference); no `--version` probe: from Orca's source only |
+| `hermes` | `hermes` | yes | docs (hermesagent.com CLI reference); no `--version` probe: from a public agent catalog only |
 | `openclaw` | `openclaw` | yes | docs (docs.openclaw.ai `tui`) |
 | `copilot` | `copilot` | yes | original provider |
 | `grok` | `grok` | yes | see the table above |
 | `muse` | `muse` | yes | docs (dev.meta.ai Muse Code configuration, permissions, changelog) |
-| `dsh` | `dsh-tui` (+ `dsh`) | yes | docs (deepseek-ai/deepseek-harness CLI reference; the community ccch1mneyyy/dsh-TUI CLI docs); bare launch shows a session browser: from Orca's source only |
+| `dsh` | `dsh-tui` (+ `dsh`) | yes | docs (deepseek-ai/deepseek-harness CLI reference; the community ccch1mneyyy/dsh-TUI CLI docs); bare launch shows a session browser: from a public agent catalog only |
 | `zcode` | `zcode` | yes | docs (zai-org/ZCode CLI usage docs) |
 | `devin` | `devin` | yes | see the table above |
 | `jcode` | `jcode` | yes | docs (jcode.sh, 1jehuang/jcode CLI args) |
@@ -1276,12 +1274,13 @@ What each of the 25 sends:
 | `command-code` | `command-code --trust` | positional after `--` | `--yolo` | `--continue` / `--resume <id>` | `--model` | `COMMANDCODE_SKIP_UPDATES=1` |
 | `trae` | `traecli` | positional after `--` | `--yolo` | `--resume` / `--resume=<id>` | `--model` | — |
 
-Several flags differ from Orca's catalog because the vendor docs say otherwise.
+Several flags differ from the catalog because the vendor docs say otherwise.
 `mistral-vibe` uses `--auto-approve`, not `--agent auto-approve`. `continue`
 uses `--auto`, not `--allow "*"`. `amp` gets no skip flag because the docs call
 `--dangerously-allow-all` a former flag. `auggie`, `kilo`, `mistral-vibe` and
-`dsh-tui` take the first prompt at start where Orca types it in. The `qoder-cn`
-continue flag is `-c`. For `trae`, `-c` is `--config`, so `--resume` is used.
+`dsh-tui` take the first prompt at start where the catalog types it in. The
+`qoder-cn` continue flag is `-c`. For `trae`, `-c` is `--config`, so `--resume`
+is used.
 
 ### Which agents resume by id
 
@@ -1316,8 +1315,8 @@ What the data schema cannot say yet, per agent:
 
 - `prime-agent` and the others in "No mechanism" above: resume by id needs
   the id read off the exit banner or a hook, which the schema has no key for.
-- `dsh`: Orca detects it by two binaries (`dsh-tui` and the `dsh` engine). The
-  doctor checks `dsh-tui` only, and the install hint installs both packages.
+- `dsh`: it ships two binaries (`dsh-tui` and the `dsh` engine). The doctor
+  checks `dsh-tui` only, and the install hint installs both packages.
 - `zcode`, `dsh`: their banners keep animating. The typed-in seeder waits for a
   quiet pane, so zcode's task goes in at the 60 s cap until a `ready_pattern`
   is captured from a live session. dsh-tui takes its prompt as an argument, so
