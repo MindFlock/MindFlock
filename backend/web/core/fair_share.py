@@ -511,6 +511,28 @@ class Scheduler:
                             u.mem_cap, u.mem_why = 0, ""
         return pinned
 
+    def rename(self, old: str, new: str) -> None:
+        """A session rename (core.rename): its pin and its tracked scopes
+        follow the new title."""
+        with self._lock:
+            if old in self.pins():
+                cur = [new if t == old else t for t in self.pins()]
+                path = self._store()
+                os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+                tmp = path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump({"version": 1, "pinned": sorted(set(cur))}, fh, indent=1)
+                os.replace(tmp, path)
+                self._pins = sorted(set(cur))
+            for u in self.units.values():
+                if u.title == old:
+                    u.title = new
+            if old in self.reniced_titles:
+                self.reniced_titles[new] = self.reniced_titles.pop(old)
+            if old in self.full_speed_titles:
+                self.full_speed_titles.discard(old)
+                self.full_speed_titles.add(new)
+
     # -- discovery -------------------------------------------------------------
     def _protected(self, path: str) -> bool:
         """The server's own cgroup is (inside) this scope."""
