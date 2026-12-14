@@ -5278,7 +5278,7 @@ The reminder loop stamping `notified_at` is bookkeeping and emits only
 
 **No auto copies** (docs/vision/todo.md "Dedupe"): the server no longer adds
 To-do items for a Verify step waiting on you, a route at a Wait for me stop or
-a team-run escalation — the To-do dialog's **Blocking an agent** group shows
+a team-run escalation — the To-do dialog's **Need you** group shows
 the real thing, with its own actions. Old copies (`source` `verify` / `flight`
 / `run`) still open are closed once by the slow pass (about every 60 s),
 marked `auto_closed: true`; History keeps them. A follow-up in needs_you keeps

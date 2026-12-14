@@ -76,7 +76,7 @@ URL `/api/hooks/flyway/`.
 
 Every number labelled "need you" — the top bar's To-do badge, the bell's
 *N need you → To-do* line, the Sky toggle, the rail's device and group
-headers, the To-do dialog's head, `Ctrl+K N`'s *2 of 6 that need you* — is
+headers, the To-do dialog's tab and its Need you group, `Ctrl+K N`'s *2 of 6 that need you* — is
 `lib/needsYou.ts`'s `needsYouCount`, so they are the same number. Something
 counts when it is **stopped until you act**: a **Permission** prompt or a
 **Question**, an approval or a plan waiting for Go, a route stop waiting on
@@ -188,8 +188,7 @@ show; with nothing needing you, your to-dos marked for you (`needs_you` from
 outlined count, named for what it is (*5 in To-do: 2 to-dos marked for you,
 3 to check*); nothing at all, no count. Never two pills side by side. Its
 name and tooltip say what the number counts, then the breakdown — *6 need
-you · 3 to check · 2 open to-dos, 2 marked for you* — and the To-do dialog's
-head shows the same line. An older server
+you · 3 to check · 2 open to-dos, 2 marked for you*. An older server
 that sends only `count` reads as open to-dos. Like New and Intake it never folds into ⋯ on a narrow window. The **MindFlock** wordmark (carrying the *running engine's* version, plus a
 red `-DEV` badge under a dev shell) sits centered, and the empty strip beside it
 is the drag region that moves the desktop shell's window.
@@ -3236,7 +3235,7 @@ edit" notification rule is off by default, the other two are on.
 [To-do](#to-do-dialog)'s: the bell used to carry a **Needs you** section, and
 its rows that block an agent (a question, an approval or escalation, a route
 at a Wait for me stop, halted or paused at its halt point, a plan waiting for
-Go) are To-do's **Blocking an agent** group now; a broken session, failing
+Go) are To-do's **Need you** group now; a broken session, failing
 checks, behaviors and *ready for PR* stay on the sessions (their chips, the
 Sky's Needs you strip). Its panel (*Notifications — what happened while you
 were away*, about 400px wide) starts with one line while that group isn't
@@ -5087,6 +5086,13 @@ To-do*, the due reminder's **Open the To-do list** and the sidebar To-do bar's
 the `#todo` address). A wide top-bar dialog, at the same top edge as Intake and
 Schedule.
 
+**Calm by default.** Everything waiting is listed **most urgent first**, and
+each waiting item is one line of what it asks with **one** button; the rest
+are a press away, never gone. This layout came out of a simulated A/B of four
+layouts with 20 personas (`~/MindFlock/ux-lab/orla-ab/TODO-REPORT.md`). The
+list won overall and with programmers. *One thing at a time* won with
+non-programmers, so it is a choice in **⋯**, not a second default.
+
 - **Frame.** The shared dialog title row (`DialogHead` in
   `components/Modal.tsx`, used by every dialog with a Close — To-do, Intake,
   Settings, New, Schedule, the Shared files drawer, Prompts, Recently closed,
@@ -5094,43 +5100,59 @@ Schedule.
   GitHub; `dialogFrame.test.ts` lists every `<Modal>` and which kind of head
   it has). The five top-bar cards use one 16px top inset, so their titles sit
   at one height under the shared top edge: the title, a **?** (`HelpTip`, `#todo-help`: what each tab
-  holds — the text the head used to cut off), the head counts, a spacer, the
-  primary action (**Pin as pane**) and **Close**. Under it the views are tabs
-  (`DialogTabs`, the Intake look, `#todo-tabs`): **To-do** (its Blocking count,
+  holds), a spacer, **+ Add** (`#todo-add-door`: straight to your list's Add
+  box, unfolding your list if it is folded), **⋯** (`#todo-menu`: **One thing
+  at a time**, **New window**, **Pin as pane**; it closes on a press outside
+  or Escape) and **Close**. The head has no counts: each number is said once,
+  by its tab or its group. Under it the views are tabs
+  (`DialogTabs`, the Intake look, `#todo-tabs`): **To-do** (its Need-you count,
   in the attention tone), **Left over** (`#todo-leftovers`;
   [below](#tidy-up-left-over-sessions) — finished agent sessions you can tidy
   up), **Couldn't do** (`#todo-couldnt`; [below](#couldnt-do)) and **History**
   (`#todo-history`, the list's History tab in place; off while the extension
   is off). Arrow keys, Home and End move between tabs.
-- **Head counts** (`#todo-tally`, `todoHeadCounts` in
-  `components/todo/todoWords.ts`): *6 need you · 1 to check · 2 on your list*,
-  zeros left out. **N need you** is the Blocking rows — the same number as
-  every needs-you count (`blockingRows(useNeedsYou())`) — in the attention
-  tone; your own to-dos are **on your list**, not "need you".
 - **Left, a list in groups** (a group with nothing in it is not drawn):
-  1. **Blocking an agent** (its count wears the shared need-you fill,
-     `NEED_YOU_COUNT_CLASS` from `lib/stateWords`) — the Needs-you rows of the kinds an
-     agent or a route is stopped on: *asking*, *approval*, *wait_for_me*,
-     *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`). Every one is the same
+  1. **Need you** (`#todo-group-blocking`; its count wears the shared need-you
+     fill, `NEED_YOU_COUNT_CLASS` from `lib/stateWords`) — the Needs-you rows
+     of the kinds an agent or a route is stopped on: *asking*, *approval*,
+     *wait_for_me*, *halted*, *plan* (`lib/todoHub` `BLOCKING_KINDS`), **most
+     urgent first** (`lib/todoLayout` `byUrgency`): a prompt or question (one
+     press frees the agent), then your steps (a Wait for me stop, a plan's
+     Go, a team run's approval), then a halted route, then a route paused at
+     its own halt point; ties keep their order. Every one is the same calm
      row (`components/todo/TodoRow.tsx`): the session's name (sans), ONE chip
      — **Permission** / **Question** / **Your step** / **Paused** in the
-     attention tone, **Halted** in the failed tone — its purpose as the
-     subtitle (never a status), what exactly it asks (a prompt's command in
-     mono and its question, read from `GET /api/instances/<title>/dialog` as
-     the phone does; the stop a route waits at; why it halted), then its
-     buttons. A permission prompt shows the agent's own choices as buttons
-     (**1 Yes, once**, **2 Yes, don't ask again**, **3 No, say why…** — the
-     short **Yes** / **Always** / **No…** when its standing option is broader;
-     see the rail above) — never a
-     free-text box; a question in words, or a prompt whose choices couldn't
-     be read from the screen, gets **Answer** (the ask pop-up). A Wait for
-     me stop: **Done** / **Skip**; a halted route: its remedy (**Retry**,
-     **Let the agent fix it**, **Run again**) and **Skip**; a halt point:
-     **Carry on** / **Skip**; a plan: **Open** (the Map's plan). Every row
-     has **Open**. Pressing the row itself selects it.
-- **Right, the selected item's detail.** A Blocking row: its chip, name,
+     attention tone, **Halted** in the failed tone — one line of what exactly
+     it asks (a prompt's command in mono and its question, read from
+     `GET /api/instances/<title>/dialog` as the phone does; the stop a route
+     waits at; why it halted), then **one** button, the stop's own first:
+     **1 Yes, once** on a permission prompt (**1 Yes** where the agent's own
+     standing option isn't "don't ask again"; its own first choice, never a
+     free-text box), **Answer** for a question in words or a prompt whose
+     choices couldn't be read (the ask pop-up), **Done** at a Wait for me
+     stop, **Carry on** at a halt point, the remedy that leads on a halted
+     route (**Retry**, **Ask agent to fix**, **Run again**), **Open** for a
+     plan, a Verify or a team run. **⋯** (`.todo-more`, *More actions*) shows
+     the rest in the row, in place: the prompt's other choices (**2 Yes, don't
+     ask again**, **3 No, say why…**; **2 Always**, **3 No…** on the CLIs
+     that word them so), **Skip**, **Open**; **‹** folds them again. A row with
+     nothing more has no ⋯. Pressing the row itself picks it; its buttons
+     never do.
+  2. **Ready to check** (`#todo-group-ready`) — the check cards, one line
+     each: the work's title and its session. The proof status, the diff
+     and the PR are on the card (the right side, and the row's tooltip).
+  3. **Your list** — the To-do extension's own list, mounted calm
+     (`ctx.calm`, `view.js` `isCalm`): its **Add a to-do…** box first, then
+     the filter (no To do / History switch of its own: History is the
+     dialog's tab), then its groups. The to-dos an agent asked of you are
+     headed **For you**, not *Needs you*: *Need you* is the dialog's word for
+     agents stopped on you (a plain ask drops its *Needs you* chip there;
+     *Manual test* keeps its chip).
+- **Right, the picked item, whole.** Over a Blocking row: **Start here** ·
+  *1 of 6 that need you* on the first (the most urgent), *3 of 6 that need
+  you* on another (`lib/todoLayout` `focusLead`). Then its chip, name,
   purpose; for a prompt the prompt itself — the command in a code block, the
-  question, the choices as full-width buttons (or **Answer**); for a route
+  question, every choice as a full-width button (or **Answer**); for a route
   its stop with the Sky's own buttons (a Wait for me checklist with Done /
   Skip, Retry / Skip, Carry on); a team run's approval, its whole card; then
   **Open the plan**, **Open session**, **Show its route**. A check card: its
@@ -5145,11 +5167,20 @@ Schedule.
   code`, `[text](url)` and bare URLs as links (http, https and mailto only;
   they open in a new window), fenced code with Copy; the to-do's own text
   shows its inline code and links in the row and the pane title.
-  The first Blocking row is selected on open (else the first card, else your
-  first to-do — the pane is never left empty while there is something); a dialog
+  The most urgent Blocking row is picked on open (else the first card, else
+  your first to-do — the pane is never left empty while there is something); a dialog
   target (a row key or session title — the bell's line, `mf-open-bell`)
-  selects and flashes that row.
-- **Pin as pane** closes the dialog, opens the To-do extension's grid window
+  picks and flashes that row. A narrow window stacks the two: the list, then
+  the picked item.
+- **One thing at a time** (⋯; `#todo-layout-focus`, pressed while on;
+  remembered in this browser as `mf_todo_layout = focus`, `lib/todoLayout`).
+  One column: the picked item whole on top (`#todo-focus`, under the same
+  *Start here* line), then the three groups **folded**, each a line with its
+  name and count (`TodoFold`: **Need you**, **Ready to check**, **Your
+  list**). A press unfolds a group; picking an item in it shows it whole on
+  top. With nothing waiting, Your list is unfolded. Pressing it again goes
+  back to the list.
+- **Pin as pane** (in ⋯) closes the dialog, opens the To-do extension's grid window
   and remembers it in this browser (`mf_todo_pinned`): from then on every door
   opens the pane. The pane's head has **Open as dialog**, which un-pins and
   brings the dialog back.
@@ -5261,7 +5292,7 @@ something an agent asked of you (a manual test, a decision), a note to self —
 each entry saying which session it came from, one click from going back to it.
 What an agent is **blocked** on right now (a Verify step waiting on you, a
 route at a Wait-for-me stop, a team-run escalation) is not copied into the
-list any more: the To-do dialog's *Blocking an agent* group shows the real
+list any more: the To-do dialog's *Need you* group shows the real
 thing, live, with its own buttons (one item per thing). Old copies of those
 are closed by the server (marked `auto_closed`) and stay in **History**; the
 to-dos agents and people added are never touched. It is the built-in **To-do extension**
@@ -5361,7 +5392,7 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     `backend/web/core/quiet_sessions.py`): it gets no pane in the grid (in any
     layout, Auto included), no line on the Sky, no row in the sidebar's
     session list and no window number — the to-do's chat is where you follow
-    it. It still shows in the To-do dialog's **Blocking an agent** group when
+    it. It still shows in the To-do dialog's **Need you** group when
     it asks something or waits for an approval, and that row's **Open** (and
     the detail's **Open session**) opens it as an ordinary session first
     (`POST /api/instances/{title}/unquiet`, `lib/quietSession.ts`

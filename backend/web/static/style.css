@@ -21718,47 +21718,12 @@ p.dc-muted {
   max-height: 220px;
   overflow-y: auto;
 }
-/* Check cards (components/todo/review): the "Ready to check" list group and
+/* Check cards (components/todo/review): the "Ready to check" rows and
    the card's detail with its verdict bar. Everything through the theme's
    variables, so the accent and light themes follow. Card look matches the
    Intake/Schedule cards (.tpl-card): --panel-2 fill, --border, --radius-lg. */
 
-/* ---- the list group -------------------------------------------------- */
-
-.rv-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.rv-group-head {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  padding: 0 2px;
-  font-size: 12px;
-}
-
-.rv-group-title {
-  font-weight: 600;
-  color: var(--text);
-}
-
-/* Accent-tinted like Intake's tab counts: a non-zero count is the call to action. */
-.rv-count {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  border-radius: var(--radius-pill);
-  padding: 0 7px;
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.rv-group-sub {
-  color: var(--muted);
-  font-size: 11.5px;
-}
+/* ---- the rows -------------------------------------------------------- */
 
 .rv-rows {
   list-style: none;
@@ -21772,11 +21737,11 @@ p.dc-muted {
 .rv-row {
   width: 100%;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: baseline;
+  gap: 8px;
   text-align: left;
   cursor: pointer;
-  padding: 9px 11px;
+  padding: 7px 11px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--panel-2);
@@ -21799,21 +21764,16 @@ p.dc-muted {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.rv-row-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .rv-row-title {
-  font-weight: 600;
-  font-size: 13px;
+  flex: 1 1 auto;
   min-width: 0;
-  overflow-wrap: anywhere;
+  font-weight: 500;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.rv-row-meta,
 .rv-meta {
   display: flex;
   flex-wrap: wrap;
@@ -22292,6 +22252,11 @@ p.dc-muted {
 .rv-sendback textarea:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+.rv-row .rv-row-sess {
+  flex: none;
+  font-size: 11.5px;
 }
 /* --- To-do → Couldn't do (CouldntDoView.tsx) ------------------------------ */
 /* The To-do body's two panes (.todo-body), its rows shaped like the check
@@ -52827,9 +52792,10 @@ input.path-miss {
 
 @layer components{
 /* --- To-do (components/todo/TodoDialog.tsx) ------------------------------ */
-/* A wide top-bar dialog: a list on the left in groups (Blocking an agent,
-   Ready to check, then the To-do extension's own list), the selected item's
-   detail on the right. Its top edge and ceiling are the top-bar dialogs'
+/* A wide top-bar dialog: a list on the left in groups (Need you, Ready to
+   check, then the To-do extension's own list), the selected item's detail
+   on the right — or, "One thing at a time", the picked item on top and the
+   groups folded under it. Its top edge and ceiling are the top-bar dialogs'
    shared ones (.modal.top-dialog, Modal.css) — never set here; its title
    row and tabs are every dialog's (DialogHead, DialogTabs). Every Blocking
    item is one TodoRow. */
@@ -52847,25 +52813,6 @@ input.path-miss {
   flex-direction: column;
   gap: 12px;
   overflow: hidden;
-}
-
-/* The counts after the "?" (todoWords todoHeadCounts): a few words, one
-   line; "need you" in the attention tone, as every needs-you count. */
-.todo-head .todo-tally {
-  flex: none;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-
-.todo-head .todo-tally-part.tone-attention {
-  color: var(--tone-attention-text);
-}
-
-.todo-head .todo-tally-sep {
-  font-weight: 400;
 }
 
 .todo-head button:disabled {
@@ -52939,13 +52886,13 @@ input.path-miss {
 }
 
 /* --- THE row (TodoRow.tsx) ------------------------------------------------
-   One look for every blocking item: the name in the app's sans, one chip,
-   the purpose, what it asks, its buttons. */
+   One look for every blocking item, calm: the name in the app's sans, one
+   chip, one line of what it asks, ONE action and a ⋯ for the rest. */
 .todo-row {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-4) var(--sp-5);
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--panel);
@@ -52954,7 +52901,7 @@ input.path-miss {
 }
 
 .todo-row + .todo-row {
-  margin-top: var(--sp-4);
+  margin-top: var(--sp-3);
 }
 
 .todo-row:hover {
@@ -53006,21 +52953,13 @@ input.path-miss {
   font-size: var(--fs-xs);
 }
 
-.todo-row-purpose {
-  font-size: var(--fs-sm);
-  color: var(--text);
-  opacity: 0.85;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* What it asks: the command in mono, the question in the app's sans. */
+/* What it asks, one line: the command in mono, the question in the app's
+   sans (the whole of it is on the right). */
 .todo-row-ask {
   font-size: var(--fs-sm);
   color: var(--muted);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
@@ -53039,8 +52978,24 @@ input.path-miss {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-3);
-  margin-top: var(--sp-2);
+  margin-top: var(--sp-1);
   cursor: default;
+}
+
+/* ONE action shows; the others wait behind ⋯ (TodoRow), in place. */
+.todo-row-acts:not(.is-open) > :not(:first-child):not(.todo-more) {
+  display: none;
+}
+
+/* Nothing behind it: no ⋯. */
+.todo-row-acts:not(:has(> :nth-child(3))) > .todo-more {
+  display: none;
+}
+
+.todo-row-acts > .todo-more {
+  order: 99;
+  min-width: 28px;
+  letter-spacing: 1px;
 }
 
 /* A row's buttons are the button family at .btn-sm (components/ui/Button):
@@ -53209,6 +53164,135 @@ input.path-miss {
 .todo-ext-embed .ext-surface-status {
   margin: 0;
   font-size: var(--fs-sm);
+}
+
+/* --- The groups' counts, the folds, One thing at a time (lib/todoLayout) - */
+.todo-count.is-quiet {
+  background: var(--panel-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+/* A group that folds (TodoFold): its name and count, one line. */
+.todo-fold-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.todo-fold-head {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.todo-fold-head:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.todo-fold-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.todo-fold-chev {
+  width: 12px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.todo-fold.is-open > .todo-fold-line > .todo-fold-head {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.todo-fold-body {
+  padding: var(--sp-3) 0 var(--sp-2);
+}
+
+/* Focus: one column — the next thing whole, then the folds. */
+.todo-body.is-focus {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  max-width: 760px;
+  width: 100%;
+  margin: 0 auto;
+  padding-right: 4px;
+}
+
+.todo-focus {
+  flex: none;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel-2);
+}
+
+.todo-focus:has(.todo-ext-detail:not([hidden])) {
+  background: var(--panel);
+}
+
+.todo-focus-lead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-3);
+  font-size: var(--fs-sm);
+}
+
+.todo-focus-label {
+  font-weight: var(--fw-semibold);
+  color: var(--tone-attention-text);
+}
+
+.todo-folds {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The head's ⋯: One thing at a time, New window and Pin as pane, out of
+   the way. */
+.todo-menu {
+  position: relative;
+}
+
+.todo-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.todo-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.todo-menu-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
 }
 
 /* A narrow window: one column, the detail under the list. */
