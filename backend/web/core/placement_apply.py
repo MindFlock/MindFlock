@@ -155,6 +155,9 @@ async def forward(
 
         title = title_from_prompt(str(payload.get("prompt") or "")) or "untitled"
     name, resp = await _send._create(dev, title, body, "Nothing was started here")
+    from backend.web.core import remote_origin as _remote_origin
+
+    await asyncio.to_thread(_remote_origin.note_placed_out, dev["key"], name)
     await _remote.refresh_instances(dev["key"])
     out = dict(resp)
     out["title"] = _remote.join_title(dev["key"], name)

@@ -13,6 +13,7 @@ Like the other extracted modules this calls back through the server namespace
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import concurrent.futures
 import json
 import os
@@ -2076,6 +2077,38 @@ def _log_spawn(payload: dict, resp: JSONResponse, path: str) -> None:
         pass
 
 
+#: The device link a placed create came over (set by the outer
+#: create_requested, read by the inner one past create_over_link).
+_PLACED_LINK: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
+    "placed_link", default=None
+)
+
+
+async def _note_placed(resp, link: dict) -> None:
+    """A session placement put here from ``link``'s device stays steerable
+    from there (remote_origin.note_placed)."""
+    if getattr(resp, "status_code", 0) not in (200, 201, 202):
+        return
+    try:
+        import json as _json
+
+        from backend.web.core import remote_origin as _remote_origin
+
+        title = str(_json.loads(resp.body).get("title") or "")
+        if not title:
+            return
+        inst = None
+        try:
+            from backend.web import server as _server
+
+            inst = _server.ENGINE.instances.get(title)
+        except Exception:  # noqa: BLE001
+            inst = None
+        await asyncio.to_thread(_remote_origin.note_placed, title, link, inst)
+    except Exception:  # noqa: BLE001 — steering is a convenience, never a failure
+        pass
+
+
 async def create_requested(
     payload: dict, *, person: str = "", link: Optional[dict] = None
 ) -> JSONResponse:
@@ -2101,6 +2134,9 @@ async def create_requested(
     agent origin's prompt says where it came from
     (:func:`remote_origin.create_over_link`); ``origin`` is dropped from any
     other create."""
+    # Which device placed it here is the LINK's word, never a payload's.
+    if link is not None and isinstance(payload.get("placed_by"), dict):
+        _PLACED_LINK.set(dict(link))
     if link is not None or "origin" in payload:
         from backend.web.core import remote_origin as _remote_origin
 
@@ -2129,6 +2165,12 @@ async def create_requested(
             str(placed_by.get("from") or "")[:63],
             str(placed_by.get("reason") or "")[:300],
         )
+        placed_link = _PLACED_LINK.get()
+        if placed_link:
+            _PLACED_LINK.set(None)
+            resp = await create_requested(payload, person=person)
+            await _note_placed(resp, placed_link)
+            return resp
     start_anyway = payload.pop("start_anyway", None) is True
     if payload.get("run_member"):
         return await create(payload, person=person)

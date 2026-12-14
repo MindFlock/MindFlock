@@ -6499,7 +6499,9 @@ async def origin_control(
             {"error": "no session named %s there" % title, "code": "no_session"},
             status_code=404,
         )
-    why = _remote_origin.control_refusal(title, inst, who, origin_session)
+    why = _remote_origin.control_refusal(
+        title, inst, who, origin_session, action=str(action)
+    )
     if why is not None:
         status, code, sentence = why
         return JSONResponse({"error": sentence, "code": code}, status_code=status)
@@ -6684,6 +6686,11 @@ async def instance_remote_control(
         return JSONResponse(r.body(), status_code=r.status)
     if not _remote_origin.started_matches(
         dev["key"], there, title, ENGINE.instances.get(title)
+    ) and not (
+        # Placement put it there (docs/placement.md "Steering"): any session
+        # here may still message it or ask how it is, as before it moved.
+        action in _remote_origin.PLACED_ACTIONS
+        and _remote_origin.placed_out(dev["key"], there)
     ):
         # Checked here too (the device checks it again): this very session
         # — not a later one that took its name — started it there.

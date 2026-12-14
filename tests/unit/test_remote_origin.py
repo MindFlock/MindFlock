@@ -344,6 +344,89 @@ def _inbox(to="orch", frm="rw", **kw):
     )
 
 
+class TestPlacedSteering:
+    """A session placement put here (Auto or a move) stays steerable from
+    the device that placed it — status and message, by any of its sessions,
+    as before it moved. Never close; never another device; never a payload's
+    claim (docs/placement.md "Steering")."""
+
+    LINK = {"device": LAPTOP, "device_name": "EthanLaptop2026", "verified": True}
+
+    def _placed(self, link, title="moved"):
+        inst = _Inst(title)
+        link.instances[title] = inst
+        ro.note_placed(title, self.LINK, inst)
+        return inst
+
+    def test_any_session_there_may_message_and_ask(self, link, monkeypatch):
+        self._placed(link)
+        monkeypatch.setattr(
+            server,
+            "_agent_output",
+            lambda i, t, v: ("last_reply", "On it.", False, None, 200),
+        )
+        r = _control("moved", "status", origin_session="lead")
+        assert r.status_code == 200, r.text
+        r = _control(
+            "moved",
+            "message",
+            origin_session="some-other-session",
+            text="also run lint",
+        )
+        assert r.status_code == 200, r.text
+        msgs = mailbox.fetch("moved", unread_only=False)["messages"]
+        assert msgs[-1]["from"] == LAPTOP + "::some-other-session"
+
+    def test_close_stays_with_a_person_or_the_origin(self, link):
+        self._placed(link)
+        r = _control("moved", "close", origin_session="lead")
+        assert r.status_code == 403 and r.json()["code"] == "not_origin"
+        assert "moved" in link.instances
+
+    def test_another_device_is_refused(self, link, monkeypatch):
+        self._placed(link)
+        monkeypatch.setattr(
+            remote, "device_for_ip", lambda ip: "otherbox" if ip else ""
+        )
+        r = _control("moved", "message", origin_session="lead", text="x")
+        assert r.status_code == 403 and r.json()["code"] == "not_origin"
+
+    def test_an_unverified_caller_for_a_verified_placement(self, link, monkeypatch):
+        self._placed(link)
+        monkeypatch.setattr(remote, "device_for_ip", lambda ip: "")
+        r = _control("moved", "message", origin_session="lead", text="x")
+        assert r.status_code == 403
+
+    def test_a_later_session_with_the_same_title_inherits_nothing(self, link):
+        ro.note_placed("moved", self.LINK, _Inst("moved", created=1000.0))
+        link.instances["moved"] = _Inst("moved")  # a new session, same name
+        r = _control("moved", "message", origin_session="lead", text="x")
+        assert r.status_code == 403
+
+    def test_the_grant_comes_from_the_link_not_the_payload(self, link, monkeypatch):
+        """A placed create over the link records the LINK's device; the same
+        payload from this device's own UI (no link) records nothing."""
+        import asyncio
+
+        async def fake_create(payload, person="", **kw):
+            link.instances[payload["title"]] = _Inst(payload["title"])
+            return JSONResponse({"title": payload["title"]}, status_code=202)
+
+        monkeypatch.setattr(session_create, "create", fake_create)
+        body = {
+            "title": "p1",
+            "prompt": "x",
+            "placed_by": {"from": "forged", "reason": "r"},
+            "run_member": True,
+        }
+        asyncio.run(session_create.create_requested(dict(body)))
+        assert ro.placed_from("p1") is None
+        body["title"] = "p2"
+        asyncio.run(session_create.create_requested(dict(body), link=dict(self.LINK)))
+        rec = ro.placed_from("p2")
+        assert rec is not None and rec["device"] == LAPTOP and rec["verified"] is True
+
+
 class TestOriginInbox:
     def test_a_report_from_the_device_it_was_started_on(self, link):
         link.instances["orch"] = _Inst("orch")

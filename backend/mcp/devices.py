@@ -220,7 +220,8 @@ class DeviceTools:
                 raise ToolError(
                     "%s: %s. Sessions on another device are read-only here "
                     "unless YOU started them (send_session, send_files, "
-                    "spawn_session device=)." % (target, err.message)
+                    "spawn_session device=) or placement put them there "
+                    "(message and status only)." % (target, err.message)
                 ) from None
             raise ToolError("%s(%s): %s" % (action, target, err.message)) from None
         return resp if isinstance(resp, dict) else {}
