@@ -119,7 +119,8 @@ describe("the isomorphism", () => {
     // Round 17: the first picture is instant (nothing to glide from); 1 and the button ease.
     expect(v).toContain("if (first && gridOne && mode !== \"one\") fitFocused(true);");
     expect(v).toContain('} else if (k === "1") {');
-    expect(v).toMatch(/className="sky-zoom-btn sky-fit-one"[^>]*onClick=\{\(\) => fitFocused\(\)\}/);
+    // The zoom menu's Fit the focused route (the toolbar's 1 went, UX unity pass).
+    expect(v).toContain("onFitFocused={() => fitFocused()}");
   });
 
   it("New is the sky's new-session card: Ctrl/Alt+N and the top bar's New open it mid-view in the sky, the dialog in the grid", () => {
@@ -340,7 +341,8 @@ describe("the layout store", () => {
     expect(v).toContain("...(measured[t] || estimateLine(chainSize(diagram, true), layout[t]))");
     expect(v).toContain("const saved: Record<string, Pos> = { ...autoPos, ...pinnedPositions(layout) };");
     expect(v).toContain("const fresh = assignSpots(existing, newcomers, area);");
-    expect(v).toMatch(/className="fl-btn sky-tidy"[^>]*onClick=\{tidy\}/);
+    // Tidy is the toolbar ⋯'s item (UX unity pass).
+    expect(v).toContain('{ key: "tidy", label: "Tidy (T)", title: "Put every route back in its organized spot (T)", className: "sky-tidy", onSelect: tidy }');
     expect(v).toContain('} else if (k === "t" || k === "T") {');
   });
 });

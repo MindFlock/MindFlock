@@ -1066,6 +1066,25 @@
   }
 }
 
+/* Three across at 1280 (heads near 325px) cut names to "release-no…" and
+   "b.p…" while the controls kept every pixel (UX unity pass). Below 400px
+   the controls give way BEFORE the name: the ⠿ grip goes (the whole head
+   drags), the Map tab's changed-file count goes (its title still says it),
+   and Copy all goes (it is in the ⋯ too). The name then keeps room for about
+   a dozen characters — a third of the head — and the full name stays one
+   hover away (title=). */
+@container (max-width: 400px) {
+  .pane-head .grip,
+  .pane-head .tabs .map-badge,
+  .pane-head .act.copy-history {
+    display: none;
+  }
+
+  .pane-head .title {
+    min-width: min(7.5rem, 33cqw);
+  }
+}
+
 /* Words while they fit, icons once they don't. Pane.tsx measures the header
    (headNeed: every item at its drawn width, the name at its reserved room)
    and sets .head-icons when the words would overflow, taking it off again

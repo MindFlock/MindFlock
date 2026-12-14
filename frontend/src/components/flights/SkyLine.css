@@ -1410,6 +1410,12 @@ button.sky-held-start {
   cursor: pointer;
 }
 
+/* The chip's own wash, not the app's grey button fill: red words on that
+   grey read at ~2:1 (UX unity pass). */
+button.sky-held-start.fl-box-chip {
+  background: color-mix(in srgb, currentColor 12%, var(--panel));
+}
+
 button.sky-held-start:hover:not(:disabled) {
   text-decoration: underline;
   text-underline-offset: 2px;

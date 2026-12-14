@@ -740,6 +740,22 @@ a.fl-waiting-ref:hover {
   font-size: 12px;
 }
 
+/* The strip's ⋯ holds the top-right corner (UX unity pass): in a narrow
+   pane the row wraps, and the ⋯ — last in it — used to drop to a line of
+   its own under Done · Skip. Out of the flow, the row wraps in the room
+   left of it. */
+.fl-strip {
+  position: relative;
+}
+.fl-strip:has(> .fl-strip-row > .fl-menu) {
+  padding-right: 34px;
+}
+.fl-strip-row > .fl-menu {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+}
+
 /* --- Narrow (phone / side panel) ------------------------------------------ */
 
 @media (max-width: 600px) {

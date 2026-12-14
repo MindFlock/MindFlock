@@ -16,9 +16,10 @@ const TIERS: Record<string, string> = {
   "btn-primary": "primary",
   // secondary — .test-btn (dialogs/SetupDialog.css) and the classes built on it
   "test-btn": "secondary",
-  "sky-tidy": "secondary (Sky.css)",
+  // UX unity pass: Tidy went to the toolbar's ⋯; Pan-on's chip took its tier.
+  "sky-tool-on": "secondary (Sky.css)",
   "sky-zoom-btn": "secondary, segmented (Sky.css)",
-  "sky-stop-chip": "secondary (StopShelf.css)",
+  "sky-stop-chip": "quiet (StopShelf.css: no border or fill at rest)",
   // chips — .fl-pick (FlywayCanvas.css)
   "fl-pick": "chip",
   "fl-chip": "chip (Sky.css .sky-flypick)",
@@ -123,13 +124,13 @@ describe("the toolbar is the secondary tier", () => {
     expect(canvas).toMatch(/--fl-ctl-h: 28px;/);
   });
 
-  it("Tidy: .test-btn's fill and border, the shared radius and height", () => {
-    const tidy = cssRule(sky, ".sky-toolbar .fl-btn.sky-tidy");
+  it("Pan's chip (Tidy's old place): .test-btn's fill and border, the shared radius and height", () => {
+    const tidy = cssRule(sky, ".sky-toolbar .fl-btn.sky-tool-on");
     expect(tidy).toContain("background: var(--panel-2)");
     expect(tidy).toContain("border: 1px solid var(--border)");
     expect(tidy).toContain("border-radius: var(--fl-btn-radius)");
     expect(tidy).toContain("height: var(--fl-ctl-h)");
-    expect(cssRule(sky, ".sky-toolbar .fl-btn.sky-tidy:hover")).toContain("border-color: var(--accent)");
+    expect(cssRule(sky, ".sky-toolbar .fl-btn.sky-tool-on:hover")).toContain("border-color: var(--accent)");
   });
 
   it("zoom: one bordered group in Tidy's fill, radius and height, divided keys", () => {
@@ -167,7 +168,7 @@ describe("quiet-icon: the house hover and the accent ring", () => {
     ["components/flights/StopShelf.css", ".sky-shelf-fold"],
     ["components/flights/StopShelf.css", ".sky-stop-chip"],
     ["components/flights/SkyPalette.css", ".sky-palette-resize"],
-    ["components/flights/Sky.css", ".sky-toolbar .fl-btn.sky-tidy"],
+    ["components/flights/Sky.css", ".sky-toolbar .fl-btn.sky-tool-on"],
     ["components/flights/Sky.css", ".sky-toolbar .sky-zoom-btn"],
   ];
   for (const [file, sel] of cases) {

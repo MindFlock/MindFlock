@@ -151,6 +151,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hours after its PR merged. It now closes itself like other finished
   workers once its PR is merged or closed, its folder is clean and nothing
   was committed after the PR. While the PR is open it stays.
+### Changed
+
+- **The Sky reads at a glance.** Zoomed out under 90 % (the All view usually
+  opens at 62 %), a route card no longer shrinks its labels to 6–7 px. It
+  leaves out the detail (a stop's summary and failure reason, timers, the
+  loop's words) and shows what is left at a readable size: each stop's
+  name, the route's state and where it is, and a stop's own buttons (Retry,
+  Skip, Carry on, Done). Cards keep their size, so nothing moves.
+- **One state per route card.** The state chip on a card's title bar uses
+  the same words and colours as the session list. The agent's stop under it
+  no longer says the state a second time.
+- **Amber means "needs you".** A Wait for me stop is amber only while it is
+  waiting on you, and the stop shelf's Wait for me chip is no longer amber.
+- **A calmer Sky toolbar.** Select / Pan and Tidy are now in the toolbar's ⋯
+  menu (V, H and T still work). "Fit the focused route" and 100 % are in the
+  zoom menu (keys 1 and Shift+0 still work). While Pan is on, a "Pan (H) ×"
+  chip shows on the toolbar.
+- **A quieter stop shelf.** The chips at the foot of the Sky have no border
+  until you point at them, and the shelf is shorter.
+- **Pane names fit three across.** In a narrow pane header the drag grip, the
+  Map tab's file count and Copy all (still in ⋯) make room for the session's
+  name. The route strip's ⋯ stays at the top right instead of wrapping onto
+  a line of its own.
+
+### Fixed
+
+- The off-screen route hints on the Sky no longer draw a solid band over
+  the routes at the window's edge. At 1280 px it hid about 200 px of the
+  Sky.
+- The "Offline · Start" chip on a route card had red text on a grey button.
+  It now has its own light red background, so the text is readable.
 
 ## [0.17.2] - 2026-12-11
 
