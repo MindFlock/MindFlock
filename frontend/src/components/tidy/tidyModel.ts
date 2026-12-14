@@ -3,6 +3,8 @@
  * core/leftovers.py; this module only groups, selects and says it). Pure,
  * so the vitest suite pins it (src/__tests__/tidy.test.ts). */
 
+import { relTime } from "../../lib/format";
+
 export type LeftoverKind = "finished" | "ticket_done" | "unmerged" | "pushed_orphan" | "dirty" | "job";
 export type LeftoverAction = "close" | "close_keep_branch" | "open";
 
@@ -147,12 +149,10 @@ export function tallyLine(items: readonly Leftover[]): string {
     .join(" · ");
 }
 
-/** "2h" / "3d" / "40m" — how long it has been quiet. */
+/** "2h" / "3d" / "40m" — how long it has been quiet (lib/format's relTime,
+ * the one ladder, bare). */
 export function ageText(s: number): string {
-  const secs = Math.max(0, Math.floor(s || 0));
-  if (secs < 3600) return Math.max(1, Math.floor(secs / 60)) + "m";
-  if (secs < 86400) return Math.floor(secs / 3600) + "h";
-  return Math.floor(secs / 86400) + "d";
+  return relTime(0, { suffix: "", now: Math.max(0, s || 0) });
 }
 
 /** The line after a close: "Closed 3. Not closed: a (why)". */

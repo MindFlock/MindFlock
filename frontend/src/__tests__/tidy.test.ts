@@ -114,7 +114,7 @@ describe("words", () => {
   });
 
   it("ages read short", () => {
-    expect(ageText(30)).toBe("1m");
+    expect(ageText(30)).toBe("30s");
     expect(ageText(45 * 60)).toBe("45m");
     expect(ageText(3 * 3600 + 5)).toBe("3h");
     expect(ageText(2 * 86400)).toBe("2d");
