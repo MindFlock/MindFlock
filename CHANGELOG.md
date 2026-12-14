@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Switching sessions no longer scrolls a session up.** At view 1, 2 or 4,
+  picking another session used to close the old one's terminal; its window
+  then shrank to 80 columns, the agent redrew itself, and a place you had
+  scrolled to was lost. Coming back did it all again, so the screen jumped to
+  older output. The last six sessions you switched away from now stay
+  connected in the background: each comes back at the bottom, following new
+  output, or where you left it if you had scrolled up. On the phone, Chat
+  also reopens a session where you were reading it, instead of at the newest
+  line.
 - **Task lines that made no sense.** "Fix PR PR #514" no longer doubles the
   PR; a worker's fence rules, a note MindFlock sent to many sessions, "i
   verified" and the like no longer replace a session's task; "the mobile
