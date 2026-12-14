@@ -82,7 +82,7 @@ describe("tabs under the title", () => {
     expect(html.match(/role="tab"/g)?.length).toBe(3);
     expect(html).toMatch(/id="x-left"[^>]*aria-selected="true"[^>]*tabindex="0"/);
     expect(html).toMatch(/id="x-tab-a"[^>]*aria-selected="false"[^>]*tabindex="-1"/);
-    expect(html).toContain('class="dlg-tab-count tone-attention">3<');
+    expect(html).toContain('class="dlg-tab-count tone-attention mf-count-need-you">3<');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*id="x-tab-c"|id="x-tab-c"[^>]*disabled=""/);
   });
 
@@ -144,6 +144,22 @@ describe("one To-do row, its words", () => {
     ]);
     expect(todoHeadCounts({ blocked: 1, toCheck: 0, open: 0 })).toEqual([{ key: "need", text: "1 needs you", tone: "attention" }]);
     expect(todoHeadCounts({ blocked: 0, toCheck: 0, open: 0 })).toEqual([]);
+  });
+});
+
+describe("the shared words and count fill (lib/stateWords)", () => {
+  it("To-do's Blocking badge wears the need-you fill and counts with needsYouCount", () => {
+    const dlg = code("components/todo/TodoDialog.tsx");
+    expect(dlg).toContain('<span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{needsYouCount(rows)}</span>');
+    expect(code("components/todo/TodoDialog.css")).toContain(".todo-count.mf-count-need-you {");
+    expect(code("components/Modal.tsx")).toContain('t.tone === "attention" ? " " + NEED_YOU_COUNT_CLASS');
+  });
+
+  it("Answer has no ellipsis: the pop-up answers, it opens no further choice", () => {
+    for (const f of ["components/todo/TodoRow.tsx", "components/todo/BlockingDetail.tsx"]) {
+      expect(code(f), f).toContain("{ACTION_WORDS.answer}");
+      expect(code(f), f).not.toContain("Answer…");
+    }
   });
 });
 

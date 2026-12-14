@@ -25,7 +25,7 @@ vi.mock("../state/queries", async (orig) => ({
 vi.mock("../state/runs", async (orig) => ({ ...((await orig()) as object), useRuns: () => ({ data: [] }) }));
 // The answer strip reads the session's live dialog; its own tests cover it.
 // The To-do row reads the session's live dialog through useAnswerStrip; here
-// nothing has been read yet (dialog null), so a row falls back to Answer….
+// nothing has been read yet (dialog null), so a row falls back to Answer.
 vi.mock("../components/AnswerStrip", async (orig) => ({
   ...((await orig()) as object),
   AnswerStrip: (p: { title: string }) => createElement("div", { className: "flock-answer", "data-strip": p.title }),
@@ -301,9 +301,9 @@ describe("the dialog", () => {
     const html = render();
     expect(html).toContain('id="todo-group-blocking"');
     // Its count wears the attention tone, like every need-you count.
-    expect(html).toMatch(/Blocking an agent<span class="todo-count tone-attention">2<\/span>/);
+    expect(html).toMatch(/Blocking an agent<span class="todo-count mf-count-need-you">2<\/span>/);
     // One row component for every item: name, chip, then its own action —
-    // a question in words gets Answer…, the plan its Open.
+    // a question in words gets Answer, the plan its Open.
     expect(html.match(/class="todo-row[ "]/g)?.length).toBe(2);
     expect(html).toContain('<span class="todo-row-name">fix-login</span><span class="todo-chip tone-attention"');
     expect(html).toContain(">Question</span>");
@@ -315,7 +315,8 @@ describe("the dialog", () => {
     expect(html).toContain('class="todo-detail todo-blocking-detail"');
     expect(html).toContain('class="todo-prompt"');
     expect(html).toContain("Which branch?");
-    expect(html).toContain(">Answer…<");
+    expect(html).toContain(">Answer<");
+    expect(html).not.toContain("Answer…");
     expect(html).toContain(">Open session<");
   });
 

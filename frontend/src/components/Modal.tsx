@@ -35,6 +35,7 @@
 
 import { useEffect, useRef, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { NEED_YOU_COUNT_CLASS } from "../lib/stateWords";
 
 export interface ModalProps extends Omit<HTMLAttributes<HTMLDivElement>, "onMouseDown" | "onClick"> {
   /** Dismiss — the backdrop press and Escape both call it. */
@@ -299,7 +300,9 @@ export function DialogTabs({
           >
             {t.label}
             {!!t.count && t.count > 0 && (
-              <span className={"dlg-tab-count" + (t.tone ? " tone-" + t.tone : "")}>{t.count}</span>
+              <span className={"dlg-tab-count" + (t.tone ? " tone-" + t.tone : "") + (t.tone === "attention" ? " " + NEED_YOU_COUNT_CLASS : "")}>
+                {t.count}
+              </span>
             )}
           </button>
         );

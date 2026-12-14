@@ -9,8 +9,8 @@
  *    "3 No, and tell Claude what to do differently…") — pressed as you, under
  *    the dialog's id, exactly as the row's buttons and the phone's card do.
  *    A prompt the provider couldn't read off the screen still says what it
- *    asks (the session's ask signal) and offers Answer… (the ask pop-up);
- *  - a question in words: the question and Answer…;
+ *    asks (the session's ask signal) and offers Answer (the ask pop-up);
+ *  - a question in words: the question and Answer;
  *  - a route's stop: the Sky's perch block, every remedy;
  *  - a team run's approval or escalation: its whole waiting card;
  * and the doors: the session, its route on the Sky. */
@@ -27,6 +27,7 @@ import { blockingName } from "./BlockingRow";
 import { PromptChoices, pressable, useRowInstance, useRowPrompt } from "./TodoRow";
 import { isQuestion, rowAsk, rowChip, rowPurpose } from "./todoWords";
 import type { NeedsYouRow } from "../../lib/needsYou";
+import { ACTION_WORDS } from "../../lib/stateWords";
 
 export function BlockingDetail({ it, leave }: { it: NeedsYouRow; leave(): void }) {
   const inst = useRowInstance(it);
@@ -82,7 +83,7 @@ export function BlockingDetail({ it, leave }: { it: NeedsYouRow; leave(): void }
                   openAsk(it.title);
                 }}
               >
-                Answer…
+                {ACTION_WORDS.answer}
               </button>
             )}
           </div>
