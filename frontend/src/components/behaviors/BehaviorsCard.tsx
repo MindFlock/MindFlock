@@ -40,6 +40,7 @@ export function defaultFixInSession(plan: TestPlan, _stepIds?: string[]): Promis
   return actions.fixInSession(plan.id, plan.title || plan.id);
 }
 import { FailedSteps, VerifyConfirm } from "./VerifyConfirm";
+import { ASK_FIX } from "../flights/skyChip";
 import "./BehaviorsCard.css";
 
 export interface BehaviorsCardProps {
@@ -236,7 +237,7 @@ export function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, on
           <div className="bh-head-actions bh-halt-actions">
             <button
               type="button"
-              className="btn-primary bh-retry"
+              className="btn btn-primary bh-retry"
               title="Verify again"
               disabled={!!busy}
               onClick={() => void withBusy("retry", () => stepRetry(flightStep.flightId, flightStep.stepId))}
@@ -245,7 +246,7 @@ export function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, on
             </button>
             <button
               type="button"
-              className="test-btn bh-skip"
+              className="btn btn-secondary bh-skip"
               title="The route moves on without this Verify"
               disabled={!!busy}
               onClick={() => void withBusy("skip", () => stepSkip(flightStep.flightId, flightStep.stepId))}
@@ -254,29 +255,29 @@ export function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, on
             </button>
             <button
               type="button"
-              className="test-btn bh-fix-agent"
+              className="btn btn-secondary bh-fix-agent"
               title="Hand what failed to this session's agent; it verifies again once the fix is done"
               disabled={!!busy}
               onClick={() =>
                 void withBusy("agentfix", () =>
-                  flightAction("Let the agent fix it", flightPath(flightStep.flightId, "/steps/" + encodeURIComponent(flightStep.stepId) + "/op/fix"), {}, "Handed to the agent — it verifies again after its fix")
+                  flightAction(ASK_FIX, flightPath(flightStep.flightId, "/steps/" + encodeURIComponent(flightStep.stepId) + "/op/fix"), {}, "Handed to the agent — it verifies again after its fix")
                 )
               }
             >
-              {busy === "agentfix" ? "…" : "Let the agent fix it"}
+              {busy === "agentfix" ? "…" : ASK_FIX}
             </button>
           </div>
         ) : s.action || flightStep ? (
           <div className="bh-head-actions">
             {s.action ? (
-              <button type="button" className="btn-primary bh-primary" data-action={s.action.key} title={s.action.title} disabled={!!busy} onClick={primary}>
+              <button type="button" className="btn btn-primary bh-primary" data-action={s.action.key} title={s.action.title} disabled={!!busy} onClick={primary}>
                 {busy === "primary" ? "…" : s.action.label}
               </button>
             ) : null}
             {flightStep && stand !== "fixing" ? (
               <button
                 type="button"
-                className="test-btn bh-skip"
+                className="btn btn-secondary bh-skip"
                 title="The route moves on without this Verify"
                 disabled={!!busy}
                 onClick={() => void withBusy("skip", () => stepSkip(flightStep.flightId, flightStep.stepId))}

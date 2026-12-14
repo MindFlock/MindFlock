@@ -570,7 +570,7 @@ export function GroundedLine(p: GroundedLineProps): JSX.Element {
             </span>
             <button
               type="button"
-              className="btn-primary fl-btn skl-edit-save"
+              className="btn btn-primary btn-sm fl-btn skl-edit-save"
               disabled={busy || !flight.steps.length}
               title={"Write these stops back to “" + editing.name + "” — routes already running keep their own copy"}
               onClick={() => void save()}
@@ -594,7 +594,7 @@ export function GroundedLine(p: GroundedLineProps): JSX.Element {
           <span className="skl-default-acts" data-no-drag>
             <button
               type="button"
-              className="btn-primary fl-btn skl-default-save"
+              className="btn btn-primary btn-sm fl-btn skl-default-save"
               disabled={busy || !flight.steps.length || !changed}
               title={changed ? edHint : "These are the stops " + edLabel + " runs now — change one to save"}
               onClick={() => void writeDefault(false)}
@@ -602,7 +602,7 @@ export function GroundedLine(p: GroundedLineProps): JSX.Element {
               {changed ? "Save as default" : "No changes"}
             </button>
             {ownDefault && (
-              <button type="button" className="test-btn fl-btn skl-default-reset" disabled={busy} title={"Put " + edLabel + " back on our built-in stops"} onClick={() => void writeDefault(true)}>
+              <button type="button" className="btn btn-secondary btn-sm fl-btn skl-default-reset" disabled={busy} title={"Put " + edLabel + " back on our built-in stops"} onClick={() => void writeDefault(true)}>
                 Reset to default
               </button>
             )}

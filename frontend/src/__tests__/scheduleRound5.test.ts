@@ -328,7 +328,7 @@ describe("the Schedule tour", () => {
 
   it("the hooks are on the page", () => {
     const list = view();
-    expect(list).toContain('id="templates-new" class="tpl-new" data-tour="schedule-new"');
+    expect(list).toContain('id="templates-new" data-tour="schedule-new"');
     expect(list).toContain('data-tour="schedule-run"');
     const form = view({ ui: { ...TEMPLATES_UI_INIT, editing: "nightly tests" }, form: formFromTemplate(DAILY) });
     for (const hook of ["schedule-name", "schedule-folder", "schedule-task", "schedule-when"])

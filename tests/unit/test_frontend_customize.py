@@ -35,7 +35,7 @@ def test_customize_is_sidebar_and_pane_header_and_prompts_is_its_own_dialog():
     src = _src("components/customize/CustomizeDialog.tsx")
     assert 'useUi((s) => s.openDialog === "customize")' in src
     assert 'id="customize-dialog"' in src
-    assert 'id="customize-close"' in src
+    assert 'closeId="customize-close"' in src  # DialogHead draws the ✕
     assert "<SidebarBarsPicker />" in src
     assert "<PaneHeaderPicker />" in src
     assert 'className="customize-tabs" role="tablist"' in src
@@ -87,13 +87,15 @@ def test_the_footer_customize_is_one_plain_button():
     assert 'link: { label: "Manage prompts", dialog: "prompts" }' in picker
 
 
-def test_the_top_bar_has_no_outbox_prompts_or_recent_and_keeps_the_palette_title():
+def test_the_top_bar_has_no_outbox_prompts_or_recent_and_its_magnifier_finds_sessions():
     src = _code("components/TopBar.tsx")
     for gone in ('id="outbox-btn"', 'id="prompts-btn"', 'id="recent-btn"'):
         assert gone not in src, gone
     # The shortcut comes from the live keymap (rebinds included).
-    assert 'title={"Command palette" + keys("palette")}' in src
-    assert 'aria-label="Open command palette"' in src
+    # The magnifier opens the session finder (the same as "/"); its tooltip
+    # still names the palette's live shortcut (rebinds included).
+    assert '" — every command: the palette" + keys("palette")' in src
+    assert 'aria-label="Find a session"' in src
     assert src.index('id="settings-btn"') < src.index('id="palette-btn"')
 
 

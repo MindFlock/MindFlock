@@ -206,7 +206,7 @@ describe("the line", () => {
     expect(src).toContain('<span className="skl-where skl-clock" title={clock.title}>');
     // The agent tile's chip is the agent's own state, never the route's wait.
     expect(src).toContain("const agentSs = row ? deriveSessionState({ ...row, flight: null }) : ss;");
-    expect(src).toContain('<SkyStateChip ss={agentSs} title={row.title} className={"sky-head-chip fl-box-chip tone-" + agentSs.tone} />');
+    expect(src).toContain('<SkyStateChip ss={agentSs} inst={row} title={row.title} className="sky-head-chip" />');
   });
 
   it("focus draws the ring; a pin shows when pinned", () => {

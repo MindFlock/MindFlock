@@ -274,7 +274,7 @@ import { OverflowMenu } from "../OverflowMenu";
 import { liveBoxParts } from "./FlightStrip";
 import { IntakeLane, openDefaultEditor } from "./IntakeLane";
 import { NewSessionBlock } from "./NewSessionBlock";
-import { SkyDrawer } from "./SkyDrawer";
+import { DrawerBandTab, SkyDrawer } from "./SkyDrawer";
 import { legibleFit } from "./glance";
 import { groupByDevice } from "./skyDevices";
 import { useBehaviorsBoard, useBehaviorsRequest } from "./BehaviorsBoard";
@@ -289,6 +289,7 @@ import { StopShelf } from "./StopShelf";
 import { PALETTE_KEY, PALETTE_MODE_KEY, SkyPalette, type PaletteMode } from "./SkyPalette";
 import { SkyGuide } from "./SkyGuide";
 import { Minimap, OffscreenHints, type MinimapRect } from "./Minimap";
+import { flightChip, headChip } from "./skyChip";
 import { ZoomMenu } from "./ZoomMenu";
 import { SkyShortcuts } from "./SkyShortcuts";
 import { SKY_SHORTCUT_GROUPS } from "../../lib/skyShortcuts";
@@ -569,7 +570,11 @@ export function SkyView() {
   const [drawerPref, setDrawerPref] = useState(() => readPref(SKY_DRAWER_KEY));
   // The Stops shelf is one slim row, shown unless the owner folds it (then
   // remembered per device).
-  const [shelfFolded, setShelfFolded] = useState(() => readPref(SHELF_FOLD_KEY) === "1");
+  // Judge pass 2 m7: the Sky is a monitoring view first, so the stop
+  // palette ("Click to add · drag to place …") starts folded to its Stops
+  // handle; it opens when you build (the handle, a shelf ask, New) and stays
+  // as you left it ("0" once unfolded).
+  const [shelfFolded, setShelfFolded] = useState(() => readPref(SHELF_FOLD_KEY) !== "0");
   const shelfAsk = useUi((s) => s.skyShelf);
   // A saved stop's Takes off dialog, asked for from outside (Schedule).
   const [takeoff, setTakeoff] = useState<FlightPlan | null>(null);
@@ -2306,11 +2311,14 @@ export function SkyView() {
     ...lines.map((l): MinimapRect => {
       const r = rectOf(l.id)!;
       const row = l.flight ? undefined : rows.find((x) => x.title === l.id);
+      const ss = row ? deriveSessionState(row) : null;
       return {
         id: l.id,
         ...r,
         kind: l.flight ? "grounded" : "line",
-        tone: l.flight ? l.flight.state : row ? deriveSessionState(row).state : "",
+        tone: l.flight ? l.flight.state : ss ? ss.state : "",
+        // Judge pass 2 m7: the band pill names the route with its chip.
+        chip: ss ? headChip(ss, row) : l.flight ? flightChip(l.flight) : null,
         label: l.name,
         selected: sel.lines.has(l.id),
         focused: l.flight ? groundFocus === l.id : focusLine === l.id,
@@ -2799,14 +2807,15 @@ export function SkyView() {
     />
   );
 
+  function toggleDrawer() {
+    const v = drawerOpen ? "0" : "1";
+    setDrawerPref(v);
+    writePref(SKY_DRAWER_KEY, v);
+  }
   const drawer = (
     <SkyDrawer
       open={drawerOpen}
-      onToggle={() => {
-        const v = drawerOpen ? "0" : "1";
-        setDrawerPref(v);
-        writePref(SKY_DRAWER_KEY, v);
-      }}
+      onToggle={toggleDrawer}
       onFocus={focusOn}
       onFocusFlight={focusFlight}
     />
@@ -3298,6 +3307,7 @@ export function SkyView() {
               remembered) live here, under the canvas, never over a card;
               the shelf's Stops tabs ride over its left end. */}
           <div className="sky-band">
+            {!drawerOpen && <DrawerBandTab onOpen={toggleDrawer} />}
             <OffscreenHints rects={mapRects} cam={cam} viewport={vp} inset={drawerCover ? { right: drawerCover } : undefined} onJump={jumpTo} />
             {/* Nothing on the sky (no session yet): no minimap — the empty
                 card is the one thing to look at. */}

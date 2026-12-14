@@ -50,7 +50,7 @@ export function PasteBox({ text }: { text?: string }): JSX.Element | null {
       <code className="vc-paste-text">{value}</code>
       <button
         type="button"
-        className={"test-btn vc-paste-copy" + (state ? " is-" + state : "")}
+        className={"btn btn-secondary vc-paste-copy" + (state ? " is-" + state : "")}
         title="Copy this, then paste it where the step says"
         aria-label={state ? pasteCopyLabel(state) : "Copy: " + value}
         aria-live="polite"

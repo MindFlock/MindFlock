@@ -100,7 +100,7 @@ describe("finding 5: a reached halt point says Carry on, not Retry", () => {
       expect(t.indexOf(">Carry on</button>")).toBeLessThan(t.indexOf(">Skip</button>"));
       expect(t).not.toContain(">Retry</button>");
       expect(t).not.toContain("Let the agent fix it");
-      expect(t).toContain('class="btn-primary fl-btn fl-carry"');
+      expect(t).toContain('class="btn btn-primary btn-sm fl-btn fl-carry"');
       const n = g.nodes.find((x) => x.node.id === "stop:s3")!;
       expect(n.h).toBe(NODE_H + 40);
       expect(n.w).toBe(C.STOP_TILE_W);
@@ -117,7 +117,7 @@ describe("finding 5: a reached halt point says Carry on, not Retry", () => {
     const t = tileOf(sky(FAILED).html, "stop:s2");
     expect(t).toContain(">Retry</button>");
     expect(t).toContain(">Skip</button>");
-    expect(t).toContain(">Let the agent fix it</button>");
+    expect(t).toContain(">Ask agent to fix</button>");
     expect(t).not.toContain("fl-carry");
   });
 

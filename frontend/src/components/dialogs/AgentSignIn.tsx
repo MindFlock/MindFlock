@@ -15,7 +15,7 @@
  * say "✓ Signed in" the moment it lands (`/api/setup` → `logins`). */
 
 import { useEffect, useRef, useState } from "react";
-import { Modal } from "../Modal";
+import { DialogHead, Modal } from "../Modal";
 import { api } from "../../api/client";
 import { useWsTerm } from "../../lib/wsTerm";
 import { notifyConnectionsChanged } from "../settings/screens/Connections";
@@ -156,18 +156,21 @@ export function SignInWindow({
       onClose={() => void close()}
     >
       <div className="prov-login-panel">
-        <div className="ws-head">
-          <h2>
-            Sign in to {agentDisplayName(provider)}
-            {profile ? " (" + profile + ")" : ""}
-          </h2>
-          <span className={signedIn ? "signin-ok" : "muted"} id="signin-status" role="status">
-            {status}
-          </span>
-          <button type="button" id="signin-close" className={signedIn ? "signin-done" : ""} onClick={() => void close()}>
-            {signedIn ? "Done" : "Close"}
-          </button>
-        </div>
+        {/* Close turns into Done once signed in, so it is the head's action
+            rather than DialogHead's fixed Close. */}
+        <DialogHead
+          title={"Sign in to " + agentDisplayName(provider) + (profile ? " (" + profile + ")" : "")}
+          meta={
+            <span className={signedIn ? "signin-ok" : "muted"} id="signin-status" role="status">
+              {status}
+            </span>
+          }
+          actions={
+            <button type="button" id="signin-close" className={"dlg-close" + (signedIn ? " signin-done" : "")} onClick={() => void close()}>
+              {signedIn ? "Done" : "Close"}
+            </button>
+          }
+        />
         {!signedIn && (
           <ol className="signin-steps muted" id="signin-steps">
             {signInSteps(provider).map((t) => (

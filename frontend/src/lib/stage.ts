@@ -222,6 +222,13 @@ export function chipState(inst: Partial<Instance>, ss: SessionState = deriveSess
   const stage = guidedStage(inst);
   if (stage === "agent" || stage === "interrupt") return stateChip(ss);
   const m = stageMeta(stage);
+  // "Committed" is no chip word (lib/stateWords' table): a finished branch
+  // that waits on a look reads "Ready to check" (above, from its check card),
+  // anything else plain "Idle" — the stage stays in the tooltip.
+  if (stage === "committed") {
+    const c = stateChip(ss);
+    return { ...c, title: m.label + " — " + c.title };
+  }
   return { label: m.label, cls: "s-" + stage, title: ss.uncommitted && ss.hint ? ss.hint : m.label };
 }
 

@@ -32,12 +32,12 @@ import { InfoTip } from "../../InfoTip";
    No colours here on purpose: each swatch is a <ThemePreview>, painted by
    theme.css itself, so it shows the set exactly as it will look. */
 const SURFACES: Array<[key: string, label: string]> = [
-  ["", "Swallow (default)"],
+  ["", "Swallow"],
   ["raven", "Raven"],
   ["heron", "Heron"],
-  ["owl", "Owl (low glare)"],
-  ["wren", "Wren (warm paper)"],
-  ["magpie", "Magpie (high contrast)"],
+  ["owl", "Owl"],
+  ["wren", "Wren"],
+  ["magpie", "Magpie"],
   ["cardinal", "Cardinal"],
   ["macaw", "Scarlet Macaw"],
   ["pheasant", "Golden Pheasant"],
@@ -59,21 +59,26 @@ const SURFACES: Array<[key: string, label: string]> = [
   ["flamingo", "Flamingo"],
 ];
 
-/** What sets each quiet set apart, under its name. The coloured sets wear
- * their hue in the preview; the quiet ones differ by a page tint and the
- * ink, which in light mode a 54px swatch barely shows — so it is said. */
+/** What sets each quiet set apart, under its name: one descriptor, never a
+ * parenthesis on the name as well (pass 2, M12 — "Wren (warm paper)" over
+ * "Cream paper" said it twice). The coloured sets wear their hue in the
+ * preview; the quiet ones differ by a page tint and the ink, which the
+ * preview's page and card show and this line names. */
 export const SURFACE_NOTES: Record<string, string> = {
-  "": "Cool blue-grey",
+  "": "Default blue-grey",
   raven: "Pure black ink",
   heron: "Neutral silver",
-  owl: "Grey page, no white",
-  wren: "Cream paper",
-  magpie: "Strongest contrast",
+  owl: "Low glare, no white",
+  wren: "Warm cream paper",
+  magpie: "High contrast",
 };
 
 /** A surface set as a tiny window — top bar, sidebar with four session dots
- * (working, needs you, failed, waiting), a line of text, a line of secondary
- * text and an accent button. Every part is painted with the set's own CSS
+ * (working, needs you, failed, waiting), and the set's PAGE colour with a
+ * card on it (its panel colour and border) holding a line of text, a line of
+ * secondary text and an accent button. The page around the card is what
+ * tells the quiet light sets apart (blue-grey, near-white, silver, grey,
+ * cream, white with a hard edge). Every part is painted with the set's own CSS
  * variables: the element carries data-surface / data-mode, which theme.css
  * and tokens.css match (see theme.css "PREVIEWS"), so what you see is the
  * real palette in the mode you're in, wearing the accent you picked. */
@@ -88,9 +93,11 @@ function ThemePreview({ surface, light }: { surface: string; light: boolean }) {
         <i className="tp-dot tone-waiting" />
       </span>
       <span className="tp-win">
-        <span className="tp-text">Aa</span>
-        <span className="tp-muted" />
-        <span className="tp-btn" />
+        <span className="tp-card">
+          <span className="tp-text">Aa</span>
+          <span className="tp-muted" />
+          <span className="tp-btn" />
+        </span>
       </span>
     </span>
   );
@@ -213,7 +220,7 @@ export function Appearance(_: ScreenProps) {
   return (
     <>
       <h3 className="set-section-title">Mode</h3>
-      <p className="set-hint">Every theme below has both. The moon in the top bar switches too.</p>
+      <p className="set-hint">Every theme below has both. The theme button in the top bar switches too.</p>
       <div id="mode-swatches" className="accent-swatches" role="radiogroup" aria-label="Light or dark">
         {(
           [
@@ -236,8 +243,8 @@ export function Appearance(_: ScreenProps) {
       </div>
       <h3 className="set-section-title">Theme</h3>
       <p className="set-hint">
-        Each preview is the theme itself: its bar, sidebar, text, an accent button and the
-        working, needs-you, failed and waiting colours.
+        Each preview is the theme itself: its bar, sidebar, page and a card on it, text, an
+        accent button and the working, needs-you, failed and waiting colours.
       </p>
       <div id="surface-swatches" className="accent-swatches">
         {SURFACES.map(surfaceSwatch)}

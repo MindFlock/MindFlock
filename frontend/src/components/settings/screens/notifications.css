@@ -101,16 +101,6 @@
   flex: none;
 }
 
-.notif-channel-state {
-  flex: none;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.notif-channel-state.on {
-  color: var(--green);
-}
-
 .notif-only-bell {
   color: var(--text);
 }

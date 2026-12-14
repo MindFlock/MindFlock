@@ -215,8 +215,8 @@ describe("the Verify card", () => {
     expect(html).not.toContain("vc-steps");
     expect(visible(html).split("Open the app on a phone")).toHaveLength(2);
     expect(html).not.toContain("bh-signoff");
-    expect(html).toMatch(/class="btn-primary vc-yes"[^>]*>Confirm verified</);
-    expect(html).toMatch(/class="test-btn vc-no"[^>]*>Not verified…</);
+    expect(html).toMatch(/class="btn btn-primary vc-yes"[^>]*>Confirm verified</);
+    expect(html).toMatch(/class="btn btn-secondary vc-no"[^>]*>Not verified…</);
     // Nothing to start while it waits on you.
     expect(html).not.toContain("bh-primary");
   });
@@ -227,13 +227,13 @@ describe("the Verify card", () => {
     expect(visible(html)).toContain("Every step passed — confirm it works.");
     expect(html).toContain('<div class="bh-signoff">Sign off</div>');
     expect(visible(html)).not.toMatch(/need a person|needs a person/);
-    expect(html).toMatch(/class="btn-primary vc-yes"[^>]*>Sign off</);
+    expect(html).toMatch(/class="btn btn-primary vc-yes"[^>]*>Sign off</);
   });
 
   it("no verify: Verify is its one action (the session's own agent)", () => {
     instances = [row() as Instance];
     const html = card(plan());
-    expect(html).toMatch(/class="btn-primary bh-primary" data-action="verify"[^>]*>Verify</);
+    expect(html).toMatch(/class="btn btn-primary bh-primary" data-action="verify"[^>]*>Verify</);
     expect(html).not.toContain("vc-confirm");
   });
 

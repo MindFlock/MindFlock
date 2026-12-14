@@ -54,7 +54,7 @@ export function HumanSteps({
               <span className="vc-step-mark" role="group" aria-label={"Did it behave? " + st.text}>
                 <button
                   type="button"
-                  className="test-btn vc-mark-pass"
+                  className="btn btn-secondary vc-mark-pass"
                   aria-pressed={mark === "pass"}
                   title="It behaved as expected"
                   disabled={disabled}
@@ -64,7 +64,7 @@ export function HumanSteps({
                 </button>
                 <button
                   type="button"
-                  className="test-btn vc-mark-fail"
+                  className="btn btn-secondary vc-mark-fail"
                   aria-pressed={mark === "fail"}
                   title="It didn't behave — say what you saw below"
                   disabled={disabled}
@@ -194,7 +194,7 @@ export function NotVerifiedNote({
       />
       <button
         type="button"
-        className="btn-primary vc-send"
+        className="btn btn-primary vc-send"
         disabled={busy || missing}
         aria-busy={sending || undefined}
         title={missing ? "Say what you saw first" : sendTitle}
@@ -202,7 +202,7 @@ export function NotVerifiedNote({
       >
         {sendLabel}
       </button>
-      <button type="button" className="test-btn" disabled={busy} onClick={onCancel}>
+      <button type="button" className="btn btn-secondary" disabled={busy} onClick={onCancel}>
         Cancel
       </button>
     </div>
@@ -274,7 +274,7 @@ export function VerifyConfirm({ verify, session, hideSteps }: VerifyConfirmProps
         <div className="vc-acts">
           <button
             type="button"
-            className="btn-primary vc-yes"
+            className="btn btn-primary vc-yes"
             title={
               view.signOff
                 ? "You're satisfied with what the agent verified — verification is complete"
@@ -286,7 +286,7 @@ export function VerifyConfirm({ verify, session, hideSteps }: VerifyConfirmProps
           >
             {view.yesLabel}
           </button>
-          <button type="button" className="test-btn vc-no" title="Something didn't behave — say what you saw" disabled={!!busy} onClick={() => setAsking(true)}>
+          <button type="button" className="btn btn-secondary vc-no" title="Something didn't behave — say what you saw" disabled={!!busy} onClick={() => setAsking(true)}>
             Not verified…
           </button>
         </div>

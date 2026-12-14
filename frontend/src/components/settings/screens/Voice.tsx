@@ -54,6 +54,7 @@ import { PronounceBlock } from "./Pronounce";
 import type { ScreenProps } from "../SettingsDialog";
 import { SECRET_MASK, SettingField, useSettings, type SettingsModel } from "../useSettings";
 import { AdvancedFold } from "../settingsMode";
+import { InfoTip } from "../../InfoTip";
 import "./voice.css";
 
 /** GET /api/voice: where the phone page runs speech, the server's verdict on
@@ -125,8 +126,8 @@ const KIND_WORD: Record<VoiceKind, string> = { stt: "recognition", tts: "voice" 
  * ready one" — the built-in engine wherever it exists (effectiveBackend). */
 export const VOICE_BACKENDS = [
   { value: "system", label: "This computer (built in)" },
-  { value: "openai", label: "Your own model server (OpenAI-compatible)" },
-  { value: "local", label: "Local models (faster-whisper / piper)" },
+  { value: "openai", label: "Your own model server" },
+  { value: "local", label: "Local models" },
 ];
 
 /** The voice's picker: the same, plus the built-in Kokoro voice (a voice
@@ -134,8 +135,8 @@ export const VOICE_BACKENDS = [
 export const TTS_BACKENDS = [
   VOICE_BACKENDS[0],
   VOICE_BACKENDS[1],
-  { value: "kokoro", label: "Built-in natural voice (Kokoro)" },
-  { value: "local", label: "Local models (piper)" },
+  { value: "kokoro", label: "Built-in natural voice" },
+  VOICE_BACKENDS[2],
 ];
 
 /** The backend picker's options for a kind. */
@@ -219,6 +220,14 @@ export function readinessLine(
     detail += (detail ? " — " : "") + VOICE_HOST_ON_USE;
   if (ok) return { ok, text: `Server ${word} ready (${id || "server"})${detail ? ": " + detail : ""}.` };
   return { ok, text: `Server ${word} not ready${detail ? ": " + detail : ""}.` };
+}
+
+/** The readiness verdict in plain words — what the line under an engine
+ * says; readinessLine's full sentence (the server's detail) is its ⓘ. */
+export function readyWords(kind: VoiceKind, line: { ok: boolean; text: string }, loaded: boolean): string {
+  if (!loaded) return line.text;
+  const what = kind === "stt" ? "Recognition" : "The voice";
+  return line.ok ? what + " is ready." : what + " isn't ready yet.";
 }
 
 /** Whether each Try-it button can run, and the reason it can't. */
@@ -486,28 +495,24 @@ export function VoiceSectionView({
   // is a shared .set-section, which spaces its own the same way.
   return (
     <section id="voice-screen">
-      {/* The screen's head already says what Voice is for; this starts where
-          it stops. */}
-      <p className="set-hint set-block-hint" id="voice-intro">
-        The desktop app's mic (in the top bar) always uses this computer's engines; the phone page uses the phone's own unless you choose otherwise below. Out of the
-        box this computer uses its built-in engine, so there is nothing to download; pick local models or a
-        hosted service only if you want them.
-      </p>
-      {/* Model servers by name are for whoever runs one: folded, in basic
-          mode too, so the screen opens on the engines, not on a wall of names. */}
-      <AdvancedFold id="voice-advanced" summary="Advanced: your own model server" basic defaultOpen={false}>
-        <p className="set-hint set-block-hint" id="voice-own-models">
-          <strong>Bring your own models.</strong> Any model server that speaks the OpenAI shape plugs in as
-          <em> Your own model server</em> — your own cloned voices in Voice Lab, Kokoro-FastAPI or
-          openedai-speech for the voice, a local whisper server for recognition, or a hosted service. Give it
-          the server's URL; a server on this computer or your network needs no API key. Swap models any time
-          by changing the Model and Voice name fields.
-        </p>
-      </AdvancedFold>
+      {/* No intro: the screen's head already says what Voice is for, and the
+          engines say the rest. Engine and model names (whisper sizes,
+          Moonshine, model servers by their project names) are for whoever
+          runs one: they sit in the Advanced fold under the engines, folded
+          in basic mode too, so the screen opens on plain choices. */}
       <div className="set-section" id="voice-engines">
         <VoiceKindBlock kind="stt" title="Recognition" model={model} view={view} onClearKey={onClearKey} install={install} />
-        <LiveWordsRow model={model} view={view} fast={fast} />
         <VoiceKindBlock kind="tts" title="Voice" model={model} view={view} onClearKey={onClearKey} />
+        <AdvancedFold id="voice-advanced" summary="Advanced" basic defaultOpen={false}>
+          <LiveWordsRow model={model} view={view} fast={fast} />
+          <p className="set-hint set-block-hint" id="voice-own-models">
+            <strong>Bring your own models.</strong> Any model server that speaks the OpenAI shape plugs in as
+            <em> Your own model server</em> — your own cloned voices in Voice Lab, Kokoro-FastAPI or
+            openedai-speech for the voice, a local whisper server for recognition, or a hosted service. Give it
+            the server's URL; a server on this computer or your network needs no API key. Swap models any time
+            by changing the Model and Voice name fields.
+          </p>
+        </AdvancedFold>
       </div>
       {view?.kokoro && <AssistantBlock model={model} view={view} install={assistant} />}
       <div className="set-section" id="voice-phone">
@@ -552,7 +557,7 @@ export function VoiceSectionView({
       <div className="set-row" id="voice-privacy-notes">
         <p className="set-hint" id="voice-privacy-local">
           The built-in engines (Windows' and Apple's on-device speech) and local models keep your audio on
-          this computer. An OpenAI-compatible host receives what you send it.
+          this computer. Your own model server, or a hosted one, receives what you send it.
         </p>
         <p className="set-hint" id="voice-privacy">
           The phone's own recognition sends audio to Google on Android and to Apple on iOS when no on-device
@@ -858,11 +863,11 @@ function VoiceKindBlock({
           <SettingField
             group="voice"
             field={kind + "_model"}
-            placeholder={local ? (kind === "stt" ? "auto (small.en for English)" : "small") : kind === "stt" ? "gpt-transcribe" : "gpt-4o-mini-tts"}
+            placeholder={local ? (kind === "stt" ? "auto" : "small") : kind === "stt" ? "gpt-transcribe" : "gpt-4o-mini-tts"}
           />
           <span className="set-hint">
             {local
-              ? "A faster-whisper size: tiny, base, small or medium. Empty: small.en for English, small otherwise."
+              ? "Tiny, base, small or medium: bigger hears better and runs slower. Empty picks one for your language."
               : "The host's model name (Groq: whisper-large-v3-turbo)."}
           </span>
         </label>
@@ -890,8 +895,15 @@ function VoiceKindBlock({
         </label>
       )}
       {line.text && (
+        // The verdict in plain words; the server's own sentence (engine
+        // names, decoders, hosts) behind the ⓘ.
         <p className="set-hint" id={"voice-ready-" + kind}>
-          <StatusText ok={line.ok} text={line.text} />
+          <StatusText ok={line.ok} text={readyWords(kind, line, !!view)} />{" "}
+          {view && (
+            <InfoTip id={"voice-ready-" + kind + "-detail"} label="Details">
+              {line.text}
+            </InfoTip>
+          )}
         </p>
       )}
       {showInstall && install && <InstallRow offer={offer} install={install} allowed={view?.configure_allowed !== false} />}
@@ -939,7 +951,10 @@ export interface InstallProps {
 
 export const INSTALL_LABEL = "Install local models (about 300 MB)";
 export const INSTALL_BASIC_LINE =
-  "Windows' built-in recognizer is basic. Local models (faster-whisper) recognise far better and stay on this computer.";
+  "Windows' built-in recognizer is basic. Local models recognise far better and stay on this computer.";
+/** The Local models row's line before an install: what it gets you, not
+ * which projects it downloads. */
+export const LOCAL_MODELS_LINE = "Better recognition and a voice, both running on this computer.";
 export const INSTALL_DONE = "Installed — recognition now uses local models";
 export const INSTALL_REFUSED = "Only the owner can install models: do it on that computer itself.";
 export const INSTALL_POLL_MS = 2000;
@@ -1178,7 +1193,7 @@ function InstallRow({ offer, install, allowed }: { offer: "basic" | "local" | nu
         <InstallStatus
           v={v}
           state={install.status.state}
-          idle={offer === "basic" ? "" : "Downloads faster-whisper and a piper voice; both run on this computer."}
+          idle={offer === "basic" ? "" : LOCAL_MODELS_LINE}
           idPrefix="voice-install"
         />
       </div>
@@ -1422,7 +1437,7 @@ function AssistantBlock({ model, view, install }: { model: SettingsModel; view: 
           </span>
         ) : (
           <span className="set-hint">
-            {ready ? "Built in: Kokoro, on this computer." : "The built-in voice isn't installed yet; until it is, the assistant uses the regular voice."}
+            {ready ? "Built in, on this computer." : "The built-in voice isn't installed yet; until it is, the assistant uses the regular voice."}
           </span>
         )}
       </div>

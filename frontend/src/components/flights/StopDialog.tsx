@@ -38,6 +38,7 @@ import { StopIcon } from "./Bird";
 import { FlField, PromptBox, TextField, Toggle } from "./controls";
 import { StopForm, formFieldNames, kindName } from "./StopParts";
 import { VerifyStopLive } from "./VerifyStopFields";
+import { ASK_FIX } from "./skyChip";
 import "./StopDialog.css";
 
 /** A box's state in words, for the dialog's read-only line and its rows. */
@@ -126,7 +127,7 @@ export interface StopDialogProps {
   /** What the stop asks of the person (a Verify sign-off's steps to check,
    * a blocked check's way out), listed under its reason. */
   asks?: readonly string[];
-  /** A halted Verify stop: Let the agent fix it. */
+  /** A halted Verify stop: Ask agent to fix. */
   onFix?(): void;
   onSkip?(): void;
   /** Group: rename it (Save), its rows' ✎ and 🗑, Ungroup, Save as a route
@@ -187,7 +188,7 @@ export function remedies(p: Pick<StopDialogProps, "onDone" | "onRetry" | "onResu
     retry: [p.retryLabel || "Retry", p.retryTitle || "Run this stop again"],
     resume: ["Carry on", "The route goes on from here"],
     done: [p.doneLabel || "Done", p.doneTitle || "You've done it — the route goes on"],
-    fix: ["Let the agent fix it", "The agent gets the failure, then the stop runs again"],
+    fix: [ASK_FIX, "The agent gets the failure, then the stop runs again"],
     skip: ["Skip", "Skip this stop — the route goes on without it"],
   };
   const lead = p.primary && has[p.primary] ? p.primary : null;

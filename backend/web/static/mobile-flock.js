@@ -12,7 +12,8 @@
  *                     and digest() go with it
  *   columns(rows)     landscape Home: one column per device, needs-you rows
  *                     lit at the top of their own device's column; layout()
- *                     picks it, words() is the chip and button table
+ *                     picks it, words() is the chip and button table,
+ *                     lines() what a row or card says under its name
  *   shipStep(inst, a) the one "next step" button: Commit N files / Push / Open PR / Merge
  *   nav(state, act)   the screen: Home or one session, which tab, and where
  *                     the socket and anything you type are allowed to go
@@ -465,7 +466,7 @@ var MindFlockFlock = (function () {
 
   // counts: { check, todo, you } — open check cards, open to-dos, and how
   // many of those to-dos are yours to do → the summary line: { parts: [{ key:
-  // "check" | "todo", n, text }], you: n, mark: "1 to-do waits on you" | "" }.
+  // "check" | "todo", n, text }], you: n, mark: "(1 waiting on you)" | "" }.
   // The mark names what it counts: it is NOT the "need you" count (sessions
   // stopped until you act), so it never says "needs you" beside that number.
   // No parts when there is nothing to check and nothing to do.
@@ -475,7 +476,7 @@ var MindFlockFlock = (function () {
     var parts = [];
     if (check) parts.push({ key: "check", n: check, text: check + " to check" });
     if (todo) parts.push({ key: "todo", n: todo, text: plural(todo, "to-do", "to-dos") });
-    return { parts: parts, you: you, mark: you ? (you === 1 ? "1 to-do waits on you" : you + " to-dos wait on you") : "" };
+    return { parts: parts, you: you, mark: you ? "(" + you + " waiting on you)" : "" };
   }
 
   // ---- the words ---------------------------------------------------------
@@ -487,9 +488,11 @@ var MindFlockFlock = (function () {
   // thing in one tap (Answer opens the answer sheet, which IS the answer).
   // s: { needs: "" | kind, reason: sessionState reason, dialog: bool (a
   //      tool-approval prompt), offline: bool, verifyStop: bool (the route
-  //      stop is a Verify, answered in the session) }
-  // → { chip, tone: "attention" | "failed", act, verb } or null: not one of
-  //   the table's states, the caller keeps its own words.
+  //      stop is a Verify, answered in the session), checkable: bool (it
+  //      finished and an open check card waits on your look: "3 to check"),
+  //      state: rail state word }
+  // → { chip, tone: "attention" | "failed" | "quiet", act, verb } or null:
+  //   not one of the table's states, the caller keeps its own words.
   function words(s) {
     s = s || {};
     if (s.needs === "asking") return { chip: s.dialog ? "Permission" : "Question", tone: "attention", act: "answer", verb: "Answer" };
@@ -500,7 +503,29 @@ var MindFlockFlock = (function () {
     if (s.needs === "halted") return { chip: "Halted", tone: "failed", act: "retry", verb: "Retry" };
     // Offline is NOT needs-you: red, with its Restart, but never counted.
     if (s.offline) return { chip: "Offline", tone: "failed", act: "restart", verb: "Restart" };
+    // Finished and not looked at yet: what the summary line's "N to check"
+    // counts, so each of them can be found on Home. Quiet: it asks nothing.
+    if (s.checkable && !s.needs && !BUSY[s.state]) return { chip: "Ready to check", tone: "quiet", act: "open", verb: "Open" };
     return null;
+  }
+
+  // ---- what a row says under its name -------------------------------------
+  // The shared rule (.100x common.md): the purpose is the subtitle wherever a
+  // session is listed, and the chip carries the state. A row with a button (it
+  // needs you, or it is Offline) is "lit": its purpose gets a line of its own
+  // (never squeezed beside the chip and the button), then what it waits on.
+  // s: { needs: "" | kind, offline: bool, purpose, headline (the task's own
+  //      words, when no purpose came), why (the command you would approve,
+  //      the question, the stop) }
+  // → { lit, purpose, why } — why only on a row that needs you, and never a
+  //   repeat of the purpose.
+  function oneLine(v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); }
+  function lines(s) {
+    s = s || {};
+    var purpose = oneLine(s.purpose) || oneLine(s.headline);
+    var why = s.needs ? oneLine(s.why) : "";
+    if (why === purpose) why = "";
+    return { lit: !!(s.needs || s.offline), purpose: purpose, why: why };
   }
 
   // ---- landscape: a column per device ------------------------------------
@@ -516,7 +541,10 @@ var MindFlockFlock = (function () {
 
   // rows, opts: as fold(). → { cols: [col], count, total } — one col per
   // device, this one first (one col when every session is on this device):
-  //   col: { key, label, total, needs, entries: [entry] }
+  //   col: { key, label, total, needs, weight, entries: [entry] }
+  // weight: the column's share of the width (CSS flex-grow). More sessions,
+  // a wider column, but at most 5:3 to a small one: a row needs room for
+  // its purpose, and a device with few sessions still gets a readable column.
   // A col's entries are its sessions that need you first (lit, in attention
   // order), then the rest as fold() orders them (busy first). Workers stay
   // folded under their parent (entry.kids, "3 workers · 1 needs you"); a
@@ -526,10 +554,14 @@ var MindFlockFlock = (function () {
     var f = fold(rows, { open: (opts && opts.open) || {} });
     var cols = f.sections.map(function (s) {
       var mine = f.needs.filter(function (e) { return devKey(e.row) === s.key; });
-      return { key: s.key, label: s.label, total: s.total, needs: s.needs, entries: mine.concat(s.entries) };
+      var entries = mine.concat(s.entries);
+      return { key: s.key, label: s.label, total: s.total, needs: s.needs, weight: colWeight(entries.length), entries: entries };
     });
     return { cols: cols, count: f.count, total: f.total };
   }
+
+  var COL_WEIGHT_MIN = 3, COL_WEIGHT_MAX = 5;
+  function colWeight(k) { return Math.min(COL_WEIGHT_MAX, Math.max(COL_WEIGHT_MIN, n(k))); }
 
   // Where text typed in the box goes: on Home it starts a new session
   // ("new"); on a session screen it goes to that session and nowhere else.
@@ -544,7 +576,7 @@ var MindFlockFlock = (function () {
     start: start, nav: nav, socketFor: socketFor, composeTo: composeTo,
     chatLines: chatLines,
     fold: fold, hidden: hidden, deviceWords: deviceWords, kidsWords: kidsWords, digest: digest,
-    words: words, layout: layout, columns: columns,
+    words: words, lines: lines, layout: layout, columns: columns, colWeight: colWeight,
   };
 })();
 

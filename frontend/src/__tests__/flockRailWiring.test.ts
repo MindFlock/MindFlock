@@ -191,7 +191,7 @@ describe("the answer strip", () => {
 
   it("styles the rail, bell and Thread hosts", () => {
     expect(has(STRIP_CSS, ".flock-answer.fa-rail { margin: -1px 6px 6px 40px;")).toBe(true);
-    expect(has(ROW_CSS, ".inst.nest-1 .flock-answer.fa-rail { margin-left: 47px; }")).toBe(true);
+    expect(has(ROW_CSS, '.inst[class*="nest-"] .flock-answer.fa-rail { margin-left: 47px; }')).toBe(true);
     expect(STRIP_CSS).toContain(".flock-answer.fa-bell .fa-box");
     expect(STRIP_CSS).toContain(".flock-answer.fa-thread");
     expect(has(STRIP_CSS, ".flock-answer button.primary { background: rgba(var(--accent-rgb), 0.9);")).toBe(true);

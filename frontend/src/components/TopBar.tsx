@@ -49,24 +49,11 @@ import { useCalm } from "../lib/useCalm";
 import { topBarQuiet } from "../lib/calm";
 import { VIEWS, VIEW_BLURB, newSession, setView, toggleView, viewLabel } from "../lib/viewMode";
 import { openWhatsNew } from "./whatsNew/WhatsNew";
+import { openSessionFinder } from "../lib/sessionFinder";
+import { engineVersion } from "./sidebar/engineVersion";
 import { FeatureTips } from "./tips/FeatureTips";
 import { useLeftovers } from "./tidy/useLeftovers";
 import { TIDY_TODO_TARGET } from "./tidy/tidyModel";
-
-/* The wordmark carries the RUNNING ENGINE's version (GET /api/doctor), not the
- * desktop shell's: this frontend ships inside the engine wheel, so that string
- * is the provenance of the UI you're looking at and of the sessions behind it.
- * When the shell is a different release the drift toast (electron/main.js) says
- * so explicitly — this only has to answer "what am I running". Read from the
- * shared doctor query (cached, so a remount doesn't flash an empty slot).
- *
- * A source tree with no installed dist reports "0+unknown" (see
- * backend/__init__.py). Show nothing rather than a fake-looking version — such
- * a run is a dev shell, which the -DEV badge marks. */
-function engineVersion(raw: string | undefined): string {
-  const v = (raw || "").trim();
-  return !v || !/^\d/.test(v) || v.startsWith("0+") ? "" : v;
-}
 
 /** What a narrow bar gives up, in order: the wordmark first (it is a label,
  * not a control), then the foldable items from the RIGHT end (Settings, then
@@ -327,7 +314,7 @@ export function TopBar() {
       return next;
     });
   };
-  // Before paint, on every render: a count that appears, the version landing beside the wordmark — each is
+  // Before paint, on every render: a count that appears, a badge landing on the bar — each is
   // folded in the same frame it is drawn, so the bar never shows itself
   // clipped (and never jumps on load).
   useLayoutEffect(() => measure.current());
@@ -384,7 +371,15 @@ export function TopBar() {
 
   // The cluster that swaps sides on macOS. Defined once and rendered in exactly
   // one place, so the two layouts can't drift apart.
-  const logo = <span id="brand-logo" aria-hidden="true" />;
+  // The logo is the version's home (pass-2 m13): its tooltip names the
+  // running release, and a click opens What's new. The bar's centre keeps
+  // only the window's title, "MindFlock".
+  const aboutLine = "MindFlock" + (version ? " v" + version : "") + " — What's new";
+  const logo = (
+    <button type="button" id="brand-logo-btn" className="tb-version" title={aboutLine} aria-label={aboutLine} onClick={openWhatsNew}>
+      <span id="brand-logo" aria-hidden="true" />
+    </button>
+  );
   const themeToggle = (
     <button
       id="theme-btn"
@@ -618,16 +613,20 @@ export function TopBar() {
               )}
             </div>
           )}
-          {/* The palette last, as an icon: it reaches everything above (and the
-              rest), so it is the keyboard user's door, not one more word in the
-              row. Monochrome currentColor like #theme-btn — never an emoji. */}
+          {/* The magnifier last, as an icon: it opens the SAME session finder
+              as the rail's "Find a session" and "/" (lib/sessionFinder) —
+              one finder, however you reach it (pass-2 m12). The full command
+              palette stays on its key (Ctrl+P), named in the tooltip; Sky's
+              "Find a route…" searches routes, not sessions. Monochrome
+              currentColor like #theme-btn — never an emoji. The id stays
+              #palette-btn: tours and tips anchor on it. */}
           <button
             id="palette-btn"
             className="tb-item"
             type="button"
-            title={"Command palette" + keys("palette")}
-            aria-label="Open command palette"
-            onClick={() => ui.openDialogFor("palette")}
+            title={"Find a session by name, branch, task or device" + keys("filter") + " — every command: the palette" + keys("palette")}
+            aria-label="Find a session"
+            onClick={() => openSessionFinder()}
           >
             <svg
               viewBox="0 0 24 24"
@@ -647,17 +646,12 @@ export function TopBar() {
       </div>
       {/* No title= on the wordmark: .tb-brand is pointer-events:none so the
           window-drag works across it, which also means a tooltip can never
-          fire. The version is visible, so nothing is lost. */}
+          fire. The centre is the window's title only: the version is the
+          logo's tooltip and Help → What's new (pass-2 m13). */}
       <span className={"tb-brand" + (fit.brand ? "" : " tb-folded")} ref={brandRef}>
         MindFlock
         {(window as unknown as { mfshell?: { dev?: boolean } }).mfshell?.dev && (
           <span style={{ color: "var(--red)", fontWeight: 700 }}>-DEV</span>
-        )}
-        {/* The version opens What's new: a button (no-drag) that takes the pointer back from .tb-brand. */}
-        {version && (
-          <button type="button" className="tb-version" title="What's new" onClick={openWhatsNew} style={{ pointerEvents: "auto", background: "none", border: 0, padding: 0, cursor: "pointer" }}>
-            v{version}
-          </button>
         )}
       </span>
       <div className="tb-drag" />

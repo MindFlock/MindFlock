@@ -194,7 +194,7 @@ describe("7. a closed session's route: Run again leads", () => {
   it("the drawer's row: Run again primary, no Retry on a stop that needs the session", () => {
     const f = flight({ state: "halted", cursor: 1, step_states: { s1: rec("done"), s2: rec("failed") }, reason: "CI checks failed: 2 red" });
     const html = withClient(createElement(YouStepActions, { flight: f, gone: true }));
-    expect(html).toMatch(/class="btn-primary fl-btn fl-fly-again"[^>]*>Run again</);
+    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fly-again"[^>]*>Run again</);
     expect(html).not.toContain(">Retry<");
     expect(html).toContain(">Stop the route<");
     expect(html).toContain(GONE_LINE);
@@ -213,8 +213,8 @@ describe("8. which remedy leads on a failure", () => {
   it("the stop's buttons, its dialog and its menu agree", () => {
     const f = flight({ state: "halted", cursor: 1, step_states: { s1: rec("done"), s2: rec("failed") }, reason: "CI checks failed: 2 red" });
     const html = withClient(createElement(YouStepActions, { flight: f }));
-    expect(html).toMatch(/class="btn-primary fl-btn fl-fix"[^>]*>Let the agent fix it</);
-    expect(html.indexOf(">Let the agent fix it<")).toBeLessThan(html.indexOf(">Retry<"));
+    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fix"[^>]*>Ask agent to fix</);
+    expect(html.indexOf(">Ask agent to fix<")).toBeLessThan(html.indexOf(">Retry<"));
     const n = { id: "stop:s2", kind: "stop", row: "main", title: "CI checks", sub: "", state: "halted", icon: "checks", step: STEPS[1], index: 1, editable: false } as DiagramNode;
     expect(hereStop(f, n).primary).toBe("fix");
     const cmd = flight({ ...f, steps: [STEPS[0], step("s2", "command", "Build")] } as Partial<Flight>, [STEPS[0], step("s2", "command", "Build")]);
@@ -228,7 +228,7 @@ describe("8. which remedy leads on a failure", () => {
   it("the bell's halted row renders the same order", () => {
     const w = code("components/outbox/WaitingRow.tsx");
     expect(w).toContain("haltedRemedies({");
-    expect(w).toContain("Let the agent fix it");
+    expect(w).toContain("Ask agent to fix");
   });
 });
 

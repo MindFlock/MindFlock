@@ -378,6 +378,8 @@ const TOUR_HINT: Record<TourId, string> = {
 function ScrollSpeedRow() {
   const [pos, setPos] = useState(3);
   const fmt = (v: number) => String(Math.round(v * 100) / 100);
+  // "1 line", "0.33 lines", "2 lines": the unit agrees with the number.
+  const unit = (v: number) => (fmt(v) === "1" ? "line" : "lines");
 
   useEffect(() => {
     (async () => {
@@ -403,7 +405,7 @@ function ScrollSpeedRow() {
       }
       // "Saved" by the row (the value already reads beside the slider).
       if (!flashSaved(document.getElementById("scroll-speed")))
-        toast("Terminal scroll speed: " + fmt(s?.speed ?? want) + " lines");
+        toast("Terminal scroll speed: " + fmt(s?.speed ?? want) + " " + unit(s?.speed ?? want));
     } catch (err) {
       const why = (err as Error)?.message;
       toast("Scroll speed change failed" + (why ? ": " + why : ""));
@@ -432,7 +434,7 @@ function ScrollSpeedRow() {
           }}
         />
         <span id="scroll-speed-val" className="ss-val">{fmt(pos / 3)}</span>
-        <span className="set-hint">lines per wheel notch</span>
+        <span className="set-hint">{unit(pos / 3)} per wheel notch</span>
       </span>
     </label>
   );

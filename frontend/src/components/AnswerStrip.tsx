@@ -244,8 +244,10 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
           title={[d.command, d.question, d.source ? "Asked by the " + d.source : ""].filter(Boolean).join("\n")}
         >
           {d.command && <code>{d.command}</code>}
-          {d.command && q ? " — " : ""}
-          {q}
+          {/* The rail is narrow: there the command says it all, and the
+              question stays in the tooltip above (judge pass-2 m5). */}
+          {d.command && q && variant !== "rail" ? " — " : ""}
+          {d.command && variant === "rail" ? null : q}
         </div>
       )}
       <div className="fa-box">
@@ -279,8 +281,8 @@ export function AnswerStripView({ state, rootRef, variant, hint, onPick, onOpen,
             <button
               type="button"
               className="fa-open ghost"
-              title="Open its pane"
-              aria-label="Open its pane"
+              title="Open the prompt"
+              aria-label="Open the prompt"
               onClick={() => onOpen()}
             >
               {variant === "thread" ? "Open ↗" : "↗"}
@@ -329,7 +331,7 @@ export function AskedInWordsView({
           </button>
           {variant === "thread" && <span className="fa-sp" />}
           {onOpen && (
-            <button type="button" className="fa-open ghost" title="Open its pane" aria-label="Open its pane" onClick={() => onOpen()}>
+            <button type="button" className="fa-open ghost" title="Open the prompt" aria-label="Open the prompt" onClick={() => onOpen()}>
               {variant === "thread" ? "Open ↗" : "↗"}
             </button>
           )}

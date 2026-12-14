@@ -14,7 +14,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Instance } from "../api/types";
 import { code } from "./sourceText";
-import { ACTION_WORDS } from "../lib/stateWords";
+import { ACTION_WORDS, STATE_WORDS } from "../lib/stateWords";
 
 vi.mock("../lib/revive", () => ({
   reviveSession: vi.fn(() => Promise.resolve(true)),
@@ -80,15 +80,17 @@ describe("the words", () => {
     expect(heldSince("")).toBe("Offline since a crash.");
     expect(heldSince(undefined)).toBe("Offline since a crash.");
     expect(heldLine("the agent crashed")).toBe(
-      "Offline since the agent crashed. It won't start by itself, so it uses no memory."
+      "Offline since the agent crashed. It won't start by itself."
     );
-    expect(heldHint("the agent crashed")).toContain("Press Start");
-    expect(HELD_CHIP).toBe("Offline · Restart");
+    expect(heldHint("the agent crashed")).toContain("Press Restart");
+    // The chip says the state alone; Restart is the button beside it
+    // (pass-2 judge M1).
+    expect(HELD_CHIP).toBe("Offline");
   });
 
   it("counts the notice in plain words", () => {
-    expect(heldNoticeText(1)).toBe("1 session stayed offline after a crash, so it uses no memory. Start the ones you need.");
-    expect(heldNoticeText(3)).toBe("3 sessions stayed offline after a crash, so they use no memory. Start the ones you need.");
+    expect(heldNoticeText(1)).toBe("1 session crashed and is offline.");
+    expect(heldNoticeText(3)).toBe("3 sessions crashed and are offline.");
   });
 
   it("toasts a send to a held session as queued, not failed", () => {
@@ -100,7 +102,8 @@ describe("the words", () => {
     // UX unity: an Offline session's action is Restart everywhere
     // (lib/stateWords ACTION_WORDS); "revive" is engine talk, never shown.
     for (const s of said) expect(s).not.toMatch(/revive/i);
-    expect(HELD_CHIP).toBe("Offline · " + ACTION_WORDS.restart);
+    expect(HELD_CHIP).toBe(STATE_WORDS.offline.label);
+    expect(HELD_CHIP).not.toContain(ACTION_WORDS.restart);
     // Every string literal but the import paths ("../../lib/revive").
     const strings = (f: string) => code(f).replace(/^import .*$/gm, "").match(/"[^"]*"/g) || [];
     for (const s of strings("lib/heldOffline.ts")) expect(s).not.toMatch(/revive/i);
@@ -198,7 +201,7 @@ describe("the session state", () => {
 describe("HeldBody", () => {
   it("says why and offers Restart (the shared action word), with no terminal", () => {
     const html = renderToStaticMarkup(createElement(HeldBody, { title: "s", reason: "out of memory (killed)", hidden: false }));
-    expect(html).toContain("Offline since out of memory (killed). It won&#x27;t start by itself, so it uses no memory.");
+    expect(html).toContain("Offline since out of memory (killed). It won&#x27;t start by itself.");
     expect(html).toContain("▶ Restart");
     expect(html).not.toContain("term-container");
     expect(html).not.toContain(" hidden");
@@ -268,12 +271,12 @@ describe("the rail and the Sky", () => {
     expect(src).toContain("startSession(title)");
   });
 
-  it("the Sky tile's state chip is the Restart button for a held session (common.md: Offline · Restart)", () => {
+  it("the Sky tile's Offline chip has a Restart button beside it, which starts a held session (judge pass 2 M3: the chip never carries the verb)", () => {
     const src = code("components/flights/SkyLine.tsx");
     expect(src).toContain("export function SkyStateChip(");
-    expect(src).toContain("{busy ? \"Restarting…\" : OFFLINE_RESTART_CHIP}");
+    expect(src).toContain("{busy ? \"Restarting…\" : ACTION_WORDS.restart}");
     expect(src).toContain("startSession(title)");
-    expect((src.match(/<SkyStateChip /g) || []).length).toBe(2);
+    expect((src.match(/<SkyStateChip /g) || []).length).toBe(3);
   });
 
   it("the offline bar says Restart all, never Start all (common.md: Offline's action is Restart)", () => {

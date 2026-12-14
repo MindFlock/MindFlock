@@ -98,9 +98,10 @@ describe("the sidebar column is user-sized", () => {
 
 describe("row density: more of the name fits on the line", () => {
   it("sets the row title (and its rename input) smaller than body text", () => {
-    expect(rule(ROW_CSS, ".inst .title")).toContain("font-size: 12px");
+    // --fs-sm, the type scale's 12px step (styles/tokens.css).
+    expect(rule(ROW_CSS, ".inst .title")).toContain("font-size: var(--fs-sm)");
     // The inline rename input must match, or the row height jumps mid-edit.
-    expect(rule(ROW_CSS, ".inst input.title-edit")).toContain("font-size: 12px");
+    expect(rule(ROW_CSS, ".inst input.title-edit")).toContain("font-size: var(--fs-sm)");
   });
 
   it("keeps the row grip hover-only and out of flow", () => {
@@ -114,7 +115,8 @@ describe("row density: more of the name fits on the line", () => {
 
   it("reserves a lane for the grip in the row's left padding", () => {
     const row = rule(ROW_CSS, ".inst-row");
-    expect(row).toContain("padding: 9px 8px 9px 12px");
+    // The spacing scale: 8px round, 12px (--sp-5) on the grip's side.
+    expect(row).toContain("padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-5)");
     expect(row).toContain("position: relative");
   });
 

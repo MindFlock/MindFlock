@@ -21,7 +21,11 @@
  * after it; Esc or a click on empty space lets them go. */
 import { useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { birdPerch, lineWhere, whereBesideChip, type DiagramNode } from "../../lib/flightDiagram";
+import { birdPerch, lineWhere, type DiagramNode } from "../../lib/flightDiagram";
+import { SkyStateChip } from "./SkyLine";
+import { headChip, whereBesideHeadChip } from "./skyChip";
+import { STATE_WORDS } from "../../lib/stateWords";
+import { stateChipClass } from "../ui/StateChip";
 import { routeClock, withClock } from "../../lib/lineTime";
 import { deriveSessionState } from "../../lib/sessionState";
 import { chainColor, chainGraph, wireIntent, HEAD_ID, type ChainHead, type GraphNode } from "../../lib/skyGraph";
@@ -51,7 +55,7 @@ export function FlightChain({ title, line, kinds, label }: { title: string; line
   // The chip already says "Needs you: Review": no "needs you at Review" too.
   // Then how long it has been so ("for 12 min", lib/lineTime) — as on the Sky.
   const clock = row ? routeClock(line.flight || line.landed) : null;
-  const shownWhere = withClock(whereBesideChip(where, ss), clock);
+  const shownWhere = withClock(whereBesideHeadChip(where, headChip(ss, row).label), clock);
   // While ready, ReadyHead says so; the sub never repeats it.
   // The agent tile names the step it is on, as on the Sky (`agentStep`);
   // the CLI's name is its hover.
@@ -253,14 +257,10 @@ export function FlightChain({ title, line, kinds, label }: { title: string; line
               {row.branch}
             </span>
           )}
-          {row && (
-            <span className={"fl-box-chip fl-chain-frame-chip tone-" + ss.tone} title={ss.hint}>
-              {ss.label}
-            </span>
-          )}
+          {row && <SkyStateChip ss={ss} inst={row} title={title} className="fl-chain-frame-chip" />}
           {behaviors.mark?.tone === "you" && ss.tone !== "attention" && (
-            <span className="fl-box-chip fl-chain-frame-chip tone-attention skl-bh-needs" title="A behavior waits on you — open the Behaviors stop to answer it">
-              Needs you
+            <span className={"fl-chain-frame-chip skl-bh-needs " + stateChipClass("attention", "sm")} title="A behavior waits on you — open the Behaviors stop to answer it">
+              {STATE_WORDS.your_step.label}
             </span>
           )}
           {shownWhere && (
@@ -298,9 +298,7 @@ export function FlightChain({ title, line, kinds, label }: { title: string; line
               line.flight?.state === "ready" ? (
                 <ReadyHead flight={line.flight} />
               ) : (
-                <span className={"sky-head-chip fl-box-chip tone-" + ss.tone} title={ss.hint}>
-                  {ss.label}
-                </span>
+                <SkyStateChip ss={ss} inst={row} title={title} className="sky-head-chip" />
             )}
           />
         </div>

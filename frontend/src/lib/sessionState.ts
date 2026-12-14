@@ -49,8 +49,12 @@
  *                                              shown as done
  *   offline    broken     you        no        Offline — HELD after a crash
  *   (held)                                     (lib/heldOffline): the chip says
- *                                              "Offline · Restart"; one rail
- *                                              notice instead of the bell
+ *                                              "Offline" (Restart is its
+ *                                              button); one rail notice
+ *                                              instead of the bell
+ *   idle       neutral    nobody     no        Ready to check — finished, with
+ *   (ready)                                    an open check card
+ *                                              (`ready_to_check`)
  *
  * Verify (the row's `verify` — the session's own agent checking its work, in
  * its own terminal; docs/web-ui.md "Verify"):
@@ -110,6 +114,18 @@ export function noteActivity(inst: Instance) {
     return;
   }
   if (actShown.get(title) === raw) {
+    actPending.delete(title);
+    return;
+  }
+  // Into or out of Offline at once: the server reports "offline" only on
+  // proof (an exit marker, a pane left to a shell, a tmux session confirmed
+  // gone — backend core/agent_state), and a relaunch is its own news. The
+  // 2-poll wait is for working/idle flicker, and it could stall for good:
+  // a poll identical to the last one keeps the rows' reference (react-query
+  // structural sharing), App's effect never runs again, and a crashed agent
+  // kept saying "Idle" until some other row changed (pass-2 judge M1).
+  if (raw === "offline" || actShown.get(title) === "offline") {
+    actShown.set(title, raw);
     actPending.delete(title);
     return;
   }
@@ -198,6 +214,9 @@ export interface SessionState {
   /** The state's own glyph SHAPE (■ stopped, ◌ unconfirmed): drawn in front
    * of the chip's words, so it reads without colour. */
   glyph?: string;
+  /** Finished, with an open check card (`ready_to_check` on the row): the
+   * chip says "Ready to check". */
+  readyToCheck?: boolean;
   /** Idle a while on changes nobody committed (`idleUncommittedOf`): a calm
    * fact the row and the Sky say with Commit… and Carry on — never a request,
    * so out of the bell and never the Sky's amber frame. */
@@ -224,6 +243,19 @@ export interface SessionStateExtras {
   /** The live activity to read; default `effectiveActivity(inst)`. */
   activity?: string;
 }
+
+/** The row's `ready_to_check` (GET /api/instances, backend
+ * core/ready_to_check): `{card, since}` when the session has an OPEN check
+ * card — the cards To-do's "Ready to check" lists and "N to check" counts —
+ * else null. The phone (static/mobile.js) reads the same field. */
+export function readyToCheckOf(inst: Partial<Instance>): { card: string; since: number } | null {
+  const r = (inst as { ready_to_check?: { card?: unknown; since?: unknown } | null }).ready_to_check;
+  if (!r || typeof r !== "object" || !r.card) return null;
+  return { card: String(r.card), since: Number(r.since) || 0 };
+}
+
+/** The tooltip of a Ready to check chip. */
+export const READY_TO_CHECK_HINT = "Finished — its work is waiting in To-do → Ready to check";
 
 /** The calm words of an unsent prompt left in the agent's box. */
 export const WRITING_LABEL = "Writing…";
@@ -728,7 +760,8 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   // and nothing starts it but a person's Start. Out of the bell — after a
   // crash that would be every session at once; the rail's one notice says it.
   // Ahead of Sleeping: a held session refuses the wake, so "opening it wakes
-  // it" would be wrong — it reads "Offline · Restart" with its reason.
+  // it" would be wrong — it reads "Offline" (Restart is its button), with
+  // its reason in the tooltip.
   if (isHeldOffline(inst))
     return { state: "offline", label: STATE_LABEL.offline, tone: "broken", inBell: false, restartable: true, held: true, hint: heldHint(inst.held_reason) };
   if (inst.sleeping) return sleepingState(inst.sleeping, now);
@@ -898,6 +931,20 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
   // Verified, calm, for the ten minutes the server keeps saying so.
   if (verify?.state === "passed")
     return { state: "idle", label: VERIFIED_LABEL, tone: "verified", inBell: false, restartable: false, hint: verifyHint(verify) };
+  // Finished and not yet looked at: the server lists an open check card for
+  // it (`ready_to_check`, backend core/ready_to_check — the same cards the
+  // "N to check" count counts). Calm and out of the bell: it asks nothing
+  // until you choose to look.
+  if (readyToCheckOf(inst))
+    return {
+      state: "idle",
+      label: STATE_WORDS.ready_to_check.label,
+      tone: "neutral",
+      inBell: false,
+      restartable: false,
+      readyToCheck: true,
+      hint: READY_TO_CHECK_HINT,
+    };
   // Idle a while on changes nobody committed: said as what it is ("3 files
   // uncommitted · idle 25m", `uncommitted`), calm and out of the bell — an
   // agent that finished its turn and a person who walked away look the same

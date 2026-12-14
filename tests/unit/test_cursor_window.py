@@ -564,6 +564,7 @@ def _activity_isolation(monkeypatch, tmp_path):
     """Hermetic activity state: fresh caches, no real exit/activity markers."""
     server._ACTIVITY_CACHE.clear()
     server._PID_TREE_CACHE.clear()
+    server._agent_state._ARGS_TABLE_CACHE.clear()
     server._TRUST_DISMISS_AT.clear()
     monkeypatch.setenv("MINDFLOCK_ACTIVITY_MARKER_DIR", str(tmp_path / "markers"))
     monkeypatch.setattr(server, "_read_exit_marker", lambda name: None)
@@ -999,12 +1000,12 @@ def test_a_first_sighting_of_a_limit_screen_is_reported_as_limit(monkeypatch):
 
 
 def test_agent_activity_exit_marker_wins(monkeypatch):
-    # Layer 0: the exit-recording wrapper says the agent command ended -> idle
-    # regardless of what the pane looks like.
+    # Layer 0: the exit-recording wrapper says the agent command ended ->
+    # offline (the agent isn't running) regardless of what the pane looks like.
     monkeypatch.setattr(server.subprocess, "run", _fake_tmux(_tall("anything")))
     monkeypatch.setattr(server, "_agent_exited", lambda name, created: True)
     inst = _FakeInst(program="claude")
-    assert server._agent_activity(inst, "sess-F") == "idle"
+    assert server._agent_activity(inst, "sess-F") == "offline"
 
 
 def test_agent_activity_bare_shell_foreground_is_idle(monkeypatch):
@@ -1093,14 +1094,16 @@ def test_agent_activity_wrapper_shell_clarify_flows_through(monkeypatch):
     assert server._agent_activity(inst, "sess-wrap2") == "clarify"  # stable pane
 
 
-def test_agent_activity_bare_shell_no_agent_descendant_is_idle(monkeypatch):
+def test_agent_activity_bare_shell_no_agent_descendant_is_offline(monkeypatch):
+    # The agent quit and left the launcher's shell (past its launch grace):
+    # not running, so Offline — never Idle (test_crashed_reads_offline.py).
     monkeypatch.setattr(
         server.subprocess,
         "run",
         _fake_tmux(_tall("scrollback"), fg="bash", pid="4242", ps=_PS_SHELLS_ONLY),
     )
     inst = _FakeInst(program="claude")
-    assert server._agent_activity(inst, "sess-exited") == "idle"
+    assert server._agent_activity(inst, "sess-exited") == "offline"
 
 
 def test_agent_activity_bare_shell_unknown_pid_is_idle(monkeypatch):
@@ -1115,12 +1118,17 @@ def test_agent_activity_bare_shell_unknown_pid_is_idle(monkeypatch):
 
 def test_agent_activity_marker_outvotes_bare_shell(monkeypatch):
     # Layer order (F1): a fresh provider hook marker sits ABOVE the shell
-    # heuristic — the CLI's own "working" wins even when the pane fg is bash
-    # (no ps needed at all). The one capture is the screen-evidence layer's
-    # (a dialog on screen would outrank the marker); this screen has none.
+    # heuristic — the CLI's own "working" wins even when the pane fg is bash.
+    # The one process-table read is the quit-to-shell check's (one shared
+    # snapshot per 2 s for every session): the agent is alive under the
+    # launcher's bash, so the marker speaks — a DEAD agent's last marker may
+    # not (test_crashed_reads_offline.py). The one capture is the
+    # screen-evidence layer's (a dialog on screen would outrank the marker);
+    # this screen has none.
     from backend.providers.claude import ClaudeProvider
 
     monkeypatch.setattr(ClaudeProvider, "activity_state", lambda self, name: "working")
+    ps_calls = []
 
     def fake_run(cmd, **kwargs):
         if cmd[:2] == ["tmux", "has-session"]:
@@ -1129,11 +1137,16 @@ def test_agent_activity_marker_outvotes_bare_shell(monkeypatch):
             return _cap("bash\t100.0\t4242")
         if cmd[:2] == ["tmux", "capture-pane"]:
             return _cap(_tall("● Reading files… (esc to interrupt)"))
+        if cmd[0] == "ps" and "args=" in cmd[-1]:
+            ps_calls.append(cmd)
+            return _cap(" 4242  4000 bash\n 4300  4242 claude --resume x\n")
         pytest.fail("marker should short-circuit before %r" % (cmd,))
 
     monkeypatch.setattr(server.subprocess, "run", fake_run)
     inst = _FakeInst(program="claude")
     assert server._agent_activity(inst, "sess-marker") == "working"
+    assert server._agent_activity(inst, "sess-marker") == "working"
+    assert len(ps_calls) == 1, "one shared process-table read per 2 s"
 
 
 def test_pane_has_agent_process_caches_ps_snapshot(monkeypatch):

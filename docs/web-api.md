@@ -236,6 +236,11 @@ wakes it, resuming the conversation. A **paused** session is never woken or
 relaunched by any of these: its terminal socket closes with 4423, and `/send`
 and Send now answer 409 `{paused: true}` — only `/resume` starts its agent.
 
+`ready_to_check: {card, since} | null` names the open check card (To-do →
+Ready to check, the same cards `/api/todo/badge`'s `ready` counts) a
+finished session waits on; the web UI's chip reads **Ready to check** when
+nothing that needs the person outranks it.
+
 `held_offline: true` (with `held_since`, epoch seconds, and `held_reason`:
 `the server restarted` \| `out of memory (killed)` \| `the agent crashed` \|
 `it was not running when the server started` \| `memory was running out when

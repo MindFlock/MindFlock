@@ -268,10 +268,6 @@ export function PeerLinks(_: ScreenProps) {
         <h3 className="set-section-title">People</h3>
         <TourButton tour="people" />
       </div>
-      <p className="set-hint set-block-hint" id="peer-intro">
-        Work with another person's MindFlock: one of you invites, the other joins — then talk, share a folder, or build
-        one feature together.
-      </p>
 
       <div className="peer-actions" id="peer-actions">
         <div className="peer-action" data-tour="people-invite">

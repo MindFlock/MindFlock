@@ -84,12 +84,11 @@ export function Extensions(_: ScreenProps) {
   return (
     <>
       <p className="set-hint">
-        Each extension adds one sidebar bar whose buttons run its commands, and opens its own
-        dialogs and grid windows. Its bar drags and hides like the built-in ones (
+        Their bars drag and hide like the built-in ones (
         <button type="button" className="linklike" id="ext-open-customize" onClick={openCustomize}>
           Customize
         </button>
-        ); its commands are in the command palette.
+        ); their commands are in the command palette.
       </p>
 
       {isLoading && <p className="set-hint">Loading…</p>}

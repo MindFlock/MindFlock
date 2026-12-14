@@ -146,7 +146,7 @@ describe("remedies: the one that usually works goes first", () => {
     expect(r.map((x) => [x.label, x.primary])).toEqual([
       ["Carry on", true],
       ["Retry", false],
-      ["Let the agent fix it", false],
+      ["Ask agent to fix", false],
       ["Skip", false],
     ]);
     expect(SD.remedies({ onDone: noop, doneLabel: "Confirm verified", primary: "done" })[0]).toMatchObject({ label: "Confirm verified", primary: true });
@@ -178,7 +178,7 @@ describe("the parked dialog leads with why and what to do", () => {
     expect(acts).toBeGreaterThan(why);
     expect(fold).toBeGreaterThan(acts);
     expect(halted).toMatch(/<button type="button" class="btn-primary" data-remedy="retry"[^>]*>Retry<\/button>/);
-    expect(buttons(halted.slice(acts, fold))).toEqual(["Retry", "Let the agent fix it", "Skip"]);
+    expect(buttons(halted.slice(acts, fold))).toEqual(["Retry", "Ask agent to fix", "Skip"]);
     // The old opener is gone.
     expect(halted).not.toContain("it can&#x27;t change while it is here");
   });

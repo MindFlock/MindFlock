@@ -124,7 +124,7 @@ describe("Settings", () => {
 
   it("Agents: the install path sits next to the picker, not under Advanced", () => {
     const coding = src("components/settings/screens/CodingCli.tsx");
-    expect(coding).toContain('"Not installed — how to install"');
+    expect(coding).toContain('"Other agents you can install"');
     const fold = coding.indexOf('id="coding-other-agent-fold"');
     const adv = coding.indexOf('<AdvancedFold id="coding-advanced">');
     expect(fold).toBeGreaterThan(-1);

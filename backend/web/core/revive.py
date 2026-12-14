@@ -475,6 +475,32 @@ def queue_continue(srv, title: str) -> bool:
     return True
 
 
+def _drop_quit_shell(srv, inst, title: str) -> bool:
+    """A Restart of an agent that QUIT to its launcher's shell (the row reads
+    Offline: :func:`backend.web.core.agent_state._pane_quit_to_shell`): the
+    pane is a live tmux, which ``_ensure_agent_session`` would only reattach,
+    so the Restart did nothing. That leftover shell session is closed here so
+    the launch that follows starts the agent again (resuming its
+    conversation). Only on that proof — a pane running anything else is left
+    alone. Never raises; True when it closed one."""
+    try:
+        from backend.session import tmux
+
+        name = srv._live_session_name(tmux.to_mindflock_tmux_name(title))
+        if name is None:
+            return False
+        fg, created, pane_pid, _size = srv._pane_meta(name)
+        if not srv._pane_quit_to_shell(
+            getattr(inst, "Program", "") or "", fg, pane_pid, created, time.time()
+        ):
+            return False
+        srv._kill_named_session(name)
+        _info("revive %s: closed the shell its agent quit to", title)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def relaunch(
     inst, title: str, srv=None, release: bool = False
 ) -> Tuple[str, Optional[str], bool]:
@@ -498,6 +524,7 @@ def relaunch(
     if was_held is not None:
         _held.release(title)
     mid_turn = died_mid_turn(srv, inst, title)
+    _drop_quit_shell(srv, inst, title)
     name, err = srv._ensure_agent_session(inst, title)
     if err is not None:
         if was_held is not None:
@@ -760,6 +787,35 @@ _AUTO_GAVE_UP: Dict[str, str] = {}
 #: title -> epoch of its last auto-revive (see AUTO_SETTLE_SECONDS).
 _AUTO_REVIVED_AT: Dict[str, float] = {}
 _AUTO_RUN: Dict[str, object] = {"busy": False, "last": 0.0, "held": False}
+#: When this server process started: an exit marker written after it is a
+#: death during this run (see :func:`observe`).
+_STARTED_AT = time.time()
+#: title -> mtime of the exit marker :func:`observe` already judged.
+_JUDGED_MARK: Dict[str, float] = {}
+
+
+def _fresh_exit_mark(title: str) -> Optional[float]:
+    """The mtime of ``title``'s exit marker when the launch wrapper wrote it
+    during this server's run and :func:`observe` has not judged it yet, else
+    None. A marker from before the start is the boot hold's business
+    (:func:`hold_on_boot`); a relaunch deletes the marker first."""
+    try:
+        from backend.session import tmux
+        from backend.web.core import terminal
+
+        mt = (
+            terminal._exit_marker_path(tmux.to_mindflock_tmux_name(title))
+            .stat()
+            .st_mtime
+        )
+    except Exception:  # noqa: BLE001 — no marker, no evidence
+        return None
+    if mt < _STARTED_AT:
+        return None
+    with _AUTO_LOCK:
+        if _JUDGED_MARK.get(title) == mt:
+            return None
+    return mt
 
 
 def _auto_on() -> bool:
@@ -996,10 +1052,25 @@ def observe(srv, title: str, inst, activity: str, now: Optional[float] = None):
             # The probe behind this "offline" got no answer (a has-session
             # timeout under load, a tmux error): no evidence of a death.
             return
+        # A death counts once: seen live by a tick and now Offline, or — for
+        # an agent that died between two ticks (a CLI crashing a second after
+        # its launch) — an exit marker written during this run and not judged
+        # yet. Without the second, such a crash was never held: the pane's
+        # terminal socket relaunched it, it crashed again, and the row cycled
+        # Idle → Offline for minutes until one tick happened to see it live.
+        mark = _fresh_exit_mark(title)
         with _AUTO_LOCK:
-            if title not in _AUTO_LIVE:
+            if title not in _AUTO_LIVE and mark is None:
                 return
+        if _alive(srv, title):
+            # Its tmux is still up: the wrapper wrote the marker and the
+            # session is closing (judged on the next tick), or the agent quit
+            # to the launcher's shell (nothing relaunches a live pane).
+            return
+        with _AUTO_LOCK:
             _AUTO_LIVE.discard(title)
+            if mark is not None:
+                _JUDGED_MARK[title] = mark
         if not _should_run(inst):
             return
         if not enabled():
@@ -1216,6 +1287,7 @@ def _auto_reset_for_tests() -> None:
         _AUTO_GAVE_UP.clear()
         _AUTO_REVIVED_AT.clear()
         _AUTO_RUN.update({"busy": False, "last": 0.0, "held": False})
+        _JUDGED_MARK.clear()
     with _OOM_LOCK:
         _OOM_SEEN.update({"count": None, "at": None})
 

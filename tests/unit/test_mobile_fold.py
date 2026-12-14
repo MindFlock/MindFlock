@@ -255,12 +255,12 @@ def test_the_summary_line_counts_and_marks_what_needs_you():
             {"key": "todo", "n": 12, "text": "12 to-dos"},
         ],
         "you": 3,
-        "mark": "3 to-dos wait on you",
+        "mark": "(3 waiting on you)",
     }
     assert run("F.digest({you: 1, todo: 1})") == {
         "parts": [{"key": "todo", "n": 1, "text": "1 to-do"}],
         "you": 1,
-        "mark": "1 to-do waits on you",
+        "mark": "(1 waiting on you)",
     }
     assert "need" not in run("F.digest({you: 2, todo: 2})")["mark"]
     # Control: nothing needs you, no mark.

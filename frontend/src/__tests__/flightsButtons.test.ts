@@ -12,9 +12,12 @@ import { SRC, attr, css, cssRule, tagsWith } from "./sourceText";
 
 /** A tier class, or a class whose own rules wear one (where it lives). */
 const TIERS: Record<string, string> = {
-  // primary — .btn-primary (settings/screens/screens.css)
+  // primary — .btn-primary (styles/system.css: `btn btn-primary`, or alone,
+  // the older spelling)
   "btn-primary": "primary",
-  // secondary — .test-btn (dialogs/SetupDialog.css) and the classes built on it
+  // secondary — `btn btn-secondary` (styles/system.css); .test-btn is its
+  // older spelling, the same look
+  "btn-secondary": "secondary",
   "test-btn": "secondary",
   // UX unity pass: Tidy went to the toolbar's ⋯; Pan-on's chip took its tier.
   "sky-tool-on": "secondary (Sky.css)",
@@ -25,7 +28,6 @@ const TIERS: Record<string, string> = {
   "fl-chip": "chip (Sky.css .sky-flypick)",
   "fl-toggle": "chip, a switch",
   "sky-ready-run": "chip, a ready chain's ▶ Run pill (SkyChain.css)",
-  "sky-held-start": "chip, a held session's Offline · Start state chip (SkyLine.css)",
   // quiet-icon — .fl-icon-btn (StopParts.css), the top bar's .tb-item
   "fl-icon-btn": "quiet",
   "fl-gap-add": "quiet, accent-edged (FlywayCanvas.css)",
@@ -97,16 +99,16 @@ describe("every flights button wears a tier", () => {
     expect(shelf.match(/className: "sky-stop-chip[^"]*"/g)?.length).toBeGreaterThanOrEqual(3);
   });
 
-  it("no class that exists nowhere (.btn-secondary was Cancel's)", () => {
-    for (const [path, src] of FLIGHTS) expect(src, path).not.toMatch(/\bbtn-secondary\b/);
+  it("no class that exists nowhere: .btn-secondary only beside .btn (styles/system.css `.btn.btn-secondary`; alone it was Cancel's dead class)", () => {
+    for (const [path, src] of FLIGHTS) expect(src, path).not.toMatch(/(?<!\bbtn )\bbtn-secondary\b/);
   });
 
-  it("the dialogs name their tiers: every action is test-btn or btn-primary", () => {
+  it("the dialogs name their tiers: every action is btn-primary, btn btn-secondary or test-btn", () => {
     for (const f of ["StopDialog.tsx", "TakeoffDialog.tsx", "NewSessionBlock.tsx"]) {
       const src = SRC["components/flights/" + f];
       const tags = [...tagsWith(src, "type", "button"), ...tagsWith(src, "type", "submit")].filter((t) => t.name === "button");
       const actions = tags.filter((t) => !/fl-icon-btn|sky-new-close/.test(t.text));
-      for (const t of actions) expect(t.text, f).toMatch(/className="[^"]*\b(test-btn|btn-primary)\b/);
+      for (const t of actions) expect(t.text, f).toMatch(/className="[^"]*\b(test-btn|btn-primary|btn-secondary)\b/);
     }
   });
 });

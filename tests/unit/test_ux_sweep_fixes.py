@@ -32,7 +32,9 @@ def test_symbol_only_buttons_carry_a_name():
         FE / "components" / "NotificationsBell.tsx"
     )
     assert (
-        _read(FE / "components" / "AnswerStrip.tsx").count('aria-label="Open its pane"')
+        _read(FE / "components" / "AnswerStrip.tsx").count(
+            'aria-label="Open the prompt"'
+        )
         == 2
     )
 

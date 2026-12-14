@@ -16,7 +16,10 @@
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 24px;
+  /* The dialog frame's top inset: 16px, the same in Settings, Intake, New,
+     Schedule and To-do, so every title row sits at one height under the
+     shared top edge (.modal.top-dialog, Modal.css). */
+  padding: 16px 24px 24px;
   width: 860px;
   max-width: calc(100vw - 32px);
   box-sizing: border-box;

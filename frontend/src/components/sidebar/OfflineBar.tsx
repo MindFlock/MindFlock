@@ -1,4 +1,4 @@
-/** "N agents offline · Restart all" — the Offline chip's Restart, for
+/** "3 offline · ▶ Restart all" — the Offline chip's Restart, for
  * every row that offers it. After the OOM killer (or a crash) takes several
  * agents down at once, clicking each chip in turn is the chore this removes.
  *
@@ -11,11 +11,13 @@
  * up; one row's own chip is the button for one.
  *
  * Sessions HELD offline after a crash (lib/heldOffline, backend
- * core/held.py) turn the bar into a calm notice from ONE row up: "3 sessions
- * stayed offline after a crash, so they use no memory. Start the ones you
- * need." [Restart all] [×]. Its × hides it until a session it was not about is
- * held (a later crash); the plain bar comes back underneath when two or more
- * are still offline. */
+ * core/held.py) turn the bar into a calm notice from ONE row up: "1 offline
+ * after a crash · ▶ Restart · ×". Either form is ONE compact row (pass-2
+ * M11): a two-line sentence here pushed another device's needs-you rows off
+ * a 1280×800 rail. The full sentence (heldNoticeText) and the low-memory
+ * warning ride the row's tooltip and its accessible name. Its × hides it
+ * until a session it was not about is held (a later crash); the plain bar
+ * comes back underneath when two or more are still offline. */
 
 import { isMemoryCancel, sleptLine, withMemoryConfirm } from "../../lib/memoryConfirm";
 import { useState } from "react";
@@ -144,38 +146,43 @@ export function OfflineBar() {
       void refreshInstances();
     }
   };
+  // "Restart" for one, "Restart all" for several: the same sweep either way.
+  const many = titles.length !== 1;
   const startAll = (
     <button
       type="button"
       className="ob-btn"
       disabled={busy || !titles.length}
       title={
-        "Restart every offline agent, two at a time, resuming its conversation; " +
+        "Restart " + (many ? "every offline agent, two at a time," : "the offline agent,") + " resuming its conversation; " +
         "an agent that died mid-task is told to continue where it left off." +
         (low ? " Memory is low: it asks first, and starts that can't fit yet wait for memory." : "")
       }
       onClick={() => void run()}
     >
-      ▶ Restart all
+      {many ? "▶ Restart all" : "▶ Restart"}
     </button>
   );
+  // Low memory: two words on the row, the sentence in their tooltip.
   const lowLine = low ? (
-    <span className="ob-low" role="note">
-      {LOW_MEMORY_LINE}
+    <span className="ob-low" role="note" title={LOW_MEMORY_LINE} aria-label={LOW_MEMORY_LINE}>
+      memory low
     </span>
   ) : null;
+  const tip = (line: string) => line + (low ? "\n" + LOW_MEMORY_LINE : "");
 
-  if (notice)
+  if (notice) {
+    const sentence = heldNoticeText(held.length);
     return (
-      <div id="offline-bar" className="ob-held" role="status" aria-label="Sessions offline after a crash">
-        <span className="ob-text">{busy ? "Restarting offline agents…" : heldNoticeText(held.length)}</span>
+      <div id="offline-bar" className="ob-held" role="status" aria-label={sentence} title={tip(sentence)}>
+        <span className="ob-text">{busy ? "Restarting…" : held.length + " offline after a crash"}</span>
         {lowLine}
         <span className="ob-acts">
           {startAll}
           <button
             type="button"
             className="ob-x"
-            title="Hide this notice — the sessions stay offline until you press Start"
+            title="Hide this notice — the sessions stay offline until you press Restart"
             aria-label="Hide this notice"
             onClick={() => {
               writeDismissed(heldKey);
@@ -187,10 +194,12 @@ export function OfflineBar() {
         </span>
       </div>
     );
+  }
 
+  const count = offline.length + " agents offline";
   return (
-    <div id="offline-bar" role="group" aria-label="Offline agents">
-      <span className="ob-count">{busy ? "Restarting offline agents…" : offline.length + " agents offline"}</span>
+    <div id="offline-bar" role="group" aria-label="Offline agents" title={tip(count)}>
+      <span className="ob-count">{busy ? "Restarting…" : offline.length + " offline"}</span>
       {lowLine}
       {startAll}
     </div>

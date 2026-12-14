@@ -38,11 +38,12 @@
 .inst-row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--sp-3);
   /* Left padding is the grip's lane: the grip is absolutely positioned (see
      .inst .grip) so it costs the row no width, and this keeps it from landing
      on top of the Alt+N number when it fades in. */
-  padding: 9px 8px 9px 12px;
+  /* The spacing scale (tokens.css): 8px round, 12px on the grip's side. */
+  padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-5);
   border-radius: var(--radius-md);
   cursor: pointer;
   /* Anchors the grip to THIS row rather than to .inst, which also contains the
@@ -98,7 +99,7 @@
   flex: none;
   width: 11px;
   text-align: center;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: var(--muted);
   font-family: ui-monospace, Menlo, Consolas, monospace;
 }
@@ -179,13 +180,13 @@
   box-shadow: 0 0 6px var(--tone-broken);
 }
 
-/* Offline's remedy, on the chip: "Offline ↻ Restart" is one button. */
+/* Offline's remedy, on the chip: "Offline ↻ Restart" is one button. Size,
+   weight and height are the StateChip's (styles/system.css .mf-chip); the
+   chip's own sheet only lays it out. */
 .inst .stagechip.chip-restart {
   cursor: pointer;
   border: 0;
-  font: inherit;
-  font-size: 10px;
-  line-height: inherit;
+  font-family: inherit;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -226,9 +227,7 @@
 .inst button.stagechip.chip-uncommitted {
   cursor: pointer;
   border: 0;
-  font: inherit;
-  font-size: 10px;
-  line-height: inherit;
+  font-family: inherit;
 }
 
 .inst button.stagechip.chip-uncommitted:hover {
@@ -246,9 +245,7 @@
 .inst .stagechip.chip-needs {
   cursor: pointer;
   border: 0;
-  font: inherit;
-  font-size: 10px;
-  line-height: inherit;
+  font-family: inherit;
 }
 
 .inst .stagechip.chip-needs:hover {
@@ -296,11 +293,8 @@
   display: inline-flex;
 }
 
-/* An automatic start that waited and then failed: red, like a broken state. */
-.inst .stagechip.chip-startfail {
-  color: var(--tone-broken);
-  border-color: var(--tone-broken);
-}
+/* An automatic start that waited and then failed: red, like a broken state
+   — the StateChip's failed tone (its chip.cls carries it), nothing here. */
 
 /* The session's actions (⋮), at the row's right end beside the ✕. Quiet
    until it's wanted: drawn on hover, on keyboard focus anywhere in the row,
@@ -393,8 +387,8 @@
   /* 12px, not the 13px body size: the row has to fit a grip, a number, a
      status dot, the stage chip, the ⋮ and the ✕ alongside the name, and
      ellipsizing the name is the thing that actually costs the user. */
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   flex: 1 1 auto;
   min-width: 34px;
   white-space: nowrap;
@@ -443,8 +437,8 @@
   margin: -1px 0;
   font-family: inherit;
   /* Matches .inst .title exactly, or the row height jumps on rename. */
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--accent);
@@ -453,7 +447,7 @@
 }
 
 .inst .branch {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--muted);
   flex: 0 1 auto;
   max-width: 40%;
@@ -488,8 +482,8 @@
 }
 
 .inst .lineage {
-  font-size: 10.5px;
-  font-weight: 500;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
   line-height: 1.2;
   color: var(--muted);
   min-width: 0;
@@ -572,28 +566,12 @@
    the rail's narrow width to the buttons. A nested row that is ITSELF an
    orchestrator has its own connector dropping from its dot, so its strip
    clears that one instead. */
-.inst.nest-1 .flock-answer.fa-rail {
+.inst[class*="nest-"] .flock-answer.fa-rail {
   margin-left: 47px;
 }
 
-.inst.nest-2 .flock-answer.fa-rail {
-  margin-left: 61px;
-}
-
-.inst.nest-3 .flock-answer.fa-rail {
-  margin-left: 75px;
-}
-
-.inst.nest-1.has-stem .flock-answer.fa-rail {
+.inst[class*="nest-"].has-stem .flock-answer.fa-rail {
   margin-left: 54px;
-}
-
-.inst.nest-2.has-stem .flock-answer.fa-rail {
-  margin-left: 68px;
-}
-
-.inst.nest-3.has-stem .flock-answer.fa-rail {
-  margin-left: 82px;
 }
 
 /* Every row is focusable (Tab to the list, ↑/↓ between rows; a row carrying
@@ -673,6 +651,12 @@
   font-weight: 600;
 }
 
+/* The roll-up's counts as StateChips ("1 needs you", "1 halted"): a hair
+   apart from the words before them. */
+.inst .lineage .roll-chip {
+  margin-left: var(--sp-2);
+}
+
 .inst .lineage .ok {
   color: var(--green);
   font-weight: 600;
@@ -716,8 +700,36 @@
   font-size: 14px;
   padding: 0 6px;
   min-height: var(--ctl-h-xs);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   flex: none;
+  /* Closing is destructive and the ⋮ beside it is always there for it: the
+     ✕ shows only on the row's hover, keyboard focus anywhere in the row, or
+     the selected row (pass-2 m3) — the ⋮'s own rule. Hidden by opacity, so
+     it keeps its slot (no reflow) and stays in the Tab order: tabbing onto
+     it is focus in the row, which draws it. */
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.inst-row:hover .kill,
+.inst-row:has(:focus-visible) .kill,
+.inst:focus-visible .kill,
+.inst.active .kill,
+.inst .kill:focus-visible,
+.inst .kill.cleanup {
+  opacity: 1;
+}
+
+.inst .kill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* No hover to reveal it (touch): always drawn. */
+@media (hover: none) {
+  .inst .kill {
+    opacity: 1;
+  }
 }
 
 .inst .kill:hover {
@@ -887,7 +899,7 @@
   border-radius: var(--radius-sm);
   background: none;
   font: inherit;
-  font-size: 10px;
+  font-size: var(--fs-xs);
   line-height: 1.2;
   color: var(--muted);
   cursor: pointer;
@@ -920,21 +932,12 @@
   font-size: 9px;
 }
 
-/* The workers a fold hides that need you (the bell's list): the run group
-   header's gold count pill, a button that opens the first of them. */
+/* The workers a fold hides that need you (the bell's list): an attention
+   StateChip (styles/system.css; its look is the chip's), a button that
+   opens the first of them. Layout only here. */
 .inst .fold-needs {
   position: relative;
   flex: none;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: var(--gold-fill);
-  color: var(--gold-ink);
-  font: inherit;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.4;
-  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -1202,8 +1205,8 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* The chip's full words when the chip says only the head word
    (lib/railChip): "Needs you: Approve the merge", "Paused before Push". */
 .inst .lineage.chip-line {
-  color: var(--tone-attention);
-  font-weight: 500;
+  color: var(--tone-attention-text);
+  font-weight: var(--fw-semibold);
 }
 
 /* An agent that isn't installed: the row says why it never started. */
