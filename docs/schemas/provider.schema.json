@@ -259,6 +259,16 @@
           "default": [],
           "description": "argv template that starts a launch on a specific model, with `{model}` standing in for the model name (`[\"--model\", \"{model}\"]`). Applied when the session names a model (`profile_model`: the New dialog's Model, an MCP `spawn_session` `model`, a flight step's model) and no account route already carries it — see `backend.providers.launch_script.profile_overlay`. Empty = this CLI is never told a model at launch (the previous behaviour). Fills `ProviderConfig.model_args`."
         },
+        "no_git_args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "default": [],
+          "description": "argv tokens for a launch in a folder that is NOT a git repository (a General session, a plain folder): for a CLI that otherwise stops on \"no git repo here, create one?\" before the first prompt (`[launch] no_git_args`; aider: `--no-git`). Appended after `no_update_args` only when the launch context says `git_repo` is False, so a repo session's command is unchanged. Fills `ProviderConfig.no_git_args`."
+        },
         "no_update_args": {
           "type": "array",
           "items": {

@@ -385,7 +385,9 @@ async def _create_planned(plan: dict, request, program: str = "") -> dict:
         return {"kind": "new-failed", "say": refusal}
     title = await asyncio.to_thread(_session_create.free_title, plan["title_base"])
     payload = {"title": title, "repo_path": plan["repo_path"]}
-    if program:
+    if not plan["repo_path"]:
+        # No project named: the same guess the New dialog pre-selects.
+        payload["guess_place"] = True
         payload["program"] = program
     if plan.get("model"):
         payload["profile_model"] = plan["model"]
@@ -410,6 +412,21 @@ async def _create_planned(plan: dict, request, program: str = "") -> dict:
             _voice.arm_next(name)
     except Exception:  # noqa: BLE001 — the session exists; voice is enrichment
         pass
+    guess = (
+        body.get("place_guess") if isinstance(body.get("place_guess"), dict) else None
+    )
+    if guess is not None:
+        where = guess.get("name") or "General"
+        if guess.get("kind") == "general":
+            where = "General"
+        why = str(guess.get("why") or "")
+        out = _voice_router.started(title, where)
+        # Only a reason that quotes nobody: "like “<a past task>”" would speak
+        # the person's own words back (the no-echo rule) — the place is said.
+        if why and "“" not in why:
+            out["say"] = "Started %s in %s: %s." % (title, where, why)
+        out["place_guess"] = guess
+        return out
     return _voice_router.started(title, plan["repo_name"])
 
 

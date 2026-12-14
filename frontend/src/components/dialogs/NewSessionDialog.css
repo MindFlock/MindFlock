@@ -1,7 +1,12 @@
 /* Modal */
+/* Every dialog's backdrop sits on its own level: above the app's surfaces
+   (the rail's Tools row is 30, the sidebar edge 40 — with no level of its
+   own the Tools row and the find bar drew OVER an open dialog's corner) and
+   under the top bar (60), toasts (1000) and the coach tour (2500). */
 .modal {
   position: fixed;
   inset: 0;
+  z-index: 50;
   background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
@@ -2494,4 +2499,128 @@
    the dialog's layout. */
 .nf-signin-host {
   display: contents;
+}
+
+/* Where (newSession/WhereRow): General and the guessed repo, each with its
+   few words of why. The guessed chip is marked; the picked one is active. */
+.nf-where-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.nf-where .nf-where-chip {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 18px;
+  padding: var(--ctl-pad-xs);
+  min-height: var(--ctl-h-xs);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  overflow: hidden;
+}
+
+.nf-where .nf-where-chip:hover {
+  border-color: var(--accent);
+}
+
+.nf-where .nf-where-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.nf-where .nf-where-chip.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.nf-where .nf-where-chip.guessed .nf-where-name::after {
+  content: " ✦";
+  color: var(--accent);
+}
+
+.nf-where .nf-where-why {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 28ch;
+}
+
+.nf-where .nf-where-wait {
+  font-size: 11px;
+}
+
+/* What stands in for the Folder field while General is picked. */
+.nf-general-place {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+
+.nf-general-place .nf-general-title {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.nf-general-place .nf-general-says {
+  color: var(--muted);
+}
+
+#new-general-change {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Page 1's one-click door to a General session. */
+.nf-general-door {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nf-general-door:hover,
+.nf-general-door:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.nf-general-door .nf-general-door-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nf-general-door .nf-general-door-says {
+  font-size: 12px;
 }

@@ -118,7 +118,10 @@ export interface SessionAction {
 }
 
 const cfg = () => queryClient.getQueryData<Config>(["config"]);
-const git = (c: ActionCtx) => c.caps.git !== false;
+// A General session ("Ask or do anything on this computer") has no repo: its
+// git, PR, route and workspace verbs are left out, not greyed.
+const general = (c: ActionCtx) => !!c.inst?.general;
+const git = (c: ActionCtx) => c.caps.git !== false && !general(c);
 const gitHere = (c: ActionCtx) => git(c) && !c.shared;
 const settled = (c: ActionCtx) => !!c.inst && !c.inst.pending;
 // PR entries are never withheld: without gh/a token they still work, they
@@ -128,7 +131,7 @@ const prNote = (c: ActionCtx) => (c.prSupport ? "" : "opens GitHub");
 // can't be. (A shared folder, another device's row or a session still starting
 // just leaves the entry out.)
 const branchWhy = (c: ActionCtx): string => {
-  if (!c.inst || c.shared || isRemote(c.inst)) return "";
+  if (!c.inst || c.shared || isRemote(c.inst) || c.inst.general) return "";
   if (c.caps.git === false) return "git is not installed — install git to branch sessions";
   if (c.inst.git_repo === false)
     return `Branch needs a git repository — ${c.inst.folder || c.inst.path || "this folder"} isn’t one`;
@@ -178,8 +181,25 @@ export const SESSION_ACTIONS = {
   // agent, moves the worktree and resumes it there — this machine's rows only.
   move: {
     label: "Move to a folder…",
-    enabled: (c) => !c.shared && !!c.inst && !isRemote(c.inst) && c.inst.status !== "loading",
+    enabled: (c) => !c.shared && !!c.inst && !isRemote(c.inst) && c.inst.status !== "loading" && !general(c),
     run: (t) => useUi.getState().openDialogFor("move", t),
+  },
+  // Started in the wrong place (a General session that turned into work on a
+  // project, or a guess that picked the wrong repo): a fresh worktree in the
+  // chosen repo, the conversation carried where the CLI can resume it there,
+  // else a fresh start on a summary. The server refuses a worktree that has
+  // work of its own (ship it instead).
+  moveToRepo: {
+    label: "Move to repo…",
+    note: (c) => (general(c) ? "give it a repo and a branch" : "a fresh worktree in another repo"),
+    enabled: (c) =>
+      settled(c) &&
+      !c.shared &&
+      !isRemote(c.inst!) &&
+      c.inst!.status !== "loading" &&
+      !c.inst!.provisioned &&
+      c.caps.git !== false,
+    run: (t) => useUi.getState().openDialogFor("move-repo", t),
   },
   // Opens the Thread composer addressed to the session — what you type there
   // goes in as YOU, never through the agents' mailbox.
@@ -206,7 +226,7 @@ export const SESSION_ACTIONS = {
     keys: "Ctrl+K F",
     chord: "f",
     note: (c) => (c.inst ? LANE_LABEL[laneChoice(c.inst).lane] : ""),
-    enabled: (c) => settled(c) && !c.shared && !!fastTrackStep(c.inst!),
+    enabled: (c) => settled(c) && !c.shared && !general(c) && !!fastTrackStep(c.inst!),
     run: (t) => openFastTrackMenu(t),
   },
   // Workers — sessions this one starts. ONE entry, "Workers…", opens the
@@ -227,7 +247,7 @@ export const SESSION_ACTIONS = {
     label: "Workers: let the agent split this now",
     note: "it proposes workers; you approve them",
     enabled: (c) =>
-      settled(c) && !c.shared && !c.inst!.device && !c.title.includes("::") && !splitBlockReason(c.caps, c.inst!),
+      settled(c) && !c.shared && !general(c) && !c.inst!.device && !c.title.includes("::") && !splitBlockReason(c.caps, c.inst!),
     run: (t) => {
       const inst = instances().find((r) => r.title === t);
       if (!inst) return;
@@ -279,7 +299,7 @@ export const SESSION_ACTIONS = {
     label: "Duplicate session",
     keys: "Ctrl+K D",
     chord: "d",
-    enabled: (c) => !c.shared,
+    enabled: (c) => !c.shared && !general(c),
     run: (t) => void copySession(t),
   },
   // Duplicate's sibling for work that must not collide: its OWN worktree, on a
@@ -291,7 +311,12 @@ export const SESSION_ACTIONS = {
     chord: "b",
     note: (c) => branchWhy(c) || "new worktree on a new branch from this one",
     enabled: (c) =>
-      settled(c) && c.inst!.status !== "loading" && !c.shared && !isRemote(c.inst!) && !branchWhy(c),
+      settled(c) &&
+      c.inst!.status !== "loading" &&
+      !c.shared &&
+      !general(c) &&
+      !isRemote(c.inst!) &&
+      !branchWhy(c),
     why: branchWhy,
     run: (t) => void branchSession(t),
   },

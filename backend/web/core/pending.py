@@ -320,6 +320,7 @@ def rows(engine=None) -> list:
                 # Nothing to branch from until it has started (Branch is
                 # left out for a starting session anyway).
                 "git_repo": False,
+                "general": False,
                 "has_origin": False,
                 # No worktree yet, so no zones (red or green) to summarize.
                 "redzone": None,

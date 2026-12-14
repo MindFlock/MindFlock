@@ -527,10 +527,10 @@ def test_plan_the_project_may_come_after_the_task():
         "fix the login bug",
     )
     # "in" before words that name no project: they stay the task (and the
-    # project is asked for).
+    # place is guessed from it by the server).
     p = plan("new session to fix the bug in the parser module")
-    assert p["kind"] == "ask"
-    assert p["pending"]["task"] == "fix the bug in the parser module"
+    assert (p["kind"], p["repo_path"], p["guess"]) == ("new", "", True)
+    assert p["task"] == "fix the bug in the parser module"
 
 
 def test_plan_for_or_on_a_non_repo_is_the_task():
@@ -539,26 +539,56 @@ def test_plan_for_or_on_a_non_repo_is_the_task():
     assert p["title_base"] == "login-bug"
 
 
-def test_plan_without_a_project_asks_for_one():
-    # The current session's project first, then the most recent.
+def test_plan_without_a_project_is_guessed():
+    # No project named: the place is guessed from the task by the server
+    # (guess_place on the create, backend.web.core.repo_guess).
     p = plan("new session to fix it", session="login-fix")
     assert p == {
+        "kind": "new",
+        "title_base": "fix",
+        "name": "",
+        "repo_name": "",
+        "repo_path": "",
+        "task": "fix it",
+        "guess": True,
+    }
+    # …and with no task either, the task is asked for first.
+    p = plan("spin one up", session="mac::billing")
+    assert p == {
         "kind": "ask",
-        "say": "In which project? sitecheck-bot5, MindFlock, sitecheck-bot6 or parser?",
+        "say": "What should it do?",
         "pending": {
             "kind": "new",
-            "await": "repo",
+            "await": "task",
             "name": "",
-            "task": "fix it",
-            "choices": ["sitecheck-bot5", "MindFlock", "sitecheck-bot6", "parser"],
+            "task": "",
+            "repo_name": "",
+            "repo_path": "",
+            "guess": True,
         },
     }
-    # Another device's session has no project here.
-    p = plan("spin one up", session="mac::billing")
-    assert (
-        p["say"]
-        == "In which project? MindFlock, sitecheck-bot5, sitecheck-bot6 or parser?"
+    got = step("add tests for the queue", p["pending"])
+    assert (got["kind"], got["repo_path"], got["task"], got["guess"]) == (
+        "new",
+        "",
+        "add tests for the queue",
+        True,
     )
+
+
+def test_plan_unknown_project_asks_with_the_current_first():
+    # A named project it does not know: asked, the current session's first.
+    p = plan("new session in narnia to fix it", session="login-fix")
+    assert p["say"] == (
+        "I don't know a project called narnia. In which project? "
+        "sitecheck-bot5, MindFlock, sitecheck-bot6 or parser?"
+    )
+    assert p["pending"]["choices"] == [
+        "sitecheck-bot5",
+        "MindFlock",
+        "sitecheck-bot6",
+        "parser",
+    ]
 
 
 def test_plan_without_a_task_asks_for_one():
@@ -587,16 +617,15 @@ def test_plan_in_an_unknown_repo_asks_again():
 
 
 def test_plan_only_or_no_repository():
+    # One known project, or none: still the server's guess (a General session
+    # when nothing points at a repo) — never "open a project first".
     only = [{"name": "solo", "path": "/r/solo", "source": "nearby"}]
     p = plan("new session to fix it", rows=[], repos=only)
-    assert (p["kind"], p["repo_path"]) == ("new", "/r/solo")
-    assert (
-        plan("new session", rows=[], repos=only)["say"] == "What should it do in solo?"
+    assert (p["kind"], p["repo_path"], p["guess"]) == ("new", "", True)
+    assert plan("new session in solo", rows=[], repos=only)["say"] == (
+        "What should it do in solo?"
     )
-    assert plan("new session", rows=[], repos=[]) == {
-        "kind": "new-failed",
-        "say": "I don't know any projects yet: open one from the New dialog first.",
-    }
+    assert plan("new session", rows=[], repos=[])["say"] == "What should it do?"
 
 
 def test_title_base():
@@ -2212,10 +2241,10 @@ def step(text, pending, session="login-fix", repos=REPOS):
 
 
 def test_new_session_conversation_project_then_task():
-    a = plan("start a new session", session="login-fix", rows=FLEET)
-    assert (
-        a["say"]
-        == "In which project? MindFlock, sitecheck-bot5, sitecheck-bot6 or parser?"
+    a = plan("start a new session in narnia", session="login-fix", rows=FLEET)
+    assert a["say"] == (
+        "I don't know a project called narnia. In which project? "
+        "MindFlock, sitecheck-bot5, sitecheck-bot6 or parser?"
     )
     b = step("the sitecheck repo", a["pending"])
     assert b == {
@@ -2255,13 +2284,13 @@ def test_new_session_conversation_project_then_task():
     ],
 )
 def test_new_session_project_answers(said, path):
-    a = plan("new session to add tests", session="login-fix", rows=FLEET)
+    a = plan("new session in narnia to add tests", session="login-fix", rows=FLEET)
     got = step(said, a["pending"])
     assert (got["kind"], got["repo_path"], got["task"]) == ("new", path, "add tests")
 
 
 def test_new_session_project_and_task_in_one_answer():
-    a = plan("spin one up", session="login-fix", rows=FLEET)
+    a = plan("spin one up in narnia", session="login-fix", rows=FLEET)
     got = step("parser, and add tests for the queue", a["pending"])
     assert (got["kind"], got["repo_path"], got["task"]) == (
         "new",
@@ -2297,7 +2326,7 @@ def test_new_session_task_answers():
 
 
 def test_new_session_cancel_and_not_an_answer():
-    a = plan("start a new session", session="login-fix", rows=FLEET)
+    a = plan("start a new session in narnia", session="login-fix", rows=FLEET)
     for words in ("never mind", "cancel", "forget it", "don't start it"):
         assert step(words, a["pending"]) == {
             "kind": "new-failed",
@@ -2345,7 +2374,7 @@ def test_route_pick_beats_the_question_tool(env):
 
 
 def test_route_new_session_conversation(env):
-    asked = route("start a new session", "docs")
+    asked = route("start a new session in narnia", "docs")
     assert asked["kind"] == "ask" and asked["pending"]["await"] == "repo"
     assert env.created == []
     task = route("parser", "docs", pending=asked["pending"])
@@ -2369,6 +2398,14 @@ def test_route_new_session_conversation(env):
         == "Okay, no new session."
     )
     assert len(env.created) == 1
+
+
+def test_route_new_session_without_a_project_sends_the_guess(env):
+    got = route("start a new session to add tests for the queue", "docs")
+    assert got["kind"] == "new"
+    assert env.created[-1]["repo_path"] == ""
+    assert env.created[-1]["guess_place"] is True
+    assert env.created[-1]["prompt"] == "add tests for the queue"
 
 
 def test_route_ignores_a_pending_that_is_not_an_object(env):

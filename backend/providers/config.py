@@ -29,6 +29,7 @@ TOML shape::
     model_args = ["--model", "{model}"]   # when the session names a model
     prompt_separator = true     # `-- ` before the prompt_arg expansion
     no_update_args = ["--no-update-check"]     # keep the updater off the first Enter
+    no_git_args = ["--no-git"]  # outside a git repo (a General session) only
     no_update_env = { MYCLI_NO_UPDATE = "1" }  # ...or its env form
     ready_pattern = "^> ?$"     # ERE: its input box is on screen (typed prompts)
 
@@ -204,6 +205,13 @@ class ProviderConfig:
     #: screen installs and exits, an unattended session's first prompt would
     #: otherwise kill it. Appended to every launch right after the command.
     no_update_args: Tuple[str, ...] = ()
+    #: argv tokens for a launch in a folder that is NOT a git repository (a
+    #: General session, a plain folder): for a CLI that otherwise stops on
+    #: "no git repo here, create one?" before the first prompt
+    #: (``[launch] no_git_args``; aider: ``--no-git``). Appended after
+    #: :attr:`no_update_args` only when the launch context says ``git_repo``
+    #: is False, so a repo session's command is unchanged.
+    no_git_args: Tuple[str, ...] = ()
     #: The same, as environment variables (``[launch] no_update_env``),
     #: merged into :attr:`launch_env` for every launch.
     no_update_env: Tuple[Tuple[str, str], ...] = ()
@@ -1096,6 +1104,11 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         # answer "Run pip install?" the same way, upgrade aider and exit (not
         # provoked here: 0.86.2 was current). Both off on every launch.
         no_update_args=("--no-check-update", "--no-show-release-notes"),
+        # Outside a git repo aider asks "No git repo found, create one to
+        # track aider's changes (recommended)? (Y)es/(N)o" before its input
+        # line, where the typed first prompt would land; a General session
+        # wants no repo, so it starts with --no-git there.
+        no_git_args=("--no-git",),
         # aider has no interactive prompt flag (--message / --message-file
         # answer once and exit), so its first prompt is typed in. Typed at the
         # first quiet second, aider 0.86.2 was still loading: the text landed
@@ -2490,6 +2503,7 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
         model_args=_validate_model_args(launch.get("model_args", ())),
         prompt_separator=bool(launch.get("prompt_separator", False)),
         no_update_args=validate_launch_args(launch.get("no_update_args", ())),
+        no_git_args=validate_launch_args(launch.get("no_git_args", ())),
         no_update_env=validate_env_table(
             launch.get("no_update_env"), "[launch] no_update_env"
         ),

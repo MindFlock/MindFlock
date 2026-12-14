@@ -298,6 +298,10 @@ class InstanceData:
     # line). Set once at create time. Only emitted when set, so pre-feature
     # entries serialize unchanged.
     task: str = ""
+    # A General session (no repo; runs in place in its own folder under
+    # ~/.mindflock/general — backend.session.general). Only emitted when
+    # True, so ordinary entries serialize unchanged.
+    general: bool = False
 
     def to_dict(self) -> dict:
         """Build the JSON-ready dict, preserving Go field order exactly."""
@@ -338,6 +342,8 @@ class InstanceData:
             d["peer_share"] = self.peer_share
         if self.task:
             d["task"] = self.task
+        if self.general:
+            d["general"] = True
         return d
 
     @classmethod
@@ -377,6 +383,7 @@ class InstanceData:
                 d.get("peer_share") if isinstance(d.get("peer_share"), str) else ""
             ),
             task=(d.get("task") if isinstance(d.get("task"), str) else ""),
+            general=bool(d.get("general", False)),
         )
 
 

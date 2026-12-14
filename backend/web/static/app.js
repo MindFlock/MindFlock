@@ -31244,6 +31244,7 @@ function resetStep(inst) {
 	const title = inst.title;
 	const caps = queryClient.getQueryData(["config"])?.caps;
 	if (caps && !caps.git) return null;
+	if (inst.general) return null;
 	if (!title || inst.status === "loading" || inst.status === "paused") return null;
 	if (inst.workspace_missing) return null;
 	if (isStageReset(inst)) return null;
@@ -31523,6 +31524,7 @@ function fastTrackStep(inst) {
 	if (caps && !caps.git) return null;
 	if (!title || inst.workspace_missing) return null;
 	if (inst.peer_share) return null;
+	if (inst.general) return null;
 	const { lane, askFirst } = laneChoice(inst);
 	const run = inst.autopilot;
 	const running = !!(run && run.depth && run.state === "running");
@@ -31558,6 +31560,7 @@ function nextStep$1(inst) {
 	if (!title || inst.status === "loading" || inst.status === "paused") return null;
 	if (inst.workspace_missing) return null;
 	if (inst.peer_share) return null;
+	if (inst.general) return null;
 	switch (guidedStage(inst)) {
 		case "agent": return {
 			label: "Commit…",
@@ -33778,6 +33781,7 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	moveErrorText: () => moveErrorText,
 	moveRefusal: () => moveRefusal,
 	moveSession: () => moveSession,
+	moveToRepoSession: () => moveToRepoSession,
 	newestEntries: () => newestEntries,
 	offerRedZoneOverride: () => offerRedZoneOverride,
 	offerUrl: () => offerUrl,
@@ -34417,6 +34421,34 @@ async function moveSession(title, dest, force = false) {
 	return {
 		ok: true,
 		to: r?.to || dest
+	};
+}
+async function moveToRepoSession(title, repo, force = false) {
+	const name = windowName(title);
+	let r = null;
+	try {
+		r = await instApi(title, "/move-to-repo", {
+			method: "POST",
+			json: {
+				repo_path: repo,
+				force
+			}
+		});
+	} catch (err) {
+		const refusal = moveRefusal(err);
+		const message = moveErrorText(err);
+		if (!(refusal === "working" && !force)) errorPop(`Moving “${name}” into a repo failed`, message);
+		return {
+			ok: false,
+			refusal,
+			message
+		};
+	}
+	markMoving(title);
+	toast(`Moving “${name}” into ${repo.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || repo}…`);
+	return {
+		ok: true,
+		to: r?.to || repo
 	};
 }
 function commitSession(title) {
@@ -36696,12 +36728,13 @@ function actionCtx(title, opts = {}) {
 	};
 }
 var cfg = () => queryClient.getQueryData(["config"]);
-var git = (c) => c.caps.git !== false;
+var general = (c) => !!c.inst?.general;
+var git = (c) => c.caps.git !== false && !general(c);
 var gitHere = (c) => git(c) && !c.shared;
 var settled = (c) => !!c.inst && !c.inst.pending;
 var prNote = (c) => c.prSupport ? "" : "opens GitHub";
 var branchWhy = (c) => {
-	if (!c.inst || c.shared || isRemote(c.inst)) return "";
+	if (!c.inst || c.shared || isRemote(c.inst) || c.inst.general) return "";
 	if (c.caps.git === false) return "git is not installed — install git to branch sessions";
 	if (c.inst.git_repo === false) return `Branch needs a git repository — ${c.inst.folder || c.inst.path || "this folder"} isn’t one`;
 	return "";
@@ -36752,8 +36785,14 @@ var SESSION_ACTIONS = {
 	},
 	move: {
 		label: "Move to a folder…",
-		enabled: (c) => !c.shared && !!c.inst && !isRemote(c.inst) && c.inst.status !== "loading",
+		enabled: (c) => !c.shared && !!c.inst && !isRemote(c.inst) && c.inst.status !== "loading" && !general(c),
 		run: (t) => useUi.getState().openDialogFor("move", t)
+	},
+	moveToRepo: {
+		label: "Move to repo…",
+		note: (c) => general(c) ? "give it a repo and a branch" : "a fresh worktree in another repo",
+		enabled: (c) => settled(c) && !c.shared && !isRemote(c.inst) && c.inst.status !== "loading" && !c.inst.provisioned && c.caps.git !== false,
+		run: (t) => useUi.getState().openDialogFor("move-repo", t)
 	},
 	message: {
 		label: "Message…",
@@ -36775,7 +36814,7 @@ var SESSION_ACTIONS = {
 		keys: "Ctrl+K F",
 		chord: "f",
 		note: (c) => c.inst ? LANE_LABEL[laneChoice(c.inst).lane] : "",
-		enabled: (c) => settled(c) && !c.shared && !!fastTrackStep(c.inst),
+		enabled: (c) => settled(c) && !c.shared && !general(c) && !!fastTrackStep(c.inst),
 		run: (t) => openFastTrackMenu(t)
 	},
 	workers: {
@@ -36787,7 +36826,7 @@ var SESSION_ACTIONS = {
 	split: {
 		label: "Workers: let the agent split this now",
 		note: "it proposes workers; you approve them",
-		enabled: (c) => settled(c) && !c.shared && !c.inst.device && !c.title.includes("::") && !splitBlockReason(c.caps, c.inst),
+		enabled: (c) => settled(c) && !c.shared && !general(c) && !c.inst.device && !c.title.includes("::") && !splitBlockReason(c.caps, c.inst),
 		run: (t) => {
 			const inst = instances$2().find((r) => r.title === t);
 			if (!inst) return;
@@ -36829,7 +36868,7 @@ var SESSION_ACTIONS = {
 		label: "Duplicate session",
 		keys: "Ctrl+K D",
 		chord: "d",
-		enabled: (c) => !c.shared,
+		enabled: (c) => !c.shared && !general(c),
 		run: (t) => void copySession(t)
 	},
 	branch: {
@@ -36837,7 +36876,7 @@ var SESSION_ACTIONS = {
 		keys: "Ctrl+K B",
 		chord: "b",
 		note: (c) => branchWhy(c) || "new worktree on a new branch from this one",
-		enabled: (c) => settled(c) && c.inst.status !== "loading" && !c.shared && !isRemote(c.inst) && !branchWhy(c),
+		enabled: (c) => settled(c) && c.inst.status !== "loading" && !c.shared && !general(c) && !isRemote(c.inst) && !branchWhy(c),
 		why: branchWhy,
 		run: (t) => void branchSession(t)
 	},
@@ -50802,20 +50841,20 @@ function theirsLine(t) {
 	if (t.activity) bits.push(t.activity);
 	return bits.join(" · ");
 }
-function base$1(linkId) {
+function base$2(linkId) {
 	return "/api/peer/links/" + encodeURIComponent(linkId) + "/sessions";
 }
 function fetchPeerSessions(linkId) {
-	return api(base$1(linkId));
+	return api(base$2(linkId));
 }
 function sharePeerSession(linkId, title, mode) {
-	return api(base$1(linkId), { json: {
+	return api(base$2(linkId), { json: {
 		title,
 		mode
 	} });
 }
 function withdrawPeerSession(linkId, title) {
-	return api(base$1(linkId) + "/" + encodeURIComponent(title), { method: "DELETE" });
+	return api(base$2(linkId) + "/" + encodeURIComponent(title), { method: "DELETE" });
 }
 var FOCUS_HEARTBEAT_MS = 3e4;
 function peerRowTitle(title, rows) {
@@ -70204,13 +70243,24 @@ function TopBar() {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "tb-brand" + (fit.brand ? "" : " tb-folded"),
 				ref: brandRef,
-				children: ["MindFlock", window.mfshell?.dev && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					style: {
-						color: "var(--red)",
-						fontWeight: 700
-					},
-					children: "-DEV"
-				})]
+				children: [
+					"MindFlock",
+					window.mfshell?.dev && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						style: {
+							color: "var(--red)",
+							fontWeight: 700
+						},
+						children: "-DEV"
+					}),
+					version && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						id: "tb-version-word",
+						className: "tb-version-word",
+						title: "What's new",
+						onClick: openWhatsNew,
+						children: ["v", version]
+					})
+				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "tb-drag" }),
 			mac && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -73923,7 +73973,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		greyed(fromTable("pr"), empty ? NOTHING_TO_PUSH : noGithub),
 		greyed(fromTable("merge"), noGithub),
 		fromTable("viewPr"),
-		ft && !peer && {
+		ft && !peer && !inst.general && {
 			key: "fast-track",
 			label: "Goes as far as…",
 			note: LANE_SHORT[laneChoice(inst).lane],
@@ -73961,7 +74011,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 	const moving = isMovingRow(inst);
 	const session = keep([
 		fromTable("rename"),
-		!remote && !peer && !inst.pending && {
+		!remote && !peer && !inst.general && !inst.pending && {
 			key: "move",
 			label: "Move to a folder…",
 			disabled: moving,
@@ -73969,6 +74019,11 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			title: moving ? "Being moved — it resumes in its new folder when the move is done" : "Pauses the agent, moves the session's folder somewhere new, and resumes it there",
 			run: () => openMoveSession(title)
 		},
+		fromTable("moveToRepo", {
+			disabled: moving,
+			note: moving ? "moving…" : actionNote("moveToRepo", ctx),
+			title: inst.general ? "Give it a repo: a new branch there, the conversation carried where the agent can resume it" : "A fresh worktree in another repo — for a session that started in the wrong one"
+		}),
 		fromTable("popout", { title: "Opens it in a window of its own (or drag its header out of this window)" }),
 		fromTable("dock", { title: "Closes its own window; it comes back to its place in the grid" }),
 		fromTable("showWindow", { title: "Brings its own window to the front" }),
@@ -74003,14 +74058,14 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			title: "A shell in this session's folder",
 			run: () => openTab(title, "shell")
 		},
-		ctx.caps.git !== false && !tabs.has("diff") && {
+		ctx.caps.git !== false && !inst.general && !tabs.has("diff") && {
 			key: "diff",
 			label: "Diff",
 			title: "What this session changed",
 			run: () => useUi.getState().openDiff(title)
 		},
-		ctx.caps.git !== false && !tabs.has("map") && fromTable("map"),
-		!remote && !peer && !inst.pending && {
+		ctx.caps.git !== false && !inst.general && !tabs.has("map") && fromTable("map"),
+		!remote && !peer && !inst.general && !inst.pending && {
 			key: "flyway",
 			label: "Add a stop…",
 			title: "Open this session's Route tab: add a stop, or a saved route, to its route",
@@ -75127,21 +75182,21 @@ function stepsToLines(steps) {
 		return (s.side === "theirs" ? "[theirs] " : "") + (s.actor === "human" ? "[human] " : "") + s.text + (s.expect ? " -> " + s.expect : "");
 	}).join("\n");
 }
-var base = (linkId) => "/api/peer/links/" + encodeURIComponent(linkId) + "/joint/check";
+var base$1 = (linkId) => "/api/peer/links/" + encodeURIComponent(linkId) + "/joint/check";
 function writeCheck(linkId, steps) {
-	return api(base(linkId), {
+	return api(base$1(linkId), {
 		method: "POST",
 		json: { steps }
 	});
 }
 function askCheck(linkId) {
-	return api(base(linkId) + "/ask", { method: "POST" });
+	return api(base$1(linkId) + "/ask", { method: "POST" });
 }
 function runCheck(linkId) {
-	return api(base(linkId) + "/run", { method: "POST" });
+	return api(base$1(linkId) + "/run", { method: "POST" });
 }
 function answerStep(linkId, stepId, result, note = "") {
-	return api(base(linkId) + "/answer", {
+	return api(base$1(linkId) + "/answer", {
 		method: "POST",
 		json: {
 			step_id: stepId,
@@ -122177,11 +122232,12 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		ticketing: true,
 		github: true
 	};
+	const gitHere = caps.git !== false && !inst.general;
 	const missing = !!inst.workspace_missing;
 	const loading = inst.status === "loading";
 	const paused = inst.status === "paused";
 	const savedTab = (inst.peer_share && lastTab === "shell" ? "agent" : lastTab) || "agent";
-	const [tab, setTab] = (0, import_react.useState)(paneTab(savedTab, caps.git));
+	const [tab, setTab] = (0, import_react.useState)(paneTab(savedTab, gitHere));
 	const [booted, setBooted] = (0, import_react.useState)(false);
 	const [wsState, setWsState] = (0, import_react.useState)("connecting");
 	const [shellStarted, setShellStarted] = (0, import_react.useState)(savedTab === "shell");
@@ -122422,12 +122478,12 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		title
 	]);
 	(0, import_react.useEffect)(() => {
-		if (!focused || !caps.git || missing || loading || tab === "map") return;
+		if (!focused || !gitHere || missing || loading || tab === "map") return;
 		const t = setTimeout(() => void prefetchCodeMap(title), MAP_PREFETCH_MS);
 		return () => clearTimeout(t);
 	}, [
 		focused,
-		caps.git,
+		gitHere,
 		missing,
 		loading,
 		tab,
@@ -122443,7 +122499,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	};
 	(0, import_react.useEffect)(() => {
 		if (!lastTab) return;
-		const t = paneTab(lastTab, caps.git);
+		const t = paneTab(lastTab, gitHere);
 		if (t === tab) return;
 		setHistPane(null);
 		setPaneFind(null);
@@ -122726,7 +122782,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	const headerAll = headerItems(paneHeader, {
 		active: tab,
 		sharedFolder,
-		git: caps.git,
+		git: gitHere,
 		thread: threadShown,
 		calm,
 		queueBusy,
@@ -122780,7 +122836,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		badge.count,
 		mapBadge?.label ?? "",
 		canResume ? 1 : 0,
-		deviceName
+		deviceName,
+		inst.general ? 1 : 0
 	].join("|");
 	const chordTip = (letter) => " (" + chordLabel(letter) + ")";
 	const tabEls = {
@@ -123069,6 +123126,11 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 						title: "Runs on " + deviceName,
 						children: deviceName
 					}),
+					inst.general && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "title-general",
+						title: "General — no repo; it works in a folder of its own. ⋯ → Move to repo… gives it one",
+						children: "General"
+					}),
 					(inst.behind || 0) > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "pane-behind",
 						title: `${inst.behind} commit(s) on the remote branch that this session doesn't have — Push offers to rebase`,
@@ -123302,7 +123364,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 							booted: shellBooted
 						})
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "pane-term shell-term" + (tab !== "shell" ? " hidden" : "") }),
-					caps.git && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					gitHere && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "pane-diff" + (tab !== "diff" ? " hidden" : ""),
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DiffTab, {
 							title,
@@ -123310,7 +123372,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 							stamp: diffStamp
 						})
 					}),
-					caps.git && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					gitHere && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "pane-map" + (tab !== "map" ? " hidden" : ""),
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CodeMapTab, {
 							title,
@@ -127054,7 +127116,7 @@ function claimTry(title, body) {
 //#endregion
 //#region src/lib/newSessionSubmit.ts
 function newSessionSubmit(ctx) {
-	const { title, repoPath, prompt, program, planFirst, planOk, launchArgs, profileId, profileModel, strategy, inPlace, initRepo, provision, baseBranch, baseIsRemote, continueOn, activeTemplate, maxPieces, splitLimit, runMode, splitOn, laneNeedsWorktree, newFolderBlocked, provisionBlocked, draft, laneAtPress, deviceRef, failedReopen, submitArmAt, setError, setPlanError, setPromptOpen, setPage, planFolderDo, closeDialog } = ctx;
+	const { title, repoPath, general = false, prompt, program, planFirst, planOk, launchArgs, profileId, profileModel, strategy, inPlace, initRepo, provision, baseBranch, baseIsRemote, continueOn, activeTemplate, maxPieces, splitLimit, runMode, splitOn, laneNeedsWorktree, newFolderBlocked, provisionBlocked, draft, laneAtPress, deviceRef, failedReopen, submitArmAt, setError, setPlanError, setPromptOpen, setPage, planFolderDo, closeDialog } = ctx;
 	const startRun = async () => {
 		const fail = splitOn ? setError : setPlanError;
 		setPlanError("");
@@ -127092,15 +127154,16 @@ function newSessionSubmit(ctx) {
 		const body = {
 			title: p.title.trim(),
 			program: program.trim(),
-			repo_path: p.repoPath.trim()
+			repo_path: p.general ? "" : p.repoPath.trim()
 		};
+		if (p.general) body.general = true;
 		const promptVal = p.prompt.trim();
 		if (promptVal) body.prompt = promptVal;
 		if (planFirst && planOk) body.plan_first = true;
 		body.launch_args = tokenize(launchArgs);
 		if (profileId) body.profile_id = profileId;
 		if (profileModel.trim()) body.profile_model = profileModel.trim();
-		if (p.provisioned) {
+		if (p.general) {} else if (p.provisioned) {
 			body.provisioned = true;
 			body.workspace_strategy = strategy;
 			if (body.repo_path) body.init_repo = p.initRepo;
@@ -127129,7 +127192,7 @@ function newSessionSubmit(ctx) {
 			};
 			if (guess) landPendingSession(guess, inst);
 			planFolderDo({ t: "created" });
-			if (!target) rememberNewSessionChoice(String(body.repo_path || ""), {
+			if (!target && !body.general) rememberNewSessionChoice(String(body.repo_path || ""), {
 				template: activeTemplate,
 				program: String(body.program || ""),
 				profile_id: String(body.profile_id || "")
@@ -127139,7 +127202,7 @@ function newSessionSubmit(ctx) {
 			await refreshInstances();
 			if (body.plan_first) useUi.getState().openMap(inst.title, { section: "plan" });
 			else selectSession(inst.title);
-			if (lane !== "leave") setLaneWhenReady(inst.title, lane, askFirst);
+			if (lane !== "leave" && !body.general) setLaneWhenReady(inst.title, lane, askFirst);
 			return true;
 		} catch (err) {
 			if (guess) failPendingSession(guess);
@@ -127166,6 +127229,18 @@ function newSessionSubmit(ctx) {
 		if (held) {
 			setError(held);
 			return false;
+		}
+		if (general) {
+			await postCreate(buildBody({
+				title,
+				repoPath: "",
+				prompt: over.prompt ?? prompt,
+				inPlace: false,
+				initRepo: false,
+				provisioned: false,
+				general: true
+			}));
+			return true;
 		}
 		if (newFolderBlocked) {
 			failCreate(newFolderBlocked);
@@ -127199,6 +127274,119 @@ function newSessionSubmit(ctx) {
 		startRun,
 		submit
 	};
+}
+//#endregion
+//#region src/lib/placeGuess.ts
+var GENERAL_LABEL = "General";
+var GENERAL_SAYS = "Ask or do anything on this computer";
+var GUESS_MIN_CHARS = 8;
+var GUESS_DEBOUNCE_MS = 450;
+function shouldGuess(prompt) {
+	return prompt.trim().length >= GUESS_MIN_CHARS;
+}
+function base(path) {
+	return path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+}
+function placeChips(guess, max = 3) {
+	const chips = [{
+		kind: "general",
+		path: "",
+		label: GENERAL_LABEL,
+		why: guess?.kind === "general" ? guess.why : GENERAL_SAYS,
+		guessed: guess?.kind === "general"
+	}];
+	if (!guess) return chips;
+	const seen = /* @__PURE__ */ new Set();
+	const add = (g, guessed) => {
+		if (g.kind !== "repo" || !g.path || seen.has(g.path)) return;
+		seen.add(g.path);
+		chips.push({
+			kind: "repo",
+			path: g.path,
+			label: g.name || base(g.path),
+			why: g.why,
+			guessed
+		});
+	};
+	if (guess.kind === "repo") add(guess, true);
+	for (const alt of guess.alternatives || []) {
+		if (chips.length > max) break;
+		add(alt, false);
+	}
+	return chips;
+}
+function selectedChip(chips, general, folder) {
+	if (general) return chips.find((c) => c.kind === "general");
+	const f = folder.replace(/[\\/]+$/, "");
+	return chips.find((c) => c.kind === "repo" && c.path.replace(/[\\/]+$/, "") === f);
+}
+function guessMayApply(touched, guess) {
+	if (touched || !guess) return false;
+	return guess.kind === "general" ? !!guess.confident : !!guess.path;
+}
+//#endregion
+//#region src/components/dialogs/newSession/WhereRow.tsx
+function WhereRow({ guess, general, folder, guessing, onPick }) {
+	const chips = placeChips(guess);
+	const sel = selectedChip(chips, general, folder);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "new-where-row",
+		className: "rt-row rt-row-top nf-where",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rt-label",
+			children: "Where"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rt-ctl nf-where-chips",
+			role: "radiogroup",
+			"aria-label": "Where the session runs",
+			children: [chips.map((c) => {
+				const on = sel === c;
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					role: "radio",
+					"aria-checked": on,
+					className: "nt-chip nf-where-chip" + (on ? " active" : "") + (c.guessed ? " guessed" : ""),
+					"data-kind": c.kind,
+					title: c.kind === "general" ? GENERAL_SAYS + " — no repo, a folder of its own" : c.path,
+					onClick: () => onPick(c),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "nf-where-name",
+						children: c.label
+					}), c.why && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "nf-where-why",
+						children: c.why
+					})]
+				}, c.kind + ":" + c.path);
+			}), guessing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "nf-where-wait muted",
+				"aria-live": "polite",
+				children: "guessing…"
+			})]
+		})]
+	});
+}
+function GeneralPlace({ onChange }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "new-general-place",
+		className: "nf-general-place",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "nf-general-title",
+				children: "General"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "nf-general-says",
+				children: [GENERAL_SAYS, ". No repo, no branch — it works in a folder of its own, and you can move it to a repo later."]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linkish",
+				id: "new-general-change",
+				onClick: onChange,
+				children: "Pick a folder instead"
+			})
+		]
+	});
 }
 //#endregion
 //#region src/components/dialogs/newSession/FooterActions.tsx
@@ -127898,6 +128086,10 @@ function NewSessionDialog() {
 	const [program, setProgram] = (0, import_react.useState)("");
 	const [providers, setProviders] = (0, import_react.useState)([]);
 	const [prompt, setPrompt] = (0, import_react.useState)("");
+	const [general, setGeneral] = (0, import_react.useState)(false);
+	const [placeGuess, setPlaceGuess] = (0, import_react.useState)(null);
+	const [guessing, setGuessing] = (0, import_react.useState)(false);
+	const placePicked = (0, import_react.useRef)(false);
 	const dropZoneRef = useFileDropTextarea({ onInsert: (text) => setDescribe((prev) => {
 		const next = (prev && !/\s$/.test(prev) ? prev + " " : prev) + text + " ";
 		return next.length > DESCRIBE_MAX_CHARS ? next.slice(0, DESCRIBE_MAX_CHARS) : next;
@@ -128097,6 +128289,10 @@ function NewSessionDialog() {
 		setTitle("");
 		setError("");
 		setPrompt("");
+		setGeneral(false);
+		setPlaceGuess(null);
+		setGuessing(false);
+		placePicked.current = false;
 		setLaunchArgs("");
 		setDescribe(prefill);
 		setBatch(!!prefill && prefillBatch.current);
@@ -128414,6 +128610,45 @@ function NewSessionDialog() {
 	};
 	const { data: liveRows } = useInstances();
 	const aliases = useUi((s) => s.aliases);
+	const folderTouched = (0, import_react.useRef)(false);
+	folderTouched.current = folder.touched;
+	(0, import_react.useEffect)(() => {
+		if (!open || page !== 2 || runMode || batch) return;
+		const text = prompt;
+		if (!shouldGuess(text)) {
+			setGuessing(false);
+			return;
+		}
+		let live = true;
+		const t = window.setTimeout(() => {
+			setGuessing(true);
+			dapi("/api/repo-guess", { json: { prompt: text } }).then((g) => {
+				if (!live) return;
+				setPlaceGuess(g);
+				if (guessMayApply(placePicked.current || folderTouched.current, g)) {
+					if (g.kind === "general") setGeneral(true);
+					else {
+						setGeneral(false);
+						folderDo({
+							t: "suggested",
+							path: g.path
+						});
+					}
+				}
+			}).catch(() => void 0).finally(() => live && setGuessing(false));
+		}, GUESS_DEBOUNCE_MS);
+		return () => {
+			live = false;
+			window.clearTimeout(t);
+		};
+	}, [
+		open,
+		page,
+		prompt,
+		dapi,
+		runMode,
+		batch
+	]);
 	if (!open) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TemplatesDialog, {});
 	const folderPath = repoPath.trim();
 	const offerProvision = provisioningAvailable || !!folderPath;
@@ -128450,7 +128685,7 @@ function NewSessionDialog() {
 	if (planFirst && planOk) moreBits.push("plan first");
 	if (launchArgs.trim()) moreBits.push("flags");
 	const moreSummary = moreBits.length ? moreBits.join(" · ") : "name, how far it goes, save as template";
-	const gitOn = config?.caps?.git !== false;
+	const gitOn = config?.caps?.git !== false && !general;
 	const prOk = !!device || hasPrSupport(config?.caps);
 	const prWhy = prNeedsGithubReason(PR_FALLBACK_HINT);
 	const laneWhy = (lane) => plainFolder && !initRepo && lane !== "leave" ? "No git repo here, so nothing to commit — pick “Make it a git repo first” to go further than Agent only" : splitOn && lane === "leave" ? "Splitting into workers commits each worker into its branch — Commit keeps it all on this machine" : !prOk && (lane === "pr" || lane === "merge") ? prWhy : "";
@@ -128493,7 +128728,7 @@ function NewSessionDialog() {
 	const folderMissing = folderCheck?.asked === folderPath && !!folderCheck?.missing;
 	const missingLabel = homeRelative(folderCheck?.asked === folderPath && folderCheck?.resolved || folderPath, homePath);
 	const askFolder = newFolderAsk && !newFolderOk ? newFolderAsk : folderMissing ? missingLabel : "";
-	const startBlocked = runMode ? "" : askFolder ? "No folder at " + askFolder + " — press “Create this folder”, or pick a folder that already exists." : planned.clash ? nameClashText(planned.title) : agentMissing ? "Can't start yet — pick an agent that's installed." : "";
+	const startBlocked = runMode ? "" : askFolder && !general ? "No folder at " + askFolder + " — press “Create this folder”, or pick a folder that already exists." : planned.clash ? nameClashText(planned.title) : agentMissing ? "Can't start yet — pick an agent that's installed." : "";
 	const createFolder = async () => {
 		const full = folderCheck?.asked === folderPath && folderCheck?.resolved || folderPath;
 		const { parent, name } = splitPath(full.trim());
@@ -128531,6 +128766,7 @@ function NewSessionDialog() {
 	const { buildBody, postCreate, startRun, submit: submitRaw } = newSessionSubmit({
 		title,
 		repoPath,
+		general,
 		prompt,
 		program,
 		planFirst,
@@ -128568,6 +128804,26 @@ function NewSessionDialog() {
 			closeDialog();
 		}
 	});
+	const openGeneral = () => {
+		placePicked.current = true;
+		setGeneral(true);
+		setError("");
+		if (describe.trim() && !prompt.trim()) setPrompt(describe.trim());
+		setPage(2);
+		setTimeout(() => document.getElementById("new-prompt")?.focus(), 0);
+	};
+	const pickPlace = (c) => {
+		placePicked.current = true;
+		if (c.kind === "general") {
+			setGeneral(true);
+			return;
+		}
+		setGeneral(false);
+		folderDo({
+			t: "user-set",
+			path: c.path
+		});
+	};
 	const submit = () => {
 		if (startBlocked) {
 			setError(startBlocked);
@@ -128841,14 +129097,30 @@ function NewSessionDialog() {
 								}, d.device))]
 							})
 						})]
-					}), page === 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DescribeSection, { ...describeProps }), !batch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TemplatesStrip, {
-						landing: true,
-						templates,
-						activeTemplate,
-						onPick: pickTpl,
-						onRun: runTpl,
-						onSchedule: scheduleTpl
-					})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					}), page === 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DescribeSection, { ...describeProps }),
+						!batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							id: "new-general-door",
+							className: "nf-general-door",
+							onClick: openGeneral,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "nf-general-door-title",
+								children: GENERAL_SAYS
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "nf-general-door-says muted",
+								children: "General — no repo, no folder to pick. Type what you want and go."
+							})]
+						}),
+						!batch && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TemplatesStrip, {
+							landing: true,
+							templates,
+							activeTemplate,
+							onPick: pickTpl,
+							onRun: runTpl,
+							onSchedule: scheduleTpl
+						})
+					] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TemplatesStrip, {
 							templates,
 							activeTemplate,
@@ -128861,9 +129133,19 @@ function NewSessionDialog() {
 							id: "new-templates-hint",
 							children: "Templates save this whole form (folder, agent, task, how far it goes) to run again or schedule."
 						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhereRow, {
+							guess: placeGuess,
+							general,
+							folder: repoPath,
+							guessing,
+							onPick: pickPlace
+						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "nf-quick",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderField, {
+							children: [general ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GeneralPlace, { onChange: () => {
+								placePicked.current = true;
+								setGeneral(false);
+							} }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderField, {
 								device,
 								repoRef,
 								repoPath,
@@ -128893,7 +129175,7 @@ function NewSessionDialog() {
 						}),
 						agentMissing && missingNote,
 						agentSignedOut && signedOutNote,
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderAids, {
+						!general && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderAids, {
 							searchHits,
 							selIndex,
 							searchListRef,
@@ -128929,7 +129211,7 @@ function NewSessionDialog() {
 							setPresetValue,
 							savedPresets
 						}),
-						config?.caps?.git !== false && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorksIn, {
+						gitOn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorksIn, {
 							inPlace,
 							setInPlace,
 							setProvision,
@@ -157007,6 +157289,152 @@ function MoveForm({ title, folder, onClose }) {
 	});
 }
 //#endregion
+//#region src/components/dialogs/MoveToRepoDialog.tsx
+var CARRIES = /* @__PURE__ */ new Set(["claude", "codex"]);
+function moveRepoChatLine(provider) {
+	return CARRIES.has(provider) ? "The agent stops, gets a new branch in that repo, and carries on in the same conversation." : "The agent stops and starts again in a new branch of that repo, with a summary of the chat so far as its first prompt (this agent can’t resume a conversation in another folder).";
+}
+function moveRepoBlockReason(repo) {
+	return repo.trim() ? "" : "Pick the repository to move it into";
+}
+function MoveToRepoDialog() {
+	const open = useUi((s) => s.openDialog === "move-repo");
+	const target = useUi((s) => s.dialogTarget);
+	const closeDialog = useUi((s) => s.closeDialog);
+	const { data } = useInstances();
+	if (!open || !target) return null;
+	const inst = (data || []).find((i) => i.title === target);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveRepoForm, {
+		title: target,
+		inst,
+		onClose: closeDialog
+	}, target);
+}
+function MoveRepoForm({ title, inst, onClose }) {
+	const [repo, setRepo] = (0, import_react.useState)("");
+	const [guess, setGuess] = (0, import_react.useState)(null);
+	const [force, setForce] = (0, import_react.useState)(false);
+	const [midTurn, setMidTurn] = (0, import_react.useState)(false);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const task = inst?.task || "";
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		api("/api/repo-guess", { json: { prompt: task || title.replace(/[-_]+/g, " ") } }).then((g) => {
+			if (!live) return;
+			setGuess(g);
+			const first = placeChips(g).find((c) => c.kind === "repo");
+			if (first) setRepo((cur) => cur || first.path);
+		}).catch(() => void 0);
+		return () => {
+			live = false;
+		};
+	}, [task, title]);
+	const name = windowName(title);
+	const why = moveRepoBlockReason(repo);
+	const repos = placeChips(guess).filter((c) => c.kind === "repo");
+	const submit = async () => {
+		if (why || busy) return;
+		setBusy(true);
+		setMidTurn(false);
+		const r = await moveToRepoSession(title, repo.trim(), force);
+		setBusy(false);
+		if (r.ok) onClose();
+		else if (r.refusal === "working" && !force) setMidTurn(true);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+		id: "move-repo-dialog",
+		onClose,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+			id: "move-form",
+			className: "move-repo-form",
+			onSubmit: (e) => {
+				e.preventDefault();
+				submit();
+			},
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
+					"Move “",
+					name,
+					"” to a repo"
+				] }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "move-now",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "move-now-label",
+						children: "Now in"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+						className: "move-now-path",
+						title: inst?.path || "",
+						children: inst?.general ? "General (no repo)" : inst?.path || inst?.folder || "(folder unknown)"
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["Repository", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
+					id: "move-repo-dest",
+					value: repo,
+					onChange: (v) => {
+						setRepo(v);
+						setMidTurn(false);
+					},
+					pickerTitle: "Pick the repository",
+					placeholder: "/path/to/repo",
+					"aria-invalid": midTurn
+				})] }),
+				repos.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "move-repo-chips",
+					id: "move-repo-chips",
+					children: repos.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "nt-chip" + (c.path === repo ? " active" : ""),
+						title: c.path,
+						onClick: () => setRepo(c.path),
+						children: [c.label, c.why && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "move-repo-why",
+							children: [" · ", c.why]
+						})]
+					}, c.path))
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "move-says",
+					id: "move-repo-says",
+					children: [moveRepoChatLine(inst?.provider || ""), inst?.general ? " Files it saved stay in its General folder for a few days." : ""]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "move-force",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "checkbox",
+						id: "move-repo-force",
+						checked: force,
+						onChange: (e) => {
+							setForce(e.target.checked);
+							setMidTurn(false);
+						}
+					}), "Even if it is mid-turn"]
+				}),
+				midTurn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "move-midturn",
+					role: "alert",
+					children: MOVE_MID_TURN
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "modal-actions",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						id: "move-repo-cancel",
+						onClick: onClose,
+						children: "Cancel"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "submit",
+						id: "move-repo-submit",
+						disabled: !!why || busy,
+						title: why || void 0,
+						children: busy ? "Moving…" : "Move"
+					})]
+				})
+			]
+		})
+	});
+}
+//#endregion
 //#region src/components/dialogs/CouldntDoDialog.tsx
 function CouldntDoDialog() {
 	const open = useUi((s) => s.openDialog === "couldnt-do");
@@ -175542,6 +175970,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MakePrDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RenameDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveToRepoDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestNameDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RecentDialog, {}),
@@ -175852,6 +176281,7 @@ function PopoutView({ title, name, inst, gone, macLights = false, shellButtons =
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CommitDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MakePrDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveToRepoDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryConfirm, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPickerWindow, {}),

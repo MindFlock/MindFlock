@@ -69,6 +69,11 @@ class GenericProvider(BaseProvider):
                     line,
                     " ".join(shlex.quote(a) for a in cfg.no_update_args),
                 )
+            if cfg.no_git_args and not ctx.git_repo:
+                line = "%s %s" % (
+                    line,
+                    " ".join(shlex.quote(a) for a in cfg.no_git_args),
+                )
             launch_args = cfg.launch_args_shell()
             if launch_args:
                 line = "%s %s" % (line, launch_args)

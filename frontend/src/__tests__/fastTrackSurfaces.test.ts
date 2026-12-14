@@ -266,7 +266,8 @@ describe("every item is a server call", () => {
     // 409 "workspace not ready" is retried; anything else is said.
     expect(f).toContain("err.status === 409");
     expect(f).toContain("Couldn't set ${title} to go as far as ");
-    expect(newDialog()).toContain('if (lane !== "leave") void setLaneWhenReady(inst.title, lane, askFirst);');
+    // (a General session has no route to fly)
+    expect(newDialog()).toContain('if (lane !== "leave" && !body.general) void setLaneWhenReady(inst.title, lane, askFirst);');
   });
 });
 

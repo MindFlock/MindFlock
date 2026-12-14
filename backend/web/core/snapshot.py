@@ -475,6 +475,10 @@ def _instance_json(inst: session.Instance, cheap: bool = False) -> dict:
         "provisioned": getattr(inst, "Provisioned", False),
         "workspace_strategy": getattr(inst, "WorkspaceStrategy", "worktree"),
         "in_place": getattr(inst, "InPlace", False),
+        # A General session ("Ask or do anything on this computer"): no repo,
+        # no git — the UI hides its git, PR and route actions and offers
+        # "Move to repo…" (backend.session.general).
+        "general": bool(getattr(inst, "General", False)),
         # Whether the session's folder is in a git repository: a worktree or
         # provisioned session always is; an in-place one is when its folder
         # (or a parent) holds a .git. A filesystem look, never a git call —
@@ -595,7 +599,11 @@ def _instance_json(inst: session.Instance, cheap: bool = False) -> dict:
 
 def _in_git_repo(inst, folder: str) -> bool:
     """The row's ``git_repo``: True for a worktree/provisioned session, else
-    whether ``folder`` or one of its parents has a ``.git`` (dir or file)."""
+    whether ``folder`` or one of its parents has a ``.git`` (dir or file).
+    Always False for a General session: its folder is no project, even when
+    the home folder above it happens to be a (dotfiles) repository."""
+    if getattr(inst, "General", False):
+        return False
     if not getattr(inst, "InPlace", False):
         return True
     if not folder:

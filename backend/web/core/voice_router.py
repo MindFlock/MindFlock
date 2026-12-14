@@ -17,8 +17,9 @@ ignores the words around a name and matches across hyphens, underscores,
 camelCase and digits ("bot seven" is bot7), a plural, a wrong letter or a
 word that merely SOUNDS like the name's (``voice_words.sounds_like``:
 "sightcheck") allowed; several matches — two names a said word fits
-equally — ask "Which one: a or b?" rather than guess. A new session is a short conversation: "In which project?", "What
-should it do?". Each of those answers carries ``pending`` — what it asked
+equally — ask "Which one: a or b?" rather than guess. A new session is a short conversation: "What should it do?", and "In which
+project?" only when a project it does not know was named — with none named
+the place is guessed from the task (:mod:`backend.web.core.repo_guess`). Each of those answers carries ``pending`` — what it asked
 — which the client sends back with the next phrase: :func:`pick` and
 :func:`continue_new` take it, and a phrase that is no answer to it is
 routed as usual. A switch says the session's name — nothing more — and
@@ -3088,20 +3089,37 @@ def _ask_repo(name: str, task: str, session: str, rows, repos, lead: str = "") -
 def _new_next(
     name: str, repo, task: str, task_said: bool, session: str, rows, repos
 ) -> dict:
-    """The next step of a new session: ask for the project (unless only one
-    is known), then for the task (unless said, or declined), then the
-    finished plan ``{"kind": "new", "title_base", "name", "repo_name",
-    "repo_path", "task"}``."""
-    known = _known(repos)
+    """The next step of a new session: the task (unless said, or declined),
+    then the finished plan ``{"kind": "new", "title_base", "name",
+    "repo_name", "repo_path", "task"}``. With no project named, the place is
+    GUESSED from the task (``"guess": true``, ``repo_path`` ""): the create
+    sends ``guess_place`` and :mod:`backend.web.core.repo_guess` picks a
+    repo past sessions on the topic used, or General — the same guess the
+    New dialog pre-selects; the answer says where it went and why."""
     if repo is None:
-        if not known:
+        if not task and not task_said:
             return {
-                "kind": "new-failed",
-                "say": "I don't know any projects yet: open one from the New dialog first.",
+                "kind": "ask",
+                "say": "What should it do?",
+                "pending": {
+                    "kind": "new",
+                    "await": "task",
+                    "name": name,
+                    "task": "",
+                    "repo_name": "",
+                    "repo_path": "",
+                    "guess": True,
+                },
             }
-        if len(known) > 1:
-            return _ask_repo(name, task, session, rows, repos)
-        repo = known[0]
+        return {
+            "kind": "new",
+            "title_base": title_base(name, task),
+            "name": name,
+            "repo_name": "",
+            "repo_path": "",
+            "task": task,
+            "guess": True,
+        }
     path = str(repo["path"])
     repo_name = str(repo.get("name") or "") or path.rstrip("/").rsplit("/", 1)[-1]
     if not task and not task_said:
@@ -3256,6 +3274,14 @@ def continue_new(
     name = str(pending.get("name") or "")
     task = str(pending.get("task") or "")
     repo = _pending_repo(pending, session, rows, repos)
+    if pending.get("await") == "task" and repo is None and pending.get("guess"):
+        # No project named: the task decides where it goes (guessed).
+        if _NO_TASK_RE.match(w.text):
+            return _new_next(name, None, "", True, session, rows, repos)
+        m = _TASK_LEAD_RE.match(w.text)
+        skip = m.group(0).count(" ") if m else 0
+        said = w.original(skip) or w.original(0)
+        return _new_next(name, None, said, True, session, rows, repos)
     if pending.get("await") == "task" and repo is not None:
         if _NO_TASK_RE.match(w.text):
             return _new_next(name, repo, "", True, session, rows, repos)
@@ -3290,5 +3316,9 @@ def started(title: str, repo_name: str) -> dict:
         "kind": "new",
         "title": title,
         "name": title,
-        "say": "Started %s in %s." % (title, repo_name),
+        "say": (
+            "Started %s in %s." % (title, repo_name)
+            if repo_name
+            else "Started %s." % title
+        ),
     }

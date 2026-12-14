@@ -226,13 +226,15 @@ def test_the_check_stops_when_its_session_goes(files, created):
 # --------------------------------------------------------------------------- #
 # A new session
 # --------------------------------------------------------------------------- #
-def test_no_session_and_no_folder_asks_for_one(client, files, created):
+def test_no_session_and_no_folder_guesses_the_place(client, files, created):
+    # Nothing says where: the create guesses it from the check's text (a repo
+    # past sessions on the topic used, or General — repo_guess).
     files.write([_item(session="")])
     r = client.post("/api/todo/items/c1/check", json={})
-    assert r.status_code == 409
-    assert r.json()["code"] == "need_folder"
-    assert "Pick a folder" in r.json()["error"]
-    assert created == [] and "check" not in files.read()[0]
+    assert r.status_code == 200, r.text
+    assert len(created) == 1
+    assert created[0]["repo_path"] == "" and created[0]["guess_place"] is True
+    assert files.read()[0]["check"]["state"] == "working"
 
 
 def test_no_session_with_a_folder_starts_one(client, files, created):
@@ -285,15 +287,15 @@ def test_a_closed_session_checks_in_its_repo(client, files, created):
     assert files.read()[0]["session"] == GONE
 
 
-def test_a_gone_or_remote_session_asks_for_a_folder(client, files, created):
+def test_a_gone_or_remote_session_guesses_the_place(client, files, created):
     files.write([_item(session=GONE), _item(session="mac::w1", tid="c2")])
     r = client.post("/api/todo/check", json={"ids": ["c1", "c2"]})
     assert r.status_code == 200, r.text
     rows = r.json()["results"]
-    assert [x["code"] for x in rows] == ["need_folder", "need_folder"]
-    assert "is gone" in rows[0]["error"]
-    assert "another device" in rows[1]["error"]
-    assert created == []
+    assert [x["ok"] for x in rows] == [True, True]
+    # Both had no folder here: one new session, its place guessed.
+    assert len(created) == 1
+    assert created[0]["guess_place"] is True and created[0]["repo_path"] == ""
 
 
 def test_an_offline_agent_gets_a_new_session_in_its_repo(

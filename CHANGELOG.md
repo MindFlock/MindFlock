@@ -61,6 +61,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   *Runs on* select, a disabled **Continue ›** that looks disabled in dark,
   Voice's model-server settings under **Advanced**, Connections with buttons
   and one pill style, and light theme previews that show what sets each apart.
+- **General sessions, and a guess at where a task belongs.** New has an
+  **Ask or do anything on this computer** door. It starts a session with no
+  repo and no branch, in a folder of its own under `~/.mindflock/general/`.
+  Every agent works there, and git, PR and route actions are left out. The
+  form's new **Where** row pre-selects the repo (or General) guessed from the
+  task, with a few words of why. The guess is local and makes no model call:
+  repo names, past sessions' tasks, README words. Voice, the To-do check and
+  MCP `spawn_session` with no repo now use the guess instead of asking or
+  refusing. **Move to repo…** gives a misplaced session a branch in another
+  repo. Claude Code and Codex keep the conversation; other agents start fresh
+  on a summary. Disk cleanup's `auto` mode removes General folders no session
+  owns once they are `after_days` old. New API: `general` / `guess_place` on
+  `POST /api/instances`, `POST /api/repo-guess`, `POST
+  /api/instances/{title}/move-to-repo`.
 
 - **Each session says what it is for.** Session rows have a new `purpose`:
   one plain sentence, written in the background by the cheapest model of the

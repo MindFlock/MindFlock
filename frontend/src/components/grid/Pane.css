@@ -178,6 +178,20 @@
   padding: 0 6px;
 }
 
+/* A General session (no repo): the same quiet tag, saying what it is. */
+.pane-head .title-general {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-pill);
+  padding: 0 6px;
+}
+
 .pane-head .grip {
   flex: none;
   color: var(--muted);
@@ -1028,7 +1042,8 @@
     min-width: 1em;
   }
 
-  .pane-head .title-device {
+  .pane-head .title-device,
+  .pane-head .title-general {
     display: none;
   }
 }

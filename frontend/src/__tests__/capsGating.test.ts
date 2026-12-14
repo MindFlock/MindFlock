@@ -89,6 +89,8 @@ describe("git actions funnel through requireGit()", () => {
 
   it("gates the ingestion bar on a ticketing source, and the Diff tab / git menu on git", () => {
     expect(src("components/sidebar/AutomationBar.tsx")).toContain("if (config?.caps && !config.caps.ticketing) return null;");
-    expect(src("components/grid/Pane.tsx")).toContain("{caps.git && (");
+    // …and on the session having a repo: a General session has none.
+    expect(src("components/grid/Pane.tsx")).toContain("const gitHere = caps.git !== false && !inst.general;");
+    expect(src("components/grid/Pane.tsx")).toContain("{gitHere && (");
   });
 });

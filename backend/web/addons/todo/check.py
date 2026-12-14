@@ -20,8 +20,10 @@ row (or on several selected rows) and :func:`check` sends it off:
   idle. It runs in the folder
   the caller passed, else the folder the to-do's session worked in (its
   repository: a live one whose agent is offline, or its Recently closed
-  entry), else the call is refused with ``need_folder`` and the window asks
-  for one inline. Several to-dos for one folder share one new session.
+  entry), else the place MindFlock guesses from the check's text (a repo
+  past sessions on the topic used, or a General session — ``guess_place``,
+  backend.web.core.repo_guess). Several to-dos for one folder share one new
+  session.
 
 The agent reports with ``update_todo(id, answer=…)`` — ``done=true`` in the
 same call when it verified the to-do is done; no ``done`` when the person
@@ -228,19 +230,6 @@ def route(item: dict) -> Tuple[str, str, str]:
     return "new", repo, "closed" if repo else "gone"
 
 
-def _need_folder_line(why: str, session: str) -> str:
-    return {
-        "none": "No session added this to-do. Pick a folder for a new "
-        "session to check it in.",
-        "remote": "%s runs on another device. Pick a folder here for a new "
-        "session to check it in." % session,
-    }.get(
-        why,
-        "%s is gone and its folder with it. Pick a folder for a new session "
-        "to check it in." % session,
-    )
-
-
 def _status_line(title: str, how: str) -> str:
     if how == "new":
         return "Started %s to check it. Its report shows up here." % title
@@ -273,6 +262,8 @@ async def _start(folder: str, entries: List[Tuple[dict, str]]) -> Tuple[str, str
         "title": title,
         "repo_path": folder,
         "prompt": task_text(entries, provider),
+        # No folder: MindFlock picks one from the prompt (or General).
+        **({} if folder else {"guess_place": True}),
         # Quiet (core.quiet_sessions): the To-do window's chat shows the
         # check; no pane, no rail row until "Open as session". It closes
         # itself once its report landed and it is idle.
@@ -315,8 +306,7 @@ async def check(ids: List[str], folder=None) -> dict:
     ``results``: one row per id, in order — ``{id, ok: true, session, how,
     detail}`` or ``{id, ok: false, code, error}`` with ``code`` one of
     ``not_found``, ``done`` (already checked off), ``busy`` (an agent is
-    already on it), ``need_folder`` (it needs a new session and no folder is
-    known: send again with ``folder``), ``start_failed``. ``todos``: the
+    already on it), ``start_failed``. ``todos``: the
     items as stored after. Raises ``ValueError`` for a bad request (no ids,
     too many, a folder that doesn't exist)."""
     if not isinstance(ids, list) or not ids:
@@ -348,13 +338,11 @@ async def check(ids: List[str], folder=None) -> dict:
         if where == "live":
             live.append((item, place))
             continue
+        # No folder known or given: "" — the create guesses the place from
+        # the check's text (a repo past sessions on the topic used, or a
+        # General session: backend.web.core.repo_guess), as voice and MCP
+        # spawns do.
         place = given or place
-        if not place:
-            row = _fail(
-                tid, "need_folder", _need_folder_line(why, str(item.get("session")))
-            )
-            results[tid] = row
-            continue
         fresh.setdefault(place, []).append((item, why))
 
     for item, title in live:
@@ -419,7 +407,7 @@ def _fail(tid: str, code: str, error: str) -> dict:
 async def check_one(tid: str, folder=None) -> dict:
     """:func:`check` of one to-do → ``{todo, session, how, detail}``; a
     refusal raises :class:`AskError` (404 ``not_found``; 409 ``done`` /
-    ``busy`` / ``need_folder``; 502 ``start_failed``)."""
+    ``busy``; 502 ``start_failed``)."""
     out = await check([tid], folder)
     row = out["results"][0]
     if not row["ok"]:

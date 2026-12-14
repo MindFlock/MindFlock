@@ -76,3 +76,49 @@
   font-size: 12px;
   color: var(--red);
 }
+
+/* Move to repo… (MoveToRepoDialog): the same card; its field and the guessed
+   repos under it. */
+#move-form #move-repo-dest {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+#move-form #move-repo-dest:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+#move-form .move-repo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#move-form .move-repo-chips .nt-chip {
+  cursor: pointer;
+  font-size: 12px;
+  padding: var(--ctl-pad-xs);
+  min-height: var(--ctl-h-xs);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#move-form .move-repo-chips .nt-chip.active {
+  border-color: var(--accent);
+}
+
+#move-form .move-repo-why {
+  color: var(--muted);
+}

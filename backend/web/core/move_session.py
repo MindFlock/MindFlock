@@ -219,3 +219,198 @@ def start(engine, plan: dict, env_fn: Callable[[object], dict]) -> bool:
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
     return True
+
+
+# --- Move to a repo ("Move to repo…") ---------------------------------------- #
+#: Lines of the pane kept for a fresh start's summary when no transcript of
+#: the earlier chat can be read (a CLI MindFlock has no transcript reader for).
+PANE_TAIL_LINES = 80
+
+
+def check_to_repo(
+    instances,
+    title: str,
+    payload: dict,
+    activity: Callable[[object], str],
+) -> Tuple[Optional[Tuple[int, dict]], dict]:
+    """``(refusal, plan)`` for ``POST /api/instances/{title}/move-to-repo``:
+    404 ``unknown_session``; 409 ``remote`` / ``not_ready`` / ``moving`` /
+    ``peer_share``; 400 ``bad_dest`` / ``bad_source``
+    (:func:`backend.session.instance.CheckMoveToRepo`); 409 ``working`` /
+    ``in_flight`` unless ``force``. ``plan`` = ``{"title", "from", "to"}``
+    with ``to`` the repo root."""
+    from backend.web.core import remote as _remote
+
+    if _remote.is_remote_title(title):
+        return _refuse(409, "remote", "another device's session moves there"), {}
+    inst = (instances or {}).get(title)
+    if inst is None:
+        return _refuse(404, "unknown_session", "instance not found: %s" % title), {}
+    payload = payload if isinstance(payload, dict) else {}
+    try:
+        old = inst.GetWorktreePath() or ""
+    except Exception:  # noqa: BLE001
+        old = ""
+    if not old or not inst.Started():
+        return _refuse(409, "not_ready", "workspace not ready"), {}
+    try:
+        repo = _instance.CheckMoveToRepo(inst, payload.get("repo_path"))
+    except _instance.MoveError as err:
+        status = 409 if err.code == "peer_share" else 400
+        return _refuse(status, err.code, str(err)), {}
+    if moving(title) is not None:
+        return _refuse(409, "moving", "this session is already being moved"), {}
+    if payload.get("force") is not True:
+        try:
+            act = activity(inst)
+        except Exception:  # noqa: BLE001
+            act = ""
+        if act == "working":
+            return _refuse(409, "working", "the agent is mid-turn — wait, or force"), {}
+        why = _in_flight(title)
+        if why:
+            return _refuse(409, "in_flight", why), {}
+    return None, {"title": title, "from": old, "to": repo}
+
+
+def fresh_handoff(inst) -> str:
+    """The first prompt of an agent that could NOT carry its conversation into
+    the repo: the hand-off of its earlier chat (:mod:`session_handoff`, for
+    the CLIs MindFlock reads transcripts of), else its task and the tail of
+    its screen — quoted as history, not instructions."""
+    from backend.untrusted_text import fence
+    from backend.web.core import session_handoff as _handoff
+
+    try:
+        return _handoff.for_session(inst)["prompt"]
+    except Exception:  # noqa: BLE001 — no transcript reader for this CLI
+        pass
+    old = ""
+    try:
+        old = inst.GetWorktreePath() or ""
+    except Exception:  # noqa: BLE001
+        pass
+    screen = ""
+    try:
+        lines = (inst.Preview() or "").rstrip().splitlines()
+        screen = "\n".join(lines[-PANE_TAIL_LINES:])
+    except Exception:  # noqa: BLE001
+        pass
+    parts = [
+        "This session was moved into this repository from another folder (%s), "
+        "and its earlier conversation could not be carried over. Here is what "
+        "there is of it; pick the work up from here." % (old or "unknown"),
+    ]
+    task = getattr(inst, "Task", "") or ""
+    if task:
+        parts.append("Its original task:\n" + fence(task, "the task it was given"))
+    if screen:
+        parts.append(
+            "The last of its screen before the move:\n"
+            + fence(screen, "the agent's screen before the move")
+        )
+    return "\n\n".join(parts)
+
+
+def run_to_repo(engine, title: str, repo: str, env: Optional[dict] = None) -> dict:
+    """Move ``title`` into a fresh worktree of ``repo`` now (blocking) — the
+    engine's ``MoveToRepo``. → ``{"carried": bool, "error": str|None,
+    "branch", "to"}``. A CLI that cannot carry its conversation starts fresh
+    on :func:`fresh_handoff`, seeded at launch, or typed in through the
+    prompt queue when the CLI takes no prompt argument."""
+    from backend.web import server as srv
+
+    inst = engine.instances.get(title)
+    if inst is None:
+        return {"carried": False, "error": "instance not found: %s" % title}
+    if env is not None:
+        inst.ExtraEnv = dict(env)
+    provider_carries = False
+    try:
+        from backend import providers as _providers
+
+        provider_carries = _providers.resolve(inst.Program).carries_conversation()
+    except Exception:  # noqa: BLE001
+        provider_carries = False
+    handoff = "" if provider_carries else fresh_handoff(inst)
+    seeds = True
+    try:
+        seeds = bool(srv._provider_seeds_prompt(inst.Program or ""))
+    except Exception:  # noqa: BLE001
+        seeds = True
+    carried, err = _instance.MoveToRepo(
+        engine.instances, title, repo, handoff if seeds else "", save=engine.save
+    )
+    if err is None and not carried and handoff and not seeds:
+        try:
+            srv._prompt_queue.enqueue(title, handoff)
+            srv._prompt_queue.set_flags(title, enabled=True, held=False)
+        except Exception as qerr:  # noqa: BLE001
+            if log.ErrorLog is not None:
+                log.ErrorLog.Printf(
+                    "move-to-repo %s: queueing summary: %v", title, qerr
+                )
+    if err is None:
+        try:
+            from backend.config import settings as _settings
+
+            _settings.update_settings(general={"last_repo_path": repo})
+        except Exception:  # noqa: BLE001
+            pass
+    return {
+        "carried": bool(carried),
+        "error": str(err) if err is not None else None,
+        "branch": getattr(inst, "Branch", "") or "",
+        "to": inst.GetWorktreePath() if inst is not None else "",
+    }
+
+
+async def _run_to_repo_and_emit(
+    engine, plan: dict, env_fn: Callable[[object], dict]
+) -> None:
+    title = plan["title"]
+    try:
+        inst = engine.instances.get(title)
+        env = env_fn(inst) if inst is not None else None
+        out = await asyncio.to_thread(run_to_repo, engine, title, plan["to"], env)
+    except Exception as err:  # noqa: BLE001
+        out = {"carried": False, "error": str(err) or type(err).__name__}
+    finally:
+        with _LOCK:
+            _MOVING.pop(title, None)
+    if out.get("error") is None:
+        _events.BUS.emit(
+            "session.moved",
+            session=title,
+            old=plan["from"],
+            new=out.get("to") or plan["to"],
+            data={
+                "title": title,
+                "from": plan["from"],
+                "to": out.get("to") or plan["to"],
+                "repo": plan["to"],
+                "branch": out.get("branch") or "",
+                "carried": bool(out.get("carried")),
+            },
+        )
+    else:
+        _events.BUS.emit(
+            "session.move_failed",
+            session=title,
+            data={"title": title, "error": out["error"], "path": plan["from"]},
+        )
+
+
+def start_to_repo(engine, plan: dict, env_fn: Callable[[object], dict]) -> bool:
+    """:func:`start`'s twin for a move into a repo. False when a move of the
+    session already runs."""
+    with _LOCK:
+        if plan["title"] in _MOVING:
+            return False
+        _MOVING[plan["title"]] = {"from": plan["from"], "to": plan["to"]}
+    task = asyncio.get_running_loop().create_task(
+        _run_to_repo_and_emit(engine, plan, env_fn)
+    )
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+    return True

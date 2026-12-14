@@ -778,12 +778,29 @@ def test_new_session_resolves_the_project_and_creates():
 
 def test_new_session_unknown_project_asks():
     events, fake, _ = turn(
-        "x", ['ACT {"do":"new_session","repo":"","prompt":"write tests"}']
+        "x", ['ACT {"do":"new_session","repo":"narnia","prompt":"write tests"}']
     )
     assert events[0] == {
         "type": "ask",
         "text": "Which project: MindFlock or sitecheck-bot7?",
     }
+    assert fake.created == []
+
+
+def test_new_session_without_a_project_is_guessed():
+    # No project named: the server guesses the place from the task (a repo
+    # past sessions on the topic used, or General) — the plan says so.
+    events, fake, _ = turn(
+        "x", ['ACT {"do":"new_session","repo":"","prompt":"write tests"}']
+    )
+    plan, _program = fake.created[0]
+    assert (plan["repo_path"], plan["guess"], plan["task"]) == ("", True, "write tests")
+    assert events[0]["ok"] is True
+
+
+def test_new_session_without_a_project_or_task_asks_for_the_task():
+    events, fake, _ = turn("x", ['ACT {"do":"new_session","repo":"","prompt":""}'])
+    assert events[0] == {"type": "ask", "text": "What should it do?"}
     assert fake.created == []
 
 
@@ -795,10 +812,13 @@ def test_new_session_without_a_task_asks():
     assert fake.created == []
 
 
-def test_new_session_single_project_needs_no_name():
+def test_new_session_single_project_is_still_a_guess():
+    # One known project is no longer taken on faith: the task may be a
+    # General question — the server's guess decides (repo_guess).
     fake = Fake(repos=REPOS[:1])
     turn("x", ['ACT {"do":"new_session","prompt":"write tests"}'], fake=fake)
-    assert fake.created[0][0]["repo_path"] == "/r/MindFlock"
+    assert fake.created[0][0]["repo_path"] == ""
+    assert fake.created[0][0]["guess"] is True
 
 
 def test_new_session_failure_is_said():
