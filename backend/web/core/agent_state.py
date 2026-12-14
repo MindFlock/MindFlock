@@ -865,6 +865,99 @@ def _pane_runs_agent(pane_pid, names: frozenset) -> Optional[bool]:
     return False
 
 
+# An agent that QUIT and left its pane to a shell (the provisioned launcher's
+# trailing ``exec bash -i``, docs/session-engine.md) is not running: its row
+# reads Offline, with Restart, from the first poll that can prove it — not
+# Idle, which said "waiting for you" over a crash for as long as the shell
+# stayed up. Proof is a readable process table in which the pane's tree holds
+# nothing but shells and nothing that names the agent, on a session past its
+# launch grace (while the launcher's own bash starts up the pane is a bare
+# shell too). A process table that can't be read proves nothing: the older
+# bare-shell rule (idle) answers then.
+_QUIT_TO_SHELL_GRACE_S = 10.0
+#: One ``ps -ww -e -o pid=,ppid=,args=`` snapshot shared by every session's
+#: quit check within a poll: ``(expires_at, (children, argv) | None)``.
+_ARGS_TABLE_CACHE: Dict[str, tuple] = {}
+_ARGS_TABLE_TTL = 2.0
+
+
+def _args_table() -> Optional[tuple]:
+    """``(children_by_ppid, argv_by_pid)`` from one process-table read, cached
+    ``_ARGS_TABLE_TTL`` and shared across sessions; None when it can't be
+    read. Monotonic: a wall-clock jump (or a test's fake clock) can't pin a
+    stale table."""
+    now = time.monotonic()
+    hit = _ARGS_TABLE_CACHE.get("t")
+    if hit and hit[0] > now:
+        return hit[1]
+    table = None
+    try:
+        if compat.IS_WINDOWS:
+            cp = _proc.ps_table("pid=,ppid=,args=")
+        else:
+            cp = _proc.run_capped(
+                ["ps", "-ww", "-e", "-o", "pid=,ppid=,args="],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+            )
+        if cp.returncode == 0:
+            children: Dict[str, list] = {}
+            argv: Dict[str, str] = {}
+            for line in cp.stdout.decode("utf-8", "replace").splitlines():
+                fields = line.split(None, 2)
+                if len(fields) < 2:
+                    continue
+                children.setdefault(fields[1], []).append(fields[0])
+                argv[fields[0]] = fields[2].strip() if len(fields) > 2 else ""
+            table = (children, argv)
+    except OSError:
+        table = None
+    _ARGS_TABLE_CACHE["t"] = (now + _ARGS_TABLE_TTL, table)
+    return table
+
+
+def _is_shell_argv(args: str) -> bool:
+    """A process whose command line is a bare shell (``bash``, ``-zsh``,
+    ``/bin/sh -c …``)."""
+    tokens = (args or "").split()
+    return bool(tokens) and _norm_exe(tokens[0].lstrip("-")) in _BARE_SHELLS
+
+
+def _pane_quit_to_shell(program: str, fg, pane_pid, created, now: float) -> bool:
+    """Whether the agent in a pane whose foreground is ``fg`` has QUIT and
+    left a shell behind (see the block comment above). False whenever it
+    can't be proven."""
+    if not fg or fg.lower() not in _BARE_SHELLS or not pane_pid:
+        return False
+    try:
+        exe = _norm_exe((program or "").split()[0])
+    except IndexError:
+        return False
+    if not exe or exe in _BARE_SHELLS:
+        return False  # the session's program IS a shell: it is running
+    if created is None or now - float(created) < _QUIT_TO_SHELL_GRACE_S:
+        return False
+    table = _args_table()
+    if table is None:
+        return False
+    children, argv = table
+    if str(pane_pid) not in argv:
+        return False  # the pane's own process isn't in the table: can't tell
+    names = agent_process_names(program)
+    stack, seen = [str(pane_pid)], set()
+    while stack:
+        pid = stack.pop()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        args = argv.get(pid, "")
+        if not _is_shell_argv(args) or (names and _argv_names_agent(args, names)):
+            return False  # something other than a shell, or the agent, runs
+        stack.extend(children.get(pid, []))
+    return True
+
+
 # CPU-based activity (robust idle detection): an agent parked at its prompt is
 # blocked reading stdin and burns ~0 CPU, no matter how its idle screen redraws
 # (spinner / status line / cursor). A working/streaming agent burns CPU. We
@@ -1826,7 +1919,9 @@ def _agent_activity(
     Layered, most-authoritative first:
 
     0. exit marker — the launch wrapper recorded the agent command ending
-       inside the current tmux session -> idle (session gone -> offline);
+       inside the current tmux session -> offline (the agent isn't running);
+    0.25 quit to a shell — the pane holds nothing but shells, provably, past
+       the launch grace (:func:`_pane_quit_to_shell`) -> offline;
     0.5 screen evidence — for a CLI with a dialog parser, the visible screen
        is captured once per probe; a dialog it parses there (a numbered menu
        with the CLI's own cursor, last thing on screen, under the dialog's
@@ -1894,9 +1989,18 @@ def _agent_activity(
         # below, so a seeded (PR/ticket) prompt can't sit parked behind it.
         if _startup_trust_gate_clarify(srv, inst, title, name, created):
             return _verdict(rec, "clarify", now, source="trust")
-        # Layer 0: the agent command ENDED (exit marker written this session).
+        # Layer 0: the agent command ENDED (exit marker written this session):
+        # it is not running, so Offline — never Idle, which reads as an agent
+        # waiting at its prompt. The tmux session closes right behind it.
         if srv._agent_exited(name, created):
-            return _verdict(rec, "idle", now, source="exit")
+            return _verdict(rec, "offline", now, source="exit")
+        # Layer 0.25: the agent QUIT and left its pane to a shell (the
+        # provisioned launcher's ``exec bash -i``): Offline too, ahead of the
+        # CLI's own last hook marker, which a dead agent can't take back.
+        if srv._pane_quit_to_shell(
+            getattr(inst, "Program", "") or "", fg, pane_pid, created, now
+        ):
+            return _verdict(rec, "offline", now, source="proc")
         # Layer 1: the CLI's own report (Claude Code hook marker).
         provider = providers.resolve(getattr(inst, "Program", "") or "")
         # Bind this window to its own conversation id while it runs (throttled)
@@ -2177,6 +2281,26 @@ def _log_indeterminate(title: str, why) -> None:
         )
 
 
+def _exited_in_last_incarnation(title: str) -> bool:
+    """The launch wrapper wrote its exit marker for the tmux incarnation this
+    title was last seen in: the agent command ENDED, which is a death on the
+    record, not a probe that might have flickered — so a definite miss reads
+    Offline at once instead of waiting for a second one."""
+    try:
+        rec = _ACTIVITY_CACHE.get(title)
+        created = rec.get("created") if rec else None
+        if created is None:
+            return False
+        from backend.session import tmux
+
+        name = tmux.to_mindflock_tmux_name(title)
+        if _server()._read_exit_marker(name) is None:
+            return False
+        return _exit_marker_path(name).stat().st_mtime >= float(created)
+    except Exception:  # noqa: BLE001 — no proof: the two-miss rule decides
+        return False
+
+
 def _missing_reading(title: str, probe: str, err=None) -> str:
     """The reading for a poll whose tmux probe did NOT find the session live
     (see the block comment above). Never raises."""
@@ -2197,8 +2321,10 @@ def _missing_reading(title: str, probe: str, err=None) -> str:
             if st is None:
                 st = _MISSES[title] = {"first": now, "count": 0, "confirmed": False}
             st["count"] += 1
-            if prev is None or (
-                st["count"] >= 2 and now - float(st["first"]) >= _OFFLINE_CONFIRM_S
+            if (
+                prev is None
+                or _exited_in_last_incarnation(title)
+                or (st["count"] >= 2 and now - float(st["first"]) >= _OFFLINE_CONFIRM_S)
             ):
                 st["confirmed"] = True
             if st["confirmed"]:

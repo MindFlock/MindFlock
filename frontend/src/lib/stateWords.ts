@@ -17,6 +17,12 @@
  *   idle                         idle            Idle            quiet
  *   finished, unreviewed         ready_to_check  Ready to check  quiet
  *
+ * Offline: the agent's process exited or crashed (the row's `activity`
+ * "offline", or `held_offline`) — the chip says "Offline" and nothing more;
+ * Restart is the button beside it. Ready to check: idle, and the row's
+ * `ready_to_check` names an open check card (the cards "N to check" counts);
+ * it replaces the git stage's old "Committed" chip.
+ *
  * Tones, four of them, one CSS variable and one class each
  * (styles/tones.css): attention (yellow — stopped until you act), failed (red
  * — halted, offline), working (green), quiet (everything that asks nothing).
@@ -136,7 +142,10 @@ export function stateWordKey(ss: Pick<SessionState, "state" | "reason" | "end"> 
   }
   if (ss.state === "offline") return ss.label === STATE_WORDS.offline.label ? "offline" : null;
   if (ss.state === "working") return ss.label === STATE_WORDS.working.label ? "working" : null;
-  if (ss.state === "idle") return ss.label === STATE_WORDS.idle.label && !ss.end ? "idle" : null;
+  if (ss.state === "idle") {
+    if (ss.label === STATE_WORDS.ready_to_check.label) return "ready_to_check";
+    return ss.label === STATE_WORDS.idle.label && !ss.end ? "idle" : null;
+  }
   return null;
 }
 

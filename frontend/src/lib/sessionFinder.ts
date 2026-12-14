@@ -13,6 +13,8 @@
 import { create } from "zustand";
 import { useUi } from "../state/store";
 import { searchTokens } from "./rowSearch";
+import type { SessionState } from "./sessionState";
+import { chipOf, type StateTone } from "./stateWords";
 
 /** One live session, as the finder searches it. */
 export interface FinderRow {
@@ -87,6 +89,31 @@ export function finderManyDevices(rows: readonly Pick<FinderRow, "here">[]): boo
 export function finderSub(row: FinderRow, many = false): string {
   const device = row.here ? (many ? "This device" : "") : row.device;
   return [device, row.branch, row.task].filter(Boolean).join(" · ");
+}
+
+// --- A row's state chip ---------------------------------------------------------
+
+/** The palette's class suffix for each of the table's four tones
+ * (CommandPalette.css `.palette-state.tone-*`). */
+const FINDER_TONE: Record<StateTone, string> = {
+  attention: "attention",
+  failed: "broken",
+  working: "working",
+  quiet: "neutral",
+};
+
+/** A finder row's chip: the SAME word and tone the rail, the grid and the
+ * phone show (lib/stateWords `chipOf`) — "Paused", never "Paused before
+ * Push"; "Your step", never "Your step: <stop>"; "Ready to check", not "Idle",
+ * for finished work with an open check card; "Offline" for an agent that
+ * died. A rarer state without a table word keeps its own label and its own
+ * fine tone. `tone` is the palette's class suffix. */
+export function finderState(
+  ss: Pick<SessionState, "state" | "reason" | "label" | "tone" | "end">,
+  inst?: { asking?: { kind?: unknown } | null } | null
+): { label: string; tone: string } {
+  const c = chipOf(ss, inst);
+  return { label: c.label, tone: c.key ? FINDER_TONE[c.tone] : ss.tone };
 }
 
 // --- The palette's mode -------------------------------------------------------

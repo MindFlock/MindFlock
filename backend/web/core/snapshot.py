@@ -31,6 +31,7 @@ from backend.web.core import person_sessions as _person_sessions
 from backend.web.core import quiet_sessions as _quiet_sessions
 from backend.web.core import shared_branch as _shared_branch
 from backend.web.core import held as _held
+from backend.web.core import ready_to_check as _ready_to_check
 from backend.web.core import sleep as _sleep
 
 
@@ -541,6 +542,11 @@ def _instance_json(inst: session.Instance, cheap: bool = False) -> dict:
         # restarted" | "out of memory (killed)" | "the agent crashed").
         # Omitted when not held.
         **_held.row_fields(inst.Title),
+        # Finished work waiting on a look (core.ready_to_check): {"card",
+        # "since"} when the session has an OPEN check card — the cards To-do's
+        # "Ready to check" lists and "N to check" counts — else null. The
+        # chip then says "Ready to check" (lib/sessionState, mobile.js).
+        "ready_to_check": _ready_to_check.row_field(inst.Title),
         # L2: whether the workspace has an `origin` remote (cached ~30s) — the
         # guided Push step is a dead end without one.
         "has_origin": bool(
