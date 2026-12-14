@@ -3375,7 +3375,8 @@ is unmeasured. The ledger file `~/.mindflock/disk_ledger.json` keeps every
 path seen (kind, session, how, first/last seen, size, verdict, when it went;
 a gone one is forgotten after 30 days), the sessions' live windows (snapshots
 on every scan and 5 s after `session.created` / `session.deleted`) and the
-last 300 removals. Collection removes a safe one with an fd-relative delete
+last 300 removals. A renamed session keeps its entries and window (`core.rename`
+registers it); a log row keeps the name it was removed under. Collection removes a safe one with an fd-relative delete
 strictly under those roots (never a symlink, a mount point or another
 filesystem), re-checked first; GitNexus registry entries whose checkout and
 index are both gone and that lay in a cleaned place are dropped. On request

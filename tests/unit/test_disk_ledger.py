@@ -673,6 +673,33 @@ def test_the_ledger_file_remembers_owners_and_gone_paths(env):
     assert led["sessions"]["solo"]["ended"] == 100.0
 
 
+def test_a_renamed_session_keeps_its_leftovers(env):
+    """core.rename moves the ledger's title keys (rename_stores "disk
+    ledger"); the removal log keeps the name it was written under."""
+    from backend.web.core import rename
+
+    pad = env.claude / "s" / "12"
+    write(pad / "f")
+    u = gc.Usage()
+    u.live_titles = {"old-name"}
+    u.folders = {"old-name": gc.norm(str(env.claude))}
+    items = dl.classify_all(dl.discover(), u, dl.Procs(), now=time.time())
+    dl.update(items, u, dl.Procs(), now=100.0)
+    dl.log_removed(
+        [{"path": "/gone", "kind": "scratch", "session": "old-name", "freed_bytes": 1}],
+        "auto",
+    )
+    assert "disk_ledger.json" in rename.registered_files()
+    from backend.web.core import rename_stores
+
+    rename_stores._disk_ledger("old-name", "new-name")
+    led = dl.load()
+    assert led["entries"][gc.norm(str(pad))]["session"] == "new-name"
+    assert "new-name" in led["sessions"] and "old-name" not in led["sessions"]
+    assert led["log"][-1]["session"] == "old-name"
+    assert dl.rename_session("nobody", "x") is False
+
+
 def test_find_inside_lists_dependency_copies_and_caches(env, tmp_path):
     top = tmp_path / "wt"
     write(top / "frontend" / "node_modules" / "a.js")

@@ -1155,6 +1155,31 @@ def agent_made() -> Set[str]:
     }
 
 
+def rename_session(old: str, new: str) -> bool:
+    """A renamed session keeps its leftovers: its live window and every
+    entry tied to it move to ``new`` (``core.rename_stores``). The removal
+    log keeps the name each row was removed under, like Recently closed.
+    True when anything changed."""
+    if not old or not new or old == new:
+        return False
+    with _lock:
+        led = load()
+        changed = False
+        ss = led.get("sessions") or {}
+        if old in ss:
+            moved = ss.pop(old)
+            if new not in ss:
+                ss[new] = moved
+            changed = True
+        for e in (led.get("entries") or {}).values():
+            if e.get("session") == old:
+                e["session"] = new
+                changed = True
+        if changed:
+            save(led)
+        return changed
+
+
 def log_removed(removed: Sequence[dict], by: str, now: Optional[float] = None) -> None:
     """Append removals to the ledger's log: what went, whose, how much came
     back, by the pass (``auto``) or a person (``person``)."""
