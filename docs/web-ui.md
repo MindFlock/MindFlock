@@ -6904,7 +6904,8 @@ waiting just starts at the most urgent):
 - the bell's *N need you → Decisions* line and a row it names
   (`mf-open-bell`), a rail chip — these start at *their* row;
 - picking a session on the rail while Decisions shows brings its card on top
-  (its row in the list).
+  (its row in the list) — see [Picking a session in
+  Decisions](#picking-a-session-in-decisions).
 
 The old To-do doors land in the right spot (the top bar's own **Your list**
 button is gone since 2026-12-15: **Needs you** is the one door): **Alt+T**, the palette's **Your list…**, voice *open
@@ -6916,7 +6917,10 @@ the pinned pane instead when the person pinned it); `#todo`, the
 or session title opens Needs you on it (`store` `tabForTarget`). On the phone
 page (`/m`), the home ⋯ menu has a **Decisions** row. Ctrl+Y from Decisions
 goes back to the Terminals view; **Open session** goes to the terminal, and
-coming back (Alt+J, the button) starts on the same session's card.
+coming back (Alt+J, the button) starts on the same session's card. A plain
+door (the top bar's **Needs you**, Alt+J, the View row) whose session has
+nothing waiting goes back to where Decisions was left: the same tab and the
+same card or row (store `deckReturn`, `lib/decisionsPick` `doorStart`).
 
 **The head.** One row that never clips: on the left **Decisions**, a **?**
 (`#dc-help`) and, on the deck, its counter (*1 of 13*) and keys (*← reject →
@@ -6980,6 +6984,58 @@ outside the scope clears it. The rail has no repo or device filter to follow
 (its old filter box is gone; the session finder jumps rather than filters),
 so the header's count is the one scope door; the store takes a repo scope
 too, for a future one.
+
+### Picking a session in Decisions
+
+The rail stays beside Decisions, and a click on a session there always does
+something you can see (the owner: "it is weird to click on sessions and for it
+to do absolutely nothing in the decisions page"). Before, a click on a session
+with nothing waiting only moved the rail's highlight — and reset the deck to
+its first card — and a session on Left over or Couldn't do stayed out of sight.
+The rule is one pure function, `lib/decisionsPick` `decisionsPick`;
+`selectSession` asks the view first (`pickInDecisions`, registered by
+`DecisionsView` while it is mounted).
+
+| Gesture | The session has something in Decisions | It has nothing (or it is already in front) |
+|---|---|---|
+| Click on its rail row, Enter on it, its Alt+N, Ctrl+Tab | its card on top of the deck (a card put Later comes back), or its row picked in the list and scrolled into view; on Couldn't do or Left over when that is where it is (the tab showing is looked at first, then Needs you) | Decisions makes way: the session opens in the workspace, focused |
+| A second click on the session in front (so a double-click) | opens it in the workspace | — |
+| A rail chip, the answer strip's open, a toast's or a notification's open | as a click | as a click |
+| The palette's **Focus: …** and the session finder, a voice switch, **Open session**, a tab of it (Thread, Map, Diff) | open it in the workspace — a command that names a session goes to it | the same |
+
+- **Coming back** is one click: **Needs you** (or Alt+J) starts where you
+  were — the tab, the mode and the card or row — unless the session you are
+  on now has something waiting, which then starts on top.
+- **The rail agrees.** The session whose card is on top (deck) or whose row
+  is picked (list) is the rail's selected row, scrolled into view
+  (`sidebar/railFollow`); approving, rejecting, Later, undo and the arrow keys
+  move it along. Only the focus moves — not the grid behind — and nothing that
+  Decisions selects asks Decisions again, so it never loops. A card about a
+  whole team run (no session) leaves the rail where it was.
+- **A scope** (a device header's count): a session outside it that has
+  something waiting is shown, with the scope cleared.
+- **Decided or dismissed** cards are not "something": once you answered a
+  session, a click on it goes to it.
+- **Decisions in a window of its own**: a session picked in the main window
+  comes up there (the main window has no Decisions to leave), and the
+  window brings its card forward when it has one — without coming to the
+  front (`windowLink` `todo` with `pick`). The window's own **Open session**
+  shows the session in the main window, as before.
+- **Not the person's pick**: following a guest's focus (`guestFocus`) leaves
+  Decisions alone (`selectSession(…, {stay: true})`).
+- The **?** says the rule in a sentence (`DECISIONS_PICK_HELP`). The rail
+  row's own tooltip does not yet say what a click does while Decisions shows.
+- The phone page (`/m`) has no rail beside its Decisions row, so it has no
+  such click.
+
+Why leave rather than stay with a "needs nothing" panel: a person who clicks a
+session that needs nothing from them wants to look at it; a panel in the card's
+place would lose their card all the same and offer one button — the same
+place, one click later. Tried by looking in the preview (`scenario todo`;
+before/after shots and a mock of the panel in
+`~/MindFlock/ux-lab/decisions-rail-flow/`). Tests:
+`__tests__/decisionsPick.test.ts`, the journey
+`tests/e2e/test_route_journeys.py::test_picking_a_session_in_decisions_always_does_something`.
 
 **What's new waits.** The What's new window never opens by itself over
 Decisions (as it never did over the To-do dialog): it holds back while the

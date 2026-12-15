@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A click on a session in Decisions always does something.** A session with
+  something waiting brings it to the front: its card on top of the deck, its
+  row picked in the list, or its item on Couldn't do or Left over. A session
+  that needs nothing, or a second click on the one in front, opens it in the
+  workspace, and Needs you brings you back to the tab and card you were on.
+  The rail now selects the session whose card is on top and follows the deck
+  as you go. Before, such a click only moved the rail's highlight (and reset
+  the deck to its first card). The palette's Focus, a voice switch and Open
+  session always go to the session. Decisions in a window of its own brings
+  the card forward when you pick its session in the main window.
+
 - **Every button in the app is the design system's, not only Decisions'.**
   Bare browser buttons and look-alikes with a style of their own are gone from
   the help menu's dialogs (Ask how something works, Keyboard shortcuts, What's

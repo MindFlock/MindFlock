@@ -52,7 +52,7 @@ import { STATE_WORDS } from "../../lib/stateWords";
  * open dialog and the bell ("mf-close-bell") — the pane is where the thing
  * being pointed at lives. */
 export function openSession(title: string, tab?: string) {
-  selectSession(title);
+  selectSession(title, { open: true });
   if (tab) useUi.getState().setLastTab(title, tab);
   useUi.getState().closeDialog();
   document.dispatchEvent(new CustomEvent("mf-close-bell"));

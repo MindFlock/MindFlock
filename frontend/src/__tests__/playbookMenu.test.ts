@@ -154,7 +154,7 @@ describe("threadOpen", () => {
 
   it("selects the session WITHOUT the keyboard, on its Thread tab", () => {
     useUi.getState().threadOpen("api");
-    expect(picked).toEqual([["api", { noKeyboard: true }]]);
+    expect(picked).toEqual([["api", { noKeyboard: true, open: true }]]);
     expect(useUi.getState().lastTab.api).toBe("thread");
   });
 

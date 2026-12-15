@@ -28,6 +28,7 @@ import { asPaneHeaderPref, type PaneHeaderPref } from "../lib/paneHeader";
 import { toast } from "../lib/toast";
 import type { TourId } from "../lib/tours";
 import type { SkyMode } from "../lib/skyLayout";
+import type { DeckReturn } from "../lib/decisionsPick";
 import { legacyFlightsRoute } from "../lib/flights";
 import { noteFocusedSession } from "../lib/sessionState";
 import { normRailSort, type RailSortMode } from "../lib/railSort";
@@ -263,7 +264,19 @@ interface UiState {
    * title, a row or card key, or "run:<id>" — the session you were on, the
    * rail chip or bell row you pressed. `n` makes a repeat of the same request
    * new. Set by `openDecisions`; the view reads it. Transient. */
-  deckStart: { target: string; n: number; tab?: "todo" | "couldnt" | "leftovers" | "history" } | null;
+  deckStart: {
+    target: string;
+    n: number;
+    tab?: "todo" | "couldnt" | "leftovers" | "history";
+    /** A plain door (no target named, no tab: the top bar's Needs you,
+     * Alt+J, the View row): where Decisions was left, to go back to when the
+     * session you are on has nothing waiting (lib/decisionsPick doorStart). */
+    back?: DeckReturn | null;
+  } | null;
+  /** Where Decisions was when it was last left — its tab and the session in
+   * front (DecisionsView writes it as it closes). Transient. */
+  deckReturn: DeckReturn | null;
+  setDeckReturn(r: DeckReturn | null): void;
   /** The Decisions view narrowed to one device or repo (a rail device
    * header's count); null = everything. Said on screen with "Show all". */
   deckScope: { device?: string; repo?: string } | null;
@@ -611,7 +624,7 @@ export interface FastTrackMenuState {
  * capped-view demotion — which registers itself on import. The store cannot
  * import it directly (sessionActions imports the store), and the fallback is
  * only what a store-only caller (a unit test) needs. */
-type SessionSelector = (title: string, opts?: { noKeyboard?: boolean }) => void;
+type SessionSelector = (title: string, opts?: { noKeyboard?: boolean; open?: boolean }) => void;
 let _selectSession: SessionSelector | null = null;
 export function setSessionSelector(fn: SessionSelector | null): void {
   _selectSession = fn;
@@ -634,6 +647,8 @@ export const useUi = create<UiState>((set, get) => ({
   skyMode: loadSkyMode(),
   skyShelf: null,
   deckStart: null,
+  deckReturn: null,
+  setDeckReturn: (r) => set({ deckReturn: r }),
   deckScope: null,
   gridRows: load<string[][]>("cs_gridrows", []),
   sidebarHidden: load<string>("cs_sidebar", "", false) === "hidden",
@@ -768,7 +783,13 @@ export const useUi = create<UiState>((set, get) => ({
   takeSkyShelf: () => set({ skyShelf: null }),
   openDecisions: (opts = {}) => {
     const target = opts.target ?? get().focused ?? "";
-    const deckStart = { target: target || "", n: (get().deckStart?.n || 0) + 1, ...(opts.tab ? { tab: opts.tab } : {}) };
+    const plain = opts.target === undefined && !opts.tab;
+    const deckStart = {
+      target: target || "",
+      n: (get().deckStart?.n || 0) + 1,
+      ...(opts.tab ? { tab: opts.tab } : {}),
+      ...(plain && get().deckReturn ? { back: get().deckReturn } : {}),
+    };
     // Decisions in a window of its own (lib/popout "todo"): that window
     // comes forward on the same start.
     if (!isPopoutWindow() && isViewPoppedOut("todo")) {
@@ -1094,7 +1115,7 @@ export const useUi = create<UiState>((set, get) => ({
     // Keyboard-less: the Thread tab's composer takes the caret, not the
     // terminal — selecting with the keyboard would hand it to the agent pane
     // and a message typed next would land in the agent's input box.
-    if (_selectSession) _selectSession(title, { noKeyboard: true });
+    if (_selectSession) _selectSession(title, { noKeyboard: true, open: true });
     else {
       get().setHidden(title, false);
       get().touchMru(title);
@@ -1108,7 +1129,7 @@ export const useUi = create<UiState>((set, get) => ({
   },
   openMap: (title, focus) => {
     if (!title) return;
-    if (_selectSession) _selectSession(title, { noKeyboard: true });
+    if (_selectSession) _selectSession(title, { noKeyboard: true, open: true });
     else {
       get().setHidden(title, false);
       get().touchMru(title);
@@ -1119,7 +1140,7 @@ export const useUi = create<UiState>((set, get) => ({
   },
   openDiff: (title, path) => {
     if (!title) return;
-    if (_selectSession) _selectSession(title, { noKeyboard: true });
+    if (_selectSession) _selectSession(title, { noKeyboard: true, open: true });
     else {
       get().setHidden(title, false);
       get().touchMru(title);
