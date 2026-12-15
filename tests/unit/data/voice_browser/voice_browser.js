@@ -3855,7 +3855,9 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await pageT.click("#voice-done");
     // Remembered across a reload: voice on again, no card.
     await pageT.evaluate(() => { try { localStorage.setItem("cs_voice", JSON.stringify({ confirm: false, on: false })); } catch (e) {} });
-    await pageT.reload({ waitUntil: "load" });
+    // A reload in the Flock starts on Home (the ?s= link has done its job):
+    // open the session's link again.
+    await pageT.goto(`http://127.0.0.1:${PORT}/mobile.html?s=login-fix`, { waitUntil: "load" });
     await waitFor(pageT, () => window.mfVoice && window.mfVoice.cfg.loaded && document.getElementById("picker-title").textContent === "Login fix", 5000, "words page reloaded");
     await pageT.click("#voice-btn");
     await waitFor(pageT, () => window.mfVoice.state === "listening", 3000, "listening after reload");
