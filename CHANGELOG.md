@@ -15,6 +15,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **"Auto 1 2 4 9" says what it counts.** A quiet *Panes on screen*
+  caption sits over the layout buttons while they show.
+- **An empty rail says so.** With no sessions the rail was blank; it now
+  shows one quiet line, *No sessions yet — New (Alt+N) starts one.*
+- **A session's ⋯ menu labels its numbers.** The line at its top
+  (*Claude · ~$0 · 0/200k +4 −0 · 2 files*) is now rows: Cost, Context,
+  Changes and Memory, each with a tooltip in full.
+- **Tools buttons say what they open.** Database *Explorer* → **Browse**,
+  Usage *Optimizer* → **Pacing**, Workflow *Bottlenecks* → **Where time
+  goes**. Command ids, palette titles and tooltips are unchanged.
+- **The rail's device header shows the whole name.** "This device
+  (preview-…" was cut; when the name and its counts don't fit on one line,
+  the counts drop under it.
+- **The top bar's agent gauge says "0%" before any use.** With no plan
+  window open it read "Claude —", which looked broken; it now reads
+  "Claude 0%" with an empty meter, and its tooltip says nothing is used yet.
+- **"Set it up myself" asks for the task first.** The New form now reads
+  what (the Task), where (the place, the Folder, Works in), who (the Agent),
+  then More options — which now holds the Model picker and the templates
+  strip. Runs on is unchanged. The form fits without scrolling on a laptop.
+- **A busy row keeps its name: extra marks fold into "+N".** A session with
+  ports, checks, a long command and a shared branch drew them all beside its
+  name, cutting names like docs-refresh to "doc…". Now the name keeps its
+  first 12 characters and the state chip its whole words; marks show, most
+  urgent first, while they fit, and the rest fold into a **+N** whose tooltip
+  and menu say each in words (and still do what each did). A failure (failed
+  checks, a failing Verify, a stuck job) never folds; a **+N** holding one is
+  red.
+- **Session names read whole in the sidebar.** A row's ⋮ and ✕ no longer hold
+  hidden space: where a pointer can hover they float over the row's
+  bottom-right corner, on the row's own fill, when you hover, focus or select
+  the row. At the default sidebar width, names that read "billing-…",
+  "db-migrat…" or "invoice-cl…" now read in full. A worker's purpose has a
+  line of its own under the row (it read "Dra…"), and a worker waiting on you
+  no longer repeats its chip with a "? needs you · question" line. Touch
+  screens keep the buttons in the row, always drawn.
+- **Session tabs say their names when there is room.** A session's header
+  names every tab (*Agent · Terminal · Diff · Map · Route*) while they fit.
+  When they don't, it first shows only the open tab's name, then only icons,
+  as before. While it is off, ⏩ reads **⏩ Goes as far as…** where there is
+  room. In a simulated first-click test, 19 of 20 personas found it with the
+  words and 3 of 20 with the bare glyph. A tile alone across the screen gets
+  every word. The **Workers** word and the memory number give way before
+  any tab's word; in a narrow tile the open tab and **Diff** keep their
+  names (simulated non-programmers found Diff in a 3×3 grid 2 of 9 times as
+  an icon, 9 of 9 named). The Diff tab's toolbar wraps onto a second line in
+  a narrow tile instead of running off its edge.
+- **No toast for a question you can already see.** The toast for a question,
+  a permission prompt or a crashed agent is skipped while that session's tile
+  is on screen in the focused window. The tile's band and chip already show
+  it. Every other case still gets the toast, and the bell and the desktop
+  notification don't change.
+
 - **Settings: a nav you can scan, and nothing hidden behind one switch.**
   The short list now has ten screens under headings: General, Appearance and
   Notifications, then **Agents** (Agents, Accounts), **Projects**

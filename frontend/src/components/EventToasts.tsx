@@ -12,7 +12,7 @@ import {
   refreshInstances,
   type EventEnvelope,
 } from "../state/queries";
-import { displayName, useUi } from "../state/store";
+import { displayName, effectiveViewMode, useUi } from "../state/store";
 import { slotNumber } from "../lib/windowName";
 import { fmtUsd } from "../lib/format";
 import { dropActivity, followAutopilot, forceActivity } from "../lib/stage";
@@ -58,7 +58,8 @@ import { api } from "../api/client";
 import type { Config } from "../api/types";
 import { desktopNotify, installDesktopNotifyClicks } from "../lib/desktopNotify";
 import { pushFailedNote } from "../lib/onboarding";
-import { isPopoutWindow } from "../lib/popout";
+import { isPopoutWindow, poppedOut } from "../lib/popout";
+import { toastRepeatsScreen } from "../lib/toastOnScreen";
 import { reviveSession } from "../lib/revive";
 import { lostKeyboardNote } from "../lib/presence";
 import { refreshSetupTrust } from "./setup/SetupApproval";
@@ -100,6 +101,18 @@ function notifyOnce(session: string, state: string, msg: string, opts?: ToastOpt
   if (now - (notifyAt.get(key) || 0) < 30000) return;
   notifyAt.set(key, now);
   toast(msg, opts);
+}
+
+/** The session's tile is on screen in a focused window: a "needs you" toast
+ * would only repeat its band and chip (lib/toastOnScreen). */
+function repeatsScreen(title: string): boolean {
+  const ui = useUi.getState();
+  return toastRepeatsScreen(title, {
+    focused: typeof document !== "undefined" && document.hasFocus(),
+    view: ui.view,
+    instances: instances(),
+    layout: { hidden: ui.hidden, viewMode: effectiveViewMode(ui), mru: ui.mru, order: ui.order, poppedOut: poppedOut() },
+  });
 }
 
 /** Whether this browser is the owner's (not a guest link): only the owner
@@ -250,12 +263,16 @@ function MainWindowToasts() {
           // The OS notification while the desktop app is in the background;
           // its click opens the ask pop-up, like the toast's.
           desktopNotify(env.event, { ...env.data, question: inst.asking?.text || "" }, env);
+          // Its tile is in front of you: the band and chip say it already.
+          if (repeatsScreen(env.session)) return;
           notifyOnce(env.session, "clarify", attentionToast(namedSlot(env.session), ss, inst.asking?.text || inst.last_turn), {
             onClick: () => openAskFromToast(env.session),
           });
         } else if (env.new === "offline" && inst) {
           const ss = deriveSessionState(inst, { activity: "offline" });
           if (!ss.inBell || !ruleOn(notifyRuleFor(ss))) return;
+          // Its tile shows "Agent closed" with Restart already.
+          if (repeatsScreen(env.session)) return;
           notifyOnce(env.session, "offline", attentionToast(namedSlot(env.session), ss) + " — click to restart", {
             onClick: () => void reviveSession(env.session),
             duration: 8000,
@@ -274,6 +291,7 @@ function MainWindowToasts() {
         const ss = deriveSessionState({ title: env.session, asking: { kind: "question", text: null, ts: 0, dialog_id: null, parsed: false, source: null } });
         if (!ruleOn(notifyRuleFor(ss))) return;
         desktopNotify(env.event, env.data, env);
+        if (repeatsScreen(env.session)) return;
         const text = String(env.data?.text || "").trim();
         notifyOnce(env.session, "question", attentionToast(namedSlot(env.session), ss, text ? clipSnippet(text) : null), {
           onClick: () => openAskFromToast(env.session),

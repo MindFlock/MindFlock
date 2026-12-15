@@ -85,7 +85,7 @@ describe("the sidebar's View row: one calm line — Terminals' pane counts only 
     setUi({ view: "grid", viewMode: "4" });
     const html = render(createElement(ViewRow, { calm: false }));
     // The counts take the row's start; no "View" word beside them.
-    expect(html).toMatch(/^<div id="view-modes"><span class="vm-nums" role="group" aria-label="Terminals layout"/);
+    expect(html).toMatch(/^<div class="vm-caption" id="vm-caption" aria-hidden="true">Panes on screen<\/div><div id="view-modes"><span class="vm-nums" role="group" aria-label="Terminals layout"/);
     expect(html).not.toContain('class="vm-label"');
     for (const v of ["auto", "1", "2", "4", "9"]) expect(html).toContain(`data-view="${v}"`);
     expect(html).toMatch(/class="vm active" aria-pressed="true" data-view="4">4</);

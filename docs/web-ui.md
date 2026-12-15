@@ -938,6 +938,31 @@ or your own prompt as typed), else its task headline, else its newest prompt.
 It spans the row's width and may take two lines. A worker nested under its
 parent shows its purpose too: the indent says whose worker it is.
 
+**An empty rail says so, once.** With no sessions at all (the list read,
+not still loading) the rail holds one quiet line, *No sessions yet — New
+(Alt+N) starts one.* (`#rail-empty`) — words, not a second New session
+button; the main area's empty state has that.
+
+**Marks beside the chip, and "+N".** Besides its state chip a row can carry
+marks: a stuck background job, checks, Verify's verdict, a red zone, a long
+command, **slowed**, a shared-folder peer, listening ports, ⧉ (in its own
+window), who else is here, ⑂ (a shared branch) and a guest's pill — drawn in
+that order, the one you must act on first. The name keeps its first 12
+characters and the state chip its whole words; marks show while they fit on
+the name's line, and the rest fold into a **+N** chip, least urgent first
+(`lib/rowMarks.ts`). Its tooltip and its menu (**Also on this session**) say
+each folded mark in words; one that did something (a job's or a long
+command's menu, Verify's checklist, ⧉) still does it from there. A mark that
+says something went wrong — failed checks, a failing verdict, a stuck job —
+never folds: it wraps under the name instead, and a **+N** holding one is red.
+What still can't fit on the name's line (a lone mark, or the **+N**) wraps
+under the name too; only when the state chip itself can't fit beside 12
+characters does the name give way. Simulated people, asked to find why billing-export wouldn't push,
+went straight to its red **Checks ✗** 5 times in 20 with this rule, 3 with
+every mark in a pile, and 0 with the failure folded into **+4**; programmers
+preferred the pile 9–0 to one mark plus a cut state chip, and are split 4–5
+on this one (non-programmers 9–0 for it).
+
 **Sessions on other devices.** Sessions from another of your devices (titles
 `<device>::<name>`) and a peer's shared ones ride on the rail too. Once the
 rail's rows come from two or more devices, it groups them under a small header
@@ -1889,7 +1914,10 @@ Under the header, the **second line** says what the session is for: the
 same state chip the rail row shows (*Working*, *Question*, *Halted*,
 *Offline*…, `components/grid/tileState.ts`, built on `chipState` and
 `railChipWords`; the band's tone and the **!** come from the shared table,
-`lib/stateWords` `chipOf`), then the session's **purpose** — the one plain sentence on
+`lib/stateWords` `chipOf`; the **!** stays beside the name even though the
+amber band is always drawn — a workspace-sweep test of dropping it lost 0–9
+with non-programmers, who read it as the quick cue and as one that doesn't
+rest on colour alone), then the session's **purpose** — the one plain sentence on
 the instance row (`purpose` on `/api/instances`), at body size. Without a
 purpose yet it shows the newest prompt from the agent's transcript, or, until
 there is one (or for an agent MindFlock can't read a transcript of), the task
@@ -1937,8 +1965,12 @@ that headline came from, as typed.
   **Browse history** and **Copy entire history** under **More**, the hidden
   next step first under **Ship** (*Commit…*, *Push*, *Open PR*, *Re-commit*… —
   once, if Ship already lists it), **Fast-track…** and **Hide window** always.
-  Read-outs the header leaves out — the cost (*Claude · ~$0.42 · 79k/200k*)
-  and the diff stats (*+19 −4 · 2 files*) — head the popover. It opens over
+  Read-outs the header leaves out head the popover as labelled rows
+  (`lib/paneMenuReadout.ts`): **Cost** *~$0.42 · Claude*, **Context** *79k of
+  200k (40%)*, **Changes** *+19 −4 in 2 files*, **Memory** *812 MB*, each
+  with its long form as a tooltip. They were one monospace line
+  (*Claude · ~$0 · 0/200k +4 −0 · 2 files*) until the workspace sweep; in a
+  simulated preference test the labelled rows won 20–0. It opens over
   the whole window — a 2×2 grid's lower pane used to paint over its lower
   half.
 - **The memory number** (*812 MB*, *1.4 GB*) is what the session's whole
@@ -2043,22 +2075,43 @@ that headline came from, as typed.
   filled, while the agent is working, asking a question or at its usage limit,
   and while it offers **Commit…** with nothing uncommitted. It turns accent
   once the agent is idle with changes to commit.
-- **⏩ alone while Off.** The Fast-track button shows just the glyph while it
-  is Off (its screen-reader name still says *Fast-track: off*) and
-  names the target once one is set.
+- **⏩ says what it is while Off.** Off, the button reads **⏩ Goes as far
+  as…** while the header has room and just the glyph once it is short of it
+  (its screen-reader name is *Goes as far as: Agent only*); once a target is
+  set it names it (*⏩ Push*). In the usability lab's first-click test
+  (simulated personas, 2026-12-14) 3 of 20 found the bare glyph when asked to
+  make a session commit and push by itself (14 went to Settings); 19 of 20
+  found it with the words.
 - **− hides, ✕ closes.** The session pane's last button is **−** (*Hide window —
   the session keeps running*); ✕ is kept for closing a session (the rail row's
   ✕) and closing a non-session window.
-- **Words while they fit, icons once they don't.** The header measures
+- **Words while they fit, icons once they don't — in four steps.** Roomiest
+  first: **every word** (`.head-words`: *Agent · Terminal · Diff · Map ·
+  Route*, ⏩ Off as *⏩ Goes as far as…*, **Workers** and the memory number);
+  then **Workers and the memory number give way** (`.head-lean`: the raven
+  alone, the number gone unless it is warning-coloured — every tab still
+  named, ⏩ still in words); then **the tab you are on and Diff named**, the
+  others icons, **⏩ as its glyph** (`.head-tight`); then **icons only**
+  (`.head-icons`). In the first-click test non-programmers found Diff 6/9
+  with only the active tab named and 9/9 with every tab named (2/9 in a
+  3×3 tile of icons, 9/9 in a 3×3 at `.head-tight` with Diff named — 20/20
+  overall).
+  3×3 tile of icons). The header measures
   itself (`headNeed` in `grid/Pane.tsx`: every item at its drawn width, the
   name at a reserved 110px — or its own width when shorter — plus gaps and
   padding) before paint, on every resize (a ResizeObserver) and whenever what
-  it holds changes. When the words would overflow, the tabs become icons — a
+  it holds changes, and steps down one step per overflow (`fitStep` in
+  `lib/paneHeader.ts`, one `fitDecision` per step). At the last step the tabs become icons — a
   sparkle, `>_`, `±`, a folded map, a list, two bubbles — and **History**
   its glyph (**Copy all** is a glyph at every width), each with a tooltip naming it and its word kept
   for screen readers, the active tab still filled; ▶ Resume becomes ▶. The
   words come back only once there is room for them **plus 24px**
-  (`fitDecision`'s hysteresis), so a header at the edge never flickers. With
+  (`fitDecision`'s hysteresis, at each step), so a header at the edge never
+  flickers. A 3×3 at 1440px draws `.head-tight` (the tab you're on and
+  **Diff** named, ⏩ a glyph); a tile alone across the screen, or two across
+  at 1920px, gets every word. The Diff tab's own toolbar (↻, Collapse all,
+  Notes, All changes / Uncommitted, Split / Unified) wraps onto a second
+  line in a narrow tile instead of running off its edge. With
   the default set, two panes side by side at 1440px keep their words (heads
   ~573px; the switch is at ~466px, back at ~490px); a 2×2 at 1044×904 (heads
   ~375px) draws icons, and the same 2×2 with the sidebar hidden (heads
@@ -2185,12 +2238,16 @@ A session has **one menu**, opened from its sidebar row or the pane header's
 **⋯** — one model (`lib/sessionMenu.ts`) drawn by one component
 (`sidebar/SessionMenu.tsx`). On the row:
 
-- **⋮** at the row's right end, beside the **✕**. It is drawn on hover, on
-  keyboard focus anywhere in the row, on the selected row and while its menu
-  is open, and always on a touch screen (no hover); otherwise it is invisible
-  but keeps its 16px slot, so no title reflows when it appears. A window row
-  holds the same empty slot, so its chip lines up. Pending (force-started)
-  rows have no menu.
+- **⋮** at the row's bottom-right corner, beside the **✕**. It is drawn on
+  hover, on keyboard focus anywhere in the row, on the selected row and while
+  its menu is open, and always on a touch screen (no hover). Where a pointer
+  can hover, the ⋮ and ✕ float over the corner on the row's own fill (the end
+  of the purpose line), so they cost the name no width and nothing reflows
+  when they appear; hidden, they don't catch the pointer. Before the
+  workspace sweep (2026-12) they held invisible slots that took ~45px from
+  every row and cut names to "billing-…" at the rail's default width. On a
+  touch screen they stay in the row. Pending (force-started) rows have no
+  menu.
 - **Right-click** anywhere on the row opens the same menu at the pointer — except
   in the inline rename box and on links, which keep the browser's own menu.
 - **Shift+F10** or the **Menu** key, with focus on anything in the row (its ⋮,
@@ -2540,7 +2597,13 @@ What it looks like in the app:
   (green), **✗ blocked** / **✗ failed** (red), **? needs you · question**
   (gold), **working · 6m**, **waiting · after w1** (MindFlock holds its task
   until its turn), or **idle — no report**. A worker that is not
-  directly under its family names it: **`↳ api · ✓ reported`**.
+  directly under its family names it: **`↳ api · ✓ reported`**. A worker
+  drawn under its family that waits on you shows no **? needs you ·
+  question** line: its chip and the answer strip right under it say so
+  (the words stay in the name's tooltip). A worker's purpose has a line of
+  its own under the whole row, like a top-level row's, one nest step (14px)
+  further in — beside its chip it read "Dra…" at the default rail width
+  (workspace sweep, 2026-12).
 - **The orchestrator's roll-up**, most urgent first: **1 needs you ·
   3 workers**, **2 of 3 reported**, **all 3 reported**, **3 working**. Hover
   it for every worker's status; click it (or Tab to it and press Enter) to
@@ -3734,6 +3797,15 @@ forward, selects the session and opens the pop-up on it. The browser
 notification addon leaves these two to the desktop app, so nothing pops twice.
 In the window, the **Question** toast does the same on click. Both follow the
 *needs input* rule.
+
+**No toast for what is in front of you.** The in-app toast for a question, a
+permission prompt or a crashed agent is skipped when the window has focus,
+Terminals is the view and that session's tile is one of the panes on screen:
+its amber band, its chip and the rail's chip already say it
+(`lib/toastOnScreen.ts`, workspace sweep 2026-12). A hidden pane, a session
+past the layout's panes, one in a window of its own, the Overview and a
+window in the background all still get it; the bell row and the desktop
+notification are unchanged.
 
 **The switch.** Settings → Notifications → *Pop up a session's permission and
 choice prompts in the middle of the screen* (`notifications.ask_popup`, on by
@@ -4970,7 +5042,16 @@ Two actions sit under it — ONE primary:
   an earlier trip is kept). Nothing is read and no model runs; it is where you
   pick the folder yourself (the **Folder** field, with Browse…, the suggestion
   chips and New folder, holding the last-used folder), and the only route to
-  the form for someone with no coding CLI installed.
+  the form for someone with no coding CLI installed. The form reads in the order a person
+  thinks: **what** (the Task, first), **where** (General or a project, the
+  Folder, **Works in**), **who** (the Agent, beside the Folder), then **More
+  options** — the **Model** (most sessions keep the agent's own), the
+  templates strip and its note, a name, how far it goes. **Runs on** stays
+  above it all. In a simulated preference test against the old order (Runs
+  on, templates note, Where, Folder/Agent, Model, Task, Works in),
+  non-programmers preferred it 9–0 and programmers 4–2 — the two who didn't
+  wanted the Model in view; it is one click away, and More options' summary
+  names a picked model (*model opus · …*).
 - **Start ↵** — the primary (accent, the tour's `new-start`), and what
   **Enter** in the box (and **Ctrl/Cmd+Enter** on page 1) does. First, with
   no model turn, it looks for **one project the sentence names**
@@ -6338,8 +6419,11 @@ All through `lib/viewMode.ts` (`setView`, `toggleView`, `showInSky`):
   filled; the Overview segment wears the count of what needs you (nothing at
   zero). The Overview segment is `data-tour="view-sky"`. At its start,
   **Terminals' pane counts** `Auto 1 2 4 9`, only while Terminals is the view
-  (a number sets how many panes show); in the Overview and Decisions the start
-  just says *View*. The row is always there: the calm first hour hides only
+  (a number sets how many panes show), under a quiet caption, *Panes on
+  screen* (`#vm-caption`, shown only with the numbers — alone they read as
+  page numbers; a simulated preference test chose the caption 20–0, and the
+  bare numbers 19–0 over mini grid glyphs); in the Overview and Decisions the
+  start just says *View*. The row is always there: the calm first hour hides only
   the numbers (unless a count other than Auto was picked), never the views.
   Before the usability round (2026-12) the row read
   `View  Auto 1 2 4 9 │ ⊞ Grid  🐦 Sky  Decisions` with a word on each view
@@ -10036,7 +10120,12 @@ being served from the shared cache through a rate-limit backoff, the popover's
 **Live reading** row (and the readout's tooltip) says how old it is ("as of 12
 min ago").
 
-The **Usage** bar (the built-in Usage Optimizer extension) goes a step
+The Tools fold's extension buttons say what they open in plain words:
+**Database → Browse**, **Usage → Pacing**, **Workflow → Where time goes**
+(they read *Explorer*, *Optimizer* and *Bottlenecks* until the workspace
+sweep; the palette's commands keep their names, *Usage: Optimizer* and so on).
+
+The **Usage** bar (the built-in Usage Optimizer extension, button **Pacing**) goes a step
 further for subscription plans: a capacity score (how much of the plan
 windows you could have filled you actually did), the live window and weekly
 cap with a pace reading and the time the limit would land, advice (cheaper
@@ -10046,7 +10135,7 @@ window fill, uptime (working / idle / locked out) and attended vs.
 unattended time. See [extensions.md](extensions.md#worked-example-2-the-usage-optimizer).
 
 The **Workflow** bar (the built-in Workflow Optimizer extension, button
-**Bottlenecks**) breaks every ticket's time down from first work to the PR:
+**Where time goes**) breaks every ticket's time down from first work to the PR:
 the median (and active) time to PR and to merge, a stacked bar of where that
 time went — agent working, waiting on your answer, your turn, idle while you
 were away, setup, pre-commit hooks, recovering from failed hooks, committed

@@ -675,7 +675,7 @@ ExtensionSpec(
     module="/extensions/dbclient/index.js",   # the ES module the host imports
     bar_label="Database",
     buttons=[
-        ExtensionButton(command="dbclient.explorer", label="Explorer",
+        ExtensionButton(command="dbclient.explorer", label="Browse",
                         title="Browse connections, tables and data"),
     ],
     commands=[
@@ -1340,7 +1340,7 @@ rate, advice — all functions of `(samples, now)`, pinned by
 ### Worked example 3: the Workflow Optimizer
 
 `workflow` (label "Workflow Optimizer", bar **Workflow**, button
-**Bottlenecks**) answers "where does the time go between starting a piece of
+**Where time goes**) answers "where does the time go between starting a piece of
 work and the commit that finishes it?" — a commit is the end of a unit of
 work, so the headline is **time to commit**, and pushing, the PR and review
 are reported apart, after it. Same shape as the Usage Optimizer — a `main` dialog and a

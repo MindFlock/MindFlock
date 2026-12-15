@@ -157,7 +157,7 @@ describe("the pane's wiring (source)", () => {
     expect(chip).not.toContain("stagechip");
   });
   it("hidden, it is still one click away at the top of ⋯", () => {
-    expect(pane).toContain('!shows("memory") && mem && memoryTip(mem),');
+    expect(pane).toContain('mem: !shows("memory") ? mem : null,');
   });
   it("outlasts the diff-stat in a 2×2 head; amber and red stay in any header", () => {
     const s = css("components/grid/contextPresets.css");
