@@ -1914,14 +1914,49 @@ class TestFinalReview:
         got = Hd.abort(expired.hid)
         assert got["ok"] is (act in ("before", "none")), got
 
+    @pytest.mark.parametrize(
+        "clients, want",
+        [("", 100.0), ("150\n90\n", 150.0), (None, "raises")],
+    )
+    def test_tmux_activity_takes_an_attached_clients_keys_too(
+        self, monkeypatch, clients, want
+    ):
+        """A tmux whose session_activity lagged a client's keys never hides
+        them: the latest client_activity counts too; unreadable clients
+        raise (and _in_use counts that as in use)."""
+        from backend.session import mux
+
+        def run(argv, **kw):
+            if argv[1] == "has-session":
+                return SimpleNamespace(returncode=0, stdout="")
+            if argv[1] == "display-message":
+                return SimpleNamespace(returncode=0, stdout="100\n")
+            assert argv[1] == "list-clients" and "#{client_activity}" in argv
+            if clients is None:
+                return SimpleNamespace(returncode=1, stdout="")
+            return SimpleNamespace(returncode=0, stdout=clients)
+
+        monkeypatch.setattr(mux, "run", run)
+        if want == "raises":
+            with pytest.raises(RuntimeError):
+                _REAL_TMUX_ACTIVITY("copy")
+        else:
+            assert _REAL_TMUX_ACTIVITY("copy") == want
+
     def test_tmux_activity_is_a_clients_input(self, monkeypatch, tmp_path):
         """The real read, on a private tmux server ($TMUX unset, its own 0700
         socket dir; its session killed by name, never kill-server): output
         written to the pane with no client (an idle CLI redrawing its screen)
-        does NOT count; keys from an attached client do."""
+        does NOT count; keys from an attached client do.
+
+        The client needs a TERM tmux can draw on (CI has none: ``tmux
+        attach`` then exits at once with "open terminal failed"), its pty is
+        drained (a full pty would stall it), and every step waits for its
+        effect rather than a fixed time."""
         import pty
         import shutil
         import tempfile
+        import threading
 
         if not shutil.which("tmux"):
             pytest.skip("no tmux")
@@ -1929,23 +1964,39 @@ class TestFinalReview:
         os.chmod(d, 0o700)
         monkeypatch.delenv("TMUX", raising=False)
         monkeypatch.setenv("TMUX_TMPDIR", d)
+        monkeypatch.setenv("TERM", "xterm-256color")
         name = "mfha_copy"
 
-        def window_activity():
-            return int(
-                subprocess.run(
-                    [
-                        "tmux",
-                        "display-message",
-                        "-p",
-                        "-t",
-                        "=" + name + ":",
-                        "#{window_activity}",
-                    ],
-                    capture_output=True,
-                    text=True,
-                ).stdout.strip()
+        def tmux(*args):
+            return subprocess.run(
+                ["tmux", *args], capture_output=True, text=True, timeout=10
             )
+
+        version = tmux("-V").stdout.strip()
+        seen = []  # what the client printed (its error, when it fails)
+
+        def fmt(f):
+            return tmux("display-message", "-p", "-t", "=" + name + ":", f).stdout
+
+        def state(note=""):
+            return "%s %s | session_activity=%s window_activity=%s clients=%r%s" % (
+                note,
+                version,
+                fmt("#{session_activity}").strip(),
+                fmt("#{window_activity}").strip(),
+                tmux(
+                    "list-clients", "-t", "=" + name, "-F", "#{client_activity}"
+                ).stdout.split(),
+                " client said: %r" % b"".join(seen)[-300:] if seen else "",
+            )
+
+        def until(pred, what, timeout=10.0):
+            end = time.monotonic() + timeout
+            while time.monotonic() < end:
+                if pred():
+                    return
+                time.sleep(0.1)
+            pytest.fail(state("timed out waiting for " + what + ":"))
 
         client = None
         master = None
@@ -1970,9 +2021,9 @@ class TestFinalReview:
                 check=True,
             )
             created = _REAL_TMUX_ACTIVITY(name)
-            time.sleep(2.3)
-            assert window_activity() >= created + 2  # it did redraw
-            assert _REAL_TMUX_ACTIVITY(name) == created  # …and that is no input
+            until(lambda: int(fmt("#{window_activity}")) >= created + 2, "redraws")
+            got = _REAL_TMUX_ACTIVITY(name)
+            assert got == created, state("output counted as input:")
             # A person attaches (a terminal of its own) and types.
             master, slave = pty.openpty()
             client = subprocess.Popen(
@@ -1983,14 +2034,33 @@ class TestFinalReview:
                 start_new_session=True,
             )
             os.close(slave)
-            time.sleep(1.2)
+
+            def drain(fd=master):
+                while True:
+                    try:
+                        chunk = os.read(fd, 4096)
+                    except OSError:
+                        return
+                    if not chunk:
+                        return
+                    seen.append(chunk)
+                    del seen[:-20]
+
+            threading.Thread(target=drain, daemon=True).start()
+            until(
+                lambda: tmux("list-clients", "-t", "=" + name).stdout.strip() != "",
+                "the client to attach",
+            )
             attached = _REAL_TMUX_ACTIVITY(name)
-            time.sleep(1.2)
-            assert _REAL_TMUX_ACTIVITY(name) == attached  # output still isn't
-            before = time.time()
+            assert attached >= created, state("attach went back:")
+            # Output alone, with the client attached, still isn't input.
+            until(lambda: time.time() >= attached + 2.2, "two seconds")
+            got = _REAL_TMUX_ACTIVITY(name)
+            assert got == attached, state("output counted as input:")
+            before = int(time.time())
             os.write(master, b"x")
-            time.sleep(0.6)
-            assert _REAL_TMUX_ACTIVITY(name) >= int(before) > attached
+            until(lambda: _REAL_TMUX_ACTIVITY(name) >= before, "the key to count")
+            assert before > attached, state()
         finally:
             subprocess.run(
                 ["tmux", "kill-session", "-t", "=" + name], capture_output=True

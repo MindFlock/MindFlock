@@ -1299,7 +1299,11 @@ def _tmux_activity(name: str) -> Optional[float]:
       moves it. It is the latest ``client_activity`` the session ever had:
       what is read. An attach alone counts too (a person opened its
       terminal): the safe side. The MindFlock session host on Windows
-      (backend.session.winmux) keeps it the same way."""
+      (backend.session.winmux) keeps it the same way.
+
+    Read too, so a tmux that kept ``session_activity`` differently could
+    never hide a person typing: each attached client's ``client_activity``
+    (also never moved by output). The answer is the latest of them all."""
     from backend.session import mux
 
     has = mux.run(
@@ -1323,6 +1327,15 @@ def _tmux_activity(name: str) -> Optional[float]:
     parts = [p for p in (got.stdout or "").split() if p.strip()]
     if got.returncode != 0 or not parts:
         raise RuntimeError("tmux said nothing of %s" % name)
+    clients = mux.run(
+        ["tmux", "list-clients", "-t", "=" + name, "-F", "#{client_activity}"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if clients.returncode != 0:
+        raise RuntimeError("tmux could not list the clients of %s" % name)
+    parts += [p for p in (clients.stdout or "").split() if p.strip()]
     return max(float(p) for p in parts)
 
 
