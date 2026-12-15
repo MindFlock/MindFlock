@@ -60,6 +60,7 @@ import { toast } from "./toast";
 import { showInSky } from "./viewMode";
 import { isAutoClosable, setKeepOpen } from "./autoClose";
 import { favoriteMenuLabel, setFavorite } from "./favorites";
+import { leadsTeamRun } from "./thread";
 
 export interface MenuItem {
   /** Stable id (data-menu): tests and the pane/row tell items apart by it. */
@@ -399,7 +400,8 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
         title: "Switch to the Overview on this session's line alone, with the bird where it is",
         run: () => showInSky(title),
       },
-    fromTable("thread", { note: actionNote("thread", ctx) }),
+    // Only a session that leads a team run has a Team run tab.
+    leadsTeamRun(inst) && fromTable("thread", { note: actionNote("thread", ctx) }),
     opts.onHistory && {
       key: "history",
       label: "Browse history",
@@ -554,7 +556,7 @@ export function workersModes(inst: Instance, ctx: ActionCtx): WorkersMode[] {
       key: "split",
       label: "Let the agent split this now",
       letter: "S",
-      note: "It proposes workers, each with its own paths; you approve them on its Thread tab",
+      note: "It proposes workers, each with its own paths; you approve them on its Team run tab",
       why: splitWhy,
       run: () => call(name, () => splitSession(inst, name)),
     },

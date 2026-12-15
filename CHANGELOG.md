@@ -9,19 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Sessions can start on, and move to, your other devices.** With more than
-  one device linked, a new session can go wherever there is room (Auto), and a
-  running session can move between devices at a turn boundary: its
-  uncommitted and untracked work travels, `.env` and other secrets never do,
-  and the original closes only once the other device proved the work arrived.
-  Move it back undoes a move. When this computer stays overloaded, Settings →
-  Placement asks before moving anything (the default). Only Claude Code, aider
-  and goose sessions move by themselves, because MindFlock can read their
-  prompt box; any other agent moves only by hand, after "Couldn't check …
-  Move anyway?". A copy waiting on the other device shows "arriving from …"
-  with Cancel move. A late rollback never closes a copy someone has since
-  used: both are kept, and a To-do says where each one is. See
-  docs/placement.md.
 - **An agent that can't start for a reason outside its task now tries again
   by itself.** On WSL, Claude Code refuses to start when the Windows drive
   stops answering ("Unable to read managed policy settings … EIO"). The row
@@ -42,6 +29,130 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Its task used to go in only with the first launch, and every relaunch
   resumed without it. The first prompt is now kept until the agent has
   really started, and any relaunch before that hands it over again.
+
+## [0.20.0] - 2026-12-15
+
+### Added
+
+- **Sessions can start on, and move to, your other devices.** With more than
+  one device linked, a new session can go wherever there is room (Auto), and a
+  running session can move between devices at a turn boundary: its
+  uncommitted and untracked work travels, `.env` and other secrets never do,
+  and the original closes only once the other device proved the work arrived.
+  Move it back undoes a move. When this computer stays overloaded, Settings →
+  Placement asks before moving anything (the default). Only Claude Code, aider
+  and goose sessions move by themselves, because MindFlock can read their
+  prompt box; any other agent moves only by hand, after "Couldn't check …
+  Move anyway?". A copy waiting on the other device shows "arriving from …"
+  with Cancel move. A late rollback never closes a copy someone has since
+  used: both are kept, and a To-do says where each one is. See
+  docs/placement.md.
+### Changed
+
+- **One door: Needs you.** The top bar's "Your list" button is gone; Needs you
+  opens Decisions, whose Your list tab and + Add show without scrolling, and
+  its tooltip says your own list is in there. Alt+T, the palette, voice,
+  `#todo` links and the due reminder still open Your list.
+- **The Behaviors board is the Verify board**, as its stop and its card are
+  named: the Overview's ⋯ and the palette say "Show the Verify board" (typing
+  "behaviors board" still finds it).
+- **The usage popover in plain words**: what each number is, over which span
+  of time ("Open now", "24 hours" … "12 months"), and what happens at 100%.
+  The numbers are the same.
+- **A rail row's ⋮ and ✕ sit at its top-right, on the name's line**, not at
+  the bottom-right corner over the workers line. They show on hover, keyboard
+  focus and the selected row; the state chip moves left to make room and the
+  lines under the name do not move. On a touch screen the selected row shows
+  them, and a long press opens the same menu on any row.
+- **A move that is already closing says "closing…" instead of offering
+  Cancel move.** While the other device closes the original, the arriving
+  copy's rail row and tile show **closing…**; a cancel refused as too late
+  shows the server's reason.
+- **No more Thread tab to pick; a team run's lead gets a "Team run" tab.**
+  The Thread left Customize → Pane header (a saved header that listed it
+  drops it). Approving a team run's plan, releasing its merge order and one
+  PR, and managing its workers now happen on a **Team run** tab that shows by
+  itself only on the session that leads the run. Every other door goes
+  somewhere real: the rail's roll-up opens the worker that needs you first,
+  **No…** on an answer strip opens the worker's own row, **Message…**
+  (`Ctrl+K S`) opens the Queue box, and the menu and palette offer **Team run**
+  only on a lead. The agents' mailbox is unchanged.
+- **The Map shows up by itself instead of sitting in every header.** It left
+  the default pane header (Agent · Terminal · Diff · Queue); a header you saved
+  with Map keeps it, and ⋯ → Map opens it any time. It arrives — a tab with a
+  dot and a tooltip saying why, never switching your tab — when a pull request
+  has conflicts or a shared branch is behind, when a rule refused an edit, and
+  when the agent's plan waits for your Go; it opens framed on that, and leaves
+  when it is over. Its × hides it for that situation.
+- **Recently closed: "Hand off…" is "Continue in a new session…"**, with a
+  tooltip saying what carries over (the task, what was done, what is still
+  open, the files it changed).
+
+### Fixed
+
+- **Manual order is manual.** With the rail's order on Manual, a session that
+  started needing you still jumped to the top of its section — the rail's
+  needs-you pin ran in both modes. Now Manual keeps every row in its drag
+  slot; only a row a folded device or folded run group would hide still shows
+  at the top. Needs you first is unchanged.
+- **Decisions opens on one card at a time again, for everyone.** v0.19.0
+  made List the default; the deck is back as the way in, with its stacked
+  cards, progress strip and keys. Only a press on the head's toggle is
+  remembered now: the mode v0.19.0 stored could not tell its own default from
+  a choice, so it is forgotten once and everyone starts on the deck. A one-time
+  note under the toggle says where List went.
+- **Decisions' head is one aligned row.** Title and ? on the left; the mode
+  (Needs you only), + Add and ⋯ on the right, all the same height, with the
+  page's normal top padding. On a narrow window the right-hand group moves
+  under the title as one; the deck's key legend hides under 800px.
+- **Every button in Decisions is the design system's.** Left over's Open and
+  Select all safe were raw browser buttons; Couldn't do's Mark done and
+  Remove from the list too; the Ready to check card drew its own. They are
+  standard buttons now (Remove from the list is the destructive red), the
+  chips are standard chips, and Ready to check's detail lost its dialog-style
+  frame and capital-letter labels. A test renders every tab and fails on a
+  raw button.
+
+- **Left over:** "Close finished sessions" with nothing ticked had a dashed
+  outline; it is the standard disabled button, with a tooltip saying to tick
+  the sessions to close. "Needs a look" is a warning chip beside the row's
+  other chips, and a row that can never be closed from here has no checkbox.
+- **Decisions' + Add** sat against the window's top edge and could be cut
+  off.
+- **Empty Decisions tabs** said "nothing" twice (once per pane) or showed
+  "Couldn't do 0" beside "Pick something on the left"; each now says in one
+  line what would appear there.
+- **Done on a route's card in the deck** after a Skip went to the stop
+  before (the server answered "does not need you now") while the card showed
+  the next one.
+- **The "command has run long" card speaks up far less.** It showed for every
+  long command while the CPU was busy, including a `find` at 12% of a core
+  that fair share had already slowed. It now names only a command worth
+  stopping: one using a whole core or more whose session has not already been
+  slowed to make room. The rest keep the quiet ⏱ chip on their row, and get
+  their card later if they turn heavy.
+- **Top-bar gauges stay readable on any bar colour.** A gauge under strain
+  drew its label and number in gold (or red), which vanished on a blue top
+  bar. The words now keep the bar's own text colour and get heavier; the
+  warning colour is in the meter and the dot, mixed toward the bar's text
+  colour, and a critical gauge has a ring round it.
+- **The feedback dialog's buttons are the app's own.** Discard draft, Cancel
+  and Send were bare browser buttons; they are now the standard quiet,
+  secondary and primary buttons.
+
+- **A moved copy's idle screen no longer counts as "in use".** A late
+  rollback refused to close an untouched copy whenever its agent redrew its
+  screen (a spinner, a clock), leaving a "runs on two devices" To-do. Only a
+  person's input into its terminal counts now.
+- **A moved copy whose record could not be read gets a To-do.** It used to
+  stay parked with only a log line, while its sender reported a clean
+  rollback.
+- **A copy being closed no longer offers Cancel move.** Its row says
+  `closing`, and a cancel answers why it can't.
+- **Long commands are never pinned on the wrong session.** A process of
+  another tmux server (your own tmux, a preview sandbox) whose pane number
+  matched a session's, or an old process whose port block a newer session
+  reused, showed (and could be stopped) as that session's long command.
 
 ## [0.19.0] - 2026-12-15
 
@@ -9488,7 +9599,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.20.0
 [0.19.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.19.0
 [0.18.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.18.0
 [0.17.4]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.4

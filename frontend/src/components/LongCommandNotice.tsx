@@ -105,9 +105,18 @@ export function cardShows(level: string | undefined): boolean {
   return level === "busy" || level === "overloaded";
 }
 
+/** The commands the card names: the ones heavy enough that stopping them
+ * would help, and not already slowed by fair share (the server's `card`; an
+ * older server sends none, so every one counts). A `find` at 12% of a core
+ * that fair share has already slowed is not worth a card: its row's ⏱ chip
+ * still says it (owner, 2026-12-15: "these appear too much"). */
+export function cardCommands(list: LongCommand[] | null | undefined): LongCommand[] {
+  return (list || []).filter((c) => c.card !== false);
+}
+
 export function LongCommandNotice() {
   const { data, isError } = useMemory();
-  const list = !isError && Array.isArray(data?.long_commands) ? data!.long_commands! : [];
+  const list = cardCommands(!isError && Array.isArray(data?.long_commands) ? data!.long_commands! : []);
   // The card speaks only while the machine struggles: on a calm one a long
   // command is just work, and its row's ⏱ chip (Stop it / Leave it) says so
   // quietly (owner, 2026-12-14: "popping up too much").

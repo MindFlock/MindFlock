@@ -20,7 +20,7 @@
  * opens on that row instead. A waiting row that navigates closes it with
  * `mf-close-bell`. A group's history row shows the group where it lives
  * (lib/showGroup.ts): its header on the rail, else — a split or one-for-all
- * group has none — its lead's Thread tab. */
+ * group has none — its lead's Team run tab. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -31,7 +31,7 @@ import { relTime } from "../lib/format";
 import { selectSession } from "../lib/sessionActions";
 import { slotNumber, windowName } from "../lib/windowName";
 import { messageNotif, type MessageEventData } from "../lib/agentMessages";
-import { openThread } from "../lib/flockActions";
+import { openTeamRun } from "../lib/flockActions";
 // Where the AnswerStrip / VerifyConfirm / WaitingRow imports stood when the
 // Needs-you rows were the bell's: the bundle's CSS order follows the import
 // graph, so they are reached here first still.
@@ -655,9 +655,9 @@ export function NotificationsBell() {
       onClick={() => {
         if (n.lead) {
           // The plan to approve / the one PR to open live on
-          // the lead's Thread tab — the click goes there.
+          // the lead's Team run tab — the click goes there.
           setOpen(false);
-          openThread(n.lead);
+          openTeamRun(n.lead);
         } else if (n.run && n.rule === "run_needs_you") {
           // What it asks for is a To-do row, if it still waits:
           // open To-do on it rather than leaving it unsaid.
@@ -690,7 +690,7 @@ export function NotificationsBell() {
           // A group's row shows the group where it lives: its
           // header on the rail (its ⋯ holds the summary, the
           // queued lines, Pause and Cancel), else its lead's
-          // Thread tab (a split / one-for-all group).
+          // Team run tab (a split / one-for-all group).
           setOpen(false);
           showGroup(n.run);
         } else jump(n.session);

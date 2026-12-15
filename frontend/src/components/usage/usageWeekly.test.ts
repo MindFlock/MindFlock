@@ -68,13 +68,14 @@ describe("weekly-only headline", () => {
       weeklyOnly({ weekly_opus: { percent_used: 3, end: WEEK_END } }),
     );
     expect(rows[0]).toEqual(["Weekly limit used", "35%"]);
-    expect(rows[1]).toEqual(["Week resets", fmtWeeklyReset(WEEK_END) + " (in 2d 4h)"]);
-    expect(rows).toContainEqual(["Week cost (≈API)", "~$12.5"]);
-    expect(rows.find((r) => r[0] === "Weekly (Opus)")?.[1]).toMatch(/^3% used · resets /);
+    expect(rows[1]).toEqual(["Week starts over", fmtWeeklyReset(WEEK_END) + " (in 2d 4h)"]);
+    expect(rows).toContainEqual(["This week at API prices", "~$12.5"]);
+    expect(rows.find((r) => r[0] === "Opus this week")?.[1]).toMatch(/^3% used · starts over /);
     const labels = rows.map((r) => r[0]);
-    expect(labels).not.toContain("Window resets");
-    expect(labels).not.toContain("Plan window used");
-    expect(labels).not.toContain("Weekly cap"); // the headline IS the weekly cap
+    expect(labels).not.toContain("5 hours start over");
+    expect(labels).not.toContain("5-hour limit used");
+    // The headline IS the weekly limit: it is not said twice.
+    expect(labels.filter((l) => l === "Weekly limit used")).toHaveLength(1);
   });
 
   it("per-model weekly limits get their own rows", () => {
@@ -82,7 +83,7 @@ describe("weekly-only headline", () => {
     const rows = planStripRows(
       weeklyOnly({ weekly_models: [{ label: "Fable", percent_used: 0, end: WEEK_END }] }),
     );
-    expect(rows.find((r) => r[0] === "Weekly (Fable)")?.[1]).toMatch(/^0% used · resets /);
+    expect(rows.find((r) => r[0] === "Fable this week")?.[1]).toMatch(/^0% used · starts over /);
   });
 
   it("an estimate on a weekly-only plan says the percent is unknown", () => {
@@ -90,7 +91,7 @@ describe("weekly-only headline", () => {
     const rows = planStripRows(weeklyOnly({ source: "estimate", percent_used: null }));
     expect(rows[0][0]).toBe("Weekly limit used");
     expect(rows[0][1]).toContain("not known");
-    expect(rows.map((r) => r[0])).not.toContain("Window resets");
+    expect(rows.map((r) => r[0])).not.toContain("5 hours start over");
   });
 
   it("a plan with both windows shows the session first, the week second", () => {
@@ -103,17 +104,17 @@ describe("weekly-only headline", () => {
       weekly: { percent_used: 50, end: WEEK_END },
     });
     const labels = rows.map((r) => r[0]);
-    expect(labels.indexOf("Plan window used")).toBe(0);
-    expect(labels.indexOf("Window resets")).toBe(1);
-    expect(labels.indexOf("Weekly cap")).toBeGreaterThan(1);
+    expect(labels.indexOf("5-hour limit used")).toBe(0);
+    expect(labels.indexOf("5 hours start over")).toBe(1);
+    expect(labels.indexOf("Weekly limit used")).toBeGreaterThan(1);
   });
 
   it("the combined view's summary row and the heading follow the kind", () => {
     clock();
     const p: UsageProviderEntry = { name: "claude", label: "Claude", mode: "windowed", window: weeklyOnly() };
-    expect(providerSummaryRow(p)).toEqual(["Claude", "65% left this week · resets " + fmtWeeklyReset(WEEK_END)]);
+    expect(providerSummaryRow(p)).toEqual(["Claude", "65% left this week · starts over " + fmtWeeklyReset(WEEK_END)]);
     expect(planHeadLabel(p.window)).toBe("weekly limit");
-    expect(planHeadLabel({ end: 1 })).toBe("plan window");
+    expect(planHeadLabel({ end: 1 })).toBe("5-hour limit");
     expect(isWeekly(p.window)).toBe(true);
     expect(isWeekly({ end: 1 })).toBe(false);
   });
@@ -140,6 +141,6 @@ describe("stale label", () => {
   it("rides as the last popover row", () => {
     clock();
     const rows = planStripRows(weeklyOnly({ stale: true, fetched_at: NOW_SEC - 12 * 60 }));
-    expect(rows[rows.length - 1]).toEqual(["Live reading", "as of 12 min ago"]);
+    expect(rows[rows.length - 1]).toEqual(["Numbers from", "12 min ago"]);
   });
 });

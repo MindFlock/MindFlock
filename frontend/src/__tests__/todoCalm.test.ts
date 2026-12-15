@@ -96,21 +96,22 @@ describe("most urgent first (lib/needsYou byUrgency — THE order)", () => {
     expect(focusLead(0, 1)).toEqual({ label: "Start here", of: "" });
   });
 
-  it("the mode is the list unless the person chose the cards, remembered; To-do's old choice carries over", () => {
+  it("the mode is one card at a time unless the person pressed List, remembered; older keys say nothing", () => {
     const kv = memStorage();
-    expect(deck.deckMode(kv)).toBe(deck.DEFAULT_DECK_MODE);
+    expect(deck.DEFAULT_DECK_MODE).toBe("cards");
+    expect(deck.deckMode(kv)).toBe("cards");
     deck.setDeckMode("list", kv);
-    expect(kv.m.get("mf_decisions_mode")).toBe("list");
+    expect(kv.m.get("mf_decisions_mode_pick")).toBe("list");
     expect(deck.deckMode(kv)).toBe("list");
     deck.setDeckMode("cards", kv);
     expect(deck.deckMode(kv)).toBe("cards");
-    // To-do's "One thing at a time" was the cards; its list was the list.
-    expect(deck.deckMode(memStorage({ mf_todo_layout: "focus" }))).toBe("cards");
-    // (Its list was the default and was never stored.)
-    for (const v of ["classic", "x"]) expect(deck.deckMode(memStorage({ mf_decisions_mode: v }))).toBe(deck.DEFAULT_DECK_MODE);
-    expect(deck.deckMode(null)).toBe(deck.DEFAULT_DECK_MODE);
+    // v0.19.0's key held a boot default as often as a choice: not read.
+    expect(deck.deckMode(memStorage({ mf_decisions_mode: "list" }))).toBe("cards");
+    expect(deck.deckMode(memStorage({ mf_todo_layout: "classic" }))).toBe("cards");
+    for (const v of ["classic", "x"]) expect(deck.deckMode(memStorage({ mf_decisions_mode_pick: v }))).toBe("cards");
+    expect(deck.deckMode(null)).toBe("cards");
     const broken = { getItem: () => { throw new Error("denied"); } };
-    expect(deck.deckMode(broken)).toBe(deck.DEFAULT_DECK_MODE);
+    expect(deck.deckMode(broken)).toBe("cards");
   });
 });
 
@@ -140,6 +141,7 @@ describe("the list", () => {
     rows = [row("asking", "fix-login")];
     expect(render()).toMatch(/<h3 class="todo-group-head mf-section-label" id="todo-group-blocking-h">Needs you<span class="todo-count mf-count-need-you">1<\/span><\/h3>/);
     expect(render()).not.toContain("todo-tally");
+    vi.stubGlobal("localStorage", memStorage({ mf_decisions_mode_pick: "list" }));
     const view = renderView();
     expect(view).toMatch(/>Needs you<span class="dlg-tab-count tone-attention mf-count-need-you">1<\/span>/);
     expect(view).not.toContain('class="dc-count"');
@@ -171,9 +173,13 @@ describe("Decisions' head: one place, every capability", () => {
     for (const t of ["Needs you", "Your list", "Couldn’t do", "Left over", "History"]) expect(tabs).toContain(t);
     expect(tabs.indexOf("Needs you")).toBeLessThan(tabs.indexOf("Your list"));
     expect(html).toMatch(/id="dc-tab-waiting"[\s\S]{0,400}mf-count-need-you[^>]*>2</);
-    // One at a time / List — the person's choice; the list by default.
-    expect(html).toMatch(/id="dc-mode-list"[^>]*aria-pressed="true"/);
-    expect(html).toMatch(/id="dc-mode-cards"[^>]*aria-pressed="false"/);
+    // One at a time / List — the person's choice; one card at a time by
+    // default. Right of the title in this order: the mode, + Add, ⋯.
+    expect(html).toMatch(/id="dc-mode-cards"[^>]*aria-pressed="true"/);
+    expect(html).toMatch(/id="dc-mode-list"[^>]*aria-pressed="false"/);
+    const acts = html.slice(html.indexOf('id="dc-head-acts"'));
+    expect(acts.indexOf('id="dc-mode"')).toBeLessThan(acts.indexOf('id="todo-add-door"'));
+    expect(acts.indexOf('id="todo-add-door"')).toBeLessThan(acts.indexOf('id="dc-menu"'));
     expect(html).toContain(">One at a time<");
     expect(html).toContain(">List<");
     // + Add goes straight to your list's Add box.
@@ -185,7 +191,7 @@ describe("Decisions' head: one place, every capability", () => {
   });
 
   it("List mode draws the board under the same head", () => {
-    vi.stubGlobal("localStorage", memStorage({ mf_decisions_mode: "list" }));
+    vi.stubGlobal("localStorage", memStorage({ mf_decisions_mode_pick: "list" }));
     rows = [row("plan", "docs", { plan: 1 }), row("asking", "fix-login", { attn: { p: 0, title: "fix-login", reason: "Question", question: "Which branch?" } })];
     const html = renderView();
     expect(html).toContain('data-mode="list"');

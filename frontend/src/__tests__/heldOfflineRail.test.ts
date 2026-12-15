@@ -31,7 +31,7 @@ vi.mock("../lib/sessionActions", () => ({
   resumeSession: vi.fn(),
   selectSession: vi.fn(),
 }));
-vi.mock("../lib/flockActions", () => ({ openThread: vi.fn(), pasteWrapup: vi.fn() }));
+vi.mock("../lib/flockActions", () => ({ openTeamRun: vi.fn(), pasteWrapup: vi.fn() }));
 vi.mock("../lib/keymap", () => ({ isEditingTarget: () => false }));
 vi.mock("react", async (orig) => {
   const r = (await orig()) as typeof import("react");

@@ -227,6 +227,27 @@ describe("each source becomes a card", () => {
     expect(v.steer.op).toEqual({ op: "send" });
   });
 
+  it("a route stop's Done goes to the stop the card shows, never the session row's older one", () => {
+    // After a Skip the session row (polled) still says the stop before
+    // (s1, "Build") while the server's waiting row names the next one as
+    // `step` (core/outbox.py), not `step_id`: the card's words AND its id
+    // come from that row. Mixing them posted Done to s1 → 409.
+    const stale = { id: "f1", plan_name: "R", cursor: 0, total: 2, state: "waiting_you", step: { id: "s1", kind: "command", title: "Build", state: "skipped", actor: "agent" } } as unknown as Instance["flight"];
+    const w = {
+      key: "flight::f1::s2",
+      title: "r",
+      kind: "flight_you",
+      reason: "Look it over",
+      actions: ["done", "skip", "open"],
+      flight: { id: "f1", plan_name: "R", step: "s2", step_title: "Look it over", kind: "you", items: [] },
+    } as unknown as OutboxWaiting;
+    const [c] = decisionCards({ instances: [inst("r", { flight: stale })], waiting: [w] });
+    expect(c.kind).toBe("route_step");
+    expect(c.want).toContain("“Look it over”");
+    expect(c.flight).toEqual({ id: "f1", step_id: "s2", verify: false });
+    expect(c.key).toBe("step:f1:s2");
+  });
+
   it("a halted route: Retry / Skip; paused at a halt point: Carry on / Skip", () => {
     const [h] = decisionCards({ instances: [inst("r", { flight: flightRow("halted") })] });
     expect(h.kind).toBe("halted");

@@ -109,8 +109,16 @@ export function countsAsNeedsYou(kind: NeedsYouKind | { kind: NeedsYouKind }): b
 
 /** A waiting row MindFlock makes itself for a route: which flight and which
  * stop, so its Done / Retry / Skip work without the session row (a route
- * with no session has none). */
-export type FlightWaiting = OutboxWaiting & { flight?: { id: string; step_id: string; step_title: string } };
+ * with no session has none). The server's own `flight_you` row
+ * (core/outbox.py) names the stop `step`, not `step_id`: read both
+ * (`waitingStepId`). */
+export type FlightWaiting = OutboxWaiting & { flight?: { id: string; step_id: string; step_title: string; step?: string; kind?: string } };
+
+/** The stop a waiting route row is at: the rows made here say `step_id`,
+ * the server's say `step`. */
+export function waitingStepId(w: Pick<FlightWaiting, "flight"> | null | undefined): string {
+  return w?.flight?.step_id || w?.flight?.step || "";
+}
 
 /** One row of the Needs-you list: the bell's row (`NeedsRow`) plus what it
  * is, the route behind it when the full flight is known (the Sky's panel

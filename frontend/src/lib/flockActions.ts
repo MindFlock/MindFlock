@@ -16,6 +16,8 @@
 import { instApi } from "../api/client";
 import type { Dialog, DialogOption } from "../api/types";
 import { useUi } from "../state/store";
+import { instances, selectSession } from "./sessionActions";
+import { leadsTeamRun } from "./thread";
 import { pastePlaybook } from "./playbooks";
 
 type Obj = Record<string, unknown>;
@@ -222,8 +224,13 @@ export async function pasteWrapup(title: string): Promise<boolean> {
   }
 }
 
-/** Open `title`'s Thread tab (its family's reports and messages), with the
- * composer addressed to `composeTo` when given (and the caret in it). */
-export function openThread(title: string, composeTo?: string) {
-  useUi.getState().threadOpen(title, composeTo ? { composeTo } : undefined);
+/** Open the Team run tab of `lead` — the session that leads a team run: its
+ * plan, its merge order, its workers — with the composer addressed to
+ * `composeTo` when given. A session that leads nothing has no such tab (lib/
+ * thread leadsTeamRun): the door opens the session itself instead — or
+ * `composeTo`, the worker the thing is about — so it never dead-ends. */
+export function openTeamRun(lead: string, composeTo?: string) {
+  const row = instances().find((r) => r.title === lead);
+  if (leadsTeamRun(row)) useUi.getState().threadOpen(lead, composeTo ? { composeTo } : undefined);
+  else selectSession(composeTo || lead);
 }

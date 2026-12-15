@@ -4,6 +4,12 @@
 import { useReviewCards } from "./data";
 import { cardStatus, filesLabel } from "./model";
 import type { ReviewCard } from "./types";
+import type { StateTone } from "../../../lib/stateWords";
+import { stateChipClass } from "../../ui/StateChip";
+
+/** A card's proof status as the system's chip: a failed claim red, claims
+ * nobody proved yet yellow, all checked green, the rest quiet. */
+const STATUS_TONE: Record<string, StateTone> = { failed: "failed", no_proof: "attention", unchecked: "attention", all_checked: "working" };
 
 export interface ReadyToCheckGroupProps {
   selectedId: string | null;
@@ -29,7 +35,7 @@ export function SessChip({ session }: { session: string }) {
 /** The status chip a row (and the card's header) carries. */
 export function StatusChip({ card }: { card: ReviewCard }) {
   const s = cardStatus(card);
-  return <span className={"rv-status rv-status-" + s.kind}>{s.label}</span>;
+  return <span className={stateChipClass(STATUS_TONE[s.kind] || "quiet") + " rv-status rv-status-" + s.kind}>{s.label}</span>;
 }
 
 /** The list itself, given the cards — what the tests render. Calm: each row

@@ -177,6 +177,15 @@ export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list:
   const empty = rows.length === 0 && cards.length === 0;
   const at = selRow ? rows.indexOf(selRow) : -1;
   const lead = selRow ? focusLead(at, rows.length) : null;
+  // Nothing waiting: ONE line, one column — not a "nothing" on each side.
+  if (parts.needs && !parts.yours && empty)
+    return (
+      <div className="todo-body is-empty" data-layout="list">
+        <p className="todo-empty-line muted" id="todo-list-empty">
+          {emptyWords || "Nothing needs you right now. When an agent stops for you or finishes work to check, it shows up here."}
+        </p>
+      </div>
+    );
   return (
     <div className="todo-body" data-layout="list">
       <div className="todo-list" aria-label={parts.needs ? "What waits on you" : YOUR_LIST}>
@@ -213,11 +222,6 @@ export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list:
             />
           </section>
         )}
-        {parts.needs && !parts.yours && empty && (
-          <p className="todo-detail-empty muted" id="todo-list-empty">
-            {emptyWords || "Nothing needs you and nothing is waiting to be checked."}
-          </p>
-        )}
         {parts.yours && (
           <section className="todo-group todo-yours" id="todo-group-yours">
             <TodoListEmbed tab={listTab} onClose={leave} pane={{ host: listHost, onPick: onListPick, onControls: setListCtl }} calm />
@@ -237,7 +241,8 @@ export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list:
           <CheckCardDetail id={shown.id} onClose={() => setPick(null)} />
         ) : shown?.group === "yours" ? null : (
           <div className="todo-detail-empty muted" id="todo-detail-empty">
-            {empty && !hist && parts.needs ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."}
+            {/* History: the list says when it is empty; nothing to point at. */}
+            {hist ? null : "Pick something on the left to see it here."}
           </div>
         )}
         {/* The extension's own DOM goes in here (ctx.detailHost); React

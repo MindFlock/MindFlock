@@ -58,15 +58,15 @@ const ctx = (o: Partial<Parameters<typeof headerItems>[1]> = {}) => ({
 });
 
 describe("the default set and the rules", () => {
-  it("is the owner's list: Agent · Terminal · Diff · Queue · Map, then ⏩ and Copy entire history (+ the memory number)", () => {
+  it("is the owner's list: Agent · Terminal · Diff · Queue (Map left it 2026-12-15), then ⏩ and Copy entire history (+ the memory number)", () => {
     // "memory" is on by default but draws only with a reading (Pane.tsx:
     // `memory: mem ? … : null`), so a session without one shows the list.
     expect(headerItems(null, ctx())).toEqual({
-      tabs: ["agent", "shell", "diff", "queue", "map"],
+      tabs: ["agent", "shell", "diff", "queue"],
       buttons: ["fasttrack", "copy", "memory"],
     });
     const r = resolvePaneHeader(null);
-    for (const off of ["thread", "next", "history", "cost", "diffstat", "hide"] as const)
+    for (const off of ["map", "thread", "next", "history", "cost", "diffstat", "hide"] as const)
       expect(r.shown.has(off), off).toBe(false);
   });
 
@@ -77,9 +77,8 @@ describe("the default set and the rules", () => {
   });
 
   it("switches and reorders within each kind", () => {
-    let p = togglePaneItem(null, "map"); // Map is on by default: this hides it
-    expect(headerItems(p, ctx()).tabs).not.toContain("map");
-    p = togglePaneItem(p, "map");
+    let p = togglePaneItem(null, "map"); // Map is off by default: this shows it
+    expect(headerItems(p, ctx()).tabs).toContain("map");
     p = togglePaneItem(p, "history");
     p = togglePaneItem(p, "queue");
     expect(headerItems(p, ctx())).toEqual({
@@ -161,11 +160,23 @@ describe("hidden items stay reachable from ⋯", () => {
 
   it("tabs the header doesn't draw are in More; the ones it draws are not", () => {
     const shown = keys({ visibleTabs: ["agent", "queue"] });
-    for (const k of ["terminal", "diff", "map", "thread"]) expect(shown, k).toContain(k);
+    for (const k of ["terminal", "diff", "map"]) expect(shown, k).toContain(k);
+    // Team run is only for a session that leads a team run (this one doesn't).
+    expect(shown).not.toContain("thread");
     const all = keys({ visibleTabs: ["agent", "shell", "diff", "queue", "map"] });
     for (const k of ["terminal", "diff", "map"]) expect(all, k).not.toContain(k);
     // Queue is Work's "Queue prompt…" (it opens the Queue tab) — always.
     expect(shown).toContain("queue");
+  });
+
+  it("the session menu offers Team run only on a team run's lead", () => {
+    const lead = { ...inst, run: { id: "r", name: "n", task: "t", role: "lead", grouping: "together" } } as unknown as Instance;
+    const m = sessionMenu(lead, actionCtx("s", { inst: lead, caps }), { visibleTabs: ["agent"] });
+    const items = [...m.groups.flatMap((g) => g.items), ...m.more];
+    expect(items.find((i) => i.key === "thread")?.label).toBe("Team run");
+    const piece = { ...inst, run: { id: "r", name: "n", task: "t", role: "piece", grouping: "together" } } as unknown as Instance;
+    const m2 = sessionMenu(piece, actionCtx("s", { inst: piece, caps }), { visibleTabs: ["agent"] });
+    expect([...m2.groups.flatMap((g) => g.items), ...m2.more].map((i) => i.key)).not.toContain("thread");
   });
 
   it("History, Copy, Hide and Fast-track… are in the menu", () => {
