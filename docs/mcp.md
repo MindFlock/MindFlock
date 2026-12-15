@@ -3430,7 +3430,13 @@ that copy. Nothing is shared by default.
   group; the next call starts it again, as after a crash, but not counted as
   one. Only MindFlock itself may ask: it needs the CONTROL token from
   `endpoint.json`, which no agent's MCP config carries (the bearer token every
-  session holds gets 403 there). `?if_idle=1` refuses with 409 while it is
+  session holds gets 403 there). What that protects, honestly: it stops an
+  accident and a prompt-injected tool call that only has what the MCP config
+  gives an agent. It is not isolation. Agents run as the same user as
+  MindFlock, so a process that sets out to can read `endpoint.json` (0600,
+  but its owner's) or the bridge's `/proc/<pid>/environ` and use the token.
+  The stopped server gets 15 s after SIGTERM to finish, then SIGKILL.
+  Names are percent-quoted in the URL and unquoted by the bridge. `?if_idle=1` refuses with 409 while it is
   `busy`, checked under the lock that admits calls, so no call slips in
   between; a call that arrives while the old process goes waits for the new
   one. A call the restart did stop gets a tool result marked as an error,

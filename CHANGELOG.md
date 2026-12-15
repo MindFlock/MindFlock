@@ -15,18 +15,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (its server, the shared-server bridge and each shared server by name,
   the per-session MindFlock tools, the ticket pipeline, the voice assistant,
   tmux, terminal views) is measured each minute, swap included, against a
-  budget for its kind. A shared server far over its budget with no call
-  running is restarted by itself (never in its first 10 minutes, waiting
-  longer each time; the next call brings it back) and you are told in one
-  line. One that keeps growing back to the same size is asked about once
-  instead: **Allow it**, **Keep restarting it** or **Change the allowance**,
-  and the answer is kept. One with a call running, or MindFlock's own server
-  growing, is a needs-you item with **Restart it** / **Leave it alone**; when
-  memory is short and it is the biggest thing MindFlock runs, the item says
-  it is why new sessions wait. On Linux each shared server also runs under a
-  soft memory ceiling at twice its budget. The first run on a machine
-  restarts nothing. See it in the Mem gauge's popover (**MindFlock itself**),
-  in `mindflock doctor`, and at `GET /api/self/memory`. Settings → General →
+  budget for its kind. A shared server once seen within its budget that
+  grows far past it, with no call running and nothing going on of its own,
+  is restarted by itself (never in its first 10 minutes or just after the
+  computer wakes, waiting longer each time, at most 4 times a day; the next
+  call brings it back) and you are told in one line. One seen big from the
+  start, or that keeps growing back, is asked about once instead: **Allow
+  it**, **Keep restarting it** or **Change the allowance**, and the answer is
+  kept. One with a call running, or MindFlock's own server growing, is a
+  needs-you item with **Restart it** / **Leave it alone**; when memory is
+  short and it is the biggest thing MindFlock runs, the item says it is why
+  new sessions wait. On Linux each shared server also runs under a soft
+  memory ceiling at twice its budget. If its settings or its own record can't
+  be read, or a check fails, it only measures and says why. See it in the Mem
+  gauge's popover (**MindFlock itself**), in `mindflock doctor`, and at
+  `GET /api/self/memory`. Settings → General →
   **Keep MindFlock's own helpers in check** (on by default) turns all the
   acting off and lifts the ceilings; the sizes still show.
 - **The shared-server bridge keeps calls a client gave up on.** A call that is

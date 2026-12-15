@@ -318,7 +318,11 @@ shared pages of a multi-process server (Chromium, forked workers) count once.
 PSS is never above RSS, so below that it cannot change a verdict and is not
 read; it is cached per process for 5 min, and a tick spends at most 250 ms
 reading it. A shared server in one of MindFlock's scopes is judged on the
-scope's own `memory.current` + `memory.swap.current`. Measured cost: 9 ms a
+larger of that and the scope's anonymous memory + swap (`memory.stat` `anon`
++ `memory.swap.current`). Not `memory.current`: it counts the page cache (an
+index server that read 1.5 GB of files holds none of it), and cgroup v2 does
+not move what a process ran up before it was moved in, so a server placed at
+16 GB would read near zero. The per-process reading is the floor. Measured cost: 9 ms a
 tick (median, 20 ms at most) on a machine with 311 processes, 43 of them
 per-session MindFlock tools, even with PSS read for every one.
 
@@ -345,25 +349,39 @@ after boot) by 200 MB or a quarter in all with no call in flight, and
 ten minutes.
 
 **What it does, safest first.** Nothing acts in the first 5 minutes after
-the server starts.
+the server starts, nor for 5 minutes after a wake from sleep or a clock
+jump (a gap of 5 minutes or more between two looks; the window runs on the
+monotonic clock).
 
-* A shared server **over** with no call in flight is restarted by itself
+* **A runaway is restarted by itself.** A runaway is a shared server once
+  seen under its allowance that has grown past it, with no call in flight,
+  and quiet on its own too: its process tree used at most 3% of a CPU at
+  each of the last 3 minutes (no background indexing). It is restarted
   (`POST /restart/<name>?if_idle=1` on the bridge, which re-checks under the
-  lock that admits calls). It is logged and said once
-  (`system.helper_restarted`, "Restarted the aws shared server: it was
-  holding 16.6 GB with nothing running."). Never in a server's first 10
-  minutes (indexing, warm-up), and the wait between two restarts doubles:
-  10, 20, 40 minutes … up to 4 hours.
-* **It learns a size that is normal.** A server back over its budget within
-  2 hours of an automatic restart, at 80% or more of the size it was
-  restarted at, grew back: that size is what it needs. After the second
-  grow-back it is never restarted by itself again; ONE item says "aws settles
-  at about 1.3 GB, above its 1.0 GB allowance" with **Allow it** (its own
-  budget becomes that size plus a quarter), **Keep restarting it** (restarts
-  go on, with the doubling wait) and **Change the allowance** (a number, in
-  the bell). The answer is kept. The first time the watch runs on a machine
-  nothing is restarted at all: a shared server already over its budget gets
-  that item instead, because MindFlock has never seen it small.
+  lock that admits calls), logged and said once (`system.helper_restarted`,
+  "Restarted the aws shared server: it was holding 16.6 GB with nothing
+  running."). Never in a server's first 10 minutes; the wait between two
+  restarts doubles (10, 20, 40 minutes … up to 4 hours); at most 4 a day. A
+  restart the bridge refuses is tried again later, waiting longer each time,
+  and after 3 in a row the popover and the doctor say "Couldn't restart aws:
+  <reason>".
+* **First seen over its allowance, it is asked about.** A server name with no
+  history that is over its allowance the first time it is found (the first
+  run of this feature, a server that starts lazily later, the first bridge
+  able to restart after an upgrade) is taken as settled at that size, never
+  restarted: ONE item says "aws settles at about 1.3 GB, above its 1.0 GB
+  allowance" with **Allow it** (its own budget becomes that size plus a
+  quarter), **Keep restarting it** (restarts go on, with the doubling wait)
+  and **Change the allowance** (a number, in the bell). The answer is kept.
+* **It learns a size that is normal.** Over its allowance again after an
+  automatic restart, however long that took, is a grow-back. After two, or 4
+  restarts in a day, it is not restarted by itself again until that same
+  item is answered.
+* **Busy on its own** (CPU, no call): an item with **Restart it** / **Leave it
+  alone**, never a restart.
+* **A bridge too old to restart** on MindFlock's word (one that survived the
+  upgrade): nothing is said or done, and nothing learned, until one that can
+  runs. The popover still shows the sizes.
 * **Over with a call in flight**: never killed. A needs-you item (the bell,
   Decisions) names it, its size and whose call is running, with **Restart
   it** / **Leave it alone**. When memory is in real distress (the same signal
@@ -398,17 +416,31 @@ the server starts.
 MindFlock's own helpers in check**, on by default) turns off the restarts,
 the items, the notices and new ceilings, and lifts the ceilings already
 placed (`MemoryHigh=infinity`). The sizes are still measured and shown.
+`MINDFLOCK_SELF_WATCH=0` keeps the watch from running at all, and lifts the
+ceilings once as the server starts. A `settings.json` that can't be read is
+"measure only" too (never read as on), and so is a record that can't
+(below); the popover and the doctor say why.
 
 **One machine, one actor.** Two servers can share `~/.mindflock` and the
 bridge. What the person decided, the restart history behind the doubling
 wait and the learning, and the shared servers' items live in one file
 (`~/.mindflock/self_watch.json`, written atomically under a cross-process
 lock). A lease in it lets one server act at a time, so restarts, ceilings and
-items never double; the other shows the same items.
+items never double; the other shows the same items. A tick decides under the
+lock and acts outside it (the restart call and `busctl` are slow; a click on
+**Allow it** must not wait on them), re-reading the person's answer just
+before each restart. Every field is checked for its type as it is read. A
+record that can't be read is copied to `self_watch.json.corrupt` and the
+watch only measures until it can be read, or a person answers an item,
+which starts it afresh. A tick that fails is logged once per distinct error,
+and "The memory watch stopped: <reason>" shows until one succeeds.
 
 **Who may.** Only MindFlock itself can restart a shared server: the bridge's
 `/restart` takes a control token from `endpoint.json` that no agent's MCP
-config holds, and the bearer token every session carries gets 403 there. The
+config holds, and the bearer token every session carries gets 403 there.
+That stops accidents and a prompt-injected tool call; agents run as the same
+user, so a determined local process could still read the token (see
+[mcp.md](mcp.md)). The
 `/api/self/*` routes are the owner's on this device: on no guest link's
 allow-list, not relayed by the device forwarder, and their changes refused
 when another MindFlock relays them; guests never get the restarted notice.
