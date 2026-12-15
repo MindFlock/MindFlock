@@ -107,8 +107,10 @@ describe("status line, roll-up, chip", () => {
     expect(has(ROW_CSS, ".inst .lineage.rep-blocked { color: var(--red); }")).toBe(true);
     expect(has(ROW_CSS, ".inst .lineage.rep-ask { color: var(--gold); }")).toBe(true);
     expect(has(ROW_CSS, ".inst .lineage .needs { color: var(--gold);")).toBe(true);
-    // The roll-up opens the Thread — from the keyboard too (review 2026-10-05).
-    expect(has(ROW, 'role="button" tabIndex={0} onClick={(e) => act(() => openThread(title), e)}')).toBe(true);
+    // The roll-up opens the worker that needs you first — from the keyboard
+    // too (review 2026-10-05); the Thread it used to open is gone (2026-12-15).
+    expect(has(ROW, 'role="button" tabIndex={0} aria-label={rollParts.map((p) => p.text).join(" · ") + " — open " + nameOf(roll.first)} onClick={(e) => act(() => selectSession(roll.first), e)}')).toBe(true);
+    expect(ROW).not.toContain("openThread");
     expect(has(ROW_CSS, ".inst .lineage.workers:focus-visible { outline:")).toBe(true);
   });
 

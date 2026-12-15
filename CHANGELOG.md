@@ -45,6 +45,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   focus and the selected row; the state chip moves left to make room and the
   lines under the name do not move. On a touch screen the selected row shows
   them, and a long press opens the same menu on any row.
+- **A move that is already closing says "closing…" instead of offering
+  Cancel move.** While the other device closes the original, the arriving
+  copy's rail row and tile show **closing…**; a cancel refused as too late
+  shows the server's reason.
+- **No more Thread tab to pick; a team run's lead gets a "Team run" tab.**
+  The Thread left Customize → Pane header (a saved header that listed it
+  drops it). Approving a team run's plan, releasing its merge order and one
+  PR, and managing its workers now happen on a **Team run** tab that shows by
+  itself only on the session that leads the run. Every other door goes
+  somewhere real: the rail's roll-up opens the worker that needs you first,
+  **No…** on an answer strip opens the worker's own row, **Message…**
+  (`Ctrl+K S`) opens the Queue box, and the menu and palette offer **Team run**
+  only on a lead. The agents' mailbox is unchanged.
+- **The Map shows up by itself instead of sitting in every header.** It left
+  the default pane header (Agent · Terminal · Diff · Queue); a header you saved
+  with Map keeps it, and ⋯ → Map opens it any time. It arrives — a tab with a
+  dot and a tooltip saying why, never switching your tab — when a pull request
+  has conflicts or a shared branch is behind, when a rule refused an edit, and
+  when the agent's plan waits for your Go; it opens framed on that, and leaves
+  when it is over. Its × hides it for that situation.
 - **Recently closed: "Hand off…" is "Continue in a new session…"**, with a
   tooltip saying what carries over (the task, what was done, what is still
   open, the files it changed).

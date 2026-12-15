@@ -464,6 +464,10 @@ leaves a To-do saying the original may still be running on <device>
 still checking the copy (or re-checking right before its close) rolls back,
 and the copy closes, since it is untouched; a sender past its close gets
 its release refused, and its warning says the brief waits there, parked.
+While the sender is closing the original (the row's `handoff.closing`), it is
+too late to cancel: the rail row and the tile say **closing…** in place of
+Cancel move, and a cancel refused with 409 `{code: "closing"}` shows the
+server's own words.
 
 One record that can't be read (a bad field) is dropped on its own, with a
 `move.record_dropped` line, and its hold freed (its brief stays parked); the

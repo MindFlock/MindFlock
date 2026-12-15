@@ -455,7 +455,9 @@ export interface Instance {
   /** Moved here from another device and still held for its sender (backend
    * core/placement_handoff row_state): the rail's "arriving from …" with
    * Cancel move. Null/absent otherwise. */
-  handoff?: { receiving: boolean; from: string; since: number } | null;
+  /** `closing`: the sender is closing the original right now — too late to
+   * cancel (absent = false, an older server). */
+  handoff?: { receiving: boolean; from: string; since: number; closing?: boolean } | null;
   /** Its last turn ended on an error the CLI itself reported (Claude's
    * StopFailure hook): `auth` = signed out, `billing` = an account problem. */
   turn_failure?: { kind: string; error: string; ts?: number | null; message?: string } | null;

@@ -1407,7 +1407,7 @@ with its Goes as far as setting. Whatever the team run needs from them — an as
 stuck line, a budget pause, the plan or the release — waits in MindFlock's
 bell; the team run's own controls (queued lines, Pause, Cancel, and a finished
 team run's **Copy summary**) are on its rail header's ⋯ menu, or on its lead's
-Thread tab for a split or one-for-all team run.
+Team run tab for a split or one-for-all team run.
 
 ### `get_run`
 
@@ -1464,7 +1464,7 @@ them against the lead worktree's `git ls-files` and red zones — no two pieces
 may share a file, a piece may not sit wholly in a red zone, at most the
 run's cap (else `MINDFLOCK_MAX_CHILDREN`), no two globs that can match one new path — and
 answers `{ok: false, problems: [{piece, error}]}` to fix, or `{ok: true}`. The user then approves the plan in one
-click (the lead's Thread tab, or the bell) and picks where the pieces run —
+click (the lead's Team run tab, or the bell) and picks where the pieces run —
 the lead cannot approve (there is no MCP tool for it). **In separate
 worktrees** (the default): every piece a worker of the lead, forked from its
 last commit, fenced to its paths, committed, merged back, then the check; a
@@ -3029,7 +3029,7 @@ follows it — a numbered prompt in the transcript never becomes buttons.
 - The thread's `order` is the orchestrator's **Order** diagram (steps left
   to right, a step's workers together; see [Fences and
   order](#fences-and-order-workers-that-dont-collide)).
-- `GET /api/instances/{t}/thread` is the family view behind the Thread tab:
+- `GET /api/instances/{t}/thread` is the family view behind the Team run tab (a team run's lead only; it was the Thread tab):
   the session, its live parent and children, the spawn records (with the
   start of each worker's seed prompt and its fork commit) and every message
   between two members in both directions, sent since both were created (a

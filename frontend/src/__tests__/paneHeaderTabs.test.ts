@@ -54,7 +54,7 @@ describe("Terminal and Map hang off the person's choice, never `compact`", () =>
     // something (or are the open tab); the rest wait in ⋯. A customized
     // header keeps exactly the person's choice.
     expect(pane).toContain(
-      'id === "queue" ? queueBusy : id === "map" ? mapBusy : id === "flight" ? !!inst.flight : true;',
+      'id === "queue" ? queueBusy : id === "map" ? !!arrived : id === "flight" ? !!inst.flight : true;',
     );
     expect(pane).toContain("? { ...headerAll, tabs: headerAll.tabs.filter((id) => id === tab || tabHasState(id)) }");
     expect(pane).toContain(
@@ -67,8 +67,9 @@ describe("Terminal and Map hang off the person's choice, never `compact`", () =>
 
   it("every tab is its icon at every width; the open tab adds its word while it fits", () => {
     for (const t of ["agent", "shell", "diff", "map", "queue", "thread"]) expect(pane).toContain(`<TabIcon name="${t}" />`);
-    for (const w of ["Agent", "Terminal", "Diff", "Map", "Queue", "Thread"])
+    for (const w of ["Agent", "Terminal", "Diff", "Map", "Queue"])
       expect(pane).toContain(`<span className="tab-label">${w}</span>`);
+    expect(pane).toContain('<span className="tab-label">{TEAM_RUN_LABEL}</span>');
     const css = CSS["components/grid/Pane.css"];
     expect(css).toMatch(/\.pane-head \.tabs \.tab-icon \{\s*display: block;/);
     // One tab style: only the open tab shows its word; the others keep it

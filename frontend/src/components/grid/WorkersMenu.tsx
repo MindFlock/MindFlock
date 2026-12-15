@@ -3,7 +3,7 @@
  * ⋯ menu's "Workers…" and the palette, on the same control:
  *
  *   Let the agent split this now   a split team run: it proposes workers,
- *                                  you approve them on its Thread tab
+ *                                  you approve them on its Team run tab
  *   Ask for workers once           Alt+G — types the workers request
  *   Workers on every prompt        Alt+Shift+G — a ✓ switch
  *

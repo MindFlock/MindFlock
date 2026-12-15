@@ -3028,7 +3028,7 @@ fences as `fences: [{session, only, keep_out, reason, by}]`.
 ### Family thread
 
 The mail an orchestrator and its workers exchanged, for a person to read — the
-web UI's Thread tab. Strictly read-only: it never marks a message read and
+web UI's Team run tab (a team run's lead only). Strictly read-only: it never marks a message read and
 never claims a pending delivery, so looking at it can't cancel a typing or eat
 the report an orchestrator is waiting on.
 

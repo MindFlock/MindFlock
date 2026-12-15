@@ -606,7 +606,8 @@
   color: var(--muted);
 }
 
-/* The orchestrator's roll-up, most urgent first; a click opens its Thread. */
+/* The orchestrator's roll-up, most urgent first; a click opens the worker
+   that needs you first. */
 .inst .lineage.workers {
   color: var(--muted);
   cursor: pointer;
