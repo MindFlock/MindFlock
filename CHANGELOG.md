@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The desktop window buttons show on every theme.** On a theme whose top bar
+  has its own colour (a blue bar, say), minimise, maximise and close took the
+  window's colour and could not be seen. They now use the top bar's text colour.
+
+## [0.18.0] - 2026-12-14
+
 ### Added
 
 - **Fair share: heavy work steps back, new work gets room.** While the CPU is
@@ -9264,7 +9272,8 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.17.4...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.18.0
 [0.17.4]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.4
 [0.17.3]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.3
 [0.17.2]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.2
