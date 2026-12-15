@@ -1462,6 +1462,16 @@ def _cmd_token(out: Optional[TextIO] = None) -> int:
     return 0
 
 
+def _self_memory_here() -> Optional[dict]:
+    """The doctor's own look when no server answers: report-only, and a
+    failure is said ("The memory watch stopped: …"), never swallowed."""
+    try:
+        from backend.web.core import self_watch
+    except Exception:  # noqa: BLE001
+        return None
+    return self_watch.measure(server_pid=-1)
+
+
 def _print_self_memory(
     out: Optional[TextIO] = None,
     fetch: Optional[Callable[[], Optional[dict]]] = None,
@@ -1483,12 +1493,7 @@ def _print_self_memory(
                 return client.get(client.discover(), "/api/self/memory", timeout=10)
             except Exception:  # noqa: BLE001 — no server: measure here
                 pass
-            try:
-                from backend.web.core import self_watch
-
-                return self_watch.tick(server_pid=-1, act=False)
-            except Exception:  # noqa: BLE001
-                return None
+            return _self_memory_here()
 
     try:
         state = fetch()

@@ -840,6 +840,7 @@ def live(tmp_path, monkeypatch):
     monkeypatch.setattr(mcp_share, "state_dir", lambda: str(state))
     monkeypatch.setattr(sw, "STARTUP_GRACE_S", 0.0)  # the balloon is seconds old
     monkeypatch.setattr(sw, "QUIET_SAMPLES", 1)  # one quiet look is enough here
+    monkeypatch.setattr(sw, "SEEN_UNDER_S", 0.0)  # one small look is enough here
     yield type("Live", (), {"hub": hub, "port": port})
     srv.shutdown()
     hub.shutdown()
@@ -1383,7 +1384,8 @@ def test_the_routes(monkeypatch):
     assert c.post("/api/self/budget/shared:aws", json={"mb": 3}).status_code == 400
     r = c.post("/api/self/budget/shared:aws", json={"mb": 2048})
     assert r.status_code == 200 and r.json()["budget_mb"] == 2048
-    assert c.post("/api/self/allow/shared:aws").status_code == 200
+    # Answered: no item waits, so there is no size to allow.
+    assert c.post("/api/self/allow/shared:aws").status_code == 409
 
 
 def test_a_stale_get_measures_and_never_restarts_or_caps(monkeypatch):
@@ -1459,3 +1461,229 @@ def test_doctor_prints_the_same_table():
     buf = io.StringIO()
     cli._print_self_memory(out=buf, fetch=lambda: 1 / 0)
     assert buf.getvalue() == ""
+
+
+# --------------------------------------------------------------------------- #
+# the third review
+# --------------------------------------------------------------------------- #
+def _fake_status(tmp_path, per_pid):
+    """A fake ``/proc`` holding only ``status`` files: ``{pid: {field: MB}}``."""
+    proc = tmp_path / "proc"
+    for pid, fields in per_pid.items():
+        (proc / str(pid)).mkdir(parents=True)
+        (proc / str(pid) / "status").write_text(
+            "".join("%s:\t%d kB\n" % (k, v * 1024) for k, v in fields.items())
+        )
+    return sw._ProcReader(str(proc), cgroup_root=str(tmp_path / "no-cgroup"))
+
+
+def test_files_a_server_maps_are_not_memory_it_holds(tmp_path):
+    # An index server: 1.5 GB resident, 1.4 GB of it a file it mapped.
+    r = _fake_status(
+        tmp_path,
+        {
+            201: {"RssAnon": 50, "RssFile": 0, "RssShmem": 0, "VmSwap": 0},
+            202: {"RssAnon": 100, "RssFile": 1400, "RssShmem": 0, "VmSwap": 0},
+        },
+    )
+    restarts = []
+    st = _tick(_table(shared_mb=1500), _health(), restarts=restarts, reader=r)
+    aws = _by_id(st)["shared:aws"]
+    assert aws["rss_mb"] == 1550 and aws["mb"] == 150 and aws["state"] == "ok"
+    assert aws["own"] is True and restarts == []
+
+
+def test_own_memory_is_anon_plus_shmem_plus_swap_and_the_words_name_it(tmp_path):
+    r = _fake_status(
+        tmp_path,
+        {
+            201: {"RssAnon": 50, "RssFile": 0, "RssShmem": 0, "VmSwap": 0},
+            202: {"RssAnon": 900, "RssFile": 400, "RssShmem": 300, "VmSwap": 500},
+        },
+    )
+    st = _tick(_table(shared_mb=1600), _health(busy=True), reader=r)
+    aws = _by_id(st)["shared:aws"]
+    assert aws["mb"] == 1750 and aws["state"] == "over"
+    assert "holding 1.7 GB of its own memory, over its 1.0 GB budget" in aws["why"]
+    assert "of its own memory" in st["asks"][0]["reason"]
+
+
+def test_without_proc_the_unique_set_size_is_judged_near_the_budget(monkeypatch):
+    # macOS / Windows: psutil's uss, read only near the budget.
+    read = []
+
+    class Info:
+        def __init__(self, pid):
+            read.append(pid)
+            self.uss = {201: 40, 202: 160}.get(pid, 1) * 1024 * 1024
+
+    fake = type(
+        "psutil",
+        (),
+        {
+            "Process": lambda pid: type(
+                "P", (), {"memory_full_info": lambda s: Info(pid)}
+            )()
+        },
+    )
+    monkeypatch.setitem(sys.modules, "psutil", fake)
+    restarts = []
+    st = _tick(
+        _table(shared_mb=1500), _health(), restarts=restarts, reader=sw._NullReader()
+    )
+    aws = _by_id(st)["shared:aws"]
+    assert aws["mb"] == 200 and aws["state"] == "ok" and restarts == []
+    read.clear()
+    _tick(_table(shared_mb=80), _health(), reader=sw._NullReader(), now=1060.0)
+    assert read == []  # far below its budget nothing walks its memory
+
+
+def test_a_failing_read_says_the_watch_stopped_not_a_500(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend import cli
+    from backend.web.server import app
+
+    def boom(**kw):
+        raise RuntimeError("the process table vanished")
+
+    monkeypatch.setattr(sw, "inventory", boom)
+    r = TestClient(app).get("/api/self/memory")  # never measured: stale
+    assert r.status_code == 200
+    stopped = "The memory watch stopped: RuntimeError: the process table vanished"
+    assert r.json()["stopped"] == stopped
+    # The doctor's own look when no server answers says it too.
+    st = cli._self_memory_here()
+    assert st["stopped"] == stopped
+    assert ("    " + stopped) in sw.table_lines(st)
+
+
+def test_small_while_warming_up_is_not_seen_within_its_allowance():
+    with sw._store() as d:
+        d["servers"] = {}  # aws never seen
+    restarts = []
+    t0 = 1000.0
+    born = lambda p: t0 - 60  # noqa: E731 — every process a minute old
+    for i in range(5):  # small for its first minutes
+        _tick(_table(), _health(), restarts=restarts, now=t0 + 60 * i, created=born)
+    st = _tick(
+        _table(shared_mb=1300), _health(), restarts=restarts, now=t0 + 700, created=born
+    )
+    assert restarts == []
+    assert st["asks"][0]["actions"] == ["allow_helper", "keep_helper", "budget_helper"]
+
+
+def test_small_for_a_moment_is_not_seen_within_its_allowance():
+    with sw._store() as d:
+        d["servers"] = {}
+    restarts = []
+    t = 1000.0
+    for _ in range(10):  # ten minutes small, long past its grace
+        _tick(_table(), _health(), restarts=restarts, now=t)
+        t += 60
+    st = _tick(_table(shared_mb=1300), _health(), restarts=restarts, now=t)
+    assert restarts == [] and st["asks"][0]["id"] == "shared:aws"
+    # Held small for half an hour of samples: then past it is a runaway.
+    with sw._store() as d:
+        d["servers"] = {}
+        d["asks"] = []
+    for _ in range(31):
+        _tick(_table(), _health(), restarts=restarts, now=t)
+        t += 60
+    assert sw.load_store()["servers"]["shared:aws"]["seen_under"] is True
+    _tick(_table(shared_mb=1300), _health(), restarts=restarts, now=t)
+    assert restarts == [("aws", True)]
+
+
+def test_an_infinite_allowance_is_refused_like_nan():
+    from fastapi.testclient import TestClient
+
+    from backend.web.server import app
+
+    _tick(_table(shared_mb=2000), _health(busy=True), now=time.time())
+    assert sw.set_budget("shared:aws", float("inf"))[0] == 400
+    assert sw.set_budget("shared:aws", float("nan"))[0] == 400
+    r = TestClient(app).post(
+        "/api/self/budget/shared:aws",
+        content=b'{"mb": Infinity}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert r.status_code == 400
+
+
+def test_allow_it_needs_an_item_and_never_lowers_the_default():
+    _tick(_table(shared_mb=30), _health())  # small, nothing asked
+    code, body = sw.allow("shared:aws")
+    assert code == 409 and "budget_mb" not in sw.load_store()["servers"]["shared:aws"]
+    # A settled item about a 30 MB server: allowed at its kind's default, not
+    # 30 MB × 1.25.
+    with sw._store() as d:
+        d["servers"]["shared:aws"].update(decision=None, settled_mb=30.0)
+    default = _by_id(_tick(_table(shared_mb=30), _health(), now=1060.0))["shared:aws"][
+        "budget_mb"
+    ]
+    code, body = sw.allow("shared:aws")
+    assert code == 200 and body["budget_mb"] == default >= 1024
+
+
+def _no_shared():
+    return {"pid": 200, "features": list(FEATURES), "upstreams": []}
+
+
+def test_with_no_shared_server_no_lease_no_write_and_no_ceiling_probe(monkeypatch):
+    path = sw._store_path()
+    before = open(path, "rb").read()
+    probes = []
+    monkeypatch.setattr(sw, "ceiling_enabled", lambda: probes.append(1) or True)
+    for i in range(3):
+        st = sw.tick(
+            server_pid=SERVER,
+            health=_no_shared(),
+            panes={},
+            total_mb=25_000,
+            distress=False,
+            on=True,
+            overrides={},
+            scan=lambda: (_table(), "fake"),
+            reader=Reader(),
+            boot_quiet_s=0,
+            created=lambda p: 0.0,
+            now=1000.0 + 60 * i,
+        )
+    assert not [c for c in st["components"] if c["kind"] == "shared"]
+    assert probes == [] and open(path, "rb").read() == before
+    assert "lease" not in sw.load_store()
+
+
+def test_the_lease_is_renewed_every_few_minutes_not_every_tick():
+    path = sw._store_path()
+    _tick(_table(), _health(), now=1000.0)
+    first = sw.load_store()["lease"]
+    ino = os.stat(path).st_ino  # a write replaces the file
+    for t in (1060.0, 1120.0, 1240.0):
+        _tick(_table(), _health(), now=t)
+        assert os.stat(path).st_ino == ino  # nothing to write
+    assert sw.load_store()["lease"] == first
+    _tick(_table(), _health(), now=1000.0 + sw.LEASE_RENEW_S + 1)
+    assert sw.load_store()["lease"]["until"] > first["until"]
+
+
+def test_work_in_short_lived_subprocesses_is_not_quiet():
+    # Each minute a new child runs and exits: its CPU time leaves with it,
+    # so the tree's ticks never advance.
+    restarts = []
+    r = Reader(cpu={})
+    st = None
+    for n in range(sw.QUIET_SAMPLES + 3):
+        kid = [P(230 + n, 202, 5, ["sh", "-c", "index"])]
+        st = _tick(
+            _table(shared_mb=3000, extra=kid),
+            _health(),
+            restarts=restarts,
+            reader=r,
+            now=1000.0 + 60 * n,
+        )
+    assert restarts == []
+    [ask] = st["asks"]
+    assert ask["actions"] == ["restart_helper", "leave_helper"]
+    assert "its processes keep starting and ending" in ask["reason"]

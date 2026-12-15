@@ -37,15 +37,18 @@ Agent CLIs and their jobs are not here (fair share and the launch gate own
 them); their total (``agents_mb``, from the per-session sampler) is given
 for comparison.
 
-**What a component holds** (``mb``, :func:`_sizes`): what it would free if
-it stopped. Swap counts (a capped or squeezed process is pushed to swap, so
-RSS alone would read small while swap fills): RSS + ``VmSwap``, or PSS +
-``VmSwap`` once RSS is near the budget (shared pages of a multi-process
-server — Chromium, forked workers — count once; PSS is never above RSS, so
-below :data:`PSS_NEAR` of the budget it cannot change a verdict and is not
-read). PSS (``smaps_rollup``) is cached per process for :data:`PSS_FRESH_S`
-and a tick reads it for at most :data:`PSS_TIME_CAP_S`. A shared server in
-one of our scopes is judged on the larger of that and the scope's own
+**What a component holds** (``mb``, :func:`_sizes`): the memory of its own
+it would free if it stopped, never the files it maps (a 1.5 GB index the
+kernel drops and reads back at will). On Linux ``RssAnon + RssShmem +
+VmSwap`` from ``/proc/<pid>/status`` over its tree (swap counts: a capped or
+squeezed process is pushed to swap); elsewhere psutil's unique set size,
+read only near the budget. Only where neither exists: RSS + ``VmSwap``, or
+PSS + ``VmSwap`` once RSS is near the budget (shared pages of a
+multi-process server count once; below :data:`PSS_NEAR` of the budget it
+cannot change a verdict and is not read; cached per process for
+:data:`PSS_FRESH_S`, at most :data:`PSS_TIME_CAP_S` a tick). ``own`` says
+which figure it is, and the words name it ("of its own memory"). A shared
+server in one of our scopes is judged on the larger of that and the scope's own
 anonymous memory + swap (``memory.stat`` ``anon`` + ``memory.swap.current``):
 never ``memory.current``, which counts the page cache (an index server that
 read 1.5 GB of files holds none of it) and keeps the charges a process ran up
@@ -67,7 +70,7 @@ Every floor is several times its idle size, so a kind that is big by design
 this was 16.6 GB.
 
 **Clogging** (:func:`_verdict`): ``over`` (``mb`` above its budget),
-``growing`` (RSS + swap rose at every one of the last
+``growing`` (what it holds rose at every one of the last
 :data:`GROWTH_SAMPLES` samples, by at least :data:`GROWTH_MIN_MB` in all,
 with no call in flight in any of them), ``holding`` (a shared server above
 half its budget with no call for :data:`HELD_IDLE_S`). A scope being slowed
@@ -84,14 +87,17 @@ Nothing acts in the first :data:`BOOT_QUIET_S` after the server starts, nor
 after a wake from sleep or a clock jump (a tick gap past :data:`WAKE_GAP_S`):
 the quiet window runs on the monotonic clock, and a gap restarts it.
 
-* **A runaway is restarted by itself.** A runaway is a shared server once
-  seen UNDER its allowance that has grown past it, with no call in flight (an
-  abandoned call stops counting once the bridge's grace passes) and doing
-  nothing on its own either (its process tree used at most
-  :data:`QUIET_CPU_PCT` of a CPU over the last :data:`QUIET_SAMPLES` minutes:
-  no background indexing). It is restarted
-  (:func:`backend.providers.mcp_share.restart_server` with ``if_idle``: the
-  bridge re-checks under the lock that starts calls), logged, and said
+* **A runaway is restarted by itself.** A runaway is a shared server that
+  stayed UNDER its allowance for :data:`SEEN_UNDER_S` of samples past its
+  startup grace (small while warming up, or for a moment, earns nothing) and
+  has since grown past it, with no call in flight (an abandoned call stops
+  counting once the bridge's grace passes) and doing nothing on its own
+  either (its process tree used at most :data:`QUIET_CPU_PCT` of a CPU over
+  the last :data:`QUIET_SAMPLES` minutes, and no process in it started or
+  ended meanwhile: a child that exits takes its CPU time with it). It is
+  restarted (:func:`backend.providers.mcp_share.restart_server` with
+  ``if_idle``: the bridge re-checks under the lock that starts calls),
+  logged, and said
   afterwards in one quiet line (``system.helper_restarted``). Never in a
   server's first :data:`STARTUP_GRACE_S` (indexing, warm-up); the wait
   between two doubles each time (:data:`AUTO_COOLDOWN_S`, 20, 40 … up to
@@ -99,20 +105,21 @@ the quiet window runs on the monotonic clock, and a gap restarts it.
   the bridge refuses is tried again later, waiting longer each time, and
   after :data:`RESTART_FAILS_SHOWN` in a row the popover and the doctor say
   "couldn't restart <name>: <reason>".
-* **First seen over its allowance, it is asked about, never restarted.** A
-  server name with no history that is over its allowance the first time it
-  is found (the first run of this feature, a server that starts lazily, the
-  first bridge that can restart) is taken as settled at that size: ONE item
-  says "<name> settles at about 1.3 GB, above its 1.0 GB allowance" with
-  **Allow it** (its own budget becomes that size plus
-  :data:`ALLOW_HEADROOM`), **Keep restarting it** and **Change the
-  allowance**, and the answer is kept.
+* **Over before it earned "under", it is asked about, never restarted.** A
+  server name that is over its allowance before it stayed under it (the
+  first run of this feature, a server that starts lazily, the first bridge
+  that can restart) is taken as settled at that size: ONE item says "<name>
+  settles at about 1.3 GB, above its 1.0 GB allowance" with **Allow it**
+  (its own budget becomes that size plus :data:`ALLOW_HEADROOM`, never below
+  its kind's default; refused with no item waiting), **Keep restarting it**
+  and **Change the allowance**, and the answer is kept.
 * **It learns a size that is normal.** Over its allowance again after an
   automatic restart, however long that took, it "grew back". After
   :data:`GROWBACKS_TO_SETTLE` grow-backs, or :data:`AUTO_MAX_PER_DAY`
   restarts in a day, it is not restarted by itself again until the person
   answers that same item.
-* Over its allowance and busy on its own (CPU, no call): an item with
+* Over its allowance and busy on its own (CPU, or processes that keep
+  starting and ending; no call): an item with
   "Restart it" / "Leave it alone", never a restart.
 * With a bridge too old to restart on MindFlock's word, nothing is said or
   done (the popover still shows the sizes) until one that can runs.
@@ -146,7 +153,10 @@ the quiet window runs on the monotonic clock, and a gap restarts it.
 keep restarting it), the restart history behind the backoff and the learning,
 and the shared servers' items live in ONE file (``self_watch.json``, the
 house atomic write under a cross-process ``flock``); a lease in it lets one
-server act at a time, so restarts, scopes and items never double. A
+server act at a time, so restarts, scopes and items never double. It is
+taken only while a shared server could be acted on, and renewed at most
+every :data:`LEASE_RENEW_S`; the file is written only when it changed, so
+with no shared server a tick writes nothing and never probes systemd. A
 tick decides under that lock and acts outside it (the restart call and
 ``busctl`` are slow; a person's click must not wait on them), re-reading the
 person's answer just before each restart. A record that exists and can't be
@@ -244,6 +254,11 @@ DAY_S = 24 * 3600.0
 #: A server is restarted only when its process tree has used at most this
 #: much of a CPU (percent) at each of the last :data:`QUIET_SAMPLES` ticks.
 QUIET_CPU_PCT = 3.0
+#: A shared server earns "seen within its allowance" (so that past it later
+#: is a runaway) only when it stayed under it this long, past its startup
+#: grace, with no gap in the samples longer than ``UNDER_GAP_S``.
+SEEN_UNDER_S = 1800.0
+UNDER_GAP_S = 3 * 60.0
 QUIET_SAMPLES = 3
 #: Failed automatic restarts in a row after which the popover says so.
 RESTART_FAILS_SHOWN = 3
@@ -270,7 +285,10 @@ PSS_FRESH_S = 300.0
 #: … and a tick spends at most this long reading it.
 PSS_TIME_CAP_S = 0.25
 #: One server acts for the machine; its lease lasts this long unrenewed.
-LEASE_S = 3 * TICK_SECONDS
+LEASE_S = 10 * 60.0
+#: The holder renews its lease at most this often (each renewal rewrites
+#: the record).
+LEASE_RENEW_S = 5 * 60.0
 #: A scope systemd refused is tried again after this, doubling, up to an hour.
 PLACE_RETRY_S = 60.0
 #: ``MemoryHigh=infinity`` (UINT64_MAX): how a lifted ceiling is set.
@@ -598,10 +616,22 @@ def _take_lease(data: dict, now: float) -> bool:
     me = os.getpid()
     lease = data.get("lease") if isinstance(data.get("lease"), dict) else {}
     holder = lease.get("pid")
-    if holder != me and now < (_num(lease.get("until")) or 0.0) and _pid_alive(holder):
+    until = _num(lease.get("until")) or 0.0
+    if holder != me and now < until and _pid_alive(holder):
         return False
+    if holder == me and until - now > LEASE_S - LEASE_RENEW_S:
+        return True  # renewed lately: the record is left as it is
     data["lease"] = {"pid": me, "until": now + LEASE_S}
     return True
+
+
+def _set_asks(data: dict, items: List[dict]) -> None:
+    """The record's items; none is no key (as a load reads it back), so an
+    unchanged tick is no write."""
+    if items:
+        data["asks"] = items
+    else:
+        data.pop("asks", None)
 
 
 def _rec(data: dict, cid: str) -> dict:
@@ -919,10 +949,29 @@ def inventory(
 # what a component holds: swap, PSS near the budget, its scope's own count
 # --------------------------------------------------------------------------- #
 class _NullReader:
-    """Where there is no ``/proc``: RSS is all there is."""
+    """Where there is no ``/proc`` (macOS, Windows): RSS, and psutil's
+    unique set size when asked (it walks the process's memory, so only near
+    a budget)."""
+
+    #: Whether :meth:`anon_kb` is cheap enough to read every tick.
+    anon_cheap = False
 
     def swap_kb(self, pid: int) -> int:
         return 0
+
+    def anon_kb(self, pid: int) -> Optional[int]:
+        """The memory only this process holds (psutil ``uss``, or Windows'
+        ``private``); None where psutil can't say."""
+        try:
+            import psutil  # type: ignore[import-not-found]
+
+            info = psutil.Process(pid).memory_full_info()
+        except Exception:  # noqa: BLE001 — gone, denied, no psutil
+            return None
+        v = getattr(info, "uss", None)
+        if v is None:
+            v = getattr(info, "private", None)
+        return int(v) // 1024 if isinstance(v, int) else None
 
     def pss_kb(self, pid: int) -> Optional[int]:
         return None
@@ -939,8 +988,28 @@ class _ProcReader(_NullReader):
         self.root = root
         self.cgroup_root = cgroup_root
 
+    anon_cheap = True
+
     def cpu_ticks(self, pid: int) -> Optional[int]:
         return _cpu_ticks(self.root, pid)
+
+    def anon_kb(self, pid: int) -> Optional[int]:
+        """``RssAnon + RssShmem + VmSwap`` from ``/proc/<pid>/status``: what
+        the process holds of its own, never the files it maps (those the
+        kernel drops and reads back at will). None on a kernel without
+        those fields (before 4.5)."""
+        raw = _mw._read(os.path.join(self.root, str(pid), "status")) or b""
+        got: Dict[bytes, int] = {}
+        for line in raw.split(b"\n"):
+            k, _, rest = line.partition(b":")
+            if k in (b"RssAnon", b"RssShmem", b"VmSwap"):
+                try:
+                    got[k] = int(rest.split()[0])
+                except (IndexError, ValueError):
+                    pass
+        if b"RssAnon" not in got:
+            return None
+        return sum(got.values())
 
     def swap_kb(self, pid: int) -> int:
         raw = _mw._read(os.path.join(self.root, str(pid), "status")) or b""
@@ -1006,18 +1075,44 @@ def _reader_for(source: str, root: str) -> _NullReader:
 
 def _sizes(c: dict, budget: int, reader: Any, deadline: float, now: float) -> None:
     """Fill ``c`` with ``swap_mb``, ``pss_mb`` (when read), ``mb`` (what it
-    holds, judged on), ``scope``/``scope_mb`` and ``throttled``."""
+    holds of its own: judged on), ``own`` (whether ``mb`` leaves out the
+    files it maps), ``scope``/``scope_mb`` and ``throttled``.
+
+    ``mb`` is anonymous memory + shared memory + swap, summed over the
+    tree (``/proc/<pid>/status``; psutil's unique set size elsewhere, near
+    the budget). A file a server maps (a 1.5 GB index) is resident but no
+    memory it holds: the kernel drops it under pressure and reads it back.
+    Only where neither exists is it RSS (PSS near the budget) + swap."""
     pids = c.get("pids") or []
     starts = c.get("pid_starts") or [0] * len(pids)
     rss = c.get("rss_by_pid") or {}
-    swap_kb = sum(reader.swap_kb(q) for q in pids)
+    swaps = {q: reader.swap_kb(q) for q in pids}
+    swap_kb = sum(swaps.values())
     c["swap_mb"] = round(swap_kb / 1024.0, 1)
     c["pss_mb"] = None
     c["throttled"] = False
-    used_kb = sum(rss.values()) if rss else c["rss_mb"] * 1024.0
-    if (used_kb + swap_kb) / 1024.0 > PSS_NEAR * budget and rss:
-        total = 0.0
-        for q, st in zip(pids, starts):
+    raw_kb = (sum(rss.values()) if rss else c["rss_mb"] * 1024.0) + swap_kb
+    near = raw_kb / 1024.0 > PSS_NEAR * budget
+    read_anon = getattr(reader, "anon_kb", None)
+    cheap = bool(getattr(reader, "anon_cheap", False))
+    anon: Dict[int, int] = {}
+    if read_anon is not None and rss and (cheap or near):
+        for q in pids:
+            if not cheap and time.monotonic() >= deadline:
+                break
+            v = read_anon(q)
+            if v is not None:
+                # psutil's figure has no swap in it; /proc's has.
+                anon[q] = int(v) + (0 if cheap else swaps.get(q, 0))
+    own = bool(rss) and all(q in anon for q in pids)
+    held_kb = 0.0
+    pss_any = False
+    for q, st in zip(pids, starts):
+        if q in anon:
+            held_kb += anon[q]
+            continue
+        got = None
+        if near and q in rss:
             key = (q, st)
             got = _W.pss.get(key)
             fresh = got is not None and now - got[1] < PSS_FRESH_S
@@ -1026,11 +1121,17 @@ def _sizes(c: dict, budget: int, reader: Any, deadline: float, now: float) -> No
                 if v is not None:
                     got = (min(1.0, v / float(rss[q])) if rss[q] else 1.0, now)
                     _W.pss[key] = got
-            total += rss.get(q, 0) * (got[0] if got else 1.0)
-        if any((q, st) in _W.pss for q, st in zip(pids, starts)):
-            c["pss_mb"] = round(total / 1024.0, 1)
-            used_kb = total
-    c["mb"] = round((used_kb + swap_kb) / 1024.0, 1)
+            pss_any = pss_any or got is not None
+        held_kb += rss.get(q, 0) * (got[0] if got else 1.0) + swaps.get(q, 0)
+    if not rss:
+        held_kb = raw_kb
+    if pss_any:
+        c["pss_mb"] = round((held_kb - swap_kb) / 1024.0, 1)
+    c["own"] = own
+    c["mb"] = round(held_kb / 1024.0, 1)
+    # Growth follows one measure every tick: the own figure where it is
+    # read every tick, else RSS + swap.
+    c["track_mb"] = c["mb"] if own and cheap else round(raw_kb / 1024.0, 1)
     scope = reader.scope(c["pid"]) if c["kind"] == "shared" else None
     if scope is not None:
         # The process tree's own reading is the floor: a scope keeps no
@@ -1057,10 +1158,14 @@ class _Watch:
         self.cpu: Dict[Tuple[str, int, int], Tuple[int, float]] = {}
         #: id -> (incarnation, the last few CPU percents)
         self.cpu_hist: Dict[str, Tuple[Any, Deque[float]]] = {}
+        #: id -> the (pid, start) set of its tree at the last tick
+        self.tree: Dict[str, frozenset] = {}
         self.pss: Dict[Tuple[int, int], Tuple[float, float]] = {}
         self.high_events: Dict[str, int] = {}
         self.first_seen: Dict[Tuple[int, int], float] = {}
         self.left: Dict[str, float] = {}  # this server's own "Leave it alone"
+        #: id -> (first, last) time seen under its allowance, past its grace
+        self.under: Dict[str, Tuple[float, float]] = {}
         self.events: Deque[dict] = collections.deque(maxlen=EVENTS_KEPT)
         self.state: Dict[str, Any] = {
             "at": 0.0,
@@ -1105,6 +1210,13 @@ def _mb_words(mb: float) -> str:
     return "%.1f GB" % (mb / 1024.0) if mb >= 1024 else "%d MB" % round(mb)
 
 
+def _held_words(c: dict, mb: Optional[float] = None) -> str:
+    """The figure judged, named: "1.6 GB of its own memory" when the files
+    it maps are left out (see :func:`_sizes`), else the size alone."""
+    words = _mb_words(float(c["mb"] if mb is None else mb))
+    return words + " of its own memory" if c.get("own") else words
+
+
 def _verdict(
     c: dict, budget: int, grown: Optional[float], now: float
 ) -> Tuple[str, str]:
@@ -1113,7 +1225,7 @@ def _verdict(
     slowed = " and is being slowed at its ceiling" if c.get("throttled") else ""
     if mb > budget:
         return "over", "holding %s, over its %s budget%s" % (
-            _mb_words(mb),
+            _held_words(c),
             _mb_words(budget),
             slowed,
         )
@@ -1126,7 +1238,7 @@ def _verdict(
         last = c.get("last_done") or c.get("last_used")
         if isinstance(last, (int, float)) and now - last > HELD_IDLE_S:
             return "holding", "holding %s with no call for %d minutes" % (
-                _mb_words(mb),
+                _held_words(c),
                 int((now - last) // 60),
             )
     return "ok", ""
@@ -1185,16 +1297,22 @@ def evaluate(
             if dq is None or seen_key != key:
                 dq = collections.deque(maxlen=QUIET_SAMPLES)
                 _W.cpu_hist[cid] = (key, dq)
+            # A child that exits takes its CPU time with it: work done in
+            # short-lived subprocesses reads as none. A tree whose processes
+            # changed since the last tick is not quiet.
+            tree = frozenset(zip(c.get("pids") or [], c.get("pid_starts") or []))
+            churned = cid in _W.tree and _W.tree[cid] != tree
+            _W.tree[cid] = tree
             if c["cpu_pct"] is not None:
-                dq.append(c["cpu_pct"])
+                dq.append(float("inf") if churned else c["cpu_pct"])
             if ticks is None:
                 c["cpu_quiet"] = True
             elif len(dq) < QUIET_SAMPLES:
                 c["cpu_quiet"] = None
             else:
                 c["cpu_quiet"] = max(dq) <= QUIET_CPU_PCT
-            # Growth is followed on RSS + swap: one measure, every tick.
-            raw_mb = float(c["rss_mb"]) + float(c.get("swap_mb") or 0)
+            c["churning"] = any(math.isinf(x) for x in dq)
+            raw_mb = float(c.pop("track_mb", c["mb"]))
             hist = _W.hist.get(cid)
             if hist is None or (hist and hist[-1][1] > raw_mb * 4 + 64):
                 hist = _W.hist[cid] = collections.deque(maxlen=SERVER_GROWTH_SAMPLES)
@@ -1220,6 +1338,10 @@ def evaluate(
             _W.hist.pop(gone, None)
         for gone in [k for k in _W.cpu_hist if k not in seen]:
             _W.cpu_hist.pop(gone, None)
+        for gone in [k for k in _W.tree if k not in seen]:
+            _W.tree.pop(gone, None)
+        for gone in [k for k in _W.under if k not in seen]:
+            _W.under.pop(gone, None)
         for gone in [k for k in _W.pss if k not in live_pids]:
             _W.pss.pop(gone, None)
     out.sort(key=lambda r: -r["mb"])
@@ -1314,7 +1436,7 @@ def _settled_ask(c: dict, settled: float, now: float) -> dict:
     reason = (
         "%s settles at about %s, above its %s allowance, so MindFlock stopped "
         "restarting it by itself"
-        % (c["label"], _mb_words(settled), _mb_words(c["budget_mb"]))
+        % (c["label"], _held_words(c, settled), _mb_words(c["budget_mb"]))
     )
     return _ask(
         c,
@@ -1338,14 +1460,15 @@ def _cooldown(n: int) -> float:
 
 def _working_ask(c: dict, now: float) -> dict:
     cpu = c.get("cpu_pct")
+    if c.get("churning"):
+        how = " (its processes keep starting and ending)"
+    elif isinstance(cpu, (int, float)):
+        how = " (%d%% of a CPU)" % round(cpu)
+    else:
+        how = ""
     reason = (
         "%s is %s and is busy on its own%s with no call running, so "
-        "MindFlock left it alone"
-        % (
-            c["label"],
-            c["why"],
-            " (%d%% of a CPU)" % round(cpu) if isinstance(cpu, (int, float)) else "",
-        )
+        "MindFlock left it alone" % (c["label"], c["why"], how)
     )
     return _ask(c, reason, ["restart_helper", "leave_helper"], now)
 
@@ -1354,6 +1477,29 @@ def _settle(rec: dict, mb: float) -> None:
     """Taken as settled at ``mb``: asked about, not restarted by itself."""
     rec["settled_mb"] = mb
     rec["decision"] = None
+
+
+def _age(c: dict, now: float) -> Optional[float]:
+    started = c.get("started_at")
+    age = (now - started) if isinstance(started, (int, float)) else c.get("age_s")
+    return float(age) if isinstance(age, (int, float)) else None
+
+
+def _stayed_under(c: dict, mb: float, now: float) -> bool:
+    """Whether ``c`` has now been under its allowance for ``SEEN_UNDER_S``
+    of samples, all past its startup grace: small while warming up, or for
+    a moment, says nothing about the size it settles at."""
+    age = _age(c, now)
+    cid = c["id"]
+    with _W.lock:
+        if mb > c["budget_mb"] or (age is not None and age < STARTUP_GRACE_S):
+            _W.under.pop(cid, None)
+            return False
+        first, last = _W.under.get(cid, (now, now))
+        if now - last > UNDER_GAP_S:
+            first = now  # a gap in the samples: the span starts again
+        _W.under[cid] = (first, now)
+        return now - first >= SEEN_UNDER_S
 
 
 def _decide_shared(
@@ -1371,8 +1517,9 @@ def _decide_shared(
         mb = float(c["mb"])
         servers = data.get("servers") or {}
         rec = servers.get(cid) if isinstance(servers.get(cid), dict) else {}
-        if mb <= c["budget_mb"] and not rec.get("seen_under"):
-            # Seen within its allowance: from now on, past it is a runaway.
+        if not rec.get("seen_under") and _stayed_under(c, mb, now):
+            # Held within its allowance for a while, warmed up: from now on,
+            # past it is a runaway.
             _rec(data, cid)["seen_under"] = True
             rec = _rec(data, cid)
         left = rec.get("left_mb")
@@ -1427,9 +1574,8 @@ def _decide_shared(
             continue
         if quiet is None:
             continue  # not enough CPU samples yet to know it is quiet
-        started = c.get("started_at")
-        age = (now - started) if isinstance(started, (int, float)) else c.get("age_s")
-        if isinstance(age, (int, float)) and age < STARTUP_GRACE_S:
+        age = _age(c, now)
+        if age is not None and age < STARTUP_GRACE_S:
             continue
         recent = [x for x in restarts if now - x["at"] < BACKOFF_WINDOW_S]
         if recent and now - recent[-1]["at"] < _cooldown(len(recent)):
@@ -1479,7 +1625,7 @@ def _record(d: dict, item: dict, res: dict, c: dict, now: float) -> Optional[dic
             "auto": True,
             "mb": item["mb"],
             "detail": "Restarted the %s shared server: it was holding %s with nothing running."
-            % (item["name"], _mb_words(item["mb"])),
+            % (item["name"], _held_words(c, item["mb"])),
         }
     if res.get("status") == 409:  # a call came in meanwhile: the person decides
         ask = _busy_ask(dict(c, busy=True), now)
@@ -1534,7 +1680,7 @@ def _server_ask(comps: List[dict], now: float) -> Optional[dict]:
             c,
             "MindFlock's own server holds %s (its budget is %s) and keeps growing; "
             "restarting it frees that, and open views reconnect"
-            % (_mb_words(c["mb"]), _mb_words(c["budget_mb"])),
+            % (_held_words(c), _mb_words(c["budget_mb"])),
             ["restart_server", "leave_helper"],
             now,
         )
@@ -1846,6 +1992,36 @@ def tick(
         )
 
 
+def _decide(
+    inv: dict,
+    total: int,
+    ovr: Dict[str, int],
+    now: float,
+    reader: Any,
+    on: bool,
+    quiet: bool,
+) -> Tuple[List[dict], bool, List[dict]]:
+    """Step 1 of an acting tick, under the record's lock: evaluate against
+    the person's allowances and answers as they stand now, take the lease,
+    and (holding it) decide. ``(components, holder, restart plan)``."""
+    plan: List[dict] = []
+    with _store() as data:
+        comps = evaluate(inv, total, ovr, now, own=own_budgets(data), reader=reader)
+        holder = _take_lease(data, now)
+        if holder:
+            prev = [a for a in data.get("asks") or [] if isinstance(a, dict)]
+            if not on:
+                _set_asks(data, [])
+            elif not quiet:
+                shared_asks, plan = _decide_shared(comps, data, now)
+                since = {a.get("id"): a.get("since", now) for a in prev}
+                for a in shared_asks:
+                    a["since"] = since.get(a["id"], now)
+                _set_asks(data, shared_asks)
+            _prune(data, now)
+    return comps, holder, plan
+
+
 def _tick(
     srv,
     *,
@@ -1922,25 +2098,14 @@ def _tick(
         )
         holder = False
         plan: List[dict] = []
+        # Only a shared server is ever acted on: with none, no lease, no
+        # ceiling probe and no write of the record.
+        actionable = any(c.get("kind") == "shared" for c in inv.get("components") or [])
         try:
-            # 1. Decide, under the record's lock: the person's allowances
-            #    and answers as they stand now.
-            with _store() as data:
-                comps = evaluate(
-                    inv, total, ovr, now, own=own_budgets(data), reader=reader
-                )
-                holder = _take_lease(data, now)
-                if holder:
-                    prev = [a for a in data.get("asks") or [] if isinstance(a, dict)]
-                    if not on:
-                        data["asks"] = []
-                    elif not quiet:
-                        shared_asks, plan = _decide_shared(comps, data, now)
-                        since = {a.get("id"): a.get("since", now) for a in prev}
-                        for a in shared_asks:
-                            a["since"] = since.get(a["id"], now)
-                        data["asks"] = shared_asks
-                    _prune(data, now)
+            if actionable:
+                comps, holder, plan = _decide(inv, total, ovr, now, reader, on, quiet)
+            else:
+                comps = evaluate(inv, total, ovr, now, own=own_budgets(), reader=reader)
         except StoreUnreadable as e:
             stopped = (
                 "MindFlock's record of its helpers can't be read (%s), so it only "
@@ -1948,12 +2113,11 @@ def _tick(
                 "kept as %s.corrupt" % (e, os.path.basename(_store_path()))
             )
             holder, plan = False, []
-            if comps is None:
-                comps = evaluate(inv, total, ovr, now, own={}, reader=reader)
+            comps = evaluate(inv, total, ovr, now, own={}, reader=reader)
         # 2. Act, outside it: ceilings first (never on a process just
         #    stopped), then each restart, re-checked just before the call.
-        run = place or (_busctl if ceiling_enabled() else None)
-        if holder and run is not None:
+        run = (place or (_busctl if ceiling_enabled() else None)) if holder else None
+        if run is not None:
             if on and not quiet:
                 _place(comps, run, now)
             elif not on:
@@ -1974,8 +2138,13 @@ def _tick(
             shared_asks = []
         else:
             data = load_store()
+            here = {c["id"] for c in comps}
             shared_asks = (
-                [dict(a) for a in data.get("asks") or [] if isinstance(a, dict)]
+                [
+                    dict(a)
+                    for a in data.get("asks") or []
+                    if isinstance(a, dict) and a.get("id") in here
+                ]
                 if on
                 else []
             )
@@ -2018,6 +2187,26 @@ def _tick(
     return snapshot()
 
 
+def measure(srv=None, **kw) -> dict:
+    """A read (``act=False``) that never raises: when measuring fails, the
+    last reading with "The memory watch stopped: <reason>" — the popover and
+    the doctor say it instead of a 500 or nothing."""
+    try:
+        return tick(srv, act=False, **kw)
+    except Exception as e:  # noqa: BLE001
+        why = _why(e)
+        logging.getLogger(__name__).warning(
+            "self-watch: measuring failed: %s", why, exc_info=True
+        )
+        st = snapshot()
+        st["stopped"] = "The memory watch stopped: %s" % why
+        return st
+
+
+def _why(e: BaseException) -> str:
+    return "%s: %s" % (type(e).__name__, e) if str(e) else type(e).__name__
+
+
 _HIDDEN = ("start", "pid_starts")
 
 
@@ -2056,11 +2245,14 @@ def _answered(cid: str, data: Optional[dict] = None) -> None:
     if data is not None:
         if cid.startswith("shared:"):
             _rec(data, cid)["answered_at"] = time.time()
-        data["asks"] = [
-            a
-            for a in data.get("asks") or []
-            if isinstance(a, dict) and a.get("id") != cid
-        ]
+        _set_asks(
+            data,
+            [
+                a
+                for a in data.get("asks") or []
+                if isinstance(a, dict) and a.get("id") != cid
+            ],
+        )
 
 
 def restart(
@@ -2088,7 +2280,7 @@ def restart(
         "auto": False,
         "mb": c["mb"],
         "detail": "Restarted the %s shared server: it was holding %s."
-        % (c["name"], _mb_words(c["mb"])),
+        % (c["name"], _held_words(c)),
     }
     _note(event)
     with _store(person=True) as data:
@@ -2124,11 +2316,27 @@ def leave(cid: str) -> Tuple[int, dict]:
     return 200, {"ok": True}
 
 
-def _settled_answer(cid: str, decide: Callable[[dict, dict], str]) -> Tuple[int, dict]:
+def _pending(data: dict, cid: str) -> bool:
+    """Whether an item about shared server ``cid`` waits for an answer."""
+    rec = (data.get("servers") or {}).get(cid)
+    if isinstance(rec, dict) and "decision" in rec and rec["decision"] is None:
+        return True
+    return any(
+        isinstance(a, dict) and a.get("id") == cid for a in data.get("asks") or []
+    )
+
+
+def _settled_answer(
+    cid: str, decide: Callable[[dict, dict], str], *, need_item: bool = False
+) -> Tuple[int, dict]:
     c = _component(cid)
     if c is None or c["kind"] != "shared":
         return 404, {"error": "MindFlock is not running a shared server %s" % cid}
     with _store(person=True) as data:
+        if need_item and not _pending(data, cid):
+            return 409, {
+                "error": "nothing asks about %s: there is no size to allow" % c["label"]
+            }
         rec = _rec(data, cid)
         detail = decide(rec, c)
         _answered(cid, data)
@@ -2145,16 +2353,18 @@ def _settled_answer(cid: str, decide: Callable[[dict, dict], str]) -> Tuple[int,
 
 
 def allow(cid: str) -> Tuple[int, dict]:
-    """ "Allow it": the size it settles at (plus headroom) is its own budget."""
+    """ "Allow it", answering an item about that server: the size it settles
+    at (plus headroom) is its own budget, never below its kind's default."""
 
     def decide(rec: dict, c: dict) -> str:
         settled = float(rec.get("settled_mb") or c["mb"])
-        rec["budget_mb"] = _allowance(settled)
+        floor = budget_mb(c["kind"], _total_mb(), _overrides(), c.get("count") or 1)
+        rec["budget_mb"] = max(_allowance(settled), int(floor))
         rec["decision"] = "allow"
         rec["growbacks"] = 0
         return "Allowed %s up to %s." % (c["label"], _mb_words(rec["budget_mb"]))
 
-    return _settled_answer(cid, decide)
+    return _settled_answer(cid, decide, need_item=True)
 
 
 def keep_restarting(cid: str) -> Tuple[int, dict]:
@@ -2171,8 +2381,8 @@ def keep_restarting(cid: str) -> Tuple[int, dict]:
 def set_budget(cid: str, mb: Any) -> Tuple[int, dict]:
     """ "Change the allowance": this server's own budget, in MB."""
     try:
-        val = int(mb)
-    except (TypeError, ValueError):
+        val = int(mb)  # NaN: ValueError; Infinity: OverflowError
+    except (TypeError, ValueError, OverflowError):
         return 400, {"error": "the allowance is a number of MB"}
     if not 64 <= val <= 1024 * 1024:
         return 400, {"error": "the allowance is between 64 MB and 1 TB"}
@@ -2256,7 +2466,7 @@ async def _run_once(step: Callable[[], Any]) -> None:
     try:
         await step()
     except Exception as e:  # noqa: BLE001
-        why = "%s: %s" % (type(e).__name__, e) if str(e) else type(e).__name__
+        why = _why(e)
         with _W.lock:
             new = why != _W.loop_error
             _W.loop_error = why

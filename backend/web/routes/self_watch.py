@@ -19,10 +19,12 @@
   needs-you item about it until it grows by half again. → ``{"ok": true}``.
 * ``POST /api/self/allow/{component}`` — "Allow it" (a shared server that
   settles above its allowance): its own budget becomes that size plus
-  headroom. → ``{"ok", "budget_mb"}``.
+  headroom, never below its kind's default. → ``{"ok", "budget_mb"}``; 409
+  when no item about it waits.
 * ``POST /api/self/keep/{component}`` — "Keep restarting it".
 * ``POST /api/self/budget/{component}`` — ``{"mb": int}``, "Change the
-  allowance": that server's own budget. 400 outside 64 MB … 1 TB.
+  allowance": that server's own budget. 400 not a finite number, or
+  outside 64 MB … 1 TB.
 
 The switch is the setting ``general.self_watch``. The owner's only: on no
 guest link's allow-list (core.guests), not relayed by the device forwarder
@@ -56,7 +58,7 @@ async def get_self_memory() -> JSONResponse:
 
 
 def _measure() -> dict:
-    return _self_watch.tick(_server(), act=False)
+    return _self_watch.measure(_server())
 
 
 async def _answer(fn, *args) -> JSONResponse:
