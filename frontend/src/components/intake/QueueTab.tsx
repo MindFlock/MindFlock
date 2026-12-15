@@ -45,7 +45,7 @@ import {
 } from "./kit";
 import type { RepoOverrides } from "./RepoSources";
 import { queuedMatches } from "./search";
-import { ScheduledTemplates, nextScheduledText, useScheduledTemplates } from "./ScheduledTemplates";
+import { ScheduledTemplates } from "./ScheduledTemplates";
 import { AutoStartSwitches, useBrokenTicketSources } from "./AutoStartSwitches";
 import {
   byGroup,
@@ -520,9 +520,6 @@ export function QueueTab({ gotoTab }: TabProps) {
   );
 
   const held = status?.held_for_slot;
-  // Scheduled templates start on their own too: the count says so.
-  const sched = useScheduledTemplates();
-  const nextSched = nextScheduledText(sched.templates, sched.status);
 
   return (
     <>
@@ -549,9 +546,7 @@ export function QueueTab({ gotoTab }: TabProps) {
           {total ? filter.control : null}
           <span className="pr-open-note">
             {total === 0
-              ? nextSched
-                ? "Next to start on its own: " + nextSched
-                : "Nothing waiting to start"
+              ? "Nothing waiting to start"
               : filter.active
                 ? shownTotal + " of " + total + " shown"
                 : autoTotal === total

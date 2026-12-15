@@ -350,6 +350,7 @@ export function ScheduleWhen({
   cronPreview,
   runs,
   focusTime,
+  extras = true,
 }: {
   form: WhenFields;
   onForm: (patch: Partial<WhenFields>) => void;
@@ -357,6 +358,9 @@ export function ScheduleWhen({
   cronPreview?: CronPreview | null;
   runs?: Pick<TemplateRunsStatus, "runs_here" | "runs_on">;
   focusTime?: boolean;
+  /** false: leave the "More options" fold out (the trigger dialog folds the
+   * switches into its own, beside Model). */
+  extras?: boolean;
 }) {
   const status = runs || { runs_here: true, runs_on: "" };
   const zone = zoneSuffix(tz || "", status);
@@ -437,14 +441,35 @@ export function ScheduleWhen({
         {elsewhere ? "Starts on " + status.runs_on + " — the computer that runs schedules. " : ""}
         Skipped while the last run is still working or needs you{form.precheck.trim() ? ", or when the check says no" : ""}.
       </p>
-      <ScheduleExtrasFields form={form} onForm={onForm} />
+      {extras && <ScheduleExtrasFields form={form} onForm={onForm} />}
     </>
   );
 }
 
-/** A schedule's two optional switches, under its "when": a check command run
- * before each scheduled run, and the spread. Only here — agents can't set a
- * check (the MCP tools refuse it). */
+/** Whether a schedule has either optional switch set (a check command or
+ * the spread) — its "More options" then opens by itself, so nothing that is
+ * on hides behind a fold. */
+export function extrasSet(form: Pick<WhenFields, "days" | "precheck" | "spread">): boolean {
+  return !!form.precheck.trim() || (form.spread && form.days !== "once");
+}
+
+/** What a closed "More options" says is on: "check first, spread" ("" = none). */
+export function extrasSummary(form: Pick<WhenFields, "days" | "precheck" | "spread">): string {
+  const on: string[] = [];
+  if (form.precheck.trim()) on.push("check first");
+  if (form.spread && form.days !== "once") on.push("spread");
+  return on.join(", ");
+}
+
+/** A schedule's two optional switches, folded under its "when" as **More
+ * options** (open by itself when either is set): a check command run before
+ * each scheduled run, and the spread. Only here — agents can't set a check
+ * (the MCP tools refuse it). The owner's screenshot of the trigger dialog
+ * showed them broken: the New form's `:is(#new-form, .tpl-editor) label`
+ * column rule turned "Check first" into a centred caption over a tiny centred
+ * box, and the spread's checkbox floated above its own words. The caption now
+ * sits over a full-width box, and the spread is the design system's
+ * `label.check` row (box beside its words). */
 export function ScheduleExtrasFields({
   form,
   onForm,
@@ -452,32 +477,74 @@ export function ScheduleExtrasFields({
   form: Pick<WhenFields, "days" | "precheck" | "spread">;
   onForm: (patch: Partial<WhenFields>) => void;
 }) {
+  // Open while something in it is set — a card's editor is seeded after it
+  // mounts, so this is read every render — until the person opens, closes
+  // or edits it: from then on it is theirs, and it never snaps shut while a
+  // check is being typed or cleared.
+  const [mine, setMine] = useState<boolean | null>(null);
+  const open = mine ?? extrasSet(form);
+  const on = extrasSummary(form);
+  const edit = (patch: Partial<WhenFields>) => {
+    if (mine === null) setMine(true);
+    onForm(patch);
+  };
   return (
-    <div className="tpl-sched-extras">
-      <label className="tpl-precheck" htmlFor="tpl-precheck">
-        <span>Check first</span>
+    <details
+      className="tpl-sched-extras"
+      open={open}
+      onToggle={(e) => {
+        const now = e.currentTarget.open;
+        if (now !== open) setMine(now);
+      }}
+    >
+      <summary className="tpl-more">
+        More options
+        {!open && on && <span className="tpl-more-on"> · {on}</span>}
+      </summary>
+      <div className="tpl-more-body">
+        <ScheduleExtrasBody form={form} onForm={edit} />
+      </div>
+    </details>
+  );
+}
+
+/** The two switches themselves, unfolded — "More options" holds them, and
+ * the trigger dialog puts them in its own "More options" beside Model. */
+export function ScheduleExtrasBody({
+  form,
+  onForm,
+}: {
+  form: Pick<WhenFields, "days" | "precheck" | "spread">;
+  onForm: (patch: Partial<WhenFields>) => void;
+}) {
+  return (
+    <>
+      <div className="tpl-precheck-field">
+        <label className="tpl-precheck" htmlFor="tpl-precheck">
+          Check first
+        </label>
         <input
           id="tpl-precheck"
           type="text"
           autoComplete="off"
           spellCheck={false}
           maxLength={2000}
-          placeholder="optional — a command, e.g. ./has-work.sh"
+          placeholder="A command, e.g. ./has-work.sh (optional)"
+          aria-describedby="tpl-precheck-note"
           value={form.precheck}
           onChange={(e) => onForm({ precheck: e.target.value.replace(/[\r\n]+/g, " ") })}
         />
-      </label>
-      <p className="tpl-cron-preview muted" id="tpl-precheck-note">
-        Runs in the folder before each scheduled run: exit 0 starts it, anything else skips that run (its history says why). Run
-        now doesn&rsquo;t check.
-      </p>
+        <p className="tpl-field-note muted" id="tpl-precheck-note">
+          Runs in the folder before each scheduled run. Exit 0 starts the run; anything else skips it. Run now doesn&rsquo;t check.
+        </p>
+      </div>
       {form.days !== "once" && (
-        <label className="tpl-spread">
+        <label className="check tpl-spread">
           <input type="checkbox" checked={form.spread} onChange={(e) => onForm({ spread: e.target.checked })} />
-          <span>Spread the start — up to 5 minutes after the time, the same each run</span>
+          Spread the start <span className="muted">— up to 5 minutes after the time, the same each run</span>
         </label>
       )}
-    </div>
+    </>
   );
 }
 

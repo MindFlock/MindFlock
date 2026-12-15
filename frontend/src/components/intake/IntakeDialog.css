@@ -102,10 +102,8 @@
    children only: the labels *inside* a source card (Provider, Repo URL) are
    field labels, not sections. */
 .ik-panel > .set-row > .set-label {
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--muted);
   border-bottom: 1px solid var(--border);
   padding-bottom: 4px;
@@ -272,10 +270,9 @@
 /* The leaf level — one provider workflow state ("Ready for review", "Deferred").
    .tk-bucket-name shouts in uppercase for historical reasons, and the two levels
    above it already opt out (the two rules above this one); the leaf was simply
-   missed. It matters more now that the panel's own section headings are uppercase:
-   with both shouting, a state row read as the start of a new section instead of a
-   row inside one. Uppercase means exactly one thing here — a section heading — and
-   a provider's state name gets printed the way the provider wrote it. */
+   missed. A provider's state name gets printed the way the provider wrote it.
+   (The panel's own section headings are sentence case too since the routes
+   sweep: no label in Incoming work is uppercase.) */
 .ik-groups .tk-bucket-name {
   text-transform: none;
   letter-spacing: 0;
@@ -607,9 +604,8 @@
 }
 
 .ik-queue-group-name {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
   margin-top: 4px;
 }
@@ -1342,10 +1338,8 @@
 }
 .ik-editor-h {
   margin: 4px 0 -6px;
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
 }
 .ik-editor-body > .ik-editor-h:first-child,
@@ -1844,10 +1838,8 @@
   gap: 2px;
 }
 .ik-view-h {
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
   margin-bottom: 3px;
 }
@@ -1930,10 +1922,8 @@
   padding-bottom: 4px;
 }
 .ik-autostart-switches-head > .set-label {
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--muted);
 }
 .ik-autostart-switches .ik-switch {

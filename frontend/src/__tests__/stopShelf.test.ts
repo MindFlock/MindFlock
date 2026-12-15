@@ -241,7 +241,8 @@ describe("the stops row", () => {
     expect(css).toMatch(/@media \(hover: none\) \{\s*\.sky-stops-hint \{\s*display: none;/);
     expect(css).toMatch(/\.sky-stops-chips \{[^}]*overflow-x: auto;[^}]*scrollbar-width: thin;/);
     expect(css).toMatch(/\.sky-stop-chip \{[^}]*height: var\(--fl-ctl-h, 28px\);/);
-    // The regions' labels: tiny and muted.
-    expect(css).toMatch(/\.sky-stops-label \{[^}]*color: var\(--fl-ink-muted, var\(--muted\)\);[^}]*font-size: 9\.5px;/);
+    // The regions' labels: small, muted, sentence case (the routes sweep
+    // lifted them off 9.5px uppercase to the scale's smallest step).
+    expect(css).toMatch(/\.sky-stops-label \{[^}]*color: var\(--fl-ink-muted, var\(--muted\)\);[^}]*font-size: var\(--fs-xs\);/);
   });
 });
