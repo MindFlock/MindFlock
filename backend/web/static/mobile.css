@@ -3708,3 +3708,8 @@ html.light .fl-card, html.light .fl-digest-btn, html.light .fl-todo, html.light 
 /* The classic layout's one-row box: its placeholder ("Type here — Send
    adds ⏎") stays on one line, cut with …, never half a second line. */
 #compose::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Home with no sessions: the plain line, what to do, then the precise
+   model in a quieter, smaller line (docs/vocabulary.md's two layers). */
+.fl-empty p { margin: 0 0 10px; }
+.fl-empty .fl-empty-lead { color: var(--text); font-size: 18px; font-weight: 650; line-height: 1.35; }
+.fl-empty .fl-empty-more { font-size: 13px; opacity: 0.85; margin-bottom: 18px; }

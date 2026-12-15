@@ -4254,6 +4254,35 @@
     closeSheet(actSheet);
   }
 
+  // ⋯ → Stop: on the session on screen, while its agent works, through the
+  // agent's own socket (Chat keeps it on the agent; Terminal's is a shell).
+  function stopOffered(title, inst, ss) {
+    return !!inst && !isPeerRow(inst) && ss.state === "working" && title === current && tab === "agent";
+  }
+  // The key is the provider's (GET /keys → stop: Esc for Claude Code, …),
+  // written to the agent's terminal like the agent keys' Stop.
+  function stopRow(title) {
+    return actRow("Stop", "stops what it is doing now; the session stays open", function () {
+      closeActSheet();
+      stopAgent(title);
+    });
+  }
+  function stopAgent(title) {
+    var name = nameOf(title);
+    fetch("/api/instances/" + encodeURIComponent(title) + "/keys?dialog=0", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (map) {
+        var k = map && map.stop && map.stop.bytes ? map.stop : null;
+        if (!k) { flashStatus("Couldn't stop " + name + ": its agent has no stop key here."); return; }
+        if (title !== current || tab !== "agent" || !ws || ws.readyState !== WebSocket.OPEN) {
+          flashStatus("Couldn't stop " + name + ": its terminal isn't connected. Open its Agent tab and press Stop.");
+          return;
+        }
+        send(k.bytes);
+        flashStatus("Stopping " + name + " (" + (k.hint || "its stop key") + ")…");
+      });
+  }
   function renderActSheet() {
     actListEl.innerHTML = "";
     var title = actFor;
@@ -4313,6 +4342,11 @@
           actListEl.appendChild(restartRow(title, inst, "", inst.held_offline ? "Start" : "Restart"));
         if (inst.sleeping && inst.status !== "paused")
           actListEl.appendChild(restartRow(title, inst, "", "Wake"));
+        // Stop: interrupt the turn, keep the session (the agent keys' Stop,
+        // which Chat does not show). Without it the only stop-like row was
+        // Close session, and the usability sweep (2026-12-14) found all 20
+        // personas would tap that to stop a working agent; with it, Stop.
+        if (stopOffered(title, inst, ss)) actListEl.appendChild(stopRow(title));
         // No Pause here, as on the desktop's menus (the palette, the CLI and the
         // API still pause); a paused session is resumed from this sheet.
         if (inst.status === "paused")
@@ -16348,9 +16382,19 @@
     if (listLoaded && !all.total) {
       var empty = document.createElement("div");
       empty.className = "fl-empty";
-      var p = document.createElement("p");
-      p.textContent = "Nothing running. Type what you want done in the box below and a session starts on it.";
-      empty.appendChild(p);
+      // The picture in one breath (docs/vocabulary.md): a plain line for
+      // anyone first, then the precise model, quieter, for a programmer.
+      // Someone may open the phone before ever seeing the desktop (sweep
+      // 2026-12-14: preferred in every group of the usability study, 62 /
+      // 72 / 75, over the one line "Nothing running…" it replaces).
+      [["fl-empty-lead", "MindFlock runs AI agents for you, several at once."],
+       ["", "Tell one what to do in the box below and it starts working. You can answer it, steer it and see its work from this phone."],
+       ["fl-empty-more", "Each session is one agent on one task, on its own branch (its own copy of the code)."]].forEach(function (l) {
+        var p = document.createElement("p");
+        if (l[0]) p.className = l[0];
+        p.textContent = l[1];
+        empty.appendChild(p);
+      });
       var b = document.createElement("button");
       b.type = "button";
       b.className = "fl-empty-go";
