@@ -70836,14 +70836,6 @@ function usageHeadParts(info) {
 		ctx: win ? fmtTokens(info.tokens_ctx || 0) + "/" + fmtTokens(win) : ""
 	};
 }
-function usageHeadline(info) {
-	const { prov, cost, ctx } = usageHeadParts(info);
-	return [
-		prov,
-		cost,
-		ctx
-	].filter(Boolean).join(" · ");
-}
 function usageRows(info, plan = false) {
 	const rows = [[plan ? "≈ API-equiv. cost" : "Est. cost", "~" + fmtUsd(info.tokens_cost || 0)]];
 	const win = info.tokens_ctx_window || 0;
@@ -123088,6 +123080,46 @@ function SessionFlight({ inst, active = true }) {
 	});
 }
 //#endregion
+//#region src/lib/paneMenuReadout.ts
+function paneMenuReadout(inst, hidden) {
+	const out = [];
+	if (hidden.cost) {
+		const prov = provLabel(inst.provider);
+		out.push({
+			label: "Cost",
+			value: "~" + fmtUsd(inst.tokens_cost || 0) + (prov ? " · " + prov : ""),
+			tip: "What this session's tokens would cost at API prices, so far (an estimate; on a plan you don't pay it per session)"
+		});
+		const win = inst.tokens_ctx_window || 0;
+		if (win) {
+			const used = inst.tokens_ctx || 0;
+			out.push({
+				label: "Context",
+				value: fmtTokens(used) + " of " + fmtTokens(win) + " (" + Math.round(100 * used / win) + "%)",
+				tip: "How full the agent's working memory of this conversation is; near full, it sums up and forgets older detail"
+			});
+		}
+	}
+	if (hidden.diff) {
+		const ds = inst.diff_stat;
+		const files = ds?.files || 0;
+		out.push({
+			label: "Changes",
+			value: "+" + (ds?.additions || 0) + " −" + (ds?.deletions || 0) + " in " + files + (files === 1 ? " file" : " files"),
+			tip: "Lines added and removed against the branch it started from"
+		});
+	}
+	if (hidden.mem) {
+		const m = hidden.mem;
+		out.push({
+			label: "Memory",
+			value: fmtMb(m.mb) + ((m.peak_mb || 0) > m.mb ? " (peak " + fmtMb(m.peak_mb) + ")" : ""),
+			tip: memoryTip(m)
+		});
+	}
+	return out;
+}
+//#endregion
 //#region src/components/grid/WorkersMenu.tsx
 function WorkersMenu({ title, anchor, keys, onClose }) {
 	const { data: rows } = useInstances();
@@ -123988,11 +124020,11 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		onCopyHistory: termTab ? copyHistory : void 0,
 		onNextStep: shows("next") ? void 0 : shownStep ?? void 0
 	}), inst), inst), inst);
-	const menuSummary = [
-		!shows("cost") && usageHeadline(inst),
-		!shows("diffstat") && hasDiffStat && diffStatText(inst),
-		!shows("memory") && mem && memoryTip(mem)
-	].filter(Boolean);
+	const menuSummary = paneMenuReadout(inst, {
+		cost: !shows("cost"),
+		diff: !shows("diffstat") && !!hasDiffStat,
+		mem: !shows("memory") ? mem : null
+	});
 	const canResume = sessionAction("resume").enabled(menuCtx);
 	const fitKeyNow = [
 		notesUnsent,
@@ -124413,10 +124445,20 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 							"data-tour": "pane-menu",
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneMoreMenu, {
 								btnRef: ft && !ftShown ? setFtEl : void 0,
-								children: (close) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [menuSummary.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								children: (close) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [menuSummary.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
 									className: "pane-more-summary",
 									role: "note",
-									children: menuSummary.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t }, t))
+									"aria-label": "This session",
+									children: menuSummary.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "pms-row",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", {
+											title: r.tip,
+											children: r.label
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
+											title: r.tip,
+											children: r.value
+										})]
+									}, r.label))
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessionMenu, {
 									model: menu(),
 									onDone: close,
@@ -124845,11 +124887,6 @@ function ctxNum(n) {
 	if (n < 1e3) return String(n);
 	const k = n / 1e3;
 	return (k < 10 ? k.toFixed(1) : String(Math.round(k))).replace(/\.0$/, "") + "k";
-}
-function diffStatText(inst) {
-	const ds = inst.diff_stat;
-	const files = ds?.files || 0;
-	return `+${ctxNum(ds?.additions || 0)} −${ctxNum(ds?.deletions || 0)} · ${files}${files === 1 ? " file" : " files"}`;
 }
 function CtxLine({ inst }) {
 	const ds = inst.diff_stat;

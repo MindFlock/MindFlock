@@ -1957,8 +1957,12 @@ that headline came from, as typed.
   **Browse history** and **Copy entire history** under **More**, the hidden
   next step first under **Ship** (*Commit…*, *Push*, *Open PR*, *Re-commit*… —
   once, if Ship already lists it), **Fast-track…** and **Hide window** always.
-  Read-outs the header leaves out — the cost (*Claude · ~$0.42 · 79k/200k*)
-  and the diff stats (*+19 −4 · 2 files*) — head the popover. It opens over
+  Read-outs the header leaves out head the popover as labelled rows
+  (`lib/paneMenuReadout.ts`): **Cost** *~$0.42 · Claude*, **Context** *79k of
+  200k (40%)*, **Changes** *+19 −4 in 2 files*, **Memory** *812 MB*, each
+  with its long form as a tooltip. They were one monospace line
+  (*Claude · ~$0 · 0/200k +4 −0 · 2 files*) until the workspace sweep; in a
+  simulated preference test the labelled rows won 20–0. It opens over
   the whole window — a 2×2 grid's lower pane used to paint over its lower
   half.
 - **The memory number** (*812 MB*, *1.4 GB*) is what the session's whole

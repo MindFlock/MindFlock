@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A session's ⋯ menu labels its numbers.** The line at its top
+  (*Claude · ~$0 · 0/200k +4 −0 · 2 files*) is now rows: Cost, Context,
+  Changes and Memory, each with a tooltip in full.
 - **Tools buttons say what they open.** Database *Explorer* → **Browse**,
   Usage *Optimizer* → **Pacing**, Workflow *Bottlenecks* → **Where time
   goes**. Command ids, palette titles and tooltips are unchanged.

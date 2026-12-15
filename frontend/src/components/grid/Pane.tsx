@@ -88,7 +88,7 @@ import {
   type PaneButtonId,
   type PaneTabId,
 } from "../../lib/paneHeader";
-import { usageHeadline } from "../usage/usageModel";
+import { paneMenuReadout } from "../../lib/paneMenuReadout";
 import { codemapSeenAt, redZoneChip, subscribeCodemapSeen } from "../../lib/codemapSeen";
 import { mapHasState, mapTabBadge } from "../../lib/mapEntry";
 import { TabIcon } from "./TabIcon";
@@ -1035,11 +1035,11 @@ function PaneImpl({
     );
   // The read-outs the header leaves out (the cost chip, the diff-stat), at
   // the top of ⋯ so they are still one click away.
-  const menuSummary = [
-    !shows("cost") && usageHeadline(inst),
-    !shows("diffstat") && hasDiffStat && diffStatText(inst),
-    !shows("memory") && mem && memoryTip(mem),
-  ].filter(Boolean) as string[];
+  const menuSummary = paneMenuReadout(inst, {
+    cost: !shows("cost"),
+    diff: !shows("diffstat") && !!hasDiffStat,
+    mem: !shows("memory") ? mem : null,
+  });
   // No Pause button: pausing lives in the palette, the CLI and the API. A
   // session that IS paused (from there, or by an older build) shows ▶ Resume
   // here, next to ⋯, so the way back is never a menu away.
@@ -1530,11 +1530,14 @@ function PaneImpl({
           {(close) => (
             <>
               {menuSummary.length > 0 && (
-                <div className="pane-more-summary" role="note">
-                  {menuSummary.map((t) => (
-                    <span key={t}>{t}</span>
+                <dl className="pane-more-summary" role="note" aria-label="This session">
+                  {menuSummary.map((r) => (
+                    <div key={r.label} className="pms-row">
+                      <dt title={r.tip}>{r.label}</dt>
+                      <dd title={r.tip}>{r.value}</dd>
+                    </div>
                   ))}
-                </div>
+                </dl>
               )}
               <SessionMenu
                 model={menu()}
@@ -2042,14 +2045,6 @@ function ctxNum(n: number): string {
   if (n < 1000) return String(n);
   const k = n / 1000;
   return (k < 10 ? k.toFixed(1) : String(Math.round(k))).replace(/\.0$/, "") + "k";
-}
-
-/** The diff-stat as one line ("+12 −3 · 2 files") — ⋯'s read-out when the
- * header leaves the diff-stat out. */
-function diffStatText(inst: Instance): string {
-  const ds = inst.diff_stat;
-  const files = ds?.files || 0;
-  return `+${ctxNum(ds?.additions || 0)} −${ctxNum(ds?.deletions || 0)} · ${files}${files === 1 ? " file" : " files"}`;
 }
 
 function CtxLine({ inst }: { inst: Instance }) {

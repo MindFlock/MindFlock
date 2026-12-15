@@ -190,9 +190,9 @@ describe("hidden items stay reachable from ⋯", () => {
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain('onHistory: shows("history") ? undefined : openHistory,');
     expect(pane).toContain('onNextStep: shows("next") ? undefined : shownStep ?? undefined,');
-    expect(pane).toContain('!shows("cost") && usageHeadline(inst),');
-    expect(pane).toContain('!shows("diffstat") && hasDiffStat && diffStatText(inst),');
-    expect(pane).toContain('<div className="pane-more-summary" role="note">');
+    expect(pane).toContain('cost: !shows("cost"),');
+    expect(pane).toContain('diff: !shows("diffstat") && !!hasDiffStat,');
+    expect(pane).toContain('<dl className="pane-more-summary" role="note" aria-label="This session">');
   });
 
   it("⋯ is the last thing in the header, after the person's buttons", () => {
