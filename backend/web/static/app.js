@@ -67532,6 +67532,12 @@ function installDesktopNotifyClicks() {
 	return typeof off === "function" ? off : () => {};
 }
 //#endregion
+//#region src/lib/toastOnScreen.ts
+function toastRepeatsScreen(title, s) {
+	if (!s.focused || s.view !== "grid") return false;
+	return computeVisible(s.instances.filter((i) => !isQuiet(i)), s.layout).some((i) => i.title === title);
+}
+//#endregion
 //#region src/lib/revive.ts
 async function revive(title, verb) {
 	let r;
@@ -68292,6 +68298,21 @@ function notifyOnce(session, state, msg, opts) {
 	notifyAt.set(key, now);
 	toast(msg, opts);
 }
+function repeatsScreen(title) {
+	const ui = useUi.getState();
+	return toastRepeatsScreen(title, {
+		focused: typeof document !== "undefined" && document.hasFocus(),
+		view: ui.view,
+		instances: instances(),
+		layout: {
+			hidden: ui.hidden,
+			viewMode: effectiveViewMode(ui),
+			mru: ui.mru,
+			order: ui.order,
+			poppedOut: poppedOut()
+		}
+	});
+}
 function viewerIsOwner() {
 	return !queryClient.getQueryData(["config"])?.guest;
 }
@@ -68394,10 +68415,12 @@ function MainWindowToasts() {
 					...env.data,
 					question: inst.asking?.text || ""
 				}, env);
+				if (repeatsScreen(env.session)) return;
 				notifyOnce(env.session, "clarify", attentionToast(namedSlot(env.session), ss, inst.asking?.text || inst.last_turn), { onClick: () => openAskFromToast(env.session) });
 			} else if (env.new === "offline" && inst) {
 				const ss = deriveSessionState(inst, { activity: "offline" });
 				if (!ss.inBell || !ruleOn(notifyRuleFor(ss))) return;
+				if (repeatsScreen(env.session)) return;
 				notifyOnce(env.session, "offline", attentionToast(namedSlot(env.session), ss) + " — click to restart", {
 					onClick: () => void reviveSession(env.session),
 					duration: 8e3
@@ -68421,6 +68444,7 @@ function MainWindowToasts() {
 			});
 			if (!ruleOn(notifyRuleFor(ss))) return;
 			desktopNotify(env.event, env.data, env);
+			if (repeatsScreen(env.session)) return;
 			const text = String(env.data?.text || "").trim();
 			notifyOnce(env.session, "question", attentionToast(namedSlot(env.session), ss, text ? clipSnippet(text) : null), {
 				onClick: () => openAskFromToast(env.session),

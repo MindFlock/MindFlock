@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   room. In a simulated first-click test, 19 of 20 personas found it with the
   words and 3 of 20 with the bare glyph. A 3×3 grid at 1440 px looks as
   before.
+- **No toast for a question you can already see.** The toast for a question,
+  a permission prompt or a crashed agent is skipped while that session's tile
+  is on screen in the focused window. The tile's band and chip already show
+  it. Every other case still gets the toast, and the bell and the desktop
+  notification don't change.
 
 ## [0.18.0] - 2026-12-14
 

@@ -3759,6 +3759,15 @@ notification addon leaves these two to the desktop app, so nothing pops twice.
 In the window, the **Question** toast does the same on click. Both follow the
 *needs input* rule.
 
+**No toast for what is in front of you.** The in-app toast for a question, a
+permission prompt or a crashed agent is skipped when the window has focus,
+Terminals is the view and that session's tile is one of the panes on screen:
+its amber band, its chip and the rail's chip already say it
+(`lib/toastOnScreen.ts`, workspace sweep 2026-12). A hidden pane, a session
+past the layout's panes, one in a window of its own, the Overview and a
+window in the background all still get it; the bell row and the desktop
+notification are unchanged.
+
 **The switch.** Settings → Notifications → *Pop up a session's permission and
 choice prompts in the middle of the screen* (`notifications.ask_popup`, on by
 default, saved through the notification settings view). Off, asks stay in the
