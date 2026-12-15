@@ -1131,7 +1131,7 @@ tooltip names it, like Mem's.
 
 **Long commands** (`LongCommandNotice.tsx`, words in `lib/longCommandWords.ts`,
 actions in `lib/longCommands.ts`) — a command an agent started that has run
-past `general.long_command_minutes` (default 5) while still using CPU or disk
+past `general.long_command_minutes` (default 10) while still using CPU or disk
 (`backend/web/core/long_commands.py`). Three places say so: a card at the
 bottom right, stacked above the memory notice (`#machine-notices`), with one
 line per command — its session (click to show it), the command, how long and
@@ -1142,6 +1142,12 @@ holds the same two; and a toast plus a bell row (`session.long_command`,
 classed *needs you*), once per process. Stop ends the command and what it
 started (SIGTERM, SIGKILL after 5 s) and leaves the agent a MindFlock note
 saying what was stopped and why; Leave stops mentioning that process.
+The card, the toast and the bell row speak only while the CPU reads busy or
+overloaded, and only for a command worth stopping: its own tree uses a whole
+core or more, and fair share has not already slowed its session to make room.
+A lighter one, or one already slowed, keeps the row's chip and nothing else
+(`worth_a_card`; the poll's rows carry `card`). The default threshold is 10
+minutes.
 
 **Mem gauge** (`usage/OverallMemory.tsx`, model in `usage/memoryModel.ts`,
 `memoryGauge`) — in the top bar beside CPU, the Usage gauge's twin with the same

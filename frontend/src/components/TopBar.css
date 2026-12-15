@@ -263,27 +263,45 @@ body #mf-winctl {
   opacity: 0.6;
 }
 
+/* A gauge under strain. The top bar can be any colour (a theme's blue, a
+   dark bar, a pale one), so the WORDS never take the warning hue: gold on
+   blue read as nothing (owner, 2026-12-15). The label and number keep the
+   bar's own text colour, which every theme already guarantees is readable
+   there, and get heavier; the hue lives in the meter's fill and the dot,
+   mixed toward the bar's text colour so it stands out from the bar whatever
+   the bar is, on a track that is itself a tint of that text colour. */
 #topbar .tb-gauge.tg-warn .tg-label,
 #topbar .tb-gauge.tg-warn .tg-num {
-  color: var(--gold);
+  color: var(--text);
+  font-weight: 600;
 }
 
 #topbar .tb-gauge.tg-crit .tg-label,
 #topbar .tb-gauge.tg-crit .tg-num {
-  color: var(--red);
-  font-weight: 600;
+  color: var(--text);
+  font-weight: 700;
+}
+
+#topbar .tb-gauge.tg-warn .tg-meter,
+#topbar .tb-gauge.tg-crit .tg-meter {
+  background: color-mix(in srgb, var(--text) 22%, transparent);
 }
 
 #topbar .tb-gauge.tg-warn .tg-meter > span,
 #topbar .tb-gauge.tg-warn .tg-dot {
-  background: var(--gold);
+  background: color-mix(in srgb, var(--gold) 55%, var(--text));
   opacity: 1;
 }
 
 #topbar .tb-gauge.tg-crit .tg-meter > span,
 #topbar .tb-gauge.tg-crit .tg-dot {
-  background: var(--red);
+  background: color-mix(in srgb, var(--red) 55%, var(--text));
   opacity: 1;
+}
+
+/* Critical is said by more than a hue: a ring round the whole gauge. */
+#topbar .tb-gauge.tg-crit {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 55%, transparent);
 }
 
 /* Another device that can't answer (lib/deviceGauges): a state, not a

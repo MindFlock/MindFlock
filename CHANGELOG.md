@@ -23,6 +23,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used: both are kept, and a To-do says where each one is. See
   docs/placement.md.
 
+### Changed
+
+- **The "command has run long" card speaks up far less.** It showed for every
+  long command while the CPU was busy, including a `find` at 12% of a core
+  that fair share had already slowed. It now names only a command worth
+  stopping: one using a whole core or more whose session has not already been
+  slowed to make room. The rest keep the quiet ⏱ chip on their row, and get
+  their card later if they turn heavy.
+- **Top-bar gauges stay readable on any bar colour.** A gauge under strain
+  drew its label and number in gold (or red), which vanished on a blue top
+  bar. The words now keep the bar's own text colour and get heavier; the
+  warning colour is in the meter and the dot, mixed toward the bar's text
+  colour, and a critical gauge has a ring round it.
+- **The feedback dialog's buttons are the app's own.** Discard draft, Cancel
+  and Send were bare browser buttons; they are now the standard quiet,
+  secondary and primary buttons.
+
 ### Fixed
 
 - **A moved copy's idle screen no longer counts as "in use".** A late

@@ -109,6 +109,7 @@ __all__ = [
     "WATCH",
     "enabled",
     "threshold_s",
+    "worth_a_card",
     "is_long_running",
     "scope_session",
     "current",
@@ -1168,8 +1169,11 @@ WATCH = Watch()
 
 
 def current() -> List[dict]:
-    """Every long command now (not the ones left), newest look."""
-    return WATCH.visible()
+    """Every long command now (not the ones left), newest look. Each row
+    carries ``card``: whether it is worth the bottom-right card while the
+    machine is strained (:func:`worth_a_card`); the rest keep their row's
+    chip only."""
+    return [dict(r, card=worth_a_card(r)) for r in WATCH.visible()]
 
 
 def for_session(title: str) -> List[dict]:
@@ -1232,6 +1236,33 @@ def machine_strained() -> bool:
         return False
 
 
+#: A long command is worth a card only when its own tree is using at least
+#: this much of one core. Below it the command is not what is making the
+#: machine slow, and stopping it would free almost nothing.
+CARD_CPU = 1.0
+
+
+def worth_a_card(row: dict) -> bool:
+    """Whether a long command is worth interrupting the person for, given
+    that the machine is strained.
+
+    Only when stopping it would actually help: its tree uses a whole core or
+    more, AND fair share has not already slowed its session to make room (then
+    the machine is already dealing with it, and a card would ask the person to
+    do by hand what was just done for them). Anything else keeps the quiet
+    chip on its row. Owner, 2026-12-15, of a card for a ``find`` at 12% CPU
+    that fair share had already slowed: "these appear too much"."""
+    if int(row.get("cpu_pct") or 0) < int(CARD_CPU * 100):
+        return False
+    try:
+        from backend.web.core import fair_share
+
+        fair = fair_share.for_session(str(row.get("title") or ""))
+    except Exception:  # noqa: BLE001 — no reading: judge by the CPU alone
+        fair = None
+    return not (fair and fair.get("slowed"))
+
+
 async def run_loop(
     srv, emit: Callable[[dict], None], quiet: Callable[[], bool]
 ) -> None:
@@ -1249,8 +1280,15 @@ async def run_loop(
             # chip). Not marked announced, so it is still announced if the
             # machine gets busy later (owner, 2026-12-14: "popping up too
             # much").
+            # And only for a command that is itself heavy and not already
+            # slowed (worth_a_card): the rest are filtered out BEFORE
+            # to_announce, so they are not marked announced and still get
+            # their card if they turn heavy later.
             if found and not quiet() and machine_strained():
-                for row in await asyncio.to_thread(WATCH.to_announce, found):
+                heavy = [r for r in found if worth_a_card(r)]
+                for row in (
+                    await asyncio.to_thread(WATCH.to_announce, heavy) if heavy else []
+                ):
                     try:
                         emit(row)
                     except Exception:  # noqa: BLE001

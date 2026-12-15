@@ -758,3 +758,75 @@ def test_announcing_waits_for_a_strained_machine(monkeypatch):
 
 def test_the_default_threshold_is_ten_minutes():
     assert lc.DEFAULT_MINUTES == 10
+
+
+# ---- a card only for a command that is itself heavy and not already slowed
+
+
+@pytest.mark.parametrize(
+    "cpu_pct,slowed,want",
+    [
+        (12, False, False),  # the owner's case minus the slowing: a find at 12%
+        (12, True, False),  # the owner's case: 12% and already slowed
+        (99, False, False),  # just under a whole core
+        (100, False, True),  # a whole core, nothing done about it yet
+        (231, False, True),
+        (231, True, False),  # heavy, but fair share already made room
+    ],
+)
+def test_a_card_only_for_a_heavy_command_not_already_slowed(monkeypatch, cpu_pct, slowed, want):
+    from backend.web.core import fair_share
+
+    monkeypatch.setattr(fair_share, "for_session", lambda title: {"slowed": slowed})
+    assert lc.worth_a_card({"title": "s", "cpu_pct": cpu_pct}) is want
+
+
+def test_a_card_is_judged_by_cpu_alone_when_fair_share_cannot_say(monkeypatch):
+    from backend.web.core import fair_share
+
+    def boom(title):
+        raise RuntimeError("no cgroups here")
+
+    monkeypatch.setattr(fair_share, "for_session", boom)
+    assert lc.worth_a_card({"title": "s", "cpu_pct": 150}) is True
+    monkeypatch.setattr(fair_share, "for_session", lambda title: None)
+    assert lc.worth_a_card({"title": "s", "cpu_pct": 150}) is True
+    assert lc.worth_a_card({"title": "s", "cpu_pct": 20}) is False
+
+
+def test_a_light_command_is_not_marked_announced_so_it_can_card_later(monkeypatch):
+    """The loop filters BEFORE to_announce: a command passed over while light
+    must still be announced once it turns heavy."""
+    import asyncio
+
+    from backend.web.core import fair_share
+
+    monkeypatch.setattr(fair_share, "for_session", lambda title: None)
+    monkeypatch.setattr(lc, "machine_strained", lambda: True)
+    monkeypatch.setattr(lc, "sessions_from_server", lambda srv: [])
+    monkeypatch.setattr(lc, "TICK_SECONDS", 0)
+    rows = [{"key": "7:1", "pid": 7, "title": "s", "cpu_pct": 12}]
+    asked = []
+
+    class W:
+        def tick(self, sessions):
+            return rows
+
+        def to_announce(self, found):
+            asked.append([r["key"] for r in found])
+            return found
+
+    monkeypatch.setattr(lc, "WATCH", W())
+    sent = []
+
+    async def run(n):
+        task = asyncio.ensure_future(lc.run_loop(None, sent.append, lambda: False))
+        for _ in range(n):
+            await asyncio.sleep(0.01)
+        task.cancel()
+
+    asyncio.run(run(3))
+    assert sent == [] and asked == []  # light: never offered for announcing
+    rows[0]["cpu_pct"] = 180
+    asyncio.run(run(3))
+    assert sent and sent[0]["key"] == "7:1"
