@@ -62,8 +62,8 @@ $ErrorActionPreference = 'Continue'
 # The uv installer run when uv is absent: version-pinned + checksum-verified.
 # Bump both together (sha256 of https://astral.sh/uv/<version>/install.ps1);
 # .github/workflows/bump-uv-pin.yml rewrites them with install.sh's pair.
-$UvPinnedVersion = '0.11.29'
-$UvInstallerSha256 = 'd40be32be5121f25fd433cdc5786549b53aad072947674c2818a9c31a7912b4d'  # pragma: allowlist secret
+$UvPinnedVersion = '0.13.15'
+$UvInstallerSha256 = 'ab1a3b4b52f2dd7637847cfab4e04f8d83b3b9f300e343dca89b69e1d67263ee'  # pragma: allowlist secret
 # The interpreter uv pins the tool venv to (INSTALL_PYTHON in install.sh).
 $InstallPython = '3.12'
 $GitWinget = 'winget install --id Git.Git -e --source winget --accept-package-agreements --accept-source-agreements'
