@@ -2280,6 +2280,10 @@ min-height: var(--ctl-h-lg); }
 #app.flock.reading[data-screen="session"] > #approve-cards:not(.hidden) { display: flex; }
 #app.flock #reader-bar { display: none; }
 .fl-size-row { display: flex; align-items: center; gap: 8px; }
+/* One row: the words, the size, A− and A+ side by side. A plain .act-row
+   stacks its label over its hint (and the Flock centres it), which stood
+   the two buttons on top of each other in the middle of the sheet. */
+#app .act-row.fl-size-row { flex-direction: row; align-items: center; justify-content: flex-start; }
 .fl-size-row .act-label { flex: 1 1 auto; }
 .fl-size-btn {
   min-width: 48px;
@@ -3655,3 +3659,52 @@ html.light .fl-ghost i { background-image: linear-gradient(90deg, var(--border) 
 }
 /* Cards on a light page: a hairline is not enough to lift white on near-white. */
 html.light .fl-card, html.light .fl-digest-btn, html.light .fl-todo, html.light .fl-rv { box-shadow: 0 1px 2px rgba(20, 24, 40, 0.06); }
+
+/* --- Tap targets: 44 px for every control a thumb reaches -----------------
+   Page-by-page sweep (2026-12-14). The small pills stay the size they look
+   (36 px on a compact card, 26–28 px on a landscape row), but each takes a
+   44 px tap: a transparent border around the painted pill (background-clip
+   keeps the fill inside it) and a negative margin, so nothing moves.
+   tests/unit/test_mobile_sweep_targets.py measures them in a real page. */
+#app.flock .fl-go.fl-go-sm {
+  min-height: 44px;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  margin-top: -4px;
+  margin-bottom: -4px;
+  background-clip: padding-box;
+}
+#app.flock .fl-row .fl-go {
+  min-height: 44px;
+  border-top: 9px solid transparent;
+  border-bottom: 9px solid transparent;
+  margin-top: -9px;
+  margin-bottom: -9px;
+  background-clip: padding-box;
+}
+#app.flock .fl-row.fl-lit .fl-go { min-height: 44px; border-top-width: 8px; border-bottom-width: 8px; margin-top: -8px; margin-bottom: -8px; }
+/* The ask sheet's ‹ › (which ask, of several): drawn 34 × 30, tapped 44 × 44. */
+.asking-nav button {
+  min-width: 44px;
+  height: 44px;
+  border: solid transparent;
+  border-width: 7px 5px;
+  margin: -7px -5px;
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+/* Landscape Home's + and ⋯: drawn 36 px round, tapped 44. */
+#app.fl-wide #home-new, #app.fl-wide #home-menu {
+  width: 44px;
+  height: 44px;
+  margin: -4px;
+  border: 4px solid transparent;
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+/* Every sheet's Done / Cancel / Start, and the ask sheet's notify line. */
+.sheet-actions button { min-height: 44px; }
+#asking-notify { min-height: 44px; margin-top: 4px; }
+/* The classic layout's one-row box: its placeholder ("Type here — Send
+   adds ⏎") stays on one line, cut with …, never half a second line. */
+#compose::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
