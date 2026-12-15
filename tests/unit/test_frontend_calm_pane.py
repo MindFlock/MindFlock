@@ -119,10 +119,17 @@ def test_guided_next_step_has_a_quiet_variant():
     )
 
 
-def test_fast_track_off_is_just_the_glyph():
+def test_fast_track_off_says_goes_as_far_as_while_there_is_room():
+    # Workspace sweep (2026-12-14): the bare ⏩ was found by 3 of 20 simulated
+    # people asked to make a session commit and push by itself, "⏩ Goes as
+    # far as…" by 19. The words go once the header is short of room
+    # (.head-tight / .head-icons); the screen-reader name is unchanged.
     pane = _read("components/grid/Pane.tsx")
-    assert '{ft.lane === "leave" && !ft.halted ? "⏩" : ft.label}' in pane
+    assert '⏩<span className="ft-word"> Goes as far as…</span>' in pane
+    assert '{ft.lane === "leave" && !ft.halted ? "⏩" : ft.label}' not in pane
     assert '(ft.lane === "leave" ? "Agent only" : ft.label.replace(/^⏩ /, ""))' in pane
+    css = _read("components/grid/Pane.css")
+    assert ".pane-head.head-tight .nextstep-fast .ft-word," in css
 
 
 def test_pane_hide_is_a_minus_not_a_cross():
