@@ -281,23 +281,6 @@
   filter: brightness(1.08);
 }
 
-/* A disabled primary must LOOK unavailable (e.g. the add flow's Continue
-   before a tracker is picked), not like a live accent button — in BOTH
-   themes. A faded accent did that on white and not on the dark panel, where
-   45% of a bright violet still read as a button to press. A panel-2 fill
-   with muted text didn't either (pass 2, M9): on the dark card that is
-   exactly what every live secondary button looks like. So: no fill at all,
-   a dashed edge and faded text — the one disabled look, in both themes. */
-.btn-primary:disabled {
-  cursor: not-allowed;
-  background: transparent;
-  border-color: var(--border);
-  border-style: dashed;
-  color: var(--muted);
-  opacity: 0.7;
-  filter: none;
-}
-
 /* Narrow numeric/time input (e.g. refresh interval, fresh-window time) —
    replaces an inline width. accent-color tints the number spinner + the
    time-picker clock glyph to match the rest of MindFlock. */
@@ -486,7 +469,7 @@
   flex: 1 1 auto;
 }
 
-.repo-add-row button {
+.repo-add-row button:where(:not(.btn)) {
   flex: none;
   white-space: nowrap;
   cursor: pointer;
@@ -501,11 +484,11 @@
   font-family: inherit;
 }
 
-.repo-add-row button:hover {
+.repo-add-row button:where(:not(.btn)):hover {
   filter: brightness(1.08);
 }
 
-.repo-add-row button:active {
+.repo-add-row button:where(:not(.btn)):active {
   filter: brightness(0.95);
 }
 
@@ -698,21 +681,6 @@
   padding: 1px 5px;
 }
 
-.prov-item button {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  cursor: pointer;
-  font-size: 12px;
-}
-
-.prov-item button:hover {
-  border-color: var(--accent);
-}
-
 /* The add form leads the Custom agents screen, above the provider rows. */
 #prov-add {
   margin: 4px 0 16px;
@@ -739,16 +707,6 @@
   padding: 7px 10px;
   font-size: 13px;
   font-family: inherit;
-}
-
-.prov-form button {
-  background: var(--accent);
-  border: none;
-  color: var(--accent-ink);
-  border-radius: var(--radius);
-  padding: 8px;
-  cursor: pointer;
-  font-size: 13px;
 }
 
 /* Provider connection view (installed / signed-in status + install + login). */
@@ -831,22 +789,6 @@
   border-radius: var(--radius);
   padding: 4px 8px;
 }
-.prov-install button,
-.prov-conn-actions button {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  cursor: pointer;
-  font-size: 12px;
-}
-.prov-install button:hover,
-.prov-conn-actions button:hover {
-  border-color: var(--accent);
-}
-
 .prov-conn-actions {
   display: flex;
   flex-wrap: wrap;
@@ -863,24 +805,12 @@
   color: var(--yellow, #d6a53c);
 }
 
-/* Save + Cancel sit side by side; the form's other children are full-width. */
+/* Cancel, then the primary at the far right (every dialog footer's order);
+   the form's other children are full-width. */
 .prov-form-actions {
   display: flex;
+  justify-content: flex-end;
   gap: 8px;
-}
-.prov-form-actions button {
-  flex: 1;
-}
-.prov-form-actions #prov-cancel-btn {
-  flex: 0 0 auto;
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-}
-.prov-conn-actions .prov-login-btn {
-  background: var(--accent);
-  border: none;
-  color: var(--accent-ink);
 }
 
 /* Provider-login terminal modal. */
@@ -1074,15 +1004,6 @@
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.set-confirm .set-confirm-yes {
-  color: var(--red);
-  border-color: color-mix(in srgb, var(--red) 55%, var(--border));
-}
-
-.set-confirm .set-confirm-yes:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--red) 12%, transparent);
 }
 
 /* Settings → Peer links: the two things people come here to do, side by side,

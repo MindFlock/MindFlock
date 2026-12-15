@@ -8,6 +8,8 @@
  *                                            Always, No…, Change schedule
  *   ghost      text only, a fill on hover    quiet extras: Show on Sky, ?
  *   danger     filled red                    a destructive confirm: Delete
+ *   ghost + btn-broken   text in the red     a small destructive action:
+ *                                            Remove a row, Discard draft
  *
  *   size       default 28px (a dialog, a detail pane); sm 24px (a list row)
  *

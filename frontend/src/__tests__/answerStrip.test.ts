@@ -26,7 +26,11 @@ vi.mock("../api/client", async (orig) => ({
   instApi: (...a: unknown[]) => instApi(...a),
 }));
 vi.mock("../lib/toast", () => ({ toast: (...a: unknown[]) => toast(...a) }));
-vi.mock("../lib/sessionActions", () => ({ selectSession: (...a: unknown[]) => selectSession(...a) }));
+let rows: { title: string; run?: { role: string } | null }[] = [];
+vi.mock("../lib/sessionActions", () => ({
+  selectSession: (...a: unknown[]) => selectSession(...a),
+  instances: () => rows,
+}));
 const pastePlaybook = vi.fn();
 vi.mock("../lib/playbooks", () => ({ pastePlaybook: (...a: unknown[]) => pastePlaybook(...a) }));
 
@@ -51,7 +55,7 @@ const {
   isDialogAnswered,
   isDialogChanged,
   normDialog,
-  openThread,
+  openTeamRun,
   pasteWrapup,
   sameDialogShape,
 } = await import("../lib/flockActions");
@@ -153,20 +157,39 @@ describe("pasteWrapup (the rail's wrap up chip)", () => {
   });
 });
 
-describe("openThread", () => {
-  it("opens the real Thread tab through the store's threadOpen", () => {
+describe("openTeamRun: every door lands somewhere real", () => {
+  it("a team-run lead opens its Team run tab through the store's threadOpen", () => {
     const real = useUi.getState().threadOpen;
     const threadOpen = vi.fn();
     useUi.setState({ threadOpen } as never);
+    rows = [{ title: "api", run: { role: "lead" } }];
     try {
-      openThread("api", "api-search");
+      openTeamRun("api", "api-search");
       expect(threadOpen).toHaveBeenCalledWith("api", { composeTo: "api-search" });
-      openThread("api");
+      openTeamRun("api");
       expect(threadOpen).toHaveBeenLastCalledWith("api", undefined);
-      // No more "select the pane instead" fallback: the tab exists.
       expect(selectSession).not.toHaveBeenCalled();
     } finally {
       useUi.setState({ threadOpen: real } as never);
+    }
+  });
+
+  it("a session that leads nothing has no such tab: the door opens the worker, else the session", () => {
+    const real = useUi.getState().threadOpen;
+    const threadOpen = vi.fn();
+    useUi.setState({ threadOpen } as never);
+    rows = [{ title: "boss" }, { title: "piece", run: { role: "piece" } }];
+    try {
+      openTeamRun("boss", "worker-1");
+      expect(selectSession).toHaveBeenLastCalledWith("worker-1");
+      openTeamRun("piece");
+      expect(selectSession).toHaveBeenLastCalledWith("piece");
+      openTeamRun("gone");
+      expect(selectSession).toHaveBeenLastCalledWith("gone");
+      expect(threadOpen).not.toHaveBeenCalled();
+    } finally {
+      useUi.setState({ threadOpen: real } as never);
+      rows = [];
     }
   });
 });
@@ -354,7 +377,7 @@ describe("AnswerStripView", () => {
     // The rail is narrow: the command alone, never "… — Bas…" (pass-2 m5).
     expect(html).toContain("<code>uv add redis</code></div>");
     expect(html).not.toContain("<code>uv add redis</code> — ");
-    expect(html.match(/class="fa-opt[^"]*"/g)).toEqual(['class="fa-opt primary"', 'class="fa-opt"', 'class="fa-opt"']);
+    expect(html.match(/class="fa-opt[^"]*"/g)).toEqual(['class="fa-opt is-default"', 'class="fa-opt"', 'class="fa-opt"']);
     expect(html).toContain('data-key="3" data-kind="no"');
     expect(html).toContain("↗");
   });

@@ -34,7 +34,7 @@
   min-width: 0;
 }
 
-.flock-answer button {
+.flock-answer button:where(:not(.btn)) {
   font: inherit;
   font-size: 11px;
   padding: var(--ctl-pad-xs);
@@ -51,33 +51,33 @@
   flex: 0 1 auto;
 }
 
-.flock-answer button:hover:not(:disabled) {
+.flock-answer button:where(:not(.btn)):hover:not(:disabled) {
   border-color: rgba(var(--accent-rgb), 0.7);
 }
 
-.flock-answer button:focus-visible {
+.flock-answer button:where(:not(.btn)):focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
 }
 
-.flock-answer button .k {
+.flock-answer button:where(:not(.btn)) .k {
   color: var(--muted);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 9.5px;
   margin-right: 4px;
 }
 
-.flock-answer button.primary {
+.flock-answer button.is-default {
   background: rgba(var(--accent-rgb), 0.9);
   border-color: transparent;
   color: #fff;
 }
 
-.flock-answer button.primary .k {
+.flock-answer button.is-default .k {
   color: rgba(255, 255, 255, 0.75);
 }
 
-.flock-answer button:disabled {
+.flock-answer button:where(:not(.btn)):disabled {
   cursor: default;
   opacity: 0.55;
 }

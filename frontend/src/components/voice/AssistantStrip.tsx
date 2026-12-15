@@ -106,11 +106,11 @@ export function AssistantStripBody({
       )}
       {confirm && (
         <div className="assist-confirm" id="assist-confirm">
-          <button type="button" className="assist-yes" id="assist-yes" onClick={() => onAnswer?.(true)}>
-            Yes
-          </button>
-          <button type="button" className="assist-no" id="assist-no" onClick={() => onAnswer?.(false)}>
+          <button type="button" className="btn btn-secondary btn-sm assist-no" id="assist-no" onClick={() => onAnswer?.(false)}>
             No
+          </button>
+          <button type="button" className="btn btn-primary btn-sm assist-yes" id="assist-yes" onClick={() => onAnswer?.(true)}>
+            Yes
           </button>
           <span className="assist-or">or say it</span>
         </div>

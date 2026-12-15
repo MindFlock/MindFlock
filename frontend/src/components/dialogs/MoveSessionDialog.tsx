@@ -134,10 +134,10 @@ function MoveForm({ title, folder, onClose }: { title: string; folder: string; o
           </p>
         )}
         <div className="modal-actions">
-          <button type="button" id="move-cancel" onClick={onClose}>
+          <button className="btn btn-secondary" type="button" id="move-cancel" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" id="move-submit" disabled={!!why || busy} title={why || undefined}>
+          <button className="btn btn-primary" type="submit" id="move-submit" disabled={!!why || busy} title={why || undefined}>
             {busy ? "Moving…" : "Move"}
           </button>
         </div>

@@ -33,7 +33,7 @@ const { placePill, todoTally, waitingLine } = await import("../lib/todoHub");
 const { useUi, tabForTarget } = await import("../state/store");
 const { setView } = await import("../lib/viewMode");
 const { TodoBoard, pickForTarget } = await import("../components/todo/TodoDialog");
-const { deckMode, setDeckMode, settleDeckMode, modeHintSeen, markModeHintSeen, modeHintWords } = await import("../lib/deckMode");
+const { deckMode, setDeckMode, dropOldDeckMode, modeHintSeen, markModeHintSeen, modeHintWords } = await import("../lib/deckMode");
 
 const NOW = 1_797_000_000;
 
@@ -281,45 +281,40 @@ describe("a scope (a rail device header's count)", () => {
 });
 
 describe("one at a time or the list (lib/deckMode)", () => {
-  it("remembers the choice; To-do's old One thing at a time starts on the cards", () => {
+  it("one card at a time unless the person pressed List; the press is remembered", () => {
     const kv = new Map<string, string>();
     const store = { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => void kv.set(k, v), removeItem: (k: string) => void kv.delete(k) };
-    const first = deckMode(store);
-    expect(["cards", "list"]).toContain(first);
-    setDeckMode("list", store);
-    expect(deckMode(store)).toBe("list");
-    kv.clear();
-    kv.set("mf_todo_layout", "focus");
     expect(deckMode(store)).toBe("cards");
     setDeckMode("list", store);
-    expect(kv.has("mf_todo_layout")).toBe(false);
+    expect(kv.get("mf_decisions_mode_pick")).toBe("list");
+    expect(deckMode(store)).toBe("list");
+    setDeckMode("cards", store);
+    expect(deckMode(store)).toBe("cards");
   });
 
-  it("settled once at boot: the deck's users keep the cards, everyone else starts on the List, a choice made stays", () => {
+  it("v0.19.0's stored mode can't tell its default from a choice: dropped once at boot, everyone back on the deck", () => {
     const kv = new Map<string, string>();
     const store = { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => void kv.set(k, v), removeItem: (k: string) => void kv.delete(k) };
-    // Nothing used before: the List, and stored — so opening Decisions on it
-    // (which writes mf_view) never flips the next load to the cards.
-    expect(settleDeckMode(store)).toBe("list");
-    kv.set("mf_view", "decisions");
-    expect(settleDeckMode(store)).toBe("list");
-    expect(deckMode(store)).toBe("list");
-    // Left the app on the deck before List existed: the cards.
-    kv.clear();
-    kv.set("mf_view", "decisions");
-    expect(settleDeckMode(store)).toBe("cards");
-    expect(deckMode(store)).toBe("cards");
-    // Dismissed a card for good: the cards.
-    kv.clear();
-    kv.set("mf.decisions.dismissed", "[]");
-    expect(settleDeckMode(store)).toBe("cards");
-    // A choice made is never overridden.
-    kv.clear();
-    kv.set("mf.decisions.dismissed", "[]");
+    // v0.19.0 wrote "list" at boot for anyone who had not used the deck.
     kv.set("mf_decisions_mode", "list");
-    expect(settleDeckMode(store)).toBe("list");
-    // The store settles it when it loads, before any view is set.
-    expect(code("state/store.ts").indexOf("settleDeckMode();")).toBeLessThan(code("state/store.ts").indexOf("export const useUi = create"));
+    kv.set("mf_todo_layout", "classic");
+    expect(deckMode(store)).toBe("cards");
+    dropOldDeckMode(store);
+    expect(kv.has("mf_decisions_mode")).toBe(false);
+    expect(kv.has("mf_todo_layout")).toBe(false);
+    // A press on List from now on is a choice, and dropping never touches it.
+    setDeckMode("list", store);
+    dropOldDeckMode(store);
+    expect(deckMode(store)).toBe("list");
+    // The store drops them when it loads, before any view is set; nothing
+    // writes a mode at boot any more.
+    const STORE = code("state/store.ts");
+    expect(STORE.indexOf("dropOldDeckMode();")).toBeGreaterThan(0);
+    expect(STORE.indexOf("dropOldDeckMode();")).toBeLessThan(STORE.indexOf("export const useUi = create"));
+    expect(STORE).not.toContain("settleDeckMode");
+    // Only the toggle writes the choice.
+    expect(squash(code("components/decisions/DecisionsView.tsx")).match(/setDeckMode\(/g)).toHaveLength(1);
+    expect(squash(code("components/decisions/DecisionsView.tsx"))).toContain("const chooseMode = (m: DeckMode) => { setDeckMode(m);");
   });
 
   it("the first open shows a one-time hint at the toggle, in words for the mode it opened in", () => {
@@ -328,8 +323,11 @@ describe("one at a time or the list (lib/deckMode)", () => {
     expect(modeHintSeen(store)).toBe(false);
     markModeHintSeen(store);
     expect(modeHintSeen(store)).toBe(true);
-    expect(modeHintWords("list")).toContain("Prefer one card at a time? Switch here.");
-    expect(modeHintWords("cards")).toContain("switch to List here");
+    // It points at the other view: List, from the deck everyone opens on.
+    expect(modeHintWords("cards")).toBe("One card at a time. To see everything on one screen, switch to List here.");
+    expect(modeHintWords("list")).toContain("For one card at a time, switch here.");
+    // A new key: everyone v0.19.0 put on the List is told once where it went.
+    expect(kv.has("mf_decisions_mode_hint2")).toBe(true);
     const view = squash(code("components/decisions/DecisionsView.tsx"));
     expect(view).toContain("const [hint, setHint] = useState(() => !windowed && !modeHintSeen());");
     expect(view).toContain('<span className="dc-mode-hint" id="dc-mode-hint" role="note">');

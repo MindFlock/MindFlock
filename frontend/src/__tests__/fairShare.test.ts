@@ -33,7 +33,7 @@ vi.mock("../lib/sessionActions", () => ({
   resumeSession: vi.fn(),
   selectSession: vi.fn(),
 }));
-vi.mock("../lib/flockActions", () => ({ openThread: vi.fn(), pasteWrapup: vi.fn() }));
+vi.mock("../lib/flockActions", () => ({ openTeamRun: vi.fn(), pasteWrapup: vi.fn() }));
 vi.mock("../lib/keymap", () => ({ isEditingTarget: () => false }));
 // react-dom/server insists on a server snapshot for useSyncExternalStore; the
 // row's terminal-socket and code-map subscriptions pass none (they only ever

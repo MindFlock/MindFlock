@@ -151,7 +151,7 @@ export function WelcomeTour() {
   return (
     <Modal id="welcome-tour" role="dialog" aria-modal="true" aria-labelledby="wt-title" onClose={finishTour}>
       <div className="wt-card">
-        <button type="button" className="wt-skip" onClick={finishTour}>
+        <button type="button" className="btn btn-ghost btn-sm wt-skip" onClick={finishTour}>
           Skip
         </button>
         <div className="wt-content">
@@ -173,7 +173,7 @@ export function WelcomeTour() {
         </div>
         <div className="wt-foot">
           {/* autoFocus: Enter is "Let's go", the one thing to do here. */}
-          <button type="button" className="wt-btn primary wt-go" autoFocus onClick={letsGo}>
+          <button type="button" className="btn btn-primary wt-go" autoFocus onClick={letsGo}>
             Let's go
           </button>
         </div>

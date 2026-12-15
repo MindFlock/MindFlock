@@ -54,7 +54,7 @@ describe("the chords are table rows", () => {
       q: "Queue prompt…",
       s: "Message…",
       f: "Goes as far as…",
-      t: "Thread — workers and messages",
+      t: "Team run — the plan, the merge order and the workers of the run it leads",
       n: "Next session that needs you — in the bell's order",
     });
   });

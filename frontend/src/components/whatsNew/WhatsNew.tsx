@@ -151,7 +151,7 @@ function FeatureRow({ f }: { f: WhatsNewFeature }) {
       {action && (
         <button
           type="button"
-          className="wn-show"
+          className="btn btn-secondary wn-show"
           onClick={() => {
             closeWhatsNew();
             runWhatsNewAction(action.run);
@@ -216,7 +216,7 @@ export function WhatsNew() {
           <a className="wn-star" href={STAR_URL} target="_blank" rel="noreferrer">
             Finding MindFlock useful? A star on GitHub helps.
           </a>
-          <button type="button" className="wn-primary" onClick={closeWhatsNew} autoFocus>
+          <button type="button" className="btn btn-primary wn-got-it" onClick={closeWhatsNew} autoFocus>
             Got it
           </button>
         </div>

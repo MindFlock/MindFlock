@@ -10,6 +10,7 @@ import { useUi } from "../../../state/store";
 import { selectSession } from "../../../lib/sessionActions";
 import { relTime } from "../../../lib/format";
 import { toast } from "../../../lib/toast";
+import { btnClass } from "../../ui/Button";
 import { postCheck, postStep, postVerdict, useReviewQuery } from "./data";
 import {
   byLabel,
@@ -146,10 +147,10 @@ export function CheckCardView(p: CheckCardViewProps) {
           {card.finished_at ? <span className="rv-dim">finished {relTime(card.finished_at)}</span> : null}
         </div>
         <div className="rv-head-acts">
-          <button type="button" className="rv-btn" disabled={!p.sessionLive} title={p.sessionLive ? "What this session changed" : "The session is closed"} onClick={p.onOpenDiff}>
+          <button type="button" className={btnClass("secondary")} disabled={!p.sessionLive} title={p.sessionLive ? "What this session changed" : "The session is closed"} onClick={p.onOpenDiff}>
             Open diff
           </button>
-          <button type="button" className="rv-btn" disabled={!p.sessionLive} title={p.sessionLive ? "Go to the session" : "The session is closed"} onClick={p.onOpenSession}>
+          <button type="button" className={btnClass("secondary")} disabled={!p.sessionLive} title={p.sessionLive ? "Go to the session" : "The session is closed"} onClick={p.onOpenSession}>
             Open session
           </button>
         </div>
@@ -195,7 +196,7 @@ export function CheckCardView(p: CheckCardViewProps) {
                   <div className="rv-step-acts" role="group" aria-label={"Step " + (i + 1)}>
                     <button
                       type="button"
-                      className={"rv-btn rv-works" + (s.result === "works" ? " on" : "")}
+                      className={btnClass("secondary", "sm") + " rv-works" + (s.result === "works" ? " on" : "")}
                       aria-pressed={s.result === "works"}
                       disabled={busy === "step" + i}
                       onClick={() => void step(i, s, "works")}
@@ -204,7 +205,7 @@ export function CheckCardView(p: CheckCardViewProps) {
                     </button>
                     <button
                       type="button"
-                      className={"rv-btn rv-doesnt" + (s.result === "doesnt" ? " on" : "")}
+                      className={btnClass("secondary", "sm") + " rv-doesnt" + (s.result === "doesnt" ? " on" : "")}
                       aria-pressed={s.result === "doesnt"}
                       disabled={busy === "step" + i}
                       onClick={() => void step(i, s, "doesnt")}
@@ -247,10 +248,10 @@ export function CheckCardView(p: CheckCardViewProps) {
               }}
             />
             <div className="rv-acts">
-              <button type="button" className="rv-btn" disabled={!!busy} onClick={() => setSending(false)}>
+              <button type="button" className={btnClass("ghost")} disabled={!!busy} onClick={() => setSending(false)}>
                 Cancel
               </button>
-              <button type="button" className="rv-btn rv-btn-warn" disabled={!!busy} onClick={() => void verdict("send_back", note.trim() || sendBackDefault(card))}>
+              <button type="button" className={btnClass("primary")} disabled={!!busy} onClick={() => void verdict("send_back", note.trim() || sendBackDefault(card))}>
                 {busy === "send_back" ? "Sending…" : "Send back"}
               </button>
             </div>
@@ -259,14 +260,14 @@ export function CheckCardView(p: CheckCardViewProps) {
           <>
             <p className="rv-note">{looksGoodNote(p.lane)}</p>
             <div className="rv-acts">
-              <button type="button" className="rv-btn" disabled={checking || !!busy} onClick={() => void check()}>
+              <button type="button" className={btnClass("secondary")} disabled={checking || !!busy} onClick={() => void check()}>
                 {checking ? "Agent checking…" : "Have an agent check all"}
               </button>
               <span className="rv-grow" />
-              <button type="button" className="rv-btn" disabled={!!busy} onClick={() => setSending(true)}>
+              <button type="button" className={btnClass("secondary")} disabled={!!busy} onClick={() => setSending(true)}>
                 Send back…
               </button>
-              <button type="button" className="rv-btn rv-btn-primary" disabled={!!busy} onClick={() => void verdict("looks_good")}>
+              <button type="button" className={btnClass("primary")} disabled={!!busy} onClick={() => void verdict("looks_good")}>
                 {busy === "looks_good" ? "Working…" : "✓ Looks good"}
               </button>
             </div>
@@ -292,7 +293,7 @@ function ClaimRow({ claim, checking, busy, onCheck }: { claim: ReviewClaim; chec
         {e.result === "none" ? (
           <div className="rv-claim-proof">
             <span className="rv-dim">no proof — claim only</span>
-            <button type="button" className="rv-btn rv-btn-sm" disabled={checking || busy} onClick={onCheck}>
+            <button type="button" className={btnClass("secondary", "sm")} disabled={checking || busy} onClick={onCheck}>
               {checking ? "Agent checking…" : "Have an agent check"}
             </button>
           </div>

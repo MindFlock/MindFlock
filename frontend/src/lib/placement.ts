@@ -352,13 +352,24 @@ export async function moveWithAsk(
 
 /** The rail's line for a session moved HERE and still held for its sender
  * (backend core/placement_handoff row_state): "arriving from mac-mini", and
- * what Cancel move does. Null otherwise. */
-export function arrivingLine(inst: Partial<Instance> | undefined): { text: string; title: string } | null {
+ * what Cancel move does. `closing`: the sender is closing the original now —
+ * too late to cancel, so the surfaces show "closing…" in place of Cancel
+ * move. Null otherwise. */
+export function arrivingLine(
+  inst: Partial<Instance> | undefined
+): { text: string; title: string; closing: boolean } | null {
   const h = inst?.handoff;
   if (!h || !h.receiving) return null;
   const from = h.from || "another device";
+  if (h.closing)
+    return {
+      text: "arriving from " + from,
+      closing: true,
+      title: from + " is closing the original now; its agent starts here on its brief as soon as it has. Too late to cancel the move.",
+    };
   return {
     text: "arriving from " + from,
+    closing: false,
     title:
       "Being moved here from " +
       from +
@@ -382,7 +393,11 @@ export async function cancelArrival(title: string): Promise<void> {
         " — check there."
     );
   } catch (e) {
-    toast("Couldn't cancel the move: " + errMsg(e), { error: true });
+    // Too late: the sender started closing the original (409 code
+    // "closing") — the server's own words say so.
+    const b = e instanceof ApiError && e.status === 409 ? (e.body as { code?: string; error?: string } | null) : null;
+    if (b?.code === "closing" && b.error) toast(b.error, { error: true });
+    else toast("Couldn't cancel the move: " + errMsg(e), { error: true });
   }
 }
 

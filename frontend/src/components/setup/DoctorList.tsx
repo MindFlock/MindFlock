@@ -152,7 +152,7 @@ export function GitIdentityForm({ fix, onSaved }: { fix?: string; onSaved(): voi
         />
         <button
           type="button"
-          className="doctor-ident-save"
+          className="btn btn-primary btn-sm doctor-ident-save"
           disabled={busy || !ready}
           title={ready ? undefined : "Fill in both your name and email"}
           onClick={(e) => {

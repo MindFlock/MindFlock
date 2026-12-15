@@ -473,6 +473,7 @@ export function Devices(p: ScreenProps) {
       title="Make this device reachable?"
       body={MAKE_REACHABLE_TEXT}
       confirmLabel={reach.busy ? (reach.restarting ? "Restarting…" : "Saving…") : "Make reachable"}
+      kind="primary"
       busy={reach.busy}
       onConfirm={makeReachable}
       onCancel={() => setReachAsk(false)}
@@ -897,6 +898,7 @@ export function Devices(p: ScreenProps) {
               : "")
           }
           confirmLabel={reach.busy ? "Applying…" : "Match"}
+          kind="primary"
           busy={reach.busy}
           onConfirm={() =>
             void (async () => {
@@ -961,7 +963,7 @@ export function Devices(p: ScreenProps) {
                 </span>
                 <button
                   type="button"
-                  className="test-btn devices-primary"
+                  className="btn btn-primary btn-sm"
                   data-approve={r.id}
                   disabled={!!busy}
                   onClick={() =>
@@ -1014,7 +1016,7 @@ export function Devices(p: ScreenProps) {
           {!reachAsk && (
             <button
               type="button"
-              className="test-btn devices-primary"
+              className="btn btn-primary"
               disabled={reach.busy}
               onClick={() => {
                 setReachAsk(true);
@@ -1181,6 +1183,7 @@ export function Devices(p: ScreenProps) {
                     title={"Add " + name + " to your devices?"}
                     body={<span data-add-note={c.device}>{addPairedNote(name)}</span>}
                     confirmLabel={busy === "add:" + c.device ? "Adding…" : "Add"}
+                    kind="primary"
                     busy={busy === "add:" + c.device}
                     onConfirm={() =>
                       void run("add:" + c.device, async () => {
@@ -1327,6 +1330,7 @@ export function Devices(p: ScreenProps) {
             title={FAR_CONFIRM_TITLE}
             body={farConfirmBody(farAsk.info, farReach)}
             confirmLabel={busy === "paste" ? "Joining…" : farConfirmLabel(farAsk.info)}
+            kind="primary"
             busy={busy === "paste"}
             onConfirm={() => void joinFarConfirmed()}
             onCancel={() => setFarAsk(null)}
@@ -1433,7 +1437,7 @@ function SettingsSyncRows(props: {
                 <button
                   key={k}
                   type="button"
-                  className={"test-btn" + (k === "theirs" ? " devices-primary" : "")}
+                  className={k === "theirs" ? "btn btn-primary" : "btn btn-secondary"}
                   data-sync-resume={k}
                   disabled={!!busy}
                   onClick={() =>

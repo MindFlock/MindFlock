@@ -114,7 +114,7 @@ describe("L7 — missing-workspace row/pane treatment", () => {
     expect(code("components/grid/Pane.tsx")).toContain("workspace_missing ? null : inst.diff_stat");
   });
 
-  it("CSS: muted/hollow row, chip, cleanup button and pane placeholder", () => {
+  it("CSS: muted/hollow row, chip and pane placeholder", () => {
     const sheet = css("components/grid/missingWorkspace.css");
     for (const sel of [
       ".inst.ws-missing .inst-row",
@@ -123,10 +123,11 @@ describe("L7 — missing-workspace row/pane treatment", () => {
       ".inst .kill.cleanup",
       ".pane.missing-pane",
       ".missing-body",
-      ".missing-body .missing-cleanup",
     ]) {
       expect(sheet, sel).toContain(sel);
     }
+    // The cleanup button is the design system's (no look of its own here).
+    expect(sheet).not.toContain(".missing-body .missing-cleanup");
     // Theme-var driven (muted/border), so dark AND light are covered.
     const chip = blockFrom(sheet, ".stagechip.s-missing");
     expect(chip).toContain("var(--muted)");

@@ -132,32 +132,9 @@
   margin-top: 8px;
 }
 
-.queue-actions button {
+.queue-actions .btn {
   flex: 1;
-  cursor: pointer;
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-lg);
   min-height: var(--ctl-h-lg);
-  font-size: 13px;
-  font-weight: 600;
-  font-family: inherit;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.queue-actions button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.queue-actions button.primary:hover {
-  filter: brightness(1.08);
-}
-
-.queue-actions button:hover {
-  border-color: var(--accent);
 }
 
 .queue-flags {
@@ -379,29 +356,6 @@
   margin-top: 6px;
 }
 
-.queue-item-edit-btns button {
-  cursor: pointer;
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 13px;
-  font-weight: 600;
-  font-family: inherit;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.queue-item-edit-btns .qi-save {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.queue-item-edit-btns button:hover {
-  border-color: var(--accent);
-}
-
 .queue-item-ctrls button {
   cursor: pointer;
   border: 1px solid var(--border);
@@ -427,19 +381,6 @@
 .queue-clear {
   margin-top: 12px;
   width: 100%;
-  cursor: pointer;
-  font-size: 13px;
-  padding: 8px;
-  font-family: inherit;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--muted);
-  border-radius: var(--radius);
-}
-
-.queue-clear:hover {
-  color: var(--red);
-  border-color: var(--red);
 }
 
 

@@ -1,5 +1,7 @@
-/** The Thread tab (MindFlock MCP, from the UI): a session and its workers on
- * one page — the workers it started, what each one needs from you, what passed
+/** The Team run tab (id "thread"; it was the Thread tab, a choice in
+ * Customize, until 2026-12-15): drawn only on a session that LEADS a team
+ * run (lib/thread leadsTeamRun) — the run's plan and merge order to approve
+ * (RunLeadPanel), its workers, what each one needs from you, what passed
  * between them, and a composer that types into a member's prompt AS YOU.
  *
  * Two kinds of action, never mixed (the MCP UX contract):

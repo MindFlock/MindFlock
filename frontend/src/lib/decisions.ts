@@ -43,7 +43,7 @@
 
 import type { Dialog, DialogOption, Instance, OutboxWaiting, TestPlan } from "../api/types";
 import type { ReviewCard } from "../components/todo/review/types";
-import { attentionRows, deviceOfTitle, type FlightWaiting, type NeedsYouRow } from "./needsYou";
+import { attentionRows, deviceOfTitle, waitingStepId, type FlightWaiting, type NeedsYouRow } from "./needsYou";
 import { askingOf } from "./ask";
 import { isSelect, selectStage } from "./askSelect";
 import { shipVerb, statText, waitingActions, type WaitAction } from "../components/outbox/outbox";
@@ -484,11 +484,22 @@ function routeOf(r: NeedsYouRow, inst: Instance | undefined): { id: string; step
   if (!id) return null;
   const full = r.flight;
   const step = full?.steps?.[full.cursor];
+  // The stop's id, words and kind from ONE source, the freshest first: the
+  // waiting row (the server's names it `step`), the full route, then the
+  // session row (polled: a stop behind after a Skip). Mixing them sent Done
+  // for the stop before while the card showed the next one (409, "does not
+  // need you now").
+  const wStep = waitingStepId(w);
+  const at = wStep
+    ? { id: wStep, title: w?.flight?.step_title || "", kind: w?.flight?.kind || "" }
+    : step?.id
+      ? { id: step.id, title: step.title || "", kind: (step as { kind?: string }).kind || "" }
+      : { id: fl?.step?.id || "", title: fl?.step?.title || "", kind: fl?.step?.kind || "" };
   return {
     id,
-    step_id: w?.flight?.step_id || fl?.step?.id || step?.id || "",
-    step_title: w?.flight?.step_title || fl?.step?.title || step?.title || "",
-    step_kind: fl?.step?.kind || (step as { kind?: string } | undefined)?.kind || "",
+    step_id: at.id,
+    step_title: at.title || fl?.step?.title || step?.title || "",
+    step_kind: at.kind || fl?.step?.kind || (step as { kind?: string } | undefined)?.kind || "",
     plan: fl?.plan_name || full?.plan_name || w?.text || "",
     reason: full?.reason || w?.reason || "",
   };
@@ -970,6 +981,23 @@ export function cardFor(cards: readonly DecisionCard[], target: string | null | 
   const own = cards.findIndex((c) => c.key === t);
   const at = own >= 0 ? own : startIndex(items, t);
   return at >= 0 ? cards[at] : null;
+}
+
+/** Where the deck's start card is now. A door's card keeps its key while it
+ * is there; a permission card's key changes once its prompt is read
+ * (`ask:<title>@<since>` → `ask:<title>@<dialog id>`), so a start that is
+ * gone without being acted on follows its session's card. "" once the
+ * start was acted on (`acted`: decided, later, done) or its session has no
+ * card left. */
+export function followStartKey(
+  cards: readonly DecisionCard[],
+  start: { key: string; title: string } | null,
+  acted: (key: string) => boolean
+): string {
+  if (!start || !start.key || acted(start.key)) return "";
+  if (cards.some((c) => c.key === start.key)) return start.key;
+  const next = cards.find((c) => c.title === start.title && !acted(c.key));
+  return next ? next.key : "";
 }
 
 /** The sessions whose prompt the deck needs read (permission / choice). */

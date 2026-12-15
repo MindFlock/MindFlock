@@ -25,6 +25,7 @@ import { useReviewQuery } from "../todo/review/data";
 import {
   actionOf,
   cardFor,
+  followStartKey,
   decisionCards,
   deckKey,
   deckOrder,
@@ -211,9 +212,13 @@ function Deck({
   // in THE order after it. The card may turn up a moment later (its prompt
   // being read): it is looked for while the door is fresh.
   const [startKey, setStartKey] = useState("");
+  // The start card, once found: its title too, so it can be followed when its
+  // key changes (a permission card's, once its prompt is read).
+  const startCard = useRef<{ key: string; title: string } | null>(null);
   const asked = useRef<{ target: string; at: number }>({ target: start, at: Date.now() });
   useEffect(() => {
     asked.current = { target: start, at: Date.now() };
+    startCard.current = null;
     setStartKey("");
   }, [start, nonce]);
   useEffect(() => {
@@ -222,6 +227,7 @@ function Deck({
     const hit = cardFor(cards, a.target);
     if (hit) {
       setStartKey(hit.key);
+      startCard.current = { key: hit.key, title: hit.title };
       asked.current = { target: "", at: 0 };
     }
   }, [cards, nonce]);
@@ -241,7 +247,25 @@ function Deck({
   const undoStack = useRef<Array<{ kind: "later" | "decided"; key: string }>>([]);
 
   const doneSet = useMemo(() => new Set([...done.keys(), ...dismissed]), [done, dismissed]);
-  const deck = useMemo(() => deckOrder(cards, later, doneSet, startKey), [cards, later, doneSet, startKey]);
+  // The start card stays on top through a key change (lib/decisions
+  // followStartKey): before this, a door to a session asking permission
+  // showed its card for a moment, then the deck's first card once the
+  // prompt had been read.
+  useEffect(() => {
+    const s = startCard.current;
+    if (!s) return;
+    const key = followStartKey(cards, s, (k) => doneSet.has(k) || later.includes(k) || decided.some((d) => d.key === k));
+    if (key === s.key) return;
+    startCard.current = key ? { key, title: s.title } : null;
+    if (key) setStartKey(key);
+  }, [cards, doneSet, later, decided]);
+  const deck = useMemo(() => {
+    // Followed here too, not only in the effect, so a read prompt never shows
+    // the deck's first card for a frame.
+    const s = startCard.current;
+    const at = s && s.key === startKey ? followStartKey(cards, s, (k) => doneSet.has(k) || later.includes(k)) || startKey : startKey;
+    return deckOrder(cards, later, doneSet, at);
+  }, [cards, later, doneSet, startKey]);
   const top = deck[0] || null;
   const topKey = top?.key || "";
 
@@ -757,14 +781,23 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
               "Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs."}
           </HelpTip>
         }
-        meta={meta}
+        meta={
+          (meta || hint) && (
+            <>
+              {meta}
+              {hint}
+            </>
+          )
+        }
         actions={
-          <>
-            {hint}
+          // One group on the right, in this order — the mode (Needs you
+          // only), + Add, ⋯ — that wraps as a whole under the title on a
+          // narrow window rather than one button at a time.
+          <span className="dc-head-acts" id="dc-head-acts">
             {modeToggle}
             <AddDoor onAdd={addToList} />
             {menu}
-          </>
+          </span>
         }
       />
       {tabs}

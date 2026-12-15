@@ -76,10 +76,10 @@ export function RenameDialog() {
           </p>
         )}
         <div className="modal-actions">
-          <button type="button" id="rename-cancel" onClick={closeDialog}>
+          <button className="btn btn-secondary" type="button" id="rename-cancel" onClick={closeDialog}>
             Cancel
           </button>
-          <button type="submit" disabled={!!taken || !next}>
+          <button className="btn btn-primary" type="submit" disabled={!!taken || !next}>
             Rename
           </button>
         </div>

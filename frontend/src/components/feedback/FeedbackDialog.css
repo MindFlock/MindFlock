@@ -118,21 +118,15 @@
   flex: 1;
 }
 
-.feedback-actions button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+/* The footer's buttons are the app's own (.btn tiers, styles/system.css):
+   Send primary, Cancel secondary, the rest quiet. They were bare <button>s
+   wearing the browser's look (owner, 2026-12-15). Discard is destructive but
+   small, so it is a quiet button in the broken tone, not a red slab beside
+   Send. */
+.feedback-actions .feedback-discard {
+  color: var(--red);
 }
 
-.feedback-actions button.primary:disabled {
-  opacity: 0.5;
-}
-
-.feedback-next {
-  background: none;
-  border: 0;
-  padding: 0;
+.feedback-actions .feedback-next {
   color: var(--accent);
-  cursor: pointer;
-  font-size: 13px;
 }

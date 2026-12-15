@@ -417,11 +417,12 @@ export function Accounts(_: ScreenProps) {
                   </span>
                 )}
                 {p.id !== defaultId && (
-                  <button type="button" onClick={() => save(profiles, p.id)}>
+                  <button className="btn btn-secondary btn-sm" type="button" onClick={() => save(profiles, p.id)}>
                     Make default
                   </button>
                 )}
                 <button
+                  className="btn btn-ghost btn-sm btn-broken"
                   type="button"
                   onClick={() => save(profiles.filter((x) => x.id !== p.id))}
                 >
@@ -498,17 +499,17 @@ export function Accounts(_: ScreenProps) {
             </label>
           )}
           <div className="prov-form-actions">
-            <button type="button" className="test-btn" onClick={addDraft}>
-              Add account
-            </button>
-            <button type="button" className="linklike" onClick={() => setAddOpen(false)}>
+            <button type="button" className="btn btn-secondary" onClick={() => setAddOpen(false)}>
               Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={addDraft}>
+              Add account
             </button>
           </div>
         </div>
       ) : (
         <div className="prov-conn-actions">
-          <button type="button" id="acct-add" onClick={() => setAddOpen(true)}>
+          <button className="btn btn-secondary" type="button" id="acct-add" onClick={() => setAddOpen(true)}>
             Add account
           </button>
         </div>

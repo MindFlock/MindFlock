@@ -51,8 +51,8 @@
   flex-wrap: wrap;
 }
 
-.setup-actions button,
-.setup-acct-row button,
+.setup-actions button:where(:not(.btn)),
+.setup-acct-row button:where(:not(.btn)),
 .test-btn {
   cursor: pointer;
   font-size: 12px;
@@ -64,8 +64,8 @@
   color: var(--text);
 }
 
-.setup-actions button:hover,
-.setup-acct-row button:hover,
+.setup-actions button:where(:not(.btn)):hover,
+.setup-acct-row button:where(:not(.btn)):hover,
 .test-btn:hover:not(:disabled) {
   border-color: var(--accent);
 }
@@ -77,23 +77,13 @@
    broken". The title attribute already explains WHY each one is off; this is
    what makes a person go looking for it. Same opacity the make-PR and
    recently-closed dialogs already use for their own disabled actions. */
-.setup-actions button:disabled,
-.setup-acct-row button:disabled,
+.setup-actions button:where(:not(.btn)):disabled,
+.setup-acct-row button:where(:not(.btn)):disabled,
 .test-btn:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-.setup-actions .setup-new {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.setup-actions .setup-new:hover {
-  filter: brightness(1.1);
-}
 
 .setup-acct-row {
   display: flex;
@@ -102,7 +92,7 @@
   margin-bottom: 6px;
 }
 
-.setup-acct-row button {
+.setup-acct-row button:where(:not(.btn)) {
   flex: none;
   min-width: 130px;
   text-align: center;

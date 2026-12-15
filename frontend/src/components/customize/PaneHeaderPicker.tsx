@@ -111,7 +111,7 @@ function PreviewHead({ tabs, buttons, icons }: { tabs: PaneItemId[]; buttons: Pa
       <span className="title">fix-login-redirect</span>
       <div className="tabs">
         {tabs.map((id) => (
-          <button key={id} type="button" tabIndex={-1} className={id === "agent" ? "active" : ""} data-tab={id}>
+          <button key={id} type="button" tabIndex={-1} className={"cz-preview-tab" + (id === "agent" ? " active" : "")} data-tab={id}>
             <TabIcon name={id as PaneTabId} />
             <span className="tab-label">{paneItemDef(id).label}</span>
           </button>
@@ -172,7 +172,7 @@ export function PaneHeaderPicker() {
         <InfoTip label="About hidden tabs">
           A hidden tab still shows while you are on it — opened from ⋯, a shortcut or a link — and ⋯ always
           lists it. Terminal never shows for a shared folder, Diff and Map only for a session in a git
-          repository, Thread only once a session has workers or messages.
+          repository. A session that leads a team run also shows its Team run tab, by itself.
         </InfoTip>
       </h3>
       <ul className="cz-list" aria-label="Pane header tabs">

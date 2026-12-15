@@ -89,45 +89,10 @@
   background: var(--tone-neutral);
 }
 
+/* The proof status is the system's chip (StatusChip: .mf-chip, a tone by
+   status); layout only here. */
 .rv-status {
   flex: none;
-  font-size: 10.5px;
-  line-height: 1.5;
-  padding: 0 7px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.rv-status-all_checked {
-  color: var(--green);
-  border-color: color-mix(in srgb, var(--green) 50%, transparent);
-  background: color-mix(in srgb, var(--green) 10%, transparent);
-}
-
-.rv-status-failed {
-  color: var(--red);
-  border-color: color-mix(in srgb, var(--red) 50%, transparent);
-  background: color-mix(in srgb, var(--red) 10%, transparent);
-}
-
-.rv-status-unchecked,
-.rv-status-no_proof {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
-  background: color-mix(in srgb, var(--gold) 8%, transparent);
-}
-
-.rv-status-checking {
-  color: var(--tone-waiting);
-  border-color: color-mix(in srgb, var(--tone-waiting) 45%, transparent);
-  background: color-mix(in srgb, var(--tone-waiting) 10%, transparent);
-}
-
-.rv-status-sent_back {
-  color: var(--muted);
-  border-style: dashed;
 }
 
 .rv-stat {
@@ -160,14 +125,14 @@
 
 /* ---- the detail ------------------------------------------------------ */
 
+/* The picked card, whole, in Decisions' right pane — drawn like the pane's
+   other details (no frame of its own: a bordered card inside the pane was
+   the dialog's look), its verdict bar at the foot. */
 .rv-detail {
   display: flex;
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
   color: var(--text);
   overflow: hidden;
 }
@@ -184,7 +149,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px 16px 12px;
+  padding: 0 0 12px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -235,7 +200,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 16px 12px;
+  padding: 4px 0 12px;
 }
 
 .rv-sec {
@@ -246,18 +211,18 @@
   border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
 }
 
+/* The section label (system.css .mf-section-label): sentence case, never
+   caps. */
 .rv-sec h4 {
   margin: 0 0 8px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
   color: var(--muted);
 }
 
 .rv-sec h4 .rv-dim {
-  text-transform: none;
-  letter-spacing: 0;
+  font-weight: var(--fw-regular);
 }
 
 .rv-says {
@@ -416,58 +381,15 @@
 
 /* ---- buttons --------------------------------------------------------- */
 
-.rv-btn {
-  cursor: pointer;
-  font-size: 12px;
-  font-family: inherit;
-  padding: var(--ctl-pad, 5px 12px);
-  min-height: var(--ctl-h, 28px);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.rv-btn:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-
-.rv-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.rv-btn-sm {
-  font-size: 11px;
-  padding: var(--ctl-pad-sm, 3px 10px);
-  min-height: var(--ctl-h-sm, 24px);
-}
-
-.rv-btn-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.rv-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-  border-color: var(--accent);
-}
-
-.rv-btn-warn {
-  border-color: color-mix(in srgb, var(--red) 60%, var(--border));
-  color: var(--red);
-}
-
-.rv-works.on {
+/* Works / Doesn't are the system's small buttons (btnClass); the pressed
+   one fills with its answer's colour. */
+.btn.rv-works.on {
   border-color: var(--green);
   background: var(--green);
   color: var(--green-ink);
 }
 
-.rv-doesnt.on {
+.btn.rv-doesnt.on {
   border-color: var(--red);
   background: var(--red);
   color: var(--red-ink);
@@ -479,9 +401,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 16px 12px;
+  padding: 10px 0 0;
   border-top: 1px solid var(--border);
-  background: var(--panel);
 }
 
 .rv-note {

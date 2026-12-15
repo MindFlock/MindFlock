@@ -257,10 +257,10 @@ export function MakePrDialog() {
           </p>
         )}
         <div className="modal-actions">
-          <button type="button" id="make-pr-cancel" onClick={closeDialog}>
+          <button className="btn btn-secondary" type="button" id="make-pr-cancel" onClick={closeDialog}>
             Cancel
           </button>
-          <button type="submit" disabled={!base || onBase}>
+          <button className="btn btn-primary" type="submit" disabled={!base || onBase}>
             Open PR
           </button>
         </div>

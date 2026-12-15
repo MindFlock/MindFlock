@@ -2063,11 +2063,11 @@ export function TopBarMic() {
               {assistantOn ? "Stop talking to MindFlock" : "Talk to MindFlock"}
               {assistKey && <span className="mic-pop-key"> {assistKey}</span>}
             </button>
-            <button type="button" className="mic-commands-btn" id="mic-commands" title="What you can say by voice" onClick={openCommands}>
+            <button type="button" className="btn btn-ghost btn-sm mic-commands" id="mic-commands" title="What you can say by voice" onClick={openCommands}>
               Voice commands…
             </button>
             {speaking && (
-              <button type="button" className="mic-stop-talking" id="mic-stop-talking" title="Stop talking (Esc)" onClick={hush}>
+              <button type="button" className="btn btn-secondary mic-stop-talking" id="mic-stop-talking" title="Stop talking (Esc)" onClick={hush}>
                 Stop talking
               </button>
             )}

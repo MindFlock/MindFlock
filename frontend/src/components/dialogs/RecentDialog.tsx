@@ -32,7 +32,7 @@ import { sortRows } from "../../lib/rowSort";
 import { toast } from "../../lib/toast";
 import { openSettings } from "../../lib/openSettings";
 import { isPeerShareRow, PEER_SCREEN } from "../../lib/peer";
-import { openPastSession } from "../../lib/sessionSearch";
+import { CONTINUE_LABEL, CONTINUE_TITLE, openPastSession } from "../../lib/sessionSearch";
 import { DialogFilter } from "./DialogFilter";
 import { DialogHead, Modal } from "../Modal";
 import { BulkRowBar, RowCheck, SelectAllCheck, useRowSelection } from "./rowSelect";
@@ -432,6 +432,7 @@ export function RecentDialog() {
           actions={
             <>
               <button
+                className="btn btn-ghost btn-broken"
                 type="button"
                 id="recent-prune"
                 data-caps="git"
@@ -444,7 +445,7 @@ export function RecentDialog() {
               >
                 Delete unused worktrees{staleCount ? ` (${staleCount})` : ""}
               </button>
-              <button type="button" id="recent-refresh" onClick={() => load()}>
+              <button className="btn btn-ghost" type="button" id="recent-refresh" onClick={() => load()}>
                 Refresh
               </button>
             </>
@@ -453,7 +454,7 @@ export function RecentDialog() {
           closeId="recent-close"
         />
         {ask && (
-          // The bulk bar's look (.dlg-bulk / .bulk-acts), so the dialog keeps
+          // The bulk bar's look (.dlg-bulk / .dlg-bulk-acts), so the dialog keeps
           // one kind of strip; the inline styles only let a long question wrap
           // and scroll instead of stretching the panel.
           <div
@@ -477,25 +478,13 @@ export function RecentDialog() {
             >
               {ask.text}
             </span>
-            <div className="bulk-acts">
-              {ask.run && (
-                <button
-                  type="button"
-                  className={ask.danger ? "danger" : undefined}
-                  disabled={busy}
-                  onClick={() => {
-                    const run = ask.run!;
-                    // Cleared first, so a run that asks a follow-up wins.
-                    setAsk(null);
-                    void run();
-                  }}
-                >
-                  {ask.okLabel}
-                </button>
-              )}
+            {/* The other answer, then Cancel, then the go-ahead at the far
+                right (every footer's order). */}
+            <div className="dlg-bulk-acts">
               {ask.alt && (
                 <button
                   type="button"
+                  className="btn btn-secondary btn-sm"
                   disabled={busy}
                   onClick={() => {
                     const run = ask.alt!.run;
@@ -507,9 +496,29 @@ export function RecentDialog() {
                 </button>
               )}
               {/* Focus lands on the harmless answer: Enter never deletes. */}
-              <button type="button" autoFocus onClick={() => setAsk(null)}>
+              <button
+                type="button"
+                className={ask.run ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm"}
+                autoFocus
+                onClick={() => setAsk(null)}
+              >
                 {ask.run ? "Cancel" : ask.okLabel}
               </button>
+              {ask.run && (
+                <button
+                  type="button"
+                  className={ask.danger ? "btn btn-danger btn-sm" : "btn btn-primary btn-sm"}
+                  disabled={busy}
+                  onClick={() => {
+                    const run = ask.run!;
+                    // Cleared first, so a run that asks a follow-up wins.
+                    setAsk(null);
+                    void run();
+                  }}
+                >
+                  {ask.okLabel}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -542,6 +551,7 @@ export function RecentDialog() {
             onClear={sel.clear}
           >
             <button
+              className="btn btn-secondary btn-sm"
               type="button"
               title="Drop the selected closed sessions from this list (directories stay on disk)"
               disabled={busy}
@@ -551,7 +561,7 @@ export function RecentDialog() {
             </button>
             <button
               type="button"
-              className="danger"
+              className="btn btn-ghost btn-sm btn-broken"
               title="Permanently delete the selected directories"
               disabled={busy}
               onClick={deleteSelected}
@@ -682,7 +692,7 @@ export function RecentDialog() {
                         generic Reopen is refused for it. */}
                     {e.source === "closed" && isPeerShareRow(e) && (
                       <button
-                        className="recent-reopen recent-reopen-peer"
+                        className="btn btn-secondary btn-sm recent-reopen recent-reopen-peer"
                         title="A shared folder reopens from its card in People"
                         onClick={() => openSettings(PEER_SCREEN)}
                       >
@@ -691,7 +701,7 @@ export function RecentDialog() {
                     )}
                     {e.source === "closed" && !isPeerShareRow(e) && (
                       <button
-                        className="recent-reopen"
+                        className="btn btn-primary btn-sm recent-reopen"
                         disabled={gone || busy}
                         onClick={async () => {
                           try {
@@ -720,17 +730,17 @@ export function RecentDialog() {
                         of usage, or the work should move to another agent. */}
                     {e.source === "closed" && !isPeerShareRow(e) && (
                       <button
-                        className="recent-handoff"
+                        className="btn btn-secondary btn-sm recent-handoff"
                         disabled={busy}
-                        title="Build a prompt that lets a new session continue this one"
+                        title={CONTINUE_TITLE}
                         onClick={() => openPastSession({ target: { closed_id: e.id }, title: label(e) })}
                       >
-                        Hand off…
+                        {CONTINUE_LABEL + "…"}
                       </button>
                     )}
                     {deletable(e) && (
                       <button
-                        className="recent-wipe danger"
+                        className="btn btn-ghost btn-sm btn-broken recent-wipe"
                         disabled={busy}
                         title={
                           e.worktree
@@ -764,7 +774,7 @@ export function RecentDialog() {
                     )}
                     {e.source === "closed" && (
                       <button
-                        className="recent-forget"
+                        className="btn btn-ghost btn-sm recent-forget"
                         disabled={busy}
                         title="Drop this closed session from the list (its directory stays on disk)"
                         onClick={async () => {

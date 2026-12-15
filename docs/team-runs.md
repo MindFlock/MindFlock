@@ -191,7 +191,7 @@ There is no separate log beside it. A team run's own controls live on its rail
 header's ⋯ menu: its queued lines (Start now / Take out of run), Pause, Add lines,
 Cancel, and once it has finished **Copy summary** (the team run's summary as
 Markdown). A split or one-for-all team run has no header (it is a family under
-its lead): its lead's Thread tab carries Start now / Take out of run on a queued piece
+its lead): its lead's Team run tab carries Start now / Take out of run on a queued piece
 and, once it has finished, **Copy summary**. What is shipping shows on each
 row's status line.
 
@@ -512,7 +512,7 @@ clone's origin, clone source and `_base_`-less name) all use it; a piece's
 rail row names the repository, not the `_base_` folder.
 
 A lead whose launch lost its MindFlock tools (after a restart) cannot propose:
-its Thread says "Restart the lead to give it the MindFlock tools".
+its Team run tab says "Restart the lead to give it the MindFlock tools".
 
 ## Where it lives
 

@@ -9,7 +9,8 @@ vi.mock("../lib/toast", () => ({
 
 import { ApiError } from "../api/client";
 import type { Instance } from "../api/types";
-import { arrivingLine, movableLine, moveWithAsk } from "../lib/placement";
+import { arrivingLine, cancelArrival, movableLine, moveWithAsk, placementApi } from "../lib/placement";
+import { code } from "./sourceText";
 
 const ASK = "Couldn't check whether its prompt box holds text you typed and did not send for build. Move it anyway?";
 
@@ -50,6 +51,34 @@ describe("Cancel move: a session arriving here", () => {
     expect(a?.title).toContain("the original may still be running on mac-mini");
     expect(arrivingLine({ handoff: null } as Partial<Instance>)).toBeNull();
     expect(arrivingLine(undefined)).toBeNull();
+    expect(arrivingLine({ handoff: { receiving: true, from: "mac-mini", since: 1 } } as Partial<Instance>)?.closing).toBe(false);
+  });
+
+  it("while the sender closes the original: no Cancel move, \"closing…\" instead", () => {
+    const a = arrivingLine({ handoff: { receiving: true, from: "mac-mini", since: 1, closing: true } } as Partial<Instance>);
+    expect(a?.closing).toBe(true);
+    expect(a?.title).toContain("Too late to cancel");
+    // Both surfaces swap the button for the word.
+    for (const f of ["components/sidebar/SidebarRow.tsx", "components/grid/Pane.tsx"]) {
+      const src = code(f);
+      const at = src.indexOf(".closing ? (");
+      expect(at, f).toBeGreaterThan(0);
+      const after = src.slice(at, at + 200);
+      expect(after, f).toContain("closing…");
+      expect(after.indexOf("closing…"), f).toBeLessThan(after.indexOf("<button"));
+    }
+  });
+
+  it("a cancel refused because it is closing says the server's words", async () => {
+    const spy = vi
+      .spyOn(placementApi, "cancelArrival")
+      .mockRejectedValueOnce(new ApiError(409, "conflict", { code: "closing", error: "mac-mini is already closing the original." }));
+    await cancelArrival("build");
+    expect(toasts.at(-1)?.msg).toBe("mac-mini is already closing the original.");
+    spy.mockRejectedValueOnce(new ApiError(500, "boom", null));
+    await cancelArrival("build");
+    expect(toasts.at(-1)?.msg.startsWith("Couldn't cancel the move: ")).toBe(true);
+    spy.mockRestore();
   });
 });
 

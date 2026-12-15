@@ -159,14 +159,13 @@ export function MapTour({
       })
   );
   // The generic coach tour (onboarding/CoachTour), contained in the Map's
-  // root and dressed in the Map's own .mt-* / .cm-btn styles.
+  // root and dressed in the Map's own .mt-* card (its buttons are the system's).
   return (
     <CoachTour
       steps={built}
       onClose={onClose}
       rootRef={rootRef}
       prefix="mt"
-      buttonClass="cm-btn"
       labelId="mt-title"
       place={(t, W, H, cardH) => placeMapCard(t, W, H, cardH, mapScene(rootRef.current))}
     />

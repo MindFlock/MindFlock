@@ -1,5 +1,5 @@
 /** "Past session" — what a session-search result (Ctrl+P) or a Recently
- * closed row's "Hand off…" opens: where the conversation was, how to get back
+ * closed row's "Continue in a new session…" opens: where the conversation was, how to get back
  * to it (Open / Reopen / its resume command), and the hand-off prompt that
  * lets a NEW session continue it, in a short (focused) or long (full) form,
  * to copy or to start right away in any installed CLI.
@@ -18,6 +18,8 @@ import { selectSession } from "../../lib/sessionActions";
 import {
   ageText,
   closePastSession,
+  CONTINUE_LABEL,
+  CONTINUE_TITLE,
   fetchHandoff,
   handoffCreateBody,
   oneLine,
@@ -140,7 +142,7 @@ export function PastSessionDialog() {
       closePastSession();
       await refreshInstances();
       if (inst?.title) selectSession(inst.title);
-      toast("Started " + (inst?.title || "a new session") + " from the hand-off");
+      toast("Started " + (inst?.title || "a new session") + " — it picks up where the old one left off");
     } catch (err) {
       const b = err instanceof ApiError ? (err.body as { memory_confirm?: boolean } | null) : null;
       if (b && b.memory_confirm) setMemoryAsk((err as Error).message);
@@ -174,6 +176,7 @@ export function PastSessionDialog() {
           <div className="past-open">
             {open.kind === "select" && (
               <button
+                className="btn btn-primary btn-sm"
                 type="button"
                 onClick={() => {
                   closePastSession();
@@ -184,12 +187,13 @@ export function PastSessionDialog() {
               </button>
             )}
             {open.kind === "reopen" && (
-              <button type="button" disabled={busy || open.exists === false} onClick={() => void reopen(open.closed_id)}>
+              <button className="btn btn-primary btn-sm" type="button" disabled={busy || open.exists === false} onClick={() => void reopen(open.closed_id)}>
                 Reopen
               </button>
             )}
             {open.kind === "resume" && open.command && (
               <button
+                className="btn btn-secondary btn-sm"
                 type="button"
                 title={(open.folder ? "cd " + open.folder + " && " : "") + open.command}
                 onClick={() =>
@@ -202,22 +206,22 @@ export function PastSessionDialog() {
               </button>
             )}
             {open.kind === "reopen" && open.exists === false && (
-              <span className="muted"> Its folder is gone; hand it off instead.</span>
+              <span className="muted"> Its folder is gone; continue it in a new session instead.</span>
             )}
           </div>
         )}
 
         <div className="past-handoff">
           <div className="past-handoff-head">
-            <strong>Hand off to a new session</strong>
-            <span className="past-forms" role="radiogroup" aria-label="Hand-off length">
+            <strong title={CONTINUE_TITLE}>{CONTINUE_LABEL}</strong>
+            <span className="past-forms" role="radiogroup" aria-label="Prompt length">
               {(["focused", "full"] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
                   role="radio"
                   aria-checked={form === f}
-                  className={form === f ? "active" : ""}
+                  className={"past-form-opt" + (form === f ? " active" : "")}
                   onClick={() => setForm(f)}
                 >
                   {f === "focused" ? "Short" : "Full"}
@@ -234,8 +238,8 @@ export function PastSessionDialog() {
           ) : (
             <textarea
               className="past-prompt"
-              aria-label="Hand-off prompt"
-              value={loading && !prompt ? "Building the hand-off…" : prompt}
+              aria-label="Prompt for the new session"
+              value={loading && !prompt ? "Writing the prompt…" : prompt}
               readOnly={loading}
               onChange={(e) => setPrompt(e.target.value)}
               spellCheck={false}
@@ -250,18 +254,22 @@ export function PastSessionDialog() {
           {memoryAsk && (
             <p className="past-memory">
               {memoryAsk}{" "}
-              <button type="button" disabled={busy} onClick={() => void start(true)}>
+              <button className="btn btn-secondary btn-sm" type="button" disabled={busy} onClick={() => void start(true)}>
                 Start anyway
               </button>
             </p>
           )}
           <div className="past-actions">
             <button
+              className="btn btn-ghost"
               type="button"
               disabled={!prompt || loading}
-              onClick={() => void copyText(prompt).then((ok) => toast(ok ? "Hand-off copied" : "Couldn't copy"))}
+              onClick={() => void copyText(prompt).then((ok) => toast(ok ? "Prompt copied" : "Couldn't copy"))}
             >
               Copy
+            </button>
+            <button className="btn btn-secondary past-close" type="button" onClick={closePastSession}>
+              Close
             </button>
             <label className="past-agent">
               in{" "}
@@ -275,14 +283,11 @@ export function PastSessionDialog() {
             </label>
             <button
               type="button"
-              className="primary"
+              className="btn btn-primary"
               disabled={!prompt || loading || busy || !src || (!src.folder_exists && !src.repo)}
               onClick={() => void start(false)}
             >
               Start new session
-            </button>
-            <button type="button" onClick={closePastSession}>
-              Close
             </button>
           </div>
         </div>

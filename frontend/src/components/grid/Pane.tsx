@@ -76,7 +76,7 @@ import { flightDrives, rowWaitsOnYou } from "../../lib/flights";
 import { useSetup } from "../setup/useSetup";
 import { VerdictChip } from "../dialogs/VerdictChip";
 import { JointVerdictChip } from "../settings/screens/peer/JointCheck";
-import { newestReportTs, threadBadge, threadTabShown } from "../../lib/thread";
+import { leadsTeamRun, newestReportTs, TEAM_RUN_LABEL, threadBadge } from "../../lib/thread";
 import { effectiveActivity } from "../../lib/stage";
 import {
   FIT_START,
@@ -91,7 +91,8 @@ import {
 } from "../../lib/paneHeader";
 import { paneMenuReadout } from "../../lib/paneMenuReadout";
 import { codemapSeenAt, redZoneChip, subscribeCodemapSeen } from "../../lib/codemapSeen";
-import { mapHasState, mapTabBadge } from "../../lib/mapEntry";
+import { mapTabBadge } from "../../lib/mapEntry";
+import { arrivedTitle, dismissMapSituation, dismissedFor, mapSituation, subscribeMapDismissed } from "../../lib/mapSituation";
 import { TabIcon } from "./TabIcon";
 import { hereWords, isPeerRow, peerPaneStrip } from "../../lib/peerSessions";
 import { guestName, isPeerFocus, useGuestFocus } from "../../lib/guestFocus";
@@ -110,8 +111,9 @@ import { WorkersMenu } from "./WorkersMenu";
 import { useUnsentNoteCount } from "../../state/reviewNotes";
 import { usePaneFamily } from "./paneFamily";
 
-/** "thread" is the Thread tab (the session's workers and what was said
- * between them), opened by its own button or store.threadOpen. */
+/** "thread" is the Team run tab (the plan, the merge order and the workers of
+ * the team run this session leads), opened by its own button or
+ * store.threadOpen; the id stays for saved tabs and links. */
 type Tab = "agent" | "shell" | "diff" | "queue" | "map" | "flight" | "thread";
 
 /** Tabs that need git (the Map reads the worktree's files, diff and imports). */
@@ -124,10 +126,12 @@ const MAP_PREFETCH_MS = 1500;
 const BODY_TABS: ReadonlySet<string> = new Set(["agent", "shell", "diff", "queue", "map", "flight", "thread"]);
 
 /** The tab a pane actually shows for a saved/requested one: a git tab without
- * git, or a tab with no body here, falls back to Agent. */
-function paneTab(t: string, git: boolean): Tab {
+ * git, a Team run tab on a session that leads no team run, or a tab with no
+ * body here, falls back to Agent. */
+function paneTab(t: string, git: boolean, lead: boolean): Tab {
   if (!BODY_TABS.has(t)) return "agent";
   if (GIT_TABS.has(t) && !git) return "agent";
+  if (t === "thread" && !lead) return "agent";
   return t as Tab;
 }
 
@@ -200,24 +204,20 @@ function PaneImpl({
   const lastTab = useUi((s) => s.lastTab[title]);
   const setLastTab = useUi((s) => s.setLastTab);
   const reduceMotion = useUi((s) => s.reduceMotion);
-  // The Thread tab: shown for a session in a family (a parent or workers), or
-  // one opened on purpose (Ctrl+K T / S, the palette — threadOpen addressed
-  // its composer here). Its badge counts workers that need YOUR answer plus
-  // reports newer than the last time you looked.
+  // The Team run tab (id "thread"): only on a session that leads a team run
+  // (lib/thread leadsTeamRun) — its plan, merge order and workers. Its badge
+  // counts workers that need YOUR answer plus reports newer than the last
+  // time you looked.
   // Read off the instances cache, not useInstances(): the pane re-renders
   // only when its family (or its memory rank) changes, not on every poll.
   const family = usePaneFamily(title);
   // The machine's RAM and pressure level (the same poll as the rail's memory
   // line) — what colours the memory chip.
   const { data: sysMem } = useMemory();
-  const threadOpened = useUi((s) => s.threadComposeTarget?.title === title);
   const threadSeen = useUi((s) => s.threadLastSeen[title] || 0);
   // A group's lead always has one: its plan and its one PR live there, from
   // before its first worker exists.
-  const threadShown = threadTabShown(
-    !!family.parent || family.children.length > 0 || inst.run?.role === "lead",
-    threadOpened || lastTab === "thread"
-  );
+  const threadShown = leadsTeamRun(inst);
   const badge = threadBadge(family.children, threadSeen, effectiveActivity);
   // The Diff tab's badge: review notes left on the diff and not yet sent.
   const notesUnsent = useUnsentNoteCount(title);
@@ -231,6 +231,8 @@ function PaneImpl({
   // the guard off…), else a quiet count of changed files (lib/mapEntry).
   const seenAt = useCallback(() => codemapSeenAt(title), [title]);
   const mapSeen = useSyncExternalStore(subscribeCodemapSeen, seenAt, seenAt);
+  const dismissedAt = useCallback(() => dismissedFor(title), [title]);
+  const mapDismissed = useSyncExternalStore(subscribeMapDismissed, dismissedAt, dismissedAt);
   const rzChip = redZoneChip(inst.redzone, mapSeen);
   const mapBadge = mapTabBadge(rzChip, inst.diff_stat?.files || 0);
   // What the Diff tab reloads on: the session's diff stats moving.
@@ -276,7 +278,7 @@ function PaneImpl({
   // A shared-folder (peer) session has no companion shell (it would run
   // outside the sandbox), so a saved "shell" tab opens on the agent instead.
   const savedTab = (inst.peer_share && lastTab === "shell" ? "agent" : lastTab) || "agent";
-  const [tab, setTab] = useState<Tab>(paneTab(savedTab, gitHere));
+  const [tab, setTab] = useState<Tab>(paneTab(savedTab, gitHere, threadShown));
   const [booted, setBooted] = useState(false);
   const [wsState, setWsState] = useState("connecting");
   const [shellStarted, setShellStarted] = useState(savedTab === "shell");
@@ -658,7 +660,7 @@ function PaneImpl({
   // when lastTab is changed from outside the pane.
   useEffect(() => {
     if (!lastTab) return;
-    const t = paneTab(lastTab, gitHere);
+    const t = paneTab(lastTab, gitHere, threadShown);
     if (t === tab) return;
     // Same rule as showTab: a switch done FOR the user (the commit dialog
     // jumping to the shell to watch pre-commit hooks) must be visible, so the
@@ -670,6 +672,11 @@ function PaneImpl({
     setTimeout(() => peekTerm(title, t === "shell" ? "shell" : "agent")?.doFit(), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastTab]);
+  // A team run that ends (or a lead that hands it on) takes its tab with it:
+  // the pane goes back to the agent rather than an empty body.
+  useEffect(() => {
+    if (tab === "thread" && !threadShown) setTab("agent");
+  }, [tab, threadShown]);
 
   // Looking at the Thread is what "seen" means: on open, and again whenever a
   // new report lands while it is open, so the badge only ever counts reports
@@ -841,7 +848,7 @@ function PaneImpl({
             <p className="muted missing-path">{inst.folder || inst.path || ""}</p>
             <button
               type="button"
-              className="missing-cleanup danger"
+              className="btn btn-danger missing-cleanup"
               onClick={(e) => {
                 e.stopPropagation();
                 cleanupMissing(title);
@@ -972,7 +979,19 @@ function PaneImpl({
   // header, except a Queue with something in it, a Map with changes or zone
   // state, or a fast-track someone set: those are state, not options.
   const queueBusy = pending > 0 || holding;
-  const mapBusy = mapHasState(inst, rzChip);
+  // The Map arrives by itself when a situation calls for it (lib/mapSituation:
+  // merge trouble, a rule hit, a plan waiting) and leaves when it is over.
+  // Arriving only ADDS the tab — it never switches this pane's tab or moves
+  // focus; a click on it opens the Map framed on what matters.
+  const arrived = mapSituation({
+    git: gitHere,
+    redzone: inst.redzone,
+    merge_state: inst.merge_state,
+    shared_branch: inst.shared_branch,
+    behind: inst.behind,
+    seenAt: mapSeen,
+    dismissed: mapDismissed,
+  });
   const headerAll = headerItems(paneHeader, {
     active: tab,
     sharedFolder,
@@ -980,7 +999,7 @@ function PaneImpl({
     thread: threadShown,
     calm,
     queueBusy,
-    mapBusy,
+    mapArrived: !!arrived,
     flight: true,
     ftBusy: !!ft && (ft.lane !== "leave" || ft.halted || ft.active || !!ftMenu),
   });
@@ -990,7 +1009,7 @@ function PaneImpl({
   // "Add a stop…"), and the tab you are on always stays. A header the person
   // customized keeps their choice.
   const tabHasState = (id: PaneTabId) =>
-    id === "queue" ? queueBusy : id === "map" ? mapBusy : id === "flight" ? !!inst.flight : true;
+    id === "queue" ? queueBusy : id === "map" ? !!arrived : id === "flight" ? !!inst.flight : true;
   const items =
     paneHeader === null
       ? { ...headerAll, tabs: headerAll.tabs.filter((id) => id === tab || tabHasState(id)) }
@@ -1121,24 +1140,55 @@ function PaneImpl({
       </button>
     ),
     map: (
-      <button
-        key="map"
-        data-tab="map"
-        role="tab"
-        aria-selected={tab === "map"}
-        className={"map-tab" + (tab === "map" ? " active" : "")}
-        title={"Code map — the worktree as a tree: agents, zones, plan, blast radius" + chordTip("m") + (mapBadge ? "\n" + mapBadge.title : "")}
-        aria-label={mapBadge ? "Map, " + mapBadge.title : undefined}
-        onClick={(e) => { e.stopPropagation(); showTab("map"); }}
-      >
-        <TabIcon name="map" />
-        <span className="tab-label">Map</span>
-        {mapBadge && (
-          <span className={"queue-tab-badge map-badge " + mapBadge.cls} aria-hidden="true">
-            {mapBadge.label}
-          </span>
+      <span key="map" className={"map-tab-wrap" + (arrived ? " map-arrived" : "")}>
+        <button
+          data-tab="map"
+          role="tab"
+          aria-selected={tab === "map"}
+          className={"map-tab" + (tab === "map" ? " active" : "") + (arrived ? " arrived" : "")}
+          data-situation={arrived ? arrived.kind : undefined}
+          title={
+            arrived
+              ? arrivedTitle(arrived) + chordTip("m")
+              : "Code map — a picture of the code: where each agent is working, what could break, which folders an agent may touch" +
+                chordTip("m") +
+                (mapBadge ? "\n" + mapBadge.title : "")
+          }
+          aria-label={arrived ? "Map, " + arrived.why : mapBadge ? "Map, " + mapBadge.title : undefined}
+          onClick={(e) => {
+            e.stopPropagation();
+            // Arrived: the click opens it framed on what it came for.
+            if (arrived && tab !== "map") useUi.getState().openMap(title, arrived.focus);
+            else showTab("map");
+          }}
+        >
+          <TabIcon name="map" />
+          <span className="tab-label">Map</span>
+          {arrived ? (
+            <span className="map-arrived-dot" aria-hidden="true" />
+          ) : (
+            mapBadge && (
+              <span className={"queue-tab-badge map-badge " + mapBadge.cls} aria-hidden="true">
+                {mapBadge.label}
+              </span>
+            )
+          )}
+        </button>
+        {arrived && tab !== "map" && (
+          <button
+            type="button"
+            className="map-arrived-x"
+            title="Hide the Map — it won't come back for this"
+            aria-label="Hide the Map for this"
+            onClick={(e) => {
+              e.stopPropagation();
+              dismissMapSituation(title, arrived.key);
+            }}
+          >
+            ×
+          </button>
         )}
-      </button>
+      </span>
     ),
     queue: (
       <button
@@ -1196,14 +1246,14 @@ function PaneImpl({
         aria-selected={tab === "thread"}
         className={"thread-tab" + (tab === "thread" ? " active" : "")}
         title={
-          "Thread — this session's workers, what they reported and what passed between them; write to any of them as you" + chordTip("t") +
+          TEAM_RUN_LABEL + " — the team run this session leads: its plan and merge order to approve, its workers, what they reported; write to any of them as you" + chordTip("t") +
           (badge.needs ? `\n${badge.needs} need${badge.needs === 1 ? "s" : ""} you` : "") +
           (badge.fresh ? `\n${badge.fresh} new report${badge.fresh === 1 ? "" : "s"}` : "")
         }
         onClick={(e) => { e.stopPropagation(); showTab("thread"); }}
       >
         <TabIcon name="thread" />
-        <span className="tab-label">Thread</span>
+        <span className="tab-label">{TEAM_RUN_LABEL}</span>
         {badge.count > 0 && (
           <span className={"queue-tab-badge thread-badge" + (badge.needs ? " needs" : "")}>
             {badge.count > 99 ? "99+" : String(badge.count)}
@@ -1931,6 +1981,7 @@ export function TermCover({
         <p className="term-cover-head">Waiting for memory</p>
         <p>It wakes by itself once there is room — other agents start first, one at a time.</p>
         <button
+          className="btn btn-primary"
           type="button"
           disabled={busy}
           title="Wake it now, past the launch gate"
@@ -1953,6 +2004,7 @@ export function TermCover({
         <p className="term-cover-head">Waiting its turn</p>
         <p>Its agent starts when the workers before it finish.</p>
         <button
+          className="btn btn-primary"
           type="button"
           disabled={busy}
           title="Start this worker's agent now, before its turn"
@@ -1975,7 +2027,7 @@ export function TermCover({
       <div className="term-loading term-cover" role="alert">
         <p className="term-cover-head">{kind === "shell" ? "The shell didn't start" : "The session didn't attach"}</p>
         {h?.error ? <p className="term-cover-error">{h.error}</p> : null}
-        <button type="button" onClick={retry}>
+        <button className="btn btn-primary" type="button" onClick={retry}>
           Retry
         </button>
       </div>
@@ -1983,7 +2035,7 @@ export function TermCover({
   return (
     <div className="term-loading term-cover" role="status">
       <p className="term-cover-head">Can't reach the session — retrying</p>
-      <button type="button" onClick={retry}>
+      <button className="btn btn-secondary" type="button" onClick={retry}>
         Retry
       </button>
     </div>
@@ -2163,6 +2215,11 @@ function PaneArrivingStrip({ inst }: { inst: Instance }) {
         <span className="pv-text" title={a.title} aria-live="polite">
           Arriving from {from} — its agent starts once {from} closes the original
         </span>
+        {a.closing ? (
+          <span className="pv-text pane-arriving-closing" title={a.title}>
+            closing…
+          </span>
+        ) : (
         <button
           type="button"
           className="btn btn-secondary btn-sm pv-btn"
@@ -2176,6 +2233,7 @@ function PaneArrivingStrip({ inst }: { inst: Instance }) {
         >
           Cancel move
         </button>
+        )}
       </div>
     </div>
   );

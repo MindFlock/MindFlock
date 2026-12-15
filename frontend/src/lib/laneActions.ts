@@ -330,7 +330,7 @@ export async function moveOutOfGroup(runId: string, taskId: string): Promise<voi
 }
 
 /** Make `title` the lead of a split run: it proposes the pieces, the user
- * approves them in its Thread tab, MindFlock starts and merges them back.
+ * approves them in its Team run tab, MindFlock starts and merges them back.
  * `lead` names the existing session, which becomes the lead (an older server
  * without `caps.team_runs.split` refuses splits, and every control that calls
  * this is disabled with SERVER_NO_SPLIT). */
@@ -370,7 +370,7 @@ export async function splitSession(
   const cur = laneChoice(inst);
   await startSplitOf(inst, name, cur.lane === "leave" ? "pr" : cur.lane, cur.askFirst);
   useUi.getState().threadOpen(inst.title);
-  return `${name} is proposing its workers — approve the split in its Thread tab`;
+  return `${name} is proposing its workers — approve the split in its Team run tab`;
 }
 
 /** The fast-track a new single session was given in the New dialog, applied

@@ -190,7 +190,7 @@
   flex: 1 1 120px;
 }
 
-.rzd-add button {
+.rzd-add button:where(:not(.btn)) {
   flex: none;
   border-radius: var(--radius);
   padding: var(--ctl-pad);
@@ -202,11 +202,11 @@
   color: var(--text);
 }
 
-.rzd-add button:hover:enabled {
+.rzd-add button:where(:not(.btn)):hover:enabled {
   border-color: var(--accent);
 }
 
-.rzd-add button:disabled {
+.rzd-add button:where(:not(.btn)):disabled {
   opacity: 0.5;
   cursor: default;
 }
