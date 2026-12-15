@@ -911,7 +911,9 @@ def _own_push(rule: dict, data: dict) -> bool:
     cover = str(data.get("covered_by") or "")
     if cover and cover != rule.get("id"):
         return False
-    if rule.get("id") == "unattended_failed" and data.get("push") is False:
+    if rule.get("id") == "unattended_failed" and (
+        data.get("push") is False or data.get("quiet")
+    ):
         return False
     return True
 
@@ -1072,6 +1074,14 @@ def push_body(rule: dict, envelope: dict, dialog: Optional[dict]) -> "tuple[str,
     spell it out letter by letter). Anything else gets the rule's own
     template, exactly as before."""
     generic = _fill(rule.get("body", ""), envelope)
+    if rule.get("id") == "unattended_failed" and not _agent_words_on():
+        # Agent words off: nothing an agent or a command printed rides the
+        # push server — our own fixed words for the reason, no output.
+        data = envelope.get("data") if isinstance(envelope.get("data"), dict) else {}
+        return (
+            str(data.get("plain") or "It didn't succeed. Open MindFlock to see why"),
+            False,
+        )
     if rule.get("id") not in _SPOKEN_RULES or not _agent_words_on():
         return generic, False
     data = envelope.get("data") if isinstance(envelope.get("data"), dict) else {}
@@ -1443,6 +1453,12 @@ class NotifyAddon(Addon):
                 ):
                     dialog = _read_dialog(session) or _read_unparsed_dialog(session)
                 key = (session, str(rule["id"]))
+                if rule["id"] == "unattended_failed":
+                    # One push per RUN: items with no session (a missed
+                    # schedule, a refused start, a ticket) raised in one
+                    # pass all share session "", so the rule's 5 s window
+                    # would have kept all but the first off the phone.
+                    key = ("unattended:" + str(data.get("key") or ""), str(rule["id"]))
                 asked = self._asked_key(session, rule, envelope, dialog)
                 now = time.monotonic()
                 with self._push_lock:

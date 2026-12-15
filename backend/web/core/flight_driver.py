@@ -195,12 +195,13 @@ def _announce(before: Optional[dict], after: Optional[dict]) -> None:
     # A route that started by itself and stopped on a failure is told ONCE,
     # with its reason (core.unattended: its own event and switch); the
     # route's own finished / needs-you notices then say nothing more.
+    # With that switch off, the route's own notices speak as they always did.
+    from backend.web.core import unattended as _unattended
+
     alerted = None
     if _view_key(before) != _view_key(after):
-        from backend.web.core import unattended as _unattended
-
         alerted = _unattended.on_flight(before, after)
-    covered = {"covered_by": "unattended_failed"} if alerted else {}
+    covered = _unattended.covering(alerted)
     keys: List[str] = []
     step = _flights.step_view(after)
     if after["state"] == "waiting_you" and step:

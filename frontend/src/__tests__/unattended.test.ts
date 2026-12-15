@@ -172,6 +172,59 @@ describe("a schedule that didn't start, in Decisions", () => {
   });
 });
 
+describe("schedules missed while this device was away", () => {
+  // Backend core/unattended `_report_away`: ONE quiet item for the gap, its
+  // runs listed, Open Schedule (each schedule's own Run now is there).
+  const item = {
+    key: "missed:away:1765790000",
+    kind: "missed",
+    name: "",
+    by: "schedule",
+    push: false,
+    quiet: true,
+    reason: { ...SIGNED_OUT, code: "missed", text: "MindFlock wasn't running from 23:10 to 07:02", fix: "", step: "" },
+    action: { kind: "schedule" },
+    runs: [
+      { kind: "plan", key: "p1", name: "Hourly sync", due: AT - 3600 },
+      { kind: "template", key: "nightly", name: "Nightly", due: AT - 7200 },
+    ],
+    title: "2 scheduled runs didn't start",
+    detail: "MindFlock wasn't running from 23:10 to 07:02",
+  };
+  const w: OutboxWaiting = {
+    key: "unattended::" + item.key,
+    title: "",
+    kind: "unattended",
+    reason: item.reason.text,
+    since: AT,
+    text: item.title,
+    actions: ["schedule", "dismiss"],
+    unattended: { ...item, device: "" },
+  };
+
+  it("is never a toast or an OS notification", () => {
+    expect(unattendedNote(item)).toBeNull();
+    expect(desktopNoteFor("run.unattended_failed", item)).toBeNull();
+    // The same item, not quiet, is announced: the flag is what holds it back.
+    expect(unattendedNote({ ...item, quiet: false })).not.toBeNull();
+  });
+
+  it("Open Schedule leads, then Dismiss", () => {
+    expect(waitingActions(w, { row: false, run: false, task: false }).map((a) => [a.key, a.label, a.primary])).toEqual([
+      ["schedule", "Open Schedule", true],
+      ["dismiss", "Dismiss", false],
+    ]);
+  });
+
+  it("its card's main button opens Schedule", () => {
+    const [c] = decisionCards({ instances: [], waiting: [w] });
+    expect(c.kind).toBe("unattended");
+    expect(c.approve.label).toBe("Open Schedule");
+    expect(c.approve.op).toEqual({ op: "wait", key: "schedule" });
+    expect(c.reject.op).toEqual({ op: "wait", key: "dismiss" });
+  });
+});
+
 describe("a remote failed route's List row says why", () => {
   it("the reason and the fix, not just Step failed", () => {
     const inst = {

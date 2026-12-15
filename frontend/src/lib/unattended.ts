@@ -50,7 +50,11 @@ export interface UnattendedItem {
   state: "open" | "cleared";
   push: boolean;
   origin: string;
-  action: { kind: "retry" | "run_plan" | "run_template" | "open" | "intake" | "none" | string; [k: string]: unknown };
+  action: { kind: "retry" | "run_plan" | "run_template" | "open" | "intake" | "schedule" | "none" | string; [k: string]: unknown };
+  /** Schedules missed while this device was asleep or off: one item listing
+   * them, never announced (no toast, OS notification or push). */
+  quiet?: boolean;
+  runs?: Array<{ kind: string; key: string; name: string; due: number }>;
   /** On the event only: the headline and "reason — fix". */
   title?: string;
   detail?: string;
@@ -136,9 +140,10 @@ export interface UnattendedWaiting {
 export const UNATTENDED_RULE = "unattended_failed";
 
 /** The toast / desktop notification for a `run.unattended_failed` event:
- * the headline and "reason — fix". */
+ * the headline and "reason — fix". None for a quiet item (missed while this
+ * device was away): it waits in Decisions and the bell instead. */
 export function unattendedNote(data: Partial<UnattendedItem> | null | undefined): { title: string; body: string } | null {
-  if (!data || !data.reason?.text) return null;
+  if (!data || !data.reason?.text || data.quiet) return null;
   return { title: data.title || "A scheduled run didn't succeed", body: data.detail || failureLine(data.reason) };
 }
 

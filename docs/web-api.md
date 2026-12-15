@@ -3227,7 +3227,7 @@ run that started by itself and didn't succeed, the reason
 below), else `null`.
 
 **Moving a route on by its session.** `POST /api/instances/{title}/route/{verb}`
-`{step?, note?}` → `{ok, flight}` (the row's `flight` dto after it): `verb` is
+`{step, note?}` → `{ok, flight}` (the row's `flight` dto after it): `verb` is
 `retry` / `skip` (a halted route, or a failure handed to you), `done` (a stop
 waiting on you), `resume` / `skip_paused` (a paused route; `skip_paused` skips
 the stop and carries on unless the next one is a halt point). The server
@@ -3235,8 +3235,9 @@ resolves the session's own route and its current stop (`core/session_route.py`):
 no flight or stop id is an address here, so the route forwards to another of
 your devices like every per-session route — `<device>::<title>` goes to that
 device (`RemoteProxyMiddleware`, one hop, its rows re-read before the
-answer). `step` is the stop the caller saw: when it is not the stop the verb
-would act on, **409** `{error: "moved_on", detail: "That stop has moved on —
+answer). `step` is the stop the caller saw, and is required: without it,
+**400** `{error: "needs_step"}` and nothing happens. When it is not the stop
+the verb would act on, **409** `{error: "moved_on", detail: "That stop has moved on —
 showing where the route is now", step}` and nothing happens. **404**
 `no_route` (`detail` "<title> isn't on a route now"), **409** `not_now`
 (nothing for that verb now), **400** `bad_verb`; the route's own refusals as
@@ -3262,11 +3263,18 @@ is one item (`core/unattended.py`, store `<config dir>/unattended.json`,
 `MINDFLOCK_UNATTENDED_FILE` overrides it; docs/flights.md "Unattended runs").
 An item: `{key, kind, name, by, session, device, flight, plan_id, template,
 reason, at, state: open|cleared, notified_at, cleared_at?, cleared_why?,
-origin, push, action}`; `reason` is `{code, text, fix, retry, step, at,
+origin, push, action, quiet?, runs?}`; `reason` is `{code, text, fix, retry, step, at,
 device, source}`; `action` what Run it now does (`{kind: "run_template",
 template}`, `{kind: "run_plan", plan_id}`, `{kind: "retry"}`, `{kind: "open",
-session}`, `{kind: "none"}`). `origin` names the device the run belongs to
-(this device's own name for its own items; `?mine=1` lists those).
+session}`, `{kind: "schedule"}` = open Schedule, `{kind: "none"}`).
+`origin` names the device the run belongs to (this device's own name for its
+own items; `?mine=1` lists those). `quiet: true` (with `runs: [{kind, key,
+name, due}]`) is the one item for schedules missed while this device was off
+or asleep (`missed:away:<start>`): listed, never pushed, toasted or shown as
+an OS notification. Items are written under `<store>.lock`; the watchdog's
+marks live in `unattended_alive.json` beside the store. A route a ticket
+pipeline started carries `auto: true` on its flight (`by: "intake"`); a
+person's Intake start does not, and is not unattended.
 
 | Method | Path | What |
 |---|---|---|
@@ -3275,13 +3283,14 @@ session}`, `{kind: "none"}`). `origin` names the device the run belongs to
 | POST | `/api/unattended/{key}/run` | Run it now → **202** `{item, started}`: a template's run (`template_schedule.run_template`) or a saved route's start (`by: "user"`); the item clears. **409** `nothing_to_run` (a route's own item: Retry its stop instead; another device's item), the start's own refusal otherwise |
 
 Guests get 403. Events: `run.unattended_failed` (once per item: data is the
-item plus `title` and `detail`) and `run.unattended_cleared` (data `{key,
-why}`); notify rule `unattended_failed`. The same item's older events carry
-`covered_by: "unattended_failed"` in their data (`flight.finished`,
+item plus `title`, `detail` and `plain`, the generic line the phone gets with
+agent words off) and `run.unattended_cleared` (data `{key, why}`); notify
+rule `unattended_failed`. While that rule is on, the same item's older events
+carry `covered_by: "unattended_failed"` in their data (`flight.finished`,
 `flight.needs_you`, `template.run_failed`) so the older rules stay quiet. An
 open item with no route to Retry is also a `waiting` row of `GET /api/outbox`:
 `{key: "unattended::<key>", title: <session or "">, kind: "unattended",
-reason, since, text: <headline>, actions: ["run_now"?, "open"?, "dismiss"],
+reason, since, text: <headline>, actions: ["run_now"?, "schedule"?, "open"?, "dismiss"],
 unattended: {key, name, by, device, reason, action}}`.
 
 A scheduled template's row in `GET /api/templates` `runs`, and a scheduled

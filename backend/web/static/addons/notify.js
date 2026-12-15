@@ -236,7 +236,14 @@ window.mindflockAddons.notify = {
         // _own_push twin.
         const covered = env.data && env.data.covered_by;
         if (covered && covered !== rule.id) continue;
-        const key = env.session + "|" + rule.id;
+        // A quiet item (schedules missed while this device was away) is
+        // listed, never shown as a notification.
+        if (env.data && env.data.quiet) continue;
+        // One per RUN for unattended_failed: its items without a session
+        // (a missed schedule, a ticket) would all share "|unattended_failed".
+        const key = rule.id === "unattended_failed" && env.data && env.data.key
+          ? "unattended:" + env.data.key + "|" + rule.id
+          : env.session + "|" + rule.id;
         const now = Date.now();
         if (now - (lastShown.get(key) || 0) < DEDUPE_MS) continue;
         lastShown.set(key, now);

@@ -49,17 +49,27 @@ import os
 import re
 import threading
 import time
-from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from contextlib import contextmanager
+from typing import Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from backend.config.config import GetConfigDir
 from backend.fsutil import atomic_write_json, read_json
 
 _FileName = "unattended.json"
+#: The watchdog's own marks (``last_alive``, ``missed_at``, ``watch_since``):
+#: kept out of the items file, which then changes only when an item does.
+_AliveName = "unattended_alive.json"
 _LOCK = threading.RLock()
+#: How long a write waits for another process's lock on the store before it
+#: goes on without it (core.flights does the same).
+FLOCK_WAIT_S = 2.0
 
-#: The ``by`` of a route that started by itself (core.flights.BY_KINDS minus
-#: the person's own ``user``; ``agent:<title>`` is an agent's, supervised).
-UNATTENDED_BY = frozenset({"schedule", "main_push", "main_red", "hook", "intake"})
+#: The ``by`` of a route that started by itself: a schedule, a webhook, a
+#: watched branch. ``intake`` counts only with the flight's ``auto`` mark (the
+#: ticket pipeline's own auto-start); a person's Intake start, a person's Run
+#: now (``user``) and an agent's start (``agent:<title>``) are attended, and so
+#: is anything unknown.
+UNATTENDED_BY = frozenset({"schedule", "main_push", "main_red", "hook"})
 #: How each one is said ("A scheduled run …").
 BY_WORDS = {
     "schedule": "scheduled",
@@ -97,6 +107,19 @@ STALL_DEFAULT_S = 3 * 3600.0
 #: Items kept: cleared ones this long, at most MAX_ITEMS in all.
 KEEP_S = 14 * 24 * 3600.0
 MAX_ITEMS = 300
+#: An open item older than this is closed quietly (no notification): nothing
+#: stays on the list forever. A ticket's item lives as long as the pipeline's
+#: own window (:data:`MISSED_WINDOW_S`).
+OPEN_MAX_S = 7 * 24 * 3600.0
+#: How often the "still running" mark (``last_alive``) is written: often
+#: enough to say when MindFlock stopped, rarely enough not to churn the disk.
+ALIVE_EVERY_S = 300.0
+#: A gap between scans this long means the computer slept.
+ASLEEP_GAP_S = 5 * TICK_S
+#: The stop kinds a stall is judged on: the ones whose job is to work. A
+#: stop whose job is to wait (for you, a timer, reviews, checks, workers, a
+#: merge, a verify) is never "stuck" for waiting.
+STALL_KINDS = frozenset({"agent", "prompt", "task", "command", "notify"})
 
 #: The reason codes (docs/web-api.md "Unattended runs"). A start-failure cause
 #: from the start guard arrives as ``start_failed`` with its own words.
@@ -134,13 +157,16 @@ def make_reason(
     device: str = "",
     source: str = "",
 ) -> dict:
-    """The reason a run didn't succeed, as every surface shows it."""
+    """The reason a run didn't succeed, as every surface shows it. Its words
+    are scrubbed of credentials (core.feedback.scrub: a git URL's token, an
+    ``API_KEY=…``, a bearer token) before they are stored, shown or relayed
+    — a failed command's last line or a prompt's first can carry one."""
     return {
         "code": code if code in CODES else "agent_error",
-        "text": _clip(text, 300),
-        "fix": _clip(fix, 200),
-        "retry": _clip(retry, 200),
-        "step": _clip(step, 120),
+        "text": _clip(_scrub(text), 300),
+        "fix": _clip(_scrub(fix), 200),
+        "retry": _clip(_scrub(retry), 200),
+        "step": _clip(_scrub(step), 120),
         "at": float(at) if at else time.time(),
         "device": str(device or ""),
         "source": str(source or ""),
@@ -167,8 +193,48 @@ def normalize_reason(raw) -> Optional[dict]:
     )
 
 
+def _scrub(text) -> str:
+    try:
+        from backend.web.core import feedback
+
+        return feedback.scrub(str(text or ""), paths=False)[0]
+    except Exception:  # noqa: BLE001 — never say it unscrubbed
+        return ""
+
+
+#: Each reason, in our own fixed words only — what a phone push says when
+#: ``notifications.ntfy_agent_words`` is off (nothing the agent or a command
+#: printed travels through the push server).
+PLAIN_WORDS = {
+    "signed_out": "The agent is logged out",
+    "dialog": "It is waiting on a prompt nobody answered",
+    "usage_limit": "The agent hit its usage limit",
+    "billing": "The agent's account refused the run",
+    "agent_error": "The agent stopped on an error",
+    "start_failed": "The agent couldn't start",
+    "agent_missing": "The agent isn't installed",
+    "folder_missing": "Its folder is missing",
+    "refused": "It couldn't start",
+    "step_failed": "A step failed",
+    "stalled": "It stopped making progress",
+    "nothing_done": "It finished without doing anything",
+    "missed": "It didn't start at its time",
+    "device_offline": "The device that runs it was offline",
+    "ticket_failed": "A ticket couldn't be worked on",
+    "trigger_error": "It can't watch the branch",
+}
+
+
+def plain_line(item: dict) -> str:
+    """The push body without anyone's output: "A step failed. Open MindFlock
+    to see why"."""
+    code = str((item.get("reason") or {}).get("code") or "")
+    return "%s. Open MindFlock to see why" % PLAIN_WORDS.get(code, "It didn't succeed")
+
+
 def _clip(text, limit: int) -> str:
-    flat = " ".join(str(text or "").split())
+    """One line of printable text, at most ``limit`` characters."""
+    flat = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(text or "")).split())
     return flat if len(flat) <= limit else flat[: limit - 1].rstrip() + "…"
 
 
@@ -223,13 +289,18 @@ def signed_out_screen(program: str, text: str) -> bool:
 
 
 def session_reason(
-    row: Optional[dict], device: str = "", now: Optional[float] = None
+    row: Optional[dict],
+    device: str = "",
+    now: Optional[float] = None,
+    not_before: float = 0.0,
 ) -> Optional[dict]:
     """Why an unattended session's agent never got its work done, from its
     ``/api/instances`` row alone — None when nothing says it failed. Order:
     the agent could not start at all, then it is signed out, then the CLI
     said its turn failed, then a usage limit, then a prompt nobody answered
-    (after :data:`DIALOG_GRACE_S`)."""
+    (after :data:`DIALOG_GRACE_S`). ``not_before``: the run's (or stop's)
+    start — a CLI turn failure older than that belongs to an earlier run.
+    Every reason's ``at`` is when its condition BEGAN, never now."""
     if not isinstance(row, dict):
         return None
     now = time.time() if now is None else now
@@ -246,6 +317,9 @@ def session_reason(
             str(start.get("text") or "Couldn't start the agent") + on,
             str(start.get("detail") or "Fix it there, then press Retry"),
             retry="Retry starts the agent again",
+            # When it gave up (stable: a dismissed item stays dismissed
+            # while the same give-up stands).
+            at=start.get("at") or start.get("since") or row.get("activity_since"),
             device=device,
             source="start_guard:%s" % (start.get("cause") or ""),
         )
@@ -270,8 +344,13 @@ def session_reason(
         and signed_out_screen(program, ask_text)
     ):
         if waited >= SIGNED_OUT_GRACE_S or not since:
-            return _signed_out(agent, device)
+            # Since when the screen has asked (stable, see make_reason).
+            return _signed_out(agent, device, at=since or None)
     tf = row.get("turn_failure") if isinstance(row.get("turn_failure"), dict) else None
+    if tf and not_before and float(tf.get("ts") or 0) < not_before:
+        # A failure from before this stop began (the row reads the CLI's
+        # last turn whatever incarnation it was): not this run's.
+        tf = None
     if tf:
         kind = str(tf.get("kind") or "")
         msg = str(tf.get("message") or tf.get("error") or "")
@@ -408,7 +487,13 @@ def step_reason(flight: dict) -> Optional[dict]:
 
 
 def is_unattended(flight: Optional[dict]) -> bool:
-    return isinstance(flight, dict) and str(flight.get("by") or "") in UNATTENDED_BY
+    """Whether nobody pressed anything to start ``flight``: a schedule, a
+    webhook, a watched branch, or the ticket pipeline's own auto-start
+    (``by`` "intake" WITH the ``auto`` mark). Unknown is attended."""
+    if not isinstance(flight, dict):
+        return False
+    by = str(flight.get("by") or "")
+    return by in UNATTENDED_BY or (by == "intake" and bool(flight.get("auto")))
 
 
 def _agent_stop(flight: dict) -> Optional[dict]:
@@ -428,13 +513,23 @@ def flight_reason(
     """Why an unattended route didn't succeed: its session's agent first
     (signed out, a prompt nobody answered — the route's stop failing is the
     symptom), else its failed stop."""
-    sess = session_reason(row, device) if row else None
+    sess = session_reason(row, device, not_before=stop_since(flight)) if row else None
     if sess is not None:
         stop = _agent_stop(flight)
         if stop is not None:
             sess["step"] = _clip(stop.get("title") or "", 120)
         return sess
     return step_reason(flight)
+
+
+def stop_since(flight: dict) -> float:
+    """When the route's current stop began (0 when unknown)."""
+    steps = flight.get("steps") or []
+    cur = int(flight.get("cursor") or 0)
+    if 0 <= cur < len(steps):
+        ss = (flight.get("step_states") or {}).get(steps[cur].get("id")) or {}
+        return float(ss.get("since") or 0)
+    return 0.0
 
 
 def usual_length(plan_id: str, flights: Iterable[dict]) -> Optional[float]:
@@ -454,29 +549,60 @@ def usual_length(plan_id: str, flights: Iterable[dict]) -> Optional[float]:
     return spans[len(spans) // 2]
 
 
-def stall_reason(flight: dict, flights: Iterable[dict], now: float) -> Optional[dict]:
-    """A running unattended route with no new event for much longer than
+def last_moved(flight: dict) -> float:
+    """When the route last moved: its newest history event, its own
+    ``updated``, its current stop's start and that stop's own phase (a review
+    round moves ``phase_since``, not the history)."""
+    hist = flight.get("history") or []
+    ats = [float(h.get("at") or 0) for h in hist if isinstance(h, dict)]
+    ats += [float(flight.get("started") or 0), float(flight.get("updated") or 0)]
+    steps = flight.get("steps") or []
+    cur = int(flight.get("cursor") or 0)
+    if 0 <= cur < len(steps):
+        ss = (flight.get("step_states") or {}).get(steps[cur].get("id")) or {}
+        d = ss.get("detail") if isinstance(ss.get("detail"), dict) else {}
+        ats += [float(ss.get("since") or 0), float(d.get("phase_since") or 0)]
+    return max(ats) if ats else 0.0
+
+
+def stall_reason(
+    flight: dict,
+    flights: Iterable[dict],
+    now: float,
+    row: Optional[dict] = None,
+    since_boot: float = 0.0,
+) -> Optional[dict]:
+    """A running unattended route that has not moved for much longer than
     this route usually takes (:data:`STALL_FACTOR` × its median, at least
-    :data:`STALL_FLOOR_S`) → a ``stalled`` reason, else None."""
+    :data:`STALL_FLOOR_S`) → a ``stalled`` reason, else None.
+
+    Stalled means NOT working: never while its session's agent works or asks
+    (a prompt is the ``dialog`` reason's), never at a stop whose job is to
+    wait (only :data:`STALL_KINDS` count), and never for a route that has not
+    moved since ``since_boot`` (when this check first ran here: a route
+    already in the air on the first boot after an upgrade is not judged until
+    it moves once). The reason's ``at`` is when the stall began
+    (last move + the limit), so a dismissed one stays dismissed until the
+    route moves and stalls again."""
     if flight.get("state") not in ("running",):
         return None
-    hist = flight.get("history") or []
-    last = max(
-        [float(h.get("at") or 0) for h in hist if isinstance(h, dict)]
-        + [float(flight.get("started") or 0)]
-    )
-    if not last:
+    steps = flight.get("steps") or []
+    cur = int(flight.get("cursor") or 0)
+    stop = steps[cur] if 0 <= cur < len(steps) else {}
+    if str(stop.get("kind") or "") not in STALL_KINDS:
+        return None
+    if isinstance(row, dict) and (
+        str(row.get("activity") or "") == "working" or row.get("asking")
+    ):
+        return None
+    last = last_moved(flight)
+    if not last or (since_boot and last < since_boot):
         return None
     usual = usual_length(str(flight.get("plan_id") or ""), flights)
     limit = max(STALL_FLOOR_S, STALL_FACTOR * usual) if usual else STALL_DEFAULT_S
     quiet = now - last
     if quiet < limit:
         return None
-    stop = _agent_stop(flight) or {}
-    steps = flight.get("steps") or []
-    cur = int(flight.get("cursor") or 0)
-    if not stop and 0 <= cur < len(steps):
-        stop = steps[cur]
     title = str(stop.get("title") or "its current stop")
     return make_reason(
         "stalled",
@@ -489,7 +615,7 @@ def stall_reason(flight: dict, flights: Iterable[dict], now: float) -> Optional[
         "Open the session to see where it stopped",
         retry="Retry runs “%s” again" % title,
         step=title,
-        at=now,
+        at=last + limit,
         source="stall",
     )
 
@@ -514,12 +640,69 @@ def store_path() -> str:
     return guard(os.path.join(GetConfigDir(), _FileName), "unattended runs")
 
 
+def alive_path() -> str:
+    return os.path.join(os.path.dirname(store_path()), _AliveName)
+
+
+@contextmanager
+def _writing() -> Iterator[None]:
+    """One read-modify-write of the store: an exclusive advisory lock on
+    ``<store>.lock`` (``fcntl.flock`` through :func:`backend.compat.flock`)
+    — two servers on one home, or the ticket pipeline's process, never lose
+    each other's items or clears — then :data:`_LOCK`. A holder wedged past
+    :data:`FLOCK_WAIT_S` is not waited for; where the lock file can't be
+    opened the write goes on under :data:`_LOCK` alone (core.flights'
+    ``_store_write``, the house pattern)."""
+    from backend import compat
+
+    path = store_path()
+    fd: Optional[int] = None
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        fd = os.open(path + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError:
+        fd = None
+    if fd is not None:
+        deadline = time.monotonic() + FLOCK_WAIT_S
+        while True:
+            try:
+                compat.flock(fd, compat.LOCK_EX | compat.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    os.close(fd)
+                    fd = None
+                    break
+                time.sleep(0.01)
+            except BaseException:
+                os.close(fd)
+                raise
+    try:
+        with _LOCK:
+            yield
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def load_alive() -> dict:
+    return read_json(alive_path(), {}, expect=dict)
+
+
+def save_alive(**fields) -> None:
+    """Merge ``fields`` into the watchdog's marks file."""
+    with _LOCK:
+        data = load_alive()
+        data.update(fields)
+        atomic_write_json(alive_path(), data, prefix=".unattended_alive.")
+
+
 _CACHE: Dict[str, object] = {"sig": None, "data": None}
 
 
-def _load() -> dict:
-    """The store (a copy), re-read only when the file changed — every
-    session row with a route reads it."""
+def _cached() -> dict:
+    """The store as last read (NOT a copy: read-only callers only), re-read
+    only when the file changed — every session row with a route reads it."""
     path = store_path()
     try:
         st = os.stat(path)
@@ -533,6 +716,12 @@ def _load() -> dict:
         _CACHE.update(sig=sig, data={"items": items, "meta": meta})
     cached = _CACHE["data"]
     assert isinstance(cached, dict)
+    return cached
+
+
+def _load() -> dict:
+    """The store (a copy, for a read-modify-write)."""
+    cached = _cached()
     return {
         "items": {
             k: dict(v) for k, v in cached["items"].items() if isinstance(v, dict)
@@ -541,8 +730,21 @@ def _load() -> dict:
     }
 
 
+def _expire(items: Dict[str, dict], now: float) -> None:
+    """Close, quietly, every open item past its age: :data:`OPEN_MAX_S`, or
+    a ticket's past :data:`MISSED_WINDOW_S` (the pipeline's own window)."""
+    for v in items.values():
+        if v.get("state") != "open":
+            continue
+        age = now - float(v.get("at") or v.get("seen_at") or now)
+        limit = MISSED_WINDOW_S if v.get("kind") == "ticket" else OPEN_MAX_S
+        if age > limit:
+            v.update(state="cleared", cleared_at=now, cleared_why="expired")
+
+
 def _save(data: dict, now: float) -> None:
     items = data["items"]
+    _expire(items, now)
     for key in [
         k
         for k, v in items.items()
@@ -562,7 +764,7 @@ def items(include_cleared: bool = False, mine: bool = False) -> List[dict]:
     ``include_cleared``); ``mine`` — only those that happened on THIS device
     (what another device polls)."""
     with _LOCK:
-        data = _load()
+        data = _cached()
     me = this_device()
     out = []
     for v in data["items"].values():
@@ -576,8 +778,9 @@ def items(include_cleared: bool = False, mine: bool = False) -> List[dict]:
 
 
 def get(key: str) -> Optional[dict]:
+    """One item (a copy), without copying the whole store."""
     with _LOCK:
-        v = _load()["items"].get(key)
+        v = _cached()["items"].get(key)
     return dict(v) if isinstance(v, dict) else None
 
 
@@ -598,12 +801,22 @@ def report(
     action: Optional[dict] = None,
     now: Optional[float] = None,
     emit: bool = True,
+    relay_from: str = "",
+    extra: Optional[dict] = None,
 ) -> Optional[dict]:
-    """Record a run that didn't succeed. A NEW key (or one cleared before
-    and failing again for a newer reason) is announced once
+    """Record a run that didn't succeed. A NEW key is announced once
     (``run.unattended_failed``) and returned; a key already open is updated
-    in place (its reason may sharpen) and None is returned — never a second
-    notification for the same run."""
+    in place only when its words changed (its reason may sharpen), and None
+    is returned — never a second notification for the same run.
+
+    A CLEARED key (dismissed, succeeded, expired) is raised again only when
+    its condition began after the clear (``reason.at`` > ``cleared_at``):
+    every reason's ``at`` is when its condition began, so a dismissed stall
+    or signed-out screen stays dismissed until it ends and begins again.
+
+    ``relay_from``: the device this item came from (:func:`adopt_remote`):
+    it may only add or update items IT originated — never overwrite this
+    device's own or a third device's."""
     now = time.time() if now is None else now
     me = this_device()
     item = {
@@ -624,23 +837,30 @@ def report(
         "push": bool(push),
         "action": action or _default_action(kind, flight, plan_id, template, session),
     }
-    with _LOCK:
+    if extra:
+        item.update(extra)
+    with _writing():
         data = _load()
         old = data["items"].get(key)
+        if (
+            relay_from
+            and isinstance(old, dict)
+            and str(old.get("origin") or "") != relay_from
+        ):
+            return None
         fresh = old is None or (
             old.get("state") == "cleared"
             and float(item["at"]) > float(old.get("cleared_at") or 0)
         )
         if not fresh:
-            # Same run: keep its first sighting, take the newer words.
-            merged = dict(old)
-            if old.get("state") == "open":
-                merged.update(
-                    reason=reason,
-                    session=session or old.get("session") or "",
-                    seen_at=now,
+            if old.get("state") == "open" and (
+                _words(old.get("reason")) != _words(reason)
+                or (session and session != old.get("session"))
+            ):
+                # Same run, sharper words: keep its first sighting.
+                data["items"][key] = dict(
+                    old, reason=reason, session=session or old.get("session") or ""
                 )
-                data["items"][key] = merged
                 _save(data, now)
             return None
         item["notified_at"] = now
@@ -651,23 +871,52 @@ def report(
     return item
 
 
+def _words(reason) -> tuple:
+    r = reason if isinstance(reason, dict) else {}
+    return tuple(str(r.get(k) or "") for k in ("code", "text", "fix", "step"))
+
+
 def clear(
-    key: str, why: str = "succeeded", now: Optional[float] = None
+    key: str,
+    why: str = "succeeded",
+    now: Optional[float] = None,
+    *,
+    origin: str = "",
 ) -> Optional[dict]:
     """Close the open item ``key`` (``why``: succeeded | ran | dismissed |
-    cleared_there) and say so (``run.unattended_cleared``) — the bell row,
-    the Decisions card and the phone's push go. None when it wasn't open."""
+    cleared_there | recovered | gone | expired) and say so
+    (``run.unattended_cleared``) — the bell row, the Decisions card and the
+    phone's push go. None when it wasn't open. ``origin``: only when the
+    item came from that device (another device clears only its own)."""
     now = time.time() if now is None else now
-    with _LOCK:
+    with _writing():
         data = _load()
         old = data["items"].get(key)
         if not isinstance(old, dict) or old.get("state") != "open":
+            return None
+        if origin and str(old.get("origin") or "") != origin:
             return None
         old = dict(old, state="cleared", cleared_at=now, cleared_why=why)
         data["items"][key] = old
         _save(data, now)
     _emit("run.unattended_cleared", old)
     return old
+
+
+def covering(item: Optional[dict]) -> dict:
+    """``{"covered_by": "unattended_failed"}`` for an event an item just
+    raised now tells, while that rule is on — with it off, the older rules
+    (a route finished, a template couldn't start) say it exactly as before."""
+    if not item:
+        return {}
+    try:
+        from backend.web.addons import notify
+
+        if not notify.rule_enabled("unattended_failed"):
+            return {}
+    except Exception:  # noqa: BLE001 — unknown: let the old rules speak
+        return {}
+    return {"covered_by": "unattended_failed"}
 
 
 def _default_action(
@@ -696,6 +945,12 @@ def detail_line(item: dict) -> str:
 
 def title_line(item: dict) -> str:
     """ "Scheduled run of “Weekly post” didn't succeed"."""
+    runs = item.get("runs")
+    if isinstance(runs, list) and runs:
+        n = len(runs)
+        return "%s didn't start" % (
+            "1 scheduled run" if n == 1 else "%d scheduled runs" % n
+        )
     by = BY_WORDS.get(str(item.get("by") or ""), "automatic")
     name = str(item.get("name") or "")
     head = "%s run" % by.capitalize()
@@ -716,6 +971,8 @@ def _emit(event: str, item: dict) -> None:
         data = dict(item)
         data["title"] = title_line(item)
         data["detail"] = detail_line(item)
+        # The push body without anyone's output (agent words off).
+        data["plain"] = plain_line(item)
         events.BUS.emit(event, session=str(item.get("session") or ""), data=data)
     except Exception:  # noqa: BLE001 — an alert never breaks its caller
         pass
@@ -798,7 +1055,11 @@ def _report_flight(
 
 def _note_failure(flight: dict, reason: dict) -> None:
     """Keep the reason on the route itself (``flight.failure``): its
-    session row carries it to every surface and every linked device."""
+    session row carries it to every surface and every linked device.
+    Written only when it changed (a still-failing route seen every minute
+    costs no write)."""
+    if _words(flight.get("failure")) == _words(reason):
+        return
     try:
         from backend.web.core import flights
 
@@ -833,9 +1094,16 @@ def failure_of(flight: dict) -> Optional[dict]:
 _SESSION_CODES = frozenset({"signed_out", "dialog", "usage_limit", "stalled"})
 
 
-def scan_flights(now: float, flights: List[dict], rows: Dict[str, dict]) -> List[dict]:
+def scan_flights(
+    now: float,
+    flights: List[dict],
+    rows: Dict[str, dict],
+    since_boot: float = 0.0,
+) -> List[dict]:
     """Unattended routes still in the air whose agent never ran (signed
-    out, a prompt nobody answered, a limit) or that stalled → raised items."""
+    out, a prompt nobody answered, a limit) or that stalled → raised items.
+    ``since_boot``: when this check first ran on this device (no stall is
+    judged on a route that hasn't moved since)."""
     raised = []
     for f in flights:
         if not is_unattended(f) or f.get("state") not in ("running", "waiting_you"):
@@ -843,11 +1111,11 @@ def scan_flights(now: float, flights: List[dict], rows: Dict[str, dict]) -> List
         reason = None
         row = rows.get(str(f.get("session") or ""))
         if _agent_stop(f) is not None:
-            reason = session_reason(row, "", now)
+            reason = session_reason(row, "", now, not_before=stop_since(f))
             if reason is not None:
                 reason["step"] = _clip(_agent_stop(f).get("title") or "", 120)
         if reason is None:
-            reason = stall_reason(f, flights, now)
+            reason = stall_reason(f, flights, now, row, since_boot)
         if reason is None:
             # Its agent got going after all (logged in, the prompt
             # answered): the item it raised goes.
@@ -886,7 +1154,11 @@ def scan_templates(
             continue
         key = "template:%s:%d" % (name, int(at))
         row = rows.get(title)
-        reason = session_reason(row, "", now)
+        if row is None and rows:
+            # Its session is gone (killed, deleted): nothing left to say.
+            clear(key, "gone", now)
+            continue
+        reason = session_reason(row, "", now, not_before=at)
         if reason is None:
             if row and row.get("activity") == "working":
                 clear(key, "succeeded", now)
@@ -1067,47 +1339,78 @@ def _iso_epoch(raw) -> float:
 # --------------------------------------------------------------------------- #
 # Linked devices
 # --------------------------------------------------------------------------- #
+#: What an item from another device may be.
+_REMOTE_KINDS = frozenset({"flight", "template", "plan", "missed", "trigger", "ticket"})
+#: A key from another device: one of ours, printable, bounded.
+_REMOTE_KEY = re.compile(
+    r"^(?:flight|template|plan|missed|trigger|ticket):[^\x00-\x1f\x7f]{1,200}$"
+)
+
+
+def _clean(text, limit: int) -> str:
+    """Another device's word: printable, one line, clipped."""
+    flat = re.sub(r"[\x00-\x1f\x7f]", " ", str(text or ""))
+    return _clip(flat, limit)
+
+
 def adopt_remote(
     device: str, remote_items: List[dict], now: Optional[float] = None
 ) -> List[dict]:
-    """Items another device reported about its own runs → items here (same
+    """Items a FLEET member reported about its own runs → items here (same
     key: a run told once whichever device relays it; ``push`` off — the
-    device it ran on pushes the phone). One it cleared clears here."""
+    device it ran on pushes the phone). One it cleared clears here.
+
+    Nothing from another device is taken on trust: only items it says are
+    its own (``origin`` is that device), of a known kind and key shape, every
+    word cleaned and clipped and the reason rebuilt (and scrubbed) here; it
+    may add or update only items it originated, and clear only those —
+    never one of this device's or a third device's. Its session is named
+    ``<device>::<title>`` (one hop: a title that already names a device is
+    refused)."""
     now = time.time() if now is None else now
+    device = _clean(device, 120)
+    if not device:
+        return []
     raised = []
-    for it in remote_items or []:
-        if not isinstance(it, dict) or not it.get("key"):
+    for it in (remote_items or [])[:MAX_ITEMS]:
+        if not isinstance(it, dict):
             continue
-        key = str(it["key"])
+        key = str(it.get("key") or "")
+        if not _REMOTE_KEY.match(key) or str(it.get("origin") or "") != device:
+            continue
         if it.get("state") == "cleared":
-            clear(key, "cleared_there", now)
+            clear(key, "cleared_there", now, origin=device)
+            continue
+        kind = str(it.get("kind") or "")
+        if kind not in _REMOTE_KINDS:
+            continue
+        raw_session = _clean(it.get("session"), 200)
+        if "::" in raw_session:
             continue
         reason = normalize_reason(it.get("reason"))
         if reason is None:
             continue
-        reason["device"] = reason["device"] or device
+        reason["device"] = device
+        by = str(it.get("by") or "")
+        session = _remote_title(device, raw_session)
         item = report(
             key,
-            kind=str(it.get("kind") or "flight"),
-            name=str(it.get("name") or ""),
+            kind=kind,
+            name=_clean(it.get("name"), 160),
             reason=reason,
-            by=str(it.get("by") or "schedule"),
-            session=_remote_title(device, str(it.get("session") or "")),
+            by=by if by in BY_WORDS else "",
+            session=session,
             device=device,
-            flight=str(it.get("flight") or ""),
-            plan_id=str(it.get("plan_id") or ""),
-            template=str(it.get("template") or ""),
-            origin=str(it.get("origin") or device),
+            flight=_clean(it.get("flight"), 64),
+            plan_id=_clean(it.get("plan_id"), 64),
+            template=_clean(it.get("template"), 160),
+            origin=device,
             push=False,
             action=(
-                {
-                    "kind": "open",
-                    "session": _remote_title(device, str(it.get("session") or "")),
-                }
-                if it.get("session")
-                else {"kind": "none"}
+                {"kind": "open", "session": session} if session else {"kind": "none"}
             ),
             now=now,
+            relay_from=device,
         )
         if item:
             raised.append(item)
@@ -1121,14 +1424,18 @@ def _remote_title(device: str, title: str) -> str:
 
 
 async def scan_remote(now: float) -> List[dict]:
-    """Ask each connected device for its own items (``GET
-    /api/unattended?mine=1``) and adopt them."""
+    """Ask each FLEET member (core.remote.fleet_devices: the only peers
+    anything that adopts data from another device may talk to — never a
+    merely connected tailnet node) for its own items (``GET
+    /api/unattended?mine=1``) and adopt them, off the event loop."""
+    import asyncio
+
     try:
         from backend.web.core import remote
     except Exception:  # noqa: BLE001
         return []
     raised: List[dict] = []
-    for dev in remote.connected_devices():
+    for dev in remote.fleet_devices():
         status, body = await remote.get_json(
             dev, "/api/unattended?mine=1&cleared=1", timeout=4.0
         )
@@ -1136,8 +1443,45 @@ async def scan_remote(now: float) -> List[dict]:
             continue
         got = body.get("items")
         if isinstance(got, list):
-            raised += adopt_remote(str(dev.get("key") or ""), got, now)
+            raised += await asyncio.to_thread(
+                adopt_remote, str(dev.get("key") or ""), got, now
+            )
     return raised
+
+
+def forget_session(title: str, now: Optional[float] = None) -> List[dict]:
+    """A session was deleted: this device's open items about it close (its
+    route's, its template run's) — nothing is left to open or retry."""
+    if not title:
+        return []
+    out = []
+    for v in items():
+        if v.get("session") == title and "::" not in title:
+            got = clear(str(v.get("key") or ""), "gone", now)
+            if got:
+                out.append(got)
+    return out
+
+
+_UNSUB: Optional[Callable[[], None]] = None
+
+
+def subscribe() -> None:
+    """Close a deleted session's items (``session.deleted`` on the bus;
+    idempotent — the server calls it once at start)."""
+    global _UNSUB
+    if _UNSUB is not None:
+        return
+    try:
+        from backend.web.core import events
+
+        def _on(env: dict) -> None:
+            if env.get("event") == "session.deleted" and env.get("session"):
+                forget_session(str(env["session"]))
+
+        _UNSUB = events.BUS.subscribe(_on)
+    except Exception:  # noqa: BLE001
+        _UNSUB = None
 
 
 # --------------------------------------------------------------------------- #
@@ -1196,29 +1540,56 @@ def missed_dues(
 #: in a gap between ticks fell while the computer slept.
 _BOOT_AT = time.time()
 _TICKS: List[float] = []
+#: What the marks file said when this process first looked (``last_alive``
+#: of the run before this one), read before the first tick rewrites it.
+_PREV: Dict[str, float] = {}
+
+
+def _prev_alive() -> float:
+    if "last_alive" not in _PREV:
+        try:
+            _PREV["last_alive"] = float(load_alive().get("last_alive") or 0)
+        except Exception:  # noqa: BLE001
+            _PREV["last_alive"] = 0.0
+    return _PREV["last_alive"]
+
+
+def away_gap(
+    due: float, prev_alive: float, boot_at: float, ticks: List[float]
+) -> Optional[Tuple[str, float, float]]:
+    """``(how, from, to)`` when THIS device wasn't there at ``due``: ``off``
+    (MindFlock wasn't running: the due time fell between the last sign of
+    the run before this one and this one's start) or ``asleep`` (a gap of
+    more than :data:`ASLEEP_GAP_S` between scans); None when it was up —
+    then a missed run is the schedule's own failure."""
+    if due < boot_at:
+        if not prev_alive or prev_alive < due:
+            return ("off", prev_alive, boot_at)
+        return None
+    before = [t for t in ticks if t <= due]
+    after = [t for t in ticks if t > due]
+    if before and after and after[0] - before[-1] > ASLEEP_GAP_S:
+        return ("asleep", before[-1], after[0])
+    return None
 
 
 def why_missed(due: float, meta: dict, boot_at: float, ticks: List[float]) -> str:
     """Why nothing ran at ``due`` on THIS device, in words."""
-    last_alive = float(meta.get("last_alive") or 0)
-    if due < boot_at:
-        if last_alive and last_alive < due:
+    gap = away_gap(due, float(meta.get("last_alive") or 0), boot_at, ticks)
+    if gap is None:
+        return "the schedule didn't start it"
+    how, start, end = gap
+    if how == "off":
+        if start:
             return (
                 "MindFlock wasn't running then (it stopped at %s and started again at %s)"
-                % (
-                    _clock(last_alive),
-                    _clock(boot_at),
-                )
+                % (_clock(start), _clock(end))
             )
-        return "MindFlock wasn't running then (it started at %s)" % _clock(boot_at)
-    before = [t for t in ticks if t <= due]
-    after = [t for t in ticks if t > due]
-    if before and after and after[0] - before[-1] > 5 * TICK_S:
-        return "this computer was asleep then (from %s to %s)" % (
-            _clock(before[-1]),
-            _clock(after[0]),
-        )
-    return "the schedule didn't start it"
+        return "MindFlock wasn't running then (it started at %s)" % _clock(end)
+    return "this computer was asleep then (from %s to %s)" % (
+        _clock(start),
+        _clock(end),
+    )
 
 
 def _clock(at: float) -> str:
@@ -1283,33 +1654,62 @@ def scan_missed(
     runner: Optional[str] = None,
     runner_seen: Optional[Callable[[str], Tuple[bool, float]]] = None,
     first_watcher: Optional[bool] = None,
+    prev_alive: Optional[float] = None,
+    boot_at: Optional[float] = None,
+    ticks: Optional[List[float]] = None,
 ) -> List[dict]:
-    """The watchdog: each schedule whose due times of the last day produced
-    no run gets ONE "didn't start" item (its newest missed time and how
-    many), with why and Run it now; a schedule that ran again since clears
-    it.
+    """The watchdog (docs/flights.md "The missed-run rule").
 
-    On the device that fires schedules the reason is this device's (it
-    wasn't running, it slept). On another device, only when the device that
-    fires them was offline over a due time (it can't say for itself): "it
-    didn't start on <device>: offline" — pushed by the first of the other
-    devices only (``first_watcher``)."""
+    A due time of the last day counts only when NOTHING ran after it: a
+    schedule that ran again since (its own catch-up, a later slot, Run now)
+    clears its item. On the device that fires schedules:
+
+    * due times that fell while this device wasn't there — MindFlock wasn't
+      running, or the computer slept (:func:`away_gap`) — are ONE quiet item
+      per absence for every schedule together ("3 scheduled runs didn't
+      start while MindFlock wasn't running"), no push, Open Schedule (each
+      schedule's own Run now is there);
+    * a due time missed while it WAS up is that schedule's own failure: its
+      item, pushed.
+
+    On another device, only when the device that fires them was offline
+    over a due time (it can't say for itself): "it didn't start on
+    <device>: offline" — pushed by the first of the others only.
+
+    A schedule deleted since closes its item; a template's or saved route's
+    refusal closes once a later run of it went fine."""
     from backend.web.core import template_schedule as ts
 
     if here is None:
         here = ts.automation_here()
     if schedules is None:
         schedules = _schedules()
-    with _LOCK:
-        meta = _load()["meta"]
+    prev_alive = _prev_alive() if prev_alive is None else prev_alive
+    boot_at = _BOOT_AT if boot_at is None else boot_at
+    ticks = list(_TICKS) if ticks is None else ticks
     raised: List[dict] = []
+    wanted = set()
+    away: Dict[Tuple[str, float, float], List[dict]] = {}
+    recs: Dict[Tuple[str, str], dict] = {}
     for kind, key, name, sched, rec in schedules:
         akey = "missed:%s:%s" % (kind, key)
+        wanted.add(akey)
+        recs[(kind, key)] = rec
+        _clear_refusals(kind, key, rec, now)
+        last_run = _last_run_at(rec)
         if here:
-            missed = missed_dues(sched, rec, now)
-            why = lambda due: why_missed(
-                due, meta, _BOOT_AT, list(_TICKS)
-            )  # noqa: E731
+            missed = []
+            for d in missed_dues(sched, rec, now):
+                if d <= last_run:
+                    continue
+                gap = away_gap(d, prev_alive, boot_at, ticks)
+                if gap is None:
+                    missed.append(d)
+                else:
+                    away.setdefault(gap, []).append(
+                        {"kind": kind, "key": key, "name": name, "due": d}
+                    )
+            why = lambda due: "the schedule didn't start it"  # noqa: E731
             device, push, code = "", True, "missed"
         else:
             runner = runner if runner is not None else _runner_name()
@@ -1328,7 +1728,7 @@ def scan_missed(
                 now - MISSED_LATE_S,
             )
             missed = (
-                [d for d in dues if d > last_seen]
+                [d for d in dues if d > last_seen and d > last_run]
                 if sched and not sched.get("paused")
                 else []
             )
@@ -1353,8 +1753,13 @@ def scan_missed(
         reason = make_reason(
             code,
             text,
-            "Press Run it now to run it, or check that %s stays awake at its times"
-            % ("this computer" if here else device),
+            (
+                "Press Run it now to run it, or check that %s stays awake at its times"
+                % device
+                if device
+                else "Press Run it now to run it; if it keeps happening, open "
+                "Settings → Logs to see why the schedule didn't fire"
+            ),
             retry="Run it now starts it now",
             at=last,
             device=device,
@@ -1379,7 +1784,115 @@ def scan_missed(
         )
         if item:
             raised.append(item)
+    for gap, runs in away.items():
+        item = _report_away(gap, runs, now)
+        if item:
+            raised.append(item)
+    me = this_device()
+    for v in items():
+        k = str(v.get("key") or "")
+        if str(v.get("origin") or "") not in ("", me) or v.get("kind") != "missed":
+            continue
+        if k.startswith("missed:away:"):
+            # Every schedule it named ran since (or is gone): it goes.
+            if all(
+                (r.get("kind"), r.get("key")) not in recs
+                or _ran_since(
+                    recs[(r.get("kind"), r.get("key"))], float(r.get("due") or 0)
+                )
+                for r in v.get("runs") or []
+            ):
+                clear(k, "ran", now)
+        elif here and k not in wanted:
+            clear(k, "gone", now)  # its schedule was deleted or unscheduled
     return raised
+
+
+def _report_away(
+    gap: Tuple[str, float, float], runs: List[dict], now: float
+) -> Optional[dict]:
+    """One quiet item for every schedule that came due while this device
+    wasn't there (no push: nothing failed, the device was away)."""
+    how, start, end = gap
+    names = sorted({str(r.get("name") or "") for r in runs if r.get("name")})
+    while_ = "MindFlock wasn't running" if how == "off" else "this computer was asleep"
+    span = (
+        "%s – %s" % (_clock(start), _clock(end)) if start else "until %s" % _clock(end)
+    )
+    shown = ", ".join(names[:5]) + (
+        " and %d more" % (len(names) - 5) if len(names) > 5 else ""
+    )
+    n = len(names) or len(runs)
+    text = "%s didn't run while %s (%s): %s" % (
+        "1 schedule" if n == 1 else "%d schedules" % n,
+        while_,
+        span,
+        shown,
+    )
+    reason = make_reason(
+        "missed",
+        text,
+        "Open Schedule and press Run now on any you still want",
+        retry="Run now on each starts it now",
+        at=max(float(r.get("due") or 0) for r in runs),
+        source="watchdog",
+    )
+    return report(
+        "missed:away:%d" % int(start or end),
+        kind="missed",
+        name="",
+        reason=reason,
+        by="schedule",
+        push=False,
+        action={"kind": "schedule"},
+        now=now,
+        extra={
+            # Nothing failed — the device was away: listed, never pushed,
+            # toasted or shown as an OS notification.
+            "quiet": True,
+            "runs": [
+                {
+                    "kind": r["kind"],
+                    "key": r["key"],
+                    "name": _clip(r.get("name") or "", 160),
+                    "due": r["due"],
+                }
+                for r in runs[:50]
+            ],
+        },
+    )
+
+
+def _last_run_at(rec: dict) -> float:
+    return max(
+        [
+            float(h.get("at") or 0)
+            for h in (rec.get("history") or [])
+            if isinstance(h, dict)
+        ]
+        or [0.0]
+    )
+
+
+def _clear_refusals(kind: str, key: str, rec: dict, now: float) -> None:
+    """A template's or saved route's refused runs (``template:<key>:<at>``,
+    ``plan:<key>:<at>``) close once a later run of it started fine."""
+    good = [
+        float(h.get("at") or 0)
+        for h in (rec.get("history") or [])
+        if isinstance(h, dict)
+        and not h.get("error")
+        and not h.get("skipped")
+        and h.get("status") != "failed"
+    ]
+    if not good:
+        return
+    newest = max(good)
+    prefix = "%s:%s:" % ("plan" if kind == "plan" else "template", key)
+    for v in items():
+        k = str(v.get("key") or "")
+        if k.startswith(prefix) and float(v.get("at") or 0) < newest:
+            clear(k, "ran", now)
 
 
 def _ran_since(rec: dict, at: float) -> bool:
@@ -1421,7 +1934,7 @@ def _first_watcher(runner: str) -> bool:
         me = this_device()
         names = {me} | {
             str(d.get("key") or "")
-            for d in remote.connected_devices()
+            for d in remote.fleet_devices()
             if remote.name_key(str(d.get("key") or "")) != remote.name_key(runner)
         }
         names.discard("")
@@ -1533,12 +2046,19 @@ def _outcome(kind: str, key: str, entry: dict) -> dict:
 # --------------------------------------------------------------------------- #
 async def tick(now: Optional[float] = None) -> List[dict]:
     """One scan of everything (:data:`TICK_S`): routes, template runs, the
-    pipeline, the linked devices; the watchdog at boot and hourly. Returns
-    what it raised (tests)."""
+    pipeline, the fleet's devices; the watchdog at boot and hourly. Every
+    file read and write runs off the event loop. Returns what it raised
+    (tests)."""
     import asyncio
 
     now = time.time() if now is None else now
     raised: List[dict] = []
+    await asyncio.to_thread(_prev_alive)  # before this run's first mark
+    marks = await asyncio.to_thread(load_alive)
+    since = float(marks.get("watch_since") or 0)
+    if not since:
+        since = now
+        await asyncio.to_thread(save_alive, watch_since=since)
     rows = {
         str(r.get("title")): r
         for r in _snapshot()
@@ -1548,7 +2068,7 @@ async def tick(now: Optional[float] = None) -> List[dict]:
         from backend.web.core import flights
 
         fl = await asyncio.to_thread(flights.list_flights)
-        raised += await asyncio.to_thread(scan_flights, now, fl, rows)
+        raised += await asyncio.to_thread(scan_flights, now, fl, rows, since)
     except Exception:  # noqa: BLE001
         pass
     for step in (
@@ -1563,26 +2083,24 @@ async def tick(now: Optional[float] = None) -> List[dict]:
         raised += await scan_remote(now)
     except Exception:  # noqa: BLE001
         pass
-    with _LOCK:
-        data = _load()
-        meta = data["meta"]
-        due = (
-            now - float(meta.get("missed_at") or 0) >= MISSED_EVERY_S
-            and now - _BOOT_AT >= MISSED_FIRST_S
-        )
+    _TICKS.append(now)
+    del _TICKS[:-200]
+    due = (
+        now - float(marks.get("missed_at") or 0) >= MISSED_EVERY_S
+        and now - _BOOT_AT >= MISSED_FIRST_S
+    )
     if due:
         try:
             raised += await asyncio.to_thread(scan_missed, now)
         except Exception:  # noqa: BLE001
             pass
-    _TICKS.append(now)
-    del _TICKS[:-200]
-    with _LOCK:
-        data = _load()
-        data["meta"]["last_alive"] = now
-        if due:
-            data["meta"]["missed_at"] = now
-        _save(data, now)
+    fields: Dict[str, float] = {}
+    if due:
+        fields["missed_at"] = now
+    if now - float(marks.get("last_alive") or 0) >= ALIVE_EVERY_S:
+        fields["last_alive"] = now
+    if fields:
+        await asyncio.to_thread(lambda: save_alive(**fields))
     return raised
 
 
@@ -1602,6 +2120,7 @@ async def run_loop() -> None:
     are not settled yet."""
     import asyncio
 
+    subscribe()
     try:
         from backend.web.core import state_events
 

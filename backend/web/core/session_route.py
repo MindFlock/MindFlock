@@ -78,7 +78,8 @@ def _carries_on(flight: dict) -> bool:
 def act(title: str, verb: str, seen_step: str = "", note: str = "") -> Tuple[int, dict]:
     """``verb`` on ``title``'s own route → ``(status, body)``: 200 ``{"ok",
     "flight"}`` (the session row's ``flight``, fresh), 400 ``bad_verb``, 404
-    ``no_route``, 409 ``moved_on`` (``seen_step`` is no longer the stop it
+    ``no_route``, 400 ``needs_step`` (no ``seen_step``: the guard is
+    required), 409 ``moved_on`` (``seen_step`` is no longer the stop it
     would act on) / ``not_now`` / the route's own refusals. Blocking."""
     from backend.web.core import flight_driver as _driver
 
@@ -87,6 +88,13 @@ def act(title: str, verb: str, seen_step: str = "", note: str = "") -> Tuple[int
             "error": "bad_verb",
             "detail": "a route can be moved on with %s" % ", ".join(VERBS),
         }
+    if not seen_step:
+        # The guard is not optional: an action always says which stop the
+        # card showed, so a route that moved on is never moved twice.
+        return 400, {
+            "error": "needs_step",
+            "detail": "Say which stop you saw (step) — the route may have moved on",
+        }
     flight = _flights.for_session(title, unfinished_only=True)
     if flight is None:
         return 404, {"error": "no_route", "detail": "%s isn't on a route now" % title}
@@ -94,7 +102,7 @@ def act(title: str, verb: str, seen_step: str = "", note: str = "") -> Tuple[int
     if refusal:
         return 409, {"error": "not_now", "detail": refusal.capitalize()}
     sid = str((stop or {}).get("id") or "")
-    if seen_step and sid != seen_step:
+    if sid != seen_step:
         return 409, {
             "error": "moved_on",
             "detail": "That stop has moved on — showing where the route is now",

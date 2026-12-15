@@ -73,7 +73,7 @@ WAITING_ACTIONS = {
     # Retry (core.unattended: a missed schedule, a refused start, a ticket
     # the pipeline gave up on): Run it now / Open / Dismiss go to
     # POST /api/unattended/{key}/run|dismiss (the row's ``unattended``).
-    "unattended": ["run_now", "open", "dismiss"],
+    "unattended": ["run_now", "schedule", "open", "dismiss"],
 }
 #: Waiting kinds that are the agent stopped on your answer — listed first.
 _ANSWER_KINDS = frozenset({"prompt", "question"})
@@ -487,6 +487,10 @@ def _unattended_row(item: dict) -> Optional[dict]:
     acts = []
     if action.get("kind") in ("run_template", "run_plan"):
         acts.append("run_now")
+    if action.get("kind") == "schedule":
+        # Several schedules missed while this device was away: each one's
+        # own Run now is in Schedule.
+        acts.append("schedule")
     if item.get("session"):
         acts.append("open")
     acts.append("dismiss")

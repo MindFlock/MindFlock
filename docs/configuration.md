@@ -1758,9 +1758,15 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   watched branch, a hook or the ticket pipeline started and that didn't
   succeed, or a due time that passed with no run — with the reason and the
   fix; switching it off silences the toast, the bell row, the OS
-  notification and the phone push together. Its store is
-  `<config dir>/unattended.json` (`MINDFLOCK_UNATTENDED_FILE` overrides it;
-  docs/flights.md "Unattended runs"). Default-on rules
+  notification and the phone push together, and the older rules that it
+  covered (`flight_finished`, `flight_needs_you`, `template_run_failed`)
+  speak exactly as before. With `ntfy_agent_words` off its push carries only
+  fixed words and the run's name ("… didn't succeed: A step failed. Open
+  MindFlock to see why"). A route started by hand, Intake included, never
+  raises one. Its store is `<config dir>/unattended.json`
+  (`MINDFLOCK_UNATTENDED_FILE` overrides it), with the watchdog's marks in
+  `unattended_alive.json` beside it; docs/flights.md "Unattended runs".
+  Default-on rules
   are opt-*out* (their id lands in `muted_rules`), noisier ones are opt-*in*
   (`enabled_rules`), so a rule added in a later release starts in the state its
   author intended. One list governs every delivery channel. The ids are stable

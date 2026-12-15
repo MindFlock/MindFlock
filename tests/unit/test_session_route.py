@@ -133,11 +133,22 @@ def test_a_stop_that_moved_on_is_409_and_nothing_happens():
 
 
 def test_no_route_not_now_and_a_bad_verb():
-    assert SR.act("nobody", "retry")[0] == 404
+    assert SR.act("nobody", "retry", "s1")[0] == 404
     _fly()
-    status, body = SR.act("s", "retry")
+    status, body = SR.act("s", "retry", "s1")
     assert status == 409 and body["error"] == "not_now"
-    assert SR.act("s", "jump")[0] == 400
+    assert SR.act("s", "jump", "s1")[0] == 400
+
+
+def test_the_stale_stop_guard_is_required():
+    """Review #10: an action that doesn't say which stop it saw is refused
+    (400 needs_step) — it can never move a route that moved on."""
+    _halted()
+    status, body = SR.act("s", "retry")
+    assert status == 400 and body["error"] == "needs_step"
+    assert F.for_session("s")["state"] == "halted"  # nothing moved
+    r = TestClient(server.app).post("/api/instances/s/route/retry", json={})
+    assert r.status_code == 400 and r.json()["error"] == "needs_step"
 
 
 # --------------------------------------------------------------------------- #

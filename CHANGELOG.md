@@ -16,8 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reason in plain words and the fix: *Couldn't start: Claude is logged out
   on ethans-mac-mini — Log in there, then press Retry*, *Run the tests
   failed: 2 failed, 41 passed (exit 1)*. A due time that passed with no run
-  is noticed too (MindFlock wasn't running, the computer was asleep, the
-  device that runs schedules was offline). Decisions' card and List row
+  is noticed too (the device that runs schedules was offline, or the
+  schedule didn't start it); times missed while this computer was off or
+  asleep are one quiet item with *Open Schedule*, never a push. Only a start
+  nobody pressed counts: routes and Intake started by hand notify exactly as
+  before. With *Include what the agent said* off, the phone gets only fixed
+  words and the run's name. A dismissed item stays dismissed; items close
+  when their run succeeds, their session or schedule goes, or after 7 days.
+  Only devices in your own fleet relay items. Decisions' card and List row
   say why, when and what Retry does; the Schedule shows each schedule's
   last outcome and missed times, and so do `mindflock templates` and
   `mindflock flight plans`. One switch: Settings → Notifications → Schedule

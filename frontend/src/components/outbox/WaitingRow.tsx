@@ -136,6 +136,9 @@ export function doWaitAction(key: WaitAction["key"], w: OutboxWaiting, runId: st
       return act("Run the check", runPath(runId, "/check"), {}, "Running the check again");
     case "cancel_group":
       return cancelRun(runId, w.run?.name || "");
+    case "schedule":
+      useUi.getState().openDialogFor("schedule");
+      return Promise.resolve(true);
     case "run_now":
     case "dismiss": {
       const u = w.unattended;

@@ -166,16 +166,28 @@ def test_a_failed_command_stop_says_which_stop_what_and_the_exit_code():
     assert r["retry"] == "Retry runs “Run the tests” again"
 
 
+def _aged(f, at, **kw):
+    """``f`` as if nothing had moved since ``at`` (history, updated, the
+    current stop's start)."""
+    states = {
+        k: dict(v, since=at, detail=dict(v.get("detail") or {}, phase_since=0))
+        for k, v in (f.get("step_states") or {}).items()
+    }
+    return dict(
+        f, started=at, updated=at, history=[{"at": at}], step_states=states, **kw
+    )
+
+
 def test_a_stall_is_measured_against_the_routes_usual_length():
     f = _fly()
-    old = dict(f, plan_id="p", started=NOW - 5000, history=[{"at": NOW - 5000}])
+    old = _aged(f, NOW - 5000, plan_id="p")
     done = [
         {"plan_id": "p", "state": "done", "started": 0, "finished": 600},
         {"plan_id": "p", "state": "done", "started": 1000, "finished": 1700},
     ]
     r = U.stall_reason(old, done, NOW)
     assert r is not None and r["code"] == "stalled" and "usually takes" in r["text"]
-    assert U.stall_reason(dict(old, started=NOW - 600, history=[]), done, NOW) is None
+    assert U.stall_reason(_aged(f, NOW - 600, plan_id="p"), done, NOW) is None
 
 
 # --------------------------------------------------------------------------- #
@@ -311,7 +323,9 @@ def test_another_devices_item_is_adopted_once_without_a_push(bus):
     assert U.get("flight:f_mac")["state"] == "cleared"
 
 
-def test_scan_remote_polls_each_connected_device(monkeypatch):
+def test_scan_remote_polls_each_fleet_member_only(monkeypatch):
+    """Only fleet members (core.remote.fleet_devices) are asked: a gate-off
+    tailnet node that merely counts as "connected" is never polled."""
     from backend.web.core import remote
 
     asked = []
@@ -325,12 +339,16 @@ def test_scan_remote_polls_each_connected_device(monkeypatch):
                     "kind": "plan",
                     "name": "Nightly",
                     "state": "open",
+                    "origin": dev["key"],
                     "reason": {"code": "refused", "text": "Couldn't start: no folder"},
                 }
             ]
         }
 
-    monkeypatch.setattr(remote, "connected_devices", lambda: [{"key": "mini"}])
+    monkeypatch.setattr(
+        remote, "connected_devices", lambda: [{"key": "mini"}, {"key": "stranger"}]
+    )
+    monkeypatch.setattr(remote, "fleet_devices", lambda: [{"key": "mini"}])
     monkeypatch.setattr(remote, "get_json", fake_get)
     raised = asyncio.run(U.scan_remote(NOW))
     assert asked == [("mini", "/api/unattended?mine=1&cleared=1")]
@@ -364,8 +382,16 @@ def test_missed_dues_counts_due_times_with_no_run():
     assert U.missed_dues(dict(DAILY, skip_until=NOW), rec, NOW) == []
 
 
+def _up_since(start, now):
+    """Scan times of a device that was up the whole time."""
+    return [start + i * 60 for i in range(int((now - start) // 60) + 1)]
+
+
 def test_the_watchdog_raises_one_didnt_start_item_per_schedule(bus, monkeypatch):
-    monkeypatch.setattr(U, "_BOOT_AT", NOW - 60)
+    """A due time missed while this device WAS up is the schedule's own
+    failure: its item, pushed."""
+    boot = NOW - 4 * 86400
+    up = dict(prev_alive=boot - 60, boot_at=boot, ticks=_up_since(boot, NOW + 7200))
     sched = [
         (
             "template",
@@ -375,14 +401,14 @@ def test_the_watchdog_raises_one_didnt_start_item_per_schedule(bus, monkeypatch)
             {"armed_at": NOW - 3 * 86400, "history": []},
         )
     ]
-    raised = U.scan_missed(NOW, schedules=sched, here=True)
+    raised = U.scan_missed(NOW, schedules=sched, here=True, **up)
     assert len(raised) == 1
     item = raised[0]
     assert item["key"] == "missed:template:weekly post"
-    assert item["reason"]["code"] == "missed"
-    assert "MindFlock wasn't running" in item["reason"]["text"]
+    assert item["reason"]["code"] == "missed" and item["push"] is True
+    assert "the schedule didn't start it" in item["reason"]["text"]
     assert item["action"] == {"kind": "run_template", "template": "Weekly post"}
-    assert U.scan_missed(NOW + 3600, schedules=sched, here=True) == []  # once
+    assert U.scan_missed(NOW + 3600, schedules=sched, here=True, **up) == []  # once
     # It ran since: the item goes.
     ran = [
         (
@@ -398,7 +424,7 @@ def test_the_watchdog_raises_one_didnt_start_item_per_schedule(bus, monkeypatch)
             },
         )
     ]
-    U.scan_missed(NOW + 7200, schedules=ran, here=True)
+    U.scan_missed(NOW + 7200, schedules=ran, here=True, **up)
     assert U.get("missed:template:weekly post")["state"] == "cleared"
 
 

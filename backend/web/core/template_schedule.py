@@ -719,7 +719,7 @@ def _alert_template(
         item = unattended.report_template_failure(
             str(tpl.get("name") or ""), err, at, refusal=refusal
         )
-        return {"covered_by": "unattended_failed"} if item else {}
+        return unattended.covering(item)
     except Exception:  # noqa: BLE001
         return {}
 

@@ -144,6 +144,7 @@ export interface WaitAction {
     | "skip"
     | "cancel_group"
     | "run_now"
+    | "schedule"
     | "dismiss";
   label: string;
   primary: boolean;
@@ -202,7 +203,11 @@ export function waitingActions(
     const u = w.unattended;
     if (a.has("run_now"))
       out.push({ key: "run_now", label: "Run it now", primary: true, title: u?.reason?.retry || "Start it again now, the way its schedule would" });
-    if (a.has("open") && can.row) out.push({ key: "open", label: "Open ↗", primary: !a.has("run_now") });
+    // Several schedules missed while this device was away: each one's own
+    // Run now is in Schedule.
+    if (a.has("schedule"))
+      out.push({ key: "schedule", label: "Open Schedule", primary: !a.has("run_now"), title: "See each schedule and run any you still want" });
+    if (a.has("open") && can.row) out.push({ key: "open", label: "Open ↗", primary: !a.has("run_now") && !a.has("schedule") });
     if (a.has("dismiss")) out.push({ key: "dismiss", label: "Dismiss", primary: !out.length, title: "Take it off the list — nothing is run" });
     return out;
   }

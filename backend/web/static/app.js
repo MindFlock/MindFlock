@@ -38428,10 +38428,16 @@ function waitingActions(w, can) {
 			primary: true,
 			title: u?.reason?.retry || "Start it again now, the way its schedule would"
 		});
+		if (a.has("schedule")) out.push({
+			key: "schedule",
+			label: "Open Schedule",
+			primary: !a.has("run_now"),
+			title: "See each schedule and run any you still want"
+		});
 		if (a.has("open") && can.row) out.push({
 			key: "open",
 			label: "Open ↗",
-			primary: !a.has("run_now")
+			primary: !a.has("run_now") && !a.has("schedule")
 		});
 		if (a.has("dismiss")) out.push({
 			key: "dismiss",
@@ -46895,7 +46901,7 @@ function unattendedAct(key, what) {
 }
 var UNATTENDED_RULE = "unattended_failed";
 function unattendedNote(data) {
-	if (!data || !data.reason?.text) return null;
+	if (!data || !data.reason?.text || data.quiet) return null;
 	return {
 		title: data.title || "A scheduled run didn't succeed",
 		body: data.detail || failureLine(data.reason)
@@ -49521,6 +49527,9 @@ function doWaitAction(key, w, runId, taskId) {
 		case "release_merge": return runAction$1("Open PR", runPath(runId, "/release"), { merge_when_green: true }, "Opening the PR — it merges once checks pass");
 		case "retry_check": return runAction$1("Run the check", runPath(runId, "/check"), {}, "Running the check again");
 		case "cancel_group": return cancelRun(runId, w.run?.name || "");
+		case "schedule":
+			useUi.getState().openDialogFor("schedule");
+			return Promise.resolve(true);
 		case "run_now":
 		case "dismiss": {
 			const u = w.unattended;
@@ -174938,6 +174947,7 @@ function unattendedCard(w, inst) {
 		task: false
 	});
 	const run = acts.find((a) => a.key === "run_now");
+	const sched = acts.find((a) => a.key === "schedule");
 	const dismiss = acts.find((a) => a.key === "dismiss");
 	const missed = failure?.code === "missed" || failure?.code === "device_offline";
 	return {
@@ -174959,6 +174969,13 @@ function unattendedCard(w, inst) {
 				key: "run_now"
 			},
 			why: run.title
+		} : sched ? {
+			label: sched.label,
+			op: {
+				op: "wait",
+				key: "schedule"
+			},
+			why: sched.title
 		} : inst ? {
 			label: "Open",
 			op: null,

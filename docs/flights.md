@@ -1549,11 +1549,17 @@ tells you once, at the time, wherever you are.
 | A scheduled saved route | `template_schedule.tick_flights` → `fire_flight` | `schedule_runs.json` history, flight `by: "schedule"` |
 | A watched branch (pushed to, or went red) | `flight_triggers._tick_plan` | flight `by: "main_push"` / `"main_red"` |
 | A webhook | `POST /api/hooks/flyway/{token}` | flight `by: "hook"` |
-| The ticket pipeline | the orchestrator process | its ledger (`state.json` `processed_stories`), flights `by: "intake"` |
+| The ticket pipeline | the orchestrator process | its ledger (`state.json` `processed_stories`), flights `by: "intake"` with `auto: true` |
 
-A route a person started (`by: "user"`, or an agent's `agent:<x>`) is not
-unattended: the person who pressed the button sees its outcome. Prompt
-queues and the loop watchdog start nothing of their own.
+Only a start nobody pressed is unattended. A route a person started
+(`by: "user"`, an agent's `agent:<x>`, or an Intake start from Ticket, Issue
+or PR review, `by: "intake"` without `auto`) is not: the person who pressed
+the button sees its outcome. The start says who pressed it where it is made
+(`flights.arm_pending(…, auto=True)` only in the pipeline process); a start
+that doesn't say is treated as pressed. So someone who sets nothing to start
+by itself gets no unattended item, ever, and every notification and Decisions
+card exactly as before (`tests/unit/test_unattended_review.py` pins it).
+Prompt queues and the loop watchdog start nothing of their own.
 
 ### What can go wrong, and how each is caught
 
@@ -1567,7 +1573,7 @@ queues and the loop watchdog start nothing of their own.
 | A scheduled template refused (agent not installed, folder gone) | `agent_missing` / `folder_missing` / `refused` | `template_schedule.fire`'s refusal |
 | A scheduled route couldn't take off | `folder_missing` / `refused` | `fire_flight`'s error |
 | A stop failed | `step_failed` | the route halts (or waits on you with `detail.failed_reason`); a command's exit code and test summary ("2 failed, 41 passed") are read from its output |
-| It stalled | `stalled` | no new stop event for 3× the route's usual length (median of its last five finished runs), at least 1 h; 3 h with nothing to go by |
+| It stalled | `stalled` | at a stop whose job is to work (agent, prompt, task, command, notify), the agent not working and not asking, and nothing moved (a stop event, a review round) for 3× the route's usual length (median of its last five finished runs), at least 1 h; 3 h with nothing to go by. A stop that waits (wait, you, reviews, checks, join, verify, ship) never stalls, nor a route that hasn't moved since this feature first ran on the device |
 | A due time passed with no run | `missed` | the watchdog (below) |
 | The device that runs schedules was offline then | `device_offline` | the watchdog, on every other device |
 | The pipeline gave up on a ticket | `ticket_failed` | the ledger's `status: "failed"` and `failure_reason` |
@@ -1577,7 +1583,11 @@ Not caught yet: a run that ended without doing its job (`nothing_done` is
 reserved for it; telling "nothing to do" from "did nothing" needs the route
 to say what done means). The pipeline's ledger doesn't say whether a person
 or the pipeline started a ticket, so a ticket you started from Intake by hand
-that fails is reported too.
+that the pipeline then gives up on is reported too.
+
+Every reason's words (`text`, `fix`, `retry`, `step`) go through the house
+secret scrub (`core/feedback.scrub`) when they are made, before they are
+stored, shown or sent to another device.
 
 The reason has one shape everywhere (the session row's `flight.failure`, the
 event, `GET /api/unattended`, the Schedule's health):
@@ -1601,14 +1611,21 @@ provider's TOML (docs/providers.md), Claude's in `providers/claude.py`.
 
 Each run is one item in `<config dir>/unattended.json`, keyed by what it is:
 `flight:<id>`, `template:<name>:<start>`, `plan:<id>:<start>`,
-`missed:<kind>:<key>`, `trigger:<plan id>`, `ticket:<id>`. A key already
-open is never told again (polls, restarts, a Retry that fails the same way);
-a key that cleared and fails again later is. When an item is first stored,
+`missed:<kind>:<key>`, `missed:away:<start>`, `trigger:<plan id>`,
+`ticket:<id>`. A key already open is never told again (polls, restarts, a
+Retry that fails the same way). Its `at` is when the condition began (the
+login screen came up, the stop began waiting), not when it was seen, so a
+key you dismissed stays dismissed until the condition ends and begins again.
+When an item is first stored,
 `run.unattended_failed` is emitted once with the item, `title` ("Scheduled
 run of “Weekly blog post” didn't succeed") and `detail` ("reason — fix"):
 
 - the notify addon pushes it to your phone (rule `unattended_failed`, on by
-  default; Settings → Notifications → Schedule);
+  default; Settings → Notifications → Schedule). With "Include what the
+  agent said" (`ntfy_agent_words`) off, the push says only our own fixed
+  words and the run's name: "Scheduled run of “X” didn't succeed: A step
+  failed. Open MindFlock to see why" (the event's `plain`); several pushed
+  at once are each delivered (the dedupe is per item key);
 - the browser's OS notification, the desktop app's (`lib/desktopNotify`) and
   the toast (`EventToasts`) show it; its click opens Decisions on it;
 - the bell keeps a row (deduped by its key).
@@ -1617,16 +1634,31 @@ The settle and boot quiet windows apply: nothing is scanned in the first
 minutes after a start, and the route's own failure is read only once it has
 halted. The older rules that would say the same run (`flight_finished` on a
 halt, `flight_needs_you`, `template_run_failed`) carry `covered_by:
-"unattended_failed"` in their event's data and stay quiet. When the run
-succeeds after all (a Retry that works, the agent logged in again), the item
-clears and `run.unattended_cleared` is emitted; nothing is pushed.
+"unattended_failed"` in their event's data and stay quiet, only while that
+rule is on: turned off, they speak exactly as before. When the run succeeds
+after all (a Retry that works, the agent logged in again), the item clears
+and `run.unattended_cleared` is emitted; nothing is pushed.
+
+Nothing stays open forever: a later good run of the same schedule closes its
+earlier refusals; an item whose session or schedule is gone closes (deleting
+a session closes its items at once); a ticket's item closes after 24 h; and
+every open item closes after 7 days. These close without an event.
+
+The store is written under a cross-process lock (`<store>.lock`, the same
+flock as the flights store), only when something changed, and off the event
+loop. The watchdog's own marks (`last_alive`, `missed_at`, `watch_since`) are
+in `unattended_alive.json` beside it, so a quiet minute writes nothing.
 
 ### Across your devices
 
-Every device polls each connected device's `GET /api/unattended?mine=1&cleared=1`
-(every scan, 60 s). An item from another device is stored under the same key
-with `origin` set and `push: false`: this device toasts and lists it, the
-device it ran on pushes your phone. Two devices that both see it still tell
+Every device polls each member of its own fleet (`remote.fleet_devices()`,
+not every connected node) at `GET /api/unattended?mine=1&cleared=1` (every
+scan, 60 s). An item from another device is stored under the same key with
+`origin` set and `push: false`: this device toasts and lists it, the device
+it ran on pushes your phone. A device may only relay items it says it
+originated, and only open or clear its own: never one of this device's or a
+third's. Every field is checked (the key's shape, the kind, `by`, one hop for
+the session) and clipped, and its words are scrubbed again. Two devices that both see it still tell
 you once (one key), and a third relaying it adds nothing. When the device
 that runs schedules (Settings → Your devices → automation) is offline at a
 due time, the other devices notice the missed time; only the first of them
@@ -1638,12 +1670,19 @@ Hourly (and two minutes after a start), each schedule's due times in the last
 24 h are checked against its history: a due time with no start, failure or
 skip in the window from it to the next due time is missed. Not counted: a
 paused schedule, a slot spent by Skip next, a schedule set up after that time,
-and the last 15 minutes (it may still be starting). One item per schedule
-says how many and why, in this order: MindFlock wasn't running then (from
-the last time this server was alive to its start), this computer was asleep
-(the scan loop has a gap there), the device that runs schedules was offline,
-or else the schedule didn't start it. Running it (on time or by hand) clears
-it.
+and the last 15 minutes (it may still be starting), and any due time
+before the schedule's latest run (it has run since, so its own catch-up rule
+already decided). Why, in this order: MindFlock wasn't running then (from
+`last_alive`, the last time this server was alive, to its start), this
+computer was asleep (the scan loop has a gap there), the device that runs
+schedules was offline, or else the schedule didn't start it.
+
+Due times missed while this device was off or asleep are ONE quiet item for
+that gap (`missed:away:<start>`, `quiet: true`, `push: false`): "2 scheduled
+runs didn't start", its `runs` listed, and **Open Schedule** where each one's
+own Run now is. No push, toast or OS notification: a laptop closed overnight
+isn't news every morning. Any other missed time is one item per schedule,
+pushed. Running it (on time or by hand) clears either.
 
 ### Moving a route on from another device
 

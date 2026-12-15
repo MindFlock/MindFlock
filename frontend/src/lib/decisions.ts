@@ -445,6 +445,7 @@ function unattendedCard(w: OutboxWaiting, inst: Instance | undefined): DecisionC
   const failure = u?.reason?.text ? u.reason : undefined;
   const acts = waitingActions(w, { row: !!inst, run: false, task: false });
   const run = acts.find((a) => a.key === "run_now");
+  const sched = acts.find((a) => a.key === "schedule");
   const dismiss = acts.find((a) => a.key === "dismiss");
   const missed = failure?.code === "missed" || failure?.code === "device_offline";
   return {
@@ -458,6 +459,8 @@ function unattendedCard(w: OutboxWaiting, inst: Instance | undefined): DecisionC
     prep: { diff: diffOf(inst) },
     approve: run
       ? { label: run.label, op: { op: "wait", key: "run_now" }, why: run.title }
+      : sched
+        ? { label: sched.label, op: { op: "wait", key: "schedule" }, why: sched.title }
       : inst
         ? { label: "Open", op: null, why: "Open the session it left to see what happened", opens: true }
         : off("Run it now", "Nothing to run again from here — its start is on " + (u?.device || "the device it ran on")),
