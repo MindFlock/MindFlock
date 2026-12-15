@@ -4283,6 +4283,34 @@
         flashStatus("Stopping " + name + " (" + (k.hint || "its stop key") + ")…");
       });
   }
+  // Chat's Stop (mobile.html #chat-stop-row): the ⋯ → Stop row on the screen
+  // itself while the agent works. In the first-click test only 10 of 20
+  // simulated people opened ⋯ to stop an agent, no non-programmer did.
+  var chatStop = { row: document.getElementById("chat-stop-row"), btn: document.getElementById("chat-stop"), sentAt: 0 };
+  function chatStopShown(inst) {
+    if (typeof flock === "undefined" || !flock.on || flock.state.screen !== "session" || flock.state.view !== "chat") return false;
+    if (!inst || inst.title !== current) return false;
+    return stopOffered(current, inst, sessionState(inst));
+  }
+  function chatStopSync(inst) {
+    if (typeof chatStop === "undefined" || !chatStop || !chatStop.row) return;
+    var on = chatStopShown(inst === undefined ? instByTitle(current) : inst);
+    if (!on) chatStop.sentAt = 0;
+    var was = !chatStop.row.classList.contains("hidden");
+    chatStop.row.classList.toggle("hidden", !on);
+    // A tap is answered at once; the next poll says whether it stopped.
+    var busy = on && chatStop.sentAt && Date.now() - chatStop.sentAt < 6000;
+    chatStop.btn.disabled = !!busy;
+    chatStop.btn.textContent = busy ? "Stopping…" : "Stop";
+    if (was !== on) fitSoon();
+  }
+  if (chatStop.btn) chatStop.btn.addEventListener("click", function () {
+    if (!current || chatStop.btn.disabled) return;
+    chatStop.sentAt = Date.now();
+    stopAgent(current);
+    chatStopSync();
+    setTimeout(function () { chatStopSync(); }, 6100);
+  });
   function renderActSheet() {
     actListEl.innerHTML = "";
     var title = actFor;
@@ -15637,6 +15665,7 @@
     });
     appEl.setAttribute("data-view", v);
     smartKeysSync();
+    chatStopSync();
   }
 
   function flockPaint() {
@@ -15645,6 +15674,7 @@
     if (typeof voiceStripPaint === "function" && voice.state !== "off") voiceStripPaint();   // Home names voice's session
     if (st.screen === "home") {
       appEl.removeAttribute("data-view");
+      chatStopSync(null);
       if (reader.open && reader.embedded) readerClose(true);   // Chat's reader belongs to the session screen
       if (flockEls.toast) flockEls.toast.className = "hidden";
       appEl.classList.remove("fl-dead");
@@ -15714,6 +15744,7 @@
     var b = flockEls.ship;
     if (!b) return;
     flockPlaceholder(inst);
+    chatStopSync(inst || null);
     b.classList.remove("fl-busy");
     // Offline, held or asleep: the button IS the restart — one tap, then
     // "Restarting…" until the session is back or says why not

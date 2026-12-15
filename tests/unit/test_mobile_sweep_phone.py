@@ -122,3 +122,40 @@ def test_a_closed_agents_box_says_what_to_tap():
         '(window.innerWidth < 376 ? "" : "Tap ") + (inst.held_offline ? "Start" : "Restart")'
         in js
     )
+
+
+@needs_node
+def test_chats_stop_shows_on_the_working_session_on_chat_only():
+    """Chat's own Stop (follow-up 2026-12-14): in the first-click test only
+    10 of 20 simulated people opened ⋯ to stop an agent, and no non-programmer
+    did. It shows on Chat, on the session on screen, while it works."""
+    js = (STATIC / "mobile.js").read_text()
+    script = (
+        "var current = 'a', tab = 'agent';\n"
+        "var flock = {on: true, state: {screen: 'session', view: 'chat'}};\n"
+        "function isPeerRow(i) { return !!(i && i.remote_peer); }\n"
+        "function sessionState(i) { return {state: i.activity}; }\n"
+        + _whole(js, "stopOffered")
+        + _whole(js, "chatStopShown")
+        + "var W = {title: 'a', activity: 'working'};\n"
+        "var out = [chatStopShown(W), chatStopShown({title: 'a', activity: 'idle'}),"
+        " chatStopShown({title: 'b', activity: 'working'}), chatStopShown({title: 'a', activity: 'working', remote_peer: true}), chatStopShown(null)];\n"
+        "flock.state.view = 'agent'; out.push(chatStopShown(W));\n"
+        "flock.state.view = 'chat'; flock.state.screen = 'home'; out.push(chatStopShown(W));\n"
+        "flock.state.screen = 'session'; flock.on = false; out.push(chatStopShown(W));\n"
+        "process.stdout.write(JSON.stringify(out));"
+    )
+    # Agent has its own Stop key; Home and the classic layout have no Chat.
+    assert _node(script) == [True, False, False, False, False, False, False, False]
+
+
+def test_chats_stop_sits_above_the_box_away_from_send():
+    html = (STATIC / "mobile.html").read_text()
+    row = html.index('id="chat-stop-row"')
+    assert html.index('id="hub-chips"') < row < html.index('<div id="composer">')
+    # The same Stop as ⋯ → Stop: one path to the agent's stop key.
+    js = (STATIC / "mobile.js").read_text()
+    assert "stopAgent(current);" in js[js.index("chatStop.btn.addEventListener") :]
+    # Synced where the view and the session change.
+    assert "chatStopSync();" in _whole(js, "flockMark")
+    assert "chatStopSync(inst || null);" in _whole(js, "flockShipSync")

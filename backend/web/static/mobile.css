@@ -3713,3 +3713,30 @@ html.light .fl-card, html.light .fl-digest-btn, html.light .fl-todo, html.light 
 .fl-empty p { margin: 0 0 10px; }
 .fl-empty .fl-empty-lead { color: var(--text); font-size: 18px; font-weight: 650; line-height: 1.35; }
 .fl-empty .fl-empty-more { font-size: 13px; opacity: 0.85; margin-bottom: 18px; }
+/* Chat's Stop, while the agent works: a red-outlined pill at the left,
+   above 📎, 44 px, never beside Send; the line after it says it is safe. */
+#chat-stop-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 0 8px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+#chat-stop-row.hidden { display: none; }
+#chat-stop {
+  flex: 0 0 auto;
+  min-width: 88px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--tone-broken);
+  background: transparent;
+  color: var(--tone-broken-text, var(--tone-broken));
+  font-size: 16px;
+  font-weight: 650;
+}
+#chat-stop::before { content: "\25A0"; font-size: 11px; margin-right: 8px; vertical-align: 1px; }
+#chat-stop:disabled { opacity: 0.6; }
+#chat-stop-hint { min-width: 0; color: var(--muted); font-size: 13px; line-height: 1.3; }
