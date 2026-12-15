@@ -2073,12 +2073,16 @@ that headline came from, as typed.
   the session keeps running*); ✕ is kept for closing a session (the rail row's
   ✕) and closing a non-session window.
 - **Words while they fit, icons once they don't — in four steps.** Roomiest
-  first: **every tab named** (`.head-words`: *Agent · Terminal · Diff · Map ·
-  Route*) and ⏩ Off as *⏩ Goes as far as…*; then **the tab you are on named**,
-  the others icons, ⏩ still in words; then the same with **⏩ as its glyph**
-  (`.head-tight`, the look before the sweep); then **icons only**
+  first: **every word** (`.head-words`: *Agent · Terminal · Diff · Map ·
+  Route*, ⏩ Off as *⏩ Goes as far as…*, **Workers** and the memory number);
+  then **Workers and the memory number give way** (`.head-lean`: the raven
+  alone, the number gone unless it is warning-coloured — every tab still
+  named, ⏩ still in words); then **the tab you are on and Diff named**, the
+  others icons, **⏩ as its glyph** (`.head-tight`); then **icons only**
   (`.head-icons`). In the first-click test non-programmers found Diff 6/9
   with only the active tab named and 9/9 with every tab named (2/9 in a
+  3×3 tile of icons, 9/9 in a 3×3 at `.head-tight` with Diff named — 20/20
+  overall).
   3×3 tile of icons). The header measures
   itself (`headNeed` in `grid/Pane.tsx`: every item at its drawn width, the
   name at a reserved 110px — or its own width when shorter — plus gaps and
@@ -2090,10 +2094,11 @@ that headline came from, as typed.
   for screen readers, the active tab still filled; ▶ Resume becomes ▶. The
   words come back only once there is room for them **plus 24px**
   (`fitDecision`'s hysteresis, at each step), so a header at the edge never
-  flickers. A 3×3 or two tiles across at 1440px keep the pre-sweep look
-  (the tab you're on named, ⏩ a glyph: the header's other buttons —
-  ↺, Workers, Copy all, the memory number — take the room); a tile alone
-  across the screen, or two across at 1920px, gets every word. With
+  flickers. A 3×3 at 1440px draws `.head-tight` (the tab you're on and
+  **Diff** named, ⏩ a glyph); a tile alone across the screen, or two across
+  at 1920px, gets every word. The Diff tab's own toolbar (↻, Collapse all,
+  Notes, All changes / Uncommitted, Split / Unified) wraps onto a second
+  line in a narrow tile instead of running off its edge. With
   the default set, two panes side by side at 1440px keep their words (heads
   ~573px; the switch is at ~466px, back at ~490px); a 2×2 at 1044×904 (heads
   ~375px) draws icons, and the same 2×2 with the sidebar hidden (heads

@@ -274,10 +274,10 @@ export function fitDecision(cur: FitState, avail: number, need: number, hyst = F
  *  0 every tab names itself (`.head-words`) — in a roomy tile the tabs read
  *    "Agent · Terminal · Diff · Map", not five icons — and ⏩ off says
  *    "⏩ Goes as far as…";
- *  1 the tab you are on keeps its word, the others are icons; ⏩ keeps its
- *    words (no class);
- *  2 the same with ⏩ as its bare glyph (`.head-tight`: the look before the
- *    sweep);
+ *  1 the Workers button's word and the memory number give way first
+ *    (`.head-lean`): every tab still named, ⏩ still in words;
+ *  2 the tab you are on and Diff keep their words, the others are icons,
+ *    and ⏩ is its bare glyph (`.head-tight`);
  *  3 icons only (`.head-icons`).
  * In the usability lab's first-click tests (simulated personas, ux-lab
  * orla-ab sweep/workspace) non-programmers found Diff 6/9 with icons and 9/9

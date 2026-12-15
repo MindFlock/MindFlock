@@ -1499,7 +1499,7 @@ function PaneImpl({
               }}
             >
               <span className="flock-bird" aria-hidden="true" />
-              {flockChipLabel(flockOn)}
+              <span className="wk-word">{flockChipLabel(flockOn)}</span>
             </button>
           )}
           {/* The person's buttons, in their order (Customize → Pane header). */}
@@ -1790,13 +1790,14 @@ function PaneImpl({
  * to itself (useUi field selectors, usePaneFamily, its tab queries). */
 export const Pane = memo(PaneImpl);
 
-/** Each fit step's class on the header (lib/paneHeader fitStep): every tab
- * named · the tab you're on and ⏩ named · ⏩ as its glyph · icons only. */
-const FIT_CLASS = [" head-words", "", " head-tight", " head-icons"] as const;
+/** Each fit step's class on the header (lib/paneHeader fitStep): every
+ * word · Workers and the memory number give way · the tab you're on and
+ * Diff named, ⏩ as its glyph · icons only. */
+const FIT_CLASS = [" head-words", " head-lean", " head-tight", " head-icons"] as const;
 
 /** The step a header is drawn at now, read off its class. */
 function drawnFitLevel(head: { classList: { contains(c: string): boolean } }): number {
-  const i = FIT_CLASS.findIndex((c, k) => k !== 1 && head.classList.contains(c.trim()));
+  const i = FIT_CLASS.findIndex((c) => head.classList.contains(c.trim()));
   return i < 0 ? 1 : i;
 }
 
@@ -1817,7 +1818,9 @@ export function headMeasureSig(head: {
         ? "W"
         : head.classList.contains("head-tight")
           ? "t"
-          : "w",
+          : head.classList.contains("head-lean")
+            ? "l"
+            : "w",
     head.childElementCount,
     head.textContent || "",
   ].join("\u0001");

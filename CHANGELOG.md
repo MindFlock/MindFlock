@@ -31,8 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as before. While it is off, ⏩ reads **⏩ Goes as far as…** where there is
   room. In a simulated first-click test, 19 of 20 personas found it with the
   words and 3 of 20 with the bare glyph. A tile alone across the screen gets
-  every word. A 3×3 grid, or two tiles across at 1440 px, looks as before:
-  the header's other buttons take the room.
+  every word. The **Workers** word and the memory number give way before
+  any tab's word; in a narrow tile the open tab and **Diff** keep their
+  names (simulated non-programmers found Diff in a 3×3 grid 2 of 9 times as
+  an icon, 9 of 9 named). The Diff tab's toolbar wraps onto a second line in
+  a narrow tile instead of running off its edge.
 - **No toast for a question you can already see.** The toast for a question,
   a permission prompt or a crashed agent is skipped while that session's tile
   is on screen in the focused window. The tile's band and chip already show

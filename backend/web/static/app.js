@@ -124373,7 +124373,10 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "flock-bird",
 									"aria-hidden": "true"
-								}), flockChipLabel(flockOn)]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "wk-word",
+									children: flockChipLabel(flockOn)
+								})]
 							}, "flock"),
 							items.buttons.map((id) => buttonEls[id])
 						]
@@ -124618,18 +124621,18 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 var Pane = (0, import_react.memo)(PaneImpl);
 var FIT_CLASS = [
 	" head-words",
-	"",
+	" head-lean",
 	" head-tight",
 	" head-icons"
 ];
 function drawnFitLevel(head) {
-	const i = FIT_CLASS.findIndex((c, k) => k !== 1 && head.classList.contains(c.trim()));
+	const i = FIT_CLASS.findIndex((c) => head.classList.contains(c.trim()));
 	return i < 0 ? 1 : i;
 }
 function headMeasureSig(head) {
 	return [
 		head.dataset.fitKey || "",
-		head.classList.contains("head-icons") ? "i" : head.classList.contains("head-words") ? "W" : head.classList.contains("head-tight") ? "t" : "w",
+		head.classList.contains("head-icons") ? "i" : head.classList.contains("head-words") ? "W" : head.classList.contains("head-tight") ? "t" : head.classList.contains("head-lean") ? "l" : "w",
 		head.childElementCount,
 		head.textContent || ""
 	].join("");
