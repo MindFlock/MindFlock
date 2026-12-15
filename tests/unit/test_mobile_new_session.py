@@ -639,8 +639,12 @@ def test_mobile_device_picker_lists_only_startable_devices():
     # only fail at Start.
     assert "all[i].connected && all[i].device" in load
     render = js.split("  function renderDevices() {")[1].split("\n  function ")[0]
-    # Only shown once there is a second device to pick.
-    assert 'newDeviceRow.classList.toggle("hidden", !newDevices.length);' in render
+    # Only shown once there is a second device to pick (or Auto is offered:
+    # placement says more than one device answers).
+    assert (
+        'newDeviceRow.classList.toggle("hidden", !newDevices.length && !autoActive);'
+        in render
+    )
     assert '" (this device)"' in render
     # Hostnames come off the network: text, never markup.
     assert "o.textContent = deviceLabel(" in render
@@ -650,6 +654,24 @@ def test_mobile_device_picker_lists_only_startable_devices():
     # Refreshed every time the sheet opens.
     opener = js.split("  function openNewSheet() {")[1].split("\n  function ")[0]
     assert "loadDevices();" in opener
+
+
+def test_mobile_runs_on_auto_sends_place_auto():
+    """Runs on = Auto (docs/placement.md): offered only when the placement
+    endpoint says it is active; the plan and folders stay HERE (pickedDevice
+    answers ""), and the create asks the server to place it."""
+    js = _js()
+    load = js.split("  function loadDevices() {")[1].split("\n  function ")[0]
+    assert 'fetch("/api/placement/devices")' in load
+    assert "autoActive = !!(j && j.active);" in load
+    picked = js.split("  function pickedDevice() {")[1].split("\n  function ")[0]
+    assert 'if (devicePick === AUTO) return "";' in picked
+    start = js.split("  function startSession(startAnyway) {")[1].split(
+        "\n  function "
+    )[0]
+    assert '!p.device && autoPicked() ? { place: "auto" } : {},' in start
+    # The 202 of a session Auto sent elsewhere is already namespaced.
+    assert "if (placed && !placed.here && j.device) pendingNew = title;" in start
 
 
 def test_mobile_every_new_session_call_goes_to_the_picked_device():

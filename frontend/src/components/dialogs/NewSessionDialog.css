@@ -1534,6 +1534,17 @@
   color: var(--muted);
 }
 
+/* Runs on = Auto: the pick and its one sentence (lib/placement autoLine). */
+.nf-auto-line {
+  font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nf-auto-line.nf-auto-away {
+  color: var(--accent, var(--fg));
+}
+
 /* The segmented control: one pressed button out of a few, joined. */
 .rt-seg {
   display: inline-flex;

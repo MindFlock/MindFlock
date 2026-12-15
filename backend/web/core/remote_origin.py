@@ -151,9 +151,15 @@ def _load() -> Dict[str, dict]:
         data = {}
     here = data.get("here") if isinstance(data.get("here"), dict) else {}
     started = data.get("started") if isinstance(data.get("started"), dict) else {}
+    placed = data.get("placed") if isinstance(data.get("placed"), dict) else {}
+    placed_out = (
+        data.get("placed_out") if isinstance(data.get("placed_out"), dict) else {}
+    )
     out = {
         "here": {k: v for k, v in here.items() if isinstance(v, dict)},
         "started": dict(started),
+        "placed": {k: v for k, v in placed.items() if isinstance(v, dict)},
+        "placed_out": dict(placed_out),
     }
     _CACHE.update(sig=sig, data=copy.deepcopy(out))
     return out
@@ -397,16 +403,24 @@ def row_field(inst) -> Optional[dict]:
 def forget(title: str) -> None:
     with _LOCK:
         data = _load()
-        if data["here"].pop(title, None) is not None:
+        a = data["here"].pop(title, None)
+        b = data["placed"].pop(title, None)
+        if a is not None or b is not None:
             _save(data)
 
 
 def rename(old: str, new: str) -> None:
+    """Where it came from, and which device placed it (so may still steer
+    it), follow the session's new name."""
     with _LOCK:
         data = _load()
-        rec = data["here"].pop(old, None)
-        if rec is not None:
-            data["here"][new] = rec
+        moved = False
+        for kind in ("here", "placed"):
+            rec = (data.get(kind) or {}).pop(old, None)
+            if rec is not None:
+                data.setdefault(kind, {})[new] = rec
+                moved = True
+        if moved:
             _save(data)
 
 
@@ -487,16 +501,109 @@ def started_matches(device: str, title: str, origin: str, origin_inst) -> bool:
 
 
 # --------------------------------------------------------------------------- #
+# sessions placement put on another device (docs/placement.md "Steering")
+# --------------------------------------------------------------------------- #
+#: The actions a placed session takes from the device that placed it: it was
+#: steerable there before it moved, so it stays so. Closing it is not one —
+#: a person closes it, or its origin session (when an agent started it).
+PLACED_ACTIONS = ("status", "message")
+
+
+def note_placed(title: str, link: dict, inst=None) -> None:
+    """``title`` was placed or moved HERE by placement on the device of
+    ``link`` (:func:`caller` of the create — the link's identity, never a
+    payload's claim). Pinned to the session's creation time: with no session
+    (or no creation time) to pin to, nothing is written — an unpinned record
+    would lend its rights to a later session of that name."""
+    device = str((link or {}).get("device") or "")
+    created = _created(inst) if inst is not None else None
+    if not title or not device or created is None:
+        return
+    with _LOCK:
+        data = _load()
+        data["placed"][title] = {
+            "device": device,
+            "verified": bool((link or {}).get("verified")),
+            "created": created,
+            "at": time.time(),
+        }
+        _save(data)
+
+
+def placed_from(title: str, inst=None) -> Optional[dict]:
+    """Which device placed ``title`` here, when placement did."""
+    with _LOCK:
+        rec = _load()["placed"].get(title)
+    if not isinstance(rec, dict):
+        return None
+    pinned = rec.get("created")
+    if pinned is None:
+        return None  # unpinned (an old record): grants nothing
+    if inst is not None:
+        created = _created(inst)
+        if created is None or abs(float(pinned) - created) >= 1.0:
+            return None
+    return rec
+
+
+def note_placed_out(device: str, title: str) -> None:
+    """This device's placement put ``title`` on ``device``: any session here
+    may then message it or ask its status, as it could while it was here."""
+    if not device or not title:
+        return
+    now = time.time()
+    with _LOCK:
+        data = _load()
+        data["placed_out"] = {
+            k: v
+            for k, v in data["placed_out"].items()
+            if isinstance(v, dict) and now - float(v.get("at") or 0) < STARTED_TTL_S
+        }
+        data["placed_out"][_started_key(device, title)] = {"at": now}
+        _save(data)
+
+
+def placed_out(device: str, title: str) -> bool:
+    with _LOCK:
+        rec = _load()["placed_out"].get(_started_key(device, title))
+    return isinstance(rec, dict)
+
+
+def _placed_allows(title: str, inst, who: dict, action: str) -> bool:
+    if action not in PLACED_ACTIONS or inst is None:
+        return False
+    rec = placed_from(title, inst)
+    if rec is None:
+        return False
+    if not who.get("device") or str(who.get("device")) != str(rec.get("device") or ""):
+        return False
+    # Placed over the tailnet → steered only over it (the same rule as an
+    # agent's start).
+    return not (rec.get("verified") and not who.get("verified"))
+
+
+# --------------------------------------------------------------------------- #
 # the provenance rule (enforced HERE, on the receiving side)
 # --------------------------------------------------------------------------- #
 def control_refusal(
-    title: str, inst, who: dict, origin_session: str, closed: bool = False
+    title: str,
+    inst,
+    who: dict,
+    origin_session: str,
+    closed: bool = False,
+    action: str = "",
 ) -> Optional[Tuple[int, str, str]]:
     """Why the caller ``who`` (:func:`caller`) may NOT act on ``title`` for
     ``origin_session`` → ``(status, code, sentence)``, or None when it may:
     ``title`` was started here by an agent session of exactly that name on
     exactly that device — as the link identifies it now, at least as surely
-    as when it was created."""
+    as when it was created.
+
+    Or, for ``status`` and ``message`` only (:data:`PLACED_ACTIONS`): the
+    caller's device is the one whose placement put ``title`` here
+    (:func:`note_placed`) — any of its sessions, as before it moved."""
+    if _placed_allows(title, inst, who, action):
+        return None
     # ``closed``: the session is gone (asked for its status): its record,
     # unbound, still decides — nothing about it is said to anyone else.
     rec = (

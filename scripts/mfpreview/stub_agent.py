@@ -19,6 +19,8 @@ exits 1 so the session goes offline. The stub also answers what the server
 asks a CLI out of band (``--version``, ``agents``, ``-p``) at once, and it is
 interactive enough to look alive: any key on a question, or a typed line +
 Enter on the prompt, turns it "working" for a few seconds, then idle again.
+It turns bracketed paste on, as Claude Code does, so a multi-line prompt the
+server pastes is ONE prompt, never a submit per line.
 Its prompt box echoes what you type (Ctrl+U clears it) and shows a dim
 placeholder when empty, as Claude Code does — enough for "Writing…".
 
@@ -245,6 +247,13 @@ def main():
         saved = None
     mode = role.get("screen") or "idle"
     extra, typed = [], ""
+    # Bracketed paste, as Claude Code turns it on: a multi-line prompt the
+    # server pastes (``paste-buffer -p``) arrives as ONE paste, its newlines
+    # part of the box, not a submit per line (core.agent_sessions).
+    pasting, carry = False, ""
+    if sys.stdout.isatty():
+        sys.stdout.write("\x1b[?2004h")
+        sys.stdout.flush()
     t0, tokens = time.time(), 120
     busy_until = 0.0
     last_marker = 0.0
@@ -270,9 +279,26 @@ def main():
             if mode == "working":
                 tokens += 37
             screen(mode, title, role, extra, t0, tokens, typed)
-            keys = read_keys(1.0)
+            keys = carry + read_keys(1.0)
+            carry = ""
             if not keys:
                 continue
+            # A paste marker split across two reads waits for its rest.
+            for mark in ("\x1b[200~", "\x1b[201~"):
+                for n in range(len(mark) - 1, 0, -1):
+                    if keys.endswith(mark[:n]):
+                        keys, carry = keys[:-n], mark[:n]
+                        break
+                if carry:
+                    break
+            if pasting or "\x1b[200~" in keys:
+                head, _, rest = keys.partition("\x1b[200~") if not pasting else ("", "", keys)
+                body, end, tail = rest.partition("\x1b[201~")
+                pasting = not end
+                typed += body.replace("\r\n", "\n").replace("\r", "\n").replace("\n", " ")
+                keys = head + tail
+                if not keys:
+                    continue
             if mode == "ask":
                 extra.append("Ran " + ((role.get("ask") or {{}}).get("command") or "the command"))
                 mode, t0, busy_until = "working", time.time(), time.time() + 5

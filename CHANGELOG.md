@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Sessions can start on, and move to, your other devices.** With more than
+  one device linked, a new session can go wherever there is room (Auto), and a
+  running session can move between devices at a turn boundary: its
+  uncommitted and untracked work travels, `.env` and other secrets never do,
+  and the original closes only once the other device proved the work arrived.
+  Move it back undoes a move. When this computer stays overloaded, Settings →
+  Placement asks before moving anything (the default). Only Claude Code, aider
+  and goose sessions move by themselves, because MindFlock can read their
+  prompt box; any other agent moves only by hand, after "Couldn't check …
+  Move anyway?". A copy waiting on the other device shows "arriving from …"
+  with Cancel move. A late rollback never closes a copy someone has since
+  used: both are kept, and a To-do says where each one is. See
+  docs/placement.md.
+
 ## [0.19.0] - 2026-12-15
 
 ### Added

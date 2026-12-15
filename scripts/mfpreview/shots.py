@@ -27,7 +27,7 @@ import os
 import shutil
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from mfpreview.sandbox import PreviewError, call
 
@@ -228,6 +228,7 @@ def take(
     clicks: Sequence[str] = (),
     keep_popups: bool = False,
     first_run: bool = False,
+    fills: Sequence[Tuple[str, str]] = (),
 ) -> List[Dict[str, Any]]:
     """Shoot ``view`` once per (theme, surface); returns one record per file
     with the page errors the browser reported."""
@@ -319,6 +320,12 @@ def take(
                             "--click %r: %s" % (sel, str(err).splitlines()[0])
                         )
                     time.sleep(0.8)
+                for sel, text in fills:
+                    try:
+                        page.locator(sel).first.fill(text, timeout=10_000)
+                    except Exception as err:  # noqa: BLE001 — say so, shoot anyway
+                        errors.append("fill %r: %s" % (sel, str(err).splitlines()[0]))
+                    time.sleep(2.5)  # what the page does with it (debounced)
                 path = out_name(out, theme, surface, many)
                 page.screenshot(path=str(path), full_page=full_page)
                 results.append(

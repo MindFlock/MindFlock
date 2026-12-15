@@ -215,6 +215,36 @@ def strip_ansi(text: str) -> str:
     return _ANSI.sub("", text or "")
 
 
+#: A line that is an input box's rule: a run of box-drawing dashes, maybe
+#: with a gauge after it (goose: ``╌╌╌╌ 0% 0/128k``).
+_BOX_RULE = re.compile(r"^[─━╌┄┈═]{8,}(?:\s.*)?$")
+
+
+def box_draft(screen_ansi: str, prompt_re: str) -> Optional[bool]:
+    """A CLI's input box, read as data (``ProviderConfig.input_prompt``): the
+    line right under the LAST rule must start with the input prompt
+    (``prompt_re``); what follows it, down to the next rule or the end of the
+    screen, and is not drawn dim, is text a person typed and did not send.
+    True / False (empty, or only a dim placeholder) / None (no rule, or no
+    prompt under it: can't tell). Older prompts in the scrollback sit above
+    older rules, so they never count."""
+    raw = (screen_ansi or "").replace("\r", "").split("\n")
+    plain = [strip_ansi(ln) for ln in raw]
+    rules = [i for i, ln in enumerate(plain) if _BOX_RULE.match(ln.strip())]
+    if not rules:
+        return None
+    lo = rules[-1] + 1
+    if lo >= len(raw):
+        return None
+    first = undimmed_text(raw[lo]).lstrip()
+    m = re.match(prompt_re, first)
+    if not m or not re.match(prompt_re, plain[lo].lstrip()):
+        return None
+    typed = [first[m.end() :]]
+    typed += [undimmed_text(ln) for ln in raw[lo + 1 :]]
+    return bool(" ".join(typed).replace("\xa0", " ").strip())
+
+
 def undimmed_text(raw: str) -> str:
     """One captured line (``capture-pane -e``) → its text without escapes
     and without the characters drawn DIM (SGR 2): a CLI's placeholder or

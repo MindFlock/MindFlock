@@ -32,7 +32,9 @@
 
 import type { Instance } from "../api/types";
 import { instApi } from "../api/client";
-import { isMovingRow, refreshInstances } from "../state/queries";
+import { isMovingRow, queryClient, refreshInstances } from "../state/queries";
+import type { DevicesResponse } from "../api/types";
+import { startableDevices } from "./devices";
 import { displayName, useUi } from "../state/store";
 import { PR_FALLBACK_HINT, cleanupMissing, deleteConfirmText, deleteMenuTitle, deleteSession, openMoveSession, selectSession, showSetupLog } from "./sessionActions";
 import { api } from "../api/client";
@@ -114,6 +116,13 @@ export interface SessionMenuOpts {
 
 /** Uncommitted work in the session's folder (files counts too: an empty or
  * binary new file changes no lines). Unknown reads as none. */
+
+/** Another of your devices answers right now (the devices list the sidebar
+ * already polls): Move to device… is offered only then. */
+function hasOtherDevice(): boolean {
+  return startableDevices(queryClient.getQueryData<DevicesResponse>(["devices"])).length > 0;
+}
+
 export function hasUncommitted(inst: Partial<Instance> | undefined): boolean {
   const u = inst?.diff_stat?.uncommitted;
   return (u?.files || 0) + (u?.additions || 0) + (u?.deletions || 0) > 0;
@@ -316,6 +325,12 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
         ? "Give it a repo: a new branch there, the conversation carried where the agent can resume it"
         : "A fresh worktree in another repo — for a session that started in the wrong one",
     }),
+    // Move to device… (docs/placement.md): only once a second device answers.
+    hasOtherDevice() &&
+      fromTable("moveToDevice", {
+        disabled: moving,
+        title: "Hand it to another of your devices: its branch, uncommitted files and a brief go across; logins never do",
+      }),
     // Pop-out windows (lib/popout): out, or — once it is out — back, and to it.
     fromTable("popout", { title: "Opens it in a window of its own (or drag its header out of this window)" }),
     fromTable("dock", { title: "Closes its own window; it comes back to its place in Terminals" }),

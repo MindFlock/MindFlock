@@ -13,6 +13,7 @@ Like the other extracted modules this calls back through the server namespace
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import concurrent.futures
 import json
 import os
@@ -710,6 +711,29 @@ async def _create(
     # Working on someone's pushed branch (core.shared_branch) — also resets a
     # reused title.
     _shared_branch.set_shared(title, shared_remote, continue_branch)
+    # A session handed over from another device (core.placement_handoff),
+    # armed once its title is claimed (it may have been renumbered): its
+    # uncommitted work arrives as a patch, laid over the worktree before the
+    # agent starts, the result hashed for the sender to compare — and its
+    # input HELD (core.input_hold) until the sender, having closed its own
+    # copy, releases it. Nothing typed into it, its brief included.
+    if payload.get("handoff") is not None:
+        from backend.web.core import placement_handoff as _handoff
+
+        herr = await asyncio.to_thread(
+            _handoff.arm_receive,
+            inst,
+            title,
+            payload.get("handoff"),
+            in_place=bool(in_place),
+            repo_path=plain_path,
+            sender=str((_PLACED_FROM.get() or {}).get("device") or ""),
+        )
+        if herr:
+            with srv.ENGINE.lock:
+                if srv.ENGINE.instances.get(title) is inst:
+                    srv.ENGINE.instances.pop(title, None)
+            return JSONResponse({"error": herr, "code": "handoff"}, status_code=400)
 
     # An ordered worker (it runs after another, is fenced, or waits for a free
     # slot) is created now but its task is parked until its turn.
@@ -741,13 +765,47 @@ async def _create(
     if prompt and order and order.get("held"):
         inst.Prompt = ""  # parked in its queue by on_create
         prompt_delivery = "held"
-        if parent:
+        # Never a copy handed over from another device: its sender waits for
+        # its agent to launch (the proof), and a moved session's turn in its
+        # worker order was over before it moved.
+        if parent and payload.get("handoff") is None:
             deferred = srv._worker_order_driver.defer_agent(inst)
             if deferred:
                 order["agent_deferred"] = True
+    # A session handed over from another device: its agent launches (so the
+    # sender can see it is up) but its brief is NEVER seeded — it waits in
+    # its queue, PARKED (held, drain off: a restart of this device that
+    # outlives the input hold still starts nothing), and only the sender's
+    # release for this move unparks it (core.placement_handoff.release): two
+    # agents never work on one branch at once. Already parked ("held" by its
+    # worker order): it is in the queue, not seeded; the order unparks it.
+    if payload.get("handoff") is not None and prompt:
+        from backend.web.core import placement_handoff as _handoff
+
+        try:
+            if prompt_delivery == "held":
+                _handoff.note_brief(title, prompt, order_held=True)
+            else:
+                inst.Prompt = ""
+                srv._prompt_queue.set_flags(title, held=True, enabled=False)
+                srv._prompt_queue.enqueue(title, prompt)
+                _handoff.note_brief(title, prompt)
+                prompt_delivery = "held_for_handoff"
+        except Exception as err:  # noqa: BLE001 — refuse rather than seed it
+            with srv.ENGINE.lock:
+                if srv.ENGINE.instances.get(title) is inst:
+                    srv.ENGINE.instances.pop(title, None)
+            _handoff.forget_received(title)
+            return JSONResponse(
+                {
+                    "error": "could not hold the handoff's brief: %s" % err,
+                    "code": "handoff",
+                },
+                status_code=409,
+            )
     hold_prompt = (
         bool(prompt)
-        and prompt_delivery != "held"
+        and prompt_delivery not in ("held", "held_for_handoff")
         and (
             (setup_cfg is not None and setup_cfg.holds_prompts)
             or (not is_provisioned and not srv._provider_seeds_prompt(program))
@@ -1595,7 +1653,13 @@ def note_start_failed(
     return rec
 
 
-def queued_launch(title: str, payload: dict, person: str = "", kind: str = "spawn"):
+def queued_launch(
+    title: str,
+    payload: dict,
+    person: str = "",
+    kind: str = "spawn",
+    placed: Optional[dict] = None,
+):
     """The gate's launch for a create that waited: make the session now →
     the error, or None. Runs in the gate's drainer thread (or a Start anyway
     route's worker thread), on the server's loop when it is running.
@@ -1603,7 +1667,12 @@ def queued_launch(title: str, payload: dict, person: str = "", kind: str = "spaw
     Every way it can fail — a refusal (4xx), the create raising, or no
     answer within :data:`QUEUED_CREATE_TIMEOUT_S` (the create is cancelled)
     — is :func:`note_start_failed`: the row stays, as a failure. Made, its
-    placeholder row goes (the real row replaces it)."""
+    placeholder row goes (the real row replaces it).
+
+    ``placed``: the link whose placement asked for it (``{device,
+    verified}``): its "placed" record is written once the session exists,
+    pinned to its creation time (remote_origin.note_placed) — never for a
+    create that doesn't happen."""
 
     async def _create() -> Tuple[int, dict]:
         # gated: the gate admitted it (or a person chose Start anyway), so its
@@ -1654,6 +1723,17 @@ def queued_launch(title: str, payload: dict, person: str = "", kind: str = "spaw
             return _failed(str(body.get("error") or "create failed (%d)" % status))
         # Created: its real row replaces the placeholder.
         _pending.drop(title)
+        if isinstance(placed, dict) and placed.get("device"):
+            try:
+                from backend.web.core import remote_origin as _remote_origin
+
+                inst = _server().ENGINE.instances.get(str(body.get("title") or title))
+                if inst is not None:
+                    _remote_origin.note_placed(
+                        str(body.get("title") or title), placed, inst
+                    )
+            except Exception:  # noqa: BLE001 — steering is a convenience
+                pass
         return None
 
     return _launch
@@ -1700,7 +1780,14 @@ def _restore_create(rec: dict):
         parent=parent,
         spawned=bool(payload.get("spawned")),
     )
-    return queued_launch(title, payload, str(args.get("person") or ""), kind=kind)
+    placed = args.get("placed")
+    return queued_launch(
+        title,
+        payload,
+        str(args.get("person") or ""),
+        kind=kind,
+        placed=placed if isinstance(placed, dict) else None,
+    )
 
 
 for _kind in QUEUED_CREATE_KINDS:
@@ -1997,16 +2084,22 @@ async def _create_gated(
         # the rail, a flight and an orchestrator's wait_for_session see it,
         # marked waiting_for_memory.
         _pending.add(title, kind, parent=parent, spawned=spawned)
+        # Placed here by another device: its record is written when the
+        # queued create is made (pinned), never now.
+        placed = _PLACED_FROM.get()
+        args = {"payload": queued_payload, "person": person}
+        if placed:
+            args["placed"] = dict(placed)
         try:
             rec = await asyncio.to_thread(
                 _launch_gate.gate_auto,
                 title,
-                queued_launch(title, queued_payload, person, kind=kind),
+                queued_launch(title, queued_payload, person, kind=kind, placed=placed),
                 kind=kind,
                 source="agent" if kind == "spawn" else kind,
                 parent=parent,
                 creates=True,
-                args={"payload": queued_payload, "person": person},
+                args=args,
             )
         except _launch_gate.QueueFull as err:
             _pending.drop(title)
@@ -2076,6 +2169,49 @@ def _log_spawn(payload: dict, resp: JSONResponse, path: str) -> None:
         pass
 
 
+#: The device link a placed create came over (set by the outer
+#: create_requested, read by the inner one past create_over_link).
+_PLACED_LINK: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
+    "placed_link", default=None
+)
+#: The link (``{device, verified}``, its identity as remote_origin.caller
+#: read it) whose placement is creating a session here: a handoff copy names
+#: its sender from it, and a create the launch gate queues carries it, so the
+#: "placed" record is written — pinned — only when THAT create is made.
+_PLACED_FROM: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
+    "placed_from", default=None
+)
+
+
+async def _note_placed(resp, link: dict) -> None:
+    """A session placement put here from ``link``'s device stays steerable
+    from there (remote_origin.note_placed)."""
+    if getattr(resp, "status_code", 0) not in (200, 201, 202):
+        return
+    try:
+        import json as _json
+
+        from backend.web.core import remote_origin as _remote_origin
+
+        title = str(_json.loads(resp.body).get("title") or "")
+        if not title:
+            return
+        inst = None
+        try:
+            from backend.web import server as _server
+
+            inst = _server.ENGINE.instances.get(title)
+        except Exception:  # noqa: BLE001
+            inst = None
+        if inst is None:
+            # Queued (memory): written when that create is made (pinned),
+            # by its queued_launch — never unpinned now.
+            return
+        await asyncio.to_thread(_remote_origin.note_placed, title, link, inst)
+    except Exception:  # noqa: BLE001 — steering is a convenience, never a failure
+        pass
+
+
 async def create_requested(
     payload: dict, *, person: str = "", link: Optional[dict] = None
 ) -> JSONResponse:
@@ -2101,16 +2237,62 @@ async def create_requested(
     agent origin's prompt says where it came from
     (:func:`remote_origin.create_over_link`); ``origin`` is dropped from any
     other create."""
+    # Which device placed it here is the LINK's word, never a payload's.
+    if link is not None and isinstance(payload.get("placed_by"), dict):
+        _PLACED_LINK.set(dict(link))
     if link is not None or "origin" in payload:
         from backend.web.core import remote_origin as _remote_origin
 
         return await _remote_origin.create_over_link(
             payload, link, lambda p: create_requested(p, person=person)
         )
+    # Auto placement across your devices (core.placement_apply): ``place:
+    # "auto"`` may start the session on another device instead; otherwise
+    # the 202 says where it stayed and why. Before the launch gate: a start
+    # another device takes never queues for THIS machine's memory.
+    placed_by = payload.pop("placed_by", None)
+    if "place" in payload:
+        from backend.web.core import placement_apply as _placement_apply
+
+        moved, decision = await _placement_apply.place_create(payload, person=person)
+        if moved is not None:
+            return moved
+        resp = await create_requested(payload, person=person)
+        return _placement_apply.with_decision(resp, decision)
+    if isinstance(placed_by, dict):
+        from backend.web.core import placement_log as _placement_log
+
+        _placement_log.record(
+            "place.received",
+            str(payload.get("title") or ""),
+            str(placed_by.get("from") or "")[:63],
+            str(placed_by.get("reason") or "")[:300],
+        )
+        placed_link = _PLACED_LINK.get()
+        if placed_link:
+            _PLACED_LINK.set(None)
+            _PLACED_FROM.set(
+                {
+                    "device": str(placed_link.get("device") or "")[:63],
+                    "verified": bool(placed_link.get("verified")),
+                }
+            )
+            try:
+                resp = await create_requested(payload, person=person)
+            finally:
+                _PLACED_FROM.set(None)
+            await _note_placed(resp, placed_link)
+            return resp
     start_anyway = payload.pop("start_anyway", None) is True
+    # A session handed over from another device (core.placement_handoff)
+    # starts NOW or is refused, like a person's: never the queued spawn path,
+    # whose create would outlive the sender's rollback and start later.
+    handoff = payload.get("handoff") is not None
+    if handoff:
+        start_anyway = False
     if payload.get("run_member"):
         return await create(payload, person=person)
-    if payload.get("spawned") is True:
+    if payload.get("spawned") is True and not handoff:
         held, key = await _create_gated(payload, person=person, kind="spawn")
         if held is not None:
             _log_spawn(payload, held, "gate")

@@ -3303,6 +3303,13 @@
   // way the desktop dialog keeps it), so a phone that always starts work on
   // the desktop tower does not have to say so every time.
   var devicePick = "";
+  // Runs on = Auto (docs/placement.md): offered while GET /api/placement/
+  // devices says more than one device answers. The plan and folders are read
+  // HERE; the server places the session at Start, mapping the repo to the
+  // picked device's own checkout, and the status line says where and why.
+  var AUTO = ":auto";
+  var autoActive = false;
+  var autoTouched = false;
   var newDevices = [];         // startable devices: connected, from GET /api/devices
   var selfHost = "";           // this server's own hostname, for the "(this device)" row
   // The device the CURRENT plan, folder list and create aim at. Captured when
@@ -3355,14 +3362,25 @@
   // longer startable (it went offline, or was disconnected): a session aimed at
   // a device that can't answer would only fail at Start.
   function pickedDevice() {
+    if (devicePick === AUTO) return "";
     for (var i = 0; i < newDevices.length; i++) {
       if (newDevices[i].device === devicePick) return devicePick;
     }
     return "";
   }
 
+  function autoPicked() {
+    return autoActive && (devicePick === AUTO || (!autoTouched && !devicePick));
+  }
+
   function renderDevices() {
     newDeviceEl.innerHTML = "";
+    if (autoActive) {
+      var auto = document.createElement("option");
+      auto.value = AUTO;
+      auto.textContent = "Auto — the device that fits best";
+      newDeviceEl.appendChild(auto);
+    }
     var here = document.createElement("option");
     here.value = "";
     here.textContent = (selfHost || "This device") + " (this device)";
@@ -3374,9 +3392,9 @@
       o.textContent = deviceLabel(newDevices[i].device);
       newDeviceEl.appendChild(o);
     }
-    newDeviceEl.value = pickedDevice();
+    newDeviceEl.value = autoPicked() ? AUTO : pickedDevice();
     // Only once a second device is there to pick.
-    newDeviceRow.classList.toggle("hidden", !newDevices.length);
+    newDeviceRow.classList.toggle("hidden", !newDevices.length && !autoActive);
   }
 
   // Refreshed on every opening — devices come and go (a laptop lid closes) and
@@ -3395,6 +3413,10 @@
         renderDevices();
       })
       .catch(function () { newDevices = []; renderDevices(); });
+    fetch("/api/placement/devices")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { autoActive = !!(j && j.active); renderDevices(); })
+      .catch(function () { autoActive = false; renderDevices(); });
   }
 
   function openNewSheet() {
@@ -3984,6 +4006,7 @@
         init_repo: !!p.init_repo,
       }, p.folder_exists ? {} : { create_folder: true },
         model ? { profile_model: model } : {},
+        !p.device && autoPicked() ? { place: "auto" } : {},
         startAnyway === true ? { start_anyway: true } : {})),
     })
       .then(function (r) {
@@ -4006,8 +4029,13 @@
         // namespaced, and that is the row to wait for.
         pendingNew = deviceTitle(p.device, title);
         pendingNewUntil = Date.now() + PENDING_NEW_MS;
-        flashStatus("starting " + title +
-                    (p.device ? " on " + deviceLabel(p.device) : "") + "…");
+        // Auto sent it elsewhere: the 202 already names it the way THIS
+        // server lists it (<device>::<title>), and says why.
+        var placed = j && j.placement;
+        if (placed && !placed.here && j.device) pendingNew = title;
+        flashStatus(placed && placed.reason && (!placed.here || placed.fell_back)
+          ? placed.reason.replace(/^Auto → /, placed.here ? "Started here: " : "Starting on ")
+          : "starting " + title + (p.device ? " on " + deviceLabel(p.device) : "") + "…");
         setTimeout(poll, 800);
         // But the SHEET belongs to whoever is using it. Tap Start, dismiss the
         // sheet while the POST is in flight, tap "+" and start typing: without
@@ -4086,6 +4114,7 @@
   });
   newDeviceEl.addEventListener("change", function () {
     devicePick = newDeviceEl.value || "";
+    autoTouched = true;
   });
   newModelEl.addEventListener("change", function () {
     modelPick = newModelEl.value || "";
@@ -11367,7 +11396,9 @@
           voice.asked = false;
           voice.lastSay = { text: "", ts: 0 };
           voiceHeardNow(title, true);
-          voiceCaption(j && j.queued ? "Queued for " + name + " — it is on a prompt." : "Sent to " + name + ".");
+          voiceCaption(
+            j && j.moving ? "Queued for " + name + " — it is moving to another device; it goes once that is done." :
+            j && j.queued ? "Queued for " + name + " — it is on a prompt." : "Sent to " + name + ".");
           return;
         }
         var why = (j && j.error) || ("HTTP " + r.status);

@@ -2058,10 +2058,11 @@ export class KeyGate {
     const erased = this.field.slice(Math.max(0, this.field.length - all.erase)).join("");
     this.flying = null;
     this.queued = null;
-    const body = (err instanceof ApiError ? err.body : null) as { in_dialog?: boolean; paused?: boolean } | null;
+    const body = (err instanceof ApiError ? err.body : null) as { in_dialog?: boolean; paused?: boolean; moving?: boolean } | null;
     const dialog = err instanceof ApiError && err.status === 409 && !!body?.in_dialog;
     let line = "Couldn't type into " + this.name + " — " + ((err as Error)?.message || "the server didn't answer");
     if (body?.paused) line = this.name + " is paused — resume it first";
+    else if (body?.moving) line = movingStopLine(this.name, all.text.join("").trim());
     else if (!(err instanceof ApiError)) line = "Couldn't type into " + this.name + " — the server didn't answer";
     this.failed = { dialog, line, text: all.text.join(""), erased };
     for (const fn of [...this.listeners]) {
@@ -2258,6 +2259,12 @@ export async function submitDraft(title: string, name: string, say: boolean): Pr
  * ended ({@link LiveDictation}): an early estimate is the safe one for
  * {@link ANSWER_AFTER_MS}. */
 export const SPOKE_LEAD_MS = 2000;
+
+/** The caption when `name` started moving to another device while words
+ * were being typed into it (409 `moving`): nothing goes in until the move is
+ * done, so the words not typed are kept on screen to say again. */
+export const movingStopLine = (name: string, words: string) =>
+  name + " is moving to another device — " + (words ? "“" + words + "” not typed" : "nothing typed") + "; say it again once the move is done";
 
 /** The caption when a dialog came up on `name` while its message was being
  * typed (MF2): `words`, the rest of the phrase, were not typed (nor

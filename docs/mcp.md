@@ -2375,6 +2375,18 @@ the user's linked devices; the rest of
 only. It answers `{title: "<device>::<title>", device, device_name, status,
 remote: true, queued?, hint}`.
 
+**`device="auto"`** lets placement pick ([Placement](placement.md)): give
+YOUR `repo_path`. The answer's `placement` says where and why. When this
+device fits best, or only one device answers, it is an ordinary local child.
+When another device fits better, it starts there in THAT device's own
+checkout of the same repository, under every rule above. A device with no
+checkout of the repo keeps it here.
+
+**Sessions placement put on another device** (Auto, or a move with
+"Move to device…") stay reachable from here: any session on the device that
+placed it may `send_message` to it and read its status, as before it moved.
+`kill_session` stays with a person or with the agent that started it.
+
 ## Messages
 
 A message is stored in the **recipient's mailbox** (`~/.mindflock/mailbox.json`)

@@ -29,6 +29,7 @@ from backend import session
 from backend.session import provisioned as provisioning
 from backend.session import tmux
 from backend.session.tmux.tmux import exact_pane_target
+from backend.web.core import input_hold as _input_hold
 from backend.web.core import proc as _proc
 from backend.web.core import send_outcome as _send_outcome
 from backend.web.core.terminal import (
@@ -148,6 +149,13 @@ HELD_REFUSED = "offline since a crash — press Start to bring it back"
 #: the pane's error line and closes with 4410 ("waiting its turn"), which the
 #: pane reads as waiting, not gone.
 WAITING_TURN_REFUSED = "waiting its turn — press Start to start it early"
+
+#: ``_ensure_agent_session``'s error while a session moves between devices
+#: (core.input_hold): its agent is never (re)launched meanwhile — a relaunch
+#: can re-seed its first prompt, and on the receiving side it would start a
+#: second agent on the branch before the sender closed its own. One whose
+#: agent is alive is just attached.
+MOVING_REFUSED = "being moved between devices — it starts once the move is done"
 
 #: How recently a person's start must have been noted
 #: (``launch_gate.note_start``) for a waiting worker's launch to go ahead.
@@ -349,6 +357,14 @@ def _ensure_agent_session(inst, title: str):
         return live, None
     if _is_paused(inst):
         return name, PAUSED_REFUSED
+    if _input_hold.reason(title):
+        # Moving between devices: no relaunch (it could seed a prompt). A copy
+        # received here may still LAUNCH — its prompt is empty, its brief
+        # waits parked in its queue, and its input stays held.
+        from backend.web.core import placement_handoff as _handoff
+
+        if not _handoff.may_launch_held(inst, title):
+            return name, MOVING_REFUSED
     if _held.is_held(title):
         return name, HELD_REFUSED
     if _waiting_turn(inst, title):
@@ -711,6 +727,15 @@ def _send_to_agent(name: str, text: str, submit: bool = True) -> bool:
     _send_outcome.reset()
     if not name:
         return False
+    # Moving between devices (core.input_hold): nothing is typed; the caller
+    # keeps what it was sending (a queue item stays, a message stays unread).
+    if _input_hold.reason(name):
+        return False
+    # A copy moved here whose hold ended: anything typed takes it over, so a
+    # late abort from its sender never closes it (core.placement_handoff).
+    from backend.web.core import placement_handoff as _handoff
+
+    _handoff.note_input(name)
     exists = (
         _proc.run_capped(
             ["tmux", "has-session", "-t=" + name],
@@ -815,8 +840,9 @@ def _send_escape_to_agent(name: str) -> bool:
     Used by the queue drain to dismiss a lingering usage-limit menu the CLI
     leaves on screen after the window reopens — pressing Esc drops back to a
     normal prompt so the next queued message lands instead of selecting a menu
-    entry. Returns False if the session is gone or tmux errored."""
-    if not name:
+    entry. Returns False if the session is gone or tmux errored, or while it
+    moves between devices (core.input_hold)."""
+    if not name or _input_hold.reason(name):
         return False
     exists = (
         _proc.run_capped(

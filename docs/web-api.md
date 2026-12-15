@@ -3971,6 +3971,19 @@ included); never a guest link. Not on the `fwd/` allow-list.
 | POST | `/api/transfers/{id}/finish` | Verify every file's size and SHA-256 and the whole-transfer SHA-256 (**409** `incomplete`, **422** `checksum_mismatch`; anything but the sent plain files in staging: **409** `bad_state`; each drops the transfer), set files `0644` and folders `0755`, move it to `inbox/<from-device>/<id>/` (never over anything) with a record `inbox/<from-device>/<id>.json`; a bundle's tree is checked before its checkout like a manifest (**422** `bad_bundle`; more than `max_files` files **413** `too_many_files`; more than 20× that many objects **413** `too_large`; a checkout bigger than the quota has left **507** `inbox_full`) and unpacked into `<id>/<name>/` → `{id, kind, from_device, from_verified, from_label, from_session, note, path, files, total_size, total_sha256, exec_stripped, branch?, head?}`. `from_device` is the device the link identified by its tailnet address when it could (`from_verified: true`), else the name the sender claimed (`from_label` "claims to be <name>"). At most 2 finishes run at once (**503** `busy` after 4 min) |
 | POST | `/api/transfers/{id}/cancel` | Drop an unfinished transfer |
 
+### Placement: which device runs a session
+
+The capability report, scoring, Auto and live handoff are covered in
+[Placement](placement.md#api), with every route there. In short:
+
+- `POST /api/instances` with `place: "auto"` may start the session on
+  another device. The 202 then carries `placement: {device, label, reason,
+  here, fell_back?}`, and a forwarded one is named `<device>::<title>`.
+- `POST /api/instances/{title}/handoff` `{device | "auto"}` moves a running
+  session.
+- `/api/placement/*` holds the reports, the decisions, the settings, the log
+  and the moves.
+
 ### Your devices (fleet)
 
 One person's computers as one group (`backend.web.core.fleet`, routes in

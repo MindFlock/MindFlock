@@ -179,6 +179,18 @@ def test_event_allowed(monkeypatch):
     assert not guests.event_allowed({"session": "beta"}, G)
 
 
+@pytest.mark.parametrize(
+    "event", ["placement.decision", "placement.moved", "placement.move_proposed"]
+)
+@pytest.mark.parametrize("session", ["", "alpha"])
+def test_placement_events_never_reach_a_guest(monkeypatch, event, session):
+    """Review #10: which of the owner's devices runs what, and why, is the
+    owner's — also a session-less decision, and one about the guest's own
+    session."""
+    monkeypatch.setattr(guests, "_live_instances", lambda: {})
+    assert not guests.event_allowed({"event": event, "session": session}, G)
+
+
 class _Inst:
     def __init__(self, parent=""):
         self.Parent = parent

@@ -90,6 +90,7 @@ import { TaskLine, taskLineOf } from "./TaskLine";
 import { needsText, useFamilyOpen, workersText, type FamilyMark } from "../../lib/familyFold";
 import { railChipWords } from "../../lib/railChip";
 import { closingLine, orphanLine, setKeepOpen } from "../../lib/autoClose";
+import { arrivingLine, cancelArrival } from "../../lib/placement";
 import { openWalkingSession } from "../../lib/verifyActions";
 // lib/sessionMenu's model, with Verify in it.
 import { sessionMenu } from "./verifyMenu";
@@ -701,6 +702,9 @@ export const SidebarRow = memo(function SidebarRow({
   // Started by an agent on another device, done and idle: it closes by
   // itself — "closes in 9 min · Keep" (lib/autoClose closingLine).
   const closing = closingLine(inst);
+  // Moved here from another device and held for its sender: "arriving from
+  // mac-mini · Cancel move" (lib/placement arrivingLine).
+  const arriving = arrivingLine(inst);
   // The subtitle is ALWAYS the session's purpose (TaskLine: its `purpose`,
   // else its task line) — the chip carries the state, so no status ever takes
   // the purpose's place (pass-1 M5: the yellow "Needs you: Look…" / "Paused
@@ -726,7 +730,7 @@ export const SidebarRow = memo(function SidebarRow({
   // Editing, the only sub-line is a refused rename's reason.
   const subline = editing
     ? !!renameTaken
-    : !!(ship || wlineShown || (roll && !wideRoll) || lline || lineageLine || closing || (taskLine && !wideTask) || !!noAgent || !!waitText || !!failText);
+    : !!(ship || wlineShown || (roll && !wideRoll) || lline || lineageLine || closing || arriving || (taskLine && !wideTask) || !!noAgent || !!waitText || !!failText);
   // "working · 6m" counts up by itself: a busy worker's row data can sit
   // unchanged between polls, and memo would freeze the minutes.
   useNow(wline?.state === "working" || ship?.state === "working" ? 30_000 : false);
@@ -1231,6 +1235,25 @@ export const SidebarRow = memo(function SidebarRow({
                   }}
                 >
                   Keep
+                </button>
+              </span>
+            )}
+            {!editing && arriving && (
+              <span className="lineage closing-line arriving-line" title={arriving.title}>
+                {arriving.text}
+                {" · "}
+                <button
+                  type="button"
+                  className="closing-keep"
+                  title="Cancel this move: keep its brief here, parked, and type into it now"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void cancelArrival(title);
+                  }}
+                >
+                  Cancel move
                 </button>
               </span>
             )}

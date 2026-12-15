@@ -464,6 +464,12 @@ async def _autopilot_step(title: str) -> None:
     Async so the action half can ``await`` the existing route coroutines; every
     blocking probe happens inside :func:`_autopilot_observe`'s worker thread.
     """
+    from backend.web.core import input_hold as _input_hold
+
+    if _input_hold.reason(title):
+        # Moving between devices: no commit, push or note meanwhile (the move
+        # would see the work change and stay here); the next pass goes on.
+        return
     seen = await asyncio.to_thread(_autopilot_observe, title)
     if seen is None:
         return

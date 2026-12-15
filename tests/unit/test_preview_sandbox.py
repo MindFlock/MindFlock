@@ -379,6 +379,59 @@ def test_stub_shebang_names_the_interpreter_directly(stub):
     assert stub.read_text().splitlines()[0] == "#!" + sys.executable
 
 
+def test_stub_takes_a_multi_line_paste_whole(stub):
+    """The server pastes a long, multi-line prompt (``paste-buffer -p``): as
+    Claude Code does, the stub turns bracketed paste on and takes it as ONE
+    prompt — not a submit per line with the rest left in its box (which reads
+    as unsent text: placement then refuses to move the session)."""
+    import os
+    import pty
+    import select
+    import time
+
+    pid, fd = pty.fork()
+    if pid == 0:  # the child: the stub on a terminal
+        os.execv(str(stub), [str(stub)])
+    out = b""
+
+    def drain(secs):
+        nonlocal out
+        end = time.time() + secs
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.1)
+            if r:
+                try:
+                    out += os.read(fd, 65536)
+                except OSError:
+                    return
+
+    try:
+        drain(1.5)
+        assert b"\x1b[?2004h" in out  # bracketed paste on
+        body = ("line one\n" + "x" * 1500 + "\nlast words").encode()
+        paste = b"\x1b[200~" + body + b"\x1b[201~"
+        os.write(fd, paste[:700])
+        time.sleep(0.3)
+        os.write(fd, paste[700:-3])  # a marker split across two reads
+        time.sleep(0.3)
+        os.write(fd, paste[-3:])
+        time.sleep(0.3)
+        os.write(fd, b"\r")
+        out = b""
+        drain(2.5)
+        frames = [
+            f for f in out.decode("utf-8", "replace").split("\x1b[2J") if "\u276f" in f
+        ]
+        screen = frames[-1]  # the newest whole frame
+        assert screen.count("  > ") == 1, screen
+        assert "  > line one x" in screen and "last words" in screen
+        assert "last words" not in screen.split("\u276f")[-1]  # box emptied
+    finally:
+        os.kill(pid, 9)
+        os.waitpid(pid, 0)
+        os.close(fd)
+
+
 # --------------------------------------------------------------------------- #
 # scenarios + shots tables
 # --------------------------------------------------------------------------- #
