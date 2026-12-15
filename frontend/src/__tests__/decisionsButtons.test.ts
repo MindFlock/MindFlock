@@ -280,9 +280,9 @@ describe("Left over: the row and its foot", () => {
     const html = render("leftovers", true);
     // Nothing is ticked in a server render (the safe rows tick after load).
     expect(html).toMatch(/<button type="button" class="btn btn-primary" id="tidy-close" disabled="" title="Tick the sessions to close">Close finished sessions</);
-    // The system's disabled look in Decisions: a solid edge, never Settings'
-    // dashed one leaking through.
-    expect(css("components/decisions/Decisions.css")).toMatch(/#decisions-view \.btn:disabled,\s*#decisions-view \.btn-primary:disabled \{\s*border-style: solid;/);
+    // The system's disabled look (system.css, one for every tier): a solid
+    // edge, never Settings' old dashed one leaking through.
+    expect(css("styles/system.css")).toMatch(/\.btn:disabled,\s*\.btn-primary:disabled \{[^}]*border-style: solid;/);
   });
 });
 

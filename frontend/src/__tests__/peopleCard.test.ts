@@ -108,7 +108,7 @@ describe("Trust", () => {
   it("permissions name the folder, and Remove connection looks destructive", () => {
     const html = card();
     expect(html).toContain('<span class="set-label">In the folder you share, they may</span>');
-    expect(html).toMatch(/class="test-btn peer-danger"[^>]*>Remove connection…</);
+    expect(html).toMatch(/class="btn btn-ghost btn-broken"[^>]*>Remove connection…</);
     expect(html).not.toContain("Unlink");
   });
 });

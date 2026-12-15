@@ -813,18 +813,6 @@
   font-size: 13px;
 }
 
-.ik-pickbar .ik-pick-go {
-  font-size: 13px;
-  font-weight: 600;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-  cursor: pointer;
-}
-
 .ik-pickbar .linklike {
   margin-left: auto;
 }
@@ -898,18 +886,6 @@
 }
 .ik-secret-clear {
   flex: none;
-  font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--muted);
-  cursor: pointer;
-}
-.ik-secret-clear:hover {
-  color: var(--text);
 }
 
 /* --- Source card form rhythm ------------------------------------------------
@@ -1257,33 +1233,8 @@
 
 .ik-head-action {
   flex: none;
-  font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
   margin: 3px 0;
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
 }
-.ik-head-action:hover {
-  color: var(--text);
-  background: var(--panel);
-  border-color: var(--border);
-}
-.ik-head-action.fix {
-  color: var(--red);
-  font-weight: 600;
-  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
-  background: color-mix(in srgb, var(--red) 8%, var(--panel));
-}
-.ik-head-action.done {
-  color: var(--accent);
-  font-weight: 600;
-}
-.ik-head-action:focus-visible,
 .ik-detail-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -1475,54 +1426,13 @@
   margin-top: -8px;
 }
 
-/* Arm-then-confirm: the first press turns the button red and says exactly what
-   the second press destroys. */
+/* Arm-then-confirm: the first press turns the button red (btn-danger) and
+   says exactly what the second press destroys. */
 .ik-arm {
-  font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  cursor: pointer;
   white-space: nowrap;
   max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.ik-arm:hover {
-  border-color: color-mix(in srgb, var(--red) 55%, var(--border));
-}
-.ik-arm.armed {
-  background: var(--red);
-  border-color: var(--red);
-  color: var(--red-ink);
-  font-weight: 600;
-}
-
-/* A quiet text button (Cancel, Manage…, Edit repositories). */
-.ik-quiet-btn {
-  font: inherit;
-  font-size: 12px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.ik-quiet-btn:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--border);
-  background: var(--panel-2);
-}
-.ik-quiet-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 /* GitHub: one line with its real state. */
@@ -1567,23 +1477,12 @@
   background: var(--border);
 }
 
-/* A dialog head's primary action — Intake's "+ Add source", Verify's add,
-   Schedule's "+ New template": accent-outlined, so it reads as the dialog's
-   action without shouting over the work below it. */
+/* A dialog head's add action — Incoming work's "+ Add source", Schedule's
+   "+ New template", Decisions' "+ Add": the system's secondary, centred on
+   the title's line. */
 .ws-head > #intake-add-source,
-.ws-head > #vf-repo-add-btn,
 .ws-head > #templates-new {
   align-self: center;
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
-  font-weight: 600;
-}
-.ws-head > #intake-add-source:disabled,
-.ws-head > #vf-repo-add-btn:disabled,
-.ws-head > #templates-new:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 .ik-add {
   border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));

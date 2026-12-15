@@ -59,7 +59,7 @@ export function StateNotice() {
             them.{" "}
             <button
               type="button"
-              className="sn-copy"
+              className="btn btn-secondary btn-sm sn-copy"
               title={restoreCommand(notice.backup_path)}
               onClick={() =>
                 void copyText(restoreCommand(notice.backup_path!)).then((ok) =>
@@ -75,7 +75,7 @@ export function StateNotice() {
         )}
       </div>
       <div className="sn-foot">
-        <button type="button" className="sn-btn" onClick={dismiss}>
+        <button type="button" className="btn btn-primary btn-sm sn-btn" onClick={dismiss}>
           Got it
         </button>
       </div>

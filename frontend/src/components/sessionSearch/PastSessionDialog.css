@@ -73,14 +73,14 @@
   overflow: hidden;
 }
 
-.past-session .past-forms button {
+.past-session .past-forms .past-form-opt {
   border: none;
   border-radius: 0;
   padding: 3px 12px;
   background: transparent;
 }
 
-.past-session .past-forms button.active {
+.past-session .past-forms .past-form-opt.active {
   background: var(--accent);
   color: var(--accent-ink);
 }
@@ -106,6 +106,10 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* Copy stays left; Close, then the agent and Start, at the right. */
+.past-session .past-close {
   margin-left: auto;
 }
 

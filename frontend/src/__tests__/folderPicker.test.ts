@@ -171,7 +171,7 @@ describe("PathField", () => {
     expect(html).toContain('data-field="workspace_dir"');
     expect(html).toContain('value="~/ws"');
     expect(html).toContain('placeholder="./workspaces"');
-    expect(html).toMatch(/<button type="button" class="path-field-browse" id="workspace-dir-input-browse"[^>]*><span aria-hidden="true">📁 <\/span>Browse…<\/button>/);
+    expect(html).toMatch(/<button type="button" class="btn btn-secondary path-field-browse" id="workspace-dir-input-browse"[^>]*><span aria-hidden="true">📁 <\/span>Browse…<\/button>/);
   });
 });
 

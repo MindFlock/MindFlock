@@ -276,7 +276,7 @@ export function PromptsPanel({
             }
           }}
         />
-        <button type="button" id="prompts-add-btn" onClick={addPrompt}>
+        <button className="btn btn-primary" type="button" id="prompts-add-btn" onClick={addPrompt}>
           Add prompt
         </button>
       </div>

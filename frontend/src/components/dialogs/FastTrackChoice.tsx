@@ -35,7 +35,7 @@ export function Seg<T extends string>({
         <button
           key={o.v}
           type="button"
-          className={o.v === value ? "on" : undefined}
+          className={"rt-seg-opt" + (o.v === value ? " on" : "")}
           aria-pressed={o.v === value}
           title={o.title}
           disabled={o.disabled || undefined}

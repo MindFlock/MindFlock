@@ -267,9 +267,12 @@ function SshRow({
         <div className="devices-ssh-confirm" role="dialog" aria-label={`Run on ${d.target}`}>
           <p>This runs on {d.target}:</p>
           <PlanStep step={confirm} />
+          <button type="button" className="btn btn-secondary" onClick={() => setConfirm(null)}>
+            Cancel
+          </button>{" "}
           <button
             type="button"
-            className="test-btn primary"
+            className="btn btn-primary"
             disabled={!!busy}
             onClick={() => {
               const step = confirm.name;
@@ -278,9 +281,6 @@ function SshRow({
             }}
           >
             Run it on {d.target}
-          </button>{" "}
-          <button type="button" className="test-btn" onClick={() => setConfirm(null)}>
-            Cancel
           </button>
         </div>
       ) : (

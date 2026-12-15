@@ -272,12 +272,12 @@ export function BreakScreen({ away, leaving, flockRef, onSnooze, onResume }: Scr
         </p>
         <p className="break-clock">Away {fmtElapsed(away)}</p>
         <div className="break-actions">
-          <button type="button" className="break-btn" disabled={leaving} onClick={onSnooze}>
+          <button type="button" className="btn btn-secondary break-btn" disabled={leaving} onClick={onSnooze}>
             Snooze 5 min
           </button>
           <button
             type="button"
-            className="break-btn primary"
+            className="btn btn-primary break-btn"
             ref={resumeRef}
             disabled={leaving}
             onClick={onResume}

@@ -282,7 +282,7 @@ export function AddZoneRow(p: AddRowProps) {
         />
         Tell the agent
       </label>
-      <button type="submit" className="cm-add-go" disabled={add.busy || !add.pattern.trim()}>
+      <button type="submit" className="btn btn-primary btn-sm cm-add-go" disabled={add.busy || !add.pattern.trim()}>
         {add.busy ? "Adding…" : "Add"}
       </button>
       <span className="cm-add-status">{status}</span>

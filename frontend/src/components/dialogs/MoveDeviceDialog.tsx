@@ -137,15 +137,15 @@ export function MoveDeviceDialog() {
           </p>
         )}
         <div className="modal-actions">
-          <button type="button" onClick={closeDialog}>
+          <button className="btn btn-secondary" type="button" onClick={closeDialog}>
             Cancel
           </button>
           {ask ? (
-            <button type="button" id="move-device-anyway" disabled={!pick || busy} onClick={() => void submit(true)}>
+            <button className="btn btn-primary" type="button" id="move-device-anyway" disabled={!pick || busy} onClick={() => void submit(true)}>
               {busy ? "Starting the move…" : "Move anyway"}
             </button>
           ) : (
-            <button type="submit" id="move-device-go" disabled={!pick || busy}>
+            <button className="btn btn-primary" type="submit" id="move-device-go" disabled={!pick || busy}>
               {busy ? "Starting the move…" : "Move it"}
             </button>
           )}

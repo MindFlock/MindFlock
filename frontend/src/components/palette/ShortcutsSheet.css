@@ -198,19 +198,6 @@
 .shortcuts-restore {
   margin-left: auto;
   margin-right: 10px;
-  cursor: pointer;
-  background: var(--panel-2);
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: 11px;
-  padding: 3px 9px;
-  font-weight: 500;
-}
-
-.shortcuts-restore:hover {
-  color: var(--text);
-  border-color: var(--accent);
 }
 
 .shortcuts-hint {
@@ -248,20 +235,6 @@
 .shortcuts-edit {
   margin-left: auto;
   margin-right: 10px;
-  cursor: pointer;
-  background: none;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: 11px;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-}
-
-.shortcuts-edit:hover,
-.shortcuts-edit.on {
-  color: var(--text);
-  border-color: var(--accent);
 }
 
 .shortcuts-edit ~ .shortcuts-restore {

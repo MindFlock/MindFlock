@@ -74,17 +74,11 @@
   align-self: center;
 }
 /* Remove connection is destructive and looks it. */
+/* The red warning box (peer-guest-warn); the buttons that remove or revoke
+   are the system's btn-ghost btn-broken. */
 .peer-danger {
   color: var(--red);
   border-color: color-mix(in srgb, var(--red) 55%, var(--border));
-}
-.peer-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--red) 12%, transparent);
-}
-/* A disabled button stays readable in both themes. */
-.peer-link-card .test-btn:disabled {
-  opacity: 0.6;
-  border-style: dashed;
 }
 .peer-sas-changed {
   font-size: 12.5px;

@@ -111,7 +111,7 @@ function PreviewHead({ tabs, buttons, icons }: { tabs: PaneItemId[]; buttons: Pa
       <span className="title">fix-login-redirect</span>
       <div className="tabs">
         {tabs.map((id) => (
-          <button key={id} type="button" tabIndex={-1} className={id === "agent" ? "active" : ""} data-tab={id}>
+          <button key={id} type="button" tabIndex={-1} className={"cz-preview-tab" + (id === "agent" ? " active" : "")} data-tab={id}>
             <TabIcon name={id as PaneTabId} />
             <span className="tab-label">{paneItemDef(id).label}</span>
           </button>

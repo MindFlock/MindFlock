@@ -121,7 +121,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
     return loadFailed ? (
       <div className="queue-loading muted" role="alert">
         Couldn't load the queue.{" "}
-        <button type="button" className="queue-retry" onClick={() => void reload()}>
+        <button type="button" className="btn btn-secondary btn-sm queue-retry" onClick={() => void reload()}>
           Retry
         </button>
       </div>
@@ -367,11 +367,11 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
       </div>
       <div className="queue-actions">
         {hubc.attach}
-        <button className="queue-add primary" type="button" title="Add to queue (Alt+Enter)" disabled={sending} onClick={add}>
-          Add to queue
-        </button>
-        <button className="queue-send" type="button" title="Send now (Ctrl+Enter)" disabled={sending} onClick={send}>
+        <button className="btn btn-secondary queue-send" type="button" title="Send now (Ctrl+Enter)" disabled={sending} onClick={send}>
           Send now
+        </button>
+        <button className="btn btn-primary queue-add" type="button" title="Add to queue (Alt+Enter)" disabled={sending} onClick={add}>
+          Add to queue
         </button>
       </div>
       <div className="queue-flags">
@@ -431,7 +431,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
           <div className="queue-status queue-unconfirmed" role="status">
             <span aria-hidden="true">◌ </span>
             {unconfirmedLine(state.unconfirmed)}{" "}
-            <button type="button" className="btn btn-sm" onClick={() => checkSession(title)}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => checkSession(title)}>
               {CHECK_SESSION_LABEL}
             </button>
           </div>
@@ -496,11 +496,11 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
                   onChange={(e) => setEditing({ id: it.id, value: e.target.value })}
                 />
                 <div className="queue-item-edit-btns">
-                  <button type="button" className="qi-save" onClick={saveEdit}>
-                    Save
-                  </button>
-                  <button type="button" className="qi-cancel" onClick={() => { setEditing(null); reload(); }}>
+                  <button type="button" className="btn btn-secondary btn-sm qi-cancel" onClick={() => { setEditing(null); reload(); }}>
                     Cancel
+                  </button>
+                  <button type="button" className="btn btn-primary btn-sm qi-save" onClick={saveEdit}>
+                    Save
                   </button>
                 </div>
               </div>
@@ -586,7 +586,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
           />
         )}
         {items.length > 0 && (
-          <button className="queue-clear" onClick={() => mutate("/queue", { method: "DELETE" })}>
+          <button type="button" className="btn btn-ghost btn-broken queue-clear" onClick={() => mutate("/queue", { method: "DELETE" })}>
             Clear all
           </button>
         )}
@@ -626,11 +626,11 @@ function InsertComposer({
           }}
         />
         <div className="queue-item-edit-btns">
-          <button type="button" className="qi-save" onClick={onSave}>
-            Add here
-          </button>
-          <button type="button" className="qi-cancel" onClick={onCancel}>
+          <button type="button" className="btn btn-secondary btn-sm qi-cancel" onClick={onCancel}>
             Cancel
+          </button>
+          <button type="button" className="btn btn-primary btn-sm qi-save" onClick={onSave}>
+            Add here
           </button>
         </div>
       </div>

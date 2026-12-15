@@ -400,7 +400,7 @@ export function InviteSessions(props: {
               </p>
             )}
             <div className="modal-actions">
-              <button type="button" id="peer-invite-cancel" onClick={cancelPick}>
+              <button className="btn btn-secondary" type="button" id="peer-invite-cancel" onClick={cancelPick}>
                 Cancel
               </button>
               <button

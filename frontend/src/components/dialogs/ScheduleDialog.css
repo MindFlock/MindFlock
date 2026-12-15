@@ -127,27 +127,6 @@
   margin-left: auto;
 }
 
-.sch-sw {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  font-size: 12px;
-  color: var(--accent);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.sch-sw:hover:not(:disabled) {
-  background: var(--panel-2);
-  border-color: var(--border);
-}
-
-.sch-sw:disabled {
-  opacity: .5;
-  cursor: default;
-}
 
 /* Paused: the strip says so in amber and the cadence steps back. */
 .sch-strip.is-paused .sch-cadence {
@@ -215,18 +194,6 @@
   background: color-mix(in srgb, var(--accent) 12%, var(--panel));
 }
 
-.sch-empty .tpl-run {
-  font-size: 13px;
-  padding: var(--ctl-pad-lg);
-  min-height: var(--ctl-h-lg);
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.sch-empty .tpl-run:hover {
-  background: var(--accent-deep);
-}
 
 /* --- The template editor, round 5 ---------------------------------------- */
 
@@ -328,7 +295,7 @@
   padding-top: 8px;
 }
 
-.tpl-row-actions button.tpl-stop {
+.tpl-row-actions .tpl-stop {
   margin-right: auto;
 }
 

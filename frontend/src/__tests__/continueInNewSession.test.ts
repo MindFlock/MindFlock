@@ -22,7 +22,7 @@ describe("Continue in a new session (was Hand off…)", () => {
   });
 
   it("the Recently closed row wears it, keeping its class", () => {
-    const at = RECENT.indexOf('className="recent-handoff"');
+    const at = RECENT.indexOf('recent-handoff"');
     expect(at).toBeGreaterThan(0);
     const btn = RECENT.slice(at, RECENT.indexOf("</button>", at));
     expect(btn).toContain("title={CONTINUE_TITLE}");

@@ -44,8 +44,7 @@
 }
 
 #peer-session-dialog .psv-tab,
-#peer-session-dialog .psv-close,
-#peer-session-dialog .psv-say button {
+#peer-session-dialog .psv-close {
   cursor: pointer;
   font-size: 12px;
   padding: var(--ctl-pad-sm);
@@ -63,9 +62,8 @@
 
 /* Off until the safety number is confirmed (the body says why). */
 #peer-session-dialog .psv-tab:disabled {
-  cursor: default;
+  cursor: not-allowed;
   opacity: 0.5;
-  border-style: dashed;
 }
 
 #peer-session-dialog .psv-close {
@@ -128,7 +126,7 @@
   flex: 1;
 }
 
-#peer-session-dialog .psv-filelist li button {
+#peer-session-dialog .psv-filelist li .psv-file {
   display: block;
   width: 100%;
   text-align: left;
@@ -146,8 +144,8 @@
   white-space: nowrap;
 }
 
-#peer-session-dialog .psv-filelist li button:hover,
-#peer-session-dialog .psv-filelist li button.active {
+#peer-session-dialog .psv-filelist li .psv-file:hover,
+#peer-session-dialog .psv-filelist li .psv-file.active {
   background: var(--panel-2);
 }
 

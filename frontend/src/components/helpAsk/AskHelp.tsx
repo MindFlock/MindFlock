@@ -242,7 +242,7 @@ export function AskHelp() {
           autoComplete="off"
           onChange={(e) => setQ(e.target.value)}
         />
-        <button type="submit" className="ask-go" disabled={!q.trim() || phase.kind === "asking"}>
+        <button type="submit" className="btn btn-primary ask-go" disabled={!q.trim() || phase.kind === "asking"}>
           Ask
         </button>
       </form>
@@ -311,7 +311,7 @@ export function AskHelp() {
             <div className="ask-places">
               <span className="ask-places-label">Show me</span>
               {answer.places.map((p) => (
-                <button key={p.id} type="button" className="ask-place" title={p.caption} onClick={() => void showPlace(p)}>
+                <button key={p.id} type="button" className="btn btn-secondary btn-sm ask-place" title={p.caption} onClick={() => void showPlace(p)}>
                   {p.label}
                 </button>
               ))}

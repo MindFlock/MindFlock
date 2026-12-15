@@ -176,25 +176,7 @@ button.assist-chip:hover {
   gap: 6px;
 }
 
-.assist-confirm button {
-  font: inherit;
-  font-size: 11px;
-  padding: var(--ctl-pad-xs);
-  min-height: var(--ctl-h-xs);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.assist-confirm .assist-yes {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.assist-confirm button:focus-visible,
+.assist-confirm .btn:focus-visible,
 .assist-chip:focus-visible,
 .assist-close:focus-visible {
   outline: 1px solid var(--accent);

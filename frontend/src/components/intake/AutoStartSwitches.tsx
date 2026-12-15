@@ -231,6 +231,7 @@ export function AutoStartSwitches({ gotoTab }: { gotoTab(key: IntakeTabKey): voi
             </>
           }
           confirmLabel="Turn on anyway"
+          kind="primary"
           cancelLabel="Not now"
           onConfirm={() => {
             setAsking(false);
