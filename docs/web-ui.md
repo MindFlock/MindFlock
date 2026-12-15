@@ -6377,8 +6377,11 @@ All through `lib/viewMode.ts` (`setView`, `toggleView`, `showInSky`):
   filled; the Overview segment wears the count of what needs you (nothing at
   zero). The Overview segment is `data-tour="view-sky"`. At its start,
   **Terminals' pane counts** `Auto 1 2 4 9`, only while Terminals is the view
-  (a number sets how many panes show); in the Overview and Decisions the start
-  just says *View*. The row is always there: the calm first hour hides only
+  (a number sets how many panes show), under a quiet caption, *Panes on
+  screen* (`#vm-caption`, shown only with the numbers — alone they read as
+  page numbers; a simulated preference test chose the caption 20–0, and the
+  bare numbers 19–0 over mini grid glyphs); in the Overview and Decisions the
+  start just says *View*. The row is always there: the calm first hour hides only
   the numbers (unless a count other than Auto was picked), never the views.
   Before the usability round (2026-12) the row read
   `View  Auto 1 2 4 9 │ ⊞ Grid  🐦 Sky  Decisions` with a word on each view

@@ -82337,7 +82337,12 @@ function ViewRow({ calm }) {
 	const keysOf = (v) => v === "decisions" ? dk.length ? " (" + dk.join(" / ") + ")" : "" : keys;
 	const perchLine = perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
 	const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [showNums && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "vm-caption",
+		id: "vm-caption",
+		"aria-hidden": "true",
+		children: "Panes on screen"
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "view-modes",
 		children: [showNums ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "vm-nums",
@@ -82386,7 +82391,7 @@ function ViewRow({ calm }) {
 				]
 			}, v))
 		})]
-	});
+	})] });
 }
 var LAYOUT_TITLE = "Terminals layout — Auto grows with sessions; 1/2/4/9 show only the top N panes, the rest stay running but hidden until reordered into the top slots.";
 function closeDrawerForModal() {

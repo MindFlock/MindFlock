@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **"Auto 1 2 4 9" says what it counts.** A quiet *Panes on screen*
+  caption sits over the layout buttons while they show.
 - **An empty rail says so.** With no sessions the rail was blank; it now
   shows one quiet line, *No sessions yet — New (Alt+N) starts one.*
 - **A session's ⋯ menu labels its numbers.** The line at its top

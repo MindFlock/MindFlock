@@ -143,6 +143,16 @@ export function ViewRow({ calm }: { calm: boolean }) {
     perch.count > 0 ? "\n" + perch.count + " need you" + (perch.failing ? " — a route is halted" : "") : "";
   const showNums = ui.view === "grid" && (!calm || ui.viewMode !== "auto");
   return (
+    <>
+    {/* What the numbers count, in words over them (workspace sweep, pass
+        2): "Auto 1 2 4 9" alone read as page numbers. A simulated preference
+        test chose this caption 20–0 over the bare row, and the bare row 19–0
+        over mini grid glyphs. The group keeps its aria-label. */}
+    {showNums && (
+      <div className="vm-caption" id="vm-caption" aria-hidden="true">
+        Panes on screen
+      </div>
+    )}
     <div id="view-modes">
       {showNums ? (
         <span className="vm-nums" role="group" aria-label="Terminals layout" title={LAYOUT_TITLE}>
@@ -204,6 +214,7 @@ export function ViewRow({ calm }: { calm: boolean }) {
         ))}
       </span>
     </div>
+    </>
   );
 }
 
