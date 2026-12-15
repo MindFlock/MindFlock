@@ -726,7 +726,7 @@ NOTIFY_RULES: List[dict] = [
         # next call brings it back, so nothing waits on the person.
         "id": "helper_restarted",
         "label": "A MindFlock helper is restarted to free memory",
-        "description": "When a shared MCP server holds far too much memory with nothing running, MindFlock restarts it and says so.",
+        "description": "A shared MCP server holding far too much memory with nothing running was restarted.",
         "event": "system.helper_restarted",
         "old": None,
         "new": None,
