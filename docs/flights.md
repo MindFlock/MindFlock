@@ -1499,6 +1499,129 @@ and **Carry on**; owed checks show on the route while it flies and are
 settled on one perch; starting a route on a session offers **Start at…**
 and carries on at the resume point; an ended route offers **Run again**.
 
+## Unattended runs: when a run that started by itself doesn't succeed
+
+A run nobody started by hand can fail with nobody watching: a schedule fired
+at 09:00, the Mac mini's agent was logged out, the route's first stop failed.
+`backend/web/core/unattended.py` notices each such run, works out why, and
+tells you once, at the time, wherever you are.
+
+### What counts as unattended
+
+| Start | Where it starts | Recorded as |
+|---|---|---|
+| A scheduled template | `template_schedule.tick` → `fire(tpl, "schedule")` | `template_runs.json` history |
+| A scheduled saved route | `template_schedule.tick_flights` → `fire_flight` | `schedule_runs.json` history, flight `by: "schedule"` |
+| A watched branch (pushed to, or went red) | `flight_triggers._tick_plan` | flight `by: "main_push"` / `"main_red"` |
+| A webhook | `POST /api/hooks/flyway/{token}` | flight `by: "hook"` |
+| The ticket pipeline | the orchestrator process | its ledger (`state.json` `processed_stories`), flights `by: "intake"` |
+
+A route a person started (`by: "user"`, or an agent's `agent:<x>`) is not
+unattended: the person who pressed the button sees its outcome. Prompt
+queues and the loop watchdog start nothing of their own.
+
+### What can go wrong, and how each is caught
+
+| What happened | `code` | Caught by |
+|---|---|---|
+| The agent CLI is logged out (its login screen is up, or a turn failed with an auth error) | `signed_out` | the provider's `signed_out_patterns()` on the session's dialog after 60 s; `turn_failure.kind == "auth"` |
+| A trust or permission prompt nobody answered | `dialog` | the session has been asking for 10 min |
+| A usage limit, or billing | `usage_limit` / `billing` | `activity == "limit"`, `turn_failure.kind` |
+| The agent errored | `agent_error` | `turn_failure.kind == "error"` |
+| The session never started | `start_failed` | the row's `start_failed`, or the start guard's `agent_start.state == "gave_up"` (its words and fix are used as they are) |
+| A scheduled template refused (agent not installed, folder gone) | `agent_missing` / `folder_missing` / `refused` | `template_schedule.fire`'s refusal |
+| A scheduled route couldn't take off | `folder_missing` / `refused` | `fire_flight`'s error |
+| A stop failed | `step_failed` | the route halts (or waits on you with `detail.failed_reason`); a command's exit code and test summary ("2 failed, 41 passed") are read from its output |
+| It stalled | `stalled` | no new stop event for 3× the route's usual length (median of its last five finished runs), at least 1 h; 3 h with nothing to go by |
+| A due time passed with no run | `missed` | the watchdog (below) |
+| The device that runs schedules was offline then | `device_offline` | the watchdog, on every other device |
+| The pipeline gave up on a ticket | `ticket_failed` | the ledger's `status: "failed"` and `failure_reason` |
+| A watched branch can't be read | `trigger_error` | the trigger's fetch failed for 30 min in a row |
+
+Not caught yet: a run that ended without doing its job (`nothing_done` is
+reserved for it; telling "nothing to do" from "did nothing" needs the route
+to say what done means). The pipeline's ledger doesn't say whether a person
+or the pipeline started a ticket, so a ticket you started from Intake by hand
+that fails is reported too.
+
+The reason has one shape everywhere (the session row's `flight.failure`, the
+event, `GET /api/unattended`, the Schedule's health):
+
+```json
+{"code": "signed_out",
+ "text": "Couldn't start: Claude is logged out on ethans-mac-mini",
+ "fix": "Log in there, then press Retry",
+ "retry": "Retry starts the agent again with the same task",
+ "step": "Draft the post", "at": 1765800000,
+ "device": "ethans-mac-mini", "source": "provider"}
+```
+
+`source` says where the words came from (`provider`, `turn_failure`,
+`step`, `start_guard:<cause>`, …): the start guard's own classification of a
+start failure feeds this field as it is, so a new cause needs no change here.
+Patterns stay with the providers: `classify.signed_out_patterns` in a
+provider's TOML (docs/providers.md), Claude's in `providers/claude.py`.
+
+### One notification per run
+
+Each run is one item in `<config dir>/unattended.json`, keyed by what it is:
+`flight:<id>`, `template:<name>:<start>`, `plan:<id>:<start>`,
+`missed:<kind>:<key>`, `trigger:<plan id>`, `ticket:<id>`. A key already
+open is never told again (polls, restarts, a Retry that fails the same way);
+a key that cleared and fails again later is. When an item is first stored,
+`run.unattended_failed` is emitted once with the item, `title` ("Scheduled
+run of “Weekly blog post” didn't succeed") and `detail` ("reason — fix"):
+
+- the notify addon pushes it to your phone (rule `unattended_failed`, on by
+  default; Settings → Notifications → Schedule);
+- the browser's OS notification, the desktop app's (`lib/desktopNotify`) and
+  the toast (`EventToasts`) show it; its click opens Decisions on it;
+- the bell keeps a row (deduped by its key).
+
+The settle and boot quiet windows apply: nothing is scanned in the first
+minutes after a start, and the route's own failure is read only once it has
+halted. The older rules that would say the same run (`flight_finished` on a
+halt, `flight_needs_you`, `template_run_failed`) carry `covered_by:
+"unattended_failed"` in their event's data and stay quiet. When the run
+succeeds after all (a Retry that works, the agent logged in again), the item
+clears and `run.unattended_cleared` is emitted; nothing is pushed.
+
+### Across your devices
+
+Every device polls each connected device's `GET /api/unattended?mine=1&cleared=1`
+(every scan, 60 s). An item from another device is stored under the same key
+with `origin` set and `push: false`: this device toasts and lists it, the
+device it ran on pushes your phone. Two devices that both see it still tell
+you once (one key), and a third relaying it adds nothing. When the device
+that runs schedules (Settings → Your devices → automation) is offline at a
+due time, the other devices notice the missed time; only the first of them
+by name pushes, so the phone hears it once.
+
+### The missed-run watchdog
+
+Hourly (and two minutes after a start), each schedule's due times in the last
+24 h are checked against its history: a due time with no start, failure or
+skip in the window from it to the next due time is missed. Not counted: a
+paused schedule, a slot spent by Skip next, a schedule set up after that time,
+and the last 15 minutes (it may still be starting). One item per schedule
+says how many and why, in this order: MindFlock wasn't running then (from
+the last time this server was alive to its start), this computer was asleep
+(the scan loop has a gap there), the device that runs schedules was offline,
+or else the schedule didn't start it. Running it (on time or by hand) clears
+it.
+
+### Moving a route on from another device
+
+A route that runs on another of your devices is moved on from here by its
+session, never its flight or stop ids:
+`POST /api/instances/<device>::<title>/route/{retry|skip|done|resume|skip_paused}`
+with `{"step": "<the stop the card showed>"}`. The device resolves the
+session's own route and current stop (`core/session_route.py`); a stop that
+moved on is a 409 `moved_on`, said as "That stop has moved on — showing
+where the route is now". Editing a route, starting one, jumping, Run again
+and the agent fix stay on the device the route runs on. A peer's shared
+session stays read-only. See docs/web-api.md.
+
 ## Where it lives
 
 | What | Where |

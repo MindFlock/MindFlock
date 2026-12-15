@@ -32,6 +32,8 @@ import {
   diffWords,
   FAMILY_OF,
   FAMILY_WORDS,
+  typeWords,
+  cardSubject,
   KIND_WORDS,
   progressWords,
   questionChips,
@@ -76,6 +78,7 @@ import { btnClass } from "../ui/Button";
 import { StateChip } from "../ui/StateChip";
 import { deriveSessionState } from "../../lib/sessionState";
 import "./Decisions.css";
+import { FailureFacts } from "../unattended/FailureFacts";
 
 /** How long a decision waits for Undo before it goes out. */
 export const UNDO_MS = 4000;
@@ -402,7 +405,7 @@ function Deck({
         timer: 0,
       };
       const word = label || a.label;
-      const name = card.title ? windowName(card.title) : "the team run";
+      const name = cardSubject(card, windowName);
       const reviveWord = card.where?.revive || "Restart";
       const line =
         op.op === "revive_send" || p.revive
@@ -977,7 +980,7 @@ function DecisionCardView(p: CardProps) {
       <div className="dc-type">
         <span className="dc-type-badge">
           <DecisionIcon family={family} />
-          {FAMILY_WORDS[family]}
+          {typeWords(card, family)}
         </span>
         {waiting && (
           <span className="dc-wait" title={card.since ? new Date(card.since * 1000).toLocaleString() : ""}>
@@ -987,16 +990,16 @@ function DecisionCardView(p: CardProps) {
         <span className="dc-sp" />
         {/* The state chip, unless it only repeats the type's word. */}
         {liveState ? (
-          liveState.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && <StateChip state={liveState} inst={inst} />
+          liveState.label.toLowerCase() !== typeWords(card, family).toLowerCase() && <StateChip state={liveState} inst={inst} />
         ) : (
-          card.chip.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && <StateChip label={card.chip.label} tone={card.chip.tone} />
+          card.chip.label.toLowerCase() !== typeWords(card, family).toLowerCase() && <StateChip label={card.chip.label} tone={card.chip.tone} />
         )}
       </div>
 
       <header className="dc-who">
         {card.title && <span className="dc-dot" style={{ background: chainColor(card.title) }} aria-hidden="true" />}
         <button type="button" className="dc-session" title={card.title ? "Open " + windowName(card.title) : ""} onClick={p.onOpen} disabled={!card.title || presence === "gone"}>
-          {card.title ? windowName(card.title) : "Team run"}
+          {card.title ? windowName(card.title) : card.kind === "unattended" ? "No session" : "Team run"}
         </button>
         {(where?.repo || where?.branch) && (
           <span className="dc-where" title={where?.repoPath || ""}>
@@ -1015,7 +1018,11 @@ function DecisionCardView(p: CardProps) {
       {presence !== "up" && <PresenceBanner card={card} />}
 
       <h2 className="dc-want">{card.want}</h2>
-      {card.reason && (
+      {card.failure ? (
+        // A run that started by itself: MindFlock's words, not the agent's —
+        // why, the stop, when, the fix and what Retry does.
+        <FailureFacts failure={card.failure} />
+      ) : card.reason && (
         <blockquote className="dc-quote" title="The agent's own words">
           <p>{card.reason}</p>
           <cite>— {provider ? agentName(provider) : "the agent"}</cite>

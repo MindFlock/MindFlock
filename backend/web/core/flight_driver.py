@@ -192,6 +192,15 @@ def _announce(before: Optional[dict], after: Optional[dict]) -> None:
         return
     if _view_key(before) != _view_key(after):
         _emit("flight.changed", after)
+    # A route that started by itself and stopped on a failure is told ONCE,
+    # with its reason (core.unattended: its own event and switch); the
+    # route's own finished / needs-you notices then say nothing more.
+    alerted = None
+    if _view_key(before) != _view_key(after):
+        from backend.web.core import unattended as _unattended
+
+        alerted = _unattended.on_flight(before, after)
+    covered = {"covered_by": "unattended_failed"} if alerted else {}
     keys: List[str] = []
     step = _flights.step_view(after)
     if after["state"] == "waiting_you" and step:
@@ -211,7 +220,11 @@ def _announce(before: Optional[dict], after: Optional[dict]) -> None:
             keys.append(key)
             if not quiet:
                 text, items = _flights.you_text(after)
-                _emit("flight.needs_you", after, {"text": text, "items": items})
+                _emit(
+                    "flight.needs_you",
+                    after,
+                    {"text": text, "items": items, **covered},
+                )
     if after["state"] in ("done", "halted", "cancelled"):
         key = "finished:%s:%d" % (
             after["state"],
@@ -219,7 +232,7 @@ def _announce(before: Optional[dict], after: Optional[dict]) -> None:
         )
         if key not in after["announced"]:
             keys.append(key)
-            _emit("flight.finished", after)
+            _emit("flight.finished", after, covered or None)
             _take_down_previews(after)
     if keys:
 

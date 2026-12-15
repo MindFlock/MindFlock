@@ -9,6 +9,7 @@
  * shapes) and the helpers are pure, so the Board, the pane strip, the rail and
  * the top-bar badge read one rule each and are pinned by tests without a DOM. */
 
+import type { RunFailure } from "./unattended";
 import type { Instance } from "../api/types";
 import { relTime } from "./format";
 import { STATE_WORDS } from "./stateWords";
@@ -322,6 +323,14 @@ export interface FlightRow {
    * their line — only while something is owed (lib/stopAsks). */
   owed?: OwedGroup[];
   owed_note?: string;
+  /** Why it halted, in the server's words ("" none). */
+  reason?: string;
+  /** Who started it: user, schedule, main_push, main_red, hook, intake,
+   * agent:<x> (docs/flights.md). Optional: an older server doesn't send it. */
+  by?: string;
+  /** A run that started by itself and didn't succeed: the reason, the fix
+   * and what Retry does (lib/unattended), else null. */
+  failure?: RunFailure | null;
 }
 
 // --- Reading a flight --------------------------------------------------------

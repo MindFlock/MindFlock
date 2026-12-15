@@ -602,6 +602,18 @@ class ClaudeProvider(BaseProvider):
     def idle_prompt_pattern(self) -> Optional[str]:
         return "No, and tell Claude what to do differently"
 
+    def signed_out_patterns(self) -> tuple:
+        # Claude Code with no login opens on its login-method menu ("Select
+        # login method:" over "Claude account with subscription" / "Anthropic
+        # Console account"); an expired or revoked one answers its prompt with
+        # "Invalid API key · Please run /login" or "OAuth token has expired"
+        # (the StopFailure hook says ``auth`` for those too).
+        return (
+            r"Select login method:",
+            r"Please run /login",
+            r"OAuth token has (?:expired|been revoked)",
+        )
+
     def waiting_prompt_patterns(self) -> tuple:
         # Regexes (matched in the visible pane) that mean Claude Code has stopped
         # to ask you to choose — a permission prompt, plan approval, or an

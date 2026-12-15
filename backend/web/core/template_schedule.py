@@ -619,6 +619,13 @@ async def fire(
     if refusal:
         await asyncio.to_thread(_t.record_refused_run, tpl, refusal, trigger)
         if trigger == "schedule":
+            covered = await asyncio.to_thread(
+                _alert_template,
+                tpl,
+                str(refusal.get("detail") or refusal.get("error") or "it was refused"),
+                now,
+                refusal,
+            )
             _emit(
                 "template.run_failed",
                 tpl,
@@ -626,6 +633,7 @@ async def fire(
                 error=str(refusal.get("error") or ""),
                 reason=str(refusal.get("reason") or ""),
                 detail=str(refusal.get("detail") or ""),
+                **covered,
             )
         return 409, refusal
     sched = schedule_or_none(tpl.get("schedule"))
@@ -687,6 +695,7 @@ def _note_failure(tpl: dict, trigger: str, now: float, err: str) -> None:
     # Run now's failure is the clicker's toast; a scheduled one happened with
     # nobody watching, so it is news.
     if trigger == "schedule":
+        covered = _alert_template(tpl, err, now)
         _emit(
             "template.run_failed",
             tpl,
@@ -694,7 +703,25 @@ def _note_failure(tpl: dict, trigger: str, now: float, err: str) -> None:
             error=err,
             detail="Scheduled run of “%s” couldn't start: %s"
             % (tpl.get("name") or "", err),
+            **covered,
         )
+
+
+def _alert_template(
+    tpl: dict, err: str, at: float, refusal: Optional[dict] = None
+) -> dict:
+    """The run's unattended item (core.unattended) → ``{"covered_by"}`` for
+    the ``template.run_failed`` event when it was raised (its own switch
+    notifies; the old one stays quiet), else ``{}``. Never raises."""
+    try:
+        from backend.web.core import unattended
+
+        item = unattended.report_template_failure(
+            str(tpl.get("name") or ""), err, at, refusal=refusal
+        )
+        return {"covered_by": "unattended_failed"} if item else {}
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def _emit(event: str, tpl: dict, trigger: str, **data) -> None:
@@ -1043,6 +1070,16 @@ async def fire_flight(
             last_error=msg,
             last_error_at=now,
         )
+        if trigger in _BY_OF_TRIGGER:
+            # Nobody pressed anything: the person is told (core.unattended).
+            try:
+                from backend.web.core import unattended
+
+                await asyncio.to_thread(
+                    unattended.report_plan_failure, plan, trigger, msg, now
+                )
+            except Exception:  # noqa: BLE001
+                pass
         _emit_flight_plan(
             plan,
             trigger,
@@ -1198,7 +1235,7 @@ def flight_plans_status(plans: List[dict], now: Optional[float] = None) -> List[
         rows = flight_plan_rows(plans)
         if not rows:
             return plans
-        st = status_for(rows, now, runs=load_runs(flight_runs_path()))
+        st = status_for(rows, now, runs=load_runs(flight_runs_path()), kind="plan")
     except Exception:  # noqa: BLE001
         return plans
     out = []
@@ -1224,6 +1261,7 @@ def status_for(
     templates_list: List[dict],
     now: Optional[float] = None,
     runs: Optional[Dict[str, dict]] = None,
+    kind: str = "template",
 ) -> dict:
     """``{runs: {<name lower>: {next_at, last_at, last_session, last_trigger,
     last_error, paused?, skipping_at?, starting_at?}}, runs_here, runs_on}``
@@ -1234,7 +1272,9 @@ def status_for(
     after it. A spent one-off has none either, and says how its one slot
     went (``once_done``: ran / skipped / failed) — its label reads "Ran once
     on …". ``runs``: another run record (scheduled flight plans') instead of
-    the templates'."""
+    the templates'. ``kind`` (``template`` | ``plan``) names the record for
+    ``health`` — the last run's outcome and the due times it missed
+    (core.unattended.health)."""
     now = time.time() if now is None else now
     runs = load_runs() if runs is None else runs
     here = automation_here()
@@ -1282,6 +1322,8 @@ def status_for(
         }
         if done:
             row["once_done"] = done
+        if sched:
+            row["health"] = _health(kind, key, sched, rec, now)
         # A skip newer than the last start/failure is what the card says.
         skip_at = float(rec.get("last_skip_at") or 0)
         if skip_at and skip_at >= max(
@@ -1307,6 +1349,15 @@ def status_for(
         "runs_on": automation_elsewhere(),
         "tz": time_zone(now),
     }
+
+
+def _health(kind: str, key: str, sched: dict, rec: dict, now: float) -> dict:
+    try:
+        from backend.web.core import unattended
+
+        return unattended.health(kind, key, sched, rec, now)
+    except Exception:  # noqa: BLE001
+        return {"state": "none", "at": None, "text": "", "missed": 0}
 
 
 def time_zone(at: float) -> str:

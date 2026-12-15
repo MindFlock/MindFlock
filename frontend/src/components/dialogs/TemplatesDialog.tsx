@@ -38,6 +38,7 @@ import { useUi } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { errMsg } from "../../lib/format";
 import { DialogHead, Modal } from "../Modal";
+import { healthFailing, healthLines, healthTellsLast } from "../../lib/unattended";
 import {
   TEMPLATES_CHANGED,
   cadenceText,
@@ -749,9 +750,23 @@ export function TemplatesDialogView(p: ViewProps) {
   const outcome = (info: TemplateRunInfo) => {
     const last = lastLine(info, now);
     const session = info.last_session || "";
+    // How the last run went (it failed, didn't start, is running, succeeded)
+    // and any due time that passed with no run — backend core/unattended.
+    const health = healthLines(info.health, now);
     return (
       <>
-        {lastRunFailed(info) ? (
+        {health.map((h, i) => (
+          <div key={i} className={"tpl-health tpl-health-" + h.tone + (h.tone === "failed" ? " error" : h.tone === "muted" ? " muted" : "")}>
+            {h.text}
+          </div>
+        ))}
+        {healthTellsLast(info.health) ? (
+          last && session && (
+            <div className="tpl-runs">
+              Its session: {sessionRef(session)}
+            </div>
+          )
+        ) : lastRunFailed(info) ? (
           <div className="tpl-run-error error">Last run failed: {info.last_error}</div>
         ) : info.last_skip ? (
           <div className="tpl-run-skip muted">
@@ -806,7 +821,7 @@ export function TemplatesDialogView(p: ViewProps) {
           "tpl-card" +
           (scheduled ? " is-scheduled" : "") +
           (paused ? " is-paused" : "") +
-          (!paused && lastRunFailed(info) ? " is-failing" : "")
+          (!paused && (lastRunFailed(info) || healthFailing(info.health)) ? " is-failing" : "")
         }
         data-name={t.name}
       >
@@ -935,7 +950,7 @@ export function TemplatesDialogView(p: ViewProps) {
           "tpl-card sch-flyway" +
           (scheduled ? " is-scheduled" : "") +
           (paused ? " is-paused" : "") +
-          (!paused && lastRunFailed(info) ? " is-failing" : "")
+          (!paused && (lastRunFailed(info) || healthFailing(info.health)) ? " is-failing" : "")
         }
         data-plan={f.id}
       >

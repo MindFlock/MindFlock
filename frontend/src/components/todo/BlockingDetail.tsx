@@ -24,7 +24,9 @@ import { windowName } from "../../lib/windowName";
 import { PerchRow } from "../flights/SkyDrawer";
 import { WaitingRow } from "../outbox/WaitingRow";
 import { blockingName } from "./BlockingRow";
-import { PromptChoices, pressable, useRowInstance, useRowPrompt } from "./TodoRow";
+import { PromptChoices, RouteActions, pressable, useRowInstance, useRowPrompt } from "./TodoRow";
+import { FailureFacts } from "../unattended/FailureFacts";
+import { rowFailure } from "../../lib/unattended";
 import { isQuestion, rowAsk, rowChip, rowPurpose } from "./todoWords";
 import type { NeedsYouRow } from "../../lib/needsYou";
 import { ACTION_WORDS } from "../../lib/stateWords";
@@ -42,6 +44,12 @@ export function BlockingDetail({ it, leave }: { it: NeedsYouRow; leave(): void }
   const purpose = rowPurpose(it, inst);
   const ask = rowAsk(it, inst, d);
   const question = it.kind === "asking" && isQuestion(it, inst, d);
+  const failure =
+    it.waiting?.kind === "unattended" && it.waiting.unattended?.reason?.text
+      ? it.waiting.unattended.reason
+      : it.kind === "halted" || it.kind === "wait_for_me"
+        ? rowFailure(inst)
+        : null;
   const canPress = it.kind === "asking" && !question && pressable(d);
   const showOnSky = (title: string) => {
     leave();
@@ -98,7 +106,21 @@ export function BlockingDetail({ it, leave }: { it: NeedsYouRow; leave(): void }
         </section>
       )}
 
-      {it.kind !== "asking" && ask.text && !teamCard && <p className="todo-detail-reason">{ask.text}</p>}
+      {failure ? (
+        // A run that started by itself: why, the stop, when, the fix, and
+        // what Retry does.
+        <FailureFacts failure={failure} />
+      ) : (
+        it.kind !== "asking" && ask.text && !teamCard && <p className="todo-detail-reason">{ask.text}</p>
+      )}
+
+      {!it.flight && inst?.device && (it.kind === "wait_for_me" || it.kind === "halted") && (
+        // A route on another of your devices: its stop's buttons act there
+        // (lib/routeRemote) — its full route is not on this server.
+        <div className="todo-detail-acts todo-detail-remote">
+          <RouteActions it={it} inst={inst} open={null} openLead={null} />
+        </div>
+      )}
 
       {it.flight && (
         // The stop and its own buttons — the same block the Sky's Needs you

@@ -1,0 +1,31 @@
+/* Why an unattended run didn't succeed (FailureFacts). */
+.mf-failure {
+  margin: 0;
+  padding: 8px 12px;
+  display: grid;
+  gap: 4px;
+  border-left: 3px solid var(--mf-tone-edge, var(--mf-tone));
+  background: var(--mf-tone-tint, var(--panel-2));
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: var(--fs-md);
+}
+
+.mf-failure-row {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr);
+  gap: 8px;
+}
+
+.mf-failure dt {
+  color: var(--muted);
+}
+
+.mf-failure dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mf-failure-row:first-child dd {
+  color: var(--mf-tone-text, inherit);
+  font-weight: 600;
+}

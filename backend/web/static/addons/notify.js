@@ -132,8 +132,10 @@ function sessionLabel(title) {
 function fill(template, env) {
   const data = env && env.data && typeof env.data === "object" ? env.data : {};
   const detail = data.detail == null ? "" : String(data.detail);
+  const title = data.title == null ? "" : String(data.title);
   return String(template || "")
     .replace(/\{session\}/g, () => sessionLabel(env.session))
+    .replace(/\{title\}/g, () => title)
     .replace(/\{detail\}/g, () => detail);
 }
 
@@ -165,7 +167,7 @@ window.mindflockAddons.notify = {
       return;
     }
 
-    const DESKTOP_OWNED = new Set(["device.join_requested", "peer.link_added", "update.available", "session.question"]);
+    const DESKTOP_OWNED = new Set(["device.join_requested", "peer.link_added", "update.available", "session.question", "run.unattended_failed"]);
     // The desktop app owns a session's ask too: a dialog (activity → clarify)
     // and a question in a reply (lib/desktopNotify.ts, "[3] name needs you").
     // Only the clarify move of activity_changed — usage_limit rides it too.
@@ -229,6 +231,11 @@ window.mindflockAddons.notify = {
       for (const rule of rules) {
         if (rule.enabled === false) continue;  // user muted this rule
         if (!ruleMatches(rule, env)) continue;
+        // Another rule tells this one (a failed unattended run is told by
+        // unattended_failed, not again as "a route finished") — the server's
+        // _own_push twin.
+        const covered = env.data && env.data.covered_by;
+        if (covered && covered !== rule.id) continue;
         const key = env.session + "|" + rule.id;
         const now = Date.now();
         if (now - (lastShown.get(key) || 0) < DEDUPE_MS) continue;

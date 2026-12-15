@@ -38,6 +38,7 @@ import {
 } from "./outbox";
 import { cancelRun, raiseBudget, runAction as act, runPath, suggestedBudget, taskPath } from "../../lib/runsApi";
 import { releaseChoices } from "../../lib/splitRun";
+import { unattendedAct } from "../../lib/unattended";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { controlFlight, flightAction, flightPath, flyAgain, stepDone, stepFix, stepRetry, stepSkip } from "../../lib/flightsApi";
 import { canFixStep, haltedRemedies, perchedOnYou, retryWorksGone, sessionGone, skipCarriesOn, type Flight } from "../../lib/flights";
@@ -135,6 +136,24 @@ export function doWaitAction(key: WaitAction["key"], w: OutboxWaiting, runId: st
       return act("Run the check", runPath(runId, "/check"), {}, "Running the check again");
     case "cancel_group":
       return cancelRun(runId, w.run?.name || "");
+    case "run_now":
+    case "dismiss": {
+      const u = w.unattended;
+      if (!u?.key) return Promise.resolve(false);
+      const name = u.name || "it";
+      return unattendedAct(u.key, key === "run_now" ? "run" : "dismiss")
+        .then(
+          (r) => {
+            toast(key === "run_now" ? "Started " + name + (r?.started ? " — " + r.started : "") : "Dismissed");
+            return true;
+          },
+          (err) => {
+            errorPop(key === "run_now" ? "Couldn't start " + name : "Couldn't dismiss it", errMsg(err));
+            return false;
+          }
+        )
+        .finally(() => void refreshRuns());
+    }
     default:
       return Promise.resolve(false);
   }

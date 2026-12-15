@@ -26000,7 +26000,8 @@ function haltPointLabel(stepTitle) {
 }
 function haltedHint(fl) {
 	const at = String(fl.step?.title || "").trim();
-	const why = haltedWhy(at, fl.reason);
+	const f = fl.failure;
+	const why = f?.text ? f.text + (f.fix ? " — " + f.fix : "") : haltedWhy(at, fl.reason);
 	return REASON_LABEL$1.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") + "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell";
 }
 function haltedState(fl) {
@@ -37707,6 +37708,10 @@ function waitingChip(w) {
 		text: w.reason || "the check failed on the merged branch",
 		cls: "bad"
 	};
+	if (w.kind === "unattended") return {
+		text: w.reason || "it didn't succeed",
+		cls: "bad"
+	};
 	if (w.kind === "stray") return {
 		text: w.reason || "changes no worker owns in the lead's folder",
 		cls: "warn"
@@ -37780,6 +37785,27 @@ function waitingActions(w, can) {
 			label: "Cancel the team run",
 			primary: true,
 			title: "Stop the team run — its sessions and branches are kept"
+		});
+		return out;
+	}
+	if (w.kind === "unattended") {
+		const u = w.unattended;
+		if (a.has("run_now")) out.push({
+			key: "run_now",
+			label: "Run it now",
+			primary: true,
+			title: u?.reason?.retry || "Start it again now, the way its schedule would"
+		});
+		if (a.has("open") && can.row) out.push({
+			key: "open",
+			label: "Open ↗",
+			primary: !a.has("run_now")
+		});
+		if (a.has("dismiss")) out.push({
+			key: "dismiss",
+			label: "Dismiss",
+			primary: !out.length,
+			title: "Take it off the list — nothing is run"
 		});
 		return out;
 	}
@@ -46172,6 +46198,137 @@ function DecisionsGlyph({ className = "tb-view-icon" }) {
 	});
 }
 //#endregion
+//#region src/lib/unattended.ts
+function failureFacts(f, now = Date.now() / 1e3) {
+	if (!f || !f.text) return [];
+	const out = [{
+		label: "What happened",
+		text: f.text
+	}];
+	if (f.step) out.push({
+		label: "Stopped at",
+		text: f.step
+	});
+	if (f.at) out.push({
+		label: "When",
+		text: whenWords(f.at, now)
+	});
+	if (f.fix) out.push({
+		label: "What to do",
+		text: f.fix
+	});
+	if (f.retry) out.push({
+		label: "Retry",
+		text: f.retry
+	});
+	return out;
+}
+function whenWords(at, now = Date.now() / 1e3) {
+	const d = /* @__PURE__ */ new Date(at * 1e3);
+	const clock = d.toLocaleTimeString([], {
+		hour: "2-digit",
+		minute: "2-digit"
+	});
+	return ((/* @__PURE__ */ new Date(now * 1e3)).toDateString() === d.toDateString() ? "" : d.toLocaleDateString([], { weekday: "short" }) + " ") + clock + " (" + relTime(at, { now }) + ")";
+}
+function failureLine(f) {
+	if (!f || !f.text) return "";
+	return f.fix ? f.text + " — " + f.fix : f.text;
+}
+function rowFailure(inst) {
+	const f = inst?.flight?.failure;
+	return f && f.text ? f : null;
+}
+function routeActionError(err, device) {
+	const where = device || "that device";
+	if (err instanceof ApiError) {
+		const body = err.body && typeof err.body === "object" ? err.body : {};
+		if (err.status === 0 || err.status === 502 || err.status === 504) return "Couldn't reach " + where + ": it isn't answering. Try again when it's back";
+		if (err.status === 404 && !body.error) return where + " needs updating before it can be moved on from here — open the session there for now";
+		if (typeof body.detail === "string" && body.detail) return body.detail;
+		if (typeof body.error === "string" && body.error) return body.error;
+		return err.message;
+	}
+	return err instanceof Error ? err.message : String(err);
+}
+function routeAction(title, verb, step = "", note = "") {
+	return instApi(title, "/route/" + verb, { json: {
+		step,
+		...note ? { note } : {}
+	} });
+}
+function unattendedAct(key, what) {
+	return api("/api/unattended/" + encodeURIComponent(key) + "/" + what, { method: "POST" });
+}
+var UNATTENDED_RULE = "unattended_failed";
+function unattendedNote(data) {
+	if (!data || !data.reason?.text) return null;
+	return {
+		title: data.title || "A scheduled run didn't succeed",
+		body: data.detail || failureLine(data.reason)
+	};
+}
+function healthLines(h, now = /* @__PURE__ */ new Date()) {
+	if (!h) return [];
+	const out = [];
+	const when = h.at ? " " + whenLabel(h.at, now) : "";
+	const why = h.reason?.text || h.text.replace(/^(Failed|Didn't start):\s*/, "");
+	const fix = h.reason?.fix ? " — " + h.reason.fix : "";
+	if (h.state === "failed") out.push({
+		text: "Last run failed" + when + ": " + why + fix,
+		tone: "failed"
+	});
+	else if (h.state === "did_not_start") out.push({
+		text: "Last run didn't start" + when + ": " + why + fix,
+		tone: "failed"
+	});
+	else if (h.state === "running") out.push({
+		text: h.text + (when ? " · started" + when : ""),
+		tone: "running"
+	});
+	else if (h.state === "succeeded") out.push({
+		text: "Last run " + (h.text === "Succeeded" ? "succeeded" : "ran") + when,
+		tone: "ok"
+	});
+	else if (h.state === "stopped") out.push({
+		text: "Last run stopped before the end" + when,
+		tone: "muted"
+	});
+	if (h.missed > 0) {
+		const last = h.missed_at ? " (last " + whenLabel(h.missed_at, now) + ")" : "";
+		const words = h.missed === 1 ? "A due time passed with no run" : h.missed + " due times passed with no run";
+		const reason = h.reason && (h.reason.code === "missed" || h.reason.code === "device_offline") ? ": " + h.reason.text : "";
+		out.push({
+			text: words + last + reason,
+			tone: "failed"
+		});
+	}
+	return out;
+}
+function healthFailing(h) {
+	return !!h && (h.state === "failed" || h.state === "did_not_start" || h.missed > 0);
+}
+function healthTellsLast(h) {
+	return !!h && [
+		"failed",
+		"did_not_start",
+		"running",
+		"succeeded",
+		"stopped"
+	].includes(h.state);
+}
+var BY_WORDS = {
+	schedule: "scheduled",
+	main_push: "branch-watch",
+	main_red: "failing-checks",
+	hook: "webhook",
+	intake: "ticket pipeline"
+};
+function runHeadline(by, name, f) {
+	const w = BY_WORDS[by || ""] || "automatic";
+	return w.charAt(0).toUpperCase() + w.slice(1) + " run" + (name ? " of “" + name + "”" : "") + (f?.code === "missed" || f?.code === "device_offline" ? " didn't start" : " didn't succeed");
+}
+//#endregion
 //#region src/lib/flockActions.ts
 var obj$4 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 var str$4 = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
@@ -48730,6 +48887,19 @@ function doWaitAction(key, w, runId, taskId) {
 		case "release_merge": return runAction$1("Open PR", runPath(runId, "/release"), { merge_when_green: true }, "Opening the PR — it merges once checks pass");
 		case "retry_check": return runAction$1("Run the check", runPath(runId, "/check"), {}, "Running the check again");
 		case "cancel_group": return cancelRun(runId, w.run?.name || "");
+		case "run_now":
+		case "dismiss": {
+			const u = w.unattended;
+			if (!u?.key) return Promise.resolve(false);
+			const name = u.name || "it";
+			return unattendedAct(u.key, key === "run_now" ? "run" : "dismiss").then((r) => {
+				toast(key === "run_now" ? "Started " + name + (r?.started ? " — " + r.started : "") : "Dismissed");
+				return true;
+			}, (err) => {
+				errorPop(key === "run_now" ? "Couldn't start " + name : "Couldn't dismiss it", errMsg(err));
+				return false;
+			}).finally(() => void refreshRuns());
+		}
 		default: return Promise.resolve(false);
 	}
 }
@@ -51448,6 +51618,7 @@ var NOTIF_CLASS = {
 	"session.message": "info",
 	"flight.notified": "info",
 	"template.run_failed": "needs_you",
+	"run.unattended_failed": "needs_you",
 	"template.run_skipped": "info",
 	"device.join_requested": "needs_you",
 	"device.joined": "info",
@@ -51534,12 +51705,27 @@ function notifFromEvent(env) {
 			text: "created",
 			cls: "n-info"
 		};
-		case "template.run_failed": return {
-			text: String(d.detail || "a scheduled run couldn't start — " + (d.error || "failed")),
-			cls: "n-warn",
-			template: true,
-			rule: "template_run_failed"
-		};
+		case "run.unattended_failed": {
+			const n = unattendedNote(d);
+			if (!n) return null;
+			return {
+				text: n.title + " — " + n.body,
+				cls: "n-warn",
+				session: String(d.session || "") || void 0,
+				rule: UNATTENDED_RULE,
+				dedupe: "unattended:" + String(d.key || ""),
+				template: true,
+				decisions: true
+			};
+		}
+		case "template.run_failed":
+			if (d.covered_by) return null;
+			return {
+				text: String(d.detail || "a scheduled run couldn't start — " + (d.error || "failed")),
+				cls: "n-warn",
+				template: true,
+				rule: "template_run_failed"
+			};
 		case "template.run_skipped": return {
 			text: String(d.detail || "skipped a scheduled run — " + (d.reason || "")),
 			cls: "n-muted"
@@ -51953,6 +52139,9 @@ function NotificationsBell() {
 					planId: n.verify,
 					title: n.session || n.verify
 				});
+			} else if (n.decisions) {
+				setOpen(false);
+				useUi.getState().openDecisions(n.session ? { target: n.session } : {});
 			} else if (n.template && !n.session) {
 				setOpen(false);
 				useUi.getState().openDialogFor("schedule");
@@ -68017,6 +68206,7 @@ function bridge() {
 	return w.mfnotify && typeof w.mfnotify.show === "function" ? w.mfnotify : null;
 }
 var SESSION_TARGET = "session:";
+var DECISIONS_TARGET = "decisions:";
 function slotted(title) {
 	const n = slotNumber(title);
 	return (n ? "[" + n + "] " : "") + windowName(title);
@@ -68050,6 +68240,15 @@ function desktopNoteFor(event, data, env) {
 				title: slotted(title) + " needs you: " + STATE_WORDS.question.label,
 				body: text ? clip$3(text) : "It asked you a question in its reply",
 				target: SESSION_TARGET + title
+			};
+		}
+		case "run.unattended_failed": {
+			const n = unattendedNote(d);
+			if (!n) return null;
+			return {
+				title: n.title,
+				body: clip$3(n.body, 240),
+				target: DECISIONS_TARGET + String(d.session || "")
 			};
 		}
 		case "device.join_requested": {
@@ -68134,7 +68333,10 @@ function desktopNotify(event, data, env) {
 	}
 }
 function openNotifyTarget(target) {
-	if (target.startsWith(SESSION_TARGET)) {
+	if (target.startsWith(DECISIONS_TARGET)) {
+		const title = target.slice(10);
+		useUi.getState().openDecisions(title ? { target: title } : {});
+	} else if (target.startsWith(SESSION_TARGET)) {
 		const title = target.slice(8);
 		if (!title) return;
 		selectSession(title, { noKeyboard: true });
@@ -69228,6 +69430,23 @@ function MainWindowToasts() {
 				duration: 8e3
 			});
 		}));
+		unsubs.push(ev.subscribe("run.unattended_failed", (env) => {
+			refreshRuns();
+			refreshInstances();
+			if (isReplay(env)) return;
+			if (!ruleOn(UNATTENDED_RULE)) return;
+			const d = env.data || {};
+			const n = unattendedNote(d);
+			if (!n) return;
+			desktopNotify(env.event, env.data);
+			notifyOnce("*unattended:" + String(d.key || ""), "failed", n.title + ": " + n.body, {
+				onClick: () => useUi.getState().openDecisions(d.session ? { target: d.session } : {}),
+				duration: 12e3
+			});
+		}), ev.subscribe("run.unattended_cleared", () => {
+			refreshRuns();
+			refreshInstances();
+		}));
 		unsubs.push(installDesktopNotifyClicks());
 		unsubs.push(installPresenceReporter());
 		for (const name of [
@@ -69818,7 +70037,12 @@ function useScheduleStatus() {
 		ensureTemplates().then(reload).catch(() => {});
 		const bus = window.mindflock?.events;
 		const offs = [];
-		if (bus) for (const name of ["template.run_started", "template.run_failed"]) offs.push(bus.subscribe(name, (env) => {
+		if (bus) for (const name of [
+			"template.run_started",
+			"template.run_failed",
+			"run.unattended_failed",
+			"run.unattended_cleared"
+		]) offs.push(bus.subscribe(name, (env) => {
 			if (typeof bus.isReplay === "function" && bus.isReplay(env)) return;
 			ensureTemplates(true).then(reload).catch(() => {});
 		}));
@@ -127189,31 +127413,42 @@ function TemplatesDialogView(p) {
 	const outcome = (info) => {
 		const last = lastLine(info, now);
 		const session = info.last_session || "";
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [lastRunFailed(info) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "tpl-run-error error",
-			children: ["Last run failed: ", info.last_error]
-		}) : info.last_skip ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "tpl-run-skip muted",
-			children: [
-				"Skipped ",
-				whenLabel(info.last_skip_at, now),
-				": ",
-				info.last_skip
-			]
-		}) : last && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "tpl-runs",
-			children: session && last.endsWith(" → " + session) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [last.slice(0, last.length - session.length), sessionRef(session)] }) : last
-		}), info.history && info.history.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-			className: "tpl-history",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
-				"Recent runs (",
-				info.history.length,
-				")"
-			] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: info.history.map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-				className: failedRow(h) ? "error" : h.skipped ? "muted" : "",
-				children: historyRow(h)
-			}, i)) })]
-		})] });
+		const health = healthLines(info.health, now);
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			health.map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tpl-health tpl-health-" + h.tone + (h.tone === "failed" ? " error" : h.tone === "muted" ? " muted" : ""),
+				children: h.text
+			}, i)),
+			healthTellsLast(info.health) ? last && session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tpl-runs",
+				children: ["Its session: ", sessionRef(session)]
+			}) : lastRunFailed(info) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tpl-run-error error",
+				children: ["Last run failed: ", info.last_error]
+			}) : info.last_skip ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tpl-run-skip muted",
+				children: [
+					"Skipped ",
+					whenLabel(info.last_skip_at, now),
+					": ",
+					info.last_skip
+				]
+			}) : last && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tpl-runs",
+				children: session && last.endsWith(" → " + session) ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [last.slice(0, last.length - session.length), sessionRef(session)] }) : last
+			}),
+			info.history && info.history.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+				className: "tpl-history",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [
+					"Recent runs (",
+					info.history.length,
+					")"
+				] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: info.history.map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+					className: failedRow(h) ? "error" : h.skipped ? "muted" : "",
+					children: historyRow(h)
+				}, i)) })]
+			})
+		] });
 	};
 	const card = (t) => {
 		if (ui.editing === t.name && !ui.scheduleOnly) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -127226,7 +127461,7 @@ function TemplatesDialogView(p) {
 		const scheduled = hasSchedule(t);
 		const paused = scheduled && !!(t.schedule?.paused || info.paused);
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "tpl-card" + (scheduled ? " is-scheduled" : "") + (paused ? " is-paused" : "") + (!paused && lastRunFailed(info) ? " is-failing" : ""),
+			className: "tpl-card" + (scheduled ? " is-scheduled" : "") + (paused ? " is-paused" : "") + (!paused && (lastRunFailed(info) || healthFailing(info.health)) ? " is-failing" : ""),
 			"data-name": t.name,
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -127372,7 +127607,7 @@ function TemplatesDialogView(p) {
 		const noFolder = !(f.session?.repo_path || "").trim();
 		const delAsk = p.planDelete?.id === f.id ? p.planDelete : null;
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "tpl-card sch-flyway" + (scheduled ? " is-scheduled" : "") + (paused ? " is-paused" : "") + (!paused && lastRunFailed(info) ? " is-failing" : ""),
+			className: "tpl-card sch-flyway" + (scheduled ? " is-scheduled" : "") + (paused ? " is-paused" : "") + (!paused && (lastRunFailed(info) || healthFailing(info.health)) ? " is-failing" : ""),
 			"data-plan": f.id,
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -146363,7 +146598,11 @@ var MORE_SUBGROUPS = [
 	{
 		key: "schedule",
 		title: "Schedule",
-		ids: ["template_run_failed", "template_run_skipped"]
+		ids: [
+			"unattended_failed",
+			"template_run_failed",
+			"template_run_skipped"
+		]
 	}
 ];
 function moreSummary(on, total) {
@@ -174409,6 +174648,67 @@ function shipCard(w, inst) {
 		since: w.since || 0
 	};
 }
+function unattendedCard(w, inst) {
+	const u = w.unattended;
+	const failure = u?.reason?.text ? u.reason : void 0;
+	const acts = waitingActions(w, {
+		row: !!inst,
+		run: false,
+		task: false
+	});
+	const run = acts.find((a) => a.key === "run_now");
+	const dismiss = acts.find((a) => a.key === "dismiss");
+	const missed = failure?.code === "missed" || failure?.code === "device_offline";
+	return {
+		key: "unattended:" + (u?.key || w.key || w.title) + "@" + String(w.since || ""),
+		kind: "unattended",
+		title: w.title || "",
+		device: deviceOfTitle(w.title) || "",
+		chip: {
+			label: missed ? "Didn't start" : "Didn't succeed",
+			tone: "failed"
+		},
+		want: w.text || failure?.text || "A scheduled run didn't succeed",
+		reason: failure ? failureLine(failure) : w.reason || "",
+		prep: { diff: diffOf(inst) },
+		approve: run ? {
+			label: run.label,
+			op: {
+				op: "wait",
+				key: "run_now"
+			},
+			why: run.title
+		} : inst ? {
+			label: "Open",
+			op: null,
+			why: "Open the session it left to see what happened",
+			opens: true
+		} : off("Run it now", "Nothing to run again from here — its start is on " + (u?.device || "the device it ran on")),
+		reject: dismiss ? {
+			label: "Dismiss",
+			op: {
+				op: "wait",
+				key: "dismiss"
+			},
+			why: dismiss.title
+		} : off("Dismiss", "Nothing to dismiss"),
+		steer: inst ? steerSend(w.title, { placeholder: "Tell its agent what to do…" }) : {
+			label: "Steer",
+			op: null,
+			why: "No session to tell — this run never got one",
+			placeholder: ""
+		},
+		hasDiff: hasDiffHere(inst),
+		since: failure?.at || w.since || 0,
+		failure,
+		runName: u?.name || ""
+	};
+}
+function cardSubject(card, windowName) {
+	if (card.title) return windowName(card.title);
+	if (card.kind === "unattended") return card.runName ? "“" + card.runName + "”" : "this run";
+	return "the team run";
+}
 function teamCard(w, inst) {
 	const runId = w.run?.id || "";
 	const task = w.run?.task || inst?.run?.task || "";
@@ -174505,14 +174805,15 @@ function routeOf(r, inst) {
 		step_title: at.title || fl?.step?.title || step?.title || "",
 		step_kind: at.kind || fl?.step?.kind || step?.kind || "",
 		plan: fl?.plan_name || full?.plan_name || w?.text || "",
-		reason: full?.reason || w?.reason || ""
+		reason: full?.reason || w?.reason || fl?.reason || ""
 	};
 }
-var remoteRoute = (title) => "This route runs on " + (deviceOfTitle(title) || "another device") + " — open it there to move it on";
+var peerRoute = (inst) => "This session is shared with you from " + (deviceOfTitle(inst?.title) || "a peer") + "'s machine — only they can move its route on";
 function routeCard(r, inst) {
 	const fl = routeOf(r, inst);
 	const title = r.title;
-	const remote = !!title && (title.includes("::") || !!inst?.device);
+	const peer = !!inst?.remote_peer;
+	const failure = rowFailure(inst) || void 0;
 	const wk = r.waiting?.kind || "";
 	const state = inst?.flight?.state || r.flight?.state || "";
 	const paused = wk === "flight_paused" || r.kind === "wait_for_me" && state === "paused";
@@ -174524,17 +174825,18 @@ function routeCard(r, inst) {
 		key: (halted ? "halt:" : paused ? "pause:" : "step:") + (fl?.id || title) + ":" + (fl?.step_id || ""),
 		title,
 		device: deviceOfTitle(title),
-		reason: halted ? agentWords(fl?.reason || r.waiting?.reason, 220) : agentWords(inst?.last_turn),
+		reason: failure ? failureLine(failure) : halted ? agentWords(fl?.reason || r.waiting?.reason, 220) : agentWords(inst?.last_turn),
 		prep: { diff: diffOf(inst) },
 		hasDiff: hasDiffHere(inst),
-		since: r.waiting?.since || inst?.activity_since || 0,
+		since: failure?.at || r.waiting?.since || inst?.activity_since || 0,
 		flight: fl ? {
 			id: fl.id,
 			step_id: fl.step_id,
 			verify
-		} : void 0
+		} : void 0,
+		failure
 	};
-	const can = (label, op, why) => remote ? off(label, remoteRoute(title)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : {
+	const can = (label, op, why) => peer ? off(label, peerRoute(inst)) : !fl || !fl.step_id ? off(label, "MindFlock can't tell which stop this is — open the route in the Overview") : {
 		label,
 		op,
 		why
@@ -174543,11 +174845,11 @@ function routeCard(r, inst) {
 		...base,
 		kind: "halted",
 		chip: chipOfKey("halted"),
-		want: "Stopped at " + stepWords + routeName + " — it needs you to retry or skip",
+		want: failure ? runHeadline(inst?.flight?.by, fl?.plan || "", failure) : "Stopped at " + stepWords + routeName + " — it needs you to retry or skip",
 		approve: can("Retry", {
 			op: "flight",
 			verb: "retry"
-		}, "Run the stop again"),
+		}, failure?.retry || "Run the stop again"),
 		reject: can("Skip", {
 			op: "flight",
 			verb: "skip"
@@ -174861,7 +175163,7 @@ function withPresence(card, presence, where) {
 	if (presence === "away") {
 		const dev = deviceOfTitle(card.title) || "another device";
 		const why = dev + " isn't answering — open it on " + dev;
-		const offIfNeeded = (a) => needsSession(a.op) || a.op?.op === "flight" ? off(a.label, why) : a;
+		const offIfNeeded = (a) => needsSession(a.op) ? off(a.label, why) : a;
 		out.approve = offIfNeeded(card.approve);
 		out.reject = offIfNeeded(card.reject);
 		out.steer = {
@@ -175025,8 +175327,12 @@ var FAMILY_OF = {
 	halted: "halted",
 	plan: "plan",
 	ready_to_check: "check",
-	ready_for_pr: "ship"
+	ready_for_pr: "ship",
+	unattended: "halted"
 };
+function typeWords(card, family) {
+	return card.kind === "unattended" ? "Automatic run" : FAMILY_WORDS[family];
+}
 var FAMILY_WORDS = {
 	permission: "Permission",
 	question: "Question",
@@ -175072,7 +175378,7 @@ function decisionCards(src) {
 			case "approval": {
 				const w = r.waiting;
 				if (r.kind === "approval" && w && w.kind !== "prompt" && w.kind !== "question") {
-					push(w.kind === "approve" ? shipCard(w, inst) : teamCard(w, inst));
+					push(w.kind === "approve" ? shipCard(w, inst) : w.kind === "unattended" ? unattendedCard(w, inst) : teamCard(w, inst));
 					break;
 				}
 				if (!inst) break;
@@ -175192,10 +175498,38 @@ var KIND_WORDS = {
 	halted: "A route stopped on a failure",
 	plan: "A plan waiting for Go",
 	ready_to_check: "Finished work to check",
-	ready_for_pr: "Pushed work, ready for a PR"
+	ready_for_pr: "Pushed work, ready for a PR",
+	unattended: "A scheduled or automatic run that didn't succeed"
 };
 function leftWords(n) {
 	return n === 0 ? "Nothing left" : n === 1 ? "1 left" : n + " left";
+}
+//#endregion
+//#region src/lib/routeRemote.ts
+async function remoteRouteAct(card, verb) {
+	const name = windowName(card.title);
+	try {
+		await routeAction(card.title, verb, card.flight?.step_id || "");
+		toast(remoteDoneWords(verb, name));
+		return true;
+	} catch (err) {
+		const body = err instanceof ApiError && err.body && typeof err.body === "object" ? err.body : {};
+		if (err instanceof ApiError && err.status === 409 && body.error === "moved_on") {
+			toast(body.detail || "That stop has moved on — showing where the route is now");
+			return false;
+		}
+		errorPop("Couldn't move " + (name || "the route") + " on", routeActionError(err, card.device));
+		return false;
+	} finally {
+		refreshInstances();
+	}
+}
+function remoteDoneWords(verb, name) {
+	const who = name || "the route";
+	if (verb === "retry") return "Retrying the stop on " + who;
+	if (verb === "done") return "Marked done on " + who;
+	if (verb === "resume") return "Carrying on with " + who;
+	return "Skipped the stop on " + who;
 }
 //#endregion
 //#region src/lib/decisionsRun.ts
@@ -175278,7 +175612,9 @@ async function startFresh(card, text) {
 }
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function waitingRow(card) {
-	return (queryClient.getQueryData(["outbox"])?.groups?.waiting || []).find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
+	const rows = queryClient.getQueryData(["outbox"])?.groups?.waiting || [];
+	if (card.kind === "unattended") return rows.find((w) => w.kind === "unattended" && card.key.startsWith("unattended:" + (w.unattended?.key || w.key || w.title) + "@")) || null;
+	return rows.find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
 }
 async function viaSelect(title, d, posts) {
 	const out = await runSelect(d, posts, {
@@ -175360,6 +175696,7 @@ async function runDecision(card, op, ctx = {}) {
 				return true;
 			case "wait": {
 				const w = waitingRow(card);
+				if (w?.kind === "unattended") return await doWaitAction(op.key, w, "", "");
 				if (!w || !card.run) return false;
 				return await doWaitAction(op.key, w, card.run.id, card.run.task);
 			}
@@ -175367,6 +175704,7 @@ async function runDecision(card, op, ctx = {}) {
 			case "flight": {
 				const f = card.flight;
 				if (!f) return false;
+				if (card.device) return await remoteRouteAct(card, op.verb);
 				if (op.verb === "done") return await stepDone(f.id, f.step_id);
 				if (op.verb === "skip") return await stepSkip(f.id, f.step_id);
 				if (op.verb === "retry") return await stepRetry(f.id, f.step_id);
@@ -175504,6 +175842,13 @@ function rowChip(r, inst, dialog) {
 		label: STATE_WORDS.halted.label,
 		tone: "failed"
 	};
+	if (r.waiting?.kind === "unattended") {
+		const code = r.waiting.unattended?.reason?.code;
+		return {
+			label: code === "missed" || code === "device_offline" ? "Didn't start" : "Didn't succeed",
+			tone: "failed"
+		};
+	}
 	if (r.kind === "asking") return {
 		label: isQuestion(r, inst, dialog) ? STATE_WORDS.question.label : STATE_WORDS.permission.label,
 		tone: "attention"
@@ -175548,7 +175893,12 @@ function rowAsk(r, inst, dialog) {
 	const w = r.waiting;
 	const step = String(w?.flight?.step_title || "").trim();
 	if (r.kind === "halted") {
-		const why = String(w?.reason || "").trim();
+		const failed = failureLine(inst?.flight?.failure);
+		if (failed) return {
+			code: "",
+			text: failed
+		};
+		const why = String(w?.reason || inst?.flight?.reason || "").trim();
 		if (why && !/^halted\b/i.test(why)) return {
 			code: "",
 			text: (step ? step + ": " : "") + why
@@ -175755,7 +176105,30 @@ function RowActions({ it, inst, strip, leave }) {
 		},
 		children: "Open"
 	}) });
+	if (it.waiting?.kind === "unattended") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UnattendedActions, {
+		w: it.waiting,
+		open
+	});
 	return openBtn(true);
+}
+function UnattendedActions({ w, open }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const acts = waitingActions(w, {
+		row: !!open,
+		run: false,
+		task: false
+	}).filter((a) => a.key !== "open");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [acts.map((a, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: btnClass(i === 0 ? "primary" : "secondary", "sm"),
+		disabled: busy,
+		title: a.title,
+		onClick: () => {
+			setBusy(true);
+			doWaitAction(a.key, w, "", "").finally(() => setBusy(false));
+		},
+		children: a.label
+	}, a.key)), open] });
 }
 function RouteActions({ it, inst, open, openLead }) {
 	const [busy, setBusy] = (0, import_react.useState)(false);
@@ -175782,6 +176155,13 @@ function RouteActions({ it, inst, open, openLead }) {
 		}
 	};
 	if (!id || !stepId) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: openLead });
+	const device = deviceOfTitle(it.title);
+	if (device && inst?.remote_peer) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: openLead });
+	const there = (verb, here) => device ? () => remoteRouteAct({
+		title: it.title,
+		device,
+		flight: { step_id: stepId }
+	}, verb) : here;
 	const skip = (fn, title) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
 		className: btnClass("secondary", "sm"),
@@ -175798,7 +176178,7 @@ function RouteActions({ it, inst, open, openLead }) {
 			canFix: !!full && !gone && canFixStep(full),
 			gone,
 			retryWorks: retryWorksGone(kind, kinds)
-		});
+		}).filter((r) => !device || r === "retry" || r === "skip");
 		const lead = remedies[0];
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			lead === "again" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -175820,10 +176200,10 @@ function RouteActions({ it, inst, open, openLead }) {
 				className: btnClass("primary", "sm"),
 				disabled: busy,
 				title: "Run “" + (at || "this stop") + "” again",
-				onClick: () => void run(() => stepRetry(id, stepId)),
+				onClick: () => void run(there("retry", () => stepRetry(id, stepId))),
 				children: "Retry"
 			}),
-			remedies.includes("skip") && skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
+			remedies.includes("skip") && skip(there("skip", () => stepSkip(id, stepId)), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
 			open
 		] });
 	}
@@ -175833,13 +176213,13 @@ function RouteActions({ it, inst, open, openLead }) {
 			className: btnClass("primary", "sm"),
 			disabled: busy,
 			title: "Carry on — “" + (at || "this stop") + "” runs and the route goes on",
-			onClick: () => void run(() => controlFlight(id, "resume")),
+			onClick: () => void run(there("resume", () => controlFlight(id, "resume"))),
 			children: "Carry on"
 		}),
-		skip(() => skipPausedStop({
+		skip(there("skip_paused", () => skipPausedStop({
 			id,
 			step: { id: stepId }
-		}, full), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
+		}, full)), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
 		open
 	] });
 	const ask = full && full.steps[full.cursor]?.id === stepId ? flightAsk(full) : "";
@@ -175857,12 +176237,27 @@ function RouteActions({ it, inst, open, openLead }) {
 			className: btnClass("primary", "sm"),
 			disabled: busy,
 			title: "Mark “" + (at || "this stop") + "” done — the route goes on",
-			onClick: () => void run(() => stepDone(id, stepId)),
+			onClick: () => void run(there("done", () => stepDone(id, stepId))),
 			children: "Done"
 		}),
 		skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it"),
 		open
 	] });
+}
+//#endregion
+//#region src/components/unattended/FailureFacts.tsx
+function FailureFacts({ failure, now }) {
+	const facts = failureFacts(failure, now);
+	if (!facts.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
+		className: "mf-failure mf-tone-failed",
+		"data-code": failure?.code || void 0,
+		"aria-label": "Why it didn't succeed",
+		children: facts.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "mf-failure-row",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: f.label }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: f.text })]
+		}, f.label))
+	});
 }
 //#endregion
 //#region src/components/todo/BlockingDetail.tsx
@@ -175877,6 +176272,7 @@ function BlockingDetail({ it, leave }) {
 	const purpose = rowPurpose(it, inst);
 	const ask = rowAsk(it, inst, d);
 	const question = it.kind === "asking" && isQuestion(it, inst, d);
+	const failure = it.waiting?.kind === "unattended" && it.waiting.unattended?.reason?.text ? it.waiting.unattended.reason : it.kind === "halted" || it.kind === "wait_for_me" ? rowFailure(inst) : null;
 	const canPress = it.kind === "asking" && !question && pressable(d);
 	const showOnSky = (title) => {
 		leave();
@@ -175959,9 +176355,18 @@ function BlockingDetail({ it, leave }) {
 					})
 				]
 			}),
-			it.kind !== "asking" && ask.text && !teamCard && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			failure ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailureFacts, { failure }) : it.kind !== "asking" && ask.text && !teamCard && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "todo-detail-reason",
 				children: ask.text
+			}),
+			!it.flight && inst?.device && (it.kind === "wait_for_me" || it.kind === "halted") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "todo-detail-acts todo-detail-remote",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteActions, {
+					it,
+					inst,
+					open: null,
+					openLead: null
+				})
 			}),
 			it.flight && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "todo-detail-stop",
@@ -177607,7 +178012,7 @@ function Deck({ frame, start, nonce, scope, windowed }) {
 			timer: 0
 		};
 		const word = label || a.label;
-		const name = card.title ? windowName(card.title) : "the team run";
+		const name = cardSubject(card, windowName);
 		const reviveWord = card.where?.revive || "Restart";
 		const line = op.op === "revive_send" || p.revive ? revivingLine(name, reviveWord === "Reopen" ? "reopened" : reviveWord === "Resume" ? "resumed" : "restarted", op.op === "revive_send") : op.op === "fresh" ? "Starting a new session in " + (card.where?.repo || "General") + " with this" : word + " — " + name;
 		flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
@@ -178176,7 +178581,7 @@ function DecisionCardView(p) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "dc-type-badge",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, { family }), FAMILY_WORDS[family]]
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DecisionIcon, { family }), typeWords(card, family)]
 					}),
 					waiting && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "dc-wait",
@@ -178184,10 +178589,10 @@ function DecisionCardView(p) {
 						children: waiting
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dc-sp" }),
-					liveState ? liveState.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+					liveState ? liveState.label.toLowerCase() !== typeWords(card, family).toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
 						state: liveState,
 						inst
-					}) : card.chip.label.toLowerCase() !== FAMILY_WORDS[family].toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
+					}) : card.chip.label.toLowerCase() !== typeWords(card, family).toLowerCase() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateChip$1, {
 						label: card.chip.label,
 						tone: card.chip.tone
 					})
@@ -178207,7 +178612,7 @@ function DecisionCardView(p) {
 						title: card.title ? "Open " + windowName(card.title) : "",
 						onClick: p.onOpen,
 						disabled: !card.title || presence === "gone",
-						children: card.title ? windowName(card.title) : "Team run"
+						children: card.title ? windowName(card.title) : card.kind === "unattended" ? "No session" : "Team run"
 					}),
 					(where?.repo || where?.branch) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "dc-where",
@@ -178239,7 +178644,7 @@ function DecisionCardView(p) {
 				className: "dc-want",
 				children: card.want
 			}),
-			card.reason && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("blockquote", {
+			card.failure ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailureFacts, { failure: card.failure }) : card.reason && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("blockquote", {
 				className: "dc-quote",
 				title: "The agent's own words",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: card.reason }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("cite", { children: ["— ", provider ? agentName(provider) : "the agent"] })]

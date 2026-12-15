@@ -26,6 +26,8 @@ import { slotNumber, windowName } from "./windowName";
 import { selectSession } from "./sessionActions";
 import { openAsk } from "./ask";
 import { isPopoutWindow } from "./popout";
+import { unattendedNote, type UnattendedItem } from "./unattended";
+import { useUi } from "../state/store";
 
 interface MfNotify {
   show(o: { title: string; body: string; target: string; version?: string }): Promise<unknown> | void;
@@ -40,6 +42,8 @@ function bridge(): MfNotify | null {
 
 /** The click target of a session's notification. */
 export const SESSION_TARGET = "session:";
+/** The click target that opens Decisions (on a session, when one follows). */
+export const DECISIONS_TARGET = "decisions:";
 
 /** "[3] name" — the session's rail slot and name, as every notification
  * leads (docs/web-ui.md). */
@@ -95,6 +99,13 @@ export function desktopNoteFor(
         body: text ? clip(text) : "It asked you a question in its reply",
         target: SESSION_TARGET + title,
       };
+    }
+    case "run.unattended_failed": {
+      // A run that started by itself didn't succeed (lib/unattended): the
+      // headline and "reason — fix"; the click opens Decisions on it.
+      const n = unattendedNote(d as Partial<UnattendedItem>);
+      if (!n) return null;
+      return { title: n.title, body: clip(n.body, 240), target: DECISIONS_TARGET + String(d.session || "") };
     }
     case "device.join_requested": {
       const host = String(d.host || d.device || "A computer");
@@ -203,7 +214,10 @@ export function desktopNotify(
 
 /** Open what a clicked notification is about. */
 export function openNotifyTarget(target: string): void {
-  if (target.startsWith(SESSION_TARGET)) {
+  if (target.startsWith(DECISIONS_TARGET)) {
+    const title = target.slice(DECISIONS_TARGET.length);
+    useUi.getState().openDecisions(title ? { target: title } : {});
+  } else if (target.startsWith(SESSION_TARGET)) {
     const title = target.slice(SESSION_TARGET.length);
     if (!title) return;
     selectSession(title, { noKeyboard: true });

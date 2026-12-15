@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **You're told when a scheduled or automatic run doesn't succeed.** A run a
+  schedule, a watched branch, a hook or the ticket pipeline started — on
+  this computer or another of your devices — that didn't succeed raises one
+  toast, bell row, OS notification and phone push at the time, with the
+  reason in plain words and the fix: *Couldn't start: Claude is logged out
+  on ethans-mac-mini — Log in there, then press Retry*, *Run the tests
+  failed: 2 failed, 41 passed (exit 1)*. A due time that passed with no run
+  is noticed too (MindFlock wasn't running, the computer was asleep, the
+  device that runs schedules was offline). Decisions' card and List row
+  say why, when and what Retry does; the Schedule shows each schedule's
+  last outcome and missed times, and so do `mindflock templates` and
+  `mindflock flight plans`. One switch: Settings → Notifications → Schedule
+  → *A scheduled or automatic run didn't succeed* (on by default). New
+  `GET /api/unattended` and `classify.signed_out_patterns` for providers.
+  See docs/flights.md "Unattended runs".
+- **A route on another of your devices moves on from here.** Retry, Skip,
+  Done, Carry on and Skip on a paused stop work on Decisions' cards, List
+  rows and the phone for a route running on another of your devices
+  (`POST /api/instances/<device>::<title>/route/<verb>`), instead of
+  "open it there". A device that isn't answering, or runs an older
+  MindFlock, is said in words.
+
 - **Sessions can start on, and move to, your other devices.** With more than
   one device linked, a new session can go wherever there is room (Auto), and a
   running session can move between devices at a turn boundary: its

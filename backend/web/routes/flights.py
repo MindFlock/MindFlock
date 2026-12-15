@@ -1167,6 +1167,36 @@ def flights_step_op(
         return _err(err)
 
 
+@router.post("/api/instances/{title}/route/{verb}")
+async def instance_route_action(
+    title: str, verb: str, request: Request, payload: Optional[dict] = None
+) -> JSONResponse:
+    """Move a session's OWN route on, by its title (core.session_route):
+    ``verb`` one of retry / skip / done / resume / skip_paused; body
+    ``{step?, note?}`` — ``step`` the stop the card showed, a guard (409
+    ``moved_on`` when the route has moved past it), never an address. A
+    ``<device>::<title>`` rides the device proxy to the device the route
+    runs on (one hop, your own devices; a peer's shared session is 409 at
+    its rows middleware). → ``{"ok", "flight"}`` (the row's fresh
+    ``flight``); 404 ``no_route``; 409 ``not_now`` / the route's refusals."""
+    from backend.web.core import guests as _guests
+    from backend.web.core import session_route as _session_route
+
+    if _guests.scope_guest(request) is not None:
+        return JSONResponse(
+            {"error": "not for a guest link", "code": "guest"}, status_code=403
+        )
+    body = payload or {}
+    status, out = await asyncio.to_thread(
+        _session_route.act,
+        title,
+        verb,
+        str(body.get("step") or ""),
+        str(body.get("note") or ""),
+    )
+    return JSONResponse(out, status_code=status)
+
+
 @router.post("/api/flights/{flight_id}/jump")
 def flights_jump(flight_id: str, payload: Optional[dict] = None) -> JSONResponse:
     step = str((payload or {}).get("step") or "")

@@ -330,11 +330,16 @@ def test_wait_actions_post_the_desktops_routes():
     assert "{ verified: false, note: note }" in fn
     assert 'planApi(plan, "fix"), { in_session: true }' in fn
     assert 'planApi(plan, "cancel")' in fn
+    # The route's own paths (another device's route goes by its session:
+    # routeVerbPath, tests/unit/test_unattended_mobile.py).
+    assert "routeVerbPath(inst, fl, verb)" in fn
+    assert 'routeVerbPath(inst, fl, "resume")' in fn
+    path = _fn("routeVerbPath")
     assert (
         '"/api/flights/" + encodeURIComponent(fl.id) + "/steps/" + encodeURIComponent(fl.step.id) + "/" + verb'
-        in fn
+        in path
     )
-    assert '"/api/flights/" + encodeURIComponent(fl.id) + "/resume"' in fn
+    assert '"/api/flights/" + encodeURIComponent(fl.id) + "/resume"' in path
     assert '"/api/test-plans/" + encodeURIComponent(plan) + "/" + verb' in _fn(
         "planApi"
     )

@@ -19665,6 +19665,37 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
     height: 40px;
   }
 }
+/* Why an unattended run didn't succeed (FailureFacts). */
+.mf-failure {
+  margin: 0;
+  padding: 8px 12px;
+  display: grid;
+  gap: 4px;
+  border-left: 3px solid var(--mf-tone-edge, var(--mf-tone));
+  background: var(--mf-tone-tint, var(--panel-2));
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: var(--fs-md);
+}
+
+.mf-failure-row {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr);
+  gap: 8px;
+}
+
+.mf-failure dt {
+  color: var(--muted);
+}
+
+.mf-failure dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mf-failure-row:first-child dd {
+  color: var(--mf-tone-text, inherit);
+  font-weight: 600;
+}
 /* Check cards (components/todo/review): the "Ready to check" rows and
    the card's detail with its verdict bar. Everything through the theme's
    variables, so the accent and light themes follow. Card look matches the
@@ -44499,6 +44530,22 @@ button.ct-chip:hover {
 
 .tpl-card .tpl-runs {
   color: var(--muted);
+}
+
+/* How the last run went, and due times that passed with no run (the card's
+   health — backend core/unattended). A failure says why and the fix. */
+.tpl-health {
+  font-size: 11.5px;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+.tpl-health-ok {
+  color: var(--muted);
+}
+
+.tpl-health-running {
+  color: var(--text);
 }
 
 /* The prompt reads as a quote of the task, two lines at most in the list. */

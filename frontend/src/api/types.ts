@@ -3,6 +3,7 @@
  * settings payloads stay loose (Record) — they are round-tripped, not
  * interpreted, by the UI. */
 
+import type { UnattendedWaiting } from "../lib/unattended";
 import type { FlightRow } from "../lib/flights";
 
 export interface DiffStat {
@@ -2443,6 +2444,10 @@ export interface OutboxWaiting {
     local_origin?: string | null;
   } | null;
   actions?: string[];
+  /** kind `unattended`: a run that started by itself and didn't succeed,
+   * with no route to Retry (a missed schedule, a refused start, a ticket the
+   * pipeline gave up on) — lib/unattended. */
+  unattended?: UnattendedWaiting | null;
 }
 
 export interface OutboxShipping {

@@ -1752,7 +1752,15 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   (a question still reaches the phone once the desktop is idle). See
   [web-ui.md](web-ui.md) "Quiet while you're looking".
 - **Notification rules** (`notifications.muted_rules` / `enabled_rules`,
-  Settings → Notifications) — which session events notify you. Default-on rules
+  Settings → Notifications) — which session events notify you.
+  `unattended_failed` (**A scheduled or automatic run didn't succeed**,
+  under Schedule; on by default) is one alert per run that a schedule, a
+  watched branch, a hook or the ticket pipeline started and that didn't
+  succeed, or a due time that passed with no run — with the reason and the
+  fix; switching it off silences the toast, the bell row, the OS
+  notification and the phone push together. Its store is
+  `<config dir>/unattended.json` (`MINDFLOCK_UNATTENDED_FILE` overrides it;
+  docs/flights.md "Unattended runs"). Default-on rules
   are opt-*out* (their id lands in `muted_rules`), noisier ones are opt-*in*
   (`enabled_rules`), so a rule added in a later release starts in the state its
   author intended. One list governs every delivery channel. The ids are stable

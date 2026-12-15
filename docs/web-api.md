@@ -3220,11 +3220,75 @@ parent's), which no live-flight check matches. A flight waiting on you is also a
 (The web UI also lists a flight paused at a halt point in its Needs-you rows,
 "Paused at <stop> — Carry on", built from the row's `flight`; the outbox has
 no such kind.)
+The row's `flight` also carries `by` (who started it: `user`, `schedule`,
+`main_push`, `main_red`, `hook`, `intake`, `agent:<x>`) and `failure`: for a
+run that started by itself and didn't succeed, the reason
+`{code, text, fix, retry, step, at, device, source}` (see **Unattended runs**
+below), else `null`.
+
+**Moving a route on by its session.** `POST /api/instances/{title}/route/{verb}`
+`{step?, note?}` → `{ok, flight}` (the row's `flight` dto after it): `verb` is
+`retry` / `skip` (a halted route, or a failure handed to you), `done` (a stop
+waiting on you), `resume` / `skip_paused` (a paused route; `skip_paused` skips
+the stop and carries on unless the next one is a halt point). The server
+resolves the session's own route and its current stop (`core/session_route.py`):
+no flight or stop id is an address here, so the route forwards to another of
+your devices like every per-session route — `<device>::<title>` goes to that
+device (`RemoteProxyMiddleware`, one hop, its rows re-read before the
+answer). `step` is the stop the caller saw: when it is not the stop the verb
+would act on, **409** `{error: "moved_on", detail: "That stop has moved on —
+showing where the route is now", step}` and nothing happens. **404**
+`no_route` (`detail` "<title> isn't on a route now"), **409** `not_now`
+(nothing for that verb now), **400** `bad_verb`; the route's own refusals as
+the flights routes answer them. A peer's shared session (`<peer>::<title>`
+on a peer link) answers 409 like every call on it. Not forwarded, on purpose:
+editing stops, starting a route, jumping, Run again, the agent fix and
+attaching — they change what the route is, and belong to the device it runs
+on. From another device that isn't answering the proxy answers **502**; one
+running an older MindFlock answers FastAPI's bare **404** (no `error`), which
+the app says as "<device> needs updating before it can be moved on from here".
+
 Every flights refusal carries `field` beside `error` and `detail`.
 Events: `flight.changed`, `flight.needs_you`, `flight.finished` and
 `flight.notified` (a Notify step's text went out: data as `flight.changed`
 plus `text`, `title`, `phone`, `why`; the bell lists it) (see
 `docs/extensions.md`); notify rules `flight_needs_you` and `flight_finished`.
+
+### Unattended runs
+
+A run that started by itself (a schedule, a watched branch, a hook, the
+ticket pipeline) and didn't succeed — or a due time that passed with no run —
+is one item (`core/unattended.py`, store `<config dir>/unattended.json`,
+`MINDFLOCK_UNATTENDED_FILE` overrides it; docs/flights.md "Unattended runs").
+An item: `{key, kind, name, by, session, device, flight, plan_id, template,
+reason, at, state: open|cleared, notified_at, cleared_at?, cleared_why?,
+origin, push, action}`; `reason` is `{code, text, fix, retry, step, at,
+device, source}`; `action` what Run it now does (`{kind: "run_template",
+template}`, `{kind: "run_plan", plan_id}`, `{kind: "retry"}`, `{kind: "open",
+session}`, `{kind: "none"}`). `origin` names the device the run belongs to
+(this device's own name for its own items; `?mine=1` lists those).
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/api/unattended` | `{items, device}`: the open items, newest first. `?cleared=1` adds the cleared ones (14 days are kept); `?mine=1` only this device's own (what the other devices poll) |
+| POST | `/api/unattended/{key}/dismiss` | → `{item}`: cleared as dismissed (nothing runs). **404** `not_open` |
+| POST | `/api/unattended/{key}/run` | Run it now → **202** `{item, started}`: a template's run (`template_schedule.run_template`) or a saved route's start (`by: "user"`); the item clears. **409** `nothing_to_run` (a route's own item: Retry its stop instead; another device's item), the start's own refusal otherwise |
+
+Guests get 403. Events: `run.unattended_failed` (once per item: data is the
+item plus `title` and `detail`) and `run.unattended_cleared` (data `{key,
+why}`); notify rule `unattended_failed`. The same item's older events carry
+`covered_by: "unattended_failed"` in their data (`flight.finished`,
+`flight.needs_you`, `template.run_failed`) so the older rules stay quiet. An
+open item with no route to Retry is also a `waiting` row of `GET /api/outbox`:
+`{key: "unattended::<key>", title: <session or "">, kind: "unattended",
+reason, since, text: <headline>, actions: ["run_now"?, "open"?, "dismiss"],
+unattended: {key, name, by, device, reason, action}}`.
+
+A scheduled template's row in `GET /api/templates` `runs`, and a scheduled
+plan's `runs` in `GET /api/flights/plans`, carry `health`: `{state:
+running|succeeded|failed|did_not_start|skipped|stopped|none, at, text,
+reason?, missed, missed_at?}` — the last run's outcome and the due times of
+the last day that passed with no run.
 
 ### Session budget (J5)
 

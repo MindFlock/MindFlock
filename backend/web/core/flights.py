@@ -2365,6 +2365,18 @@ def _normalize_flight(fid, raw) -> Optional[dict]:
         # A chain on the board, run in a folder with no session (n8n's
         # workflow: the run is an execution, the chain stays).
         out["free"] = True
+    failure = raw.get("failure")
+    if isinstance(failure, dict) and failure.get("text"):
+        # Why an unattended run didn't succeed (core.unattended.make_reason):
+        # kept on the route so its session row carries it everywhere.
+        out["failure"] = {
+            k: (
+                _float(failure.get(k))
+                if k == "at"
+                else _text(failure.get(k), 300 if k == "text" else 200)
+            )
+            for k in ("code", "text", "fix", "retry", "step", "at", "device", "source")
+        }
     last = raw.get("last_run")
     if isinstance(last, dict) and last.get("state") in FINAL:
         out["last_run"] = {
@@ -3674,6 +3686,11 @@ def row_dto(
         "step": _row_step(f, step) if step else None,
         "join": join_dto(f),
         "branch": branch,
+        # Who started it (``user`` / ``schedule`` / ``hook`` / …) and, for a
+        # run that started by itself and didn't succeed, why — with the fix
+        # and what Retry does (core.unattended; docs/web-api.md).
+        "by": f.get("by") or "user",
+        "failure": _unattended_failure(f),
         **(
             # Checks a Verify stop left for the end (``ask`` "end"), while
             # the route still flies: the list, and its line.
@@ -3682,6 +3699,17 @@ def row_dto(
             else {}
         ),
     }
+
+
+def _unattended_failure(f: dict) -> Optional[dict]:
+    """The row's ``flight.failure`` (core.unattended.failure_of), None on
+    any error — a row build never fails on it."""
+    try:
+        from backend.web.core import unattended
+
+        return unattended.failure_of(f)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _row_step(f: dict, step: dict) -> dict:
