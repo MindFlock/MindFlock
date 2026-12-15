@@ -1284,6 +1284,15 @@ palette's Focus rows follow the rail as shown. It only reorders rows: what is
 hidden or folded stays so, and panes, the Terminals view and the Overview keep their own
 order.
 
+**Manual means manual.** In Manual no row moves because its state changed:
+a session that starts needing you stays in its drag slot (its chip and the
+headers' counts say so). The one exception is a row a fold would hide — a
+folded device section or a folded run group — which still shows at the top of
+its section, so a session that needs you is never out of sight
+(`components/sidebar/railPin.ts` `pinsFor`). Needs you first lifts every row
+that needs you, as above. The Terminals grid's tile order follows the drag
+order in both modes.
+
 **Command palette** — `Ctrl+P` or `Ctrl+Shift+P` (`Cmd` on Mac, or the top bar's
 magnifier icon) opens a fuzzy-filtered palette over everything. Commands come
 first and the jump rows last: **New session…**, then the dialog openers — Open

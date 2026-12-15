@@ -81972,6 +81972,12 @@ function remoteKids(rows) {
 	}
 	return out;
 }
+function pinsFor(mode, needs, o) {
+	if (mode === "needs_you" || o.sectionFolded) return needs;
+	const out = /* @__PURE__ */ new Set();
+	for (const k of needs) if (o.inFoldedGroup(k)) out.add(k);
+	return out;
+}
 function pinNeedsYou(list, needs) {
 	const byKey = new Map(list.map((e) => [e.key, e]));
 	const parentOf = (e) => {
@@ -84175,7 +84181,12 @@ function Sidebar({ onOpenChat }) {
 	const toneOfEntry = (e) => e.inst ? chipOf(deriveSessionState(e.inst), e.inst).tone : "quiet";
 	const shapeSection = (dkey, full) => {
 		const folded = foldFamilies(full, opened, ui.focused, needsSet);
-		const { pinned, rest } = pinNeedsYou(folded, pinSet);
+		const collapsed = grouped && ui.collapsedDevices.has(dkey);
+		const runOf = new Map(full.map((e) => [e.key, e.inst && !e.inst.device ? e.inst.run?.id || "" : ""]));
+		const { pinned, rest } = pinNeedsYou(folded, pinsFor(ui.railSort, pinSet, {
+			sectionFolded: collapsed,
+			inFoldedGroup: (k) => !!runOf.get(k) && ui.collapsedRuns.has(runOf.get(k))
+		}));
 		const q = foldQuiet(rest, {
 			isQuiet: isQuietEntry,
 			tone: toneOfEntry,
@@ -84191,7 +84202,7 @@ function Sidebar({ onOpenChat }) {
 			pinned,
 			rest: q.list,
 			quiet: q.quiet,
-			collapsed: grouped && ui.collapsedDevices.has(dkey)
+			collapsed
 		};
 	};
 	const local = shapeSection("__self", toRail(localRows, windows));

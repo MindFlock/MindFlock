@@ -69,6 +69,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tooltip saying what carries over (the task, what was done, what is still
   open, the files it changed).
 
+### Fixed
+
+- **Manual order is manual.** With the rail's order on Manual, a session that
+  started needing you still jumped to the top of its section — the rail's
+  needs-you pin ran in both modes. Now Manual keeps every row in its drag
+  slot; only a row a folded device or folded run group would hide still shows
+  at the top. Needs you first is unchanged.
+
 ## [0.19.0] - 2026-12-15
 
 ### Added
