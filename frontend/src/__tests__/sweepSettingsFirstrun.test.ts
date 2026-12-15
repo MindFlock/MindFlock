@@ -150,7 +150,7 @@ const SERVER_IDS = [
   "verify_run_failed", "verify_needs_you", "verify_run_finished", "verify_run_gave_up", "long_command",
   "red_zone_blocked", "red_zone_breached", "red_zone_tampered", "device_join", "device_pair_unfinished",
   "flight_needs_you", "todo_due", "todo_answered", "todo_checked", "todo_review_ready", "followup_needs_you",
-  "flight_finished", "sessions_held", "sessions_slept", "cleanup_available", "template_run_failed",
+  "flight_finished", "sessions_held", "sessions_slept", "helper_restarted", "cleanup_available", "template_run_failed",
   "template_run_skipped",
 ];
 

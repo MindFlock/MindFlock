@@ -506,3 +506,96 @@ def test_a_ballooning_shared_server_mid_call_is_left_running_and_asked_about(liv
     assert "mindflock_lab's balloon has been running" in ask["reason"]
     assert [u["pid"] for u in live.hub.status()["upstreams"] if u["running"]] == [pid]
     t.join(10)
+
+
+# --------------------------------------------------------------------------- #
+# where a person sees it: the outbox row, the setting, the routes
+# --------------------------------------------------------------------------- #
+def test_an_ask_is_a_session_less_needs_you_row():
+    from backend.web.core import outbox
+
+    st = _tick(_table(shared_mb=2000), _health(busy=True))
+    out = outbox.build([], [], {}, now=1000.0, today_start=0.0, helpers=st["asks"])
+    [row] = out["groups"]["waiting"]
+    assert row["kind"] == "helper_memory" and row["title"] == ""
+    assert row["key"] == "helper::shared:aws"
+    assert row["actions"] == ["restart_helper", "leave_helper"]
+    assert row["helper"]["id"] == "shared:aws" and row["helper"]["mb"] == 2050
+    # A run's view never carries it.
+    assert (
+        outbox.build(
+            [], [], {}, now=1.0, today_start=0.0, group="r_x", helpers=st["asks"]
+        )["groups"]["waiting"]
+        == []
+    )
+
+
+def test_the_setting_round_trips_and_keeps_known_kinds_only():
+    from backend.config.settings import GeneralSettings
+
+    g = GeneralSettings.from_dict(
+        {
+            "self_watch": False,
+            "self_watch_budgets_mb": {
+                "shared": 2048,
+                "bogus": 5,
+                "server": -1,
+                "voice": True,
+            },
+        }
+    )
+    assert g.self_watch is False and g.self_watch_budgets_mb == {"shared": 2048}
+    d = g.to_dict()
+    assert d["self_watch"] is False and d["self_watch_budgets_mb"] == {"shared": 2048}
+    assert "self_watch" not in GeneralSettings.from_dict({}).to_dict()
+
+
+def test_the_routes(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend.web.server import app
+
+    _tick(_table(shared_mb=2000), _health(busy=True), now=time.time())
+    monkeypatch.setattr(
+        sw, "tick", lambda *a, **k: pytest.fail("a fresh reading needs no new tick")
+    )
+    got = []
+    monkeypatch.setattr(
+        sw,
+        "_restart_shared",
+        lambda name, if_idle: got.append((name, if_idle))
+        or {"ok": True, "status": 200, "restarted": [201]},
+    )
+    c = TestClient(app)
+    body = c.get("/api/self/memory").json()
+    assert (
+        body["components"][0]["id"] == "shared:aws"
+        and "start" not in body["components"][0]
+    )
+    assert [a["id"] for a in body["asks"]] == ["shared:aws"]
+    assert c.post("/api/self/leave/nope").status_code == 404
+    assert c.post("/api/self/restart/pipeline").status_code == 409
+    r = c.post("/api/self/restart/shared:aws")
+    assert r.status_code == 200 and got == [("aws", False)]
+    assert c.get("/api/self/memory").json()["asks"] == []
+    assert c.post("/api/self/leave/shared:aws").json() == {"ok": True}
+
+
+def test_doctor_prints_the_same_table():
+    import io
+
+    from backend import cli
+
+    st = _tick(_table(shared_mb=2000), _health(busy=True))
+    buf = io.StringIO()
+    cli._print_self_memory(out=buf, fetch=lambda: st)
+    text = buf.getvalue()
+    assert "MindFlock itself" in text
+    assert (
+        "! Shared server aws" in text
+        and "holding 2.0 GB, over its 1.0 GB budget" in text
+    )
+    # No reading at all: nothing printed, nothing raised.
+    buf = io.StringIO()
+    cli._print_self_memory(out=buf, fetch=lambda: 1 / 0)
+    assert buf.getvalue() == ""

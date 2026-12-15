@@ -477,6 +477,7 @@ from backend.web.core import launch_gate_push as _launch_gate_push
 from backend.web.core import sleep as _sleep
 from backend.web.core import auto_close as _auto_close
 from backend.web.core import memory_watch as _memory_watch
+from backend.web.core import self_watch as _self_watch
 from backend.web.core import long_commands as _long_commands
 from backend.web.core import agent_cgroups as _agent_cgroups
 from backend.web.core import fair_share as _fair_share
@@ -771,6 +772,7 @@ from backend.web.routes import voice as _voice_routes
 from backend.web.routes import memory as _memory_routes
 from backend.web.routes import cleanup as _cleanup_routes
 from backend.web.routes import fair_share as _fair_share_routes
+from backend.web.routes import self_watch as _self_watch_routes
 from backend.web.routes import hub as _hub_routes
 from backend.web.routes import feedback as _feedback_routes
 from backend.web.routes import help as _help_routes
@@ -1145,6 +1147,11 @@ async def lifespan(app: FastAPI):
     # the ticks' own pool. Off under pytest (ENGINE is the real state there).
     if _memory_watch.enabled():
         _register_task(_memory_watch.run_loop(sys.modules[__name__]))
+    # MindFlock's own processes (core.self_watch): the server, the shared MCP
+    # servers, the pipeline, tmux… measured each minute; an idle runaway
+    # shared server is restarted, the rest asked about. Off under pytest.
+    if _self_watch.enabled():
+        _register_task(_self_watch.run_loop(sys.modules[__name__]))
     # Long commands (core.long_commands): a command an agent started that
     # has run past general.long_command_minutes while still busy — said once
     # per process, never inside the boot quiet window. Linux; off under
@@ -12892,6 +12899,9 @@ app.include_router(_memory_routes.router)
 # --- Disk cleanup (the worktree garbage collector): routes/cleanup.py ---------
 app.include_router(_cleanup_routes.router)
 app.include_router(_fair_share_routes.router)
+
+# --- MindFlock's own memory (core.self_watch): routes/self_watch.py ---------
+app.include_router(_self_watch_routes.router)
 
 # --- The hub (shared files, images and snippets): routes/hub.py -------------
 app.include_router(_hub_routes.router)

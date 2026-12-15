@@ -494,6 +494,13 @@ EVENT_NAMES = (
     # (…), so 2 idle agents were put to sleep: a, b. They wake when you open
     # or message them.").
     "system.sessions_slept",
+    # MindFlock restarted one of its own helpers (a shared MCP server) that
+    # held far more memory than its kind needs with nothing running
+    # (core.self_watch): said once, after the fact. ``session`` is "",
+    # ``new`` the component id (data: {"at", "id", "action": "restarted",
+    # "auto": true, "mb", "detail"} — ``detail`` is "Restarted the aws
+    # shared server: it was holding 16.6 GB with nothing running.").
+    "system.helper_restarted",
     # The auto-close sweep closed finished workers of one parent
     # (core.auto_close.announce): ONE per parent per pass. ``session`` is the
     # parent ("" when it is gone), ``new`` the count (data: {"parent",

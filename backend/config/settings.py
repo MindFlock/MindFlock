@@ -1429,6 +1429,16 @@ class GeneralSettings:
     (never set) reads as ON; ``False`` turns it off and puts every weight
     back. ``MINDFLOCK_FAIR_SHARE=0`` wins. Per device.
 
+    ``self_watch`` ("Keep MindFlock's own helpers in check"): MindFlock
+    measures the processes it started itself (its server, the shared MCP
+    servers, the ticket pipeline, tmux…), restarts a shared MCP server that
+    holds far more memory than its kind needs with nothing running, and asks
+    you about the rest (:mod:`backend.web.core.self_watch`). ``None`` reads as
+    ON; ``False`` keeps the measuring and the asking but never restarts by
+    itself. ``self_watch_budgets_mb`` overrides a kind's budget in MB
+    (``{"shared": 2048}``; kinds: server, bridge, shared, session_mcp,
+    pipeline, voice, tmux, terminal, other).
+
     ``max_live_agents`` / ``agent_warmup_mb``: the launch gate
     (:mod:`backend.web.core.launch_gate`). The first is the most live agents
     that automatic starts (an agent's spawned worker, a queued prompt, a
@@ -1531,6 +1541,8 @@ class GeneralSettings:
     memory_critical_pct: Optional[int] = None  # None = 4 (see docstring)
     long_command_minutes: Optional[int] = None  # None = 10; 0 = off (see docstring)
     fair_share: Optional[bool] = None  # None = on (see docstring)
+    self_watch: Optional[bool] = None  # None = on (see docstring)
+    self_watch_budgets_mb: Dict[str, int] = field(default_factory=dict)
     max_live_agents: Optional[int] = None  # None = RAM / 1.2 GB; 0 = no cap
     agent_warmup_mb: Optional[int] = None  # None = 700 (see docstring)
     agent_mcp: Optional[bool] = None  # None = on (see docstring)
@@ -1601,6 +1613,10 @@ class GeneralSettings:
             d["model_downshift"] = self.model_downshift
         if self.fair_share is not None:
             d["fair_share"] = self.fair_share
+        if self.self_watch is not None:
+            d["self_watch"] = self.self_watch
+        if self.self_watch_budgets_mb:
+            d["self_watch_budgets_mb"] = dict(self.self_watch_budgets_mb)
         for key in (
             "auto_close_grace_minutes",
             "memory_sleep_minutes",
@@ -1676,6 +1692,8 @@ class GeneralSettings:
             memory_critical_pct=_opt_pct(d.get("memory_critical_pct")),
             long_command_minutes=_opt_nonneg_int(d.get("long_command_minutes")),
             fair_share=_opt_bool(d.get("fair_share")),
+            self_watch=_opt_bool(d.get("self_watch")),
+            self_watch_budgets_mb=_self_watch_budgets(d.get("self_watch_budgets_mb")),
             max_live_agents=_opt_nonneg_int(d.get("max_live_agents")),
             agent_warmup_mb=_opt_nonneg_int(d.get("agent_warmup_mb")),
             agent_mcp=_opt_bool(d.get("agent_mcp")),
@@ -2892,6 +2910,34 @@ def _agent_memory(v: Any) -> Dict[str, Any]:
     from backend.providers.agent_limits import clean_config
 
     return clean_config(v)
+
+
+_SELF_WATCH_KINDS = (
+    "server",
+    "bridge",
+    "shared",
+    "session_mcp",
+    "pipeline",
+    "voice",
+    "tmux",
+    "terminal",
+    "other",
+)
+
+
+def _self_watch_budgets(v: Any) -> Dict[str, int]:
+    """``general.self_watch_budgets_mb``: known kinds with a positive MB."""
+    out: Dict[str, int] = {}
+    if isinstance(v, dict):
+        for k, mb in v.items():
+            if (
+                k in _SELF_WATCH_KINDS
+                and isinstance(mb, (int, float))
+                and not isinstance(mb, bool)
+                and mb > 0
+            ):
+                out[k] = int(mb)
+    return out
 
 
 def _mcp_server_names(v: Any) -> List[str]:

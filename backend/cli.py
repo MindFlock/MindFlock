@@ -1462,6 +1462,48 @@ def _cmd_token(out: Optional[TextIO] = None) -> int:
     return 0
 
 
+def _print_self_memory(
+    out: Optional[TextIO] = None,
+    fetch: Optional[Callable[[], Optional[dict]]] = None,
+) -> None:
+    """``mindflock doctor``'s "MindFlock itself" table: what each process
+    MindFlock started holds (core.self_watch), from the running server, or
+    measured here when none answers (then report-only: the CLI never
+    restarts anything). Skipped under pytest (the real server and bridge are
+    the developer's). Never raises."""
+    out = out or sys.stdout
+    if fetch is None:
+        from backend.web.core import restart as _restart
+
+        if _restart._under_pytest():
+            return
+
+        def fetch() -> Optional[dict]:
+            try:
+                return client.get(client.discover(), "/api/self/memory", timeout=10)
+            except Exception:  # noqa: BLE001 — no server: measure here
+                pass
+            try:
+                from backend.web.core import self_watch
+
+                return self_watch.tick(server_pid=-1, on=False, place=lambda argv: 1)
+            except Exception:  # noqa: BLE001
+                return None
+
+    try:
+        state = fetch()
+        if not isinstance(state, dict):
+            return
+        from backend.web.core import self_watch
+
+        print("", file=out)
+        print("MindFlock itself (memory of what MindFlock started)", file=out)
+        for line in self_watch.table_lines(state):
+            print(line, file=out)
+    except Exception:  # noqa: BLE001 — a table never fails the doctor
+        return
+
+
 def _cmd_doctor(fix: bool = False, show_all: bool = False) -> int:
     """``mindflock doctor``: grouped checks, then ONE next-action line (the
     same one ``mindflock init`` ends on — the agent's sign-in counts as
@@ -1472,6 +1514,7 @@ def _cmd_doctor(fix: bool = False, show_all: bool = False) -> int:
     checks = doctor.run_checks()
     print("MindFlock doctor     " + _LEGEND)
     print_checks(checks, show_all=show_all)
+    _print_self_memory()
     if fix:
         groups = doctor.GROUPS if show_all else (doctor.GROUP_RUN, doctor.GROUP_SHIP)
         checks = _fix_checks(checks, groups=groups)

@@ -179,6 +179,7 @@ def test_event_names_vocabulary_is_complete():
         "system.memory_changed",
         "system.sessions_held",
         "system.sessions_slept",
+        "system.helper_restarted",
         "system.subsessions_closed",
         "system.cleanup_available",
     }
