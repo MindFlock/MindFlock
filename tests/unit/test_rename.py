@@ -489,6 +489,7 @@ NOT_SESSION_KEYED = {
     "config.json": "engine config",
     "streaming_config.json": "a Moonshine model file in the voice dir (core.speech_moonshine.MODEL_FILES), not a store",
     "settings.json": "settings (no per-session keys)",
+    "self_watch.json": "the memory watch's own record (core.self_watch), keyed by shared-server name: allowances, restart history, answers, the lease; no session key in it",
     "unattended_alive.json": "the missed-run watchdog's own marks (core.unattended: last_alive, missed_at, watch_since): no session in it",
     "unattended.json": "runs that didn't succeed (core.unattended), keyed by the run (flight id, schedule and start time, ticket); its `session` is only the link Open follows, and an item is cleared once its run succeeds",
     "placement_moves.json": "moves under way (core.placement_handoff), keyed by title only while a move runs, and a session is never renamed while it moves (rename refuses)",
