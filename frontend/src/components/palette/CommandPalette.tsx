@@ -495,7 +495,7 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
       label: "Focus: " + windowName(inst.title),
       state: headChip(ss, inst),
       top: need >= 0 ? NEEDS_TOP + need / 100 : recent >= 0 && recent < 3 ? TOP.recent + recent / 10 : undefined,
-      run: () => selectSession(inst.title),
+      run: () => selectSession(inst.title, { open: true }),
     });
   }
   // Extensions (Addon API v3): every command of every ENABLED extension,
@@ -608,7 +608,7 @@ export function CommandPalette({ host }: { host: KeymapHost }) {
           label: r.name,
           sub: finderSub(r, many) || undefined,
           state: r.state,
-          run: () => selectSession(r.title),
+          run: () => selectSession(r.title, { open: true }),
         })
       );
     }

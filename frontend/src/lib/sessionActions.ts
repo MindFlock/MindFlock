@@ -15,6 +15,7 @@ import {
   focusPopout,
   focusViewPopout,
   isPoppedOut,
+  isPopoutWindow,
   isViewPoppedOut,
   openPopout,
   openViewPopout,
@@ -28,6 +29,7 @@ import {
   type PopView,
 } from "./popout";
 import { postLink } from "./windowLink";
+import { pickInDecisions } from "./decisionsPick";
 import { orderWithAfter } from "../components/sidebar/ordering";
 import { landPendingRow, markMoving, patchInstance, queryClient, refreshInstances, refreshRecentlyClosed } from "../state/queries";
 import { freshStage } from "./stageWatch";
@@ -70,11 +72,35 @@ export function instances(): Instance[] {
  * `voice`: a voice switch — its rail row also pulses once
  * (components/sidebar/railFollow), so the eye finds it; every switch scrolls
  * the rail to the focused row. */
-export function selectSession(title: string | null, opts?: { noKeyboard?: boolean; voice?: boolean }) {
+export function selectSession(
+  title: string | null,
+  opts?: {
+    noKeyboard?: boolean;
+    voice?: boolean;
+    /** A command that names the session (the palette's Focus, Open session,
+     * a tab of it): while Decisions shows, it makes way — never "show its
+     * card" (lib/decisionsPick). A voice switch is one too. */
+    open?: boolean;
+    /** Not the person's pick (following a guest's focus): Decisions, when it
+     * shows, is left as it is. */
+    stay?: boolean;
+  }
+) {
   const ui = useUi.getState();
   if (title === null) {
     ui.setFocused(null);
     return;
+  }
+  // Decisions in front (lib/decisionsPick): a pick shows the session's card
+  // or row when it has one, and takes the person to the session when it
+  // needs nothing — or is already in front. Never a click that does nothing.
+  if (ui.view === "decisions" && !isPopoutWindow() && !opts?.stay) {
+    if (!opts?.open && !opts?.voice && pickInDecisions(title) === "shown") return;
+    ui.setView("grid");
+  } else if (!opts?.stay && isViewPoppedOut("todo") && !isPopoutWindow()) {
+    // Decisions in a window of its own: the session comes up here, and its
+    // card comes forward there (without raising that window).
+    postLink({ t: "todo", target: title, pick: true });
   }
   // To-do in a window of its own has no grid: "open that session" is the
   // main window's to do (lib/windowLink), and the main window comes forward.
@@ -297,6 +323,8 @@ export function selectWindow(sent: string) {
  * the rail numbers sessions and windows in one list, so its shortcuts have
  * to land on either kind. */
 export function selectRailKey(key: string) {
+  // Alt+N and Ctrl+Tab point at a rail row: in Decisions, the same as a
+  // click on it (lib/decisionsPick).
   if (key.startsWith("\u0000")) selectWindow(key);
   else selectSession(key);
 }

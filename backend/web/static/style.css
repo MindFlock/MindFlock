@@ -20068,6 +20068,12 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 }
 
+/* The session picked on the rail while Decisions shows (lib/decisionsPick). */
+.tidy-row.is-picked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
 /* Centred on the title's line (24px, the Open button's height). */
 .tidy-tick {
   margin-top: 4px;

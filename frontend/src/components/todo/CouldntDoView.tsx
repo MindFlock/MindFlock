@@ -40,10 +40,18 @@ export function modelLabel(it: Pick<CouldntDoItem, "model" | "program">): string
   return it.program ? `${it.program} · default model` : "";
 }
 
-export function CouldntDoView({ onLeave }: { onLeave(): void }) {
+export function CouldntDoView({ onLeave, target = "", nonce = 0 }: { onLeave(): void; target?: string; nonce?: number }) {
   const q = useCouldntDo();
   const items = useMemo(() => q.data?.items ?? [], [q.data]);
   const [pick, setPick] = useState<string | null>(null);
+  // A session picked on the rail (Decisions, lib/decisionsPick): its open
+  // item is the one shown, and its row scrolled into view.
+  const targetId = target ? items.find((i) => i.session === target && i.state === "open")?.id || "" : "";
+  useEffect(() => {
+    if (!targetId) return;
+    setPick(targetId);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(".cd-row.selected")?.scrollIntoView({ block: "nearest" }));
+  }, [targetId, nonce]);
   const shown = items.find((i) => i.id === pick) ?? items[0] ?? null;
   useEffect(() => {
     if (pick && !items.some((i) => i.id === pick)) setPick(null);

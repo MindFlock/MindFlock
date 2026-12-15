@@ -108,7 +108,7 @@ export function applyFocusEvent(env: EventEnvelope, opts: { replay?: boolean } =
   focus = { ...focus, [link]: { link, label: String(d.label || ""), title, ts: Number(env.ts) || Date.now() / 1000 } };
   notify();
   if (opts.replay) return "";
-  if (following === link) selectSession(title, { noKeyboard: true });
+  if (following === link) selectSession(title, { noKeyboard: true, stay: true });
   return d.joined ? `${guestName(String(d.label || ""))} joined — on ${displayName(title)}` : "";
 }
 

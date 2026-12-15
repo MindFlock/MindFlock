@@ -21,7 +21,9 @@
  *   for the Sky (on a session) or To-do (on a target) while that view is in a
  *   window of its own: the window shows it, and is raised (`raise`). The
  *   Sky's window asks once as it opens (**sky?**), so it starts on the
- *   session the main window has focused.
+ *   session the main window has focused. A **todo** with `pick` is a session
+ *   picked in the main window: Decisions' window brings its card forward,
+ *   unraised, and does nothing when it has none.
  * - **dock-view** (a view's window → main): its "Back to main window": the
  *   main window shows that view again (the Sky as its view, To-do's dialog)
  *   as the window closes.
@@ -39,7 +41,7 @@ export type LinkMsg =
   | { t: "dialog"; name: string; target?: string | null }
   | { t: "sky"; focus?: string | null; mode?: string | null; raise?: boolean }
   | { t: "sky?" }
-  | { t: "todo"; target?: string | null }
+  | { t: "todo"; target?: string | null; pick?: boolean }
   | { t: "dock-view"; view: string };
 
 let channel: BroadcastChannel | null = null;
@@ -160,7 +162,10 @@ export function installMainLink(h: MainLinkHandlers): () => void {
 
 export interface PopoutLinkHandlers {
   sky?(focus: string | null, mode: string | null, raise: boolean): void;
-  todo?(target: string | null): void;
+  /** `pick`: a session picked in the main window while Decisions is here —
+   * its card comes forward when it has one; nothing else moves and the
+   * window is not raised (lib/decisionsPick). */
+  todo?(target: string | null, pick: boolean): void;
 }
 
 /** A pop-out's half: follow what the main grid holds, and (a view's window)
@@ -169,7 +174,7 @@ export function installPopoutLink(h: PopoutLinkHandlers = {}): () => void {
   const off = onLink((m) => {
     if (m.t === "held") useHeld.getState().setHeld(m.titles.filter((t) => typeof t === "string"));
     else if (m.t === "sky") h.sky?.(m.focus ?? null, m.mode ?? null, !!m.raise);
-    else if (m.t === "todo") h.todo?.(m.target ?? null);
+    else if (m.t === "todo") h.todo?.(m.target ?? null, !!m.pick);
   });
   postLink({ t: "held?" });
   if (h.sky) postLink({ t: "sky?" });

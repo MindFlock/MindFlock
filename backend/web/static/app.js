@@ -28360,7 +28360,7 @@ function installPopoutLink(h = {}) {
 	const off = onLink((m) => {
 		if (m.t === "held") useHeld.getState().setHeld(m.titles.filter((t) => typeof t === "string"));
 		else if (m.t === "sky") h.sky?.(m.focus ?? null, m.mode ?? null, !!m.raise);
-		else if (m.t === "todo") h.todo?.(m.target ?? null);
+		else if (m.t === "todo") h.todo?.(m.target ?? null, !!m.pick);
 	});
 	postLink({ t: "held?" });
 	if (h.sky) postLink({ t: "sky?" });
@@ -29116,6 +29116,8 @@ var useUi = create((set, get) => ({
 	skyMode: loadSkyMode(),
 	skyShelf: null,
 	deckStart: null,
+	deckReturn: null,
+	setDeckReturn: (r) => set({ deckReturn: r }),
 	deckScope: null,
 	gridRows: load$1("cs_gridrows", []),
 	sidebarHidden: load$1("cs_sidebar", "", false) === "hidden",
@@ -29253,10 +29255,12 @@ var useUi = create((set, get) => ({
 	takeSkyShelf: () => set({ skyShelf: null }),
 	openDecisions: (opts = {}) => {
 		const target = opts.target ?? get().focused ?? "";
+		const plain = opts.target === void 0 && !opts.tab;
 		const deckStart = {
 			target: target || "",
 			n: (get().deckStart?.n || 0) + 1,
-			...opts.tab ? { tab: opts.tab } : {}
+			...opts.tab ? { tab: opts.tab } : {},
+			...plain && get().deckReturn ? { back: get().deckReturn } : {}
 		};
 		if (!isPopoutWindow() && isViewPoppedOut("todo")) {
 			postLink({
@@ -29622,7 +29626,10 @@ var useUi = create((set, get) => ({
 	},
 	threadOpen: (title, opts) => {
 		if (!title) return;
-		if (_selectSession) _selectSession(title, { noKeyboard: true });
+		if (_selectSession) _selectSession(title, {
+			noKeyboard: true,
+			open: true
+		});
 		else {
 			get().setHidden(title, false);
 			get().touchMru(title);
@@ -29640,7 +29647,10 @@ var useUi = create((set, get) => ({
 	},
 	openMap: (title, focus) => {
 		if (!title) return;
-		if (_selectSession) _selectSession(title, { noKeyboard: true });
+		if (_selectSession) _selectSession(title, {
+			noKeyboard: true,
+			open: true
+		});
 		else {
 			get().setHidden(title, false);
 			get().touchMru(title);
@@ -29656,7 +29666,10 @@ var useUi = create((set, get) => ({
 	},
 	openDiff: (title, path) => {
 		if (!title) return;
-		if (_selectSession) _selectSession(title, { noKeyboard: true });
+		if (_selectSession) _selectSession(title, {
+			noKeyboard: true,
+			open: true
+		});
 		else {
 			get().setHidden(title, false);
 			get().touchMru(title);
@@ -29953,6 +29966,64 @@ function dropSideFor(rect, clientX, clientY) {
 	const dy = (clientY - rect.top) / rect.height - .5;
 	if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? "left" : "right";
 	return dy < 0 ? "top" : "bottom";
+}
+//#endregion
+//#region src/lib/decisionsPick.ts
+var DECISIONS_PICK_HELP = "Click a session on the left to see what it needs; click it again, or one that needs nothing, to go to it. Needs you brings you back here.";
+var LOOK = [
+	"waiting",
+	"couldnt",
+	"leftovers"
+];
+function decisionsPick(title, s) {
+	if (!title) return {
+		kind: "open",
+		why: "nothing"
+	};
+	if (s.front && s.front === title) return {
+		kind: "open",
+		why: "front"
+	};
+	const on = (tab) => tab === "waiting" ? s.waiting.includes(title) || s.elsewhere.includes(title) : (tab === "couldnt" ? s.couldnt : s.leftovers).includes(title);
+	const order = LOOK.includes(s.tab) ? [s.tab, ...LOOK.filter((t) => t !== s.tab)] : LOOK;
+	for (const tab of order) {
+		if (!on(tab)) continue;
+		return {
+			kind: "show",
+			tab,
+			target: title,
+			unscope: tab === "waiting" && !s.waiting.includes(title)
+		};
+	}
+	return {
+		kind: "open",
+		why: "nothing"
+	};
+}
+function doorStart(door, hasWaiting) {
+	if (door.tab) return {
+		tab: door.tab,
+		target: ""
+	};
+	if (door.target && hasWaiting(door.target)) return {
+		tab: "waiting",
+		target: door.target
+	};
+	if (door.back) return {
+		tab: door.back.tab,
+		target: door.back.target
+	};
+	return {
+		tab: "waiting",
+		target: door.target
+	};
+}
+var picker = null;
+function setDecisionsPicker(fn) {
+	picker = fn;
+}
+function pickInDecisions(title) {
+	return picker ? picker(title) : "open";
 }
 //#endregion
 //#region src/lib/stageWatch.ts
@@ -34011,6 +34082,14 @@ function selectSession(title, opts) {
 		ui.setFocused(null);
 		return;
 	}
+	if (ui.view === "decisions" && !isPopoutWindow() && !opts?.stay) {
+		if (!opts?.open && !opts?.voice && pickInDecisions(title) === "shown") return;
+		ui.setView("grid");
+	} else if (!opts?.stay && isViewPoppedOut("todo") && !isPopoutWindow()) postLink({
+		t: "todo",
+		target: title,
+		pick: true
+	});
 	if (popoutView() === "todo") {
 		postLink({
 			t: "select",
@@ -49320,7 +49399,7 @@ function OwedNote({ note, groups, place = "below", align = "start" }) {
 //#endregion
 //#region src/components/outbox/WaitingRow.tsx
 function openSession(title, tab) {
-	selectSession(title);
+	selectSession(title, { open: true });
 	if (tab) useUi.getState().setLastTab(title, tab);
 	useUi.getState().closeDialog();
 	document.dispatchEvent(new CustomEvent("mf-close-bell"));
@@ -58344,7 +58423,7 @@ function buildPaletteActions({ config, host, extensions }) {
 			label: "Focus: " + windowName(inst.title),
 			state: headChip(ss, inst),
 			top: need >= 0 ? NEEDS_TOP + need / 100 : recent >= 0 && recent < 3 ? TOP.recent + recent / 10 : void 0,
-			run: () => selectSession(inst.title)
+			run: () => selectSession(inst.title, { open: true })
 		});
 	}
 	for (const ext of extensions || []) {
@@ -58440,7 +58519,7 @@ function CommandPalette({ host }) {
 				label: r.name,
 				sub: finderSub(r, many) || void 0,
 				state: r.state,
-				run: () => selectSession(r.title)
+				run: () => selectSession(r.title, { open: true })
 			}));
 		}
 		const out = rankActions(actions, query, {
@@ -76512,7 +76591,7 @@ function ideInstalled() {
 	}
 	return ideKnown;
 }
-function openTab$1(title, tab) {
+function openTab(title, tab) {
 	selectSession(title, { noKeyboard: true });
 	useUi.getState().setLastTab(title, tab);
 }
@@ -76678,7 +76757,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			key: "terminal",
 			label: "Terminal",
 			title: "A shell in this session's folder",
-			run: () => openTab$1(title, "shell")
+			run: () => openTab(title, "shell")
 		},
 		ctx.caps.git !== false && !inst.general && !tabs.has("diff") && {
 			key: "diff",
@@ -76691,7 +76770,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 			key: "flyway",
 			label: "Add a stop…",
 			title: "Open this session's Route tab: add a stop, or a saved route, to its route",
-			run: () => openTab$1(title, "flight")
+			run: () => openTab(title, "flight")
 		},
 		!remote && !peer && !inst.pending && {
 			key: "sky",
@@ -77286,7 +77365,10 @@ function applyFocusEvent(env, opts = {}) {
 	};
 	notify$1();
 	if (opts.replay) return "";
-	if (following === link) selectSession(title, { noKeyboard: true });
+	if (following === link) selectSession(title, {
+		noKeyboard: true,
+		stay: true
+	});
 	return d.joined ? `${guestName(String(d.label || ""))} joined — on ${displayName(title)}` : "";
 }
 function installGuestFocusEvents() {
@@ -176826,10 +176908,16 @@ function modelLabel(it) {
 	if (it.model) return it.model;
 	return it.program ? `${it.program} · default model` : "";
 }
-function CouldntDoView({ onLeave }) {
+function CouldntDoView({ onLeave, target = "", nonce = 0 }) {
 	const q = useCouldntDo();
 	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
 	const [pick, setPick] = (0, import_react.useState)(null);
+	const targetId = target ? items.find((i) => i.session === target && i.state === "open")?.id || "" : "";
+	(0, import_react.useEffect)(() => {
+		if (!targetId) return;
+		setPick(targetId);
+		requestAnimationFrame(() => document.querySelector(".cd-row.selected")?.scrollIntoView({ block: "nearest" }));
+	}, [targetId, nonce]);
 	const shown = items.find((i) => i.id === pick) ?? items[0] ?? null;
 	(0, import_react.useEffect)(() => {
 		if (pick && !items.some((i) => i.id === pick)) setPick(null);
@@ -177083,7 +177171,7 @@ function outcomeWord(o) {
 //#endregion
 //#region src/components/tidy/TidyView.tsx
 var TIDY_INTRO = "Finished agent sessions you can tidy up. Closing keeps the folder and branch; reopen any from Recently closed.";
-function TidyView({ onLeave }) {
+function TidyView({ onLeave, target = "", nonce = 0 }) {
 	const q = useLeftovers();
 	const items = (0, import_react.useMemo)(() => q.data?.items ?? [], [q.data]);
 	const groups = (0, import_react.useMemo)(() => groupByParent(items), [items]);
@@ -177097,6 +177185,11 @@ function TidyView({ onLeave }) {
 		seeded.current = true;
 		setSel(selectAllSafe(items, false));
 	}, [q.data, items]);
+	const picked = target && items.some((i) => i.title === target) ? target : "";
+	(0, import_react.useEffect)(() => {
+		if (!picked) return;
+		requestAnimationFrame(() => [...document.querySelectorAll("#tidy-view [data-leftover]")].find((el) => el.dataset.leftover === picked)?.scrollIntoView({ block: "nearest" }));
+	}, [picked, nonce]);
 	const sending = toClose(items, sel);
 	const tally = tallyLine(items);
 	const onKeepBranch = (on) => {
@@ -177175,6 +177268,7 @@ function TidyView({ onLeave }) {
 						children: g.items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyRow, {
 							it,
 							ticked: sel.has(it.title),
+							picked: picked === it.title,
 							onTick: () => setSel((s) => toggle(s, it)),
 							onOpen: () => open(it.title)
 						}) }, it.title))
@@ -177222,11 +177316,12 @@ function TidyView({ onLeave }) {
 		]
 	});
 }
-function TidyRow({ it, ticked, onTick, onOpen }) {
+function TidyRow({ it, ticked, picked = false, onTick, onOpen }) {
 	const can = tickable(it);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "tidy-row tidy-" + it.action + (ticked ? " is-ticked" : ""),
+		className: "tidy-row tidy-" + it.action + (ticked ? " is-ticked" : "") + (picked ? " is-picked" : ""),
 		"data-leftover": it.title,
+		"aria-current": picked ? "true" : void 0,
 		children: [
 			can ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 				type: "checkbox",
@@ -177356,7 +177451,7 @@ function focusAddBox(root) {
 		box?.focus();
 	}, 30);
 }
-function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords }) {
+function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given, emptyWords, onFront }) {
 	const all = useWaiting();
 	const list = given || all;
 	const rows = parts.needs ? list.needs : NO_ROWS;
@@ -177404,10 +177499,18 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 		setPick(hit);
 		const k = hit.group === "blocking" ? hit.key : hit.group === "ready" ? checkKey(hit.id) : "";
 		setFlash(k);
+		const f = requestAnimationFrame(() => document.querySelector(".todo-list .todo-row.is-selected, .todo-list .rv-row.selected")?.scrollIntoView({ block: "nearest" }));
 		const t = setTimeout(() => setFlash(null), 1600);
-		return () => clearTimeout(t);
+		return () => {
+			clearTimeout(t);
+			cancelAnimationFrame(f);
+		};
 	}, [target, nonce]);
 	const selRow = shown?.group === "blocking" ? rows.find((r) => r.key === shown.key) : void 0;
+	const frontTitle = selRow ? selRow.title || "" : shown?.group === "ready" ? cards.find((c) => c.id === shown.id)?.session || "" : "";
+	(0, import_react.useEffect)(() => {
+		onFront?.(frontTitle);
+	}, [frontTitle, onFront]);
 	const empty = rows.length === 0 && cards.length === 0;
 	const at = selRow ? rows.indexOf(selRow) : -1;
 	const lead = selRow ? focusLead(at, rows.length) : null;
@@ -177560,9 +177663,17 @@ function useListTabs() {
 		}
 	];
 }
-function ListView({ view, leave }) {
-	if (view === "couldnt") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, { onLeave: leave });
-	if (view === "leftovers") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, { onLeave: leave });
+function ListView({ view, leave, target = "", nonce = 0 }) {
+	if (view === "couldnt") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoView, {
+		onLeave: leave,
+		target,
+		nonce
+	});
+	if (view === "leftovers") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TidyView, {
+		onLeave: leave,
+		target,
+		nonce
+	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoBoard, {
 		parts: { yours: true },
 		listTab: view === "history" ? "history" : "todo",
@@ -177682,7 +177793,8 @@ function useDeckSources(gone) {
 	};
 }
 var START_WINDOW_MS = 4e3;
-function Deck({ frame, start, nonce, scope, windowed }) {
+var PICK_SETTLE_MS = 1500;
+function Deck({ frame, start, nonce, scope, windowed, onDeck }) {
 	const [gone, setGone] = (0, import_react.useState)(() => /* @__PURE__ */ new Set());
 	const { cards: allCards, instances, dialogs, read, sigs } = useDeckSources(gone);
 	const cards = (0, import_react.useMemo)(() => {
@@ -177713,6 +177825,7 @@ function Deck({ frame, start, nonce, scope, windowed }) {
 		if (!a.target || Date.now() - a.at > START_WINDOW_MS) return;
 		const hit = cardFor(cards, a.target);
 		if (hit) {
+			setLater((l) => l.includes(hit.key) ? l.filter((k) => k !== hit.key) : l);
 			setStartKey(hit.key);
 			startCard.current = {
 				key: hit.key,
@@ -177767,6 +177880,14 @@ function Deck({ frame, start, nonce, scope, windowed }) {
 	]);
 	const top = deck[0] || null;
 	const topKey = top?.key || "";
+	const liveSig = deck.map((c) => c.title).join("\n");
+	(0, import_react.useEffect)(() => {
+		onDeck(liveSig ? liveSig.split("\n").filter(Boolean) : [], top?.title || "");
+	}, [
+		liveSig,
+		top?.title,
+		onDeck
+	]);
 	(0, import_react.useEffect)(() => {
 		setSteering(false);
 		setSteerText("");
@@ -178108,9 +178229,6 @@ function Deck({ frame, start, nonce, scope, windowed }) {
 	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EmptyDeck, { instances })] })] }));
 }
 var WAITING_TAB = "waiting";
-function openTab(tab) {
-	return tab || WAITING_TAB;
-}
 function DecisionsView({ windowed = false }) {
 	const narrow = useUi((s) => s.narrow);
 	const [mode, setModeState] = (0, import_react.useState)(() => deckMode());
@@ -178125,37 +178243,130 @@ function DecisionsView({ windowed = false }) {
 	};
 	const deckStart = useUi((s) => s.deckStart);
 	const scope = useUi((s) => s.deckScope);
-	const focused = useUi((s) => s.focused);
-	const [req, setReq] = (0, import_react.useState)(() => ({
-		target: deckStart ? deckStart.target : useUi.getState().focused || "",
-		n: 0
-	}));
-	const seenFocus = (0, import_react.useRef)(focused);
-	(0, import_react.useEffect)(() => {
-		if (deckStart) setReq((r) => ({
-			target: deckStart.target,
-			n: r.n + 1
-		}));
-	}, [deckStart]);
-	(0, import_react.useEffect)(() => {
-		if (focused === seenFocus.current) return;
-		seenFocus.current = focused;
-		if (focused) setReq((r) => ({
-			target: focused,
-			n: r.n + 1
-		}));
-	}, [focused]);
-	const start = req.target;
-	const nonce = req.n;
-	const [tab, setTab] = (0, import_react.useState)(() => openTab(deckStart?.tab));
-	(0, import_react.useEffect)(() => {
-		if (deckStart) setTab(openTab(deckStart.tab));
-	}, [deckStart]);
 	const list = useScopedWaiting(scope);
 	const all = useWaiting();
+	const couldnt = useCouldntDo().data;
+	const leftovers = useLeftovers().data;
+	const doorAt = (d) => doorStart({
+		target: d.target,
+		tab: d.tab,
+		back: d.back
+	}, (t) => startIndex(all.items, t) >= 0);
+	const [req, setReq] = (0, import_react.useState)(() => deckStart ? {
+		...doorAt(deckStart),
+		n: 0
+	} : {
+		tab: WAITING_TAB,
+		target: useUi.getState().focused || "",
+		n: 0
+	});
+	const [tab, setTabState] = (0, import_react.useState)(req.tab);
+	const seenDoor = (0, import_react.useRef)(deckStart);
+	(0, import_react.useEffect)(() => {
+		if (!deckStart || deckStart === seenDoor.current) return;
+		seenDoor.current = deckStart;
+		const at = doorAt(deckStart);
+		setReq((r) => ({
+			...at,
+			n: r.n + 1
+		}));
+		setTabState(at.tab);
+	}, [deckStart]);
+	const start = req.target;
+	const nonce = req.n;
 	(0, import_react.useEffect)(() => {
 		if (scope && start && startIndex(list.items, start) < 0 && startIndex(all.items, start) >= 0) useUi.getState().setDeckScope(null);
 	}, [nonce]);
+	const [waitingFront, setWaitingFront] = (0, import_react.useState)("");
+	const [shownOn, setShownOn] = (0, import_react.useState)(null);
+	const front = tab === WAITING_TAB ? waitingFront : shownOn?.tab === tab ? shownOn.title : "";
+	const deckLive = (0, import_react.useRef)(null);
+	const picking = (0, import_react.useRef)(null);
+	const reportFront = (0, import_react.useCallback)((top) => {
+		const p = picking.current;
+		if (p && top !== p.title && Date.now() - p.at < PICK_SETTLE_MS) return;
+		picking.current = null;
+		setWaitingFront(top);
+	}, []);
+	const onDeck = (0, import_react.useCallback)((titles, top) => {
+		deckLive.current = titles;
+		reportFront(top);
+	}, [reportFront]);
+	const setTab = (t) => {
+		setTabState(t);
+		setShownOn(null);
+	};
+	(0, import_react.useEffect)(() => {
+		if (windowed || tab !== WAITING_TAB || !waitingFront) return;
+		const ui = useUi.getState();
+		if (ui.focused !== waitingFront) ui.setFocused(waitingFront);
+	}, [
+		windowed,
+		tab,
+		waitingFront
+	]);
+	const sources = (0, import_react.useRef)({
+		tab,
+		front,
+		waiting: [],
+		elsewhere: [],
+		couldnt: [],
+		leftovers: []
+	});
+	sources.current = {
+		tab,
+		front,
+		waiting: mode === "cards" && deckLive.current || list.items.map((i) => i.title),
+		elsewhere: scope ? all.items.map((i) => i.title).filter((t) => t && !list.items.some((i) => i.title === t)) : [],
+		couldnt: (couldnt?.items || []).filter((i) => i.state === "open" && i.session).map((i) => i.session),
+		leftovers: (leftovers?.items || []).map((i) => i.title)
+	};
+	(0, import_react.useEffect)(() => {
+		setDecisionsPicker((title) => {
+			const out = decisionsPick(title, sources.current);
+			if (out.kind === "open") return "open";
+			if (out.unscope) useUi.getState().setDeckScope(null);
+			setTabState(out.tab);
+			setShownOn(out.tab === WAITING_TAB ? null : {
+				tab: out.tab,
+				title: out.target
+			});
+			sources.current = {
+				...sources.current,
+				tab: out.tab,
+				front: out.target
+			};
+			if (out.tab === WAITING_TAB) {
+				picking.current = {
+					title: out.target,
+					at: Date.now()
+				};
+				setWaitingFront(out.target);
+			}
+			setReq((r) => ({
+				tab: out.tab,
+				target: out.target,
+				n: r.n + 1
+			}));
+			if (!windowed) useUi.getState().setFocused(title);
+			return "shown";
+		});
+		return () => setDecisionsPicker(null);
+	}, [windowed]);
+	const here = (0, import_react.useRef)({
+		tab,
+		front
+	});
+	here.current = {
+		tab,
+		front
+	};
+	(0, import_react.useEffect)(() => () => {
+		if (!windowed) useUi.getState().setDeckReturn({
+			tab: here.current.tab,
+			target: here.current.front
+		});
+	}, [windowed]);
 	const leave = windowed ? () => {} : () => setView("grid");
 	const listTabs = useListTabs();
 	(0, import_react.useSyncExternalStore)(subscribeHost, hostVersion, hostVersion);
@@ -178287,7 +178498,7 @@ function DecisionsView({ windowed = false }) {
 				title: "Decisions",
 				help: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
 					id: "dc-help",
-					children: "Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. One at a time shows a card to approve, reject, steer or put off; List shows them all, most urgent first. Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs."
+					children: "Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. One at a time shows a card to approve, reject, steer or put off; List shows them all, most urgent first. Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs. " + DECISIONS_PICK_HELP
 				}),
 				meta: (meta || hint) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [meta, hint] }),
 				actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -178307,7 +178518,9 @@ function DecisionsView({ windowed = false }) {
 	});
 	if (tab !== WAITING_TAB) return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListView, {
 		view: tab,
-		leave
+		leave,
+		target: shownOn?.tab === tab ? shownOn.title : "",
+		nonce
 	}));
 	if (mode === "list") return frame(null, null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TodoBoard, {
 		parts: {
@@ -178318,14 +178531,16 @@ function DecisionsView({ windowed = false }) {
 		target: start,
 		nonce,
 		leave,
-		emptyWords: scope ? "Nothing here needs you." : void 0
+		emptyWords: scope ? "Nothing here needs you." : void 0,
+		onFront: reportFront
 	}));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Deck, {
 		frame,
 		start,
 		nonce,
 		scope,
-		windowed
+		windowed,
+		onDeck
 	});
 }
 function ProgressStrip({ items, current }) {
@@ -182706,7 +182921,11 @@ function ViewApp({ view }) {
 			if (focus) ui.setFocused(focus);
 			if (raise) raiseThisWindow();
 		} : void 0,
-		todo: view === "todo" ? (target) => {
+		todo: view === "todo" ? (target, pick) => {
+			if (pick) {
+				if (target) pickInDecisions(target);
+				return;
+			}
 			const tab = tabForTarget(target);
 			const ui = useUi.getState();
 			useUi.setState({ deckStart: {
