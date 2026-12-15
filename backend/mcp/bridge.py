@@ -98,6 +98,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -147,6 +148,9 @@ ABANDONED_GRACE_S = 60.0
 HEALTH_CALLS = 10
 #: What a call stopped by a restart is told.
 RESTARTED_MESSAGE = "The %s server was restarted to free memory. Call it again."
+#: A stopped server gets this long after SIGTERM to save its work and exit
+#: before SIGKILL.
+STOP_GRACE_S = 15.0
 #: The header a client names itself with on ``initialize``.
 CLIENT_HEADER = "X-MindFlock-Client"
 #: What this bridge can do beyond serving MCP (``/health`` → ``features``):
@@ -364,7 +368,10 @@ class Upstream:
             proc.stdin.close()
         except Exception:  # noqa: BLE001
             pass
-        for sig in (signal.SIGTERM, getattr(signal, "SIGKILL", 9)):
+        for sig, grace in (
+            (signal.SIGTERM, STOP_GRACE_S),
+            (getattr(signal, "SIGKILL", 9), 5.0),
+        ):
             try:
                 compat.kill_group(proc.pid, sig)
             except (OSError, AttributeError):
@@ -373,7 +380,7 @@ class Upstream:
                 except Exception:  # noqa: BLE001
                     pass
             try:
-                proc.wait(timeout=5)
+                proc.wait(timeout=grace)
                 break
             except Exception:  # noqa: BLE001
                 continue
@@ -1152,7 +1159,7 @@ class _Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0].rstrip("/")
         if path.startswith("/mcp/"):
             name = path[len("/mcp/") :]
-            return name if name and "/" not in name else None
+            return urllib.parse.unquote(name) if name and "/" not in name else None
         return None
 
     # -- verbs -------------------------------------------------------------- #
@@ -1214,9 +1221,11 @@ class _Handler(BaseHTTPRequestHandler):
                 403, {"error": "only MindFlock itself can restart a shared server"}
             )
         path, _, query = self.path.partition("?")
-        name = path.rstrip("/")[len("/restart/") :]
-        if not name or "/" in name:
+        raw = path.rstrip("/")[len("/restart/") :]
+        if not raw or "/" in raw:
             return self._json(404, {"error": "not found"})
+        # MindFlock percent-quotes the name (``aws docs@2``).
+        name = urllib.parse.unquote(raw)
         if_idle = "if_idle=1" in query.split("&")
         got = self.hub.restart(name, if_idle=if_idle)
         if got is None:

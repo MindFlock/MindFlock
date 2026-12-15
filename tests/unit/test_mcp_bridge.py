@@ -18,11 +18,14 @@ import http.client
 import json
 import os
 import queue
+import signal
 import socket
+import subprocess
 import sys
 import textwrap
 import threading
 import time
+import urllib.parse
 
 import pytest
 
@@ -673,3 +676,66 @@ def test_the_client_header_names_whose_call_is_in_flight(env):
     assert call == dict(call, state="running", tool="echo", client="mindflock_worker-a")
     assert "restart" in env.hub.status()["features"]
     t.join(5)
+
+
+def test_a_server_name_that_needs_quoting_restarts(env):
+    # MindFlock percent-quotes the name in the URL; the bridge must unquote
+    # it, or such a server reads as "not running" every minute.
+    name = "aws docs@2"
+    env.defs[name] = dict(env.defs["fake"])
+    path = "/mcp/" + urllib.parse.quote(name, safe="")
+    init = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "clientInfo": {"name": "t", "version": "1"},
+            "capabilities": {},
+        },
+    }
+    status, sid, _ = _post(env.port, init, path=path)
+    assert status == 200
+    call = {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {"name": "echo", "arguments": {"v": "a"}},
+    }
+    status, _, msgs = _post(env.port, call, sid, path=path)
+    pid = _text(msgs[-1])["pid"]
+    status, _, msgs = _post(
+        env.port,
+        {},
+        token=CONTROL,
+        path="/restart/" + urllib.parse.quote(name, safe="") + "?if_idle=1",
+    )
+    assert status == 200 and msgs[0]["restarted"] == [pid]
+
+
+def test_a_stopped_server_gets_fifteen_seconds_before_sigkill(monkeypatch):
+    # Background work (an index being written) gets time to finish cleanly.
+    sent, waits = [], []
+
+    class Proc:
+        pid = 987654
+
+        class stdin:  # noqa: N801
+            @staticmethod
+            def close():
+                pass
+
+        def wait(self, timeout=None):
+            waits.append(timeout)
+            if len(waits) == 1:
+                raise subprocess.TimeoutExpired("x", timeout)
+            return 0
+
+        def send_signal(self, sig):
+            sent.append(sig)
+
+    monkeypatch.setattr(bridge.compat, "kill_group", lambda pid, sig: sent.append(sig))
+    up = bridge.Upstream("fake", {"command": "true"})
+    up._kill(Proc())
+    assert sent == [signal.SIGTERM, signal.SIGKILL]
+    assert waits[0] == bridge.STOP_GRACE_S == 15.0

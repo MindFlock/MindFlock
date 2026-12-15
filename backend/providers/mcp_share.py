@@ -497,6 +497,11 @@ def bridge_health() -> Optional[dict]:
         return None
 
 
+#: How long a restart may take: the bridge's SIGTERM grace
+#: (``bridge.STOP_GRACE_S``) plus its SIGKILL wait, with room.
+RESTART_TIMEOUT_S = 30.0
+
+
 def restart_server(name: str, if_idle: bool = False) -> dict:
     """Ask the bridge to restart the shared server ``name``
     (``POST /restart/<name>``, with the control token from ``endpoint.json``): ``{"ok": bool, "status": http status,
@@ -529,7 +534,8 @@ def restart_server(name: str, if_idle: bool = False) -> dict:
             headers={"Authorization": "Bearer " + str(control)},
         )
         try:
-            with _DIRECT.open(req, timeout=15) as resp:  # noqa: S310 — loopback
+            # The bridge gives a stopped server 15 s, then SIGKILL and 5 s.
+            with _DIRECT.open(req, timeout=RESTART_TIMEOUT_S) as resp:  # noqa: S310
                 body = json.loads(resp.read() or b"{}")
                 status = resp.status
         except urllib.error.HTTPError as e:
