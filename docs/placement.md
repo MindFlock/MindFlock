@@ -236,7 +236,10 @@ How the grant is checked:
   (`remote_origin.note_placed`, via a context variable), never from the
   payload.
 - The record is pinned to the session's creation time, so a later session
-  with the same title inherits nothing.
+  with the same title inherits nothing. No record is written without a
+  session to pin to: a placed create the target queues (waiting for memory)
+  carries its link in the launch queue, and its record is written when that
+  create is made — never if it isn't. An unpinned record grants nothing.
 - Verified over the tailnet means steered only over the tailnet.
 - The sender checks `placed_out`.
 
@@ -322,8 +325,9 @@ How the grant is checked:
      a session a person makes under the same name after a restart is never
      taken for the copy, never held and never closed by an abort. A copy
      whose session did not come back (the restart came before it was saved)
-     is closed there, agent and shell, its brief removed
-     (`move.orphan_closed`) — but only when that is certain. Absence from
+     is closed there, its brief removed (`move.orphan_closed`) — but only
+     when that is certain, for its agent's tmux session and its shell's
+     alike. Absence from
      this server is not proof (two servers can share one config dir), so
      the saved sessions in `state.json` are read first: another server
      holding the copy leaves it alone, and a different session saved under
@@ -364,10 +368,14 @@ asks the target to abort **by the move's id**
 closes the copy it made for this move, even when its name never came back,
 and returns the prompts a person queued on it meanwhile; they are added to
 this session's queue. The brief is left out **by its tag**, not its text, so
-a footer added there never turns it into a prompt here. A target that answers
-`gone` (it has no record of this move: it forgot it, or it expired) is never
-taken as "closed": the copy is closed **by name**. An older target without
-the route also gets a close by name. After step 9 nothing is rolled back, because that would
+a footer added there never turns it into a prompt here. **Nothing is ever
+closed by name**: a target that answers `gone` (it has no record of this
+move: it settled the copy itself, or a person closed it and may have made a
+new session of that name) or doesn't answer is left alone; a copy still
+there is held by its record and parked with a To-do when it expires. The
+target, for its part, closes only the session with the copy's creation
+time; with no session of that name here it runs the orphan check below,
+never a blind drop. After step 9 nothing is rolled back, because that would
 leave the session nowhere. A release that still fails is reported as a
 warning; see "Expiry" below. The source's queue is never switched off, so a
 moved session reopened from Recently closed works as before.
@@ -437,10 +445,15 @@ copy still lives here is kept past the 7 days.
 **A late abort never closes a copy you took over.** Once the hold has ended
 (expired, cancelled, unsure), an abort is refused (409 `in_use`, nothing
 closed) when its brief was sent to its agent, its queue was resumed, anything
-was typed into it, or its files changed since it arrived; anything that
-can't be read counts as taken over. The sender then closes nothing, and says
-plainly that the session now exists twice, here and there (its rollback
-message, and a To-do).
+was typed into it (through MindFlock, or straight into its terminal: a tmux
+attach or SSH moves its tmux session's activity time past the hold's end),
+or its files changed since it arrived; anything that can't be read counts as
+taken over. The sender then closes nothing, and says plainly that the
+session now exists twice, here and there (its rollback message, and a
+To-do). An abort that may go ahead first takes the input hold again (the
+record is `closing`), looks once more under it, and only then closes the
+copy; a close that fails, or never finishes within 2 minutes, gives the
+record and its input back.
 
 **Cancel move.** A copy still held for its sender shows "arriving from
 <device> · Cancel move" on its rail row and an "Arriving from …" strip on
@@ -572,6 +585,19 @@ Left, honestly:
   forwarded to the target, which would land it on whichever copy wins.
 - **Seat detection** is a heuristic: this device's own window polled lately.
   The setting overrides it.
+- **"The person at this device"** (who may say Move anyway, or Cancel move)
+  is whoever holds this device's credential or browses from this machine:
+  a local agent with the credential counts too, as everywhere else in
+  MindFlock.
+- **Move anyway over a pasted-token link**: a link joined by pasting a
+  token (not found over the tailnet) is never verified, so Move it back for
+  an agent whose box can't be read can't take Move anyway from this device;
+  it says so, and the way out: move it back from the other device itself.
+- **Two servers on one config dir** each keep their own
+  `placement_received.json` in memory and write it whole: one can overwrite
+  the other's records. Run one server per config dir while moves are under
+  way (the orphan check already treats the other's sessions as not its
+  own).
 - **Turning a switched-off GPU on** (the laptop's RTX that is usually
   disabled) is not done. Placement only knows that it is off and prefers a
   device whose GPU is on.
@@ -620,7 +646,7 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
 | `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; this device or the sending device only |
 | `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the hold ends, the brief unparks and the agent starts on it; the record is dropped. Also accepted for a verified copy whose hold expired |
-| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id, which the sender answers with a close by name; 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
+| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
 | `POST /api/instances/{title}/handoff/cancel` | (receiver) Cancel move: the person at this device only (403 otherwise); parks the brief, frees the input, a To-do; the sender sees `cancelled` |
 | `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back (`{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` asks first) |
 | `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks) |
