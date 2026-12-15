@@ -56,7 +56,7 @@ export function TaskLine({ inst, wide, indent }: { inst: TaskSource; wide?: bool
     <span
       className={"lineage task-line" + (wide ? " wide" : "")}
       title={title}
-      style={wide && indent ? { marginLeft: indent } : undefined}
+      style={wide && indent ? { marginLeft: "var(--name-x, " + indent + "px)" } : undefined}
     >
       {text}
     </span>

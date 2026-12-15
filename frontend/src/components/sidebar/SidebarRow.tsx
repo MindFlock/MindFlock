@@ -13,15 +13,17 @@ import {
   useSyncExternalStore,
   type MouseEvent,
   type ReactElement,
+  type CSSProperties,
 } from "react";
 import { rowDndProps } from "./rowDnd";
-import { foldOrder, markIsBad, markWords, NAME_FLOOR } from "../../lib/rowMarks";
+import { actionsMode, chipsUnder, markIsBad, marksInline, marksToFold, markWords, NAME_FLOOR, ROW_ACTIONS_W } from "../../lib/rowMarks";
+import { forgetRowFit, isRailNarrow, noteRowFit, subscribeRailFit } from "./railFit";
 import { askedQuestion, type NestInfo } from "./ordering";
 import type { BackgroundJob, Instance } from "../../api/types";
 import { queryClient, useConfig } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { chipState, checkChip, effectiveActivity } from "../../lib/stage";
-import { chipOf, STATE_WORDS } from "../../lib/stateWords";
+import { chipOf, chipSaidWords, STATE_WORDS, withoutChipWords } from "../../lib/stateWords";
 import { StateChip, stateChipClass } from "../ui/StateChip";
 import {
   agentBlocked,
@@ -270,17 +272,21 @@ function sameFolded(a: FoldedMark[], b: FoldedMark[]): boolean {
 
 let measureCanvas: HTMLCanvasElement | null = null;
 
-/** The width a row's name keeps while marks are present (lib/rowMarks). */
-function floorWidth(el: HTMLElement): number {
-  const text = el.textContent || "";
+/** The width `text` takes in `el`'s font. */
+function textWidth(el: HTMLElement, text: string): number {
   if (!text) return 0;
   measureCanvas ??= document.createElement("canvas");
   const ctx = measureCanvas.getContext("2d");
   if (!ctx) return 0;
   ctx.font = getComputedStyle(el).font;
+  return Math.ceil(ctx.measureText(text).width) + 1;
+}
+
+/** The width a row's name keeps while marks are present (lib/rowMarks). */
+function floorWidth(el: HTMLElement): number {
+  const text = el.textContent || "";
   // A short name whole; a long one's first NAME_FLOOR characters and its "…".
-  const shown = text.length > NAME_FLOOR ? text.slice(0, NAME_FLOOR) + "…" : text;
-  return Math.ceil(ctx.measureText(shown).width) + 1;
+  return textWidth(el, text.length > NAME_FLOOR ? text.slice(0, NAME_FLOOR) + "…" : text);
 }
 
 /** A mark's drawn box (its children's, for a display:contents wrapper). */
@@ -299,77 +305,110 @@ function classesOf(k: Element): string {
 }
 
 /** Apply lib/rowMarks to a row's drawn marks: data-folded on the ones that
- * fold (SidebarRow.css hides them). The name's box (the row's .meta) keeps
- * the name's first NAME_FLOOR characters as its min-width; the marks show,
- * most urgent first, as long as they fit on the name's line beside it and
- * the state chip (left whole), with room for the "+N"; the rest fold. Only
- * if the state chip itself doesn't fit does the name go below its floor. */
-function measureMarks(box: HTMLElement, title: HTMLElement | null): { marks: FoldedMark[]; els: HTMLElement[] } {
-  const row = box.parentElement;
-  const kids = Array.from(box.children) as HTMLElement[];
+ * fold (SidebarRow.css hides them). The marks sit on the row's sub-line,
+ * after its words (`.row-sub`): as many as fit there show, most urgent
+ * first; the rest fold into "+N" (marksToFold). The words keep their first
+ * NAME_FLOOR characters at least. On the name's line, the name's box (the
+ * row's .meta) keeps the name's first NAME_FLOOR characters as its
+ * min-width, unless the state chip itself can't sit beside it: then the
+ * name gives way (the state chip is never cut). */
+function measureMarks(
+  box: HTMLElement,
+  title: HTMLElement | null,
+  words: HTMLElement | null,
+): { marks: FoldedMark[]; els: HTMLElement[]; chipUnder: boolean; drops: boolean } {
+  const sub = box.parentElement;
+  let chipUnder = false;
+  // Whether the chip would go under the name with the ⋮ ✕ room kept
+  // (lib/rowMarks railNarrow: the rail is narrow while any row's would).
+  let drops = false;
+  // How much the chip grows when the row is hovered (an offline chip's
+  // "↻ Restart" joins it then): the decisions below leave room for it, so
+  // hovering never changes the row's lines.
+  let chipGrows = 0;
+  const row = sub?.parentElement || null;
+  const kids = (Array.from(box.children) as HTMLElement[]).filter((k) => !k.classList.contains("row-more"));
   for (const k of kids) k.removeAttribute("data-folded");
   const present = kids.filter((k) => drawn(k) > 0);
   const bad = present.map((k) => markIsBad(classesOf(k)));
   const badEls = new Set(present.filter((_, i) => bad[i]));
-  let fits: (folding: boolean) => boolean = () => true;
-  let chipWraps: () => boolean = () => false;
-  let meta: HTMLElement | null = null;
-  const more = row?.querySelector<HTMLElement>(":scope > .row-more") || null;
+  sub?.removeAttribute("data-inline");
   if (title && row) {
     const m = metaOf(title, row);
-    meta = m;
     const floor = floorWidth(title);
     title.style.minWidth = floor ? floor + "px" : "";
     const lead = title.getBoundingClientRect().left - m.getBoundingClientRect().left;
     m.style.minWidth = floor ? Math.ceil(floor + Math.max(0, lead)) + "px" : "";
+    // The name's left edge, for the lines under it (.row-sub, the purpose).
     const cs = getComputedStyle(row);
+    const x = title.getBoundingClientRect().left - row.getBoundingClientRect().left - parseFloat(cs.paddingLeft);
+    if (x > 0) row.style.setProperty("--name-x", Math.round(x) + "px");
+    // The name at its floor and the state chip don't both fit on the
+    // name's line (a narrow rail, a long chip): the chip leads the sub-line
+    // instead, at the name's edge — the name never goes below its floor,
+    // and the ⋮ ✕ keep their room. Sums, not where the chip landed, so the
+    // answer is the same wherever the chip is drawn now.
+    const chips = Array.from(row.querySelectorAll<HTMLElement>(":scope > .stagechip, :scope > .row-sub > .stagechip:not(.row-more)"));
     const gap = parseFloat(cs.columnGap) || 0;
+    const r = row.getBoundingClientRect();
+    const chipW = (c: HTMLElement) => Math.max(c.getBoundingClientRect().width, c.scrollWidth);
+    const atRest = chips.reduce((w, c) => w + chipW(c), 0);
+    // Drawn as on hover for the measuring (synchronous: never painted).
+    const remedies = chips.flatMap((c) => Array.from(c.querySelectorAll<HTMLElement>(".chip-act, .chip-sep")));
+    for (const el of remedies) el.style.display = "inline";
+    const hovered = chips.map(chipW);
+    for (const el of remedies) el.style.display = "";
+    chipGrows = Math.max(0, hovered.reduce((a, w) => a + w, 0) - atRest);
+    const fit = {
+      lead: m.getBoundingClientRect().left - r.left - parseFloat(cs.paddingLeft),
+      name: floor ? Math.ceil(floor + Math.max(0, lead)) : 0,
+      gap,
+      chips: hovered,
+    };
+    const inner = r.width - parseFloat(cs.paddingLeft);
+    chipUnder = chipsUnder({ ...fit, line: inner - parseFloat(cs.paddingRight) });
+    // The same line with the ⋮ ✕ room kept, whatever this row keeps now
+    // (none where nothing hovers: there they are in the line, on touch).
+    const keeps = parseFloat(cs.getPropertyValue("--row-act-w")) || 0;
+    const hoverable = typeof matchMedia === "function" && matchMedia("(hover: hover)").matches;
+    drops = chipsUnder({ ...fit, line: inner - (parseFloat(cs.paddingRight) - keeps) - (hoverable ? ROW_ACTIONS_W : 0) });
+  }
+  if (sub && present.length) {
+    const more = box.querySelector<HTMLElement>(":scope > .row-more");
     const reserve = (more ? more.getBoundingClientRect().width : 0) || 30;
     if (more) more.style.display = "none";
-    const edge = row.getBoundingClientRect().right - parseFloat(cs.paddingRight);
-    chipWraps = () => {
-      const chip = row.querySelector<HTMLElement>(":scope > .stagechip:not(.row-more)");
-      if (!chip) return false;
-      const line = title.getBoundingClientRect();
-      return chip.getBoundingClientRect().top > line.top + line.height / 2;
-    };
-    fits = (folding) => {
-      const line = title.getBoundingClientRect();
-      // A bad mark may wrap under the name (it never folds), so it is not
-      // what has to fit; the state chip and the quiet marks are.
-      const items = Array.from(row.querySelectorAll<HTMLElement>(":scope > .stagechip:not(.row-more), :scope > .row-marks > :not([data-folded])")).filter(
-        (el) => !badEls.has(el),
-      );
-      let right = m.getBoundingClientRect().right;
-      for (const el of items) {
-        const b = el.getBoundingClientRect();
-        if (b.width <= 0) continue;
-        // Drawn below the name's middle: it wrapped under the name.
-        if (b.top > line.top + line.height / 2) return false;
-        right = Math.max(right, b.right);
-      }
-      // The "+N" needs room on the line — unless a bad mark is there to wrap
-      // under the name, which the "+N" then follows.
-      return !folding || badEls.size > 0 || right + gap + reserve <= edge + 0.5;
-    };
+    if (words) words.style.minWidth = "";
+    const lines = words ? (Array.from(words.children) as HTMLElement[]) : [];
+    const wordsW = lines.reduce((w, el) => Math.max(w, el.scrollWidth), 0);
+    const wordsFloor = lines[0] ? Math.min(wordsW, floorWidth(lines[0])) : 0;
+    const subGap = parseFloat(getComputedStyle(sub).columnGap) || 0;
+    // A chip leading the sub-line comes before the words.
+    const head = Array.from(sub.querySelectorAll<HTMLElement>(":scope > .stagechip:not(.row-more)")).reduce(
+      (w, c) => w + c.getBoundingClientRect().width + subGap,
+      0,
+    );
+    const folded = marksToFold({
+      room: sub.clientWidth,
+      words: head + wordsW,
+      wordsFloor: head + wordsFloor,
+      gap: subGap,
+      more: reserve,
+      marks: present.map((k, i) => ({ w: drawn(k), bad: bad[i] })),
+    });
+    for (const i of folded) present[i].setAttribute("data-folded", "");
+    // The words never go below their floor: a mark that still can't fit
+    // (one that says something went wrong never folds) wraps under them.
+    if (words && wordsFloor) words.style.minWidth = wordsFloor + "px";
+    if (more) more.style.display = "";
+    // No words, and every mark fits whole beside the state chip on the
+    // name's line: they go there, and the row is a line shorter.
+    if (!words && !folded.length && title && row && !chipUnder) {
+      const m = metaOf(title, row);
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      const free = m.getBoundingClientRect().right - title.getBoundingClientRect().left - textWidth(title, title.textContent || "") - chipGrows;
+      if (marksInline(box.getBoundingClientRect().width, free, gap)) sub.setAttribute("data-inline", "");
+    }
   }
-  const order = foldOrder(bad);
-  let n = 0;
-  while (n < order.length && !fits(n > 0)) present[order[n++]].setAttribute("data-folded", "");
-  // Still no room for what is left on the name's line: it wraps under the
-  // name (as a failure does) — a lone mark as itself, not a "+1" (the second
-  // line is spent either way). The name keeps its floor.
-  if (n === 1 && present.length === 1 && !fits(true)) {
-    present[0].removeAttribute("data-folded");
-    n = 0;
-  }
-  // Only when the state chip itself can't sit beside the name at its floor
-  // does the name give way (the state chip is never cut).
-  if (meta && title && chipWraps()) {
-    meta.style.minWidth = "";
-    title.style.minWidth = "";
-  }
-  if (more) more.style.display = "";
   const els = present.filter((k) => k.hasAttribute("data-folded"));
   const marks = els.map((k) => {
     // A wrapper (ports, guests, who is here) says each of its own marks.
@@ -377,9 +416,16 @@ function measureMarks(box: HTMLElement, title: HTMLElement | null): { marks: Fol
     const words = (inner.length ? inner : [k])
       .map((el) => markWords({ title: el.getAttribute("title"), label: el.getAttribute("aria-label"), text: el.textContent }))
       .join("; ");
-    return { words, acts: !!(k.matches("button") ? k : k.querySelector("button")), bad: badEls.has(k) };
+    return { words, acts: !!markAction(k), bad: badEls.has(k) };
   });
-  return { marks, els };
+  return { marks, els, chipUnder, drops };
+}
+
+/** What choosing a folded mark in the "+N" menu does: its own button (its
+ * menu, its place), else its link (a port opens). */
+function markAction(k: HTMLElement): HTMLElement | null {
+  if (k.matches("button, a[href]")) return k;
+  return k.querySelector<HTMLElement>("button") || k.querySelector<HTMLElement>("a[href]");
 }
 
 /** The row's own child that holds its name (.meta). */
@@ -433,7 +479,16 @@ export const SidebarRow = memo(function SidebarRow({
   // the rest folded into "+N", whose menu says each in words.
   const marksRef = useRef<HTMLSpanElement | null>(null);
   const titleRef = useRef<HTMLSpanElement | null>(null);
+  const subRef = useRef<HTMLDivElement | null>(null);
+  const wordsRef = useRef<HTMLSpanElement | null>(null);
   const [foldedMarksShown, setFolded] = useState<FoldedMark[]>([]);
+  // The name at its floor and the state chip don't both fit on the name's
+  // line: the chip leads the sub-line instead (measureMarks).
+  const [chipUnder, setChipUnder] = useState(false);
+  // On a narrow rail a row that is not selected keeps no room for its ⋮ ✕:
+  // they are drawn over its name's line on hover (lib/rowMarks actionsMode).
+  const railNarrow = useSyncExternalStore(subscribeRailFit, isRailNarrow, isRailNarrow);
+  useEffect(() => () => forgetRowFit(inst.title), [inst.title]);
   const foldedEls = useRef<HTMLElement[]>([]);
   const [moreMenuAt, setMoreMenuAt] = useState<RowMenuOpen | null>(null);
   const moreChipRef = useRef<HTMLButtonElement | null>(null);
@@ -445,16 +500,18 @@ export const SidebarRow = memo(function SidebarRow({
     return b && b.width > 0 ? b : moreChipRef.current?.getBoundingClientRect();
   };
   // Measure after every render and on every resize of the row: unfold all,
-  // keep the first mark, fold the rest, and fold the first too when the
-  // name or the state chip would be cut for it. Synchronous, so no flicker.
+  // then fold, least urgent first, what doesn't fit on the sub-line after
+  // its words. Synchronous, so no flicker.
   useLayoutEffect(() => {
     const box = marksRef.current;
-    const row = box?.parentElement;
+    const row = box?.parentElement?.parentElement;
     if (!box || !row) return;
     const run = () => {
-      const r = measureMarks(box, titleRef.current);
+      const r = measureMarks(box, titleRef.current, wordsRef.current);
       foldedEls.current = r.els;
       setFolded((cur) => (sameFolded(cur, r.marks) ? cur : r.marks));
+      setChipUnder(r.chipUnder);
+      noteRowFit(inst.title, r.drops);
     };
     run();
     if (typeof ResizeObserver === "undefined") return;
@@ -527,7 +584,7 @@ export const SidebarRow = memo(function SidebarRow({
   // the stop it waits at, when the limit lifts — goes on the second line or
   // in the tooltip (lib/railChip), so the chip is never cut to "Needs you: Loo…".
   const chipWords = railChipWords(chipFull.label);
-  const chip =
+  const chip0Words =
     chipWords.chip === chipFull.label
       ? chipFull
       : {
@@ -573,7 +630,7 @@ export const SidebarRow = memo(function SidebarRow({
   // hangs right under it, so "? needs you · question" as a third line only
   // repeated them (and squeezed the name to "wor…"). Its words stay in the
   // name's tooltip.
-  const wlineShown = !!wline && !(nested && wline.state === "ask");
+  const wlineShown0 = !!wline && !(nested && wline.state === "ask");
   // A group's LEAD (a split, or one for all): MindFlock merges its workers back
   // itself, so the row says how the group is going ("3 of 3 merged back") and
   // its chip asks for the one click that is yours (`→ PR?`, `plan?`) — never
@@ -727,10 +784,43 @@ export const SidebarRow = memo(function SidebarRow({
   // A worker drawn right under its family needs no "↳ parent" line: the
   // connector says it (the name's tooltip still does).
   const lineageLine = !ship && !lline && !wline && !!lineage && !nested;
+  // The chip on the name's line is the ONE place the row says its state: a
+  // sub-line built elsewhere drops the words that repeat it and keeps what
+  // the chip does not say — "working · 32m" under Working reads "32m",
+  // "→ PR · working 12m" reads "→ PR · 12m" (lib/stateWords
+  // withoutChipWords). A line left with nothing is not drawn; its full words
+  // go in the chip's tooltip. Not the agent-blocked line: that chip shows
+  // its action ("Sign in"), so "Not signed in" is said nowhere else.
+  // The chip drawn is the waiting one, else a lead's or a parent's, else the
+  // state's (the order the chips below are picked in).
+  const otherChip = !ss.waiting ? lchip || pchip : null;
+  const said = otherChip
+    ? chipSaidWords(ss, otherChip.label, false)
+    : chipSaidWords(ss, chip0Words.label, !!chipTone, inst);
+  const saidAway: string[] = [];
+  const unsay = (t: string) => {
+    const out = withoutChipWords(t, said);
+    if (!out && t.trim()) saidAway.push(t.trim());
+    return out;
+  };
+  const wlineText = wline && wlineShown0 ? unsay(wline.text) : "";
+  const wlineShown = !!wlineText;
+  // A lane's lead ("→ PR") and its rest (" · working 12m") are cut apart
+  // on a narrow rail, so each is trimmed on its own.
+  const shipLead = ship ? withoutChipWords(ship.lead, said) : "";
+  const shipRest0 = ship ? ship.rest.replace(/^ · /, "") : "";
+  const shipRestBare = ship && ship.rest.startsWith(" · ") ? withoutChipWords(shipRest0, said) : shipRest0;
+  const shipRest = shipRestBare ? (shipLead && ship!.rest.startsWith(" · ") ? " · " + shipRestBare : shipRestBare) : "";
+  const shipShown = !!(shipLead || shipRest);
+  if (ship && !shipShown) saidAway.push((ship.lead + ship.rest).trim());
+  const waitShown = waitText ? unsay(waitText) : "";
+  // The chip's tooltip keeps the full state and time a sub-line no longer
+  // repeats; a shortened line keeps them in its own tooltip.
+  const chip = saidAway.length ? { ...chip0Words, title: chip0Words.title + "\n" + saidAway.join("\n") } : chip0Words;
   // Editing, the only sub-line is a refused rename's reason.
   const subline = editing
     ? !!renameTaken
-    : !!(ship || wlineShown || (roll && !wideRoll) || lline || lineageLine || closing || arriving || (taskLine && !wideTask) || !!noAgent || !!waitText || !!failText);
+    : !!(shipShown || wlineShown || (roll && !wideRoll) || lline || lineageLine || closing || arriving || (taskLine && !wideTask) || !!noAgent || !!waitShown || !!failText);
   // "working · 6m" counts up by itself: a busy worker's row data can sit
   // unchanged between polls, and memo would freeze the minutes.
   useNow(wline?.state === "working" || ship?.state === "working" ? 30_000 : false);
@@ -747,6 +837,9 @@ export const SidebarRow = memo(function SidebarRow({
   const disconnected = inst.status === "running" && onScreenHere && agentWs === "disconnected";
   // The status dot draws only where it says something the chip doesn't.
   const dotShown = !!(disconnected || nested || nest.stem || lchip || pchip);
+  // The name's left edge before the row is measured (the measured one is
+  // --name-x): past the number, and past the status dot when one is drawn.
+  const nameIndent = dotShown ? 30 + NEST_STEP * nest.depth : 16;
   // Red-zone chip: breaches / an unseen block (red), a guard that isn't holding
   // (amber), or a shield while it is. "Unseen" is against when this browser last
   // had the Map open for the session — subscribed, so opening the Map clears it
@@ -921,6 +1014,187 @@ export const SidebarRow = memo(function SidebarRow({
       </span>
   ) : null;
 
+  // The state chip (and its companions: Stop waiting, a lead's or a
+  // parent's chip): on the name's line, or leading the sub-line when the
+  // name at its floor and it don't both fit there (`chipUnder`).
+  const chipEl = ending ? (
+    // Close / Delete in flight (Delete can take seconds): say so, and
+    // the row's ends stay off until it settles.
+    <span className="stagechip chip-ending" role="status">
+      {endingLabel(ending)}
+    </span>
+  ) : ss.waiting && !inst.device ? (
+    // Waiting in the launch gate (lib/launchGate): it starts by itself
+    // once the gate allows; the chip's remedy is Start anyway, and
+    // Stop waiting beside it takes it out of the queue.
+    <>
+      <button
+        type="button"
+        className={"stagechip chip-restart chip-waitmem " + chip.cls + " " + chipCls}
+        title={chip.title}
+        aria-label={chip.label + " — start it anyway"}
+        onClick={(e) => act(() => void startWaiting(title), e)}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
+        {chip.label}
+        <span className="chip-act" aria-hidden="true">
+          Start anyway
+        </span>
+      </button>
+      <button
+        type="button"
+        className="stagechip chip-restart chip-waitstop"
+        title="Stop waiting — it won't start by itself"
+        aria-label={"Stop waiting — " + shown + " won't start by itself"}
+        onClick={(e) => act(() => void cancelWaiting(title, !!wait?.creates), e)}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
+        Stop waiting
+      </button>
+    </>
+  ) : lchip ? (
+    <button
+      type="button"
+      className="stagechip wrapchip leadchip"
+      title={lchip.title}
+      aria-label={lchip.title}
+      onClick={(e) => act(() => openTeamRun(title), e)}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {lchip.label}
+    </button>
+  ) : pchip?.kind === "wrap" ? (
+    <button
+      type="button"
+      className={"stagechip " + pchip.cls}
+      title={pchip.title}
+      aria-label={pchip.title}
+      onClick={(e) => act(() => void pasteWrapup(title), e)}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {pchip.label}
+    </button>
+  ) : pchip ? (
+    <span className={"stagechip " + pchip.cls} title={pchip.title}>
+      {pchip.label}
+    </span>
+  ) : noAgent ? (
+    <AgentBlockedChip block={noAgent} title={title} className={"stagechip chip-restart " + chip.cls + " " + chipCls} hint={ss.hint} />
+  ) : ss.startFailed && !pending ? (
+    // An automatic start that waited and then failed: red, never a
+    // calm "Starting" or a plain "Offline". Its remedies are the
+    // row's own menu (Start, Close…), so the chip opens it.
+    <button
+      type="button"
+      className={"stagechip chip-needs chip-startfail " + chip.cls + " " + chipCls}
+      title={chip.title}
+      aria-label={"Couldn't start — open its actions"}
+      onClick={(e) => act(() => openAtKebab(e.detail === 0), e)}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {chip.label}
+    </button>
+  ) : ss.held && !paused ? (
+    // Held offline after a crash (lib/heldOffline): nothing starts it
+    // by itself, so the chip says its one remedy — "Offline ·
+    // Restart", the word every Offline chip uses (common.md); the
+    // press is startSession, which releases the hold.
+    <button
+      type="button"
+      className={"stagechip chip-restart chip-held " + chip.cls + " " + chipCls}
+      title={chip.title}
+      aria-label={STATE_WORDS.offline.label + " since a crash — restart it"}
+      onClick={(e) => act(() => void startSession(title), e)}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {chip.label}
+      <span className="chip-sep" aria-hidden="true">
+        ·
+      </span>
+      <span className="chip-act" aria-hidden="true">
+        Restart
+      </span>
+    </button>
+  ) : ss.state === "offline" && ss.restartable && !paused ? (
+    // Offline carries its remedy: Restart relaunches the agent (the same
+    // lazy revive a terminal attach or a sent prompt does).
+    <button
+      type="button"
+      className={"stagechip chip-restart " + chip.cls + " " + chipCls}
+      title={chip.title}
+      aria-label={chip.label + " — " + (ss.restartLabel ? ss.restartLabel.toLowerCase() : "restart it")}
+      onClick={(e) => act(() => void reviveSession(title), e)}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {chip.label}
+      <span className="chip-act" aria-hidden="true">
+        ↻ {ss.restartLabel || "Restart"}
+      </span>
+    </button>
+  ) : inst.sleeping && !inst.device && !paused ? (
+    // Asleep (backend core/sleep.py): a calm chip whose remedy shows on
+    // hover. Clicking the row wakes it too (opening its terminal does).
+    <button
+      type="button"
+      className={"stagechip chip-restart chip-wake " + chip.cls + " " + chipCls}
+      title={chip.title}
+      aria-label={"Sleeping — wake the agent"}
+      onClick={(e) => act(() => void wakeSession(title), e)}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {chip.label}
+      <span className="chip-act" aria-hidden="true">
+        Wake
+      </span>
+    </button>
+  ) : ss.uncommitted && !inst.device && !pending && !paused && !missing ? (
+    // Idle on uncommitted changes (lib/sessionState `uncommitted`): a
+    // calm chip that says what it is ("3 files uncommitted") and
+    // opens what you can do about it — Commit…, Carry on. Not a
+    // needs-you door: nothing is waiting on you.
+    <button
+      type="button"
+      ref={leftChipRef}
+      className={"stagechip chip-uncommitted s-idle tone-" + ss.tone + " " + stateChipClass("quiet", "sm")}
+      title={ss.hint + "\nClick for Commit… or Carry on"}
+      aria-label={idleUncommittedText(ss.uncommitted) + " — Commit or tell the agent to carry on"}
+      aria-haspopup="menu"
+      aria-expanded={!!leftMenuAt}
+      aria-controls={leftMenuAt ? leftMenuId : undefined}
+      onClick={(e) =>
+        act(() => {
+          if (leftMenuAt) return setLeftMenuAt(null);
+          const b = leftChipRef.current?.getBoundingClientRect();
+          if (b) setLeftMenuAt({ x: b.left, y: b.bottom + 4, flipY: b.top - 4, align: "start", keyboard: e.detail === 0 });
+        }, e)
+      }
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {uncommittedWhat(ss.uncommitted)}
+    </button>
+  ) : ss.uncommitted ? (
+    // Another device's row: the words, its actions are on that device.
+    <span className={"stagechip chip-uncommitted s-idle tone-" + ss.tone + " " + stateChipClass("quiet", "sm")} title={ss.hint}>
+      {uncommittedWhat(ss.uncommitted)}
+    </span>
+  ) : needsAct && !pending && !paused && !missing ? (
+    // "Needs you" is a door to where you act (lib/sessionState
+    // needsYouAction): the bell's answer row, the Terminal, a setup
+    // re-run, the PR.
+    <button
+      type="button"
+      className={"stagechip chip-needs " + chip.cls + " " + chipCls}
+      title={chip.title + "\n" + needsAct.aria.replace(/^[^—]*— /, "Click to ")}
+      aria-label={needsAct.aria}
+      onClick={(e) => act(() => runNeedsAct(needsAct.act), e)}
+      onDoubleClick={(e) => e.stopPropagation()}
+    >
+      {chip.label}
+    </button>
+  ) : (
+    <StateChip label={chip.label} tone={chipTone} title={chip.title} className={"stagechip " + chip.cls} />
+  );
+
   return (
     <>
       <li
@@ -993,7 +1267,11 @@ export const SidebarRow = memo(function SidebarRow({
         )}
       >
         <div
-          className={"inst-row" + (wideTask ? " has-wide-task" : "")}
+          className={
+            "inst-row" +
+            (wideTask ? " has-wide-task" : "") +
+            (actionsMode(railNarrow, focused === title) === "over" ? " acts-over" : "")
+          }
           onMouseDown={(e) => {
             // Shift-click picks a range; don't let it select text on the way.
             if (e.shiftKey) e.preventDefault();
@@ -1038,7 +1316,7 @@ export const SidebarRow = memo(function SidebarRow({
             }
             title={disconnected ? "Terminal socket lost — reconnecting" : ss.label}
           />
-          <span className={"meta" + (subline ? " has-lineage" : "")}>
+          <span className={"meta" + (editing && renameTaken ? " has-lineage" : "")}>
             {editing ? (
               <input
                 className="title title-edit"
@@ -1125,499 +1403,8 @@ export const SidebarRow = memo(function SidebarRow({
               </span>
             )}
             {!editing && taskLine && !wideTask && <TaskLine inst={inst} />}
-            {!editing && ship && (
-              <span
-                className={"lineage ship-line " + ship.cls + (shipOpensBell ? " opens-bell" : "")}
-                title={[
-                  ship.title,
-                  wline ? wline.title : lineage ? lineage.title : "",
-                  shipOpensBell ? "Click to open it in the bell" : "",
-                ]
-                  .filter(Boolean)
-                  .join("\n")}
-                {...(shipOpensBell
-                  ? {
-                      role: "button",
-                      tabIndex: 0,
-                      // Like the lead line: the click is the line's, never the
-                      // row's select / rename, and a double-click never opens
-                      // the IDE. mousedown stays put so it can't start a drag.
-                      onMouseDown: (e: MouseEvent) => e.stopPropagation(),
-                      onClick: (e: MouseEvent) => act(openBell, e),
-                      onDoubleClick: (e: MouseEvent) => e.stopPropagation(),
-                      onKeyDown: (e: React.KeyboardEvent) => {
-                        if (e.key !== "Enter" && e.key !== " ") return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openBell();
-                      },
-                    }
-                  : {})}
-              >
-                <span className="sl-lead">{ship.lead}</span>
-                {ship.rest && (
-                  <span className={"sl-rest" + (ship.restCls ? " " + ship.restCls : "")}>{ship.rest}</span>
-                )}
-              </span>
-            )}
-            {!editing && !ship && lline && (
-              <span className="roll-line">
-                {foldBtn}
-                <span
-                  className={"lineage workers lead-line"}
-                  title={"Its team run: " + (leadRun?.name || "") + "\nClick to open its Team run tab"}
-                  role="button"
-                  tabIndex={0}
-                  onClick={(e) => act(() => openTeamRun(title), e)}
-                  onDoubleClick={(e) => e.stopPropagation()}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter" && e.key !== " ") return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    openTeamRun(title);
-                  }}
-                >
-                  <span className={lline.cls || undefined}>{lline.text}</span>
-                  {lline.url && (
-                    <a
-                      className="lead-link"
-                      href={lline.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      title={lline.url}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {" ↗"}
-                    </a>
-                  )}
-                </span>
-              </span>
-            )}
-            {!editing && !ship && !lline && wline && wlineShown && (
-              <span className={"lineage " + wline.cls} title={wline.title}>
-                {wline.text}
-              </span>
-            )}
-            {!editing && noAgent && (
-              <span className="lineage noagent-line" title={ss.hint}>
-                {agentBlockedLine(noAgent)}
-              </span>
-            )}
-            {!editing && waitText && (
-              <span className="lineage waitmem-line" title={ss.hint}>
-                {waitText}
-              </span>
-            )}
-            {!editing && failText && (
-              <span className="lineage startfail-line" title={ss.hint}>
-                {failText}
-              </span>
-            )}
-            {!editing && orphan && (
-              // A worker whose parent was closed while its work is unmerged
-              // (lib/autoClose): kept, and said so, rather than closed.
-              <span className="lineage orphan-line" title={orphan.title}>
-                {orphan.text}
-              </span>
-            )}
-            {!editing && closing && (
-              <span className="lineage closing-line" title={closing.title}>
-                {closing.text}
-                {" · "}
-                <button
-                  type="button"
-                  className="closing-keep"
-                  title="Keep it open: it won't close by itself"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onDoubleClick={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void setKeepOpen(title, true);
-                  }}
-                >
-                  Keep
-                </button>
-              </span>
-            )}
-            {!editing && arriving && (
-              <span className="lineage closing-line arriving-line" title={arriving.title}>
-                {arriving.text}
-                {" · "}
-                {arriving.closing ? (
-                  <span className="arriving-closing">closing…</span>
-                ) : (
-                <button
-                  type="button"
-                  className="closing-keep"
-                  title="Cancel this move: keep its brief here, parked, and type into it now"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onDoubleClick={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void cancelArrival(title);
-                  }}
-                >
-                  Cancel move
-                </button>
-                )}
-              </span>
-            )}
-            {!editing && lineageLine && lineage && (
-              <span
-                className={"lineage" + (lineage.spawned ? " spawned" : "")}
-                title={lineage.title}
-              >
-                {lineage.text}
-              </span>
-            )}
-            {!editing && roll && !wideRoll && rollEl}
           </span>
-          {ending ? (
-            // Close / Delete in flight (Delete can take seconds): say so, and
-            // the row's ends stay off until it settles.
-            <span className="stagechip chip-ending" role="status">
-              {endingLabel(ending)}
-            </span>
-          ) : ss.waiting && !inst.device ? (
-            // Waiting in the launch gate (lib/launchGate): it starts by itself
-            // once the gate allows; the chip's remedy is Start anyway, and
-            // Stop waiting beside it takes it out of the queue.
-            <>
-              <button
-                type="button"
-                className={"stagechip chip-restart chip-waitmem " + chip.cls + " " + chipCls}
-                title={chip.title}
-                aria-label={chip.label + " — start it anyway"}
-                onClick={(e) => act(() => void startWaiting(title), e)}
-                onDoubleClick={(e) => e.stopPropagation()}
-              >
-                {chip.label}
-                <span className="chip-act" aria-hidden="true">
-                  Start anyway
-                </span>
-              </button>
-              <button
-                type="button"
-                className="stagechip chip-restart chip-waitstop"
-                title="Stop waiting — it won't start by itself"
-                aria-label={"Stop waiting — " + shown + " won't start by itself"}
-                onClick={(e) => act(() => void cancelWaiting(title, !!wait?.creates), e)}
-                onDoubleClick={(e) => e.stopPropagation()}
-              >
-                Stop waiting
-              </button>
-            </>
-          ) : lchip ? (
-            <button
-              type="button"
-              className="stagechip wrapchip leadchip"
-              title={lchip.title}
-              aria-label={lchip.title}
-              onClick={(e) => act(() => openTeamRun(title), e)}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              {lchip.label}
-            </button>
-          ) : pchip?.kind === "wrap" ? (
-            <button
-              type="button"
-              className={"stagechip " + pchip.cls}
-              title={pchip.title}
-              aria-label={pchip.title}
-              onClick={(e) => act(() => void pasteWrapup(title), e)}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              {pchip.label}
-            </button>
-          ) : pchip ? (
-            <span className={"stagechip " + pchip.cls} title={pchip.title}>
-              {pchip.label}
-            </span>
-          ) : noAgent ? (
-            <AgentBlockedChip block={noAgent} title={title} className={"stagechip chip-restart " + chip.cls + " " + chipCls} hint={ss.hint} />
-          ) : ss.startFailed && !pending ? (
-            // An automatic start that waited and then failed: red, never a
-            // calm "Starting" or a plain "Offline". Its remedies are the
-            // row's own menu (Start, Close…), so the chip opens it.
-            <button
-              type="button"
-              className={"stagechip chip-needs chip-startfail " + chip.cls + " " + chipCls}
-              title={chip.title}
-              aria-label={"Couldn't start — open its actions"}
-              onClick={(e) => act(() => openAtKebab(e.detail === 0), e)}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              {chip.label}
-            </button>
-          ) : ss.held && !paused ? (
-            // Held offline after a crash (lib/heldOffline): nothing starts it
-            // by itself, so the chip says its one remedy — "Offline ·
-            // Restart", the word every Offline chip uses (common.md); the
-            // press is startSession, which releases the hold.
-            <button
-              type="button"
-              className={"stagechip chip-restart chip-held " + chip.cls + " " + chipCls}
-              title={chip.title}
-              aria-label={STATE_WORDS.offline.label + " since a crash — restart it"}
-              onClick={(e) => act(() => void startSession(title), e)}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              {chip.label}
-              <span className="chip-sep" aria-hidden="true">
-                ·
-              </span>
-              <span className="chip-act" aria-hidden="true">
-                Restart
-              </span>
-            </button>
-          ) : ss.state === "offline" && ss.restartable && !paused ? (
-            // Offline carries its remedy: Restart relaunches the agent (the same
-            // lazy revive a terminal attach or a sent prompt does).
-            <button
-              type="button"
-              className={"stagechip chip-restart " + chip.cls + " " + chipCls}
-              title={chip.title}
-              aria-label={chip.label + " — " + (ss.restartLabel ? ss.restartLabel.toLowerCase() : "restart it")}
-              onClick={(e) => act(() => void reviveSession(title), e)}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              {chip.label}
-              <span className="chip-act" aria-hidden="true">
-                ↻ {ss.restartLabel || "Restart"}
-              </span>
-            </button>
-          ) : inst.sleeping && !inst.device && !paused ? (
-            // Asleep (backend core/sleep.py): a calm chip whose remedy shows on
-            // hover. Clicking the row wakes it too (opening its terminal does).
-            <button
-              type="button"
-              className={"stagechip chip-restart chip-wake " + chip.cls + " " + chipCls}
-              title={chip.title}
-              aria-label={"Sleeping — wake the agent"}
-              onClick={(e) => act(() => void wakeSession(title), e)}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              {chip.label}
-              <span className="chip-act" aria-hidden="true">
-                Wake
-              </span>
-            </button>
-          ) : ss.uncommitted && !inst.device && !pending && !paused && !missing ? (
-            // Idle on uncommitted changes (lib/sessionState `uncommitted`): a
-            // calm chip that says what it is ("3 files uncommitted") and
-            // opens what you can do about it — Commit…, Carry on. Not a
-            // needs-you door: nothing is waiting on you.
-            <button
-              type="button"
-              ref={leftChipRef}
-              className={"stagechip chip-uncommitted s-idle tone-" + ss.tone + " " + stateChipClass("quiet", "sm")}
-              title={ss.hint + "\nClick for Commit… or Carry on"}
-              aria-label={idleUncommittedText(ss.uncommitted) + " — Commit or tell the agent to carry on"}
-              aria-haspopup="menu"
-              aria-expanded={!!leftMenuAt}
-              aria-controls={leftMenuAt ? leftMenuId : undefined}
-              onClick={(e) =>
-                act(() => {
-                  if (leftMenuAt) return setLeftMenuAt(null);
-                  const b = leftChipRef.current?.getBoundingClientRect();
-                  if (b) setLeftMenuAt({ x: b.left, y: b.bottom + 4, flipY: b.top - 4, align: "start", keyboard: e.detail === 0 });
-                }, e)
-              }
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              {uncommittedWhat(ss.uncommitted)}
-            </button>
-          ) : ss.uncommitted ? (
-            // Another device's row: the words, its actions are on that device.
-            <span className={"stagechip chip-uncommitted s-idle tone-" + ss.tone + " " + stateChipClass("quiet", "sm")} title={ss.hint}>
-              {uncommittedWhat(ss.uncommitted)}
-            </span>
-          ) : needsAct && !pending && !paused && !missing ? (
-            // "Needs you" is a door to where you act (lib/sessionState
-            // needsYouAction): the bell's answer row, the Terminal, a setup
-            // re-run, the PR.
-            <button
-              type="button"
-              className={"stagechip chip-needs " + chip.cls + " " + chipCls}
-              title={chip.title + "\n" + needsAct.aria.replace(/^[^—]*— /, "Click to ")}
-              aria-label={needsAct.aria}
-              onClick={(e) => act(() => runNeedsAct(needsAct.act), e)}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              {chip.label}
-            </button>
-          ) : (
-            <StateChip label={chip.label} tone={chipTone} title={chip.title} className={"stagechip " + chip.cls} />
-          )}
-          {/* The row's other marks (workspace sweep, 2026-12-14): ONE shows
-              beside the state chip — the first, so they are in the order a
-              person must act on them (a stuck job, failing checks, Verify,
-              a red zone, a long command, slowed, a peer, ports, its own
-              window, who else is here, a shared branch, guests) — and the
-              rest fold into "+N", whose menu says each in words
-              (lib/rowMarks, measureMarks). Six chips used to cut the name to "billing…". */}
-          <span className="row-marks" ref={marksRef}>
-            {bg &&
-              (bg.job ? (
-                // Opens the job's menu (JobMenu below): Stop for a stuck job,
-                // and "Expected to take…" for any job it is about.
-                <button
-                  type="button"
-                  ref={jobChipRef}
-                  className={"stagechip " + bg.cls}
-                  title={bg.title}
-                  aria-label={bg.title}
-                  aria-haspopup="menu"
-                  aria-expanded={!!jobMenuAt}
-                  aria-controls={jobMenuAt ? jobMenuId : undefined}
-                  onClick={(e) =>
-                    act(() => {
-                      if (jobMenuAt) return setJobMenuAt(null);
-                      const b = anchorOf(jobChipRef.current);
-                      if (b) setJobMenuAt({ x: b.left, y: b.bottom + 4, flipY: b.top - 4, align: "start", keyboard: e.detail === 0 });
-                    }, e)
-                  }
-                  onDoubleClick={(e) => e.stopPropagation()}
-                >
-                  {bg.label}
-                </button>
-              ) : (
-                <span className={"stagechip " + bg.cls} title={bg.title}>
-                  {bg.label}
-                </span>
-              ))}
-            {extra.check && (
-              <span className={"stagechip checkchip " + extra.check.cls} title={extra.check.title}>
-                {extra.check.label}
-              </span>
-            )}
-            {/* Verify's verdict for this branch; opens its checklist. */}
-            {!pending && (
-              <span className="vchip-hook" data-tour="verify-chip">
-                <VerdictChip inst={inst} where="row" />
-              </span>
-            )}
-            {rz && !pending && (
-              <button
-                type="button"
-                className={"stagechip rzchip " + rz.cls}
-                title={rz.title}
-                aria-label={rz.title}
-                onClick={(e) => act(() => useUi.getState().openMap(title, zoneChipFocus(inst.redzone, rz)), e)}
-              >
-                {rz.label}
-              </button>
-            )}
-            {long && (
-              <button
-                type="button"
-                ref={longChipRef}
-                className="stagechip bgchip bg-long"
-                title={long.title + (slowed ? ". " + slowedNote(inst) : "")}
-                aria-label={long.title + (slowed ? ". " + slowedNote(inst) : "")}
-                aria-haspopup="menu"
-                aria-expanded={!!longMenuAt}
-                aria-controls={longMenuAt ? longMenuId : undefined}
-                onClick={(e) =>
-                  act(() => {
-                    if (longMenuAt) return setLongMenuAt(null);
-                    const b = anchorOf(longChipRef.current);
-                    if (b) setLongMenuAt({ x: b.left, y: b.bottom + 4, flipY: b.top - 4, align: "start", keyboard: e.detail === 0 });
-                  }, e)
-                }
-                onDoubleClick={(e) => e.stopPropagation()}
-              >
-                {long.label}
-              </button>
-            )}
-            {slowed && (
-              <button
-                type="button"
-                ref={slowChipRef}
-                className="stagechip bgchip bg-slowed"
-                data-testid="slowed-chip"
-                title={slowedTitle(slowed)}
-                aria-label={slowedTitle(slowed)}
-                aria-haspopup="menu"
-                aria-expanded={!!slowMenuAt}
-                aria-controls={slowMenuAt ? slowMenuId : undefined}
-                onClick={(e) =>
-                  act(() => {
-                    if (slowMenuAt) return setSlowMenuAt(null);
-                    const b = anchorOf(slowChipRef.current);
-                    if (b) setSlowMenuAt({ x: b.left, y: b.bottom + 4, flipY: b.top - 4, align: "start", keyboard: e.detail === 0 });
-                  }, e)
-                }
-                onDoubleClick={(e) => e.stopPropagation()}
-              >
-                {SLOWED_LABEL}
-              </button>
-            )}
-            {peer && (
-              // Rank 2 of the peer-link UX scan: a shared-folder session says so
-              // HERE, on the rail row (a pane-head chip renders 0x0 — see
-              // grid/DiffTab.css). Click: People, where its link is.
-              <button
-                type="button"
-                className={"stagechip peerchip" + (peer.connected === false ? " peer-offline" : "")}
-                title={peer.title}
-                aria-label={peer.title}
-                onClick={(e) => act(() => openSettings(PEER_SCREEN), e)}
-                onDoubleClick={(e) => e.stopPropagation()}
-              >
-                {peer.connected !== null && <span className="peerchip-dot" aria-hidden="true" />}
-                {peer.label}
-              </button>
-            )}
-            {/* The joint check's verdict, when this shared session's link has one. */}
-            {peer && !isPeerRow(inst) && <JointVerdictChip linkId={inst.peer_with?.link_id} peerName={inst.peer_with?.name} where="row" />}
-            {/* Ports a process in this session listens on (lib/sessionPorts). */}
-            {!pending && <PortChips inst={inst} />}
-            {popped && (
-              // In a window of its own (lib/popout): say so, and go there.
-              <button
-                type="button"
-                className="stagechip popchip"
-                title="In its own window — click to show it"
-                aria-label={"In its own window — show " + shown}
-                onClick={(e) => act(() => void focusPopout(title), e)}
-                onDoubleClick={(e) => e.stopPropagation()}
-              >
-                ⧉
-              </button>
-            )}
-            {/* Who else is on this session (lib/presence): drawn only once
-                someone besides you watches or drives it. */}
-            {!pending && <PresenceDots inst={inst} me={me} />}
-            {inst.shared_branch && (
-              <span className="shared-branch-mark" title={"Shared branch " + (inst.branch || "") + " — others push to it too"} aria-label="shared branch">⑂</span>
-            )}
-            {/* A guest link's visitor looking at this session (lib/guestFocus):
-                their name, click to follow them around. */}
-            {!pending && <GuestPills title={inst.title} />}
-          </span>
-          {foldedMarksShown.length > 0 && (
-            <button
-              type="button"
-              ref={moreChipRef}
-              className={"stagechip row-more" + (foldedMarksShown.some((f) => f.bad) ? " row-more-bad" : "")}
-              title={foldedMarksShown.map((f) => f.words).join("\n")}
-              aria-label={foldedMarksShown.length + " more: " + foldedMarksShown.map((f) => f.words).join("; ")}
-              aria-haspopup="menu"
-              aria-expanded={!!moreMenuAt}
-              aria-controls={moreMenuAt ? moreMenuId : undefined}
-              onClick={(e) =>
-                act(() => {
-                  if (moreMenuAt) return setMoreMenuAt(null);
-                  const b = moreChipRef.current?.getBoundingClientRect();
-                  if (b) setMoreMenuAt({ x: b.right, y: b.bottom + 4, flipY: b.top - 4, align: "end", keyboard: e.detail === 0 });
-                }, e)
-              }
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              +{foldedMarksShown.length}
-            </button>
-          )}
+          {!chipUnder && chipEl}
           {!pending && (
             // The session's actions: a ⋮ at the row's right end, beside the ✕,
             // drawn on hover / keyboard focus / the selected row (SidebarRow.css)
@@ -1670,11 +1457,343 @@ export const SidebarRow = memo(function SidebarRow({
               {missing ? "Delete" : "✕"}
             </button>
           )}
+          {/* The sub-line (rail-row layout, 2026-12-15): ONE line under the
+              name, at the name's left edge — what the chip doesn't say (a
+              lane, a worker's report, the age, why it waits), then the
+              row's marks. On the name's line the marks crowded the chip and
+              the ⋮ ✕ and wrapped to a line of their own at the row's left
+              edge. Not drawn when it holds nothing (SidebarRow.css). */}
+          <div className="row-sub" ref={subRef} style={{ "--name-indent": nameIndent + "px" } as CSSProperties}>
+            {chipUnder && chipEl}
+            {!editing && subline && (
+              <span className="row-sub-words" ref={wordsRef}>
+                {!editing && ship && shipShown && (
+                  <span
+                    className={"lineage ship-line " + ship.cls + (shipOpensBell ? " opens-bell" : "")}
+                    title={[
+                      shipLead + shipRest !== ship.lead + ship.rest ? (ship.lead + ship.rest).trim() : "",
+                      ship.title,
+                      wline ? wline.title : lineage ? lineage.title : "",
+                      shipOpensBell ? "Click to open it in the bell" : "",
+                    ]
+                      .filter(Boolean)
+                      .join("\n")}
+                    {...(shipOpensBell
+                      ? {
+                          role: "button",
+                          tabIndex: 0,
+                          // Like the lead line: the click is the line's, never the
+                          // row's select / rename, and a double-click never opens
+                          // the IDE. mousedown stays put so it can't start a drag.
+                          onMouseDown: (e: MouseEvent) => e.stopPropagation(),
+                          onClick: (e: MouseEvent) => act(openBell, e),
+                          onDoubleClick: (e: MouseEvent) => e.stopPropagation(),
+                          onKeyDown: (e: React.KeyboardEvent) => {
+                            if (e.key !== "Enter" && e.key !== " ") return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openBell();
+                          },
+                        }
+                      : {})}
+                  >
+                    {shipLead && <span className="sl-lead">{shipLead}</span>}
+                    {shipRest && (
+                      <span className={"sl-rest" + (ship.restCls ? " " + ship.restCls : "")}>{shipRest}</span>
+                    )}
+                  </span>
+                )}
+                {!editing && !ship && lline && (
+                  <span className="roll-line">
+                    {foldBtn}
+                    <span
+                      className={"lineage workers lead-line"}
+                      title={"Its team run: " + (leadRun?.name || "") + "\nClick to open its Team run tab"}
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => act(() => openTeamRun(title), e)}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Enter" && e.key !== " ") return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        openTeamRun(title);
+                      }}
+                    >
+                      <span className={lline.cls || undefined}>{lline.text}</span>
+                      {lline.url && (
+                        <a
+                          className="lead-link"
+                          href={lline.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={lline.url}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {" ↗"}
+                        </a>
+                      )}
+                    </span>
+                  </span>
+                )}
+                {!editing && !ship && !lline && wline && wlineShown && (
+                  <span
+                    className={"lineage " + wline.cls}
+                    title={(wlineText !== wline.text ? wline.text + "\n" : "") + wline.title}
+                  >
+                    {wlineText}
+                  </span>
+                )}
+                {!editing && noAgent && (
+                  <span className="lineage noagent-line" title={ss.hint}>
+                    {agentBlockedLine(noAgent)}
+                  </span>
+                )}
+                {!editing && waitShown && (
+                  <span className="lineage waitmem-line" title={ss.hint}>
+                    {waitShown}
+                  </span>
+                )}
+                {!editing && failText && (
+                  <span className="lineage startfail-line" title={ss.hint}>
+                    {failText}
+                  </span>
+                )}
+                {!editing && orphan && (
+                  // A worker whose parent was closed while its work is unmerged
+                  // (lib/autoClose): kept, and said so, rather than closed.
+                  <span className="lineage orphan-line" title={orphan.title}>
+                    {orphan.text}
+                  </span>
+                )}
+                {!editing && closing && (
+                  <span className="lineage closing-line" title={closing.title}>
+                    {closing.text}
+                    {" · "}
+                    <button
+                      type="button"
+                      className="closing-keep"
+                      title="Keep it open: it won't close by itself"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void setKeepOpen(title, true);
+                      }}
+                    >
+                      Keep
+                    </button>
+                  </span>
+                )}
+                {!editing && arriving && (
+                  <span className="lineage closing-line arriving-line" title={arriving.title}>
+                    {arriving.text}
+                    {" · "}
+                    {arriving.closing ? (
+                      <span className="arriving-closing">closing…</span>
+                    ) : (
+                    <button
+                      type="button"
+                      className="closing-keep"
+                      title="Cancel this move: keep its brief here, parked, and type into it now"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void cancelArrival(title);
+                      }}
+                    >
+                      Cancel move
+                    </button>
+                    )}
+                  </span>
+                )}
+                {!editing && lineageLine && lineage && (
+                  <span
+                    className={"lineage" + (lineage.spawned ? " spawned" : "")}
+                    title={lineage.title}
+                  >
+                    {lineage.text}
+                  </span>
+                )}
+                {!editing && roll && !wideRoll && rollEl}
+              </span>
+            )}
+            {/* The row's other marks, in the order a person must act on them
+                (a stuck job, failing checks, Verify, a red zone, a long
+                command, slowed, a peer, ports, its own window, who else is
+                here, a shared branch, guests): as many as fit follow the
+                words, the rest fold into "+N", whose menu says each in words
+                (lib/rowMarks marksToFold, measureMarks). */}
+            <span className="row-marks" ref={marksRef}>
+              {bg &&
+                (bg.job ? (
+                  // Opens the job's menu (JobMenu below): Stop for a stuck job,
+                  // and "Expected to take…" for any job it is about.
+                  <button
+                    type="button"
+                    ref={jobChipRef}
+                    className={"stagechip " + bg.cls}
+                    title={bg.title}
+                    aria-label={bg.title}
+                    aria-haspopup="menu"
+                    aria-expanded={!!jobMenuAt}
+                    aria-controls={jobMenuAt ? jobMenuId : undefined}
+                    onClick={(e) =>
+                      act(() => {
+                        if (jobMenuAt) return setJobMenuAt(null);
+                        const b = anchorOf(jobChipRef.current);
+                        if (b) setJobMenuAt({ x: b.left, y: b.bottom + 4, flipY: b.top - 4, align: "start", keyboard: e.detail === 0 });
+                      }, e)
+                    }
+                    onDoubleClick={(e) => e.stopPropagation()}
+                  >
+                    {bg.label}
+                  </button>
+                ) : (
+                  <span className={"stagechip " + bg.cls} title={bg.title}>
+                    {bg.label}
+                  </span>
+                ))}
+              {extra.check && (
+                <span className={"stagechip checkchip " + extra.check.cls} title={extra.check.title}>
+                  {extra.check.label}
+                </span>
+              )}
+              {/* Verify's verdict for this branch; opens its checklist. */}
+              {!pending && (
+                <span className="vchip-hook" data-tour="verify-chip">
+                  <VerdictChip inst={inst} where="row" />
+                </span>
+              )}
+              {rz && !pending && (
+                <button
+                  type="button"
+                  className={"stagechip rzchip " + rz.cls}
+                  title={rz.title}
+                  aria-label={rz.title}
+                  onClick={(e) => act(() => useUi.getState().openMap(title, zoneChipFocus(inst.redzone, rz)), e)}
+                >
+                  {rz.label}
+                </button>
+              )}
+              {long && (
+                <button
+                  type="button"
+                  ref={longChipRef}
+                  className="stagechip bgchip bg-long"
+                  title={long.title + (slowed ? ". " + slowedNote(inst) : "")}
+                  aria-label={long.title + (slowed ? ". " + slowedNote(inst) : "")}
+                  aria-haspopup="menu"
+                  aria-expanded={!!longMenuAt}
+                  aria-controls={longMenuAt ? longMenuId : undefined}
+                  onClick={(e) =>
+                    act(() => {
+                      if (longMenuAt) return setLongMenuAt(null);
+                      const b = anchorOf(longChipRef.current);
+                      if (b) setLongMenuAt({ x: b.left, y: b.bottom + 4, flipY: b.top - 4, align: "start", keyboard: e.detail === 0 });
+                    }, e)
+                  }
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  {long.label}
+                </button>
+              )}
+              {slowed && (
+                <button
+                  type="button"
+                  ref={slowChipRef}
+                  className="stagechip bgchip bg-slowed"
+                  data-testid="slowed-chip"
+                  title={slowedTitle(slowed)}
+                  aria-label={slowedTitle(slowed)}
+                  aria-haspopup="menu"
+                  aria-expanded={!!slowMenuAt}
+                  aria-controls={slowMenuAt ? slowMenuId : undefined}
+                  onClick={(e) =>
+                    act(() => {
+                      if (slowMenuAt) return setSlowMenuAt(null);
+                      const b = anchorOf(slowChipRef.current);
+                      if (b) setSlowMenuAt({ x: b.left, y: b.bottom + 4, flipY: b.top - 4, align: "start", keyboard: e.detail === 0 });
+                    }, e)
+                  }
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  {SLOWED_LABEL}
+                </button>
+              )}
+              {peer && (
+                // Rank 2 of the peer-link UX scan: a shared-folder session says so
+                // HERE, on the rail row (a pane-head chip renders 0x0 — see
+                // grid/DiffTab.css). Click: People, where its link is.
+                <button
+                  type="button"
+                  className={"stagechip peerchip" + (peer.connected === false ? " peer-offline" : "")}
+                  title={peer.title}
+                  aria-label={peer.title}
+                  onClick={(e) => act(() => openSettings(PEER_SCREEN), e)}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  {peer.connected !== null && <span className="peerchip-dot" aria-hidden="true" />}
+                  {peer.label}
+                </button>
+              )}
+              {/* The joint check's verdict, when this shared session's link has one. */}
+              {peer && !isPeerRow(inst) && <JointVerdictChip linkId={inst.peer_with?.link_id} peerName={inst.peer_with?.name} where="row" />}
+              {/* Ports a process in this session listens on (lib/sessionPorts). */}
+              {!pending && <PortChips inst={inst} />}
+              {popped && (
+                // In a window of its own (lib/popout): say so, and go there.
+                <button
+                  type="button"
+                  className="stagechip popchip"
+                  title="In its own window — click to show it"
+                  aria-label={"In its own window — show " + shown}
+                  onClick={(e) => act(() => void focusPopout(title), e)}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  ⧉
+                </button>
+              )}
+              {/* Who else is on this session (lib/presence): drawn only once
+                  someone besides you watches or drives it. */}
+              {!pending && <PresenceDots inst={inst} me={me} />}
+              {inst.shared_branch && (
+                <span className="shared-branch-mark" title={"Shared branch " + (inst.branch || "") + " — others push to it too"} aria-label="shared branch">⑂</span>
+              )}
+              {/* A guest link's visitor looking at this session (lib/guestFocus):
+                  their name, click to follow them around. */}
+              {!pending && <GuestPills title={inst.title} />}
+              {/* The "+N" ends the marks, so it wraps with them. */}
+              {foldedMarksShown.length > 0 && (
+                <button
+                  type="button"
+                  ref={moreChipRef}
+                  className={"stagechip row-more" + (foldedMarksShown.some((f) => f.bad) ? " row-more-bad" : "")}
+                  title={foldedMarksShown.map((f) => f.words).join("\n")}
+                  aria-label={foldedMarksShown.length + " more: " + foldedMarksShown.map((f) => f.words).join("; ")}
+                  aria-haspopup="menu"
+                  aria-expanded={!!moreMenuAt}
+                  aria-controls={moreMenuAt ? moreMenuId : undefined}
+                  onClick={(e) =>
+                    act(() => {
+                      if (moreMenuAt) return setMoreMenuAt(null);
+                      const b = moreChipRef.current?.getBoundingClientRect();
+                      if (b) setMoreMenuAt({ x: b.right, y: b.bottom + 4, flipY: b.top - 4, align: "end", keyboard: e.detail === 0 });
+                    }, e)
+                  }
+                  onDoubleClick={(e) => e.stopPropagation()}
+                >
+                  +{foldedMarksShown.length}
+                </button>
+              )}
+            </span>
+          </div>
           {wideRoll && rollEl}
           {wideTask && (
             // Lined up under the name: past the number, and past the status
             // dot when the row draws one.
-            <TaskLine inst={inst} wide indent={dotShown ? 30 + NEST_STEP * nest.depth : 16} />
+            <TaskLine inst={inst} wide indent={nameIndent} />
           )}
         </div>
         {/* Everything that hangs under the row. flow-root so the strip's margins
@@ -1820,7 +1939,7 @@ export const SidebarRow = memo(function SidebarRow({
             onPick={(i) => {
               setMoreMenuAt(null);
               const el = foldedEls.current[i];
-              const btn = el && (el.matches("button") ? el : el.querySelector<HTMLElement>("button"));
+              const btn = el && markAction(el);
               // After this menu closes, so the mark's own menu (if it has one)
               // hangs under the "+N" (anchorOf).
               if (btn) requestAnimationFrame(() => btn.click());

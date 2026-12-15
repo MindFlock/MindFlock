@@ -92,6 +92,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A rail row's marks no longer fall out of the row.** Ports, checks, a red
+  zone, a long command and the other marks used to wrap onto a line of their
+  own that started at the row's left edge, under the number and over the
+  rail's guide line. They now end the line under the name ("→ PR · 32m
+  :33241 +8"), at the name's left edge like everything under it, folding into
+  "+N" as before when they don't fit; a row with only marks puts them on the
+  name's line when they fit there. Several ports are one mark (":33241 +8")
+  whose menu lists every port with Open and Copy address. The ⋮ ✕ keep their
+  room on the name's line, so hovering a row no longer reflows it; on a
+  narrow rail (the default 260 px) only the selected row keeps it, and a
+  hovered row draws them over the end of its name's line instead. The state
+  chip moves under the name rather than cut the name below its first 12
+  characters.
+- **A rail row's ✕ no longer hangs outside the row.** A family's roll-up
+  line ("▸ 5 workers · 1 blocked") overflowed its row by its indent, and a
+  full name's line could widen a row past the list, putting the ✕ in the
+  rail's gutter. Every line under the name is now as wide as the row less
+  its indent, and a row is never wider than the list.
+- **A rail row says its state once.** The coloured chip on the name's line is
+  the one place: a worker's or a lane's line under it no longer repeats it
+  ("Working" over "working · 32m" now reads "Working" over "32m"; "→ PR ·
+  working 12m" reads "→ PR · 12m"). Words that say something the chip does
+  not stay, a line with nothing left is not drawn, and the full words stay
+  in the tooltip.
 - **A worker whose first launch failed no longer sits at an empty prompt.**
   Its task used to go in only with the first launch, and every relaunch
   resumed without it. The first prompt is now kept until the agent has

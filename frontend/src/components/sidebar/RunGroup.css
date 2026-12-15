@@ -166,7 +166,9 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  /* "pre": a flex item drops its leading space, and " · 32m" read
+     "→ PR· 32m". */
+  white-space: pre;
 }
 
 .inst .lineage.rep-lane {

@@ -28914,13 +28914,13 @@ p.set-hint {
 
    Where a pointer can hover: drawn on hover, keyboard focus in the row, the
    selected row and an open menu (and always for a gone session's Delete).
-   Then the row's right padding grows by their width (--row-act-w), so the
-   name's line makes room — the state chip moves left, never under them; the
-   name shortens by that much only while they show; the marks re-fold to the
-   new room (measureMarks follows the row's size). The lines under the name
-   (purpose, workers) take that width back with a negative margin, so they
-   never re-wrap: only the name's line moves. Two 24 px targets with a 4 px
-   gap, so ✕ is never a slip away from ⋮. */
+   Their room on the name's line is ALWAYS kept (--row-act-w), drawn or not,
+   so hovering or selecting a row never moves its chip or re-folds its marks
+   (rail-row layout, 2026-12-15: a row that reflowed under the pointer read
+   as broken). The lines under the name (the sub-line, the purpose, the
+   workers) take that width back with a negative margin: the actions are on
+   the name's line only. Two 24 px targets with a 4 px gap, so ✕ is never a
+   slip away from ⋮. */
 .inst-row {
   /* The name's line top, so the actions line up with it (the padding
      below reads it too). */
@@ -28973,16 +28973,40 @@ p.set-hint {
     margin: 0;
   }
 
-  /* Shown: the name's line makes room for them. */
-  .inst-row:hover,
-  .inst-row:has(:focus-visible),
-  .inst:focus-visible .inst-row,
-  .inst.active .inst-row,
-  .inst-row:has(> .row-kebab.open) {
+  /* Their room, always (drawn or not). */
+  .inst-row {
     --row-act-w: 56px;
     /* 4 px of the row's own padding are the ✕'s margin, so the name's line
        gives up the actions' width and nothing more. */
     padding-right: calc(4px + var(--row-act-w));
+  }
+
+  /* A narrow rail, a row that is not selected (lib/rowMarks actionsMode
+     "over"): no room is kept — kept, it put most chips under their names at
+     the default 260 px. On hover or keyboard focus the ⋮ ✕ are drawn OVER
+     the right end of the name's line, on a backing in the row's hover
+     colour that fades out at its left edge, so the chip they cover is
+     hidden rather than showing through; nothing moves. */
+  .inst-row.acts-over {
+    --row-act-w: 0px;
+  }
+  .inst-row.acts-over > .row-kebab:not(:hover):not(.open),
+  .inst-row.acts-over > .kill:not(.cleanup):not(:hover) {
+    background: var(--panel-2);
+  }
+  /* The 4 px between them, and the fade before the ⋮. */
+  .inst-row.acts-over > .row-kebab {
+    box-shadow: 4px 0 0 var(--panel-2);
+  }
+  .inst-row.acts-over > .row-kebab::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 100%;
+    width: 14px;
+    background: linear-gradient(to right, transparent, var(--panel-2));
+    pointer-events: none;
   }
 
   .inst-row:has(> .kill.cleanup) {
@@ -28990,29 +29014,19 @@ p.set-hint {
     padding-right: calc(4px + var(--row-act-w));
   }
 
-  /* A worker's name column (it carries a line under the name) keeps a 34 px
-     floor at rest; while the actions show it may go below it, so the state
-     chip stays on the name's line instead of dropping under it (a nested
-     row at the rail's minimum width). The column clips its name. */
-  .inst-row:hover > .meta.has-lineage,
-  .inst-row:has(:focus-visible) > .meta.has-lineage,
-  .inst:focus-visible .inst-row > .meta.has-lineage,
-  .inst.active .inst-row > .meta.has-lineage,
-  .inst-row:has(> .row-kebab.open) > .meta.has-lineage {
-    min-width: 0;
-  }
-
   /* The lines under the name keep their width: they reach back into the
      room the actions took on the name's line. (".inst" first: these
      outrank the lines' own rules further down.) */
-  .inst .inst-row > .lineage.task-line.wide {
+  .inst .inst-row > .lineage.task-line.wide,
+  .inst .inst-row > .row-sub {
     flex-basis: calc(100% + var(--row-act-w));
-    max-width: calc(100% - 16px + var(--row-act-w));
+    max-width: calc(100% - var(--name-x, var(--name-indent, 16px)) + var(--row-act-w));
     margin-right: calc(-1 * var(--row-act-w));
   }
 
   .inst .inst-row > .roll-line {
     flex-basis: calc(100% + var(--row-act-w));
+    max-width: calc(100% - var(--name-x, 16px) + var(--row-act-w));
     margin-right: calc(-1 * var(--row-act-w));
   }
 
@@ -29327,12 +29341,41 @@ p.set-hint {
 }
 
 /* :5173 — a port a process in the session listens on (PortChips,
-   lib/sessionPorts); a link that opens it. */
+   lib/sessionPorts); a link that opens it. Several ports are one mark,
+   ":33241 +8": the first port's link and the "+8" that lists them all,
+   joined into one pill. */
 .portchips {
   display: inline-flex;
-  gap: 3px;
+  gap: 1px;
   flex: none;
-  margin-left: 3px;
+}
+.portchips.has-more > .portchip:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.portchips.has-more > .port-more {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+/* The ports menu: Open :33241 (and what listens), then Copy address. */
+.ports-menu .ports-menu-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+.ports-menu .ports-menu-row > button:first-child {
+  flex: 1 1 auto;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ports-menu .ports-menu-copy {
+  flex: none;
+  color: var(--muted);
 }
 .stagechip.portchip {
   font-size: 10px;
@@ -29719,15 +29762,14 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
    margin), up to two lines — "Add password reset flow to the auth API",
    not "Add password rese…". The family roll-up ("▸ 3 workers · 1 needs
    you") rides the same way, so its count is never cut. */
-.inst-row.has-wide-task,
-.inst-row:has(> .roll-line) {
+.inst-row {
   flex-wrap: wrap;
   row-gap: 2px;
 }
 
 .inst-row > .lineage.task-line.wide {
   flex: 1 0 100%;
-  max-width: calc(100% - 16px);
+  max-width: calc(100% - var(--name-x, 16px));
   white-space: normal;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -29741,7 +29783,11 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 .inst-row > .roll-line {
   flex: 1 0 100%;
-  margin-left: 16px;
+  /* At the name's edge, its width less that indent: with a plain 16px
+     margin on a 100% basis it overflowed the row by its margin. */
+  margin-left: var(--name-x, 16px);
+  max-width: calc(100% - var(--name-x, 16px));
+  min-width: 0;
   order: 3;
 }
 
@@ -29761,18 +29807,79 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
    still separates them). */
 #sidebar #instance-list > .inst {
   margin-bottom: 2px;
+  /* Never wider than the list: a full name's line can't widen the row, so
+     the ⋮ ✕ (inside the row's right padding) never hang past its edge into
+     the rail's gutter (the owner, 2026-12-15: "overhang here is bad"). */
+  min-width: 0;
+  max-width: 100%;
+}
+.inst-row {
+  min-width: 0;
+  box-sizing: border-box;
 }
 
-/* The row's marks beside its state chip (lib/rowMarks, workspace sweep
-   2026-12-14): as many as fit on the name's line show, the rest fold into
-   "+N". The wrapper costs the row
-   nothing (its marks stay the row's own flex items); a folded mark is not
-   drawn, and its words are in the "+N" menu. */
-.inst-row > .row-marks {
+/* The sub-line (rail-row layout, 2026-12-15): one line under the name, at
+   the name's left edge (--name-x, measured; the purpose under it uses the
+   same edge), under the chip too. Its words first — what the chip doesn't
+   say: "→ PR · 32m", "↳ api · ✓ reported", why it waits — cut with an
+   ellipsis but never below their first characters; then the row's marks,
+   following them, and the "+N" for the marks that don't fit
+   (lib/rowMarks marksToFold). A mark that says something went wrong never
+   folds: if it can't fit after the words it wraps under them, at the same
+   edge. The marks used to sit on the name's line, where the cut name, the
+   state chip and the ⋮ ✕ left no room, and wrapped onto a line of their own
+   at the ROW's left edge, under the number and over the guide line. */
+.inst-row > .row-sub {
+  flex: 1 0 100%;
+  margin-left: var(--name-x, var(--name-indent, 16px));
+  max-width: calc(100% - var(--name-x, var(--name-indent, 16px)));
+  min-width: 0;
+  order: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+  row-gap: 2px;
+}
+/* Nothing in it (no words, every mark empty): no line at all, so a row
+   without them is a line shorter rather than carrying a blank one. */
+.inst-row > .row-sub:not(:has(> .row-sub-words)):not(:has(> .stagechip)):not(:has(> .row-marks > :not(.vchip-hook):not(:empty))):not(:has(> .row-marks > .vchip-hook > *)) {
+  display: none;
+}
+.inst-row > .row-sub > .row-sub-words {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+}
+.inst-row > .row-sub > .row-marks {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.inst-row > .row-sub > .row-marks > [data-folded] {
+  display: none !important;
+}
+/* No words and the marks fit whole on the name's line (measureMarks,
+   lib/rowMarks marksInline): they go there, between the name and the state
+   chip, so the row is a line shorter and its chip stays in the column the
+   other rows' chips make. */
+.inst-row > .row-sub[data-inline] {
   display: contents;
 }
-.inst-row > .row-marks > [data-folded] {
-  display: none !important;
+.inst-row:has(> .row-sub[data-inline]) > .stagechip {
+  order: 1;
+}
+/* The name at its floor and the state chip don't both fit on the name's
+   line (a narrow rail, a long chip; lib/rowMarks chipsUnder): the chip
+   leads the sub-line, at the name's edge, and the words and marks follow
+   it. The name keeps its first characters and the ⋮ ✕ their room. */
+.inst-row > .row-sub > .stagechip:not(.row-more) {
+  flex: none;
 }
 .inst .stagechip.row-more {
   flex: none;
@@ -51311,7 +51418,9 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  /* "pre": a flex item drops its leading space, and " · 32m" read
+     "→ PR· 32m". */
+  white-space: pre;
 }
 
 .inst .lineage.rep-lane {
