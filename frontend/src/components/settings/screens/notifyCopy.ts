@@ -54,7 +54,7 @@ export const MORE_SUBGROUPS: ReadonlyArray<{ key: string; title: string; ids: re
   {
     key: "computer",
     title: "This computer",
-    ids: ["long_command", "sessions_held", "sessions_slept", "cleanup_available", "device_pair_unfinished"],
+    ids: ["long_command", "sessions_held", "sessions_slept", "helper_restarted", "cleanup_available", "device_pair_unfinished"],
   },
   // "A scheduled or automatic run didn't succeed" leads: on by default, one
   // alert per failed run (backend core/unattended).

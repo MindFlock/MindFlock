@@ -357,3 +357,40 @@
   color: var(--accent);
 }
 
+
+/* "MindFlock itself": MindFlock's own processes (SelfMemory.tsx). A row
+ * flagged over its budget / growing reads in the warning colours; its
+ * Restart sits under the row, right-aligned. */
+.mem-self-list > li {
+  display: flex;
+  flex-direction: column;
+}
+
+.mem-self-crit .mem-pop-label,
+.mem-self-crit .mem-pop-sub {
+  color: var(--red);
+}
+
+.mem-self-warn .mem-pop-label,
+.mem-self-warn .mem-pop-sub {
+  color: var(--gold);
+}
+
+.mem-self-restart {
+  align-self: flex-end;
+  margin: 2px 0 4px;
+}
+
+.mem-self-total {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Why the watch only measures, or a restart that keeps failing: one quiet
+ * line each under the rows (SelfMemory.tsx). */
+.mem-self-note {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--gold);
+}

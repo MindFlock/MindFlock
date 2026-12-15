@@ -261,6 +261,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     # The held-offline records (``~/.mindflock/held.json``, core.held): every
     # row reads them and _ensure_agent_session REFUSES a session they name.
     monkeypatch.setenv("MINDFLOCK_HELD_FILE", str(tmp_path / "mindflock" / "held.json"))
+    # MindFlock's own memory record (core.self_watch: who acts for the
+    # machine, the person's choices about shared servers, their restarts).
+    monkeypatch.setenv(
+        "MINDFLOCK_SELF_WATCH_FILE", str(tmp_path / "mindflock" / "self_watch.json")
+    )
     # The first prompts kept until an agent is proven started
     # (core.start_guard): a launch in a test must never write the owner's
     # real file, nor inherit another test's in-memory start records.

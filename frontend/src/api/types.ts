@@ -2453,6 +2453,20 @@ export interface OutboxWaiting {
     local_origin?: string | null;
   } | null;
   actions?: string[];
+  /** helper_memory: which of MindFlock's own processes (backend
+   * core/self_watch) — its id for POST /api/self/restart|leave/{id}. */
+  helper?: {
+    id: string;
+    kind: string;
+    label: string;
+    mb: number;
+    budget_mb: number;
+    cause: boolean;
+    /** A server that settles above its allowance: the size it settles at,
+     * and what "Allow it" would set (MB). */
+    settled_mb?: number | null;
+    allow_mb?: number | null;
+  } | null;
   /** kind `unattended`: a run that started by itself and didn't succeed,
    * with no route to Retry (a missed schedule, a refused start, a ticket the
    * pipeline gave up on) — lib/unattended. */

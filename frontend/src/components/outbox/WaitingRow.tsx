@@ -48,6 +48,9 @@ import { OwedChecks, ReviewFindings } from "../flights/PerchAsks";
 import type { RunInfo } from "../../lib/runs";
 import { FLIGHT_PAUSED, pausedAtLine, type FlightWaiting } from "../../lib/needsYou";
 import { STATE_WORDS } from "../../lib/stateWords";
+import { fmtMb } from "../../lib/sessionMemory";
+import { allowanceMb, allowSelf, budgetSelf, keepSelf, leaveSelf, restartSelf } from "../../lib/selfMemory";
+import { btnClass } from "../ui/Button";
 
 /** Take the user to a session's pane (optionally a tab of it), closing any
  * open dialog and the bell ("mf-close-bell") — the pane is where the thing
@@ -136,6 +139,21 @@ export function doWaitAction(key: WaitAction["key"], w: OutboxWaiting, runId: st
       return act("Run the check", runPath(runId, "/check"), {}, "Running the check again");
     case "cancel_group":
       return cancelRun(runId, w.run?.name || "");
+    case "restart_helper":
+    case "restart_server": {
+      const h = w.helper;
+      if (!h) return Promise.resolve(false);
+      return restartSelf({ id: h.id, label: h.label, restart: { label: "", tip: "", server: key === "restart_server" } }).then((ok) => {
+        if (ok) void refreshRuns();
+        return ok;
+      });
+    }
+    case "leave_helper":
+      return w.helper ? leaveSelf(w.helper.id, w.helper.label).then((ok) => (ok && void refreshRuns(), ok)) : Promise.resolve(false);
+    case "allow_helper":
+      return w.helper ? allowSelf(w.helper.id, w.helper.label, w.helper.allow_mb).then((ok) => (ok && void refreshRuns(), ok)) : Promise.resolve(false);
+    case "keep_helper":
+      return w.helper ? keepSelf(w.helper.id, w.helper.label).then((ok) => (ok && void refreshRuns(), ok)) : Promise.resolve(false);
     case "schedule":
       useUi.getState().openDialogFor("schedule");
       return Promise.resolve(true);
@@ -190,6 +208,7 @@ export function WaitingRow({
   };
   const escalation = w.kind !== "prompt" && w.kind !== "approve";
   if (w.kind === "budget") return <BudgetRow w={w} runInfo={runInfo} />;
+  if (w.kind === "helper_memory") return <HelperRow w={w} />;
   if (w.kind === "flight_you") return <FlightYouRow w={w} row={row} shown={shown} />;
   if (w.kind === "flight_halted") return <FlightHaltedRow w={w} row={row} shown={shown} />;
   if (w.kind === FLIGHT_PAUSED) return <FlightPausedRow w={w} row={row} shown={shown} />;
@@ -281,6 +300,92 @@ export function WaitingRow({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** One of MindFlock's own processes holds far more memory than its kind
+ * needs, and MindFlock would not restart it by itself (backend
+ * core/self_watch): a shared MCP server with a call running, or MindFlock's
+ * own server. Restart it, or leave it be. */
+function HelperRow({ w }: { w: OutboxWaiting }) {
+  const [busy, setBusy] = useState(false);
+  const h = w.helper;
+  // "Change the allowance" opens an inline MB field (Electron has no prompt).
+  const [editing, setEditing] = useState(false);
+  const [mbText, setMbText] = useState(() => String(h?.allow_mb || h?.budget_mb || ""));
+  const mb = allowanceMb(mbText);
+  const save = async () => {
+    if (!h || mb === null) return;
+    setBusy(true);
+    try {
+      if (await budgetSelf(h.id, h.label, mb)) void refreshRuns();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="pr-open-item ob-item ob-escalation" data-outbox-row={w.key || "helper"}>
+      <div className="pr-open-main">
+        <span className="pr-open-ref ob-ref">{h?.label || "MindFlock helper"}</span>
+        <span className="pr-open-title">{w.reason}</span>
+      </div>
+      <div className="pr-open-meta">
+        <span className={"pr-open-chip " + (h?.cause ? "bad" : "warn")}>{h?.cause ? "why work waits" : "memory"}</span>
+      </div>
+      <div className="ik-item-start">
+        <div className="ob-acts">
+          {waitingActions(w, { row: false, run: false, task: false }).map((a) => (
+            <button
+              key={a.key}
+              type="button"
+              className={btnClass(a.primary ? "primary" : "secondary", "sm")}
+              disabled={busy}
+              title={a.title}
+              onClick={async () => {
+                if (a.key === "budget_helper") {
+                  setEditing((v) => !v);
+                  return;
+                }
+                setBusy(true);
+                try {
+                  await doWaitAction(a.key, w, "", "");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+        {editing && h && (
+          <span className="ob-usd ob-allowance">
+            <input
+              type="number"
+              min={64}
+              step={64}
+              aria-label={"How much " + h.label + " may hold, in MB"}
+              value={mbText}
+              disabled={busy}
+              onChange={(e) => setMbText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void save();
+              }}
+            />
+            MB
+            <button
+              type="button"
+              className={btnClass("primary", "sm")}
+              disabled={busy || mb === null}
+              title={mb === null ? "Between 64 MB and 1 TB" : "Let it hold up to " + fmtMb(mb)}
+              onClick={() => void save()}
+            >
+              Save
+            </button>
+          </span>
+        )}
+      </div>
     </div>
   );
 }

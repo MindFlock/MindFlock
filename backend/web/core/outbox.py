@@ -69,6 +69,17 @@ WAITING_ACTIONS = {
     # A flight parked on a *you* step (core.flights): Done / Skip go to
     # POST /api/flights/{id}/steps/{sid}/done|skip (the row's ``flight``).
     "flight_you": ["done", "skip", "open"],
+    # One of MindFlock's own processes holds far more memory than its kind
+    # needs and MindFlock would not restart it by itself (core.self_watch):
+    # a shared MCP server with a call in flight, or the server itself.
+    "helper_memory": [
+        "restart_helper",
+        "restart_server",
+        "leave_helper",
+        "allow_helper",
+        "keep_helper",
+        "budget_helper",
+    ],
     # A run that started by itself and didn't succeed, with no route stop to
     # Retry (core.unattended: a missed schedule, a refused start, a ticket
     # the pipeline gave up on): Run it now / Open / Dismiss go to
@@ -122,6 +133,7 @@ def build(
     group: str = "all",
     verify: Optional[Callable[[dict], Optional[dict]]] = None,
     flights: Iterable[dict] = (),
+    helpers: Iterable[dict] = (),
     unattended: Iterable[dict] = (),
 ) -> dict:
     """The ``GET /api/outbox`` payload (see the module docstring).
@@ -130,7 +142,9 @@ def build(
     ``"own"`` (sessions in no group). ``verify(row)`` → ``{"id", "state"}`` of
     the checklist covering the row's branch, or None. ``flights``: the flight
     records (core.flights) — each one parked on you is a ``flight_you`` row.
-    ``unattended``: the open items of core.unattended — each one that is not
+    ``helpers``: MindFlock's own processes that need the person
+    (core.self_watch ``asks``) — a ``helper_memory`` row each, about no
+    session. ``unattended``: the open items of core.unattended — each one that is not
     a route's (the route's own card says it) is an ``unattended`` row."""
     rows = [r for r in rows if isinstance(r, dict) and not r.get("device")]
     runs = list(runs)
@@ -419,6 +433,8 @@ def build(
             row = _flight_row(fl, by_title)
             if row is not None:
                 waiting.append(row)
+        for h in helpers or ():
+            waiting.append(_helper_row(h))
         for it in unattended or ():
             row = _unattended_row(it)
             if row is not None:
@@ -706,6 +722,31 @@ def _shipped_row(row, rec, run, task, verify) -> dict:
     }
 
 
+def _helper_row(h: dict) -> dict:
+    """A ``helper_memory`` waiting row from a core.self_watch ask."""
+    allowed = WAITING_ACTIONS["helper_memory"]
+    return {
+        "key": str(h.get("key") or "helper::" + str(h.get("id") or "")),
+        "title": "",
+        "run": None,
+        "kind": "helper_memory",
+        "reason": str(h.get("reason") or ""),
+        "since": float(h.get("since") or 0.0),
+        "preview": None,
+        "actions": [a for a in h.get("actions") or [] if a in allowed],
+        "helper": {
+            "id": h.get("id"),
+            "kind": h.get("kind"),
+            "label": h.get("label"),
+            "mb": h.get("mb"),
+            "budget_mb": h.get("budget_mb"),
+            "settled_mb": h.get("settled_mb"),
+            "allow_mb": h.get("allow_mb"),
+            "cause": bool(h.get("cause")),
+        },
+    }
+
+
 def outbox(group: str = "all") -> dict:
     """``GET /api/outbox``: :func:`build` over the live rows, runs, autopilot
     store and Verify plans."""
@@ -747,8 +788,18 @@ def outbox(group: str = "all") -> dict:
         group=group or "all",
         verify=_verify,
         flights=flights,
+        helpers=_helpers(),
         unattended=_open_unattended(),
     )
+
+
+def _helpers() -> List[dict]:
+    try:
+        from backend.web.core import self_watch as _self_watch
+
+        return _self_watch.asks()
+    except Exception:  # noqa: BLE001 — the bell never fails on the watch
+        return []
 
 
 def _open_unattended() -> List[dict]:

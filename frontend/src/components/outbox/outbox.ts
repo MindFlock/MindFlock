@@ -11,6 +11,7 @@
  * owner runs two windows on one branch ("foo" + "foo-copy"): one branch's PR is
  * one row, never two. */
 
+import { fmtMb } from "../../lib/sessionMemory";
 import type { OutboxResponse, OutboxSummary, OutboxWaiting } from "../../api/types";
 import { releaseChoices } from "../../lib/splitRun";
 import type { AttentionItem } from "../sidebar/ordering";
@@ -94,6 +95,7 @@ export function waitingChip(w: OutboxWaiting): { text: string; cls: string } {
   if (w.kind === "plan") return { text: w.reason || "the lead proposed the workers — approve them", cls: "warn" };
   if (w.kind === "release") return { text: w.reason || "one PR is ready to open", cls: "" };
   if (w.kind === "check_failed") return { text: w.reason || "the check failed on the merged branch", cls: "bad" };
+  if (w.kind === "helper_memory") return { text: w.reason || "one of MindFlock's helpers holds too much memory", cls: w.helper?.cause ? "bad" : "warn" };
   if (w.kind === "unattended") return { text: w.reason || "it didn't succeed", cls: "bad" };
   if (w.kind === "stray") return { text: w.reason || "changes no worker owns in the lead's folder", cls: "warn" };
   if (w.kind === "approve")
@@ -143,6 +145,12 @@ export interface WaitAction {
     | "open"
     | "skip"
     | "cancel_group"
+    | "restart_helper"
+    | "restart_server"
+    | "leave_helper"
+    | "allow_helper"
+    | "keep_helper"
+    | "budget_helper"
     | "run_now"
     | "schedule"
     | "dismiss";
@@ -156,7 +164,7 @@ export interface WaitAction {
  * Retry · Open ↗ · Skip). Only what the server offered (`actions`) and what
  * this row can address (a run, a task, a live session) is listed. */
 export function waitingActions(
-  w: Pick<OutboxWaiting, "kind" | "actions" | "preview" | "unattended">,
+  w: Pick<OutboxWaiting, "kind" | "actions" | "preview" | "helper" | "unattended">,
   can: { row: boolean; run: boolean; task: boolean }
 ): WaitAction[] {
   const a = new Set(w.actions || []);
@@ -195,6 +203,31 @@ export function waitingActions(
         primary: true,
         title: "Stop the team run — its sessions and branches are kept",
       });
+    return out;
+  }
+  if (w.kind === "helper_memory") {
+    // One of MindFlock's own processes (backend core/self_watch): restart it
+    // (a shared MCP server; the next call brings it back) or MindFlock
+    // itself, or leave it be.
+    if (a.has("restart_helper"))
+      out.push({ key: "restart_helper", label: "Restart it", primary: true, title: "Stop it now — its running call fails; the next call starts a fresh copy" });
+    if (a.has("restart_server"))
+      out.push({ key: "restart_server", label: "Restart MindFlock", primary: true, title: "Restart the MindFlock server; sessions keep running and open views reconnect" });
+    if (a.has("leave_helper"))
+      out.push({ key: "leave_helper", label: "Leave it alone", primary: false, title: "No restart and no more asks about it unless it grows by half again" });
+    // One that settles above its allowance (it grew back after restarts).
+    const allow = w.helper?.allow_mb;
+    if (a.has("allow_helper"))
+      out.push({
+        key: "allow_helper",
+        label: "Allow it",
+        primary: true,
+        title: allow ? "Let it hold up to " + fmtMb(allow) + "; MindFlock stops asking" : "Let it hold what it settles at",
+      });
+    if (a.has("keep_helper"))
+      out.push({ key: "keep_helper", label: "Keep restarting it", primary: false, title: "MindFlock restarts it whenever it holds too much with nothing running, waiting longer each time" });
+    if (a.has("budget_helper"))
+      out.push({ key: "budget_helper", label: "Change the allowance", primary: false, title: "Set how much this server may hold" });
     return out;
   }
   if (w.kind === "unattended") {

@@ -9,6 +9,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **MindFlock watches its own memory.** A shared MCP server (an AWS proxy)
+  grew to 16.6 GB with nothing running and stalled the whole machine; nothing
+  said it was MindFlock's own child. Now every process MindFlock starts
+  (its server, the shared-server bridge and each shared server by name,
+  the per-session MindFlock tools, the ticket pipeline, the voice assistant,
+  tmux, terminal views) is measured each minute, swap included, against a
+  budget for its kind: the memory each holds of its own, never the files it
+  maps. A shared server that held within its budget for half an hour and
+  then grows far past it, with no call running and nothing going on of its
+  own, is restarted by itself (never in its first 10 minutes or just after the
+  computer wakes, waiting longer each time, at most 4 times a day; the next
+  call brings it back) and you are told in one line. One seen big from the
+  start, or that keeps growing back, is asked about once instead: **Allow
+  it**, **Keep restarting it** or **Change the allowance**, and the answer is
+  kept. One with a call running, or MindFlock's own server growing, is a
+  needs-you item with **Restart it** / **Leave it alone**; when memory is
+  short and it is the biggest thing MindFlock runs, the item says it is why
+  new sessions wait. On Linux each shared server also runs under a soft
+  memory ceiling at twice its budget. If its settings or its own record can't
+  be read, or a check fails, it only measures and says why. See it in the Mem
+  gauge's popover (**MindFlock itself**), in `mindflock doctor`, and at
+  `GET /api/self/memory`. Settings → General →
+  **Keep MindFlock's own helpers in check** (on by default) turns all the
+  acting off and lifts the ceilings; the sizes still show.
+- **The shared-server bridge keeps calls a client gave up on.** A call that is
+  cancelled, whose client disconnects, or that times out is cancelled on the
+  server and counts as running for a minute more, so a server still working
+  for nobody does not read as idle. Each launch names its session to the
+  bridge, so a call in flight says whose it is. Only MindFlock itself can
+  restart a shared server (agents cannot), and a call stopped by a restart is
+  told to call again.
 - **An agent that can't start for a reason outside its task now tries again
   by itself.** On WSL, Claude Code refuses to start when the Windows drive
   stops answering ("Unable to read managed policy settings … EIO"). The row

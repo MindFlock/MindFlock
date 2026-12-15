@@ -748,6 +748,15 @@ function MainWindowToasts() {
     // Leftover worktrees worth reclaiming (backend core/worktree_gc_driver,
     // "Ask me" mode): said once by the server; live only, never on a replay.
     // A click opens Settings → Disk cleanup, where the person decides.
+    // MindFlock restarted one of its own helpers to free memory (backend
+    // core/self_watch): one quiet line, after the fact. Live only.
+    unsubs.push(
+      ev.subscribe("system.helper_restarted", (env) => {
+        if (isReplay(env)) return;
+        const detail = String((env.data as { detail?: string } | undefined)?.detail || "");
+        if (detail) notifyOnce("*helper:" + String(env.new || ""), "system.helper_restarted", detail, { duration: 8000 });
+      })
+    );
     unsubs.push(
       ev.subscribe("system.cleanup_available", (env) => {
         if (isReplay(env)) return;

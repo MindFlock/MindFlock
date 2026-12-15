@@ -175,3 +175,10 @@ span.pr-open-ref.ob-ref {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* "Change the allowance" on a MindFlock helper's row (WaitingRow HelperRow):
+ * the MB field and its Save, under the row's buttons. */
+.ob-allowance {
+  gap: 6px;
+  margin-top: 6px;
+}

@@ -154,9 +154,10 @@ def _strip(entry) -> dict:
     }
 
 
-def shared_mcp_entries(workdir: str) -> dict:
+def shared_mcp_entries(workdir: str, client: str = "") -> dict:
     """``{name: http entry}`` to add to a session's ``--mcp-config``: each
-    user-scope stdio server the user chose to share, pointed at the bridge.
+    user-scope stdio server the user chose to share, pointed at the bridge
+    (``client``, the session's tmux name, names its calls there).
     ``{}`` when nothing is shared or the bridge cannot be reached — the
     session then spawns its own copies, as without the feature."""
     from . import mcp_share
@@ -184,7 +185,10 @@ def shared_mcp_entries(workdir: str) -> dict:
             continue
         timeout = user[name].get("timeout")
         out[name] = mcp_share.endpoint_entry(
-            bridge, name, timeout if isinstance(timeout, int) and timeout > 0 else None
+            bridge,
+            name,
+            timeout if isinstance(timeout, int) and timeout > 0 else None,
+            client=client,
         )
     return out
 

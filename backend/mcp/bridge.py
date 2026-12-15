@@ -41,6 +41,35 @@ Multiplexing rules — what makes N clients look like ONE client upstream:
   More than :data:`RESTART_BURST` crashes inside :data:`RESTART_WINDOW_S` and it
   fails fast instead of crash-looping.
 * Upstream stderr goes to ``<state dir>/logs/<name>.log``.
+* **Abandoned calls.** A call whose client cancels it (``notifications/
+  cancelled``), disconnects, or outlives :data:`REQUEST_TIMEOUT_S` is
+  cancelled upstream with ``notifications/cancelled`` (the spec's way; a
+  server MAY ignore it, and one that obeys sends no answer at all). It is
+  kept as *abandoned* for :data:`ABANDONED_GRACE_S` (the server may still be
+  finishing it, so it counts as a call in flight), then dropped from the
+  books (``abandoned_total`` keeps the count). Before 2026-12-15 the bridge
+  sent the same notification but forgot the call at once, and a call that
+  hit the bridge's own timeout was not cancelled at all: a server still
+  grinding on it (the AWS proxy that grew to 16.6 GB holding a 14 MB file it
+  was fetching for a client that had given up) read as idle with nothing to
+  show why. ``/health`` says, per upstream, the running calls, the recently
+  abandoned ones and whether it is ``busy``.
+* **Restart on request.** ``POST /restart/<name>`` stops that server's
+  process group; the next call starts it again, exactly as after a crash,
+  without counting as one. Only MindFlock itself may ask: the request needs
+  the CONTROL token (:data:`CONTROL_ENV`, from ``endpoint.json``), which no
+  agent's MCP config holds — the bearer token every session carries gets 403
+  there. ``?if_idle=1`` refuses with 409 while it is ``busy``, checked under
+  the same lock that admits a call, so no call slips in between the check
+  and the stop; a call that arrives while the old process is going waits
+  for the new one. A call the restart did stop is told, as a tool result a
+  model reads, that the server was restarted to free memory and to call it
+  again (:data:`RESTARTED_MESSAGE`), and every client gets ``list_changed``
+  once the new process is up. MindFlock's memory watch
+  (:mod:`backend.web.core.self_watch`) restarts a server holding memory with
+  nothing running this way. Clients may name themselves with an
+  ``X-MindFlock-Client`` header on ``initialize`` (the session's tmux name),
+  so a call in flight can say whose it is.
 
 Lifetime: an upstream starts on the first client ``initialize`` and stops once
 it has had no live client for :data:`UPSTREAM_IDLE_S`. A client is live while
@@ -69,6 +98,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -94,6 +124,8 @@ LOG_DIR = "logs"
 
 #: The bearer token arrives in this env var (never argv: ``ps`` shows argv).
 TOKEN_ENV = "MINDFLOCK_MCP_BRIDGE_TOKEN"
+#: The control token (``POST /restart``) arrives here; agents never hold it.
+CONTROL_ENV = "MINDFLOCK_MCP_BRIDGE_CONTROL"
 
 #: Protocol revision offered upstream when the client names none.
 DEFAULT_PROTOCOL = "2025-06-18"
@@ -107,6 +139,24 @@ IDLE_EXIT_S = 900.0
 REAP_EVERY_S = 30.0
 RESTART_WINDOW_S = 60.0
 RESTART_BURST = 5
+#: An abandoned call still counts as "a call in flight" for this long after
+#: its client gave up (a well-behaved server stops on ``notifications/
+#: cancelled`` within a second or two and sends nothing; one that answers
+#: late is still answering), then it is dropped from the books.
+ABANDONED_GRACE_S = 60.0
+#: Calls listed per upstream in ``/health`` (live first, then abandoned).
+HEALTH_CALLS = 10
+#: What a call stopped by a restart is told.
+RESTARTED_MESSAGE = "The %s server was restarted to free memory. Call it again."
+#: A stopped server gets this long after SIGTERM to save its work and exit
+#: before SIGKILL.
+STOP_GRACE_S = 15.0
+#: The header a client names itself with on ``initialize``.
+CLIENT_HEADER = "X-MindFlock-Client"
+#: What this bridge can do beyond serving MCP (``/health`` → ``features``):
+#: the server checks it before it calls ``/restart`` on a bridge started by
+#: an older MindFlock that is still running.
+FEATURES = ("restart", "abandoned", "client", "control")
 #: ``MINDFLOCK_MCP_BRIDGE_DEBUG=1`` logs every HTTP request line to stderr.
 _DEBUG = (os.environ.get("MINDFLOCK_MCP_BRIDGE_DEBUG") or "").strip() in (
     "1",
@@ -161,14 +211,32 @@ def _result(mid: Any, result: Any) -> dict:
 class _Pending:
     """One client request in flight upstream."""
 
-    __slots__ = ("session", "client_id", "out", "token", "done")
+    __slots__ = ("session", "client_id", "out", "token", "done", "method", "tool", "at")
 
-    def __init__(self, session: "Session", client_id: Any, out: "queue.Queue"):
+    def __init__(
+        self,
+        session: "Session",
+        client_id: Any,
+        out: "queue.Queue",
+        method: str = "",
+        tool: str = "",
+    ):
         self.session = session
         self.client_id = client_id
         self.out = out  # receives progress notifications, then the response
         self.token: Any = None  # the client's own progressToken, if any
         self.done = False
+        self.method = method
+        self.tool = tool  # tools/call: the tool's name
+        self.at = time.time()
+
+    def describe(self, now: float) -> dict:
+        return {
+            "method": self.method,
+            "tool": self.tool,
+            "client": getattr(self.session, "client", "") or "",
+            "age_s": round(max(0.0, now - self.at), 1),
+        }
 
 
 class Upstream:
@@ -200,7 +268,14 @@ class Upstream:
         self._tokens: Dict[str, _Pending] = {}
         self._init_wait: Optional["queue.Queue"] = None
         self._subs: Dict[str, set] = {}
+        #: upstream id → {"call": _Pending, "since": when it was given up,
+        #: "why"}: cancelled for its client, maybe still running upstream.
+        self._abandoned: Dict[int, dict] = {}
+        self.abandoned_total = 0  # every call its client gave up on
         self.sessions: Dict[str, "Session"] = {}
+        self.started_at: Optional[float] = None
+        self.last_done: Optional[float] = None  # the last answer upstream gave
+        self.restarts = 0  # stopped on request (POST /restart), not crashes
         self.starts = 0
         self.crashes: List[float] = []
         self.refused: Dict[str, int] = {}
@@ -226,6 +301,7 @@ class Upstream:
             raise RuntimeError("server %r has no command" % self.name)
         env = dict(os.environ)
         env.pop(TOKEN_ENV, None)
+        env.pop(CONTROL_ENV, None)
         env.update({str(k): str(v) for k, v in (d.get("env") or {}).items()})
         cwd = str(d.get("cwd") or "") or os.path.expanduser("~")
         if compat.IS_WINDOWS:
@@ -261,6 +337,7 @@ class Upstream:
             if logf is not subprocess.DEVNULL:
                 logf.close()
         self.starts += 1
+        self.started_at = time.time()
         proc = self._proc
         threading.Thread(
             target=self._read_loop,
@@ -269,18 +346,32 @@ class Upstream:
             daemon=True,
         ).start()
 
-    def stop(self) -> None:
-        """Kill the process group (the server may be ``npx`` → ``node``)."""
+    def stop(self, message: str = "") -> None:
+        """Kill the process group (the server may be ``npx`` → ``node``).
+        Calls in flight fail with ``message`` (default: it stopped)."""
         with self._lock:
-            proc, self._proc = self._proc, None
-            self._ready = False
+            proc = self._detach_proc()
+        self._kill(proc, message)
+
+    def _detach_proc(self) -> Any:
+        """Under ``_lock``: forget the process (no call is admitted to it
+        from here on); return it for :meth:`_kill`."""
+        proc, self._proc = self._proc, None
+        self._ready = False
+        self._abandoned.clear()
+        return proc
+
+    def _kill(self, proc: Any, message: str = "", tool_result: bool = False) -> None:
         if proc is None:
             return
         try:
             proc.stdin.close()
         except Exception:  # noqa: BLE001
             pass
-        for sig in (signal.SIGTERM, getattr(signal, "SIGKILL", 9)):
+        for sig, grace in (
+            (signal.SIGTERM, STOP_GRACE_S),
+            (getattr(signal, "SIGKILL", 9), 5.0),
+        ):
             try:
                 compat.kill_group(proc.pid, sig)
             except (OSError, AttributeError):
@@ -289,11 +380,13 @@ class Upstream:
                 except Exception:  # noqa: BLE001
                     pass
             try:
-                proc.wait(timeout=5)
+                proc.wait(timeout=grace)
                 break
             except Exception:  # noqa: BLE001
                 continue
-        self._fail_pending("shared MCP server %r stopped" % self.name)
+        self._fail_pending(
+            message or "shared MCP server %r stopped" % self.name, tool_result
+        )
 
     # -- I/O ---------------------------------------------------------------- #
     def _send(self, msg: dict) -> None:
@@ -336,6 +429,7 @@ class Upstream:
                 return
             self._proc = None
             self._ready = False
+            self._abandoned.clear()
             self.crashes.append(time.time())
         try:
             proc.wait(timeout=5)
@@ -347,14 +441,28 @@ class Upstream:
         )
         self._fail_pending("shared MCP server %r restarted; retry the call" % self.name)
 
-    def _fail_pending(self, message: str) -> None:
+    def _fail_pending(self, message: str, tool_result: bool = False) -> None:
+        """Answer every call in flight with ``message``. With ``tool_result``
+        a ``tools/call`` gets it as an error RESULT (what a model reads and
+        acts on: call again), not a protocol error."""
         with self._lock:
             pend = list(self._pending.values())
             self._pending.clear()
             self._tokens.clear()
         for p in pend:
             if not p.done:
-                p.out.put(_error(p.client_id, INTERNAL_ERROR, message))
+                if tool_result and p.method == "tools/call":
+                    p.out.put(
+                        _result(
+                            p.client_id,
+                            {
+                                "content": [{"type": "text", "text": message}],
+                                "isError": True,
+                            },
+                        )
+                    )
+                else:
+                    p.out.put(_error(p.client_id, INTERNAL_ERROR, message))
                 p.done = True
 
     def _on_message(self, msg: dict) -> None:
@@ -369,6 +477,18 @@ class Upstream:
                 p = self._pending.pop(mid, None) if isinstance(mid, int) else None
                 if p is not None and p.token is not None:
                     self._tokens.pop(self._token_for(mid), None)
+                gone = self._abandoned.pop(mid, None) if isinstance(mid, int) else None
+                self.last_done = time.time()
+            if gone is not None:
+                _log(
+                    "%s: answered call %s %ds after its client gave up (%s)"
+                    % (
+                        self.name,
+                        gone["call"].tool or gone["call"].method,
+                        int(time.time() - gone["since"]),
+                        gone["why"],
+                    )
+                )
             if p is None or p.done:
                 return
             out = dict(msg)
@@ -522,13 +642,17 @@ class Upstream:
         self, session: "Session", msg: dict, out: "queue.Queue"
     ) -> Optional[_Pending]:
         """Send a client request upstream under a fresh id. The response (and
-        any progress) arrives on ``out`` with the client's id restored."""
-        self.ensure_ready(None)
+        any progress) arrives on ``out`` with the client's id restored. A
+        call that lands while a restart is taking the old process away waits
+        for the new one (``ensure_ready`` queues behind the restart)."""
         uid = next(self._ids)
-        p = _Pending(session, msg.get("id"), out)
+        params = msg.get("params")
+        tool = ""
+        if msg.get("method") == "tools/call" and isinstance(params, dict):
+            tool = str(params.get("name") or "")[:80]
+        p = _Pending(session, msg.get("id"), out, str(msg.get("method") or ""), tool)
         fwd = dict(msg)
         fwd["id"] = uid
-        params = msg.get("params")
         if isinstance(params, dict) and isinstance(params.get("_meta"), dict):
             meta = params["_meta"]
             if "progressToken" in meta:
@@ -536,11 +660,26 @@ class Upstream:
                 fwd["params"] = dict(
                     params, _meta=dict(meta, progressToken=self._token_for(uid))
                 )
-        with self._lock:
-            self._pending[uid] = p
-            if p.token is not None:
-                self._tokens[self._token_for(uid)] = p
-            self.last_used = time.time()
+        for _attempt in range(3):
+            self.ensure_ready(None)
+            with self._lock:
+                if self._proc is None or not self._ready:
+                    continue  # stopped between: start the new one, then admit
+                self._pending[uid] = p
+                if p.token is not None:
+                    self._tokens[self._token_for(uid)] = p
+                self.last_used = time.time()
+                break
+        else:
+            out.put(
+                _error(
+                    p.client_id,
+                    INTERNAL_ERROR,
+                    "shared MCP server %r is restarting; call it again" % self.name,
+                )
+            )
+            p.done = True
+            return p
         try:
             self._send(fwd)
         except Exception:  # noqa: BLE001
@@ -558,7 +697,8 @@ class Upstream:
         return p
 
     def cancel(self, session: "Session", client_id: Any, reason: str = "") -> None:
-        """Forward ``notifications/cancelled`` for ``session``'s ``client_id``."""
+        """Forward ``notifications/cancelled`` for ``session``'s ``client_id``
+        and keep the call as abandoned (the server may go on working on it)."""
         with self._lock:
             hit = None
             for uid, p in self._pending.items():
@@ -570,6 +710,12 @@ class Upstream:
             p = self._pending.pop(hit)
             self._tokens.pop(self._token_for(hit), None)
             p.done = True
+            self._abandoned[hit] = {
+                "call": p,
+                "since": time.time(),
+                "why": reason or "cancelled by its client",
+            }
+            self.abandoned_total += 1
         params: dict = {"requestId": hit}
         if reason:
             params["reason"] = reason
@@ -577,10 +723,55 @@ class Upstream:
             {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": params}
         )
 
-    def drop_pending(self, p: _Pending) -> None:
-        """A client went away mid-request: cancel it upstream."""
+    def drop_pending(self, p: _Pending, reason: str = "client disconnected") -> None:
+        """A client went away (or gave up) mid-request: cancel it upstream."""
         if not p.done:
-            self.cancel(p.session, p.client_id, "client disconnected")
+            self.cancel(p.session, p.client_id, reason)
+
+    def forget_abandoned(self, now: Optional[float] = None) -> int:
+        """Drop abandoned calls past :data:`ABANDONED_GRACE_S` (a server that
+        obeyed the cancel never answers them; one that did not is working
+        for nobody, which the memory watch judges by size, not by call)."""
+        now = time.time() if now is None else now
+        with self._lock:
+            old = [
+                uid
+                for uid, a in self._abandoned.items()
+                if now - a["since"] >= ABANDONED_GRACE_S
+            ]
+            for uid in old:
+                self._abandoned.pop(uid, None)
+        return len(old)
+
+    def _busy_locked(self, now: float) -> bool:
+        if self._pending:
+            return True
+        return any(
+            now - a["since"] < ABANDONED_GRACE_S for a in self._abandoned.values()
+        )
+
+    def busy(self, now: Optional[float] = None) -> bool:
+        """A call in flight: a live one, or one abandoned less than
+        :data:`ABANDONED_GRACE_S` ago (the server may still be finishing)."""
+        now = time.time() if now is None else now
+        with self._lock:
+            return self._busy_locked(now)
+
+    def restart(self, if_idle: bool = False) -> bool:
+        """Stop the process so the next call starts a fresh one (no crash is
+        counted). With ``if_idle``, refuse (False) while :meth:`busy` — the
+        check and the taking of the process happen under the lock that
+        admits calls (:meth:`forward`), so none slips in between."""
+        with self._start_lock:  # never under a (re)start in progress
+            with self._lock:
+                if if_idle and self._busy_locked(time.time()):
+                    return False
+                pid = self.pid
+                proc = self._detach_proc()
+                self.restarts += 1
+            self._kill(proc, RESTARTED_MESSAGE % self.name, tool_result=True)
+        _log("%s: restarted on request (pid %s)" % (self.name, pid))
+        return True
 
     def subscribe(self, session: "Session", msg: dict, out: "queue.Queue") -> None:
         uri = str((msg.get("params") or {}).get("uri", ""))
@@ -632,15 +823,38 @@ class Upstream:
             self.drop_pending(p)
 
     def status(self) -> dict:
+        now = time.time()
+        self.forget_abandoned(now)
+        busy = self.busy(now)
         with self._lock:
+            live = sorted(self._pending.values(), key=lambda p: p.at)
+            gone = sorted(self._abandoned.values(), key=lambda a: a["since"])
+            calls = [dict(p.describe(now), state="running") for p in live]
+            calls += [
+                dict(
+                    a["call"].describe(now),
+                    state="abandoned",
+                    abandoned_s=round(now - a["since"], 1),
+                    why=a["why"],
+                )
+                for a in gone
+            ]
             return {
                 "name": self.name,
                 "digest": self.digest,
                 "pid": self.pid if self.running else None,
                 "running": self.running,
+                "started_at": self.started_at if self.running else None,
                 "sessions": len(self.sessions),
                 "starts": self.starts,
+                "restarts": self.restarts,
                 "in_flight": len(self._pending),
+                "abandoned": len(self._abandoned),
+                "abandoned_total": self.abandoned_total,
+                "busy": busy,
+                "last_used": self.last_used,
+                "last_done": self.last_done,
+                "calls": calls[:HEALTH_CALLS],
                 "refused_requests": dict(self.refused),
                 "log": self.log_path,
             }
@@ -652,9 +866,10 @@ class Upstream:
 class Session:
     """One client (one agent window) of one :class:`Upstream`."""
 
-    def __init__(self, upstream: Upstream):
+    def __init__(self, upstream: Upstream, client: str = ""):
         self.sid = uuid.uuid4().hex
         self.upstream = upstream
+        self.client = client  # who it is (X-MindFlock-Client), "" if unsaid
         self.created = time.time()
         self.last_seen = self.created
         self.streams = 0  # open GET streams
@@ -736,7 +951,9 @@ class Hub:
         d = self._definitions().get(name)
         return d if isinstance(d, dict) and d.get("command") else None
 
-    def open_session(self, name: str, params: Optional[dict]) -> Tuple[Session, dict]:
+    def open_session(
+        self, name: str, params: Optional[dict], client: str = ""
+    ) -> Tuple[Session, dict]:
         """A new client session on ``name``'s upstream (started if need be)."""
         d = self.definition(name)
         if d is None:
@@ -755,7 +972,7 @@ class Hub:
             self.last_activity = time.time()
         try:
             result = up.ensure_ready(params)
-            s = Session(up)
+            s = Session(up, client)
             with self._lock:
                 self.sessions[s.sid] = s
                 with up._lock:
@@ -787,6 +1004,10 @@ class Hub:
             dead = [sid for sid, s in self.sessions.items() if not s.live(now)]
         for sid in dead:
             self.close_session(sid)
+        with self._lock:
+            ups = list(self.upstreams.values())
+        for up in ups:
+            up.forget_abandoned(now)
         stopping = []
         with self._lock:
             for key, up in list(self.upstreams.items()):
@@ -826,6 +1047,24 @@ class Hub:
         for up in ups:
             up.stop()
 
+    def restart(self, name: str, if_idle: bool = False) -> Optional[dict]:
+        """Restart every running upstream named ``name`` (an edited definition
+        may still be draining an old one). None when none runs; otherwise
+        ``{"restarted": [pid, …], "busy": [pid, …]}`` — ``busy`` are the ones
+        ``if_idle`` left alone."""
+        with self._lock:
+            ups = [u for u in self.upstreams.values() if u.name == name and u.running]
+        if not ups:
+            return None
+        out: dict = {"restarted": [], "busy": []}
+        for up in ups:
+            pid = up.pid
+            if up.restart(if_idle=if_idle):
+                out["restarted"].append(pid)
+            else:
+                out["busy"].append(pid)
+        return out
+
     def status(self) -> dict:
         with self._lock:
             ups = list(self.upstreams.values())
@@ -833,6 +1072,7 @@ class Hub:
         return {
             "pid": os.getpid(),
             "sessions": n,
+            "features": list(FEATURES),
             "upstreams": [u.status() for u in ups],
         }
 
@@ -850,6 +1090,7 @@ class _Handler(BaseHTTPRequestHandler):
     server_version = "mindflock-mcp-bridge"
     hub: Hub
     token: str
+    control: str = ""
 
     def log_message(self, fmt, *args):  # noqa: D401
         if _DEBUG:
@@ -918,7 +1159,7 @@ class _Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0].rstrip("/")
         if path.startswith("/mcp/"):
             name = path[len("/mcp/") :]
-            return name if name and "/" not in name else None
+            return urllib.parse.unquote(name) if name and "/" not in name else None
         return None
 
     # -- verbs -------------------------------------------------------------- #
@@ -962,9 +1203,49 @@ class _Handler(BaseHTTPRequestHandler):
         ok = self.hub.close_session(self.headers.get("Mcp-Session-Id", ""))
         self._json(200 if ok else 404, None)
 
+    def _is_control(self) -> bool:
+        """The request carries MindFlock's control token (never an agent's)."""
+        if not self.control:
+            return False
+        origin = self.headers.get("Origin")
+        if origin and not origin.startswith(("http://127.0.0.1", "http://localhost")):
+            return False
+        auth = (self.headers.get("Authorization") or "").encode()
+        return hmac.compare_digest(auth, ("Bearer " + self.control).encode())
+
+    def _restart(self) -> None:
+        """``POST /restart/<name>[?if_idle=1]`` — see the module docstring.
+        MindFlock's control token only; an agent's token gets 403."""
+        if not self._is_control():
+            return self._json(
+                403, {"error": "only MindFlock itself can restart a shared server"}
+            )
+        path, _, query = self.path.partition("?")
+        raw = path.rstrip("/")[len("/restart/") :]
+        if not raw or "/" in raw:
+            return self._json(404, {"error": "not found"})
+        # MindFlock percent-quotes the name (``aws docs@2``).
+        name = urllib.parse.unquote(raw)
+        if_idle = "if_idle=1" in query.split("&")
+        got = self.hub.restart(name, if_idle=if_idle)
+        if got is None:
+            return self._json(404, {"error": "%s is not running" % name})
+        if got["busy"] and not got["restarted"]:
+            return self._json(409, dict(got, error="a call is in flight"))
+        return self._json(200, got)
+
     def do_POST(self) -> None:  # noqa: N802
-        if not self._authorized():
+        restart = self.path.startswith("/restart/")
+        if not (self._authorized() or (restart and self._is_control())):
             return self._json(401, {"error": "unauthorized"})
+        if restart:
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                if n:
+                    self.rfile.read(n)
+            except (ValueError, OSError):
+                pass
+            return self._restart()
         name = self._server_name()
         if name is None:
             return self._json(404, {"error": "not found"})
@@ -985,8 +1266,9 @@ class _Handler(BaseHTTPRequestHandler):
                     400, _error(None, INVALID_REQUEST, "initialize must be alone")
                 )
             msg = init[0]
+            client = str(self.headers.get(CLIENT_HEADER) or "")[:200]
             try:
-                s, result = self.hub.open_session(name, msg.get("params"))
+                s, result = self.hub.open_session(name, msg.get("params"), client)
             except KeyError:
                 return self._json(
                     404,
@@ -1071,10 +1353,12 @@ class _Handler(BaseHTTPRequestHandler):
                     msg = out.get(timeout=1.0)
                 except queue.Empty:
                     now = time.time()
-                    if now > deadline or (
-                        pend and all(p.done for p in pend) and out.empty()
-                    ):
-                        break  # timed out, or every forwarded request was cancelled
+                    if now > deadline:
+                        for p in pend:  # given up: cancel it upstream too
+                            up.drop_pending(p, "timed out in the bridge")
+                        break
+                    if pend and all(p.done for p in pend) and out.empty():
+                        break  # every forwarded request was cancelled
                     if now >= next_ping:  # also how a vanished client is noticed
                         self._chunk(": keepalive\n\n")
                         next_ping = now + KEEPALIVE_S
@@ -1103,6 +1387,8 @@ class _Handler(BaseHTTPRequestHandler):
                 continue
             if "method" not in msg:
                 replies.append(msg)  # progress is dropped without a stream
+        for p in pend:  # timed out: cancel what is left upstream too
+            up.drop_pending(p, "timed out in the bridge")
         if not replies:
             return self._json(202, None)
         self._json(200, replies if as_list else replies[0])
@@ -1126,9 +1412,13 @@ class _LoopbackHTTPServer(ThreadingHTTPServer):
 
 
 def make_server(
-    hub: Hub, token: str, host: str = "127.0.0.1", port: int = 0
+    hub: Hub, token: str, host: str = "127.0.0.1", port: int = 0, control: str = ""
 ) -> ThreadingHTTPServer:
-    handler = type("BridgeHandler", (_Handler,), {"hub": hub, "token": token})
+    handler = type(
+        "BridgeHandler",
+        (_Handler,),
+        {"hub": hub, "token": token, "control": control},
+    )
     srv = _LoopbackHTTPServer((host, port), handler)
     srv.daemon_threads = True
     return srv
@@ -1152,6 +1442,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--port", type=int, default=0, help="0 = any free port")
     args = ap.parse_args(argv)
     token = os.environ.pop(TOKEN_ENV, "")
+    control = os.environ.pop(CONTROL_ENV, "")
     if not token:
         _log("no token in %s; refusing to start" % TOKEN_ENV)
         return 2
@@ -1167,9 +1458,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     hub = Hub(state_dir)
     try:
-        srv = make_server(hub, token, port=args.port)
+        srv = make_server(hub, token, port=args.port, control=control)
     except OSError:
-        srv = make_server(hub, token)  # the old port is taken: any free one
+        srv = make_server(hub, token, control=control)  # the old port is taken
     port = srv.server_address[1]
     bridge_path = os.path.join(state_dir, BRIDGE_FILE)
     _write_private_json(

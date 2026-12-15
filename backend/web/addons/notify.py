@@ -720,6 +720,23 @@ NOTIFY_RULES: List[dict] = [
         "tags": ["zzz"],
     },
     {
+        # One of MindFlock's own helpers (a shared MCP server) held far more
+        # memory than its kind needs with nothing running, so MindFlock
+        # restarted it (core.self_watch): said once, after the fact — the
+        # next call brings it back, so nothing waits on the person.
+        "id": "helper_restarted",
+        "label": "A MindFlock helper is restarted to free memory",
+        "description": "A shared MCP server holding far too much memory with nothing running was restarted.",
+        "event": "system.helper_restarted",
+        "old": None,
+        "new": None,
+        "title": "Freed memory",
+        "body": "{detail}",
+        "default_enabled": True,
+        "priority": 2,
+        "tags": ["broom"],
+    },
+    {
         # The worktree garbage collector (core.worktree_gc_driver, "Ask me"
         # mode) found leftover worktrees worth reclaiming that it can remove
         # without losing anything. Said once; the person decides in Settings.

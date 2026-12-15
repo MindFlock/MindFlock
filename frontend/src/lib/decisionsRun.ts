@@ -131,6 +131,10 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 function waitingRow(card: DecisionCard): OutboxWaiting | null {
   const outbox = queryClient.getQueryData<OutboxResponse | null>(["outbox"]);
   const rows = outbox?.groups?.waiting || [];
+  // A MindFlock helper's row (backend core/self_watch) is about no session:
+  // its card carries the row's own key ("wait:helper::<id>@<since>").
+  const helper = card.key.match(/^wait:(helper::[^@]+)@/);
+  if (helper) return rows.find((w) => w.key === helper[1]) || null;
   if (card.kind === "unattended") return rows.find((w) => w.kind === "unattended" && card.key.startsWith("unattended:" + (w.unattended?.key || w.key || w.title) + "@")) || null;
   return rows.find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
 }
@@ -210,6 +214,7 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         return true;
       case "wait": {
         const w = waitingRow(card);
+        if (w && w.kind === "helper_memory") return await doWaitAction(op.key, w, "", "");
         // A run that started by itself: addressed by its own key, no run.
         if (w?.kind === "unattended") return await doWaitAction(op.key, w, "", "");
         if (!w || !card.run) return false;

@@ -285,6 +285,10 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
         "long_command_minutes",
         # Whether THIS machine weighs its sessions' CPU (core.fair_share).
         "fair_share",
+        # THIS machine's own helpers, against budgets sized to its RAM
+        # (core.self_watch).
+        "self_watch",
+        "self_watch_budgets_mb",
         # The launch gate's live-agent cap and per-agent warm-up size are
         # THIS machine's RAM too (core.launch_gate).
         "max_live_agents",

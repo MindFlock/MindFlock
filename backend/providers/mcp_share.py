@@ -58,6 +58,8 @@ __all__ = [
     "ensure_bridge",
     "publish",
     "endpoint_entry",
+    "bridge_health",
+    "restart_server",
     "bridge_status",
     "bridge_pid",
     "stop_bridge",
@@ -238,13 +240,22 @@ def _write_private(path: str, data: dict) -> None:
 
 
 def _endpoint(d: str) -> dict:
-    """``{port, token}`` every run file names — created once, then reused so a
-    restarted bridge answers at the same URL with the same token."""
+    """``{port, token, control}``: the port and bearer token every run file
+    names — created once, then reused so a restarted bridge answers at the
+    same URL with the same token — and the CONTROL token only MindFlock
+    itself holds (the bridge's ``/restart``; never in an agent's config)."""
     path = os.path.join(d, _ENDPOINT_FILE)
     ep = _read_json(path)
     if isinstance(ep.get("port"), int) and ep.get("token"):
+        if not ep.get("control"):  # an endpoint from before the control token
+            ep = dict(ep, control=secrets.token_urlsafe(32))
+            _write_private(path, ep)
         return ep
-    ep = {"port": _free_port(), "token": secrets.token_urlsafe(32)}
+    ep = {
+        "port": _free_port(),
+        "token": secrets.token_urlsafe(32),
+        "control": secrets.token_urlsafe(32),
+    }
     _write_private(path, ep)
     return ep
 
@@ -353,6 +364,7 @@ def _start(d: str) -> Optional[dict]:
     env = dict(os.environ)
     env["PYTHONPATH"] = mcp_attach.mcp_pythonpath()
     env["MINDFLOCK_MCP_BRIDGE_TOKEN"] = str(ep["token"])
+    env["MINDFLOCK_MCP_BRIDGE_CONTROL"] = str(ep.get("control") or "")
     for var in ("PORT", "MINDFLOCK_AUTH_TOKEN"):  # nothing of the server's own
         env.pop(var, None)
     try:
@@ -411,12 +423,21 @@ def publish(definitions: dict) -> None:
         _write_private(path, definitions)
 
 
-def endpoint_entry(bridge: dict, name: str, timeout_ms: Optional[int] = None) -> dict:
-    """The Claude-style ``mcpServers`` entry pointing ``name`` at the bridge."""
+def endpoint_entry(
+    bridge: dict, name: str, timeout_ms: Optional[int] = None, client: str = ""
+) -> dict:
+    """The Claude-style ``mcpServers`` entry pointing ``name`` at the bridge.
+    ``client`` (the session's tmux name) rides in a header so the bridge can
+    say whose call is in flight (MindFlock's memory watch names it)."""
+    from backend.mcp import bridge as _bridge
+
+    headers = {"Authorization": "Bearer %s" % bridge["token"]}
+    if client:
+        headers[_bridge.CLIENT_HEADER] = str(client)
     entry = {
         "type": "http",
         "url": "http://127.0.0.1:%d/mcp/%s" % (int(bridge["port"]), name),
-        "headers": {"Authorization": "Bearer %s" % bridge["token"]},
+        "headers": headers,
     }
     if timeout_ms:
         entry["timeout"] = int(timeout_ms)
@@ -457,6 +478,77 @@ def bridge_status() -> dict:
         }
     except Exception:  # noqa: BLE001
         return {"running": False, "upstreams": []}
+
+
+def bridge_health() -> Optional[dict]:
+    """The live bridge's whole ``/health`` (every upstream with its calls in
+    flight and abandoned) plus its ``pid``, or None when none runs. Never
+    raises. What MindFlock's memory watch reads."""
+    try:
+        info = _read_json(os.path.join(state_dir(), "bridge.json"))
+        port, token = info.get("port"), info.get("token")
+        if not (_pid_alive(info.get("pid")) and isinstance(port, int) and token):
+            return None
+        health = _health(port, str(token))
+        if health is None:
+            return None
+        return dict(health, pid=info.get("pid"), version=info.get("version"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+#: How long a restart may take: the bridge's SIGTERM grace
+#: (``bridge.STOP_GRACE_S``) plus its SIGKILL wait, with room.
+RESTART_TIMEOUT_S = 30.0
+
+
+def restart_server(name: str, if_idle: bool = False) -> dict:
+    """Ask the bridge to restart the shared server ``name``
+    (``POST /restart/<name>``, with the control token from ``endpoint.json``): ``{"ok": bool, "status": http status,
+    "restarted": [pid…], "busy": [pid…], "error"}``. ``status`` 409: a call
+    is in flight and ``if_idle`` held back; 404: not running, or a bridge
+    too old to know the route (it has no ``restart`` in ``features``).
+    Never raises."""
+    try:
+        d = state_dir()
+        info = _read_json(os.path.join(d, "bridge.json"))
+        port = info.get("port")
+        control = _read_json(os.path.join(d, _ENDPOINT_FILE)).get("control")
+        if not (_pid_alive(info.get("pid")) and isinstance(port, int)):
+            return {
+                "ok": False,
+                "status": 0,
+                "error": "the shared-server bridge is not running",
+            }
+        if not control:
+            return {"ok": False, "status": 0, "error": "no control token"}
+        url = "http://127.0.0.1:%d/restart/%s%s" % (
+            port,
+            urllib.request.quote(name, safe=""),
+            "?if_idle=1" if if_idle else "",
+        )
+        req = urllib.request.Request(
+            url,
+            data=b"",
+            method="POST",
+            headers={"Authorization": "Bearer " + str(control)},
+        )
+        try:
+            # The bridge gives a stopped server 15 s, then SIGKILL and 5 s.
+            with _DIRECT.open(req, timeout=RESTART_TIMEOUT_S) as resp:  # noqa: S310
+                body = json.loads(resp.read() or b"{}")
+                status = resp.status
+        except urllib.error.HTTPError as e:
+            status = e.code
+            try:
+                body = json.loads(e.read() or b"{}")
+            except ValueError:
+                body = {}
+        if not isinstance(body, dict):
+            body = {}
+        return dict(body, ok=status == 200, status=status)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "status": 0, "error": str(e)}
 
 
 def bridge_pid() -> Optional[int]:

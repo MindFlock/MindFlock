@@ -18,11 +18,14 @@ import http.client
 import json
 import os
 import queue
+import signal
 import socket
+import subprocess
 import sys
 import textwrap
 import threading
 import time
+import urllib.parse
 
 import pytest
 
@@ -31,6 +34,7 @@ from backend.mcp import bridge
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX bridge")
 
 TOKEN = "test-token"
+CONTROL = "test-control"
 
 FAKE_SERVER = textwrap.dedent(r"""
     import json, os, sys, time
@@ -102,7 +106,7 @@ def env(tmp_path):
         }
     }
     hub = bridge.Hub(str(tmp_path / "state"), definitions=lambda: defs)
-    srv = bridge.make_server(hub, TOKEN)
+    srv = bridge.make_server(hub, TOKEN, control=CONTROL)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     ns = type("Env", (), {})()
     ns.hub, ns.port, ns.log, ns.defs = hub, srv.server_address[1], log, defs
@@ -435,3 +439,303 @@ def test_binding_never_does_a_reverse_dns_lookup(monkeypatch, tmp_path):
         assert srv.server_port == srv.server_address[1] > 0
     finally:
         srv.server_close()
+
+
+# --------------------------------------------------------------------------- #
+# Abandoned calls, restart on request, who a call belongs to (2026-12-15: an
+# AWS proxy kept working for a client that had given up and grew to 16.6 GB;
+# the bridge had cancelled the call and then forgotten it).
+# --------------------------------------------------------------------------- #
+def _upstream(env, name="fake"):
+    for u in env.hub.status()["upstreams"]:
+        if u["name"] == name:
+            return u
+    raise AssertionError("no upstream %s" % name)
+
+
+def _call_in_thread(port, sid, mid, **args):
+    box = {}
+
+    def run():
+        box["res"] = _call(port, sid, mid, "echo", **args)
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t, box
+
+
+def _wait(pred, timeout=10.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if pred():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_a_cancelled_call_is_kept_as_abandoned_until_the_server_answers(env):
+    sid, _ = _init(env.port)
+    t, _box = _call_in_thread(env.port, sid, 7, v="x", sleep=1.5)
+    assert _wait(lambda: _upstream(env)["in_flight"] == 1)
+    _post(
+        env.port,
+        {
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {"requestId": 7},
+        },
+        sid,
+    )
+    up = _upstream(env)
+    assert up["in_flight"] == 0  # the client is done with it…
+    assert up["abandoned"] == 1  # …but the server may still be working on it
+    assert up["busy"] is True  # inside the grace period
+    call = [c for c in up["calls"] if c["state"] == "abandoned"][0]
+    assert call["tool"] == "echo" and call["why"] == "cancelled by its client"
+    # The server answers anyway: no longer abandoned, and nothing is in flight.
+    assert _wait(lambda: _upstream(env)["abandoned"] == 0)
+    assert _upstream(env)["busy"] is False
+    t.join(5)
+
+
+def test_an_abandoned_call_past_its_grace_is_dropped_from_the_books(env, monkeypatch):
+    # A server that obeys the cancel never answers it: the call must not sit
+    # in /health for hours, nor ever read as running.
+    monkeypatch.setattr(bridge, "ABANDONED_GRACE_S", 0.2)
+    sid, _ = _init(env.port)
+    t, _box = _call_in_thread(env.port, sid, 8, v="x", sleep=3)
+    assert _wait(lambda: _upstream(env)["in_flight"] == 1)
+    _post(
+        env.port,
+        {
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {"requestId": 8},
+        },
+        sid,
+    )
+    assert _wait(lambda: _upstream(env)["busy"] is False, timeout=2)
+    up = _upstream(env)
+    assert up["abandoned"] == 0 and up["calls"] == []
+    assert up["abandoned_total"] == 1  # the count is kept
+    t.join(5)
+
+
+def test_a_timed_out_call_is_cancelled_upstream_and_kept_as_abandoned(env, monkeypatch):
+    monkeypatch.setattr(bridge, "REQUEST_TIMEOUT_S", 0.5)
+    sid, _ = _init(env.port)
+    status, msgs = _call(env.port, sid, 9, "echo", v="x", sleep=2)
+    assert status == 200 and not [m for m in msgs if "result" in m]
+    up = _upstream(env)
+    assert up["in_flight"] == 0 and up["abandoned"] == 1
+    assert up["calls"][0]["why"] == "timed out in the bridge"
+    # The server was told (it reads the notification after its sleep).
+    assert _wait(lambda: _log_lines(env, "msg notifications/cancelled"))
+
+
+def test_restart_if_idle_refuses_a_live_call_and_restarts_an_idle_server(env):
+    sid, _ = _init(env.port)
+    _, msgs = _call(env.port, sid, 2, "echo", v="a")
+    pid1 = _text(msgs[-1])["pid"]
+    t, _box = _call_in_thread(env.port, sid, 3, v="b", sleep=1.5)
+    assert _wait(lambda: _upstream(env)["in_flight"] == 1)
+    status, _, msgs = _post(env.port, {}, token=CONTROL, path="/restart/fake?if_idle=1")
+    assert status == 409 and msgs[0]["busy"] == [pid1]
+    t.join(5)
+    status, _, msgs = _post(env.port, {}, token=CONTROL, path="/restart/fake?if_idle=1")
+    assert status == 200 and msgs[0]["restarted"] == [pid1]
+    assert _upstream(env)["running"] is False
+    # The session survives; the next call starts a fresh process, and a
+    # restart on request is not counted as a crash.
+    _, msgs = _call(env.port, sid, 4, "echo", v="c")
+    assert _text(msgs[-1])["pid"] != pid1
+    up = _upstream(env)
+    assert up["restarts"] == 1 and up["starts"] == 2
+    assert (
+        env.hub.upstreams[("fake", bridge.definition_digest(env.defs["fake"]))].crashes
+        == []
+    )
+
+
+def test_a_forced_restart_tells_the_model_to_call_again(env):
+    # What the agent sees: a tool RESULT marked as an error, in words a model
+    # acts on, then list_changed once the new process is up.
+    sid, _ = _init(env.port)
+    stream = _Stream(env.port, sid)
+    try:
+        t, box = _call_in_thread(env.port, sid, 5, v="b", sleep=3)
+        assert _wait(lambda: _upstream(env)["in_flight"] == 1)
+        status, _, _ = _post(env.port, {}, token=CONTROL, path="/restart/fake")
+        assert status == 200
+        t.join(10)
+        msg = box["res"][1][-1]
+        assert msg["result"]["isError"] is True
+        assert msg["result"]["content"][0]["text"] == (
+            "The fake server was restarted to free memory. Call it again."
+        )
+        out = _call(env.port, sid, 6, "echo", v="again")[1][-1]
+        assert _text(out)["echo"] == "again"
+        assert stream.get()["method"] == "notifications/tools/list_changed"
+    finally:
+        stream.close()
+
+
+def test_restart_of_an_unknown_server_and_without_the_token(env):
+    assert _post(env.port, {}, token=CONTROL, path="/restart/nope")[0] == 404
+    assert _post(env.port, {}, path="/restart/fake", token="bad")[0] == 401
+
+
+def test_an_agents_token_cannot_restart_a_shared_server(env):
+    # Every agent session holds TOKEN in its MCP config; restarting would let
+    # one agent kill other sessions' calls. Only MindFlock's control token.
+    sid, _ = _init(env.port)
+    pid = _text(_call(env.port, sid, 2, "echo", v="a")[1][-1])["pid"]
+    for path in ("/restart/fake", "/restart/fake?if_idle=1"):
+        status, _, msgs = _post(env.port, {}, token=TOKEN, path=path)
+        assert status == 403
+        assert msgs[0]["error"] == "only MindFlock itself can restart a shared server"
+    assert _upstream(env)["pid"] == pid and _upstream(env)["restarts"] == 0
+    # A bridge started without a control token refuses everyone.
+    hub = bridge.Hub(str(env.log.parent / "s2"), definitions=lambda: env.defs)
+    srv = bridge.make_server(hub, TOKEN)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        for tok in (TOKEN, CONTROL, ""):
+            assert _post(srv.server_address[1], {}, token=tok, path="/restart/fake")[
+                0
+            ] in (
+                401,
+                403,
+            )
+    finally:
+        srv.shutdown()
+        hub.shutdown()
+
+
+def test_a_call_arriving_as_the_idle_check_passes_is_not_killed(env, monkeypatch):
+    # The race: the idle check passes, a call lands, then the process is
+    # stopped under it. The check and the stop now share the lock that admits
+    # a call, and a call that finds the old process gone waits for the new one.
+    sid, _ = _init(env.port)
+    pid1 = _text(_call(env.port, sid, 2, "echo", v="a")[1][-1])["pid"]
+    up = env.hub.upstreams[("fake", bridge.definition_digest(env.defs["fake"]))]
+    box = {}
+    fired = []
+
+    def a_call_lands(*_a, **_k):
+        if not fired:
+            fired.append(1)
+            t = threading.Thread(
+                target=lambda: box.setdefault(
+                    "res", _call(env.port, sid, 3, "echo", v="raced")
+                ),
+                daemon=True,
+            )
+            t.start()
+            box["t"] = t
+            time.sleep(0.5)  # the call has every chance to reach the old process
+        return False
+
+    # Whichever the restart asks (the old code asked busy(), outside the lock).
+    monkeypatch.setattr(up, "busy", a_call_lands)
+    monkeypatch.setattr(up, "_busy_locked", a_call_lands, raising=False)
+    status, _, msgs = _post(env.port, {}, token=CONTROL, path="/restart/fake?if_idle=1")
+    box["t"].join(15)
+    out = box["res"][1][-1]
+    assert "error" not in out and not out["result"].get("isError"), out
+    assert _text(out)["echo"] == "raced" and _text(out)["pid"] != pid1
+
+
+def test_the_client_header_names_whose_call_is_in_flight(env):
+    conn = http.client.HTTPConnection("127.0.0.1", env.port, timeout=30)
+    conn.request(
+        "POST",
+        "/mcp/fake",
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": "2025-06-18", "capabilities": {}},
+            }
+        ),
+        {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": "Bearer " + TOKEN,
+            bridge.CLIENT_HEADER: "mindflock_worker-a",
+        },
+    )
+    resp = conn.getresponse()
+    resp.read()
+    sid = resp.getheader("Mcp-Session-Id")
+    conn.close()
+    t, _box = _call_in_thread(env.port, sid, 6, v="b", sleep=1)
+    assert _wait(lambda: _upstream(env)["in_flight"] == 1)
+    call = _upstream(env)["calls"][0]
+    assert call == dict(call, state="running", tool="echo", client="mindflock_worker-a")
+    assert "restart" in env.hub.status()["features"]
+    t.join(5)
+
+
+def test_a_server_name_that_needs_quoting_restarts(env):
+    # MindFlock percent-quotes the name in the URL; the bridge must unquote
+    # it, or such a server reads as "not running" every minute.
+    name = "aws docs@2"
+    env.defs[name] = dict(env.defs["fake"])
+    path = "/mcp/" + urllib.parse.quote(name, safe="")
+    init = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "clientInfo": {"name": "t", "version": "1"},
+            "capabilities": {},
+        },
+    }
+    status, sid, _ = _post(env.port, init, path=path)
+    assert status == 200
+    call = {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {"name": "echo", "arguments": {"v": "a"}},
+    }
+    status, _, msgs = _post(env.port, call, sid, path=path)
+    pid = _text(msgs[-1])["pid"]
+    status, _, msgs = _post(
+        env.port,
+        {},
+        token=CONTROL,
+        path="/restart/" + urllib.parse.quote(name, safe="") + "?if_idle=1",
+    )
+    assert status == 200 and msgs[0]["restarted"] == [pid]
+
+
+def test_a_stopped_server_gets_fifteen_seconds_before_sigkill(monkeypatch):
+    # Background work (an index being written) gets time to finish cleanly.
+    sent, waits = [], []
+
+    class Proc:
+        pid = 987654
+
+        class stdin:  # noqa: N801
+            @staticmethod
+            def close():
+                pass
+
+        def wait(self, timeout=None):
+            waits.append(timeout)
+            if len(waits) == 1:
+                raise subprocess.TimeoutExpired("x", timeout)
+            return 0
+
+        def send_signal(self, sig):
+            sent.append(sig)
+
+    monkeypatch.setattr(bridge.compat, "kill_group", lambda pid, sig: sent.append(sig))
+    up = bridge.Upstream("fake", {"command": "true"})
+    up._kill(Proc())
+    assert sent == [signal.SIGTERM, signal.SIGKILL]
+    assert waits[0] == bridge.STOP_GRACE_S == 15.0
