@@ -33,7 +33,9 @@ The run, step by step (each prints PASS/FAIL and its evidence):
    **4e** puts input in flight during a move (a prompt queued on the source
    and one on the target, keys typed into the source's terminal) and checks
    that neither agent starts, the move stays here, and both prompts wait in
-   the source's queue;
+   the source's queue; **4f**/**4g** restart the mac-mini mid-move (once
+   the copy is saved there; right after the create) and check that exactly
+   one agent runs afterwards, with the work intact;
 5. **the target dies mid-handoff**: the mac-mini is killed during a move;
    the laptop rolls back and the session is still here, its files intact.
 
@@ -192,6 +194,42 @@ class Device(Sandbox):
             os.killpg(self.proc.pid, signal.SIGKILL)
             self.proc.wait(10)
 
+    def restart(self, timeout: float = 120.0) -> None:
+        """MindFlock restarts on this device: the server is killed and
+        started again on the same home and port. Its tmux server (the agents)
+        lives on, as it does across a real restart."""
+        self.kill()
+        self._boot(timeout)
+
+    def saved(self, title: str) -> bool:
+        """Whether ``title`` is in this device's state.json (what a restart
+        brings back)."""
+        try:
+            data = json.loads((self.mf_home / "state.json").read_text())
+            inst = data.get("instances") or []
+            if isinstance(inst, str):
+                inst = json.loads(inst)
+            return any(i.get("title") == title for i in inst)
+        except (OSError, ValueError, AttributeError):
+            return False
+
+    def agent_running(self, title: str) -> bool:
+        """Whether ``title``'s agent tmux session exists on this device."""
+        return (
+            subprocess.run(
+                [
+                    "tmux",
+                    "-S",
+                    str(self.tmux_socket),
+                    "has-session",
+                    "-t=mindflock_" + title,
+                ],
+                capture_output=True,
+                env={k: v for k, v in os.environ.items() if k != "TMUX"},
+            ).returncode
+            == 0
+        )
+
     # -- API helpers ----------------------------------------------------------
     def api(self, method: str, path: str, body: Any = None, timeout: float = 60.0):
         return call(self.base_url, method, path, body, timeout)
@@ -309,6 +347,97 @@ def dirty(path: str) -> Dict[str, str]:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)
     return files
+
+
+def restart_mid_move(laptop: "Device", mini: "Device", title: str, early: bool):
+    """Move ``title`` to the mac-mini and restart the mac-mini mid-move
+    (``early``: as soon as the create answered; else once the copy is saved
+    in its state.json). → ``(ok, evidence)`` for :meth:`Report.step`."""
+    make_session(laptop, title, "Sort the imports")
+    wt = worktree(laptop, title)
+    files = dirty(wt)
+    done: Dict[str, Any] = {}
+
+    def go() -> None:
+        st, mv = 0, {}
+        for _try in range(10):
+            st, mv = laptop.api(
+                "POST",
+                "/api/instances/%s/handoff" % title,
+                {"device": MINI, "wait": True},
+                timeout=400,
+            )
+            if (mv or {}).get("code") not in ("not_at_turn_boundary", "draft"):
+                break
+            time.sleep(3)
+        done["r"] = (st, mv)
+
+    mover = threading.Thread(target=go, daemon=True)
+    mover.start()
+
+    def in_flight() -> Optional[dict]:
+        _st, body = laptop.api("GET", "/api/placement/moves")
+        for m in (body or {}).get("moves") or []:
+            if (
+                m.get("title") == title
+                and m.get("state") == "running"
+                and m.get("remote_title")
+            ):
+                there = str(m["remote_title"])
+                if early or mini.saved(there):
+                    return m
+        if "r" in done:
+            raise RuntimeError("the move ended early: %r" % (done["r"],))
+        return None
+
+    there = str(wait("the move in flight", in_flight, 240, every=0.2)["remote_title"])
+    t0 = time.time()
+    mini.restart()
+    back_after = round(time.time() - t0, 1)
+    mover.join(400)
+    st, mv = done.get("r") or (0, {})
+    state = (mv or {}).get("state")
+
+    def one_agent() -> Optional[dict]:
+        here = laptop.agent_running(title) and laptop.row(title) is not None
+        away = mini.agent_running(there) and mini.row(there) is not None
+        if state == "done" and not here and away:
+            _st, q = mini.api(
+                "GET", "/api/instances/%s/queue" % urllib.parse.quote(there, safe="")
+            )
+            if not (q or {}).get("items"):  # the brief went to its agent
+                return {"lives": "mac-mini"}
+        if state == "rolled_back" and here and not away:
+            return {"lives": "laptop"}
+        return None
+
+    try:
+        where = wait("one agent, wherever it lives", one_agent, 120)
+    except TimeoutError:
+        where = None
+    on_mini = (where or {}).get("lives") == "mac-mini"
+    survivor = worktree(mini, there, not_=wt) if on_mini else wt
+    lost = [
+        p
+        for p in files
+        if not (on_mini and p == ".env")  # a secret never travels
+        and (not survivor or not Path(survivor, p).exists())
+    ]
+    ok = (
+        where is not None
+        and laptop.agent_running(title) != mini.agent_running(there)
+        and not lost
+    )
+    return ok, dict(
+        move=[st, state, (mv or {}).get("code"), (mv or {}).get("error")],
+        restarted_in_s=back_after,
+        agents={
+            "laptop": laptop.agent_running(title),
+            "mac-mini": mini.agent_running(there),
+        },
+        lives=where,
+        lost=lost,
+    )
 
 
 def same_files(path: str, files: Dict[str, str], *, secret_here: bool) -> List[str]:
@@ -809,6 +938,20 @@ def main(argv: Optional[List[str]] = None) -> int:
             copy_there_closed=mini.row(there) is None,
             kept_here=after,
         )
+
+        # 4f / 4g. the target restarts mid-move ---------------------------
+        # 4f: once the copy is saved there (its handoff record and the hold
+        # on it are on disk): the restart holds it again, the sender's proof
+        # waits for it, and the move goes on. 4g: right after the create,
+        # before the copy was saved: the half-made copy is closed there and
+        # the session stays here. Either way exactly ONE agent runs
+        # afterwards, and the work is intact wherever it lives.
+        for step, title4, early in (
+            ("4f. the target restarts once the copy is saved", "work4", False),
+            ("4g. the target restarts right after the create", "work5", True),
+        ):
+            ok4, ev4 = restart_mid_move(laptop, mini, title4, early)
+            r.step(step + ": one agent afterwards, nothing lost", ok4, **ev4)
 
         # 5. the target dies mid-handoff --------------------------------------
         make_session(laptop, "work2", "Refactor the parser")
