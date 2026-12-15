@@ -669,6 +669,20 @@ class Instance:
 
         _provider = _providers.resolve(self.Program)
         _wt_path = self._git_worktree.GetWorktreePath()
+        if not resume and self.Prompt:
+            # The first prompt rides on this launch (an argument, or the
+            # provisioned launcher's prompt file). Kept by the web server's
+            # start guard until the agent is proven started, so a launch that
+            # dies before it takes it — a drive not answering at start — is
+            # relaunched WITH it, never resumed at an empty prompt. Only the
+            # web server keeps it (same optional import as the launch
+            # wrapper in tmux.Start).
+            try:
+                from backend.web.core import start_guard as _start_guard
+            except ImportError:
+                pass
+            else:
+                _start_guard.note_seed(self.Title, self.Prompt)
         _ctx = _LaunchContext(
             program=self.Program,
             workdir=_wt_path,

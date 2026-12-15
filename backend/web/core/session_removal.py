@@ -412,6 +412,10 @@ def _forget_session_state(title: str) -> None:
     _sleep.drop(title)
     # …nor held offline.
     _held.drop(title)
+    # …nor still retrying a start that failed, nor holding its first prompt.
+    from backend.web.core import start_guard as _start_guard
+
+    _start_guard.forget(title)
     # …nor keeps its review notes (the Diff tab's notes are per session).
     from backend.web.core import review_notes as _review_notes
 

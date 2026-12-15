@@ -417,6 +417,32 @@ def _provider_key_schema(
             ],
             "examples": ["chat"],
         }
+    elif "parse_patterns" in wrappers:
+        # [[classify.start_failures]] (providers/start_failures.parse_patterns)
+        from backend.providers import start_failures as sf
+
+        schema = {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "pattern": {"type": "string", "format": "regex", "minLength": 1},
+                    "name": {"type": "string"},
+                    "cause": {"type": "string", "enum": [""] + sorted(sf.CAUSES)},
+                    "retry": {"type": "boolean"},
+                },
+                "required": ["pattern"],
+            },
+            "examples": [
+                [{"name": "config-read", "pattern": r"cannot read (?P<path>/\S+): (?P<errno>E[A-Z]+)"}]
+            ],
+        }
+    elif "parse_paths" in wrappers:
+        schema = {
+            "type": "array",
+            "items": {"type": "string", "pattern": "^/"},
+            "examples": [["/mnt/c/MyCli/policy.json"]],
+        }
     elif "validate_ready_pattern" in wrappers:
         schema = {"type": "string", "maxLength": 200, "format": "regex"}
     elif r.is_map:

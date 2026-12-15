@@ -104,13 +104,16 @@ def test_the_line_is_silent_where_it_cannot_apply(shell):
 def test_the_exit_marker_wrapper_raises_first(tmp_path, monkeypatch):
     monkeypatch.setattr(terminal, "_EXIT_MARKER_DIR", tmp_path)
     q = shlex.quote(str(terminal._exit_marker_path("s")))
+    # The start guard's screen tail follows the marker (pinned in
+    # test_start_guard; reproduced here so this stays an exact match).
+    tail = terminal._exit_screen_tail(q, terminal._exit_screen_path("s"))
     assert terminal._wrap_launch_cmd("claude", "s") == (
-        "rm -f %s; %s; claude; echo $? > %s" % (q, LINE, q)
+        "rm -f %s; %s; claude; echo $? > %s%s" % (q, LINE, q, tail)
     )
     # Off: byte-identical to the wrapper before this existed.
     monkeypatch.setenv("MINDFLOCK_OOM_SCORE_ADJ", "0")
     assert terminal._wrap_launch_cmd("claude", "s") == (
-        "rm -f %s; claude; echo $? > %s" % (q, q)
+        "rm -f %s; claude; echo $? > %s%s" % (q, q, tail)
     )
 
 

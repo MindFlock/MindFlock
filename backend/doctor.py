@@ -1925,6 +1925,74 @@ def check_builtin_speech() -> Check:
 #: A probe may answer ``None`` — "doesn't apply on this host" (the Assistant
 #: CLI check when the Assistant uses the default provider) — and is then left
 #: out of the report entirely; or a list (one row per synced agent CLI).
+#: How long the Windows-drive check waits for the drive to answer a ``stat``.
+DRIVE_PROBE_TIMEOUT_S = 3.0
+
+
+def check_windows_drive() -> Optional[Check]:
+    """WSL only: ``stat`` the files agent CLIs read on the Windows drive before
+    they will start (each provider's ``start_paths``: Claude Code's
+    administrator policy file, …), all at once under
+    :data:`DRIVE_PROBE_TIMEOUT_S`. A drive that does not answer — a stalled
+    9p mount under memory pressure, after the host slept — makes those CLIs
+    refuse to start (Claude Code: "Unable to read managed policy settings …
+    EIO"); MindFlock retries such a start by itself, and this row says why
+    it happens. None off WSL, or when no provider names such a path."""
+    if osenv.os_kind() != "wsl":
+        return None
+    from backend import providers
+    from backend.providers import start_failures as sf
+
+    paths = sf.known_paths(
+        [
+            p
+            for prov in providers.all_providers()
+            for p in (prov.start_paths() or ())
+            if sf.windows_drive(p)
+        ]
+    )
+    if not paths:
+        return None
+    answers = sf.probe_paths(paths, DRIVE_PROBE_TIMEOUT_S)
+    label = "Windows drive"
+    for path, (state, detail) in answers.items():
+        if not sf.probe_failing(state, detail):
+            continue
+        failure = sf.StartFailure(
+            cause=sf.IO_ERROR, retry=True, errno=detail or "", path=path
+        )
+        what = (
+            "did not answer in %ds" % DRIVE_PROBE_TIMEOUT_S
+            if state == sf.PROBE_STALLED
+            else "answered with %s" % detail
+        )
+        return Check(
+            "windows-drive",
+            label,
+            "warn",
+            "%s %s. The Windows drive isn't answering inside WSL, and agent "
+            "CLIs that read it before they start (Claude Code reads its "
+            "administrator policy there) refuse to start until it does. "
+            "MindFlock retries such a start by itself." % (path, what),
+            fix=sf.fix(failure),
+        )
+    errors = [(p, d) for p, (st, d) in answers.items() if st == sf.PROBE_ERROR]
+    if errors:
+        path, detail = errors[0]
+        failure = sf.StartFailure(
+            cause=sf.cause_of(detail)[0], retry=False, errno=detail, path=path
+        )
+        return Check(
+            "windows-drive", label, "info", "%s: %s" % (path, sf.meaning(failure))
+        )
+    return Check(
+        "windows-drive",
+        label,
+        "ok",
+        "answers (%s)" % ", ".join(paths),
+    )
+
+
 CHECKS_BY_ID: dict[str, Callable[[], "Optional[Check] | List[Check]"]] = {
     "git": check_git,
     "git-identity": check_git_identity,
@@ -1943,6 +2011,7 @@ CHECKS_BY_ID: dict[str, Callable[[], "Optional[Check] | List[Check]"]] = {
     "clipboard": check_clipboard,
     "tailscale": check_tailscale,
     "tailnet-mtu": check_tailnet_mtu,
+    "windows-drive": check_windows_drive,
     "bwrap": check_bwrap,
     "cloudflared": check_cloudflared,
     "devices-anywhere": check_devices_anywhere,

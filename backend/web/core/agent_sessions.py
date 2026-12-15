@@ -157,6 +157,17 @@ WAITING_TURN_REFUSED = "waiting its turn — press Start to start it early"
 #: agent is alive is just attached.
 MOVING_REFUSED = "being moved between devices — it starts once the move is done"
 
+#: ``_ensure_agent_session``'s errors while :mod:`backend.web.core.start_guard`
+#: owns a session's start: its agent could not start (a drive not answering,
+#: a full disk…) and the guard is retrying it on its own schedule — after a
+#: probe of the failing file — or has handed it to the person. A
+#: relaunch-on-touch (terminal socket, queue drain, wake) would only fail
+#: again the same way without the probe; the terminal socket reads the first
+#: as waiting (4410). The guard's own retry passes ``start_retry=True``; a
+#: person's Start goes through ``start_guard.person_retry`` first.
+START_RETRY_REFUSED = "couldn't start — trying again by itself"
+START_FAILED_REFUSED = "couldn't start — press Start to try again"
+
 #: How recently a person's start must have been noted
 #: (``launch_gate.note_start``) for a waiting worker's launch to go ahead.
 START_NOTED_S = 30.0
@@ -311,7 +322,28 @@ def _ensure_shell_session(title: str, wt: str):
     return name, None
 
 
-def _ensure_agent_session(inst, title: str):
+def _queue_seed(title: str, seed: str) -> bool:
+    """Put a pending first prompt at the FRONT of ``title``'s prompt queue
+    (a launch that cannot carry it as an argument): the queue types it once
+    the agent is idle at its prompt, and holds it until then. The guard's
+    copy is dropped once the queue has it. A queue a person paused with
+    prompts in it stays paused. Never raises; True when queued."""
+    try:
+        from backend.web.core import prompt_queue
+        from backend.web.core import start_guard as _start_guard
+
+        st = prompt_queue.get_state(title)
+        if not any(it.get("text") == seed for it in st["items"]):
+            prompt_queue.enqueue(title, seed, index=0)
+        if not st["items"] or st["enabled"]:
+            prompt_queue.set_flags(title, enabled=True)
+        _start_guard.clear_seed(title)
+        return True
+    except Exception:  # noqa: BLE001 — the guard keeps its copy
+        return False
+
+
+def _ensure_agent_session(inst, title: str, start_retry: bool = False):
     """Ensure the agent tmux session exists, recreating (rebooting) it if it has
     died. Returns ``(name, error_or_None)``; a non-None error means the workspace
     is gone (caller should stop retrying).
@@ -340,7 +372,21 @@ def _ensure_agent_session(inst, title: str):
 
     An ordered worker WAITING ITS TURN whose agent never ran is not launched
     here either (:data:`WAITING_TURN_REFUSED`) unless a person's Start was
-    just noted: its turn launches it through the launch gate."""
+    just noted: its turn launches it through the launch gate.
+
+    A session whose agent COULD NOT START (core.start_guard) is not
+    relaunched here while the guard retries it (:data:`START_RETRY_REFUSED`)
+    or has handed it to the person (:data:`START_FAILED_REFUSED`), unless
+    ``start_retry`` (the guard's own retry) — a person's Start resets the
+    guard first.
+
+    A first prompt that never reached a started agent
+    (``start_guard.pending_seed``: the first launch died before it could take
+    it) is delivered again by THIS launch, whoever asked for it: a fresh
+    start seeded with it — the provisioned launcher's first-launch branch
+    (``.mindflock_started`` removed, so it types ``.mindflock_prompt.md``
+    again), or the provider's command with it as the prompt — never a resume
+    that would bring the agent up at an empty prompt."""
     from backend.web.core import held as _held
     from backend.web.core import sleep as _sleep
 
@@ -367,6 +413,16 @@ def _ensure_agent_session(inst, title: str):
             return name, MOVING_REFUSED
     if _held.is_held(title):
         return name, HELD_REFUSED
+    if not start_retry:
+        from backend.web.core import start_guard as _start_guard
+
+        guarded = _start_guard.refusal(title)
+        if guarded is not None:
+            return name, (
+                START_FAILED_REFUSED
+                if guarded == _start_guard.GAVE_UP_REFUSED
+                else START_RETRY_REFUSED
+            )
     if _waiting_turn(inst, title):
         return name, WAITING_TURN_REFUSED
     wt = inst.GetWorktreePath()
@@ -386,6 +442,16 @@ def _ensure_agent_session(inst, title: str):
     # exit-code policy (claude: 0/130 = clean).
     resume = asleep or not provider.is_natural_exit(_read_exit_marker(name))
     peer_share = getattr(inst, "PeerShare", "") or ""
+    # The first prompt a failed first launch never delivered: this launch
+    # starts fresh and carries it (see the docstring). Not for a shared
+    # session — its prompts are always typed in through the queue.
+    seed = ""
+    if not peer_share:
+        from backend.web.core import start_guard as _start_guard
+
+        seed = _start_guard.pending_seed(title)
+        if seed:
+            resume = False
     if not peer_share:
         try:
             from backend.peer import paths as _peer_paths
@@ -445,6 +511,17 @@ def _ensure_agent_session(inst, title: str):
         # exports survive the launcher's `exec bash -ilc` chain, so every link
         # of its resume loop runs under the profile.
         cmd = launcher
+        if seed:
+            # Its first-launch branch seeds the persisted prompt file; the
+            # marker it touches on that branch is what made every rerun a
+            # resume. Without the file, the queue carries the seed instead.
+            if os.path.isfile(os.path.join(wt, provisioning.PROMPT_BASENAME)):
+                try:
+                    os.unlink(os.path.join(wt, provisioning.STARTED_MARKER))
+                except OSError:
+                    pass
+            else:
+                _queue_seed(title, seed)
         # Its MCP attach args were baked in when it was written. When they no
         # longer match this launch (reopened under a de-duplicated title — the
         # old one names ANOTHER live session's identity; attach toggled off;
@@ -489,6 +566,7 @@ def _ensure_agent_session(inst, title: str):
         cmd = provider.build_launch_command(
             providers.LaunchContext(
                 program=inst.Program or "",
+                prompt=seed,
                 resume=resume,
                 skip_permissions=False,
                 in_place=bool(getattr(inst, "InPlace", False)),
@@ -503,6 +581,9 @@ def _ensure_agent_session(inst, title: str):
         if cmd is None:
             cmd = inst.Program
             mcp_attached = False  # the bare program takes no launch args
+            if seed:
+                # A bare program takes no prompt argument: the queue types it.
+                _queue_seed(title, seed)
         # Export the env in FRONT of the command: this runs under `sh -c`, and
         # the `||` fallback chains mean a `K=V cmd` prefix would only cover the
         # first link of the chain.

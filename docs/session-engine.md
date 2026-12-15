@@ -841,6 +841,82 @@ A held record may also carry `resume` (the session's resume command) and
 automatic restore (`held.hold_refused_restore`, reason
 `REASON_RESTORE_REFUSED`); the row then has `held_resume`.
 
+### An agent that could not start
+
+`backend/web/core/start_guard.py`. Sometimes the agent CLI refuses to start
+for a reason outside its task: a file it reads at start can't be read. The
+usual case is a Windows drive that stalls under WSL. Claude Code then exits 1
+with "Unable to read managed policy settings … EIO". Before the guard, this
+read as "Agent closed": the session was held offline as a crash, and a
+relaunch resumed it with no prompt. So the first prompt was lost, and the
+worker sat at an empty prompt.
+
+**Noticed.** Every launch goes through `terminal._wrap_launch_cmd`. That
+wrapper notes the launch time. When the exit code is not 0, it saves the
+pane's last 200 lines next to the exit marker (`<name>.screen`). The save
+runs after the marker is written, so nothing that reads the code waits on
+it. The tick (`_instances_tick`) passes each reading to `start_guard.observe`
+before core.revive sees it. A launch less than 2 minutes old
+(`START_WINDOW_S`) that reads offline is checked against the provider's
+start-failure patterns ([providers.md](providers.md#start-failures-classifystart_failures-start_paths)).
+So is one that reads as a question: Claude stays up on its "Settings Error"
+dialog. The screen is the live pane, or else the saved screen. A launch this
+server never noted counts as young only when its pane or saved screen is that
+recent, so an old failure is never retried at boot. Until a match is judged,
+core.revive does not hold the session as a crash, and the emitter rings no
+bell (`holds_quiet`).
+
+**Retried.** A retryable cause is retried after 10, 20, 30 and 45 s
+(`RETRY_DELAYS`, 4 tries, about 2 minutes). Before each try, the failing path
+is stat'ed under a 3 s timeout on a daemon thread. The tick never waits: it
+reads the newest answer and starts a new probe when that answer is older than
+15 s. While the path still fails or has not answered, the try waits 8 s more
+and no try is spent. Once it answers, the session is relaunched through the
+one relaunch path (`_ensure_agent_session(start_retry=True)`), on a thread.
+That path first closes any pane the failed launch left. Automatic relaunches
+meanwhile (terminal attach, queue drain, revive) are refused with "couldn't
+start — trying again by itself". Retries skip the launch gate: they replace
+a start the gate already let through.
+
+**The task is kept.** The engine notes a fresh launch's first prompt as a
+seed (`Instance._configure_launch_command` → `note_seed`), in
+`start_seeds.json` (mode 600; the ticket pipeline writes the same file from
+its own process). The seed is cleared only when the agent is proven started:
+a working reading, or idle/limit for 15 s after its launch (`IDLE_PROOF_S`).
+While a seed is pending, `_ensure_agent_session` starts the agent fresh with
+that prompt instead of resuming:
+
+| Launch kind | How the seed goes back in |
+|---|---|
+| Plain launch | As `LaunchContext.prompt` |
+| Provisioned launcher | `.mindflock_started` is removed, so the launcher types `.mindflock_prompt.md` again |
+| CLI with no prompt argument | First in the prompt queue |
+
+Every other held prompt waits in the prompt queue: a held worker's task, a
+route step's brief, a moved session's brief, a revive's "continue". An item
+leaves the queue only when it is sent to an idle agent. While the guard owns
+the start, the drain neither relaunches the agent nor sends anything.
+
+**Words.** Each row carries `agent_start` (`row_state`). While retrying, the
+row reads "Trying again", muted and out of the bell. Its hint starts
+"Couldn't start: Windows drive not answering. Trying again…". The guard
+gives up when the cause can't be retried, after 4 tries, or once 150 s pass
+with the drive still down. The row then reads "Couldn't start", broken, with
+Restart. Restart releases the record (`revive.relaunch(release=True)` →
+`person_retry`), and the tries start over. On give-up the guard raises one
+needs-you To-do (`start-failed:<title>`). It names the file, says what that
+means in one sentence and gives the fix. When memory reads low or critical,
+it adds that being nearly out of memory is the likely cause. The To-do closes
+as soon as the agent starts.
+
+**Launch gate.** If a retryable failure named a path in the last minute and
+that path's newest probe still fails, `launch_gate.decide("auto")` waits with
+`why="drive"`, "waiting: the Windows drive isn't answering inside WSL
+(<path>)". The hold covers every automatic start. The gate is asked before a
+create has an instance or a program, and the stall is machine-wide. The hold
+lifts at the first passing probe, or a minute after the last failure. A
+person's start is never held.
+
 ### Asleep after a shutdown
 
 The laptop was turned off with agents running; the next morning every session

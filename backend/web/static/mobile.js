@@ -1337,6 +1337,20 @@
                                 ". It starts by itself once there is room." });
     if (inst.pending || inst.status === "loading")
       return st("starting", { hint: "Provisioning workspace" });
+    // Its agent could not START (backend core/start_guard; the rail's
+    // sessionState.ts agentStartState): "Trying again" while the server
+    // retries, "Couldn't start" with Restart once it gave up — never "Agent
+    // closed" or a Question over the error the CLI left.
+    if (inst.agent_start) {
+      var as = inst.agent_start;
+      var ashint = [as.text || "Couldn't start.", as.detail || "",
+                    as.state === "gave_up" ? "Restart tries again. Its task is kept until the agent starts."
+                                           : "Its task is kept and goes to the agent once it starts."]
+                   .filter(Boolean).join("\n");
+      if (as.state === "gave_up")
+        return st("offline", { label: "Couldn't start", restartable: !inst.remote_peer, hint: ashint });
+      return st("starting", { label: "Trying again", tone: "muted", hint: ashint });
+    }
     if (inst.sleeping)
       return st("idle", { label: "Sleeping", tone: "muted",
                           hint: (inst.sleeping.reason === "shutdown"

@@ -86,6 +86,64 @@
           "default": "",
           "description": "Regex with ONE capture group holding a climbing turn counter from the CLI's status line. Feeds `BaseProvider.progress_token_pattern`. Fills `ProviderConfig.progress_pattern`."
         },
+        "start_failures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pattern": {
+                "type": "string",
+                "format": "regex",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string"
+              },
+              "cause": {
+                "type": "string",
+                "enum": [
+                  "",
+                  "io_error",
+                  "missing",
+                  "no_space",
+                  "other",
+                  "permission",
+                  "too_many_files"
+                ]
+              },
+              "retry": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "pattern"
+            ]
+          },
+          "examples": [
+            [
+              {
+                "name": "config-read",
+                "pattern": "cannot read (?P<path>/\\S+): (?P<errno>E[A-Z]+)"
+              }
+            ]
+          ],
+          "default": [],
+          "description": "How the CLI says it could not START (`[[classify.start_failures]]`): `backend.providers.start_failures.StartFailurePattern` each — a regex naming `errno` (and `path`), optionally the cause and whether a retry can help. Empty = no start-failure detection. Fills `ProviderConfig.start_failures`."
+        },
+        "start_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^/"
+          },
+          "examples": [
+            [
+              "/mnt/c/MyCli/policy.json"
+            ]
+          ],
+          "default": [],
+          "description": "Absolute paths the CLI reads before it starts (`[classify] start_paths`): doctor and the launch hold stat the ones on a Windows drive under WSL. Fills `ProviderConfig.start_paths`."
+        },
         "trust_keystroke": {
           "type": "string",
           "default": "enter",

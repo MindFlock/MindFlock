@@ -22,6 +22,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with Cancel move. A late rollback never closes a copy someone has since
   used: both are kept, and a To-do says where each one is. See
   docs/placement.md.
+- **An agent that can't start for a reason outside its task now tries again
+  by itself.** On WSL, Claude Code refuses to start when the Windows drive
+  stops answering ("Unable to read managed policy settings … EIO"). The row
+  now says "Couldn't start: Windows drive not answering. Trying again…".
+  Before each try, MindFlock checks that the file answers again, and it
+  retries about four times over two minutes. Notifications stay quiet
+  meanwhile. If retrying can't fix it, one To-do names the file, says what is
+  wrong and how to fix it, and Restart on the row tries again. While the
+  drive isn't answering, new automatic starts wait for it, a minute at most.
+  `mindflock doctor` shows the drive's state. Agent CLIs declare their
+  start-failure patterns as provider data (`[[classify.start_failures]]`,
+  `start_paths`). Claude, codex, aider and opencode ship with patterns taken
+  from their real error screens. See docs/providers.md.
+
+### Fixed
+
+- **A worker whose first launch failed no longer sits at an empty prompt.**
+  Its task used to go in only with the first launch, and every relaunch
+  resumed without it. The first prompt is now kept until the agent has
+  really started, and any relaunch before that hands it over again.
 
 ## [0.19.0] - 2026-12-15
 

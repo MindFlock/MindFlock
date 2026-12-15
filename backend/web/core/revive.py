@@ -523,6 +523,12 @@ def relaunch(
     was_held = _held.info(title) if release else None
     if was_held is not None:
         _held.release(title)
+    if release:
+        # A person's Start of an agent that could not start is its Try
+        # again: the tries start over, now (core.start_guard).
+        from backend.web.core import start_guard as _start_guard
+
+        _start_guard.person_retry(title)
     mid_turn = died_mid_turn(srv, inst, title)
     _drop_quit_shell(srv, inst, title)
     name, err = srv._ensure_agent_session(inst, title)

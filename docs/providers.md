@@ -514,6 +514,12 @@ working_patterns = ["(?i)esc to interrupt"]  # status line of a LIVE turn
 dialog_layout = "goose"            # optional: it draws a known CLI's dialogs
 input_prompt = '> '                # optional: regex its input line starts with,
                                    # right under the box's ─── rule (see below)
+start_paths = ["/mnt/c/MyCli/policy.json"]  # optional: files it reads at start
+[[classify.start_failures]]        # optional: how it says it could not START
+name = "config-read"
+pattern = "cannot read (?P<path>/\\S+): (?P<errno>E[A-Z]+)"
+# cause = "io_error"               # only when the pattern has no errno group
+# retry = true                     # overrides the errno's own answer
 
 [activity]                         # opt-in: activity via the CLI's own hooks
 hooks_file = ".mycli/hooks.json"   # repo-local hooks config, merged into at launch
@@ -554,6 +560,64 @@ that frame and has to wait for the next poll (~4 s) to be classified from
 movement. The built-ins are all short and version-stable: `esc to interrupt`
 (claude), `esc to cancel`, `esc interrupt`, `(Ctrl+C to interrupt)`, `Waiting
 for LLM`.
+
+### Start failures (`[[classify.start_failures]]`, `start_paths`)
+
+An agent CLI can fail to start for a reason that has nothing to do with its
+task: a file it reads at start cannot be read. On WSL the usual one is a
+Windows drive that stops answering (the CLI gets `EIO`), and Claude Code then
+refuses to start at all: it prints `Unable to read managed policy settings`,
+names `/mnt/c/Program Files/ClaudeCode/managed-settings.json` and exits 1.
+Without a way to recognise this, the session read as "Agent closed", and a
+relaunch resumed the conversation with no prompt. The first prompt never
+reached the agent, so the worker sat at an empty prompt.
+
+A provider declares what that looks like. Each `[[classify.start_failures]]`
+entry is a regex, matched (multi-line) against the last 80 non-blank lines of
+the pane the CLI left. Its named groups are:
+
+| Group | Meaning |
+|---|---|
+| `errno` | The error's name (`EIO`) or number (`5`); it gives the cause and whether a retry can help |
+| `path` | The file it could not read: probed before each retry and named to the person. Line breaks inside it are dropped (a wrapped pane) |
+
+A pattern without an `errno` group must set `cause`. The causes, and what the
+errno table makes of each (`backend/providers/start_failures.py`
+`ERRNO_CAUSES`):
+
+| Cause | Errors | Retried by itself |
+|---|---|---|
+| `io_error` | EIO, EREMOTEIO, ETIMEDOUT, ESTALE, ENOTCONN, EAGAIN, EBUSY, EHOSTDOWN, EINTR | yes |
+| `too_many_files` | EMFILE, ENFILE | yes |
+| `permission` | EACCES, EPERM, EROFS | no |
+| `missing` | ENOENT, ENOTDIR, ELOOP | no |
+| `no_space` | ENOSPC, EDQUOT | no |
+
+`retry` overrides that answer for one pattern. `start_paths` lists files the
+CLI reads at every start. `mindflock doctor` stats the ones on a Windows
+drive (`windows-drive` check, WSL only, 3 s timeout).
+
+A Python provider overrides `start_failure_patterns()` and `start_paths()`
+instead. `start_failure(screen)` returns the parsed `StartFailure` or None.
+
+**Write the pattern from the real screen.** Each bundled pattern was taken
+from what the real binary printed, with the failing path on a scratch FUSE
+drive that answers every lookup with the error. Warnings the CLI carries on
+past must not match. Claude's `EACCES` on the same policy file is only a
+warning, for example, and matching it would stop a working agent.
+
+| CLI | What it does on an unreadable start file | Pattern |
+|---|---|---|
+| claude 2.1.347 | Policy file (WSL only): `Unable to read managed policy settings` … `Settings file could not be read: EIO …`, exit 1. User settings: stays up on a "Settings Error" dialog. Unreadable home: `Claude Code could not start: EIO …`, exit 1 | `managed-policy`, `settings-dialog`, `could-not-start` |
+| codex 0.164.0 | ``Error: … failed to read environment config `…`: I/O error (os error 5)``, exit 1 | `config-read` |
+| aider 0.86.2 | `# Uncaught OSError …` / `OSError: [Errno 5] …: '<path>'`, then waits on "Open a GitHub Issue? (Y/n)" | one pattern |
+| opencode 1.17.15 | Bun's `EIO: i/o error, mkdir '<path>'` with a `code: "EIO"` line, exit 1 | `data-dir` |
+| goose 1.41.0 | Not verified. It treats an unreadable config as absent and goes on to its first-run question, so there is nothing to match | none |
+
+The other CLIs were not tried; they declare none.
+
+What the server does with a match is in
+[session-engine.md](session-engine.md#an-agent-that-could-not-start).
 
 The optional `[activity]` table opts a CLI that has its own hooks engine into
 the marker mechanism above: `hooks_file` names the repo-local hooks config

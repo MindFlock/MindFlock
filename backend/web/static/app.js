@@ -24332,6 +24332,16 @@ var STATE_WORDS = {
 		tone: "failed",
 		needsYou: false
 	},
+	couldnt_start: {
+		label: "Couldn't start",
+		tone: "failed",
+		needsYou: false
+	},
+	trying_again: {
+		label: "Trying again",
+		tone: "quiet",
+		needsYou: false
+	},
 	working: {
 		label: "Working",
 		tone: "working",
@@ -24382,7 +24392,11 @@ function stateWordKey(ss, inst) {
 		case "flight_halted": return "halted";
 		default: return null;
 	}
-	if (ss.state === "offline") return ss.label === STATE_WORDS.offline.label ? "offline" : null;
+	if (ss.state === "offline") {
+		if (ss.label === STATE_WORDS.couldnt_start.label) return "couldnt_start";
+		return ss.label === STATE_WORDS.offline.label ? "offline" : null;
+	}
+	if (ss.state === "starting") return ss.label === STATE_WORDS.trying_again.label ? "trying_again" : null;
 	if (ss.state === "working") return ss.label === STATE_WORDS.working.label ? "working" : null;
 	if (ss.state === "idle") {
 		if (ss.label === STATE_WORDS.ready_to_check.label) return "ready_to_check";
@@ -25683,7 +25697,8 @@ var WAIT_WHYS = [
 	"cap",
 	"spacing",
 	"queue",
-	"restart"
+	"restart",
+	"drive"
 ];
 function asWaitWhy(v) {
 	return typeof v === "string" && WAIT_WHYS.includes(v) ? v : null;
@@ -25693,6 +25708,7 @@ function whyFromReason(reason) {
 	if (/automatic starts stop at/i.test(r)) return "cap";
 	if (/automatic starts are \d+\s*s apart|the last agent started/i.test(r)) return "spacing";
 	if (/before the restart/i.test(r)) return "restart";
+	if (/isn't answering/i.test(r)) return "drive";
 	if (/still starting/i.test(r)) return "warming";
 	return "memory";
 }
@@ -25715,6 +25731,7 @@ function waitChip(why, position = 1) {
 			return ahead ? "Queued — " + ahead + " ahead" : "Queued";
 		}
 		case "restart": return "Queued";
+		case "drive": return "Waiting for the drive";
 	}
 }
 function waitClears(why) {
@@ -25725,6 +25742,7 @@ function waitClears(why) {
 		case "cap": return "It starts by itself when a running agent finishes or goes to sleep";
 		case "queue": return "It starts by itself after the ones ahead of it";
 		case "restart": return "It was waiting before MindFlock restarted and starts by itself when its turn comes";
+		case "drive": return "A drive agents read at start isn't answering; it starts by itself once it does (a minute at most)";
 	}
 }
 function waitKindWord(kind, creates) {
@@ -25774,6 +25792,7 @@ function holdHead(why) {
 		case "spacing": return "Starting agents one at a time";
 		case "queue":
 		case "restart": return "New agents queued";
+		case "drive": return "A drive isn't answering — new agents wait";
 	}
 }
 function runWaitBadge(why) {
@@ -25799,6 +25818,10 @@ function runWaitBadge(why) {
 			label: "queued",
 			title: "Queued tasks start in turn"
 		};
+		case "drive": return {
+			label: "drive",
+			title: "A drive agents read at start isn't answering — queued tasks start once it does"
+		};
 	}
 }
 function runWaitLine(why) {
@@ -25809,6 +25832,7 @@ function runWaitLine(why) {
 		case "spacing": return "starting queued lines one at a time";
 		case "queue":
 		case "restart": return "queued lines start in turn";
+		case "drive": return "waiting for a drive that isn't answering — queued lines start once it does";
 	}
 }
 function gaugeOkWords(why) {
@@ -25819,6 +25843,7 @@ function gaugeOkWords(why) {
 		case "spacing": return "OK — starting agents one at a time";
 		case "queue":
 		case "restart": return "OK — new agents queued";
+		case "drive": return "OK — a drive isn't answering, new agents wait";
 	}
 }
 function stopWaitingToast(name, creates) {
@@ -26035,6 +26060,30 @@ function startFailedHint(f) {
 	if (prompt) hint += "\nIts prompt: " + prompt;
 	return hint + "\nNothing retries it by itself — its ⋯ menu has what you can do.";
 }
+function agentStartHint(a) {
+	const lines = [String(a.text || "").trim() || "Couldn't start.", String(a.detail || "").trim()];
+	if (a.state === "gave_up") lines.push("Restart tries again. Its task is kept until the agent starts.");
+	else lines.push("Its task is kept and goes to the agent once it starts.");
+	return lines.filter(Boolean).join("\n");
+}
+function agentStartState(inst, a) {
+	if (a.state === "gave_up") return {
+		state: "offline",
+		label: STATE_WORDS.couldnt_start.label,
+		tone: "broken",
+		inBell: false,
+		restartable: !inst.device,
+		hint: agentStartHint(a)
+	};
+	return {
+		state: "starting",
+		label: STATE_WORDS.trying_again.label,
+		tone: "muted",
+		inBell: false,
+		restartable: false,
+		hint: agentStartHint(a)
+	};
+}
 function startFailedState(f) {
 	return {
 		state: "offline",
@@ -26228,6 +26277,7 @@ function deriveSessionState(inst, extras) {
 	};
 	if (inst.waiting_for_memory) return waitingState(inst.waiting_for_memory, now);
 	if (inst.start_failed) return startFailedState(inst.start_failed);
+	if (inst.agent_start) return agentStartState(inst, inst.agent_start);
 	if (inst.pending || inst.status === "loading") return {
 		state: "starting",
 		label: STATE_LABEL$1.starting,

@@ -31,6 +31,7 @@ from . import claude_background
 from . import claude_timers
 from ._timeparse import ts_epoch
 from .launch_script import program_word, unless_killed
+from .start_failures import StartFailurePattern
 
 # Activity markers live in the shared, provider-agnostic module (Codex reuses
 # the same {state, ts} marker + hook-command machinery).
@@ -91,6 +92,60 @@ def claude_launch_command(
             f"{unless_killed(plain)}"
         )
     return fresh
+
+
+#: How Claude Code says it could not START for a reason outside the task
+#: (backend.providers.start_failures). Each wording was SEEN on 2026-12-15
+#: from the real 2.1.347 binary, HOME on a scratch folder and the failing
+#: path on a FUSE drive inside a private user+mount namespace that answers
+#: every lookup with the chosen errno (no real file was touched):
+#:
+#: - "managed-policy": under WSL it reads the administrator's policy from
+#:   ``/mnt/c/Program Files/ClaudeCode/managed-settings.json``. When that
+#:   ``stat`` fails with anything but ENOENT/EACCES (EIO, ETIMEDOUT,
+#:   ENOTCONN, ESTALE, EAGAIN, EBUSY, ELOOP, ENOSPC, EMFILE all seen) it
+#:   prints "Unable to read managed policy settings. … Contact your
+#:   administrator. Detail: <path>: Settings file could not be read: EIO:
+#:   i/o error, stat '<path>'" and exits 1, interactive and ``-p`` alike.
+#:   The owner's screen (2026-12-15) drew the same lines in another order
+#:   ("Unable to read…" last), so the pattern does not depend on it.
+#:   (EACCES is only a warning — "Managed settings failed to load; policies
+#:   from the failed source are NOT in effect" — and it carries on; ENOENT is
+#:   silence: there is no policy.)
+#: - "settings-dialog": its own user settings file unreadable (EIO) → it
+#:   stays UP on a "Settings Error" dialog (Fix with Claude / Exit and fix
+#:   manually / Continue without these settings).
+#: - "could-not-start": its home unreadable → "Claude Code could not start:
+#:   EIO: i/o error, open '<path>'", exit 1.
+CLAUDE_START_FAILURES = (
+    StartFailurePattern(
+        name="managed-policy",
+        pattern=(
+            r"(?s)(?=.*Unable to read managed policy settings)"
+            r".*?Settings file could not be read: (?P<errno>E[A-Z0-9]+)\b[^']*?"
+            r"'(?P<path>[^']+)'"
+        ),
+    ),
+    StartFailurePattern(
+        name="settings-dialog",
+        pattern=(
+            r"(?s)Settings Error.*?"
+            r"Settings file could not be read: (?P<errno>E[A-Z0-9]+)\b[^']*?"
+            r"'(?P<path>[^']+)'.*?Continue without these settings"
+        ),
+    ),
+    StartFailurePattern(
+        name="could-not-start",
+        pattern=(
+            r"Claude Code could not start: (?P<errno>E[A-Z0-9]+)\b[^'\n]*?"
+            r"'(?P<path>[^'\n]+)'"
+        ),
+    ),
+)
+
+#: What Claude Code reads before it starts, on a Windows drive under WSL: its
+#: administrator policy file.
+CLAUDE_START_PATHS = ("/mnt/c/Program Files/ClaudeCode/managed-settings.json",)
 
 
 class ClaudeProvider(BaseProvider):
@@ -580,6 +635,13 @@ class ClaudeProvider(BaseProvider):
             cache_env=ctx.cache_env,
             launch_args=ctx.launch_args,
         )
+
+    # --- start failures ---------------------------------------------------- #
+    def start_failure_patterns(self) -> tuple:
+        return CLAUDE_START_FAILURES
+
+    def start_paths(self) -> tuple:
+        return CLAUDE_START_PATHS
 
     # --- terminal classification ------------------------------------------ #
     def trust_prompt(self) -> Optional[TrustSpec]:
