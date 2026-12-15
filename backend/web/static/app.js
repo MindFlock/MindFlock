@@ -28976,37 +28976,23 @@ function installVerifyRedirect() {
 }
 //#endregion
 //#region src/lib/deckMode.ts
-var DECK_MODE_KEY = "mf_decisions_mode";
-var OLD_TODO_LAYOUT_KEY = "mf_todo_layout";
-var DEFAULT_DECK_MODE = "list";
+var DECK_MODE_KEY = "mf_decisions_mode_pick";
+var OLD_DECK_MODE_KEYS = ["mf_decisions_mode", "mf_todo_layout"];
+var DEFAULT_DECK_MODE = "cards";
 function deckMode(kv = safeStorage$1()) {
 	try {
 		const v = kv?.getItem(DECK_MODE_KEY);
-		if (v === "cards" || v === "list") return v;
-		if (kv?.getItem(OLD_TODO_LAYOUT_KEY) === "focus") return "cards";
-		return DEFAULT_DECK_MODE;
+		return v === "cards" || v === "list" ? v : DEFAULT_DECK_MODE;
 	} catch {
 		return DEFAULT_DECK_MODE;
 	}
 }
-var DECK_HISTORY_KEYS = {
-	dismissed: "mf.decisions.dismissed",
-	view: "mf_view"
-};
-function settleDeckMode(kv = safeStorage$1()) {
+function dropOldDeckMode(kv = safeStorage$1()) {
 	try {
-		if (!kv) return null;
-		const had = kv.getItem(DECK_MODE_KEY);
-		if (had === "cards" || had === "list") return had;
-		const mode = kv.getItem(OLD_TODO_LAYOUT_KEY) === "focus" || kv.getItem(DECK_HISTORY_KEYS.dismissed) !== null || kv.getItem(DECK_HISTORY_KEYS.view) === "decisions" ? "cards" : DEFAULT_DECK_MODE;
-		kv.setItem(DECK_MODE_KEY, mode);
-		kv.removeItem(OLD_TODO_LAYOUT_KEY);
-		return mode;
-	} catch {
-		return null;
-	}
+		for (const k of OLD_DECK_MODE_KEYS) kv?.removeItem(k);
+	} catch {}
 }
-var MODE_HINT_KEY = "mf_decisions_mode_hint";
+var MODE_HINT_KEY = "mf_decisions_mode_hint2";
 function modeHintSeen(kv = safeStorage$1()) {
 	try {
 		return !kv || kv.getItem(MODE_HINT_KEY) !== null;
@@ -29020,12 +29006,11 @@ function markModeHintSeen(kv = safeStorage$1()) {
 	} catch {}
 }
 function modeHintWords(mode) {
-	return mode === "list" ? "Everything waiting on you, in one list. Prefer one card at a time? Switch here." : "One card at a time, as before. To see everything at once, switch to List here.";
+	return mode === "list" ? "Everything waiting on you, in one list. For one card at a time, switch here." : "One card at a time. To see everything on one screen, switch to List here.";
 }
 function setDeckMode(v, kv = safeStorage$1()) {
 	try {
 		kv?.setItem(DECK_MODE_KEY, v);
-		kv?.removeItem(OLD_TODO_LAYOUT_KEY);
 	} catch {}
 }
 function safeStorage$1() {
@@ -29114,7 +29099,7 @@ function setSessionSelector(fn) {
 }
 var _threadSeq = 0;
 var _focusSeq = 0;
-settleDeckMode();
+dropOldDeckMode();
 var useUi = create((set, get) => ({
 	focused: null,
 	prevFocused: null,
@@ -41928,6 +41913,9 @@ var COUNTED_KINDS = [
 ];
 function countsAsNeedsYou(kind) {
 	return COUNTED_KINDS.includes(typeof kind === "string" ? kind : kind.kind);
+}
+function waitingStepId(w) {
+	return w?.flight?.step_id || w?.flight?.step || "";
 }
 function withFlightYou(waiting, instances) {
 	const out = (waiting || []).slice();
@@ -72718,6 +72706,11 @@ function toClose(items, sel) {
 function closeLabel(n) {
 	if (n <= 0) return "Close finished sessions";
 	return `Close ${n} finished session${n === 1 ? "" : "s"}`;
+}
+function closeTitle(n, busy = false) {
+	if (busy) return "Closing…";
+	if (n <= 0) return "Tick the sessions to close";
+	return "Closes the ticked sessions — their folder and branch stay; reopen any from Recently closed";
 }
 function tallyLine(items) {
 	const safe = items.filter((i) => i.action === "close").length;
@@ -174682,11 +174675,25 @@ function routeOf(r, inst) {
 	if (!id) return null;
 	const full = r.flight;
 	const step = full?.steps?.[full.cursor];
+	const wStep = waitingStepId(w);
+	const at = wStep ? {
+		id: wStep,
+		title: w?.flight?.step_title || "",
+		kind: w?.flight?.kind || ""
+	} : step?.id ? {
+		id: step.id,
+		title: step.title || "",
+		kind: step.kind || ""
+	} : {
+		id: fl?.step?.id || "",
+		title: fl?.step?.title || "",
+		kind: fl?.step?.kind || ""
+	};
 	return {
 		id,
-		step_id: w?.flight?.step_id || fl?.step?.id || step?.id || "",
-		step_title: w?.flight?.step_title || fl?.step?.title || step?.title || "",
-		step_kind: fl?.step?.kind || step?.kind || "",
+		step_id: at.id,
+		step_title: at.title || fl?.step?.title || step?.title || "",
+		step_kind: at.kind || fl?.step?.kind || step?.kind || "",
 		plan: fl?.plan_name || full?.plan_name || w?.text || "",
 		reason: full?.reason || w?.reason || ""
 	};
@@ -176296,6 +176303,12 @@ function TodoListEmbed({ tab, onClose, pane, calm = false }) {
 }
 //#endregion
 //#region src/components/todo/review/ReadyToCheckGroup.tsx
+var STATUS_TONE = {
+	failed: "failed",
+	no_proof: "attention",
+	unchecked: "attention",
+	all_checked: "working"
+};
 function SessChip({ session }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "rv-sess",
@@ -176309,7 +176322,7 @@ function SessChip({ session }) {
 function StatusChip({ card }) {
 	const s = cardStatus(card);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "rv-status rv-status-" + s.kind,
+		className: stateChipClass(STATUS_TONE[s.kind] || "quiet") + " rv-status rv-status-" + s.kind,
 		children: s.label
 	});
 }
@@ -176471,14 +176484,14 @@ function CheckCardView(p) {
 						className: "rv-head-acts",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "rv-btn",
+							className: btnClass("secondary"),
 							disabled: !p.sessionLive,
 							title: p.sessionLive ? "What this session changed" : "The session is closed",
 							onClick: p.onOpenDiff,
 							children: "Open diff"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "rv-btn",
+							className: btnClass("secondary"),
 							disabled: !p.sessionLive,
 							title: p.sessionLive ? "Go to the session" : "The session is closed",
 							onClick: p.onOpenSession,
@@ -176541,14 +176554,14 @@ function CheckCardView(p) {
 									"aria-label": "Step " + (i + 1),
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 										type: "button",
-										className: "rv-btn rv-works" + (s.result === "works" ? " on" : ""),
+										className: btnClass("secondary", "sm") + " rv-works" + (s.result === "works" ? " on" : ""),
 										"aria-pressed": s.result === "works",
 										disabled: busy === "step" + i,
 										onClick: () => void step(i, s, "works"),
 										children: "Works"
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 										type: "button",
-										className: "rv-btn rv-doesnt" + (s.result === "doesnt" ? " on" : ""),
+										className: btnClass("secondary", "sm") + " rv-doesnt" + (s.result === "doesnt" ? " on" : ""),
 										"aria-pressed": s.result === "doesnt",
 										disabled: busy === "step" + i,
 										onClick: () => void step(i, s, "doesnt"),
@@ -176596,13 +176609,13 @@ function CheckCardView(p) {
 							className: "rv-acts",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "rv-btn",
+								className: btnClass("ghost"),
 								disabled: !!busy,
 								onClick: () => setSending(false),
 								children: "Cancel"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "rv-btn rv-btn-warn",
+								className: btnClass("primary"),
 								disabled: !!busy,
 								onClick: () => void verdict("send_back", note.trim() || sendBackDefault(card)),
 								children: busy === "send_back" ? "Sending…" : "Send back"
@@ -176617,7 +176630,7 @@ function CheckCardView(p) {
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "rv-btn",
+							className: btnClass("secondary"),
 							disabled: checking || !!busy,
 							onClick: () => void check(),
 							children: checking ? "Agent checking…" : "Have an agent check all"
@@ -176625,14 +176638,14 @@ function CheckCardView(p) {
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "rv-grow" }),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "rv-btn",
+							className: btnClass("secondary"),
 							disabled: !!busy,
 							onClick: () => setSending(true),
 							children: "Send back…"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "rv-btn rv-btn-primary",
+							className: btnClass("primary"),
 							disabled: !!busy,
 							onClick: () => void verdict("looks_good"),
 							children: busy === "looks_good" ? "Working…" : "✓ Looks good"
@@ -176667,7 +176680,7 @@ function ClaimRow({ claim, checking, busy, onCheck }) {
 						children: "no proof — claim only"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "rv-btn rv-btn-sm",
+						className: btnClass("secondary", "sm"),
 						disabled: checking || busy,
 						onClick: onCheck,
 						children: checking ? "Agent checking…" : "Have an agent check"
@@ -176706,6 +176719,12 @@ function ClaimRow({ claim, checking, busy, onCheck }) {
 }
 //#endregion
 //#region src/components/todo/CouldntDoView.tsx
+var REASON_TONE = {
+	unclear: "attention",
+	model_limit: "failed",
+	no_check: "quiet",
+	"": "quiet"
+};
 function modelLabel(it) {
 	if (it.model) return it.model;
 	return it.program ? `${it.program} · default model` : "";
@@ -176720,6 +176739,15 @@ function CouldntDoView({ onLeave }) {
 	}, [items, pick]);
 	const summary = reasonSummary(q.data?.counts);
 	const fixable = fixableNote(q.data?.counts);
+	if (q.data && !q.error && !items.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "todo-body cd-body is-empty",
+		id: "couldnt-do-view",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "todo-empty-line muted",
+			id: "couldnt-do-empty",
+			children: "Nothing here. Tasks an agent couldn’t finish land here — from a session’s menu (Couldn’t do this…) or a worker’s failed report."
+		})
+	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "todo-body cd-body",
 		id: "couldnt-do-view",
@@ -176780,7 +176808,7 @@ function CouldntDoView({ onLeave }) {
 }
 function ReasonChip({ reason }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "cd-chip cd-chip-" + (reason || "unsorted"),
+		className: stateChipClass(REASON_TONE[reason || ""] || "quiet") + " cd-chip cd-chip-" + (reason || "unsorted"),
 		children: REASON_LABEL[reason]
 	});
 }
@@ -176855,7 +176883,7 @@ function CouldntDoDetail({ it, onLeave }) {
 					type: "button",
 					role: "radio",
 					"aria-checked": it.reason === r,
-					className: "cd-chip cd-chip-" + r + (it.reason === r ? " on" : ""),
+					className: btnClass("secondary", "sm") + " cd-pick cd-pick-" + r + (it.reason === r ? " on" : ""),
 					disabled: busy,
 					onClick: () => void act("Couldn’t sort it", () => patchItem(it.id, { reason: it.reason === r ? "" : r })),
 					children: REASON_LABEL[r]
@@ -176916,7 +176944,7 @@ function CouldntDoDetail({ it, onLeave }) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "btn-primary",
+						className: btnClass("primary"),
 						disabled: busy,
 						title: "Opens New with the task, what went wrong last time, and a request to say first how the result will be checked",
 						onClick: () => {
@@ -176927,12 +176955,14 @@ function CouldntDoDetail({ it, onLeave }) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
+						className: btnClass("secondary"),
 						disabled: busy,
 						onClick: () => void act("Couldn’t mark it done", () => markDone(it.id)),
 						children: "Mark done"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
+						className: btnClass("danger"),
 						disabled: busy,
 						title: "Takes it off the list",
 						onClick: () => void act("Couldn’t remove it", () => dropItem(it.id)),
@@ -177027,9 +177057,9 @@ function TidyView({ onLeave }) {
 					className: "tidy-empty muted",
 					children: ["Couldn’t load the list: ", errMsg(q.error)]
 				}) : !items.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "tidy-empty muted",
+					className: "tidy-empty todo-empty-line muted",
 					id: "tidy-empty",
-					children: "Nothing left over. Sessions agents start close by themselves once their work is merged; the ones that can’t (unmerged commits, uncommitted changes, a job still running) show up here when their work stops."
+					children: "Nothing left over. Finished agent sessions that can’t close by themselves (unmerged commits, uncommitted changes, a job still running) show up here."
 				}) : groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "tidy-group" + (g.gone ? " is-gone" : ""),
 					"aria-label": groupLabel(g),
@@ -177059,6 +177089,7 @@ function TidyView({ onLeave }) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
+						className: btnClass("secondary"),
 						id: "tidy-select-safe",
 						title: "Tick every row with nothing to lose",
 						onClick: () => setSel(selectAllSafe(items, keepBranch)),
@@ -177069,6 +177100,7 @@ function TidyView({ onLeave }) {
 						title: "Also close sessions whose commits are not merged — their branch stays in git",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 							type: "checkbox",
+							className: "tidy-check",
 							checked: keepBranch,
 							onChange: (e) => onKeepBranch(e.target.checked)
 						}), "Include unmerged work (keep branch)"]
@@ -177081,9 +177113,10 @@ function TidyView({ onLeave }) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "btn-primary",
+						className: btnClass("primary"),
 						id: "tidy-close",
 						disabled: !sending.length || busy,
+						title: closeTitle(sending.length, busy),
 						onClick: doClose,
 						children: busy ? "Closing…" : closeLabel(sending.length)
 					})
@@ -177098,14 +177131,16 @@ function TidyRow({ it, ticked, onTick, onOpen }) {
 		className: "tidy-row tidy-" + it.action + (ticked ? " is-ticked" : ""),
 		"data-leftover": it.title,
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+			can ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 				type: "checkbox",
-				className: "tidy-tick",
-				checked: can && ticked,
-				disabled: !can,
-				title: can ? ACTION_LABEL[it.action] : "Never closed from here — open it",
-				"aria-label": (can ? "Close " : "Can’t close ") + displayName(it.title),
+				className: "tidy-tick tidy-check",
+				checked: ticked,
+				title: ACTION_LABEL[it.action],
+				"aria-label": "Close " + displayName(it.title),
 				onChange: onTick
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "tidy-tick tidy-tick-none",
+				"aria-hidden": "true"
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "tidy-main",
@@ -177118,8 +177153,13 @@ function TidyRow({ it, ticked, onTick, onOpen }) {
 								children: displayName(it.title)
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "tidy-chip tidy-chip-" + it.kind,
+								className: stateChipClass("quiet") + " tidy-chip tidy-chip-" + it.kind,
 								children: KIND_LABEL[it.kind]
+							}),
+							!can && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: stateChipClass("attention") + " tidy-look",
+								title: "Never closed from here — open it",
+								children: ACTION_LABEL[it.action]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "tidy-age muted",
@@ -177162,12 +177202,12 @@ function TidyRow({ it, ticked, onTick, onOpen }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "tidy-acts",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				children: [can && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "tidy-action tidy-action-" + it.action,
 					children: ACTION_LABEL[it.action]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "tidy-open",
+					className: btnClass("secondary", "sm") + " tidy-open",
 					onClick: onOpen,
 					title: "Open " + displayName(it.title),
 					children: "Open"
@@ -177274,6 +177314,15 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 	const empty = rows.length === 0 && cards.length === 0;
 	const at = selRow ? rows.indexOf(selRow) : -1;
 	const lead = selRow ? focusLead(at, rows.length) : null;
+	if (parts.needs && !parts.yours && empty) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "todo-body is-empty",
+		"data-layout": "list",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "todo-empty-line muted",
+			id: "todo-list-empty",
+			children: emptyWords || "Nothing needs you right now. When an agent stops for you or finishes work to check, it shows up here."
+		})
+	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "todo-body",
 		"data-layout": "list",
@@ -177323,11 +177372,6 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 						})
 					})]
 				}),
-				parts.needs && !parts.yours && empty && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "todo-detail-empty muted",
-					id: "todo-list-empty",
-					children: emptyWords || "Nothing needs you and nothing is waiting to be checked."
-				}),
 				parts.yours && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
 					className: "todo-group todo-yours",
 					id: "todo-group-yours",
@@ -177367,7 +177411,7 @@ function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list: given,
 				}) : shown?.group === "yours" ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "todo-detail-empty muted",
 					id: "todo-detail-empty",
-					children: empty && !hist && parts.needs ? "Nothing is blocked on you and nothing is waiting to be checked." : "Pick something on the left to see it here."
+					children: hist ? null : "Pick something on the left to see it here."
 				}),
 				parts.yours && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "todo-ext-detail",
@@ -178122,13 +178166,16 @@ function DecisionsView({ windowed = false }) {
 					id: "dc-help",
 					children: "Everything waiting on you, in one place: agents stopped until you answer or approve, and finished work to check. One at a time shows a card to approve, reject, steer or put off; List shows them all, most urgent first. Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs."
 				}),
-				meta,
-				actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					hint,
-					modeToggle,
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddDoor, { onAdd: addToList }),
-					menu
-				] })
+				meta: (meta || hint) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [meta, hint] }),
+				actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "dc-head-acts",
+					id: "dc-head-acts",
+					children: [
+						modeToggle,
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddDoor, { onAdd: addToList }),
+						menu
+					]
+				})
 			}),
 			tabs,
 			scopeLine,

@@ -2,6 +2,7 @@
    Tokens only (styles/tokens.css, tones.css): both themes follow. */
 
 #decisions-view {
+  container: decisions / inline-size;
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -11,12 +12,18 @@
   padding: 0 var(--sp-5, 12px) var(--sp-5, 12px);
 }
 
+/* The head: title · ? · (the deck's count and keys) on the left; the mode,
+   + Add and ⋯ on the right. It was a dialog's head and the view gave it no
+   top padding (the dialog's frame used to), so its 28px buttons sat hard
+   against the window's top edge. The padding is the head's own: it is
+   sticky, and its fill covers what scrolls under it. */
 .dc-head {
   flex: 0 0 auto;
   position: sticky;
   top: 0;
   z-index: 2;
   background: var(--bg);
+  padding: var(--sp-5, 12px) 0 var(--sp-4, 8px);
 }
 
 .dc-count {
@@ -29,6 +36,14 @@
   font-size: var(--fs-xs);
   color: var(--muted);
   white-space: nowrap;
+}
+/* The keys say it once more in the head; under ~800px of view they would
+   push the mode, + Add and ⋯ to a second line, and the card's own buttons
+   carry the same arrows (← Reject, ↑ Steer, ↓ Later, Approve →). */
+@container decisions (max-width: 800px) {
+  .dc-keys {
+    display: none;
+  }
 }
 .dc-keys kbd,
 .dc-options kbd {
@@ -1109,10 +1124,18 @@ p.dc-muted {
 
 /* --- One place: the head's toggle, the scope line, the board -------------- */
 
-/* The head wraps on a narrow window rather than pushing its buttons off. */
+/* The head wraps on a narrow window rather than pushing its buttons off:
+   the right-hand group moves under the title as one. */
 .dc-head {
   flex-wrap: wrap;
-  row-gap: var(--sp-2);
+  row-gap: var(--sp-3);
+}
+.dc-head-acts {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-left: auto;
 }
 
 /* The toggle and, on the first open, its hint under it (a note, not a
@@ -1155,8 +1178,10 @@ p.dc-muted {
   transform: rotate(45deg);
 }
 
-.dc-mode-hint-x {
+.dc-head .dc-mode-hint-x {
   flex: none;
+  min-height: 0;
+  border-radius: var(--radius-sm);
   border: 0;
   background: none;
   color: var(--muted);
@@ -1167,22 +1192,32 @@ p.dc-muted {
   padding: 0 2px;
 }
 
-.dc-mode-hint-x:hover {
+.dc-head .dc-mode-hint-x:hover {
   color: var(--text);
 }
 
 /* One at a time | List (lib/deckMode): one segmented control, the picked
-   half lit. */
+   half lit — the height of the buttons beside it (--ctl-h). Two classes
+   deep: the dialog-era `.ws-head button` (smallDialogs.css) would otherwise
+   give each half a box of its own. */
 .dc-mode {
   display: inline-flex;
+  box-sizing: border-box;
+  height: var(--ctl-h, 28px);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   overflow: hidden;
   flex: none;
+  background: var(--panel);
 }
-.dc-mode-btn {
-  padding: 4px 10px;
+.dc-head .dc-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 0;
+  height: 100%;
+  padding: 0 12px;
   border: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -1190,18 +1225,19 @@ p.dc-muted {
   cursor: pointer;
   white-space: nowrap;
 }
-.dc-mode-btn + .dc-mode-btn {
+.dc-head .dc-mode-btn + .dc-mode-btn {
   border-left: 1px solid var(--border);
 }
-.dc-mode-btn:hover {
+.dc-head .dc-mode-btn:hover {
   color: var(--text);
+  border-color: var(--border);
 }
-.dc-mode-btn.active {
-  background: var(--panel-2);
+.dc-head .dc-mode-btn.active {
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
   color: var(--text);
   font-weight: var(--fw-semibold);
 }
-.dc-mode-btn:focus-visible {
+.dc-head .dc-mode-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -1237,4 +1273,14 @@ p.dc-muted {
 }
 #decisions-view .todo-menu-pop button {
   justify-content: flex-start;
+}
+
+/* Every disabled button in Decisions is the system's disabled look
+   (system.css: the quiet panel, a solid edge). Settings' older dashed look
+   (screens.css `.btn-primary:disabled`) leaks its border-style into any
+   `.btn-primary`, which read as a different kind of control (Left over's
+   Close with nothing ticked). */
+#decisions-view .btn:disabled,
+#decisions-view .btn-primary:disabled {
+  border-style: solid;
 }

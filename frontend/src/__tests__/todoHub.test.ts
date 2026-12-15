@@ -279,7 +279,9 @@ describe("the board", () => {
   it("with nothing waiting, says so", () => {
     const html = render();
     expect(html).not.toContain("todo-group-blocking");
-    expect(html).toContain("Nothing needs you and nothing is waiting to be checked.");
+    // One line, one column: not a "nothing" on each side.
+    expect(html).toContain('<div class="todo-body is-empty" data-layout="list"><p class="todo-empty-line muted" id="todo-list-empty">Nothing needs you right now.');
+    expect(html).not.toContain("todo-detail-pane");
   });
 
   it("your list with the extension off says where to turn it on; on, it mounts the extension's list", () => {

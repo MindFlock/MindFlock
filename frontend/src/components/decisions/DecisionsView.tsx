@@ -757,14 +757,23 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
               "Your own list, tasks an agent couldn’t do, sessions left over and History are the other tabs."}
           </HelpTip>
         }
-        meta={meta}
+        meta={
+          (meta || hint) && (
+            <>
+              {meta}
+              {hint}
+            </>
+          )
+        }
         actions={
-          <>
-            {hint}
+          // One group on the right, in this order — the mode (Needs you
+          // only), + Add, ⋯ — that wraps as a whole under the title on a
+          // narrow window rather than one button at a time.
+          <span className="dc-head-acts" id="dc-head-acts">
             {modeToggle}
             <AddDoor onAdd={addToList} />
             {menu}
-          </>
+          </span>
         }
       />
       {tabs}

@@ -135,6 +135,13 @@ export function closeLabel(n: number): string {
   return `Close ${n} finished session${n === 1 ? "" : "s"}`;
 }
 
+/** The Close button's tooltip: why it is off, or what it does. */
+export function closeTitle(n: number, busy = false): string {
+  if (busy) return "Closing…";
+  if (n <= 0) return "Tick the sessions to close";
+  return "Closes the ticked sessions — their folder and branch stay; reopen any from Recently closed";
+}
+
 /** "3 can close safely · 2 hold unmerged work · 1 needs a look". */
 export function tallyLine(items: readonly Leftover[]): string {
   const safe = items.filter((i) => i.action === "close").length;
