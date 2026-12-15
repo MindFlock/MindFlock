@@ -51070,6 +51070,30 @@ function followOldServerRun() {
 //#region src/whatsNew/releases.ts
 var RELEASES = [
 	{
+		version: "0.20.0",
+		date: "2026-12-15",
+		big: true,
+		headline: "Sessions on your other devices, and a calmer window",
+		features: [
+			{
+				title: "Your other devices",
+				body: "With more than one device linked, New has a Runs on choice, and a session can move to another device with its branch and its task. A move that is under way says so on the row and can be cancelled until the copy there has started."
+			},
+			{
+				title: "One door for what needs you",
+				body: "Needs you is the only button on the top bar for it; Your list is a tab inside. Decisions opens one card at a time again, with a List switch beside it, and its buttons and head are tidied."
+			},
+			{
+				title: "Tabs that come when they matter",
+				body: "Map is no longer in every header. It arrives by itself when a merge is in trouble, a rule is hit or a plan waits for you. Thread is gone; the lead of a team run gets a Team run tab."
+			},
+			{
+				title: "Quieter and easier to read",
+				body: "On a rail row the menu and close buttons sit at the top right, on the name's line. Manual order stays as you set it. The long-command card shows only for a command that is using a whole core, and strained gauges read on a bar of any colour."
+			}
+		]
+	},
+	{
 		version: "0.19.0",
 		date: "2026-12-15",
 		big: true,
