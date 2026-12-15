@@ -57,6 +57,7 @@ import { SessionMenu } from "../sidebar/SessionMenu";
 import { withVerifyItem } from "../sidebar/verifyMenu";
 import { withPrReviewItem } from "../sidebar/prReviewMenu";
 import { PaneVerifyStrip } from "./PaneVerifyStrip";
+import { arrivingLine, cancelArrival } from "../../lib/placement";
 import { PaneChecksStrip } from "../checks/PaneChecksStrip";
 import { MidName } from "../sidebar/MidName";
 import { hasUncommitted, sessionMenu } from "../../lib/sessionMenu";
@@ -1588,6 +1589,9 @@ function PaneImpl({
           never-verified session too (it returns null until "Verify" opens
           its start form). */}
       <PaneVerifyStrip inst={inst} />
+      {/* Moved here from another device and held for its sender: what it
+          waits for, and Cancel move (lib/placement arrivingLine). */}
+      <PaneArrivingStrip inst={inst} />
       {/* The PR's checks, one line (only while a PR is open): Fix checks,
           Resolve comments, Watch, and the rows with each failed job's log end. */}
       <PaneChecksStrip inst={inst} />
@@ -2104,6 +2108,42 @@ function BudgetLock({
           </button>
         </div>
         <p className="bl-err error">{err}</p>
+      </div>
+    </div>
+  );
+}
+
+/** The tile's line for a session moved HERE and still held for its sender:
+ * "Arriving from mac-mini — its agent starts once mac-mini closes the
+ * original", with Cancel move (the person here: its brief stays parked, the
+ * input is freed). Null for every other session. */
+function PaneArrivingStrip({ inst }: { inst: Instance }) {
+  const [busy, setBusy] = useState(false);
+  const a = arrivingLine(inst);
+  if (!a) return null;
+  const from = inst.handoff?.from || "the other device";
+  return (
+    <div className="pv-strip is-verifying pane-arriving" role="group" aria-label="Arriving" data-no-drag onMouseDown={(e) => e.stopPropagation()}>
+      <div className="pv-row">
+        <span className="pv-glyph" aria-hidden="true">
+          ⇣
+        </span>
+        <span className="pv-text" title={a.title} aria-live="polite">
+          Arriving from {from} — its agent starts once {from} closes the original
+        </span>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm pv-btn"
+          title="Cancel this move: keep its brief here, parked, and type into it now"
+          disabled={busy}
+          onClick={(e) => {
+            e.stopPropagation();
+            setBusy(true);
+            void cancelArrival(inst.title).finally(() => setBusy(false));
+          }}
+        >
+          Cancel move
+        </button>
       </div>
     </div>
   );

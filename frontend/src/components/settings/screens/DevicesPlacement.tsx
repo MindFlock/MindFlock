@@ -16,11 +16,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "../../../lib/toast";
+import { agentName } from "../../../lib/agentNames";
 import {
   capsHeadline,
   credChips,
   gpuLine,
   logLine,
+  movableLine,
+  moveWithAsk,
   placementApi,
   powerLine,
   type CapabilityReport,
@@ -134,6 +137,12 @@ export function DevicesPlacement() {
   const [newKey, setNewKey] = useState("");
   const [tagsText, setTagsText] = useState("");
   const [busy, setBusy] = useState(false);
+  // Which agents can move by themselves (their prompt box can be read).
+  const [movable, setMovable] = useState<{ by_itself: string[]; by_hand: string[] } | null>(null);
+  useEffect(() => {
+    placementApi.movableAgents().then(setMovable, () => setMovable(null));
+  }, []);
+  const movableNote = movableLine(movable, agentName);
 
   const load = useCallback(async () => {
     try {
@@ -233,7 +242,13 @@ export function DevicesPlacement() {
                 <button
                   type="button"
                   className="test-btn"
-                  onClick={() => void placementApi.accept(p.id).then(load, (e) => toast((e as Error).message))}
+                  onClick={() =>
+                    void moveWithAsk(
+                      (ok) => placementApi.accept(p.id, ok),
+                      "Moving " + p.title + "…",
+                      "Couldn't move it: "
+                    ).then(load)
+                  }
                 >
                   Move it
                 </button>
@@ -264,6 +279,11 @@ export function DevicesPlacement() {
           <option value="on">Move it, then tell me (with Move it back)</option>
           <option value="off">Never move running sessions</option>
         </select>
+        {movableNote && (
+          <span className="set-hint" id="placement-movable" title={movableNote.title}>
+            {movableNote.text}
+          </span>
+        )}
       </label>
       <label className="set-row" id="placement-seat-row">
         <span className="set-label">You sit at this device</span>
@@ -407,10 +427,11 @@ export function DevicesPlacement() {
                     type="button"
                     className="test-btn placement-undo"
                     onClick={() =>
-                      void placementApi
-                        .undo(String(r.id))
-                        .then(() => toast("Moving it back…"), (e) => toast((e as Error).message))
-                        .then(load)
+                      void moveWithAsk(
+                        (ok) => placementApi.undo(String(r.id), ok),
+                        "Moving it back…",
+                        "Couldn't move it back: "
+                      ).then(load)
                     }
                   >
                     Move it back

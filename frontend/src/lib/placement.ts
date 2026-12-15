@@ -9,6 +9,9 @@
  * `placement`. */
 
 import { api, ApiError } from "../api/client";
+import type { Instance } from "../api/types";
+import { errMsg } from "./format";
+import { toast } from "./toast";
 
 export interface PlacementCandidate {
   device: string;
@@ -299,12 +302,109 @@ export const placementApi = {
     api<PlacementSettings>("/api/placement/settings", { method: "PUT", json: patch }),
   log: (limit = 50) => api<{ rows: PlacementLogRow[] }>(`/api/placement/log?limit=${limit}`),
   proposals: () => api<{ proposals: MoveProposal[] }>("/api/placement/proposals"),
-  accept: (id: string) => api(`/api/placement/proposals/${encodeURIComponent(id)}/accept`, { method: "POST" }),
+  accept: (id: string, uncheckedOk = false) =>
+    api(`/api/placement/proposals/${encodeURIComponent(id)}/accept`, {
+      method: "POST",
+      json: uncheckedOk ? { unchecked_ok: true } : {},
+    }),
   dismiss: (id: string) => api(`/api/placement/proposals/${encodeURIComponent(id)}/dismiss`, { method: "POST" }),
-  undo: (id: string) => api(`/api/placement/moves/${encodeURIComponent(id)}/undo`, { method: "POST" }),
+  undo: (id: string, uncheckedOk = false) =>
+    api(`/api/placement/moves/${encodeURIComponent(id)}/undo`, {
+      method: "POST",
+      json: uncheckedOk ? { unchecked_ok: true } : {},
+    }),
+  cancelArrival: (title: string) =>
+    api<{ ok: boolean; from?: string }>(`/api/instances/${encodeURIComponent(title)}/handoff/cancel`, { method: "POST" }),
+  movableAgents: () => api<{ by_itself: string[]; by_hand: string[] }>("/api/placement/movable-agents"),
   repoKey: (path: string) => api<{ key: string }>(`/api/placement/repo-key?path=${encodeURIComponent(path)}`),
   handoff: (title: string, device: string, uncheckedOk = false) =>
     api<{ state: string }>(`/api/instances/${encodeURIComponent(title)}/handoff`, {
       json: uncheckedOk ? { device, unchecked_ok: true } : { device },
     }),
 };
+
+/** Run a move the person asked for (accept a proposal, Move it back). When
+ * the server couldn't check something and asks (409 `unchecked`, lib
+ * uncheckedAsk), the same question as the Move dialog goes up with "Move
+ * anyway", which runs it again with `uncheckedOk`. Never throws. */
+export async function moveWithAsk(
+  run: (uncheckedOk: boolean) => Promise<unknown>,
+  done: string,
+  failed: string
+): Promise<void> {
+  const again = () =>
+    void run(true).then(
+      () => toast(done),
+      (e) => toast(failed + errMsg(e), { error: true })
+    );
+  try {
+    await run(false);
+    toast(done);
+  } catch (e) {
+    const q = uncheckedAsk(e);
+    if (!q) {
+      toast(failed + errMsg(e), { error: true });
+      return;
+    }
+    toast(q, { duration: 30000, error: false, action: { label: "Move anyway", onClick: again } });
+  }
+}
+
+/** The rail's line for a session moved HERE and still held for its sender
+ * (backend core/placement_handoff row_state): "arriving from mac-mini", and
+ * what Cancel move does. Null otherwise. */
+export function arrivingLine(inst: Partial<Instance> | undefined): { text: string; title: string } | null {
+  const h = inst?.handoff;
+  if (!h || !h.receiving) return null;
+  const from = h.from || "another device";
+  return {
+    text: "arriving from " + from,
+    title:
+      "Being moved here from " +
+      from +
+      ": its agent starts on its brief once " +
+      from +
+      " closes the original. Cancel move keeps the brief here, parked, and lets you type into it now — the original may still be running on " +
+      from +
+      ".",
+  };
+}
+
+/** Cancel move, on a session arriving here: the person at this device only. */
+export async function cancelArrival(title: string): Promise<void> {
+  try {
+    const r = await placementApi.cancelArrival(title);
+    toast(
+      "Move cancelled: " +
+        title +
+        "'s brief waits here, parked. The original may still be running on " +
+        (r.from || "the other device") +
+        " — check there."
+    );
+  } catch (e) {
+    toast("Couldn't cancel the move: " + errMsg(e), { error: true });
+  }
+}
+
+/** Settings → Placement: which agents a session moves with BY ITSELF (an
+ * automatic move, an accepted proposal, Move it back with no question) and
+ * which only by hand — the CLIs whose prompt box MindFlock can't read, so a
+ * move asks first rather than risk text typed and not sent. `label` names a
+ * CLI (lib/agentNames). */
+export function movableLine(
+  m: { by_itself: string[]; by_hand: string[] } | null | undefined,
+  label: (name: string) => string = (n) => n
+): { text: string; title: string } | null {
+  if (!m) return null;
+  const mine = (m.by_itself || []).map(label);
+  const hand = (m.by_hand || []).map(label);
+  const list = (xs: string[]) =>
+    xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+  const text =
+    (mine.length ? "Sessions of " + list(mine) + " can move by themselves. " : "") +
+    (hand.length
+      ? (mine.length ? "Every other agent" : "Every agent") +
+        " moves only by hand: MindFlock can't read its prompt box, so a move asks you first (Move anyway)."
+      : "");
+  return { text, title: hand.length ? "Only by hand: " + list(hand) : "" };
+}

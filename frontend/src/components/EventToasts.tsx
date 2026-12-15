@@ -55,7 +55,7 @@ import {
 import { openWhatsNew } from "./whatsNew/open";
 import { RELEASES } from "../whatsNew/releases";
 import { api } from "../api/client";
-import { movedToast, placementApi, proposalToast } from "../lib/placement";
+import { movedToast, moveWithAsk, placementApi, proposalToast } from "../lib/placement";
 import type { Config } from "../api/types";
 import { desktopNotify, installDesktopNotifyClicks } from "../lib/desktopNotify";
 import { pushFailedNote } from "../lib/onboarding";
@@ -726,10 +726,11 @@ function MainWindowToasts() {
             ? {
                 label: "Move it back",
                 onClick: () =>
-                  void placementApi
-                    .undo(String(d.id))
-                    .then(() => toast("Moving it back…"))
-                    .catch((e) => toast("Couldn't move it back: " + errMsg(e))),
+                  void moveWithAsk(
+                    (ok) => placementApi.undo(String(d.id), ok),
+                    "Moving it back…",
+                    "Couldn't move it back: "
+                  ),
               }
             : undefined,
         });
@@ -745,10 +746,11 @@ function MainWindowToasts() {
           action: {
             label: "Move it",
             onClick: () =>
-              void placementApi
-                .accept(String(d.id))
-                .then(() => toast("Moving " + (d.title || "it") + "…"))
-                .catch((e) => toast("Couldn't move it: " + errMsg(e))),
+              void moveWithAsk(
+                (ok) => placementApi.accept(String(d.id), ok),
+                "Moving " + (d.title || "it") + "…",
+                "Couldn't move it: "
+              ),
           },
         });
       })

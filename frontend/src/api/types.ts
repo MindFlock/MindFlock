@@ -452,6 +452,10 @@ export interface Instance {
    * the last input. The row reads "Writing…" while it is set and the session
    * is not the focused one (lib/sessionState.ts). Null/absent otherwise. */
   draft?: { at: number } | null;
+  /** Moved here from another device and still held for its sender (backend
+   * core/placement_handoff row_state): the rail's "arriving from …" with
+   * Cancel move. Null/absent otherwise. */
+  handoff?: { receiving: boolean; from: string; since: number } | null;
   /** Its last turn ended on an error the CLI itself reported (Claude's
    * StopFailure hook): `auth` = signed out, `billing` = an account problem. */
   turn_failure?: { kind: string; error: string; ts?: number | null; message?: string } | null;

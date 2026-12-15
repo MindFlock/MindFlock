@@ -67486,15 +67486,71 @@ var placementApi = {
 	}),
 	log: (limit = 50) => api(`/api/placement/log?limit=${limit}`),
 	proposals: () => api("/api/placement/proposals"),
-	accept: (id) => api(`/api/placement/proposals/${encodeURIComponent(id)}/accept`, { method: "POST" }),
+	accept: (id, uncheckedOk = false) => api(`/api/placement/proposals/${encodeURIComponent(id)}/accept`, {
+		method: "POST",
+		json: uncheckedOk ? { unchecked_ok: true } : {}
+	}),
 	dismiss: (id) => api(`/api/placement/proposals/${encodeURIComponent(id)}/dismiss`, { method: "POST" }),
-	undo: (id) => api(`/api/placement/moves/${encodeURIComponent(id)}/undo`, { method: "POST" }),
+	undo: (id, uncheckedOk = false) => api(`/api/placement/moves/${encodeURIComponent(id)}/undo`, {
+		method: "POST",
+		json: uncheckedOk ? { unchecked_ok: true } : {}
+	}),
+	cancelArrival: (title) => api(`/api/instances/${encodeURIComponent(title)}/handoff/cancel`, { method: "POST" }),
+	movableAgents: () => api("/api/placement/movable-agents"),
 	repoKey: (path) => api(`/api/placement/repo-key?path=${encodeURIComponent(path)}`),
 	handoff: (title, device, uncheckedOk = false) => api(`/api/instances/${encodeURIComponent(title)}/handoff`, { json: uncheckedOk ? {
 		device,
 		unchecked_ok: true
 	} : { device } })
 };
+async function moveWithAsk(run, done, failed) {
+	const again = () => void run(true).then(() => toast(done), (e) => toast(failed + errMsg(e), { error: true }));
+	try {
+		await run(false);
+		toast(done);
+	} catch (e) {
+		const q = uncheckedAsk(e);
+		if (!q) {
+			toast(failed + errMsg(e), { error: true });
+			return;
+		}
+		toast(q, {
+			duration: 3e4,
+			error: false,
+			action: {
+				label: "Move anyway",
+				onClick: again
+			}
+		});
+	}
+}
+function arrivingLine(inst) {
+	const h = inst?.handoff;
+	if (!h || !h.receiving) return null;
+	const from = h.from || "another device";
+	return {
+		text: "arriving from " + from,
+		title: "Being moved here from " + from + ": its agent starts on its brief once " + from + " closes the original. Cancel move keeps the brief here, parked, and lets you type into it now — the original may still be running on " + from + "."
+	};
+}
+async function cancelArrival(title) {
+	try {
+		const r = await placementApi.cancelArrival(title);
+		toast("Move cancelled: " + title + "'s brief waits here, parked. The original may still be running on " + (r.from || "the other device") + " — check there.");
+	} catch (e) {
+		toast("Couldn't cancel the move: " + errMsg(e), { error: true });
+	}
+}
+function movableLine(m, label = (n) => n) {
+	if (!m) return null;
+	const mine = (m.by_itself || []).map(label);
+	const hand = (m.by_hand || []).map(label);
+	const list = (xs) => xs.length <= 1 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+	return {
+		text: (mine.length ? "Sessions of " + list(mine) + " can move by themselves. " : "") + (hand.length ? (mine.length ? "Every other agent" : "Every agent") + " moves only by hand: MindFlock can't read its prompt box, so a move asks you first (Move anyway)." : ""),
+		title: hand.length ? "Only by hand: " + list(hand) : ""
+	};
+}
 //#endregion
 //#region src/lib/desktopNotify.ts
 function bridge() {
@@ -68800,7 +68856,7 @@ function MainWindowToasts() {
 				duration: 15e3,
 				action: d.id ? {
 					label: "Move it back",
-					onClick: () => void placementApi.undo(String(d.id)).then(() => toast("Moving it back…")).catch((e) => toast("Couldn't move it back: " + errMsg(e)))
+					onClick: () => void moveWithAsk((ok) => placementApi.undo(String(d.id), ok), "Moving it back…", "Couldn't move it back: ")
 				} : void 0
 			});
 		}));
@@ -68812,7 +68868,7 @@ function MainWindowToasts() {
 				duration: 3e4,
 				action: {
 					label: "Move it",
-					onClick: () => void placementApi.accept(String(d.id)).then(() => toast("Moving " + (d.title || "it") + "…")).catch((e) => toast("Couldn't move it: " + errMsg(e)))
+					onClick: () => void moveWithAsk((ok) => placementApi.accept(String(d.id), ok), "Moving " + (d.title || "it") + "…", "Couldn't move it: ")
 				}
 			});
 		}));
@@ -77149,11 +77205,12 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const failText = ss.startFailed && inst.start_failed ? startFailedHint(inst.start_failed).split("\n")[0] : "";
 	const orphan = orphanLine(inst);
 	const closing = closingLine(inst);
+	const arriving = arrivingLine(inst);
 	const taskLine = !!task;
 	const wideTask = taskLine && !editing && nest.depth === 0;
 	const wideRoll = !!roll && !editing && nest.depth === 0;
 	const lineageLine = !ship && !lline && !wline && !!lineage && !nested;
-	const subline = editing ? !!renameTaken : !!(ship || wline || roll && !wideRoll || lline || lineageLine || closing || taskLine && !wideTask || !!noAgent || !!waitText || !!failText);
+	const subline = editing ? !!renameTaken : !!(ship || wline || roll && !wideRoll || lline || lineageLine || closing || arriving || taskLine && !wideTask || !!noAgent || !!waitText || !!failText);
 	useNow(wline?.state === "working" || ship?.state === "working" ? 3e4 : false);
 	useNow(wait ? 3e4 : false);
 	useNow(backgroundJobs(inst).some((j) => expectOf(j)) ? 6e4 : false);
@@ -77525,6 +77582,26 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 											setKeepOpen(title, true);
 										},
 										children: "Keep"
+									})
+								]
+							}),
+							!editing && arriving && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "lineage closing-line arriving-line",
+								title: arriving.title,
+								children: [
+									arriving.text,
+									" · ",
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "closing-keep",
+										title: "Cancel this move: keep its brief here, parked, and type into it now",
+										onMouseDown: (e) => e.stopPropagation(),
+										onDoubleClick: (e) => e.stopPropagation(),
+										onClick: (e) => {
+											e.stopPropagation();
+											cancelArrival(title);
+										},
+										children: "Cancel move"
 									})
 								]
 							}),
@@ -124373,6 +124450,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 			}),
 			inst.flight && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneFlightStrip, { inst }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneVerifyStrip, { inst }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneArrivingStrip, { inst }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneChecksStrip, { inst }),
 			strip && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "peer-strip" + (strip.offline ? " off" : "") + (theirs ? " theirs" : " here"),
@@ -124860,6 +124938,53 @@ function BudgetLock({ title, budget }) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "bl-err error",
 					children: err
+				})
+			]
+		})
+	});
+}
+function PaneArrivingStrip({ inst }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const a = arrivingLine(inst);
+	if (!a) return null;
+	const from = inst.handoff?.from || "the other device";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "pv-strip is-verifying pane-arriving",
+		role: "group",
+		"aria-label": "Arriving",
+		"data-no-drag": true,
+		onMouseDown: (e) => e.stopPropagation(),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "pv-row",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "pv-glyph",
+					"aria-hidden": "true",
+					children: "⇣"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "pv-text",
+					title: a.title,
+					"aria-live": "polite",
+					children: [
+						"Arriving from ",
+						from,
+						" — its agent starts once ",
+						from,
+						" closes the original"
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "btn btn-secondary btn-sm pv-btn",
+					title: "Cancel this move: keep its brief here, parked, and type into it now",
+					disabled: busy,
+					onClick: (e) => {
+						e.stopPropagation();
+						setBusy(true);
+						cancelArrival(inst.title).finally(() => setBusy(false));
+					},
+					children: "Cancel move"
 				})
 			]
 		})
@@ -151274,6 +151399,11 @@ function DevicesPlacement() {
 	const [newKey, setNewKey] = (0, import_react.useState)("");
 	const [tagsText, setTagsText] = (0, import_react.useState)("");
 	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [movable, setMovable] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		placementApi.movableAgents().then(setMovable, () => setMovable(null));
+	}, []);
+	const movableNote = movableLine(movable, agentName);
 	const load = (0, import_react.useCallback)(async () => {
 		try {
 			const [d, c, l, p] = await Promise.all([
@@ -151375,7 +151505,7 @@ function DevicesPlacement() {
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								className: "test-btn",
-								onClick: () => void placementApi.accept(p.id).then(load, (e) => toast(e.message)),
+								onClick: () => void moveWithAsk((ok) => placementApi.accept(p.id, ok), "Moving " + p.title + "…", "Couldn't move it: ").then(load),
 								children: "Move it"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
@@ -151434,6 +151564,12 @@ function DevicesPlacement() {
 								children: "Never move running sessions"
 							})
 						]
+					}),
+					movableNote && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "set-hint",
+						id: "placement-movable",
+						title: movableNote.title,
+						children: movableNote.text
 					})
 				]
 			}),
@@ -151636,7 +151772,7 @@ function DevicesPlacement() {
 							r.kind === "move.done" && typeof r.id === "string" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								className: "test-btn placement-undo",
-								onClick: () => void placementApi.undo(String(r.id)).then(() => toast("Moving it back…"), (e) => toast(e.message)).then(load),
+								onClick: () => void moveWithAsk((ok) => placementApi.undo(String(r.id), ok), "Moving it back…", "Couldn't move it back: ").then(load),
 								children: "Move it back"
 							})
 						]
