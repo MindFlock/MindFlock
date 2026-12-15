@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Phone: a page-by-page usability sweep.** ⋯ on a working session now has
+  **Stop**: it interrupts the turn and keeps the session, with the agent's
+  own stop key (Esc for Claude Code), which only the Agent tab's keys had.
+  Before, the only row that stopped anything was Close session, and in the
+  usability study every simulated person (20 of 20) would have tapped it to
+  stop an agent. Home with no sessions says what MindFlock is (*MindFlock
+  runs AI agents for you, several at once.*) before what to type, and what a
+  session is in a quieter line. The count under the title names closed
+  agents apart from the quiet ones: *6 need you · 3 working · 2 closed · 6
+  quiet* (on a portrait phone the first three, so it stays one line). Every small control takes a 44 px tap and is drawn the same size:
+  a compact card's pill, landscape rows' Yes / No… / Done, the ask sheet's
+  ‹ ›, landscape Home's + and ⋯, every sheet's Done and *Notify me when a
+  session asks*. The phone uses the desktop's words: a permission is **Asks
+  permission** in the Sessions sheet and the classic layout (it said
+  *Question*), a session held offline after a crash is **Start** on Home's
+  card (it said Restart while the header said Start), the new-session box's
+  example is the desktop's, and a closed agent's message box says *Tap
+  Restart to send*. ⋯ → Chat text's A− and A+ sit side by side. The ask
+  sheet shows the Sessions number (for voice) only while voice is on. The
+  classic layout's empty message box no longer wraps its hint half-cut.
+
+### Fixed
+
+- **Phone: tapping an asking session in the Sessions sheet opened its ask
+  and closed it again.** Closing one sheet and opening another in the same
+  tap let the closed sheet's back step take the new sheet's history entry.
+  A sheet now waits for the one closing before it. This was the one failure
+  in `test_mobile_voice_browser.py` on main. That harness's later checks,
+  which never ran because of it, assumed asks pop up on Home and now go to
+  the session first.
+
 ## [0.18.0] - 2026-12-14
 
 ### Added
