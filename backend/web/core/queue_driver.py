@@ -51,6 +51,7 @@ from backend.web.core import prompt_queue as _prompt_queue
 from backend.web.core import send_outcome as _send_outcome
 from backend.web.core import spawn_intent as _spawn_intent
 from backend.web.core import sleep as _sleep
+from backend.web.core import start_guard as _start_guard
 from backend.web.core import worktree_setup as _wt_setup
 
 
@@ -1056,6 +1057,11 @@ def _drain_one_queue(title: str) -> None:
         # Agent tmux is gone though the session is live — reboot (resume) it,
         # rate-limited, and send on a later idle tick.
         rec["idle_since"] = None
+        if _start_guard.owns(title):
+            # It could not START (core.start_guard): the guard relaunches it
+            # after a probe of the failing file, or the person does. Its
+            # prompts wait here, untouched, for the agent that does start.
+            return
         # A relaunch that FAILED is rate-limited too (``reboot_tried_at``),
         # not retried every pass.
         last = max(rec.get("rebooted_at", 0.0), rec.get("reboot_tried_at", 0.0))

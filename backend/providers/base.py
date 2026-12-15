@@ -565,6 +565,35 @@ class BaseProvider:
         — i.e. restart fresh rather than ``--continue`` resume."""
         return code in _NATURAL_EXIT_CODES
 
+    # --- start failures ---------------------------------------------------- #
+    def start_failure_patterns(self) -> tuple:
+        """How this CLI says it could not START for a reason outside the task
+        (it could not read a file it needs: an I/O error on a stalled drive,
+        a full disk, too many open files) — a tuple of
+        :class:`backend.providers.start_failures.StartFailurePattern`. Read
+        from the screen a young launch left (backend.web.core.start_guard).
+        Default: none."""
+        return ()
+
+    def start_paths(self) -> tuple:
+        """Absolute paths this CLI reads before it will start (a policy file,
+        its config): ``mindflock doctor`` and the launch hold stat the ones on
+        a Windows drive under WSL. Default: none."""
+        return ()
+
+    def start_failure(self, screen_text: str, live: bool = False):
+        """The start failure on ``screen_text`` (a
+        :class:`backend.providers.start_failures.StartFailure`), or None.
+        ``live`` False: what the CLI left once its process was gone (exit
+        patterns); True: its live pane (dialog patterns). See
+        :func:`backend.providers.start_failures.match`."""
+        from .start_failures import match
+
+        patterns = self.start_failure_patterns()
+        if not patterns:
+            return None
+        return match(patterns, screen_text, live=live)
+
     # --- terminal classification ------------------------------------------ #
     def trust_prompt(self) -> Optional[TrustSpec]:
         """The CLI's trust/confirmation prompt + the keystroke to dismiss it.

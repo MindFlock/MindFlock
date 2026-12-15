@@ -244,10 +244,31 @@ def _read_exit_marker(session_name: str):
 
 
 def _clear_exit_marker(session_name: str) -> None:
+    for path in (_exit_marker_path(session_name), _exit_screen_path(session_name)):
+        try:
+            path.unlink()
+        except OSError:
+            pass
+
+
+def _exit_screen_path(session_name: str) -> Path:
+    """Where the launch wrapper saves the screen an agent left when it exited
+    non-zero (beside its exit marker): what it printed as it died, for
+    :mod:`backend.web.core.start_guard` to read once its tmux is gone."""
+    marker = _exit_marker_path(session_name)
+    return marker.with_name(marker.stem + ".screen")
+
+
+def _read_exit_screen(session_name: str, max_bytes: int = 64 * 1024):
+    """The saved exit screen of ``session_name``'s last launch, or None."""
     try:
-        _exit_marker_path(session_name).unlink()
+        with open(_exit_screen_path(session_name), "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - max_bytes))
+            return fh.read().decode("utf-8", "replace")
     except OSError:
-        pass
+        return None
 
 
 def _is_natural_exit(code) -> bool:
@@ -277,6 +298,14 @@ def _wrap_launch_cmd(cmd: str, session_name: str) -> str:
     user scope and the ``gitnexus analyze`` gate on ``PATH`` — wherever they
     apply; elsewhere it is ``cmd`` unchanged.
 
+    On a non-zero exit the wrapper then saves the pane's last screen beside
+    the marker (:func:`_exit_screen_path`): with the tmux session gone, that
+    is the only record of what the CLI printed as it died (a start failure,
+    core.start_guard). Only inside tmux (``$TMUX_PANE``), addressed to this
+    pane of this server — never a bare ``tmux`` that would pick the focused
+    window. Every launch is noted (``start_guard.note_launch``) and its old
+    screen dropped first.
+
     Native Windows: the shell is Git Bash (docs/windows.md), so the marker is
     spelled ``C:/…`` and a launcher script named by its native path (the
     relaunch of a provisioned session passes ``C:\\…\\.mindflock_launch.sh``,
@@ -291,13 +320,41 @@ def _wrap_launch_cmd(cmd: str, session_name: str) -> str:
         pass
     if mux.IS_WINDOWS:
         cmd = _shell_launcher(cmd)
+    screen = _exit_screen_path(session_name)
+    try:
+        screen.unlink()
+    except OSError:
+        pass
+    try:
+        from backend.web.core import start_guard
+
+        start_guard.note_launch(session_name)
+    except Exception:  # noqa: BLE001 — bookkeeping never blocks a launch
+        pass
     q = shlex.quote(launch_script.shell_path(marker))
-    return "rm -f %s; %s%s%s; echo $? > %s" % (
+    return "rm -f %s; %s%s%s; echo $? > %s%s" % (
         q,
         _scrollback_replay(session_name),
         launch_script.oom_score_prefix(),
         agent_limits.wrap_launch(cmd, session_name),
         q,
+        _exit_screen_tail(q, screen),
+    )
+
+
+def _exit_screen_tail(q_marker: str, screen: Path) -> str:
+    """``; <save the pane's screen when the exit code is not 0>`` — after the
+    marker is written, so nothing that reads the code waits on it. ``""`` on
+    native Windows (no tmux pane to read)."""
+    if mux.IS_WINDOWS:
+        return ""
+    from backend.providers import launch_script
+
+    qs = shlex.quote(launch_script.shell_path(screen))
+    return (
+        '; [ -z "$TMUX_PANE" ] || grep -qx 0 %s 2>/dev/null || '
+        'tmux capture-pane -p -J -S -200 -t "$TMUX_PANE" > %s 2>/dev/null'
+        % (q_marker, qs)
     )
 
 

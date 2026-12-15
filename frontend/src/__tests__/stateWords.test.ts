@@ -16,6 +16,8 @@ describe("the words table", () => {
       paused: ["Paused", "attention", true],
       halted: ["Step failed", "failed", true],
       offline: ["Agent closed", "failed", false],
+      couldnt_start: ["Couldn't start", "failed", false],
+      trying_again: ["Trying again", "quiet", false],
       working: ["Working", "working", false],
       idle: ["Awaiting task", "quiet", false],
       ready_to_check: ["Ready to check", "quiet", false],

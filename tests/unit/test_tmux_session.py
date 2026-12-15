@@ -38,7 +38,10 @@ def _markers_in_tmp(monkeypatch, tmp_path):
 def _marked(launch: str, name: str = "mindflock_demo") -> str:
     """``launch`` inside the exit-recording wrapper (terminal._wrap_launch_cmd)."""
     m = str(_terminal._exit_marker_path(name))
-    return "rm -f %s; %s; echo $? > %s" % (m, launch, m)
+    # …then, on a non-zero code, the pane's screen (start guard) — pinned
+    # deliberately: the tail is terminal._exit_screen_tail's own text.
+    tail = _terminal._exit_screen_tail(m, _terminal._exit_screen_path(name))
+    return "rm -f %s; %s; echo $? > %s%s" % (m, launch, m, tail)
 
 
 # ---------------------------------------------------------------------------

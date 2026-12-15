@@ -340,6 +340,13 @@ export interface Instance {
    * row says "Couldn't start" with the error for ~10 min. Absent otherwise
    * (and on an older server). */
   start_failed?: StartFailed | null;
+  /** Its agent could not START for a reason outside its task (backend
+   * core/start_guard.py): a file it reads first could not be read — the
+   * Windows drive not answering inside WSL, a full disk. `retrying`: the
+   * server tries again by itself (the row says so); `gave_up`: one needs-you
+   * To-do was raised, and Start (POST /revive) is the Try again. Its first
+   * prompt is kept until an agent does start. Absent otherwise. */
+  agent_start?: AgentStart | null;
   /** Held offline (backend core/held.py): its agent DIED (a crash, the
    * server restarting, the OOM killer) and nothing starts it by itself —
    * no tmux, no agent, no memory — until a person presses Start (POST
@@ -2751,8 +2758,29 @@ export interface LaunchWait {
   /** The launch creates the session (no row of its own until then). */
   creates?: boolean;
   /** What holds it (lib/waitWhy): "memory" | "warming" | "cap" | "spacing" |
-   * "queue" | "restart". Absent on an older server: read from `reason`. */
+   * "queue" | "restart" | "drive". Absent on an older server: read from
+   * `reason`. */
   why?: string;
+}
+
+/** An agent that could not start (backend core/start_guard row_state). */
+export interface AgentStart {
+  state: "retrying" | "gave_up" | string;
+  /** "Couldn't start: Windows drive not answering. Trying again…" */
+  text: string;
+  /** What it means, and (given up) the fix. */
+  detail: string;
+  /** io_error | permission | missing | no_space | too_many_files | other */
+  cause: string;
+  retry: boolean;
+  errno: string;
+  path: string;
+  tries: number;
+  max_tries: number;
+  /** Epoch seconds of the next try (retrying), else null. */
+  next_at: number | null;
+  /** The machine is short of memory — the likely cause of a stalled drive. */
+  memory: boolean;
 }
 
 /** An automatic start that waited in the launch gate and then failed to

@@ -787,6 +787,21 @@ Re-verified against the codebase 2026-10-10; useful when touching these areas:
     `core.worktree` the same way, then `git reset` (mixed) in the affected
     worktree to rebuild its index from `HEAD`. If a stray "a.txt" commit
     landed on the branch, drop it too.
+11. **On WSL, an agent can fail to start because the Windows drive is not
+    answering** (seen 2026-12-15). Claude Code reads
+    `/mnt/c/Program Files/ClaudeCode/managed-settings.json` at every start.
+    When `/mnt/c` stalls (heavy Windows load, low memory), the read fails with
+    `EIO` and Claude exits 1 with "Unable to read managed policy settings".
+    A failure like this used to read as "Agent closed", and a relaunch
+    resumed without the first prompt, which left an empty-prompt worker. Now
+    the start guard (`backend/web/core/start_guard.py`) keeps the task and
+    retries once the file answers. It raises one To-do when retries can't
+    fix it ([session-engine.md](session-engine.md#an-agent-that-could-not-start)).
+    `mindflock doctor` shows the drive's state (`windows-drive`). If it keeps
+    happening, close heavy programs, or run `wsl --shutdown` from Windows and
+    reopen MindFlock. To reproduce it without touching the real drive, mount a
+    FUSE file system that answers `EIO` over `/mnt/c` inside
+    `unshare -rm`, with a scratch `HOME`.
 
 Two other lists are kept next to the code they describe and are not repeated
 here — read them before touching those areas:
