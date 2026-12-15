@@ -14,6 +14,7 @@
  *   halted or failed            Halted       failed
  */
 
+import { failureLine } from "../../lib/unattended";
 import type { Dialog, Instance } from "../../api/types";
 import { FLIGHT_PAUSED, type NeedsYouRow } from "../../lib/needsYou";
 import { STATE_WORDS } from "../../lib/stateWords";
@@ -27,7 +28,7 @@ export interface RowChip {
   tone: ChipTone;
 }
 
-type AskingOf = Pick<Instance, "asking"> | undefined;
+type AskingOf = (Pick<Instance, "asking"> & { flight?: Pick<NonNullable<Instance["flight"]>, "failure" | "reason"> | null }) | undefined;
 
 /** Is this asking row a question in words (answered by typing) rather than a
  * prompt with keys to press? A dialog that is Claude's question prompt (kind
@@ -45,6 +46,11 @@ export function rowChip(
   dialog?: Pick<Dialog, "kind"> | null
 ): RowChip {
   if (r.kind === "halted") return { label: STATE_WORDS.halted.label, tone: "failed" };
+  // A run that started by itself and didn't succeed (no route stop).
+  if (r.waiting?.kind === "unattended") {
+    const code = r.waiting.unattended?.reason?.code;
+    return { label: code === "missed" || code === "device_offline" ? "Didn't start" : "Didn't succeed", tone: "failed" };
+  }
   if (r.kind === "asking")
     return { label: isQuestion(r, inst, dialog) ? STATE_WORDS.question.label : STATE_WORDS.permission.label, tone: "attention" };
   // Paused at a halt point: its waiting row says so, or (a row from the
@@ -90,7 +96,10 @@ export function rowAsk(
   const w = r.waiting as (NeedsYouRow["waiting"] & { flight?: { step_title?: string } }) | undefined;
   const step = String(w?.flight?.step_title || "").trim();
   if (r.kind === "halted") {
-    const why = String(w?.reason || "").trim();
+    // A run that started by itself says why in plain words, and the fix.
+    const failed = failureLine(inst?.flight?.failure);
+    if (failed) return { code: "", text: failed };
+    const why = String(w?.reason || inst?.flight?.reason || "").trim();
     // The reason often only repeats "Halted at <step>": say the stop then.
     if (why && !/^halted\b/i.test(why)) return { code: "", text: (step ? step + ": " : "") + why };
     return { code: "", text: step ? "At " + step : "" };

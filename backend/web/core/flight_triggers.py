@@ -321,6 +321,29 @@ async def _fire(
     )
 
 
+#: A watched branch that can't be read this long is told to the person (a
+#: blip on the network is not).
+TRIGGER_ERROR_ALERT_S = 30 * 60.0
+
+
+def _alert_error(plan: dict, kind: str, err: str, now: float) -> None:
+    try:
+        from backend.web.core import unattended
+
+        unattended.report_trigger_error(plan, kind, err, now)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _clear_error(plan: dict) -> None:
+    try:
+        from backend.web.core import unattended
+
+        unattended.clear("trigger:%s" % plan.get("id"), "succeeded")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 async def _tick_plan(
     plan: dict, row: dict, now: float, start, checks_reader
 ) -> Tuple[bool, bool]:
@@ -336,10 +359,17 @@ async def _tick_plan(
         err = "no default branch" if not branch else "cannot fetch %s" % branch
         if row.get("error") != err:
             row["error"] = err
+            row.setdefault("error_since", now)
             changed = True
+        if now - float(row.get("error_since") or now) >= TRIGGER_ERROR_ALERT_S:
+            # It can't tell whether to fire, and has not for a while: the
+            # person is told once (core.unattended), until it works again.
+            await asyncio.to_thread(_alert_error, plan, kind, err, now)
         return changed, False
     if row.pop("error", None) is not None:
         changed = True
+        await asyncio.to_thread(_clear_error, plan)
+    row.pop("error_since", None)
     if row.get("branch") != branch:
         row["branch"] = branch
         changed = True

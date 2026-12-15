@@ -451,9 +451,17 @@ export { haltedWhy };
 
 /** The tooltip of a halted route's chip: "Halted at CI checks — Failed: 2
  * of 14 checks red", then which route waits and where to act. */
-export function haltedHint(fl: { plan_name?: string; reason?: string; step?: { title?: string } | null }): string {
+export function haltedHint(fl: {
+  plan_name?: string;
+  reason?: string;
+  step?: { title?: string } | null;
+  failure?: { text?: string; fix?: string } | null;
+}): string {
   const at = String(fl.step?.title || "").trim();
-  const why = haltedWhy(at, fl.reason);
+  // A run that started by itself says why in plain words, and the fix
+  // (backend core/unattended — lib/unattended failureLine).
+  const f = fl.failure;
+  const why = f?.text ? f.text + (f.fix ? " — " + f.fix : "") : haltedWhy(at, fl.reason);
   return (
     REASON_LABEL.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") +
     "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell"

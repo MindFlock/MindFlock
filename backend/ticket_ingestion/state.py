@@ -193,6 +193,8 @@ def record_processed_story(state_dir: Path | str, record: ProcessingRecord) -> N
         entry["failure_reason"] = record.failure_reason
     if record.reserved_by:
         entry["reserved_by"] = record.reserved_by
+    if record.auto:
+        entry["auto"] = True
 
     stories.append(entry)
     data["processed_stories"] = stories

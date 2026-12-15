@@ -514,6 +514,9 @@ working_patterns = ["(?i)esc to interrupt"]  # status line of a LIVE turn
 dialog_layout = "goose"            # optional: it draws a known CLI's dialogs
 input_prompt = '> '                # optional: regex its input line starts with,
                                    # right under the box's ─── rule (see below)
+signed_out_patterns = ["Please run /login"]  # optional: regexes of its logged-out
+                                   # screen — a scheduled run stuck there is told
+                                   # as "Couldn't start: <CLI> is logged out on <device>"
 
 [activity]                         # opt-in: activity via the CLI's own hooks
 hooks_file = ".mycli/hooks.json"   # repo-local hooks config, merged into at launch

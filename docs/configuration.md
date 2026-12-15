@@ -1752,7 +1752,24 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   (a question still reaches the phone once the desktop is idle). See
   [web-ui.md](web-ui.md) "Quiet while you're looking".
 - **Notification rules** (`notifications.muted_rules` / `enabled_rules`,
-  Settings → Notifications) — which session events notify you. Default-on rules
+  Settings → Notifications) — which session events notify you.
+  `unattended_failed` (**A scheduled or automatic run didn't succeed**,
+  under Schedule; on by default) is one alert per run that a schedule, a
+  watched branch, a hook or the ticket pipeline started and that didn't
+  succeed, or a due time that passed with no run — with the reason and the
+  fix; switching it off silences the toast, the bell row, the OS
+  notification and the phone push together, and the older rules that it
+  covered (`flight_finished`, `flight_needs_you`, `template_run_failed`)
+  speak exactly as before. Its push carries only fixed words, the run's
+  name and the device ("… didn't succeed" / "The agent is logged out on
+  ethans-mac-mini. Open MindFlock to see why"), whatever `ntfy_agent_words`
+  says: it fires with nobody watching, so no agent or command output goes
+  to the push server (the full reason is in the app). A route started by hand, Intake included, never
+  raises one, nor does a ticket you start from Intake by hand. Its store is
+  `<config dir>/unattended.json`
+  (`MINDFLOCK_UNATTENDED_FILE` overrides it), with the watchdog's marks in
+  `unattended_alive.json` beside it; docs/flights.md "Unattended runs".
+  Default-on rules
   are opt-*out* (their id lands in `muted_rules`), noisier ones are opt-*in*
   (`enabled_rules`), so a rule added in a later release starts in the state its
   author intended. One list governs every delivery channel. The ids are stable
@@ -1794,7 +1811,9 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   push's body is the dialog's question and command, so a phone that reads
   notifications aloud (iOS Announce Notifications) says something useful. Off
   keeps every body generic — the words would otherwise travel through the
-  ntfy server. The two pushes' click URL (`/m?s=<title>&voice=1`) and the
+  ntfy server. *A scheduled or automatic run didn't succeed* is generic
+  either way (its own fixed words, the run's name and the device): it fires
+  with nobody watching. The two pushes' click URL (`/m?s=<title>&voice=1`) and the
   dialog push's one-tap Yes / No buttons do not depend on it. With it on, a
   dialog no parser recognizes still says its best-effort question line, and a
   question asked in prose is the body itself. See

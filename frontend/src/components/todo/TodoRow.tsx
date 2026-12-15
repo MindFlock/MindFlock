@@ -29,9 +29,12 @@ import { openBehaviors } from "../../lib/behaviorsFocus";
 import { controlFlight, flyAgain, stepDone, stepFix, stepRetry, stepSkip } from "../../lib/flightsApi";
 import { canFixStep, haltedRemedies, retryWorksGone, sessionGone, type Flight } from "../../lib/flights";
 import { askOffers, flightAsk } from "../../lib/stopAsks";
-import { FLIGHT_PAUSED, type NeedsYouRow, type FlightWaiting } from "../../lib/needsYou";
+import { FLIGHT_PAUSED, deviceOfTitle, type NeedsYouRow, type FlightWaiting } from "../../lib/needsYou";
+import { remoteRouteAct } from "../../lib/routeRemote";
+import type { RouteVerb } from "../../lib/unattended";
 import { optionLabel, primaryIndex, useAnswerStrip, type StripState } from "../AnswerStrip";
-import { skipPausedStop } from "../outbox/WaitingRow";
+import { doWaitAction, skipPausedStop } from "../outbox/WaitingRow";
+import { waitingActions } from "../outbox/outbox";
 import { blockingName } from "./BlockingRow";
 import { isQuestion, rowAsk, rowChip } from "./todoWords";
 import { ACTION_WORDS } from "../../lib/stateWords";
@@ -273,13 +276,41 @@ function RowActions({
         </button>
       </>
     );
+  // A run that started by itself and didn't succeed: Run it now / Dismiss.
+  if (it.waiting?.kind === "unattended") return <UnattendedActions w={it.waiting} open={open} />;
   // A team run's approval or escalation: its buttons and preview are on the
   // right (the whole waiting card); Open the session from here.
   return openBtn(true);
 }
 
+/** A failed unattended run's own buttons (outbox waitingActions). */
+function UnattendedActions({ w, open }: { w: NonNullable<NeedsYouRow["waiting"]>; open: ReactNode }) {
+  const [busy, setBusy] = useState(false);
+  const acts = waitingActions(w, { row: !!open, run: false, task: false }).filter((a) => a.key !== "open");
+  return (
+    <>
+      {acts.map((a, i) => (
+        <button
+          key={a.key}
+          type="button"
+          className={btnClass(i === 0 ? "primary" : "secondary", "sm")}
+          disabled={busy}
+          title={a.title}
+          onClick={() => {
+            setBusy(true);
+            void doWaitAction(a.key, w, "", "").finally(() => setBusy(false));
+          }}
+        >
+          {a.label}
+        </button>
+      ))}
+      {open}
+    </>
+  );
+}
+
 /** A route parked on you: the stop's own buttons. */
-function RouteActions({
+export function RouteActions({
   it,
   inst,
   open,
@@ -314,6 +345,13 @@ function RouteActions({
     }
   };
   if (!id || !stepId) return <>{openLead}</>;
+  // A route on another of your devices moves on THERE, by its session (the
+  // route and its stops live on that device's server, not this one). A
+  // peer's shared session is read-only: Open only.
+  const device = deviceOfTitle(it.title);
+  if (device && (inst as { remote_peer?: unknown } | undefined)?.remote_peer) return <>{openLead}</>;
+  const there = (verb: RouteVerb, here: () => Promise<unknown>) =>
+    device ? () => remoteRouteAct({ title: it.title, device, flight: { step_id: stepId } }, verb) : here;
   const skip = (fn: () => Promise<unknown>, title: string) => (
     <button type="button" className={btnClass("secondary", "sm")} disabled={busy} title={title} onClick={() => void run(fn)}>
       Skip
@@ -328,7 +366,7 @@ function RouteActions({
       canFix: !!full && !gone && canFixStep(full),
       gone,
       retryWorks: retryWorksGone(kind, kinds),
-    });
+    }).filter((r) => !device || r === "retry" || r === "skip");
     const lead = remedies[0];
     return (
       <>
@@ -341,11 +379,11 @@ function RouteActions({
             Ask agent to fix
           </button>
         ) : (
-          <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Run “" + (at || "this stop") + "” again"} onClick={() => void run(() => stepRetry(id, stepId))}>
+          <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Run “" + (at || "this stop") + "” again"} onClick={() => void run(there("retry", () => stepRetry(id, stepId)))}>
             Retry
           </button>
         )}
-        {remedies.includes("skip") && skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it")}
+        {remedies.includes("skip") && skip(there("skip", () => stepSkip(id, stepId)), "Skip “" + (at || "this stop") + "” — the route goes on without it")}
         {open}
       </>
     );
@@ -354,12 +392,12 @@ function RouteActions({
   if (paused)
     return (
       <>
-        <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Carry on — “" + (at || "this stop") + "” runs and the route goes on"} onClick={() => void run(() => controlFlight(id, "resume"))}>
+        <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Carry on — “" + (at || "this stop") + "” runs and the route goes on"} onClick={() => void run(there("resume", () => controlFlight(id, "resume")))}>
           Carry on
         </button>
         {/* A skip alone leaves a paused route paused at the next stop: carry
             on after it, as the Overview does (skipPausedStop). */}
-        {skip(() => skipPausedStop({ id, step: { id: stepId } }, full), "Skip “" + (at || "this stop") + "” — the route goes on without it")}
+        {skip(there("skip_paused", () => skipPausedStop({ id, step: { id: stepId } }, full)), "Skip “" + (at || "this stop") + "” — the route goes on without it")}
         {open}
       </>
     );
@@ -380,7 +418,7 @@ function RouteActions({
   if (askOffers(ask)) return <>{openLead}</>;
   return (
     <>
-      <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Mark “" + (at || "this stop") + "” done — the route goes on"} onClick={() => void run(() => stepDone(id, stepId))}>
+      <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Mark “" + (at || "this stop") + "” done — the route goes on"} onClick={() => void run(there("done", () => stepDone(id, stepId)))}>
         Done
       </button>
       {skip(() => stepSkip(id, stepId), "Skip “" + (at || "this stop") + "” — the route goes on without it")}

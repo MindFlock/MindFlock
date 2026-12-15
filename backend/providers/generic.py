@@ -262,6 +262,9 @@ class GenericProvider(BaseProvider):
     def waiting_prompt_patterns(self) -> tuple:
         return tuple(self.cfg.waiting_patterns)
 
+    def signed_out_patterns(self) -> tuple:
+        return tuple(self.cfg.signed_out_patterns)
+
     # --- the input box ----------------------------------------------------- #
     def input_draft(self, screen_ansi: str) -> Optional[bool]:
         """Read by the config's ``input_prompt`` (:func:`dialogs.box_draft`);

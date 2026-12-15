@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **You're told when a scheduled or automatic run doesn't succeed.** A run a
+  schedule, a watched branch, a hook or the ticket pipeline started — on
+  this computer or another of your devices — that didn't succeed raises one
+  toast, bell row, OS notification and phone push at the time, with the
+  reason in plain words and the fix: *Couldn't start: Claude is logged out
+  on ethans-mac-mini — Log in there, then press Retry*, *Run the tests
+  failed: 2 failed, 41 passed (exit 1)*. A due time that passed with no run
+  is noticed too (the device that runs schedules was offline, or the
+  schedule didn't start it); times missed while this computer was off or
+  asleep are one quiet item with *Open Schedule*, never a push. Only a start
+  nobody pressed counts: routes and Intake started by hand notify exactly as
+  before, and a ticket you start from Intake never raises one. The phone
+  push says only fixed words, the run's name and the device — never what an
+  agent or a command printed. A dismissed item stays dismissed (restarts
+  included) until its condition ends and begins again, and one Dismiss
+  clears it on every device. Items close when their run succeeds, the route
+  moves on, their session or schedule goes, or after 7 days. Only devices in
+  your own fleet relay items, each in its own budget. A sleeping, queued or
+  still-running session is never called stuck. The house secret scrub now
+  also takes URL credentials, `Authorization:` headers, password flags and
+  short `password=` values (the feedback dialog too). Decisions' card and List row
+  say why, when and what Retry does; the Schedule shows each schedule's
+  last outcome and missed times, and so do `mindflock templates` and
+  `mindflock flight plans`. One switch: Settings → Notifications → Schedule
+  → *A scheduled or automatic run didn't succeed* (on by default). New
+  `GET /api/unattended` and `classify.signed_out_patterns` for providers.
+  See docs/flights.md "Unattended runs".
+
+- **A route on another of your devices moves on from here.** Retry, Skip,
+  Done, Carry on and Skip on a paused stop work on Decisions' cards, List
+  rows and the phone for a route running on another of your devices
+  (`POST /api/instances/<device>::<title>/route/<verb>`), instead of
+  "open it there". A device that isn't answering, or runs an older
+  MindFlock, is said in words.
+
 ### Changed
 
 - **A click on a session in Decisions always does something.** A session with

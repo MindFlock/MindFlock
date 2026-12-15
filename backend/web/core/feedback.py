@@ -78,24 +78,66 @@ class FeedbackError(ValueError):
 # --------------------------------------------------------------------------- #
 # Scrubbing
 # --------------------------------------------------------------------------- #
-#: Shapes of credentials. Each match becomes ``[removed]``.
+#: A URL's userinfo (``https://user:pass@host``, ``https://oauth2:glpat-…@``,
+#: a bare token ``https://ghp_…@github.com``): the scheme stays, the
+#: credentials go. A short name with no password (``ssh://git@host``) stays.
+_URL_USERINFO_RE = re.compile(
+    r"(?i)\b([a-z][a-z0-9+.\-]*://)([^\s/@:]+:[^\s/@]*|[^\s/@:]{20,})@"
+)
+#: An ``Authorization:`` header, whatever its scheme (Basic, Bearer, …):
+#: the header and scheme stay.
+_AUTH_HEADER_RE = re.compile(
+    r"(?i)\b(authorization:\s*(?:basic|bearer|token|digest|negotiate)?\s*)"
+    r"[A-Za-z0-9_\-.=+/~]{6,}"
+)
+#: ``Bearer …`` / ``token …`` (base64 and URL-safe tokens: ``+``, ``/``,
+#: ``=`` are part of them).
+_BEARER_RE = re.compile(r"(?i)\b(bearer|token)\s+[A-Za-z0-9_\-.=+/~]{20,}")
+#: A password flag: ``--password X``, ``--token=X``, ``--api-key X``.
+_FLAG_RE = re.compile(
+    r"(?i)(--(?:password|passwd|pass|token|api[-_]?key|secret|access[-_]?key)"
+    r"(?:=|\s+))(['\"]?)[^\s'\"]+\2"
+)
+#: ``-p X`` / ``-pX`` after a command whose ``-p`` IS the password
+#: (elsewhere ``-p`` means a port or "parents": ``mkdir -p`` stays).
+_DASH_P_RE = re.compile(
+    r"(?i)\b((?:mysql|mysqldump|mysqladmin|mariadb|sshpass)\b[^\n]*?\s-p\s*)"
+    r"(['\"]?)[^\s'\"]+\2"
+)
+#: ``password=…`` / ``secret: …`` — any length: a short password is still
+#: one.
+_PASSWORD_VALUE_RE = re.compile(
+    r"(?i)\b([A-Z0-9_]*(?:secret|password|passwd)[A-Z0-9_]*)"
+    r"(\s*[=:]\s*)(['\"]?)(?!\[removed\])[^\s'\"]+\3"
+)
+#: ``API_KEY=…`` / ``token: …`` — 8 characters at least (``max_tokens=4096``
+#: is a setting, not a secret).
+_NAMED_KEY_RE = re.compile(
+    r"(?i)\b([A-Z0-9_]*(?:api[_-]?key|token)[A-Z0-9_]*)"
+    r"(\s*[=:]\s*)(['\"]?)(?!\[removed\])[^\s'\"]{8,}\3"
+)
+#: Shapes of credentials, in order. Each match becomes ``[removed]`` — the
+#: named ones keep their name (see :func:`scrub`).
 _SECRET_RES = (
+    _URL_USERINFO_RE,
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+    re.compile(r"\bglpat-[A-Za-z0-9_\-]{20,}\b"),
     re.compile(r"\bsk-[A-Za-z0-9_\-]{20,}\b"),
     re.compile(r"\bxox[abprs]-[A-Za-z0-9\-]{10,}\b"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bAIza[0-9A-Za-z_\-]{30,}\b"),
     re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,}\b"),
-    re.compile(r"(?i)\b(bearer|token|authorization:)\s+[A-Za-z0-9_\-\.=]{20,}"),
+    _AUTH_HEADER_RE,
+    _BEARER_RE,
     re.compile(
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|\Z)",
         re.S,
     ),
-    re.compile(
-        r"(?i)\b([A-Z0-9_]*(?:secret|password|passwd|api[_-]?key|token)[A-Z0-9_]*)"
-        r"(\s*[=:]\s*)(['\"]?)[^\s'\"]{8,}\3"
-    ),
+    _FLAG_RE,
+    _DASH_P_RE,
+    _PASSWORD_VALUE_RE,
+    _NAMED_KEY_RE,
 )
 #: A user's folder in a path: the name after it is a person's login name.
 _USER_DIR_RE = re.compile(r"(?i)(/home/|/Users/|[A-Z]:\\Users\\)([^/\\\s:'\"]+)")
@@ -119,11 +161,16 @@ def scrub(text: str, *, paths: bool = True) -> Tuple[str, int]:
     def _key(m: "re.Match[str]") -> str:
         nonlocal n
         n += 1
-        # NAME=value keeps the name: it says what was there without the value.
-        if m.re is _SECRET_RES[-1]:
+        # What was there stays said, without the value: NAME=, the flag,
+        # the header and its scheme, the URL's scheme.
+        if m.re is _PASSWORD_VALUE_RE or m.re is _NAMED_KEY_RE:
             return "%s%s%s" % (m.group(1), m.group(2), REMOVED)
-        if m.re is _SECRET_RES[7]:
+        if m.re is _BEARER_RE:
             return "%s %s" % (m.group(1), REMOVED)
+        if m.re is _URL_USERINFO_RE:
+            return "%s%s@" % (m.group(1), REMOVED)
+        if m.re in (_AUTH_HEADER_RE, _FLAG_RE, _DASH_P_RE):
+            return "%s%s" % (m.group(1), REMOVED)
         return REMOVED
 
     for rx in _SECRET_RES:

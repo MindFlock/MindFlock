@@ -282,6 +282,11 @@ def _redirect_tempfiles(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "MINDFLOCK_COULDNT_DO_FILE", str(tmp_path / "mindflock" / "couldnt_do.json")
     )
+    # Unattended runs that didn't succeed (core.unattended): a test's alert
+    # must never land in, or be read from, the owner's real store.
+    monkeypatch.setenv(
+        "MINDFLOCK_UNATTENDED_FILE", str(tmp_path / "mindflock" / "unattended.json")
+    )
     # The person's guard hooks (and, beside it, their last runs): a test's
     # hooks must never land in, or run from, the owner's real config.
     monkeypatch.setenv(

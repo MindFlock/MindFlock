@@ -86,6 +86,14 @@
           "default": "",
           "description": "Regex with ONE capture group holding a climbing turn counter from the CLI's status line. Feeds `BaseProvider.progress_token_pattern`. Fills `ProviderConfig.progress_pattern`."
         },
+        "signed_out_patterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Regexes for the CLI's own signed-out screen (a login menu, \"run /login\"). Feeds `BaseProvider.signed_out_patterns`: an unattended run parked on one is told as \"logged out\" with the fix. Fills `ProviderConfig.signed_out_patterns`."
+        },
         "trust_keystroke": {
           "type": "string",
           "default": "enter",

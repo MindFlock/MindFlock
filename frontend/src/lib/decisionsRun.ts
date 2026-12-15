@@ -26,6 +26,7 @@ import { approveShip, doWaitAction, skipPausedStop } from "../components/outbox/
 import { postVerdict } from "../components/todo/review/data";
 import type { Flight } from "./flights";
 import type { OutboxResponse } from "../api/types";
+import { remoteRouteAct } from "./routeRemote";
 
 export interface RunContext {
   /** The prompt the card showed and when it was read (permission / choice). */
@@ -130,6 +131,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 function waitingRow(card: DecisionCard): OutboxWaiting | null {
   const outbox = queryClient.getQueryData<OutboxResponse | null>(["outbox"]);
   const rows = outbox?.groups?.waiting || [];
+  if (card.kind === "unattended") return rows.find((w) => w.kind === "unattended" && card.key.startsWith("unattended:" + (w.unattended?.key || w.key || w.title) + "@")) || null;
   return rows.find((w) => w.title === card.title && (!card.run || w.run?.id === card.run.id)) || null;
 }
 
@@ -208,6 +210,8 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         return true;
       case "wait": {
         const w = waitingRow(card);
+        // A run that started by itself: addressed by its own key, no run.
+        if (w?.kind === "unattended") return await doWaitAction(op.key, w, "", "");
         if (!w || !card.run) return false;
         return await doWaitAction(op.key, w, card.run.id, card.run.task);
       }
@@ -216,6 +220,9 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
       case "flight": {
         const f = card.flight;
         if (!f) return false;
+        // A route on another of your devices: moved on there, addressed by
+        // its session, guarded by the stop this card shows.
+        if (card.device) return await remoteRouteAct(card, op.verb);
         if (op.verb === "done") return await stepDone(f.id, f.step_id);
         if (op.verb === "skip") return await stepSkip(f.id, f.step_id);
         if (op.verb === "retry") return await stepRetry(f.id, f.step_id);
@@ -244,3 +251,4 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
   }
   return false;
 }
+

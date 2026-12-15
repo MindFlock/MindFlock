@@ -289,6 +289,41 @@ describe("Steer never dead-ends", () => {
     expect(away.steer.why).toBe("mac isn't answering — open it on mac");
   });
 
+  it("a route on another of your devices moves on THERE, by its session, guarded by the stop shown", async () => {
+    const { errorPop } = (await import("../lib/errorPop")) as unknown as { errorPop: ReturnType<typeof vi.fn> };
+    const remote = halted("mac::api", { device: "mac" });
+    const [c] = decisionCards({ instances: [remote] });
+    calls.length = 0;
+    toasts.length = 0;
+    reply = () => ({ ok: true });
+    expect(await runDecision(c, c.approve.op!)).toBe(true);
+    // No flight or stop id in the address — the session's, on its device.
+    expect(calls[0]).toEqual({ path: "/api/instances/mac%3A%3Aapi/route/retry", json: { step: "s1" } });
+    for (const verb of ["skip", "done", "resume", "skip_paused"] as const) {
+      calls.length = 0;
+      await runDecision(c, { op: "flight", verb });
+      expect(calls[0].path).toBe("/api/instances/mac%3A%3Aapi/route/" + verb);
+      // Never this server's own flight routes.
+      expect(calls.some((x) => x.path.startsWith("/api/flights/"))).toBe(false);
+    }
+    // The stop moved on meanwhile: said, nothing else happens.
+    calls.length = 0;
+    toasts.length = 0;
+    reply = () => new ApiError(409, "That stop has moved on — showing where the route is now", { error: "moved_on", detail: "That stop has moved on — showing where the route is now" });
+    expect(await runDecision(c, c.approve.op!)).toBe(false);
+    expect(toasts).toEqual(["That stop has moved on — showing where the route is now"]);
+    // The device isn't answering: in words, never silent.
+    errorPop.mockClear();
+    reply = () => new ApiError(502, "device 'mac' unreachable", { error: "device 'mac' unreachable" });
+    expect(await runDecision(c, c.approve.op!)).toBe(false);
+    expect(errorPop.mock.calls[0][1]).toBe("Couldn't reach mac: it isn't answering. Try again when it's back");
+    // An older MindFlock there (no such route): update it.
+    errorPop.mockClear();
+    reply = () => new ApiError(404, "Not Found", { detail: "Not Found" });
+    expect(await runDecision(c, c.approve.op!)).toBe(false);
+    expect(errorPop.mock.calls[0][1]).toBe("mac needs updating before it can be moved on from here — open the session there for now");
+  });
+
   it("the memory confirm on a revive is the app's own: Start anyway resends it; Cancel sends nothing more", async () => {
     const mc = await import("../lib/memoryConfirm");
     const [c] = decisionCards({ instances: [halted("api", { activity: "offline" })] });

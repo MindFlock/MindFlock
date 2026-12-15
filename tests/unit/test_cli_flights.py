@@ -232,6 +232,11 @@ class TestPlans:
             "TRIGGER",
             "STOPS",
             "SCHEDULE",
+            # Its health (core.unattended): the last run's outcome, and the
+            # due times that passed with no run.
+            "LAST",
+            "OUTCOME",
+            "MISSED",
         ]
         assert "Ticket to merge *" in out and "saved routes shelf" in out
 
