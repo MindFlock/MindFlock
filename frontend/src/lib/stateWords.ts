@@ -185,3 +185,74 @@ export function chipOf(
   if (key) return { key, label: STATE_WORDS[key].label, tone: STATE_WORDS[key].tone };
   return { key: null, label: ss.label, tone: toneOf(ss.tone) };
 }
+
+/** The words a rail sub-line uses for the state its chip already says
+ * (lowercase, without a leading glyph). The chip on the name's line is the
+ * one place a row says its state ("Working"); a sub-line built elsewhere
+ * (a worker's "working · 32m", a lane's "→ PR · working 12m", a held
+ * start's "waiting 3m", an agent's "Not signed in") says it again, so
+ * `withoutChipWords` takes those words out and keeps what the chip does not
+ * say: the age, what it waits for, the step, why it is held.
+ *
+ * `namesState` is false for a chip that names a git stage or a group's step
+ * ("PR open", "Committed"), not the session's state: then only the chip's
+ * own words count as said. */
+export function chipSaidWords(
+  ss: Pick<SessionState, "state" | "reason" | "label" | "tone" | "end" | "waiting">,
+  chipLabel: string,
+  namesState = true,
+  inst?: AskingRow | null
+): string[] {
+  const out = [String(chipLabel || "").trim().toLowerCase()];
+  if (!namesState) return out.filter(Boolean);
+  const key = stateWordKey(ss, inst);
+  if (key === "working") out.push("working");
+  else if (key === "idle") out.push("idle");
+  else if (key === "offline") out.push("offline");
+  else if (key === "permission" || key === "question") out.push("needs you", "needs your answer", "question");
+  if (ss.state === "limit") out.push("usage limit — waiting", "usage limit", "waiting on limit");
+  if (ss.waiting || (ss.state === "starting" && /^waiting\b/i.test(ss.label))) out.push("waiting");
+  if (/^sleeping$/i.test(ss.label)) out.push("sleeping");
+  return out.filter(Boolean);
+}
+
+/** A leading glyph a status line puts before its words ("? needs you",
+ * "✗ blocked", "! failed"). An arrow that leads a lane ("→ PR") is words of
+ * its own and stays. */
+const LEAD_GLYPH = /^[?✓✗!⇡⇄]\s*/;
+/** An age as the rail writes one: "40s", "32m", "2h", "3d", "2h 10m". */
+const AGE = /^\d+[smhd](\s+\d+[smhd])*$/;
+
+/** `text` (parts joined by " · ") without the parts that only say `said`
+ * (chipSaidWords): "working · 32m" under a Working chip → "32m", "→ PR ·
+ * working 12m" → "→ PR · 12m", "idle — no report" under Awaiting task →
+ * "no report", "? needs you · question" under Question → "". Parts that say
+ * something else stay, in order. */
+export function withoutChipWords(text: string, said: readonly string[]): string {
+  const words = [...said].map((w) => w.toLowerCase().replace(LEAD_GLYPH, "").trim()).filter(Boolean);
+  words.sort((a, b) => b.length - a.length);
+  const keep: string[] = [];
+  for (const part of String(text || "").split(" · ")) {
+    const p = part.trim();
+    if (!p) continue;
+    const bare = p.replace(LEAD_GLYPH, "");
+    const low = bare.toLowerCase();
+    let kept: string | null = p;
+    for (const w of words) {
+      if (low === w) {
+        kept = null;
+        break;
+      }
+      if (low.startsWith(w + " ")) {
+        const rest = bare.slice(w.length).trim();
+        // "working 12m" → "12m"; "idle — no report" → "no report".
+        if (AGE.test(rest)) kept = rest;
+        else if (rest.startsWith("— ")) kept = rest.slice(2).trim() || null;
+        else continue;
+        break;
+      }
+    }
+    if (kept) keep.push(kept);
+  }
+  return keep.join(" · ");
+}

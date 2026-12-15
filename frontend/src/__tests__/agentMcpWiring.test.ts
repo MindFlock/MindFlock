@@ -43,7 +43,7 @@ describe("the rail row renders the lineage sub-line", () => {
     expect(lineageMark("orch", true, id, origin)?.text).toBe("↳ orch");
   });
 
-  it("SidebarRow wires the mark into the meta column", () => {
+  it("SidebarRow wires the mark into the row's sub-line", () => {
     const row = fn(ROW, "SidebarRow");
     expect(has(row, "lineageMark(inst.parent, inst.spawned, nameOf, inst.origin)")).toBe(true);
     // A session another device's agent started says when it closes itself,
@@ -51,7 +51,11 @@ describe("the rail row renders the lineage sub-line", () => {
     expect(has(row, "const closing = closingLine(inst);")).toBe(true);
     expect(has(row, "void setKeepOpen(title, true);")).toBe(true);
     expect(has(row, 'className={"lineage" + (lineage.spawned ? " spawned" : "")}')).toBe(true);
-    expect(has(row, '<span className={"meta" + (subline ? " has-lineage" : "")}>')).toBe(true);
+    // Rail-row layout (2026-12-15): the status lines left the name's column
+    // for the sub-line under it (at the name's edge, with the marks after
+    // them); the column holds only a refused rename's reason now.
+    expect(has(row, '{!editing && subline && ( <span className="row-sub-words" ref={wordsRef}>')).toBe(true);
+    expect(has(row, '<span className={"meta" + (editing && renameTaken ? " has-lineage" : "")}>')).toBe(true);
     const css = normCode("components/sidebar/SidebarRow.css");
     expect(has(css, ".inst .meta.has-lineage { flex-direction: column;")).toBe(true);
     expect(css).toContain(".inst .lineage.spawned");

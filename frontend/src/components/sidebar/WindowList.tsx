@@ -15,7 +15,10 @@
  * closing the row closes the window, never the run. Rendered inside the
  * #instance-list <ul> so the rows inherit the .inst vocabulary. */
 
+import { useSyncExternalStore } from "react";
 import { useUi, windowKey, type SpecialKind } from "../../state/store";
+import { actionsMode } from "../../lib/rowMarks";
+import { isRailNarrow, subscribeRailFit } from "./railFit";
 import { closeExtPaneByKey } from "../../extensions/host";
 import { selectWindow } from "../../lib/sessionActions";
 import { rowDndProps, type RowDndCallbacks } from "./rowDnd";
@@ -86,6 +89,7 @@ interface ItemProps extends RowDndCallbacks {
  * status lane, title, chip, ✕), minus everything that only means anything for
  * a session (stage chips, the actions menu, rename). */
 export function WindowRowItem({ row, idx, numbered = true, onScreen, dropCue, ...dnd }: ItemProps) {
+  const railNarrow = useSyncExternalStore(subscribeRailFit, isRailNarrow, isRailNarrow);
   const num = numbered && idx < 9 ? String(idx + 1) : "";
   return (
     <li
@@ -95,7 +99,13 @@ export function WindowRowItem({ row, idx, numbered = true, onScreen, dropCue, ..
       data-title={row.key}
       {...rowDndProps(row.key, dnd)}
     >
-      <div className="inst-row" onClick={() => selectWindow(row.key)}>
+      {/* On a narrow rail its ✕ is drawn over the name's line on hover, like
+          a session row's (lib/rowMarks actionsMode), so the chips stay in
+          one column. */}
+      <div
+        className={"inst-row" + (actionsMode(railNarrow, onScreen) === "over" ? " acts-over" : "")}
+        onClick={() => selectWindow(row.key)}
+      >
         <span className="grip" title="Drag to reorder">⠿</span>
         <span className="idx" title={num ? `Ctrl+${num} / Alt+${num} to focus` : ""}>{num}</span>
         <span className="win-icon" aria-hidden="true">

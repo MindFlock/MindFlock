@@ -478,7 +478,8 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
 
   // Workspace sweep (2026-12-14): beside its chip, a worker's purpose read
   // "Dra…"; it now has a line of its own under the whole row, like a
-  // top-level row's, one nest step further in (30px + 14px per level).
+  // top-level row's, one nest step further in (30px + 14px per level, until
+  // the row measures the name's real edge into --name-x).
   it("draws a nested worker's purpose on its own line, under its name", () => {
     const list = [
       inst("api", { activity: "idle", purpose: "Split the dashboard" }),
@@ -488,7 +489,7 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     const w1 = r.find((x) => x.title === "w1")!;
     expect(w1.cls).toContain("nest-1");
     expect(w1.html).toContain('class="inst-row has-wide-task"');
-    expect(w1.html).toMatch(/class="lineage task-line wide"[^>]*style="margin-left:44px"[^>]*>Draw the dashboard&#x27;s usage charts</);
+    expect(w1.html).toMatch(/class="lineage task-line wide"[^>]*style="margin-left:var\(--name-x, 44px\)"[^>]*>Draw the dashboard&#x27;s usage charts</);
   });
 
   it("gives a split orchestrator its answer strip before its first worker exists", () => {
