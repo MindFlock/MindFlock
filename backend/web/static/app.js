@@ -76925,6 +76925,7 @@ function measureMarks(box, title) {
 	const bad = present.map((k) => markIsBad(classesOf(k)));
 	const badEls = new Set(present.filter((_, i) => bad[i]));
 	let fits = () => true;
+	let chipWraps = () => false;
 	let meta = null;
 	const more = row?.querySelector(":scope > .row-more") || null;
 	if (title && row) {
@@ -76939,6 +76940,12 @@ function measureMarks(box, title) {
 		const reserve = (more ? more.getBoundingClientRect().width : 0) || 30;
 		if (more) more.style.display = "none";
 		const edge = row.getBoundingClientRect().right - parseFloat(cs.paddingRight);
+		chipWraps = () => {
+			const chip = row.querySelector(":scope > .stagechip:not(.row-more)");
+			if (!chip) return false;
+			const line = title.getBoundingClientRect();
+			return chip.getBoundingClientRect().top > line.top + line.height / 2;
+		};
 		fits = (folding) => {
 			const line = title.getBoundingClientRect();
 			const items = Array.from(row.querySelectorAll(":scope > .stagechip:not(.row-more), :scope > .row-marks > :not([data-folded])")).filter((el) => !badEls.has(el));
@@ -76955,11 +76962,11 @@ function measureMarks(box, title) {
 	const order = foldOrder(bad);
 	let n = 0;
 	while (n < order.length && !fits(n > 0)) present[order[n++]].setAttribute("data-folded", "");
-	if (n === 1 && present.length === 1) {
+	if (n === 1 && present.length === 1 && !fits(true)) {
 		present[0].removeAttribute("data-folded");
 		n = 0;
 	}
-	if (meta && title && !fits(n > 0)) {
+	if (meta && title && chipWraps()) {
 		meta.style.minWidth = "";
 		title.style.minWidth = "";
 	}

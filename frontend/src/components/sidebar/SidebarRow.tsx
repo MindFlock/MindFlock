@@ -311,6 +311,7 @@ function measureMarks(box: HTMLElement, title: HTMLElement | null): { marks: Fol
   const bad = present.map((k) => markIsBad(classesOf(k)));
   const badEls = new Set(present.filter((_, i) => bad[i]));
   let fits: (folding: boolean) => boolean = () => true;
+  let chipWraps: () => boolean = () => false;
   let meta: HTMLElement | null = null;
   const more = row?.querySelector<HTMLElement>(":scope > .row-more") || null;
   if (title && row) {
@@ -325,6 +326,12 @@ function measureMarks(box: HTMLElement, title: HTMLElement | null): { marks: Fol
     const reserve = (more ? more.getBoundingClientRect().width : 0) || 30;
     if (more) more.style.display = "none";
     const edge = row.getBoundingClientRect().right - parseFloat(cs.paddingRight);
+    chipWraps = () => {
+      const chip = row.querySelector<HTMLElement>(":scope > .stagechip:not(.row-more)");
+      if (!chip) return false;
+      const line = title.getBoundingClientRect();
+      return chip.getBoundingClientRect().top > line.top + line.height / 2;
+    };
     fits = (folding) => {
       const line = title.getBoundingClientRect();
       // A bad mark may wrap under the name (it never folds), so it is not
@@ -348,14 +355,16 @@ function measureMarks(box: HTMLElement, title: HTMLElement | null): { marks: Fol
   const order = foldOrder(bad);
   let n = 0;
   while (n < order.length && !fits(n > 0)) present[order[n++]].setAttribute("data-folded", "");
-  // A row's only mark never folds into a "+1": that saves nothing.
-  if (n === 1 && present.length === 1) {
+  // Still no room for what is left on the name's line: it wraps under the
+  // name (as a failure does) — a lone mark as itself, not a "+1" (the second
+  // line is spent either way). The name keeps its floor.
+  if (n === 1 && present.length === 1 && !fits(true)) {
     present[0].removeAttribute("data-folded");
     n = 0;
   }
-  // Still no room (the state chip, the marks left and the "+N" beside the
-  // name at its floor): the name gives way — the state chip is never cut.
-  if (meta && title && !fits(n > 0)) {
+  // Only when the state chip itself can't sit beside the name at its floor
+  // does the name give way (the state chip is never cut).
+  if (meta && title && chipWraps()) {
     meta.style.minWidth = "";
     title.style.minWidth = "";
   }

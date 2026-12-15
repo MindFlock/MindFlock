@@ -950,8 +950,9 @@ each folded mark in words; one that did something (a job's or a long
 command's menu, Verify's checklist, ⧉) still does it from there. A mark that
 says something went wrong — failed checks, a failing verdict, a stuck job —
 never folds: it wraps under the name instead, and a **+N** holding one is red.
-Only when the state chip itself can't fit beside 12 characters does the name
-give way. Simulated people, asked to find why billing-export wouldn't push,
+What still can't fit on the name's line (a lone mark, or the **+N**) wraps
+under the name too; only when the state chip itself can't fit beside 12
+characters does the name give way. Simulated people, asked to find why billing-export wouldn't push,
 went straight to its red **Checks ✗** 5 times in 20 with this rule, 3 with
 every mark in a pile, and 0 with the failure folded into **+4**; programmers
 preferred the pile 9–0 to one mark plus a cut state chip, and are split 4–5

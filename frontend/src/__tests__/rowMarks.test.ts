@@ -115,10 +115,10 @@ describe("the row draws its marks in the order a person acts on them", () => {
     // state chip is never cut — the name gives way only if it alone can't fit.
     expect(ROW_SRC).toContain('while (n < order.length && !fits(n > 0)) present[order[n++]].setAttribute("data-folded", "");');
     expect(ROW_SRC).not.toContain("data-squeezed");
-    // A lone mark is never a "+1", and the "+N" never wraps alone: the
-    // name gives way first.
-    expect(ROW_SRC).toContain("if (n === 1 && present.length === 1) {");
-    expect(ROW_SRC).toContain("if (meta && title && !fits(n > 0)) {");
+    // What still doesn't fit wraps under the name (a lone mark as itself);
+    // the name gives way only when the state chip itself can't fit.
+    expect(ROW_SRC).toContain("if (n === 1 && present.length === 1 && !fits(true)) {");
+    expect(ROW_SRC).toContain("if (meta && title && chipWraps()) {");
   });
 });
 
