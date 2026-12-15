@@ -1158,6 +1158,69 @@
   margin-left: 3px;
 }
 
+/* The roomiest step (lib/paneHeader fitStep, workspace sweep 2026-12-14):
+   every tab says its word beside its icon — "Agent · Terminal · Diff · Map"
+   — while the whole row fits, and while it fits with the Workers word and
+   the memory number gone (.head-lean); the step below names only the tab
+   you are on and Diff. Simulated non-programmers found Diff 9/9 named, 6/9
+   as an icon. */
+.pane-head.head-words .tabs button:not(.active) .tab-label,
+.pane-head.head-lean .tabs button:not(.active) .tab-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+}
+
+.pane-head.head-words .tabs button,
+.pane-head.head-lean .tabs button {
+  padding: 4px 8px 4px 6px;
+}
+
+/* What gives way first (workspace sweep, pass 2): the Workers button's word
+   and the memory number (a warning-coloured one stays), at .head-lean —
+   every tab still named, ⏩ still in words. */
+.pane-head.head-lean .nextstep-flock .wk-word,
+.pane-head.head-tight .nextstep-flock .wk-word,
+.pane-head.head-icons .nextstep-flock .wk-word {
+  display: none;
+}
+
+.pane-head.head-lean .nextstep-flock .flock-bird,
+.pane-head.head-tight .nextstep-flock .flock-bird,
+.pane-head.head-icons .nextstep-flock .flock-bird {
+  margin-right: 0;
+}
+
+.pane-head.head-lean .ctxline.mem-chip:not(.mem-warn):not(.mem-crit),
+.pane-head.head-tight .ctxline.mem-chip:not(.mem-warn):not(.mem-crit),
+.pane-head.head-icons .ctxline.mem-chip:not(.mem-warn):not(.mem-crit) {
+  display: none !important;
+}
+
+/* The middle step (.head-tight) keeps Diff named beside the tab you are on:
+   the tab simulated non-programmers looked for (2/9 as an icon in a 3×3). */
+.pane-head.head-tight .tabs button[data-tab="diff"] .tab-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+}
+
+.pane-head.head-tight .tabs button[data-tab="diff"] {
+  padding: 4px 8px 4px 6px;
+}
+
+/* ⏩ off says what it is ("⏩ Goes as far as…") until the header is short
+   of room: then the glyph alone (.head-tight), before the tabs lose the
+   active tab's word (.head-icons). */
+.pane-head.head-tight .nextstep-fast .ft-word,
+.pane-head.head-icons .nextstep-fast .ft-word {
+  display: none;
+}
+
 /* History: a word in a roomy header, the glyph in a tight one (the
    aria-label names it either way). Copy all is ALWAYS its clipboard glyph —
    the owner preferred the icon to the words. */
@@ -1420,16 +1483,33 @@
 }
 
 /* ⋯'s read-outs the header leaves out (cost, diff-stat), above its items. */
+/* The read-outs the header leaves out, labelled (Cost / Context / Changes /
+   Memory): a two-column list, the words in the UI font, the numbers in
+   tabular figures. */
 .pane-more-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0 0 4px;
   padding: 4px 10px 7px;
-  margin-bottom: 4px;
   border-bottom: 1px solid var(--border);
   color: var(--muted);
-  font-size: 11px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.pane-more-summary .pms-row {
+  display: contents;
+}
+
+.pane-more-summary dt {
+  color: var(--muted);
+}
+
+.pane-more-summary dd {
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .pane-more-menu {

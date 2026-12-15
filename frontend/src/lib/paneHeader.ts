@@ -2,17 +2,23 @@
  * header (components/customize/PaneHeaderPicker.tsx), read by grid/Pane.tsx.
  *
  * Two kinds of item, each ordered among its own kind: TABS (Agent, Terminal,
- * Diff, Queue, Map, Flight, Thread) sit after the session's name, BUTTONS (⏩
+ * Diff, Queue, Map, Flight) sit after the session's name, BUTTONS (⏩
  * Fast-track, Copy entire history, History, the Commit…/next-step button,
  * the cost chip, the diff-stat, the memory number, Hide −) after them. ⋯ is not an item: it is
  * always the far-right element, and everything hidden here stays reachable
- * from it, so hiding never loses a feature.
+ * from it, so hiding never loses a feature. The Team run tab (id "thread")
+ * is not an item either: it shows by itself on a session that leads a team
+ * run (the Thread tab left Customize on 2026-12-15 — the owner saw no value
+ * in it; a saved choice that lists "thread" drops it silently).
  *
- * The default (the owner's list): Agent · Terminal · Diff · Queue · Map,
- * then ⏩ and Copy entire history — and the memory number, once the server
- * sends one (lib/sessionMemory). Everything else starts off and can be
- * switched on. (Map joined the default in 0.10: one switch away, nobody
- * found it. A saved choice that hid it keeps it hidden.)
+ * The default (the owner's list): Agent · Terminal · Diff · Queue, then ⏩
+ * and Copy entire history — and the memory number, once the server sends one
+ * (lib/sessionMemory). Everything else starts off and can be switched on.
+ * Map left the default on 2026-12-15 (the owner: "I like map a lot … but i
+ * never see myself ever really using it"): it ARRIVES by itself when a
+ * situation calls for it (lib/mapSituation: merge trouble, a rule hit, a plan
+ * waiting) and leaves when it is over; ⋯ → Map, the palette and the M chord
+ * still open it any time. A saved choice that lists Map keeps it.
  * Agent can't be hidden. A hidden tab you are ON still shows while you are on
  * it (opened from ⋯, a shortcut or a link), so the active tab always has a
  * place in its own header.
@@ -23,12 +29,13 @@
  * save: it takes its default visibility and its default place, so a new item
  * neither vanishes for nor ambushes someone with an older choice.
  *
- * The calm first hour (lib/calm.ts) folds Queue, Map and ⏩ while the header
- * is still the default — a newcomer's header is name · Agent · Terminal ·
- * Diff · Copy — until each has state worth seeing: Map comes back as soon as
- * the session changed a file or has any zone state. Once the person has
- * customized it, calm leaves their choice alone: what they switched on is
- * what they see.
+ * The calm first hour (lib/calm.ts) folds Queue and ⏩ while the header is
+ * still the default — a newcomer's header is name · Agent · Terminal · Diff ·
+ * Copy — until each has state worth seeing. Map state alone (changed files,
+ * zones) no longer brings the Map back: that is what made it a permanent tab
+ * on a busy repo; a situation (lib/mapSituation) does the pointing. Once the
+ * person has customized it, calm leaves their choice alone: what they
+ * switched on is what they see.
  *
  * Also here: `fitDecision`, the text → icons switch (see there). Pure. */
 
@@ -53,7 +60,13 @@ export const PANE_TABS: PaneItemDef[] = [
   { id: "shell", kind: "tab", label: "Terminal", note: "A shell in the session's folder (not for a shared folder)", on: true },
   { id: "diff", kind: "tab", label: "Diff", note: "What the session changed (git sessions)", on: true },
   { id: "queue", kind: "tab", label: "Queue", note: "Send a message now or queue prompts to run when idle", on: true },
-  { id: "map", kind: "tab", label: "Map", note: "The worktree as a tree: agents, zones, blast radius (git sessions)", on: true },
+  {
+    id: "map",
+    kind: "tab",
+    label: "Map",
+    note: "A picture of the code: where each agent is working, what could break, and which folders an agent may touch. Off, it still shows up by itself when it helps (a merge with conflicts, a rule hit, a plan to approve)",
+    on: false,
+  },
   {
     id: "flight",
     kind: "tab",
@@ -61,7 +74,6 @@ export const PANE_TABS: PaneItemDef[] = [
     note: "The session's live diagram: its route — how far it goes — and its workers — once it has one (⋯ → Add a stop… always opens it)",
     on: true,
   },
-  { id: "thread", kind: "tab", label: "Thread", note: "Workers and what passed between them — only once a session has some", on: false },
 ];
 
 export const PANE_BUTTONS: PaneItemDef[] = [
@@ -198,7 +210,9 @@ export interface PaneHeaderCtx {
   sharedFolder: boolean;
   /** A git session: Diff and Map exist. */
   git: boolean;
-  /** The session has a Thread (workers, a parent, a lead, or opened on purpose). */
+  /** The session leads a team run (lib/thread leadsTeamRun): its Team run tab
+   * (id "thread") shows by itself, last among the tabs. It is not a choice in
+   * Customize — a saved header that lists it drops it silently. */
   thread: boolean;
   /** The calm first hour (lib/calm.ts). */
   calm: boolean;
@@ -206,9 +220,9 @@ export interface PaneHeaderCtx {
   queueBusy: boolean;
   /** Fast-track state worth seeing: a target set, running, halted, or its picker open. */
   ftBusy: boolean;
-  /** Map state worth seeing: changed files or any zone state (lib/mapEntry
-   * mapHasState). Absent = none. */
-  mapBusy?: boolean;
+  /** The Map arrived by itself (lib/mapSituation): drawn whatever the
+   * person's choice, until the situation is over or dismissed. */
+  mapArrived?: boolean;
   /** The session has a live diagram worth a tab (lib/flightDiagram
    * hasSessionDiagram: a flight, workers, a parent, an armed fast-track).
    * Absent = none — the tab then shows only while you are on it. */
@@ -224,15 +238,16 @@ export function headerItems(pref: PaneHeaderPref | null, ctx: PaneHeaderCtx): { 
     !((id === "diff" || id === "map") && !ctx.git) &&
     !(id === "thread" && !ctx.thread) &&
     !(id === "flight" && !ctx.flight && ctx.active !== "flight");
-  // Calm folds Queue, Map and ⏩ — only while the header is the default,
-  // and never what is state rather than an option.
+  // Calm folds Queue and ⏩ — only while the header is the default, and
+  // never what is state rather than an option.
   const calmFolds = (id: PaneItemId) =>
-    ctx.calm &&
-    pref === null &&
-    ((id === "queue" && !ctx.queueBusy) || (id === "map" && !ctx.mapBusy) || (id === "fasttrack" && !ctx.ftBusy));
+    ctx.calm && pref === null && ((id === "queue" && !ctx.queueBusy) || (id === "fasttrack" && !ctx.ftBusy));
   const tabs = r.tabs.filter(
-    (id) => possible(id) && (id === ctx.active || (r.shown.has(id) && !calmFolds(id)))
+    (id) =>
+      possible(id) &&
+      (id === ctx.active || (r.shown.has(id) && !calmFolds(id)) || (id === "map" && !!ctx.mapArrived))
   ) as PaneTabId[];
+  if (ctx.thread) tabs.push("thread");
   const buttons = r.buttons.filter((id) => r.shown.has(id) && !calmFolds(id)) as PaneButtonId[];
   return { tabs, buttons };
 }
@@ -268,4 +283,58 @@ export function fitDecision(cur: FitState, avail: number, need: number, hyst = F
   if (!cur.icons) return { icons: need > avail, textNeed: need };
   if (cur.textNeed === null) return { icons: false, textNeed: null };
   return { icons: avail < cur.textNeed + hyst, textNeed: cur.textNeed };
+}
+
+/** The header's steps, roomiest first (workspace sweep, 2026-12-14):
+ *  0 every tab names itself (`.head-words`) — in a roomy tile the tabs read
+ *    "Agent · Terminal · Diff · Map", not five icons — and ⏩ off says
+ *    "⏩ Goes as far as…";
+ *  1 the Workers button's word and the memory number give way first
+ *    (`.head-lean`): every tab still named, ⏩ still in words;
+ *  2 the tab you are on and Diff keep their words, the others are icons,
+ *    and ⏩ is its bare glyph (`.head-tight`);
+ *  3 icons only (`.head-icons`).
+ * In the usability lab's first-click tests (simulated personas, ux-lab
+ * orla-ab sweep/workspace) non-programmers found Diff 6/9 with icons and 9/9
+ * with every tab named, and a bare ⏩ was found by 3 of 20 people asked to
+ * make a session commit and push by itself, "⏩ Goes as far as…" by 19.
+ *
+ * A row of words↔icons switches, each a `fitDecision` with its own
+ * remembered need: switch i is step i against the steps after it. */
+export type FitSteps = FitState[];
+
+export type FitLevel = 0 | 1 | 2 | 3;
+
+/** How many steps a header has (FitSteps holds one switch fewer). */
+export const FIT_LEVELS = 4;
+
+/** A header that has measured nothing yet: it tries every word first. */
+export const FIT_START: FitSteps = Array.from({ length: FIT_LEVELS - 1 }, () => ({ icons: false, textNeed: null }));
+
+export function fitLevelOf(s: FitSteps): FitLevel {
+  const i = s.findIndex((x) => !x.icons);
+  return (i < 0 ? s.length : i) as FitLevel;
+}
+
+/** The header's contents changed: what each step needed is unknown again. */
+export function fitForget(s: FitSteps): FitSteps {
+  return s.map((x) => ({ ...x, textNeed: null }));
+}
+
+/** One measure of the header as drawn now (`need`, at its current step):
+ * the next state. It first asks the step above whether it fits again (or,
+ * unknown, tries it — before paint, by the caller), then lets the current
+ * step record its need and give way to the next if it overflows; measured
+ * again after each change, the header settles on the roomiest step that
+ * fits. */
+export function fitStep(s: FitSteps, avail: number, need: number, hyst = FIT_HYSTERESIS_PX): FitSteps {
+  if (avail <= 0) return s;
+  const level = fitLevelOf(s);
+  const next = s.slice();
+  if (level > 0) {
+    next[level - 1] = fitDecision(s[level - 1], avail, need, hyst);
+    if (!next[level - 1].icons) return next;
+  }
+  if (level < s.length) next[level] = fitDecision(s[level], avail, need, hyst);
+  return next;
 }

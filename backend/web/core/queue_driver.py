@@ -46,6 +46,7 @@ from backend.web.core import launch_gate as _launch_gate
 from backend.web.core import mailbox as _mailbox
 from backend.web.core import user_guards as _user_guards
 from backend.web.core import ports as _ports
+from backend.web.core import input_hold as _input_hold
 from backend.web.core import prompt_queue as _prompt_queue
 from backend.web.core import send_outcome as _send_outcome
 from backend.web.core import spawn_intent as _spawn_intent
@@ -978,6 +979,10 @@ def _drain_one_queue(title: str) -> None:
     if inst is None:
         return
     if _typing_held(inst, title):
+        return
+    # Moving between devices (core.input_hold): its prompts wait, untouched
+    # (no relaunch, no send), until the move ends.
+    if _input_hold.reason(title):
         return
     rec = _QUEUE_STATE.setdefault(
         title,

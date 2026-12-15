@@ -24,6 +24,61 @@ export const RULE_GROUPS: ReadonlyArray<{ key: string; title: string; ids: reado
   { key: "usage", title: "Usage & cost", ids: ["usage_limit", "usage_restored", "budget_exceeded"] },
 ];
 
+/** The folded "More alerts" list under small headings (the 2026-12 settings
+ * sweep: 29 switches in one flat run read as a wall, and finding "Verify
+ * steps are written" meant reading all of them). Same rule ids, same
+ * switches; a rule in none of these lands under "Other" at the end. */
+export const MORE_SUBGROUPS: ReadonlyArray<{ key: string; title: string; ids: readonly string[] }> = [
+  {
+    key: "routes",
+    title: "Routes and to-dos",
+    ids: ["flight_needs_you", "flight_finished", "todo_due", "todo_answered", "todo_checked", "todo_review_ready", "followup_needs_you"],
+  },
+  {
+    key: "verify",
+    title: "Verify and commits",
+    ids: [
+      "verify_plan_due",
+      "verify_needs_you",
+      "verify_run_failed",
+      "verify_plan_ready",
+      "verify_plan_failed",
+      "verify_run_finished",
+      "verify_run_gave_up",
+      "precommit_running",
+      "precommit_failed",
+    ],
+  },
+  { key: "team", title: "Team runs", ids: ["run_needs_you", "run_finished", "run_task_shipped"] },
+  { key: "zones", title: "Protected files", ids: ["red_zone_blocked", "red_zone_breached", "red_zone_tampered"] },
+  {
+    key: "computer",
+    title: "This computer",
+    ids: ["long_command", "sessions_held", "sessions_slept", "cleanup_available", "device_pair_unfinished"],
+  },
+  { key: "schedule", title: "Schedule", ids: ["template_run_failed", "template_run_skipped"] },
+];
+
+/** The fold's summary: what it holds, and how many of its switches are on. */
+export function moreSummary(on: number, total: number): string {
+  return `More alerts: routes, to-dos, Verify, team runs and this computer (${on} of ${total} on)`;
+}
+
+/** The folded rules under MORE_SUBGROUPS' headings, in their order; the rest
+ * (a rule added on the server since) under "Other", in the server's order.
+ * Empty headings are dropped. */
+export function groupMore<T extends RuleLike>(more: readonly T[]): Array<{ key: string; title: string; rules: T[] }> {
+  const byId = new Map(more.map((r) => [r.id, r]));
+  const named = new Set(MORE_SUBGROUPS.flatMap((g) => g.ids));
+  const out = MORE_SUBGROUPS.map((g) => ({
+    key: g.key,
+    title: g.title,
+    rules: g.ids.map((id) => byId.get(id)).filter((r): r is T => !!r),
+  }));
+  out.push({ key: "other", title: "Other", rules: more.filter((r) => !named.has(r.id)) });
+  return out.filter((g) => g.rules.length);
+}
+
 /** Where a rule id that is in no named group goes. */
 export const MORE_GROUP = "more";
 

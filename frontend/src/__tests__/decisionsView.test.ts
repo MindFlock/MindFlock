@@ -15,6 +15,8 @@ vi.stubGlobal("localStorage", {
   removeItem: (k: string) => void storage.delete(k),
   clear: () => storage.clear(),
 });
+// These pin the deck (one card at a time): the view opens on it unless the
+// person picked the List (lib/deckMode).
 
 const calls: Array<{ path: string; json: unknown }> = [];
 vi.mock("../api/client", () => {

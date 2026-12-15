@@ -344,6 +344,161 @@ def _inbox(to="orch", frm="rw", **kw):
     )
 
 
+class TestPlacedSteering:
+    """A session placement put here (Auto or a move) stays steerable from
+    the device that placed it — status and message, by any of its sessions,
+    as before it moved. Never close; never another device; never a payload's
+    claim (docs/placement.md "Steering")."""
+
+    LINK = {"device": LAPTOP, "device_name": "EthanLaptop2026", "verified": True}
+
+    def _placed(self, link, title="moved"):
+        inst = _Inst(title)
+        link.instances[title] = inst
+        ro.note_placed(title, self.LINK, inst)
+        return inst
+
+    def test_any_session_there_may_message_and_ask(self, link, monkeypatch):
+        self._placed(link)
+        monkeypatch.setattr(
+            server,
+            "_agent_output",
+            lambda i, t, v: ("last_reply", "On it.", False, None, 200),
+        )
+        r = _control("moved", "status", origin_session="lead")
+        assert r.status_code == 200, r.text
+        r = _control(
+            "moved",
+            "message",
+            origin_session="some-other-session",
+            text="also run lint",
+        )
+        assert r.status_code == 200, r.text
+        msgs = mailbox.fetch("moved", unread_only=False)["messages"]
+        assert msgs[-1]["from"] == LAPTOP + "::some-other-session"
+
+    def test_the_grant_follows_a_rename_here(self, link):
+        inst = self._placed(link)
+        ro.rename("moved", "renamed")  # what rename_stores runs on a rename
+        link.instances["renamed"] = link.instances.pop("moved")
+        inst.Title = "renamed"
+        r = _control("renamed", "message", origin_session="lead", text="x")
+        assert r.status_code == 200, r.text
+        assert ro.placed_from("moved", inst) is None
+
+    def test_close_stays_with_a_person_or_the_origin(self, link):
+        self._placed(link)
+        r = _control("moved", "close", origin_session="lead")
+        assert r.status_code == 403 and r.json()["code"] == "not_origin"
+        assert "moved" in link.instances
+
+    def test_another_device_is_refused(self, link, monkeypatch):
+        self._placed(link)
+        monkeypatch.setattr(
+            remote, "device_for_ip", lambda ip: "otherbox" if ip else ""
+        )
+        r = _control("moved", "message", origin_session="lead", text="x")
+        assert r.status_code == 403 and r.json()["code"] == "not_origin"
+
+    def test_an_unverified_caller_for_a_verified_placement(self, link, monkeypatch):
+        self._placed(link)
+        monkeypatch.setattr(remote, "device_for_ip", lambda ip: "")
+        r = _control("moved", "message", origin_session="lead", text="x")
+        assert r.status_code == 403
+
+    def test_a_later_session_with_the_same_title_inherits_nothing(self, link):
+        ro.note_placed("moved", self.LINK, _Inst("moved", created=1000.0))
+        link.instances["moved"] = _Inst("moved")  # a new session, same name
+        r = _control("moved", "message", origin_session="lead", text="x")
+        assert r.status_code == 403
+
+    def test_the_grant_comes_from_the_link_not_the_payload(self, link, monkeypatch):
+        """A placed create over the link records the LINK's device; the same
+        payload from this device's own UI (no link) records nothing."""
+        import asyncio
+
+        async def fake_create(payload, person="", **kw):
+            link.instances[payload["title"]] = _Inst(payload["title"])
+            return JSONResponse({"title": payload["title"]}, status_code=202)
+
+        monkeypatch.setattr(session_create, "create", fake_create)
+        body = {
+            "title": "p1",
+            "prompt": "x",
+            "placed_by": {"from": "forged", "reason": "r"},
+            "run_member": True,
+        }
+        asyncio.run(session_create.create_requested(dict(body)))
+        assert ro.placed_from("p1") is None
+        body["title"] = "p2"
+        asyncio.run(session_create.create_requested(dict(body), link=dict(self.LINK)))
+        rec = ro.placed_from("p2")
+        assert rec is not None and rec["device"] == LAPTOP and rec["verified"] is True
+
+    def test_a_queued_placed_create_grants_nothing_until_it_is_made(
+        self, link, monkeypatch
+    ):
+        """Review S2: a placed create this device queues (202, no session
+        yet) writes no record; a later local session of that name is not
+        steerable from the laptop. Only when THAT queued create is made is
+        the record written, pinned to it."""
+        import asyncio
+
+        async def queued(payload, person="", **kw):
+            return JSONResponse(
+                {"title": payload["title"], "queued": True}, status_code=202
+            )
+
+        monkeypatch.setattr(session_create, "create", queued)
+        body = {"title": "q1", "prompt": "x", "placed_by": {"from": "l"}}
+        body["run_member"] = True
+        asyncio.run(session_create.create_requested(dict(body), link=dict(self.LINK)))
+        with ro._LOCK:
+            assert "q1" not in ro._load()["placed"]
+        link.instances["q1"] = _Inst("q1")  # a person's own session, later
+        r = _control("q1", "message", origin_session="lead", text="x")
+        assert r.status_code == 403
+
+        async def made(payload, person="", **kw):
+            link.instances[payload["title"]] = _Inst(payload["title"])
+            return JSONResponse({"title": payload["title"]}, status_code=201)
+
+        monkeypatch.setattr(session_create, "create", made)
+        launch = session_create.queued_launch(
+            "q2", {"prompt": "x"}, kind="spawn", placed=dict(self.LINK)
+        )
+        assert launch() is None
+        rec = ro.placed_from("q2", link.instances["q2"])
+        assert rec is not None and rec["device"] == LAPTOP
+        r = _control("q2", "message", origin_session="lead", text="x")
+        assert r.status_code == 200, r.text
+
+    def test_nothing_is_written_without_a_session_to_pin_to(self, link, monkeypatch):
+        """Review S2, each guard on its own: note_placed with no session
+        writes nothing; the create's own note skips a queued create."""
+        import asyncio
+
+        ro.note_placed("q3", self.LINK, None)
+        with ro._LOCK:
+            assert "q3" not in ro._load()["placed"]
+        calls = []
+        monkeypatch.setattr(ro, "note_placed", lambda *a, **k: calls.append(a))
+        resp = JSONResponse({"title": "q4", "queued": True}, status_code=202)
+        asyncio.run(session_create._note_placed(resp, dict(self.LINK)))
+        assert calls == []
+
+    def test_an_unpinned_record_grants_nothing(self, link):
+        """Review S2: a record written before the pin was required."""
+        link.instances["old"] = _Inst("old")
+        with ro._LOCK:
+            data = ro._load()
+            data["placed"]["old"] = {"device": LAPTOP, "verified": True, "at": 1.0}
+            ro._save(data)
+        assert ro.placed_from("old", link.instances["old"]) is None
+        r = _control("old", "message", origin_session="lead", text="x")
+        assert r.status_code == 403
+
+
 class TestOriginInbox:
     def test_a_report_from_the_device_it_was_started_on(self, link):
         link.instances["orch"] = _Inst("orch")
@@ -595,6 +750,122 @@ class TestMcp:
         assert out["title"] == "ml-rig-2023-1::tw-install" and out["remote"] is True
         assert seen[0]["origin"] == {"session": "orch", "by": "agent"}
         assert seen[0]["spawned"] is True and seen[0]["repo_path"] == "/home/e/tripwire"
+
+    def _rig(self, api):
+        api.top_routes[("GET", "/api/devices")] = {
+            "devices": [
+                {
+                    "device": "ml-rig-2023-1",
+                    "host": "ML-Rig-2023",
+                    "member": True,
+                    "same_fleet": True,
+                    "connected": True,
+                }
+            ]
+        }
+
+    def test_spawn_auto_goes_where_placement_says_with_its_own_checkout(self):
+        box, api, clock = _mcp()
+        self._rig(api)
+        asked = []
+        api.top_routes[("POST", "/api/placement/decide")] = lambda payload, q: (
+            asked.append(payload)
+            or {
+                "active": True,
+                "here": False,
+                "device": "ml-rig-2023-1",
+                "label": "ML-Rig-2023",
+                "reason": "Auto → ML-Rig-2023: has a GPU (24 GB)",
+                "target_repo_path": "/home/rig/tripwire",
+            }
+        )
+        seen = []
+        api.top_routes[("POST", "/api/devices/ml-rig-2023-1/fwd/api/instances")] = (
+            lambda payload, q: seen.append(payload)
+            or {"title": payload["title"], "status": "loading"}
+        )
+        out = box.spawn_session(
+            {
+                "device": "auto",
+                "repo_path": "/home/e/tripwire",
+                "prompt": "train it",
+                "title": "tw-train",
+            },
+            FakeCtx(clock),
+        )
+        assert (
+            asked[0]["repo_path"] == "/home/e/tripwire" and asked[0]["resolve"] is True
+        )
+        assert out["title"] == "ml-rig-2023-1::tw-train" and out["remote"] is True
+        assert out["placement"]["reason"].startswith("Auto → ML-Rig-2023")
+        # THAT device's folder, and the origin that keeps it steerable from here.
+        assert seen[0]["repo_path"] == "/home/rig/tripwire"
+        assert seen[0]["origin"] == {"session": "orch", "by": "agent"}
+
+    def test_spawn_auto_asks_with_its_fence_account_model_and_flags(self):
+        """Review #6: what the spawn asks for travels with the question, so
+        placement can keep it here (a fence holds only on this device)."""
+        box, api, clock = _mcp()
+        self._rig(api)
+        asked = []
+        api.top_routes[("POST", "/api/placement/decide")] = lambda payload, q: (
+            asked.append(payload)
+            or {
+                "active": True,
+                "here": True,
+                "device": "",
+                "reason": "Auto → this device: x",
+            }
+        )
+        box._place_spawn(
+            {
+                "device": "auto",
+                "repo_path": "/r",
+                "prompt": "x",
+                "only": ["src/"],
+                "keep_out": ["secrets/"],
+                "account": "work",
+                "model": "opus",
+                "launch_args": ["--x"],
+                "in_place": True,
+            },
+            box.flock(),
+        )
+        a = asked[0]
+        assert a["only"] == ["src/"] and a["keep_out"] == ["secrets/"]
+        assert a["profile_id"] == "work" and a["profile_model"] == "opus"
+        assert a["launch_args"] == ["--x"] and a["in_place"] is True
+
+    def test_spawn_auto_without_a_checkout_there_stays_here(self):
+        box, api, clock = _mcp()
+        self._rig(api)
+        api.top_routes[("POST", "/api/placement/decide")] = {
+            "active": True,
+            "here": False,
+            "device": "ml-rig-2023-1",
+            "label": "ML-Rig-2023",
+            "reason": "Auto → ML-Rig-2023: 12 free cores",
+            "target_repo_path": "",
+        }
+        args, placed = box._place_spawn(
+            {"device": "auto", "repo_path": "/home/e/tripwire", "prompt": "x"},
+            box.flock(),
+        )
+        assert "device" not in args and args["repo_path"] == "/home/e/tripwire"
+        assert placed["device"] == "" and "no checkout" in placed["reason"]
+
+    def test_spawn_auto_with_one_device_is_an_ordinary_child(self):
+        box, api, clock = _mcp()
+        api.top_routes[("POST", "/api/placement/decide")] = {
+            "active": False,
+            "here": True,
+            "device": "",
+            "reason": "Auto → this device",
+        }
+        args, placed = box._place_spawn(
+            {"device": "auto", "repo_path": "/r", "prompt": "x"}, box.flock()
+        )
+        assert "device" not in args and placed["device"] == ""
 
     def test_spawn_on_a_device_needs_a_folder_there(self):
         box, api, clock = _mcp()

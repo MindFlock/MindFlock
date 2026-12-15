@@ -264,7 +264,7 @@ describe("the calls", () => {
     const said = await L.splitSession(inst({ last_prompt: "x" }), "api");
     expect(api.mock.calls[0][1].json.policy.lane).toBe("pr");
     expect(threadOpen).toHaveBeenCalledWith("api");
-    expect(said).toMatch(/approve the split in its Thread tab/);
+    expect(said).toMatch(/approve the split in its Team run tab/);
     await L.splitSession(inst({ last_prompt: "x", lane: { target: "merge", ask_first: true } }), "api");
     expect(api.mock.calls[1][1].json.policy).toMatchObject({ lane: "merge", ask_first: true });
   });

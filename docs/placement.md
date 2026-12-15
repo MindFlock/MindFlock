@@ -1,0 +1,672 @@
+# Placement: which device runs a session
+
+You have more than one computer: a laptop you work on, a Mac mini that is
+usually idle, a rig with a GPU. Placement starts each new session on the
+device that fits it best. It can also move a running session to another
+device when this one is overloaded. Each pick comes with one sentence saying
+why. You can always override it, and every automatic move can be undone.
+
+This page covers:
+
+1. what already existed (the map);
+2. the design;
+3. the seam with fair-share, which schedules within ONE machine;
+4. what ships, and what is still missing.
+
+## 1. The map: what exists across devices
+
+### Discovery, and what a device reports
+
+`backend/web/core/remote.py` discovers devices.
+
+- It reads `tailscale status --json`. A test can point `STATUS_FILE_ENV` at a
+  fake file instead.
+- It probes `/api/remote/hello` on each peer's tailnet IP, on this server's
+  own port.
+- A device is **connected** when it answers, has remote control on, and
+  either holds a credential (its token or the fleet key) or is one of your
+  paired devices.
+- `GET /api/devices` lists, for each device: host, device key, whether it
+  answers, whether it is paired (`member`, `same_fleet`), whether it holds a
+  token, and whether it is connected.
+
+Before placement, a device reported nothing about its capacity: no cores, RAM
+or GPU, no agents signed in, no repos. The sidebar's Memory and Usage rows
+could read another device's gauges only while one of its sessions was in
+focus (`_FWD_ALLOWED_GAUGES`).
+
+### Starting and moving sessions across devices
+
+- **Forwarded create.** `/api/devices/<dev>/fwd/<path>` relays a short
+  allow-list (`_FWD_ALLOWED`) to another device: the New dialog's folder and
+  agent probes, and `POST /api/instances`. The session starts THERE, in that
+  device's folders, with its agents and accounts. It is one hop only: a
+  forwarded request is never forwarded again.
+- **Mirror.** Each device's sessions appear in `GET /api/instances` as
+  `<device>::<title>`. `RemoteProxyMiddleware` proxies
+  `/api/instances/<device>::<title>/…` over HTTP and WebSocket. So the rail,
+  the terminal, Decisions and the phone already drive a remote session the
+  same way as a local one, as a person.
+- **Send to device** (`send_session.py`, `POST
+  /api/instances/{title}/send-to-device`; MCP `send_session`):
+  - it refused a dirty tree;
+  - it pushes the branch (git), or sends a bundle when there is no shared
+    remote;
+  - it starts a new session there with a brief;
+  - only git objects and text travel, never logins or transcripts.
+- **Send files** (`send_files.py`, `inbox.py`): files land in the receiver's
+  `inbox/<from-device>/<id>/`, checked by sha256, with secrets refused
+  (`classify`).
+- **Agents.** `spawn_session(device=…)` starts a session on another device
+  as the caller's own. It reports back and closes itself there when done.
+
+### What was read-only remotely
+
+`remote_origin.py` lets only the agent session that STARTED a remote session
+message it, ask its status or close it (`/api/origin-control`). For any other
+agent, a session on another device was read-only. A person could already
+steer it through the proxy.
+
+### Accounts per device
+
+- Agent sign-ins and auth profiles are per device: `settings.auth_profiles`,
+  `setup_steps.provider_logins()`.
+- Logins are never copied: Claude's refresh token rotates, so a copied login
+  signs out the original.
+- A session on another device runs under THAT device's accounts.
+
+### Gaps before this work
+
+- There was no capacity report, so nothing could choose a device.
+- Nothing balanced load: a laggy laptop stayed laggy while the Mac mini sat
+  idle.
+- A session could not move with uncommitted work: send-to-device refused a
+  dirty tree and did not close the source.
+- Agents could steer only remote sessions they had started themselves.
+- Nothing knew that a GPU was present but switched off, or that the laptop
+  was on battery.
+
+## 2. The design
+
+### The capability report
+
+Each device publishes `GET /api/placement/capabilities`, built by
+`core/placement_caps.py`. The static parts are cached for 10 min and the
+dynamic parts for 20 s. It reports:
+
+| Field | What | From |
+|---|---|---|
+| `cpu`, `ram_mb` | cores, total memory | os |
+| `headroom` | CPU level and free cores, free memory, room for N sessions, heavy sessions | fair-share's `headroom()`, else the CPU and memory gauges (`placement_headroom.py`) |
+| `gpu` | present, **on**, kind, VRAM | `nvidia-smi` (also WSL's `/usr/lib/wsl/lib`), Metal on a Mac. "Driver present but no GPU answering" counts as **switched off** |
+| `power` | battery, on battery, percent | sysfs, pmset, or Win32_Battery from WSL |
+| `seat` | whether you are sitting at it | its own window polled the server in the last 10 min, or the setting |
+| `agents`, `accounts` | installed and signed in; auth profile labels | `setup_steps`, settings (labels only) |
+| `usage` | Claude usage percent | the cached usage file |
+| `repos` | repo **keys** (`github.com/owner/repo`), never paths | the repo picker |
+| `creds` | **names only**: AWS profile headers, `gh` signed in (exit code), docker, gcloud config names, azure, kube | config file headers and CLI presence; never a value |
+| `rules` | this device's "stays here" repos and hints | `placement.json` |
+| `sessions` | count per repo key | the engine |
+
+The exchange (`placement_exchange.py`) pulls every connected device's report
+every 30 s.
+
+- Each report is sanitized: bounded and typed, unknown keys and `path:` repos
+  dropped.
+- The link's round trip is measured.
+- A report is stale after 120 s. A device that stops answering is marked with
+  `offline_since`; a disconnected device is forgotten after 30 min.
+
+### Task needs
+
+`placement.infer_needs` reads the prompt, the repo and the per-repo rules,
+plain and explainable:
+
+- **gpu**: "train", "fine-tune", CUDA, PyTorch, JAX;
+- **heavy**: a full build, the test suite, docker images;
+- **creds**: `aws:<profile>` from `--profile x` or `AWS_PROFILE=x`, `gh`,
+  docker, gcloud, azure, kube;
+- the repo key, the agent, and whether the session is interactive.
+
+### Scoring
+
+`placement.decide`:
+
+1. **Hard constraints** rule a device out, each with a reason the UI shows:
+   - the device is unsupported or stale, or Auto is off there;
+   - a pin, or "stays on device X";
+   - no checkout of the repo;
+   - the agent is not installed or not signed in;
+   - a needed credential name is missing;
+   - no GPU for a GPU task.
+2. **Score** the rest. The weights live in `placement.py`, one constant
+   each:
+   - headroom: free cores and free GB, capped;
+   - CPU busy or overloaded, no room;
+   - **the sitting-here penalty**: heavy or background work stays off the
+     device you are using when another can take it;
+   - **topic grouping**: the device already running sessions of this repo;
+   - **battery**: on battery, and low battery;
+   - **GPU on** vs **GPU switched off**;
+   - a "prefer" hint;
+   - slow or very slow link;
+   - Claude usage at 90% or more;
+   - a small bonus for staying here (no transfer).
+3. A device must beat this one by `MARGIN` to win, so close calls stay here.
+4. **The reason**: `Auto → ML-Rig-2023: has a GPU (24 GB), keeps heavy work
+   off dev, where you are`. Distinguishing factors come first (a GPU, sessions
+   of this repo, a preference), then plain headroom.
+
+### Zero friction: every start path
+
+| Path | How Auto applies |
+|---|---|
+| New dialog | "Runs on" defaults to **Auto** while more than one device answers. A live line under it gives the pick and why. Create sends `place: "auto"`, and a toast says where it started. |
+| Phone (`/m`) | The same Auto option in its "Runs on". The status line says where and why. |
+| Agents (`spawn_session`) | `device="auto"` asks placement. The task either becomes a child here, or starts on the picked device in that device's own checkout, with all of `spawn_session(device=)`'s rules (no fence, no red zones, your own program, the ship lane). A worker with a parent stays with its lead by default, because its branch is merged there. |
+| Automatic starts | fair-share's `launch_gate.gate_auto` asks `placement.where(task)` only when an automatic start would otherwise **queue** here for lack of room. Placement takes it only if the task carries its create payload and it can launch it elsewhere; if that later fails, the start runs here and is never offered again. It is scored as unattended work (nobody types into it). **Today the gate asks only for ticket starts, and placement declines those** (a ticket's route is flown by this device, see the gaps), so in practice nothing is placed at the gate yet: the hook is live and tested for the starts that will carry their payload. |
+| Routes and Intake | **Not yet.** A route is flown by THIS device's flight driver, so its session must be local. See the gaps. |
+
+A forwarded create (`placement_apply.forward`):
+
+- translates the repo to the target's own checkout
+  (`/api/repos/find?url=https://<key>` there);
+- strips everything local: `profile_id`, `launch_args`, the account, fences,
+  the playbook;
+- falls back to starting HERE on any error, and says so.
+
+### Per-repo pins and hints
+
+These live in `placement.json`, in this device's config directory.
+`settings.json` is not used because settings sync would copy it to every
+device. Each rule has:
+
+- `pin`: "here" or a device key;
+- `stays`: the data never leaves this device;
+- `gpu` and `heavy` hints;
+- `creds`: extra credential names (`vpn:corp` matches a device tag);
+- `prefer`: a device key.
+
+Other devices see a device's "stays" rules and hints in its report, but
+**only this device's own rules decide its choices**. A peer's "stays" means
+only "that device does not send this repo's work away". It never excludes
+this device, and a peer's pin, prefer or GPU hint never steers where this
+device starts work. Edit the rules in Settings → Your devices → Placement.
+
+### What Auto keeps here
+
+A create that asks for something only this device can honour stays here.
+The reason says why ("Auto → this device: it continues a branch of this
+checkout"). That covers `continue_branch`, `base_ref`/`base_branch`,
+`in_place`, `init_repo`, `provisioned`, a `fence`, a `playbook`, non-empty
+`launch_args`/`extra_launch_args`, `profile_id` and `profile_model`, and an
+agent's `only`/`keep_out` fence. An empty `launch_args` (the New dialog always
+sends one) asks for nothing.
+
+The check lives in `task_for` (`kept_here`), which every path goes through:
+the create, `POST /api/placement/decide` (so `spawn_session(device="auto")`
+and the New dialog's preview line say what the create will do; both send the
+same fields), and the gate. Another device is then excluded with "can't take
+it: …".
+
+### Which devices are candidates
+
+Only the person's own **linked** devices (`remote.is_linked`: paired by a
+pasted token, or on this device's "Your devices" roster in the same fleet).
+A gate-off MindFlock that merely shares the tailnet is reachable but never a
+candidate. That holds for the report exchange, the device lookup, scoring
+(`is not one of your linked devices`) and `forward()` (`409 not_linked`). Peer
+links (`backend/peer`) are a separate system: they never enter
+`remote._DEVICES`, so they are never candidates.
+
+### Steering remote sessions
+
+- **A person**: the proxy already makes a remote session as steerable as a
+  local one in the rail, Decisions and the phone.
+- **Agents**, `send_message` and `get_session` to `<device>::<title>`:
+  - a session started by an agent: as before, only its origin may act on it;
+  - **new**: a session that placement **put there**, by Auto or a move,
+    accepts **status and message** from any session on the device that
+    placed it, as it did before it moved.
+- **Close** stays with a person, or with the origin agent.
+
+How the grant is checked:
+
+- The receiving device records the placer from the **link's** identity
+  (`remote_origin.note_placed`, via a context variable), never from the
+  payload.
+- The record is pinned to the session's creation time, so a later session
+  with the same title inherits nothing. No record is written without a
+  session to pin to: a placed create the target queues (waiting for memory)
+  carries its link in the launch queue, and its record is written when that
+  create is made — never if it isn't. An unpinned record grants nothing.
+- Verified over the tailnet means steered only over the tailnet.
+- The sender checks `placed_out`.
+
+### Moving a running session (live handoff)
+
+`placement_handoff.move` runs these steps:
+
+1. **Checks.** It must be at a turn boundary: not mid-turn, not asking, no
+   queued prompts, no running background job, and no text typed into its
+   prompt box and not sent (the provider reads the box, `input_draft`). It
+   must not be flying a route, pinned, or fenced (a fence holds only on this
+   device): its red zones, a fence a worker order set (also one kept for a
+   folder not made yet), or membership in a team run. No move starts while a
+   move cut short by a restart is still being resolved. Its agent must be
+   running: a session waiting its turn in a worker order, waiting for
+   memory, paused or asleep is not offered (409 `not_running`, with which
+   of those it is), because a moving session's agent never launches. An
+   automatic move also needs that nobody is looking at it.
+
+   **What can't be checked is never assumed.** When the fence can't be read,
+   or the agent's CLI can't read its prompt box (or the read fails), the
+   check fails closed: an automatic move doesn't happen (409 `unchecked`),
+   and a manual move answers 409 `{code: "unchecked", ask: true, unchecked:
+   [...]}` with "Couldn't check … Move it anyway?". The Move dialog shows that
+   question with a **Move anyway** button, which sends the move again with
+   `unchecked_ok: true`; the re-check at step 8 then lets the unreadable box
+   pass too, for that manual move only. The same question comes up, as a
+   toast with **Move anyway**, when you accept an overload proposal ("Move
+   it") or press **Move it back**. `unchecked_ok` counts only from the
+   person at this device (`auth.privileged`: a local browser, the desktop
+   app, a credential): it is ignored from a guest link, from any request
+   relayed by another device, and on every automatic path. The one relayed
+   exception is Move it back from the device the session came from, over a
+   verified (pinned-key) link, to itself: that device sends it only after
+   its own person said Move anyway there.
+
+   **Which agents can move by themselves.** Only those whose prompt box
+   MindFlock can read: Claude Code, aider and goose (the box readers are in
+   `backend/providers`: Claude Code's own, and the `input_prompt` config
+   field, set only from the real CLI's screens; docs/providers.md). Every
+   other agent moves only by hand, after Move anyway. Settings → Placement
+   says this under "When this computer stays overloaded"
+   (`GET /api/placement/movable-agents`).
+   **Input then waits** for the whole move: one server-side hold
+   (`core/input_hold.py`), checked by every path that types into an agent
+   (see "Input during a move" below).
+2. **Snapshot** the working tree without touching it: a dangling commit of
+   tracked and untracked files, not ignored ones. Names are read with `-z`
+   and `core.quotePath=false`, so the secret filter sees the real path even
+   under a non-ASCII folder. Secret files stay **here**: `.env*`, `*.pem`,
+   `*.key`, `id_rsa*`, `id_ed25519*`, `.npmrc`, `.netrc`, `.pypirc`,
+   credentials files, `*.p12`/`*.pfx`, kubeconfigs, and anything under
+   `.aws/`, `.ssh/` or `.kube/` (`send_files.classify`). They are dropped
+   from the snapshot with **literal** pathspecs (`git --literal-pathspecs`),
+   so a name like `[ab].pem` or `:(exclude)a.key` means that one file.
+3. **Size.** Uncommitted work above 50 MB (`MINDFLOCK_HANDOFF_MAX_MB`) is
+   refused before anything is hashed or built: the size is measured from
+   the files on disk (`git diff --name-only` and the untracked list, secrets
+   left out). The patch is checked against the cap again once built.
+4. **Patch** (`git diff --binary HEAD snap`) sent as a file transfer, sha256
+   checked.
+5. **Branch.** Pushed to the shared remote, or sent as a bundle.
+6. **Start** on the target with `handoff {id, transfer, tree}`:
+   - the target starts it now or refuses it (409): a handoff is never queued,
+     because a queued create would outlive a rollback. A sender that gets a
+     queued answer anyway rolls back;
+   - the target applies the patch when its worktree is ready, before the
+     agent launches;
+   - the patch is looked up **by transfer id** in its inbox, never by a path
+     the request names;
+   - the agent launches **with its input held** from the create on: its brief
+     is never seeded into the launch. It is **parked** in its prompt queue
+     (held, switched off) before it is queued, and tagged with the move id
+     (the queue item's id is written on the move's record). Neither a new
+     prompt nor the queue's switches start it. Only the release for this
+     move id, from the sender, ends the hold and unparks the brief (a brief
+     a worker order parked stays parked);
+   - the target writes the move down (`placement_received.json`,
+     `MINDFLOCK_PLACEMENT_RECEIVED_FILE`). After a restart there the hold
+     comes back from that file before anything can type, so a restart never
+     lets the brief drain into a second agent. The record is bound to the
+     copy by its **creation time** (as `remote_origin` binds its records):
+     a session a person makes under the same name after a restart is never
+     taken for the copy, never held and never closed by an abort. A copy
+     whose session did not come back (the restart came before it was saved)
+     is closed there, its brief removed (`move.orphan_closed`) — but only
+     when that is certain, for its agent's tmux session and its shell's
+     alike. Absence from
+     this server is not proof (two servers can share one config dir), so
+     the saved sessions in `state.json` are read first: another server
+     holding the copy leaves it alone, and a different session saved under
+     that name ends the record without touching anything. Then the tmux
+     session of that name must have been started in the copy's own folder,
+     after the move began. Anything less certain kills nothing: its brief
+     stays parked, its hold ends, and a To-do says which tmux session to
+     check (`move.orphan_unsure`). The sender, which sees "no such move" for
+     the same wait as silence, rolls back;
+   - a copy's agent still **launches** while it is held, even when its
+     launch comes later (a terminal reattach, a revive): its prompt is
+     empty, so the launch types nothing, and its input stays held. A handoff
+     create is never deferred behind a worker order (its sender waits for
+     the launch);
+   - `GET /api/placement/handoff/<move id>` (this device, or the device whose
+     placement made the session) says `ok` only once the tree matched AND the
+     agent launched.
+7. **Proof.** The returned tree hash must equal the snapshot's, compared here.
+8. **Re-check here, right before the close**, read live (the agent's screen,
+   its queue, its mailbox; not the sessions snapshot, which lags): still at a
+   turn boundary, nothing queued, no unread message, no unsent text in its
+   prompt box, and the same tree and HEAD. Otherwise the move stops and the
+   session stays here.
+9. **Close here.** "Closing" is written down first. The worktree is kept.
+   The close's answer is checked: if it failed, the copy there is closed and
+   the session stays here.
+10. **Release.** `POST /api/placement/handoff/<move id>/release` ends the
+    target's hold, so its agent starts on the brief. Only now are there
+    never two agents on one branch. Then log `move.done` and emit
+    `placement.moved`. The release is tried six times over about a minute;
+    if none lands, the warning says the brief waits there **parked** and does
+    not start by itself, and says to resume that queue on the target.
+
+Any failure before step 9 closes the half-made session on the target and
+leaves this one untouched (`move.rolled_back`, "nothing lost"). The rollback
+asks the target to abort **by the move's id**
+(`POST /api/placement/handoff/<move id>/abort`, the sender only): the target
+closes the copy it made for this move, even when its name never came back,
+and returns the prompts a person queued on it meanwhile; they are added to
+this session's queue. The brief is left out **by its tag**, not its text, so
+a footer added there never turns it into a prompt here. **Nothing is ever
+closed by name**: a target that answers `gone` (it has no record of this
+move: it settled the copy itself, or a person closed it and may have made a
+new session of that name) or doesn't answer is left alone; a copy still
+there is held by its record and parked with a To-do when it expires. The
+target, for its part, closes only the session with the copy's creation
+time; with no session of that name here it runs the orphan check below,
+never a blind drop. After step 9 nothing is rolled back, because that would
+leave the session nowhere. A release that still fails is reported as a
+warning; see "Expiry" below. The source's queue is never switched off, so a
+moved session reopened from Recently closed works as before.
+
+A move is always cleaned up: whatever ends it (done, refused, an error, the
+task cancelled by a shutdown), the hold ends and the move leaves the list. A
+move cut off by a cancel is written down and resolved like one cut off by a
+restart. A written-down move leaves the file only once it is **resolved**:
+a shutdown that cancels the resolve keeps it for the next start.
+
+Moves under way are written to `placement_moves.json`
+(`MINDFLOCK_PLACEMENT_MOVES_FILE`). The file is read before this process
+first writes it, so a move started soon after a restart never drops an
+older one, and new moves are refused until the older ones are resolved.
+After a restart mid-move each one resolves to:
+
+- **done**, when "closing" or "closed" was written and the session is gone
+  here: the copy there is the one that lives, and it is released;
+- **rolled back** otherwise: the source stays and the copy there is aborted
+  by the move's id (written down before the create, so a crash before its
+  name came back is covered too).
+
+### Input during a move
+
+One hold per session (`core/input_hold.py`) covers both ends: the source for
+the whole move, and the copy on the target from its create until the
+sender's release. Every path that types into an agent checks it:
+
+| Path | While held |
+|---|---|
+| `POST /send` with a prompt (desktop, phone, voice, Hub) | **queued**: 200 `{queued: true, moving: true}`. The text waits in the session's queue; on the source the move then stops at step 8 and the session stays here with the prompt still queued, on the target an abort brings it back to the source's queue |
+| `POST /send` keys, Enter, dictation (`submit: false`) | 409 `{moving: true}`; nothing typed |
+| `/answer`, `/wake`, Send now on a queued item, rename | 409 `{moving: true}` |
+| Terminal websocket (desktop, phone, guest) | keys dropped, with a read-only notice |
+| Shell websocket (the session's terminal tab) | keys dropped, with a notice |
+| Pause, resume, revive, sleep, change profile, close, delete, send to another device, move to another repo | 409 `{moving: true}` |
+| Any relaunch of the agent (resume, revive, wake, a profile change, a terminal reattach, the queue's own relaunch) | refused: "being moved between devices — it starts once the move is done"; a live agent is still attached for viewing |
+| Escape into the agent | not sent |
+| Queue drain, mail delivery, schedules, model downshift, window refresh | wait (the drain skips the session; mail delivery keeps its claim) |
+| Autopilot (commit, push, the end-of-turn note) | skips the session until the move ends |
+
+Every other path that reaches an agent goes through these: routes and team
+runs only queue (the drain waits); verify, the review loop and mail reach the
+agent through the held send helpers; the trust-prompt dismissal at launch
+belongs to a launch, which is refused; scrolling only moves the view.
+
+**Keystrokes typed during a move are dropped**, with a read-only notice in
+the terminal: they are not queued and not replayed afterwards. A prompt sent
+from the box (desktop, phone, voice) is queued instead, as above.
+
+What the person typed is never lost: the phone puts its text back in the box
+on any refusal and says "Queued for X — it is moving to another device" on
+a queued answer; desktop voice dictation stops with the words that were not
+typed in its caption.
+
+**Expiry.** A copy on the target that is never released (the sender died,
+the release was lost) is not stuck: after 15 minutes, checked on every read,
+its brief is **parked** first (held, switched off) and only then does its
+hold end. The brief never starts by itself. A To-do on the target says
+plainly: "the original may still be running on <device>; check there before
+you resume it" (`move.expired` in the log). The record is kept, marked
+expired, for 7 days: a sender that comes back can still release it (it had
+closed its own: the brief unparks and the To-do closes) or abort it (its
+recovery closes the copy, and the To-do closes). An expired record whose
+copy still lives here is kept past the 7 days.
+
+**A late abort never closes a copy you took over.** Once the hold has ended
+(expired, cancelled, unsure), an abort is refused (409 `in_use`, nothing
+closed) when its brief was sent to its agent, its queue was resumed, anything
+was typed into it (through MindFlock, or straight into its terminal: a tmux
+client's keys, or attaching one, move its tmux session's `session_activity`
+past the hold's end — the agent's own output, such as a spinner or a status
+line redrawing an idle screen, never does), or its files changed since it
+arrived; anything that can't be read counts as
+taken over. The sender then closes nothing, and says plainly that the
+session now exists twice, here and there (its rollback message, and a
+To-do). An abort that may go ahead first takes the input hold again (the
+record is `closing`), looks once more under it, and only then closes the
+copy; a close that fails, or never finishes within 2 minutes, gives the
+record and its input back.
+
+**Cancel move.** A copy still held for its sender shows "arriving from
+<device> · Cancel move" on its rail row and an "Arriving from …" strip on
+its tile. The row's `handoff` field is `{receiving: true, from, since,
+closing}`; `closing: true` while its sender's abort is closing the copy (the
+record is `closing`, up to 2 minutes): Cancel move is not offered then, and
+a cancel is refused with 409 `{code: "closing", error}` ("<title> is already
+being closed here: <device> took the move back, and the original stays
+there"). Cancel move (`POST /api/instances/<title>/handoff/cancel`, the
+person at this device only) parks its brief, frees its input at once, and
+leaves a To-do saying the original may still be running on <device>
+(`move.cancelled`). The sender learns it the next time it asks: a sender
+still checking the copy (or re-checking right before its close) rolls back,
+and the copy closes, since it is untouched; a sender past its close gets
+its release refused, and its warning says the brief waits there, parked.
+While the sender is closing the original (the row's `handoff.closing`), it is
+too late to cancel: the rail row and the tile say **closing…** in place of
+Cancel move, and a cancel refused with 409 `{code: "closing"}` shows the
+server's own words.
+
+One record that can't be read (a bad field) is dropped on its own, with a
+`move.record_dropped` line, and its hold freed (its brief stays parked); the
+other records are still settled. Its sender, asking about that move now, is
+told "gone" and closes nothing, so when a session of that name is here a
+To-do (once per record, key `handoff-dropped:<move id>`, replacing its "may
+still be running" To-do) names it and the device it came from and says a
+moved copy is parked here: open it, check the device it came from, then
+close this copy or resume its queue. A copy whose create failed after the hold
+began, or that was replaced by another session of that name, has its record
+dropped on the next read.
+
+The conversation does not travel. Transcripts are agent-private and logins
+never move. The agent there gets a **brief**: the task, the last reply, what
+changed, and which files were left here.
+
+"Move it back" (Undo) is the same protocol in the other direction. The
+target accepts it over the link only to send the session back to the device
+that placed it there.
+
+### Overload: automatic moves
+
+fair-share calls `placement.offer_offload(candidates)` when the CPU has read
+overloaded for 180 s despite demotion. Candidates are heavy, slowed,
+background sessions at a turn boundary. Placement then:
+
+- skips any session someone has open, any recently considered one (30 min
+  cooldown), and any with no better device;
+- acts on Settings → Placement → "When this computer stays overloaded":
+  - **ask** (default): one proposal, a toast with "Move it";
+  - **on**: moves at most one session per 5 min, announced with "Move it
+    back";
+  - **off**: logged only.
+
+Moving a running session is the one thing here that could surprise you, so
+the default is **ask**: one click, never silent. **on** moves only sessions
+of an agent whose prompt box MindFlock can read (Claude Code, aider, goose;
+the line under that setting names them); a proposal for any other agent
+asks "Couldn't check … Move anyway?" when you press Move it.
+
+Without fair-share, a small watch of placement's own (`placement_offload.tick`,
+every 30 s) does the same from the CPU and memory gauges. It stands down
+whenever fair-share is present, so a session is never offered twice.
+
+### Failure and trust
+
+- **Offline device**: the stale report rules it out ("not answering since …").
+  A forward that fails starts the session here.
+- **Slow link**: penalised above 300 ms, more above 1 s. Verification polls
+  give up after 8 misses or 180 s, and roll back.
+- **Pins**: "stays on this device" is a hard constraint, both for new
+  sessions and for moves.
+- **The audit line**: every decision is logged with its reason:
+  - `place`, `place.received`;
+  - `move.started` / `done` / `rolled_back` / `refused` / `proposed` /
+    `dismissed`;
+  - on the receiving side: `move.expired`, `move.cancelled`,
+    `move.abort_refused`, `move.orphan_closed`, `move.orphan_unsure`,
+    `move.record_dropped`;
+  - `offload.skipped`.
+
+  The log is shown in Settings → Your devices → Placement. When fair-share is
+  present it is ONE log with its decisions (`fair_share.log_decision`;
+  `GET /api/placement/log` shows both).
+- **Never transmitted**: secrets, tokens, logins, file paths (repo keys only)
+  and credential values. Only names travel.
+- **A peer's report is data, never instructions**: every string in it is cut
+  to one line with no control characters before it reaches a reason an agent
+  reads.
+- **Guest links** never receive `placement.*` events, not even ones with no
+  session or about the guest's own session.
+
+## 3. The seam with fair-share
+
+fair-share (`docs/scheduling.md`) owns ONE machine: priorities, cgroups and
+the launch gate. Placement owns which device. The agreed contract:
+
+| Direction | Call | Shape |
+|---|---|---|
+| fair-share → placement (data) | `fair_share.headroom()` / `GET /api/scheduler/headroom` | `{cpu:{level, cores, free_cores, psi_some_avg60}, memory:{level, free_mb, reserve_mb, available_mb}, room_for, session_mb, heavy:[…], offload:[…], scheduler:{…}, at}`. Placement embeds it in its report and does not measure again. |
+| fair-share → placement (admission) | `placement.where(task)` from `launch_gate.gate_auto`, only when an automatic start would queue here, outside the gate's lock, never for a person's start | `None` = queue here. `{device, reason}` = placement took the start and launches it there. |
+| fair-share → placement (offload) | `placement.offer_offload(candidates)`, at most once per 60 s | candidates `{title, cores, weight, since, background, turn_idle, why}` → the proposals and moves made |
+| both → one log | `fair_share.log_decision(source, action, title, reason, **extra)` | placement writes `source="placement"` through `placement_log.record` |
+
+File ownership:
+
+- placement: `core/placement*.py`, `routes/placement*.py`, the devices code,
+  `lib/placement.ts`, this page;
+- fair-share: `fair_share.py`, `launch_gate.py` (its hook call),
+  `routes/fair_share.py`, `docs/scheduling.md`.
+
+Each side lazy-imports the other inside try/except, so either side works
+alone. Without fair-share, placement falls back to the CPU and memory gauges,
+and to its own log file.
+
+## 4. What ships, and what is left
+
+Ships:
+
+- the capability report and its exchange, shown in Settings → Your devices;
+- scoring with reasons;
+- Auto in the New dialog, on the phone, in `spawn_session(device="auto")`
+  and at fair-share's gate;
+- per-repo pins and hints;
+- agent steering of placed sessions;
+- live handoff: by hand with "Move to device…", automatically under
+  sustained overload (ask, or on with Undo), and Move it back;
+- GPU-aware placement, including a GPU that is switched off;
+- offline and slow-link handling;
+- the audit log.
+
+Left, honestly:
+
+- **Routes and Intake** don't place across devices yet: their sessions are
+  flown by this device's flight driver. That needs a forwarded flight start
+  (the target's driver flies it).
+- **The conversation** doesn't move. The agent continues from a brief. Copying
+  Claude's transcript (a jsonl file) so `--resume` works there is possible
+  but is an owner decision.
+- **Rules don't sync** between devices. Each device's report carries its
+  own, but a device's choices follow only its own rules. Set a "stays" or a
+  pin on the device where the work starts.
+- **Input during a move** is queued and keeps the session here; it is never
+  forwarded to the target, which would land it on whichever copy wins.
+- **Seat detection** is a heuristic: this device's own window polled lately.
+  The setting overrides it.
+- **"The person at this device"** (who may say Move anyway, or Cancel move)
+  is whoever holds this device's credential or browses from this machine:
+  a local agent with the credential counts too, as everywhere else in
+  MindFlock.
+- **Move anyway over a pasted-token link**: a link joined by pasting a
+  token (not found over the tailnet) is never verified, so Move it back for
+  an agent whose box can't be read can't take Move anyway from this device;
+  it says so, and the way out: move it back from the other device itself.
+- **Two servers on one config dir** each keep their own
+  `placement_received.json` in memory and write it whole: one can overwrite
+  the other's records. Run one server per config dir while moves are under
+  way (the orphan check already treats the other's sessions as not its
+  own).
+- **Turning a switched-off GPU on** (the laptop's RTX that is usually
+  disabled) is not done. Placement only knows that it is off and prefers a
+  device whose GPU is on.
+
+## Testing it on one machine
+
+`scripts/placement_pair.py --run-dir <scratch>` runs two real, sealed
+MindFlock servers as two devices: "laptop" on 127.0.0.1 and "mac-mini" on
+127.0.0.2, on one port, found by tailnet discovery (a fake status file) and
+linked with a pasted token, sharing one repository. Each has its own home,
+tmux socket and stub agent. It checks, over the HTTP API only:
+
+1. the capability reports are exchanged;
+2. Auto starts a heavy task on the other device, in its own checkout;
+3. a session placement put there takes message and status, not close;
+4. a handoff there and back keeps uncommitted and untracked files, and
+   `.env` never leaves; no sandbox process names a real server's port;
+   then, during a move in flight, a prompt queued on the source, one queued
+   on the target and keys typed into the source's terminal: neither agent
+   starts, the move stays here, and both prompts wait in the source's queue
+   (the run sets `MINDFLOCK_HANDOFF_SETTLE_S`, a pause before step 8, to
+   leave room for that input); the target restarted mid-move, once after
+   the copy was saved (4f) and once right after its create (4g, the orphan
+   path: its tmux session is identified and closed): one agent afterwards,
+   nothing lost; and Cancel move on the target while its copy waits (4h):
+   the move rolls back, one agent runs here, and the cancel names the
+   device the original runs on;
+5. killing the target mid-handoff rolls back with nothing lost.
+
+`--shots DIR` also screenshots the laptop's New dialog, Devices screen and
+session list with the second device answering. Never against your real
+`~/.mindflock` or ports 8765/9000. `tests/integration/test_placement_two_devices.py`
+runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
+
+## API
+
+| Route | What |
+|---|---|
+| `GET /api/placement/capabilities` | this device's report |
+| `GET /api/placement/devices` | this device plus the peers' reports; `active` = Auto is on and more than one device answers |
+| `POST /api/placement/refresh` | re-pull every peer's report now |
+| `POST /api/placement/decide` | `{prompt, repo_path, general, program, spawned?, resolve?}` → the decision (`resolve` adds `target_repo_path`) |
+| `GET/PUT /api/placement/settings` | `{auto, auto_move, seat, label, tags, repos:{key: rule}}`; PUT is configure-gated |
+| `GET /api/placement/repo-key?path=` | a folder's repo key |
+| `GET /api/placement/log?limit=&session=&kind=` | the decision log, newest first |
+| `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
+| `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; this device or the sending device only |
+| `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the hold ends, the brief unparks and the agent starts on it; the record is dropped. Also accepted for a verified copy whose hold expired |
+| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
+| `POST /api/instances/{title}/handoff/cancel` | (receiver) Cancel move: the person at this device only (403 otherwise); parks the brief, frees the input, a To-do; the sender sees `cancelled` |
+| `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back (`{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` asks first) |
+| `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks) |
+| `GET /api/placement/movable-agents` | `{by_itself: [...], by_hand: [...]}`: the agents whose prompt box can be read (they move by themselves) and the rest |
+
+Events: `placement.decision` (every log row), `placement.moved`,
+`placement.move_proposed`.

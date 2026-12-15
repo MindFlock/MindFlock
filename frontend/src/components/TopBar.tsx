@@ -1,13 +1,13 @@
 /** Top bar (port of the 030 partial + section 17's chrome wiring):
  * sidebar/theme cluster, notifications bell and mic, the main menu (New /
- * Terminals · Overview / Incoming work / To-do / Schedule / Settings, then the
+ * Terminals · Overview / Incoming work / Decisions / Schedule / Settings, then the
  * command palette as an icon), centered wordmark, the Electron drag region,
  * and at its right end the gauges (usage, CPU, memory: usage/TopGauges).
  *
- * Only the daily loop is on the bar. Intake is work coming in; To-do, right
- * after it, is work coming back to you — everything that waits on you
- * (agents blocked on you, red; work to check and your own to-dos, purple:
- * components/todo/TodoDialog). The bell is a feed of what happened; saved
+ * Only the daily loop is on the bar. Intake is work coming in; Decisions,
+ * right after it, is work coming back to you — everything that waits on you
+ * (agents stopped on you, work to check, and your own list:
+ * components/decisions/DecisionsView; To-do folded into it). The bell is a feed of what happened; saved
  * prompts are a tab of Customize (the sidebar footer); Recently closed sits
  * under the session list; Shared files is a row of the sidebar's tool list;
  * Feedback is in the sidebar foot's ? Help menu. ⋯ appears only when a
@@ -25,7 +25,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useUi } from "../state/store";
 import { useDoctor, useTestPlans } from "../state/queries";
 import { needsYouBadge, needsYouCount, useNeedsYou } from "../lib/needsYou";
-import { needYouWords, openTodo, todoPill, todoTally, todoTitle } from "../lib/todoHub";
+import { needYouWords, NEEDS_YOU_DOOR, openWaiting, placePill, placeTitle, todoTally } from "../lib/todoHub";
 import { NEED_YOU_COUNT_CLASS } from "../lib/stateWords";
 import { useTodoBadge } from "./todo/useTodoBadge";
 import { Bird } from "./flights/Bird";
@@ -61,7 +61,7 @@ import { TIDY_TODO_TARGET } from "./tidy/tidyModel";
 /** What a narrow bar gives up, in order: the wordmark first (it is a label,
  * not a control), then the foldable items from the RIGHT end (Settings, then
  * then Schedule — and last the Terminals · Overview toggle) into one ⋯ that sits where they
- * were. New, Incoming work, To-do and the palette never fold. Every argument is a measured
+ * were. New, Incoming work, Needs you and the palette never fold. Every argument is a measured
  * width in px, gaps included:
  * `room` the bar's content box, `fixed` everything that always shows,
  * `brand` the wordmark, `items` the foldable items left to right, `more` the ⋯.
@@ -129,12 +129,12 @@ export function TopBar() {
   // attention tone, a halted route included.
   const needs = useNeedsYou();
   const perch = needsYouBadge(needs);
-  // To-do's ONE count (lib/todoHub todoTally/todoPill): what needs you now —
-  // exactly lib/needsYou's count, attention tone; with none, your to-dos
-  // marked for you plus the work to check, quiet and labelled for what it is
-  // ("5 in To-do"); else nothing. The breakdown is the tooltip's.
+  // Decisions' ONE count (lib/todoHub todoTally/placePill): what needs you
+  // now — exactly lib/needsYou's count, attention tone; with none, the work
+  // to check, quiet and labelled for what it is ("3 to check"); else
+  // nothing. The breakdown is the tooltip's.
   const todo = todoTally(needsYouCount(needs), useTodoBadge());
-  const todoCount = todoPill(todo);
+  const todoCount = placePill(todo);
   // The calm first hour (lib/calm.ts topBarQuiet): Schedule is always on the
   // bar; while empty it is only drawn quiet until its first scheduled template.
   const quiet = topBarQuiet({
@@ -248,7 +248,7 @@ export function TopBar() {
   // Left over (components/tidy): finished sessions agents started that are
   // still open. No button of its own on this crowded bar, and the ⋯ stays
   // only the fold: a row in the ⋯ menu while the ⋯ is there and there is
-  // something to tidy (at full width: To-do → Left over).
+  // something to tidy (at full width: Decisions → Left over).
   const leftovers = useLeftovers().data?.count ?? 0;
   const tidyItem =
     leftovers > 0
@@ -514,30 +514,33 @@ export function TopBar() {
             /* No aria-label on a wide bar: the visible "Incoming work" IS the
                name (an old one still said "Open work", two renames ago, so a
                screen reader announced a button nobody could see). A
-               phone-narrow bar says "Incoming" — New, Incoming work and To-do
-               never fold, and the two-word name pushed To-do off a 390 px
+               phone-narrow bar says "Incoming" — New, Incoming work and Decisions
+               never fold, and the two-word name pushed To-do (now Decisions) off a 390 px
                bar — so there the full name rides the aria-label. */
             aria-label={ui.narrow ? "Incoming work" : undefined}
             onClick={() => ui.openDialogFor("intake")}
           >
             {ui.narrow ? "Incoming" : "Incoming work"}
           </button>
-          {/* To-do: work coming back to you — the other end of Intake's arc,
-              so it sits right after it, and like Incoming work it never folds. One
-              count: attention fill = what needs you now (lib/needsYou's
-              count, the same number everywhere), outlined = only your
-              to-dos and work to check, labelled "N in To-do". Nothing at
-              zero, the rule every count on this bar keeps. */}
+          {/* Decisions: work coming back to you — the other end of Intake's
+              arc, so it sits right after it, and like Incoming work it never
+              folds. Its word is the canonical "Needs you" (the unity A/B: it
+              beat "Decisions" 20–0 for "what is waiting on me"); it opens
+              the Decisions view at the session you are on (lib/store
+              openDecisions). One count: attention fill = what needs you now
+              (lib/needsYou's count, the same number everywhere), outlined =
+              only the work to check, labelled "N to check". Nothing at zero,
+              the rule every count on this bar keeps. */}
           <button
             id="todo-btn"
-            className="tb-item"
+            className={"tb-item" + (ui.view === "decisions" ? " active" : "")}
             type="button"
-            title={todoTitle(todo, keys("todo")) + (outViews.has("todo") ? " — in its own window: click to show it" : "")}
-            aria-label={todoCount ? "To-do, " + todoCount.label : "To-do"}
-            onClick={() => openTodo()}
+            title={placeTitle(todo, keys("decisions")) + (outViews.has("todo") ? " — in its own window: click to show it" : "")}
+            aria-label={todoCount ? NEEDS_YOU_DOOR + ", " + todoCount.label : NEEDS_YOU_DOOR}
+            onClick={() => openWaiting()}
             {...viewTearProps("todo")}
           >
-            To-do
+            {NEEDS_YOU_DOOR}
             {todoCount && (
               <span
                 className={"tb-count tb-count-todo " + (todoCount.tone === "need" ? NEED_YOU_COUNT_CLASS : "is-quiet")}
@@ -547,6 +550,12 @@ export function TopBar() {
               </span>
             )}
           </button>
+          {/* No "Your list" door beside it (the owner, 2026-12-15: "having
+              needs you and your list seems redundant they both go to the
+              same menu"): Needs you is the one door, its tooltip says your
+              own list is in there, and Decisions' head shows the Your list
+              tab and + Add without scrolling. Alt+T, the palette, voice and
+              #todo still open the tab itself. */}
           {/* Schedule: what starts by itself (templates, and saved chains with a
               schedule). Before it had a slot here, the only ways in were the
               palette and New's strip — the owner couldn't find it. */}
@@ -583,7 +592,7 @@ export function TopBar() {
               One more row joins them while it has a count: Left over
               (finished agent-started sessions to tidy). At full width there
               is no ⋯ (Shared files is a sidebar row, Feedback is in the
-              sidebar's ? Help; Left over is To-do's). */}
+              sidebar's ? Help; Left over is a tab of Decisions). */}
           {hasFolded && (
             <div className="tb-more" ref={moreRef}>
               <button

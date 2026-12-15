@@ -624,3 +624,34 @@ def test_brief_is_capped_and_keeps_the_reply_tail():
     assert len(brief) <= send_session.BRIEF_MAX
     assert "THE END" in brief
     assert "no commits on the branch yet" in brief
+
+
+def test_a_brief_sent_on_again_carries_the_task_not_the_old_brief():
+    """A session that arrived by a send or a move has the brief as its task;
+    moved back (or sent on), its "what it was for" is the original task."""
+    from types import SimpleNamespace
+
+    first = send_session.build_brief(
+        title="work",
+        from_device="laptop",
+        facts={"branch": "b", "remote": "origin"},
+        work={"commits": [], "stat": []},
+        task="Write the release notes\n\nfor 1.2, short",
+        last_reply="",
+        note="",
+    )
+    there = SimpleNamespace(Task=first)
+    assert send_session._task_text(there) == "Write the release notes\n\nfor 1.2, short"
+    again = send_session.build_brief(
+        title="work",
+        from_device="mac-mini",
+        facts={"branch": "b", "remote": "origin"},
+        work={"commits": [], "stat": []},
+        task=send_session._task_text(there),
+        last_reply="",
+        note="",
+    )
+    assert again.count("[Handoff from MindFlock") == 1
+    assert SimpleNamespace(Task="fix it").Task == send_session._task_text(
+        SimpleNamespace(Task="fix it")
+    )

@@ -36,6 +36,7 @@ from typing import Dict, List, Optional, Tuple
 
 from backend.session.tmux.tmux import exact_pane_target
 from backend.web.core import agent_sessions as _agent_sessions
+from backend.web.core import input_hold as _input_hold
 from backend.web.core import proc as _proc
 
 #: The output views and their default/maximum sizes (characters). ``say`` is
@@ -449,6 +450,8 @@ def send_dictation(name: str, erase: int, text: str) -> bool:
     gone). The caller (the server's voice gate) has checked for a dialog."""
     if not name:
         return False
+    if _input_hold.reason(name):  # moving between devices: nothing typed
+        return False
     if not erase and not text:
         return True
     with _agent_sessions._typing_lock(name):
@@ -468,6 +471,8 @@ def send_answer(name: str, text: str, keys: List[str]) -> bool:
     failure are not sent — a half-driven dialog should stop, not guess).
     """
     if not name:
+        return False
+    if _input_hold.reason(name):  # moving between devices: nothing typed
         return False
     exists = (
         _proc.run_capped(

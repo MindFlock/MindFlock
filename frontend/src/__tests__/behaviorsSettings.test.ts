@@ -103,7 +103,7 @@ describe("the requests", () => {
   it("says so when the branch already has behaviors; \"\" when refused", async () => {
     api.mockResolvedValue({ plan: "sc-7", existing: true });
     expect(await askBehaviorsForBranch({ name: "shop", root: "/r/shop" }, "feature/x")).toBe("sc-7");
-    expect(toast).toHaveBeenCalledWith("feature/x already has behaviors — they're on the Behaviors board");
+    expect(toast).toHaveBeenCalledWith("feature/x is already on the Verify board");
     api.mockReset().mockRejectedValue(new Error("no such branch"));
     expect(await askBehaviorsForBranch({ name: "shop", root: "/r/shop" }, "nope")).toBe("");
     expect(errorPop).toHaveBeenCalledWith("Couldn't start behaviors for nope", "no such branch");

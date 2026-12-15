@@ -542,3 +542,82 @@
 .devices-ssh-dot.failed { opacity: 1; color: var(--red); }
 .devices-ssh-script { max-height: 16em; overflow: auto; white-space: pre-wrap; font-size: 0.8em; padding: 6px; border-radius: var(--radius-sm); background: rgba(127, 127, 127, 0.1); }
 .devices-ssh-confirm { padding: 6px; border: 1px solid rgba(127, 127, 127, 0.4); border-radius: var(--radius); }
+
+/* Placement (DevicesPlacement.tsx): one card per device's capability report,
+   then this device's placement settings, per-repo rules and the log. */
+.placement-cards > li.placement-card {
+  gap: 6px;
+}
+
+.placement-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.placement-facts dt {
+  color: var(--muted);
+}
+
+.placement-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.placement-facts dd.warn {
+  color: var(--gold);
+}
+
+.placement-chip {
+  display: inline-block;
+  margin: 0 4px 2px 0;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.placement-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.placement-rule-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.placement-rule-table td {
+  padding: 4px 6px 4px 0;
+  vertical-align: middle;
+}
+
+.placement-rule-key {
+  font-family: var(--mono, monospace);
+  overflow-wrap: anywhere;
+}
+
+.placement-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.placement-undo {
+  margin-left: 8px;
+}
+
+.placement-proposal {
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+}

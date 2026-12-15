@@ -223,6 +223,14 @@ function emit() {
   for (const l of listeners) l();
 }
 
+/** What a closed session's way forward is called (Recently closed's row and
+ * the Past session dialog's heading; it was "Hand off…", which did not say
+ * what happens): a NEW session starts with a prompt that carries the old
+ * one's work over. */
+export const CONTINUE_LABEL = "Continue in a new session";
+export const CONTINUE_TITLE =
+  "Start a new session that picks this one up: it begins with a prompt holding the task, what was done, what is still open and the files it changed (you can edit it first)";
+
 export function openPastSession(view: PastSessionView) {
   current = view;
   emit();

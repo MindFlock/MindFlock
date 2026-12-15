@@ -109,6 +109,9 @@ Core vocabulary (emitted by the server):
 | `system.cleanup_available` | The worktree garbage collector found leftover worktrees it could remove without losing anything, worth reclaiming (≥ 2 GB or ≥ 10), with `cleanup.mode` "ask" (`web/core/worktree_gc_driver.py`). ONCE; again only after a collection and a new pile; the notify rule `cleanup_available` (default on) carries it; `session` is `""` | `new`: the count; `data: {count, bytes, detail}` — `detail` is "12 leftovers (31.2 GB) can be removed safely: worktrees merged or pushed and agents' temp folders, nothing uncommitted, unused for a while. Settings → Disk cleanup." |
 | `hub.changed` | Shared files changed (the event keeps its first name): an item was added, renamed, noted, pinned, removed, restored or expired (`web/core/hub.py`). For a UI to refetch `GET /api/hub`; no notify rule; never sent to a guest link; `session` is `""` | `data: {count}` — the items in Shared files now |
 | `feedback.draft` | An agent drafted a report about MindFlock itself for the person to send (`routes/feedback.py`, the MCP's `report_issue`). The app offers the draft; no notify rule; never sent to a guest link; `session` is the drafting session or `""` | `data: {id, title, kind}` |
+| `placement.decision` | Placement across your devices made one decision (`web/core/placement_log.py`, docs/placement.md): a session placed by Auto, a move proposed, made, undone or rolled back, an offload declined. For the Devices view's decision log; no notify rule; `session` is the session or `""` | `data`: the log row `{at, kind, session, device, reason, ...}` |
+| `placement.moved` | A running session was handed to another of your devices (`web/core/placement_handoff.py`). The app's toast offers "Move it back"; `session` is the old title | `data: {title, device, remote_title, auto, reason}` |
+| `placement.move_proposed` | This machine stayed overloaded and placement proposes moving a background session (`placement.auto_move` "ask"); one click confirms | `data: {id, title, device, reason}` |
 
 Addon-originated events (see `AppContext.emit`) live under the `addon.`
 namespace, e.g. `addon.notify.ping`. Notable transitions:
@@ -675,7 +678,7 @@ ExtensionSpec(
     module="/extensions/dbclient/index.js",   # the ES module the host imports
     bar_label="Database",
     buttons=[
-        ExtensionButton(command="dbclient.explorer", label="Explorer",
+        ExtensionButton(command="dbclient.explorer", label="Browse",
                         title="Browse connections, tables and data"),
     ],
     commands=[
@@ -1340,7 +1343,7 @@ rate, advice — all functions of `(samples, now)`, pinned by
 ### Worked example 3: the Workflow Optimizer
 
 `workflow` (label "Workflow Optimizer", bar **Workflow**, button
-**Bottlenecks**) answers "where does the time go between starting a piece of
+**Where time goes**) answers "where does the time go between starting a piece of
 work and the commit that finishes it?" — a commit is the end of a unit of
 work, so the headline is **time to commit**, and pushing, the PR and review
 are reported apart, after it. Same shape as the Usage Optimizer — a `main` dialog and a

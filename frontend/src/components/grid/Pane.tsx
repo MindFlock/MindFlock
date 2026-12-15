@@ -3,7 +3,7 @@
  * → Pane header) / ⋯ always last, the terminal hosts, Diff + Map + Queue
  * tabs, and the budget-lock overlay (Map is git-gated exactly like Diff). The
  * header draws words while they fit and icons once they don't (measured —
- * `fitDecision`); there is no Pause button — only ▶ Resume, on a paused
+ * `fitStep`); there is no Pause button — only ▶ Resume, on a paused
  * session. Terminals are adopted from lib/terminals' registry so they never
  * remount with the pane. */
 
@@ -57,6 +57,7 @@ import { SessionMenu } from "../sidebar/SessionMenu";
 import { withVerifyItem } from "../sidebar/verifyMenu";
 import { withPrReviewItem } from "../sidebar/prReviewMenu";
 import { PaneVerifyStrip } from "./PaneVerifyStrip";
+import { arrivingLine, cancelArrival } from "../../lib/placement";
 import { PaneChecksStrip } from "../checks/PaneChecksStrip";
 import { MidName } from "../sidebar/MidName";
 import { hasUncommitted, sessionMenu } from "../../lib/sessionMenu";
@@ -75,19 +76,23 @@ import { flightDrives, rowWaitsOnYou } from "../../lib/flights";
 import { useSetup } from "../setup/useSetup";
 import { VerdictChip } from "../dialogs/VerdictChip";
 import { JointVerdictChip } from "../settings/screens/peer/JointCheck";
-import { newestReportTs, threadBadge, threadTabShown } from "../../lib/thread";
+import { leadsTeamRun, newestReportTs, TEAM_RUN_LABEL, threadBadge } from "../../lib/thread";
 import { effectiveActivity } from "../../lib/stage";
 import {
+  FIT_START,
   TITLE_ROOM_PX,
-  fitDecision,
+  fitForget,
+  fitLevelOf,
+  fitStep,
   headerItems,
-  type FitState,
+  type FitSteps,
   type PaneButtonId,
   type PaneTabId,
 } from "../../lib/paneHeader";
-import { usageHeadline } from "../usage/usageModel";
+import { paneMenuReadout } from "../../lib/paneMenuReadout";
 import { codemapSeenAt, redZoneChip, subscribeCodemapSeen } from "../../lib/codemapSeen";
-import { mapHasState, mapTabBadge } from "../../lib/mapEntry";
+import { mapTabBadge } from "../../lib/mapEntry";
+import { arrivedTitle, dismissMapSituation, dismissedFor, mapSituation, subscribeMapDismissed } from "../../lib/mapSituation";
 import { TabIcon } from "./TabIcon";
 import { hereWords, isPeerRow, peerPaneStrip } from "../../lib/peerSessions";
 import { guestName, isPeerFocus, useGuestFocus } from "../../lib/guestFocus";
@@ -106,8 +111,9 @@ import { WorkersMenu } from "./WorkersMenu";
 import { useUnsentNoteCount } from "../../state/reviewNotes";
 import { usePaneFamily } from "./paneFamily";
 
-/** "thread" is the Thread tab (the session's workers and what was said
- * between them), opened by its own button or store.threadOpen. */
+/** "thread" is the Team run tab (the plan, the merge order and the workers of
+ * the team run this session leads), opened by its own button or
+ * store.threadOpen; the id stays for saved tabs and links. */
 type Tab = "agent" | "shell" | "diff" | "queue" | "map" | "flight" | "thread";
 
 /** Tabs that need git (the Map reads the worktree's files, diff and imports). */
@@ -120,10 +126,12 @@ const MAP_PREFETCH_MS = 1500;
 const BODY_TABS: ReadonlySet<string> = new Set(["agent", "shell", "diff", "queue", "map", "flight", "thread"]);
 
 /** The tab a pane actually shows for a saved/requested one: a git tab without
- * git, or a tab with no body here, falls back to Agent. */
-function paneTab(t: string, git: boolean): Tab {
+ * git, a Team run tab on a session that leads no team run, or a tab with no
+ * body here, falls back to Agent. */
+function paneTab(t: string, git: boolean, lead: boolean): Tab {
   if (!BODY_TABS.has(t)) return "agent";
   if (GIT_TABS.has(t) && !git) return "agent";
+  if (t === "thread" && !lead) return "agent";
   return t as Tab;
 }
 
@@ -196,24 +204,20 @@ function PaneImpl({
   const lastTab = useUi((s) => s.lastTab[title]);
   const setLastTab = useUi((s) => s.setLastTab);
   const reduceMotion = useUi((s) => s.reduceMotion);
-  // The Thread tab: shown for a session in a family (a parent or workers), or
-  // one opened on purpose (Ctrl+K T / S, the palette — threadOpen addressed
-  // its composer here). Its badge counts workers that need YOUR answer plus
-  // reports newer than the last time you looked.
+  // The Team run tab (id "thread"): only on a session that leads a team run
+  // (lib/thread leadsTeamRun) — its plan, merge order and workers. Its badge
+  // counts workers that need YOUR answer plus reports newer than the last
+  // time you looked.
   // Read off the instances cache, not useInstances(): the pane re-renders
   // only when its family (or its memory rank) changes, not on every poll.
   const family = usePaneFamily(title);
   // The machine's RAM and pressure level (the same poll as the rail's memory
   // line) — what colours the memory chip.
   const { data: sysMem } = useMemory();
-  const threadOpened = useUi((s) => s.threadComposeTarget?.title === title);
   const threadSeen = useUi((s) => s.threadLastSeen[title] || 0);
   // A group's lead always has one: its plan and its one PR live there, from
   // before its first worker exists.
-  const threadShown = threadTabShown(
-    !!family.parent || family.children.length > 0 || inst.run?.role === "lead",
-    threadOpened || lastTab === "thread"
-  );
+  const threadShown = leadsTeamRun(inst);
   const badge = threadBadge(family.children, threadSeen, effectiveActivity);
   // The Diff tab's badge: review notes left on the diff and not yet sent.
   const notesUnsent = useUnsentNoteCount(title);
@@ -227,6 +231,8 @@ function PaneImpl({
   // the guard off…), else a quiet count of changed files (lib/mapEntry).
   const seenAt = useCallback(() => codemapSeenAt(title), [title]);
   const mapSeen = useSyncExternalStore(subscribeCodemapSeen, seenAt, seenAt);
+  const dismissedAt = useCallback(() => dismissedFor(title), [title]);
+  const mapDismissed = useSyncExternalStore(subscribeMapDismissed, dismissedAt, dismissedAt);
   const rzChip = redZoneChip(inst.redzone, mapSeen);
   const mapBadge = mapTabBadge(rzChip, inst.diff_stat?.files || 0);
   // What the Diff tab reloads on: the session's diff stats moving.
@@ -272,7 +278,7 @@ function PaneImpl({
   // A shared-folder (peer) session has no companion shell (it would run
   // outside the sandbox), so a saved "shell" tab opens on the agent instead.
   const savedTab = (inst.peer_share && lastTab === "shell" ? "agent" : lastTab) || "agent";
-  const [tab, setTab] = useState<Tab>(paneTab(savedTab, gitHere));
+  const [tab, setTab] = useState<Tab>(paneTab(savedTab, gitHere, threadShown));
   const [booted, setBooted] = useState(false);
   const [wsState, setWsState] = useState("connecting");
   const [shellStarted, setShellStarted] = useState(savedTab === "shell");
@@ -654,7 +660,7 @@ function PaneImpl({
   // when lastTab is changed from outside the pane.
   useEffect(() => {
     if (!lastTab) return;
-    const t = paneTab(lastTab, gitHere);
+    const t = paneTab(lastTab, gitHere, threadShown);
     if (t === tab) return;
     // Same rule as showTab: a switch done FOR the user (the commit dialog
     // jumping to the shell to watch pre-commit hooks) must be visible, so the
@@ -666,6 +672,11 @@ function PaneImpl({
     setTimeout(() => peekTerm(title, t === "shell" ? "shell" : "agent")?.doFit(), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastTab]);
+  // A team run that ends (or a lead that hands it on) takes its tab with it:
+  // the pane goes back to the agent rather than an empty body.
+  useEffect(() => {
+    if (tab === "thread" && !threadShown) setTab("agent");
+  }, [tab, threadShown]);
 
   // Looking at the Thread is what "seen" means: on open, and again whenever a
   // new report lands while it is open, so the badge only ever counts reports
@@ -744,11 +755,12 @@ function PaneImpl({
   // is still the default; a customized one is left as chosen (headerItems).
   const calm = useCalm();
   const paneHeader = useUi((s) => s.paneHeader);
-  // Words while they fit, icons once they don't: measured on the header
-  // itself before paint (fitDecision), re-measured when it resizes and when
-  // what it holds changes (its data-fit-key).
+  // Words while they fit, icons once they don't, in three steps (every tab
+  // named · the tab you are on named · icons — lib/paneHeader fitStep):
+  // measured on the header itself before paint, re-measured when it resizes
+  // and when what it holds changes (its data-fit-key).
   const headRef = useRef<HTMLDivElement | null>(null);
-  const [fit, setFit] = useState<FitState>({ icons: false, textNeed: null });
+  const [fit, setFit] = useState<FitSteps>(FIT_START);
   const fitRef = useRef(fit);
   fitRef.current = fit;
   const fitKey = useRef("");
@@ -757,14 +769,15 @@ function PaneImpl({
     if (!el) return;
     let cur = fitRef.current;
     // A render still on its way: the DOM isn't the state being judged yet.
-    if (el.classList.contains("head-icons") !== cur.icons) return;
+    if (drawnFitLevel(el) !== fitLevelOf(cur)) return;
     const key = el.dataset.fitKey || "";
     if (key !== fitKey.current) {
       fitKey.current = key;
-      cur = { ...cur, textNeed: null };
+      cur = fitForget(cur);
     }
-    const next = fitDecision(cur, el.clientWidth, headNeed(el));
-    if (next.icons !== fitRef.current.icons || next.textNeed !== fitRef.current.textNeed) {
+    const next = fitStep(cur, el.clientWidth, headNeed(el));
+    const was = fitRef.current;
+    if (next.some((x, i) => x.icons !== was[i].icons || x.textNeed !== was[i].textNeed)) {
       fitRef.current = next;
       setFit(next);
     }
@@ -789,7 +802,8 @@ function PaneImpl({
     ro.observe(el);
     return () => ro.disconnect();
   }, [missing, loading, measureFit]);
-  const icons = fit.icons;
+  const fitLevel = fitLevelOf(fit);
+  const icons = fitLevel === 3;
   // An agent that isn't installed (the terminal says `claude: not found`) or
   // isn't signed in (it sits at its first-run questions): the pane says what
   // that means and where the fix is.
@@ -965,7 +979,19 @@ function PaneImpl({
   // header, except a Queue with something in it, a Map with changes or zone
   // state, or a fast-track someone set: those are state, not options.
   const queueBusy = pending > 0 || holding;
-  const mapBusy = mapHasState(inst, rzChip);
+  // The Map arrives by itself when a situation calls for it (lib/mapSituation:
+  // merge trouble, a rule hit, a plan waiting) and leaves when it is over.
+  // Arriving only ADDS the tab — it never switches this pane's tab or moves
+  // focus; a click on it opens the Map framed on what matters.
+  const arrived = mapSituation({
+    git: gitHere,
+    redzone: inst.redzone,
+    merge_state: inst.merge_state,
+    shared_branch: inst.shared_branch,
+    behind: inst.behind,
+    seenAt: mapSeen,
+    dismissed: mapDismissed,
+  });
   const headerAll = headerItems(paneHeader, {
     active: tab,
     sharedFolder,
@@ -973,7 +999,7 @@ function PaneImpl({
     thread: threadShown,
     calm,
     queueBusy,
-    mapBusy,
+    mapArrived: !!arrived,
     flight: true,
     ftBusy: !!ft && (ft.lane !== "leave" || ft.halted || ft.active || !!ftMenu),
   });
@@ -983,7 +1009,7 @@ function PaneImpl({
   // "Add a stop…"), and the tab you are on always stays. A header the person
   // customized keeps their choice.
   const tabHasState = (id: PaneTabId) =>
-    id === "queue" ? queueBusy : id === "map" ? mapBusy : id === "flight" ? !!inst.flight : true;
+    id === "queue" ? queueBusy : id === "map" ? !!arrived : id === "flight" ? !!inst.flight : true;
   const items =
     paneHeader === null
       ? { ...headerAll, tabs: headerAll.tabs.filter((id) => id === tab || tabHasState(id)) }
@@ -1029,11 +1055,11 @@ function PaneImpl({
     );
   // The read-outs the header leaves out (the cost chip, the diff-stat), at
   // the top of ⋯ so they are still one click away.
-  const menuSummary = [
-    !shows("cost") && usageHeadline(inst),
-    !shows("diffstat") && hasDiffStat && diffStatText(inst),
-    !shows("memory") && mem && memoryTip(mem),
-  ].filter(Boolean) as string[];
+  const menuSummary = paneMenuReadout(inst, {
+    cost: !shows("cost"),
+    diff: !shows("diffstat") && !!hasDiffStat,
+    mem: !shows("memory") ? mem : null,
+  });
   // No Pause button: pausing lives in the palette, the CLI and the API. A
   // session that IS paused (from there, or by an older build) shows ▶ Resume
   // here, next to ⋯, so the way back is never a menu away.
@@ -1114,24 +1140,55 @@ function PaneImpl({
       </button>
     ),
     map: (
-      <button
-        key="map"
-        data-tab="map"
-        role="tab"
-        aria-selected={tab === "map"}
-        className={"map-tab" + (tab === "map" ? " active" : "")}
-        title={"Code map — the worktree as a tree: agents, zones, plan, blast radius" + chordTip("m") + (mapBadge ? "\n" + mapBadge.title : "")}
-        aria-label={mapBadge ? "Map, " + mapBadge.title : undefined}
-        onClick={(e) => { e.stopPropagation(); showTab("map"); }}
-      >
-        <TabIcon name="map" />
-        <span className="tab-label">Map</span>
-        {mapBadge && (
-          <span className={"queue-tab-badge map-badge " + mapBadge.cls} aria-hidden="true">
-            {mapBadge.label}
-          </span>
+      <span key="map" className={"map-tab-wrap" + (arrived ? " map-arrived" : "")}>
+        <button
+          data-tab="map"
+          role="tab"
+          aria-selected={tab === "map"}
+          className={"map-tab" + (tab === "map" ? " active" : "") + (arrived ? " arrived" : "")}
+          data-situation={arrived ? arrived.kind : undefined}
+          title={
+            arrived
+              ? arrivedTitle(arrived) + chordTip("m")
+              : "Code map — a picture of the code: where each agent is working, what could break, which folders an agent may touch" +
+                chordTip("m") +
+                (mapBadge ? "\n" + mapBadge.title : "")
+          }
+          aria-label={arrived ? "Map, " + arrived.why : mapBadge ? "Map, " + mapBadge.title : undefined}
+          onClick={(e) => {
+            e.stopPropagation();
+            // Arrived: the click opens it framed on what it came for.
+            if (arrived && tab !== "map") useUi.getState().openMap(title, arrived.focus);
+            else showTab("map");
+          }}
+        >
+          <TabIcon name="map" />
+          <span className="tab-label">Map</span>
+          {arrived ? (
+            <span className="map-arrived-dot" aria-hidden="true" />
+          ) : (
+            mapBadge && (
+              <span className={"queue-tab-badge map-badge " + mapBadge.cls} aria-hidden="true">
+                {mapBadge.label}
+              </span>
+            )
+          )}
+        </button>
+        {arrived && tab !== "map" && (
+          <button
+            type="button"
+            className="map-arrived-x"
+            title="Hide the Map — it won't come back for this"
+            aria-label="Hide the Map for this"
+            onClick={(e) => {
+              e.stopPropagation();
+              dismissMapSituation(title, arrived.key);
+            }}
+          >
+            ×
+          </button>
         )}
-      </button>
+      </span>
     ),
     queue: (
       <button
@@ -1189,14 +1246,14 @@ function PaneImpl({
         aria-selected={tab === "thread"}
         className={"thread-tab" + (tab === "thread" ? " active" : "")}
         title={
-          "Thread — this session's workers, what they reported and what passed between them; write to any of them as you" + chordTip("t") +
+          TEAM_RUN_LABEL + " — the team run this session leads: its plan and merge order to approve, its workers, what they reported; write to any of them as you" + chordTip("t") +
           (badge.needs ? `\n${badge.needs} need${badge.needs === 1 ? "s" : ""} you` : "") +
           (badge.fresh ? `\n${badge.fresh} new report${badge.fresh === 1 ? "" : "s"}` : "")
         }
         onClick={(e) => { e.stopPropagation(); showTab("thread"); }}
       >
         <TabIcon name="thread" />
-        <span className="tab-label">Thread</span>
+        <span className="tab-label">{TEAM_RUN_LABEL}</span>
         {badge.count > 0 && (
           <span className={"queue-tab-badge thread-badge" + (badge.needs ? " needs" : "")}>
             {badge.count > 99 ? "99+" : String(badge.count)}
@@ -1255,9 +1312,18 @@ function PaneImpl({
           useUi.getState().setFastTrackMenu(ftMenu ? null : { title });
         }}
       >
-        {/* Off is just the glyph: a word there read as a second
-            next step. The aria-label still says "Goes as far as: Agent only". */}
-        {ft.lane === "leave" && !ft.halted ? "⏩" : ft.label}
+        {/* Off: the glyph and what it is, "⏩ Goes as far as…", while the
+            header has room; just the glyph once it is icons. The bare glyph
+            was found by 3 of 20 simulated people asked to make a session
+            commit and push by itself, the words by 19 (workspace sweep,
+            2026-12-14). The aria-label says "Goes as far as: Agent only". */}
+        {ft.lane === "leave" && !ft.halted ? (
+          <>
+            ⏩<span className="ft-word"> Goes as far as…</span>
+          </>
+        ) : (
+          ft.label
+        )}
         {ft.askFirst && (
           <span className="ft-ask" aria-hidden="true">
             ?
@@ -1376,7 +1442,7 @@ function PaneImpl({
     >
       <div
         ref={headRef}
-        className={"pane-head pane-head-fit" + (icons ? " head-icons" : "")}
+        className={"pane-head pane-head-fit" + FIT_CLASS[fitLevel]}
         data-fit-key={fitKeyNow}
         {...headDrag}
       >
@@ -1385,7 +1451,10 @@ function PaneImpl({
           {titleText}
         </span>
         {/* The one needs-you marker, the same on every tile that waits on
-            you (a question, a permission, your step, a pause, a halt). */}
+            you (a question, a permission, your step, a pause, a halt). Kept
+            beside the amber band on purpose: a simulated test of dropping
+            it where the band shows lost 0–9 with non-programmers (the quick
+            cue, and one that isn't colour alone). Workspace sweep, pass 2. */}
         {tile.needsYou && (
           <span
             className="tile-needs-mark"
@@ -1484,7 +1553,7 @@ function PaneImpl({
               }}
             >
               <span className="flock-bird" aria-hidden="true" />
-              {flockChipLabel(flockOn)}
+              <span className="wk-word">{flockChipLabel(flockOn)}</span>
             </button>
           )}
           {/* The person's buttons, in their order (Customize → Pane header). */}
@@ -1515,11 +1584,14 @@ function PaneImpl({
           {(close) => (
             <>
               {menuSummary.length > 0 && (
-                <div className="pane-more-summary" role="note">
-                  {menuSummary.map((t) => (
-                    <span key={t}>{t}</span>
+                <dl className="pane-more-summary" role="note" aria-label="This session">
+                  {menuSummary.map((r) => (
+                    <div key={r.label} className="pms-row">
+                      <dt title={r.tip}>{r.label}</dt>
+                      <dd title={r.tip}>{r.value}</dd>
+                    </div>
                   ))}
-                </div>
+                </dl>
               )}
               <SessionMenu
                 model={menu()}
@@ -1588,6 +1660,9 @@ function PaneImpl({
           never-verified session too (it returns null until "Verify" opens
           its start form). */}
       <PaneVerifyStrip inst={inst} />
+      {/* Moved here from another device and held for its sender: what it
+          waits for, and Cancel move (lib/placement arrivingLine). */}
+      <PaneArrivingStrip inst={inst} />
       {/* The PR's checks, one line (only while a PR is open): Fix checks,
           Resolve comments, Watch, and the rows with each failed job's log end. */}
       <PaneChecksStrip inst={inst} />
@@ -1775,6 +1850,17 @@ function PaneImpl({
  * to itself (useUi field selectors, usePaneFamily, its tab queries). */
 export const Pane = memo(PaneImpl);
 
+/** Each fit step's class on the header (lib/paneHeader fitStep): every
+ * word · Workers and the memory number give way · the tab you're on and
+ * Diff named, ⏩ as its glyph · icons only. */
+const FIT_CLASS = [" head-words", " head-lean", " head-tight", " head-icons"] as const;
+
+/** The step a header is drawn at now, read off its class. */
+function drawnFitLevel(head: { classList: { contains(c: string): boolean } }): number {
+  const i = FIT_CLASS.findIndex((c) => head.classList.contains(c.trim()));
+  return i < 0 ? 1 : i;
+}
+
 /** What decides whether the header needs measuring again: its data-fit-key,
  * whether it is drawn as icons, how many children it has and its text. Cheap
  * to read (no layout); equal signatures mean the last measurement holds. */
@@ -1786,7 +1872,15 @@ export function headMeasureSig(head: {
 }): string {
   return [
     head.dataset.fitKey || "",
-    head.classList.contains("head-icons") ? "i" : "w",
+    head.classList.contains("head-icons")
+      ? "i"
+      : head.classList.contains("head-words")
+        ? "W"
+        : head.classList.contains("head-tight")
+          ? "t"
+          : head.classList.contains("head-lean")
+            ? "l"
+            : "w",
     head.childElementCount,
     head.textContent || "",
   ].join("\u0001");
@@ -1797,7 +1891,7 @@ export function headMeasureSig(head: {
  * shorter): every in-flow child's box and margins, the gaps between them and
  * the header's padding. The spacer is free room, so it counts as nothing but
  * its gaps; children that aren't drawn (display: none) count as nothing at
- * all. Read before paint by the words↔icons fit (fitDecision). */
+ * all. Read before paint by the words↔icons fit (fitStep). */
 function headNeed(head: HTMLElement): number {
   const cs = getComputedStyle(head);
   const px = (v: string) => parseFloat(v) || 0;
@@ -2010,14 +2104,6 @@ function ctxNum(n: number): string {
   return (k < 10 ? k.toFixed(1) : String(Math.round(k))).replace(/\.0$/, "") + "k";
 }
 
-/** The diff-stat as one line ("+12 −3 · 2 files") — ⋯'s read-out when the
- * header leaves the diff-stat out. */
-function diffStatText(inst: Instance): string {
-  const ds = inst.diff_stat;
-  const files = ds?.files || 0;
-  return `+${ctxNum(ds?.additions || 0)} −${ctxNum(ds?.deletions || 0)} · ${files}${files === 1 ? " file" : " files"}`;
-}
-
 function CtxLine({ inst }: { inst: Instance }) {
   const ds = inst.diff_stat!;
   const files = ds.files || 0,
@@ -2104,6 +2190,48 @@ function BudgetLock({
           </button>
         </div>
         <p className="bl-err error">{err}</p>
+      </div>
+    </div>
+  );
+}
+
+/** The tile's line for a session moved HERE and still held for its sender:
+ * "Arriving from mac-mini — its agent starts once mac-mini closes the
+ * original", with Cancel move (the person here: its brief stays parked, the
+ * input is freed). Null for every other session. */
+function PaneArrivingStrip({ inst }: { inst: Instance }) {
+  const [busy, setBusy] = useState(false);
+  const a = arrivingLine(inst);
+  if (!a) return null;
+  const from = inst.handoff?.from || "the other device";
+  return (
+    <div className="pv-strip is-verifying pane-arriving" role="group" aria-label="Arriving" data-no-drag onMouseDown={(e) => e.stopPropagation()}>
+      <div className="pv-row">
+        <span className="pv-glyph" aria-hidden="true">
+          ⇣
+        </span>
+        <span className="pv-text" title={a.title} aria-live="polite">
+          Arriving from {from} — its agent starts once {from} closes the original
+        </span>
+        {a.closing ? (
+          <span className="pv-text pane-arriving-closing" title={a.title}>
+            closing…
+          </span>
+        ) : (
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm pv-btn"
+          title="Cancel this move: keep its brief here, parked, and type into it now"
+          disabled={busy}
+          onClick={(e) => {
+            e.stopPropagation();
+            setBusy(true);
+            void cancelArrival(inst.title).finally(() => setBusy(false));
+          }}
+        >
+          Cancel move
+        </button>
+        )}
       </div>
     </div>
   );

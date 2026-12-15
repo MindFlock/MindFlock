@@ -210,12 +210,14 @@ describe("a verify nobody is left to ask about", () => {
 });
 
 describe("every surface reads it", () => {
-  it("To-do's Blocking group, and the bell's line pointing there", () => {
-    // The bell's Needs-you section moved to To-do (docs/vision/todo.md): its
-    // Blocking group is the list's Blocking kinds; the bell keeps one line.
-    const dlg = fn("components/todo/TodoDialog.tsx", "TodoDialogBody");
-    expect(has(dlg, "const needs = useNeedsYou();")).toBe(true);
-    expect(has(dlg, "blockingRows(needs)")).toBe(true);
+  it("Decisions' Needs you (lib/waiting), and the bell's line pointing there", () => {
+    // The bell's Needs-you section moved to To-do, and To-do folded into
+    // Decisions: its Needs you group is lib/waiting's needs — the counted
+    // rows, by THE urgency order; the bell keeps one line.
+    const list = fn("lib/waiting.ts", "waitingList");
+    expect(has(list, "const needs = byUrgency(rows.filter((r) => countsAsNeedsYou(r)));")).toBe(true);
+    expect(has(fn("lib/waiting.ts", "useWaiting"), "const rows = useAttentionRows();")).toBe(true);
+    expect(has(fn("components/todo/TodoDialog.tsx", "TodoBoard"), "const all = useWaiting();")).toBe(true);
     const bell = fn("components/NotificationsBell.tsx", "NotificationsBell");
     expect(has(bell, "const needs = useNeedsYou();")).toBe(true);
     expect(has(bell, "{waitingLine(attn.length)}")).toBe(true);

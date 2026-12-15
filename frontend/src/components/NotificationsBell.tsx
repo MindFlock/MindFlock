@@ -20,7 +20,7 @@
  * opens on that row instead. A waiting row that navigates closes it with
  * `mf-close-bell`. A group's history row shows the group where it lives
  * (lib/showGroup.ts): its header on the rail, else — a split or one-for-all
- * group has none — its lead's Thread tab. */
+ * group has none — its lead's Team run tab. */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -31,7 +31,7 @@ import { relTime } from "../lib/format";
 import { selectSession } from "../lib/sessionActions";
 import { slotNumber, windowName } from "../lib/windowName";
 import { messageNotif, type MessageEventData } from "../lib/agentMessages";
-import { openThread } from "../lib/flockActions";
+import { openTeamRun } from "../lib/flockActions";
 // Where the AnswerStrip / VerifyConfirm / WaitingRow imports stood when the
 // Needs-you rows were the bell's: the bundle's CSS order follows the import
 // graph, so they are reached here first still.
@@ -41,7 +41,7 @@ import { ruleOn, runLookups, useNotifyConfig, useRuns } from "../state/runs";
 import { REASON_LABEL, STATE_LABEL } from "../lib/sessionState";
 import { useNeedsYou, type NeedsYouRow } from "../lib/needsYou";
 import { STATE_WORDS, askWordKey } from "../lib/stateWords";
-import { blockingRows, waitingLine } from "../lib/todoHub";
+import { blockingRows, openWaiting, waitingLine } from "../lib/todoHub";
 import { showGroup } from "../lib/showGroup";
 import { MovedHint } from "./tips/MovedHint";
 import { approvableRequest, deviceEventNote, updateNote } from "../lib/fleet";
@@ -608,7 +608,7 @@ export function NotificationsBell() {
       const row = blockingRowFor(attnRef.current, title);
       if (row) {
         setOpen(false);
-        useUi.getState().openDialogFor("todo", row.key);
+        openWaiting(row.key);
         return;
       }
       openRef.current();
@@ -629,10 +629,11 @@ export function NotificationsBell() {
     popRef.current?.querySelector<HTMLElement>(BELL_FIRST_ITEM)?.focus({ preventScroll: true });
   }, [open]);
 
-  /** Close the bell and open To-do (on a row, when one is named). */
+  /** Close the bell and open Decisions — on a row when one is named, else
+   * on the focused session's item. */
   const toTodo = (rowKey?: string) => {
     setOpen(false);
-    useUi.getState().openDialogFor("todo", rowKey || null);
+    openWaiting(rowKey || null);
   };
 
   const jump = (title: string) => {
@@ -654,9 +655,9 @@ export function NotificationsBell() {
       onClick={() => {
         if (n.lead) {
           // The plan to approve / the one PR to open live on
-          // the lead's Thread tab — the click goes there.
+          // the lead's Team run tab — the click goes there.
           setOpen(false);
-          openThread(n.lead);
+          openTeamRun(n.lead);
         } else if (n.run && n.rule === "run_needs_you") {
           // What it asks for is a To-do row, if it still waits:
           // open To-do on it rather than leaving it unsaid.
@@ -689,7 +690,7 @@ export function NotificationsBell() {
           // A group's row shows the group where it lives: its
           // header on the rail (its ⋯ holds the summary, the
           // queued lines, Pause and Cancel), else its lead's
-          // Thread tab (a split / one-for-all group).
+          // Team run tab (a split / one-for-all group).
           setOpen(false);
           showGroup(n.run);
         } else jump(n.session);
@@ -822,12 +823,12 @@ export function NotificationsBell() {
               </button>
             </div>
             {attn.length > 0 && (
-              // What blocks an agent lives in To-do now: one line pointing there.
+              // What blocks an agent lives in Decisions: one line pointing there.
               <button
                 type="button"
                 className="notif-waiting"
                 id="notif-waiting"
-                title={"Open To-do — " + attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : "")}
+                title={"Open Decisions — " + attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : "")}
                 onClick={() => toTodo()}
               >
                 <span className="notif-waiting-dot" aria-hidden="true" />

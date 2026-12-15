@@ -7,6 +7,317 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-15
+
+### Added
+
+- **Sessions can start on, and move to, your other devices.** With more than
+  one device linked, a new session can go wherever there is room (Auto), and a
+  running session can move between devices at a turn boundary: its
+  uncommitted and untracked work travels, `.env` and other secrets never do,
+  and the original closes only once the other device proved the work arrived.
+  Move it back undoes a move. When this computer stays overloaded, Settings →
+  Placement asks before moving anything (the default). Only Claude Code, aider
+  and goose sessions move by themselves, because MindFlock can read their
+  prompt box; any other agent moves only by hand, after "Couldn't check …
+  Move anyway?". A copy waiting on the other device shows "arriving from …"
+  with Cancel move. A late rollback never closes a copy someone has since
+  used: both are kept, and a To-do says where each one is. See
+  docs/placement.md.
+
+### Changed
+
+- **One door: Needs you.** The top bar's "Your list" button is gone; Needs you
+  opens Decisions, whose Your list tab and + Add show without scrolling, and
+  its tooltip says your own list is in there. Alt+T, the palette, voice,
+  `#todo` links and the due reminder still open Your list.
+- **The Behaviors board is the Verify board**, as its stop and its card are
+  named: the Overview's ⋯ and the palette say "Show the Verify board" (typing
+  "behaviors board" still finds it).
+- **The usage popover in plain words**: what each number is, over which span
+  of time ("Open now", "24 hours" … "12 months"), and what happens at 100%.
+  The numbers are the same.
+- **A rail row's ⋮ and ✕ sit at its top-right, on the name's line**, not at
+  the bottom-right corner over the workers line. They show on hover, keyboard
+  focus and the selected row; the state chip moves left to make room and the
+  lines under the name do not move. On a touch screen the selected row shows
+  them, and a long press opens the same menu on any row.
+- **A move that is already closing says "closing…" instead of offering
+  Cancel move.** While the other device closes the original, the arriving
+  copy's rail row and tile show **closing…**; a cancel refused as too late
+  shows the server's reason.
+- **No more Thread tab to pick; a team run's lead gets a "Team run" tab.**
+  The Thread left Customize → Pane header (a saved header that listed it
+  drops it). Approving a team run's plan, releasing its merge order and one
+  PR, and managing its workers now happen on a **Team run** tab that shows by
+  itself only on the session that leads the run. Every other door goes
+  somewhere real: the rail's roll-up opens the worker that needs you first,
+  **No…** on an answer strip opens the worker's own row, **Message…**
+  (`Ctrl+K S`) opens the Queue box, and the menu and palette offer **Team run**
+  only on a lead. The agents' mailbox is unchanged.
+- **The Map shows up by itself instead of sitting in every header.** It left
+  the default pane header (Agent · Terminal · Diff · Queue); a header you saved
+  with Map keeps it, and ⋯ → Map opens it any time. It arrives — a tab with a
+  dot and a tooltip saying why, never switching your tab — when a pull request
+  has conflicts or a shared branch is behind, when a rule refused an edit, and
+  when the agent's plan waits for your Go; it opens framed on that, and leaves
+  when it is over. Its × hides it for that situation.
+- **Recently closed: "Hand off…" is "Continue in a new session…"**, with a
+  tooltip saying what carries over (the task, what was done, what is still
+  open, the files it changed).
+
+### Fixed
+
+- **Manual order is manual.** With the rail's order on Manual, a session that
+  started needing you still jumped to the top of its section — the rail's
+  needs-you pin ran in both modes. Now Manual keeps every row in its drag
+  slot; only a row a folded device or folded run group would hide still shows
+  at the top. Needs you first is unchanged.
+- **Decisions opens on one card at a time again, for everyone.** v0.19.0
+  made List the default; the deck is back as the way in, with its stacked
+  cards, progress strip and keys. Only a press on the head's toggle is
+  remembered now: the mode v0.19.0 stored could not tell its own default from
+  a choice, so it is forgotten once and everyone starts on the deck. A one-time
+  note under the toggle says where List went.
+- **Decisions' head is one aligned row.** Title and ? on the left; the mode
+  (Needs you only), + Add and ⋯ on the right, all the same height, with the
+  page's normal top padding. On a narrow window the right-hand group moves
+  under the title as one; the deck's key legend hides under 800px.
+- **Every button in Decisions is the design system's.** Left over's Open and
+  Select all safe were raw browser buttons; Couldn't do's Mark done and
+  Remove from the list too; the Ready to check card drew its own. They are
+  standard buttons now (Remove from the list is the destructive red), the
+  chips are standard chips, and Ready to check's detail lost its dialog-style
+  frame and capital-letter labels. A test renders every tab and fails on a
+  raw button.
+
+- **Left over:** "Close finished sessions" with nothing ticked had a dashed
+  outline; it is the standard disabled button, with a tooltip saying to tick
+  the sessions to close. "Needs a look" is a warning chip beside the row's
+  other chips, and a row that can never be closed from here has no checkbox.
+- **Decisions' + Add** sat against the window's top edge and could be cut
+  off.
+- **Empty Decisions tabs** said "nothing" twice (once per pane) or showed
+  "Couldn't do 0" beside "Pick something on the left"; each now says in one
+  line what would appear there.
+- **Done on a route's card in the deck** after a Skip went to the stop
+  before (the server answered "does not need you now") while the card showed
+  the next one.
+- **The "command has run long" card speaks up far less.** It showed for every
+  long command while the CPU was busy, including a `find` at 12% of a core
+  that fair share had already slowed. It now names only a command worth
+  stopping: one using a whole core or more whose session has not already been
+  slowed to make room. The rest keep the quiet ⏱ chip on their row, and get
+  their card later if they turn heavy.
+- **Top-bar gauges stay readable on any bar colour.** A gauge under strain
+  drew its label and number in gold (or red), which vanished on a blue top
+  bar. The words now keep the bar's own text colour and get heavier; the
+  warning colour is in the meter and the dot, mixed toward the bar's text
+  colour, and a critical gauge has a ring round it.
+- **The feedback dialog's buttons are the app's own.** Discard draft, Cancel
+  and Send were bare browser buttons; they are now the standard quiet,
+  secondary and primary buttons.
+
+- **A moved copy's idle screen no longer counts as "in use".** A late
+  rollback refused to close an untouched copy whenever its agent redrew its
+  screen (a spinner, a clock), leaving a "runs on two devices" To-do. Only a
+  person's input into its terminal counts now.
+- **A moved copy whose record could not be read gets a To-do.** It used to
+  stay parked with only a log line, while its sender reported a clean
+  rollback.
+- **A copy being closed no longer offers Cancel move.** Its row says
+  `closing`, and a cancel answers why it can't.
+- **Long commands are never pinned on the wrong session.** A process of
+  another tmux server (your own tmux, a preview sandbox) whose pane number
+  matched a session's, or an old process whose port block a newer session
+  reused, showed (and could be stopped) as that session's long command.
+
+## [0.19.0] - 2026-12-15
+
+### Added
+
+- **`scripts/preview.py --scenario schedule`**: scheduled templates and saved
+  routes on a schedule, a hook and a watched main branch, for shooting
+  Schedule and the trigger dialog.
+
+### Changed
+
+- **One place for what waits on you: To-do folded into Decisions.** To-do and
+  Decisions showed the same agents and the same work to check, each with its
+  own count, order and buttons, so a plan sorted one way in one and another
+  way in the other. Now there is one list (`lib/waiting`). The top bar's
+  **Needs you** (the item right after Incoming work, where To-do was) carries
+  its one count and opens Decisions **at the session you are on**: that session's card on top, or
+  its row picked in the list, then the rest, most urgent first. The same goes
+  for Alt+J, the View switch, `#decisions`, the bell's line and a rail chip.
+  Picking a session on the rail while Decisions shows brings its card up.
+  **List** shows everything on one screen and is the default; **One at a
+  time** shows the cards and is one click away, remembered. Your own to-dos and
+  notes, **Couldn't do**, **Left over** and **History** are Decisions' tabs.
+  A device header's need-you count on the rail opens Decisions with only
+  that device's, said on screen with **Show all**. A person who used the deck
+  before keeps **One at a time**; the first open points at the toggle once.
+  **Your list** sits on the top bar too (Alt+T, no count). Nothing was taken
+  away: + Add, every row action, New window and Pin your list as a pane are
+  in Decisions' head, and the old doors (Alt+T, the palette, voice *open
+  to-do*, `#todo` links, the due reminder) land on the right tab. The phone
+  page sorts what needs you in the same order and calls the list **Your
+  list**. The layout came out of a simulated usability study (five
+  layouts, 20 personas), described in the docs.
+- **"Auto 1 2 4 9" says what it counts.** A quiet *Panes on screen*
+  caption sits over the layout buttons while they show.
+- **An empty rail says so.** With no sessions the rail was blank; it now
+  shows one quiet line, *No sessions yet — New (Alt+N) starts one.*
+- **A session's ⋯ menu labels its numbers.** The line at its top
+  (*Claude · ~$0 · 0/200k +4 −0 · 2 files*) is now rows: Cost, Context,
+  Changes and Memory, each with a tooltip in full.
+- **Tools buttons say what they open.** Database *Explorer* → **Browse**,
+  Usage *Optimizer* → **Pacing**, Workflow *Bottlenecks* → **Where time
+  goes**. Command ids, palette titles and tooltips are unchanged.
+- **The rail's device header shows the whole name.** "This device
+  (preview-…" was cut; when the name and its counts don't fit on one line,
+  the counts drop under it.
+- **The top bar's agent gauge says "0%" before any use.** With no plan
+  window open it read "Claude —", which looked broken; it now reads
+  "Claude 0%" with an empty meter, and its tooltip says nothing is used yet.
+- **"Set it up myself" asks for the task first.** The New form now reads
+  what (the Task), where (the place, the Folder, Works in), who (the Agent),
+  then More options — which now holds the Model picker and the templates
+  strip. Runs on is unchanged. The form fits without scrolling on a laptop.
+- **A busy row keeps its name: extra marks fold into "+N".** A session with
+  ports, checks, a long command and a shared branch drew them all beside its
+  name, cutting names like docs-refresh to "doc…". Now the name keeps its
+  first 12 characters and the state chip its whole words; marks show, most
+  urgent first, while they fit, and the rest fold into a **+N** whose tooltip
+  and menu say each in words (and still do what each did). A failure (failed
+  checks, a failing Verify, a stuck job) never folds; a **+N** holding one is
+  red.
+- **Session names read whole in the sidebar.** A row's ⋮ and ✕ no longer hold
+  hidden space: where a pointer can hover they float over the row's
+  bottom-right corner, on the row's own fill, when you hover, focus or select
+  the row. At the default sidebar width, names that read "billing-…",
+  "db-migrat…" or "invoice-cl…" now read in full. A worker's purpose has a
+  line of its own under the row (it read "Dra…"), and a worker waiting on you
+  no longer repeats its chip with a "? needs you · question" line. Touch
+  screens keep the buttons in the row, always drawn.
+- **Session tabs say their names when there is room.** A session's header
+  names every tab (*Agent · Terminal · Diff · Map · Route*) while they fit.
+  When they don't, it first shows only the open tab's name, then only icons,
+  as before. While it is off, ⏩ reads **⏩ Goes as far as…** where there is
+  room. In a simulated first-click test, 19 of 20 personas found it with the
+  words and 3 of 20 with the bare glyph. A tile alone across the screen gets
+  every word. The **Workers** word and the memory number give way before
+  any tab's word; in a narrow tile the open tab and **Diff** keep their
+  names (simulated non-programmers found Diff in a 3×3 grid 2 of 9 times as
+  an icon, 9 of 9 named). The Diff tab's toolbar wraps onto a second line in
+  a narrow tile instead of running off its edge.
+- **No toast for a question you can already see.** The toast for a question,
+  a permission prompt or a crashed agent is skipped while that session's tile
+  is on screen in the focused window. The tile's band and chip already show
+  it. Every other case still gets the toast, and the bell and the desktop
+  notification don't change.
+
+- **Settings: a nav you can scan, and nothing hidden behind one switch.**
+  The short list now has ten screens under headings: General, Appearance and
+  Notifications, then **Agents** (Agents, Accounts), **Projects**
+  (Connections, Workspace, Disk cleanup) and **Devices and people** (Voice,
+  Your phone). **Show all settings** (was *Show advanced settings*) names
+  what it adds (*11 more: Custom agents, Local model, …*). The full list
+  groups the rest: Security moves beside devices and people, and Extensions,
+  Doctor, System logs and updates share **Help and upkeep**. Two renames:
+  **Engine & updates** is **Updates & restart**, and **IDE** is **Editor**.
+  Screen keys, deep links and the old names in search all still work. In
+  simulated usability tests, the personas preferred the new nav 17 to 0.
+  These are model-simulated people, so treat it as a hint.
+- **Settings: rare settings are one click away, not missing.** In the short
+  view, a screen's Advanced section is now a closed fold instead of
+  nothing. Keep this computer awake, Make room for new work when the CPU is
+  busy and the long-command warning could only be reached through *Show
+  advanced settings*. General's fold is now *Cost, restarts, memory and
+  sleep*, under three subheadings. Search finds each of these rows by its
+  job ("awake", "slow", "long command", "crash", "pre-commit", "ticket
+  source", "second login", "quiet", "darker").
+- **Settings → Notifications: More alerts is grouped.** The 29 switches sit
+  under Routes and to-dos, Verify and commits, Team runs, Protected files,
+  This computer and Schedule. The fold's summary says what is inside.
+- **Settings → Custom agents** lists the agents you have. The bundled
+  agents that are not installed wait in a fold, *Not installed on this
+  computer (N)*, so the screen no longer opens on 44 cards. **Connections**
+  stops listing those 43 agents as well and links to Agents instead.
+- **Help menu: Tours and how it works** opens General's tours, so the
+  tours can be found without going through Settings. **Customize** names the
+  Usage Optimizer, Workflow and database extensions' rows instead of
+  showing *From an extension*.
+
+- **Phone: a page-by-page usability sweep.** A working session has **Stop**,
+  on Chat above the message box (one tap, away from Send) and in ⋯: it
+  interrupts the turn and keeps the session, with the agent's own stop key
+  (Esc for Claude Code), which only the Agent tab's keys had.
+  Before, the only row that stopped anything was Close session, and in the
+  usability study every simulated person (20 of 20) would have tapped it to
+  stop an agent. Home with no sessions says what MindFlock is (*MindFlock
+  runs AI agents for you, several at once.*) before what to type, and what a
+  session is in a quieter line. Every small control takes a 44 px tap and
+  is drawn the same size:
+  a compact card's pill, landscape rows' Yes / No… / Done, the ask sheet's
+  ‹ ›, landscape Home's + and ⋯, every sheet's Done and *Notify me when a
+  session asks* (a landscape row's pills 40 px, as far as its card allows).
+  Shared files moved into the session's ⋯, where people look for it, and the
+  Flock's Sessions sheet no longer repeats Shared files and New session. The phone uses the desktop's words: a permission is **Asks
+  permission** in the Sessions sheet and the classic layout (it said
+  *Question*), a session held offline after a crash is **Start** on Home's
+  card (it said Restart while the header said Start), the new-session box's
+  example is the desktop's, and a closed agent's message box says *Tap
+  Restart to send*. ⋯ → Chat text's A− and A+ sit side by side. The ask
+  sheet shows the Sessions number (for voice) only while voice is on. The
+  classic layout's empty message box no longer wraps its hint half-cut.
+
+- **"When <route> starts" is a clean form.** A saved route's trigger dialog
+  asks one question first: **By hand**, **On a schedule** or **When
+  something happens** (a muted line lists what that holds). Only the
+  third asks which thing (a ticket, a pull
+  request, an issue, main moves, main is red, a hook fires), and only the
+  chosen kind's fields show; eight kinds used to wrap onto two ragged rows.
+  Labels sit in a left column, and Save stays in view while the rows scroll.
+  The on/off reads **Starts by itself** (ON = it starts; it used to be a
+  switch labelled *Paused* that looked ON while paused). The agent is the
+  default, the agents installed here and **More…** (search) instead of 45
+  chips. Model, Check first, the spread and quiet minutes fold under **More
+  options**, which opens by itself when one of them is set.
+- **Schedule: Check first and the spread are fixed and folded.** A New-form
+  style rule centred *Check first* over a tiny box and floated the spread's
+  checkbox above its words, in Schedule's editors and the trigger dialog
+  alike. The caption now sits over a full-width box, the checkbox beside its
+  words, both under **More options**.
+- **Sentence-case section labels** in Schedule, Incoming work, the Stops
+  shelf, All stops and the stop dialog (*Scheduled*, *Next*, *What it did*…),
+  as the design system asks.
+- **Incoming work no longer repeats Schedule's next run.** Its head and the
+  Auto-start queue said *Next to start on its own: …* for scheduled
+  templates; Auto-start's *N scheduled — Open Schedule ›* is the one pointer
+  now.
+
+### Fixed
+
+- **"Turned off" for an extension that is on.** Built-in chrome that asks
+  whether an extension is on (Decisions' Your list tab, + Add, the embedded
+  list) could keep the answer from before the extension list arrived and say
+  the To-do extension was turned off until something else redrew it. The
+  first extension list, and any change to it, now reaches every reader;
+  until it arrives the list says Loading….
+
+- **Phone: tapping an asking session in the Sessions sheet opened its ask
+  and closed it again.** Closing one sheet and opening another in the same
+  tap let the closed sheet's back step take the new sheet's history entry.
+  A sheet now waits for the one closing before it. This was the one failure
+  in `test_mobile_voice_browser.py` on main. That harness's later checks,
+  which never ran because of it, assumed asks pop up on Home and now go to
+  the session first.
+
+- **The desktop window buttons show on every theme.** On a theme whose top bar
+  has its own colour (a blue bar, say), minimise, maximise and close took the
+  window's colour and could not be seen. They now use the top bar's text colour.
+
 ## [0.18.0] - 2026-12-14
 
 ### Added
@@ -9266,7 +9577,9 @@ coding agent, supervised from one desktop app.
 - Native Windows is not a supported host for the engine (no tmux, no Unix
   PTYs) — WSL2 is required, and the Windows installer bootstraps it.
 
-[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/MindFlock/MindFlock/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.20.0
+[0.19.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.19.0
 [0.18.0]: https://github.com/MindFlock/MindFlock/releases/tag/v0.18.0
 [0.17.4]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.4
 [0.17.3]: https://github.com/MindFlock/MindFlock/releases/tag/v0.17.3

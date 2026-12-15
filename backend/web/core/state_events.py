@@ -564,6 +564,14 @@ def _note_human_input(title: str, person: str = "", device: str = "") -> None:
     for the session's ``viewers`` (core.ownership) when the caller knows
     who."""
     _server()._HUMAN_INPUT_AT[title] = time.time()
+    # A copy moved here whose hold ended is taken over by a person's input:
+    # a late abort from its sender never closes it.
+    try:
+        from backend.web.core import placement_handoff as _handoff
+
+        _handoff.note_input(title)
+    except Exception:  # noqa: BLE001 — presence stamping must never fail
+        pass
     # Whatever the session's last reply asked is being answered.
     _asking.note_input(title)
     # An unsent prompt it was showing as "Writing…" may be sent or cleared.

@@ -15,7 +15,6 @@ import { displayName, useUi } from "../../state/store";
 import { openSession } from "../../lib/quietSession";
 import { windowName } from "../../lib/windowName";
 import { childrenByParent, inFamily, workerOf } from "../../lib/agentMessages";
-import { openThread } from "../../lib/flockActions";
 import { openAsk } from "../../lib/ask";
 import { btnClass } from "../ui/Button";
 // The bell's Needs-you parts, in the order the bell imported them (the bell
@@ -225,10 +224,9 @@ export function BlockingRow({ it, onSelect, leave, selected, flashing }: Blockin
           }}
           onRedirect={
             fam
-              ? () => {
-                  leave();
-                  openThread(fam.parent || it.title, it.title);
-                }
+              ? // "No…": say what to do instead in the worker's own agent —
+                // its row, where you type to it.
+                () => jump(it.title)
               : undefined
           }
         />

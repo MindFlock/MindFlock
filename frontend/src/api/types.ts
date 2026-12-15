@@ -452,6 +452,12 @@ export interface Instance {
    * the last input. The row reads "Writing…" while it is set and the session
    * is not the focused one (lib/sessionState.ts). Null/absent otherwise. */
   draft?: { at: number } | null;
+  /** Moved here from another device and still held for its sender (backend
+   * core/placement_handoff row_state): the rail's "arriving from …" with
+   * Cancel move. Null/absent otherwise. */
+  /** `closing`: the sender is closing the original right now — too late to
+   * cancel (absent = false, an older server). */
+  handoff?: { receiving: boolean; from: string; since: number; closing?: boolean } | null;
   /** Its last turn ended on an error the CLI itself reported (Claude's
    * StopFailure hook): `auth` = signed out, `billing` = an account problem. */
   turn_failure?: { kind: string; error: string; ts?: number | null; message?: string } | null;
@@ -2903,6 +2909,11 @@ export interface LongCommand {
   elapsed_s: number;
   /** Percent of one core over the last ~30 s (can pass 100). */
   cpu_pct: number;
+  /** On the gauge's poll only: whether this one is worth the bottom-right
+   * card while the machine is strained: it uses a whole core or more and
+   * fair share has not already slowed its session. Absent (an older server)
+   * = yes. */
+  card?: boolean;
   io_mb_s?: number | null;
   /** Waiting on disk / a network drive (state D) on two looks running. */
   blocked?: boolean;

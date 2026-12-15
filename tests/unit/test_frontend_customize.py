@@ -167,9 +167,10 @@ def test_a_click_that_replaces_its_own_control_keeps_the_bell_open():
     src = _code("components/NotificationsBell.tsx")
     assert "e.composedPath()" in src
     assert "popRef.current?.contains(t)" not in src
-    # mf-open-bell naming a waiting row opens To-do on that row. A group-level
-    # escalation (no session) is sent as "run:<id>" and found by its run id.
-    assert 'useUi.getState().openDialogFor("todo", row.key);' in src
+    # mf-open-bell naming a waiting row opens Decisions at that row (To-do
+    # folded into it: lib/todoHub openWaiting). A group-level escalation (no
+    # session) is sent as "run:<id>" and found by its run id.
+    assert "openWaiting(row.key);" in src
     assert "r.waiting?.run?.id === runId" in src
     assert '"run:" + n.run' in _src("components/EventToasts.tsx")
 
@@ -178,16 +179,16 @@ def test_a_group_row_in_the_bell_reveals_its_header_on_the_rail():
     """No Outbox to open on a group: the bell's history row (and a needs-you
     row that was already answered) shows the group where it lives — its rail
     header, scrolled to and flashed; a split / one-for-all group has no
-    header, so its lead's Thread (else a member row). Nothing left of the
+    header, so its lead's Team run tab (else a member row). Nothing left of the
     group is a quiet no-op."""
     bell = _code("components/NotificationsBell.tsx")
     assert 'openDialogFor("outbox"' not in bell
     assert bell.count("showGroup(n.run);") == 2
     assert "revealGroup(" not in bell
-    assert "openThread(n.lead);" in bell
+    assert "openTeamRun(n.lead);" in bell
     show = _code("lib/showGroup.ts")
     assert "if (!runId || revealGroup(runId)) return;" in show
-    assert 'if ("lead" in to) openThread(to.lead);' in show
+    assert 'if ("lead" in to) openTeamRun(to.lead);' in show
     assert "else selectSession(to.row);" in show
     reveal = _code("lib/revealGroup.ts")
     assert (
@@ -266,7 +267,7 @@ def test_the_palette_lists_commands_before_focus_rows():
         '  "pr",\n',
         '  "merge",\n',
         'label: "Verify — next that needs you"',
-        'label: "Show the Behaviors board"',
+        'label: "Show the Verify board"',
         'label: "Customize…", hint: "choose sidebar bars and the pane header"',
     ):
         assert label in src, label

@@ -3,7 +3,7 @@
  * tested by behaviour where they live. */
 
 import { describe, expect, it } from "vitest";
-import { code, filesWith, fn, squash } from "./sourceText";
+import { code, fn, squash } from "./sourceText";
 import { splitLogins } from "../components/intake/kit";
 import { installTarget } from "../components/setup/AgentBlocked";
 import { SETTINGS_SEARCH } from "../components/palette/settingsSearch";
@@ -183,17 +183,12 @@ describe("finishing says what happened", () => {
 });
 
 describe("settings search reaches advanced-only controls", () => {
-  // Every AdvancedFold a basic screen hides entirely (no `basic`).
-  const hidden = new Set<string>();
-  for (const f of filesWith("<AdvancedFold", /screens\/.*\.tsx$/))
-    for (const m of code(f).matchAll(/<AdvancedFold\s+id="([^"]+)"([^>]*)>/g)) if (!/\bbasic\b/.test(m[2])) hidden.add(m[1]);
-
-  it("an entry whose anchor is an advanced-only fold turns advanced on first", () => {
-    expect(hidden.has("general-advanced")).toBe(true);
-    for (const e of SETTINGS_SEARCH) {
-      const id = e.anchor?.startsWith("#") ? e.anchor.slice(1) : "";
-      expect(!!e.advanced, e.label).toBe(hidden.has(id));
-    }
+  // Since the 2026-12 settings sweep no AdvancedFold hides in basic mode (it
+  // is a closed fold there), so no search entry needs advanced mode: the row
+  // is on screen once its fold opens, which revealInSettings does.
+  it("no entry needs advanced on; the flip stays for any that ever does", () => {
+    expect(squash(code("components/settings/settingsMode.tsx"))).not.toMatch(/if \(!advanced && !basic\) return null;/);
+    for (const e of SETTINGS_SEARCH) expect(!!e.advanced, e.label).toBe(false);
     expect(squash(code("components/palette/settingsSearch.ts"))).toContain(
       "if (e.advanced && !readAdvancedMode()) writeAdvancedMode(true); openSettings(e.key);"
     );

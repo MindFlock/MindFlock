@@ -28,7 +28,12 @@ vi.stubGlobal("localStorage", {
 
 const {
   FIT_HYSTERESIS_PX,
+  FIT_LEVELS,
+  FIT_START,
   fitDecision,
+  fitForget,
+  fitLevelOf,
+  fitStep,
   headerItems,
   movePaneItem,
   placePaneItem,
@@ -53,15 +58,15 @@ const ctx = (o: Partial<Parameters<typeof headerItems>[1]> = {}) => ({
 });
 
 describe("the default set and the rules", () => {
-  it("is the owner's list: Agent · Terminal · Diff · Queue · Map, then ⏩ and Copy entire history (+ the memory number)", () => {
+  it("is the owner's list: Agent · Terminal · Diff · Queue (Map left it 2026-12-15), then ⏩ and Copy entire history (+ the memory number)", () => {
     // "memory" is on by default but draws only with a reading (Pane.tsx:
     // `memory: mem ? … : null`), so a session without one shows the list.
     expect(headerItems(null, ctx())).toEqual({
-      tabs: ["agent", "shell", "diff", "queue", "map"],
+      tabs: ["agent", "shell", "diff", "queue"],
       buttons: ["fasttrack", "copy", "memory"],
     });
     const r = resolvePaneHeader(null);
-    for (const off of ["thread", "next", "history", "cost", "diffstat", "hide"] as const)
+    for (const off of ["map", "thread", "next", "history", "cost", "diffstat", "hide"] as const)
       expect(r.shown.has(off), off).toBe(false);
   });
 
@@ -72,9 +77,8 @@ describe("the default set and the rules", () => {
   });
 
   it("switches and reorders within each kind", () => {
-    let p = togglePaneItem(null, "map"); // Map is on by default: this hides it
-    expect(headerItems(p, ctx()).tabs).not.toContain("map");
-    p = togglePaneItem(p, "map");
+    let p = togglePaneItem(null, "map"); // Map is off by default: this shows it
+    expect(headerItems(p, ctx()).tabs).toContain("map");
     p = togglePaneItem(p, "history");
     p = togglePaneItem(p, "queue");
     expect(headerItems(p, ctx())).toEqual({
@@ -156,11 +160,23 @@ describe("hidden items stay reachable from ⋯", () => {
 
   it("tabs the header doesn't draw are in More; the ones it draws are not", () => {
     const shown = keys({ visibleTabs: ["agent", "queue"] });
-    for (const k of ["terminal", "diff", "map", "thread"]) expect(shown, k).toContain(k);
+    for (const k of ["terminal", "diff", "map"]) expect(shown, k).toContain(k);
+    // Team run is only for a session that leads a team run (this one doesn't).
+    expect(shown).not.toContain("thread");
     const all = keys({ visibleTabs: ["agent", "shell", "diff", "queue", "map"] });
     for (const k of ["terminal", "diff", "map"]) expect(all, k).not.toContain(k);
     // Queue is Work's "Queue prompt…" (it opens the Queue tab) — always.
     expect(shown).toContain("queue");
+  });
+
+  it("the session menu offers Team run only on a team run's lead", () => {
+    const lead = { ...inst, run: { id: "r", name: "n", task: "t", role: "lead", grouping: "together" } } as unknown as Instance;
+    const m = sessionMenu(lead, actionCtx("s", { inst: lead, caps }), { visibleTabs: ["agent"] });
+    const items = [...m.groups.flatMap((g) => g.items), ...m.more];
+    expect(items.find((i) => i.key === "thread")?.label).toBe("Team run");
+    const piece = { ...inst, run: { id: "r", name: "n", task: "t", role: "piece", grouping: "together" } } as unknown as Instance;
+    const m2 = sessionMenu(piece, actionCtx("s", { inst: piece, caps }), { visibleTabs: ["agent"] });
+    expect([...m2.groups.flatMap((g) => g.items), ...m2.more].map((i) => i.key)).not.toContain("thread");
   });
 
   it("History, Copy, Hide and Fast-track… are in the menu", () => {
@@ -185,9 +201,9 @@ describe("hidden items stay reachable from ⋯", () => {
     const pane = code("components/grid/Pane.tsx");
     expect(pane).toContain('onHistory: shows("history") ? undefined : openHistory,');
     expect(pane).toContain('onNextStep: shows("next") ? undefined : shownStep ?? undefined,');
-    expect(pane).toContain('!shows("cost") && usageHeadline(inst),');
-    expect(pane).toContain('!shows("diffstat") && hasDiffStat && diffStatText(inst),');
-    expect(pane).toContain('<div className="pane-more-summary" role="note">');
+    expect(pane).toContain('cost: !shows("cost"),');
+    expect(pane).toContain('diff: !shows("diffstat") && !!hasDiffStat,');
+    expect(pane).toContain('<dl className="pane-more-summary" role="note" aria-label="This session">');
   });
 
   it("⋯ is the last thing in the header, after the person's buttons", () => {
@@ -328,7 +344,84 @@ describe("words until they don't fit, then icons", () => {
     expect(pane).not.toContain("useLayoutEffect(measureFit);");
     expect(pane).toContain("const ro = new ResizeObserver(() => measureFit());");
     expect(pane).toContain("data-fit-key={fitKeyNow}");
-    expect(pane).toContain('className={"pane-head pane-head-fit" + (icons ? " head-icons" : "")}');
+    expect(pane).toContain('className={"pane-head pane-head-fit" + FIT_CLASS[fitLevel]}');
+    expect(pane).toContain('const FIT_CLASS = [" head-words", " head-lean", " head-tight", " head-icons"] as const;');
+    expect(pane).toContain("const icons = fitLevel === 3;");
     expect(pane).toContain('{icons ? "▶" : "▶ Resume"}');
+  });
+});
+
+// Workspace sweep (2026-12-14): four steps instead of two, so a roomy tile
+// names every tab and ⏩ off says "Goes as far as…", and a tight one looks
+// exactly as before (the tab you're on named, ⏩ a glyph), then icons.
+describe("the header's four steps: every word, ⏩ words, the old look, icons", () => {
+  it("starts at every word and steps down one overflow at a time", () => {
+    expect(FIT_LEVELS).toBe(4);
+    let s = FIT_START;
+    expect(fitLevelOf(s)).toBe(0);
+    s = fitStep(s, 400, 640); // every word needs 640: too much
+    expect(fitLevelOf(s)).toBe(1);
+    s = fitStep(s, 400, 520); // ⏩ words still too much
+    expect(fitLevelOf(s)).toBe(2);
+    s = fitStep(s, 400, 390); // the old look fits: it stays
+    expect(fitLevelOf(s)).toBe(2);
+    expect(fitStep(s, 400, 390)).toEqual(s);
+  });
+
+  it("a header too narrow for the old look goes to icons, and comes back past the hysteresis only", () => {
+    let s = fitStep(fitStep(fitStep(FIT_START, 300, 640), 300, 520), 300, 390);
+    expect(fitLevelOf(s)).toBe(3);
+    s = fitStep(s, 390 + FIT_HYSTERESIS_PX - 1, 250);
+    expect(fitLevelOf(s)).toBe(3);
+    s = fitStep(s, 390 + FIT_HYSTERESIS_PX, 250);
+    expect(fitLevelOf(s)).toBe(2);
+  });
+
+  it("widening climbs back one step per measure, to the roomiest that fits", () => {
+    let s = fitStep(fitStep(fitStep(FIT_START, 300, 640), 300, 520), 300, 390);
+    s = fitStep(s, 700, 250);
+    expect(fitLevelOf(s)).toBe(2);
+    s = fitStep(s, 700, 390);
+    expect(fitLevelOf(s)).toBe(1);
+    s = fitStep(s, 700, 520);
+    expect(fitLevelOf(s)).toBe(0);
+  });
+
+  it("new contents forget every need, so the next measure tries the step above", () => {
+    const tight = fitStep(fitStep(FIT_START, 400, 640), 400, 520);
+    expect(fitLevelOf(tight)).toBe(2);
+    const fresh = fitForget(tight);
+    expect(fresh.every((x) => x.textNeed === null)).toBe(true);
+    expect(fitLevelOf(fitStep(fresh, 400, 390))).toBe(1);
+  });
+
+  it("a header with no width changes nothing", () => {
+    expect(fitStep(FIT_START, 0, 900)).toBe(FIT_START);
+  });
+
+  it("the classes name the steps, and ⏩ off carries its words until .head-tight", () => {
+    const pane = code("components/grid/Pane.tsx");
+    expect(pane).toContain('⏩<span className="ft-word"> Goes as far as…</span>');
+    const css = code("components/grid/Pane.css");
+    expect(css).toMatch(/\.pane-head\.head-words \.tabs button:not\(\.active\) \.tab-label,\s*\.pane-head\.head-lean \.tabs button:not\(\.active\) \.tab-label \{\s*position: static;/);
+    expect(css).toMatch(/\.pane-head\.head-tight \.nextstep-fast \.ft-word,\s*\.pane-head\.head-icons \.nextstep-fast \.ft-word \{\s*display: none;/);
+  });
+  it("the Workers word and the memory number give way before any tab word (.head-lean)", () => {
+    const pane = code("components/grid/Pane.tsx");
+    expect(pane).toContain('<span className="wk-word">{flockChipLabel(flockOn)}</span>');
+    const css = code("components/grid/Pane.css");
+    expect(css).toMatch(/\.pane-head\.head-lean \.nextstep-flock \.wk-word,[^{]*\{\s*display: none;/);
+    // A warning-coloured memory number stays: that is when it must be seen.
+    expect(css).toMatch(/\.pane-head\.head-lean \.ctxline\.mem-chip:not\(\.mem-warn\):not\(\.mem-crit\),[^{]*\{\s*display: none !important;/);
+    // .head-lean still names every tab.
+    expect(css).not.toMatch(/\.pane-head\.head-lean \.tabs [^{]*\{\s*position: absolute/);
+  });
+  it("the Diff tab's toolbar wraps in a narrow tile instead of running off the edge", () => {
+    const css = code("components/grid/DiffTab.css");
+    expect(css).toMatch(/\.diff-toolbar \{[^}]*flex-wrap: wrap;/);
+  });
+  it("the middle step keeps Diff named beside the tab you are on", () => {
+    const css = code("components/grid/Pane.css");
+    expect(css).toMatch(/\.pane-head\.head-tight \.tabs button\[data-tab="diff"\] \.tab-label \{\s*position: static;/);
   });
 });

@@ -85,34 +85,31 @@ describe("settings screens", () => {
     expect(ALL_CODE).not.toContain('label: "Providers"');
   });
 
-  it("puts Appearance + Mobile after Security, near the end", () => {
+  it("puts Appearance right after General, Security beside devices and people (2026-12 sweep)", () => {
     for (const k of ["security", "appearance", "mobile", "doctor"]) expect(KEYS).toContain(k);
     const i = (k: string) => KEYS.indexOf(k);
-    expect(i("security")).toBeLessThan(i("appearance"));
-    expect(i("appearance")).toBeLessThan(i("mobile"));
-    expect(i("mobile")).toBeLessThan(i("doctor"));
-    // Appearance/Mobile trail General rather than following it immediately.
-    expect(i("appearance")).toBeGreaterThan(i("general") + 1);
+    // "Make it darker" is an everyday job: Appearance is second.
+    expect(i("appearance")).toBe(i("general") + 1);
+    expect(i("mobile")).toBeLessThan(i("security"));
+    expect(i("security")).toBeLessThan(i("doctor"));
   });
 
   it("groups the nav under headings without touching keys or labels", () => {
     const group = (k: string) => screen(k)?.group;
-    for (const k of ["general", "connections", "notifications"]) expect(group(k)).toBe("");
+    for (const k of ["general", "appearance", "notifications"]) expect(group(k)).toBe("");
     const expectGroups: Record<string, string[]> = {
-      Agents: ["coding", "providers", "accounts", "localmodel"],
-      Code: ["workspace", "ide"],
-      "This device": ["security", "appearance"],
-      "Devices and people": ["devices", "mobile", "voice", "peer"],
-      Extensions: ["extensions"],
-      Troubleshooting: ["doctor", "logs", "advanced", "traffic"],
+      Agents: ["coding", "accounts", "providers", "localmodel", "orchestration"],
+      Projects: ["connections", "workspace", "ide", "cleanup"],
+      "Devices and people": ["voice", "devices", "mobile", "peer", "security"],
+      "Help and upkeep": ["extensions", "doctor", "logs", "advanced", "traffic"],
     };
     for (const [g, keys] of Object.entries(expectGroups)) for (const k of keys) expect(group(k), k).toBe(g);
     // The group follows the label, so the label pin above stays contiguous.
     expect(squash(DIALOG)).toContain('{ key: "coding", label: "Agents", group: "Agents"');
     // A non-clickable heading before each group's first screen.
     expect(DIALOG).toContain('className="set-nav-group"');
-    // (Advanced mode: settingsMode.tsx's navHeading; basic mode lists the
-    // few screens flat — see settingsMode.test.ts.)
+    // (settingsMode.tsx's navHeading draws them in both modes — see
+    // settingsMode.test.ts.)
     expect(DIALOG).toContain("navHeading(shown, i, advanced)");
     expect(src("components/settings/settingsMode.tsx")).toContain("s.group !== shown[i - 1]?.group");
     expect(src("components/settings/SettingsDialog.css")).toContain(".set-nav-group {");

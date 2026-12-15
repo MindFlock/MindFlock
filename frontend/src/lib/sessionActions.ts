@@ -177,6 +177,7 @@ export function popOutView(v: PopView, at?: PopoutPlacement) {
     const ui = useUi.getState();
     if (v === "sky" && ui.view === "sky") ui.setView("grid");
     if (v === "todo" && ui.openDialog === "todo") ui.closeDialog();
+    if (v === "todo" && ui.view === "decisions") ui.setView("grid");
   };
   void openViewPopout(v, place).then((ok) => {
     if (ok) {
@@ -199,30 +200,30 @@ export function popOutView(v: PopView, at?: PopoutPlacement) {
 }
 
 /** Bring a view back from its own window: the window closes, and the main
- * window shows it (the Sky as its view, To-do as its dialog). */
+ * window shows it (the Sky and Decisions as their view). */
 export function dockView(v: PopView) {
   closeViewPopout(v);
   focusMainWindow();
   const ui = useUi.getState();
   if (v === "sky") ui.setView("sky");
-  else ui.openDialogFor("todo");
+  else ui.openDecisions();
 }
 
-/** "Open in new window" (Alt+O) on whatever is in front: To-do when its
- * dialog is open, else the Sky when that is the view, else the focused
- * session. */
+/** "Open in new window" (Alt+O) on whatever is in front: the Sky or
+ * Decisions when that is the view, else the focused session — never from
+ * behind a dialog. */
 export function popOutCurrent() {
   const ui = useUi.getState();
-  if (ui.openDialog === "todo") return popOutView("todo");
   if (ui.openDialog) return;
   if (ui.view === "sky") return popOutView("sky");
+  if (ui.view === "decisions") return popOutView("todo");
   if (ui.focused) popOutSession(ui.focused);
 }
 
 /** Where a view is drawn now, on the SCREEN: the new window opens over it. */
 function viewScreenRect(v: PopView): PopoutPlacement {
   if (typeof document === "undefined") return {};
-  const el = document.querySelector<HTMLElement>(v === "todo" ? "#todo-card" : "#sky-view");
+  const el = document.querySelector<HTMLElement>(v === "todo" ? "#decisions-view" : "#sky-view");
   return el ? screenRectOf(el) : {};
 }
 

@@ -337,3 +337,12 @@
   font-size: 12.5px;
   color: var(--muted);
 }
+
+/* "What it did" (useSessionLine's history) in the stop's dialog: a section
+   label in sentence case, like every other (Flights.css's .fl-group-head is
+   the Overview drawer's uppercase group head). */
+#stop-dialog .fl-group-head {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--fs-sm);
+}

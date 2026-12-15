@@ -282,6 +282,7 @@ from backend.web.core import remote as _remote
 from backend.web.core import stage_reset as _stage_reset
 from backend.web.core import pending as _pending
 from backend.web.core import prompt_queue as _prompt_queue
+from backend.web.core import input_hold as _input_hold
 from backend.web.core import send_outcome as _send_outcome
 from backend.web.core import spawn_intent as _spawn_intent
 from backend.web.core import red_zone_monitor as _red_zone_monitor
@@ -375,6 +376,7 @@ from backend.web.core.cursor_windows import (
 )
 from backend.web.core.agent_sessions import (
     HELD_REFUSED,
+    MOVING_REFUSED,
     PAUSED_REFUSED,
     WAITING_TURN_REFUSED,
     _ensure_agent_session,
@@ -2310,6 +2312,10 @@ def _session_snapshot(i, queues: dict) -> dict:
     # Unsent text a person left in the agent's input box (core.draft):
     # ``{"at": <last human input>}`` or null — the UI's "Writing…".
     d["draft"] = _session_draft(i, d["activity"])
+    # Moved here from another device and still held for its sender
+    # (core.placement_handoff): ``{receiving, from, since}`` or null — the
+    # rail's "arriving from …" with Cancel move.
+    d["handoff"] = _placement_handoff_row(i.Title)
     # Its last turn ended on an error the CLI reported itself (Claude's
     # StopFailure hook, core.agent_state.turn_failure_row): ``{"kind": "auth" |
     # "billing" | "limit" | "error", "error", "ts", "message"}`` or null — the
@@ -2445,6 +2451,7 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["stopped_by_you"] = d["end_unconfirmed"] = None
     d["asking"] = None
     d["draft"] = None
+    d["handoff"] = _placement_handoff_row(i.Title)
     d["background"] = None
     d["last_turn"] = None
     d["last_say"] = None
@@ -2911,6 +2918,7 @@ def _republish_fast(title: str, probes, read_activity, reply: bool):
         row["activity_since"] = _agent_state.state_since(title)
         row["asking"] = _session_asking_cached(inst, activity)
         row["draft"] = _session_draft(inst, activity)
+        row["handoff"] = _placement_handoff_row(title)
         if reply:
             row["background"] = _background_jobs(inst, title)
             row["last_turn"] = _session_last_turn_cached(inst)
@@ -5777,6 +5785,9 @@ async def delete_instance(title: str) -> JSONResponse:
     is GC'd. **409** ``{"error": "folder in use", "sessions": [...]}`` — and
     nothing changes — when another live session (a copy made by Duplicate
     session) works in the same folder. → ``{ok, title, wiped, children}``."""
+    moving = _moving_refusal(title)  # moving between devices: wait for it
+    if moving is not None:
+        return moving
     inst = ENGINE.instances.get(title)
     if inst is None:
         return _session_gone(title)
@@ -5974,6 +5985,9 @@ async def instance_pause(title: str) -> JSONResponse:
     session and PTY) and keeps the worktree and branch exactly as they are —
     no commit, no removal; status becomes ``paused``. Persists the new state
     and emits ``session.paused``. A pause error is a 400."""
+    moving = _moving_refusal(title)  # moving between devices: wait for it
+    if moving is not None:
+        return moving
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
@@ -6014,6 +6028,9 @@ async def instance_resume(title: str, request: Request) -> JSONResponse:
     A resume error is a 400. A person's start: while memory is low it is
     **409** ``{"memory_confirm": true}`` until resent with ``{"start_anyway":
     true}`` (core.launch_gate)."""
+    moving = _moving_refusal(title)  # moving between devices: wait for it
+    if moving is not None:
+        return moving
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
@@ -6089,6 +6106,9 @@ async def instance_move_to_repo(
     ``session.move_failed``. 404 ``unknown_session``; 409 ``remote`` /
     ``not_ready`` / ``moving`` / ``peer_share``; 400 ``bad_dest`` /
     ``bad_source``; 409 ``working`` / ``in_flight`` unless ``force``."""
+    moving = _moving_refusal(title)  # moving between devices: wait for it
+    if moving is not None:
+        return moving
     refusal, plan = await asyncio.to_thread(
         _move_session.check_to_repo,
         ENGINE.instances,
@@ -6144,6 +6164,9 @@ async def instance_send_to_device(
     ``not_git`` / ``detached``, 400 ``no_remote``, 502 ``push_failed`` /
     ``device_refused``. Never for a guest link, a relayed request (one hop:
     send it from the device it runs on) or a shared-folder session."""
+    moving = _moving_refusal(title)  # moving between devices: wait for it
+    if moving is not None:
+        return moving
     if _guests.scope_guest(request) is not None:
         return JSONResponse(
             {
@@ -6509,7 +6532,9 @@ async def origin_control(
             {"error": "no session named %s there" % title, "code": "no_session"},
             status_code=404,
         )
-    why = _remote_origin.control_refusal(title, inst, who, origin_session)
+    why = _remote_origin.control_refusal(
+        title, inst, who, origin_session, action=str(action)
+    )
     if why is not None:
         status, code, sentence = why
         return JSONResponse({"error": sentence, "code": code}, status_code=status)
@@ -6694,6 +6719,11 @@ async def instance_remote_control(
         return JSONResponse(r.body(), status_code=r.status)
     if not _remote_origin.started_matches(
         dev["key"], there, title, ENGINE.instances.get(title)
+    ) and not (
+        # Placement put it there (docs/placement.md "Steering"): any session
+        # here may still message it or ask how it is, as before it moved.
+        action in _remote_origin.PLACED_ACTIONS
+        and _remote_origin.placed_out(dev["key"], there)
     ):
         # Checked here too (the device checks it again): this very session
         # — not a later one that took its name — started it there.
@@ -7179,6 +7209,9 @@ async def instance_revive(title: str, request: Request) -> JSONResponse:
     It is also the Start of a session HELD OFFLINE (core.held): the hold is
     released, then the agent launched (a failed launch keeps it held).
     → ``{"title", "revived": true, "continued": bool, "memory_warning": str}``."""
+    moving = _moving_refusal(title)  # moving between devices: wait for it
+    if moving is not None:
+        return moving
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
@@ -7235,6 +7268,9 @@ async def instance_revive_send(title: str, request: Request) -> JSONResponse:
     cannot bring it back (no entry, or its folder was deleted): start a new
     session instead. A start's refusal (the memory confirm 409, a workspace
     that is gone) is passed through, with nothing queued."""
+    moving = _moving_refusal(title)  # moving between devices: wait for it
+    if moving is not None:
+        return moving
     body = await _body_dict(request)
     text = str(body.get("text") or "")
     inst = ENGINE.instances.get(title)
@@ -7306,6 +7342,9 @@ async def instance_sleep(title: str) -> JSONResponse:
     for it, no terminal is attached — but not its timing ones (idle long
     enough, nobody typed lately). **409** ``{"error", "veto"}`` when one
     refuses. → ``{"title", "sleeping": {since, reason, freed_mb}}``."""
+    moving = _moving_refusal(title)  # moving between devices: wait for it
+    if moving is not None:
+        return moving
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
@@ -7318,6 +7357,40 @@ async def instance_sleep(title: str) -> JSONResponse:
     return JSONResponse({"title": title, "sleeping": _sleep.info(title)})
 
 
+def _placement_handoff_row(title: str):
+    """The rows' ``handoff`` (core.placement_handoff.row_state). Never raises."""
+    try:
+        from backend.web.core import placement_handoff as _ph
+
+        return _ph.row_state(title)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _moving_notice(title: str) -> str:
+    """What a terminal (the agent's or its shell) says when a key is dropped
+    while ``title`` moves between devices (core.input_hold); "" otherwise.
+    Keystrokes are dropped, not queued."""
+    why = _input_hold.reason(title)
+    return "%s is %s — type once the move is done" % (title, why) if why else ""
+
+
+def _moving_refusal(title: str) -> Optional[JSONResponse]:
+    """409 ``{"moving": true}`` while ``title`` moves between devices
+    (core.input_hold): nothing may be typed into it or wake it until the move
+    ends. None otherwise."""
+    why = _input_hold.reason(title)
+    if not why:
+        return None
+    return JSONResponse(
+        {
+            "error": "%s is %s — try again once the move is done" % (title, why),
+            "moving": True,
+        },
+        status_code=409,
+    )
+
+
 @app.post("/api/instances/{title}/wake")
 async def instance_wake(title: str, request: Request) -> JSONResponse:
     """Wake a sleeping session's agent: relaunch it, resuming its
@@ -7326,10 +7399,13 @@ async def instance_wake(title: str, request: Request) -> JSONResponse:
     reason when its workspace is gone. A person's start: while memory is low
     it is **409** ``{"memory_confirm": true}`` until resent with
     ``{"start_anyway": true}`` (core.launch_gate). → ``{"title", "woke":
-    bool}``."""
+    bool}``. 409 ``{"moving": true}`` while it moves between devices."""
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
+    moving = _moving_refusal(title)
+    if moving is not None:
+        return moving
     if _sleep.is_sleeping(title):
         refusal = await _person_memory_refusal(await _body_dict(request))
         if refusal is not None:
@@ -9295,6 +9371,24 @@ async def instance_send(
     text = str((payload or {}).get("text", "") or "")
     enter = (payload or {}).get("enter") is True
     submit = bool((payload or {}).get("submit", True))
+    # Moving between devices (core.input_hold): a prompt waits in the queue —
+    # it goes in once the move ends here, or the move stays here because of
+    # it — and the answer says queued, so no client loses the person's text.
+    # Live typing (no Enter, Enter alone, dictation) can't wait: 409.
+    if _input_hold.reason(title):
+        if submit and not enter and text.strip() and "erase" not in (payload or {}):
+            try:
+                _prompt_queue.enqueue(title, text)
+            except Exception as qerr:  # noqa: BLE001 — a full queue: say so
+                return JSONResponse(
+                    {"error": str(qerr), "moving": True}, status_code=409
+                )
+            return JSONResponse(
+                {"sent": False, "queued": True, "submitted": False, "moving": True}
+            )
+        return _moving_refusal(title) or JSONResponse(
+            {"error": "being moved", "moving": True}, status_code=409
+        )
     if enter and (text.strip() or not submit):
         return JSONResponse(
             {"error": "enter presses Enter on the draft: no text, submit not false"},
@@ -9694,10 +9788,14 @@ async def post_queue_send_now(
     drain's idle wait, cooldowns, and the usage-limit hold — the user clicked,
     so deliver. ``{"id": "<item id>"}``. The item leaves the queue exactly as
     a drained send would (popped; re-appended when ``loop`` is on). A paused
-    session is 409 ``{"paused": true}`` and the item stays queued."""
+    session is 409 ``{"paused": true}`` and the item stays queued, as it does
+    for a session moving between devices (``{"moving": true}``)."""
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
+    moving = _moving_refusal(title)
+    if moving is not None:
+        return moving
     item_id = str((payload or {}).get("id", ""))
     it = next(
         (i for i in _prompt_queue.get_state(title)["items"] if i["id"] == item_id),
@@ -10753,6 +10851,9 @@ async def close_instance(title: str) -> JSONResponse:
     fresh agent pointed at the same worktree; its children keep running under
     its own parent and are reported. → ``{ok, title, wiped: false, children}``.
     """
+    moving = _moving_refusal(title)  # moving between devices: wait for it
+    if moving is not None:
+        return moving
     inst = ENGINE.instances.get(title)
     if inst is None:
         return _session_gone(title)
@@ -11101,6 +11202,9 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
     (``resumed`` in the response says which). The worktree, shell pane and diff
     state are untouched.
     """
+    moving = _moving_refusal(title)  # moving between devices: wait for it
+    if moving is not None:
+        return moving
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
@@ -12822,6 +12926,19 @@ app.include_router(_session_ports_routes.router)
 from backend.web.routes import ssh_device as _ssh_device_routes  # noqa: E402
 
 app.include_router(_ssh_device_routes.router)
+
+# --- Placement across your devices (capability reports, Auto, handoff; its
+# router's lifespan runs the report exchange and the overload watch):
+# routes/placement.py, core/placement*.py ---------------------------------------
+from backend.web.routes import placement as _placement_routes  # noqa: E402
+
+app.include_router(_placement_routes.router)
+
+# --- Moving running sessions between devices (handoff, undo, offload
+# proposals): routes/placement_moves.py, core/placement_handoff.py ------------
+from backend.web.routes import placement_moves as _placement_moves_routes  # noqa: E402
+
+app.include_router(_placement_moves_routes.router)
 
 # --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
 # core/pr_watch.py (each module carries its own router) -----------------------
@@ -16449,6 +16566,11 @@ async def shell_ws(ws: WebSocket, title: str) -> None:
             _note_human_input(title, person, device)
 
     def _gate(data):
+        moving = _moving_notice(title)
+        if moving:
+            # Moving between devices (core.input_hold): its shell waits too —
+            # whatever ran there now would be left behind by the move.
+            return moving
         ok, notice = _ownership.may_type(conn)
         if not ok:
             return notice
@@ -16872,6 +16994,9 @@ async def instance_answer(
     inst, err = _inst_or_404(title)
     if err is not None:
         return err
+    moving = _moving_refusal(title)
+    if moving is not None:
+        return moving
     text, keys, perr = _agent_io.parse_answer(payload)
     if perr:
         return JSONResponse({"error": perr}, status_code=400)
@@ -17545,7 +17670,10 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
         # short, or right behind other starts): not final — the pane checks
         # again like a worker waiting its turn, and says "Waiting for memory".
         memory = err == _launch_gate.WAITING_FOR_MEMORY
-        waiting = err == WAITING_TURN_REFUSED or memory
+        # Moving between devices (core.input_hold): not final either — the
+        # pane checks again, and attaches once the move is over.
+        moving = err == MOVING_REFUSED
+        waiting = err == WAITING_TURN_REFUSED or memory or moving
         frame = {"type": "error", "message": err}
         if memory:
             frame["waiting_for_memory"] = True
@@ -17557,7 +17685,12 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
         await ws.send_text(json.dumps(frame))
         if waiting:
             await ws.close(
-                code=4410, reason="waiting for memory" if memory else "waiting its turn"
+                code=4410,
+                reason=(
+                    "waiting for memory"
+                    if memory
+                    else "being moved" if moving else "waiting its turn"
+                ),
             )
         else:
             await ws.close(code=4423 if paused else 4424 if held else 4409)
@@ -17657,6 +17790,12 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     def driving(data) -> bool:
         if is_terminal_reply(data):
             return True
+        moving = _moving_notice(title)
+        if moving:
+            # Moving between devices (core.input_hold): keystrokes are dropped,
+            # and the person is told why.
+            out_q.put_nowait(json.dumps({"type": "readonly", "message": moving}))
+            return False
         ok, notice = _ownership.may_type(conn)
         if not ok and notice:
             out_q.put_nowait(json.dumps({"type": "readonly", "message": notice}))

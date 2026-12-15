@@ -201,6 +201,14 @@ describe("wiring", () => {
     expect(seen).toContain('"/api/prefs"');
     expect(seen).toContain("localStorage.setItem");
   });
+
+  it("never pops over Decisions: it holds back while that view shows, as it did for the To-do dialog", () => {
+    // e2e test_a_failed_stop_halts_the_route…: the pop covered a row's Done.
+    const view = code("components/whatsNew/WhatsNew.tsx");
+    expect(view).toContain('const deciding = useUi((s) => s.view === "decisions");');
+    expect(view).toContain('otherOpen: touring || deciding || (!!dialog && dialog !== "ask"),');
+    expect(view).toContain("}, [pending, touring, deciding, dialog]);");
+  });
 });
 
 describe("the top bar shows the running version (owner, 2026-12-14)", () => {

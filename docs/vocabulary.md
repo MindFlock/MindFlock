@@ -46,7 +46,7 @@ the work, check the work, or ask a person**.
 | **saved route** | a route kept on the shelf to reuse (ticket to merge, nightly chores, …) | **saved chain**, saved stop, flyway, plan, preset, template (for these) |
 | **Route** (pane tab) | the session pane tab that shows its route | Chain, Flight (as the tab) |
 | **Run** / **Run now** | start a route (or a template) now | Fly, Fly now, Fly these stops, Take off (as a button) |
-| **Starts:** By hand / Ticket / Schedule / … | what starts a saved route | Takes off… (as a dialog/menu name; "takes off" may stay as a verb in a sentence) |
+| **Starts:** By hand / Ticket / Schedule / … | what starts a saved route. Its dialog, **When “<route>” starts**, asks **By hand** · **On a schedule** · **When something happens** (then *A ticket*, *A pull request*, *An issue*, *Main moves*, *Main is red*, *A hook fires*); its on/off is **Starts by itself** (off = Paused) | Takes off… (as a dialog/menu name; "takes off" may stay as a verb in a sentence); a switch labelled *Paused* |
 | **Stop the route** | cancel a running route | Stop the chain, Cancel flight |
 | **Paused** (**Pause** / **Carry on**) | a person holds the route where it is; **Carry on** picks it up. A session's chip says **Paused by you** (calm); at a halt point **Paused before <stop>** (amber: it needs you) | Halt now, Halt (for a pause) |
 | **Held** | the stop a running route is at waits on the session's agent, which is offline or at its usage limit: "Held · agent offline" (Restart), "Held · usage limit" — never shown as working | Working (for it), Paused (for it) |
@@ -56,6 +56,8 @@ the work, check the work, or ask a person**.
 | **If it fails:** Halt · Let the agent fix it · Skip · Ask me | a stop's failure option | on_fail, recovery ladder |
 | **Wait for me** | the stop kind that waits for your OK — a session parked at one reads **Needs you: <stop>** | Perch, You (as the kind's name); "Wait for me: …" as a session's state |
 | **Needs you** | everything waiting on a person (the bell's word). A sidebar chip says just **Needs you** (or **Paused** at a halt point) and puts the stop on the line under the name — the phone and the bell say the whole "Needs you: <stop>" | Perched on you, Waiting on you, Needs attention |
+| **Decisions** | the ONE place for what waits on you: what needs you (**One at a time** as cards, or as a **List**) and your own list, as tabs — the top bar's item, Alt+J. To-do folded into it | To-do (for this place), Inbox, Needs-you view |
+| **Your list** | your own to-dos and notes (some an agent asked of you): Decisions' tab and the top bar's door to it, Alt+T. The **To-do** extension still holds it | My list, Notes, To-do (as the tab's or button's name) |
 | **Verify** | the session's own agent checking its own work — on demand from the session, or as a stop on its route — and the verb (2026-11-10: replaces "behaviors") | behaviors, checker, checklist, verify session, test plan; Verify dialog/tab (it is not a place) |
 | **steps** | what Verify's agent checks, each with its result and evidence; a step only a person can do is **yours** | behaviors, check items, test steps |
 | **Verifying** · **Needs you** · **Verified** · **Verify failed** · **Verify blocked** | Verify's states; Needs you's actions are **Confirm verified** / **Not verified…**; progress reads "3 of 5 steps done" | Checking…, Not checked, Writing…, partial |

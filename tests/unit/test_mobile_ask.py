@@ -77,9 +77,11 @@ def test_asking_rows_read_as_a_question_and_rank_first():
     assert res.returncode == 0, res.stderr
     out = json.loads(res.stdout)
     assert out["prose"] == ["Question", "The agent asked you a question: Add tests?", 0]
+    # A tool-approval dialog: the desktop's word (lib/stateWords.ts), so
+    # the Sessions sheet and the header agree with Home's card.
     assert out["dialog"] == [
-        "Question",
-        "The agent asked you a question: Allow git push?",
+        "Asks permission",
+        "The agent asks permission: Allow git push?",
         0,
     ]
     assert out["none"][0] == "Awaiting task" and out["none"][2] == 9

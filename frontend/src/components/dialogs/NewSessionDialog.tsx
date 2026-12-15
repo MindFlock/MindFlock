@@ -42,6 +42,8 @@ import {
   deviceLabel,
   startableDevices,
 } from "../../lib/devices";
+import { AUTO, askedHereBody, autoLine, autoTaskText, placementApi, type PlacementDecision } from "../../lib/placement";
+import { tokenize } from "./FlagChips";
 import {
   forgetNewSessionProfile,
   lastNewSessionChoice,
@@ -446,13 +448,72 @@ export function NewSessionDialog() {
   const { data: devicesResp } = useDevices();
   const startable = useMemo(() => startableDevices(devicesResp), [devicesResp]);
   const [devicePick, setDevicePick] = useState("");
+  // Auto placement (lib/placement, docs/placement.md): offered while more
+  // than one device answers and Auto is on; the default pick then. The
+  // dialog's folders and agents are this device's — the server maps the
+  // repo to the picked device's own checkout at Create.
+  const [autoActive, setAutoActive] = useState(false);
+  const [autoPicked, setAutoPicked] = useState(true);
+  const [decision, setDecision] = useState<PlacementDecision | null>(null);
+  const [deciding, setDeciding] = useState(false);
   const device =
-    batch || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
+    batch || (autoActive && autoPicked) || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
+  const auto = !batch && autoActive && autoPicked;
+  const autoRef = useRef(auto);
+  autoRef.current = auto;
   const dapi = useMemo(() => deviceApi(device), [device]);
   // Read by the loads, whose answers may land after the user picked another
   // device: an answer about the old device's disk must not fill the form.
   const deviceRef = useRef(device);
   deviceRef.current = device;
+  // Is Auto on offer? Asked once per opening (the reports move slowly).
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    placementApi
+      .devices()
+      .then((r) => live && setAutoActive(!!r?.active))
+      .catch(() => live && setAutoActive(false));
+    return () => {
+      live = false;
+    };
+  }, [open]);
+  // The pick and its one sentence, re-asked as the task, the folder or the
+  // agent change (debounced: the server decides again at Create anyway).
+  useEffect(() => {
+    if (!open || !auto) {
+      setDecision(null);
+      return;
+    }
+    let live = true;
+    setDeciding(true);
+    const t = setTimeout(() => {
+      placementApi
+        .decide({
+          prompt: autoTaskText(prompt, describe),
+          repo_path: general ? "" : repoPath,
+          general,
+          program,
+          ...askedHereBody({
+            launchArgs: tokenize(launchArgs),
+            profileId,
+            profileModel,
+            general,
+            provision,
+            inPlace,
+            initRepo,
+            baseBranch,
+          }),
+        })
+        .then((d) => live && setDecision(d))
+        .catch(() => live && setDecision(null))
+        .finally(() => live && setDeciding(false));
+    }, 500);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [open, auto, prompt, describe, repoPath, general, program, launchArgs, profileId, profileModel, provision, inPlace, initRepo, baseBranch]);
   const loadedDevice = useRef<string | null>(null);
 
   /** Which agents this device has installed and signed in to, asked again.
@@ -1270,7 +1331,9 @@ export function NewSessionDialog() {
   if (baseBranch) moreBits.push("from " + baseBranch);
   if (planFirst && planOk) moreBits.push("plan first");
   if (launchArgs.trim()) moreBits.push("flags");
-  const moreSummary = moreBits.length ? moreBits.join(" · ") : "name, how far it goes, save as template";
+  // The model lives in More options too (workspace sweep): a pick says so here.
+  if (profileModel) moreBits.unshift("model " + profileModel);
+  const moreSummary = moreBits.length ? moreBits.join(" · ") : "model, name, how far it goes, templates";
   // A General session has no repo: every git choice of the form rests.
   const gitOn = config?.caps?.git !== false && !general;
   /** Open PR / Merge can be done for you (GitHub connected) — another
@@ -1438,6 +1501,7 @@ export function NewSessionDialog() {
     draft,
     laneAtPress,
     deviceRef,
+    autoRef,
     failedReopen,
     submitArmAt,
     setError,
@@ -1784,7 +1848,7 @@ export function NewSessionDialog() {
         <NewHead tab={shownTab} tabs={ticketingOk} onTab={setTab} onClose={closeDialog} />
 
         <div className="nf-body">
-          {startable.length > 0 && !batch && (
+          {(startable.length > 0 || autoActive) && !batch && (
             // Only once a second device is there to pick: with one device
             // there is nothing to choose and nothing worth saying.
             <div id="new-device-row" className="rt-row rt-row-top">
@@ -1792,10 +1856,15 @@ export function NewSessionDialog() {
               <div className="rt-ctl">
                 <select
                   id="new-device"
-                  value={device}
-                  onChange={(e) => setDevicePick(e.target.value)}
+                  value={auto ? AUTO : device}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setAutoPicked(v === AUTO);
+                    if (v !== AUTO) setDevicePick(v);
+                  }}
                   title="The device the session lives on — its folders, its agents, its accounts"
                 >
+                  {autoActive && <option value={AUTO}>Auto</option>}
                   <option value="">
                     {devicesResp?.self?.host ? devicesResp.self.host + " (this device)" : "This device"}
                   </option>
@@ -1805,6 +1874,17 @@ export function NewSessionDialog() {
                     </option>
                   ))}
                 </select>
+                {auto && (
+                  <span
+                    id="new-auto-line"
+                    className={"nf-auto-line muted" + (decision && !decision.here ? " nf-auto-away" : "")}
+                    title={(decision?.candidates || [])
+                      .map((c) => `${c.label}: ${c.eligible ? "score " + c.score : c.excluded}`)
+                      .join("\n")}
+                  >
+                    {autoLine(decision, deciding)}
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -1836,16 +1916,18 @@ export function NewSessionDialog() {
             </>
           ) : (
             <>
-              <TemplatesStrip
-                templates={templates}
-                activeTemplate={activeTemplate}
-                onPick={pickTpl}
-                onRun={runTpl}
-                onSchedule={scheduleTpl}
+              {/* The form reads in the order a person thinks (workspace sweep,
+                  pass 2): what (the task), where (the place, the folder and
+                  how it works in it), who (the agent, beside the folder),
+                  then the extras under More options — the model, templates,
+                  a name, how far it goes. "Runs on" stays above it all. */}
+              <TaskField
+                prompt={prompt}
+                setPrompt={setPrompt}
+                presetValue={presetValue}
+                setPresetValue={setPresetValue}
+                savedPresets={savedPresets}
               />
-              <p className="nf-tpl-hint muted" id="new-templates-hint">
-                Templates save this whole form (folder, agent, task, how far it goes) to run again or schedule.
-              </p>
 
               <WhereRow
                 guess={placeGuess}
@@ -1918,28 +2000,6 @@ export function NewSessionDialog() {
               />
               )}
 
-              {/* Under the folder's own aids (chips, matches), never between the
-                  Folder field and them. */}
-              <ModelRow
-                agentModels={agentModels}
-                accountPin={(!device && effectiveProfile?.model) || ""}
-                selectedProfile={selectedProfile}
-                profileId={profileId}
-                profileModel={profileModel}
-                setProfileModel={setProfileModel}
-                profileModels={profileModels}
-                program={program}
-                canonAgent={canonAgent}
-              />
-
-              <TaskField
-                prompt={prompt}
-                setPrompt={setPrompt}
-                presetValue={presetValue}
-                setPresetValue={setPresetValue}
-                savedPresets={savedPresets}
-              />
-
               {gitOn && (
                 <WorksIn
                   inPlace={inPlace}
@@ -1986,6 +2046,31 @@ export function NewSessionDialog() {
                   </span>
                 </summary>
                 <div className="nf-advanced-body">
+                  <TemplatesStrip
+                    templates={templates}
+                    activeTemplate={activeTemplate}
+                    onPick={pickTpl}
+                    onRun={runTpl}
+                    onSchedule={scheduleTpl}
+                  />
+                  <p className="nf-tpl-hint muted" id="new-templates-hint">
+                    Templates save this whole form (folder, agent, task, how far it goes) to run again or schedule.
+                  </p>
+
+                  {/* The model: most sessions keep the agent's own (a rare
+                      choice, so it lives here). */}
+                  <ModelRow
+                    agentModels={agentModels}
+                    accountPin={(!device && effectiveProfile?.model) || ""}
+                    selectedProfile={selectedProfile}
+                    profileId={profileId}
+                    profileModel={profileModel}
+                    setProfileModel={setProfileModel}
+                    profileModels={profileModels}
+                    program={program}
+                    canonAgent={canonAgent}
+                  />
+
                   <label>
                     <span>
                       Name{" "}

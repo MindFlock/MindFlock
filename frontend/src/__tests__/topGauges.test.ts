@@ -141,3 +141,44 @@ describe("the popover drops down from the bar", () => {
     expect(css("components/usage/usage.css")).toMatch(/\.usage-pop \{[^}]*overflow-y: auto;/);
   });
 });
+
+describe("a strained gauge stays readable on any top bar colour (owner, 2026-12-15)", () => {
+  const sheet = css("components/TopBar.css");
+  const rule = (sel: string) => {
+    const m = sheet.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{([^}]*)\\}"));
+    return m ? m[1] : "";
+  };
+
+  it("the words keep the bar's own text colour: never gold or red on the bar", () => {
+    for (const tone of ["tg-warn", "tg-crit"]) {
+      const body = rule(`#topbar .tb-gauge.${tone} .tg-label,\n#topbar .tb-gauge.${tone} .tg-num`);
+      expect(body).toMatch(/color: var\(--text\);/);
+      expect(body).not.toMatch(/--gold|--red/);
+      expect(body).toMatch(/font-weight: [67]00;/);
+    }
+  });
+
+  it("the hue is in the meter and the dot, mixed toward the bar's text colour", () => {
+    expect(rule("#topbar .tb-gauge.tg-warn .tg-meter > span,\n#topbar .tb-gauge.tg-warn .tg-dot")).toMatch(
+      /background: color-mix\(in srgb, var\(--gold\) 55%, var\(--text\)\);/,
+    );
+    expect(rule("#topbar .tb-gauge.tg-crit .tg-meter > span,\n#topbar .tb-gauge.tg-crit .tg-dot")).toMatch(
+      /background: color-mix\(in srgb, var\(--red\) 55%, var\(--text\)\);/,
+    );
+  });
+
+  it("critical is said by more than a hue: a ring round the gauge", () => {
+    expect(rule("#topbar .tb-gauge.tg-crit")).toMatch(/box-shadow: inset 0 0 0 1px/);
+  });
+});
+
+describe("the feedback dialog's buttons are the app's own (owner, 2026-12-15)", () => {
+  it("every button in its footer carries a .btn tier, one of them primary", () => {
+    const src = code("components/feedback/FeedbackDialog.tsx");
+    const footer = src.slice(src.indexOf('className="feedback-actions"'));
+    const buttons = footer.match(/<button[^>]*>/g) || [];
+    expect(buttons.length).toBeGreaterThanOrEqual(4);
+    for (const b of buttons) expect(b).toMatch(/className="btn btn-(primary|secondary|ghost)[ "]/);
+    expect(buttons.filter((b) => b.includes("btn-primary"))).toHaveLength(1);
+  });
+});

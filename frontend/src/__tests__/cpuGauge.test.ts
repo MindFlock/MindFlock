@@ -128,3 +128,13 @@ describe("the long-command card speaks only under strain (owner, 2026-12-14)", (
     expect(cardShows(undefined)).toBe(false);
   });
 });
+
+describe("the long-command card names only commands worth stopping (owner, 2026-12-15)", () => {
+  it("drops a command the server says is not worth a card; an older server's rows all count", async () => {
+    const { cardCommands } = await import("../components/LongCommandNotice");
+    const row = (key: string, card?: boolean) => ({ key, pid: 1, title: "s", command: "find", elapsed_s: 960, cpu_pct: 12, card });
+    expect(cardCommands([row("a", false), row("b", true), row("c")]).map((c) => c.key)).toEqual(["b", "c"]);
+    expect(cardCommands([row("a", false)])).toEqual([]);
+    expect(cardCommands(null)).toEqual([]);
+  });
+});

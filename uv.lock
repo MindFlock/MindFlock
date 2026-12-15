@@ -936,7 +936,7 @@ wheels = [
 
 [[package]]
 name = "mindflock"
-version = "0.18.0"
+version = "0.20.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
@@ -999,7 +999,7 @@ requires-dist = [
     { name = "cryptography", marker = "extra == 'web'", specifier = ">=41" },
     { name = "fastapi", marker = "extra == 'web'" },
     { name = "mindflock", extras = ["engine"], marker = "extra == 'web'" },
-    { name = "opentelemetry-api", marker = "extra == 'web'", specifier = "<1.46" },
+    { name = "opentelemetry-api", marker = "extra == 'web'", specifier = "!=1.46.0,<1.47" },
     { name = "psutil" },
     { name = "ptyprocess", marker = "sys_platform != 'win32' and extra == 'engine'" },
     { name = "pyobjc-framework-speech", marker = "sys_platform == 'darwin'" },
@@ -1036,7 +1036,7 @@ voice = [
 web = [
     { name = "cryptography", specifier = ">=41" },
     { name = "fastapi" },
-    { name = "opentelemetry-api", specifier = "<1.46" },
+    { name = "opentelemetry-api", specifier = "!=1.46.0,<1.47" },
     { name = "ptyprocess", marker = "sys_platform != 'win32'" },
     { name = "pyperclip" },
     { name = "segno" },

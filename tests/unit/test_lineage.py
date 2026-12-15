@@ -1418,3 +1418,181 @@ def test_provisioned_branch_taken_error_sees_kept_worktrees_and_clones(
     assert (
         P.provisioned_branch_taken_error("worktree", "mindflock/w1", str(src)) is None
     )
+
+
+def test_a_handoff_holds_its_brief_until_released(create, monkeypatch):
+    """Review #8 / N2: the copy of a moved session launches (so the sender
+    sees it up), its brief is never seeded but waits in its queue, and its
+    input is HELD from the create on — whatever the queue's flags — until
+    the sender's release."""
+    from backend.web.core import input_hold as IH
+
+    from backend.web.core import placement_handoff as Hd
+
+    queued, calls = [], []
+    monkeypatch.setattr(
+        server._prompt_queue,
+        "enqueue",
+        lambda t, p: (queued.append((t, p)), calls.append("enqueue")),
+    )
+    monkeypatch.setattr(
+        server._prompt_queue,
+        "set_flags",
+        lambda t, **k: calls.append(("flags", k)),
+    )
+    monkeypatch.setattr(
+        server._prompt_queue,
+        "list_queue",
+        lambda t: [{"id": "q1", "text": p} for (_t, p) in queued],
+    )
+    monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
+    r = create.post(
+        title="h",
+        program="claude",
+        prompt="You are continuing build.",
+        handoff={
+            "id": "abc123def456",
+            "transfer": "",
+            "file": "handoff.patch",
+            "tree": "t",
+        },
+    )
+    assert r.status_code == 202, r.text
+    assert r.json()["prompt_delivery"] == "held_for_handoff"
+    assert queued == [("h", "You are continuing build.")]
+    assert server.ENGINE.instances["h"].Prompt == ""  # never seeded
+    assert IH.reason("h")  # held from the create on
+    # L1: PARKED before it is queued — a restart that outlives the hold
+    # still starts nothing — and tagged as this move's brief (L5).
+    assert calls[:2] == [("flags", {"held": True, "enabled": False}), "enqueue"]
+    assert Hd.received("abc123def456")["brief_ids"] == ["q1"]
+
+
+def test_a_handoff_copy_knows_the_device_it_came_from(create, monkeypatch):
+    """R6: a copy placed here over the device link names its sender (the
+    link's identity, never the payload's claim): its To-dos and its Cancel
+    move say where the original may still run."""
+    from backend.web.core import placement_handoff as Hd
+    from backend.web.core import remote_origin as RO
+
+    monkeypatch.setattr(
+        RO,
+        "link_of",
+        lambda request: {"device": "laptop", "device_name": "Laptop", "verified": True},
+    )
+    monkeypatch.setattr(RO, "note_created", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(RO, "note_placed", lambda *a, **k: None)
+    monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
+    for k in ("enqueue", "set_flags"):
+        monkeypatch.setattr(server._prompt_queue, k, lambda *a, **kw: None)
+    monkeypatch.setattr(server._prompt_queue, "list_queue", lambda t: [])
+    r = create.post(
+        title="h",
+        program="claude",
+        prompt="You are continuing build.",
+        placed_by={"from": "somebody-else", "reason": "moved by hand"},
+        handoff={
+            "id": "abc123def456",
+            "transfer": "",
+            "file": "handoff.patch",
+            "tree": "t",
+        },
+    )
+    assert r.status_code == 202, r.text
+    assert Hd.received("abc123def456")["from"] == "laptop"
+
+
+def test_a_queued_placed_create_carries_its_link(create, monkeypatch):
+    """Review S2: a placed create the launch gate queues keeps the link that
+    placed it (saved with the queue, for a restart too), so its record is
+    written, pinned, only when that create is made."""
+    from backend.web.core import launch_gate
+    from backend.web.core import remote_origin as RO
+
+    monkeypatch.setattr(
+        RO,
+        "link_of",
+        lambda request: {"device": "laptop", "device_name": "Laptop", "verified": True},
+    )
+    monkeypatch.setattr(launch_gate, "admit", lambda key: (False, "memory", "low"))
+    got = {}
+
+    def gate_auto(title, launch, **kw):
+        got.update(kw.get("args") or {})
+        return {"reason": "memory", "position": 1}
+
+    monkeypatch.setattr(launch_gate, "gate_auto", gate_auto)
+    r = create.post(
+        title="q1", spawned=True, prompt="x", placed_by={"from": "l", "reason": "r"}
+    )
+    assert r.status_code == 202 and r.json().get("queued"), r.text
+    assert got["placed"] == {"device": "laptop", "verified": True}
+
+
+@pytest.mark.parametrize("handoff", [False, True])
+def test_a_handoff_worker_is_never_deferred(create, monkeypatch, handoff):
+    """R7: a worker held by its order normally waits for its turn to launch
+    (defer_agent); a copy handed over from another device never does — its
+    sender waits for the launch, and its brief waits parked anyway."""
+    deferred = []
+    create.reg.add("orch")
+    drv = server._worker_order_driver
+    monkeypatch.setattr(
+        drv, "on_create", lambda *a, **k: ({"held": True, "after": ["w0"]}, None)
+    )
+    monkeypatch.setattr(drv, "defer_agent", lambda inst: deferred.append(inst) or True)
+    monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
+    for k in ("enqueue", "set_flags"):
+        monkeypatch.setattr(server._prompt_queue, k, lambda *a, **kw: None)
+    monkeypatch.setattr(server._prompt_queue, "list_queue", lambda t: [])
+    body = dict(title="w1", parent="orch", spawned=True, prompt="TASK")
+    if handoff:
+        body["handoff"] = {
+            "id": "abc123def456",
+            "transfer": "",
+            "file": "handoff.patch",
+            "tree": "t",
+        }
+    r = create.post(**body)
+    assert r.status_code == 202, r.text
+    assert bool(deferred) is (not handoff)
+
+
+def test_a_handoff_is_never_queued_on_the_receiving_side(create, monkeypatch):
+    """Review #7: a handoff starts now or is refused — never the queued
+    spawn path, whose create would outlive the sender's rollback."""
+    from backend.web.core import launch_gate
+    from backend.web.core import placement_handoff as Hd
+    from backend.web.core import session_create
+
+    async def never(*a, **k):
+        raise AssertionError("a handoff went to the queued spawn path")
+
+    monkeypatch.setattr(session_create, "_create_gated", never)
+    monkeypatch.setattr(Hd, "arm_receive", lambda *a, **k: "")
+    monkeypatch.setattr(server._prompt_queue, "enqueue", lambda t, p: None)
+    monkeypatch.setattr(server._prompt_queue, "set_flags", lambda t, **k: None)
+    monkeypatch.setattr(server, "_red_zone_prompt", lambda p, *a: p)
+    body = dict(
+        program="claude",
+        prompt="x",
+        spawned=True,
+        handoff={
+            "id": "abc123def457",
+            "transfer": "",
+            "file": "handoff.patch",
+            "tree": "t",
+        },
+    )
+    monkeypatch.setattr(launch_gate, "decide", lambda who: {"verdict": "refuse"})
+    monkeypatch.setattr(
+        launch_gate,
+        "person_refusal",
+        lambda v: {"error": "no room for another session now"},
+    )
+    # Start anyway is a person's word about THIS machine: a handoff can't say it.
+    r = create.post(title="h2", start_anyway=True, **body)
+    assert r.status_code == 409 and "no room" in r.json()["error"], r.text
+    monkeypatch.setattr(launch_gate, "person_refusal", lambda v: None)
+    r = create.post(title="h3", **body)
+    assert r.status_code == 202, r.text

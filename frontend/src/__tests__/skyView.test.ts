@@ -200,10 +200,12 @@ describe("the switch points", () => {
   it("App draws the Overview in Terminals's place — nothing else on the page changes", () => {
     const norm = (t: string) => t.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
     const app = code("App.tsx");
-    // ... unless the Sky is in a window of its own (lib/popout): the grid stays.
-    expect(norm(app)).toContain(
-      norm('{view === "sky" && !skyOut ? ( <SkyView /> ) : view === "decisions" ? ( <DecisionsView /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
+    // ... unless the Sky (or Decisions) is in a window of its own
+    // (lib/popout): the grid stays.
+    expect(norm(app.replace(/\/\/[^\n]*\n/g, ""))).toContain(
+      norm('{view === "sky" && !skyOut ? ( <SkyView /> ) : view === "decisions" && !deckOut ? ( <DecisionsView /> ) : ( <TerminalGrid specialPanes={specialPanes} /> )}')
     );
+    expect(app).toContain('const deckOut = popped.has("todo");');
     expect(app).toContain("useEffect(() => installViewFlip(), []);");
     expect(app).toContain("<TopBar />");
     // The flat dialogs, each its own; no Flights dialog any more.

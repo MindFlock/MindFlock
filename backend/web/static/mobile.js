@@ -1356,7 +1356,13 @@
     // A verify waiting on a person: the agent's reply IS the person's steps,
     // so a question in it reads Confirm verified (sessionState.ts), not Question.
     var verifyWaits = !!verify && (verify.state === "needs_you" || verify.state === "failed" || verify.state === "blocked");
-    if (asking && (asking.kind === "dialog" || (asking.kind === "question" && !verifyWaits)))
+    // A tool-approval dialog says "Asks permission", a prose question
+    // "Question": the desktop's words (lib/stateWords.ts askWordKey), the
+    // Sessions sheet, the header chip and Home alike.
+    if (asking && asking.kind === "dialog")
+      return st("needs_you", { reason: "question", label: "Asks permission", inBell: true,
+                               hint: "The agent asks permission" + (asking.text ? ": " + String(asking.text) : "") });
+    if (asking && asking.kind === "question" && !verifyWaits)
       return needsYou("question", "The agent asked you a question" + (asking.text ? ": " + String(asking.text) : ""));
     if (act === "clarify") return needsYou("question", "The agent asked you a question");
     // A flight perched on you waits for Done, whatever the agent does.
@@ -1402,7 +1408,7 @@
                              hint: inst.held_offline
                                // Held after a crash (backend core/held.py): only a Start brings it back.
                                ? "Offline since " + (String(inst.held_reason || "").trim().replace(/[.\s]+$/, "") || "a crash") +
-                                 " — it won't start by itself; Restart brings it back"
+                                 " — it won't start by itself; Start brings it back"
                                : "The agent's terminal is gone — Restart relaunches it" });
     var verifyYou = verify && verifyNeedsYou(verify);
     if (verifyYou) return verifyYou;
@@ -1725,16 +1731,23 @@
   }
 
   // O1: attention rank (lower = more urgent), by the session's Needs-you
-  // kind: rising in NEEDS_YOU_KINDS order — the bell's order — and 9 for
+  // kind — THE one urgency order (lib/needsYou.ts `urgencyRank`, which the
+  // desktop's Decisions, its list and the bell read): an agent asking, then a
+  // step that is yours (an approval, a Wait for me stop, a plan's Go — in that
+  // order), then a halted route, then a route paused at its halt point (attnRank below);
+  // after them what doesn't count, in NEEDS_YOU_KINDS order, and 9 for
   // everything that doesn't need you. The whole numbers are the rail's old
-  // ranks (a question 0, broken or a plan waiting for Go 1, failing checks 2,
-  // ready for its PR 3), so a plan and a broken session share 1.
+  // ranks (a question 0, broken 1, failing checks 2, ready for its PR 3).
   var NEEDS_YOU_RANK = {
-    asking: 0, approval: 0.25, wait_for_me: 0.5, halted: 0.75,
-    plan: 1, broken: 1, checks: 2, behaviors: 2.5, ready: 3,
+    asking: 0, approval: 0.2, wait_for_me: 0.3, plan: 0.4, halted: 0.5,
+    broken: 1, checks: 2, behaviors: 2.5, ready: 3,
   };
+  // A route paused at its own halt point stopped on purpose: after a halted
+  // one (lib/needsYou.ts urgencyRank's 3).
+  var PAUSED_RANK = 0.75;
   function attnRank(inst) {
     var k = needsYouKind(inst);
+    if (k === "wait_for_me" && atHaltPoint(inst) && !(rowFlight(inst) && rowFlight(inst).state === "waiting_you")) return PAUSED_RANK;
     return k ? NEEDS_YOU_RANK[k] : 9;
   }
   // The row's marker: its tone class — the same colour the rail's dot wears.
@@ -3290,6 +3303,13 @@
   // way the desktop dialog keeps it), so a phone that always starts work on
   // the desktop tower does not have to say so every time.
   var devicePick = "";
+  // Runs on = Auto (docs/placement.md): offered while GET /api/placement/
+  // devices says more than one device answers. The plan and folders are read
+  // HERE; the server places the session at Start, mapping the repo to the
+  // picked device's own checkout, and the status line says where and why.
+  var AUTO = ":auto";
+  var autoActive = false;
+  var autoTouched = false;
   var newDevices = [];         // startable devices: connected, from GET /api/devices
   var selfHost = "";           // this server's own hostname, for the "(this device)" row
   // The device the CURRENT plan, folder list and create aim at. Captured when
@@ -3342,14 +3362,25 @@
   // longer startable (it went offline, or was disconnected): a session aimed at
   // a device that can't answer would only fail at Start.
   function pickedDevice() {
+    if (devicePick === AUTO) return "";
     for (var i = 0; i < newDevices.length; i++) {
       if (newDevices[i].device === devicePick) return devicePick;
     }
     return "";
   }
 
+  function autoPicked() {
+    return autoActive && (devicePick === AUTO || (!autoTouched && !devicePick));
+  }
+
   function renderDevices() {
     newDeviceEl.innerHTML = "";
+    if (autoActive) {
+      var auto = document.createElement("option");
+      auto.value = AUTO;
+      auto.textContent = "Auto — the device that fits best";
+      newDeviceEl.appendChild(auto);
+    }
     var here = document.createElement("option");
     here.value = "";
     here.textContent = (selfHost || "This device") + " (this device)";
@@ -3361,9 +3392,9 @@
       o.textContent = deviceLabel(newDevices[i].device);
       newDeviceEl.appendChild(o);
     }
-    newDeviceEl.value = pickedDevice();
+    newDeviceEl.value = autoPicked() ? AUTO : pickedDevice();
     // Only once a second device is there to pick.
-    newDeviceRow.classList.toggle("hidden", !newDevices.length);
+    newDeviceRow.classList.toggle("hidden", !newDevices.length && !autoActive);
   }
 
   // Refreshed on every opening — devices come and go (a laptop lid closes) and
@@ -3382,6 +3413,10 @@
         renderDevices();
       })
       .catch(function () { newDevices = []; renderDevices(); });
+    fetch("/api/placement/devices")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { autoActive = !!(j && j.active); renderDevices(); })
+      .catch(function () { autoActive = false; renderDevices(); });
   }
 
   function openNewSheet() {
@@ -3971,6 +4006,7 @@
         init_repo: !!p.init_repo,
       }, p.folder_exists ? {} : { create_folder: true },
         model ? { profile_model: model } : {},
+        !p.device && autoPicked() ? { place: "auto" } : {},
         startAnyway === true ? { start_anyway: true } : {})),
     })
       .then(function (r) {
@@ -3993,8 +4029,13 @@
         // namespaced, and that is the row to wait for.
         pendingNew = deviceTitle(p.device, title);
         pendingNewUntil = Date.now() + PENDING_NEW_MS;
-        flashStatus("starting " + title +
-                    (p.device ? " on " + deviceLabel(p.device) : "") + "…");
+        // Auto sent it elsewhere: the 202 already names it the way THIS
+        // server lists it (<device>::<title>), and says why.
+        var placed = j && j.placement;
+        if (placed && !placed.here && j.device) pendingNew = title;
+        flashStatus(placed && placed.reason && (!placed.here || placed.fell_back)
+          ? placed.reason.replace(/^Auto → /, placed.here ? "Started here: " : "Starting on ")
+          : "starting " + title + (p.device ? " on " + deviceLabel(p.device) : "") + "…");
         setTimeout(poll, 800);
         // But the SHEET belongs to whoever is using it. Tap Start, dismiss the
         // sheet while the POST is in flight, tap "+" and start typing: without
@@ -4073,6 +4114,7 @@
   });
   newDeviceEl.addEventListener("change", function () {
     devicePick = newDeviceEl.value || "";
+    autoTouched = true;
   });
   newModelEl.addEventListener("change", function () {
     modelPick = newModelEl.value || "";
@@ -4248,6 +4290,72 @@
     closeSheet(actSheet);
   }
 
+  // ⋯ → Stop: on the session on screen, while its agent works, through the
+  // agent's own socket (Chat keeps it on the agent; Terminal's is a shell).
+  function stopOffered(title, inst, ss) {
+    return !!inst && !isPeerRow(inst) && ss.state === "working" && title === current && tab === "agent";
+  }
+  // The key is the provider's (GET /keys → stop: Esc for Claude Code, …),
+  // written to the agent's terminal like the agent keys' Stop.
+  function stopRow(title) {
+    return actRow("Stop", "stops what it is doing now; the session stays open", function () {
+      closeActSheet();
+      stopAgent(title);
+    });
+  }
+  function stopAgent(title) {
+    var name = nameOf(title);
+    fetch("/api/instances/" + encodeURIComponent(title) + "/keys?dialog=0", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (map) {
+        var k = map && map.stop && map.stop.bytes ? map.stop : null;
+        if (!k) { flashStatus("Couldn't stop " + name + ": its agent has no stop key here."); return; }
+        if (title !== current || tab !== "agent" || !ws || ws.readyState !== WebSocket.OPEN) {
+          flashStatus("Couldn't stop " + name + ": its terminal isn't connected. Open its Agent tab and press Stop.");
+          return;
+        }
+        send(k.bytes);
+        flashStatus("Stopping " + name + " (" + (k.hint || "its stop key") + ")…");
+      });
+  }
+  // Chat's Stop (mobile.html #chat-stop-row): the ⋯ → Stop row on the screen
+  // itself while the agent works. In the first-click test only 10 of 20
+  // simulated people opened ⋯ to stop an agent, no non-programmer did.
+  // Its elements are looked up on the first sync, not at load.
+  var chatStop = { row: null, btn: null, sentAt: 0, wired: false };
+  function chatStopEls() {
+    if (!chatStop.wired) {
+      chatStop.wired = true;
+      chatStop.row = document.getElementById("chat-stop-row");
+      chatStop.btn = document.getElementById("chat-stop");
+      if (chatStop.btn) chatStop.btn.addEventListener("click", function () {
+        if (!current || chatStop.btn.disabled) return;
+        chatStop.sentAt = Date.now();
+        stopAgent(current);
+        chatStopSync();
+        setTimeout(function () { chatStopSync(); }, 6100);
+      });
+    }
+    return chatStop.row && chatStop.btn ? chatStop : null;
+  }
+  function chatStopShown(inst) {
+    if (typeof flock === "undefined" || !flock.on || flock.state.screen !== "session" || flock.state.view !== "chat") return false;
+    if (!inst || inst.title !== current) return false;
+    return stopOffered(current, inst, sessionState(inst));
+  }
+  function chatStopSync(inst) {
+    if (typeof chatStop === "undefined" || !chatStopEls()) return;
+    var on = chatStopShown(inst === undefined ? instByTitle(current) : inst);
+    if (!on) chatStop.sentAt = 0;
+    var was = !chatStop.row.classList.contains("hidden");
+    chatStop.row.classList.toggle("hidden", !on);
+    // A tap is answered at once; the next poll says whether it stopped.
+    var busy = on && chatStop.sentAt && Date.now() - chatStop.sentAt < 6000;
+    chatStop.btn.disabled = !!busy;
+    chatStop.btn.textContent = busy ? "Stopping…" : "Stop";
+    if (was !== on) fitSoon();
+  }
   function renderActSheet() {
     actListEl.innerHTML = "";
     var title = actFor;
@@ -4307,6 +4415,11 @@
           actListEl.appendChild(restartRow(title, inst, "", inst.held_offline ? "Start" : "Restart"));
         if (inst.sleeping && inst.status !== "paused")
           actListEl.appendChild(restartRow(title, inst, "", "Wake"));
+        // Stop: interrupt the turn, keep the session (the agent keys' Stop,
+        // which Chat does not show). Without it the only stop-like row was
+        // Close session, and the usability sweep (2026-12-14) found all 20
+        // personas would tap that to stop a working agent; with it, Stop.
+        if (stopOffered(title, inst, ss)) actListEl.appendChild(stopRow(title));
         // No Pause here, as on the desktop's menus (the palette, the CLI and the
         // API still pause); a paused session is resumed from this sheet.
         if (inst.status === "paused")
@@ -4333,6 +4446,12 @@
       sub.textContent = "This phone";
       actListEl.appendChild(sub);
     }
+    // Flock: Shared files is here, where people look for it from a session
+    // (first-click 2026-12-14: 14 of 20 opened this ⋯, none the Sessions
+    // sheet, which drops it in the Flock). Home ⋯ keeps it too.
+    if (typeof flock !== "undefined" && flock.on)
+      actListEl.appendChild(actRow("Shared files", "files and pictures every session can use",
+        function () { closeActSheet(); openHubSheet(); }));
     actListEl.appendChild(actRow("Recently closed", "reopen a session you closed",
       function () { closeActSheet(); openRecentSheet(); }));
     if (typeof KEYS !== "undefined" && KEYS) actListEl.appendChild(actRow("Keys", "the key bar on this phone: order, hide, add your own",
@@ -11277,7 +11396,9 @@
           voice.asked = false;
           voice.lastSay = { text: "", ts: 0 };
           voiceHeardNow(title, true);
-          voiceCaption(j && j.queued ? "Queued for " + name + " — it is on a prompt." : "Sent to " + name + ".");
+          voiceCaption(
+            j && j.moving ? "Queued for " + name + " — it is moving to another device; it goes once that is done." :
+            j && j.queued ? "Queued for " + name + " — it is on a prompt." : "Sent to " + name + ".");
           return;
         }
         var why = (j && j.error) || ("HTTP " + r.status);
@@ -13806,7 +13927,10 @@
     var at = askIndex(list, e.key);
     var n = rowOrder.indexOf(e.title);
     askNumEl.textContent = n >= 0 ? String(n + 1) : "";
-    if (flock.on) askNumEl.classList.toggle("hidden", ask.all.length < 2);
+    // The Sessions number is for voice ("session two"): in the Flock it shows
+    // only while voice is on, so two numbers (③ and "1 of 3") never sit
+    // side by side for a hand that taps.
+    if (flock.on) askNumEl.classList.toggle("hidden", ask.all.length < 2 || voice.state === "off");
     askNameEl.textContent = nameOf(e.title);
     askNavEl.classList.toggle("hidden", list.length < 2 && !(ask.gone && list.length));
     askStepEl.textContent = (at >= 0 ? at + 1 : "–") + " of " + list.length;
@@ -14351,7 +14475,7 @@
   function askHistoryPush() {
     if (ask.history || !ask.open) return;
     // A Back of our own still on its way would pop this entry: after it.
-    if (ask.popping || (typeof sheetBack !== "undefined" && sheetBack.popping)) { setTimeout(askHistoryPush, 80); return; }
+    if (ask.popping || sheetBackPending()) { setTimeout(askHistoryPush, 80); return; }
     try { history.pushState({ mfAsk: true }, ""); ask.history = true; } catch (e) {}
   }
   function askHistoryPop() {
@@ -15536,7 +15660,7 @@
   }
   function flockHistory(screen) {
     if (screen === "session" && !flock.history) {
-      if (sheetBack.popping) { setTimeout(function () { flockHistory(flock.state.screen); }, 80); return; }
+      if (sheetBackPending()) { setTimeout(function () { flockHistory(flock.state.screen); }, 80); return; }
       try { history.pushState({ mfFlock: "session", title: flock.state.current }, ""); flock.history = true; } catch (e) {}
     }
     if (screen === "home") flock.history = false;
@@ -15594,6 +15718,7 @@
     });
     appEl.setAttribute("data-view", v);
     smartKeysSync();
+    chatStopSync();
   }
 
   function flockPaint() {
@@ -15602,6 +15727,7 @@
     if (typeof voiceStripPaint === "function" && voice.state !== "off") voiceStripPaint();   // Home names voice's session
     if (st.screen === "home") {
       appEl.removeAttribute("data-view");
+      chatStopSync(null);
       if (reader.open && reader.embedded) readerClose(true);   // Chat's reader belongs to the session screen
       if (flockEls.toast) flockEls.toast.className = "hidden";
       appEl.classList.remove("fl-dead");
@@ -15671,6 +15797,7 @@
     var b = flockEls.ship;
     if (!b) return;
     flockPlaceholder(inst);
+    chatStopSync(inst || null);
     b.classList.remove("fl-busy");
     // Offline, held or asleep: the button IS the restart — one tap, then
     // "Restarting…" until the session is back or says why not
@@ -15792,7 +15919,8 @@
   function flockPlaceholder(inst) {
     if (!flock.on || flock.state.screen !== "session" || !inst) return;
     var dead = flockDeadNote(inst);
-    var want = dead ? (inst.held_offline ? "Start" : "Restart") + (window.innerWidth < 376 ? " first" : " to send") : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
+    // "Tap Restart to send": the button's own word, said as what to do.
+    var want = dead ? (window.innerWidth < 376 ? "" : "Tap ") + (inst.held_offline ? "Start" : "Restart") + (window.innerWidth < 376 ? " first" : " to send") : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
     if (composeEl.placeholder !== want) composeEl.placeholder = want;
     appEl.classList.toggle("fl-dead", !!dead);
     var tw = document.getElementById("term-wrap");
@@ -15912,6 +16040,10 @@
   // The verb for what a session needs, the same on its card and its header.
   function flockVerb(inst, needs, ss) {
     var w = flockWordsOf(inst, ss, needs);
+    // Restart's word is the header's: Start for one held offline after a
+    // crash (the desktop's word), Wake for a sleeping one — one session,
+    // one word on its card and its screen.
+    if (w && w.act === "restart") { var ro = restartOffer(inst); if (ro) return ro.label; }
     if (w) return w.verb;
     if (needs === "ready") { var st = FL.shipStep(inst, nextAct(inst)); if (st) return st.label; }
     return FLOCK_NEEDS_WORDS[needs] || "Open";
@@ -16212,7 +16344,7 @@
     if (w && KEY[w.act] && rowFlight(inst)) { waitAct(title, KEY[w.act]); flockBusy(title, w.verb); return; }
     if (w && w.act === "restart") {
       var ro = restartOffer(inst);
-      if (ro && !ro.busy) { restartSession(title, ro.how); flockBusy(title, w.verb); return; }
+      if (ro && !ro.busy) { restartSession(title, ro.how); flockBusy(title, ro.label); return; }
       if (ro && ro.busy) return;
     }
     if (w && w.act === "open") { select(title); return; }
@@ -16336,9 +16468,19 @@
     if (listLoaded && !all.total) {
       var empty = document.createElement("div");
       empty.className = "fl-empty";
-      var p = document.createElement("p");
-      p.textContent = "Nothing running. Type what you want done in the box below and a session starts on it.";
-      empty.appendChild(p);
+      // The picture in one breath (docs/vocabulary.md): a plain line for
+      // anyone first, then the precise model, quieter, for a programmer.
+      // Someone may open the phone before ever seeing the desktop (sweep
+      // 2026-12-14: preferred in every group of the usability study, 62 /
+      // 72 / 75, over the one line "Nothing running…" it replaces).
+      [["fl-empty-lead", "MindFlock runs AI agents for you, several at once."],
+       ["", "Tell one what to do in the box below and it starts working. You can answer it, steer it and see its work from this phone."],
+       ["fl-empty-more", "Each session is one agent on one task, on its own branch (its own copy of the code)."]].forEach(function (l) {
+        var p = document.createElement("p");
+        if (l[0]) p.className = l[0];
+        p.textContent = l[1];
+        empty.appendChild(p);
+      });
       var b = document.createElement("button");
       b.type = "button";
       b.className = "fl-empty-go";
@@ -16882,25 +17024,41 @@
     "voice-tut": "voice-tut-ok", "keys-sheet": "keys-done", "phones-sheet": "phones-done",
   };
   var sheetBack = { held: [], popping: 0 };
+  // A Back of ours on its way, or one about to start: a held sheet already
+  // closed whose entry the observer has not popped yet (it runs after the
+  // click that closed it). A push now would land above that entry and the
+  // pop would take it instead — a row in Sessions that opens its ask sheet
+  // lost the sheet that way.
+  function sheetBackPending() {
+    if (typeof sheetBack === "undefined" || !sheetBack) return false;
+    if (sheetBack.popping) return true;
+    return sheetBack.held.some(function (id) {
+      var el = document.getElementById(id);
+      return !el || el.classList.contains("hidden");
+    });
+  }
   function sheetBackPush(id) {
-    if (sheetBack.popping) { setTimeout(function () { sheetBackPush(id); }, 80); return; }
+    if (sheetBackPending()) { setTimeout(function () { sheetBackPush(id); }, 80); return; }
     var el = document.getElementById(id);
     if (!el || el.classList.contains("hidden") || sheetBack.held.indexOf(id) >= 0) return;
     try { history.pushState({ mfSheet: id }, ""); sheetBack.held.push(id); } catch (e) {}
   }
   function sheetBackWatch() {
     var mo = new MutationObserver(function (records) {
-      var gone = 0;
+      // Closed first, then opened: a sheet that opens as another closes
+      // (one tap) pushes its entry after the closed one's is popped.
+      var gone = 0, opened = [];
       records.forEach(function (r) {
         var id = r.target.id, open = !r.target.classList.contains("hidden");
         var at = sheetBack.held.indexOf(id);
-        if (open && at < 0) sheetBackPush(id);
+        if (open && at < 0) { if (opened.indexOf(id) < 0) opened.push(id); }
         else if (!open && at >= 0) { sheetBack.held.splice(at, 1); gone++; }
       });
       if (gone) {
         sheetBack.popping += 1;   // one traversal, one popstate
         try { history.go(-gone); } catch (e) { sheetBack.popping = 0; }
       }
+      opened.forEach(sheetBackPush);
     });
     Object.keys(FLOCK_SHEET_CLOSE).forEach(function (id) {
       var el = document.getElementById(id);

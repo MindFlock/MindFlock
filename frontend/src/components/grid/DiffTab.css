@@ -184,14 +184,17 @@
   padding: 10px 12px;
 }
 
-/* sticky toolbar: diffstat + split/unified toggle */
+/* sticky toolbar: diffstat + split/unified toggle. It wraps onto a second
+   line in a narrow tile (a 3×3 cut it at "Unc…": All changes / Uncommitted
+   and the split/unified switch were off the edge — workspace sweep). */
 .diff-toolbar {
   position: sticky;
   top: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 6px 10px;
   background: var(--panel-2);
   border-bottom: 1px solid var(--border);
@@ -374,6 +377,39 @@
 /* the changed-files count: the text colour, not the muted grey, so "5" reads */
 .pane-head .tabs button.map-tab:not(.active) .map-badge.map-changed {
   color: var(--text);
+}
+
+/* The Map, arrived by itself (lib/mapSituation): its tab with a small
+   attention dot (the tooltip says why), and a quiet × that hides it for that
+   situation. Arriving never takes the pane's tab. */
+.pane-head .tabs .map-tab-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pane-head .tabs button.map-tab .map-arrived-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  flex: none;
+}
+
+.pane-head .tabs button.map-tab.arrived:not(.active) {
+  color: var(--text);
+}
+
+.pane-head .tabs button.map-arrived-x {
+  padding: 0 3px;
+  min-height: 0;
+  height: 18px;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.55;
+}
+
+.pane-head .tabs button.map-arrived-x:hover {
+  opacity: 1;
 }
 
 .pane-head .tabs button.map-tab.active .queue-tab-badge {

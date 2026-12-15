@@ -190,7 +190,7 @@ class WorkflowAddon(Addon):
             buttons=[
                 ExtensionButton(
                     command="workflow.open",
-                    label="Bottlenecks",
+                    label="Where time goes",
                     title="Where each unit of work's time goes, start to commit",
                 ),
             ],

@@ -109,6 +109,15 @@ class ProviderConfig:
     #: captures the screen on every probe; empty = no parser (the waiting
     #: patterns alone flag ``clarify``).
     dialog_layout: str = ""
+    #: Regex the line right under the CLI's input-box rule (a ``───`` or
+    #: ``╌╌╌`` line) starts with: its input prompt (``> ``). Set, the box is
+    #: read as data (:meth:`GenericProvider.input_draft`): text after the
+    #: prompt that is not drawn dim is something a person typed and did not
+    #: send (a dim placeholder is not). Moving a session between devices needs
+    #: that answer to move it by itself; empty = the box can't be read, so the
+    #: CLI is moved only by hand, after the person says move anyway
+    #: (docs/placement.md). Verified against the real CLI's screen only.
+    input_prompt: str = ""
     #: Regex with ONE capture group holding a climbing turn counter from the
     #: CLI's status line. Feeds :meth:`BaseProvider.progress_token_pattern`.
     progress_pattern: str = ""
@@ -1148,6 +1157,9 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         waiting_patterns=(r"\[\s*(?:Y\s*e\s*s|N\s*o)\s*\]:[ \t]*\S{0,6}\s*\Z",),
         # Its dialogs as data: the confirm_ask line, answered letter + Enter.
         dialog_layout="aider",
+        # Its input box (tests/unit/data/input_box): aider 0.86: a ``────`` rule, then ``> `` (``ask> ``, ``architect> `` in
+        # other chat modes) and what was typed; no placeholder.
+        input_prompt=r"[\w-]*> ",
         # Uses YOUR provider API key — the upstream model API's rate limits
         # apply; MindFlock has no plan-level window to anchor.
         usage_window_kind="",
@@ -1370,6 +1382,9 @@ BUILTIN_CONFIGS: List[ProviderConfig] = [
         ),
         # Its dialogs as data: the tool-confirmation radio list.
         dialog_layout="goose",
+        # Its input box (tests/unit/data/input_box): goose 1.41: a dim ``╌╌╌`` rule, then ``> `` with the dim placeholder
+        # "Enter to send · Ctrl+J newline" while empty.
+        input_prompt=r"> ",
         # `goose run -t <text>` executes one instruction and exits. NOT `goose
         # session run` — one-shot args hang off the executable, which is why they
         # are kept separate from `command`. `-q` (quiet, goose 1.41.0: "printing
@@ -2425,6 +2440,20 @@ def _providers_dir() -> Path:
     return Path(home) / "providers"
 
 
+def _valid_regex(value) -> str:
+    """A TOML regex field: kept when it compiles, else "" (the feature stays
+    off rather than the provider failing to load)."""
+    import re
+
+    if not isinstance(value, str) or not value:
+        return ""
+    try:
+        re.compile(value)
+    except re.error:
+        return ""
+    return value
+
+
 def validate_dialog_layout(value) -> str:
     """A TOML ``[classify] dialog_layout`` → the layout name, ``""`` when
     unset. Raises ``ValueError`` for a name no parser has (the file is then
@@ -2482,6 +2511,7 @@ def _config_from_toml(raw: dict) -> ProviderConfig:
         working_patterns=tuple(classify.get("working_patterns", ()) or ()),
         waiting_patterns=tuple(classify.get("waiting_patterns", ()) or ()),
         dialog_layout=validate_dialog_layout(classify.get("dialog_layout", "")),
+        input_prompt=_valid_regex(classify.get("input_prompt", "")),
         progress_pattern=classify.get("progress_pattern", ""),
         resume_id_flag=launch.get("resume_id_flag", ""),
         session_id_flag=validate_session_id_flag(launch.get("session_id_flag", "")),

@@ -1,7 +1,7 @@
 {
   "name": "mindflock-frontend",
   "private": true,
-  "version": "0.18.0",
+  "version": "0.20.0",
   "license": "Apache-2.0",
   "type": "module",
   "description": "MindFlock web UI \u2014 React + TypeScript source; builds into backend/web/static/",
@@ -27,7 +27,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "playwright": "^1.66.0",
     "typescript": "^7.0.2",
-    "vite": "8.4.2",
+    "vite": "8.3.8",
     "vitest": "^5.1.2"
   },
   "overrides": {

@@ -13,6 +13,7 @@ import { refreshInstances } from "../state/queries";
 import { deviceApi, deviceTitle } from "./devices";
 import { rememberNewSessionChoice, useUi } from "../state/store";
 import { toast } from "./toast";
+import { placedToast, type PlacementDecision } from "./placement";
 import { claimTry } from "./couldntDo";
 import {
   clearStaleAlias,
@@ -65,6 +66,8 @@ export interface NewSessionSubmitCtx {
   draft: RunDraft;
   laneAtPress: MutableRefObject<{ lane: Lane; askFirst: boolean }>;
   deviceRef: MutableRefObject<string>;
+  /** Runs on = Auto: the create carries `place: "auto"` (docs/placement.md). */
+  autoRef?: MutableRefObject<boolean>;
   failedReopen: MutableRefObject<boolean>;
   submitArmAt: MutableRefObject<number>;
   setError: Dispatch<SetStateAction<string>>;
@@ -105,6 +108,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     draft,
     laneAtPress,
     deviceRef,
+    autoRef,
     failedReopen,
     submitArmAt,
     setError,
@@ -144,7 +148,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     refreshInstances();
     if (splitOn)
       toast(
-        `Starting it${name ? " — “" + name + "”" : ""}. Its agent decides whether to split; a plan shows in its Thread tab`,
+        `Starting it${name ? " — “" + name + "”" : ""}. Its agent decides whether to split; a plan shows in its Team run tab`,
         { duration: 6000 }
       );
     else if (n >= 2) {
@@ -255,6 +259,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     // Where it was aimed at the press — the picker can move once the dialog
     // has closed and reopened while this POST is still in flight.
     const target = deviceRef.current;
+    if (!target && autoRef?.current) body.place = "auto";
     // Named as the server will name it (the dialog's preview) — or no row at
     // all, and a "Creating…" toast, when there is nothing to name it from:
     // a row called "untitled" never shows during a create.
@@ -271,6 +276,9 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
         deviceApi(target)<Instance>("/api/instances", { json: anyway ? { ...body, start_anyway: true } : body })
       );
       const inst = { ...made, title: deviceTitle(target, made.title) };
+      // Auto sent it elsewhere (or fell back here): say where and why.
+      const placed = placedToast((made as { placement?: PlacementDecision }).placement);
+      if (placed) toast(placed);
       // The pending row BECOMES the answer, in place — renamed when the
       // server numbered it ("-2") — before the refresh, so there is never a
       // moment with no row, or with two.

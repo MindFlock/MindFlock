@@ -188,7 +188,7 @@ describe("Ctrl+K S / F / T", () => {
   it("are bound, and to the letters the spec reserves", () => {
     expect(CHORDS.s.desc).toBe("Message…");
     expect(CHORDS.f.desc).toBe("Goes as far as…");
-    expect(CHORDS.t.desc).toMatch(/^Thread/);
+    expect(CHORDS.t.desc).toMatch(/^Team run/);
   });
 
   it("Ctrl+K L went with the menu it opened, and no two chords share a letter", () => {
@@ -199,15 +199,14 @@ describe("Ctrl+K S / F / T", () => {
     expect(new Set(letters).size).toBe(letters.length);
   });
 
-  it("S opens the Thread composer addressed to the focused session; T just the Thread", () => {
+  it("S is Message… (the Queue box, pinned in threadTabWiring); T opens a lead's Team run tab", () => {
     const picked: string[] = [];
     setSessionSelector((t) => picked.push(t));
     try {
-      CHORDS.s.run("api");
-      expect(useUi.getState().threadComposeTarget).toMatchObject({ title: "api", to: "api" });
+      // A title no row knows yet runs as before (runChordAction).
       CHORDS.t.run("web");
       expect(useUi.getState().lastTab.web).toBe("thread");
-      expect(picked).toEqual(["api", "web"]);
+      expect(picked).toEqual(["web"]);
     } finally {
       setSessionSelector(selectSession);
     }

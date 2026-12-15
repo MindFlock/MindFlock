@@ -85,21 +85,3 @@ export function mapTabBadge(chip: { cls: string; label: string; title: string } 
     return { cls: "map-changed", label: n > 99 ? "99+" : String(n), title: `${n} changed file${n === 1 ? "" : "s"}` };
   return chip;
 }
-
-/** Whether the Map has anything to show yet: changed files, or any zone state
- * (zones, breaches, a block, a chip). The calm first hour folds the Map tab
- * into ⋯ until it does. */
-export function mapHasState(
-  inst: {
-    diff_stat?: { files?: number } | null;
-    redzone?: { zones?: number; breaches?: number; last_block_ts?: number | null } | null;
-  },
-  chip: unknown
-): boolean {
-  const rz = inst.redzone;
-  return (
-    (inst.diff_stat?.files || 0) > 0 ||
-    !!chip ||
-    (!!rz && ((rz.zones || 0) > 0 || (rz.breaches || 0) > 0 || (rz.last_block_ts || 0) > 0))
-  );
-}

@@ -39,6 +39,7 @@ import { CommitDialog } from "../components/dialogs/CommitDialog";
 import { MakePrDialog } from "../components/dialogs/MakePrDialog";
 import { MoveSessionDialog } from "../components/dialogs/MoveSessionDialog";
 import { MoveToRepoDialog } from "../components/dialogs/MoveToRepoDialog";
+import { MoveDeviceDialog } from "../components/dialogs/MoveDeviceDialog";
 import { CouldntDoDialog } from "../components/dialogs/CouldntDoDialog";
 import { MemoryConfirm } from "../components/MemoryConfirm";
 import { FolderPickerWindow } from "../components/FolderPickerWindow";
@@ -406,6 +407,7 @@ export function PopoutView({
       <MakePrDialog />
       <MoveSessionDialog />
       <MoveToRepoDialog />
+      <MoveDeviceDialog />
       <CouldntDoDialog />
       <MemoryConfirm />
       <FolderPickerWindow />

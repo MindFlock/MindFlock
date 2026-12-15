@@ -256,7 +256,7 @@ This respects the existing guards and does not duplicate them:
 * **Long-command chip and card:** the chip's tooltip adds *"Slowed to make
   room for other work (nothing was stopped)"*. Its menu and the card offer
   **Give it full speed**.
-* **Settings → General → Budgets, resume and sleep:** *"Make room for new
+* **Settings → General → Cost, restarts, memory and sleep → This computer:** *"Make room for new
   work when the CPU is busy"* (`general.fair_share`, per device, unset = on),
   with the never-slowed sessions listed, each with *allow*.
 * **Every decision is logged** with a one-sentence reason:

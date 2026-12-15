@@ -21,7 +21,10 @@ import { UsagePopNote, UsagePopTable, UsagePopover } from "./UsagePopover";
 import { Gauge, type GaugeView } from "./Gauge";
 import { cantReadText, rowsOnDevice, useDeviceUsage, useGaugeDevice } from "../../lib/deviceGauges";
 import {
+  USAGE_ALL_TAB,
   USAGE_NOTE,
+  USAGE_NOTE_ACCOUNTS,
+  USAGE_NOTE_METERED,
   USAGE_NOTE_PLAN,
   USAGE_PERIODS,
   USAGE_WINDOW_NOTE,
@@ -30,7 +33,7 @@ import {
   asUsageWindows,
   isPlanMode,
   isWeekly,
-  planHeadLabel,
+  providerHead,
   staleLabel,
   windowGauge,
   windowPillText,
@@ -89,7 +92,7 @@ function aggregate(instances: Instance[]): {
  *   weekly-only plan     ->  "Claude usage: 65% left this week · resets Tue 9:00 AM"
  *   plan, idle window    ->  "Claude usage: none yet this window"
  *   metered              ->  "Aider ~$4.20"   (real marginal spend) */
-function pillText(
+export function pillText(
   usage: UsageWindows | null,
   provs: UsageProviderEntry[],
   instances: Instance[],
@@ -98,7 +101,7 @@ function pillText(
   aggByProvider: Record<string, UsageAgg>,
 ): { head: string; title: string; gauge: Omit<GaugeView, "title"> } {
   let head = "Usage  ~" + fmtUsd(agg.cost);
-  let title = "Total estimated cost & token usage across all sessions — click for the breakdown";
+  let title = "Estimated cost and tokens of every session — click for the breakdown";
   // The top bar's gauge (Gauge): the provider's short name, the window's
   // share used and its number; the dollars where there is no window.
   let gauge: Omit<GaugeView, "title"> = { label: "Usage", share: null, value: "~" + fmtUsd(agg.cost), tone: "" };
@@ -121,16 +124,19 @@ function pillText(
         // The pill truncates in a narrow sidebar: the tooltip repeats it whole.
         title =
           target.label +
-          (isWeekly(w) ? " weekly limit: " : " plan window: ") +
+          (isWeekly(w) ? " weekly limit: " : " 5-hour limit: ") +
           text +
           (focusedProv ? " (focused session)" : " (default)") +
           (stale ? " — " + stale : "") +
           " — click for the breakdown";
       } else {
         head = tag + "none yet this window";
-        gauge = { label: target.label, share: null, value: "—", tone: "" };
+        // Nothing used yet reads as a number (workspace sweep): a bare "—"
+        // beside "CPU 64%" read as broken or missing.
+        gauge = { label: target.label, share: 0, value: "0%", tone: "" };
         title =
-          "No active " + target.label + " window — your next message starts one. Click for the breakdown";
+          target.label +
+          ": nothing used yet — your next message starts the 5-hour limit. Click for the breakdown";
       }
     } else {
       // Metered: this provider's dollars ARE real spend — show them.
@@ -138,7 +144,7 @@ function pillText(
       head = target.label + " ~" + fmtUsd(c);
       gauge = { label: target.label, share: null, value: "~" + fmtUsd(c), tone: "" };
       title =
-        target.label + " runs on your own API key — real marginal spend. Click for the breakdown";
+        target.label + " runs on your own API key — you pay for each use. Click for the breakdown";
     }
   }
   return { head, title, gauge };
@@ -259,7 +265,7 @@ export function OverallUsage() {
                   setTab("combined");
                 }}
               >
-                Combined
+                {USAGE_ALL_TAB}
               </button>
               {provs.map((p) => (
                 <button
@@ -297,10 +303,7 @@ export function OverallUsage() {
             // --- Single-provider view: plan window (if any) + THIS provider's
             // own Session/Day/Week/… token+cost breakdown.
             <>
-              <div className="usage-pop-head">
-                {active.label +
-                  (active.mode === "windowed" ? " · " + planHeadLabel(active.window) : " · metered")}
-              </div>
+              <div className="usage-pop-head">{providerHead(active)}</div>
               {active.mode === "windowed" && (
                 <UsagePopTable rows={planStripRows(active.window)} />
               )}
@@ -333,7 +336,7 @@ export function OverallUsage() {
                       difference: days the durable ledger recorded before any
                       account existed carry no identity, so they count in the
                       total and in nobody's row. */}
-                  <UsagePopNote text="Split from the day accounts were configured; earlier days count in the total only." />
+                  <UsagePopNote text={USAGE_NOTE_ACCOUNTS} />
                 </>
               )}
               <UsagePopNote text={period === "session" ? USAGE_NOTE : USAGE_WINDOW_NOTE[period]} />
@@ -343,13 +346,7 @@ export function OverallUsage() {
                   <UsagePopNote text={USAGE_NOTE_PLAN} />
                 </>
               ) : (
-                <UsagePopNote
-                  text={
-                    active.window_note ||
-                    "Runs on your own API key — the model API's rate limits apply; " +
-                      "no MindFlock-managed window."
-                  }
-                />
+                <UsagePopNote text={active.window_note || USAGE_NOTE_METERED} />
               )}
             </>
           ) : (

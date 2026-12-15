@@ -200,6 +200,13 @@
     <!-- What the message carries from Shared files: one chip per item (its
          thumbnail, name and ✕), right above the box (mobile.js HUB section). -->
     <div id="hub-chips" class="hidden" aria-label="From Shared files"></div>
+    <!-- Flock, Chat: Stop while the agent works (mobile.js chatStopSync):
+         one tap interrupts the turn, the session stays. Left, above 📎 —
+         never near Send. The same Stop as ⋯ → Stop and the Agent keys. -->
+    <div id="chat-stop-row" class="hidden">
+      <button type="button" id="chat-stop" aria-label="Stop the agent">Stop</button>
+      <span id="chat-stop-hint">Stops what it's doing now. The session stays.</span>
+    </div>
     <div id="composer">
       <!-- Shared files (mobile.js HUB section): a photo or file from this
            phone goes into Shared files and its code (file:k7m2) into the message —
@@ -517,7 +524,7 @@
           <div class="sheet-title">What do you want to work on?</div>
           <textarea id="new-text" rows="3" maxlength="2000"
                     autocomplete="off" autocapitalize="sentences" spellcheck="true"
-                    placeholder="e.g. fix the token refresh bug in acme-api, in a worktree"
+                    placeholder="e.g. fix the login bug in acme-api"
                     aria-label="What do you want to work on"></textarea>
           <!-- WHERE the session runs. Hidden until a second MindFlock device
                is connected on the tailnet (GET /api/devices) — with one device

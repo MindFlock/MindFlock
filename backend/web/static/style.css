@@ -7125,10 +7125,8 @@ a.conn-docs {
 
 .fl-palette-head {
   grid-column: 1 / -1;
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -7496,39 +7494,275 @@ a.conn-docs {
 .fl-fld-error {
   color: var(--red);
 }
-/* "Takes off…" (TakeoffDialog.tsx): the trigger's form inside the app's Modal.
-   The fields' own look (.fl-form) is StopParts.css's; the schedule row is TemplateEditor's. */
+/* "When <route> starts" (TakeoffDialog.tsx): a head, rows that scroll, and a
+   footer that stays in view. The fields' own look (.fl-form) is
+   FlywayCanvas.css's; the schedule row is TemplateEditor's (ScheduleDialog.css). */
 
 /* Its own card: the Modal is only the fixed backdrop (NewSessionDialog.css
    .modal), so without these the form floated bare over the Sky. Portaled to
    <body> (`portal`), so no transformed sky/shelf ancestor captures it. */
 .fl-takeoff {
-  width: min(560px, calc(100vw - 48px));
-  max-height: calc(100vh - 48px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100vh - 96px);
   box-sizing: border-box;
   background: var(--panel);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 22px;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.fl-takeoff-head {
+  padding: var(--sp-6) var(--sp-7) var(--sp-4);
+  border-bottom: 1px solid var(--border);
 }
 
 .fl-takeoff h2 {
-  margin: 0 0 6px;
-  font-size: 17px;
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
 }
 
 .fl-takeoff-lede {
-  margin: -4px 0 10px;
-  font-size: 12.5px;
+  margin: 0;
+  font-size: var(--fs-md);
 }
 
-.fl-takeoff .fl-trigger {
-  border: 0;
-  padding: 0;
-  background: none;
+/* The rows scroll between the head and the footer. A single column, not
+   .fl-form's auto-fill grid. */
+.fl-takeoff-body.fl-form {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-5) var(--sp-7);
+}
+
+.fl-takeoff-foot.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: var(--sp-5) var(--sp-7);
+  border-top: 1px solid var(--border);
+}
+
+.fl-takeoff-foot .fl-error {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+}
+
+/* Left-aligned labelled rows: the label in a column of its own, the control
+   and its one-line hint beside it. */
+.fl-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.fl-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  column-gap: var(--sp-6);
+  align-items: start;
+}
+
+.fl-row-label {
+  padding-top: 6px;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+.fl-row-ctl {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.fl-row-hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.fl-row-ctl > .fl-toggle,
+.fl-row-ctl > .fl-seg-host {
+  align-self: flex-start;
+}
+
+.fl-row-ctl > .fl-seg-host .rt-seg {
+  flex-wrap: wrap;
+}
+
+.fl-event-kinds {
+  padding-top: var(--sp-1);
+}
+
+@media (max-width: 560px) {
+  .fl-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--sp-2);
+  }
+
+  .fl-row-label {
+    padding-top: 0;
+  }
+}
+
+/* A repository / watched-repository path: the box takes the form's input look
+   beside its Browse… button, one height. */
+.fl-path > input {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 34px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  font-size: var(--fs-md);
+  font-family: inherit;
+  outline: none;
+}
+
+.fl-path > input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
+}
+
+.fl-path > input::placeholder {
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
+}
+
+.fl-path > .path-field-browse {
+  min-height: 34px;
+  border-radius: var(--radius-control);
+  font-size: var(--fs-sm);
+}
+
+/* The schedule editor inside a row: no checkbox to hang from, so no indent. */
+.fl-takeoff .fl-schedule-when,
+.fl-takeoff .fl-extras {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.fl-takeoff .fl-schedule-when .tpl-schedule-when,
+.fl-takeoff .fl-schedule-when .tpl-cron-preview {
+  padding-left: 0;
+}
+
+.fl-takeoff .fl-extras {
+  gap: var(--sp-5);
+}
+
+/* The agent: Default + a few + More…; More… opens a search under them. */
+.fl-agent-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.fl-agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.fl-agent-row > .fl-chiprow {
+  display: contents;
+}
+
+.fl-agent-more.fl-pick {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.fl-agent-more.fl-pick:hover {
+  color: var(--text);
+}
+
+.fl-agent-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2, var(--bg));
+}
+
+.fl-agent-all {
+  max-height: 148px;
+  overflow: auto;
+}
+
+/* More options: folded, with what is on beside its name when closed. */
+.fl-more {
+  border-top: 1px solid var(--border);
+  padding-top: var(--sp-5);
+}
+
+.fl-more-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  color: var(--muted);
+}
+
+.fl-more-sum::-webkit-details-marker {
+  display: none;
+}
+
+.fl-more-sum::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  transition: transform 0.12s;
+}
+
+.fl-more[open] > .fl-more-sum::before {
+  transform: rotate(90deg);
+}
+
+.fl-more-sum:hover {
+  color: var(--text);
+}
+
+.fl-more-sum:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.fl-more-on {
+  font-weight: var(--fw-regular);
+}
+
+.fl-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding-top: var(--sp-5);
 }
 
 /* The hook trigger's address: the read-only field takes the row, Copy beside it. */
@@ -7552,16 +7786,6 @@ a.conn-docs {
 
 .fl-hook-pending {
   font-style: italic;
-}
-
-/* The Schedule branch is THE schedule editor (TemplateEditor's ScheduleWhen,
-   the one Schedule's cards show): its row, the next-runs line and the note
-   stacked under the field caption. */
-.fl-takeoff .fl-schedule-when {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
 }
 /* All blocks (StopCatalog.tsx): the catalog's body — Blocks and Multi-step,
    each a grid of cards — in the app's Modal (a dialog-sized card, not the
@@ -7635,10 +7859,8 @@ a.conn-docs {
   margin: 0;
   padding: 0 2px;
   color: var(--fl-ink-muted, var(--muted));
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
 }
 
 /* Round 15: the kinds grouped by family — a grid per family under a thin
@@ -7905,7 +8127,7 @@ a.conn-docs {
 }
 
 .sky-catalog-list.compact.grouped .sky-catalog-label {
-  font-size: 10px;
+  font-size: var(--fs-xs);
 }
 
 .sky-catalog-list.compact .sky-catalog-card {
@@ -8105,10 +8327,8 @@ a.conn-docs {
   flex: none;
   padding-right: 2px;
   color: var(--fl-ink-muted, var(--muted));
-  font-size: 9.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -10129,6 +10349,15 @@ a.conn-docs {
   margin: 0;
   font-size: 12.5px;
   color: var(--muted);
+}
+
+/* "What it did" (useSessionLine's history) in the stop's dialog: a section
+   label in sentence case, like every other (Flights.css's .fl-group-head is
+   the Overview drawer's uppercase group head). */
+#stop-dialog .fl-group-head {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--fs-sm);
 }
 /* One session's line in the Sky (SkyLine.tsx). The host places it (absolute,
    at its layout's x/y); the line sizes itself to its diagram and reports
@@ -13114,6 +13343,21 @@ details.fl-group-waiting > summary {
   width: 96px;
 }
 
+/* A phone-width window: three narrower cells still fit on one line (at
+   112px the third wrapped under the first two, its arrow left dangling at
+   the start of the new line). */
+@media (max-width: 480px) {
+  .vp-cell,
+  .vision-picture.is-compact .vp-cell {
+    width: 88px;
+  }
+  .vp-sketch,
+  .vision-picture.is-compact .vp-sketch {
+    height: 40px;
+    max-width: 84px;
+  }
+}
+
 .vp-ink {
   fill: none;
   stroke: currentColor;
@@ -15828,6 +16072,85 @@ details.fl-group-waiting > summary {
 .devices-ssh-dot.failed { opacity: 1; color: var(--red); }
 .devices-ssh-script { max-height: 16em; overflow: auto; white-space: pre-wrap; font-size: 0.8em; padding: 6px; border-radius: var(--radius-sm); background: rgba(127, 127, 127, 0.1); }
 .devices-ssh-confirm { padding: 6px; border: 1px solid rgba(127, 127, 127, 0.4); border-radius: var(--radius); }
+
+/* Placement (DevicesPlacement.tsx): one card per device's capability report,
+   then this device's placement settings, per-repo rules and the log. */
+.placement-cards > li.placement-card {
+  gap: 6px;
+}
+
+.placement-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.placement-facts dt {
+  color: var(--muted);
+}
+
+.placement-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.placement-facts dd.warn {
+  color: var(--gold);
+}
+
+.placement-chip {
+  display: inline-block;
+  margin: 0 4px 2px 0;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.placement-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.placement-rule-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.placement-rule-table td {
+  padding: 4px 6px 4px 0;
+  vertical-align: middle;
+}
+
+.placement-rule-key {
+  font-family: var(--mono, monospace);
+  overflow-wrap: anywhere;
+}
+
+.placement-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.placement-undo {
+  margin-left: 8px;
+}
+
+.placement-proposal {
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+}
 /* The ask pop-up (AskDialog.tsx): a small card in the middle of the screen
    — the plain centred `.modal`, never `.top-dialog` — gold-edged like every
    "needs your answer" surface (the answer strip, the bell's Needs you). */
@@ -19342,10 +19665,855 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
     height: 40px;
   }
 }
+/* Check cards (components/todo/review): the "Ready to check" rows and
+   the card's detail with its verdict bar. Everything through the theme's
+   variables, so the accent and light themes follow. Card look matches the
+   Intake/Schedule cards (.tpl-card): --panel-2 fill, --border, --radius-lg. */
+
+/* ---- the rows -------------------------------------------------------- */
+
+.rv-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rv-row {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  padding: 7px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: inherit;
+}
+
+.rv-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+
+.rv-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rv-row.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.rv-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 500;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rv-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ---- chips ----------------------------------------------------------- */
+
+.rv-sess {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rv-sess-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone-neutral);
+}
+
+/* The proof status is the system's chip (StatusChip: .mf-chip, a tone by
+   status); layout only here. */
+.rv-status {
+  flex: none;
+}
+
+.rv-stat {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+
+.rv-add {
+  color: var(--green);
+}
+
+.rv-del {
+  color: var(--red);
+}
+
+.rv-dim {
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.rv-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.rv-link:hover {
+  text-decoration: underline;
+}
+
+/* ---- the detail ------------------------------------------------------ */
+
+/* The picked card, whole, in Decisions' right pane — drawn like the pane's
+   other details (no frame of its own: a bordered card inside the pane was
+   the dialog's look), its verdict bar at the foot. */
+.rv-detail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  color: var(--text);
+  overflow: hidden;
+}
+
+.rv-empty {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.rv-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rv-head-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rv-title {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rv-x {
+  flex: none;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rv-x:hover {
+  color: var(--text);
+  background: var(--panel);
+}
+
+.rv-branch {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--text);
+}
+
+.rv-head-acts {
+  display: flex;
+  gap: 6px;
+}
+
+.rv-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 0 12px;
+}
+
+.rv-sec {
+  padding: 10px 0 4px;
+}
+
+.rv-sec + .rv-sec {
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+/* The section label (system.css .mf-section-label): sentence case, never
+   caps. */
+.rv-sec h4 {
+  margin: 0 0 8px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.rv-sec h4 .rv-dim {
+  font-weight: var(--fw-regular);
+}
+
+.rv-says {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rv-claims,
+.rv-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rv-claim {
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+.rv-mark {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.rv-claim-pass .rv-mark {
+  color: var(--green-ink);
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.rv-claim-fail .rv-mark {
+  color: var(--red-ink);
+  background: var(--red);
+  border-color: var(--red);
+}
+
+.rv-claim-fail {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+}
+
+.rv-claim-none .rv-mark {
+  border-style: dashed;
+}
+
+.rv-claim-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rv-claim-text {
+  font-size: 13px;
+}
+
+.rv-claim-proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rv-how {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  overflow-wrap: anywhere;
+}
+
+.rv-who {
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  font-size: 10.5px;
+}
+
+.rv-output summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--accent);
+}
+
+.rv-output pre {
+  margin: 6px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+.rv-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.rv-step-works {
+  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
+}
+
+.rv-step-doesnt {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+}
+
+.rv-step-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.rv-expect {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rv-step-acts {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+
+/* ---- buttons --------------------------------------------------------- */
+
+/* Works / Doesn't are the system's small buttons (btnClass); the pressed
+   one fills with its answer's colour. */
+.btn.rv-works.on {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--green-ink);
+}
+
+.btn.rv-doesnt.on {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--red-ink);
+}
+
+/* ---- the verdict bar ------------------------------------------------- */
+
+.rv-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border);
+}
+
+.rv-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.rv-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.rv-grow {
+  flex: 1;
+}
+
+.rv-err {
+  font-size: 12px;
+  color: var(--red);
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+}
+
+.rv-sendback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.rv-sendback textarea {
+  resize: vertical;
+  min-height: 56px;
+  padding: 7px 9px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12.5px;
+}
+
+.rv-sendback textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.rv-row .rv-row-sess {
+  flex: none;
+  font-size: 11.5px;
+}
+/* --- To-do → Couldn't do (CouldntDoView.tsx) ------------------------------ */
+/* The To-do body's two panes (.todo-body), its rows shaped like the check
+   cards' (review.css .rv-row), reasons as chips. */
+
+/* "1 not sorted": a line under the group's head, not a second heading. */
+.cd-summary {
+  margin: 0 0 6px;
+  font-size: var(--fs-sm, 12px);
+  color: var(--muted);
+}
+
+.cd-fixable {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+
+.cd-empty {
+  margin: 8px 0;
+  font-size: 12.5px;
+}
+
+.cd-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cd-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+  cursor: pointer;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: inherit;
+}
+
+.cd-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+
+.cd-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.cd-row.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.cd-row-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cd-row-task {
+  font-weight: 600;
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cd-row-meta,
+.cd-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.cd-newer {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--green);
+}
+
+/* ---- reason chips ------------------------------------------------------ */
+/* The row's reason is the system's chip (.mf-chip, its tone by reason); not
+   sorted yet stays quiet. Layout only here. */
+.cd-chip {
+  flex: none;
+}
+
+/* The detail's reason picker: one pick of three, small secondary buttons;
+   the picked one lit like the head's mode toggle. */
+.cd-reason-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cd-reason-pick .btn.cd-pick.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+  font-weight: var(--fw-semibold);
+}
+
+/* ---- detail ------------------------------------------------------------ */
+.cd-task {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.cd-wrong-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cd-wrong {
+  padding: 6px 8px;
+  resize: vertical;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.cd-tries ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+
+.cd-last-done {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--green);
+}
+
+/* Remove from the list (destructive, red) stands apart from Try again and
+   Mark done, at the far end of the row. */
+.cd-detail .todo-detail-acts > .btn-danger {
+  margin-left: auto;
+}
+/* --- To-do → Left over (components/tidy/TidyView.tsx) -------------------- */
+/* One column: the groups (by the session that started them), then a foot
+   with Select all safe, the keep-branch switch and the one Close button.
+   Rows shaped like Couldn't do's (.cd-row), kinds as chips. */
+
+.tidy-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tidy-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tidy-intro {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.tidy-tally {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.tidy-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 2px;
+}
+
+/* Loading / couldn't load / nothing left over: the board's one-line look
+   (.todo-empty-line, TodoDialog.css). */
+.tidy-empty {
+  margin: 8px 0;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  max-width: 70ch;
+}
+
+.tidy-group-head {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.tidy-group.is-gone .tidy-group-head {
+  color: var(--muted);
+}
+
+.tidy-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tidy-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+}
+
+.tidy-row.is-ticked {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+/* Centred on the title's line (24px, the Open button's height). */
+.tidy-tick {
+  margin-top: 4px;
+}
+
+/* No box to tick: the cell keeps its width so every row's text lines up. */
+.tidy-tick-none {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+/* The app's checkbox (the New dialog's, NewSessionDialog.css): a rounded
+   outline box that fills with the accent and a white tick when on. Its
+   empty edge a step darker than the New dialog's: it sits on a row's
+   panel-2 fill, where the plain border all but vanished. */
+.tidy-check {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 55%, var(--border));
+  border-radius: var(--radius-sm);
+  background: var(--panel, var(--panel-2));
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+.tidy-check:hover {
+  border-color: var(--accent);
+}
+.tidy-check:checked {
+  border-color: var(--accent);
+  background: var(--accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M2.5 6.3 5 8.8l4.5-5'/%3E%3C/svg%3E")
+    center / 11px 11px no-repeat;
+}
+.tidy-check:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tidy-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tidy-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--ctl-h-sm, 24px);
+}
+
+.tidy-title {
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tidy-age {
+  margin-left: auto;
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The kind and "Needs a look" are the system's chips (.mf-chip, tones by
+   the StateChip rule): layout only here. */
+.tidy-top .mf-chip {
+  flex: none;
+}
+
+.tidy-reason {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.tidy-meta {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tidy-branch {
+  font-size: 11px;
+}
+
+.tidy-jobs {
+  margin: 0;
+  padding: 0 0 0 14px;
+  font-size: 11.5px;
+}
+
+/* What the row does and its Open, on the title's line in every row. */
+.tidy-acts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tidy-action {
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+
+.tidy-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.tidy-keep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.tidy-result {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.tidy-foot .btn {
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .tidy-foot {
+    flex-wrap: wrap;
+  }
+}
 /* Decisions — the deck view (components/decisions/DecisionsView.tsx).
    Tokens only (styles/tokens.css, tones.css): both themes follow. */
 
 #decisions-view {
+  container: decisions / inline-size;
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -19355,12 +20523,18 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   padding: 0 var(--sp-5, 12px) var(--sp-5, 12px);
 }
 
+/* The head: title · ? · (the deck's count and keys) on the left; the mode,
+   + Add and ⋯ on the right. It was a dialog's head and the view gave it no
+   top padding (the dialog's frame used to), so its 28px buttons sat hard
+   against the window's top edge. The padding is the head's own: it is
+   sticky, and its fill covers what scrolls under it. */
 .dc-head {
   flex: 0 0 auto;
   position: sticky;
   top: 0;
   z-index: 2;
   background: var(--bg);
+  padding: var(--sp-5, 12px) 0 var(--sp-4, 8px);
 }
 
 .dc-count {
@@ -19373,6 +20547,14 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
   font-size: var(--fs-xs);
   color: var(--muted);
   white-space: nowrap;
+}
+/* The keys say it once more in the head; under ~800px of view they would
+   push the mode, + Add and ⋯ to a second line, and the card's own buttons
+   carry the same arrows (← Reject, ↑ Steer, ↓ Later, Approve →). */
+@container decisions (max-width: 800px) {
+  .dc-keys {
+    display: none;
+  }
 }
 .dc-keys kbd,
 .dc-options kbd {
@@ -20449,6 +21631,169 @@ p.dc-muted {
 .dc-narrow .dc-steer-row input {
   flex-basis: 100%;
   height: 40px;
+}
+
+/* --- One place: the head's toggle, the scope line, the board -------------- */
+
+/* The head wraps on a narrow window rather than pushing its buttons off:
+   the right-hand group moves under the title as one. */
+.dc-head {
+  flex-wrap: wrap;
+  row-gap: var(--sp-3);
+}
+.dc-head-acts {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-left: auto;
+}
+
+/* The toggle and, on the first open, its hint under it (a note, not a
+   dialog: nothing waits on it). */
+.dc-mode-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.dc-mode-hint {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: 280px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  box-shadow: var(--shadow-md, 0 4px 14px rgb(0 0 0 / 0.18));
+}
+
+.dc-mode-hint::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: 24px;
+  width: 10px;
+  height: 10px;
+  border-left: 1px solid var(--accent);
+  border-top: 1px solid var(--accent);
+  background: var(--panel);
+  transform: rotate(45deg);
+}
+
+.dc-head .dc-mode-hint-x {
+  flex: none;
+  min-height: 0;
+  border-radius: var(--radius-sm);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.dc-head .dc-mode-hint-x:hover {
+  color: var(--text);
+}
+
+/* One at a time | List (lib/deckMode): one segmented control, the picked
+   half lit — the height of the buttons beside it (--ctl-h). Two classes
+   deep: the dialog-era `.ws-head button` (smallDialogs.css) would otherwise
+   give each half a box of its own. */
+.dc-mode {
+  display: inline-flex;
+  box-sizing: border-box;
+  height: var(--ctl-h, 28px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  flex: none;
+  background: var(--panel);
+}
+.dc-head .dc-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 0;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dc-head .dc-mode-btn + .dc-mode-btn {
+  border-left: 1px solid var(--border);
+}
+.dc-head .dc-mode-btn:hover {
+  color: var(--text);
+  border-color: var(--border);
+}
+.dc-head .dc-mode-btn.active {
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+.dc-head .dc-mode-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* "Only mac-mini — 2 more need you elsewhere · Show all". */
+.dc-scope {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.dc-scope {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+}
+
+/* The board (List, Your list, Couldn't do, Left over, History) fills the view
+   under the head and scrolls inside its own columns. */
+#decisions-view.dc-has-board {
+  overflow: hidden;
+}
+#decisions-view > .todo-body,
+#decisions-view > .tidy-body,
+#decisions-view > .todo-body.cd-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 10px;
+}
+#decisions-view .todo-menu-pop button {
+  justify-content: flex-start;
+}
+
+/* Every disabled button in Decisions is the system's disabled look
+   (system.css: the quiet panel, a solid edge). Settings' older dashed look
+   (screens.css `.btn-primary:disabled`) leaks its border-style into any
+   `.btn-primary`, which read as a different kind of control (Left over's
+   Close with nothing ticked). */
+#decisions-view .btn:disabled,
+#decisions-view .btn-primary:disabled {
+  border-style: solid;
 }
 /* The Shared files drawer (HubPanel.tsx): on the right, under the top bar.
    Every colour is a theme token, so it follows dark / light / the coloured
@@ -21938,23 +23283,17 @@ p.dc-muted {
   flex: 1;
 }
 
-.feedback-actions button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+/* The footer's buttons are the app's own (.btn tiers, styles/system.css):
+   Send primary, Cancel secondary, the rest quiet. They were bare <button>s
+   wearing the browser's look (owner, 2026-12-15). Discard is destructive but
+   small, so it is a quiet button in the broken tone, not a red slab beside
+   Send. */
+.feedback-actions .feedback-discard {
+  color: var(--red);
 }
 
-.feedback-actions button.primary:disabled {
-  opacity: 0.5;
-}
-
-.feedback-next {
-  background: none;
-  border: 0;
-  padding: 0;
+.feedback-actions .feedback-next {
   color: var(--accent);
-  cursor: pointer;
-  font-size: 13px;
 }
 /* "Ask how something works" (components/helpAsk/AskHelp.tsx): a small card
    beside the sidebar's foot (left set in JS), bottom-anchored. Above the
@@ -22244,941 +23583,6 @@ p.dc-muted {
   font-size: 12px;
   max-height: 220px;
   overflow-y: auto;
-}
-/* Check cards (components/todo/review): the "Ready to check" rows and
-   the card's detail with its verdict bar. Everything through the theme's
-   variables, so the accent and light themes follow. Card look matches the
-   Intake/Schedule cards (.tpl-card): --panel-2 fill, --border, --radius-lg. */
-
-/* ---- the rows -------------------------------------------------------- */
-
-.rv-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.rv-row {
-  width: 100%;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  text-align: left;
-  cursor: pointer;
-  padding: 7px 11px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  font-family: inherit;
-}
-
-.rv-row:hover {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
-}
-
-.rv-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.rv-row.selected {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.rv-row-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-weight: 500;
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rv-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-/* ---- chips ----------------------------------------------------------- */
-
-.rv-sess {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 220px;
-  padding: 1px 7px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.rv-sess-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--tone-neutral);
-}
-
-.rv-status {
-  flex: none;
-  font-size: 10.5px;
-  line-height: 1.5;
-  padding: 0 7px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.rv-status-all_checked {
-  color: var(--green);
-  border-color: color-mix(in srgb, var(--green) 50%, transparent);
-  background: color-mix(in srgb, var(--green) 10%, transparent);
-}
-
-.rv-status-failed {
-  color: var(--red);
-  border-color: color-mix(in srgb, var(--red) 50%, transparent);
-  background: color-mix(in srgb, var(--red) 10%, transparent);
-}
-
-.rv-status-unchecked,
-.rv-status-no_proof {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
-  background: color-mix(in srgb, var(--gold) 8%, transparent);
-}
-
-.rv-status-checking {
-  color: var(--tone-waiting);
-  border-color: color-mix(in srgb, var(--tone-waiting) 45%, transparent);
-  background: color-mix(in srgb, var(--tone-waiting) 10%, transparent);
-}
-
-.rv-status-sent_back {
-  color: var(--muted);
-  border-style: dashed;
-}
-
-.rv-stat {
-  font-variant-numeric: tabular-nums;
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-}
-
-.rv-add {
-  color: var(--green);
-}
-
-.rv-del {
-  color: var(--red);
-}
-
-.rv-dim {
-  color: var(--muted);
-  font-weight: normal;
-}
-
-.rv-link {
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.rv-link:hover {
-  text-decoration: underline;
-}
-
-/* ---- the detail ------------------------------------------------------ */
-
-.rv-detail {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  color: var(--text);
-  overflow: hidden;
-}
-
-.rv-empty {
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-.rv-head {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.rv-head-top {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.rv-title {
-  margin: 0;
-  flex: 1;
-  min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.rv-x {
-  flex: none;
-  background: transparent;
-  border: none;
-  color: var(--muted);
-  font-size: 18px;
-  line-height: 1;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.rv-x:hover {
-  color: var(--text);
-  background: var(--panel);
-}
-
-.rv-branch {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-  color: var(--text);
-}
-
-.rv-head-acts {
-  display: flex;
-  gap: 6px;
-}
-
-.rv-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 4px 16px 12px;
-}
-
-.rv-sec {
-  padding: 10px 0 4px;
-}
-
-.rv-sec + .rv-sec {
-  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-}
-
-.rv-sec h4 {
-  margin: 0 0 8px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.rv-sec h4 .rv-dim {
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-.rv-says {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.rv-claims,
-.rv-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.rv-claim {
-  display: flex;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  border: 1px solid var(--border);
-}
-
-.rv-mark {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
-  border: 1px solid var(--border);
-  color: var(--muted);
-}
-
-.rv-claim-pass .rv-mark {
-  color: var(--green-ink);
-  background: var(--green);
-  border-color: var(--green);
-}
-
-.rv-claim-fail .rv-mark {
-  color: var(--red-ink);
-  background: var(--red);
-  border-color: var(--red);
-}
-
-.rv-claim-fail {
-  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
-}
-
-.rv-claim-none .rv-mark {
-  border-style: dashed;
-}
-
-.rv-claim-body {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.rv-claim-text {
-  font-size: 13px;
-}
-
-.rv-claim-proof {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.rv-how {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 1px 6px;
-  overflow-wrap: anywhere;
-}
-
-.rv-who {
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  font-size: 10.5px;
-}
-
-.rv-output summary {
-  cursor: pointer;
-  font-size: 11.5px;
-  color: var(--accent);
-}
-
-.rv-output pre {
-  margin: 6px 0 0;
-  max-height: 220px;
-  overflow: auto;
-  padding: 8px 10px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-  white-space: pre-wrap;
-}
-
-.rv-step {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  font-size: 13px;
-}
-
-.rv-step-works {
-  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
-}
-
-.rv-step-doesnt {
-  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
-}
-
-.rv-step-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.rv-expect {
-  margin-top: 2px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.rv-step-acts {
-  flex: none;
-  display: flex;
-  gap: 4px;
-}
-
-/* ---- buttons --------------------------------------------------------- */
-
-.rv-btn {
-  cursor: pointer;
-  font-size: 12px;
-  font-family: inherit;
-  padding: var(--ctl-pad, 5px 12px);
-  min-height: var(--ctl-h, 28px);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.rv-btn:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-
-.rv-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.rv-btn-sm {
-  font-size: 11px;
-  padding: var(--ctl-pad-sm, 3px 10px);
-  min-height: var(--ctl-h-sm, 24px);
-}
-
-.rv-btn-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.rv-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-  border-color: var(--accent);
-}
-
-.rv-btn-warn {
-  border-color: color-mix(in srgb, var(--red) 60%, var(--border));
-  color: var(--red);
-}
-
-.rv-works.on {
-  border-color: var(--green);
-  background: var(--green);
-  color: var(--green-ink);
-}
-
-.rv-doesnt.on {
-  border-color: var(--red);
-  background: var(--red);
-  color: var(--red-ink);
-}
-
-/* ---- the verdict bar ------------------------------------------------- */
-
-.rv-verdict {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 16px 12px;
-  border-top: 1px solid var(--border);
-  background: var(--panel);
-}
-
-.rv-note {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.rv-acts {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  justify-content: flex-end;
-}
-
-.rv-grow {
-  flex: 1;
-}
-
-.rv-err {
-  font-size: 12px;
-  color: var(--red);
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
-  background: color-mix(in srgb, var(--red) 8%, transparent);
-}
-
-.rv-sendback {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-}
-
-.rv-sendback textarea {
-  resize: vertical;
-  min-height: 56px;
-  padding: 7px 9px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12.5px;
-}
-
-.rv-sendback textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-.rv-row .rv-row-sess {
-  flex: none;
-  font-size: 11.5px;
-}
-/* --- To-do → Couldn't do (CouldntDoView.tsx) ------------------------------ */
-/* The To-do body's two panes (.todo-body), its rows shaped like the check
-   cards' (review.css .rv-row), reasons as chips. */
-
-.cd-summary {
-  margin: 0 0 2px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.cd-fixable {
-  margin: 0 0 8px;
-  font-size: 12px;
-}
-
-.cd-empty {
-  margin: 8px 0;
-  font-size: 12.5px;
-}
-
-.cd-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.cd-row {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  text-align: left;
-  cursor: pointer;
-  padding: 9px 11px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  font-family: inherit;
-}
-
-.cd-row:hover {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
-}
-
-.cd-row:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.cd-row.selected {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.cd-row-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.cd-row-task {
-  font-weight: 600;
-  font-size: 13px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.cd-row-meta,
-.cd-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.cd-newer {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--green);
-}
-
-/* ---- reason chips ------------------------------------------------------ */
-.cd-chip {
-  flex: none;
-  font-size: 10.5px;
-  line-height: 1.6;
-  padding: 0 8px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  background: transparent;
-  white-space: nowrap;
-  font-family: inherit;
-}
-
-.cd-chip-unclear {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
-}
-
-.cd-chip-no_check {
-  color: var(--tone-waiting);
-  border-color: color-mix(in srgb, var(--tone-waiting) 45%, transparent);
-}
-
-.cd-chip-model_limit {
-  color: var(--red);
-  border-color: color-mix(in srgb, var(--red) 45%, transparent);
-}
-
-.cd-chip-unsorted {
-  border-style: dashed;
-}
-
-/* The detail's reason picker: the same chips, as buttons. */
-.cd-reason-pick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.cd-reason-pick .cd-chip {
-  cursor: pointer;
-  font-size: 12px;
-  padding: 2px 10px;
-}
-
-.cd-reason-pick .cd-chip:not(.on) {
-  color: var(--muted);
-  border-color: var(--border);
-}
-
-.cd-reason-pick .cd-chip.on {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-  font-weight: 600;
-}
-
-/* ---- detail ------------------------------------------------------------ */
-.cd-task {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 14px;
-}
-
-.cd-wrong-label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.cd-wrong {
-  padding: 6px 8px;
-  resize: vertical;
-  font: inherit;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--text);
-}
-
-.cd-tries ul {
-  margin: 4px 0 0;
-  padding-left: 18px;
-  font-size: 12px;
-}
-
-.cd-last-done {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--green);
-}
-/* --- To-do → Left over (components/tidy/TidyView.tsx) -------------------- */
-/* One column: the groups (by the session that started them), then a foot
-   with Select all safe, the keep-branch switch and the one Close button.
-   Rows shaped like Couldn't do's (.cd-row), kinds as chips. */
-
-.tidy-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.tidy-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.tidy-intro {
-  flex: 1 1 100%;
-  margin: 0;
-  font-size: 12.5px;
-}
-
-.tidy-tally {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.tidy-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding-right: 2px;
-}
-
-.tidy-empty {
-  margin: 8px 0;
-  font-size: 12.5px;
-  max-width: 70ch;
-}
-
-.tidy-group-head {
-  margin: 0 0 6px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.tidy-group.is-gone .tidy-group-head {
-  color: var(--muted);
-}
-
-.tidy-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.tidy-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 10px;
-  padding: 9px 11px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-}
-
-.tidy-row.is-ticked {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-
-.tidy-tick {
-  margin-top: 3px;
-}
-
-.tidy-main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tidy-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.tidy-title {
-  font-weight: 600;
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tidy-age {
-  margin-left: auto;
-  flex: none;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.tidy-chip {
-  flex: none;
-  font-size: 10.5px;
-  line-height: 1.6;
-  padding: 0 8px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  color: var(--muted);
-}
-
-.tidy-chip-finished,
-.tidy-chip-ticket_done {
-  color: var(--green);
-  border-color: color-mix(in srgb, var(--green) 40%, transparent);
-}
-
-.tidy-chip-unmerged,
-.tidy-chip-pushed_orphan {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
-}
-
-.tidy-chip-dirty,
-.tidy-chip-job {
-  color: var(--red);
-  border-color: color-mix(in srgb, var(--red) 40%, transparent);
-}
-
-.tidy-reason {
-  font-size: 12.5px;
-  line-height: 1.4;
-}
-
-.tidy-meta {
-  font-size: 11.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tidy-branch {
-  font-size: 11px;
-}
-
-.tidy-jobs {
-  margin: 0;
-  padding: 0 0 0 14px;
-  font-size: 11.5px;
-}
-
-.tidy-acts {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-}
-
-.tidy-action {
-  font-size: 11px;
-  white-space: nowrap;
-  color: var(--muted);
-}
-
-.tidy-action-open {
-  color: var(--red);
-}
-
-.tidy-open {
-  font-size: 12px;
-}
-
-.tidy-foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.tidy-keep {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.tidy-result {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 12px;
-}
-
-.tidy-foot .btn-primary {
-  flex: none;
-}
-
-@media (max-width: 720px) {
-  .tidy-foot {
-    flex-wrap: wrap;
-  }
 }
 /* A pop-out window (popout/PopoutApp.tsx): a window bar over one pane.
 
@@ -24342,27 +24746,45 @@ body #mf-winctl {
   opacity: 0.6;
 }
 
+/* A gauge under strain. The top bar can be any colour (a theme's blue, a
+   dark bar, a pale one), so the WORDS never take the warning hue: gold on
+   blue read as nothing (owner, 2026-12-15). The label and number keep the
+   bar's own text colour, which every theme already guarantees is readable
+   there, and get heavier; the hue lives in the meter's fill and the dot,
+   mixed toward the bar's text colour so it stands out from the bar whatever
+   the bar is, on a track that is itself a tint of that text colour. */
 #topbar .tb-gauge.tg-warn .tg-label,
 #topbar .tb-gauge.tg-warn .tg-num {
-  color: var(--gold);
+  color: var(--text);
+  font-weight: 600;
 }
 
 #topbar .tb-gauge.tg-crit .tg-label,
 #topbar .tb-gauge.tg-crit .tg-num {
-  color: var(--red);
-  font-weight: 600;
+  color: var(--text);
+  font-weight: 700;
+}
+
+#topbar .tb-gauge.tg-warn .tg-meter,
+#topbar .tb-gauge.tg-crit .tg-meter {
+  background: color-mix(in srgb, var(--text) 22%, transparent);
 }
 
 #topbar .tb-gauge.tg-warn .tg-meter > span,
 #topbar .tb-gauge.tg-warn .tg-dot {
-  background: var(--gold);
+  background: color-mix(in srgb, var(--gold) 55%, var(--text));
   opacity: 1;
 }
 
 #topbar .tb-gauge.tg-crit .tg-meter > span,
 #topbar .tb-gauge.tg-crit .tg-dot {
-  background: var(--red);
+  background: color-mix(in srgb, var(--red) 55%, var(--text));
   opacity: 1;
+}
+
+/* Critical is said by more than a hue: a ring round the whole gauge. */
+#topbar .tb-gauge.tg-crit {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 55%, transparent);
 }
 
 /* Another device that can't answer (lib/deviceGauges): a state, not a
@@ -25235,6 +25657,14 @@ body.narrow .sidebar-resizer {
   gap: 6px;
 }
 
+/* "Panes on screen" over Auto 1 2 4 9 (only while they show). */
+#sidebar .vm-caption {
+  margin: 0 0 -2px 2px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+
 #view-modes .vm-nums {
   display: flex;
   flex: 1;
@@ -25449,6 +25879,11 @@ body.narrow .sidebar-resizer {
 
 #sidebar .device-group .dev-toggle {
   gap: 4px;
+  /* The name is never cut ("This device (preview-…"): when it and the
+     counts don't fit on one line, the counts drop under it (workspace
+     sweep, pass 2). */
+  flex-wrap: wrap;
+  row-gap: 2px;
 }
 
 #sidebar .device-group .dev-caret {
@@ -25461,6 +25896,9 @@ body.narrow .sidebar-resizer {
   color: var(--text);
   flex: 0 1 auto;
   min-width: 4em;
+  /* Whole, not "…": a host longer than the rail wraps rather than cuts. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 #sidebar .device-group .dev-counts {
@@ -25487,6 +25925,25 @@ body.narrow .sidebar-resizer {
   font-weight: 700;
   line-height: 1.5;
   white-space: nowrap;
+}
+
+/* The count as a door (Decisions, only this device's): the same pill,
+   pressable. */
+#sidebar .device-group .dev-needs-btn {
+  flex: none;
+  border: 0;
+  font-family: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+#sidebar .device-group .dev-needs-btn:hover {
+  filter: brightness(0.95);
+}
+
+#sidebar .device-group .dev-needs-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 #sidebar .device-group .dev-more {
@@ -25658,6 +26115,15 @@ body.narrow .sidebar-resizer {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The empty rail's one quiet line (no sessions at all): words, not a second
+   New session button — the main area has that. */
+#sidebar .rail-empty {
+  margin: 10px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 }
 
@@ -28527,9 +28993,11 @@ p.set-hint {
   background: rgba(var(--accent-rgb), 0.14);
 }
 
-/* No hover to reveal it (touch): always drawn. */
+/* No hover (touch): drawn wherever it is shown (the selected row; see
+   "No hover" below). */
 @media (hover: none) {
-  .inst .row-kebab {
+  .inst .row-kebab,
+  .inst .kill {
     opacity: 1;
   }
 }
@@ -28774,7 +29242,8 @@ p.set-hint {
   color: var(--muted);
 }
 
-/* The orchestrator's roll-up, most urgent first; a click opens its Thread. */
+/* The orchestrator's roll-up, most urgent first; a click opens the worker
+   that needs you first. */
 .inst .lineage.workers {
   color: var(--muted);
   cursor: pointer;
@@ -28895,16 +29364,172 @@ p.set-hint {
   outline-offset: -1px;
 }
 
-/* No hover to reveal it (touch): always drawn. */
-@media (hover: none) {
-  .inst .kill {
-    opacity: 1;
-  }
-}
+
 
 .inst .kill:hover {
   color: var(--red);
   background: rgba(222, 97, 62, 0.12);
+}
+
+/* The ⋮ and ✕ sit at the TOP-RIGHT, on the name's line, where every list
+   puts a row's actions (the owner, 2026-12-15: at the bottom-right corner,
+   over the workers line, they were "very unintuitive and unnatural"). The
+   workspace sweep's win stays: at rest they cost the name no width (held as
+   invisible slots they cut names to "billing-…").
+
+   Where a pointer can hover: drawn on hover, keyboard focus in the row, the
+   selected row and an open menu (and always for a gone session's Delete).
+   Then the row's right padding grows by their width (--row-act-w), so the
+   name's line makes room — the state chip moves left, never under them; the
+   name shortens by that much only while they show; the marks re-fold to the
+   new room (measureMarks follows the row's size). The lines under the name
+   (purpose, workers) take that width back with a negative margin, so they
+   never re-wrap: only the name's line moves. Two 24 px targets with a 4 px
+   gap, so ✕ is never a slip away from ⋮. */
+.inst-row {
+  /* The name's line top, so the actions line up with it (the padding
+     below reads it too). */
+  --row-pad-top: var(--sp-4);
+  --row-act-w: 0px;
+}
+
+.inst-row.has-wide-task {
+  --row-pad-top: 5px;
+}
+
+@media (hover: hover) {
+  .inst-row > .row-kebab,
+  .inst-row > .kill {
+    position: absolute;
+    /* Centred on the name's line (20 px tall: the chip's height). */
+    top: calc(var(--row-pad-top) - 2px);
+    z-index: 2;
+    width: 24px;
+    height: 24px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    text-align: center;
+  }
+
+  .inst-row > .kill {
+    right: 4px;
+    line-height: 24px;
+  }
+
+  /* A gone session's Delete is a word, always drawn. */
+  .inst-row > .kill.cleanup {
+    width: auto;
+    padding: 0 6px;
+  }
+
+  .inst-row > .row-kebab {
+    right: 32px;
+  }
+
+  .inst-row:has(> .kill.cleanup) > .row-kebab {
+    right: 66px;
+  }
+
+  /* A window row's empty stand-in for the ⋮ costs nothing either, so its
+     chip still lines up with the session rows'. */
+  .inst-row > .row-kebab-slot {
+    width: 0;
+    margin: 0;
+  }
+
+  /* Shown: the name's line makes room for them. */
+  .inst-row:hover,
+  .inst-row:has(:focus-visible),
+  .inst:focus-visible .inst-row,
+  .inst.active .inst-row,
+  .inst-row:has(> .row-kebab.open) {
+    --row-act-w: 56px;
+    /* 4 px of the row's own padding are the ✕'s margin, so the name's line
+       gives up the actions' width and nothing more. */
+    padding-right: calc(4px + var(--row-act-w));
+  }
+
+  .inst-row:has(> .kill.cleanup) {
+    --row-act-w: 90px;
+    padding-right: calc(4px + var(--row-act-w));
+  }
+
+  /* A worker's name column (it carries a line under the name) keeps a 34 px
+     floor at rest; while the actions show it may go below it, so the state
+     chip stays on the name's line instead of dropping under it (a nested
+     row at the rail's minimum width). The column clips its name. */
+  .inst-row:hover > .meta.has-lineage,
+  .inst-row:has(:focus-visible) > .meta.has-lineage,
+  .inst:focus-visible .inst-row > .meta.has-lineage,
+  .inst.active .inst-row > .meta.has-lineage,
+  .inst-row:has(> .row-kebab.open) > .meta.has-lineage {
+    min-width: 0;
+  }
+
+  /* The lines under the name keep their width: they reach back into the
+     room the actions took on the name's line. (".inst" first: these
+     outrank the lines' own rules further down.) */
+  .inst .inst-row > .lineage.task-line.wide {
+    flex-basis: calc(100% + var(--row-act-w));
+    max-width: calc(100% - 16px + var(--row-act-w));
+    margin-right: calc(-1 * var(--row-act-w));
+  }
+
+  .inst .inst-row > .roll-line {
+    flex-basis: calc(100% + var(--row-act-w));
+    margin-right: calc(-1 * var(--row-act-w));
+  }
+
+  .inst-row > .kill:hover {
+    background: color-mix(in srgb, var(--red) 14%, var(--panel-2));
+  }
+
+  .inst-row > .row-kebab:hover {
+    background: color-mix(in srgb, var(--text) 10%, var(--panel-2));
+  }
+
+  .inst-row > .row-kebab.open {
+    background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+  }
+
+  /* Hidden, they are not there for the pointer either: a click on the
+     row's corner selects the row, as everywhere else on it. */
+  .inst-row > .row-kebab:not(.open),
+  .inst-row > .kill:not(.cleanup) {
+    pointer-events: none;
+  }
+
+  .inst-row:hover > .row-kebab,
+  .inst-row:has(:focus-visible) > .row-kebab,
+  .inst:focus-visible .inst-row > .row-kebab,
+  .inst.active .inst-row > .row-kebab,
+  .inst-row:hover > .kill,
+  .inst-row:has(:focus-visible) > .kill,
+  .inst:focus-visible .inst-row > .kill,
+  .inst.active .inst-row > .kill {
+    pointer-events: auto;
+  }
+}
+
+/* No hover (touch): the selected row shows them, in its name's line, at its
+   right end; every other row's actions are its context menu (a long press
+   or a right-click on the row: onRowContextMenu). */
+@media (hover: none) {
+  .inst-row > .row-kebab,
+  .inst-row > .kill:not(.cleanup) {
+    display: none;
+  }
+
+  .inst.active .inst-row > .row-kebab,
+  .inst.active .inst-row > .kill,
+  .inst-row > .row-kebab.open {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    min-height: 32px;
+  }
 }
 
 /* The row's session menu (RowMenu.tsx): a popover over the whole window,
@@ -29601,6 +30226,46 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
    still separates them). */
 #sidebar #instance-list > .inst {
   margin-bottom: 2px;
+}
+
+/* The row's marks beside its state chip (lib/rowMarks, workspace sweep
+   2026-12-14): as many as fit on the name's line show, the rest fold into
+   "+N". The wrapper costs the row
+   nothing (its marks stay the row's own flex items); a folded mark is not
+   drawn, and its words are in the "+N" menu. */
+.inst-row > .row-marks {
+  display: contents;
+}
+.inst-row > .row-marks > [data-folded] {
+  display: none !important;
+}
+.inst .stagechip.row-more {
+  flex: none;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.inst .stagechip.row-more:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+.more-marks-menu .more-marks-line {
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  max-width: 320px;
+}
+/* A "+N" holding something that went wrong (lib/rowMarks markIsBad) reads
+   red, like the chip it holds. */
+.inst .stagechip.row-more.row-more-bad {
+  color: var(--red-ink);
+  background: var(--red);
+  border-color: var(--red);
+}
+.more-marks-menu .more-marks-bad {
+  color: var(--red);
 }
 }
 
@@ -33300,6 +33965,69 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   margin-left: 3px;
 }
 
+/* The roomiest step (lib/paneHeader fitStep, workspace sweep 2026-12-14):
+   every tab says its word beside its icon — "Agent · Terminal · Diff · Map"
+   — while the whole row fits, and while it fits with the Workers word and
+   the memory number gone (.head-lean); the step below names only the tab
+   you are on and Diff. Simulated non-programmers found Diff 9/9 named, 6/9
+   as an icon. */
+.pane-head.head-words .tabs button:not(.active) .tab-label,
+.pane-head.head-lean .tabs button:not(.active) .tab-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+}
+
+.pane-head.head-words .tabs button,
+.pane-head.head-lean .tabs button {
+  padding: 4px 8px 4px 6px;
+}
+
+/* What gives way first (workspace sweep, pass 2): the Workers button's word
+   and the memory number (a warning-coloured one stays), at .head-lean —
+   every tab still named, ⏩ still in words. */
+.pane-head.head-lean .nextstep-flock .wk-word,
+.pane-head.head-tight .nextstep-flock .wk-word,
+.pane-head.head-icons .nextstep-flock .wk-word {
+  display: none;
+}
+
+.pane-head.head-lean .nextstep-flock .flock-bird,
+.pane-head.head-tight .nextstep-flock .flock-bird,
+.pane-head.head-icons .nextstep-flock .flock-bird {
+  margin-right: 0;
+}
+
+.pane-head.head-lean .ctxline.mem-chip:not(.mem-warn):not(.mem-crit),
+.pane-head.head-tight .ctxline.mem-chip:not(.mem-warn):not(.mem-crit),
+.pane-head.head-icons .ctxline.mem-chip:not(.mem-warn):not(.mem-crit) {
+  display: none !important;
+}
+
+/* The middle step (.head-tight) keeps Diff named beside the tab you are on:
+   the tab simulated non-programmers looked for (2/9 as an icon in a 3×3). */
+.pane-head.head-tight .tabs button[data-tab="diff"] .tab-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+}
+
+.pane-head.head-tight .tabs button[data-tab="diff"] {
+  padding: 4px 8px 4px 6px;
+}
+
+/* ⏩ off says what it is ("⏩ Goes as far as…") until the header is short
+   of room: then the glyph alone (.head-tight), before the tabs lose the
+   active tab's word (.head-icons). */
+.pane-head.head-tight .nextstep-fast .ft-word,
+.pane-head.head-icons .nextstep-fast .ft-word {
+  display: none;
+}
+
 /* History: a word in a roomy header, the glyph in a tight one (the
    aria-label names it either way). Copy all is ALWAYS its clipboard glyph —
    the owner preferred the icon to the words. */
@@ -33562,16 +34290,33 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 /* ⋯'s read-outs the header leaves out (cost, diff-stat), above its items. */
+/* The read-outs the header leaves out, labelled (Cost / Context / Changes /
+   Memory): a two-column list, the words in the UI font, the numbers in
+   tabular figures. */
 .pane-more-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0 0 4px;
   padding: 4px 10px 7px;
-  margin-bottom: 4px;
   border-bottom: 1px solid var(--border);
   color: var(--muted);
-  font-size: 11px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.pane-more-summary .pms-row {
+  display: contents;
+}
+
+.pane-more-summary dt {
+  color: var(--muted);
+}
+
+.pane-more-summary dd {
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .pane-more-menu {
@@ -33999,14 +34744,17 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   padding: 10px 12px;
 }
 
-/* sticky toolbar: diffstat + split/unified toggle */
+/* sticky toolbar: diffstat + split/unified toggle. It wraps onto a second
+   line in a narrow tile (a 3×3 cut it at "Unc…": All changes / Uncommitted
+   and the split/unified switch were off the edge — workspace sweep). */
 .diff-toolbar {
   position: sticky;
   top: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 6px 10px;
   background: var(--panel-2);
   border-bottom: 1px solid var(--border);
@@ -34189,6 +34937,39 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* the changed-files count: the text colour, not the muted grey, so "5" reads */
 .pane-head .tabs button.map-tab:not(.active) .map-badge.map-changed {
   color: var(--text);
+}
+
+/* The Map, arrived by itself (lib/mapSituation): its tab with a small
+   attention dot (the tooltip says why), and a quiet × that hides it for that
+   situation. Arriving never takes the pane's tab. */
+.pane-head .tabs .map-tab-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pane-head .tabs button.map-tab .map-arrived-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold);
+  flex: none;
+}
+
+.pane-head .tabs button.map-tab.arrived:not(.active) {
+  color: var(--text);
+}
+
+.pane-head .tabs button.map-arrived-x {
+  padding: 0 3px;
+  min-height: 0;
+  height: 18px;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.55;
+}
+
+.pane-head .tabs button.map-arrived-x:hover {
+  opacity: 1;
 }
 
 .pane-head .tabs button.map-tab.active .queue-tab-badge {
@@ -41246,6 +42027,17 @@ button.ct-chip:hover {
   color: var(--muted);
 }
 
+/* Runs on = Auto: the pick and its one sentence (lib/placement autoLine). */
+.nf-auto-line {
+  font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nf-auto-line.nf-auto-away {
+  color: var(--accent, var(--fg));
+}
+
 /* The segmented control: one pressed button out of a few, joined. */
 .rt-seg {
   display: inline-flex;
@@ -41649,37 +42441,6 @@ button.ct-chip:hover {
 }
 
 .tpl-autopilot-hint {
-  font-size: 12px;
-}
-
-/* A schedule's optional check command and spread, under its "when". */
-.tpl-sched-extras {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 6px;
-}
-
-.tpl-sched-extras .tpl-precheck {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-left: 25px;
-  font-size: 12px;
-}
-
-.tpl-sched-extras #tpl-precheck {
-  flex: 1;
-  min-width: 0;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 12px;
-}
-
-.tpl-sched-extras .tpl-spread {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-left: 25px;
   font-size: 12px;
 }
 
@@ -43731,11 +44492,10 @@ button.ct-chip:hover {
   border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
 }
 
+/* Sentence case, like every section label (docs/web-ui.md "Design system"). */
 .sch-next-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--accent);
 }
 
@@ -43750,10 +44510,8 @@ button.ct-chip:hover {
   align-items: baseline;
   gap: 8px;
   margin: 0;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .07em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
 }
 
@@ -44051,6 +44809,92 @@ button.ct-chip:hover {
 .sch-flyway-bird {
   flex: none;
   color: var(--accent);
+}
+
+/* A schedule's optional switches (TemplateEditor ScheduleExtrasFields),
+   folded under its "when" as "More options". Moved here from
+   NewSessionDialog.css, whose `:is(#new-form, .tpl-editor) label` column rule
+   outranked them (an id inside :is) and centred "Check first" over a tiny box.
+   The caption sits over a full-width box; the spread is a `label.check` row. */
+.tpl-sched-extras {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+}
+
+.tpl-sched-extras > summary.tpl-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  padding: 2px 0;
+  list-style: none;
+}
+
+.tpl-sched-extras > summary.tpl-more::-webkit-details-marker {
+  display: none;
+}
+
+.tpl-sched-extras > summary.tpl-more::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  transition: transform 0.12s;
+}
+
+.tpl-sched-extras[open] > summary.tpl-more::before {
+  transform: rotate(90deg);
+}
+
+.tpl-sched-extras > summary.tpl-more:hover {
+  color: var(--text);
+}
+
+.tpl-sched-extras > summary.tpl-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.tpl-more-on {
+  font-weight: var(--fw-regular);
+}
+
+.tpl-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-4) 0 var(--sp-2) 1em;
+}
+
+.tpl-precheck-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.tpl-precheck-field #tpl-precheck {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: 12.5px;
+}
+
+.tpl-field-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+
+/* In the whole template form the fold hangs on the "Run on a schedule"
+   checkbox's text edge, like the when row above it. */
+.tpl-editor .rt-ctl.tpl-schedule .tpl-sched-extras {
+  padding-left: 25px;
 }
 }
 
@@ -46136,10 +46980,8 @@ button.linklike {
    children only: the labels *inside* a source card (Provider, Repo URL) are
    field labels, not sections. */
 .ik-panel > .set-row > .set-label {
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--muted);
   border-bottom: 1px solid var(--border);
   padding-bottom: 4px;
@@ -46306,10 +47148,9 @@ button.linklike {
 /* The leaf level — one provider workflow state ("Ready for review", "Deferred").
    .tk-bucket-name shouts in uppercase for historical reasons, and the two levels
    above it already opt out (the two rules above this one); the leaf was simply
-   missed. It matters more now that the panel's own section headings are uppercase:
-   with both shouting, a state row read as the start of a new section instead of a
-   row inside one. Uppercase means exactly one thing here — a section heading — and
-   a provider's state name gets printed the way the provider wrote it. */
+   missed. A provider's state name gets printed the way the provider wrote it.
+   (The panel's own section headings are sentence case too since the routes
+   sweep: no label in Incoming work is uppercase.) */
 .ik-groups .tk-bucket-name {
   text-transform: none;
   letter-spacing: 0;
@@ -46641,9 +47482,8 @@ button.linklike {
 }
 
 .ik-queue-group-name {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
   margin-top: 4px;
 }
@@ -47376,10 +48216,8 @@ button.linklike {
 }
 .ik-editor-h {
   margin: 4px 0 -6px;
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
 }
 .ik-editor-body > .ik-editor-h:first-child,
@@ -47878,10 +48716,8 @@ button.linklike {
   gap: 2px;
 }
 .ik-view-h {
-  font-size: 10.5px;
-  font-weight: 650;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--muted);
   margin-bottom: 3px;
 }
@@ -47964,10 +48800,8 @@ button.linklike {
   padding-bottom: 4px;
 }
 .ik-autostart-switches-head > .set-label {
-  font-size: 11px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--muted);
 }
 .ik-autostart-switches .ik-switch {
@@ -53312,39 +54146,10 @@ input.path-miss {
 
 @layer components{
 /* --- To-do (components/todo/TodoDialog.tsx) ------------------------------ */
-/* A wide top-bar dialog: a list on the left in groups (Need you, Ready to
+/* The board (TodoBoard): a list on the left in groups (Needs you, Ready to
    check, then the To-do extension's own list), the selected item's detail
-   on the right — or, "One thing at a time", the picked item on top and the
-   groups folded under it. Its top edge and ceiling are the top-bar dialogs'
-   shared ones (.modal.top-dialog, Modal.css) — never set here; its title
-   row and tabs are every dialog's (DialogHead, DialogTabs). Every Blocking
-   item is one TodoRow. */
-
-#todo-card {
-  width: min(1120px, 96vw);
-  min-height: min(520px, var(--dlg-max-h));
-  padding: 16px 18px 18px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow: hidden;
-}
-
-.todo-head button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-/* The Left over view with nothing in it: no blank half-window under one
-   sentence — the card is as tall as what it says. */
-#todo-card[data-view="leftovers"]:has(#tidy-empty) {
-  min-height: 0;
-}
+   on the right — in Decisions' List mode and its list tabs (Decisions.css
+   sizes it there). Every Needs-you item is one TodoRow. */
 
 .todo-body {
   flex: 1 1 auto;
@@ -53551,6 +54356,18 @@ input.path-miss {
   padding: 2px 4px 2px 16px;
 }
 
+/* A tab with nothing in it: one plain line, one column, where the list
+   would start (Needs you in List, Couldn't do, Left over). */
+.todo-body.is-empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+.todo-empty-line {
+  margin: 8px 0;
+  max-width: 70ch;
+  font-size: var(--fs-md);
+  line-height: 1.45;
+}
+
 .todo-detail-empty {
   padding: 40px 12px;
   text-align: center;
@@ -53694,77 +54511,6 @@ input.path-miss {
 }
 
 /* A group that folds (TodoFold): its name and count, one line. */
-.todo-fold-line {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-}
-
-.todo-fold-head {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
-  text-align: left;
-  cursor: pointer;
-}
-
-.todo-fold-head:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-}
-
-.todo-fold-head:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.todo-fold-chev {
-  width: 12px;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.todo-fold.is-open > .todo-fold-line > .todo-fold-head {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.todo-fold-body {
-  padding: var(--sp-3) 0 var(--sp-2);
-}
-
-/* Focus: one column — the next thing whole, then the folds. */
-.todo-body.is-focus {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  overflow-y: auto;
-  max-width: 760px;
-  width: 100%;
-  margin: 0 auto;
-  padding-right: 4px;
-}
-
-.todo-focus {
-  flex: none;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel-2);
-}
-
-.todo-focus:has(.todo-ext-detail:not([hidden])) {
-  background: var(--panel);
-}
-
 .todo-focus-lead {
   display: flex;
   align-items: baseline;
@@ -53778,14 +54524,8 @@ input.path-miss {
   color: var(--tone-attention-text);
 }
 
-.todo-folds {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* The head's ⋯: One thing at a time, New window and Pin as pane, out of
-   the way. */
+/* The head's ⋯ (My list's, Decisions'): New window and Pin as pane, out
+   of the way. */
 .todo-menu {
   position: relative;
 }
@@ -53827,24 +54567,6 @@ input.path-miss {
     padding: 12px 0 0;
   }
 
-}
-
-/* To-do in a window of its own (popout/ViewApp, `TodoDialogBody windowed`):
-   the card fills the window under its bar — no modal, no shadow, no rounded
-   frame floating over nothing. */
-#todo-dialog.todo-window {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  --dlg-max-h: 100%;
-}
-#todo-dialog.todo-window #todo-card {
-  width: 100%;
-  min-height: 0;
-  flex: 1 1 auto;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
 }
 }
 
@@ -54178,6 +54900,30 @@ button.mf-chip:focus-visible {
   --border: var(--topbar-border);
   --text: var(--topbar-text);
   --muted: var(--topbar-muted);
+}
+
+/* The desktop shell's – □ ✕ (#mf-winctl) sit OVER the top bar but are injected
+   on <body>, outside #topbar, so they need the same rebind: without it they
+   wear the window's --muted and vanish on a bar with a hue of its own (white
+   on Macaw's blue read as nothing). Only where there IS a top bar: a torn-off
+   window has none, and its buttons sit on the window colour. The close button
+   keeps its red hover. */
+body:has(#topbar) #mf-winctl {
+  --text: var(--topbar-text);
+  --muted: var(--topbar-muted);
+}
+body:has(#topbar) #mf-winctl .mf-wbtn {
+  color: var(--topbar-text);
+  opacity: 0.85;
+}
+body:has(#topbar) #mf-winctl .mf-wbtn:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--topbar-text) 16%, transparent);
+  color: var(--topbar-text);
+}
+body:has(#topbar) #mf-winctl .mf-wbtn.mf-close:hover {
+  background: #e5484d;
+  color: #fff;
 }
 
 #sidebar {

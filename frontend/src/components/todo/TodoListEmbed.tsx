@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { openSettings } from "../../lib/openSettings";
-import { extEmbedView, extensionEnabled, hostVersion, mountExtEmbed, retryExtSurface, subscribeHost } from "../../extensions/host";
+import { extEmbedView, extensionEnabled, extensionsSynced, hostVersion, mountExtEmbed, retryExtSurface, subscribeHost } from "../../extensions/host";
 import { ExtSurfaceError } from "../../extensions/ExtPaneBody";
 import { TODO_EXT_ID, TODO_LABEL } from "../../lib/todoExt";
 
@@ -116,7 +116,8 @@ export function TodoListEmbed({
     };
   }, [tab, on, paneHost, calm]);
 
-  if (!on) return <TodoExtOff />;
+  // Before the manifest arrives the list is loading, not turned off.
+  if (!on) return extensionsSynced() ? <TodoExtOff /> : <p className="muted">Loading…</p>;
   const view = key ? extEmbedView(key) : null;
   return (
     <div className="todo-ext-embed">

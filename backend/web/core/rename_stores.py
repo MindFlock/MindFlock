@@ -612,6 +612,12 @@ def _memory_tmux(old_n: str, new_n: str) -> None:
         pass
 
 
+def _received_moves(old: str, new: str) -> None:
+    from backend.web.core import placement_handoff
+
+    placement_handoff.rename_received(old, new)
+
+
 # --------------------------------------------------------------------------- #
 # The registry
 # --------------------------------------------------------------------------- #
@@ -676,6 +682,7 @@ def install() -> None:
     register("job expectations", _job_expectations, files=("job_expectations.json",))
     register("session fences", _session_fences, files=("red_zones.json",), keyed="tmux")
     register("disk ledger", _disk_ledger, files=("disk_ledger.json",))
+    register("received moves", _received_moves, files=("placement_received.json",))
     register("memory", _memory)
     register("memory (tmux)", _memory_tmux, keyed="tmux")
     # After "sleep" and "memory": a renamed queued launch is rebuilt through

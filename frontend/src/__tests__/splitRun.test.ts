@@ -267,7 +267,7 @@ describe("the rail", () => {
     expect(shipLine(row, { act: "idle", task: { state: "integrated" } })!.lead).toBe("✓ merged back");
     expect(shipLine(row, { act: "idle", task: { state: "integrating" } })!.lead).toBe("⇄ merging");
     const c = shipLine(row, { act: "idle", task: { state: "integrating", reason: "conflict" } })!;
-    expect(c.lead + c.rest).toBe("! conflict — open the Thread");
+    expect(c.lead + c.rest).toBe("! conflict — see its team run");
   });
 
   it("a split / one-for-all group is a family, never a header", () => {
@@ -301,20 +301,20 @@ describe("the bell's group-level waiting rows", () => {
 
   it("plan: Start N workers + the Thread; release: Open the PR; check_failed: run it again", () => {
     const plan = w("plan", ["approve", "open"], { preview: { pieces: [{ title: "a", paths: ["x"] }, { title: "b", paths: ["y"] }] } });
-    expect(waitingActions(plan, can).map((a) => a.label)).toEqual(["Start 2 workers", "Open the Thread ↗"]);
+    expect(waitingActions(plan, can).map((a) => a.label)).toEqual(["Start 2 workers", "Open the team run ↗"]);
     expect(waitingActions(w("release", ["release", "open"], { preview: { lane: "pr" } }), can).map((a) => a.label)).toEqual([
       "Open PR",
       "Open it, merge when checks pass",
-      "Open the Thread ↗",
+      "Open the team run ↗",
     ]);
     expect(waitingActions(w("check_failed", ["open", "retry_check"]), can).map((a) => a.label)).toEqual([
       "Run the check again",
-      "Open the Thread ↗",
+      "Open the team run ↗",
     ]);
     // Retry puts a conflicted piece back in the merge queue.
     expect(waitingActions(w("conflict", ["retry", "open", "skip"]), can).map((a) => a.label)).toEqual([
       "Retry",
-      "Open the Thread ↗",
+      "Open the team run ↗",
       "Skip",
     ]);
   });
@@ -326,12 +326,12 @@ describe("the bell's group-level waiting rows", () => {
     expect(keys("merge")).toEqual([
       ["release_merge", "Open PR, merge when checks pass", true],
       ["release", "Open PR only", false],
-      ["open", "Open the Thread ↗", false],
+      ["open", "Open the team run ↗", false],
     ]);
     // A push group pushes its branch and opens nothing.
     expect(keys("push")).toEqual([
       ["release", "Push the branch", true],
-      ["open", "Open the Thread ↗", false],
+      ["open", "Open the team run ↗", false],
     ]);
   });
 

@@ -379,6 +379,59 @@ def test_stub_shebang_names_the_interpreter_directly(stub):
     assert stub.read_text().splitlines()[0] == "#!" + sys.executable
 
 
+def test_stub_takes_a_multi_line_paste_whole(stub):
+    """The server pastes a long, multi-line prompt (``paste-buffer -p``): as
+    Claude Code does, the stub turns bracketed paste on and takes it as ONE
+    prompt — not a submit per line with the rest left in its box (which reads
+    as unsent text: placement then refuses to move the session)."""
+    import os
+    import pty
+    import select
+    import time
+
+    pid, fd = pty.fork()
+    if pid == 0:  # the child: the stub on a terminal
+        os.execv(str(stub), [str(stub)])
+    out = b""
+
+    def drain(secs):
+        nonlocal out
+        end = time.time() + secs
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.1)
+            if r:
+                try:
+                    out += os.read(fd, 65536)
+                except OSError:
+                    return
+
+    try:
+        drain(1.5)
+        assert b"\x1b[?2004h" in out  # bracketed paste on
+        body = ("line one\n" + "x" * 1500 + "\nlast words").encode()
+        paste = b"\x1b[200~" + body + b"\x1b[201~"
+        os.write(fd, paste[:700])
+        time.sleep(0.3)
+        os.write(fd, paste[700:-3])  # a marker split across two reads
+        time.sleep(0.3)
+        os.write(fd, paste[-3:])
+        time.sleep(0.3)
+        os.write(fd, b"\r")
+        out = b""
+        drain(2.5)
+        frames = [
+            f for f in out.decode("utf-8", "replace").split("\x1b[2J") if "\u276f" in f
+        ]
+        screen = frames[-1]  # the newest whole frame
+        assert screen.count("  > ") == 1, screen
+        assert "  > line one x" in screen and "last words" in screen
+        assert "last words" not in screen.split("\u276f")[-1]  # box emptied
+    finally:
+        os.kill(pid, 9)
+        os.waitpid(pid, 0)
+        os.close(fd)
+
+
 # --------------------------------------------------------------------------- #
 # scenarios + shots tables
 # --------------------------------------------------------------------------- #
@@ -397,6 +450,32 @@ def test_scenarios_are_self_consistent():
         assert spec["role"]["screen"] in ("working", "idle", "ask", "crash")
     with pytest.raises(PreviewError, match="unknown scenario"):
         scenarios.get("nope")
+
+
+def test_schedule_scenario_seeds_what_starts_by_itself(monkeypatch):
+    """The routes sweep's scenario: Schedule's cards and the "When … starts"
+    dialog need templates and saved routes with triggers, made through the
+    server's own API."""
+    sc = scenarios.get("schedule")
+    assert sc["schedule"] is True and sc["sessions"] and not sc["routes"]
+    calls = []
+
+    def fake_call(base, method, path, body=None):
+        calls.append((method, path, body))
+        return 200, {}
+
+    monkeypatch.setattr(scenarios, "call", fake_call)
+    log = []
+    scenarios.seed_schedule(
+        type("SB", (), {"base_url": "http://x"})(), {"acme-api": "/r/acme-api"}, log
+    )
+    assert log == []
+    tpls = [b for m, p, b in calls if p == "/api/templates"]
+    plans = [b for m, p, b in calls if p == "/api/flights/plans"]
+    assert len(tpls) == 3 and sum(1 for t in tpls if t.get("schedule")) == 2
+    assert {p["trigger"]["kind"] for p in plans} == {"schedule", "hook", "main_red"}
+    # The server refuses a check command from anything but the app itself.
+    assert not any("precheck" in (t.get("schedule") or {}) for t in tpls)
 
 
 def test_surfaces_match_settings_appearance():

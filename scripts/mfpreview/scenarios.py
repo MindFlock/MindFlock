@@ -583,6 +583,17 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
         "todos": False,
         "worker_report": False,
     },
+    "schedule": {
+        "summary": "What starts by itself (view schedule): three templates "
+        "(weekdays, a weekly cron with the spread on, one not scheduled) and "
+        "saved routes on a schedule, on a hook and watching main — open a "
+        "card's Edit for the \"When … starts\" dialog.",
+        "sessions": ["api-auth"],
+        "routes": [],
+        "todos": False,
+        "worker_report": False,
+        "schedule": True,
+    },
     "routes-failed": {
         "summary": "A failed stop (with its remedies) and a halt point, nothing else.",
         "sessions": ["flaky-ci", "search-index"],
@@ -740,6 +751,42 @@ def start_route(sb: Sandbox, key: str, log: List[str]) -> Optional[str]:
     return ((body or {}).get("flight") or {}).get("id")
 
 
+def seed_schedule(sb: Sandbox, repos: Dict[str, str], log: List[str]) -> None:
+    """Templates and saved routes that start by themselves (the schedule
+    scenario): what Schedule lists and the "When … starts" dialog edits."""
+    api = repos["acme-api"]
+    templates = [
+        {"name": "Nightly test sweep", "program": "claude", "repo_path": api,
+         "prompt": "Run the full test suite and fix anything flaky.",
+         "schedule": {"at": "21:00", "days": "weekdays"}},
+        {"name": "Update dependencies", "program": "", "repo_path": api,
+         "prompt": "Bump outdated dependencies and run the tests.",
+         "schedule": {"cron": "0 7 * * 1", "spread": True}},
+        {"name": "Triage helper", "program": "claude", "repo_path": api,
+         "prompt": "Read the new issues and label them."},
+    ]
+    one = [{"kind": "agent", "title": "Do the work", "config": {"prompt": "Tidy up"}}]
+    plans = [
+        {"name": "Weekly cleanup", "steps": one,
+         "trigger": {"kind": "schedule", "schedule": {"at": "09:00", "days": "weekdays"}},
+         "session": {"repo_path": api, "program": "claude", "model": ""}},
+        {"name": "Deploy on alert", "steps": one,
+         "trigger": {"kind": "hook", "quiet_minutes": 30},
+         "session": {"repo_path": api, "program": "claude", "model": ""}},
+        {"name": "Fix red main", "steps": one,
+         "trigger": {"kind": "main_red", "repo": api},
+         "session": {"repo_path": api, "program": "", "model": ""}},
+    ]
+    for body in templates:
+        status, out = call(sb.base_url, "POST", "/api/templates", body)
+        if status >= 400:
+            log.append("template %s refused %s %s" % (body["name"], status, out))
+    for body in plans:
+        status, out = call(sb.base_url, "POST", "/api/flights/plans", body)
+        if status >= 400:
+            log.append("route %s refused %s %s" % (body["name"], status, out))
+
+
 def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
     """Make scenario ``name`` on a booted sandbox; returns a summary."""
     sc = get(name)
@@ -750,7 +797,7 @@ def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
         "routes": {},
         "problems": log,
     }
-    if not sc["sessions"] and not sc["routes"]:
+    if not sc["sessions"] and not sc["routes"] and not sc.get("schedule"):
         return made
     repos = make_repos(sb)
     sb.set_roles(
@@ -836,6 +883,8 @@ def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
             log.append("%s %s refused %s %s" % (how, title, status, body))
         else:
             made["sessions"].remove(title)
+    if sc.get("schedule"):
+        seed_schedule(sb, repos, log)
     if sc.get("hub"):
         from mfpreview.hubseed import seed_hub
 

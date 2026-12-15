@@ -12,7 +12,7 @@ import {
   refreshInstances,
   type EventEnvelope,
 } from "../state/queries";
-import { displayName, useUi } from "../state/store";
+import { displayName, effectiveViewMode, useUi } from "../state/store";
 import { slotNumber } from "../lib/windowName";
 import { fmtUsd } from "../lib/format";
 import { dropActivity, followAutopilot, forceActivity } from "../lib/stage";
@@ -21,7 +21,7 @@ import { selectSession } from "../lib/sessionActions";
 import { toast, type ToastOpts } from "../lib/toast";
 import { messageToastText, type MessageEventData } from "../lib/agentMessages";
 import { runNote } from "../lib/runs";
-import { openThread } from "../lib/flockActions";
+import { openTeamRun } from "../lib/flockActions";
 import { openAsk } from "../lib/ask";
 import { ruleOn, runLookups } from "../state/runs";
 import { showGroup } from "../lib/showGroup";
@@ -55,10 +55,12 @@ import {
 import { openWhatsNew } from "./whatsNew/open";
 import { RELEASES } from "../whatsNew/releases";
 import { api } from "../api/client";
+import { movedToast, moveWithAsk, placementApi, proposalToast } from "../lib/placement";
 import type { Config } from "../api/types";
 import { desktopNotify, installDesktopNotifyClicks } from "../lib/desktopNotify";
 import { pushFailedNote } from "../lib/onboarding";
-import { isPopoutWindow } from "../lib/popout";
+import { isPopoutWindow, poppedOut } from "../lib/popout";
+import { toastRepeatsScreen } from "../lib/toastOnScreen";
 import { reviveSession } from "../lib/revive";
 import { lostKeyboardNote } from "../lib/presence";
 import { refreshSetupTrust } from "./setup/SetupApproval";
@@ -100,6 +102,18 @@ function notifyOnce(session: string, state: string, msg: string, opts?: ToastOpt
   if (now - (notifyAt.get(key) || 0) < 30000) return;
   notifyAt.set(key, now);
   toast(msg, opts);
+}
+
+/** The session's tile is on screen in a focused window: a "needs you" toast
+ * would only repeat its band and chip (lib/toastOnScreen). */
+function repeatsScreen(title: string): boolean {
+  const ui = useUi.getState();
+  return toastRepeatsScreen(title, {
+    focused: typeof document !== "undefined" && document.hasFocus(),
+    view: ui.view,
+    instances: instances(),
+    layout: { hidden: ui.hidden, viewMode: effectiveViewMode(ui), mru: ui.mru, order: ui.order, poppedOut: poppedOut() },
+  });
 }
 
 /** Whether this browser is the owner's (not a guest link): only the owner
@@ -250,12 +264,16 @@ function MainWindowToasts() {
           // The OS notification while the desktop app is in the background;
           // its click opens the ask pop-up, like the toast's.
           desktopNotify(env.event, { ...env.data, question: inst.asking?.text || "" }, env);
+          // Its tile is in front of you: the band and chip say it already.
+          if (repeatsScreen(env.session)) return;
           notifyOnce(env.session, "clarify", attentionToast(namedSlot(env.session), ss, inst.asking?.text || inst.last_turn), {
             onClick: () => openAskFromToast(env.session),
           });
         } else if (env.new === "offline" && inst) {
           const ss = deriveSessionState(inst, { activity: "offline" });
           if (!ss.inBell || !ruleOn(notifyRuleFor(ss))) return;
+          // Its tile shows "Agent closed" with Restart already.
+          if (repeatsScreen(env.session)) return;
           notifyOnce(env.session, "offline", attentionToast(namedSlot(env.session), ss) + " — click to restart", {
             onClick: () => void reviveSession(env.session),
             duration: 8000,
@@ -274,6 +292,7 @@ function MainWindowToasts() {
         const ss = deriveSessionState({ title: env.session, asking: { kind: "question", text: null, ts: 0, dialog_id: null, parsed: false, source: null } });
         if (!ruleOn(notifyRuleFor(ss))) return;
         desktopNotify(env.event, env.data, env);
+        if (repeatsScreen(env.session)) return;
         const text = String(env.data?.text || "").trim();
         notifyOnce(env.session, "question", attentionToast(namedSlot(env.session), ss, text ? clipSnippet(text) : null), {
           onClick: () => openAskFromToast(env.session),
@@ -534,12 +553,12 @@ function MainWindowToasts() {
           const n = runNote(env.event, env.data, runLookups);
           if (!n || !ruleOn(n.rule)) return;
           notifyOnce("*run", "run", n.text, {
-            // A plan / the one PR: their click is on the lead's Thread tab.
+            // A plan / the one PR: their click is on the lead's Team run tab.
             // Anything else that needs you waits in the bell; a finished
             // group is shown where it lives — its header on the rail, whose
-            // ⋯ copies the summary, else its lead's Thread tab.
+            // ⋯ copies the summary, else its lead's Team run tab.
             onClick: () => {
-              if (n.lead) openThread(n.lead);
+              if (n.lead) openTeamRun(n.lead);
               else if (env.event === "run.needs_you")
                 // A line's session, or the group's own row ("run:<id>") when
                 // the escalation names no session.
@@ -708,6 +727,60 @@ function MainWindowToasts() {
         notifyOnce("*cleanup", "system.cleanup_available", cleanupNoticeText(env.data), {
           action: { label: "Review", onClick: () => openSettings("cleanup") },
           duration: 12000,
+        });
+      })
+    );
+    // Placement (docs/placement.md): a move done (with Move it back), a move
+    // proposed for an overloaded machine (one click), and a move that failed
+    // and rolled back (the session is still here, untouched). Live only.
+    unsubs.push(
+      ev.subscribe("placement.moved", (env) => {
+        if (isReplay(env)) return;
+        const d = (env.data || {}) as { id?: string; title?: string; device?: string; auto?: boolean; reason?: string };
+        const n = movedToast(d);
+        toast(n, {
+          duration: 15000,
+          action: d.id
+            ? {
+                label: "Move it back",
+                onClick: () =>
+                  void moveWithAsk(
+                    (ok) => placementApi.undo(String(d.id), ok),
+                    "Moving it back…",
+                    "Couldn't move it back: "
+                  ),
+              }
+            : undefined,
+        });
+      })
+    );
+    unsubs.push(
+      ev.subscribe("placement.move_proposed", (env) => {
+        if (isReplay(env)) return;
+        const d = (env.data || {}) as { id?: string; title?: string; label?: string; device?: string; reason?: string };
+        if (!d.id) return;
+        notifyOnce(String(d.title || ""), "placement.move_proposed", proposalToast(d), {
+          duration: 30000,
+          action: {
+            label: "Move it",
+            onClick: () =>
+              void moveWithAsk(
+                (ok) => placementApi.accept(String(d.id), ok),
+                "Moving " + (d.title || "it") + "…",
+                "Couldn't move it: "
+              ),
+          },
+        });
+      })
+    );
+    unsubs.push(
+      ev.subscribe("placement.decision", (env) => {
+        if (isReplay(env)) return;
+        const d = (env.data || {}) as { kind?: string; session?: string; reason?: string };
+        if (d.kind !== "move.rolled_back") return;
+        toast("Move of " + (d.session || "a session") + " didn't finish — it is still here, untouched. " + (d.reason || ""), {
+          duration: 12000,
+          error: true,
         });
       })
     );

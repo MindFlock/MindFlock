@@ -693,6 +693,13 @@ class BaseProvider:
         not implement it never shows Writing… and costs no capture."""
         return None
 
+    def reads_input_box(self) -> bool:
+        """Whether :meth:`input_draft` can answer at all for this CLI: what
+        decides if a capture is worth taking (core/draft.py) and if a session
+        can move between devices by itself (core/placement_handoff.py: one
+        whose box can't be read moves only by hand)."""
+        return type(self).input_draft is not BaseProvider.input_draft
+
     def progress_token_pattern(self) -> Optional[str]:
         """A regex with ONE capture group holding a monotonically climbing turn
         counter from the CLI's status line (e.g. the ``12.3k tokens`` figure Claude
